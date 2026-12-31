@@ -1,6 +1,6 @@
-"""The litigation status job's agent tools (hermes-smd-tasks/litigation.py).
+"""The litigation status task's agent tools (hermes-smd-tasks/litigation.py).
 
-The drafting job's rules. Who asked is never the model's to say: requester,
+The drafting task's rules. Who asked is never the model's to say: requester,
 message_ref and the request text come from the turn's verified inbound email,
 and a turn no email opened submits nothing. The model picks only the scope.
 Each test fails if the guard it names is removed.
@@ -339,7 +339,7 @@ def test_status_without_a_task_id_asks_nothing(lit, monkeypatch) -> None:
 
 
 def test_a_failed_task_status_is_a_shortfall_for_smd(lit, monkeypatch) -> None:
-    """FALSIFIER: return the bare job and the failure is an ordinary ok read, so
+    """FALSIFIER: return the bare task and the failure is an ordinary ok read, so
     nobody at SMD hears; the message tells the agent to send the client nothing."""
     from tests.conftest import load_plugin
 

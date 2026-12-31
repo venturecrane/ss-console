@@ -1,8 +1,8 @@
 """On a seat that hands requests over, the seat's own email turn cannot make the document.
 
-The gap (2026-12-23). On a seat whose ``lane-proofs.yaml`` hands a firm person's job requests to the firm's
-workspace (:func:`shared.work_kind_proofs.hands_over_requests`), the request is handed over only when the model calls a
-lane's submit (``workspace_broker/task_intake.py``). Nothing stopped the same email turn from writing the document
+The gap (2026-12-23). On a seat whose ``lane-proofs.yaml`` hands a firm person's task requests to the firm's
+workspace (:func:`shared.work_kind_proofs.hands_over_requests`), the request is handed only when the model calls a
+kind's submit (``workspace_broker/task_intake.py``). Nothing stopped the same email turn from writing the document
 itself instead: ``render_docx_draft`` is registered on every seat and any drafting skill the seat enables tells the
 model to call it. The firm then got a document made outside the workspace, by a turn with none of its checks.
 
@@ -13,7 +13,7 @@ refused, and the refusal names the submit. The test is the ARGUMENT, never a too
 else stays open: the reply itself (``body``/``text``), filing or copying a file a tool fetched (``content_base64``,
 ``download_url``, ``file_ids``), a firm form filled from the firm's own words (``render_firm_form_letter``), a
 matter note, the record stores, an SMD note, and every submit. After the refusal the model can still submit the
-request or send the promise, and the promise is sent only with its hand-over written (the broker's
+request or send the promise, and the promise is sent only with its handed request written (the broker's
 ``promise_owed``), so the email is never left unanswered.
 
 Not refused: a turn no email opened (a cron or wake turn, a call with no session, which is how root
@@ -21,7 +21,7 @@ and SMD's own tools reach the connector), and every turn on a seat that does not
 
 Cost. ``pre_tool_call`` is in Hermes's fail-closed timeout set (``docs/hook-surface.md``), so nothing slow runs in
 it: a call with none of the arguments returns at once, and only one that carries one reads the switch, a local file
-on the seat's volume (``$SMD_KIND_PROOFS_DIR``/``lane-proofs.yaml``, the file every lane reader reads), and the
+on the seat's volume (``$SMD_KIND_PROOFS_DIR``/``lane-proofs.yaml``, the file every kind of work reader reads), and the
 turn's email id, an in-process register. No broker call, no network.
 """
 

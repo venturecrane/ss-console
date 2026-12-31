@@ -1,15 +1,15 @@
 """What a lead's run really spent when it left no result (killed, or the machine stopped under it): its session
 transcript's usage since the run began, the lead's own messages and its workers', priced by the console's one
-table (runners/jobs budget.Pricing over adapter/cost_telemetry/anthropic_pricing.json). bin/ops-monitor asks it.
+table (runners/tasks budget.Pricing over adapter/cost_telemetry/anthropic_pricing.json). bin/ops-supervisor asks it.
 
     python -m workrunner_adapters.lead_spend run <session id> --since <ISO UTC> [--projects ~/.claude/projects]
     python -m workrunner_adapters.lead_spend rows <row home>...
     python -m workrunner_adapters.lead_spend conversation <lead dir> <row home>...
 
-``run`` prints dollars, or ``unknown`` when no transcript is found or a model has no price (bin/ops-monitor then
+``run`` prints dollars, or ``unknown`` when no transcript is found or a model has no price (bin/ops-supervisor then
 counts what the run was given). ``rows`` prints what the rows' own paid reads spent (``row_tools prepare`` and
 ``read``, each row's ``worker-runs/``; a read reserved and never settled counted whole), so the stop covers them.
-``conversation`` prints all a conversation has spent, as bin/ops-monitor's runaway stop and a lead's side runs
+``conversation`` prints all a conversation has spent, as bin/ops-supervisor's runaway stop and a lead's side runs
 (prepare_reads ``side_ceiling``) both count it.
 """
 

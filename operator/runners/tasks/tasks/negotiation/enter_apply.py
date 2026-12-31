@@ -4,12 +4,12 @@ finished by the same confirm, which runs this again over the SAME saved plan (ne
 
 * EACH EVENT'S ROW is written in one connector call, the tab read again first (a row the run already
   wrote counts as written; one someone else filled in between, or whose amount and date another row now
-  holds, is not entered, and the firm is told). Its outcome is kept in the job's daemon state (``WRITES``)
+  holds, is not entered, and the firm is told). Its outcome is kept in the task's daemon state (``WRITES``)
   the moment it lands, so a repeat never writes a row twice and still knows what it became;
 * EACH MATTER'S STATE is set to the values the plan computed (a repeat sets the same values), and its
   cursor moves only after its rows, and only past what was handled;
 * THE NOTICES are composed from the plan and the kept outcomes, so a crash after a row write still sends
-  its email: the confirmed plan, not a re-plan, drives them. The delivered record goes through the lane's
+  its email: the confirmed plan, not a re-plan, drives them. The delivered record goes through the kind's
   own report (``negotiation_work_kind.report``): the broker answers a repeat with the same notice ids, and
   each notice's wake is written once, so the firm gets one email per notice.
 """
@@ -37,7 +37,7 @@ FIGURES = SIDES[0] | SIDES[1]
 #: keeps them in step): a run that gave way to a later slot, and one that began entering, which never does.
 GAVE_WAY = "gave_way"
 ENTERING = "workrunner: entering the offers"
-#: That run once a later slot was refused for it: the seat's lane finishes it (``negotiation_work_kind`` ``_finish``).
+#: That run once a later slot was refused for it: the seat's kind finishes it (``negotiation_work_kind`` ``_finish``).
 FINISH = f"{ENTERING}; a later slot waits for it"
 #: The delivery's run block (``run_record``): the Operator's own, by code.
 EVENT = "workrunner_delivery"
@@ -67,7 +67,7 @@ def _against(e: dict[str, Any], rows: dict[int, dict[str, Any]]) -> str:
 
 
 def _mapped(status: str, entry: dict[str, Any]) -> dict[str, Any]:
-    """One entry's outcome from the connector's answer (the old lane's ``_write`` mapping)."""
+    """One entry's outcome from the connector's answer (the old kind's ``_write`` mapping)."""
     if status in ("written", "nothing_to_write"):
         got = entry.get("status") or "written"
         if got in ("written", "to_write"):

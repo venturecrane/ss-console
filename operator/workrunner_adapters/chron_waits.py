@@ -1,4 +1,4 @@
-"""What a medical chronology job waits on, and when it goes on: never a question to the firm.
+"""What a medical chronology task waits on, and when it goes on: never a question to the firm.
 
 The firm's answer cannot be read by code yet, so no question the kind asks is sent to the firm. Each ends the
 sitting held for SMD through the pickup's one email, the code in that ending only (the seat keeps its last
@@ -6,13 +6,13 @@ progress line), and with the same ending every sitting until its cause is gone (
 
 - ``over_page_allowance``: the seat row is held on the allowance with its page counts, once for those
   figures (``hold_allowance``), and the sitting ends ``waiting_allowance:<pages>_pages,<left>_left,
-  <approved>_approved``. An approval SMD records, or a new cycle, re-runs the job with the new figures.
+  <approved>_approved``. An approval SMD records, or a new cycle, re-runs the task with the new figures.
   On a seat whose customer.yaml sets ``limits.mode: proceed`` it never waits: the setting's
   approval of exactly the pages past the allowance is recorded on the seat (``approve_standing``), billed
-  as SMD's would be, and the job goes on in the same sitting. The dollar limits still hold.
+  as SMD's would be, and the task goes on in the same sitting. The dollar limits still hold.
 - ``example_needed``: ``needs_smd:example_needed`` until the firm's library holds a base and an example.
 - ``named_file_not_read``, ``no_new_records``: ``needs_smd:<code>`` until a file the records do not account
-  for is on the matter; the matter is then laid out again and the job re-run on it.
+  for is on the matter; the matter is then laid out again and the task re-run on it.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ FILE_QUESTIONS = frozenset({"named_file_not_read", "no_new_records"})
 
 
 def planned_pages(home: Path, covered: list[str], update: bool) -> int:
-    """The pages the job would read: every readable file's, or for an update those no delivery covers."""
+    """The pages the task would read: every readable file's, or for an update those no delivery covers."""
     records = home / "inputs" / "records"
     manifest = json.loads((records / chron_records.MANIFEST).read_text(encoding="utf-8"))
     skip = set(chron_records.expand_covered(records, covered)) if update else set()
@@ -56,7 +56,7 @@ def open_question(st: store.Store, job_id: int) -> str | None:
 
 
 def resume_waiting(s: Sitting, st: store.Store, job_id: int, unit: dict[str, Any], fresh: dict[str, Any]) -> None:
-    """A job waiting on a question goes on only once its cause is gone, by the runner's own signals; else it
+    """A task waiting on a question goes on only once its cause is gone, by the runner's own signals; else it
     stays waiting and the sitting ends as the last did. The firm is never asked (its answer cannot be read
     by code yet): SMD clears the cause.
 
@@ -64,7 +64,7 @@ def resume_waiting(s: Sitting, st: store.Store, job_id: int, unit: dict[str, Any
       moved (an approval recorded, or a new cycle). Nothing has been read; only unpaid steps run again.
     - ``example_needed``: the library read again; a base and an example there now answer it.
     - ``named_file_not_read``, ``no_new_records``: new files on the matter were laid out at this sitting's
-      start (``refresh_if_new_files``); the job is re-run on them.
+      start (``refresh_if_new_files``); the task is re-run on them.
     """
     code = open_question(st, job_id)
     if code is None:
@@ -102,7 +102,7 @@ def known_ids(home: Path) -> set[str]:
 
 
 def refresh_if_new_files(s: Sitting) -> None:
-    """A job waiting because a named file could not be read, or an update found nothing new: when the matter
+    """A task waiting because a named file could not be read, or an update found nothing new: when the matter
     lists a file it did not list when it was last pulled, the inputs are laid out again (``s.refreshed`` names
     the new files), else nothing is pulled: a file that cannot be pulled is never pulled again every sitting."""
     if not FILE_QUESTIONS & waiting_codes(s) or not (s.home / "inputs" / ".ready").exists():
@@ -133,7 +133,7 @@ def waiting_codes(s: Sitting) -> set[str]:
 
 
 def saved_counts(s: Sitting) -> dict[str, Any]:
-    """What the kind's ``pages`` step saved when it asked: the job's record-and-bill pages (its own count)."""
+    """What the kind's ``pages`` step saved when it asked: the task's record-and-bill pages (its own count)."""
     for unit in s.units:
         st = s.store_of(str(unit["unit"]))
         try:
@@ -147,7 +147,7 @@ def saved_counts(s: Sitting) -> dict[str, Any]:
     return {}
 
 
-#: The seat's limits setting as the chronology's facts carry it (workspace_broker/job_measures.py).
+#: The seat's limits setting as the chronology's facts carry it (workspace_broker/task_measures.py).
 OVERAGE_PROCEED = "proceed"
 
 
@@ -157,19 +157,19 @@ def overage_proceeds(s: Sitting) -> bool:
 
 
 def _pages(s: Sitting, pages: int | None) -> int:
-    """The pages the job reads: the gate's count when given, else what the kind saved, else the plan's."""
+    """The pages the task reads: the gate's count when given, else what the kind saved, else the plan's."""
     saved = saved_counts(s).get("pages") if pages is None else pages
     return saved if isinstance(saved, int) else planned_pages(s.home, list(s.facts.get("covered") or []), s.update)
 
 
 def read_pages(s: Sitting) -> int:
-    """The pages the job reads, as the allowance counts them (what a crossing record carries)."""
+    """The pages the task reads, as the allowance counts them (what a crossing record carries)."""
     return _pages(s, None)
 
 
 def approve_standing(s: Sitting, pages: int | None = None) -> bool:
-    """The setting's approval of the job's pages past the allowance, recorded on the seat as SMD's approval is
-    (the approval file and its billing row), and the approved pages read back; True when the job may go on.
+    """The setting's approval of the task's pages past the allowance, recorded on the seat as SMD's approval is
+    (the approval file and its billing row), and the approved pages read back; True when the task may go on.
     The seat writes once: an approval on file that covers the need is already so."""
     pages = _pages(s, pages)
     left = int(s.facts["limits"]["pages_left"])
@@ -183,13 +183,13 @@ def approve_standing(s: Sitting, pages: int | None = None) -> bool:
     if not read.get("ok"):
         return False
     s.facts["approved_pages"] = int(read["approved_pages"])
-    return True  # the job is driven again once, and its own check of the pages against the seat decides
+    return True  # the task is driven again once, and its own check of the pages against the seat decides
 
 
 def hold_allowance(s: Sitting, pages: int | None = None) -> str:
     """Over the page allowance: the seat row held on it with its page counts, once for these figures; the
     sitting waits for SMD's approval (or the next cycle). Nothing is sent to the firm. ``pages``: the pages
-    the job reads, when known (the gate's); else what the kind saved when it asked."""
+    the task reads, when known (the gate's); else what the kind saved when it asked."""
     limits = s.facts["limits"]
     pages = _pages(s, pages)
     left, approved = int(limits["pages_left"]), int(s.facts.get("approved_pages") or 0)
@@ -206,14 +206,14 @@ def hold_allowance(s: Sitting, pages: int | None = None) -> str:
     return f"waiting_allowance:{figures}"
 
 
-#: The steps at which the job's pages are read again against the seat before anything is filed: the step
+#: The steps at which the task's pages are read again against the seat before anything is filed: the step
 #: before the filing, and the filing itself (a sitting that starts there).
 GATE_STEPS = ("exhibits", "file")
 
 
 def job_pages(s: Sitting) -> int:
-    """The pages the job reads and the seat will debit: the DISTINCT pages (file, page) every client's runner
-    job has planned (its ``pages`` result's batches), counted once however many clients read them, as the
+    """The pages the task reads and the seat will debit: the DISTINCT pages (file, page) every client's runner
+    task has planned (its ``pages`` result's batches), counted once however many clients read them, as the
     delivery record counts them (chron_delivery ``matter_rows``). A plan with no batches listed counts its
     own total."""
     distinct: set[tuple[str, int]] = set()
@@ -237,7 +237,7 @@ def job_pages(s: Sitting) -> int:
 
 def allowance_gate(s: Sitting) -> str | None:
     """Before anything is filed: the seat's pages left and approved pages read again (a cycle can turn, or
-    the figures move, in a job of hours). None when the job's pages fit max(left, 0) + approved; ``allowance``
+    the figures move, in a task of hours). None when the task's pages fit max(left, 0) + approved; ``allowance``
     when they do not (``s.facts`` then holds the fresh figures, for the wait); else a read's code."""
     facts = s.seat(
         "chron_facts",

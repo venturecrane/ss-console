@@ -1,12 +1,12 @@
-"""A request handed over by the Operator, or a scheduled run, made into a record here, before any agent sees it.
+"""A request handed by the Operator, or a scheduled run, made into a record here, before any agent sees it.
 
     python -m eight.plumbing.take <row> --seat-app A --repo R --home ~/workrunner [--routine <entry>]
 
 It writes the request's matter, its cost limit, its conversation and, last, its ROUTE, the mark that it was taken here.
 With ``--routine`` the seat is asked nothing: the route alone is written, with the entry of ready_made.py it starts.
 
-Prints ``WORKRUNNER_END <row> <code>``, which bin/ops-workrunner-run waits for; at ``to_monitor`` it leaves the task
-bin/ops-monitor finds the request by.
+Prints ``WORKRUNNER_END <row> <code>``, which bin/ops-coordinator-run waits for; at ``to_monitor`` it leaves the task
+bin/ops-supervisor finds the request by.
 """
 
 from __future__ import annotations

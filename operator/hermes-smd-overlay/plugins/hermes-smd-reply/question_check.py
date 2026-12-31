@@ -16,8 +16,8 @@ is unclear), which pages SMD when it goes. Past its cap the model is told to
 send exactly that line, and a hold left unsent pages SMD as
 ``reply_held:firm_question``.
 
-Not checked: a bound reply (a job's delivery, an SMD note, a chronology hold's
-one question: words the broker or a job wrote), a reply to SMD's own address,
+Not checked: a bound reply (a task's delivery, an SMD note, a chronology hold's
+one question: words the broker or a task wrote), a reply to SMD's own address,
 a seat of any other vertical, and every line of the turn's required blocks
 (code's words).
 

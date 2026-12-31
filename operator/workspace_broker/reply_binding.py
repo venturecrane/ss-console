@@ -3,7 +3,7 @@ earlier email, once, and only to the person who sent it (copying the others on
 that email whom this seat may answer: MsGraphOps._request_participants).
 
 WHY IT EXISTS (2026-10-06). The reply lane (overlay ``hermes-smd-reply``) is keyed
-on the inbound message that opened the turn. A job's completion turn (a webhook
+on the inbound message that opened the turn. A task's completion turn (a webhook
 handoff) and a one-shot cron turn have no such message, so a chronology package
 could be delivered and its requester never told in her thread: every operator
 chronology thread was two messages, the request and "queued". The fix cannot be
@@ -16,16 +16,16 @@ the recipient. So the broker, which the agent cannot steer, decides:
 * its sender may be replied to (``scope.inbound_allow_from``), re-read from
   customer.yaml at bind time AND again at send time;
 * it has not been answered, and is not answered twice:
-    - a demand job: the job has ended (delivered or held; never failed, which is
+    - a demand task: the task has ended (delivered or held; never failed, which is
       SMD's to resolve), the email is
-      the job's ``request_ref`` and its sender the job's ``requester``; one reply
-      per (job, ending), so a job that fails, is resumed and delivers can still
+      the task's ``request_ref`` and its sender the task's ``requester``; one reply
+      per (task, ending), so a task that fails, is resumed and delivers can still
       say it delivered;
-    - a drafting job: exactly the demand job's rules, on the drafting ledger;
-    - a litigation status job (2026-10-07): a REQUESTED job takes the drafting
+    - a drafting task: exactly the demand task's rules, on the drafting ledger;
+    - a litigation status task (2026-10-07): a REQUESTED task takes the drafting
       rules on the litigation ledger (a reply in the requester's thread, never
-      a new message). A SCHEDULED job has no request email, so it sends ONE NEW
-      email: to the job's requester, who must
+      a new message). A SCHEDULED task has no request email, so it sends ONE NEW
+      email: to the task's requester, who must
       still be a Named Administrator and the first authored
       ``scheduled_recipients`` entry (re-read at bind time and at send time),
       under the fixed subject ``scheduled_subject`` composes. Nobody names the
@@ -37,11 +37,11 @@ the recipient. So the broker, which the agent cannot steer, decides:
       ``scheduled_recipients`` of ``negotiation-watch`` (re-read at bind time
       and at send time), under the subject ``negotiation_ledger.subject``
       composes. Nobody names the recipient or the subject, the model least of
-      all. A negotiation JOB never binds: only its notices are announced;
+      all. A negotiation TASK never binds: only its notices are announced;
     - an SMD note (2026-10-15): words SMD approved, recorded by root against a
       colleague's recent request email (``note_send``, whose preview
       checked the email, its sender, its age and that every identifier in the
-      words appears in it). It binds exactly as a delivered job does: the email
+      words appears in it). It binds exactly as a delivered task does: the email
       is the note's ``request_ref`` (a Graph id) and its sender the note's
       ``requester``; one reply per note. Nothing about an email's earlier
       answers matters here: the note is SMD's own, recorded once. A
@@ -50,10 +50,10 @@ the recipient. So the broker, which the agent cannot steer, decides:
       requester, who must still be a Named Administrator and ANY authored
       ``scheduled_recipients`` entry of ``smd-note`` (re-read at bind and at
       send time), under the subject the note recorded;
-    - a chronology job (2026-10-07): the same rules on the medchron ledger, one
-      reply per (job, outcome), and ONLY on delivery (2026-10-24, the Captain:
+    - a chronology task (2026-10-07): the same rules on the medchron ledger, one
+      reply per (task, outcome), and ONLY on delivery (2026-10-24, the Captain:
       the firm hears about a chronology only when it is delivered). A held
-      chronology is refused its reply exactly as a failed job is; SMD was
+      chronology is refused its reply exactly as a failed task is; SMD was
       paged when it stopped;
     - a bare message: the inbound turn that received it left an
       ``INBOUND_RECEIVED`` row and no ``REPLY_SENT`` row, it arrived within
@@ -103,19 +103,19 @@ from .thread_answered import after_finish, since_request
 from .transmit_verbs import dispatch_transmit
 
 KINDS = ("demand_job", "drafting_job", "handover_job", "litigation_job", "medchron_job", "negotiation_job", "note_job", "message")  # fmt: skip
-#: The job kinds: each binds on its own ledger with the same rules.
+#: The task kinds: each binds on its own ledger with the same rules.
 TASK_KINDS: frozenset[str] = frozenset(k for k in KINDS if k != "message")
 #: The kinds that bind with no wake: their reply is sent in code by the broker's own ``task_note_send``,
-#: never by a gateway turn (a hand-over the firm's workspace delivered, handover_return.py).
+#: never by a gateway turn (a handed request the firm's workspace delivered, handover_return.py).
 CODE_ONLY_KINDS = frozenset({"handover_job"})
 #: The kinds whose ledger carries its own reply mark (``mark_replied``): every
-#: job kind. The medchron ledger joined 2026-11-13: until then its once-only
+#: task kind. The medchron ledger joined 2026-11-13: until then its once-only
 #: rested on the bound_replies claim alone, and a reply could go out twice.
 _LEDGER_MARKED_KINDS = TASK_KINDS
 _NOUN = {
     "demand_job": "demand",
     "drafting_job": "drafting",
-    # 2026-12-09: a request the firm's workspace finished (handover_return.py): one reply per hand-over,
+    # 2026-12-09: a request the firm's workspace finished (handover_return.py): one reply per handed request,
     # in code's words, to the sender of the email the seat recorded.
     "handover_job": "hand-over",
     "litigation_job": "litigation status",
@@ -124,7 +124,7 @@ _NOUN = {
     "note_job": "SMD note",
 }
 #: How a binding reaches its person: a reply in their thread, or (a scheduled
-#: litigation job, a negotiation notice, or a new-message SMD note) one new
+#: litigation task, a negotiation notice, or a new-message SMD note) one new
 #: email to them, whose recipient and subject are the broker's (the overlay's
 #: scheduled wake takes only this mode).
 MODE_REPLY = "reply"
@@ -138,13 +138,13 @@ SCHEDULED_LANES = {
     # trigger='scheduled'), to an admin the smd-note skill authors.
     "note_job": "skill:smd-note",
 }
-#: The outcomes a requester is told about, for EVERY job kind (demand and
-#: drafting alike; the name predates the drafting lane). NOT ``failed``: a
-#: failed job is resumable and SMD's to resolve (a live demand job, 2026-10-06,
+#: The outcomes a requester is told about, for EVERY task kind (demand and
+#: drafting alike; the name predates the drafting kind). NOT ``failed``: a
+#: failed task is resumable and SMD's to resolve (a live demand task, 2026-10-06,
 #: told the firm to narrow its request after our own stage failed), so its
 #: reply is refused here and the failure goes to SMD's shortfall alert instead.
 REPLYABLE_DEMAND_STATES = frozenset({"delivered", "held"})
-#: The chronology lane's narrower set (2026-10-24, the Captain): the firm hears
+#: The chronology kind's narrower set (2026-10-24, the Captain): the firm hears
 #: from the Operator about a chronology ONLY when it is delivered. A held
 #: chronology is SMD's to finish, paged at the hold, and its wake turn (only a
 #: RUN rerouted to an UPDATE still has one) sends nothing.
@@ -152,7 +152,7 @@ REPLYABLE_MEDCHRON_STATES = frozenset({"delivered"})
 
 
 def replyable_states(kind: str) -> frozenset[str]:
-    """The ledger states a job of `kind` may be replied on."""
+    """The ledger states a task of `kind` may be replied on."""
     return REPLYABLE_MEDCHRON_STATES if kind == "medchron_job" else REPLYABLE_DEMAND_STATES
 
 
@@ -167,13 +167,13 @@ _GRAPH_ID = re.compile(r"^[A-Za-z0-9=_-]{16,512}$")
 
 
 def request_email(ops: MsGraphOps, ref: str) -> dict[str, Any] | None:
-    """The received email a job's ``request_ref`` names in this seat's Inbox,
-    or None. The one lookup a job's reply binds through (``verify``), and that
+    """The received email a task's ``request_ref`` names in this seat's Inbox,
+    or None. The one lookup a task's reply binds through (``verify``), and that
     a redo checks before it stages (``medchron_redo_reply``)."""
     ref = ref.strip()
     if _is_graph_ref(ref):
         # 2026-10-14: the Operator recorded a chronology request by the
-        # mailbox's own Graph id (job 01M4VJK2, and the 09-22 jobs), and an
+        # mailbox's own Graph id (task 01M4VJK2, and the 09-22 tasks), and an
         # RFC lookup of that id can never match, so the requester could
         # never be answered in her thread. A Graph id resolves the same
         # email through the same Inbox, sender and replyTo checks.
@@ -182,7 +182,7 @@ def request_email(ops: MsGraphOps, ref: str) -> dict[str, Any] | None:
 
 
 def _is_graph_ref(ref: str) -> bool:
-    """A job's ``request_ref`` that is the mailbox's Graph id, not an RFC
+    """A task's ``request_ref`` that is the mailbox's Graph id, not an RFC
     Message-ID: no '@', and only the characters a Graph id is made of."""
     return "@" not in ref and bool(_GRAPH_ID.match(ref))
 
@@ -190,7 +190,7 @@ def _is_graph_ref(ref: str) -> bool:
 class BindingRefused(MsGraphRefused):
     """The broker will not let a reply bind. The message is the sentence to relay.
 
-    ``code`` is a closed token for the job refusals a seat acts on in code
+    ``code`` is a closed token for the task refusals a seat acts on in code
     (overlay ``task_reply``, 2026-11-05): ``already_replied``, ``job_failed``,
     ``not_ended``. "" on every other refusal."""
 
@@ -214,7 +214,7 @@ class Verified:
     conversation_id: str
     mode: str = MODE_REPLY
     subject: str = ""
-    #: The job's ledger row as verified (job kinds only): what the fixed
+    #: The task's ledger row as verified (task kinds only): what the fixed
     #: wording is rendered from. Never a body, never sent.
     row: Any = None
 
@@ -283,7 +283,7 @@ def _marking_ledger(broker: BrokerContext, kind: str) -> Any:
         return _negotiation_ledger(broker)
     if kind == "note_job":
         # 2026-10-15: without this branch a note_job fell through to the demand
-        # ledger, which has no such id, so every note bind read "no job".
+        # ledger, which has no such id, so every note bind read "no task".
         return NoteLedger(str(broker.audit_db_path))
     if kind == "drafting_job":
         return _drafting_ledger(broker)
@@ -297,7 +297,7 @@ def _marking_ledger(broker: BrokerContext, kind: str) -> Any:
 
 
 def _parse(raw: Any) -> tuple[str, str]:
-    """(kind, identifier), where kind is a job kind, message or message_graph."""
+    """(kind, identifier), where kind is a task kind, message or message_graph."""
     if not isinstance(raw, dict):
         raise BindingRefused(
             "a reply binding names a demand, drafting, litigation status, negotiation, chronology or "
@@ -358,8 +358,8 @@ def _inbound_turn_did_not_reply(db_path: str, graph_message_id: str, since: str)
 
 
 def reply_key(kind: str, ident: str, row: dict[str, Any]) -> str:
-    """The bound-reply key a job's reply is claimed under. One reply per
-    (attempt, outcome): a resumed job (attempt + 1) that ends again is owed a
+    """The bound-reply key a task's reply is claimed under. One reply per
+    (attempt, outcome): a resumed task (attempt + 1) that ends again is owed a
     reply for its new outcome. Also what the runner daemon's reply watch
     matches (``delivery_proof.reply_status_verb``), so the two never disagree.
 
@@ -370,7 +370,7 @@ def reply_key(kind: str, ident: str, row: dict[str, Any]) -> str:
 
 
 def _verify_task(broker: BrokerContext, kind: str, ident: str, db_path: str) -> tuple[dict[str, Any], str]:
-    """A job binding's ledger checks: (the row, its reply key), or refused."""
+    """A task binding's ledger checks: (the row, its reply key), or refused."""
     noun = _NOUN[kind]
     row = task_ledger(broker, kind).read(ident)
     if row is None:
@@ -396,7 +396,7 @@ def _verify_task(broker: BrokerContext, kind: str, ident: str, db_path: str) -> 
 def _verify_scheduled(broker: BrokerContext, kind: str, ident: str, key: str, row: dict[str, Any]) -> Verified:
     """A scheduled run has no request email: ONE new email to its requester,
     who must still be the authored scheduled recipient, or nothing. A
-    negotiation job is announced by its notices, never itself."""
+    negotiation task is announced by its notices, never itself."""
     if kind == "negotiation_job":
         if not row.get("notice"):
             raise BindingRefused(
@@ -461,7 +461,7 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
         if found is not None:
             imid = found["internet_message_id"]
             if kind == "handover_job":
-                # A hand-over row names its request email, not a person: the reply goes to that email's
+                # A handed request row names its request email, not a person: the reply goes to that email's
                 # sender, who must still be someone this seat may answer (reply_refusal below).
                 expected_sender = found["sender"]
     elif kind == "message_graph":
@@ -483,7 +483,7 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
         if answered:
             raise _task_refused(answered, "thread_answered")
         if kind not in ("handover_job", "note_job") and bound_replies.no_reply_handed_answered(db_path, imid):
-            # Nothing had answered the email, so the workspace answered all of it while the job still ran.
+            # Nothing had answered the email, so the workspace answered all of it while the task still ran.
             raise _task_refused(
                 f"the email that asked for {_NOUN[kind]} job {ident} was already answered by the workspace; a second "
                 "reply is refused and nothing was sent. What the job filed is on its ledger.",
@@ -574,13 +574,13 @@ def bind_verb(
         # and runs its floors against it; it cannot change it.
         "sender": v.sender,
         "conversation_id": v.conversation_id,
-        # "new_message" only for a scheduled litigation job, a negotiation notice or a new-message
+        # "new_message" only for a scheduled litigation task, a negotiation notice or a new-message
         # SMD note: the broker sets
         # the recipient (``sender``) and this subject; the caller sends a body.
         "mode": v.mode,
         **({"subject": v.subject} if v.subject else {}),
         # The exact texts a reply the send holds to its words may be
-        # (fixed_wording, rendered by code from the job's row and the broker's
+        # (fixed_wording, rendered by code from the task's row and the broker's
         # own reads). Nothing at all on a reply the send will not refuse.
         **reply_text.bind_keys(broker, v.kind, v.row),
     }
@@ -588,7 +588,7 @@ def bind_verb(
 
 def _bound_body(v: Verified, payload: dict[str, Any], bound_ops: MsGraphOps) -> tuple[dict[str, Any], Any]:
     """The wire body and the ops call for a verified binding: a reply on the
-    verified email, or (a scheduled litigation job, a negotiation notice or a new-message SMD
+    verified email, or (a scheduled litigation task, a negotiation notice or a new-message SMD
     note) one new message whose
     recipient and subject are the broker's; a caller's to/cc/bcc/subject and
     attachments are never read. A handed request's reply carries the papers its
@@ -627,7 +627,7 @@ def reply_verb(
             action,
             # The participant fence's anchor is the email the broker just
             # verified, never one the caller named: a bound reply answers it.
-            # A scheduled litigation job, a negotiation notice or a new-message SMD note has no
+            # A scheduled litigation task, a negotiation notice or a new-message SMD note has no
             # such email: its one new
             # message is fenced as a send on the skill's authored lane
             # (settings.scheduled_recipients), and names no anchor.
@@ -667,7 +667,7 @@ def reply_verb(
 
 def _claiming_ops(broker: BrokerContext, ops: MsGraphOps, v: Verified, session_id: str) -> tuple[MsGraphOps, dict]:
     """A per-call copy of ``ops`` whose FIRST SENDING POST takes ``v``'s once-only
-    claim and marks the job's ledger, and nothing earlier: every GET, every
+    claim and marks the task's ledger, and nothing earlier: every GET, every
     refusal and every POST made on the read credential (which builds a draft and
     can send nothing) before it leaves the one reply unspent. ``state`` says
     whether the claim was taken, and when."""
@@ -711,7 +711,7 @@ def _settle_sent(broker: BrokerContext, db_path: str, v: Verified, result: Any) 
     """Settle a POST that returned. The send's own Sent Items lookup
     (``msgraph_ops._locate_sent``, retried with backoff) is the requester-side
     proof. Not found is not a failed send (the message is gone; resending would
-    duplicate it), so it is settled ``sent`` and, for a job's reply, SMD is
+    duplicate it), so it is settled ``sent`` and, for a task's reply, SMD is
     paged to look (proven delivery, 2026-10-13)."""
     lookup = str(result.get("lookup") or "") if isinstance(result, dict) else ""
     located = lookup.startswith("ok") if lookup else None
@@ -732,7 +732,7 @@ def _settle_sent(broker: BrokerContext, db_path: str, v: Verified, result: Any) 
 
 
 def _outcome(v: Verified) -> str:
-    """``<attempt>:<state>`` out of a job key, the ledger's reply key."""
+    """``<attempt>:<state>`` out of a task key, the ledger's reply key."""
     return v.key.split(":", 2)[2]
 
 

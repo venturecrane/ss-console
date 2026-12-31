@@ -1,7 +1,7 @@
 """A pause holds the runs the seat queues for the firm's workspace: while the client has the Operator paused a waiting
 run is offered to nobody and taken by nobody, and once the pause lifts it is taken once.
 
-Over the real lane gate, lanes, take and broker, with the rows they write read by the real ops machine pickup
+Over the real kind gate, kinds, take and broker, with the rows they write read by the real ops machine pickup
 (ops-machine/finisher/candidates.py). Every matter, name and word is made up (the kits' own)."""
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def close_route(lane, key: str) -> None:
 
 
 def offered(tmp: Path, rows: list[dict], kind: str) -> list[str]:
-    """The jobs the ops machine's pickup would start, an hour after these audit rows were written."""
+    """The tasks the ops machine's pickup would start, an hour after these audit rows were written."""
     ws = {"app": "ops-x", "seat_app": "hermes-x", "finisher": {"enabled_kinds": []}}
     ws["workrunner"] = {"enabled_kinds": [kind]}
     (tmp / "ws.json").write_text(json.dumps({"workspaces": {"x": ws}}))

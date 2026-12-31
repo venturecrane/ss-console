@@ -1,15 +1,15 @@
-"""The job child the host matrix runs (``host_matrix_kit.py``).
+"""The task child the host matrix runs (``host_matrix_kit.py``).
 
 It IS the runner: ``python host_matrix_child.py <subcommand> <task_dir> ...``
-calls the real ``tasks.__main__.main`` with the lane's own subcommand and
+calls the real ``tasks.__main__.main`` with the kind's own subcommand and
 arguments, so the real CLI arms the stop checkpoints, catches what it catches,
 writes ``verdict.json`` through ``verdict.write`` and exits with the code the
-real CLI maps. Only the lane's RUN class is swapped, for one that returns the
-verdict the matrix cell names, built by the lane's REAL verdict class
-(``<lane>/outcome.py``, the chronology driver's ``Outcome``). Nothing paid runs.
+real CLI maps. Only the kind's RUN class is swapped, for one that returns the
+verdict the matrix cell names, built by the kind's REAL verdict class
+(``<kind>/outcome.py``, the chronology driver's ``Outcome``). Nothing paid runs.
 
 The cell comes in on ``HOST_MATRIX_ENDING`` (added by the matrix after it
-recorded the env the lane built, so it never appears in a golden).
+recorded the env the kind of work built, so it never appears in a golden).
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ PROOF = {"readback": "confirmed", "files": PROOF_FILES, "review": "passed", "rev
 
 
 def _usage(task_dir: Path, lane: str) -> None:
-    """One paid call's receipt, through the real usage ledger the lane's spend reads."""
+    """One paid call's receipt, through the real usage ledger the kind's spend reads."""
     from tasks import ledger, spend
 
     paths = spend.ledgers(task_dir, lane)
@@ -38,7 +38,7 @@ def _usage(task_dir: Path, lane: str) -> None:
 
 def _wait_for_stop(task_dir: Path) -> None:
     """A run still working when the Machine stops: the real checkpoint raises
-    in an armed runner; an unarmed one is terminated by the lane's drain."""
+    in an armed runner; an unarmed one is terminated by the kind's drain."""
     from tasks import stop_request
 
     # The matrix stops the Machine only once the run is under way (its
@@ -58,8 +58,8 @@ def _wait_for_stop(task_dir: Path) -> None:
 
 
 def _smd_stop_now(task_dir: Path) -> None:
-    """SMD stops the job while it runs (``jobs stop``'s own writer), then the
-    run keeps going until the lane's grace ends it."""
+    """SMD stops the task while it runs (``tasks stop``'s own writer), then the
+    run keeps going until the kind's grace ends it."""
     from tasks import smd_stop
 
     smd_stop.request(task_dir, by="smd@example.test", why="host matrix stop", at=1_700_000_000.0)
@@ -80,7 +80,7 @@ def _before(task_dir: Path, lane: str) -> None:
     if ENDING == "stopped_by_smd_running":
         _smd_stop_now(task_dir)
     if ENDING == "broker_down_mid_run":
-        # The broker goes away while the job runs: the lane cannot record its ending.
+        # The broker goes away while the task runs: the kind of work cannot record its ending.
         sock = Path(os.environ["HOST_MATRIX_SOCKET"])
         sock.replace(sock.with_name(sock.name + ".down"))
 
@@ -89,11 +89,11 @@ def _state(ending: str) -> str:
     return {"delivered": "delivered", "held": "held", "broker_down_mid_run": "delivered"}.get(ending, "failed")
 
 
-# -- the verdicts, by each lane's real verdict class ---------------------------------
+# -- the verdicts, by each kind's real verdict class ---------------------------------
 
 
 def _verdict_class(module: str) -> Any:
-    """The lane's own verdict class, from a fixed table."""
+    """The kind's own verdict class, from a fixed table."""
     if module == "drafting":
         from tasks.drafting.outcome import Verdict
     elif module == "litigation":
@@ -117,7 +117,7 @@ def _one_object(module: str, **delivered: Any) -> Any:
 
 
 class _Run:
-    """Stands in for one lane's run class; its ``run()`` returns the cell's verdict."""
+    """Stands in for one kind's run class; its ``run()`` returns the cell's verdict."""
 
     lane = ""
     make: Any = None

@@ -1,4 +1,4 @@
-"""Root's half of a hand-over on the seat, called by the firm's workspace over the seat's own ssh.
+"""Root's half of a handed request on the seat, called by the firm's workspace over the seat's own ssh.
 
     python -m tasks.handover_seat row <owed id>
     python -m tasks.handover_seat mail <owed id>
@@ -19,9 +19,9 @@ Root only, with the broker's socket in the daemon's own variable (``daemon.SOCKE
 layout). Each subcommand is one broker verb of
 ``workspace_broker/handover_return.py``:
 
-* ``row``: the open hand-over row the workspace works from (``handed_row``);
+* ``row``: the open handed row the workspace works from (``handed_row``);
 * ``mail``: the request email and its thread up to the claim, read by id from the Operator's mailbox
-  (``handed_mail``); text, for the workspace's job home only;
+  (``handed_mail``); text, for the workspace's task home only;
 * ``attach``: ``{"owed_id", "attach": [{"file_id", "pages"?, "sha256"}]}``, whether the one reply can carry these
   papers of the matter's file (``handover_attach.prepare``): nothing is spooled or sent; what cannot go is answered as
   one plain sentence each, for the workspace to act on before it keeps its reply;
@@ -33,7 +33,7 @@ layout). Each subcommand is one broker verb of
   task's matter and its sha256 confirmed (:func:`unproven`: a file not there at that sha ends the row could-not,
   paged, and nothing is recorded or replied), then the delivery recorded and the row closed
   (``handed_deliver``), then the Operator's one reply sent in code by the broker itself
-  (``task_note_send``, kind ``handover_job``): no model, no gateway turn, once per hand-over. A row
+  (``task_note_send``, kind ``handover_job``): no model, no gateway turn, once per handed request. A row
   already delivered still asks for its reply, which answers ``already_sent`` when it went;
 * ``matter``: ``{"owed_id", "number", "id"}``, the workspace's matter for a row with none: the number is looked
   up through the seat's own connector (:func:`matter_lookup`) and an id that is not that number's is refused
@@ -45,9 +45,9 @@ layout). Each subcommand is one broker verb of
   holds no task but those named;
 * ``stop-open``: row g, ``{"job_id", "kind", "stop_code", "request_ref", "matter_number", "handover"}``
   (``handed_stop_open``).
-* ``answers``: every message received in a job's request thread after its one fixed question was asked,
+* ``answers``: every message received in a task's request thread after its one fixed question was asked,
   for the firm's workspace to read the firm's answer from (``firm_answer_thread``,
-  ``workspace_broker/firm_answer.py``); text, for the workspace's job home only;
+  ``workspace_broker/firm_answer.py``); text, for the workspace's task home only;
 * ``answer-file``: one file attached to such a message, base64 (``firm_answer_file``); with a byte offset, the
   piece of a larger file from there.
 * ``prefer``: ``{"owed_id", "quote", "kind", "signer", "about"}``, a sentence the signer wrote in a message of theirs in the
@@ -67,7 +67,7 @@ a ``deliver`` that has a reply are refused with that word before anything is ask
 an ending that sends nothing, go on.
 
 Prints one line, ``@@SEAT@@<json>``, and exits 0 when the broker answered: ids and codes only, but for ``answers``
-and ``answer-file``, whose text and bytes go to the workspace job home that asked for them.
+and ``answer-file``, whose text and bytes go to the workspace task home that asked for them.
 """
 
 from __future__ import annotations
@@ -101,7 +101,7 @@ ShaOf = Callable[[str, str], "str | None"]
 
 
 #: The connector's own settings (``smokeball_connector.client.build_client_from_env``): the names a matter read
-#: needs (the daemon's own list for its lanes), and nothing else, taken from the gateway when this root command has none (:func:`connector_env`).
+#: needs (the daemon's own list for its kinds of work), and nothing else, taken from the gateway when this root command has none (:func:`connector_env`).
 CONNECTOR_NAMES = tuple(n for n in CHILD_ENV_PASS if n.startswith("SMOKEBALL_"))
 #: The agent's user, whose gateway holds the connector's settings (``bin/seat-probe.sh`` reads the same process).
 GATEWAY_USER = "hermes"

@@ -2,11 +2,11 @@
 # DO NOT EDIT BY HAND. Regenerate: python3 operator/bin/gen-work-kinds.py
 # CI checks it is in sync (operator/bin/tests/test_job_lanes_generation.py).
 
-"""What still takes a job queued on a seat. Stdlib only."""
+"""What still takes a task queued on a seat. Stdlib only."""
 
 from __future__ import annotations
 
-#: Lane keys whose waiting job a firm's workspace takes off the seat.
+#: Kind keys whose waiting task a firm's workspace takes off the seat.
 WORKSPACE_KEYS: tuple[str, ...] = (
     "litigation-status",
     "litigation-status.deadlines",
@@ -17,7 +17,7 @@ WORKSPACE_KEYS: tuple[str, ...] = (
     "negotiation-watch",
 )
 
-#: Lane keys whose job the seat still runs itself, each with every class under it.
+#: Kind keys whose task the seat still runs itself, each with every class under it.
 SEAT_RUN_KEYS: tuple[str, ...] = (
     "document-drafter.library_setup",
     "document-drafter.library_setup_accept",
@@ -26,6 +26,6 @@ SEAT_RUN_KEYS: tuple[str, ...] = (
 
 
 def nothing_takes(key: str) -> bool:
-    """Whether a job of this lane key, queued on a seat, is taken by nothing: no workspace takes it off the
+    """Whether a task of this kind key, queued on a seat, is taken by nothing: no workspace takes it off the
     seat and the seat has no run for it. It never starts, whatever is repaired, and needs a hand finish."""
     return key not in WORKSPACE_KEYS and not any(key == k or key.startswith(f"{k}.") for k in SEAT_RUN_KEYS)

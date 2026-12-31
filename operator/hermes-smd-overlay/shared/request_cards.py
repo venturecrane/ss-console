@@ -13,20 +13,20 @@ When a firm person emails an Operator seat, SMD (team@smd.services) gets:
   :data:`NO_REPLY_AFTER` (at once when its turn died in a restart,
   :func:`shared.no_reply_handover.due`) and nothing else is already handling it, only when it
   could not be handed to the firm's workspace (``shared.no_reply_handover``);
-* a ``task_done`` card when a demand, drafting, litigation status or chronology job the request started
+* a ``task_done`` card when a demand, drafting, litigation status or chronology task the request started
   reaches ``delivered``, ``failed`` or ``held``;
-* a ``task_for_workspace`` card the moment a request asks for a kind of job not
-  proven on this seat (the lane-proof gate, ss-console
-  ``docs/runbooks/operator/work-kind-proof.md``): once per held job, from the hold
+* a ``task_for_workspace`` card the moment a request asks for a kind of task not
+  proven on this seat (the kind proof gate, ss-console
+  ``docs/runbooks/operator/work-kind-proof.md``): once per held task, from the hold
   note the root daemon writes on its ledger row (a scheduled run with no
   request is carded on its own), and once per seat for an in-turn skill the
   replying session read that is not proven (answered, never held);
 * a ``held_reply`` card the moment a person writes again in the thread of a
-  request whose job is HELD (2026-10-22: an attorney answered the Operator's
+  request whose task is HELD (2026-10-22: an attorney answered the Operator's
   one hold question in the thread, "just leave it out", and SMD learned it an
   hour later from his forward to the Captain). The card carries the person's
-  own opening words and the held job's id; the Operator cannot record a
-  decision on a held job, so the reader of this card does;
+  own opening words and the held task's id; the Operator cannot record a
+  decision on a held task, so the reader of this card does;
 * a ``handed`` card when the request is handed to the firm's workspace (and why), a
   ``handed_done`` card when the workspace's work on it ends, and ``handed_waiting``, the NO REPLY of a
   handed request nobody on the workspace has picked up (``shared.handed_cards``, 2026-12-23);
@@ -55,7 +55,7 @@ The three reads, all read-only:
   session, classified with the SAME ``_classify_call`` the shortfall alert uses.
 * ``demand_tasks`` / ``drafting_tasks`` / ``litigation_tasks`` / ``medchron_tasks`` in the same audit db file, joined on
   ``request_ref`` (the request's internetMessageId). A seat without one of those
-  tables simply has no jobs in that lane.
+  tables simply has no tasks in that kind of work.
 
 Card-sent state lives in its own gate-owned file (:class:`CardStore`), never in
 the agent's index, so each file has exactly one writer process. A card is
@@ -161,7 +161,7 @@ def followup_key(in_reply_to: str, sent_message_id: str) -> str:
 
 
 def task_done_key(vendor_message_id: str, state: str, attempt: int) -> str:
-    """One ``task_done`` card per job ENDING. A resumed job ends again (a new
+    """One ``task_done`` card per task ENDING. A resumed task ends again (a new
     attempt, or a new state), and that ending is its own card; keyed on the
     request hash so the console still groups it under its request. Not keyed on
     ``updated_at``: a same-state note rewrites it and would card one ending twice."""
@@ -231,7 +231,7 @@ class CardStore:
 
 
 def _parse_ts(value: object) -> datetime | None:
-    """An audit or job ``ts`` as an aware UTC datetime; None when unparseable."""
+    """An audit or task ``ts`` as an aware UTC datetime; None when unparseable."""
     if not isinstance(value, str) or not value.strip():
         return None
     text = value.strip()
@@ -293,7 +293,7 @@ def _session_calls(conn: sqlite3.Connection, sessions: list[str], horizon: str) 
     return out
 
 
-#: One fixed statement per lane (no table name is ever composed into SQL).
+#: One fixed statement per kind of work (no table name is ever composed into SQL).
 _TASK_SQL = {
     "demand": (
         "SELECT request_ref, state, reason, matter_number, updated_at, attempt, id FROM demand_tasks"
@@ -307,13 +307,13 @@ _TASK_SQL = {
         "SELECT request_ref, state, reason, matter_number, updated_at, attempt, id FROM medchron_tasks"
         " WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
     ),
-    # A litigation status job spans the firm's matters and files to the firm's
+    # A litigation status task spans the firm's matters and files to the firm's
     # library matter, so it names no matter on its card.
     "litigation": (
         "SELECT request_ref, state, reason, NULL AS matter_number, updated_at, attempt, id"
         " FROM litigation_tasks WHERE substr(updated_at,1,19) >= ? ORDER BY updated_at"
     ),
-    # The records jobs a seat ran before the firm's workspace took these requests (2026-12-25): the
+    # The records tasks a seat ran before the firm's workspace took these requests (2026-12-25): the
     # ledger is history, read so an email one of them answered is never alarmed as unanswered.
     "records": (
         "SELECT request_ref, CASE state WHEN 'review' THEN 'held' ELSE state END AS state,"
@@ -328,8 +328,8 @@ _TASK_SQL_NO_ATTEMPT = {
 
 
 def _task_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[str, dict]:
-    """``request_ref`` -> its job (lane, state, reason, matter, updated_at). A
-    missing table is a lane this seat does not run, not an error."""
+    """``request_ref`` -> its task (kind of work, state, reason, matter, updated_at). A
+    missing table is a kind of work this seat does not run, not an error."""
     wanted = set(refs)
     out: dict[str, dict] = {}
     if not wanted:
@@ -358,16 +358,16 @@ def _task_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[
 
 
 def _work_kind_rows(conn: sqlite3.Connection, lane: str, horizon: str) -> list:
-    """One lane's job rows with their ``attempt`` and class, the id last. A
+    """One kind's task rows with their ``attempt`` and class, the id last. A
     ledger older than the class column has no class; one older than the
-    attempt column (or a lane that never resumes) reads as attempt 1."""
+    attempt column (or a kind of work that never resumes) reads as attempt 1."""
     fallbacks = (_TASK_SQL[lane], _TASK_SQL_NO_ATTEMPT[lane])
     return request_card_kind.work_kind_rows(conn, lane, horizon, fallbacks)
 
 
-#: The rows a lane-proof hold notes, one fixed statement per lane. A held job
+#: The rows a kind proof hold notes, one fixed statement per kind of work. A held task
 #: is not claimed, so it is still submitted/queued (or failed, when the thing
-#: held was the resume of a failed job).
+#: held was the resume of a failed task).
 _HOLD_SQL = {
     "demand": (
         "SELECT id, request_ref, reason, created_at, updated_at, matter_number FROM demand_tasks"
@@ -394,7 +394,7 @@ _TASK_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 
 
 def _held_rows(conn: sqlite3.Connection) -> list[dict]:
-    """Every job waiting on its lane's proof. A lane this seat does not run
+    """Every task waiting on its kind's proof. A kind of work this seat does not run
     (no table, or a ledger older than the reason column) has none."""
     out: list[dict] = []
     for lane, sql in _HOLD_SQL.items():
@@ -460,7 +460,7 @@ def _sha(text: str) -> str:
 def _hold_cards(
     requests: list[dict], conn: sqlite3.Connection, proofs, done: set[str], now: datetime
 ) -> list[dict]:
-    """One card per held job: under its request when the request is indexed,
+    """One card per held task: under its request when the request is indexed,
     else on its own (a scheduled run, or a request the index never saw)."""
     by_ref: dict[str, dict] = {}
     for req in requests:
@@ -476,7 +476,7 @@ def _hold_cards(
             "task_work_kind": h["work_kind"],
             "held_task": h["id"],
             # why, and for a route SMD closed on purpose its why and when, so the card
-            # says the work runner takes it (ss-console request-card-email ``forWorkRunner``).
+            # says the workspace takes it (ss-console request-card-email ``forWorkRunner``).
             **proofs.card_why(h["key"]),
         }
         req = by_ref.get(str(h["ref"] or ""))
@@ -497,11 +497,11 @@ def _hold_cards(
 
 def _ended_before(skill: str, req: dict, sent: list, jobs: dict[str, dict], proofs) -> bool:
     """Whether this request's use of ``skill`` was over before the skill stopped
-    being proven: its job ended (delivered, failed, held; a job SMD stopped and
+    being proven: its task ended (delivered, failed, held; a task SMD stopped and
     filed by hand ends failed), or its reply went out before the revocation's
     recorded time. The proof state is read NOW, so without this a revocation
     made every old request in the index whose session read the skill look like
-    its first use (ashton-price 2026-12-07 and 2026-12-11: a delivered job's
+    its first use (ashton-price 2026-12-07 and 2026-12-11: a delivered task's
     request paged "NEW KIND OF ASK, first use" days later)."""
     task = _task_of(req, jobs)
     if task is not None and task["state"] in TASK_TERMINAL:
@@ -565,7 +565,7 @@ def _action_class(tool: str) -> str:
 
 
 def _reason_token(value: object) -> str | None:
-    """The leading word of a job's reason, as a closed token. The free text after
+    """The leading word of a task's reason, as a closed token. The free text after
     it (which can name a document) never leaves the seat."""
     if not isinstance(value, str):
         return None
@@ -615,7 +615,7 @@ def decide(
     ``followup`` card quotes and which replies may be carded at all; None
     decides no ``followup`` cards.
 
-    ``proofs`` (the seat's proven lanes, :func:`shared.work_kind_proofs.load`)
+    ``proofs`` (the seat's proven kinds of work, :func:`shared.work_kind_proofs.load`)
     turns on the task_for_workspace cards; None decides the other kinds only.
 
     ``requests`` are :func:`shared.request_index.read_requests` rows; ``done``
@@ -647,8 +647,8 @@ def decide(
         | {r["vendor_message_id"] for r in requests}
     )
     tasks = _task_rows(audit_conn, refs, horizon)
-    # A request handed to the firm's workspace is carded from its hand-over row (shared.handed_cards):
-    # it has no lane job and, with whole_email on, no reply of the seat's own.
+    # A request handed to the firm's workspace is carded from its handed request row (shared.handed_cards):
+    # it has no kind task and, with whole_email on, no reply of the seat's own.
     handed = handed_cards.rows(audit_conn, now)
     held_by = handed_cards.holders(handed)
 
@@ -698,7 +698,7 @@ def decide(
 def _task_done_card(
     key: str, base: dict, received: datetime, ended: datetime, job: dict, replies: int
 ) -> dict:
-    """The ``task_done`` card of a request's job that ended."""
+    """The ``task_done`` card of a request's task that ended."""
     return {
         "card_key": key,
         "kind": "task_done",
@@ -717,7 +717,7 @@ def _task_done_card(
 
 def _task_done_body(job: dict) -> dict:
     """A ``task_done`` card's ``task``: its kind of work, ending, reason token, and kind
-    (its lane-proof key, ``shared.request_card_kind``; None when unknown)."""
+    (its kind proof key, ``shared.request_card_kind``; None when unknown)."""
     return {
         "work_kind": job["work_kind"],
         "state": job["state"],
@@ -855,11 +855,11 @@ def _task_of(req: dict, jobs: dict[str, dict]) -> dict | None:
 
 
 def _held_reply_cards(requests: list[dict], jobs: dict[str, dict], done: set[str]) -> list[dict]:
-    """One card per message a person wrote in the thread of a request whose job
+    """One card per message a person wrote in the thread of a request whose task
     is HELD, at once (no quiet wait: SMD is the one who has to act). The
     thread is the provider's conversation id, recorded at intake; the request
-    whose job it is about is the earliest message in that thread with a job.
-    The message that queued the job is not a follow-up to itself."""
+    whose task it is about is the earliest message in that thread with a task.
+    The message that queued the task is not a follow-up to itself."""
     by_thread: dict[str, list[dict]] = {}
     for req in requests:
         thread = req.get("thread_ref")
@@ -1089,7 +1089,7 @@ def send_due_cards(
             k: done_at for k, (_first, _n, done_at) in state.items() if done_at is not None
         }
         # Mail the gateway has not taken comes first and whatever the ledger says:
-        # an alarm, never a hand-over, since the poller may still deliver it
+        # an alarm, never a handed request, since the poller may still deliver it
         # (shared.msgraph_held).
         cards = msgraph_held.due_cards(set(landed_at), now)
         cards += _request_cards_due(

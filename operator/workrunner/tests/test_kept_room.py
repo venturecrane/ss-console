@@ -1,6 +1,6 @@
 """What a step keeps never fills the volume (2026-12-07): a chronology's exhibits filled a workspace volume and
 the keep failed as "kept file could not be stored: OSError", a refused call the step failed on. Now a keep that
-would pass the spare, or meets a full disk while it writes, defers the job (``no_space``): not an attempt,
+would pass the spare, or meets a full disk while it writes, defers the task (``no_space``): not an attempt,
 nothing half written, the sitting ended so the driver holds it ``no_space``.
 """
 
@@ -154,7 +154,7 @@ def test_a_paid_runs_file_on_a_full_volume_holds_the_step_and_the_resume_keeps_i
     assert run.job_id in rt.out_of_time  # the sitting ends
     assert sitting_end.deferred_ending(rt.store.conn, job_id, "gather", "gather") == "no_space"
 
-    full["on"] = False  # SMD frees the volume; the next sitting claims the job at the same step
+    full["on"] = False  # SMD frees the volume; the next sitting claims the task at the same step
     again = steps.begin_attempt(rt, claim(rt, job_id), "gather")
     reply = executor.serve(rt, again, ask)["ok"]
     assert runs == [1]  # replayed from the calls table, never run or paid again

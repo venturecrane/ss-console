@@ -1,11 +1,11 @@
 """A failed redo blocks another redo of the same chronology until SMD marks it handled.
 
 WHY (2026-12-03, the bug review of the redo). A failed redo freed its delivered
-job for another at once, so a redo that failed for a reason nobody had looked at
+task for another at once, so a redo that failed for a reason nobody had looked at
 could be followed by a second paying the same way. Now a failed redo counts as in
 flight (``medchron_redo.in_flight``) until SMD names it handled: root's redo
-submit carries ``redo.handled`` (``redo_form --handled <job id>``), each id a
-failed redo of the same delivered job, and the queued redo records the mark here
+submit carries ``redo.handled`` (``redo_form --handled <task id>``), each id a
+failed redo of the same delivered task, and the queued redo records the mark here
 with who asked and why. A check-only submit (``redo.check_only``) excuses the
 named ids without recording anything.
 """

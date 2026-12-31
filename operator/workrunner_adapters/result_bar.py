@@ -130,7 +130,7 @@ def _fixable(home: Path) -> bool:
     """Whether the lead can still bring a measured run. Not when a run on the row ended cleared by a person or not
     met (a rerun returns that run), and not when the latest run can no longer be resumed (the route's own
     ``failed:step_in:``). Every other ending (a failed step, a deadline, a seat that did not answer, a name the
-    lead mistyped, a refusal) leaves the recipe to be run again: ops-monitor's own repeat page stops a loop."""
+    lead mistyped, a refusal) leaves the recipe to be run again: ops-supervisor's own repeat page stops a loop."""
     from workrunner_adapters import side_run
     from workrunner_adapters.row_recipe import KIND
 

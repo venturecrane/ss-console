@@ -1,7 +1,7 @@
-"""machine.lane_memory_mb -> the lane cgroup cap env (tasks.work_kind_memory).
+"""machine.lane_memory_mb -> the kind cgroup cap env (tasks.work_kind_memory).
 
 The entrypoint passes these words to the daemon; boot smoke counts
-authored_bytes. Unauthored or out-of-bounds means no words, so every lane
+authored_bytes. Unauthored or out-of-bounds means no words, so every kind of work
 keeps its code default exactly.
 """
 
@@ -55,7 +55,7 @@ def test_unauthored_or_invalid_means_the_code_default(doc: dict) -> None:
 
 def test_demand_value_reaches_every_work_kind_that_can_create_the_shared_cgroup() -> None:
     # Drafting, litigation and negotiation each create the demand cgroup at
-    # THEIR OWN cap when they run before the demand lane; a demand-only export
+    # THEIR OWN cap when they run before the demand kind of work; a demand-only export
     # would let a 1 GiB default land in a cgroup authored at 512 MiB.
     assert set(WORK_KIND_ENVS["demand"]) == {
         demand_work_kind.MEMORY_ENV,
@@ -93,7 +93,7 @@ def test_built_work_kinds_carry_the_authored_caps(
     kind_mod: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     # What the entrypoint's `env NAME=BYTES ...` hands the daemon is what each
-    # built lane holds as memory_max, the value _cgroup_preexec writes.
+    # built kind holds as memory_max, the value _cgroup_preexec writes.
     for word in env_words(_doc({"medchron": 1024, "demand": 512})):
         name, value = word.split("=")
         monkeypatch.setenv(name, value)
@@ -158,7 +158,7 @@ def test_smoke_fails_an_authored_cap_that_does_not_fit(tmp_path: Path) -> None:
 
 
 def test_smoke_counts_the_shared_cgroup_when_only_litigation_is_staged(tmp_path: Path) -> None:
-    # FALSIFIER: the litigation lane writes the demand cgroup (litigation_work_kind.MEMORY_ENV
+    # FALSIFIER: the litigation kind writes the demand cgroup (litigation_work_kind.MEMORY_ENV
     # is in WORK_KIND_ENVS["demand"]), so a seat staging only litigation-firm.yaml must
     # count the 1024 MiB default; 1024 - 512 leaves 512, so this exits non-zero.
     cfg = tmp_path / "var/lib/smd-config"

@@ -2,9 +2,9 @@
 
 Split out of ``medchron_verbs.py`` (2026-12-06) when the dollar-limit resume
 took that module over the size ceiling: these rules are one decision, "may
-SMD restart this held job", read by the resume verb alone.
+SMD restart this held task", read by the resume verb alone.
 
-A held job is parked by default (the daemon never re-runs one: re-running
+A held task is parked by default (the daemon never re-runs one: re-running
 changes nothing but the audit log). Five kinds of hold are SMD's to restart:
 a hold at the final audit gate or another hold that is our own pipeline's
 (``audit_gate_hold``), a hold at the visit check (``VISIT_CHECK_HOLD_PREFIX``,
@@ -38,7 +38,7 @@ DOLLAR_LIMIT_KEYS = ("monthly_budget_usd", "per_job_cap_usd")
 
 
 def audit_gate_hold(row: dict[str, Any]) -> bool:
-    """A job held at the final audit gate, which a resume re-enters (2026-10-07).
+    """A task held at the final audit gate, which a resume re-enters (2026-10-07).
 
     That hold is OURS: the loop left a claim it exists to weaken or drop, which
     is a pipeline defect, and once the fix ships the audit stage re-runs from its
@@ -90,7 +90,7 @@ def allowance_overage(request: dict[str, Any], row: dict[str, Any]) -> dict[str,
     """SMD's approval of pages past the cycle allowance (``tasks.medchron.allowance
     approve``, root only, no agent tool): the one resume a page-allowance hold
     takes. None when the request carries no approval; refused when it carries
-    a malformed one or the job is not held on the allowance."""
+    a malformed one or the task is not held on the allowance."""
     pages = request.get("allowance_approved_pages")
     if pages is None:
         return None
@@ -103,12 +103,12 @@ def allowance_overage(request: dict[str, Any], row: dict[str, Any]) -> dict[str,
 
 
 def limit_raised(request: dict[str, Any], row: dict[str, Any]) -> dict[str, Any] | None:
-    """SMD's resume of a job held on a dollar limit after raising it
+    """SMD's resume of a task held on a dollar limit after raising it
     (``tasks.medchron.allowance resume-limit``, root only, no agent tool,
     2026-12-06). Until then nothing released such a hold. The runner re-checks
     both limits before every paid stage and call, so a resume whose limit was
     not raised holds again at no cost. None when the request carries no
-    ``limit_raised_by``; refused when the job is not held on a dollar limit."""
+    ``limit_raised_by``; refused when the task is not held on a dollar limit."""
     if request.get("limit_raised_by") is None:
         return None
     by = _by(request, "limit_raised_by", "raised the limit")
@@ -117,14 +117,14 @@ def limit_raised(request: dict[str, Any], row: dict[str, Any]) -> dict[str, Any]
     return {"limit_raised_by": by}
 
 
-#: The record field that carries SMD's approval of a workspace-held job's overage.
+#: The record field that carries SMD's approval of a workspace-held task's overage.
 WORKSPACE_OVERAGE_FIELD = "allowance_overage"
 
 
 def workspace_record(
     fields: dict[str, Any], state: str, read: Callable[[str], dict[str, Any] | None], job_id: str
 ) -> dict[str, Any] | None:
-    """The work-runner fields a ``medchron_task_record`` may carry, checked against
+    """The workspace fields a ``medchron_task_record`` may carry, checked against
     the row before the move: its debit date (``medchron_take.debit_now``) and
     SMD's approved overage (``workspace_overage``, returned for the audit row).
     Reads the row only when one of them is there."""
@@ -138,9 +138,9 @@ def workspace_record(
 
 
 def workspace_overage(fields: dict[str, Any], state: str, row: dict[str, Any] | None) -> dict[str, Any] | None:
-    """SMD's approved overage on a job the firm's workspace took and held on the
+    """SMD's approved overage on a task the firm's workspace took and held on the
     page allowance (``tasks.medchron.allowance approve``, 2026-12-07), popped
-    from a ``medchron_task_record``'s fields. The workspace job has no daemon to
+    from a ``medchron_task_record``'s fields. The workspace task has no daemon to
     resume and never leaves ``running`` (the ops machine's pickup re-offers only
     a ``workrunner`` row), so the approval rides a same-state record from the
     wait (``workrunner: waiting on page allowance approval``) to another

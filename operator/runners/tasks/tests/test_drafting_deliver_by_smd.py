@@ -1,5 +1,5 @@
 """`tasks.drafting.deliver_by_smd`: a document SMD drafted and filed by hand becomes the
-drafting job's delivery, so the attorney's next "please change X" in that thread
+drafting task's delivery, so the attorney's next "please change X" in that thread
 revises it instead of queuing a fresh draft (2026-11-19).
 
 Driven against the REAL broker: the drafting verbs and ledger, and the real
@@ -141,7 +141,7 @@ def seat(tmp_path):
 
 
 def _ended(seat, how: str) -> str:
-    """A drafting job submitted the way the gateway submits one, claimed, and
+    """A drafting task submitted the way the gateway submits one, claimed, and
     ended ``how``: held, failed, or stopped by SMD (``tasks.stop``)."""
     broker, _client, work_kind, _db, queue = seat
     out = broker.handle(
@@ -150,7 +150,7 @@ def _ended(seat, how: str) -> str:
     jid = out["job_id"]
     jd = work_kind.task_dir(jid)
     jd.mkdir(parents=True)
-    (queue / f"{jid}.json").replace(jd / "envelope.json")  # the claim moves it into the job dir
+    (queue / f"{jid}.json").replace(jd / "envelope.json")  # the claim moves it into the task dir
 
     def record(state, fields):
         broker.handle(
@@ -351,7 +351,7 @@ def test_the_daemon_env_is_read_by_name_only(tmp_path, daemon):
 
 
 def test_the_chronology_keeps_its_own_order(seat):
-    """The shared write order is per lane: the chronology (live) still records
+    """The shared write order is per kind of work: the chronology (live) still records
     the ledger before its proof; only the drafting plan sets proof_first."""
     calls: list[str] = []
 
@@ -456,7 +456,7 @@ def test_an_incomplete_file_triple_is_refused(seat, change, match):
 
 
 def test_exhibits_are_recorded_as_exhibits_and_a_change_to_them_is_smds_not_too_many_sets(seat):
-    """The second review, 2026-12-07: the work runner files code-cut exhibit PDFs beside
+    """The second review, 2026-12-07: the workspace files code-cut exhibit PDFs beside
     the responses, and the recorder took only draft and attorney_notes, so they were
     recorded as drafts. A change request then counted every exhibit part as a set to
     revise: 26 parts and two responses are 28 units, about the most a revision takes
@@ -479,7 +479,7 @@ def test_exhibits_are_recorded_as_exhibits_and_a_change_to_them_is_smds_not_too_
 
 
 def test_an_exhibit_index_filed_as_its_own_document_is_accepted(seat):
-    """The old lane's name for a filed exhibit index (``exhibit_change``): accepted, never a set."""
+    """The old kind's name for a filed exhibit index (``exhibit_change``): accepted, never a set."""
     broker, _client, work_kind, _db, _queue = seat
     jid = _ended(seat, "stopped")
     rec = _rec()
@@ -568,7 +568,7 @@ def test_the_default_records_the_delivery_with_no_wake(seat):
 
 
 def test_a_planned_tasks_reply_lines_are_recorded_only_in_the_planners_fixed_words(seat):
-    """The work runner's planned discovery set carries who its sets cover in the record (records_contract.order
+    """The workspace's planned discovery set carries who its sets cover in the record (records_contract.order
     ``reply_lines``); the reply says them from the row. FALSIFIER: record any line, and free words reach the firm."""
     broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "stopped")
@@ -653,7 +653,7 @@ def test_notify_refuses_an_old_file_whose_filed_at_is_older_than_a_day(seat):
 
 @pytest.mark.parametrize("hermes", [None, "Not/AZone"])
 def test_with_no_timezone_in_the_env_the_authored_zone_dates_today(seat, monkeypatch, tmp_path, hermes):
-    """FALSIFIER (review of 61d331b1c): the jobs daemon runs with neither
+    """FALSIFIER (review of 61d331b1c): the tasks daemon runs with neither
     HERMES_TIMEZONE nor TZ (templates/entrypoint.sh), so "filed today" never
     passed on a seat. The live customer.yaml's business_hours.timezone answers;
     an invalid HERMES_TIMEZONE falls through to it."""
@@ -696,7 +696,7 @@ def test_notify_with_a_valid_record_arms_the_wake_and_names_the_email(seat):
     p = dbs.plan(work_kind, jid, _rec(), **kw)
     assert p["email"].startswith("the Operator WILL email the attorney: ")
     assert [c["file_id"] for c in p["checked"]] == ["file-set-one", "file-set-two"]
-    assert kw["seat_factory"]().read == [MATTER]  # read by id on the job's own matter
+    assert kw["seat_factory"]().read == [MATTER]  # read by id on the task's own matter
     dbs.apply(work_kind, p)
     assert _wakes(work_kind) == [jid] and work_kind._daemon_state(jid)["wake"]["pending"] is True
 
@@ -746,9 +746,9 @@ def test_a_work_kind_delivery_wake_carries_no_hand_lines(seat):
 
 
 def test_a_court_form_alone_is_recorded_as_the_tasks_document_under_its_own_role(seat):
-    """Form interrogatories only (2026-12-13): the work runner files the filled court form (role ``form``) and its
-    note, and no Word draft. The record takes the form as the job's document, under its own role, so a change
-    request never hands it to the Word lane as a set. FALSIFIER: drop "form" from ROLES or DOCUMENT_ROLES and
+    """Form interrogatories only (2026-12-13): the workspace files the filled court form (role ``form``) and its
+    note, and no Word draft. The record takes the form as the task's document, under its own role, so a change
+    request never hands it to the Word kind as a set. FALSIFIER: drop "form" from ROLES or DOCUMENT_ROLES and
     this record is refused."""
     broker, _client, work_kind, _db, _queue = seat
     jid = _ended(seat, "stopped")

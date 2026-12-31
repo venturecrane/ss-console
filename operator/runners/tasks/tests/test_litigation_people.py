@@ -1,5 +1,5 @@
 """A people scope (2026-10-24): who a litigation request is about, resolved in
-the job against Smokeball's staff list, and every matter those people hold ANY
+the task against Smokeball's staff list, and every matter those people hold ANY
 staff role on, in the status list and the deadlines report alike.
 
 The incident: an attorney asked for "every litigated file I'm tagged on", and

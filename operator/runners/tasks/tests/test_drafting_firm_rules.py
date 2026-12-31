@@ -6,7 +6,7 @@ THE DEFECT. An attorney's layout rule was installed to the seat's spec store
 documents read it, so the next brief ignored it. The seat's spec applier now
 compiles a mechanical rule into ``classes/work_product/layout.json``
 (``shared/layout_rules.py`` in the overlay) and ``firm_rules`` lays it over the
-firm's layout at job start: on our renderer through ``format.layout``, on the
+firm's layout at task start: on our renderer through ``format.layout``, on the
 firm's own Word file by revise's in-place editor, proven to touch only the
 rule's leaves. Every fixture is synthetic.
 """
@@ -62,7 +62,7 @@ def _install(spec_dir: Path, *texts: str) -> dict:
     return doc
 
 
-# ---- parity: the seat's compiler and this lane hold one key set --------------------------
+# ---- parity: the seat's compiler and this kind hold one key set --------------------------
 def test_the_compilers_keys_are_the_work_kinds_keys():
     assert LR.LAYOUT_KEYS == layout_keys.LAYOUT_KEYS
     assert set(LR.LAYOUT_KEYS) <= set(firm.LAYOUT_KEYS)
@@ -319,7 +319,7 @@ def test_a_relative_rule_carried_by_hand_changes_nothing():
     assert notes == []
 
 
-# ---- Fix A in the lane: a class on pleading paper or a base never takes line_spacing -------
+# ---- Fix A in the kind: a class on pleading paper or a base never takes line_spacing -------
 @pytest.mark.parametrize("paper, on_base", [("pleading", False), ("plain", True), ("pleading", True)])
 def test_double_spaced_with_no_class_named_becomes_the_pitch_where_the_pitch_rules(paper, on_base):
     rules = [_rule(layout={"line_spacing": 2.0, "heading_line_spacing": 2.0})]
@@ -344,7 +344,7 @@ def test_single_spaced_is_refused_where_the_pitch_rules():
     assert layout == {} and rows[0]["applied"] is False and rows[0]["refused"] is True
 
 
-# ---- job start ----------------------------------------------------------------------------
+# ---- task start ----------------------------------------------------------------------------
 class _Run:
     def __init__(self, tmp_path: Path, base: bool = False) -> None:
         self.cls = "mediation_brief"
@@ -467,7 +467,7 @@ def test_a_torn_store_writes_a_row_and_applies_nothing(tmp_path, spec_store, cap
 
 
 def test_a_resume_after_repair_reads_the_rules_a_torn_start_could_not(tmp_path, spec_store):
-    """FAILS ON #3784: the empty result was frozen in the job's state."""
+    """FAILS ON #3784: the empty result was frozen in the task's state."""
     _install(spec_store, "Three blank lines before the court name.")
     p = spec_store / firm_rules.LAYOUT_REL
     good = p.read_bytes()

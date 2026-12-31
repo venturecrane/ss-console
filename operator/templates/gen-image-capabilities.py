@@ -28,7 +28,7 @@ AUTHORITATIVE SOURCES, imported or parsed rather than restated:
     Parsed, not imported, because the broker lives in its own venv.
   * settings names: ``shared.seat_config.SETTINGS_NAMES``, the version of the
     settings-name table this image's readers carry (operator/contracts/
-    client-settings-names.yaml). The jobs bundle's manifest declares its own.
+    client-settings-names.yaml). The tasks bundle's manifest declares its own.
   * paths: a walk of the image's real tree, minus the volume mount (/opt/data,
     which shadows anything baked there), the Hermes source tree (a skill cites
     its venv's bin, never its source), and package internals no skill names.
@@ -134,7 +134,7 @@ DEFAULT_BUNDLE_PATHS = "/app/tasks-bundle-paths.txt"
 
 
 def bundle_paths(listing: Path, root: str = "/opt") -> list[str]:
-    """The jobs bundle's guaranteed paths (ADR 0100 W5), each under a mount root
+    """The tasks bundle's guaranteed paths (ADR 0100 W5), each under a mount root
     this image actually leaves for it. The bundle, not the image, carries the
     file; scripts/ci-publish-bundle.sh refuses a bundle missing any of them."""
     if not listing.is_file():

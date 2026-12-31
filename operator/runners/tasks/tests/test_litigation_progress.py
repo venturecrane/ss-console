@@ -1,4 +1,4 @@
-"""The long stages say where they are (counts only), and the lane's heartbeat
+"""The long stages say where they are (counts only), and the kind's heartbeat
 does not depend on the log."""
 
 from __future__ import annotations

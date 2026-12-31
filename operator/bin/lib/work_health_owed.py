@@ -3,13 +3,13 @@
 THE NO-LOOKBACK READ (shared with ``work_health_proof``'s owed served sets):
 
     read_open_owed(slug) -> Optional[dict]
-        {"owed": [row, ...], "owed_jobs": [job, ...]}, or None when the seat
+        {"owed": [row, ...], "owed_jobs": [task, ...]}, or None when the seat
         could not be read (the caller then falls back to the windowed rows).
         row: {"id", "created_at", "kind", "request_ref", "document_class",
               "matter_number", "refusal_code", "detail", "taker", "reason",
               "deadline_at"}  (broker smd_owed table; the last three a
-              hand-over's, workspace_broker/handover.py)
-        job: {"id", "state", "matter_number", "message_ref", "delivery_json"}
+              handed request's, workspace_broker/handover.py)
+        task: {"id", "state", "matter_number", "message_ref", "delivery_json"}
              one DELIVERED drafting_jobs row whose delivery_json.served_sets
              has a set with status != "filed" or told != true.
         Source: the seat's ``smd_owed`` runtime kind -> broker ``smd_owed_open``
@@ -23,11 +23,11 @@ The broker records the work in the step it arises (``workspace_broker/smd_owed.p
 a drafting request refused on our side (the attorney was given the normal
 acknowledgment), or a question the help guide does not answer (he was told the
 Operator would research it and get back to him), or an addition to a draft whose
-job had stopped (he was given the revise acknowledgment; the item names the
-job, and delivering it by hand closes the item). Each is listed here until SMD closes it
+task had stopped (he was given the revise acknowledgment; the item names the
+task, and delivering it by hand closes the item). Each is listed here until SMD closes it
 in ``work-health-closed.yaml`` (``job: <owed id>``), or, for a drafting request
-opened as a job and delivered by hand, until that job is delivered (the broker
-stops returning it) or a job for the same request is accepted (the broker
+opened as a task and delivered by hand, until that task is delivered (the broker
+stops returning it) or a task for the same request is accepted (the broker
 closes it then).
 
 SMD's own "record this rule" tasks (``rule_stated``, ``rule_needs_person``;
@@ -152,13 +152,13 @@ _WHAT = {
         "is in hand, so the work is owed. Request email {ref}."
     ),
 }
-#: A hand-over row (``workspace_broker/handover.py``): its ``taker`` says who has it now.
+#: A handed row (``workspace_broker/handover.py``): its ``taker`` says who has it now.
 _WITH_WORKSPACE = "With the firm's workspace (hand-over {reason}) since {at}, due back by {due}: "
 _WORKSPACE_TODO = (
     "Nothing to do while the workspace has it: if it is not delivered by {due} the seat ends it and pages SMD."
 )
 _COULD_NOT = "Handed to the firm's workspace ({reason}), which could not finish it; ours again: "
-#: A hand-over the workspace finished and STAGED for SMD's check (workrunner_adapters/handover_staged.py):
+#: A handed request the workspace finished and STAGED for SMD's check (workrunner_adapters/handover_staged.py):
 #: nothing filed and no reply sent. ONE RULE: listed while the row is open and the workspace's, whatever ends
 #: it (the finish, the row ended back to SMD, delivered another way), and a MISS once it has waited past
 #: STAGED_AFTER. The seat's deadline for it is the longer staged one (handover.STAGED_DEADLINE).
@@ -178,9 +178,9 @@ _STAGED_TODO = (
     "go on with workrunner_adapters.hand_finish save {owed}. If the check fails, end the row back "
     "to SMD with workrunner_adapters.hand_closed (--end-row) and do it by hand. The seat ends it at {due}."
 )
-#: How long a hand-over row may wait with the workspace before its first read (the claim, ``claimed_at``) and
-#: still be on its way: the tick offers it every 10 minutes, behind at most a live document job. Past this, a row
-#: never started is a MISS, flagged as its own new line so a stuck hand-over never sits under "nothing to do".
+#: How long a handed row may wait with the workspace before its first read (the claim, ``claimed_at``) and
+#: still be on its way: the tick offers it every 10 minutes, behind at most a live document task. Past this, a row
+#: never started is a MISS, flagged as its own new line so a stuck handed request never sits under "nothing to do".
 NOT_STARTED_AFTER = timedelta(minutes=60)
 KIND_NOT_STARTED = "handover_not_started"
 RANK_NOT_STARTED = 21
@@ -266,7 +266,7 @@ _TODO = {
 
 
 def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, list[dict]]]:
-    """The seat's open owed items and owed served-set jobs, no lookback; None
+    """The seat's open owed items and owed served-set tasks, no lookback; None
     when they could not be read. Never raises."""
     try:
         client = client or seam_pull.seam_client_from_env(slug)
@@ -350,7 +350,7 @@ def _line(
             _NOT_STARTED_TODO.format(**fill),
             job=owed_id,
         )
-        miss.rank = RANK_NOT_STARTED  # beside a stuck job, ahead of the owed work it stands for
+        miss.rank = RANK_NOT_STARTED  # beside a stuck task, ahead of the owed work it stands for
         return miss
     if paused and reason and taker == "workspace":
         # Its own kind: not the Captain's "still waiting" reminder, which asks for it to be finished (work_health_waiting).
@@ -370,13 +370,13 @@ def _line(
 def _staged_line(
     seat: str, owed_id: str, ts: datetime, what: str, fill: dict, staged: datetime, now: Optional[datetime]
 ) -> Item:
-    """A staged hand-over row: waiting on SMD's check; a MISS past :data:`STAGED_AFTER`."""
+    """A staged handed row: waiting on SMD's check; a MISS past :data:`STAGED_AFTER`."""
     waited = (now - staged) if now is not None else timedelta(0)
     fill = {**fill, "staged": hhmm(staged), "late": int(waited.total_seconds() // 60)}
     if waited >= STAGED_AFTER:
         miss = item(seat, KIND_STAGED, f"owed:{owed_id}:staged", staged, (_STAGED_MISS + what).format(**fill),
                     _STAGED_TODO.format(**fill), job=owed_id)  # fmt: skip
-        miss.rank = RANK_NOT_STARTED  # beside a stuck job: a finished answer nobody has let out
+        miss.rank = RANK_NOT_STARTED  # beside a stuck task: a finished answer nobody has let out
         return miss
     return item(seat, KIND, f"owed:{owed_id}", ts, (_STAGED + what).format(**fill), _STAGED_TODO.format(**fill),
                 job=owed_id)  # fmt: skip

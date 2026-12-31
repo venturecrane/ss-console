@@ -1,9 +1,9 @@
-"""A demand review hold's findings, for the job's audit row only.
+"""A demand review hold's findings, for the task's audit row only.
 
 The demand ledger keeps a ``reason`` of at most 500 characters (``demand_ledger``),
 and until 2026-11-07 a review hold put every must-fix finding in it: a hold
 with five findings showed work health and triage one and a half of them, and
-two triages on the same job met the cut. The runner now sends a one-line
+two triages on the same task met the cut. The runner now sends a one-line
 reason and the findings beside it (``tasks/demand/review.py`` ``held_findings``);
 this module takes them off the record's fields, so the row never stores them,
 and checks their shape before ``demand_verbs`` writes them onto the

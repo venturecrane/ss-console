@@ -190,14 +190,15 @@ def today(lane: str, named: str) -> float:
 
 
 def unlike_today(eight: dict[str, Any]) -> list[str]:
-    """Each lane and class whose limit under these settings is not the one a request has today."""
+    """Each kind of work and class whose limit under these settings is not the one a request has today."""
     pairs = [(lane, named) for lane in ("", *sorted(LANES)) for named in sorted(CLASSES)]
     ours = {(a, b): cost.limit(eight, {"document_class": b, "envelope": {"lane": a}}) for a, b in pairs}
     return [f"{a}/{b}: {ours[a, b]}, today {today(a, b)}" for a, b in pairs if ours[a, b] != today(a, b)]
 
 
 def test_the_settings_can_say_todays_limit_for_every_lane_and_class() -> None:
-    """The block a firm needs: one run whose own limit is for the lanes and the classes that have a higher one today."""
+    """The block a firm needs: one run whose own limit is for the kinds of work and the classes that have a higher one
+    today."""
     usual = cost.DEFAULT_LIMIT_USD
     lanes, classes = [x for x in sorted(LANES) if today(x, "") > usual], [x for x in CLASSES if today("", x) > usual]
     (dear,) = {today(x, "") for x in lanes} | {today("", x) for x in classes}

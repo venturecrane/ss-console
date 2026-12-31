@@ -1,7 +1,7 @@
 """An email about drafting documents ALREADY FILED on the matter (2026-11-24).
 
 An attorney replied in the thread of propounded special interrogatories SMD
-had filed by hand (the Operator's own job for them had failed): "the
+had filed by hand (the Operator's own task for them had failed): "the
 interrogatories need follow-up questions". His words went only into a
 different draft still running, and nothing revised the sets he was reading;
 another reply in that thread earlier had started a fresh redraft that pulled
@@ -53,7 +53,7 @@ def _sets(ref: str, text: str = "Draft special interrogatories to each defendant
 
 
 def _failed(broker, ref=ASKED, reason="stopped_by_smd: SMD took the sets over by hand") -> str:
-    """A failed job. By default SMD stopped it to file its sets by hand."""
+    """A failed task. By default SMD stopped it to file its sets by hand."""
     jid = call(broker, "drafting_task_submit", envelope=_sets(ref))["job_id"]
     call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     fields = {"cents": 0, "reason": reason}
@@ -88,7 +88,7 @@ def _owed(db: str) -> list[tuple[str, str]]:
 
 
 def test_a_comment_in_the_thread_of_sets_smd_filed_by_hand_never_redrafts_them(tmp_path) -> None:
-    """FALSIFIER: drop the failed-job match in drafting_route.route and this
+    """FALSIFIER: drop the failed-task match in drafting_route.route and this
     comment queues a fresh draft that pulls the whole file again (11:25, 502 files)."""
     broker, db, queue, _writer = _seat(tmp_path)
     failed = _failed(broker)
@@ -108,7 +108,7 @@ def test_a_request_in_another_thread_still_drafts(tmp_path) -> None:
 
 
 def test_the_failed_tasks_own_email_asked_again_still_drafts(tmp_path) -> None:
-    """A failed job does not hold its email (the ledger's unique index): the
+    """A failed task does not hold its email (the ledger's unique index): the
     same request read again is that request, not a comment on filed documents."""
     broker, _db, _queue, _writer = _seat(tmp_path)
     _failed(broker)
@@ -167,8 +167,8 @@ def _add(broker, job_id, ref, thread, **over):
 
 def test_about_filed_reaches_a_running_draft_from_another_thread_only_through_a_filed_task(tmp_path) -> None:
     """The overlay's carry after a hold: the email's thread holds the filed (failed,
-    hand-filed) job; the running draft is from another thread. FALSIFIER: drop the
-    ``about_filed`` branch and it is refused ``other_thread``; drop ``filed_job``
+    hand-filed) task; the running draft is from another thread. FALSIFIER: drop the
+    ``about_filed`` branch and it is refused ``other_thread``; drop ``filed_task``
     and any thread reaches any running draft."""
     broker, _db, _queue, _writer = _seat(tmp_path)
     broker.drafting.add_wait_seconds = 0.2  # no daemon here: past the checks it is not_confirmed

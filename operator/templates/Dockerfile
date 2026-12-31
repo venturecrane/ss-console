@@ -143,7 +143,7 @@ ENV PATH="/opt/data/.local/bin:${PATH}"
 # python (rc=126 crash-loop; the pilot seat went down and was restored by
 # image-ref rollback). UV_PYTHON outranks .python-version, so this keeps the
 # venvs that name no interpreter (the workspace broker, the connectors, the
-# jobs runner) on Debian 13's python3, 3.13. The one exception is the
+# task runner) on Debian 13's python3, 3.13. The one exception is the
 # Hermes venv: since v0.22 Hermes runs only on 3.14 (its tree's
 # .python-version says 3.14), so its `uv sync` passes an explicit --python for
 # /opt/python3.14 (the python314_source stage above, world-readable, never
@@ -174,7 +174,7 @@ RUN apt-get update \
 # Most arrive anyway as dependencies of the packages above; naming them makes
 # the interpreter's needs explicit, and the ldd check after its COPY fails the
 # build on any that does not resolve.
-# libreoffice-writer-nogui + fonts-liberation2 (2026-11-04): the drafting job
+# libreoffice-writer-nogui + fonts-liberation2 (2026-11-04): the drafting task
 # measures a section's page limit on the rendered pages (drafting/page_limits.py,
 # a headless docx -> PDF conversion); Liberation Serif is metric-compatible with
 # Times New Roman, so the page breaks are the ones Word lays out (asserted after tasks-runtime below).
@@ -182,7 +182,7 @@ RUN apt-get update \
 # legacy Word .doc with it (the build asserts it).
 # poppler-utils + fonts-dejavu-core (ss#2614): the chronology runner's exhibit
 # rendering fallback and matplotlib's timeline visuals need a real font.
-# antiword (2026-10-07): the litigation status job reads court papers a firm
+# antiword (2026-10-07): the litigation status task reads court papers a firm
 # saved as legacy Word .doc; antiword is the extractor (the build asserts it).
 
 # ---------- runtime principals ----------
@@ -200,12 +200,12 @@ RUN groupadd -r workspace-connectors \
  && usermod -a -G workspace-connectors workspace-broker \
  && usermod -a -G audit-readers hermes \
  && usermod -a -G audit-readers workspace-broker
-# jobs (ss#2614, named medchron until ADR 0103): the uid the jobs runner's
+# tasks (ss#2614, named medchron until ADR 0103): the uid the task runner's
 # driver child runs as, gid 995 to match the seats. No home, no shell, no
 # group beyond smokeball-token, which is the ONE thing it
 # shares with hermes: the Smokeball refresh-token file (setgid dir, 0660),
 # because both principals mint against the same rotating token. The runner
-# daemon itself stays root (it owns the queue and the job dirs); only the
+# daemon itself stays root (it owns the queue and the task dirs); only the
 # stages that read the matter and call the model run as this uid.
 RUN groupadd -r smokeball-token \
  && groupadd -g 995 tasks \
@@ -249,7 +249,7 @@ print('python3.14 OK for uid 10000:', sys.version.split()[0], ssl.OPENSSL_VERSIO
 
 WORKDIR /opt/hermes
 
-# ---------- Chromium headless shell (the casefile lane prints with it) ----------
+# ---------- Chromium headless shell (the casefile kind of work prints with it) ----------
 # operator/runners/tasks/tasks/casefile/book.py runs the headless shell from
 # PLAYWRIGHT_BROWSERS_PATH. Until v1.0 the Playwright CLI that installs it came
 # from Hermes' own npm lock; v1.0 moved Hermes to pnpm and takes its browser
@@ -514,7 +514,7 @@ RUN chmod -R a+rX /opt/hermes \
 # The records contract (operator/connectors/_contract, ADR 0102) goes in beside
 # it, the same way: a path install, --no-deps (it has none, by rule: its own
 # tests prove it imports with no site-packages). The overlay's files reply and
-# the jobs bundle both import it, so neither keeps a copy.
+# the tasks bundle both import it, so neither keeps a copy.
 # Only this venv needs it: the overlay pack Hermes loads (below) is source the
 # gateway imports with THIS interpreter, so `import records_contract` resolves here.
 COPY operator/hermes-smd-overlay/ /app/overlay-src/
@@ -663,7 +663,7 @@ COPY operator/adapter/ /app/adapter/
 # Canonical skill library (markdown + references)
 COPY operator/skills/ /app/skills/
 
-# Hosted-agent role packages (ADR 0090): role.yaml + the persona prompt. A seat
+# Operator role packages (ADR 0090): role.yaml + the persona prompt. A seat
 # with `seat.role: <role>` gets /app/roles/<role>/<persona> rendered verbatim
 # into every profile's SOUL.md by the overlay's translate (bootstrap/role_persona.py);
 # a seat whose role package is missing here fails its boot rather than running
@@ -684,7 +684,7 @@ COPY operator/roles/ /app/roles/
 #
 # Absent from this COPY set until 2026-07-30: a whole-filesystem `find` on the
 # live seat hermes-pilot-smokeball returned neither drafting-discipline.md nor
-# drafting_gate_check.py (vfy_01KYTXF76E1QHWQ2FQ9CYRGQBV), so the drafting lane
+# drafting_gate_check.py (vfy_01KYTXF76E1QHWQ2FQ9CYRGQBV), so the drafting kind of work
 # ran on every seat with neither its discipline nor its gates while four SKILL.md
 # files asserted both were loaded. The checker is stdlib-only, so the apt
 # `python3` above is the whole runtime dependency.
@@ -774,33 +774,33 @@ COPY operator/connectors/ /app/connectors/
 # MCP-spawn failure on a live Machine.
 # The install steps live in operator/templates/tasks-runtime.sh (ADR 0100 W3):
 # CI's `jobs` bundle build runs the same file inside this image, so the image's
-# job runtime and the bundle a seat mounts over it are built by one script.
+# task runtime and the bundle a seat mounts over it are built by one script.
 # operator/bin/tests/test_jobs_runtime.py pins it to the steps it replaced here.
 COPY operator/templates/tasks-runtime.sh /app/tasks-runtime.sh
 RUN sh /app/tasks-runtime.sh image-connectors
-# The drafting job's page-limit measure converts with soffice (drafting/page_limits.py).
-# Asserted here, not in tasks-runtime.sh import-check: a jobs bundle can reach a seat
-# still on an older image, and there a missing soffice stops only a job whose firm
+# The drafting task's page-limit measure converts with soffice (drafting/page_limits.py).
+# Asserted here, not in tasks-runtime.sh import-check: a tasks bundle can reach a seat
+# still on an older image, and there a missing soffice stops only a task whose firm
 # authored page limits (length_limit), never the bundle.
 RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (drafting page limits)"; exit 1; }
 
-# ---------- The jobs runner (routine 11, ss#2614; ADR 0103) ----------
+# ---------- The task runner (routine 11, ss#2614; ADR 0103) ----------
 # operator/runners/tasks is installed into its OWN root-owned venv from the
 # same three paths CI installs it from (the connector SDK, the Smokeball
 # connector, the runner), so the daemon and the driver child never share a
 # dependency closure with the Hermes venv or the broker venv. The venv is
 # root:root a+rX: the tasks uid executes it and can write nothing in it.
 # The `jobs` console-script assertion fails the BUILD, not a seat.
-# The demand job (docs/specs/operator/demand-drafting-routine.md) ships in the
+# The demand task (docs/specs/operator/demand-drafting-routine.md) ships in the
 # same venv: its house renderer and format check are package modules
 # (tasks/demand/house.py, format_check.py) over python-docx, which the
 # hash-locked requirements already carry; the import line below fails the build
 # if either is missing. The firm's house reference .docx is NOT baked in: it is
 # a firm input, fetched from the vault (vaults/<slug>/demand/) by entrypoint.sh
 # with the voice files, the skeleton and the prompts, each sha-pinned.
-# The drafting job (tasks/drafting/) ships in the same venv the same way:
+# The drafting task (tasks/drafting/) ships in the same venv the same way:
 # its renderer is the connector's docx_format, its inputs vaults/<slug>/drafting/.
-# The litigation status job (tasks/litigation/) ships in the same venv too:
+# The litigation status task (tasks/litigation/) ships in the same venv too:
 # striprtf (hash-pinned in jobs.txt) reads .rtf court papers, the apt
 # antiword above reads .doc, and its inputs come from vaults/<slug>/litigation/.
 #
@@ -809,9 +809,9 @@ RUN command -v soffice >/dev/null || { echo "FATAL: soffice is missing (drafting
 # ci-publish-bundle.sh runs tasks-runtime.sh INSIDE this image, so the bundle's
 # venvs match its python and glibc), and entrypoint-bundles.sh bind-mounts them
 # over the two empty, root-owned directories below. The cut waited for proof: a
-# real A&P job ran on the mounted bundle and delivered (vfy_01M6EKXDF2P39A3E56D2FKQN67).
-# A seat that authors a job lane and cannot mount a bundle has NO runner: it
-# says so in its boot log and its self-test lane checks fail, which pages. A
+# real A&P task ran on the mounted bundle and delivered (vfy_01M6EKXDF2P39A3E56D2FKQN67).
+# A seat that authors a kind of work and cannot mount a bundle has NO runner: it
+# says so in its boot log and its self-test kind checks fail, which pages. A
 # seat that authors none carries 0 bytes of it. /app/runners/ stays: the
 # supervisor and the root ledger run from it.
 COPY operator/runners/ /app/runners/
@@ -830,25 +830,25 @@ COPY operator/contracts/ /app/contracts/
 # Bootstrap entrypoint
 COPY operator/templates/bootstrap.sh /app/bootstrap.sh
 COPY operator/templates/entrypoint.sh /app/entrypoint.sh
-# The retrying vault fetch the demand, drafting and litigation lanes' firm
-# inputs share (2026-10-14: a single silent failed fetch at boot left a lane
-# without inputs for a whole release). Sourced before the lane files.
+# The retrying vault fetch the demand, drafting and litigation kinds' firm
+# inputs share (2026-10-14: a single silent failed fetch at boot left a kind of work
+# without inputs for a whole release). Sourced before the kind files.
 COPY operator/templates/entrypoint-fetch-inputs.sh /app/entrypoint-fetch-inputs.sh
-# Which job lanes this seat authors (ADR 0100) and only their shared tree: the
+# Which kinds of work this seat authors (ADR 0100) and only their shared tree: the
 # chronology firm config and controls, the run dir and its bind mount.
 COPY operator/templates/entrypoint-work-kinds.sh /app/entrypoint-work-kinds.sh
-# Sourced at the end of entrypoint-work-kinds.sh (ADR 0100 W3): the jobs bundle's root
+# Sourced at the end of entrypoint-work-kinds.sh (ADR 0100 W3): the tasks bundle's root
 # install and its bind mounts over /opt/tasks and /opt/connectors/smokeball.
 COPY operator/templates/entrypoint-bundles.sh /app/entrypoint-bundles.sh
-# Sourced by entrypoint.sh (the demand lane's queue, job dirs and firm inputs);
+# Sourced by entrypoint.sh (the demand kind's queue, task dirs and firm inputs);
 # its own file because entrypoint.sh sits at its shell size ratchet.
 COPY operator/templates/entrypoint-demand.sh /app/entrypoint-demand.sh
-# The drafting lane's twin of it (queue, job dirs, firm inputs from vaults/<slug>/drafting/).
+# The drafting kind's twin of it (queue, task dirs, firm inputs from vaults/<slug>/drafting/).
 COPY operator/templates/entrypoint-drafting.sh /app/entrypoint-drafting.sh
-# The litigation status lane's twin (queue, job dirs, state dir, firm inputs
+# The litigation status kind's twin (queue, task dirs, state dir, firm inputs
 # from vaults/<slug>/litigation/ and the broker's copy of its budget).
 COPY operator/templates/entrypoint-litigation.sh /app/entrypoint-litigation.sh
-# The negotiation watch's twin (queue, job dirs, state dir; no firm inputs).
+# The negotiation watch's twin (queue, task dirs, state dir; no firm inputs).
 COPY operator/templates/entrypoint-negotiation.sh /app/entrypoint-negotiation.sh
 # A marketing seat's advertising-gate registers (ADR 0098) from
 # vaults/<slug>/marketing/, root:hermes 0640 under /var/lib/smd-config/marketing/.
@@ -859,8 +859,8 @@ COPY operator/templates/entrypoint-sender-enrollment.sh /app/entrypoint-sender-e
 # The mailbox keeper's state (listed.json, trashed.jsonl): broker-owned on the
 # volume, bind-mounted for the broker.
 COPY operator/templates/entrypoint-mailbox-keeper.sh /app/entrypoint-mailbox-keeper.sh
-# The lane-proof gate's seed and modes (lane-proofs.yaml from the vault, the
-# holds and proof-run trees), after the lanes' own trees.
+# The kind-proof gate's seed and modes (lane-proofs.yaml from the vault, the
+# holds and proof-run trees), after the kinds' own trees.
 COPY operator/templates/entrypoint-work-kind-proofs.sh /app/entrypoint-work-kind-proofs.sh
 # What this image can run, uploaded to R2 at every boot so the CI config publisher
 # refuses a customer.yaml naming a skill or pre_run this image lacks (2026-10-13
@@ -882,10 +882,10 @@ RUN printf '%s' "${SS_CONSOLE_SHA}" | grep -Eq '^[0-9a-f]{40}$' \
       || { echo "FATAL: SS_CONSOLE_SHA must be the 40-hex ss-console commit (got '${SS_CONSOLE_SHA}')" >&2; exit 1; } \
  && printf '%s\n' "${SS_CONSOLE_SHA}" > /app/OVERLAY_REF
 ENV SMD_OVERLAY_REF=${SS_CONSOLE_SHA}
-# The jobs bundle floor (2026-11-07): the last commit at or before SS_CONSOLE_SHA
-# that changed a jobs bundle path, and its commit number (rev-list --count), from
+# The tasks bundle floor (2026-11-07): the last commit at or before SS_CONSOLE_SHA
+# that changed a tasks bundle path, and its commit number (rev-list --count), from
 # ordering.bundle_floor via `fleet build` and provision-customer.sh. A bundle
-# built before it lacks lane code this image was built with; the self-test check
+# built before it lacks kind code this image was built with; the self-test check
 # tasks-bundle-built-for-image (/app/tasks-bundle-commit-probe.py) reads this file
 # and fails such a bundle. Both are required, as SS_CONSOLE_SHA is: an image with
 # no floor could never tell a stale bundle from a current one.
@@ -975,7 +975,7 @@ COPY operator/templates/seat-spec.pub /app/seat-spec.pub
 # and the action classes. Generated LAST, after every COPY into /app and /opt,
 # so the path list is the image's real tree. A failure here fails the build.
 COPY operator/templates/gen-image-capabilities.py /app/gen-image-capabilities.py
-# The jobs bundle's guaranteed paths (ADR 0100 W5), recorded as bundle_paths.
+# The tasks bundle's guaranteed paths (ADR 0100 W5), recorded as bundle_paths.
 COPY operator/templates/tasks-bundle-paths.txt /app/tasks-bundle-paths.txt
 RUN /opt/hermes/.venv/bin/python3 -I /app/gen-image-capabilities.py /app/image-capabilities.json
 

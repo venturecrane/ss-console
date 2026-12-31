@@ -140,12 +140,12 @@ def test_a_redo_must_name_a_delivered_row_for_the_same_matter_and_client(verbs):
     call(v, "medchron_task_record", peer_uid=ROOT, job_id=other, state="failed", fields={"reason": "x"})
     # Not delivered.
     assert _submit_redo(v, other)["reason"].startswith("redo_refused:not_delivered: ")
-    # A document the delivered job did not file.
+    # A document the delivered task did not file.
     assert _submit_redo(v, old, old_sha256="d" * 64)["reason"].startswith("redo_refused:not_delivered: ")
     # Another matter named by the envelope given.
     env = {"matter": {"id": "m-9", "number": "x"}}
     assert _submit_redo(v, old, envelope=env)["reason"].startswith("redo_refused:other_client: ")
-    # No such job, and a malformed id.
+    # No such task, and a malformed id.
     assert _submit_redo(v, "01ARZ3NDEKTSV4RRFFQ69G5FAV")["reason"].startswith("redo_refused:not_delivered: ")
     assert _submit_redo(v, "not-a-job")["reason"].startswith("redo_refused:bad_request: redo.of")
 
@@ -166,7 +166,7 @@ def test_a_redo_is_not_charged_to_the_cycle_allowance_but_its_cents_count(verbs)
     old = _delivered(v)
     before = v._db.allowance(1000)
     redo = _submit_redo(v, old)["job_id"]
-    # The metering read gives the delivered job's pages as headroom while the
+    # The metering read gives the delivered task's pages as headroom while the
     # redo runs; nothing is written.
     assert v._db.allowance(1000, exclude_job_id=redo)["remaining"] == 1000 - before["used"] + 300
     _deliver(v, redo, sha=SHA_NEW, pages=320, extra=_block(old))
@@ -222,7 +222,7 @@ def test_a_redo_is_written_with_redo_of_before_its_queue_file(verbs, monkeypatch
 
 
 def test_a_second_redo_of_a_task_is_refused_while_one_is_live(verbs):
-    """One redo of a delivered job at a time: a second ``redo_form`` never
+    """One redo of a delivered task at a time: a second ``redo_form`` never
     queues beside a queued, running or held one (``in_flight``)."""
     from workspace_broker import medchron_redo
 
@@ -401,7 +401,7 @@ def test_the_redo_reply_is_one_fixed_sentence_with_both_counts(verbs):
 
 
 def test_the_redos_second_sentence_follows_what_the_task_recorded():
-    """Kept include, firm now omit: the approved sentence. The delivered job
+    """Kept include, firm now omit: the approved sentence. The delivered task
     was already omit: no second sentence. The firm's setting is include (or
     not recorded): no word about chronologies from here on."""
 
@@ -423,7 +423,7 @@ def test_a_redo_row_without_both_counts_says_nothing_rather_than_the_first_deliv
     redo = _submit_redo(v, old)["job_id"]
     _deliver(v, redo, sha=SHA_NEW, extra={"redo": {"of": old, "pages_before": 41, "admin_pages": "include"}})
     assert delivered_matter.medchron(v._db.read(redo), {}) == ""
-    # A delivery block naming another job is not this redo's.
+    # A delivery block naming another task is not this redo's.
     row = {**v._db.read(redo), "delivery_json": json.dumps({"redo": {"of": "X", "pages_before": 1, "pages_after": 1}})}
     assert delivered_matter.medchron(row, {}) == ""
 
@@ -472,7 +472,7 @@ def _state(v, job_id, state):
 
 def test_pages_before_must_be_the_delivered_chronology_not_another_filed_file(verbs):
     """S3: the hash a redo names is the delivered chronology's own, never the
-    records review's or the billing worksheet's that the same job filed."""
+    records review's or the billing worksheet's that the same task filed."""
     v, _db, _queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope(request_ref="msg-original"))["job_id"]
     review = {"name": "Dana Sample - Records Review 09-01-26.docx", "file_id": "f-r", "sha256": SHA_NEW}
@@ -545,7 +545,7 @@ def test_the_redo_says_who_at_smd_asked_and_never_reads_as_the_attorneys_request
 
 
 def test_the_base_record_is_root_only_and_says_when_smd_filed_by_hand(verbs):
-    """S4 and the hand-delivered rule: root reads what the delivered job filed
+    """S4 and the hand-delivered rule: root reads what the delivered task filed
     (the chronology's file id and hash, the clients, the documents read, what
     it cited); a hand delivery says so on its record."""
     v, _db, _queue = verbs
@@ -569,7 +569,7 @@ def test_the_base_record_is_root_only_and_says_when_smd_filed_by_hand(verbs):
 
 def test_a_redos_incident_dates_join_the_delivered_tasks_incident(verbs):
     """``redo_form --incident-date``: root's other incident dates join the
-    delivered job's incident on the queued envelope (job.incident.dates)."""
+    delivered task's incident on the queued envelope (job.incident.dates)."""
     v, _db, queue = verbs
     old = _delivered(v)
     got = _submit_redo(v, old, incident_dates=["2025-11-03", "2026-03-09", "2025-11-03"])

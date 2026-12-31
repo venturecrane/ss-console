@@ -30,7 +30,7 @@ WHY = {
     library_choice.FROM_REQUEST: "the one attorney the request names",
     library_choice.FROM_MATTER: "the matter's responsible attorney",
 }
-#: The same, as the job's record keeps it.
+#: The same, as the task's record keeps it.
 KEPT = {FROM_LEAD: "named", library_choice.FROM_REQUEST: "named", library_choice.NOBODY: "firm"}
 _TITLE = re.compile(r"^(?:mr|mrs|ms|mx|miss|dr|hon|atty|attorney)\.?\s+", re.I)
 _SUFFIX = re.compile(r"(?:,?\s+|,)(?:esq(?:uire)?|jr|sr|ii|iii|iv)\.?$", re.I)
@@ -101,7 +101,7 @@ def decide(
 ) -> dict[str, Any]:
     """``{"whose", "also", "roster"}``: the module's order, the other attorneys the request or its thread names, and,
     where the lead's name fits no one attorney, every attorney's name."""
-    from operator_connector_sdk.library import roster as roster_mod  # pyright: ignore[reportMissingImports] - the jobs venv's
+    from operator_connector_sdk.library import roster as roster_mod  # pyright: ignore[reportMissingImports] - the tasks venv's
     from operator_connector_sdk.library.caller import attorney_key  # pyright: ignore[reportMissingImports]
 
     roster = roster_mod.parse(roster_json.decode("utf-8", "replace")) if roster_json.strip() else None

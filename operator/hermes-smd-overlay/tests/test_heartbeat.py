@@ -484,7 +484,7 @@ def test_tick_carries_scheduler_check_result():
 
 def test_scheduler_check_crash_debounces_then_reports_not_omits():
     """Two failed ticks keep last-known-good; the third reports ok=0 with
-    the last-good job count. REPORTED, never omitted — an omitted field on
+    the last-good task count. REPORTED, never omitted — an omitted field on
     a crashed checker recreates 'monitoring green while broken'."""
     state = {"good": True}
 

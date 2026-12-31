@@ -2,8 +2,8 @@
 
 WHY. At 6:02 PM MST on 2026-11-24 the A&P Operator told an attorney his
 responses were filed in the discovery folder. The hand draft was filed about
-8:40 PM. The job had been recorded with ``tasks.drafting.deliver_by_smd``
-without ``--quiet``, and that tool armed the lane's DELIVER wake by default:
+8:40 PM. The task had been recorded with ``tasks.drafting.deliver_by_smd``
+without ``--quiet``, and that tool armed the kind's DELIVER wake by default:
 the daemon dispatched it, and the Operator answered the attorney naming files
 that were not on his matter yet.
 
@@ -13,7 +13,7 @@ records with NO wake unless it is run with ``--notify``, and ``--notify`` is
 refused unless every file in the record is, right now:
 
 (a) on the matter, read by its file id from Smokeball with the seat's own
-    client (``seat.ClientSeat.list_files``, the listing the lanes' read-back
+    client (``seat.ClientSeat.list_files``, the listing the kinds' read-back
     uses, ``proof/readback.py``), at the size the record states; and
 (b) filed or updated TODAY in the seat's timezone, by the vendor's own date on
     the file, or the record carries an explicit ``filed_at`` (ISO 8601) within
@@ -45,7 +45,7 @@ from .hand_delivery import Refused
 #: The seat's IANA timezone, when a process carries one; else the authored
 #: ``business_hours.timezone`` (``seat_tz``).
 TZ_ENV = (TZ_VAR, "TZ")
-#: The Smokeball settings the runner daemon hands its jobs.
+#: The Smokeball settings the runner daemon hands its tasks.
 SMOKEBALL_ENV = tuple(k for k in CHILD_ENV_PASS if k.startswith("SMOKEBALL_"))
 #: What ``--notify`` takes from the daemon's environment, by name only.
 ENV_NAMES = (*SMOKEBALL_ENV, *TZ_ENV, CUSTOMER_YAML_ENV)
@@ -95,7 +95,7 @@ def _zone(raw: str) -> ZoneInfo | None:
 def seat_tz() -> ZoneInfo | None:
     """``TZ_VAR`` (bootstrap's seat timezone), else ``TZ``, else the live customer.yaml's authored
     ``business_hours.timezone``; an invalid one falls through to the next.
-    The jobs daemon runs with neither variable (templates/entrypoint.sh), so on
+    The tasks daemon runs with neither variable (templates/entrypoint.sh), so on
     a seat the authored zone is the one that answers."""
     for name in TZ_ENV:
         tz = _zone((os.environ.get(name) or "").strip())
@@ -212,7 +212,7 @@ def gate(
 
 
 def wake(task: str, notify: bool) -> dict[str, Any]:
-    """The job's terminal wake: pending only with ``--notify``."""
+    """The task's terminal wake: pending only with ``--notify``."""
     if notify:
         return {"pending": True, "attempts": 0, "task": task}
     return {"pending": False, "attempts": 0, "task": task, "quiet": NO_WAKE}

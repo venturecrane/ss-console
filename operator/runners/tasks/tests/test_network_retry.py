@@ -1,4 +1,4 @@
-"""A network blip never ends a job (2026-10-14).
+"""A network blip never ends a task (2026-10-14).
 
 An offline update run stopped at `update_review` after $29.69 of work, its
 audit already passed, because one APIConnectionError outlived the doorway's
@@ -192,7 +192,7 @@ def test_a_firm_cannot_set_the_budget_below_the_floor(firm_config_path) -> None:
 # ---- (d)/(e) a stage's network failure requeues once; the second is terminal --------
 def _runner(transient_runs: int) -> str:
     """A fake runner that fails on the network for its first `transient_runs`
-    runs, then delivers. Counts its runs in the job dir."""
+    runs, then delivers. Counts its runs in the task dir."""
     return f"""
 import json, sys, pathlib
 jd = pathlib.Path(sys.argv[1])
@@ -340,7 +340,7 @@ print(json.dumps([{{"unit": "alpha", "outcome": "delivered", "reason": None, "st
 
 def test_the_runner_exited_minus_15_without_a_verdict_is_retried_not_failed(tmp_path) -> None:
     """The history case (09-22, 10-13, 10-23): the child died of SIGTERM with
-    the daemon still running (no Machine stop), and the job recorded "failed:
+    the daemon still running (no Machine stop), and the task recorded "failed:
     the runner exited -15 without a verdict", terminal. It is now retried."""
     from tasks import requeue
 
@@ -410,7 +410,7 @@ print(json.dumps([{"unit": "alpha", "outcome": "delivered", "reason": None, "sta
 
 def test_a_stage_exit_of_75_is_infrastructure_and_retried(tmp_path) -> None:
     """INFRA_EXIT (75, #3464): a stage returns it when an API error outlived
-    its retries. The daemon reads the stage's exit code off the job's
+    its retries. The daemon reads the stage's exit code off the task's
     state.json and retries; the same failure with exit 1 (a defect) is failed
     at once."""
     from tasks import requeue

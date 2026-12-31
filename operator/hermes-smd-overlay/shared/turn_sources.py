@@ -1,17 +1,17 @@
-"""Which job's completion wake opened a turn, recorded from the gateway's own facts.
+"""Which task's completion wake opened a turn, recorded from the gateway's own facts.
 
 Moved here from ``plugins/hermes-smd-reply/binding.py`` (ss-console participant
 fence, 2026-10-07) so every plugin can ask it: the reply binding uses it to pin a
-wake to its own job, and the trust plugin's send paths use it as the wake's
+wake to its own task, and the trust plugin's send paths use it as the wake's
 participant-fence ANCHOR (``shared.send_anchor``). Plugin directories are not
 importable, ``shared`` is; nothing about the record changed in the move.
 
-A job runner's wake names its job in its first line: "... for demand job
-<ULID>." (demand-letter-drafter), "... for drafting job <ULID>." (document-
-drafter), "... for chronology job <ULID>." (medical-chronology-maintainer) or
-"... for litigation job <ULID>." (the litigation-status skill) or "... for
-negotiation job <ULID>." (the negotiation-watch skill; the id is a notice's,
-one wake per new offer, or a failed job's) or "... for note job <ULID>." (the
+A runner's wake names its task in its first line: "... for demand task
+<ULID>." (demand-letter-drafter), "... for drafting task <ULID>." (document-
+drafter), "... for chronology task <ULID>." (medical-chronology-maintainer) or
+"... for litigation task <ULID>." (the litigation-status skill) or "... for
+negotiation task <ULID>." (the negotiation-watch skill; the id is a notice's,
+one wake per new offer, or a failed task's) or "... for note task <ULID>." (the
 smd-note skill, removed 2026-12-12: a note is now sent by the broker itself, ss-console note_send.py, sent
 as a reply in the requesting colleague's own thread, or, when its wake carries
 "Trigger: scheduled.", as ONE new message the broker addresses). The earliest
@@ -30,10 +30,10 @@ from shared import work_kinds
 from shared.cron_attribution import parse_cron_session
 
 #: The sender id the gateway gives a ``/webhooks/handoff`` turn (the route, as
-#: ``webhook:agentmail`` is for mail): a job's completion wake.
+#: ``webhook:agentmail`` is for mail): a task's completion wake.
 HANDOFF_SENDER = "webhook:handoff"
-#: The wake word -> the broker's job kind (ss-console reply_binding.KINDS, and
-#: the participant fence's job anchor kinds), from operator/contracts/work-kinds.yaml.
+#: The wake word -> the broker's task kind (ss-console reply_binding.KINDS, and
+#: the participant fence's task anchor kinds), from operator/contracts/work-kinds.yaml.
 TASK_KIND = dict(work_kinds.WAKE_WORD_TASK_KIND)
 #: A wake kept by a release that says "task" may be sent again by this one.
 WAKE_TASK = re.compile(rf"\b({'|'.join(TASK_KIND)}) (?:job|task) ([0-9A-HJKMNP-TV-Z]{{26}})\b")
@@ -45,20 +45,20 @@ TASK_KINDS = frozenset(TASK_KIND.values())
 #: File Manager's weekday re-check and monthly full read.
 SCHEDULED_KINDS = frozenset(work_kinds.SCHEDULED_TASK_KINDS)
 #: A litigation, negotiation or note wake's trigger line (ss-console
-#: litigation_work_kind.py / negotiation_work_kind.py, code-authored; the note lane is removed):
+#: litigation_work_kind.py / negotiation_work_kind.py, code-authored; the note kind is removed):
 #: "Trigger: scheduled." Read only from a wake the gateway delivered on the
-#: handoff route, like the job id itself. A negotiation wake is always
+#: handoff route, like the task id itself. A negotiation wake is always
 #: scheduled; a reply-mode note's wake carries no trigger line and so is not.
 WAKE_TRIGGER = re.compile(r"^Trigger: (request|scheduled)\.?\s*$", re.MULTILINE)
 #: A chronology wake's redo line (ss-console ``tasks/medchron/lane.py``
-#: ``_compose_wake``, code-authored): the job is SMD's redo of a delivered
+#: ``_compose_wake``, code-authored): the task is SMD's redo of a delivered
 #: chronology, whose reply the seat sends in code (hermes-smd-reply
 #: ``task_reply.owed``, used when the broker's row cannot be read).
 WAKE_REDO = re.compile(r"^Redo: yes\.?\s*$", re.MULTILINE)
 
 
 class TurnSources:
-    """session id -> the handoff wake that opened it, with the job it names: the
+    """session id -> the handoff wake that opened it, with the task it names: the
     kind (``demand_job`` / ``drafting_job`` / ``medchron_job`` /
     ``litigation_job`` / ``negotiation_job`` / ``note_job``) and id, or ("", ""). Cron turns need no record: the
     scheduler stamps them in the session id itself."""
@@ -124,13 +124,13 @@ class TurnSources:
         return ""
 
     def job_kind(self, session_id: str) -> str:
-        """The pinned job's kind in a job's wake, or ""."""
+        """The pinned task's kind in a task's wake, or ""."""
         with self._lock:
             have = self._handoff.get(session_id)
         return have[0] if have else ""
 
     def wake_task(self, session_id: str) -> tuple[str, str] | None:
-        """(kind, job id) when a job's wake opened this session, else None."""
+        """(kind, task id) when a task's wake opened this session, else None."""
         with self._lock:
             have = self._handoff.get(session_id)
         return have if have and have[0] and have[1] else None

@@ -101,7 +101,7 @@ def same(prop: str, a: Any, b: Any) -> bool:
 def _probe_values(blob: bytes, cls: str, paper: str) -> dict[str, Any]:
     """The read keys off a fictional brief laid into ``blob`` by the class's plan,
     the way ``base_lay`` lays a draft (not through its loader: this is a reading,
-    not a document the job is made in)."""
+    not a document the task is made in)."""
     from ..firmbase.base import FirmBase, Source
     from . import base_lay, brief_base, firm_rules
     from .revise import filed

@@ -76,7 +76,7 @@ def test_a_handed_back_result_is_not_reused_in_a_later_generation(rt: Runtime, s
 
 
 def test_acts_staged_from_an_explicit_site_follow_the_step_rules(rt: Runtime) -> None:
-    """A4: the one staging path takes (job, generation, step, input hash) without a step attempt:
+    """A4: the one staging path takes (task, generation, step, input hash) without a step attempt:
     a second staging under the same inputs writes nothing, and an undeclared verb is refused."""
     job_id = submit(rt, "posting", {"entry": "A"})
     site = effects.ActSite(job_id, 1, "post", "f" * 64, ("post_entry",))

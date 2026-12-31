@@ -1,11 +1,11 @@
-"""Each job lane's status tool hands the model the reply the broker rendered.
+"""Each kind's status tool hands the model the reply the broker rendered.
 
 Since 2026-11-04 the broker adds ``reply_text`` (one text) or ``reply_texts``
-(a held wording's choices) to a single-job status read, rendered by the same
+(a held wording's choices) to a single-task status read, rendered by the same
 code the bound send enforces (``workspace_broker/reply_text.py``). The overlay
-renders nothing; it only must not drop the key while it projects the job, or
+renders nothing; it only must not drop the key while it projects the task, or
 the DELIVER turn would have counts and no words, the shape that let the model
-compose. FALSIFIER: remove ``reply_text`` from a lane's projected keys.
+compose. FALSIFIER: remove ``reply_text`` from a kind's projected keys.
 """
 
 from __future__ import annotations
@@ -30,7 +30,7 @@ class _Client:
 
 
 WORK_KINDS = [
-    # (submodule or "" for the package, tool, the job the broker returned)
+    # (submodule or "" for the package, tool, the task the broker returned)
     ("litigation", "litigation_task_status", {"state": "delivered", "reply_text": TEXT}),
     (
         "negotiation",

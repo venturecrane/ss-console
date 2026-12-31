@@ -1,4 +1,4 @@
-"""The Record says a handed-over request was started and its documents filed (``handed_record.py``), once each and
+"""The Record says a handed request was started and its documents filed (``handed_record.py``), once each and
 only when true. Real intake, claim, delivery, reply and ledgers; every value is invented."""
 
 from __future__ import annotations
@@ -36,7 +36,7 @@ from workspace_broker.tests.test_request_tasks import (  # noqa: F401 - pytest f
 )
 from workspace_broker.work_kinds import KIND_SKILL
 
-#: What the seat serves the portal for one handed-over request; tests/activity-handed-request.test.ts reads the lines
+#: What the seat serves the portal for one handed request; tests/activity-handed-request.test.ts reads the lines
 #: the portal shows for exactly this.
 SERVED = Path(__file__).resolve().parents[3] / "tests/fixtures/record-handed-request.json"
 ROOT = {"peer_pid": 1, "peer_uid": 0}
@@ -223,7 +223,7 @@ def test_a_scheduled_list_has_its_own_entries_and_neither_of_these(handing) -> N
 
 
 def test_an_offer_check_has_no_row_for_the_workspace_to_claim() -> None:
-    """The other Routine: its kind opens no hand-over row under any reason, so nothing here can run for it."""
+    """The other Routine: its kind opens no handed request row under any reason, so nothing here can run for it."""
     assert not any(source == smd_owed.KIND_NEGOTIATION for source, _code in handover.ADMITS)
     assert smd_owed.KIND_NEGOTIATION not in handover.STOPPED_KINDS
 

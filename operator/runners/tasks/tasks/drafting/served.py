@@ -1,11 +1,11 @@
 """Discovery responses: the served sets, named by SMD in a hand file.
 
 WHY (2026-11-19). Every response request that day was answered by hand: the
-job could not tell which sets the other side had served, how many requests
+task could not tell which sets the other side had served, how many requests
 each carried, or which of them the Operator can draft (a form interrogatory
 set is answered by SMD). A model reading the file for that guesses; SMD knows.
-So a ``discovery_response`` job reads ONE thing for it, SMD's ``served.json``
-in the job directory, and nothing else (no paper reader, no breakdown)::
+So a ``discovery_response`` task reads ONE thing for it, SMD's ``served.json``
+in the task directory, and nothing else (no paper reader, no breakdown)::
 
     {"sets": [
       {"set_type": "special_interrogatories",     one of SET_TYPES (closed)
@@ -18,24 +18,24 @@ in the job directory, and nothing else (no paper reader, no breakdown)::
                                                   set's numbering (absent: read from the
                                                   text, 1 for a set numbered from 1)
        "request_text": "<the requests, verbatim>"  or "request_text_path":
-                                                  "<a file inside the job dir>"
+                                                  "<a file inside the task dir>"
        "drafted_by": "operator",                  "operator" or "smd"
        "prior_draft": "<file name>",              optional, with prior_job: the draft of this
-       "prior_job": "<job id>",                   set an Operator job delivered, on
+       "prior_job": "<job id>",                   set an Operator task delivered, on
                                                   the matter (never drafted again)
        "held": "<why, a plain sentence>",         optional: a paper the finder HELD for SMD
        "paper": "<its file name>"}                optional, with held: the paper, as the reply names it
     ]}
 
 Closed keys at both levels. A set the finder HELD for SMD (``held``, 2026-11-30:
-one paper it cannot settle no longer stops the whole job) names why in
+one paper it cannot settle no longer stops the whole task) names why in
 ``held``, is drafted by ``smd``, names its ``source``, and may leave out what
 code could not read (``request_count``, ``set_number``, the parties, the
-requests); the job drafts the other sets and the reply lists it. A form set
+requests); the task drafts the other sets and the reply lists it. A form set
 held before the ``held`` key existed (``smd``, a ``source``, no count) still
 reads. The endings, each before anything is paid (the
-check runs just after preflight, ``run._walk``), each a FAILED job: the firm
-hears only the acknowledgment it already had, SMD is paged, and the job is
+check runs just after preflight, ``run._walk``), each a FAILED task: the firm
+hears only the acknowledgment it already had, SMD is paged, and the task is
 resumable once SMD writes or fixes the file (the broker's
 ``drafting_task_resume``):
 
@@ -48,7 +48,7 @@ resumable once SMD writes or fixes the file (the broker's
   one run of its ``request_count`` numbers in order, each once (``run_start``:
   1 to the count, or a later set that continues an earlier one's numbering,
   e.g. 26 to 50, its ``first_number``), whose responding party is not our client in the
-  job's record, or that is a form interrogatory set (answered by SMD until the
+  task's record, or that is a form interrogatory set (answered by SMD until the
   drafting answers dotted numbers, ``FORM_SETS_BY_OPERATOR``). A form set's
   own keys (form, revision, checked numbers, definition boxes, additions) are
   ``served_form.py``'s.
@@ -58,15 +58,15 @@ SMD writes and corrects the file with ``python -m tasks.drafting.served``
 writes it first, from the matter file itself (``served_find.py``); a file SMD
 wrote is the override and the finder leaves it alone.
 
-Each writes ``smd-needs.json`` in the job directory (``stop_note``): the code,
-the reason, the shape above, and the job's frozen firm wording rules, so a set
+Each writes ``smd-needs.json`` in the task directory (``stop_note``): the code,
+the reason, the shape above, and the task's frozen firm wording rules, so a set
 SMD drafts by hand follows the same rules the Operator's drafts do.
 
 A valid file is frozen into ``data/served-plan.json`` the first time it reads,
-so a resumed job drafts from the sets it planned even if the hand file is
+so a resumed task drafts from the sets it planned even if the hand file is
 edited later. The Operator drafts one document per ``operator`` set, each with
 that set's verbatim requests in its compose context (``instruction``); the
-delivered job writes ``data/served-outcomes.json``, every served set as filed
+delivered task writes ``data/served-outcomes.json``, every served set as filed
 (with its document's name) or being prepared by us (``outcomes``,
 ``reply_lines``).
 """
@@ -91,7 +91,7 @@ from .set_types import SET_TYPES as SET_TYPES  # set type -> (set label, request
 FILE = "served.json"
 PLAN = "served-plan.json"
 OUTCOMES = "served-outcomes.json"
-#: What SMD's page reads for a job stopped before spend (here and ``parties``).
+#: What SMD's page reads for a task stopped before spend (here and ``parties``).
 STOP_NOTE = "smd-needs.json"
 
 DRAFTERS = ("operator", "smd")
@@ -104,7 +104,7 @@ OTHER = "other"
 #: is on. This is the off switch for every firm at once; a firm's own section is
 #: its on switch, so a firm without one keeps SMD drafting its form sets exactly
 #: as before. The finder and the validator are handed the answer
-#: (``form_by_operator``) by the lane; a caller with no firm passes nothing and
+#: (``form_by_operator``) by the kind of work; a caller with no firm passes nothing and
 #: gets SMD.
 FORM_SETS_BY_OPERATOR = True
 #: Kinds the Operator does not draft: a set of type other.
@@ -122,7 +122,7 @@ FOUND_DRAFTED_BY = {
 
 
 def form_drafted_by(form_by_operator: bool = False) -> str:
-    """Who drafts a form interrogatory set: the lane's per-firm answer
+    """Who drafts a form interrogatory set: the kind's per-firm answer
     (``forms.lane_hook.by_operator``), which already includes the global switch."""
     return OPERATOR if form_by_operator else SMD
 
@@ -171,7 +171,7 @@ _HELD_OPTIONAL = ("set_number", "propounding_party", "responding_party", COUNT)
 def held(raw: dict[str, Any]) -> bool:
     """A served set the finder found and HELD for SMD (``held`` names why), or
     a form set held before that key existed (no source could read its count,
-    2026-11-30). SMD drafts it; the job drafts the other sets and the reply lists it."""
+    2026-11-30). SMD drafts it; the task drafts the other sets and the reply lists it."""
     if raw.get("drafted_by") != SMD or not raw.get("source"):
         return False
     return bool(raw.get(HELD)) or raw.get("set_type") == "form_interrogatories"
@@ -198,11 +198,11 @@ class ServedSet:
     #: The matter file's document id the set was read from (``source``; the
     #: finder writes it, ``served_find.py``); "" for a hand-named set.
     source: str = ""
-    #: The draft of this set an earlier Operator job DELIVERED (same type, number
-    #: and asking party, ``served_find.with_priors``), and that job's id: the set
+    #: The draft of this set an earlier Operator task DELIVERED (same type, number
+    #: and asking party, ``served_find.with_priors``), and that task's id: the set
     #: is not drafted again; the reply names the draft, and a change request in
     #: the delivery's thread revises it (``workspace_broker/drafting_route``).
-    #: "" for every other set. Any other draft on the matter stops the job.
+    #: "" for every other set. Any other draft on the matter stops the task.
     prior_draft: str = ""
     prior_job: str = ""
     #: A form interrogatory set's own keys (``served_form.py``); empty for any
@@ -319,7 +319,7 @@ def _text(task_dir: Path, i: int, raw: dict[str, Any], problems: list[str]) -> s
 
 def _kind(i: int, raw: dict[str, Any], problems: list[str], other: list[str]) -> str | None:
     """The set's type, checked: a kind outside the list is ``other`` (so the
-    job ends ``served_other_set``) unless recorded as type ``other`` with its label."""
+    task ends ``served_other_set``) unless recorded as type ``other`` with its label."""
     st = raw.get("set_type")
     if isinstance(st, str) and st.strip() and st not in SET_TYPES and st != OTHER:
         other.append(st.strip()[:80])
@@ -338,7 +338,7 @@ def _kind(i: int, raw: dict[str, Any], problems: list[str], other: list[str]) ->
 
 def _ours(i: int, responding: str, clients: list[str] | None, problems: list[str], others: list[str]) -> None:
     """An Operator set answers for our client: its responding party names our
-    clients in the job's own record and nothing else, by the finder's own test
+    clients in the task's own record and nothing else, by the finder's own test
     (``party_lines.line_sides``, with the record's other side), else SMD drafts it."""
     if clients is None:
         return
@@ -479,8 +479,8 @@ def parse(
     others: list[str] | None = None,
 ) -> list[ServedSet]:  # fmt: skip
     """``read``'s validator on a file's bytes; a ``request_text_path`` is read
-    from inside ``base`` (the job dir, or the staff file's own folder for the
-    CLI). ``clients``: our client's names in the job's record; an Operator set
+    from inside ``base`` (the task dir, or the staff file's own folder for the
+    CLI). ``clients``: our client's names in the task's record; an Operator set
     must answer for one of them (None: not checked, a laptop rehearsal);
     ``others``: the record's other side (``served_docs.other_side``).
     ``form_by_operator``: the firm's answer (``forms.lane_hook.by_operator``);
@@ -519,7 +519,7 @@ def parse(
 
 
 def clients_of(data: Path) -> list[str]:
-    """Our client's names in the job's own record: the matter record's client
+    """Our client's names in the task's own record: the matter record's client
     names (``facts.json``) and the caption record's client-side parties."""
     out: list[str] = []
     for name, keys in (("facts.json", ("client_names",)), ("caption.json", ())):
@@ -552,7 +552,7 @@ def _write_plan(data: Path, got: list[ServedSet]) -> None:
 
 
 def frozen(data: Path, task_dir: Path, form_by_operator: bool = False) -> list[ServedSet]:
-    """The job's served sets: ``data/served-plan.json`` when frozen, else
+    """The task's served sets: ``data/served-plan.json`` when frozen, else
     ``read`` (checked against our client's names and the firm's form answer)
     and freeze them."""
     p = Path(data) / PLAN
@@ -738,9 +738,9 @@ SHAPE = {
 
 
 def stop_note(task_dir: Path, data: Path, reason: str, *, served_shape: bool) -> None:
-    """``smd-needs.json`` in the job directory: why the job stopped before
+    """``smd-needs.json`` in the task directory: why the task stopped before
     spend, what SMD writes to resume it (``served.json``'s shape when it is a
-    served-set ending), and the job's frozen firm wording rules, for a set SMD
+    served-set ending), and the task's frozen firm wording rules, for a set SMD
     drafts by hand. Never raises: the page is told the reason either way."""
     try:
         # The whole record, unfiltered: SMD drafts the set by hand from it, and
@@ -767,7 +767,7 @@ def stop_note(task_dir: Path, data: Path, reason: str, *, served_shape: bool) ->
 # ---- the plan, before anything is paid (``DraftingRun`` mixes this in) ---------------------
 
 #: The classes whose units are planned before anything is paid (``_plan_before_spend``):
-#: a response job's served sets only. A propounded set plans after its caption stage.
+#: a response task's served sets only. A propounded set plans after its caption stage.
 PLANNED_CLASSES = ("discovery_response",)
 #: The finder's stops (``served_find.py``), each before any large spend: no
 #: candidate; only scans; two sets code cannot tell apart, a value it cannot

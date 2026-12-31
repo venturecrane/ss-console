@@ -11,7 +11,7 @@ asked, had to be closed by hand to stop the same letter.
 
 WHAT THIS DOES, on every establishment sweep (the broker runs one on each
 establishment verb, and the seat's outcome sweeper calls one every 30 seconds)
-and on each lane daemon's ``handed_sweep`` tick (which can read the mailbox),
+and on each kind daemon's ``handed_sweep`` tick (which can read the mailbox),
 so a request already open when this shipped is covered at its next check:
 
 1. SMD'S NOTE CLOSES IT. An open request is closed quietly, as answered,
@@ -21,19 +21,19 @@ so a request already open when this shipped is covered at its next check:
    mailbox can be read, a note in the same conversation. A note is SMD's own
    answer, written by a person at SMD; nothing else closes a request.
 
-   A JOB DELIVERED IN ITS THREAD NEVER CLOSES ONE (both reviews of the first
-   build, 12-12): a job delivered in its thread, or from its email, is as often
+   A TASK DELIVERED IN ITS THREAD NEVER CLOSES ONE (both reviews of the first
+   build, 12-12): a task delivered in its thread, or from its email, is as often
    the other half of a two-part email as the answer. Closing then would end an
    ask nobody decided, and block SMD's later "done" or "no". Such an ask stays on
    SMD's list, where one look decides it.
 
    THE DOCUMENT IT NAMES, DELIVERED, CLOSES IT (2026-12-13, ``ops_concern``). A
-   request recorded with a lane and a matter number is about that document. When
-   a job of that lane on that matter is delivered after the request was
+   request recorded with a kind of work and a matter number is about that document. When
+   a task of that kind of work on that matter is delivered after the request was
    recorded, by any route, the request is closed quietly as delivered: no letter,
    nothing re-asked (one seat's open ask about a chronology outlived the
    chronology's delivery, and the firm was later told it had not been started).
-   A request that names no lane and matter is never closed by a job.
+   A request that names no kind of work and matter is never closed by a task.
 2. UNDECIDED IS OWED. Every request still open has one ``smd_owed`` row of kind
    ``ops_request``, the path SMD's other owed decisions take: the audit row
    pages SMD once (the heartbeat's ``proof:smd_owed``), the two-hour reminder
@@ -137,14 +137,14 @@ def notes_since(conn: sqlite3.Connection, since_epoch: float) -> list[tuple[str,
     """``(note id, the email it answered)`` for every note SMD sent at or after the ask."""
     try:
         rows = conn.execute(_NOTES_SINCE, (_iso(since_epoch),)).fetchall()
-    except sqlite3.OperationalError:  # no note lane on this seat: no note answered anything
+    except sqlite3.OperationalError:  # no note kind on this seat: no note answered anything
         return []
     return [(str(r[0]), _norm(r[1])) for r in rows if r[1]]
 
 
 def delivered_since(conn: sqlite3.Connection, payload_json: Any, since_epoch: float) -> str:
-    """``"<lane> job <id>"`` when the request names a lane and a matter and a job of
-    that lane on that matter was delivered at or after the ask, else ""."""
+    """``"<kind> job <id>"`` when the request names a kind of work and a matter and a task of
+    that kind of work on that matter was delivered at or after the ask, else ""."""
     try:
         payload = json.loads(payload_json) if isinstance(payload_json, str) and payload_json else {}
     except ValueError:
@@ -241,7 +241,7 @@ def reconcile(
     counts = {"answered": 0, "delivered": 0, "owed": 0, "owed_closed": 0}
     if not db_path:
         return counts
-    # A pass already running (a lane tick reading the mailbox) does this pass's
+    # A pass already running (a kind tick reading the mailbox) does this pass's
     # work: a sweep returns at once rather than holding up the verb that ran it.
     if not (_LOCK.acquire(timeout=wait) if wait > 0 else _LOCK.acquire(blocking=False)):
         return counts

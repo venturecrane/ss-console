@@ -1,4 +1,4 @@
-"""One agent run: the claude shim under ops-job on the client's key, as bin/ops-monitor starts its lead.
+"""One agent run: the claude shim under ops-job on the client's key, as bin/ops-supervisor starts its lead.
 
 A request's runs are reserved and counted with its other paid runs, by its route (finish.py ``reserve``).
 Each may spend half of what is left, so it and the paid runs it starts never pass the limit together.
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 PAGES = Path(__file__).resolve().parent / "pages"
 OPS_JOB, CLAUDE, SETTINGS = "/opt/ops/bin/ops-job", "/opt/ops/bin/claude", "operator/eight/settings.json"
-LEAST_USD = 0.50  # bin/ops-monitor's runaway stop: with less than this left, nothing is started
+LEAST_USD = 0.50  # bin/ops-supervisor's runaway stop: with less than this left, nothing is started
 
 
 class CostLimit(Exception):

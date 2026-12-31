@@ -3,22 +3,22 @@
 WHY (2026-11-17). Whether a run needed anybody was not recorded anywhere a
 program could read: the stop's stage was computed and dropped before the
 ledger record, a resume or a ``*_decide`` left only a marker the daemon
-deletes, and the job dir is wiped at 72 hours. Every site that ends, stops,
-restarts or hands over a chronology job now builds its block here and passes
+deletes, and the task dir is wiped at 72 hours. Every site that ends, stops,
+restarts or hands over a chronology task now builds its block here and passes
 it in the record's fields; the broker checks it (``workspace_broker/run_meta.py``,
 which drops anything it does not know) and writes it on the transition's audit
 row; ``bin/work-health.py --runs`` folds the rows into runs and computes how
 many finished with nobody stepping in.
 
 Codes and counts only: an event word, a dag stage name, the leading token of
-a reason (never its text), who took the step, the seat's release id, a job id
+a reason (never its text), who took the step, the seat's release id, a task id
 the run replaces, and named counts.
 
 THE ``extra`` HOOK. A stage that wants a count on its run's record (page-class
 counts, a record-only check's fire count) calls :func:`note_counts` with its
-job's data root; it imports nothing from the broker or the lane. The lane's
-end-of-job block reads the file back (:func:`counts`), so the counts ride the
-record that ends the job. Writing it is best effort: a failure to note a count
+task's data root; it imports nothing from the broker or the kind of work. The kind's
+end-of-task block reads the file back (:func:`counts`), so the counts ride the
+record that ends the task. Writing it is best effort: a failure to note a count
 never fails a stage.
 """
 
@@ -32,11 +32,11 @@ from typing import Any, Mapping
 
 logger = logging.getLogger("tasks.daemon")
 
-#: The image's commit (the Dockerfile bakes it) and the boot's jobs bundle
+#: The image's commit (the Dockerfile bakes it) and the boot's tasks bundle
 #: version (``entrypoint-bundles.sh`` writes ``<version>`` or ``image``).
 IMAGE_REF_FILE = Path("/app/OVERLAY_REF")
 BUNDLE_STATE_FILE = Path("/run/smd-bundles/jobs")
-#: ``<job data root>/<this>``: the counts stages noted for the job's record.
+#: ``<job data root>/<this>``: the counts stages noted for the task's record.
 COUNTS_NAME = "run-counts.json"
 COUNT_BLOCKS = ("pages", "checks")
 
@@ -60,7 +60,7 @@ def _read(path: Path) -> str:
 
 def release() -> str:
     """The seat's release id: ``img:<commit>``, ``+jobs:<bundle>`` when a
-    published jobs bundle is mounted over the image's own copy, or
+    published tasks bundle is mounted over the image's own copy, or
     ``unknown`` when neither can be read (a laptop, a test)."""
     sha = _read(IMAGE_REF_FILE)[:12]
     bundle = _read(BUNDLE_STATE_FILE)
@@ -91,7 +91,7 @@ def code_of(reason: Any) -> str:
 
 def stage_kind(stage: str | None, stages: Mapping[str, Any] | None = None) -> str | None:
     """``check`` or ``plumbing`` for a stop at ``stage`` (None when unnamed).
-    ``stages`` is the lane's stage table (name to stage); a decision stage is a check."""
+    ``stages`` is the kind's stage table (name to stage); a decision stage is a check."""
     if not stage:
         return None
     st = (stages or {}).get(stage)
@@ -101,8 +101,8 @@ def stage_kind(stage: str | None, stages: Mapping[str, Any] | None = None) -> st
 
 
 def known_stage(stage: str | None, stages: Mapping[str, Any] | None = None) -> str | None:
-    """``stage`` when the lane's stage table names it (any shaped name when
-    the lane gives no table), else None."""
+    """``stage`` when the kind's stage table names it (any shaped name when
+    the kind of work gives no table), else None."""
     if not stage:
         return None
     if stages is None:
@@ -111,14 +111,14 @@ def known_stage(stage: str | None, stages: Mapping[str, Any] | None = None) -> s
 
 
 def stages_of(d: Any, job_id: str) -> Mapping[str, Any] | None:
-    """The lane's stage table for this job (``run_stages``), or None."""
+    """The kind's stage table for this task (``run_stages``), or None."""
     fn = getattr(d, "run_stages", None)
     table = fn(job_id) if callable(fn) else None
     return table if isinstance(table, Mapping) else None
 
 
 def note_counts(data_root: str | Path, block: str, counts: dict[str, int]) -> None:
-    """The ``extra`` hook: add named counts to this job's run record (summed
+    """The ``extra`` hook: add named counts to this task's run record (summed
     with what earlier calls noted). ``block`` is ``pages`` or ``checks``."""
     if block not in COUNT_BLOCKS:
         raise ValueError(f"block must be one of {COUNT_BLOCKS}")
@@ -135,7 +135,7 @@ def note_counts(data_root: str | Path, block: str, counts: dict[str, int]) -> No
 
 
 def counts(task_dir: str | Path) -> dict[str, dict[str, int]]:
-    """What stages noted for the job (``note_counts``), or {}."""
+    """What stages noted for the task (``note_counts``), or {}."""
     path = Path(task_dir) / "data" / COUNTS_NAME
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
@@ -178,13 +178,13 @@ def block(
 
 
 def on(d: Any) -> bool:
-    """Whether this lane records run blocks (the chronology lane, today)."""
+    """Whether this kind records run blocks (the chronology kind of work, today)."""
     return bool(getattr(d, "RUN_RECORD", False))
 
 
 def fields_for(d: Any, event: str, **kw: Any) -> dict[str, Any]:
-    """``{"run": block(...)}`` on a lane that records runs, else {}: a site
-    shared by every lane spreads this into its record's fields."""
+    """``{"run": block(...)}`` on a kind of work that records runs, else {}: a site
+    shared by every kind of work spreads this into its record's fields."""
     return {"run": block(event, **kw)} if on(d) else {}
 
 

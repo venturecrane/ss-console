@@ -1,16 +1,16 @@
-"""Job outcomes for the Operator help review, counts-shaped (ss-console#3423, increment 3).
+"""Task outcomes for the Operator help review, counts-shaped (ss-console#3423, increment 3).
 
 WHY A VERB. The help review (the initiation plugin's ``operator_help_signals``
-with ``scope: "review"``) asks one question of the job ledgers: in the last
-week, which requests ended HELD or FAILED, on which lane, and for what class of
+with ``scope: "review"``) asks one question of the task ledgers: in the last
+week, which requests ended HELD or FAILED, on which kind of work, and for what class of
 hold. Those ledgers live in the audit file this broker owns; the agent process
-cannot open it, which is why increment 2 of the help pointer read no job state
-at all (``help_state.py``, "JOB STATE IS NOT READ"). This verb is the narrow
+cannot open it, which is why increment 2 of the help pointer read no task state
+at all (``help_state.py``, "TASK STATE IS NOT READ"). This verb is the narrow
 read that closes that gap.
 
-WHAT IT RETURNS, AND WHAT IT NEVER DOES. One row per held or failed job updated
-inside the window: its lane, its state, its hold class (the firm-safe token from
-``hold_class.classify``, or ``task_for_workspace`` for a job waiting on its lane's
+WHAT IT RETURNS, AND WHAT IT NEVER DOES. One row per held or failed task updated
+inside the window: its kind of work, its state, its hold class (the firm-safe token from
+``hold_class.classify``, or ``task_for_workspace`` for a task waiting on its kind's
 proof, the same reason prefix ``request_cards._HOLD_SQL`` reads), and its
 ``request_ref`` (the request email's internet message id, so the review can
 count distinct requesters by joining the agent's own request index). Never a
@@ -18,8 +18,8 @@ matter, a reason's text, an amount or a document. The plugin turns the rows
 into counts before anything reaches a model.
 
 READ-ONLY, a fresh ``mode=ro`` connection per call, one fixed statement per
-lane (no table name is ever composed from input). A lane whose table does not
-exist is a lane this seat does not run, not an error. A ledger that cannot be
+kind of work (no table name is ever composed from input). A kind of work whose table does not
+exist is a kind of work this seat does not run, not an error. A ledger that cannot be
 opened RAISES, so the caller reports "could not look" instead of "nothing held".
 """
 
@@ -36,10 +36,10 @@ from .work_kind_take import WAITING_PREFIXES
 VERB = "help_task_signals"
 DEFAULT_WINDOW_DAYS = 7
 MAX_WINDOW_DAYS = 30
-#: A hold waiting on its lane's proof (``lane_proofs``), not a hold class.
+#: A hold waiting on its kind's proof (``lane_proofs``), not a hold class.
 WORK_KIND_UNPROVEN = "task_for_workspace"
 
-#: One fixed statement per lane, written out whole.
+#: One fixed statement per kind of work, written out whole.
 _SQL: dict[str, str] = {
     "demand": (
         "SELECT state, reason, request_ref FROM demand_tasks WHERE substr(updated_at,1,19) >= ?"
@@ -86,7 +86,7 @@ def _class_of(lane: str, state: object, reason: object) -> str | None:
 
 
 def read_rows(audit_db_path: str | None, *, days: int, now: datetime | None = None) -> dict[str, Any]:
-    """The rows and the lanes read. Raises when the ledger cannot be read."""
+    """The rows and the kinds read. Raises when the ledger cannot be read."""
     if not audit_db_path:
         raise ValueError("help_task_signals: no audit ledger is configured on this seat")
     moment = now or datetime.now(timezone.utc)

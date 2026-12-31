@@ -1,4 +1,4 @@
-"""Whether a redo could be answered in the delivered job's thread, checked before it stages.
+"""Whether a redo could be answered in the delivered task's thread, checked before it stages.
 
 WHY (2026-12-03, the bug review of the redo). A redo files a new chronology and
 replies in the thread of the email that asked for the delivered one. That email
@@ -21,11 +21,11 @@ from .reply_binding import _ops, request_email
 
 
 def refusal(broker: BrokerContext, ref: Any, requester: Any) -> str | None:
-    """Why the redo's reply could not be sent in the delivered job's thread, or
+    """Why the redo's reply could not be sent in the delivered task's thread, or
     None: its request email must resolve in this seat's Inbox, and its sender
-    pass the rule ``reply_binding.verify`` binds a job's reply by
+    pass the rule ``reply_binding.verify`` binds a task's reply by
     (``recipient_policy.reply_refusal``: one the seat may reply to, and the
-    job's requester)."""
+    task's requester)."""
     text = str(ref or "").strip()
     if not text:
         return "redo_refused:no_reply: the delivered job records no request email, so the redo could not be answered"

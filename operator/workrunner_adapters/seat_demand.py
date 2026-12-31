@@ -1,16 +1,16 @@
 """The calls a demand's sitting makes to the firm's seat (mixed into seat_calls ``RealSeat``).
 
-- ``demand_envelope``: the waiting demand's envelope, root (``<DEMAND_QUEUE>/<job>.json``, written by the
-  broker's ``demand_job_submit``; once taken, the copy its job dir keeps);
-- ``demand_take``, ``_progress``, ``_release``, ``_end``: ``python -m tasks.demand.workspace_task <verb> <job> ...
-  --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for the demand lane);
-- ``demand_inputs``: ``python -m tasks.demand.workspace_task inputs <job> --by workrunner``, root, read only: the
-  matter record as the lane reads it, the firm's demand settings and the files they pin, the attorney roster,
-  and the job's limits (the cap is the firm's own ``budget.per_job_cap_usd``, never a figure here);
-- ``demand_pull``: the matter's files pulled into the workspace by the demand lane's own pull
+- ``demand_envelope``: the waiting demand's envelope, root (``<DEMAND_QUEUE>/<task>.json``, written by the
+  broker's ``demand_job_submit``; once taken, the copy its task dir keeps);
+- ``demand_take``, ``_progress``, ``_release``, ``_end``: ``python -m tasks.demand.workspace_task <verb> <task> ...
+  --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for the demand kind);
+- ``demand_inputs``: ``python -m tasks.demand.workspace_task inputs <task> --by workrunner``, root, read only: the
+  matter record as the kind reads it, the firm's demand settings and the files they pin, the attorney roster,
+  and the task's limits (the cap is the firm's own ``budget.per_job_cap_usd``, never a figure here);
+- ``demand_pull``: the matter's files pulled into the workspace by the demand kind's own pull
   (tasks/demand/pull.py ``run``, its selection, its fetch and its email wall), through the seat's Smokeball
   client over ssh (tasks/seat.py ``SshSeat``): it reads the seat and writes nothing there;
-- ``demand_deliver``: ``python -m tasks.demand.deliver_by_smd <job> --filed <id>:<role> ... --by workrunner
+- ``demand_deliver``: ``python -m tasks.demand.deliver_by_smd <task> --filed <id>:<role> ... --by workrunner
   --notify``, dry run then ``--confirm <digest>``, root: every filed file read back from the matter by its id
   and sha256, the delivery recorded, the Operator's own reply in the request thread
   (tasks/demand/workspace_delivery.py).
@@ -47,12 +47,12 @@ DEMAND = Lane(
 )
 #: The demand ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
 DEMAND_READS = frozenset({"demand_envelope", "demand_inputs", "demand_pull"})
-#: What the recorder says when the delivery is already the job's.
+#: What the recorder says when the delivery is already the task's.
 ALREADY = ("already delivered", "already has its delivered reply")
 
 
 def demand_argv(layout: dict[str, str], verb: str, job: str, *args: str) -> list[str]:
-    """The demand lane's take lines (seat_take ``take_argv``)."""
+    """The demand kind's take lines (seat_take ``take_argv``)."""
     return take_argv(layout, DEMAND, verb, job, *args)
 
 
@@ -67,7 +67,7 @@ def deliver_argv(layout: dict[str, str], job: str, filed: list[list[str]], confi
 
 def delivered_answer(code: int, out: str, err: str) -> dict[str, Any]:
     """The recorder's answer: its digest on a dry run, ``ok`` on a confirm, ``already_delivered`` when the
-    record is already the job's, the exit code on any other refusal."""
+    record is already the task's, the exit code on any other refusal."""
     if code != DONE:
         hit = any(a in err for a in ALREADY)
         return {"ok": hit, "error": "already_delivered" if hit else f"deliver_exit_{code}"}
@@ -100,7 +100,7 @@ class DemandOps(TakeOps):
         return self.lane_end(DEMAND, job, code, cents)
 
     def op_demand_inputs(self, job: str, dry: bool = False) -> dict[str, Any]:
-        """The demand's inputs (``dry``: any job the ledger holds, for a dry sitting: read only)."""
+        """The demand's inputs (``dry``: any task the ledger holds, for a dry sitting: read only)."""
         done = self._root(demand_argv(self.layout, "inputs", job, *(["--dry"] if dry else [])))  # type: ignore[attr-defined]
         got = answer_of(done)
         if dry and (unknown := dry_unknown(done)) is not None:
@@ -113,7 +113,7 @@ class DemandOps(TakeOps):
         return got
 
     def op_demand_pull(self, matter_id: str, firm_dir: str, client_emails: list[str], dest: str) -> dict[str, Any]:
-        """The demand lane's own pull of the matter into ``dest`` (corpus.json, walled.json, pull-report.json)."""
+        """The demand kind's own pull of the matter into ``dest`` (corpus.json, walled.json, pull-report.json)."""
         from tasks.demand import firm as firm_mod, pull  # pyright: ignore[reportMissingImports] - the task runner
 
         firm = firm_mod.load(firm_dir)

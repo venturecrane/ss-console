@@ -2,7 +2,7 @@
 file that does not come never loses the others, and the matter is never listed. And the
 matter's own listing, over vendor-shaped rows.
 
-Run in the jobs venv (CI's runner half 1 extras), where the task runner's own pull is importable. Invented ids, names
+Run in the tasks venv (CI's runner half 1 extras), where the task runner's own pull is importable. Invented ids, names
 and bytes. The seat's script is the real one, run over a stand-in connector; the task runner's mint and https fetch
 are stood in at its seat calls.
 """
@@ -170,7 +170,7 @@ def test_a_whole_matter_pull_lays_out_identical_files_once_the_first_listed_and_
 
 def test_the_downloader_names_a_copys_original_in_one_link_so_resolve_reads_as_before(tmp_path: Path) -> None:
     """The longer chain ``resolve`` now follows is never the downloader's own: every copy it records names a row with
-    a path, so no lane that resolves its rows reads a file differently."""
+    a path, so no kind of work that resolves its rows reads a file differently."""
     firm = Listed({f"f{n}": b"%d" % (n % 3) for n in range(40)})
     for asked in (list(firm.files)[:5], list(firm.files)):  # resumed, too: the second pull goes on from the first
         listed = [f for f in firm.list_files(MATTER) if f["id"] in asked]

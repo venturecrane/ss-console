@@ -1,18 +1,18 @@
 """The checks of a chronology the firm's workspace delivers (``deliver_by_smd --by workrunner``).
 
 Split from ``deliver_by_smd.py``, which keeps the record, the digest and the
-writes; these are the work runner's own refusals, each a gate of the move onto
-the rebuilt job runner (2026-12-07):
+writes; these are the workspace's own refusals, each a gate of the move onto
+the Document Deliverables System (2026-12-07):
 
 * ``row``: only an open take is recorded (the daemon state ``workrunner``, the
   row ``running`` with a ``workrunner`` reason, not the allowance wait); a
-  running cost on the row must be the work runner's own (``progress --cents``),
+  running cost on the row must be the workspace's own (``progress --cents``),
   never the old route's; an update reads no file an earlier delivery covers; and
   the pages read fit the cycle's pages left plus SMD's approved pages, read
   from the ledger now (``over_allowance_unapproved``).
 * ``gate``: with ``--notify``, every filed file is read back from the matter by
   its id, at its size, and its sha256 compared, never by the date it was filed:
-  a work-runner delivery may be recorded the day after its filing (a joint
+  a workspace delivery may be recorded the day after its filing (a joint
   matter filed across two days, a filing just before midnight, a retry next
   morning), and the hand route's today-or-24-hours rule (``hand_notify``) would
   refuse it forever.
@@ -46,8 +46,8 @@ def _already_covered(d: Any, env: dict[str, Any], read: dict[str, int]) -> list[
 
 
 def _within_allowance(d: Any, job_id: str, pages: int) -> None:
-    """The pages read fit the cycle's pages left (this job's own work left out) plus
-    the pages SMD approved for this job; refused under ``OVER_ALLOWANCE`` otherwise."""
+    """The pages read fit the cycle's pages left (this task's own work left out) plus
+    the pages SMD approved for this task; refused under ``OVER_ALLOWANCE`` otherwise."""
     state = d.broker.allowance(exclude_job_id=job_id)
     left = int(state.get("remaining") or 0) if state.get("authored") else 0
     approved = allowance.approved_pages(d.task_dir(job_id))
@@ -61,7 +61,7 @@ def _within_allowance(d: Any, job_id: str, pages: int) -> None:
 def row(
     d: Any, job_id: str, fields: dict[str, Any], *, update: bool, same: Callable[[dict[str, Any]], bool]
 ) -> dict[str, Any]:
-    """The ledger row of the work runner's delivery, every check passed. Raises Refused."""
+    """The ledger row of the workspace's delivery, every check passed. Raises Refused."""
     got, st, env = hand_delivery.check_task(
         d,
         job_id,

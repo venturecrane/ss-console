@@ -1,6 +1,6 @@
 """A scheduled run whose kind the workspace's settings name a routine for (``eight.ready_made[].routine``): the
-workspace's roles take it, and the job is over for the claim. Every other kind runs as before. The kinds and names
-here are invented: the script knows none of them."""
+Document Deliverables System takes it, and the task is over for the claim. Every other kind runs as before. The kinds
+and names here are invented: the script knows none of them."""
 
 from __future__ import annotations
 

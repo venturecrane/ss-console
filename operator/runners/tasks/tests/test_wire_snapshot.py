@@ -1,14 +1,14 @@
-"""The runner-to-broker wire, frozen: every verb the jobs runner sends.
+"""The runner-to-broker wire, frozen: every verb the task runner sends.
 
 ``goldens/wire.json`` (``wire_kit.py`` says its three parts) is built from
 running code only:
 
-* each job host matrix cell checks its own LIVE traffic against its
+* each task host matrix cell checks its own LIVE traffic against its
   ``by_cell`` row (``test_host_matrix_goldens.py``); this file checks that the
   rows are exactly the matrix's cells, so no row outlives its cell;
-* the verbs no lane host sends (the CLIs: backfills, credits, library setup and
+* the verbs no kind host sends (the CLIs: backfills, credits, library setup and
   edit hand-offs, notes, attachments) are called here on the real broker, with
-  no payload and with a known job id, and compared BY VALUE (``direct``);
+  no payload and with a known task id, and compared BY VALUE (``direct``);
 * ``verbs``, the per-verb union the wire census reads, must equal the union of
   the two.
 
@@ -33,7 +33,7 @@ from host_matrix_kit import CLOCK, OPERATOR, freeze_broker_clock, secret_names
 from host_matrix_normal import Normal
 from wire_kit import locked, read, target, union
 
-#: Runner verbs no lane host sends; each is called directly on the broker.
+#: Runner verbs no kind host sends; each is called directly on the broker.
 DIRECT = (
     "attachment_put",
     "demand_allowance",

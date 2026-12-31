@@ -1,13 +1,13 @@
-"""Whether a job's thread already holds a reply sent after the job finished.
+"""Whether a task's thread already holds a reply sent after the task finished.
 
-WHY (A&P, 2026-11-06). A drafting job's completion reply went out as an SMD
+WHY (A&P, 2026-11-06). A drafting task's completion reply went out as an SMD
 hand release (``shared.matter_file_review``), a plain reply outside the bound
-reply binding (``reply_binding.py``), so the job's claim was never taken and its
+reply binding (``reply_binding.py``), so the task's claim was never taken and its
 ``reply_sent_at`` stayed empty. A ``jobs rewake`` would then have sent the
 code-written completion a SECOND time. The claim cannot see a reply it never
-took; the mailbox can. Anything this mailbox sent in the job's thread after the
-job's last state change (its finish) is an answer the binding did not make, so
-the job's reply is refused and a person decides.
+took; the mailbox can. Anything this mailbox sent in the task's thread after the
+task's last state change (its finish) is an answer the binding did not make, so
+the task's reply is refused and a person decides.
 
 Its own module so the binding (which refuses at bind and at send) and the
 runner's status read (``hand_reply.thread_status``) share one rule.
@@ -33,11 +33,11 @@ def after_finish(
     email: str = "",
     db_path: str = "",
 ) -> str:
-    """The refusal sentence when job ``ident``'s thread holds a reply this
-    mailbox sent after the job finished, else "". An SMD note is SMD's own
+    """The refusal sentence when task ``ident``'s thread holds a reply this
+    mailbox sent after the task finished, else "". An SMD note is SMD's own
     words, recorded once, and never checked here.
 
-    A hand-over of a request nothing answered (``since_request``) is refused only by
+    A handed request of a request nothing answered (``since_request``) is refused only by
     a message that answered ``email``, that request's own Graph id, or that this
     broker cannot place (:func:`_answers`): two emails in one conversation are two
     requests, and an answer to one used to refuse the other's for good (2026-12-16)."""
@@ -122,7 +122,7 @@ def _answers(ops: MsGraphOps, db_path: str, conversation_id: str, since: str, em
 
 
 def since_request(row: dict[str, Any] | None, received_at: Any) -> dict[str, Any] | None:
-    """``row`` counted from its request email's arrival when it says so (``since_request``: a hand-over
+    """``row`` counted from its request email's arrival when it says so (``since_request``: a handed request
     of a request nothing answered, ``handover_return.HandedLedger``), so any reply to that email since
     it arrived refuses this one. An unreadable arrival keeps the row's own time. Any other row is unchanged."""
     if not row or not row.get("since_request"):

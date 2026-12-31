@@ -5,7 +5,7 @@ THE BOUND (:func:`bound`, ``<home>/check-seen.json``). Each refusal by its key (
 side of the dispute and the disputed value, facts_dispute ``dispute_key``, never a paragraph number, so a rewording or a
 renumbering does not reset it; and, for a valued fact, its page's side alone, ``page_key``, so a new wrong value at each
 revision still ends; the higher of the two counts stands) to ``[count, digest, ending]``: the count rises only when the staged file's content
-or the lead's ending (the handover result the check was given) differs from the one last counted, so a fix attempt
+or the lead's ending (the handed request result the check was given) differs from the one last counted, so a fix attempt
 or a new ending each count once, and the lead's own idle re-check of the same file and result never advances it. Past
 check_questions ``REFUSALS`` it stands as the question's note. A check that read every unit drops the keys of its
 question it did not find again, except one it could not confirm for want of room (``held``).

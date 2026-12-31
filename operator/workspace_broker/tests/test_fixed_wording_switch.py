@@ -94,7 +94,7 @@ def test_the_switch_is_read_fresh_on_each_call(tmp_path: Path) -> None:
 
 
 def _delivered_rows(tmp_path: Path) -> list[tuple[str, str, str, FakeMailbox]]:
-    """(kind, job id, the seat's config, its mailbox) for three lanes that had no
+    """(kind, task id, the seat's config, its mailbox) for three kinds of work that had no
     wording check before the switch: a demand, a notice and a note."""
     a = tmp_path / "demand"
     b = tmp_path / "notice"
@@ -124,7 +124,7 @@ def test_every_work_kind_sends_the_models_words_and_records_the_difference(tmp_p
         rows = _outcomes(_broker(home, box, yaml_text), "wording_differs")
         assert len(rows) == 1, kind
         assert "wording" in rows[0]["reason"] and rows[0]["job_id"] == task
-        # The row names the lane and state, never the body.
+        # The row names the kind of work and state, never the body.
         assert OTHER_WORDS not in json.dumps(rows)
         assert not _outcomes(_broker(home, box, yaml_text), "send_refused"), kind
 

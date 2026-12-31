@@ -1,5 +1,5 @@
 """A litigation list a request asked for, built whole at $0: the workspace's ready-made run (workrunner_adapters/
-litigation_sitting.py ``build``) and the jobs runner's own job, over the REAL broker, ledger and seat commands. The job
+litigation_sitting.py ``build``) and the task runner's own task, over the REAL broker, ledger and seat commands. The task
 runs from a past run's saved reads behind the dry sitting's two doors (litigation_dry.py): no model is called, nothing
 is written to the firm's system, and no network is opened. Every name, id and value here is invented."""
 
@@ -47,7 +47,7 @@ class _Seat:
 
     def prepare_litigation(self, home: Path) -> None:
         litigation_dry.lay_scratch(home, self.out, None, self.past)
-        laid = home / ls.JOB  # a dry sitting's one job; each list of a request has a folder of its own in it
+        laid = home / ls.JOB  # a dry sitting's one task; each list of a request has a folder of its own in it
         if laid.is_dir():
             laid.rename(home / "laid")
             laid.mkdir()

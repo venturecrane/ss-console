@@ -145,7 +145,7 @@ def seat_decides(plan: dict[str, Any], record: dict[str, Any], state: Path) -> l
 
 
 class Seat:
-    """The firm's seat, stood in: the lane's ops answered, every call kept in order; its writer decides on a
+    """The firm's seat, stood in: the kind's ops answered, every call kept in order; its writer decides on a
     dry run (``seat_decides``) and keeps what a confirm would enter."""
 
     def __init__(self, plan: dict[str, Any] | None = None) -> None:
@@ -328,7 +328,7 @@ def test_a_declared_stop_ends_the_slot_failed_and_the_next_slot_runs(tmp_path: P
     assert [(a["job"], a["code"]) for a in ends] == [(JOB, "work_failed")]
     assert seat.entered == [] and "negotiation_enter" not in seat.ops()  # nothing entered on a stop
     assert "read:2:1" not in failing.keys  # the slot stopped at the failed read
-    # The next slot is its own job: it runs, reads and delivers.
+    # The next slot is its own task: it runs, reads and delivers.
     nxt = Seat()
     assert _run(tmp_path, nxt, Readers(GOOD), job=NEXT) == "delivered"
     assert [o["status"] for o in _entered(nxt) if o["file_id"] == "f-offer"] == ["enter"]
@@ -550,7 +550,7 @@ def test_held_ids_page_by_whole_matters_by_the_seats_own_max_docs_and_unknown_ma
 
 
 def test_the_capped_rehearsal_plans_exactly_the_files_named_and_runs_the_kind_on_the_stub(tmp_path: Path) -> None:
-    """``--dry --negotiation --files``: no held set read, no job home needed; the slot plans exactly the files
+    """``--dry --negotiation --files``: no held set read, no task home needed; the slot plans exactly the files
     named and the real kind runs on the stub worker, with no paid path open."""
     from workrunner_adapters import dry_sitting
 
@@ -608,7 +608,7 @@ def test_a_plan_read_that_timed_out_ends_the_slot_failed_and_the_next_slot_reads
 @pytest.mark.parametrize("code", ["no_envelope", "not_waiting", "no_job", "no_lane", "bad_by", "refused"])
 def test_a_refused_plan_read_ends_the_slot_failed_with_its_fixed_code_and_is_held(tmp_path: Path, code: str) -> None:
     """A refusal is the seat saying no, not a wait: the claim is held for SMD with the refusal's fixed code
-    (never ``plan_plan_exit_2``), and the slot's row ends failed so the lane's next slot is not refused."""
+    (never ``plan_plan_exit_2``), and the slot's row ends failed so the kind's next slot is not refused."""
     seat = PlanFails(f"refused:{code}")
     end = _run(tmp_path, seat, Readers({1: {}, 2: {}}))
     assert end == f"could_not_plan_refused:{code}" and "exit" not in end
@@ -668,7 +668,7 @@ def test_a_slot_whose_seat_stayed_out_of_reach_ends_seat_unreachable_and_its_att
     tmp_path: Path,
 ) -> None:
     """Before: ``could_not_end:plan_seat_unreachable_...``, held and mailed, the work to a person. Now the ending
-    names the seat out of reach (bin/ops-finisher-claim's RERUN makes it attempt 2, nothing filed), nothing was
+    names the seat out of reach (bin/ops-coordinator-take's RERUN makes it attempt 2, nothing filed), nothing was
     entered or released, and attempt 2 on the same home, the seat back, delivers the slot."""
     down = SeatRestarting()
     end = _run(tmp_path, down, Readers({1: {}, 2: {}}))

@@ -144,7 +144,7 @@ jobs:
       # it does in the seat's Hermes venv (stdlib only). The connector SDK's
       # library package goes in too: the workspace route chooses a task's
       # examples and attorney through it (workrunner_adapters/library_choice.py),
-      # as the workspace's jobs venv has it; the parts it uses are stdlib only.
+      # as the workspace's tasks venv has it; the parts it uses are stdlib only.
       - &overlay-shared
         name: Install the overlay's shared package (the filters the gateway runs)
         if: steps.changes.outputs.relevant == 'true'
@@ -365,7 +365,7 @@ jobs:
       # The connector SDK: the workspace route chooses a task's attorney and
       # examples through its library package (workrunner_adapters/
       # library_choice.py), and the pack holds each document to the falling
-      # order in library/pick.py, as the workspace's jobs venv has them
+      # order in library/pick.py, as the workspace's tasks venv has them
       # (ops-machine/bin/ops-tasks-venv). Its package imports the MCP server
       # base, whose pinned mcp and pydantic the step above installs.
       # --no-deps: its dependencies are those pins.
@@ -489,7 +489,7 @@ jobs:
           uv pip install --python /tmp/jobsv/bin/python --no-config --require-hashes -r requirements/jobs.txt
           uv pip install --python /tmp/jobsv/bin/python --no-deps ./connectors/_sdk ./connectors/_contract ./connectors/smokeball ./runners/tasks ./runners/jobs
           # No pinned distribution may ship a top-level folder named like one of
-          # our packages: on a workspace the jobs venv refresh stops on it and
+          # our packages: on a workspace the tasks venv refresh stops on it and
           # every task waits (workrunner_adapters/lane_python.py, --pin-collisions).
           /tmp/jobsv/bin/python -I workrunner_adapters/lane_python.py --pin-collisions
           uv pip install --python /tmp/jobsv/bin/python pytest pytest-xdist==3.8.0

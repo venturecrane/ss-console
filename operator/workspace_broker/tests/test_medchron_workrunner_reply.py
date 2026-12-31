@@ -1,4 +1,4 @@
-"""A chronology the work runner delivered from the firm's workspace is answered
+"""A chronology the firm's workspace delivered is answered
 in the broker's words, in code, whatever the seat's ``fixed_wording`` mode
 (2026-12-07, ``medchron_take.reply_in_code``). An old-route or hand delivery's
 reply is unchanged: the model's words on an observe seat, recorded as today.

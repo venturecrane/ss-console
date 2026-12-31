@@ -23,7 +23,7 @@ only by ``extract_text_ex(allow_vision=True)``. This module calls
 dark, never transcribed. That distinction is the point of the measurement: a
 demand drafted over a dark record comes back honest and thin, marking what it
 could not read, and the remedy is a deliberate transcription pass priced as its
-own work -- not a surprise inside a drafting job.
+own work -- not a surprise inside a drafting task.
 
 WHAT "DARK" MEANS, precisely
 ----------------------------
@@ -124,7 +124,7 @@ def coverage(tally):
     """Fraction of record documents actually read. None when there are none.
 
     A projection built on a corpus with low coverage is a projection of a
-    different, smaller job -- so this number rides with every quote.
+    different, smaller task -- so this number rides with every quote.
     """
     denom = tally["record_files"]
     if not denom:

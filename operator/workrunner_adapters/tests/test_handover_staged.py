@@ -1,7 +1,7 @@
-"""A STAGED hand-over result (handover_staged.py): every filing held, nothing filed and no reply sent, and the finish
-(handover_finish.py, through finish_from.py lane ``handover``) files it once and replies once. The result is staged
-as the lead's is (handover_from_worker ``stage_result``: held through ``StagedSeat``, staged by ``stage``, code's
-check written for the very bytes held); test_handover_job's fake seat answers. Every value is invented."""
+"""A STAGED handed request result (handover_staged.py): every filing held, nothing filed and no reply sent, and the
+finish (handover_finish.py, through finish_from.py kind of work ``handover``) files it once and replies once. The result
+is staged as the lead's is (handover_from_worker ``stage_result``: held through ``StagedSeat``, staged by ``stage``,
+code's check written for the very bytes held); test_handover_job's fake seat answers. Every value is invented."""
 
 from __future__ import annotations
 
@@ -212,7 +212,7 @@ def test_stage_never_drops_a_held_document_from_a_manifest_already_written(tmp_p
 def test_the_finish_files_once_and_replies_once(tmp_path: Path, _inbox: Path) -> None:
     assert _stage(tmp_path, RowSeat()) == handover_staged.ENDING
     _inbox.mkdir(parents=True, exist_ok=True)
-    (_inbox / f"pending-20310304T100000-{OWED}.md").write_text("task\n")  # the lead's task (ops-workrunner-run)
+    (_inbox / f"pending-20310304T100000-{OWED}.md").write_text("task\n")  # the lead's task (ops-coordinator-run)
     seat = RowSeat(_base(_out(tmp_path)))
     assert _finish(tmp_path, seat) == "delivered"
     assert seat.ops.count("file_version") == 1 and seat.ops.count("handover_deliver") == 1 and seat.sends == 1
@@ -251,7 +251,7 @@ def test_the_finish_refuses_changed_outputs_and_an_open_claim(tmp_path: Path) ->
 
 
 def _open_help(home: Path) -> None:
-    """A run's open help request, as a recipe job's runner leaves it (workrunner/core/help.py)."""
+    """A run's open help request, as a recipe task's runner leaves it (workrunner/core/help.py)."""
     (home / "state").mkdir(parents=True, exist_ok=True)
     st = store.Store(home / "state" / "state.db")
     try:

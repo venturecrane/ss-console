@@ -1,8 +1,8 @@
-"""SMD widens one demand job's cost cap, and the job resumes from its estimate.
+"""SMD widens one demand task's cost cap, and the task resumes from its estimate.
 
-    python -m tasks.demand.cost_approval approve <job_id> --usd N --by "<name>" [--dry-run]
+    python -m tasks.demand.cost_approval approve <task_id> --usd N --by "<name>" [--dry-run]
 
-Root only, on the seat, with the jobs venv's python: the same uid and
+Root only, on the seat, with the tasks venv's python: the same uid and
 environment as the runner daemon, like ``tasks.medchron.allowance``.
 
 WHY (2026-11-06). A demand whose estimate is over the firm's
@@ -11,18 +11,18 @@ WHY (2026-11-06). A demand whose estimate is over the firm's
 preflight have run. ``failed`` is the right ending: it is the one a person can
 resume (``demand_task_resume``), and the stages already done are recorded in
 ``data/state.json``, so a resume skips the free pull and goes straight back
-to the estimate. What did not exist was a way to say yes to THIS job: the only
+to the estimate. What did not exist was a way to say yes to THIS task: the only
 lever was the firm's cap itself, which every later demand would inherit.
 
 ``approve`` is that yes, the dollar twin of ``tasks.medchron.allowance approve``.
-It writes ``cost-approval.json`` to the job dir (the approved dollars, who and
-when), which the runner reads when it opens the job and adds to the firm's
-cap FOR THIS JOB ONLY, at the estimate and on every paid call. The monthly
+It writes ``cost-approval.json`` to the task dir (the approved dollars, who and
+when), which the runner reads when it opens the task and adds to the firm's
+cap FOR THIS TASK ONLY, at the estimate and on every paid call. The monthly
 cost budget still binds exactly as the firm set it. Then it asks the broker
-for the job's resume, whose ``DEMAND_TASK_RESUME_REQUESTED`` row carries the
+for the task's resume, whose ``DEMAND_TASK_RESUME_REQUESTED`` row carries the
 reason with the approved amount in cents and who approved.
 
-What it refuses: a job that is not ``failed`` on ``per_job_cap_usd``; a job
+What it refuses: a task that is not ``failed`` on ``per_job_cap_usd``; a task
 already queued to run; an amount that is not a positive number; no author;
 a second approval on the same attempt (approve again after the next stop).
 """
@@ -65,7 +65,7 @@ def _usd(v: Any) -> float | None:
 
 
 def approved_usd(task_dir: Path) -> float:
-    """Every dollar SMD approved past the firm's cap for this job, summed. An
+    """Every dollar SMD approved past the firm's cap for this task, summed. An
     unreadable file, or a row that is not a positive amount, is no approval:
     the cap stays as the firm set it."""
     return round(sum(u for u in (_usd(r.get("usd")) for r in _approvals(task_dir)) if u is not None), 2)

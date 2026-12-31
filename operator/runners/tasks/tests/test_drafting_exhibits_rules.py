@@ -90,7 +90,7 @@ def test_a_word_file_the_task_cannot_convert_is_left_out_and_named_never_built(t
 
 def test_word_conversions_stop_at_the_tasks_total_and_the_rest_are_named(tmp_path, monkeypatch):
     """Release re-read 2026-12-02: each conversion had its own limit and none
-    in all, so twenty slow files could take an hour. Once the job's total is
+    in all, so twenty slow files could take an hour. Once the task's total is
     spent no conversion starts; the file is left out and named. FALSIFIER:
     without the total the converter is called and the file is kept."""
     from tasks.drafting import exhibit_word, page_limits

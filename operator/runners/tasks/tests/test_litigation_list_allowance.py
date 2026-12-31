@@ -1,8 +1,8 @@
-"""The litigation lane's billing-cycle list allowance (2026-10-24): a status
+"""The litigation kind's billing-cycle list allowance (2026-10-24): a status
 list past the cycle's included lists is HELD when it starts, before the child
 runs and before anything is spent, with a ``list_allowance:`` reason that pages
 SMD (``limit_held``) and a DELIVER wake carrying ``Hold class: smd_finishing.``
-so the firm hears the lane's fixed wording. Every name here is invented."""
+so the firm hears the kind's fixed wording. Every name here is invented."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ import pytest
 from litigation_testkit import JOB, envelope, make_inputs
 from tasks.litigation_work_kind import LitigationBroker, LitigationWorkKind
 
-#: A child that delivers. The lane only reaches it when the list may start.
+#: A child that delivers. The kind of work only reaches it when the list may start.
 DELIVERS = """
 import json, sys, pathlib
 jd = pathlib.Path(sys.argv[1])
@@ -97,7 +97,7 @@ def _queue(lane: LitigationWorkKind, job_id: str = JOB, **extra: Any) -> None:
 
 
 def _claimed(lane: LitigationWorkKind, **extra: Any) -> None:
-    """The job as the lane holds it once claimed: its envelope in the job dir."""
+    """The task as the kind holds it once claimed: its envelope in the task dir."""
     jd = lane.task_dir(JOB)
     jd.mkdir(parents=True, exist_ok=True)
     (jd / "envelope.json").write_text(json.dumps({**envelope(JOB), **extra}))
@@ -163,7 +163,7 @@ def test_a_deadlines_report_or_a_reassignment_is_not_a_status_list(tmp_path, rep
     client = FakeClient(AT_CAP)
     work_kind = _work_kind(tmp_path, client, DELIVERS)
     _claimed(work_kind)
-    assert work_kind._allowance_reason(JOB) is not None  # the same job as a status list holds
+    assert work_kind._allowance_reason(JOB) is not None  # the same task as a status list holds
     _claimed(work_kind, report=report)
     assert work_kind._allowance_reason(JOB) is None
 
@@ -181,7 +181,7 @@ def test_a_proof_runs_twin_is_never_held_by_the_allowance(tmp_path):
     _claimed(work_kind)
     assert work_kind._allowance_reason(JOB) is None
     work_kind.child_env = {k: v for k, v in work_kind.child_env.items() if k != "TASKS_PROOF_RUN"}
-    assert work_kind._allowance_reason(JOB) is not None  # the same job, not a proof run, holds
+    assert work_kind._allowance_reason(JOB) is not None  # the same task, not a proof run, holds
 
 
 def test_a_broker_that_cannot_say_defers_and_records_nothing(tmp_path):
@@ -191,7 +191,7 @@ def test_a_broker_that_cannot_say_defers_and_records_nothing(tmp_path):
     assert work_kind.tick() == "deferred" and client.records == []
 
 
-# ---- end to end: the real broker ledger and verbs behind the lane ----------
+# ---- end to end: the real broker ledger and verbs behind the kind of work ----------
 
 _NOW = datetime(2026, 10, 20, 15, 0, tzinfo=timezone.utc)
 _YAML = """

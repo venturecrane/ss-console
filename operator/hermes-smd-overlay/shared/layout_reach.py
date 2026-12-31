@@ -2,7 +2,7 @@
 
 THE DEFECT. :func:`shared.layout_rules.compile_rule` reads a rule's document
 kinds from its words, and a rule that names none compiles with ``doc_classes ==
-[]``, which the drafting lane applies to EVERY kind it lays out
+[]``, which the drafting kind applies to EVERY kind it lays out
 (``drafting/firm_rules.py`` ``for_class``). An attorney who says "double space
 the headings" while correcting a brief has then changed his memos and his
 discovery too: the widening the wording path had (drafting answer key rows 60
@@ -10,7 +10,7 @@ and 131), one compiler over.
 
 THE RULE, the wording path's: an installed rule carries the kinds it was
 recorded for (``doc_kinds``, ``shared/wording_rules.py``), and this module
-compiles it for exactly those of them the drafting lane lays out. A
+compiles it for exactly those of them the drafting kind lays out. A
 rule whose kinds include none of them (a demand letter, a complaint) compiles no
 layout clause at all, whatever the switch says: it is kept under its own kinds,
 for whoever makes those documents to read, and never reaches another kind. So is
@@ -68,7 +68,7 @@ def _scoped_rule(adj: dict[str, Any]) -> dict[str, Any]:
     kinds = _laid_out(adj.get("doc_kinds"))
     if kinds:
         return layout_rules.compile_rule(text, at, doc_classes=kinds)
-    # Its own kinds, never ``[]``: an empty list is "every kind" to the lane.
+    # Its own kinds, never ``[]``: an empty list is "every kind" to the kind of work.
     prose = [{"text": wrote, "reason": NO_LAID_OUT_KIND} for wrote, _ in layout_rules.clauses(text)]
     return {"doc_classes": list(adj.get("doc_kinds") or ()), "compiled": [], "prose": prose}
 

@@ -2,7 +2,7 @@
 a hit adds its matter (so purge is right both ways), a storage error page or a
 file that changed mid-fetch is never kept, a fill keeps the content dedupe, a
 lost text is healed instead of becoming a failure, a failed re-download never
-shadows the good row, a cache that cannot write is recorded, and the lane
+shadows the good row, a cache that cannot write is recorded, and the kind of work
 hands the child the cache dir. Every fixture is invented.
 """
 

@@ -1,5 +1,5 @@
-"""The work runner's python on a client workspace (2026-12-07): every job runs in the jobs venv, made and kept
-current by ops-tasks-venv, on a checkout brought to main, and is checked for its own lane before the driver
+"""The workspace's python on a client workspace (2026-12-07): every task runs in the tasks venv, made and kept
+current by ops-tasks-venv, on a checkout brought to main, and is checked for its own kind of work before the driver
 starts (bin/ops-coordinator-run, workrunner_adapters/lane_python.py). No fallback to any other python, and a
 failure that may pass is a wait the next offer retries, never a hold."""
 
@@ -31,7 +31,7 @@ def _exe(path: Path, body: str) -> None:
 def _claim(
     tmp: Path, case: str, *, python: str | None, venv_fix: str, kind: str = "records", adapters: bool = True
 ) -> Path:  # fmt: skip
-    """A workspace for one job whose claim names ``kind``: ``python`` the venv's (None: no venv), ``venv_fix``
+    """A workspace for one task whose claim names ``kind``: ``python`` the venv's (None: no venv), ``venv_fix``
     what ops-tasks-venv does (a shell line), ``adapters`` whether the checkout holds
     workrunner_adapters/lane_python.py, on a checkout the run brings to main (a stand-in git: the checkout's
     own cases are proven on real git in test_workrunner_checkout.py). Returns the case folder."""
@@ -57,14 +57,14 @@ def _claim(
 def _run(root: Path, **extra: str) -> list[str]:
     env = {**extra, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "HOME": str(root / "home"), "OPS_WORKRUNNER_AGENT": "true", "OPS_REPO": str(root / "repo"),
            "OPS_FINISHER_BIN": str(root / "bin")}  # fmt: skip
-    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=60)  # noqa: S603 - the script under test and a fixed job id
+    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=60)  # noqa: S603 - the script under test and a fixed task id
     return (root / "claim.log").read_text().split()[3:]
 
 
 def test_a_missing_or_stale_jobs_venv_is_refreshed_and_otherwise_waits_for_smd_with_the_driver_never_started(
     tmp_path: Path,
 ) -> None:
-    """A refresh that fails (a package index, the disk) is a passing failure: the job WAITS for SMD (no attempt,
+    """A refresh that fails (a package index, the disk) is a passing failure: the task WAITS for SMD (no attempt,
     mailed once, offered again hourly, and every offer tries the refresh again), never a final hold."""
     ran = tmp_path / "driver-ran"
     stale = f'case "$*" in *--check-kind*) [ -e {tmp_path}/fixed ] && exit 0; exit 1 ;; esac\ntouch {ran}'
@@ -81,7 +81,7 @@ def test_a_missing_or_stale_jobs_venv_is_refreshed_and_otherwise_waits_for_smd_w
 
 
 def test_the_check_asks_about_this_jobs_own_kind(tmp_path: Path) -> None:
-    """The check is per lane: the claim's kind is what the venv is asked about, never a global module list."""
+    """The check is per kind of work: the claim's kind is what the venv is asked about, never a global module list."""
     asked = tmp_path / "asked"
     python = f'case "$*" in *--check-kind*) echo "$*" >> {asked}; exit 0 ;; esac'
     _run(_claim(tmp_path, "chron", python=python, venv_fix="exit 1", kind="medical_chronology"))
@@ -90,7 +90,7 @@ def test_the_check_asks_about_this_jobs_own_kind(tmp_path: Path) -> None:
 
 def test_two_claims_check_refresh_and_check_again_under_one_lock(tmp_path: Path) -> None:
     """Two claims on one tick: the first refreshes under the venv lock, the second waits for it and checks
-    again there, so it never refreshes under the first one's job."""
+    again there, so it never refreshes under the first one's task."""
     fixed = tmp_path / "fixed"
     python = f'case "$*" in *--check-kind*) [ -e {fixed} ] && exit 0; exit 1 ;; esac'
     one = _claim(tmp_path, "one", python=python, venv_fix=f"sleep 2; touch {fixed}")
@@ -121,7 +121,7 @@ def test_the_check_sees_the_venv_as_a_steps_child_does(tmp_path: Path) -> None:
 
 def test_a_refresh_that_runs_past_its_bound_is_stopped_and_the_job_waits(tmp_path: Path) -> None:
     """The refresh runs before the wall's watchdog: one that hangs (an index that never answers) is stopped at
-    its bound, with everything it started, and the job waits like any refresh that failed."""
+    its bound, with everything it started, and the task waits like any refresh that failed."""
     import time
 
     child = tmp_path / "child"
@@ -139,7 +139,7 @@ def test_a_refresh_that_runs_past_its_bound_is_stopped_and_the_job_waits(tmp_pat
 
 
 def test_a_lock_another_claim_holds_too_long_is_its_own_wait(tmp_path: Path) -> None:
-    """A lock not had within its bound says nothing about this job's install: the job waits
+    """A lock not had within its bound says nothing about this task's install: the task waits
     needs_smd:workrunner_lock_timeout, never stale_install, and nothing is checked or refreshed."""
     import fcntl
 
@@ -187,12 +187,12 @@ def test_the_workspaces_own_waits_are_mailed_once_whichever_cause_an_offer_meets
 
 
 def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, Path, Path]:
-    """A checkout with our four packages, a pin file, the real lane check, and a real venv (its own
+    """A checkout with our four packages, a pin file, the real kind check, and a real venv (its own
     site-packages, as the workspace's is) whose python reads them as editable installs do (one ``outside`` the
-    checkout when named) and a stand-in for every other module a lane imports (in ``site``, beside the venv); a
+    checkout when named) and a stand-in for every other module a kind imports (in ``site``, beside the venv); a
     uv that records what it is asked, and exits ``uv_rc`` on an install. Never a wrapper around the python
     running the tests: that one's site-packages is the host's (CI's holds a plain install of
-    connectors/_contract), and the lane check rightly reports a copy of ours there."""
+    connectors/_contract), and the kind check rightly reports a copy of ours there."""
     repo, venv, fake, site = tmp / "repo", tmp / "venv", tmp / "bin", tmp / "site"
     op = repo / "operator"
     (op / "requirements").mkdir(parents=True)
@@ -240,8 +240,8 @@ def _stamped(repo: Path, venv: Path) -> None:
 
 
 def test_a_venv_missing_a_pinned_module_a_lane_imports_is_repaired_not_reported_current(tmp_path: Path) -> None:
-    """The pins and our own packages can be right while a pinned module a lane imports is gone (a removed
-    wheel, a failed install): the lane lists (lane_python.NEEDED) are checked too, so it is reinstalled."""
+    """The pins and our own packages can be right while a pinned module a kind imports is gone (a removed
+    wheel, a failed install): the kind lists (lane_python.NEEDED) are checked too, so it is reinstalled."""
     repo, venv, fake = _venv_repo(tmp_path)
     _stamped(repo, venv)
     assert "jobs venv current" in _jobs_venv(repo, venv, fake)
@@ -266,7 +266,7 @@ def test_a_healthy_venv_is_never_touched_and_a_changed_pin_or_a_copy_is_refreshe
     assert "jobs venv ready" in _jobs_venv(repo, venv, fake)  # no stamp yet: installed, and the stamp written
     assert (venv / ".jobs-pins.sha256").read_text().strip() == hashlib.sha256(pins.read_bytes()).hexdigest()
     calls = (tmp_path / "a" / "uv.log").read_text().count("\n")
-    assert "jobs venv current" in _jobs_venv(repo, venv, fake)  # healthy: nothing reinstalled under a job
+    assert "jobs venv current" in _jobs_venv(repo, venv, fake)  # healthy: nothing reinstalled under a task
     assert (tmp_path / "a" / "uv.log").read_text().count("\n") == calls
     pins.write_text(pins.read_text() + "newdep==1.0 --hash=sha256:bb\n")  # a new pinned dependency
     assert "jobs venv ready" in _jobs_venv(repo, venv, fake)
@@ -290,7 +290,7 @@ def test_the_venv_lock_is_ignored_so_it_never_reads_as_a_change_in_the_checkout(
 
 
 def test_the_bounds_before_the_driver_leave_the_wall_inside_the_claims_grace(tmp_path: Path) -> None:
-    """The claim takes a job again as attempt 2 once its wall plus GRACE has passed since the claim started
+    """The claim takes a task again as attempt 2 once its wall plus GRACE has passed since the claim started
     (ops-coordinator-take), but the runner's wall starts only after the fetch, the venv lock and the refresh,
     and stops the driver KILL_AFTER past it. So at the latest moment attempt 1 can still be running, with a
     margin, the claim must still answer BUSY, never start attempt 2 beside it."""

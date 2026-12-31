@@ -1,10 +1,10 @@
-"""A release pauses a running job instead of waiting for it (``release_drain.py``).
+"""A release pauses a running task instead of waiting for it (``release_drain.py``).
 
 The release tool writes the quiesce marker with ``drain: {lane: fingerprint}``.
-A job of a lane that can pause, on a seat whose own fingerprint for the lane
+A task of a kind of work that can pause, on a seat whose own fingerprint for the kind of work
 equals the marker's, is asked to checkpoint (the Machine stop's
 ``.stop-request``), exits 76, stays claimed, writes no failed or held row, is
-listed as paused in the lane heartbeat, waits while the marker stands, and
+listed as paused in the kind heartbeat, waits while the marker stands, and
 resumes when it goes. Every other case runs on exactly as before.
 """
 
@@ -131,13 +131,13 @@ def test_a_work_kind_that_cannot_pause_never_drains(tmp_path):
 
 
 def test_which_work_kinds_pause():
-    """The lanes whose checkpoints were read for this (the report names each)."""
+    """The kinds of work whose checkpoints were read for this (the report names each)."""
     from tasks import drafting_work_kind, litigation_work_kind, negotiation_work_kind
     from tasks.demand_work_kind import DemandWorkKind
     from tasks.medchron.lane import MedchronWorkKind
 
     assert drafting_work_kind.DraftingWorkKind.DRAINS_FOR_RELEASE
-    # The chronology lane runs no child since 2026-12-12 (``MedchronWorkKind.RUNS_ON_SEAT``), so nothing of it pauses.
+    # The chronology kind runs no child since 2026-12-12 (``MedchronWorkKind.RUNS_ON_SEAT``), so nothing of it pauses.
     for cls in (
         DemandWorkKind,
         negotiation_work_kind.NegotiationWorkKind,
@@ -153,9 +153,9 @@ def test_an_unusable_fingerprint_file_is_none(_fingerprints, body):
     assert work_kind_fingerprint.own("medchron") is None
 
 
-# ---- the lane, end to end, with a real child --------------------------------------------
+# ---- the kind of work, end to end, with a real child --------------------------------------------
 def _start_paused(tmp_path: Path, make: Any) -> tuple[Any, Any, str, list[str]]:
-    """A job claimed, its child running, then the release's marker: paused."""
+    """A task claimed, its child running, then the release's marker: paused."""
     work_kind, client, submit, _skill = make(tmp_path)
     submit()
     own = _with(work_kind, tmp_path, "checkpoint")
@@ -192,7 +192,7 @@ def test_the_paused_task_waits_under_the_marker_then_resumes(tmp_path, make):
     assert st.get("claimed") and st.get("state") not in daemon_mod.TERMINAL
     assert st[release_drain.FIELD]["fingerprint"] == FP and st[release_drain.FIELD]["lane"] == work_kind.WORK_KIND
     assert (work_kind.task_dir(jid) / stop_request.NAME).is_file()
-    # No failed, no held: nothing the firm or triage reads as a failure. A lane
+    # No failed, no held: nothing the firm or triage reads as a failure. A kind of work
     # with progress notes adds exactly one: the pause, a note the broker applies
     # without a transition (``drafting_progress.is_note``; internal audit row).
     assert _moves(client) == ["running"]
@@ -204,7 +204,7 @@ def test_the_paused_task_waits_under_the_marker_then_resumes(tmp_path, make):
     assert hb["running"] is None and hb["quiesced"] is True
     assert hb["paused_for_release"] == [{"task_id": jid, "work_kind": work_kind.WORK_KIND, "fingerprint": FP}]
     assert _moves(client) == ["running"]
-    # The release ends: the marker goes, the job resumes on the real (fake) runner.
+    # The release ends: the marker goes, the task resumes on the real (fake) runner.
     (work_kind.run_dir / quiesce.NAME).unlink()
     work_kind.runner_cmd = own
     assert work_kind.tick() == "delivered"
@@ -247,9 +247,9 @@ def test_without_a_matching_drain_the_task_runs_on_and_the_release_waits(tmp_pat
     assert not work_kind._daemon_state(jid).get(release_drain.FIELD)
 
 
-# ---- run_child itself, with a small lane ----------------------------------------------------
+# ---- run_child itself, with a small kind ----------------------------------------------------
 class _WorkKind:
-    """What run_child reads of a lane, and nothing else."""
+    """What run_child reads of a kind of work, and nothing else."""
 
     WORK_KIND = "medchron"
     DRAINS_FOR_RELEASE = True
@@ -362,7 +362,7 @@ def test_a_withdrawn_drain_is_forgotten_so_a_later_machine_stop_is_no_pause(tmp_
 
 # ---- review fixes: no stale pause ---------------------------------------------------------
 class _Settled:
-    """What ``settle`` reads of a lane."""
+    """What ``settle`` reads of a kind of work."""
 
     WORK_KIND = "medchron"
 

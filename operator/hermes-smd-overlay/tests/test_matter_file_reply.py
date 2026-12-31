@@ -407,7 +407,7 @@ def lane(monkeypatch, tmp_path):
     monkeypatch.setattr(mod, "_broker_request", broker)
     # The in-turn stage tool is withdrawn (ADR 0102 amendment 4; the seat refuses
     # it, test_records_lane_overlay.py). These tests keep the staging, hold and
-    # review machinery it shares with the records lane's review sweeper covered.
+    # review machinery it shares with the records kind's review sweeper covered.
     monkeypatch.setattr(mod, "IN_TURN_STAGING", True)
 
     def send_reply(message_id, comment, *, html="", session_id="", matter_ref=None, **kw):

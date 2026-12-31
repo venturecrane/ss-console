@@ -3,7 +3,7 @@
 Runs ON THE SEAT (piped to `python3 -` by laptop/ops-requests through the
 client's ops workspace), as the hermes user, read-only. Prints a digest a
 person reads in a terminal: each request received that day in Phoenix time
-(who, subject, what was asked, what the Operator replied), every job created
+(who, subject, what was asked, what the Operator replied), every task created
 or updated that day with its state, and the instrument lines that tell an
 empty day from a read that failed (total rows, newest row of any date, the
 day before's count, when the index was last written).
@@ -39,7 +39,7 @@ JOB_FIELDS = (
     "kind",
     "state",
     "stage",
-    # A running drafting job's pull count, n/N (workspace_broker/drafting_progress.py).
+    # A running drafting task's pull count, n/N (workspace_broker/drafting_progress.py).
     "progress",
     "expected_finish",
     "matter_id",
@@ -51,13 +51,13 @@ JOB_FIELDS = (
     "spent_cents",
 )
 JOB_TIMES = ("created_at", "submitted_at", "updated_at")
-#: One literal query per lane job table: a table name cannot be a bound
-#: parameter, and a formatted one is a query built from data. A lane table the
+#: One literal query per kind task table: a table name cannot be a bound
+#: parameter, and a formatted one is a query built from data. A kind table the
 #: seat has that is missing here is REPORTED as not read, never skipped, and
 #: tests/ops-requests.test.ts fails when the Operator code creates one this
 #: map lacks.
 JOB_QUERIES = {
-    # casefile_jobs: a lane since removed from the code whose table stays on the A&P seat (its last job
+    # casefile_jobs: a kind of work since removed from the code whose table stays on the A&P seat (its last task
     # is from 2026-10-28). Read, so every digest stops printing it as NOT READ.
     "casefile_jobs": "select * from casefile_jobs",
     "demand_jobs": "select * from demand_jobs",
@@ -100,7 +100,7 @@ def clock(epoch):
 
 
 def parse_time(value):
-    """A job timestamp as epoch seconds: the lanes store epoch or ISO text."""
+    """A task timestamp as epoch seconds: the kinds of work store epoch or ISO text."""
     if value is None:
         return None
     if isinstance(value, (int, float)):
@@ -168,9 +168,9 @@ def notes_for(audit, row):
         return []
 
 
-#: The hand-over rows that hold an email, as its request or as one added to it (the envelope's ``also``). A
+#: The handed request rows that hold an email, as its request or as one added to it (the envelope's ``also``). A
 #: row names an email by its RFC id or by its mailbox id, by what opened it, so both of the request's are tried
-#: (the seat matches the same way: shared/handed_cards.py ``holder_of``, workspace_broker/job_intake.py ``_holds``).
+#: (the seat matches the same way: shared/handed_cards.py ``holder_of``, workspace_broker/task_intake.py ``_holds``).
 #: The table of what each handed request was delivered with, by the name a renamed seat gives it, then the older one.
 #: Where a seat has both, one is a view of the other. operator/bin/lib/seat_names.py has the pair (this script runs
 #: alone on a seat and cannot import it); a test holds this to it.

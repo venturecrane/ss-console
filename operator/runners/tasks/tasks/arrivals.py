@@ -1,6 +1,6 @@
-"""`arrivals`: which documents were saved to a matter since a lane last looked.
+"""`arrivals`: which documents were saved to a matter since a kind of work last looked.
 
-Lane-neutral new-document detection, shared by every runner lane that keeps a
+Kind-neutral new-document detection, shared by every runner kind of work that keeps a
 standing view of open matters current (the litigation status list, the offer
 watcher). $0, read-only against Smokeball.
 
@@ -9,14 +9,14 @@ watcher). $0, read-only against Smokeball.
   passing a partial list for a whole one.
 * ``list_files`` is the seat's full file listing for one matter.
 * The cursor is a per-matter manifest ``{file_id: dateModified}``, stored under
-  ``$TASKS_DATA_DIR/arrivals/<lane>/manifest/<matter_id>.json``. It is
-  namespaced by lane: one lane's commit never moves another's.
+  ``$TASKS_DATA_DIR/arrivals/<kind>/manifest/<matter_id>.json``. It is
+  namespaced by kind of work: one kind's commit never moves another's.
 * ``arrivals`` returns, per matter, the file rows that are new or whose
-  ``dateModified`` moved since that lane's cursor, filtered by the lane's own
+  ``dateModified`` moved since that kind's cursor, filtered by the kind's own
   predicate. A matter with no cursor returns every file passing the predicate:
-  a lane seeds its cursor (``commit`` with the current listing) before its
+  a kind of work seeds its cursor (``commit`` with the current listing) before its
   first scheduled run, or run one is the whole firm.
-* ``commit`` advances the cursor. Call it only after the lane's delivery is
+* ``commit`` advances the cursor. Call it only after the kind's delivery is
   read back, so a failed run sees the same arrivals again.
 """
 
@@ -282,7 +282,7 @@ def _path(lane: str, matter_id: str, data: str | Path | None) -> Path:
 
 
 def cursor(lane: str, matter_id: str, data: str | Path | None = None) -> dict[str, str] | None:
-    """The lane's last committed manifest for the matter, or None if it has
+    """The kind's last committed manifest for the matter, or None if it has
     never committed one. A cursor that does not parse raises: reading it as
     empty would replay the whole matter as new."""
     path = _path(lane, matter_id, data)
@@ -327,7 +327,7 @@ def arrivals(
 
 
 def commit(lane: str, matter_id: str, files: list[dict[str, Any]], data: str | Path | None = None) -> None:
-    """Advance the lane's cursor to ``files`` (the full listing the delivery
+    """Advance the kind's cursor to ``files`` (the full listing the delivery
     was built from). Atomic: a crash leaves the old cursor whole."""
     path = _path(lane, matter_id, data)
     path.parent.mkdir(parents=True, exist_ok=True)

@@ -1,29 +1,29 @@
-"""The negotiation lane: a root daemon slot of its own, for the negotiation watch.
+"""The negotiation kind of work: a root daemon slot of its own, for the negotiation watch.
 
-The drafting lane's loop (it subclasses ``DraftingWorkKind`` for the claim, the
+The drafting kind's loop (it subclasses ``DraftingWorkKind`` for the claim, the
 back-off and the cgroup join) with the negotiation swaps:
 
 * its own queue (``SMD_NEGOTIATION_QUEUE_DIR``, written by the broker's
-  ``negotiation_task_submit`` as ``<queue>/<job_id>.json``), job dirs
+  ``negotiation_task_submit`` as ``<queue>/<task_id>.json``), task dirs
   ``<run_dir>/negotiation-jobs``, tick ``<run_dir>/negotiation-tick``, child pid
   ``<run_dir>/negotiation-child.pid``;
-* the broker's NEGOTIATION verbs: ``negotiation_task_status`` (with no job id,
+* the broker's NEGOTIATION verbs: ``negotiation_task_status`` (with no task id,
   the root view's ``month_cents``) and ``negotiation_task_record``;
-* its child: ``jobs negotiate <task_dir>``, with the lane's state dir on the
+* its child: ``tasks negotiate <task_dir>``, with the kind's state dir on the
   env and ``job.json`` stamped fresh before every run with the slug and the
   month's negotiation spend (the caps, statuses and the firm's authored
   negotiation design ride the broker's envelope);
-* its wakes: ONE PER NEW OFFER. The broker turns each notice the job reported
+* its wakes: ONE PER NEW OFFER. The broker turns each notice the task reported
   into a row with its own id (``negotiation_task_record`` answers with them),
   and each gets its own completion wake, "... for negotiation job <notice id>",
   so the skill's DELIVER mode sends exactly one email per offer through the
-  verified binding. A notice's wake rides a terminal job dir of its own, so the
-  daemon's at-most-once wake dispatch and its retention apply unchanged. A job
+  verified binding. A notice's wake rides a terminal task dir of its own, so the
+  daemon's at-most-once wake dispatch and its retention apply unchanged. A task
   that FAILED wakes once on its own id (the skill raises SMD's shortfall alert
-  and tells the firm nothing); a delivered job with no new offer wakes nobody.
+  and tells the firm nothing); a delivered task with no new offer wakes nobody.
 
-Memory: the child joins the DEMAND lane's memory cgroup and waits while any
-other lane's child is live, so the Machine's caps do not grow by a slot.
+Memory: the child joins the DEMAND kind's memory cgroup and waits while any
+other kind's child is live, so the Machine's caps do not grow by a slot.
 """
 
 from __future__ import annotations
@@ -88,8 +88,8 @@ class NegotiationBroker:
         return v
 
     def month_cents(self, exclude_job_id: str) -> int:
-        """This Pacific month's negotiation spend, the job itself left out
-        (``exclude_job_id``): its child adds its own spend, so a resumed job
+        """This Pacific month's negotiation spend, the task itself left out
+        (``exclude_job_id``): its child adds its own spend, so a resumed task
         is counted once, not twice."""
         v = self.client._request({"action": "negotiation_task_status", "exclude_job_id": exclude_job_id}).get(
             "month_cents"
@@ -100,7 +100,7 @@ class NegotiationBroker:
 
     def settings(self) -> dict[str, Any]:
         """The seat's negotiation settings from the broker's root view (the firm's mail domains, the
-        authored design, the statuses watched): what a hold-and-check run with no job reads."""
+        authored design, the statuses watched): what a hold-and-check run with no task reads."""
         v = self.client._request({"action": "negotiation_task_status", "settings": True}).get("settings")
         if not isinstance(v, dict):
             raise BrokerError("negotiation_task_status carried no settings for this seat")
@@ -158,7 +158,7 @@ class NegotiationWorkKind(DraftingWorkKind):
         return jd
 
     def _inputs_error(self) -> Exception | None:
-        return None  # the negotiation lane loads no firm inputs before it runs
+        return None  # the negotiation kind of work loads no firm inputs before it runs
 
     def _work_kind_env(self, job_id: str) -> dict[str, str]:
         out = page_store_mod.child_env()
@@ -172,7 +172,7 @@ class NegotiationWorkKind(DraftingWorkKind):
 
     def _later_slot_came(self) -> None:
         """What a later slot's submit left the seat to do about a run the workspace took (the broker's reasons).
-        One that gave way leaves nothing here: its queue copy set aside, what it had read removed, its job dir
+        One that gave way leaves nothing here: its queue copy set aside, what it had read removed, its task dir
         ended so the wipe takes it. One cut short while entering is finished (:meth:`_finish`), and so is any
         run whose row is delivered and whose write is not finished here: its emails are not all asked for yet.
         Each waits for the next tick while a confirm of it runs, and a finish while the seat holds
@@ -229,8 +229,8 @@ class NegotiationWorkKind(DraftingWorkKind):
         return report(self, job_id, v)
 
     def _notice_wake(self, notice_id: str) -> None:
-        """A terminal job dir carrying only the notice's pending wake, written once: a repeated record of
-        the same delivery (the work runner's confirm run again after a lost answer) answers with the same
+        """A terminal task dir carrying only the notice's pending wake, written once: a repeated record of
+        the same delivery (the workspace's confirm run again after a lost answer) answers with the same
         notice ids, and a wake already written (or already sent) is never written again."""
         if self._daemon_state(notice_id).get("notice"):
             return
@@ -246,15 +246,15 @@ class NegotiationWorkKind(DraftingWorkKind):
 
 
 def report(lane: NegotiationWorkKind, job_id: str, v: dict[str, Any], run: dict[str, Any] | None = None) -> str:
-    """One verdict recorded on the ledger, and its wakes: the lane's own report (``_report``) and the
-    work runner's delivery from the firm's workspace (``negotiation/enter_by_workspace.py``, ``run`` its
+    """One verdict recorded on the ledger, and its wakes: the kind's own report (``_report``) and the
+    delivery from the firm's workspace (``negotiation/enter_by_workspace.py``, ``run`` its
     ``workrunner_delivery`` block) both come through here, so the firm is told the same way either way.
 
     ``delivered`` carries the counts and the notices (one completion wake per notice id the broker
-    answers with: one email per notice); ``failed`` wakes once on the job's own id (SMD's shortfall
+    answers with: one email per notice); ``failed`` wakes once on the task's own id (SMD's shortfall
     alert; the firm is told nothing). Run again for the same delivery, the broker answers with the
     same notice ids (a delivered row is recorded once) and each wake is written once. The wakes are written
-    BEFORE the job's own state says it ended: a report cut short anywhere is seen as unfinished and run again."""
+    BEFORE the task's own state says it ended: a report cut short anywhere is seen as unfinished and run again."""
     state = "delivered" if v["verdict"] == "delivered" else "failed"
     cents = spend.recorded_cents(lane.task_dir(job_id), lane.WORK_KIND, int(v.get("cents") or 0))
     fields: dict[str, Any] = {"stage": v.get("stage"), "cents": cents}
@@ -263,7 +263,7 @@ def report(lane: NegotiationWorkKind, job_id: str, v: dict[str, Any], run: dict[
     fields["notices"] = [n for n in v.get("notices") or [] if isinstance(n, dict)] if state == "delivered" else []
     if v.get("reason"):
         fields["reason"] = str(v["reason"])[:500]
-    fields.update(page_store_mod.task_fields(lane.task_dir(job_id)))  # the job's page-store counts, for its audit row
+    fields.update(page_store_mod.task_fields(lane.task_dir(job_id)))  # the task's page-store counts, for its audit row
     state, fields = proof_watch.settle(lane, job_id, [v], state, fields)
     fields.setdefault("notices", [])
     if run is not None:
@@ -274,7 +274,7 @@ def report(lane: NegotiationWorkKind, job_id: str, v: dict[str, Any], run: dict[
         notice_ids = [str(i) for i in answer.get("notice_ids") or [] if _ULID.match(str(i))]
     except BrokerError as exc:
         if run is not None:
-            raise  # the work runner's confirm is run again; the daemon keeps nothing for it
+            raise  # the workspace's confirm is run again; the daemon keeps nothing for it
         logger.error("could not record %s for %s: %s (the state file keeps it)", state, job_id, exc)
     for nid in notice_ids:
         lane._notice_wake(nid)

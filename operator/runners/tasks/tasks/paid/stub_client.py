@@ -1,13 +1,13 @@
 """The child's model client in a $0 dry sitting (``TASKS_MODEL_CLIENT=stub``): no model is ever called.
 
-A job run in a child process (the litigation status list on the firm's workspace, workrunner_adapters/
+A task run in a child process (the litigation status list on the firm's workspace, workrunner_adapters/
 litigation_sitting.py) makes its model calls through its own doorway (llm.py ``Doorway``), so no stub in the
 parent reaches them. In a dry sitting the parent names this client instead of the root wrapper's.
 
 WHAT IT ANSWERS. A litigation run keeps no reply per request: what it paid for is kept as each matter's read
 files (``data/m/<matter>/read1.json``, ``read2.json``, ``read3.json``: the extract, the verify and its
 verdicts, the audit) and the store of paid page text (tasks/matter/store.py). The dry sitting lays the saved
-ones in its own scratch copy before the child starts (workrunner_adapters/litigation_dry.py), and the job's own
+ones in its own scratch copy before the child starts (workrunner_adapters/litigation_dry.py), and the task's own
 resume serves them: a matter whose read is laid is never asked of a model again, and a page in the store is
 never read again. Every call that is still made gets the reply that says nothing, in the SDK's shape (one
 empty text block, ``end_turn``, no tokens); the stage's own checks judge it, so a stage with no saved answer
@@ -143,7 +143,7 @@ def shut_paid_paths() -> None:
     """The SDK's client classes, in this process, replaced by one that refuses: a path that builds its own
     client (not the doorway's) fails instead of calling a model. A process without the SDK has none to shut."""
     try:
-        import anthropic  # pyright: ignore[reportMissingImports] - the jobs runner's venv
+        import anthropic  # pyright: ignore[reportMissingImports] - the task runner's venv
     except ImportError:
         return
     for name in ("Anthropic", "AsyncAnthropic"):

@@ -163,7 +163,7 @@ def test_a_stale_checkpoint_is_read_fresh(tmp_path, monkeypatch, capsys):
 
 def test_a_dry_read_and_a_waiting_task_keep_nothing(tmp_path, monkeypatch, capsys):
     seat = _firm(tmp_path, monkeypatch, matters=1)
-    task = seat.submit()  # waiting: no job dir yet
+    task = seat.submit()  # waiting: no task dir yet
     assert _try(seat, task, None, capsys)[0] == workspace_plan.DONE
     assert not seat.lane.task_dir(task).exists()
     seat.take(task)
@@ -245,8 +245,8 @@ def test_a_budget_spent_on_a_matter_is_never_taken_for_a_matter_that_cannot_be_r
 
 
 def test_a_taken_task_never_ended_loses_its_checkpoint_to_the_hourly_wipe(tmp_path, monkeypatch, capsys):
-    """Review of #4645: the 2 h age was read only when the same job read again, so a job never ended or given
-    back kept its document texts and contacts indefinitely. The lane's wipe removes it whatever the state."""
+    """Review of #4645: the 2 h age was read only when the same task read again, so a task never ended or given
+    back kept its document texts and contacts indefinitely. The kind's wipe removes it whatever the state."""
     seat = _firm(tmp_path, monkeypatch, matters=1)
     task = seat.submit()
     seat.take(task)
@@ -254,7 +254,7 @@ def test_a_taken_task_never_ended_loses_its_checkpoint_to_the_hourly_wipe(tmp_pa
     ck = seat.lane.task_dir(task) / plan_budget.CHECKPOINT
     began = float((ck / "started").read_text())
     assert retention.wipe_stale_plan_checkpoints(seat.lane, now=began + 60) == [] and ck.is_dir()
-    seat.lane.wipe_expired()  # the lane's own hourly wipe: a young checkpoint stays, the job is untouched
+    seat.lane.wipe_expired()  # the kind's own hourly wipe: a young checkpoint stays, the task is untouched
     assert ck.is_dir()
     assert retention.wipe_stale_plan_checkpoints(seat.lane, now=began + plan_budget.MAX_AGE_S + 1) == [task]
     assert not ck.exists() and seat.lane.task_dir(task).is_dir() and seat.row(task)["state"] == "running"

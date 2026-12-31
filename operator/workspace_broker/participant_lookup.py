@@ -5,10 +5,10 @@ the broker itself and never taken off the wire:
 
 * a MESSAGE anchor (``graph_message`` / ``agentmail_message``) is read from the
   seat's own mailbox: who sent it, and who was on To and Cc;
-* a JOB anchor (``medchron_job`` / ``demand_job`` / ``drafting_job`` and the
-  rest of ``participant_fence.JOB_KINDS``, an SMD ``note_job`` included) is the
-  job's ledger row: its request email (``request_ref``) is found in the Inbox
-  and its From must be the job's ``requester``. A job with no request email
+* a TASK anchor (``medchron_job`` / ``demand_job`` / ``drafting_job`` and the
+  rest of ``participant_fence.TASK_KINDS``, an SMD ``note_job`` included) is the
+  task's ledger row: its request email (``request_ref``) is found in the Inbox
+  and its From must be the task's ``requester``. A task with no request email
   is no anchor at all, and neither is a new-message note
   (``trigger='scheduled'``, 2026-10-16): it answers no email;
 * a RULE anchor is the pending-rules row: the origin the broker recorded when
@@ -18,7 +18,7 @@ Every failure to read is ``FENCE_UNVERIFIABLE``: a refusal recorded as one,
 never a transport error, because nothing was attempted.
 
 WHO PASSES THE ANCHOR. The overlay, from code: this turn's prompt-carried
-origin, the wake's job id, the rule row's id, or the anchor a held send was
+origin, the wake's task id, the rule row's id, or the anchor a held send was
 captured with. Not the model. The broker cannot see the turn, so what it
 guarantees is narrower and still the point: whatever anchor arrives, the people
 it vouches for are the ones the MAILBOX says were on it.
@@ -206,7 +206,7 @@ def enforce(
     anchor = parse_anchor(request.get("anchor"))
     lane = internal_lane or parse_lane(request.get("lane"))
     resolve = resolver(broker, channel)
-    # A bound send is a reply, except a scheduled job's one new message (the
+    # A bound send is a reply, except a scheduled task's one new message (the
     # scheduled litigation list or a negotiation notice), which the broker
     # marks with its own authored lane.
     # The rehearsal fence (rehearsal_fence.py) runs first and on every lane: a

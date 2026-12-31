@@ -8,9 +8,9 @@ Three thin verbs over the capability broker's ``medchron_*`` surface
   firm's page allowance for the current billing cycle, checks that a Named
   Administrator asked and that the same package is not already running, writes
   the ledger row and the queue file,
-  and answers with a job id, or with a prose reason it was not accepted. The
+  and answers with a task id, or with a prose reason it was not accepted. The
   agent relays that sentence; it never sees a path or a file.
-* ``medchron_task_status``: one job's state and counts, or the last twenty.
+* ``medchron_task_status``: one task's state and counts, or the last twenty.
 * ``medchron_allowance``: the cycle's page allowance, what is used, what remains.
 * ``medchron_update_files``: the documents an update for one client reads,
   computed by the broker from this turn's listing and the coverage record.
@@ -140,8 +140,8 @@ def _medchron_task_submit(args: dict[str, Any], session_id: str = "", **_: Any) 
     if passed is not None:
         return passed
     if not resp.get("accepted"):
-        # A duplicate refusal names the live job and, per client, which job is
-        # theirs and which client no job covers: the skill words each truthfully.
+        # A duplicate refusal names the live task and, per client, which task is
+        # theirs and which client no task covers: the skill words each truthfully.
         refused = {"accepted": False, "reason": resp.get("reason")}
         for key in ("job_id", "job_state", "clients", "uncovered_clients"):
             if resp.get(key) is not None:
@@ -165,10 +165,10 @@ def _medchron_task_submit(args: dict[str, Any], session_id: str = "", **_: Any) 
 
 
 def _medchron_task_status(args: dict[str, Any], **_: Any) -> str:
-    """One job, one matter's cumulative coverage, or the recent list.
+    """One task, one matter's cumulative coverage, or the recent list.
 
-    The matter path exists because an UPDATE turn holds a matter id and no job
-    id: the job id is written into the DELIVER memo, which is the wrong place
+    The matter path exists because an UPDATE turn holds a matter id and no task
+    id: the task id is written into the DELIVER memo, which is the wrong place
     to have to read a delta from, and the recent-list window is bounded, so a
     matter's delivery can fall out of it entirely.
     """
@@ -179,11 +179,11 @@ def _medchron_task_status(args: dict[str, Any], **_: Any) -> str:
         task = resp.get("job")
         out: dict[str, Any] = {"job": task}
         if isinstance(task, dict) and task.get("state") == "failed":
-            # A failed chronology job is SMD's to resolve, never the firm's.
+            # A failed chronology task is SMD's to resolve, never the firm's.
             # This shape is what the audit plugin records as a shortfall (code
             # medchron_job_failed), which raises SMD's shortfall alert, the
-            # same as the demand, drafting, litigation and negotiation lanes.
-            # Without it a failed job was an ordinary ok read and nobody at
+            # same as the demand, drafting, litigation and negotiation kinds.
+            # Without it a failed task was an ordinary ok read and nobody at
             # SMD heard unless the runner itself raised the proof alert.
             out.update(
                 {
@@ -380,8 +380,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
 }
 
 
-#: Job lane (``shared.capabilities.WORK_KINDS``) -> the tools that lane offers the
-#: model. Every tool belongs to exactly one lane; tests/test_lanes_plugin.py
+#: Kind of work (``shared.capabilities.WORK_KINDS``) -> the tools that kind of work offers the
+#: model. Every tool belongs to exactly one kind of work; tests/test_lanes_plugin.py
 #: fails on a tool with no owner or two.
 WORK_KIND_TOOLS: dict[str, dict[str, Any]] = {
     "medchron": TOOLS,
@@ -396,7 +396,7 @@ WORK_KIND_TOOLS: dict[str, dict[str, Any]] = {
 
 
 def tools_for(doc: dict[str, Any] | None) -> dict[str, Any]:
-    """The tools of every lane ``doc`` authors (ADR 0100), in lane order; the two about a firm's
+    """The tools of every kind of work ``doc`` authors (ADR 0100), in the kinds' order; the two about a firm's
     drafting cost only where it has a limit (``drafting_usage.for_seat``)."""
     tools: dict[str, Any] = {}
     for work_kind in capabilities.authored_lanes(doc):
@@ -405,8 +405,8 @@ def tools_for(doc: dict[str, Any] | None) -> dict[str, Any]:
 
 
 def register(ctx: Any) -> None:
-    """Register the tools of each job lane this seat authors (ADR 0100): a lane is
-    authored when a persona enables its skill. A seat that authors no lane, or
+    """Register the tools of each kind of work this seat authors (ADR 0100): a kind of work is
+    authored when a persona enables its skill. A seat that authors no kind of work, or
     whose config will not read, registers none. All require the broker socket. The document fence
     (``document_fence``) is registered on every seat: it acts only on one that hands requests over."""
     ctx.register_hook("pre_tool_call", document_fence.on_pre_tool_call)

@@ -1,6 +1,6 @@
-"""A held job's wake carries a firm-safe hold class; the technical reason pages SMD.
+"""A held task's wake carries a firm-safe hold class; the technical reason pages SMD.
 
-2026-10-13: a litigation job held at its gates (our seed data) woke the DELIVER
+2026-10-13: a litigation task held at its gates (our seed data) woke the DELIVER
 turn with counts and "stopped at gates"; the skill said "surface and ask", and
 the Operator emailed the firm to "resubmit the same request, or send it to
 SMD". These pin the three mechanical halves of the fix:

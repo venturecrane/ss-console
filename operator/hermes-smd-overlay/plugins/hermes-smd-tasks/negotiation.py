@@ -10,7 +10,7 @@ tool here is the status read the completion wake uses:
   in code from the offer as read and the entry as read back, and the broker's
   subject. The wake's turn sends that message word for word to the person the
   reply binding names; it never words it.
-* a JOB that failed: the shortfall shape, which the audit plugin records as a
+* a TASK that failed: the shortfall shape, which the audit plugin records as a
   shortfall (code ``negotiation_job_failed``) so SMD is alerted; the firm is
   told nothing.
 """
@@ -24,7 +24,7 @@ from shared.tasks_client import TasksBrokerClient
 
 from .demand import STRING, _schema
 
-#: What the status read projects. A notice's message is the email; a job's
+#: What the status read projects. A notice's message is the email; a task's
 #: counts are never matter facts.
 _NOTICE_KEYS = (
     "job_id",
@@ -66,7 +66,7 @@ def negotiation_task_status(args: dict[str, Any], **_: Any) -> str:
         task.setdefault("job_id", task_id)
     out: dict[str, Any] = {"job": task}
     if task is not None and task.get("state") == "failed":
-        # A failed negotiation job is SMD's to resolve, never the firm's. This
+        # A failed negotiation task is SMD's to resolve, never the firm's. This
         # shape is what the audit plugin records as a shortfall (code
         # negotiation_job_failed), which raises SMD's shortfall alert.
         out.update(

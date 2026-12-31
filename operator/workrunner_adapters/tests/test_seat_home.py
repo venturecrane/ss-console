@@ -1,4 +1,4 @@
-"""A seat job's home on the workspace: matter files it could not fetch are never silent, a full disk is
+"""A seat task's home on the workspace: matter files it could not fetch are never silent, a full disk is
 its own ending, and delivered work is kept as the workspace keeps all delivered work (2026-12-06)."""
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ def test_a_matter_file_that_could_not_be_fetched_is_listed_for_the_drafter_and_c
 
 
 def test_delivered_work_is_marked_for_the_sweep_and_its_copies_go_at_once(tmp_path: Path) -> None:
-    """The marker ops-deliver writes (the date, at the top of the job's directory), which bin/ops-sweep
+    """The marker ops-deliver writes (the date, at the top of the task's directory), which bin/ops-sweep
     deletes 30 days later; the matter's files and every run's working copies are removed at delivery."""
     home = tmp_path / "workrunner" / JOB
     for copies in ("inputs/matter", "state/work"):
@@ -66,7 +66,7 @@ def test_delivered_work_is_marked_for_the_sweep_and_its_copies_go_at_once(tmp_pa
             JOB,
             home_root=tmp_path / "workrunner",
             seat=FakeSeat(),
-            make_worker=lambda: cast(Any, None),  # never asked for: the job is already delivered
+            make_worker=lambda: cast(Any, None),  # never asked for: the task is already delivered
             cap_usd=1,
         )
         == "already_delivered"

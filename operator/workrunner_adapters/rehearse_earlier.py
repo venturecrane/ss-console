@@ -7,8 +7,8 @@ checks a ``pull_files`` against the sha256 the case names for each file (``base_
 holds at that sha256 is kept. One that moved since, or that is gone from the matter (``delivered_file_missing``), is
 taken from a copy of those exact bytes on this workspace (``Where``), checked against the sha256:
 
-* a job home's kept files: a job's runner state keeps every file a step kept, the filed documents among them,
-  as ``<state>/kept/<job>/<sha256>`` (workrunner/core/kept.py), until the daily sweep deletes the home 30 days
+* a task home's kept files: a task's runner state keeps every file a step kept, the filed documents among them,
+  as ``<state>/kept/<task>/<sha256>`` (workrunner/core/kept.py), until the daily sweep deletes the home 30 days
   after its delivery;
 * hand work's folders (``~/work``, ``~/archive``, ``~/cases``) and the case's saved copies: a file there may have any
   name, so it is read only when its size is the one given for that sha256 and at most ``LOOSE_MAX_BYTES``, and
@@ -55,7 +55,8 @@ def _if_sha(path: Path, sha: str) -> bytes | None:
 
 
 def kept_bytes(sha: str, roots: list[Path]) -> bytes | None:
-    """Those exact bytes from any job home's kept files under ``roots`` (``<home>/state[/<unit>]/kept/<job>/<sha>``)."""
+    """Those exact bytes from any task home's kept files under ``roots``
+    (``<home>/state[/<unit>]/kept/<task>/<sha>``)."""
     for root in roots:
         for pattern in (f"*/state/kept/*/{sha}", f"*/state/*/kept/*/{sha}"):
             for path in sorted(root.glob(pattern)) if root.is_dir() else []:
@@ -91,7 +92,7 @@ def swept(sha: str, ledger: Path | None) -> bool:
 
 
 def as_filed(sha: str, sizes: dict[str, int], where: Where) -> bytes | None:
-    """Those exact bytes from any copy this workspace keeps: a job home's kept files first, then hand work."""
+    """Those exact bytes from any copy this workspace keeps: a task home's kept files first, then hand work."""
     return kept_bytes(sha, where.kept) or loose_bytes(sha, sizes.get(sha), where.loose)
 
 

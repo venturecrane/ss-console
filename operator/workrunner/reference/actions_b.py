@@ -1,6 +1,6 @@
 """Script actions that are the world sending the runner a signal. Builder B owns this file from here.
 
-Each is one ``signals.receive`` on the primary job, keyed by the action's place
+Each is one ``signals.receive`` on the primary task, keyed by the action's place
 in the script, so the payload shapes are the ones core/signals.py documents.
 Like a real person replying, each echoes the id of the request it answers:
 the client the question's wait id (from what the responder delivered), the

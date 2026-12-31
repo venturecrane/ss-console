@@ -116,8 +116,8 @@ SMD sends in its thread answers it.
 #: NO STATUS (2026-12-12): the old text told the model not to say "that you have
 #: started doing it", and the live reply then told an attorney his chronology
 #: "has not been started", five days after it was delivered. This tool reads no
-#: job, so its words carry no status and forbid stating one; a status the
-#: Operator gives comes only from a job status it read.
+#: task, so its words carry no status and forbid stating one; a status the
+#: Operator gives comes only from a task status it read.
 _SAY = (
     'Reply to the person with exactly this sentence as its own paragraph: "{sentence}" '
     "Do not name SMD or anyone else as who decides or answers it, do not say it was passed "
@@ -137,7 +137,7 @@ REFUSED_REPLY = (
     "SMD. Do not say it was passed on. " + _SAY.format(sentence=LOOK_INTO)
 )
 
-#: The card was handed over and the answer was lost: SMD may hold it, and the
+#: The card was handed and the answer was lost: SMD may hold it, and the
 #: owed row already puts it in front of SMD either way.
 UNKNOWN_REPLY = (
     "The request was handed to SMD but the answer was lost, so it is not confirmed that it "

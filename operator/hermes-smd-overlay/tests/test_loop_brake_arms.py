@@ -1,7 +1,7 @@
 """Runaway-loop arms of the sticky-stop ladder (ADR 0062).
 
 WHAT WAS BROKEN. The ladder has three arms. Only the cost arm was ever fed:
-``record_cost_cents`` from the interactive meter and the job segment loop.
+``record_cost_cents`` from the interactive meter and the task segment loop.
 ``record_tool_failure`` and ``record_refusal`` were fully implemented,
 thresholded, audited and unit-tested, and had no caller in either repo. An
 Operator that overspent stopped; an Operator stuck in a loop failing the same

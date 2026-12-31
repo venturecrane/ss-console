@@ -1,4 +1,4 @@
-"""Rows the lead builder makes pass: the quick request, the scheduled job, store
+"""Rows the lead builder makes pass: the quick request, the scheduled task, store
 faults, and the two rows that cross builders (examples 4 and 5)."""
 
 from __future__ import annotations

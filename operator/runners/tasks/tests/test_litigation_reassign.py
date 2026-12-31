@@ -1,5 +1,5 @@
 """The staff reassignment (``tasks/litigation/reassign/``): a $0 litigation
-job kind that moves matters' Person Assisting from one or more people to one
+task kind that moves matters' Person Assisting from one or more people to one
 person, then the open tasks the practice system did not move itself, reading
 every write back.
 
@@ -115,7 +115,7 @@ def test_falsifier_no_case_taking_the_change_is_never_delivered(tmp_path: Path) 
 
 def test_a_held_move_resumes_and_delivers_once_the_change_takes(tmp_path: Path) -> None:
     """The hold reopens the stage it stuck in, so the next run retries what is
-    left and reports every case the job moved, the earlier ones included."""
+    left and reports every case the task moved, the earlier ones included."""
     v = Vendor(world(), stuck=(mid(2),))
     r = make_run(tmp_path, v)
     assert verdict(r)["verdict"] == "held"

@@ -16,25 +16,25 @@ carried one. What the ledger can still tell apart, code tells apart here:
   ``budget``, and ``guard_any`` for a refused repair (which fact kind it added
   was never written). A reason naming several held sets, or none of the words,
   derives nothing. The chronology's ``update_held`` is read the same way. The
-  words live in the registry (``sub_codes.<code>.words``), so a lane's new
+  words live in the registry (``sub_codes.<code>.words``), so a kind's new
   sub-codes are a registry line, not code (:func:`words_sub`).
 * ``stopped_by_smd``: the ledger shows two of its causes by structure:
-  ``duplicate`` (an earlier job of the same request and kind was still live
+  ``duplicate`` (an earlier task of the same request and kind was still live
   when the stopped one was submitted) and ``add_to_request`` (an added ask
-  reached the job before it). The rest are SMD's words at the stop (the
-  registry's ``words``). A stop none of those names, on a job that never
+  reached the task before it). The rest are SMD's words at the stop (the
+  registry's ``words``). A stop none of those names, on a task that never
   started (no RUNNING or PROGRESS row before it), is ``queued``
   (``miss_derive._settle_stops``); only the history run's classifier past that.
-* ``lane_unproven``: the sub is the shape of the lane key the gate named
+* ``lane_unproven``: the sub is the shape of the kind key the gate named
   (``fresh``, ``revise``, ``amended``, ``library_setup``, ``unknown``), and
-  the miss's KIND comes from the job's own SUBMITTED row (document class,
+  the miss's KIND comes from the task's own SUBMITTED row (document class,
   ``.revise``), never the census's coarser label.
 
 CODES OUT, NEVER WORDS. Every function returns a registered token or "". The
 reason sentence leaves this module only through :func:`why_sentence`, which
 the history run hands to the classifier in the workspace and nowhere else.
 
-A HAND FINISH NOBODY RECORDED (:func:`hand_finishes`). A job that failed or
+A HAND FINISH NOBODY RECORDED (:func:`hand_finishes`). A task that failed or
 was stopped, then a new file on its matter that the Operator did not file, is
 a hand finish: one ``helped`` miss carrying the stop's stage, code and sub,
 ``by`` ``inferred``. The file events come from the workspace's matter listing
@@ -66,7 +66,7 @@ HAND_CODE_EVENTS = frozenset({"stop", "held"})
 
 
 def reason_code(reason: Any) -> str:
-    """A reason's code, by the rule the lanes write it with
+    """A reason's code, by the rule the kinds of work write it with
     (``runners/tasks/tasks/run_record.code_of``, a test pins the two): the
     leading token after a ``refused: `` or ``proof run: `` prefix, ``uncoded``
     when there is none or it is an article (``the runner exited ...``)."""
@@ -165,7 +165,7 @@ def read_files(path: Path) -> list[FileEvent]:
 
 @dataclass
 class TaskFacts:
-    """What :func:`hand_finishes` needs of a job: its matter and our deliveries' times."""
+    """What :func:`hand_finishes` needs of a task: its matter and our deliveries' times."""
 
     matter: str
     delivered_at: list[datetime]
@@ -176,8 +176,8 @@ def _ours(f: FileEvent, ours_at: list[datetime]) -> bool:
 
 
 def hand_finishes(misses: list[Miss], jobs: dict[str, TaskFacts], files: list[FileEvent]) -> list[Miss]:
-    """One ``helped`` miss per failed or stopped job whose matter got a file we
-    did not file after the stop; none where the job already has a helped miss."""
+    """One ``helped`` miss per failed or stopped task whose matter got a file we
+    did not file after the stop; none where the task already has a helped miss."""
     helped = {m.job for m in misses if m.event == "helped"}
     ours_by_matter: dict[str, list[datetime]] = {}
     for facts in jobs.values():

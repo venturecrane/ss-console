@@ -25,7 +25,7 @@ from eight.tests.stand import APP, Stand, stand
 __all__ = ["stand"]  # the fixture
 SLOT, NAME = ROW[:-1] + "S", "watcher"
 #: Says it began, waits for the file "go", and then does what "go" says: "exit" leaves the seat's word as it was, any
-#: other word becomes it. It leaves the file a finished job's program leaves in its home.
+#: other word becomes it. It leaves the file a finished task's program leaves in its home.
 PROGRAM = """import os, pathlib, sys, time
 at, home = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 with (at / "began").open("a") as f: f.write(f"{os.getpid()}\\n")
@@ -46,7 +46,7 @@ sys.exit(word == "unreachable")
 
 
 class Slot:
-    """One scheduled run on the stand's workspace, claimed as bin/ops-workrunner-run claims it."""
+    """One scheduled run on the stand's workspace, claimed as bin/ops-coordinator-run claims it."""
 
     def __init__(self, stand: Stand, patch: pytest.MonkeyPatch) -> None:
         self.stand, self.at, self.home = stand, stand.root / "slot", stand.home / "workrunner" / SLOT

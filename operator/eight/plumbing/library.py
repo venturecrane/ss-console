@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from tasks.wording_rules_store import KINDS, NAMED_IN_RULE, OPERATOR_EMAILS
-from operator_connector_sdk.library import pick, roster, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
+from operator_connector_sdk.library import pick, roster, voice  # pyright: ignore[reportMissingImports] - the tasks venv's
 
 from eight.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later, ops
 

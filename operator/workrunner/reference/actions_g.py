@@ -1,7 +1,7 @@
 """The stand-in worker for the second-agent rows (scenario table, D45): the batches kind's worker, plus the
 advised kind's draft runs and the second agent's consults.
 
-A draft run reads its knobs from its brief: the first ``fails`` draft runs of the job fail with ``code``
+A draft run reads its knobs from its brief: the first ``fails`` draft runs of the task fail with ``code``
 (a run that was made costs DRAFT_COST_MICROS; one that never got to work costs nothing) and leave one partial
 file, later ones succeed. A consult (key ``second-<round>``) reads the knobs from the failed run's brief the
 runner laid out for it: its first ``second_codes`` runs come back with those codes, and after that round N
@@ -44,7 +44,7 @@ class SecondWorker(BatchWorker):
         return super().run(idem_key, task)
 
     def _record(self, idem_key: str, key: str, task: WorkTask) -> int:
-        """Record the run; returns how many runs of the job came before it under keys like this one."""
+        """Record the run; returns how many runs of the task came before it under keys like this one."""
         job_id, generation, _ = spend.parse_call_idem_key(idem_key)
         like = "second-%" if key.startswith("second-") else key
         before = int(

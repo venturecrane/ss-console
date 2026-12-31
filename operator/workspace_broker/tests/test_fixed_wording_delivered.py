@@ -1,4 +1,4 @@
-"""A delivered job's reply is rendered by the broker from the job's record and
+"""A delivered task's reply is rendered by the broker from the task's record and
 is the only body the bound send accepts (mechanism 4, ADR 0104, 2026-11-04).
 
 Until this, every delivered reply was the model's own composition from counts
@@ -6,14 +6,14 @@ under exact-label rules in skill prose, and nothing checked the words: a label
 the model shortened read as a different measure, and a count it restated was a
 count it could restate wrong. Now:
 
-* every lane renders its delivered row (and, for the demand and the drafted
+* every kind of work renders its delivered row (and, for the demand and the drafted
   document, its held row) from the row's own columns, and the chronology's
   allowance from the broker's own read at bind time;
 * a value the row does not carry omits its sentence: nothing is rendered with a
   gap, nothing is guessed;
 * the send refuses any other words BEFORE the claim, so the retry with the
   quoted text still has its one reply (the 2026-10-24 falsifier's shape);
-* each lane's status read carries the same text as ``reply_text``.
+* each kind's status read carries the same text as ``reply_text``.
 
 All of this is a seat in ``enforce``. A seat in ``observe`` is
 ``test_fixed_wording_switch``.
@@ -66,7 +66,7 @@ def _files(*pairs: tuple[str, str]) -> str:
     return json.dumps({"files": [{"role": r, "name": n, "size": 10} for r, n in pairs]})
 
 
-# -- each lane renders its delivered row ------------------------------------------
+# -- each kind of work renders its delivered row ------------------------------------------
 
 
 def test_the_status_list_names_its_folder_files_and_counts_exactly() -> None:
@@ -263,7 +263,7 @@ def test_a_held_demand_or_document_never_relays_the_reason() -> None:
         "deponent's name."
     ]
     # The held words still render; since 2026-11-06 the bind refuses a held
-    # drafting job before they could be sent (stop_note, Captain).
+    # drafting task before they could be sent (stop_note, Captain).
     ours = {**held, "reason": "destination_mismatch: the matter id does not carry matter number 900201"}
     assert fixed_wording.render("drafting_job", ours)[0].endswith("not drafted yet. Nothing is needed from you.")
 
@@ -469,7 +469,7 @@ def _deliver_demand(tmp_path: Path) -> str:
 
 def test_a_delivered_demand_in_other_words_is_refused_and_the_exact_text_sends_once(tmp_path: Path) -> None:
     """FALSIFIER (the 126-139 shape): on the code before this the model's own
-    words went out on a delivered job. Now they are refused with nothing spent
+    words went out on a delivered task. Now they are refused with nothing spent
     and nothing sent, the refusal quotes the text, and that text sends once."""
     task = _deliver_demand(tmp_path)
     box = FakeMailbox()
@@ -631,7 +631,7 @@ def test_the_renderer_modules_hold_no_mutable_state_between_calls() -> None:
 
 def test_a_broker_with_no_audit_ledger_renders_nothing_and_opens_no_ledger(tmp_path: Path, monkeypatch) -> None:
     """Found building this: a status read on a broker with no audit ledger
-    opened a job ledger at the path ``str(None)``, a file named "None" in the
+    opened a task ledger at the path ``str(None)``, a file named "None" in the
     working directory. FALSIFIER: drop the guard in ``reply_text.texts_for``."""
     from workspace_broker import reply_text
 

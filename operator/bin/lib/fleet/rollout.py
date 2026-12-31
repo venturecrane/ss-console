@@ -1,7 +1,7 @@
 """One seat's image release, start to finish.
 
   preflight -> busy gate (quiesce + wait) -> record from-image / from-toml ->
-  volume snapshot -> jobs bundle pointer written and read back (a lane seat) ->
+  volume snapshot -> tasks bundle pointer written and read back (a task seat) ->
   fly deploy --image -> boot smoke -> heartbeat read-back ->
   done | (fail) restore the pointer, roll back to from-image + from-toml,
   re-smoke, halt | (tooling_error / timeout) halt, touch nothing
@@ -105,22 +105,22 @@ class ImagePlan:
     # never runs the ssh boot smoke. A self-test that gives no verdict is a
     # tooling_error (halt, page), and a rollback is re-verified by the self-test
     # on the rollback image. The busy gate's exec probe is not the boot smoke and
-    # still runs: it is what keeps a running job from being restarted.
+    # still runs: it is what keeps a running task from being restarted.
     ssh_fallback: bool = True
-    # Lane seats this run deploys with their jobs bundle pointer untouched, and
+    # Task seats this run deploys with their tasks bundle pointer untouched, and
     # why (align_switch.py: the switch is off, or --no-bundle-align). Each one's
     # fleet_rollouts detail begins with off_note(unaligned_why).
     unaligned: frozenset[str] = frozenset()
     unaligned_why: str = ""
 
 
-# The words a lane seat's fleet_rollouts detail begins with when a release
-# deployed it with its jobs bundle pointer untouched (align_switch.py).
+# The words a task seat's fleet_rollouts detail begins with when a release
+# deployed it with its tasks bundle pointer untouched (align_switch.py).
 OFF_MARK = "bundle alignment: OFF"
 
 
 def off_note(why: str) -> str:
-    """The one OFF line, for the run's log and the lane seat's rollout row."""
+    """The one OFF line, for the run's log and the task seat's rollout row."""
     return f"{OFF_MARK} ({why}): image released without moving the jobs bundle"
 
 
@@ -287,7 +287,7 @@ class ImageRollout:
         Only a started Machine can be running work, so a Machine that never
         came up, or cannot be read, is rolled back ungated (its exec would
         raise and leave the seat down on the failing image). A started one is
-        judged by ``BusyGate.wait_rollback``: only a live job child or a turn
+        judged by ``BusyGate.wait_rollback``: only a live task child or a turn
         in flight defers, never the failing release's own symptoms.
         """
         if wait is None:
@@ -516,19 +516,19 @@ class ImageRollout:
             # The release's end: after the verdict, and after any rollback and
             # its re-smoke. The marker lives on the volume and the supervisor
             # keeps a live fleet marker across the restart, so until this line
-            # no lane claims or resumes anything on the new boot or the
+            # no kind of work claims or resumes anything on the new boot or the
             # rollback's (2026-11-19, 11-22: cleared before the rollback, it
-            # let a job start that the rollback then killed).
+            # let a task start that the rollback then killed).
             self.gate.clear(seat)
 
     def _set_target(self, seat: str) -> None:
-        """An image release never pauses a job: it waits as before (drain.py).
+        """An image release never pauses a task: it waits as before (drain.py).
 
-        The lane fingerprints cover the jobs bundle only. Drafting also loads its
+        The kind fingerprints cover the tasks bundle only. Drafting also loads its
         gate checker (/opt/smd/operator/templates/drafting/) and soffice from the
         IMAGE, and the bundle an image step points at can predate the image's
-        commit, so equal fingerprints would not mean unchanged job code. An empty
-        target writes no drain, and a job a bundle release paused reads busy here.
+        commit, so equal fingerprints would not mean unchanged task code. An empty
+        target writes no drain, and a task a bundle release paused reads busy here.
         Only a bundle-only release (bundles.BundleRollout, same image) pauses.
         """
         self.gate.set_target(seat, {})

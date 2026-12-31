@@ -1,4 +1,4 @@
-"""A hand-over row the firm's workspace STAGED for SMD's check (bin/lib/work_health_owed.py ``_staged_line``).
+"""A handed row the firm's workspace STAGED for SMD's check (bin/lib/work_health_owed.py ``_staged_line``).
 ONE RULE: listed while the row is open and the workspace's, a MISS past an hour, and gone however it ends.
 Every value is invented."""
 

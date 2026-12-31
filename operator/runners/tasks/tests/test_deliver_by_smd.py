@@ -1,9 +1,9 @@
-"""`tasks.medchron.deliver_by_smd`: a chronology SMD filed by hand becomes the job's
+"""`tasks.medchron.deliver_by_smd`: a chronology SMD filed by hand becomes the task's
 delivery, and the daemon's own DELIVER wake answers the requester in her thread.
 
-WHY (2026-10-14). Two chronology updates were filed by hand while their seat jobs sat
+WHY (2026-10-14). Two chronology updates were filed by hand while their seat tasks sat
 `failed`. The requester's notice must come from the Operator, in her request
-thread, the way a seat delivery's does; only a job's completion wake can bind
+thread, the way a seat delivery's does; only a task's completion wake can bind
 that reply. Each test below names the failure it stands against.
 """
 
@@ -24,7 +24,7 @@ JOB = "01M4AAAAAAAAAAAAAAAAAAAAAA"
 REQUESTER = "requester@firm.example"
 REF = "<REQ1@mail.firm.example>"
 #: The overlay's wake pin (hermes-smd-overlay shared/turn_sources.py WAKE_JOB):
-#: the turn binds to the job this names, or to nothing.
+#: the turn binds to the task this names, or to nothing.
 WAKE_TASK = re.compile(r"\b(demand|drafting|chronology|litigation|negotiation) job ([0-9A-HJKMNP-TV-Z]{26})\b")
 RECORD = {
     "documents": 9,
@@ -125,7 +125,7 @@ def test_a_failed_task_becomes_delivered_with_the_record_the_next_update_reads(t
     assert fields["delivery"]["files"][0]["file_id"] == "file-new"
     assert fields["delivery"]["replaced"] == {"file_id": "file-old"}
     assert fields["delivery"]["exhibits"] == ["ex-1", "ex-2"]
-    assert "reason" not in fields  # the stopped job's reason is cleared, never relayed
+    assert "reason" not in fields  # the stopped task's reason is cleared, never relayed
     proven = [r for r in broker.proof_requests if r["action"] == "delivery_proof_record"]
     assert proven and proven[0]["files"] == [{"file_id": "file-new", "size": 737000, "sha256": "a" * 64}]
 
@@ -176,7 +176,7 @@ def test_the_update_line_is_the_one_the_daemon_writes_for_an_update_envelope(tmp
 
 def test_the_daemon_never_runs_the_task_after_it(tmp_path):
     """FALSIFIER: a non-terminal state here and the next tick would claim the
-    job and pay for a run of a chronology already filed."""
+    task and pay for a run of a chronology already filed."""
     d, _ = _seat(tmp_path)
     _deliver(d)
     assert d.tick() is None
@@ -212,7 +212,7 @@ def test_what_it_refuses(tmp_path, kw, match):
     assert broker.records == []
 
 
-#: The shape both 2026-10-13 jobs carry on the seat: the failed-outcome wake,
+#: The shape both 2026-10-13 tasks carry on the seat: the failed-outcome wake,
 #: dispatched (``sent_at`` set, ``outcome`` the dispatch result).
 CONSUMED_FAILED = {
     "claimed": True,
@@ -282,7 +282,7 @@ def test_a_dispatched_hold_reply_does_not_block_the_delivery(tmp_path):
 
 def test_a_half_finished_write_can_be_completed(tmp_path):
     """The ledger moved to running and the delivered record did not land: the
-    daemon's state still says the job ended, so a re-run finishes it."""
+    daemon's state still says the task ended, so a re-run finishes it."""
     d, broker = _seat(tmp_path, row_state="running")
     _deliver(d)
     assert broker.records[-1][1] == "delivered"
@@ -353,10 +353,10 @@ def test_notify_refuses_a_file_not_on_the_matter_today_and_writes_nothing(tmp_pa
     assert broker.records == [] and JOB not in d._wakes_pending()
 
 
-# -- an addition to a delivered job (2026-12-10) --------------------------------------------------------------
+# -- an addition to a delivered task (2026-12-10) --------------------------------------------------------------
 #
 # A chronology the firm's workspace delivered reached the firm with no exhibits; SMD filed them by hand, and
-# this tool refused the job as already delivered, so the hand fix had no delivery record.
+# this tool refused the task as already delivered, so the hand fix had no delivery record.
 
 ADDED = {
     "folder_id": "folder-7",

@@ -29,7 +29,7 @@ def _rows(db: str) -> list[dict]:
 
 
 def test_a_no_reply_request_is_handed_over_once(ledger, proofs) -> None:
-    """FALSIFIER: drop the ``request_no_reply`` row from ``ADMITS`` and nothing is handed over."""
+    """FALSIFIER: drop the ``request_no_reply`` row from ``ADMITS`` and nothing is handed."""
     db, _append, pages = ledger
     proofs(handover.NO_REPLY)
     assert smd_owed.hand_over_no_reply(db, REQUEST) is True
@@ -135,7 +135,7 @@ MATTER = {"id": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", "number": ""}
 
 
 def test_the_matter_the_seat_settled_is_on_the_row_and_read_by_the_workspace(ledger, proofs) -> None:
-    """Both hand-over kinds the seat opens carry the matter it sent, apart, as the seat's guess: the workspace
+    """Both handed request kinds the seat opens carry the matter it sent, apart, as the seat's guess: the workspace
     confirms it before anything is prepared from or filed on it."""
     db, append, _pages = ledger
     proofs(handover.NO_REPLY, handover.COULD_NOT_REPLY)

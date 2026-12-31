@@ -205,8 +205,8 @@ def _two_calls_one_thread(mod: Any, monkeypatch, second: str) -> list[str]:
 def test_a_lost_answer_is_never_confirmed_by_an_earlier_sends_nonce(
     mod: Any, monkeypatch, second: str
 ) -> None:
-    """FALSIFIER (review of #4864): the nonce lived on the thread, so a bound job reply whose answer was lost on the
-    thread of an earlier Graph reply was kept under that reply's nonce, and the sweeper recorded the job's document
+    """FALSIFIER (review of #4864): the nonce lived on the thread, so a bound task reply whose answer was lost on the
+    thread of an earlier Graph reply was kept under that reply's nonce, and the sweeper recorded the task's document
     as delivered with the earlier reply's id. A send with no nonce of its own is never kept: its failure stands
     and SMD is paged, as before the confirm."""
     assert _two_calls_one_thread(mod, monkeypatch, second) == []

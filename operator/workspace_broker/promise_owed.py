@@ -6,14 +6,14 @@ this module the owed row was written by the seat AFTER the send, from its ``REPL
 (``shared.smd_owed.owe_reply``), and only logged when it failed. On 2026-12-23 two such replies went out while the
 seat's call to this broker timed out: the broker sent each one and wrote ``CONFIRM_SEND_DISPATCHED``, the seat
 recorded ``REPLY_FAILED`` (outcome unknown) and never ``REPLY_SENT``, so no owed row was written, and the dispatch
-row made the email read as answered, so the no-reply hand-over never offered it. Two promises, nobody behind them.
+row made the email read as answered, so the no-reply handed request never offered it. Two promises, nobody behind them.
 
 THE RULE. The broker, which every Operator reply to a person passes (``msgraph_reply``, ``agentmail_reply``), reads
 the reply's own text with the same closed classifier the seat uses, just before the vendor call. A reply that
 carries a could-not code has its owed row written first (``smd_owed.owe_not_fulfilled``: once per email, and on a
-seat whose switch hands it over, as the email's hand-over row). When that row cannot be written, nothing is sent:
+seat whose switch hands it over, as the email's handed request row). When that row cannot be written, nothing is sent:
 :class:`PromiseUnrecorded` is raised, which the transmit path records as ``CONFIRM_SEND_FAILED`` (refused), so no
-dispatch row exists and the email stays unanswered for the no-reply hand-over (``shared/no_reply_handover.py``) or
+dispatch row exists and the email stays unanswered for the no-reply handed request (``shared/no_reply_handover.py``) or
 SMD's NO REPLY card. A reply with no such code is sent exactly as before.
 
 WHO IS OWED (review, 2026-12-23). One rule, ``shared.smd_addresses.owed_to``, the one the seat's own owed row reads
@@ -46,7 +46,7 @@ from .broker_context import BrokerContext
 from .msgraph_ops import MsGraphRefused
 from .participant_fence import Anchor, FenceRefused
 
-#: The reply verbs whose words the Operator's turn wrote. A job's bound reply and SMD's own sends are the
+#: The reply verbs whose words the Operator's turn wrote. A task's bound reply and SMD's own sends are the
 #: broker's words and go through their own verbs.
 VERBS = frozenset({"msgraph_reply", "agentmail_reply"})
 #: Each verb's channel, as the participant lookup names it.
@@ -58,13 +58,13 @@ class PromiseUnrecorded(MsGraphRefused, AgentMailRefused):
     """The reply promises a follow-up and its owed row could not be written, so nothing was sent.
 
     The overlay reads the class name as the error code (``request_errors``) and tells the turn that nothing went
-    out and to end it; the email then has no reply and no dispatch row, which is what the no-reply hand-over reads.
+    out and to end it; the email then has no reply and no dispatch row, which is what the no-reply handed request reads.
     """
 
 
 def code_of(payload: dict[str, Any]) -> str:
     """The could-not code of the reply text in ``payload``, or ``""``. The plain body is read where there is one
-    (``comment`` on Graph, ``text`` on AgentMail), else the html, as the seat read the text it handed over."""
+    (``comment`` on Graph, ``text`` on AgentMail), else the html, as the seat read the text it handed."""
     text = next(
         (payload.get(k) for k in ("comment", "text", "html") if isinstance(payload.get(k), str) and payload.get(k)), ""
     )

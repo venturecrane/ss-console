@@ -1,8 +1,8 @@
 """The client pauses the Operator after a run is offered to the firm's workspace: before the seat gives it, or between
 its take and its writes. The run's program waits, for as long as the pause lasts, and goes on once after the resume.
 
-The program is the real one (seat_job ``run_job``, the real lanes, RealSeat and its answers read as they come); only the
-seat's commands are stood in, on a clock that moves when slept. Every value is made up."""
+The program is the real one (seat_job ``run_job``, the real kinds of work, RealSeat and its answers read as they come);
+only the seat's commands are stood in, on a clock that moves when slept. Every value is made up."""
 
 from __future__ import annotations
 
@@ -196,7 +196,7 @@ def test_only_a_pause_is_waited_on(
 def test_a_job_under_a_claims_wall_waits_only_inside_it(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clock: Clock
 ) -> None:
-    """The wall is the claim's (bin/ops-workrunner-run), which no program can move: it ends itself before it."""
+    """The wall is the claim's (bin/ops-coordinator-run), which no program can move: it ends itself before it."""
     monkeypatch.delenv(seat_take.OWN_PROGRAM)
     got = real(monkeypatch, tmp_path, Firm(clock, (0.0, WEEKEND)))("chron_take", {"job": JOB})
     assert got["error"] == "take_seat_paused" and 0 < clock.now <= seat_job.WALL_S - seat_job.DELIVER_MARGIN_S

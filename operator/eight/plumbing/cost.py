@@ -122,7 +122,7 @@ class Reserved(NamedTuple):
 
 
 def beside(home: Path, kinds: Iterable[str]) -> float:
-    """The most a run of ``kinds`` may be given where a lead (bin/ops-monitor ``launch``) has run for the request's
+    """The most a run of ``kinds`` may be given where a lead (bin/ops-supervisor ``launch``) has run for the request's
     conversation: half of what that lead's newest run was given (``runs/<n>.given``), less what runs of these kinds on
     its requests (``homes``) took since it began (``runs/<n>.since``). No bound where none ran; 0 when it does not read."""
     try:

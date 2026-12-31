@@ -1,33 +1,33 @@
-"""Whether this python can run a job of a lane: every module the lane imports importable, and our own packages
+"""Whether this python can run a task of a kind of work: every module the kind imports importable, and our own packages
 read from this checkout, never a copy installed beside it.
 
     python -m workrunner_adapters.lane_python --check-kind <kind>     exit 0 yes, 1 no (one line why)
-    python -m workrunner_adapters.lane_python --check-all             every lane's modules (ops-jobs-venv)
-    python -m workrunner_adapters.lane_python --copies                copies of ours to remove (ops-jobs-venv)
+    python -m workrunner_adapters.lane_python --check-all             every kind's modules (ops-tasks-venv)
+    python -m workrunner_adapters.lane_python --copies                copies of ours to remove (ops-tasks-venv)
     python -m workrunner_adapters.lane_python --pin-collisions        a pin owning one of our names (CI)
 
-bin/ops-workrunner-run asks before it starts a job's driver, with the claim's kind. A job runs in the
-workspace's jobs venv (operator/runners/jobs/.venv, made and kept current by ops-machine/bin/ops-jobs-venv),
+bin/ops-coordinator-run asks before it starts a task's driver, with the claim's kind. A task runs in the
+workspace's tasks venv (operator/runners/jobs/.venv, made and kept current by ops-machine/bin/ops-tasks-venv),
 and a step runs in a child that sees only that python's own site-packages (workrunner/core/executor.py
-CHILD_ENV), so whatever the lane imports must be installed there. Each module is imported, not only found,
+CHILD_ENV), so whatever the kind imports must be installed there. Each module is imported, not only found,
 so an older install that lacks a module fails here, before anything is taken.
 
 OUR OWN PACKAGES (``jobs``, ``smokeball_connector``, ``records_contract``) must resolve inside this checkout:
-an install that COPIED them (not editable) goes stale at the next pull while the checkout moves on, and a job
+an install that COPIED them (not editable) goes stale at the next pull while the checkout moves on, and a task
 then runs one version of the pack against another of the contract. Such a copy is reported as stale like a
-missing module, so the run refreshes the venv (editable) once before it would hold the job.
+missing module, so the run refreshes the venv (editable) once before it would hold the task.
 
-THE PINS. ops-jobs-venv writes the sha256 of the pin file it installed (operator/requirements/jobs.txt)
+THE PINS. ops-tasks-venv writes the sha256 of the pin file it installed (operator/requirements/jobs.txt)
 beside the venv; a venv whose pins are not this checkout's is stale too, so a new pinned dependency is
-installed before a job needs it, not discovered at an import inside a step.
+installed before a task needs it, not discovered at an import inside a step.
 
 THE CHECKOUT'S OWN SOURCE is the folder a project of this checkout builds a package from (``our_sources``,
 e.g. operator/workrunner, operator/connectors/smokeball/smokeball_connector), never merely a path under the
-checkout: the jobs venv itself lives in the operator tree (runners/jobs/.venv), so "under the checkout" took
+checkout: the tasks venv itself lives in the operator tree (runners/jobs/.venv), so "under the checkout" took
 every copy installed in it for the checkout's own code, and on the firm's workspace (2026-12-08) hid real
 copies of workrunner and workrunner_adapters from every check (``in_checkout``).
 
-tests/test_lane_python.py derives each lane's contract modules from the pack's own imports, so NEEDED is the
+tests/test_lane_python.py derives each kind's contract modules from the pack's own imports, so NEEDED is the
 one place they are written.
 """
 
@@ -45,7 +45,7 @@ from pathlib import Path
 
 #: This checkout's operator tree: where our own packages must be read from.
 OPERATOR = Path(__file__).resolve().parents[1]
-#: The pin file the venv was installed from (ops-jobs-venv), and where the venv keeps its sha256.
+#: The pin file the venv was installed from (ops-tasks-venv), and where the venv keeps its sha256.
 PINS = OPERATOR / "requirements" / "jobs.txt"
 PINS_STAMP = ".jobs-pins.sha256"
 #: Our own packages: never a copy installed beside the checkout.
@@ -93,14 +93,14 @@ NEEDED: dict[str, tuple[str, ...]] = {
     # The negotiation watch: its kind is stdlib only; its sitting splits messages and decides with the
     # task runner's own code (negotiation_sitting.py).
     "negotiation": COMMON,
-    # The litigation status list and its reports: the task runner's own litigation job, run unchanged in a child
+    # The litigation status list and its reports: the task runner's own litigation task, run unchanged in a child
     # (litigation_sitting.py): its workbook, its PDF reads and its model doorway.
     "litigation_list": (*COMMON, "openpyxl", "pymupdf", "yaml", "anthropic", "httpx"),
-    # The hand-over's general kind (packs/general): the firm's pack's revision engine (docx-free, but the
+    # The handed request's general kind (packs/general): the firm's pack's revision engine (docx-free, but the
     # task runner's matter pulls), the one shared check before filing.
     "handover": (*COMMON, "records_contract", "records_contract.filing_check"),
 }
-#: The work runner's kinds that are not a document class (seat_job KIND_OF): their lanes.
+#: The workspace's kinds that are not a document class (seat_job KIND_OF): the kind of work each runs in.
 LANE_OF_KIND = {
     "medical_chronology": "chron",
     "revise_medical_chronology": "chron",
@@ -111,7 +111,7 @@ LANE_OF_KIND = {
 
 
 def lane_of_kind(kind: str) -> str:
-    """The lane a switched-on kind runs in (a document class and its revision are the drafting lane's)."""
+    """The kind of work a switched-on kind runs in (a document class and its revision are the drafting kind's)."""
     return LANE_OF_KIND.get(kind, "drafting")
 
 
@@ -189,7 +189,7 @@ def places() -> Places:
 def in_checkout(path: Path, where: Places | None = None) -> bool:
     """Whether ``path`` (resolved, so a link counts as what it points at) is this checkout's own source: one of
     ``our_sources`` or under one, and under none of this python's site-packages. Being under the checkout is not
-    enough: the jobs venv lives inside it (runners/jobs/.venv), and what is installed there is a copy."""
+    enough: the tasks venv lives inside it (runners/jobs/.venv), and what is installed there is a copy."""
     sources, sites = places() if where is None else where
     resolved = path.resolve()
     if any(site == resolved or site in resolved.parents for site in sites):
@@ -294,8 +294,8 @@ def _reaches_out(dist: importlib.metadata.Distribution) -> bool:
 
 def pin_collisions() -> list[tuple[str, str]]:
     """Each (package, distribution) where a distribution installed here that is not one of our projects ships a
-    top-level folder or module named like one of our packages: in the jobs venv that folder is reported as a
-    conflict and the refresh stops, so every job on the workspace would wait. CI runs this on the venv it builds
+    top-level folder or module named like one of our packages: in the tasks venv that folder is reported as a
+    conflict and the refresh stops, so every task on the workspace would wait. CI runs this on the venv it builds
     from the pins (``--pin-collisions``), so such a pin fails there first. A distribution whose record cannot
     be read is reported with the package ``?``."""
     packages, names = our_projects()
@@ -313,7 +313,7 @@ def pin_collisions() -> list[tuple[str, str]]:
 
 
 def copy_owners() -> list[str]:
-    """For removal (ops-jobs-venv ``--copies``), one line per thing to do: ``dist <name>`` for one of OUR
+    """For removal (ops-tasks-venv ``--copies``), one line per thing to do: ``dist <name>`` for one of OUR
     distributions (a project of this checkout) that holds a copy, ``path <path>`` for a copy no distribution
     owns, and ``conflict <path> <distribution>`` for a copy another distribution owns: never removed (it may be
     a third party's folder that shares one of our names), so it stays listed and the refresh stops on it. One of
@@ -352,7 +352,7 @@ def _copied(name: str, module: object, where: Places) -> bool:
 
 
 def pins_current(prefix: Path | None = None) -> bool:
-    """Whether this python's venv was installed from this checkout's pin file (the stamp ops-jobs-venv wrote)."""
+    """Whether this python's venv was installed from this checkout's pin file (the stamp ops-tasks-venv wrote)."""
     stamp = (prefix or Path(sys.prefix)) / PINS_STAMP
     try:
         return stamp.read_text().strip() == hashlib.sha256(PINS.read_bytes()).hexdigest()
@@ -383,8 +383,8 @@ def modules_missing(names: tuple[str, ...]) -> list[str]:
 
 
 def every_lane_missing() -> list[str]:
-    """What any lane would find missing, the pins aside: ops-jobs-venv reads this (``--check-all``) to decide
-    whether the venv already is what it would make, so a module a lane needs, ours or a pinned one, is
+    """What any kind of work would find missing, the pins aside: ops-tasks-venv reads this (``--check-all``) to decide
+    whether the venv already is what it would make, so a module a kind of work needs, ours or a pinned one, is
     installed by a refresh rather than reported current."""
     lanes = modules_missing(tuple(dict.fromkeys(name for lane in NEEDED.values() for name in lane)))
     return lanes + _copies_missing()
@@ -400,7 +400,7 @@ def not_runnable_here(lane: str) -> str | None:
 
 
 def refused_here(lane: str) -> bool:
-    """True, with its one line on stderr, when this python cannot run a job of ``lane``."""
+    """True, with its one line on stderr, when this python cannot run a task of ``lane``."""
     why = not_runnable_here(lane)
     if why:
         print(why, file=sys.stderr)
@@ -408,8 +408,8 @@ def refused_here(lane: str) -> bool:
 
 
 def main(argv: list[str]) -> int:
-    """``--check-kind <kind>``: exit 0 when this python can run a job of that kind, else 1 with the one line.
-    ``--check-all``: exit 0 when it holds every lane's modules (the pins aside), else 1 with what is missing.
+    """``--check-kind <kind>``: exit 0 when this python can run a task of that kind, else 1 with the one line.
+    ``--check-all``: exit 0 when it holds every kind's modules (the pins aside), else 1 with what is missing.
     ``--copies``: what holds a copy of our packages in this python's site-packages, one line each.
     ``--pin-collisions``: exit 1, one line each, when a distribution not ours ships one of our package names."""
     if argv == ["--copies"]:

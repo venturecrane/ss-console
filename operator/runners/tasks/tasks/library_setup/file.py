@@ -9,9 +9,9 @@ HOW. When the library already holds a file of that name, the made file is a NEW
 VERSION of it (``add_file_version``, sent only while the file is still at the
 version just read). Otherwise it is a new file (``add_file``). Then the file is
 read back by id: its version id must have moved and its bytes must be the made
-file's, or the filing is reported unproven and the job holds for SMD.
+file's, or the filing is reported unproven and the task holds for SMD.
 
-THE ONLY TWO WRITES. ``WriteLimited`` wraps the case system's client so the job
+THE ONLY TWO WRITES. ``WriteLimited`` wraps the case system's client so the task
 can call ``get``, ``download_file``, ``request`` (for the reads the library
 calls make), ``add_file`` and ``add_file_version``, and at most ONE write in
 all. Anything else raises before it reaches the case system.

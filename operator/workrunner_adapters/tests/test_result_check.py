@@ -56,7 +56,7 @@ BILLS = [{"provider": "Harbor Urgent Care", "date": "March 3, 2025", "amount": "
 
 
 class Seat:
-    """The seat as the staged hand-over calls it: the row, the staged mark, and every other op counted."""
+    """The seat as the staged handed request calls it: the row, the staged mark, and every other op counted."""
 
     def __init__(self, row: dict[str, Any]) -> None:
         self.row, self.ops = row, []
@@ -86,7 +86,7 @@ def _home(
     (home / "inputs" / "examples" / "Mediation Brief.docx").write_bytes(EXAMPLE)
     for sub in ("", "pre_suit", "litigation"):  # laid out with the row, each slot's, before the draft (handed.py)
         voice_fake.laid(home / "inputs" / "examples" / sub)
-    if runs:  # an earlier worker's run, as the earlier monitor kept it: nothing reads it now
+    if runs:  # an earlier worker's run, as the earlier Supervisor kept it: nothing reads it now
         (home / "worker-runs").mkdir()
         (home / "worker-runs" / f"worker-{RUN}.json").write_text(json.dumps({"session_id": "sess-0417"}))
         (home / "worker-runs" / f"transcript-{RUN}.jsonl").write_text(CLEAN_TALK + "\n")
@@ -932,7 +932,7 @@ def test_with_no_firm_timezone_the_date_written_is_never_the_machines(tmp_path, 
 
 
 def test_every_drafting_class_has_its_packs_format_check() -> None:
-    """A class the drafting lane names (tasks/drafting/firm.py CLASSES) with no packs/law_ca/kinds folder would be
+    """A class the drafting kind names (tasks/drafting/firm.py CLASSES) with no packs/law_ca/kinds folder would be
     filed with no format check of its kind: every one maps to a folder."""
     from tasks.drafting import firm
 
@@ -1220,7 +1220,7 @@ def test_switched_off_the_reader_is_not_asked_and_the_check_is_as_before(tmp_pat
 
 
 def test_a_reading_that_could_not_be_had_holds_nothing_and_is_not_the_leads(tmp_path, monkeypatch) -> None:
-    """FALSIFIER: end it ``check_failed`` and the monitor resumes the lead to fix a document with nothing wrong."""
+    """FALSIFIER: end it ``check_failed`` and the Supervisor resumes the lead to fix a document with nothing wrong."""
     unread = {"code": "facts_not_verified", "file": "Its Own Name.docx", "fixable": False}
     _reader(monkeypatch, answer=([unread], [], []))
     home = _home(tmp_path)

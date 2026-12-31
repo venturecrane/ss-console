@@ -12,8 +12,8 @@ A sitting reaches a model three ways, and the stub answers all three:
 
 EACH ANSWER, in order:
 
-* SAVED: the answer the job's own past run recorded for the same call (its home's ``state/**/state.db``
-  calls and their kept files: ``--answers-from <job home>``, default ``~/workrunner/<job>`` when it exists),
+* SAVED: the answer the task's own past run recorded for the same call (its home's ``state/**/state.db``
+  calls and their kept files: ``--answers-from <task home>``, default ``~/workrunner/<task>`` when it exists),
   the old run of the same request hash first (``served_exact``), else the newest of the call's key
   (``served_changed``: today's code asks it in other words);
 * else MINIMAL: a reply of the valid shape that says nothing (a session that left no file, a model reply with
@@ -62,7 +62,7 @@ class PaidPathRefused(RuntimeError):
 
 
 def state_dbs(home: Path) -> list[Path]:
-    """Every runner state a job home keeps (a document job's ``state/state.db``, a chronology's per client)."""
+    """Every runner state a task home keeps (a document task's ``state/state.db``, a chronology's per client)."""
     root = home / "state"
     return sorted(p for p in root.rglob("state.db") if "work" not in p.relative_to(root).parts) if root.is_dir() else []
 
@@ -86,7 +86,7 @@ KEPT_ASKED, NONE_ASKED = _RUNS.format("request_json"), _RUNS.format("NULL")
 
 
 class Answers:
-    """The old run's settled calls (none when no job home is given), read only, by call key; and what was
+    """The old run's settled calls (none when no task home is given), read only, by call key; and what was
     served or stubbed, by stage (a call key's first part, never its rest, which may name a file)."""
 
     def __init__(self, home: Path | None, *, batch_window_elapsed: str | None = None) -> None:
@@ -113,7 +113,7 @@ class Answers:
         return False
 
     def runs(self, key: str, *, work: bool) -> list[tuple[Path, int, str, dict[str, Any], Any]]:
-        """(state dir, old job id, request hash, reply wire, request as saved or None) of each settled old run of
+        """(state dir, old task id, request hash, reply wire, request as saved or None) of each settled old run of
         ``key``, newest first."""
         out = []
         for db in self.dbs:
@@ -308,7 +308,7 @@ def _replacements(answers: Answers) -> list[tuple[Any, str, Any]]:
 @contextlib.contextmanager
 def stub_paths(answers: Answers) -> Iterator[None]:
     """Every paid path replaced by the stub for the length of the block; each restored after."""
-    from workrunner_adapters import sitting_lanes  # noqa: F401 - every lane's driver loaded, so its names are replaced too
+    from workrunner_adapters import sitting_lanes  # noqa: F401 - every kind's driver loaded, so its names are replaced too
 
     saved: list[tuple[Any, str, Any]] = []
     try:

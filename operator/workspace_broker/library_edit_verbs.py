@@ -1,23 +1,23 @@
 """A firm's own save of its accepted library file, handed to the root writer
-(design 2026-11-06, piece 4; the job side is ``runners/tasks/tasks/library_edit``).
+(design 2026-11-06, piece 4; the task side is ``runners/tasks/tasks/library_edit``).
 
-TWO VERBS, ROOT ONLY (the runner daemon, after a drafting or demand job's child):
+TWO VERBS, ROOT ONLY (the runner daemon, after a drafting or demand task's child):
 
-* ``library_edit_submit``: the acceptance the job made in code and the cleaned
+* ``library_edit_submit``: the acceptance the task made in code and the cleaned
   bytes it kept. Checked here, then spooled as a ``library_accept`` run in the
   shape of ``establish_intake/library_accept.SUBMISSION_FIELDS``, through the
   same spool 3b's choice uses (``library_setup_choose.spool``). The intake's
   root writer runs its own no-client-text check, refuses an acceptance whose
-  ``replaces`` is not the slot's entry (the race between two jobs that found
+  ``replaces`` is not the slot's entry (the race between two tasks that found
   the same save), writes the copy and the ledger to the firm's vault and waits
   for the seat to install them.
 * ``library_edit_status``: the intake's one-shot answer for that run.
 
-WHAT IS CHECKED HERE, each a refusal with nothing spooled: the lane is the
-drafting or demand lane; the acceptance carries exactly the writer's keys;
+WHAT IS CHECKED HERE, each a refusal with nothing spooled: the kind of work is the
+drafting or demand kind; the acceptance carries exactly the writer's keys;
 ``accepted_by`` is ``firm_made`` (no person said yes; the code did), or
 ``layout_rule:<ids>`` for a version code wrote with the firm's layout rules in
-it (design piece 5, the same hand-over); the
+it (design piece 5, the same handed request); the
 contract is one the writer takes (``styles`` or ``marked``); ``replaces`` names
 the entry the save is a version of (same file); the bytes hash to its sha256.
 

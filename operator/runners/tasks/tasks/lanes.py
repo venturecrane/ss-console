@@ -1,12 +1,12 @@
-"""The jobs runner's lanes, every one started from one table by ``start_lanes``.
+"""The task runner's kinds of work, every one started from one table by ``start_lanes``.
 
-Each lane lives in its own module and exposes ``start_lane(d, stop=,
-poll_seconds=)``, which builds the lane from the seat's shared settings ``d``
+Each kind of work lives in its own module and exposes ``start_lane(d, stop=,
+poll_seconds=)``, which builds the kind of work from the seat's shared settings ``d``
 (``daemon.build``) and returns its thread, or None when this seat has no queue
 for it; one that fails to start is logged and stops nothing else.
 
-The lane modules are imported only inside ``_module``, when a lane is started,
-never at this module's import: the runner core imports no lane
+The kind modules are imported only inside ``_module``, when a kind of work is started,
+never at this module's import: the runner core imports no kind of work
 (``tests/test_runner_core_imports_no_lane.py`` imports this module and checks).
 """
 
@@ -18,8 +18,8 @@ from typing import Any, Callable
 
 logger = logging.getLogger("tasks.daemon")
 
-#: The lanes, in start order. A name not in ``_module`` is refused. The
-#: chronology is last, where it started before it was a lane (it ran on the
+#: The kinds of work, in start order. A name not in ``_module`` is refused. The
+#: chronology is last, where it started before it was a kind of work (it ran on the
 #: main thread after the others were up).
 WORK_KINDS = (
     "demand_work_kind",
@@ -29,16 +29,16 @@ WORK_KINDS = (
     "medchron",
 )
 
-#: Lanes started whatever the seat authors, as they were before ADR 0100's
+#: Kinds of work started whatever the seat authors, as they were before ADR 0100's
 #: predicate existed, so its arrival changed nothing for them: the chronology
 #: carries the daemon's own liveness (``tick``, ``heartbeat.json``, which the
-#: self-test's daemon-ticking check reads), and the demand lane gates itself on
+#: self-test's daemon-ticking check reads), and the demand kind gates itself on
 #: its queue env (``SMD_DEMAND_QUEUE_DIR``, empty unless the seat authors it).
 UNGATED = frozenset({"medchron", "demand_work_kind"})
 
 
 def _module(name: str) -> Any:
-    """A lane module by name, from a fixed table (imported only when started)."""
+    """A kind module by name, from a fixed table (imported only when started)."""
     if name == "medchron":
         from .medchron import lane as medchron_work_kind
 
@@ -62,8 +62,8 @@ def _module(name: str) -> Any:
     raise ValueError(f"no lane module {name!r}")
 
 
-#: The entrypoint's list of the lanes this seat authors (ADR 0100). Unset means
-#: an entrypoint from before ADR 0100: every lane starts, as it did then.
+#: The entrypoint's list of the kinds of work this seat authors (ADR 0100). Unset means
+#: an entrypoint from before ADR 0100: every kind of work starts, as it did then.
 AUTHORED_ENV = "SMD_AUTHORED_KINDS"
 
 
@@ -74,8 +74,8 @@ def authored(lane: str) -> bool:
 
 
 def _forget(d: Any, name: str) -> None:
-    """Remove a lane's beat and tick left by an earlier boot that ran it: the
-    files sit on the volume and would claim a lane this daemon does not run
+    """Remove a kind's beat and tick left by an earlier boot that ran it: the
+    files sit on the volume and would claim a kind of work this daemon does not run
     (2026-10-31, pilot-smokeball: four releases waited 3 h on them)."""
     run_dir = getattr(d, "run_dir", None)
     if run_dir is None:
@@ -88,8 +88,8 @@ def _forget(d: Any, name: str) -> None:
 
 
 def start_work_kinds(d: Any, *, stop: Callable[[], bool], poll_seconds: float) -> list[Any]:
-    """Start each authored lane; returns the threads that started, which the daemon
-    joins on a Machine stop so a lane's child drains instead of being cut."""
+    """Start each authored kind of work; returns the threads that started, which the daemon
+    joins on a Machine stop so a kind's child drains instead of being cut."""
     threads: list[Any] = []
     for work_kind in WORK_KINDS:
         if work_kind not in UNGATED and not authored(work_kind):
@@ -98,7 +98,7 @@ def start_work_kinds(d: Any, *, stop: Callable[[], bool], poll_seconds: float) -
             continue
         try:
             t = _module(work_kind).start_work_kind(d, stop=stop, poll_seconds=poll_seconds)
-        except Exception:  # logged with its trace; the other lanes keep running
+        except Exception:  # logged with its trace; the other kinds of work keep running
             logger.exception("%s not started", work_kind)
             continue
         if t is not None:

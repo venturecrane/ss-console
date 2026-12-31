@@ -4,7 +4,7 @@ The auditor reads sections against the digest; nothing compared the front
 matter (who the client is, when the loss was) with the matter's own fields
 (review of #3074). A demand naming the wrong client or the wrong date of loss
 is the most damaging error the letter can carry and the cheapest to catch, so
-code compares them and a mismatch holds the job. A marker in the slot (the
+code compares them and a mismatch holds the task. A marker in the slot (the
 draft left it for the attorney) is not a mismatch; a field the matter does not
 carry is reported as unchecked, never as agreeing.
 """
@@ -64,7 +64,7 @@ def check(draft_md: str, facts: dict[str, Any], keys: tuple[str, ...] = FRONT_KE
 
 
 def _caption(caption: str, wants: list[str]) -> list[str]:
-    """A filed action's RE line. The matter fields this job reads carry no
+    """A filed action's RE line. The matter fields this task reads carry no
     court and no case number, so those are never checked here; the caption is
     read only for the client's surname. Each line is for the attorney's eye,
     never a hold: the ``client`` line above is what holds a wrong client."""

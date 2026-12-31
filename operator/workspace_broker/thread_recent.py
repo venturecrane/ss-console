@@ -6,7 +6,7 @@ the thread that each set was cut to 120. His next email, "120-125", opened a
 turn that could not see that note, and its reply said nothing had been changed
 and asked him to choose again: it contradicted a delivery already in his
 thread. The turn reads only the email it answers; what the Operator itself sent
-in the thread (its in-turn replies, SMD notes, job deliveries, SMD's hand
+in the thread (its in-turn replies, SMD notes, task deliveries, SMD's hand
 replies) and what was filed for it were invisible to it.
 
 ``thread_recent`` (gateway only) answers, for the turn's own email:
@@ -17,18 +17,18 @@ replies) and what was filed for it were invisible to it.
   first, each its sent time, its recipients, the start of its OWN text (Graph's
   ``bodyPreview`` cut at the first quoted-history marker, then to
   :data:`PREVIEW_CHARS`) and the names of its attachments;
-* ``filed``: the jobs delivered for a request email in that conversation
-  within the window, in every lane whose job ends in a deliverable (a draft,
+* ``filed``: the tasks delivered for a request email in that conversation
+  within the window, in every kind of work whose task ends in a deliverable (a draft,
   a demand, a chronology, the litigation status list, a matter's records), each its time, what it is, its matter number, whose
-  cases or which matters when the lane is a list, and its file names
-  (:func:`delivered_for_refs`, read from the lane tables in the audit db).
+  cases or which matters when the kind of work is a list, and its file names
+  (:func:`delivered_for_refs`, read from the kind tables in the audit db).
 
-WHY EVERY LANE (2026-12-03). A firm staff member asked for the litigation
+WHY EVERY KIND OF WORK (2026-12-03). A firm staff member asked for the litigation
 status list in a thread; it was filed and sent there. Her next email in that
 thread was about that list, and the reply asked her whose cases she wanted:
-the turn had no record of the list, because ``filed`` read the drafting lane
-alone. A follow-up in the thread of a delivered job is about THAT job, and
-the turn can read it so only when it sees the job, whatever its lane.
+the turn had no record of the list, because ``filed`` read the drafting kind
+alone. A follow-up in the thread of a delivered task is about THAT task, and
+the turn can read it so only when it sees the task, whatever its kind of work.
 
 Each section is read on its own: a failed read drops that section (``null``,
 with its ``*_error``), never the other. The gateway calls this under a short
@@ -152,7 +152,7 @@ def _sent(ops: Any, conversation_id: str, since: str, sender: str) -> list[dict[
 def _request_refs(ops: Any, conversation_id: str) -> list[str]:
     """The internet message ids of the emails this mailbox received in the
     conversation, newest first. No date bound: a request received before the
-    window whose job was delivered inside it still counts, and each job's own
+    window whose task was delivered inside it still counts, and each task's own
     ``updated_at`` keeps the window. The filter names the conversation only,
     with no $orderby (a date clause or an order beside a conversation filter
     on the whole mailbox risks Graph's InefficientFilter refusal), so the order
@@ -174,11 +174,11 @@ def _request_refs(ops: Any, conversation_id: str) -> list[str]:
     return [str(m["internetMessageId"]) for m in rows]
 
 
-#: Each lane whose job ends in a deliverable the firm gets in the request's
+#: Each kind of work whose task ends in a deliverable the firm gets in the request's
 #: thread: its table, what the deliverable is called ("": the row's
-#: ``document_class``), and its read, written out per lane (no SQL is
+#: ``document_class``), and its read, written out per kind of work (no SQL is
 #: composed): the time, the files, the class, the litigation report, the matter
-#: and the scope of a list lane, each NULL where the lane has none.
+#: and the scope of a list kind of work, each NULL where the kind of work has none.
 _DELIVERING: tuple[tuple[str, str, str], ...] = (
     (
         "drafting_tasks",
@@ -212,7 +212,7 @@ _DELIVERING: tuple[tuple[str, str, str], ...] = (
         "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
         "ORDER BY updated_at DESC LIMIT 20",
     ),
-    # History: no records job is written since 2026-12-25; what one sent in a thread stays readable there.
+    # History: no records task is written since 2026-12-25; what one sent in a thread stays readable there.
     (
         "records_tasks",
         "documents from the matter's file",
@@ -233,10 +233,10 @@ def _names(raw: Any) -> list[str]:
 
 
 def scope_words(raw: str | None, requester: str = "") -> str:
-    """A list job's scope as words: whose cases, or which matters. ``""`` for
+    """A list task's scope as words: whose cases, or which matters. ``""`` for
     a scope this does not know (the line then names no one). A scope that
     includes the requester's own cases names the requester (the scope's own
-    address, else the job's ``requester``): "the requester's own" read by a
+    address, else the task's ``requester``): "the requester's own" read by a
     different sender in the thread is read as theirs."""
     try:
         scope = json.loads(raw or "")
@@ -277,7 +277,7 @@ def _one(label: str, row: sqlite3.Row) -> dict[str, Any]:
     out: dict[str, Any] = {
         "at": str(row["updated_at"] or ""),
         "document": what,
-        # A records job may hold the matter's Smokeball uuid, which is no name
+        # A records task may hold the matter's Smokeball uuid, which is no name
         # the firm knows the matter by: the line then names no matter.
         "matter": "" if _UUID.fullmatch(matter) else matter,
         "files": [str(f.get("name") or "")[:200] for f in files if isinstance(f, dict) and f.get("name")],
@@ -293,8 +293,8 @@ _UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}
 def _work_kind(
     conn: sqlite3.Connection, table: str, label: str, sql: str, args: tuple[str, str]
 ) -> list[dict[str, Any]]:
-    """One lane's newest deliveries, or none when its read fails (an older
-    table without a column this read names): one lane never costs the rest."""
+    """One kind's newest deliveries, or none when its read fails (an older
+    table without a column this read names): one kind of work never costs the rest."""
     try:
         return [_one(label, row) for row in conn.execute(sql, args).fetchall()]
     except sqlite3.Error as exc:
@@ -303,9 +303,9 @@ def _work_kind(
 
 
 def delivered_for_refs(db_path: str, refs: list[str], since: str) -> list[dict[str, Any]]:
-    """Jobs in any delivering lane delivered at or after ``since`` for any of
+    """Tasks in any delivering kind of work delivered at or after ``since`` for any of
     these request emails (internet message ids), oldest first, the newest
-    :data:`MAX_FILED`. A lane whose table this seat never made, or whose read
+    :data:`MAX_FILED`. A kind of work whose table this seat never made, or whose read
     fails, is skipped."""
     wanted = json.dumps([r for r in refs if isinstance(r, str) and r][:MAX_REFS])
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)

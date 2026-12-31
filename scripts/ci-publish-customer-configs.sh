@@ -251,7 +251,7 @@ publish_seat() {
     fail=1
     return 0
   fi
-  # Lane proofs before the spec, which names their sha256, and before the
+  # Kind proofs before the spec, which names their sha256, and before the
   # image guard: a revocation closes a route, and no image can be unable to run
   # one. A file the validator refuses holds the whole seat, so the vault never
   # carries a spec naming bytes it does not hold.

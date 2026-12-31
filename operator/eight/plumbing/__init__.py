@@ -37,9 +37,9 @@ OPS: dict[str, Op] = {
     # THE REQUEST. The first read of its row is the claim, made once. supports: what the seat does for it. row: id kind
     # reason refusal_code request_ref document_class matter_number matter_id inferred_matter_id inferred_matter_number
     # deadline_at request_graph_id conversation_id claimed_at envelope delivered seat_turn_open; seat_paused (the word
-    # of PAUSED it holds with, absent when none); tasks: each ask the seat accepted (id lane matter_id envelope).
-    # matter_id is the one the agents' tools read. Refuses: already_delivered (closed), not_the_workspaces (ended or
-    # gone to SMD), no_such_row, bad_id
+    # of PAUSED it holds with, absent when none); tasks: each ask the seat accepted (its id, kind of work, matter_id and
+    # envelope). matter_id is the one the agents' tools read. Refuses: already_delivered (closed), not_the_workspaces
+    # (ended or gone to SMD), no_such_row, bad_id
     "handover_row": Op("owed_id", READ, {"row": dict}, "broker", "row"),
     # The conversation up to the claim. Each message: graph_message_id internet_message_id sender received_at ours
     # subject text, and attachments (attachment_id name content_type size inline) with attachments_skipped (name type),

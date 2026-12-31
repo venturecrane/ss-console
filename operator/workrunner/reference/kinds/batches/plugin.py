@@ -32,7 +32,7 @@ def _read(ctx: Ctx) -> Outcome:
     read = []
     for batch in range(1, int(ctx.result_of("plan")["batches"]) + 1):
         if ctx.should_pause():
-            return Retry()  # the runner pauses the job; this outcome is not counted
+            return Retry()  # the runner pauses the task; this outcome is not counted
         brief = json.dumps({"batch": batch, "fail": inputs["fail"]}, sort_keys=True)
         reply = ctx.work(f"b{batch}", brief, reads=[], timeout_s=30, max_cost_micros=CEILING_MICROS)
         if not reply["ok"]:

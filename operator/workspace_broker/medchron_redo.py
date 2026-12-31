@@ -4,7 +4,7 @@ WHY. A firm's delivered chronology was written in a form we have since changed
 (each visit written once). The firm keeps the document it has;
 SMD may rebuild it in the new form. Before this a RUN on a matter that already
 holds a delivered chronology was refused (``medchron_update.delivered_refusal``,
-the runner's ``list_matter`` guard), and a delivered job cannot be resumed, so
+the runner's ``list_matter`` guard), and a delivered task cannot be resumed, so
 there was no way to do it safely.
 
 THE RULES, each held here or at the call sites named:
@@ -15,12 +15,12 @@ THE RULES, each held here or at the call sites named:
   conversation can ask the Operator for.
 * ``redo_of`` must name a DELIVERED row, not already superseded, for the same
   matter and the same clients (``target_refusal``).
-* The envelope is the delivered job's, rebuilt from the ledger, never from a
-  job dir the runner wipes 72 hours after delivery: the matter, requester and
+* The envelope is the delivered task's, rebuilt from the ledger, never from a
+  task dir the runner wipes 72 hours after delivery: the matter, requester and
   request thread from the row, the units from ``medchron_task_units``, the rest
   of the work from ``medchron_task_work`` (kept at every submit from this
-  release on). For a job submitted before that, root hands the rest from the
-  old job's own envelope (or a saved copy) and the matter and clients must
+  release on). For a task submitted before that, root hands the rest from the
+  old task's own envelope (or a saved copy) and the matter and clients must
   agree with the row. The request thread is the same, so the delivery reply
   lands in the firm's original thread (``reply_binding``).
 * Only the NEWEST live delivered row for those clients, and only a full run
@@ -29,11 +29,11 @@ THE RULES, each held here or at the call sites named:
   counts no pages and no documents in the allowance's debit from its submit
   on, whatever its ending (``medchron_ledger._DEBITS_SQL``; the console
   reads the same column). While it runs, the metering read gives it the
-  delivered job's pages as headroom (``headroom``; nothing written), so a
+  delivered task's pages as headroom (``headroom``; nothing written), so a
   spent cycle does not stop it. The cents stay on the row: SMD's spend
-  budget and the per-job cap count them. ``redo_of`` is written in the row's
+  budget and the per-task cap count them. ``redo_of`` is written in the row's
   INSERT, before the queue file exists.
-* One redo of a delivered job at a time (``target_refusal``, ``in_flight``).
+* One redo of a delivered task at a time (``target_refusal``, ``in_flight``).
   Its saved work is staged under a token the redo's own envelope names
   (``redo_staging``), so a second ``redo_form`` never touches a queued
   redo's staging.
@@ -47,7 +47,7 @@ THE RULES, each held here or at the call sites named:
 * The reply is one fixed sentence with the page counts of both documents
   (``delivered_matter`` ``redo``), measured by code: the old document by
   ``redo_form`` before submit (its bytes checked against the delivered row's
-  file hashes here), the new one by the job's render stage.
+  file hashes here), the new one by the task's render stage.
 """
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ from .medchron_coverage import parse_covered
 from . import medchron_redo_handled
 from .medchron_update import client_keys
 
-#: A job id (a ULID), as the runner's ``medchron/job.py`` reads ``redo_of``.
+#: A task id (a ULID), as the runner's ``medchron/job.py`` reads ``redo_of``.
 _TASK_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -98,7 +98,7 @@ def _ensure(conn: Any) -> None:
 
 
 def remember_work(ledger: Any, job_id: str, envelope: dict[str, Any], redo: dict[str, Any] | None = None) -> None:
-    """Keep the queued envelope's work against its job id (every submit), and
+    """Keep the queued envelope's work against its task id (every submit), and
     a queued redo's handled marks (``medchron_redo_handled``)."""
     if redo is not None:
         medchron_redo_handled.record(ledger, redo, job_id)
@@ -215,7 +215,7 @@ def parse(request: dict[str, Any]) -> dict[str, Any] | None:
 
 def raw_envelope(ledger: Any, redo: dict[str, Any] | None, given: dict[str, Any]) -> dict[str, Any]:
     """The submit's unvalidated envelope: ``given`` for an ordinary submit; for
-    a redo, the delivered job's (``envelope``) with root's ``cap_usd``."""
+    a redo, the delivered task's (``envelope``) with root's ``cap_usd``."""
     if redo is None:
         return given
     return {**envelope(ledger, redo, given), "cap_usd": given.get("cap_usd")}
@@ -239,7 +239,7 @@ def mark(validated: dict[str, Any], redo: dict[str, Any] | None) -> dict[str, An
 
 def audit_meta(envelope: dict[str, Any]) -> dict[str, Any]:
     """A redo's SUBMITTED audit fields: SMD asked, by name and reason, never
-    the attorney whose thread the reply lands in. {} for any other job."""
+    the attorney whose thread the reply lands in. {} for any other task."""
     if not envelope.get("redo_of"):
         return {}
     return {
@@ -251,9 +251,9 @@ def audit_meta(envelope: dict[str, Any]) -> dict[str, Any]:
 
 
 def envelope(ledger: Any, redo: dict[str, Any], given: dict[str, Any]) -> dict[str, Any]:
-    """The delivered job's envelope, rebuilt from the ledger, as an unvalidated
+    """The delivered task's envelope, rebuilt from the ledger, as an unvalidated
     request (``validate_envelope`` checks it next). ``given`` is what root read
-    off the old job (its envelope.json or a saved copy); it fills only what the
+    off the old task (its envelope.json or a saved copy); it fills only what the
     ledger never kept, and must agree with the row where both speak."""
     row = ledger.read(redo["of"])
     if row is None:
@@ -279,7 +279,7 @@ def envelope(ledger: Any, redo: dict[str, Any], given: dict[str, Any]) -> dict[s
         )
     if redo.get("incident_dates"):
         # Root's other incident dates (``redo_form --incident-date``) join the
-        # delivered job's own: a redo corrects the claim, never narrows it.
+        # delivered task's own: a redo corrects the claim, never narrows it.
         inc = dict(work["incident"])
         inc["dates"] = sorted({*(str(d) for d in inc.get("dates") or []), *redo["incident_dates"]})
         work = {**work, "incident": inc}
@@ -474,7 +474,7 @@ def chronology_file(row: dict[str, Any]) -> dict[str, Any] | None:
 
 def base(ledger: Any, job_id: str) -> dict[str, Any] | None:
     """What ``redo_form`` (root) needs to prove a redo's base and its saved
-    work: the matter, the clients, the documents the delivered job recorded
+    work: the matter, the clients, the documents the delivered task recorded
     reading, and the filed chronology's id and hash (None each when the row
     does not say). None for a row that does not exist."""
     row = ledger.read(job_id)
@@ -506,7 +506,7 @@ def base(ledger: Any, job_id: str) -> dict[str, Any] | None:
 
 def headroom(ledger: Any, job_id: str) -> int:
     """The pages a redo may read however spent the firm's cycle is: the
-    delivered job's pages (0 for any other job). Nothing is written, and the
+    delivered task's pages (0 for any other task). Nothing is written, and the
     redo's own pages are never debited (``medchron_ledger._DEBITS_SQL``)."""
     row = ledger.read(job_id) or {}
     if not row.get("redo_of"):

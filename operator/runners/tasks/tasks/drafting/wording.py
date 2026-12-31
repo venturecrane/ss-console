@@ -15,8 +15,8 @@ hope; these are the checks that make it a rule:
   request resting on what the file lacks is not a request); no marker is
   empty or of an unknown kind; no skeleton placeholder (``<NAME>``), guidance
   comment or system sentinel survives. The format check reports each as a
-  content finding: one repair pass, then the job fails (``format_check``).
-* ``vocabulary``: the system's words (the job, the auditor, the drafter, the
+  content finding: one repair pass, then the task fails (``format_check``).
+* ``vocabulary``: the system's words (the task, the auditor, the drafter, the
   final pass, the digest, code) in a document or the notes.
 * ``hedges``: the notes state what the record shows or say it is not in the
   record; they never hedge (``finish._notes`` asks once more, then fails).

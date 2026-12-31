@@ -157,7 +157,7 @@ def test_on_a_switched_seat_an_email_turn_keeps_every_other_call(
 
 def test_the_refusal_names_the_submit_and_leaves_only_the_promise(fence) -> None:
     """After the refusal the model can submit, or send the promise; the promise is a could-not reply, so the
-    broker sends it only with its hand-over written."""
+    broker sends it only with its handed request written."""
     assert "drafting_task_submit" in fence.REFUSAL
     assert "document_class out" in fence.REFUSAL
     assert reply_could_not.LOOK_INTO in fence.REFUSAL
@@ -211,7 +211,7 @@ def test_a_later_turn_no_email_opened_is_unchanged(fence, monkeypatch, tmp_path)
 def test_the_turn_is_read_by_thread_when_the_hook_gets_no_session(
     fence, monkeypatch, tmp_path
 ) -> None:
-    """Core's pre_tool_call drops the session id; the turn is found the way every lane tool finds it."""
+    """Core's pre_tool_call drops the session id; the turn is found the way every kind tool finds it."""
     _seat(monkeypatch, tmp_path, switched=True)
     _email_turn()
     assert _call(fence, *REFUSED[0], session=None) == {"action": "block", "message": fence.REFUSAL}
@@ -290,7 +290,7 @@ def test_the_kept_connector_tools_take_no_document_argument(tool) -> None:
 
 @pytest.mark.parametrize("lanes", [(), ("drafting",)])
 def test_the_work_kinds_plugin_registers_the_fence(monkeypatch, tmp_path, lanes) -> None:
-    """On every seat, whatever lanes it authors: the fence itself decides whether the seat is switched."""
+    """On every seat, whatever kinds of work it authors: the fence itself decides whether the seat is switched."""
     monkeypatch.setenv(
         "SMD_CUSTOMER_YAML_PATH", str(write_seat_yaml(tmp_path / "customer.yaml", lanes=lanes))
     )

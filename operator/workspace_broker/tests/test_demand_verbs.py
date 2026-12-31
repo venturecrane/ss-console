@@ -1,4 +1,4 @@
-"""The demand job's broker verbs (demand_verbs.py): each submit check, the
+"""The demand task's broker verbs (demand_verbs.py): each submit check, the
 peer gates, the runner's record, the cents the runner budgets against, and the
 resume marker. Each test fails if the line it defends is removed."""
 
@@ -91,7 +91,7 @@ def call(broker, action, *, pid=GATEWAY_PID, uid=AGENT_UID, **req):
 
 def submit(broker, **over):
     # One request email per matter unless a test says otherwise: request_ref is
-    # the idempotency key, so two jobs need two emails.
+    # the idempotency key, so two tasks need two emails.
     if "request_ref" not in over and "matter" in over:
         over["request_ref"] = f"<{over['matter']['number']}@mail.firm.example>"
     return call(broker, "demand_task_submit", envelope=_envelope(**over))
@@ -159,7 +159,7 @@ def test_a_spent_allowance_refuses(seat) -> None:
     broker, _db, yaml_path, _q = seat
     yaml_path.write_text(YAML.format(allowance=1))
     first = submit(broker)
-    # Only a job that paid counts against the allowance.
+    # Only a task that paid counts against the allowance.
     call(broker, "demand_task_record", uid=0, job_id=first["job_id"], state="running", fields={"cents": 500})
     out = submit(broker, matter={"id": OTHER_MATTER, "number": "900202"})
     assert out["accepted"] is False and "spent" in out["reason"]
@@ -244,7 +244,7 @@ def test_resume_writes_the_marker_for_a_failed_task_only(seat) -> None:
 
 def test_the_runners_check_excludes_its_own_task(seat) -> None:
     """FALSIFIER: drop exclude from the count and remaining reads 0 for the
-    job holding the cycle's last slot, which then fails before paying."""
+    task holding the cycle's last slot, which then fails before paying."""
     broker, _db, yaml_path, _q = seat
     yaml_path.write_text(YAML.format(allowance=1))
     task = submit(broker)["job_id"]
@@ -307,7 +307,7 @@ def test_cents_used_is_the_pacific_calendar_month(seat) -> None:
     """The spend budget's window is the calendar month in America/Los_Angeles,
     not the billing cycle, dated when the cents were WRITTEN. 2026-11-01T05:00Z is still October in Pacific (22:00
     Oct 31, PDT); 2026-11-01T08:00Z is November. FALSIFIER: bound the month in
-    UTC and the first job moves months."""
+    UTC and the first task moves months."""
     from datetime import datetime, timezone
     from zoneinfo import ZoneInfo
 

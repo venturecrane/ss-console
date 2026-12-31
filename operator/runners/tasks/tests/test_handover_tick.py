@@ -1,4 +1,4 @@
-"""Each lane daemon's tick asks the broker to end hand-over rows past their deadline
+"""Each kind daemon's tick asks the broker to end handed rows past their deadline
 (``tasks/handover_tick.py``; workspace_broker/handover.py ``sweep``): the seat keeps the clock,
 whether or not the firm's workspace or smd-ops is alive."""
 

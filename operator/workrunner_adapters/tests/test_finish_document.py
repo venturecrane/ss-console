@@ -1,4 +1,4 @@
-"""A document job's dry folder finished for real: new versions of the delivered files, once.
+"""A document task's dry folder finished for real: new versions of the delivered files, once.
 
 The dry folder is made by the dry seat itself (dry_sitting.py ``DrySeat``) from a revision's own reads, filing and
 delivery (seat_revise.py, seat_doorway.py, seat_job ``deliver``), so the finish reads what a dry run left."""
@@ -19,7 +19,7 @@ from workrunner_adapters.tests.test_seat_job import JOB
 
 @pytest.fixture
 def dry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A dry run of the revise job JOB: its delivered file read, one new version of it filed, its delivery made."""
+    """A dry run of the revise task TASK: its delivered file read, one new version of it filed, its delivery made."""
     out, home, seat = tmp_path / "dry", tmp_path / "dry" / "home" / JOB, _Revise()
     home.mkdir(parents=True)
     door_seat = dry_sitting.DrySeat(seat, out)
@@ -87,8 +87,8 @@ def test_a_document_dry_run_for_another_request_is_refused(tmp_path: Path, dry: 
 def test_a_finish_is_refused_while_the_work_runners_claim_on_the_job_is_open(
     tmp_path: Path, dry: Path, state: str
 ) -> None:
-    """Review of #4446 (2026-12-08): ``--finish-from`` had no lock against a live run of the same job. While the
-    work runner's claim (bin/ops-finisher-claim) is open, a sitting may be filing the job or start to: the
+    """Review of #4446 (2026-12-08): ``--finish-from`` had no lock against a live run of the same task. While the
+    workspace's claim (bin/ops-coordinator-take) is open, a sitting may be filing the task or start to: the
     finish reads nothing from the seat and files nothing. An ended claim (done, held) lets it go on."""
     claims = tmp_path / "claims"
     claims.mkdir()

@@ -128,7 +128,7 @@ def test_width_one_reads_one_matter_at_a_time(tmp_path: Path) -> None:
 
 
 class CapAfter:
-    """The job's cap as the doorway hook sees it, crossed after ``k`` calls
+    """The task's cap as the doorway hook sees it, crossed after ``k`` calls
     and staying crossed (spend only grows). Counts what it let through."""
 
     def __init__(self, k: int) -> None:

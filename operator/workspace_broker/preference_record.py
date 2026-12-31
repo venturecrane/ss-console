@@ -13,7 +13,7 @@ WHO DECIDES WHAT. The lead decides whether a sentence states a general preferenc
 document; code never judges that (no word lists). Code decides only that the sentence is really the
 signer's own, and keeps it:
 
-* the hand-over row names the request email (``request_graph_id``) and its thread; the requester is
+* the handed request row names the request email (``request_graph_id``) and its thread; the requester is
   that email's sender, read from the mailbox, never from the request;
 * the requester is an ATTORNEY on the firm's roster by their own email (read by the roster's one
   reader, operator_connector_sdk.library.roster, which the seat image copies into the broker), and is
@@ -58,11 +58,11 @@ from typing import Any
 
 # The kinds the root's store holds (the one list, shared.wording_rules_store.KINDS): the seat image copies that one
 # stdlib file into the broker beside the roster's reader, under the overlay's own import name. A process with no
-# overlay (the jobs runner's wire census) reads the runner's copy, byte for byte the same file
+# overlay (the runner's wire census) reads the runner's copy, byte for byte the same file
 # (tests/test_wording_rules_store_parity.py).
 try:
     from shared import wording_rules_store
-except ImportError:  # pragma: no cover - the jobs runner's venv
+except ImportError:  # pragma: no cover - the runner's venv
     from tasks import wording_rules_store  # pyright: ignore[reportMissingImports]
 
 from . import (
@@ -130,7 +130,7 @@ def _refused(reason: str, technical: bool = False) -> dict[str, Any]:
 
 
 def _row(db_path: str, owed_id: str) -> dict[str, Any]:
-    """The hand-over row's request email and thread, open or delivered."""
+    """The handed request row's request email and thread, open or delivered."""
     conn = handover_return._connect(db_path)
     try:
         row = conn.execute(

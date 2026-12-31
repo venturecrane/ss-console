@@ -1,12 +1,12 @@
-"""`jobs litigate <task_dir>` for a staff reassignment: one job, resumable.
+"""`tasks litigate <task_dir>` for a staff reassignment: one task, resumable.
 
     staff -> select -> matters -> settle -> tasks -> events -> report
 
 No model is called: ``cents`` is 0 by construction. ``staff`` and ``select``
-only read. NOTHING IS WRITTEN WITHOUT AN APPROVED LIST: a job whose spec carries
+only read. NOTHING IS WRITTEN WITHOUT AN APPROVED LIST: a task whose spec carries
 none stops before ``matters``, the first write, held ``awaiting_go`` with the
 list of what would move (``Verdict.plan``), and an administrator's yes queues a
-second job that carries that list. A proof run stops there too. Every write is journaled (``write.py``) and read back.
+second task that carries that list. A proof run stops there too. Every write is journaled (``write.py``) and read back.
 """
 
 from __future__ import annotations
@@ -165,7 +165,7 @@ class ReassignRun:
         dump(self.data / "events_plan.json", ev)
 
     def _wait_for_yes(self) -> None:
-        """The stop before the first write of a job no list was approved for. Nothing to move needs no yes."""
+        """The stop before the first write of a task no list was approved for. Nothing to move needs no yes."""
         plan, ev = self._load("plan.json"), self._load("events_plan.json")
         if plan["move"] or ev["move"]:
             raise LitigationHold(f"awaiting_go: the list of {len(plan['move'])} case(s) waits for a yes")
@@ -417,7 +417,7 @@ class ReassignRun:
 
     def _delivered(self) -> Verdict:
         """Delivered only when the read-back shows every change took. A case or
-        task that did not take holds the job as ours (``readback_mismatch``,
+        task that did not take holds the task as ours (``readback_mismatch``,
         SMD paged, the firm told SMD is finishing it) and reopens the stage it
         stuck in, so the next run retries only what is left: on 2026-10-30 a
         hand run whose 7 writes were all refused before sending reported

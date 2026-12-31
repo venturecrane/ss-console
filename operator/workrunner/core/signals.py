@@ -8,7 +8,7 @@ the later one is recorded, at apply time, so the record keeps arrival order.
 
 Payloads (``type`` is one of SIGNAL_TYPES):
   answer        {"code": <question code or "cost_limit">, "value": str, "wait": <wait id from the question>}
-                (no "wait": kept for when the job asks that code, D10; never a cost answer)
+                (no "wait": kept for when the task asks that code, D10; never a cost answer)
   approval      {"approved": bool, "wait": <wait id from the approval request>}
   help_clear    {"help": <help row id>, "clearance": str, "applied": bool (over an act only)}
   help_step_in  {"help": <help row id>, "result": <the blocked step's result>,
@@ -18,9 +18,9 @@ Payloads (``type`` is one of SIGNAL_TYPES):
   rerun         {"inputs": {...}}
 
 Which signal applies to which state is one table, ``RULES``: each type names
-the job states in which it can resolve something and the handler that tries.
+the task states in which it can resolve something and the handler that tries.
 A handler returns the signal's new state; when nothing open matches, an
-answer is kept for later (``signal_stored``, D10) while the job lives, and any
+answer is kept for later (``signal_stored``, D10) while the task lives, and any
 other signal is recorded and changes nothing (``signal_ignored``).
 """
 
@@ -55,7 +55,7 @@ def receive(st: Store, *, job_id: int, idem_key: str, payload: dict[str, Any], n
 
 
 def pending_count(rt: Runtime) -> int:
-    """New signals the runner can still apply (a job it set aside waits for the next start)."""
+    """New signals the runner can still apply (a task it set aside waits for the next start)."""
     rows = rt.store.conn.execute("SELECT job_id FROM signals WHERE state = 'new'").fetchall()
     return sum(1 for (job_id,) in rows if int(job_id) not in rt.set_aside)
 
@@ -124,7 +124,7 @@ def _wait_id(payload: dict[str, Any]) -> int | None:
 
 def _answer(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], now: float) -> str | None:
     """An answer applies only to the question it names (``wait``). One naming none, for a question
-    that is not open, is kept for when the job asks it (D10); for an open question it must name it.
+    that is not open, is kept for when the task asks it (D10); for an open question it must name it.
     """
     code, value, wait_id = str(payload.get("code", "")), str(payload.get("value", "")), _wait_id(payload)
     if wait_id is None:
@@ -157,11 +157,11 @@ def _help_step_in(
 
 
 def _stop(rt: Runtime, conn: sqlite3.Connection, job_id: int, payload: dict[str, Any], now: float) -> str | None:
-    """D7: a queued or waiting job stops now; a running one is told at its next should_pause()."""
+    """D7: a queued or waiting task stops now; a running one is told at its next should_pause()."""
     row = job(conn, job_id)
     if row["stop_requested"]:
         return None
-    # A re-run held before the stop is dropped: only one asked for after the stop restarts the job.
+    # A re-run held before the stop is dropped: only one asked for after the stop restarts the task.
     conn.execute("UPDATE jobs SET stop_requested = 1, pending_rerun_json = NULL WHERE id = ?", (job_id,))
     events.append(conn, job_id, "stop_requested", now, None)
     if row["state"] == "running":
@@ -185,7 +185,7 @@ _ENDED = ("finished", "could_not", "stopped")
 _LIVE = ("queued", "running", "waiting_client", "waiting_approval", "waiting_help")
 _ANY = _LIVE + _ENDED
 
-# The one rule table: signal type -> (job states it can act in, the handler that tries).
+# The one rule table: signal type -> (task states it can act in, the handler that tries).
 RULES: dict[str, tuple[tuple[str, ...], Handler]] = {
     "answer": (_LIVE, _answer),
     "approval": (("waiting_approval",), _approval),
@@ -197,7 +197,7 @@ RULES: dict[str, tuple[tuple[str, ...], Handler]] = {
 
 
 def end_stopped(rt: Runtime, conn: sqlite3.Connection, job_id: int, *, now: float, epoch: int | None = None) -> None:
-    """``stopped / stop_requested``. A stopped job is told nothing (D7), and nothing staged for it goes
+    """``stopped / stop_requested``. A stopped task is told nothing (D7), and nothing staged for it goes
     out after the stop: whatever is still on its way is settled once (waits.settle_at_ending).
     """
     waits.settle_at_ending(rt, conn, job_id, now=now)
@@ -205,10 +205,10 @@ def end_stopped(rt: Runtime, conn: sqlite3.Connection, job_id: int, *, now: floa
 
 
 def ctx_stop_check(rt: Runtime, run: StepRun) -> None:
-    """Inside should_pause(): a job with a stop recorded raises StopRequested in the step.
+    """Inside should_pause(): a task with a stop recorded raises StopRequested in the step.
 
     A stop that arrived while the step runs is applied here, with every signal
-    of this job before it in arrival order, so the step stops before its next
+    of this task before it in arrival order, so the step stops before its next
     paid call rather than at the next tick.
     """
     waiting = rt.store.conn.execute(

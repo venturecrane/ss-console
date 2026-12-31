@@ -11,9 +11,9 @@
 #
 # Programs (each replaces this one, so its pid, exit and output are the program's own):
 #   supervisor ...            the Supervisor, one look
-#   take <row> ...            the Coordinator's taking of a handed-over row or a routine
+#   take <row> ...            the Coordinator's taking of a handed row or a routine
 #   task <row> ...            the driver of every other kind
-#   hand-over <row> ...       ask the seat to open a stopped task's hand-over row
+#   hand-over <row> ...       ask the seat to open a stopped task's handed request row
 #   library-keeper run|reader ...
 #   candidates ...            the tasks waiting on the seats (smd-ops; the caller's own python3)
 #   case-class stamp <dir> <class>
@@ -22,8 +22,8 @@
 #   tasks-venv                make the programs' venv, or bring it to the pins
 # Questions (one answer on stdout):
 #   ready                     exit 0 when this checkout can run a task under this image; else 1, one line why
-#   lane-check <kind>         exit 0 when the venv holds what the kind's lane imports
-#   take-wall                 the wall in seconds of a hand-over row
+#   lane-check <kind>         exit 0 when the venv holds what the kind's own code imports
+#   take-wall                 the wall in seconds of a handed request row
 #   path python|venv|lock|pins|stamp
 #   says guide|tool           what a task file tells an agent to read, and its one tool
 #   in-use                    a fragment of the command line of anything running from the venv
@@ -59,7 +59,7 @@ case_python() { [ -n "${OPS_PY:-}" ] || [ -x "$PY" ] || PY=python3; }
 #
 # A HEALTHY VENV IS NEVER TOUCHED: when the pins written there are the checkout's and our packages already resolve
 # inside the checkout, this changes nothing and says so. uv reinstalls editables on every run, which would replace
-# packages under a job whose steps are starting.
+# packages under a task whose steps are starting.
 
 # The sha256 of a file, by the venv's own python when there is one, else the system's.
 sha_of() {
@@ -69,7 +69,7 @@ sha_of() {
 }
 
 # Whether the venv already is what this would make: its pins the checkout's, our packages read from the checkout, and
-# every module any lane imports importable, the pinned third-party ones too (lane_python.py's NEEDED, so they have one
+# every module any kind imports importable, the pinned third-party ones too (lane_python.py's NEEDED, so they have one
 # home), and no copy of a package of ours installed in it: a venv that lost a module or holds a copy is repaired here,
 # never reported current. "From the checkout" is lane_python.in_checkout: this venv lives inside the operator tree, so
 # a copy installed in it is inside the tree too and is still not the checkout. The copy check runs every time the pins
@@ -129,7 +129,7 @@ tasks_venv() {
   fi
   # The stamp goes just before the installs: an install stopped part way (a failed index, the disk, a kill at the run's
   # bound) must not leave a stamp that says these pins are installed. Removing copies above never changes which pins
-  # are installed, so a run stopped there keeps it, and the lane check names the copy, not the pins.
+  # are installed, so a run stopped there keeps it, and the kind check names the copy, not the pins.
   rm -f "$stamp"
   uv pip install -q --python "$venv/bin/python" --no-config --require-hashes -r "$pins"
   uv pip install -q --python "$venv/bin/python" --no-deps \

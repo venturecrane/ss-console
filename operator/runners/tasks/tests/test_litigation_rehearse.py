@@ -1,5 +1,5 @@
 """The rehearsal's guarantees: no file stage, no write to the seat, no touch of
-the lane's state, the read limit, the report, and the one-line verdict."""
+the kind's state, the read limit, the report, and the one-line verdict."""
 
 from __future__ import annotations
 
@@ -207,7 +207,7 @@ def _tree(root: Path) -> dict[str, str]:
 
 def test_read_limit_zero_counts_ocr_pages_pays_nothing_and_writes_no_cache_or_state(tmp_path, monkeypatch):
     """2026-10-24: a rehearsal measures the OCR a real run would buy (cache
-    misses only), at $0, and leaves the text cache and the lane state as it
+    misses only), at $0, and leaves the text cache and the kind state as it
     found them."""
     from tasks import textcache
     from jobs_testkit import make_pdf
@@ -265,7 +265,7 @@ def test_a_court_only_rehearsal_never_fetches_for_discovery(tmp_path, monkeypatc
 
 
 def test_a_rehearsal_is_never_blocked_or_metered_by_the_list_allowance(tmp_path, monkeypatch):
-    """The cycle's list allowance (2026-10-24) is the lane's check at job start,
+    """The cycle's list allowance (2026-10-24) is the kind's check at task start,
     on a broker row. A rehearsal has neither: it runs to its own held verdict
     with the allowance check and its broker read both wired to explode, and it
     leaves no ledger row a cycle could count."""

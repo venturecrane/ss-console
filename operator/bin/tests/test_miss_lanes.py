@@ -1,7 +1,7 @@
-"""Every lane's ordinary endings are KNOWN causes (2026-12-02): the registry
+"""Every kind's ordinary endings are KNOWN causes (2026-12-02): the registry
 listed only drafting's codes, so every chronology ending read as a NEW CAUSE.
-Each lane's codes are recomputed from the lane's own sources (the chronology
-DAG's stages and exit maps, each lane's outcome REASON_CODES, proof/holds.py's
+Each kind's codes are recomputed from the kind's own sources (the chronology
+DAG's stages and exit maps, each kind's outcome REASON_CODES, proof/holds.py's
 tables) in runners/tasks/tests/test_miss_lane_codes.py, which runs where the
 runner's own packages are installed; a new ending added without a registry
 line fails there.
@@ -115,7 +115,7 @@ def test_the_request_endings_the_second_run_read_as_new_are_known(reg):
     history = mh.with_census(reg)
     assert sorted(c for cs in codes.values() for c in cs if not history.known("drafting", c)) == []
     assert all(reg.known(work_kind, c) for work_kind in WORK_KINDS for c in codes[ms.ANY_WORK_KIND])
-    # The census's codes are known to a history run only: live, no lane writes them (r38 P3).
+    # The census's codes are known to a history run only: live, no kind writes them (r38 P3).
     assert not any(reg.known("drafting", c) for c in codes["drafting"])
 
 
@@ -191,14 +191,14 @@ def test_the_retired_visit_once_ending_stays_known_for_rows_written_before_the_r
 KEY = "medical-chronology-maintainer"
 TAKEN = f"workrunner: taken by the firm's workspace ({KEY})"
 NOTE = f"lane_unproven: {KEY}"
-#: The lane keys the seat's lane-proofs revoke FOR the firm's workspace (``taken_by: workrunner``).
+#: The kind keys the seat's kind-proofs revoke FOR the firm's workspace (``taken_by: workrunner``).
 WORKSPACE = frozenset({KEY})
 
 
 def _whole(note: str) -> list[dict]:
     """A chronology the workspace took, handed back, took again and delivered, as the seat wrote it:
-    ``note`` is the lane gate's row type, MEDCHRON_TASK_KIND_HELD now, MEDCHRON_TASK_SUBMITTED (with a state)
-    before 2026-12-07, which a job already waiting on the seat still carries."""
+    ``note`` is the kind gate's row type, MEDCHRON_TASK_KIND_HELD now, MEDCHRON_TASK_SUBMITTED (with a state)
+    before 2026-12-07, which a task already waiting on the seat still carries."""
     return [_row("MEDCHRON_TASK_SUBMITTED", 1, job_id=J1, request_ref="<chron@firm>", units=3),
             _row(note, 2, job_id=J1, state="submitted", reason=NOTE),
             _row("MEDCHRON_TASK_RUNNING", 3, job_id=J1, state="running", reason=TAKEN),
@@ -210,8 +210,8 @@ def _whole(note: str) -> list[dict]:
 
 @pytest.mark.parametrize("note", ["MEDCHRON_TASK_KIND_HELD", "MEDCHRON_TASK_SUBMITTED"])
 def test_a_chronology_the_workspace_delivered_is_no_miss(reg, note):
-    """FALSIFIER: count the lane gate's note or the release on a lane the seat closed FOR the workspace, and
-    every chronology it delivers opens a fix report as held at the lane gate."""
+    """FALSIFIER: count the kind gate's note or the release on a kind the seat closed FOR the workspace, and
+    every chronology it delivers opens a fix report as held at the kind gate."""
     d = md.Deriver(reg, workspace_keys=WORKSPACE).feed(_whole(note))
     assert d.misses() == []
     assert [(p.lane, p.job) for p in d.passes()] == [("medchron", J1)]
@@ -240,7 +240,7 @@ def test_a_hold_on_a_work_kind_not_closed_for_the_workspace_is_a_miss_as_draftin
 
 
 def test_the_old_shape_note_is_never_a_miss_as_on_main(reg):
-    """A SUBMITTED note (before 2026-12-07) was never counted, whatever the lane: unchanged."""
+    """A SUBMITTED note (before 2026-12-07) was never counted, whatever the kind: unchanged."""
     rows = [_row("MEDCHRON_TASK_SUBMITTED", 1, job_id=J1, request_ref="<chron@firm>", units=3),
             _row("MEDCHRON_TASK_SUBMITTED", 2, job_id=J1, state="submitted", reason=NOTE)]  # fmt: skip
     assert md.Deriver(reg).feed(rows).misses() == []

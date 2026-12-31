@@ -1,17 +1,17 @@
-"""The drafting lane's second kind of job: "set up our ..." (``library_setup/``).
+"""The drafting kind's second kind of task: "set up our ..." (``library_setup/``).
 
 WHY INSIDE THE DRAFTING WORK_KIND. It already runs as the tasks uid with the case
 system's client and the library interface, has a queue, a heartbeat, request
-cards and a DELIVER wake. A lane of its own would need all of those again. A
+cards and a DELIVER wake. A kind of work of its own would need all of those again. A
 setup envelope says ``"kind": "library_setup"``; ``DraftingWorkKind.run_job`` hands
-it here before anything a drafting job needs (the drafting firm inputs, the
+it here before anything a drafting task needs (the drafting firm inputs, the
 demand child's wait, the allowance read).
 
 WHAT IS DIFFERENT FROM A DRAFT:
 
-* The child is ``jobs library-setup``: no model, no spend, no file filed. Its
+* The child is ``tasks library-setup``: no model, no spend, no file filed. Its
   row's cents stay 0.
-* Its verdict is recorded as the job's state directly. A draft's
+* Its verdict is recorded as the task's state directly. A draft's
   ``proof/watch.settle`` (the filed files' read-back) does not apply: nothing
   is filed.
 * ``observed`` (the switch is off): recorded, no wake, nothing sent. The
@@ -85,7 +85,7 @@ def is_setup(lane: Any, job_id: str) -> bool:
 
 
 def child_cmd(runner_cmd: list[str]) -> list[str]:
-    """The lane's runner command with ``draft`` swapped for ``library-setup``."""
+    """The kind's runner command with ``draft`` swapped for ``library-setup``."""
     return [*runner_cmd[:-1], CHILD] if runner_cmd and runner_cmd[-1] == "draft" else [*runner_cmd, CHILD]
 
 
@@ -150,7 +150,7 @@ def _child(lane: Any, job_id: str, jd: Path) -> tuple[int, str]:
 
 
 def run(lane: Any, job_id: str) -> str:
-    """One setup job to a recorded state. Returns the state, or ``deferred``."""
+    """One setup task to a recorded state. Returns the state, or ``deferred``."""
     from .broker_client import BrokerError
 
     try:

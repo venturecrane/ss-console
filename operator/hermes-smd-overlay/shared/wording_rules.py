@@ -1,7 +1,7 @@
-"""A firm's confirmed wording rules, rendered for the job lanes and judged for the letter.
+"""A firm's confirmed wording rules, rendered for the kinds of work and judged for the letter.
 
 WHY (2026-11-06). Only chat turns read a firm's ``work_product`` rules, and every
-document a firm receives is made by a queued job, so a confirmed wording rule
+document a firm receives is made by a queued task, so a confirmed wording rule
 bound to nothing the firm got. Three halves, all code:
 
 * the RECORD: an adjustment may carry the document kinds and the attorney it
@@ -10,18 +10,18 @@ bound to nothing the firm got. Three halves, all code:
 * the FILE: the root spec applier renders every ``work_product`` adjustment that
   carries a recorded reach into ``classes/work_product/wording.json``
   (:func:`compile_adjustments`), committed by the root-computed manifest exactly
-  as ``layout.json`` is; the jobs runner reads it through its twin of
+  as ``layout.json`` is; the runner reads it through its twin of
   :mod:`shared.wording_rules_store`.
 
 A RULE WITH NO RECORDED REACH IS NOT READ BY A WORK_KIND. Rules confirmed before the
-reach was recorded say nothing a job could select on except their words, and
+reach was recorded say nothing a task could select on except their words, and
 reading a reach out of words is how a tone rule for briefs reached memos
 (2026-11-05). Those rules keep the letter they were sent ("recorded") until the
 firm restates them.
 
 THE SWITCH is the seat's ``logic_in_code.wording_rules`` (ADR 0104). In
 ``observe``, the default and every seat's value until it is switched on, the file
-is still written but no lane reads it and no letter calls a rule in effect.
+is still written but no kind reads it and no letter calls a rule in effect.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from zoneinfo import ZoneInfo
 
 from shared import layout_rules, logic_in_code, seat_config, wording_rules_store
 
-#: The output class whose rules a job lane reads for wording.
+#: The output class whose rules a kind reads for wording.
 RULE_CLASS = wording_rules_store.RULE_CLASS
 #: The two spec properties a wording rule may be installed under.
 PROPERTIES = ("voice", "format")
@@ -51,7 +51,7 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
     (:data:`shared.wording_rules_store.KIND_SLUG`), known to this release or not; ``attorney`` is a non-empty name;
     ``reader`` is one of :data:`shared.wording_rules_store.READERS`. An attorney
     or a reader with no kinds is refused: which documents, whose and for whom is
-    one reach, and part of it is not a rule a job could select on. ``set_types``
+    one reach, and part of it is not a rule a task could select on. ``set_types``
     is :func:`_set_types`; ``replaces``, the rules a restatement replaces, is
     :func:`_replaces`, and ``refers_to`` :func:`_refers_to` (not reach, but
     checked here so the intake and the applier check them the same way).
@@ -351,7 +351,7 @@ def render(doc: dict[str, Any]) -> bytes:
 
 
 def switched_on(path: str | None = None) -> bool:
-    """True iff this seat's switch says the lanes read wording rules."""
+    """True iff this seat's switch says the kinds read wording rules."""
     return logic_in_code.load_switch(SWITCH, path).enforcing
 
 

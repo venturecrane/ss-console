@@ -1,8 +1,8 @@
-"""What a chronology job is for and where it is (``medchron_progress``, 2026-11-19).
+"""What a chronology task is for and where it is (``medchron_progress``, 2026-11-19).
 
 * A second request for the same person (surname and date of birth, spelled
   another way) while one is active on the matter is refused by the live
-  job's id and state; two clients on one matter are both accepted.
+  task's id and state; two clients on one matter are both accepted.
 * The status read names the clients, the kind and the stage, never the
   expected finish; a stage note moves only a running row, and writes no
   audit row.
@@ -147,7 +147,7 @@ def test_a_stage_note_never_moves_a_held_row_back_to_running(verbs):
 def test_twins_are_refused_and_the_refusal_never_claims_the_task_is_the_requesters_client(verbs):
     """The match is surname and birth date, so twins match. The refusal says
     a chronology for a client with that surname and birth date is in flight
-    and names whom the job was submitted for, never that it is this client's."""
+    and names whom the task was submitted for, never that it is this client's."""
     v, _, _ = verbs
     a = _submit(v, units=[{"client_name": "Alpha Example", "surname": "Example", "dob": "01/02/1980"}])["job_id"]
     b = _submit(v, units=[{"client_name": "Beta Example", "surname": "Example", "dob": "01/02/1980"}])
@@ -242,7 +242,7 @@ def test_with_no_coverage_record_nothing_is_computed(verbs):
     }
 
 
-# ---- a request in which only some clients have a live job ------------------------
+# ---- a request in which only some clients have a live task ------------------------
 ALPHA = {"client_name": "Alpha Example", "surname": "Example", "dob": "01/02/1980", "folder_prefix": "Alpha"}
 BETA = {"client_name": "Beta Sample", "surname": "Sample", "dob": "05/06/1990", "folder_prefix": "Beta"}
 

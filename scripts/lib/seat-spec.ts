@@ -8,7 +8,7 @@
  * plus a pointer `vaults/<slug>/spec-pointer.json` naming it and carrying an
  * Ed25519 signature over the spec's exact bytes. The spec carries references
  * (sha256 and object key), never the referenced bytes: the customer.yaml, the
- * lane-proofs seed, the skills release. Each staged kind's firm inputs are
+ * kind-proofs seed, the skills release. Each staged kind's firm inputs are
  * named by KEY ONLY, with no digest (2026-11-05, ADR 0094 amendment): they
  * publish on an engagements merge (operator/bin/lib/publish-firm-inputs.sh)
  * and the seat adopts them live, so the spec pins what guards the seat, the
@@ -25,7 +25,7 @@
  *                 bundle guarantees (operator/templates/tasks-bundle-paths.txt,
  *                 ADR 0100 W5) count as provided, and the spec records them
  *                 under `bundles.jobs.provides`;
- *   lanes         for each kind of work whose firm inputs are staged, the digest of
+ *   kinds of work         for each kind of work whose firm inputs are staged, the digest of
  *                 the schema module those inputs are validated against,
  *                 checked against the image's lane-inputs.json.
  *

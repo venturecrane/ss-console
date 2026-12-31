@@ -1,4 +1,4 @@
-"""Agent-facing tools for the demand job (the gap audit and draft demand a firm
+"""Agent-facing tools for the demand task (the gap audit and draft demand a firm
 administrator asks the Operator for; ss-console demand_verbs.py).
 
 WHO ASKED IS NEVER THE MODEL'S TO SAY. ``requested_by``, ``request_ref`` and
@@ -13,7 +13,7 @@ A turn no email opened submits nothing: a demand is always person-initiated.
 
 The broker then checks the rest (the skill enabled on the seat, the allowance,
 the requester on scope.admins, no unfinished demand on the matter) and answers
-with a job id or a reason to relay as it comes back.
+with a task id or a reason to relay as it comes back.
 """
 
 from __future__ import annotations
@@ -59,11 +59,11 @@ WITH_SMD = "with_smd"
 
 
 def whole_handed(resp: dict[str, Any], origin: Any) -> str | None:
-    """On a seat whose broker hands over the WHOLE email (``whole_email`` on a handed answer, the seat's
+    """On a seat whose broker hands the WHOLE email (``whole_email`` on a handed answer, the seat's
     ``handover_options``): the turn's own email (``origin``, :func:`_origin`'s, never a guess) is the workspace's
     from here on (``shared.whole_email``), its sends are refused, the turn's closing text goes to the workspace as
     a note, and the model is told so. None for any other answer, and with no such origin (the email cannot be
-    held): the lane answers as before."""
+    held): the kind answers as before."""
     if resp.get("handed_to_workspace") is not True or resp.get("whole_email") is not True:
         return None
     if not whole_email.note_handed(origin):
@@ -81,7 +81,7 @@ def whole_handed(resp: dict[str, Any], origin: Any) -> str | None:
 
 def handed(resp: dict[str, Any], origin: Any = None) -> str | None:
     """The broker passed this request to the firm's workspace at intake (workspace_broker/task_intake.py): no
-    job was queued here and nothing is said about the request; the first thing the firm gets is the result.
+    task was queued here and nothing is said about the request; the first thing the firm gets is the result.
     None for any other answer. The whole email held for the workspace: :func:`whole_handed`. The same silence
     when the broker recorded the request for SMD instead (:data:`WITH_SMD`)."""
     owed = resp.get("code") == WITH_SMD and resp.get("smd_told") is True
@@ -172,10 +172,10 @@ def demand_task_status(args: dict[str, Any], **_: Any) -> str:
     task = resp.get("job")
     out: dict[str, Any] = {"job": task}
     if isinstance(task, dict) and task.get("state") == "failed":
-        # A failed demand job is SMD's to resolve, never the client's. This
+        # A failed demand task is SMD's to resolve, never the client's. This
         # shape is what the audit plugin records as a shortfall (code
         # demand_job_failed), which raises SMD's shortfall alert; the client is
-        # told nothing (the broker refuses the reply for a failed job).
+        # told nothing (the broker refuses the reply for a failed task).
         out.update(
             {
                 "status": "refused",
@@ -257,8 +257,8 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     ),
 }
 
-#: On a seat that hands a firm person's job requests to its workspace (``work_kind_proofs.hands_over_requests``), the
-#: submit's description says so: the workspace reads the matter and the email itself, so the lane's skill page is not
+#: On a seat that hands a firm person's task requests to its workspace (``work_kind_proofs.hands_over_requests``), the
+#: submit's description says so: the workspace reads the matter and the email itself, so the kind's skill page is not
 #: read before the call (the routing page conditions that read on this sentence, 2026-12-23).
 HANDED_NOTE = (
     " On this seat the request goes to the firm's own workspace, which reads the matter and the email itself: "

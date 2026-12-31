@@ -1,8 +1,8 @@
-"""Every lane's own queue on the seat, by the seat op that reads one of its waiting jobs.
+"""Every kind's own queue on the seat, by the seat op that reads one of its waiting tasks.
 
-The document queue is its own op (``envelope``). A lane the seat still queues keeps its row here whether or not a
-driver takes it (sitting_lanes.py ``LANE_JOBS``): a job of one no driver takes is still found, and ends named
-(``kind_not_built:<kind>``), never as a job no queue holds.
+The document queue is its own op (``envelope``). A kind of work the seat still queues keeps its row here whether or not
+a driver takes it (sitting_lanes.py ``LANE_JOBS``): a task of one no driver takes is still found, and ends named
+(``kind_not_built:<kind>``), never as a task no queue holds.
 """
 
 from __future__ import annotations
@@ -23,6 +23,7 @@ LANE_QUEUES: dict[str, Lane] = {
 
 
 def queue_kind(envelope_op: str) -> str:
-    """What a job of this queue is called when no driver takes it: the lane's kind, else the lane's own name."""
+    """What a task of this queue is called when no driver takes it: the pack's name for the kind, else the seat's
+    own."""
     lane = envelope_op.removesuffix("_envelope")
     return LANE_KINDS.get(lane, lane)

@@ -1,27 +1,27 @@
-"""Which job a reply SMD releases from review answers (2026-11-06).
+"""Which task a reply SMD releases from review answers (2026-11-06).
 
-THE DEFECT (A&P). A drafting job's completion reply went out as an SMD hand
+THE DEFECT (A&P). A drafting task's completion reply went out as an SMD hand
 release (``shared.matter_file_review``: a row held with ``author="smd"``, then
 root's ``approve``). That is a plain reply, outside the broker's bound-reply
-claim, so the job's ``reply_sent_at`` stayed empty and the broker held no
+claim, so the task's ``reply_sent_at`` stayed empty and the broker held no
 claim for its key. A ``jobs rewake`` would then have sent the code-written
 completion a SECOND time.
 
-So an approve says which job the reply is the reply of, and the release
-records it as that job's reply atomically with the send (the broker's
+So an approve says which task the reply is the reply of, and the release
+records it as that task's reply atomically with the send (the broker's
 ``workspace_broker/hand_reply.py``). This module answers the two questions the
 approve asks before it writes a decision:
 
-* :func:`resolve_job`: what ``--job <id>`` names (``<kind>:<id>``, or a bare
-  id looked up in the seat's job ledgers);
-* :func:`unreplied_jobs`: the jobs in the held reply's thread that ended and
-  have no reply recorded for that ending. An approve that names no job in such
+* :func:`resolve_task`: what ``--job <id>`` names (``<kind>:<id>``, or a bare
+  id looked up in the seat's task ledgers);
+* :func:`unreplied_tasks`: the tasks in the held reply's thread that ended and
+  have no reply recorded for that ending. An approve that names no task in such
   a thread is refused: it is exactly the reply that went out unrecorded.
 
-READ-ONLY, as root on the seat: the broker's audit db (its job ledgers and its
+READ-ONLY, as root on the seat: the broker's audit db (its task ledgers and its
 ``REPLY_BINDING`` rows) and the agent's request index (which emails share a
 thread). A file that exists and cannot be read RAISES (:class:`ReviewError`):
-"could not look" never reads as "no job here".
+"could not look" never reads as "no task here".
 """
 
 from __future__ import annotations
@@ -39,11 +39,11 @@ from shared import request_index, seat_layout
 AUDIT_DB_ENV = "SMD_AUDIT_DB_PATH"
 # The live db.
 DEFAULT_AUDIT_DB = seat_layout.AUDIT_VOLUME_DB
-#: The ledgers a requested job's reply is marked on (``reply_sent_at`` /
+#: The ledgers a requested task's reply is marked on (``reply_sent_at`` /
 #: ``reply_key``), by kind, whose "ended and owes a reply" is delivered or held.
-#: A medchron job carries the mark too (2026-11-13) but is replied on only when
+#: A medchron task carries the mark too (2026-11-13) but is replied on only when
 #: delivered, never held, so this rule does not fit it; a negotiation or note
-#: job has no request thread of the kind a hand reply answers. None of the three
+#: task has no request thread of the kind a hand reply answers. None of the three
 #: is looked for here; ``--job`` still names them.
 _TABLES = {
     "demand_job": "demand_tasks",
@@ -56,9 +56,9 @@ _ID_TABLES = {
     "negotiation_job": "negotiation_tasks",
     "note_job": "note_tasks",
 }
-#: Literal queries, one per ledger (no SQL is composed from input): a job that
+#: Literal queries, one per ledger (no SQL is composed from input): a task that
 #: ended (delivered or held, the broker's REPLYABLE_DEMAND_STATES) with no reply
-#: marked for that ending (a resumed job's earlier held reply carries an older
+#: marked for that ending (a resumed task's earlier held reply carries an older
 #: ``attempt:state`` key and owes nothing now).
 _OWED_SQL = {
     kind: (
@@ -91,7 +91,7 @@ def _tables(conn: sqlite3.Connection) -> set[str]:
 
 def resolve_task(text: str, *, path: Path | None = None) -> dict[str, str]:
     """``{"kind", "job_id"}`` for ``--job``'s value: ``<kind>:<id>`` as given, or
-    a bare id found in exactly one of the seat's job ledgers."""
+    a bare id found in exactly one of the seat's task ledgers."""
     raw = str(text or "").strip()
     kind, _, ident = raw.rpartition(":")
     if kind and kind not in TASK_KINDS:
@@ -141,7 +141,7 @@ def _thread_refs(message_id: str, requests_path: str | None) -> set[str]:
 
 
 _BOUND_ID = both_names.sql("job_id")
-#: The jobs the broker bound a reply for to one email.
+#: The tasks the broker bound a reply for to one email.
 _BOUND_SQL = (
     f"SELECT {_BOUND_ID} FROM audit_log WHERE action_type='REPLY_BINDING' "  # noqa: S608 - the names are the contract's own
     f"AND json_extract(metadata,'$.graph_message_id') = ? AND {_BOUND_ID} IS NOT NULL"
@@ -151,12 +151,12 @@ _BOUND_SQL = (
 def unreplied_tasks(
     message_id: str, *, path: Path | None = None, requests_path: str | None = None
 ) -> list[dict[str, str]]:
-    """The jobs in ``message_id``'s thread that ended (delivered or held) with
+    """The tasks in ``message_id``'s thread that ended (delivered or held) with
     no reply recorded for that ending: each ``{"kind", "job_id", "state"}``.
 
-    A job is in the thread when its request email is one of the thread's
+    A task is in the thread when its request email is one of the thread's
     indexed emails, or when the broker bound a reply for it to ``message_id``
-    (a ``REPLY_BINDING`` row: the job's own completion turn got that far)."""
+    (a ``REPLY_BINDING`` row: the task's own completion turn got that far)."""
     refs = _thread_refs(message_id, requests_path)
     conn = _open(path or audit_db())
     try:
@@ -173,7 +173,7 @@ def unreplied_tasks(
         out: list[dict[str, str]] = []
         for kind, table in sorted(_TABLES.items()):
             if table not in have:
-                continue  # that lane is not on this seat
+                continue  # that kind of work is not on this seat
             for r in conn.execute(_OWED_SQL[kind]):
                 if str(r["request_ref"] or "") in refs or str(r["id"]) in bound:
                     out.append({"kind": kind, "job_id": str(r["id"]), "state": str(r["state"])})

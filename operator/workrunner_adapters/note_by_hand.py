@@ -18,7 +18,7 @@ its sha256 is taken over those bytes, and its words are read from the same bytes
 checks the note against are the words of the file whose filing it checks (critique, 2026-12-09). The dry run
 says when the live run would refuse one of them.
 
-A DOCUMENT SMD CORRECTED (``--corrected``) after a handed-over request delivered it: saved over the delivered
+A DOCUMENT SMD CORRECTED (``--corrected``) after a handed request delivered it: saved over the delivered
 file, then recorded here, on that request's delivery, by its row id, each file's id and its local copy. The seat
 reads each file back from the matter first and records nothing unless it is there as the copy is. The note may
 then cite it, and the matter's next request starts from it. It sends nothing; run again, it changes nothing.

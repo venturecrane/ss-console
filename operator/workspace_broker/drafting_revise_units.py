@@ -2,14 +2,14 @@
 named once by file id (2026-11-21).
 
 A discovery request files one document per served set (form, special,
-production), and a later job in the same thread re-files into the same file
-ids. So the drafts a reply asks to change are not one job's files: they are
-every delivered job of the class on the matter whose request is in this
+production), and a later task in the same thread re-files into the same file
+ids. So the drafts a reply asks to change are not one task's files: they are
+every delivered task of the class on the matter whose request is in this
 reply's email thread, deduplicated by file id, the NEWEST proof of each file
-kept (the newest job's bytes are what the file held when that job read it
+kept (the newest task's bytes are what the file held when that task read it
 back; the runner revises the file as it is now, ``revise/set_run.py``).
 
-A job in the thread whose delivery cannot be paired with its proof by file id
+A task in the thread whose delivery cannot be paired with its proof by file id
 refuses the whole request (``prior_unidentified``): revising the documents
 that can be identified and leaving the rest, silently, is not what was asked.
 
@@ -38,7 +38,7 @@ SET_CLASSES = frozenset({SET_CLASS, "discovery_set"})
 #: The most filed sets one revision takes: one value with the runner's
 #: ``job.MAX_UNITS``, declared in operator/contracts/work-kinds.yaml.
 MAX_UNITS = KIND_REVISE_MAX_UNITS["drafting"]
-#: The jobs read back per matter: every delivery of the class a thread can hold.
+#: The tasks read back per matter: every delivery of the class a thread can hold.
 MAX_TASKS = 50
 #: A served set's label words -> its type, the runner's ``served.SET_TYPES``. The
 #: short names are the firm's own ("the amended RFA responses", 2026-12-08).
@@ -72,9 +72,9 @@ def collect(
     in_thread: Callable[[dict[str, Any]], bool],
     notes_from: Callable[[dict[str, Any]], bool] | None = None,
 ) -> tuple[dict[str, Any] | None, str]:
-    """(the runner's ``revise`` block, "") or (None, the job id that cannot be
+    """(the runner's ``revise`` block, "") or (None, the task id that cannot be
     identified by file id). ``delivered`` is newest first. ``notes_from``: the
-    jobs whose attorney notes may be named (the thread's own, never a job that
+    tasks whose attorney notes may be named (the thread's own, never a task that
     only holds a draft of the same set); None names none."""
     tasks = [r for r in delivered if in_thread(r)]
     units: dict[str, dict[str, Any]] = {}
@@ -94,7 +94,7 @@ def collect(
                 keep = {k: f[k] for k in ("file_id", "name", "size", "sha256")}
                 forms[f["file_id"]] = keep | {"role": FORM_ROLE, "prior_job_id": str(row["id"])}
             if f.get("role") != "draft" or f["file_id"] in units:
-                continue  # an older job's copy of a file a newer job re-filed
+                continue  # an older task's copy of a file a newer task re-filed
             units[f["file_id"]] = {
                 "file_id": f["file_id"],
                 "name": f["name"],
@@ -118,7 +118,7 @@ def collect(
     return block, ""
 
 
-#: A filed file that is not a set's document: an exhibit PDF and the old lane's index of them.
+#: A filed file that is not a set's document: an exhibit PDF and the old kind's index of them.
 EXHIBIT_ROLES = ("exhibit", "exhibit_index")
 #: A court's form code filled on the firm's own copy (form interrogatories): never a unit of a revision.
 FORM_ROLE = "form"
@@ -155,7 +155,7 @@ def every_filed(
     SMD's hand deliveries included, each by its file id (the newest copy); ``kinds`` None is every
     paper of the class. They are added to the thread's own units, never in place of them: which
     units the instruction touches is the runner's reading (``set_units.in_scope``). The thread's
-    prior job, folder and notes are kept. (None, job id) when one cannot be identified."""
+    prior task, folder and notes are kept. (None, task id) when one cannot be identified."""
 
     def holds(row: dict[str, Any]) -> bool:
         return kinds is None or bool(_filed_kinds(row) & kinds)

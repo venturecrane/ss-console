@@ -1,5 +1,5 @@
 #!/bin/bash
-# ops-supervisor (cron, every 5 minutes, client workspaces): each firm request the work runner left this workspace
+# ops-supervisor (cron, every 5 minutes, client workspaces): each firm request the claim left this workspace
 # (~/inbox/monitor-<stamp>-<row>.md, bin/ops-coordinator-run to_monitor) is claimed here, its task renamed
 # ~/inbox/task-monitor-<stamp>-<row>.md, and made by the Document Deliverables System: each tick runs its Supervisor
 # (the checkout's launcher, ops-machine/run supervisor), which starts and looks after the Coordinators. They run on
@@ -8,13 +8,13 @@
 # exits 1, and a request that waits pages SMD once (2026-12-16: a switch this checkout did not name yet left every
 # request waiting with nothing said). The model is monitor.model: none pages SMD once.
 # The checkout: with no request running, each tick first brings it to main's newest (ops-checkout-lib.sh
-# checkout_to_main, the call bin/ops-coordinator-run makes before a job), so a merged change is live without waiting for
-# a job. Never while a request or its ready-made run goes on: they read their pages and code from that tree. A refresh
+# checkout_to_main, the call bin/ops-coordinator-run makes before a task), so a merged change is live without waiting for
+# a task. Never while a request or its ready-made run goes on: they read their pages and code from that tree. A refresh
 # that fails is logged and the tick runs on the tree it has.
 # The checkout's own Python: right after that, when the programs' venv was installed from other pins than the
 # checkout's (its stamp), ops-tasks-venv brings it up to date (pins_current), so a merged dependency never waits for
 # someone to run it by hand. Under the lock bin/ops-coordinator-run refreshes it under, never waited for, and never
-# while anything runs from that venv or a work-runner job is on: then the next tick tries. An install that fails is
+# while anything runs from that venv or a workspace task is on: then the next tick tries. An install that fails is
 # logged, pages SMD once until one works, and is tried again in an hour, or at once for newer pins; the tick goes on.
 # Where the programs, their venv and its pins are is the launcher's to say. A checkout with no launcher (older than this
 # image) runs nothing: logged, the tick exits 1, and a request that waits pages SMD once.
@@ -60,7 +60,7 @@ refresh() {  # the checkout to main's newest; a refresh that fails is logged and
   CHECKOUT_LOG="$HOME/logs/monitor.log" CHECKOUT_ERR="$HOME/logs/monitor-checkout.log"
   checkout_to_main || echo "$(now) checkout not refreshed (${CHECKOUT_WHY:-unknown}), running on it as it is" >> "$HOME/logs/monitor.log"
 }
-venv_in_use() {  # a work-runner job is on, or a process runs from the venv (a ready-made run goes on by itself; a
+venv_in_use() {  # a workspace task is on, or a process runs from the venv (a ready-made run goes on by itself; a
   # hand filing names it by its short path), or the processes cannot be listed: an unread list is never "nothing runs"
   local all
   all=$("${OPS_PS:-ps}" -axww -o args= 2>/dev/null) && [ -n "$all" ] || return 0
@@ -120,7 +120,7 @@ if [ "$(conf eight)" != standalone ]; then
 fi
 rm -f "$ST/switched-off"
 
-for t in "$HOME"/inbox/monitor-*.md; do  # a new request: claimed, its task named for this monitor
+for t in "$HOME"/inbox/monitor-*.md; do  # a new request: claimed, its task named as this one's
   [ -e "$t" ] || continue
   mv "$t" "$HOME/inbox/task-$(basename "$t")" 2>/dev/null
 done

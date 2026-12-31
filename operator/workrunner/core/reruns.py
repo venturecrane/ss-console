@@ -1,12 +1,12 @@
 """Re-runs (D11, D12). Builder C owns this file.
 
-On a queued job a re-run merges into the same generation (later values win
-per key). On a job waiting on the client or an approver it merges too, and the
+On a queued task a re-run merges into the same generation (later values win
+per key). On a task waiting on the client or an approver it merges too, and the
 open wait, its held acts and any reply not yet sent are withdrawn in the same
 transaction, so the walk asks again from the new inputs and an act prepared
 from the old ones can never go out. While running or in help it is held (``rerun_held``,
 ``jobs.pending_rerun_json``) until the step boundary or the end of help. On an
-ended job it starts a new generation (``rerun_started``, a new "Got it.").
+ended task it starts a new generation (``rerun_started``, a new "Got it.").
 
 Applying one sets the cursor back to NULL in the same transaction: the next
 claim walks the steps from the first, and a step whose input hash still
@@ -34,7 +34,7 @@ def receive(rt: Runtime, conn: sqlite3.Connection, job_id: int, inputs: dict[str
     """A re-run signal, inside the signal's apply transaction. Returns the signal's state to write.
 
     "ignored" when the merged inputs would not pass the kind's declaration: a
-    re-run must never put a job into a shape its kind refuses, so it is
+    re-run must never put a task into a shape its kind refuses, so it is
     recorded (``signal_ignored``) and changes nothing.
     """
     row = store.job(conn, job_id)
@@ -59,15 +59,15 @@ def receive(rt: Runtime, conn: sqlite3.Connection, job_id: int, inputs: dict[str
 
 
 def after_help(rt: Runtime, conn: sqlite3.Connection, job_id: int, *, now: float) -> None:
-    """Inside the transaction that ends a help row, after the job's new state is written.
+    """Inside the transaction that ends a help row, after the task's new state is written.
 
-    A held re-run is applied whatever the ending: a job help left ended gets a
+    A held re-run is applied whatever the ending: a task help left ended gets a
     new generation; one help handed back merges into its own generation before
     any step runs again, so a clearance is never applied to stale inputs.
     """
     row = store.job(conn, job_id)
     held = _pending(row)
-    # A stop during help drops the held re-run: a person asked for the job to stop, so it stays stopped.
+    # A stop during help drops the held re-run: a person asked for the task to stop, so it stays stopped.
     if row["pending_rerun_json"] is None or row["state"] == "stopped":
         return
     merged = {**json.loads(row["inputs_json"]), **held}
@@ -120,11 +120,11 @@ def _merge(conn: sqlite3.Connection, job_id: int, merged: dict[str, Any], *, now
 
 
 def _withdraw_and_merge(conn: sqlite3.Connection, job_id: int, merged: dict[str, Any], *, now: float) -> None:
-    """A waiting job asked again: what it waits on was built from the old inputs, so it is all withdrawn.
+    """A waiting task asked again: what it waits on was built from the old inputs, so it is all withdrawn.
 
     The open wait (a question, the cost question, an approval) and every act
     it held are cancelled, and a reply staged but not yet attempted is taken
-    back; the job is queued so the walk runs from the new inputs and asks
+    back; the task is queued so the walk runs from the new inputs and asks
     again only if it still needs to.
     """
     waits.cancel_open_waits(conn, job_id, now=now)
@@ -134,9 +134,9 @@ def _withdraw_and_merge(conn: sqlite3.Connection, job_id: int, merged: dict[str,
 
 
 def _new_generation(conn: sqlite3.Connection, row: sqlite3.Row, merged: dict[str, Any], *, now: float) -> None:
-    """An ended job asked again: a fresh run with a fresh cap, the stop cleared, and its own "Got it.".
+    """An ended task asked again: a fresh run with a fresh cap, the stop cleared, and its own "Got it.".
 
-    ``step_in`` is kept: it records that a helper once stepped in on this job.
+    ``step_in`` is kept: it records that a helper once stepped in on this task.
     ``help_round`` starts again, because round trips are counted per run.
     """
     job_id = int(row["id"])

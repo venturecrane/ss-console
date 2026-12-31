@@ -1,11 +1,11 @@
 """``drafting_task_add_to_request``: the broker's half of a requester adding to a
-drafting job that is still running (2026-11-05, A&P; the runner's half and the
+drafting task that is still running (2026-11-05, A&P; the runner's half and the
 reasons for the split are in ``runners/tasks/tasks/request_additions.py``).
 
 Everything the broker can check it checks here, before anything is written: the
-job, the sender against the job's requester, the email's thread against the
-job's request email, and the job's state. Then it asks the root daemon, the only
-process that can see how far the job has got, and waits for the answer. The
+task, the sender against the task's requester, the email's thread against the
+task's request email, and the task's state. Then it asks the root daemon, the only
+process that can see how far the task has got, and waits for the answer. The
 result, not the model, decides what the requester is told.
 
 THE WORDS. The overlay's tool reads them, and the email's thread, from the
@@ -13,33 +13,33 @@ seat's request index for the turn's verified email (the broker's uid cannot read
 that file), so no model types them; this verb is gateway-or-root, as submit is.
 
 WAITING. The tool's turn waits while the daemon answers, which takes about a
-second while a job runs. When it does not answer in time the marker is taken
+second while a task runs. When it does not answer in time the marker is taken
 back, so nothing can land after the requester was told it did not; a marker the
 daemon had already taken gets a short while longer.
 
 ABOUT FILED DOCUMENTS (``about_filed``, 2026-11-24). An email in the thread of
-documents already filed on the matter (a delivered job of the same class, or a
+documents already filed on the matter (a delivered task of the same class, or a
 failed one SMD filed by hand) that comments on them reaches every draft of that
 class still running on the matter too: the attorney's "the interrogatories need
 follow-up questions" is about the kind of set, not only the five he was reading.
 The overlay sends it after its submit (``underway_task_id``) or when this verb
-answers ``filed_in_thread``. Then the job's own thread and requester are not
-required; instead the email's thread must hold a filed job of the target's class
-on the target's matter that the sender asked for (``filed_job``).
+answers ``filed_in_thread``. Then the task's own thread and requester are not
+required; instead the email's thread must hold a filed task of the target's class
+on the target's matter that the sender asked for (``filed_task``).
 
-WORDS THE DOOR REFUSED WAIT FOR THE JOB (2026-12-02). A running job reads its
-request once, early (a change job about 30 seconds in); words that arrive after
-that are kept as a WAITING change of this job (``drafting_waiting``) and run as
+WORDS THE DOOR REFUSED WAIT FOR THE TASK (2026-12-02). A running task reads its
+request once, early (a change task about 30 seconds in); words that arrive after
+that are kept as a WAITING change of this task (``drafting_waiting``) and run as
 its revision when it delivers, so they are made, not only named in the reply.
 The answer then carries ``queued_task_id`` and the overlay says the revise
-acknowledgment. When the change cannot be kept (a job filed to another
+acknowledgment. When the change cannot be kept (a task filed to another
 matter, whose filing target the row does not hold, or words that do not make a
 request) it is work SMD owes, recorded in the same step with its envelope
 (``owe_left``, ``smd_owed.owe_drafting``), and the answer says whether it was
 (``smd_told``): the firm is never told to ask for the change again, by this
 answer or by the delivery reply. An audit row never holds the words.
 
-WORDS THE DOOR REFUSED, BEFORE: kept on the job's row (``additions_not_covered`` in
+WORDS THE DOOR REFUSED, BEFORE: kept on the task's row (``additions_not_covered`` in
 the delivery report, the same place the markers live), so the delivery reply
 names them and a revision in the same thread can carry them. An audit row never
 holds them.
@@ -118,7 +118,7 @@ def ask_runner(queue: Path, job_id: str, key: str, marker: dict[str, Any], wait:
 def note_addition(
     db: DraftingLedger, job_id: str, *, key: str, digest: str, at: str, by: str, words: str | None
 ) -> None:
-    """On the job's row: the envelope digest the daemon reports after writing the
+    """On the task's row: the envelope digest the daemon reports after writing the
     words, and, when the door refused them, the words for the delivery reply.
     Once per email."""
     conn = db._connect()
@@ -142,7 +142,7 @@ def note_addition(
         conn.close()
 
 
-#: A filed job of a class on a matter: delivered, or failed and filed by SMD's hand.
+#: A filed task of a class on a matter: delivered, or failed and filed by SMD's hand.
 _FILED_SQL = (
     "SELECT id, request_ref, requester FROM drafting_tasks WHERE matter_id=? AND document_class=? AND id != ? "
     "AND state IN ('delivered','failed') ORDER BY created_at DESC LIMIT 50"
@@ -150,7 +150,7 @@ _FILED_SQL = (
 
 
 def filed_task(db: DraftingLedger, row: dict[str, Any], thread: set[str], by: str = "") -> str:
-    """The id of a filed job (delivered, or failed: SMD's hand) of ``row``'s class
+    """The id of a filed task (delivered, or failed: SMD's hand) of ``row``'s class
     on its matter whose request email is in ``thread``, asked for by ``by`` when
     given; "" when none."""
     conn = db._connect()
@@ -167,7 +167,7 @@ def filed_task(db: DraftingLedger, row: dict[str, Any], thread: set[str], by: st
 def _whose(
     db: DraftingLedger, row: dict[str, Any], ref: str, by: str, thread: set[str], about: bool, words: str
 ) -> str:
-    """The refusal of an email that may not reach this job, or "". ``about``: the
+    """The refusal of an email that may not reach this task, or "". ``about``: the
     email is about documents already filed, and reaches a draft of their kind on
     the matter when its thread holds one the sender asked for."""
     if not about and by != str(row["requester"]).strip().lower():
@@ -181,7 +181,7 @@ def _whose(
     filed = filed_task(db, row, thread, by)
     if not filed:
         return "other_thread"
-    # An email asking for NEW documents is a job of its own, never words for a
+    # An email asking for NEW documents is a task of its own, never words for a
     # draft already running (``drafting_new_ask``, 2026-11-24).
     return "new_ask" if drafting_new_ask.asks_new(words, [db.read(filed) or {}]) else ""
 
@@ -253,9 +253,9 @@ def keep_waiting(
     words: str,
     keep: Callable[[dict[str, Any], str], str] | None = None,
 ) -> str:
-    """Keep words the running job can no longer take as a change waiting for
+    """Keep words the running task can no longer take as a change waiting for
     it (``drafting_waiting``): its id, or "" when the change cannot be kept.
-    ``keep(envelope, job_id)`` keeps it and releases it at once when that job
+    ``keep(envelope, job_id)`` keeps it and releases it at once when that task
     has already ended (``drafting_waiting.keep``)."""
     if row.get("file_to_matter_id") not in (None, "", row["matter_id"]):
         return ""  # filed to another matter: the row does not hold that matter's number
@@ -299,7 +299,7 @@ def _by_kind(
     owe_left: Callable[[dict[str, Any]], bool] | None,
 ) -> dict[str, Any]:
     """What an addition's answer adds, by its ``email_kind``. Past the read,
-    this lane owns the email unless the thread holds filed documents: then the
+    this kind owns the email unless the thread holds filed documents: then the
     overlay submits an ASK as their revision, and an OTHER is SMD's here,
     quietly (code submits only a named response). ``email`` is (ref, by, words)."""
     ref, by, words = email
@@ -329,10 +329,10 @@ def add_to_request(
     owe_left: Callable[[dict[str, Any]], bool] | None = None,
     keep: Callable[[dict[str, Any], str], str] | None = None,
 ) -> dict[str, Any]:
-    """The result decides what the requester is told. A job that had ended
+    """The result decides what the requester is told. A task that had ended
     ``failed`` answers ``smd_told``: whether ``owe(row, request_ref, state)``
     recorded the addition as work SMD owes (``smd_owed.owe_addition``). A change
-    the running job can no longer take and that cannot wait for it answers
+    the running task can no longer take and that cannot wait for it answers
     ``smd_told`` from ``owe_left(envelope)``. An addition to a delivered draft
     answers ``email_kind``: code submits it only for ``ASK``, nothing follows a
     ``THANKS``, and ``OTHER`` is the model's to submit. Past a running draft's
@@ -402,7 +402,7 @@ def add_to_request(
 
 
 def carried_words(row: dict[str, Any] | None) -> list[dict[str, Any]]:
-    """What a job's requester added that its draft did not cover."""
+    """What a task's requester added that its draft did not cover."""
     try:
         delivery = json.loads((row or {}).get("delivery_json") or "{}")
     except ValueError:

@@ -1,7 +1,7 @@
 """The table's words for a step that makes MANY paid work runs (batches), each under its own cost ceiling.
 
 Written before the frame change, as the answer key for it (plan: the chronology on
-the rebuilt job runner, "Frame changes this needs"). schema.py and schema_agent.py
+the rebuilt runner, "Frame changes this needs"). schema.py and schema_agent.py
 stay as they were; this module adds to them. Standard library only and nothing from
 the rest of workrunner, like the other schema modules. f_rows.py holds the rows;
 BATCHES.md says, by behaviour, what each row expects the frame to offer.
@@ -9,7 +9,7 @@ BATCHES.md says, by behaviour, what each row expects the frame to offer.
 THE FOUR FRAME CHANGES THE ROWS NEED (names are the frame builder's to choose)
 
 1. A per-run cost ceiling on ``Ctx.work``. The run reserves exactly that ceiling,
-   never the job's whole remaining room. Where the room left is below the ceiling
+   never the task's whole remaining room. Where the room left is below the ceiling
    the call is a cost limit, as a model call whose price does not fit is (D9):
    never a smaller reservation.
 2. A work run that comes back ``usage_limit`` or ``no_time_left`` is not settled
@@ -32,7 +32,7 @@ D37 The reference kind ``batches``: ``plan`` (code) reads the ``batches`` count;
     same request and a settled batch replays free.
 D38 The stand-in worker reads the request's batch and ``fail`` list. ``fail`` is a
     list of {"batch", "code", "times"}: that batch's first ``times`` runs come
-    back ok=False with that code; later runs succeed. Runs are counted per job
+    back ok=False with that code; later runs succeed. Runs are counted per task
     and call key in the stand-ins' file, so a fresh runner after a kill counts
     the runs the killed one made. An ok run costs BATCH_COST_MICROS; ``bad_exit``
     costs BATCH_COST_MICROS too (the run was made and paid); ``usage_limit`` and
@@ -44,9 +44,9 @@ D39 BATCH_CEILING_MICROS equals STANDIN_CALL_MICROS, so D24's kill bound (the
     run reserving its ceiling and a run reserving the whole room end at
     different places in the cap row (f_batches_cap_before_batch_5).
 D40 A usage_limit or no_time_left reply ends the attempt without counting it:
-    the job records ``step_deferred`` and goes back to queued at the same step.
+    the task records ``step_deferred`` and goes back to queued at the same step.
     The plug-in does not handle it (the frame does, as it does a cost limit).
-    After usage_limit the job is not claimed again until DEFER_USAGE_LIMIT_S has
+    After usage_limit the task is not claimed again until DEFER_USAGE_LIMIT_S has
     passed on the clock (every account was tried already by the worker, so an
     at-once retry is pointless); after no_time_left it is claimable at once.
 D41 Any other ok=False reply is an ordinary failed run: settled and paid, and

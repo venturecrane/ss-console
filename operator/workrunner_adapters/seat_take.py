@@ -1,23 +1,23 @@
-"""The seat calls every lane the firm's workspace takes shares: the take and its notes, the envelope, the
-listing (mixed into seat_calls ``RealSeat`` through each lane's ops: seat_chron.py).
+"""The seat calls every kind of work the firm's workspace takes shares: the take and its notes, the envelope, the
+listing (mixed into seat_calls ``RealSeat`` through each kind's ops: seat_chron.py).
 
-A lane the workspace runs keeps its waiting jobs on the seat; the workspace takes one, notes its progress,
-gives it back, or ends it as a true could-not, through one root command in the jobs venv per lane
-(runners/tasks/tasks/workspace_take.py, bound per lane: ``tasks.medchron.workspace_task``):
+A kind of work the workspace runs keeps its waiting tasks on the seat; the workspace takes one, notes its progress,
+gives it back, or ends it as a true could-not, through one root command in the tasks venv per kind of work
+(runners/tasks/tasks/workspace_take.py, bound per kind of work: ``tasks.medchron.workspace_task``):
 
-- ``take <job>``: the row RUNNING with a ``workrunner`` reason;
-- ``progress <job> <marker> [--cents N]``: its stage note, with the job's recorded cost so far;
-- ``release <job>``: given back to wait;
-- ``end <job> could-not <reason_code> [--cents N]``: ended failed with a reason code;
+- ``take <task>``: the row RUNNING with a ``workrunner`` reason;
+- ``progress <task> <marker> [--cents N]``: its stage note, with the task's recorded cost so far;
+- ``release <task>``: given back to wait;
+- ``end <task> could-not <reason_code> [--cents N]``: ended failed with a reason code;
 
 each ``--by workrunner``, and each exits 0 done, 4 already so, 2 refused, or 3 failed partway (the same
 command again finishes it: sent once more here). Every line is built in one function (``take_argv``).
 
-A lane's own delivery (the chronology's record, a seat writer's record, runners/tasks/tasks/workspace_write.py) is a dry run, then ``--confirm``
-with the dry run's digest; ``confirmed_answer`` reads either answer.
+A kind's own delivery (the chronology's record, a seat writer's record, runners/tasks/tasks/workspace_write.py) is a dry
+run, then ``--confirm`` with the dry run's digest; ``confirmed_answer`` reads either answer.
 
 While the client has the Operator paused the seat answers a take, and a writer's confirm, with the code
-``seat_paused`` and starts nothing. That is no refusal of the job: the program waits and asks again (``Pause``).
+``seat_paused`` and starts nothing. That is no refusal of the task: the program waits and asks again (``Pause``).
 """
 
 from __future__ import annotations
@@ -44,16 +44,16 @@ from workrunner_adapters.seat_errors import (
     transport_codes,
 )
 
-#: Who every line names (``--by``): the work runner, the same on every command.
+#: Who every line names (``--by``): the workspace, the same on every command.
 BY = "workrunner"
 #: Exit codes: 0 done, 4 already so (nothing written), 2 refused (nothing written), 3 failed partway (the same
 #: command again finishes it).
 DONE, REFUSED, PARTWAY, ALREADY = 0, 2, 3, 4
-#: The verbs every lane's take answers.
+#: The verbs every kind's take answers.
 TAKE_VERBS = ("take", "progress", "release", "end")
 #: A seat writer's exit when what it would write now is not what the workspace read (workspace_write.py).
 CHANGED = 5
-#: The seat's code while the client has the Operator paused (runners/tasks/tasks/lane_proof.py ``SEAT_PAUSED``).
+#: The seat's code while the client has the Operator paused (runners/tasks/tasks/work_kind_proof.py ``SEAT_PAUSED``).
 SEAT_PAUSED = "seat_paused"
 #: How long between two asks of a paused seat, and how many asks in a row may be lost on their way before the wait ends.
 PAUSE_ASK_S, PAUSE_LOST_MOST = 120.0, 30
@@ -70,8 +70,8 @@ def paused_s() -> float:
 
 class Pause:
     """One act's wait while the client has the Operator paused, for as long as that lasts. The time waited is given
-    back to the job's own clocks (:func:`paused_s`, the call deadline). A job under a claim's wall cannot be given it:
-    there the wait ends at the job's deadline. Hold no lock another job needs while waiting."""
+    back to the task's own clocks (:func:`paused_s`, the call deadline). A task under a claim's wall cannot be given it:
+    there the wait ends at the task's deadline. Hold no lock another task needs while waiting."""
 
     def __init__(self, log: Callable[[str], None]) -> None:
         self.log, self.seen, self.lost = log, False, 0
@@ -101,8 +101,8 @@ class Pause:
 
 @dataclass(frozen=True)
 class Lane:
-    """One lane's binding: its seat command, the verbs it answers, the marker its stage note keeps, and where
-    its waiting envelope is read (a layout key, and the job dir's copy once a job has run)."""
+    """One kind's binding: its seat command, the verbs it answers, the marker its stage note keeps, and where
+    its waiting envelope is read (a layout key, and the task dir's copy once a task has run)."""
 
     module: str
     verbs: tuple[str, ...]
@@ -112,7 +112,7 @@ class Lane:
 
 
 def take_argv(layout: dict[str, str], lane: Lane, verb: str, job: str, *args: str) -> list[str]:
-    """THE ONE PLACE the seat's command lines for a job the workspace holds are written, root, in the jobs
+    """THE ONE PLACE the seat's command lines for a task the workspace holds are written, root, in the tasks
     venv, each ``--by workrunner``."""
     if verb not in lane.verbs:
         raise ValueError(f"not a verb of {lane.module}: {verb}")
@@ -120,7 +120,7 @@ def take_argv(layout: dict[str, str], lane: Lane, verb: str, job: str, *args: st
 
 
 def cents_args(cents: int | None) -> list[str]:
-    """``--cents N``: the job's recorded cost so far, on a progress note or a could-not (optional)."""
+    """``--cents N``: the task's recorded cost so far, on a progress note or a could-not (optional)."""
     return [] if cents is None else ["--cents", str(max(int(cents), 0))]
 
 
@@ -170,9 +170,9 @@ def dry_unknown(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any] | No
 
 
 def confirmed_answer(done: subprocess.CompletedProcess[bytes], already: tuple[str, ...]) -> dict[str, Any] | None:
-    """The dry-run-then-confirm half every lane's delivery shares: ``already_delivered`` when the seat says the
-    record is already the job's (exit 0 with "Nothing was written" and one of ``already``, or a refusal saying
-    so), the exit code on any other refusal; None when the answer is the lane's own to read (exit 0)."""
+    """The dry-run-then-confirm half every kind's delivery shares: ``already_delivered`` when the seat says the
+    record is already the task's (exit 0 with "Nothing was written" and one of ``already``, or a refusal saying
+    so), the exit code on any other refusal; None when the answer is the kind's own to read (exit 0)."""
     out = done.stdout.decode("utf-8", "replace")
     if (lost := unanswered(done)) is not None:
         return lost
@@ -188,9 +188,9 @@ def confirmed_answer(done: subprocess.CompletedProcess[bytes], already: tuple[st
 def written_answer(
     done: subprocess.CompletedProcess[bytes], already: tuple[str, ...], changed: str, extra: tuple[str, ...] = ()
 ) -> dict[str, Any]:
-    """A lane's seat writer's answer (runners/tasks/tasks/workspace_write.py, dry run then ``--confirm <digest>
-    --plan <plan>``): on a dry run its two digests (and the lane's own ``extra`` keys), ``ok`` on a confirm,
-    ``already_delivered`` when the record is already the job's, ``changed`` (the lane's code for it) when the
+    """A kind's seat writer's answer (runners/tasks/tasks/workspace_write.py, dry run then ``--confirm <digest>
+    --plan <plan>``): on a dry run its two digests (and the kind's own ``extra`` keys), ``ok`` on a confirm,
+    ``already_delivered`` when the record is already the task's, ``changed`` (the kind's code for it) when the
     seat moved since the workspace read it (exit 5: nothing written)."""
     if done.returncode == CHANGED:
         return {"ok": False, "error": changed}
@@ -215,14 +215,14 @@ def unanswered(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any] | Non
     """A seat writer's answer that never came back (``never_answered``: the ssh connection dropped, as while a
     release restarts the Machine) as the seat out of reach, never as the writer's own exit: a dry run cut off
     by a restart read as ``deliver_exit_1`` and held a negotiation watch for a person (2026-12-15), where the
-    work runner's rerun (seat_errors ``unreached_delivery``) asks the same delivery again. None otherwise."""
+    workspace's rerun (seat_errors ``unreached_delivery``) asks the same delivery again. None otherwise."""
     if never_answered(done, answer_of(done)):
         return {"ok": False, "error": "seat_unreachable"}
     return None
 
 
 class TakeOps:
-    """The take's ops for any lane; mixed into RealSeat, which supplies ``_root``, ``_read_file``,
+    """The take's ops for any kind of work; mixed into RealSeat, which supplies ``_root``, ``_read_file``,
     ``_ssh_seat`` and ``layout``."""
 
     layout: dict[str, str]
@@ -261,7 +261,7 @@ class TakeOps:
         return self.lane_call(lane, "take", job, wait=wait)
 
     def lane_progress(self, lane: Lane, job: str, marker: str, cents: int | None = None) -> dict[str, Any]:
-        """The stage note, with the job's recorded cost so far (the month budget sees a running job)."""
+        """The stage note, with the task's recorded cost so far (the month budget sees a running task)."""
         if not lane.marker.match(marker):
             return {"ok": False, "error": "progress_not_a_marker"}  # never sent: the seat would refuse it
         return self.lane_call(lane, "progress", job, marker, *cents_args(cents))
@@ -273,8 +273,8 @@ class TakeOps:
         return self.lane_call(lane, "end", job, "could-not", code, *cents_args(cents))
 
     def lane_envelope(self, lane: Lane, job: str) -> dict[str, Any]:
-        """The job's waiting envelope, root: its queued copy alone. The copy its job dir keeps once the job was
-        claimed is never a real read's (``lane_kept_envelope``): a job the seat's daemon claimed is never run
+        """The task's waiting envelope, root: its queued copy alone. The copy its task dir keeps once the task was
+        claimed is never a real read's (``lane_kept_envelope``): a task the seat's daemon claimed is never run
         again from it (review of #4608)."""
         data = self._read_file(f"{self.layout[lane.queue]}/{job}.json")  # type: ignore[attr-defined]
         if data is None:
@@ -288,8 +288,8 @@ class TakeOps:
         return next((data for data in found if data is not None), None)
 
     def lane_kept_envelope(self, lane: Lane, job: str) -> dict[str, Any]:
-        """The copy a lane job's dir keeps once it was claimed. A dry sitting's read, or one a caller follows
-        with the seat's own claim check (the lane's take answers the workspace holds the job)."""
+        """The copy a kind task's dir keeps once it was claimed. A dry sitting's read, or one a caller follows
+        with the seat's own claim check (the kind's take answers the workspace holds the task)."""
         data = self._read_task_file(lane.job_dir.format(job=job, **self.layout))  # type: ignore[attr-defined]
         if data is None:
             return {"ok": False, "error": "not_queued"}

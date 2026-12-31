@@ -2,18 +2,18 @@
 
 The same recorder SMD's hand delivery uses (``deliver_by_smd.py``): every ``--filed`` file is read from the
 matter by its id, at its size, its sha256 from a download, all in one folder; then one ``DELIVERY_PROVEN``
-row, the ledger ``delivered`` with the folder and the files, and the job's daemon state terminal with the
-lane's DELIVER wake, so the Operator sends its own bound reply in the request thread. What is the work
+row, the ledger ``delivered`` with the folder and the files, and the task's daemon state terminal with the
+kind's DELIVER wake, so the Operator sends its own bound reply in the request thread. What is the work
 runner's own:
 
 * ONLY ITS OWN TAKE IS RECORDED: the daemon state ``workrunner`` and the row ``running`` with a
   ``workrunner`` reason. A demand the seat's own route ran, held, delivered or failed, or one SMD recorded
-  by hand, is refused, nothing written: the workspace never records over the old lane's work;
+  by hand, is refused, nothing written: the workspace never records over the old kind's work;
 * the move is ``running -> delivered`` (no ``failed -> running`` first), with the run block
   ``workrunner_delivery, by: code`` (``run_meta.py``): nobody stepped in;
 * ``--notify`` needs no today-only filing date: the read-back of every file by id and sha256 above is the
   proof (a filing just before midnight is delivered the next morning, as the chronology's is);
-* after the record the take's queued copy of the envelope is set aside: the job has ended.
+* after the record the take's queued copy of the envelope is set aside: the task has ended.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from ..hand_delivery import Refused
 from ..work_kind_proof import WORKSPACE_STATE
 from ..proof import watch
 
-#: ``--by`` for the work runner's own delivery (``workrunner_adapters/seat_calls.py`` ``BY``).
+#: ``--by`` for the workspace's own delivery (``workrunner_adapters/seat_calls.py`` ``BY``).
 DOCUMENT_DELIVERABLES = "workrunner"
 DOCUMENT_DELIVERABLES_EVENT = "workrunner_delivery"
 
@@ -95,7 +95,7 @@ def plan(
 
 
 def apply(d: Any, p: dict[str, Any]) -> None:
-    """The plan's writes, then the take's queued envelope set aside: the job has ended."""
+    """The plan's writes, then the take's queued envelope set aside: the task has ended."""
     hand_delivery.apply(d, p)
     smd_stop.set_aside_queue_copy(d, p["job_id"], "delivered by the firm's workspace")
 

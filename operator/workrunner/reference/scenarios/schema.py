@@ -1,4 +1,4 @@
-"""The shape of one scenario row: a made-up job and the ending it must reach.
+"""The shape of one scenario row: a made-up task and the ending it must reach.
 
 Standard library only, and nothing from the rest of workrunner, so the table can
 be imported and checked before the runner exists. Builders code against the
@@ -6,14 +6,14 @@ names defined here; a name the runner emits that is not here is a defect.
 
 DECISIONS THE TABLE MAKES (the plan was silent; the lead reviews these)
 
-D1  Expected events are the primary job's own events only, in order, as types.
+D1  Expected events are the primary task's own events only, in order, as types.
     A model call writes no event (it lives in the calls table).
 D2  Each tick runs in this order: apply signals in arrival order, expire due
     waits and help, send the outbox in staging order, then claim and run.
     So "Got it." (staged at submit) is sent before the first `claimed`.
-D3  While a job runs, any transaction that staged effects for it is followed at
-    once by sending that job's outbox, before the runner goes on. After the last
-    step, when every effect is confirmed, the job ends `finished` in the same claim.
+D3  While a task runs, any transaction that staged effects for it is followed at
+    once by sending that task's outbox, before the runner goes on. After the last
+    step, when every effect is confirmed, the task ends `finished` in the same claim.
 D4  A step's effects are recorded after its `step_committed`, in staging order;
     a wait opened by them (approval) comes after the effects.
 D5  Responses ("tell" effects) write only `response_sent`; acts write the
@@ -22,19 +22,19 @@ D5  Responses ("tell" effects) write only `response_sent`; acts write the
     The k-th `response_sent` is the k-th entry of `expect.responses`.
 D6  The terminal transition (`could_not`, `stopped`) is recorded when decided,
     with its response staged in the same transaction and sent afterwards.
-D7  A stopped job sends no response. Stop during a wait cancels the wait
+D7  A stopped task sends no response. Stop during a wait cancels the wait
     (`wait_cancelled`).
 D8  A signal that resolves a wait (answer, cost yes or no, approval, help
-    cleared, step-in result) moves the job to `queued`; it is claimed later.
+    cleared, step-in result) moves the task to `queued`; it is claimed later.
 D9  A cost yes or no is recorded as `cost_yes` / `cost_no`, not `answered`. The
     cost question's code is `cost_limit`. A cost-limit stop is not an attempt.
 D10 A step that returns Ask(code) when an unused answer for that code is already
     stored (it arrived during help) records `answered` and runs again at once;
     no question goes out.
-D11 Re-run: on a queued, running, waiting or helped job it merges into the same
-    generation (later values win per key); on a running or helped job it is
+D11 Re-run: on a queued, running, waiting or helped task it merges into the same
+    generation (later values win per key); on a running or helped task it is
     held (`rerun_held`) until the step boundary or the end of help. On a
-    terminal job, or a held re-run whose help ended terminal, it starts a new
+    terminal task, or a held re-run whose help ended terminal, it starts a new
     generation (`rerun_started`) and sends a new "Got it.". Only a new
     generation sends "Got it.".
 D12 Applying a re-run walks the steps from the first: a step whose input hash
@@ -47,14 +47,14 @@ D13 Help: the help row is an obstacle from the moment it opens. The block that
     `step_in_result` saves the result and records `step_committed` for the
     blocked step in the same transaction.
 D14 A no-lookup receiver confirms at send (its acknowledgement is its read-back).
-    A raise from a lookup receiver records `effect_raised`, returns the job to
+    A raise from a lookup receiver records `effect_raised`, returns the task to
     `queued` (`requeued`), and the next send looks the effect up first. A raise
     from a no-lookup receiver is uncertain: `effect_unknown` and help at once.
 D15 Effect state `cancelled` is added for a held act whose approval was refused
     or expired, and a read-back mismatch marks the act `failed`.
 D16 A kind that cannot be loaded (refused declaration, removed) is found at
     claim: `claimed` then `help_requested` with `kind_missing`. The submit still
-    records the job and "Got it.".
+    records the task and "Got it.".
 D17 An act staged where the level is `surfaces` is a kind defect: the step's
     commit is rolled back and help opens with `kind_defect` at that step.
 D18 `step_retry`, `step_timed_out` and `check_failed` are retried at once in
@@ -67,15 +67,15 @@ D19 Moments. A script action runs when the runner is quiet ("quiet", default),
     "during:<step>": at that step's first attempt's first Ctx call (every
     reference step calls should_pause() first), before the call returns.
 D20 After a KillAt the harness starts a fresh runner on the same kind version
-    and goes on; at start every running job is returned to queued (`recovered`).
+    and goes on; at start every running task is returned to queued (`recovered`).
     After a Drain the runner exits and stays down until RestartWithKindVersion.
-D21 Spend bounds are the primary job's total across generations, presumed
+D21 Spend bounds are the primary task's total across generations, presumed
     calls included. Every reference model call is priced at
     STANDIN_CALL_MICROS for both its reservation and its settlement.
 D22 `paid_calls` lists exact counts for the (step, generation) pairs given;
     pairs not listed are not asserted. `acts` lists every act the run staged.
 D23 Obstacles are listed as (step, stop code) for every help row opened, in
-    order; step is None when the job never reached a step.
+    order; step is None when the task never reached a step.
 D24 The kill matrix asserts the row's ending state and reason, each response
     sent at most once, each act applied exactly once (or `unknown` and help
     where the row's receivers have no lookup), and spend within the row's max
@@ -246,7 +246,7 @@ REFERENCE_KINDS: dict[str, str] = {
 # that question once. plant_wrong: every result fails the check. hang: work never
 # returns. vary_calls: the model request differs on each attempt. retry_times:
 # work returns Retry on its first N runs, before any call. hold: work waits on a
-# harness gate until the row's primary job has ended.
+# harness gate until the row's primary task has ended.
 SCRIPTED_INPUTS = ("label", "note", "block_times", "ask", "plant_wrong", "hang", "vary_calls", "retry_times", "hold")
 
 KIND_SKETCHES: dict[str, KindSketch] = {
@@ -336,7 +336,7 @@ class AdvanceClock(Action):
 
 @dataclass(frozen=True, kw_only=True)
 class KillAt(Action):
-    """Arm a kill (os._exit(137)) at the ordinal-th time the primary job reaches the point.
+    """Arm a kill (os._exit(137)) at the ordinal-th time the primary task reaches the point.
 
     Armed before the first claim by default: a kill armed once the runner is quiet would never fire.
     """
@@ -425,7 +425,7 @@ class World:
 
 @dataclass(frozen=True)
 class Companion:
-    """Another job submitted before the primary one; its state is read when the primary ends."""
+    """Another task submitted before the primary one; its state is read when the primary ends."""
 
     kind: str
     inputs: dict

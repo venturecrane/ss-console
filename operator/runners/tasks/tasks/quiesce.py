@@ -4,8 +4,8 @@ A JSON object ``{"until": <epoch seconds>, "by": str, "reason": str}``, written
 root-owned by whoever needs the seat to stop taking work: the entrypoint's
 supervisor on a Machine stop (``by: "machine-stop"``), and the fleet rollout's
 busy gate before it deploys. While it is present and ``until`` is in the
-future, the daemon and every lane claim nothing: no queued envelope, no
-resume of a claimed job, no lane proof. Work already running finishes and
+future, the daemon and every kind of work claim nothing: no queued envelope, no
+resume of a claimed task, no kind proof. Work already running finishes and
 keeps its heartbeat; deliver wakes still go out (finishing work is not new
 work).
 
@@ -13,11 +13,11 @@ THE EXPIRY IS THE SAFETY. A quiesce whose writer died (a crashed laptop in the
 middle of a rollout) must never starve the queue, so an expired file is
 ignored, and so is one that cannot be read or parsed: "cannot evaluate" reads
 as "not quiesced" here because the cost of the opposite is a seat that silently
-stops working. Each such file is logged once per lane (per content), not every
+stops working. Each such file is logged once per kind of work (per content), not every
 tick.
 
 The run dir is on the volume (a bind mount), so the file survives a reboot.
-The entrypoint removes a ``machine-stop`` one at boot (its job ended with the
+The entrypoint removes a ``machine-stop`` one at boot (its task ended with the
 Machine); any other writer's file stands until it expires or its writer
 removes it.
 """

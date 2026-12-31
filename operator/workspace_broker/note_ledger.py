@@ -5,10 +5,10 @@ new-message note) in one new email to an authored admin.
 WHY IT EXISTS (2026-10-15). The Operator filed a document on SMD's request and
 could not tell the person who asked: a turn opened by an inbound email may
 answer only its sender, and the only SMD-initiated way for the Operator to
-speak to the firm was a job's completion wake (``tasks/medchron/deliver_by_smd.py``).
-A note is that wake with no job behind it: SMD records the exact words against
+speak to the firm was a task's completion wake (``tasks/medchron/deliver_by_smd.py``).
+A note is that wake with no task behind it: SMD records the exact words against
 the colleague's request email and the broker sends them itself through the
-verified reply binding (``note_send.py``, root only), which is job-generic
+verified reply binding (``note_send.py``, root only), which is task-generic
 (``reply_binding.py``, kind ``note_job``).
 
 ONE ROW PER (request email, words), or for a new-message note per (recipient,
@@ -64,7 +64,7 @@ CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_note_tasks_created ON note_ta
 #: Added 2026-10-16 (the new-message note). A v1 table on a live seat gains
 #: them in place; its rows are reply notes, which the defaults describe.
 #: ``origin`` and ``preview_digest`` (2026-12-09, ``note_send``): who asked for
-#: the note (``workrunner:<seat job>:<wait id>:<code>`` for the work runner's
+#: the note (``workrunner:<seat job>:<wait id>:<code>`` for the workspace's
 #: question; NULL for a hand note and for every row written before) and the
 #: preview digest the caller confirmed when the row was recorded. Nullable, so
 #: the old record path writes neither and its rows are what they were.
@@ -101,7 +101,7 @@ class NoteExists(ValueError):
 
 
 class NoteLedger(ReplyOnce):
-    """The note lane on the shared ledger (``work_kind_ledger``): its table, its
+    """The note kind on the shared ledger (``work_kind_ledger``): its table, its
     DDL and its one write (a note is born ``delivered``, so it has no
     transition), with the reply-once mark."""
 

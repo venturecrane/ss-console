@@ -1,11 +1,11 @@
 """The deadlines report (``tasks/litigation/deadlines/``): a $0 litigation
-job kind that reads the calendar, tasks and statute fields of the job's
+task kind that reads the calendar, tasks and statute fields of the task's
 matters and files two workbooks to the library matter.
 
 Every name, number and date here is invented. The parity with the hand kit
 that delivered the first report is proven on real data offline (the kit is
 client material and does not live in this repo); these tests pin the rules
-the parity rests on, the falsifier (it must be able to fail), and the job's
+the parity rests on, the falsifier (it must be able to fail), and the task's
 shape end to end against a fake seat."""
 
 from __future__ import annotations
@@ -223,7 +223,7 @@ def test_the_review_holds_a_workbook_whose_bytes_disagree_with_the_build(tmp_pat
     assert findings == ["sheet 'CASES': 2 rows, built 3"]
 
 
-# ---- the job ------------------------------------------------------------------------
+# ---- the task ------------------------------------------------------------------------
 
 
 def test_the_task_files_both_workbooks_reads_them_back_and_costs_nothing(tmp_path: Path) -> None:
@@ -291,7 +291,7 @@ def test_the_library_matter_is_the_only_place_written(tmp_path: Path) -> None:
     assert r.job.file_to_id == LIBRARY
 
 
-# ---- the lane: its proof key and its wake --------------------------------------------
+# ---- the kind of work: its proof key and its wake --------------------------------------------
 
 DEADLINES_RUNNER = """
 import json, sys, pathlib

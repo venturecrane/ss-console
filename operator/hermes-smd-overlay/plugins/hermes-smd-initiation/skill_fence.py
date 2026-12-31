@@ -1,7 +1,7 @@
 """The omitted-skill read fence: a skill this seat does not enable cannot be run
 by reading it.
 
-THE INCIDENT (2026-10-06). A seat's drafting lane is fail-closed by OMISSION:
+THE INCIDENT (2026-10-06). A seat's drafting kind is fail-closed by OMISSION:
 the firm's customer.yaml does not list the drafting skills, so the seat "does
 not carry them". But the image ships every skill under ``/app/skills/``, and the
 router told the model to ``read_file`` a drafting skill's SKILL.md and carry it

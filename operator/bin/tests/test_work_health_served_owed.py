@@ -1,6 +1,6 @@
-"""The hourly triage lists a delivered response job while SMD still owes a served set.
+"""The hourly triage lists a delivered response task while SMD still owes a served set.
 
-The drafting lane raises one ``served_owed`` proof alert when a response job
+The drafting kind of work raises one ``served_owed`` proof alert when a response task
 delivers its Operator-drafted sets and lists others as "being prepared by us"
 (``runners/tasks/tasks/task_notes.tell_owed``). The broker writes it to the seat's
 audit ledger as a DELIVERY_PROOF_FAILED row, which work-health reads. It stays
@@ -62,7 +62,7 @@ def _at(monkeypatch, when: datetime) -> None:
 
 def test_an_owed_set_is_listed_until_smd_records_it_however_old(tmp_path, monkeypatch):
     """MUTATION: drop the served_owed branch and the line says NOT proven delivered,
-    or falls off after the ended-job window while the set is still owed."""
+    or falls off after the ended-task window while the set is still owed."""
     broker = _seat(tmp_path)
     _at(monkeypatch, T0)
     delivery_proof.append_alert(broker, lane="drafting", job_id=JOB, code="served_owed", attempt=1, detail=OWED)
@@ -72,12 +72,12 @@ def test_an_owed_set_is_listed_until_smd_records_it_however_old(tmp_path, monkey
     assert "Responses to Form Interrogatories, Set One" in it.what and "NOT proven delivered" not in it.what
     assert f"deliver_by_smd {JOB}" in it.todo
     _at(monkeypatch, later)
-    _proven(broker)  # SMD recorded it: deliver_by_smd --set writes the job's proof again
+    _proven(broker)  # SMD recorded it: deliver_by_smd --set writes the task's proof again
     assert proof.delivery_proof_items(SEAT, _rows(tmp_path), CFG, later + timedelta(minutes=1)) == []
 
 
 def test_an_owed_page_written_in_the_same_millisecond_as_its_proof_stays_listed(tmp_path, monkeypatch):
-    """The lane writes a delivered job's proof, THEN pages the sets still owed
+    """The kind of work writes a delivered task's proof, THEN pages the sets still owed
     (``drafting_work_kind`` settle/record then ``tell_owed``; ``served_deliver.apply_set``
     the same). Both can land in one millisecond, and the page is the newer row.
     A proof stamped the same instant is not a later record of the set.
@@ -92,7 +92,7 @@ def test_an_owed_page_written_in_the_same_millisecond_as_its_proof_stays_listed(
 
 def test_a_later_failure_of_the_same_task_never_replaces_the_owed_line(tmp_path):
     """FALSIFIER (final review, 11-19): the ledger kept only the last failure per
-    job, so a later code on the same job made the owed set vanish."""
+    task, so a later code on the same task made the owed set vanish."""
     broker = _seat(tmp_path)
     delivery_proof.append_alert(broker, lane="drafting", job_id=JOB, code="served_owed", attempt=1, detail=OWED)
     delivery_proof.append_alert(broker, lane="drafting", job_id=JOB, code="wake_lost", attempt=1, detail="x")

@@ -15,11 +15,11 @@ clean run is possible.
 
 Falsifiers carried, one per behaviour the plan requires:
   empty retired list fails              retired-skills-absent
-  unauthored lane passes with a note    demand-firm-inputs-absent
+  unauthored kind of work passes with a note    demand-firm-inputs-absent
   cleanly empty vault is not authored   demand-firm-inputs-absent (state absent)
   unreachable vault still fails         demand-firm-inputs-present (state unreachable)
-  busy lane warns hourly, fails at boot tasks-daemon-idle
-  a file at the old jobs tree name      tasks-volume-old-tree-holds-no-files
+  busy kind of work warns hourly, fails at boot tasks-daemon-idle
+  a file at the old tasks tree name      tasks-volume-old-tree-holds-no-files
   a run dir bound to another directory  tasks-volume-run-dirs-bound
   move counts that differ, or no record tasks-volume-move-counts-equal
   the tree a symlink                    tasks-volume-tree-present
@@ -75,7 +75,7 @@ out = (fmt.replace("%U", user(st.st_uid)).replace("%G", group(st.st_gid))
 print(out)
 """
 
-# ``mountpoint -q <dir>`` for the jobs-volume checks: in this fixture a bind mount
+# ``mountpoint -q <dir>`` for the tasks-volume checks: in this fixture a bind mount
 # is planted as a symlink to its source, which the stat shim follows, so a bound
 # run dir has the tree's own device and inode exactly as a real bind does.
 MOUNTPOINT_SHIM = """#!/bin/sh
@@ -132,7 +132,7 @@ def seat(tmp_path: Path) -> dict[str, Path]:
     venv_bin.mkdir(parents=True)
     # A wrapper, not a symlink: a venv python reached through a symlink in
     # another directory loses its venv (pyvenv.cfg is found beside argv[0]).
-    # ``-I -m shared.capabilities`` is the ADR 0100 lane predicate, importable from
+    # ``-I -m shared.capabilities`` is the ADR 0100 kind predicate, importable from
     # the image's Hermes venv; here it is the repo's own module, reached on PYTHONPATH.
     _write(
         venv_bin / "python3",
@@ -198,7 +198,7 @@ def _check(doc: dict, cid: str) -> dict:
 
 
 def test_schema_and_atomic_0644_write(seat: dict[str, Path]) -> None:
-    # Every job lane authored, so the full check list runs (ADR 0100 gates lane checks).
+    # Every kind of work authored, so the full check list runs (ADR 0100 gates the kind checks).
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(ALL_WORK_KIND_SKILLS))
     doc = _once(seat, "boot")
     assert doc["schema_version"] == 1 and doc["run_kind"] == "boot"
@@ -248,7 +248,7 @@ def _ran(doc: dict) -> set[str]:
     return {c["id"] for c in doc["checks"]}
 
 
-# ADR 0100 (2026-10-31): a seat that authors no job lane boots no runner, so the
+# ADR 0100 (2026-10-31): a seat that authors no kind of work boots no runner, so the
 # runner's checks do not run there; before, captain-mark ran seven of them on
 # work it never does, and the fix for the 1 GB stall needed them gone.
 def test_a_seat_that_authors_no_work_kind_runs_no_work_kind_runtime_check(seat: dict[str, Path]) -> None:
@@ -264,7 +264,7 @@ def test_a_seat_runs_the_runtime_checks_of_exactly_the_work_kinds_it_authors(sea
     assert ran == {"tasks-daemon-ticking", "demand-kind-ticking", "negotiation-kind-ticking"}
 
 
-# The note lane is removed (2026-12-12): a note its daemon never sent would sit in note-jobs/ with a
+# The note kind is removed (2026-12-12): a note its daemon never sent would sit in note-jobs/ with a
 # pending wake nothing reads any more. The self-test fails while one is left, so it is sent by hand.
 def test_a_note_the_removed_work_kind_never_sent_fails_until_it_is_gone(seat: dict[str, Path]) -> None:
     assert _check(_once(seat, "hourly"), "no-unsent-note-left")["ok"] is True  # no note-jobs/ at all
@@ -278,9 +278,9 @@ def test_a_note_the_removed_work_kind_never_sent_fails_until_it_is_gone(seat: di
     assert _check(_once(seat, "hourly"), "no-unsent-note-left")["ok"] is False
 
 
-# ADR 0100 W5 (2026-11-03): the image carries no runner, so a seat with no lane has
-# no jobs python. The memory-cap sum ran with it on every seat and failed the
-# scott seat's boot smoke on rel-ab97b966; with no lane there is no cap to sum.
+# ADR 0100 W5 (2026-11-03): the image carries no runner, so a seat with no kind of work has
+# no tasks python. The memory-cap sum ran with it on every seat and failed the
+# scott seat's boot smoke on rel-ab97b966; with no kind of work there is no cap to sum.
 def test_a_seat_with_no_work_kind_and_no_runner_passes_the_memory_cap_check_with_a_note(seat: dict[str, Path]) -> None:
     assert not (seat["root"] / "opt/tasks").exists()
     found = _check(_once(seat, "hourly"), "kind-memory-caps-leave-gateway-reserve")
@@ -294,19 +294,19 @@ def test_a_seat_with_a_work_kind_and_no_runner_fails_the_memory_cap_check(seat: 
 
 
 def test_an_unreadable_config_runs_every_work_kind_runtime_check(seat: dict[str, Path]) -> None:
-    """Cannot evaluate must never pass-skip a client's lane: every check runs and says why."""
+    """Cannot evaluate must never pass-skip a client's kind: every check runs and says why."""
     (seat["root"] / "var/lib/smd-config/customer.yaml").write_text(": not yaml : [")
     assert WORK_KIND_RUNTIME_CHECKS <= _ran(_once(seat, "hourly"))
 
 
 def _work_kind_state(seat: dict[str, Path], lane: str, word: str) -> None:
-    """What entrypoint-fetch-inputs.sh records for a lane at boot."""
+    """What entrypoint-fetch-inputs.sh records for a kind of work at boot."""
     _write(seat["root"] / f"run/smd-kinds/{lane}.inputs", f"{word}\n")
 
 
 # pilot-smokeball (2026-10-23): demand-letter-drafter enabled, the vault's
 # demand/ prefix empty by design since 2026-07-28. The boot's fetch records a
-# clean `absent`; the lane is not authored for the seat and passes with a note.
+# clean `absent`; the kind of work is not authored for the seat and passes with a note.
 def test_enabled_work_kind_whose_vault_is_cleanly_empty_passes_with_a_note(seat: dict[str, Path]) -> None:
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
     _work_kind_state(seat, "demand", "absent")
@@ -337,7 +337,7 @@ def test_chronology_enabled_with_an_unreachable_vault_still_fails_the_presence_c
 
 
 # The 2026-10-14 A&P v141 falsifier: the inputs are in the vault and the
-# boot's fetch failed. `unreachable` keeps the lane authored, so the check fails.
+# boot's fetch failed. `unreachable` keeps the kind of work authored, so the check fails.
 def test_enabled_work_kind_whose_fetch_was_unreachable_still_fails(seat: dict[str, Path]) -> None:
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
     _work_kind_state(seat, "demand", "unreachable")
@@ -356,7 +356,7 @@ def test_enabled_work_kind_with_no_state_file_still_fails(seat: dict[str, Path])
 
 def test_an_absent_verdict_root_did_not_write_is_not_trusted(seat: dict[str, Path]) -> None:
     # ROOT_UID 0 while the test user wrote the file: a non-root writer cannot
-    # turn a lane's presence check off.
+    # turn a kind's presence check off.
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
     _work_kind_state(seat, "demand", "absent")
     doc = _once(seat, "boot", SMD_SELFTEST_ROOT_UID="0")
@@ -396,7 +396,7 @@ def _release_marker(seat: dict[str, Path], by: str = "fleet:ops@laptop", ttl: fl
 
 def test_a_task_claimed_under_a_release_marker_fails_at_boot_and_warns_hourly(seat: dict[str, Path]) -> None:
     # The falsifier the check exists for: the release holds its marker from
-    # before its restart to its end, so a child at boot under it is a lane that
+    # before its restart to its end, so a child at boot under it is a kind of work that
     # claimed when it must not have.
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["medical-chronology-maintainer"]))
     assert _check(_once(seat, "boot"), "tasks-daemon-idle")["ok"] is True
@@ -410,7 +410,7 @@ def test_a_task_claimed_under_a_release_marker_fails_at_boot_and_warns_hourly(se
 
 
 def test_a_task_resumed_at_boot_with_no_release_marker_passes_with_a_note(seat: dict[str, Path]) -> None:
-    # 2026-11-19 and 11-22: a correctly resumed job failed this check at boot,
+    # 2026-11-19 and 11-22: a correctly resumed task failed this check at boot,
     # read as a broken image, and the rollback killed it. FALSIFIER: go back to
     # "! test -f child.pid" and both boots below fail.
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["medical-chronology-maintainer"]))
@@ -433,7 +433,7 @@ def _dead_pid() -> int:
 def test_a_stale_pidfile_warns_at_boot_and_hourly_under_a_marker_or_not(seat: dict[str, Path]) -> None:
     # Bug review 2026-11-22: a SIGKILLed daemon leaves its child.pid. Under a
     # release marker it read as "claimed during the release" (a good release
-    # rolled back); with none it passed silently (a dead job child unseen).
+    # rolled back); with none it passed silently (a dead task child unseen).
     # FALSIFIER (fails on ff4e5898c): the check tested only that the file exists.
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["medical-chronology-maintainer"]))
     _write(seat["root"] / "run/smd-tasks/child.pid", f"{_dead_pid()}\n")
@@ -447,7 +447,7 @@ def test_a_stale_pidfile_warns_at_boot_and_hourly_under_a_marker_or_not(seat: di
 
 
 def test_a_pidfile_older_than_this_boot_is_stale(seat: dict[str, Path]) -> None:
-    # A live pid in a file written before the boot is a reused pid, not our job child.
+    # A live pid in a file written before the boot is a reused pid, not our task child.
     _write(seat["root"] / "var/lib/smd-config/customer.yaml", _customer_yaml(["medical-chronology-maintainer"]))
     pidfile = _write(seat["root"] / "run/smd-tasks/child.pid", f"{os.getpid()}\n")
     os.utime(pidfile, (1_000_000_000, 1_000_000_000))
@@ -765,7 +765,7 @@ def test_the_overlay_must_be_selected_in_every_config(seat: dict[str, Path]) -> 
     assert _check(_once(seat, "hourly"), "hermes-overlay-selected-in-config")["ok"] is False
 
 
-# 2026-11-07: a client seat ran rel-b4d97f03 with the previous jobs bundle for ten
+# 2026-11-07: a client seat ran rel-b4d97f03 with the previous tasks bundle for ten
 # minutes. The seat's own refusal: the planted mismatch fails, a bundle that lags
 # only because no bundle path changed since its commit passes. FALSIFIER: drop the
 # check_file line from seat-checks.sh and _check finds the check ran 0 times.
@@ -833,7 +833,7 @@ def test_a_work_kind_seat_missing_its_tasks_tree_fails_the_layout(seat: dict[str
     _write(root / "var/lib/smd-config/customer.yaml", _customer_yaml(["demand-letter-drafter"]))
     found = _layout(seat)
     # The check's detail is the probe's last lines, in id order: the run dir,
-    # and (2026-11-24) the rate card every lane prices spend with.
+    # and (2026-11-24) the rate card every kind of work prices spend with.
     assert found["ok"] is False and "/run/smd-tasks is missing" in found["detail"], found
     assert "tasks_pricing: /opt/tasks/anthropic_pricing.json is missing" in found["detail"], found
 
@@ -854,7 +854,7 @@ def test_a_process_carrying_another_path_fails_the_layout(seat: dict[str, Path])
 
 def test_a_work_kind_var_set_empty_because_the_work_kind_is_off_passes_the_layout(seat: dict[str, Path]) -> None:
     # entrypoint-work-kinds.sh passes SMD_MEDCHRON_QUEUE_DIR="" to the broker on every
-    # seat that authors no chronology lane, so its verbs fail closed. Empty is off.
+    # seat that authors no chronology kind of work, so its verbs fail closed. Empty is off.
     root = _plant_layout(seat)
     _write(root / "proc/4243/environ", "SMD_MEDCHRON_QUEUE_DIR=\0TASKS_DATA_DIR=/opt/data/tasks\0")
     found = _layout(seat)

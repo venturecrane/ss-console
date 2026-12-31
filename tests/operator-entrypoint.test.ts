@@ -181,22 +181,22 @@ describe('Operator customer Machine entrypoint — ADR 0085 establishment spool 
  * ss#2614 (routine 11): the chronology runner daemon. Same invariants as the
  * appliers — forked while still root, under an import-gated respawn loop, and
  * loud when it is not launched — plus the tree it depends on: a root-owned
- * queue the broker uid can write, a root-only jobs dir, both reached through a
+ * queue the broker uid can write, a root-only tasks dir, both reached through a
  * bind mount (the /opt/data mid-boot chmod severs a child dir's group
  * traverse, the audit-ledger lesson), the queue path carried into the broker's
  * env -i allowlist, and the firm config fetched from the vault fail-static.
  */
 describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
-  it('converges the queue and jobs dirs with explicit owners and modes, then binds them', () => {
+  it('converges the queue and tasks dirs with explicit owners and modes, then binds them', () => {
     expect(BOOT_CODE).toMatch(
       /install -d -o root -g workspace-broker -m 0770 "\$\{TASKS_DATA_DIR\}\/queue"/
     )
     expect(BOOT_CODE).toMatch(
-      // 0710 group jobs: the driver child traverses to its own task dir but
+      // 0710 group tasks: the driver child traverses to its own task dir but
       // cannot list or open siblings (live-caught 2026-08-31 at 0700).
       /install -d -o root -g tasks -m 0710 "\$\{TASKS_DATA_DIR\}\/jobs"/
     )
-    // The epoch's one run dir (the jobs-volume block, driven below).
+    // The epoch's one run dir (the tasks-volume block, driven below).
     expect(BOOT_CODE).toMatch(/mount --bind "\$\{TASKS_DATA_DIR\}" "\$\{TASKS_RUN_DIR\}"/)
     // Pruned from the hermes chown sweep like the audit subtree: the tree at
     // its name (ADR 0103) and each older name beside it.
@@ -236,7 +236,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
   // entrypoint seeds them from the vault on every boot, fail-static like the
   // firm config, into a root-owned tree the tasks uid can read and not
   // write. Boot smoke asserts the result on the seat; this pins the shape.
-  it('seeds the medchron controls tree from the vault on every boot, root-owned and jobs-readable, without a FATAL arm', () => {
+  it('seeds the medchron controls tree from the vault on every boot, root-owned and tasks-readable, without a FATAL arm', () => {
     expect(BOOT_CODE).toMatch(/MEDCHRON_CONTROLS_DIR="\$\{TASKS_DATA_DIR\}\/controls"/)
     expect(BOOT_CODE).toMatch(
       /aws s3 cp[\s\S]*?--recursive[\s\S]*?"s3:\/\/\$\{R2_BUCKET_CONFIG\}\/vaults\/\$\{CUSTOMER_SLUG\}\/medchron-controls\/"/
@@ -566,7 +566,7 @@ describe('Operator customer Machine entrypoint — gateway liveness supervisor (
 })
 
 /**
- * ADR 0100 W3: the jobs bundle. A seat that authors a kind of work installs the
+ * ADR 0100 W3: the tasks bundle. A seat that authors a kind of work installs the
  * published bundle (overlay bundle_installer) and bind-mounts it over
  * /opt/tasks and /opt/connectors/smokeball BEFORE anything runs either: the
  * kind-of-work fragments (each checks its inputs with /opt/tasks's python), the
@@ -575,7 +575,7 @@ describe('Operator customer Machine entrypoint — gateway liveness supervisor (
  * with mount/setpriv stubbed, so it proves what is called in each case rather
  * than that the source contains certain words.
  */
-describe('entrypoint: the jobs bundle mount (ADR 0100 W3)', () => {
+describe('entrypoint: the tasks bundle mount (ADR 0100 W3)', () => {
   const BUNDLES_PATH = resolve('operator/templates/entrypoint-bundles.sh')
   const BUNDLES_CODE = readFileSync(BUNDLES_PATH, 'utf8')
     .split('\n')
@@ -1063,14 +1063,14 @@ echo "LANES=\${SMD_AUTHORED_KINDS}" >> "${calls}"
     expect(existsSync(join(root, TREE, 'kind-proofs.yaml'))).toBe(false)
   })
 
-  it('leaves the words the agent uses itself alone where no lane is authored', () => {
+  it('leaves the words the agent uses itself alone where no kind of work is authored', () => {
     const root = volume([`${TREE}/tasks/list.md`, `${TREE}/demand-tasks/list.md`])
     boot(root, '')
     expect(existsSync(join(root, TREE, 'tasks/list.md'))).toBe(true)
     expect(existsSync(join(root, TREE, 'jobs'))).toBe(false)
   })
 
-  it('moves neither of two folders that both hold something, and boots no lane', () => {
+  it('moves neither of two folders that both hold something, and boots no kind of work', () => {
     const root = volume([`${TREE}/kind-holds/t1.json`, `${TREE}/lane-holds/t2.json`])
     const log = boot(root)
     expect(log).toMatch(/JOBS VOLUME REFUSED: both \S+kind-holds and \S+lane-holds hold something/)

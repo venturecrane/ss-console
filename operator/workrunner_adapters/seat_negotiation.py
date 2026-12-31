@@ -1,20 +1,20 @@
 """The calls the negotiation watch's sitting makes to the firm's seat (mixed into seat_calls ``RealSeat``).
 
-- ``negotiation_envelope``: the slot's queued envelope, root (``<NEGOTIATION_QUEUE>/<job>.json``, written by
-  the broker's ``negotiation_job_submit``; once taken, the copy the job dir keeps).
+- ``negotiation_envelope``: the slot's queued envelope, root (``<NEGOTIATION_QUEUE>/<task>.json``, written by
+  the broker's ``negotiation_job_submit``; once taken, the copy the task dir keeps).
 - ``negotiation_take``, ``_progress``, ``_release``, ``_end``: ``python -m tasks.negotiation.workspace_task
-  <verb> <job> ... --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for this lane): the slot
+  <verb> <task> ... --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for this kind of work): the slot
   taken (the row RUNNING with a ``workrunner`` reason), its stage note with the cost so far, given back to
   wait, or ended failed with a code (a declared stop: the next slot runs).
-- ``negotiation_plan``: ``python -m tasks.negotiation.plan_by_workspace <job> --by workrunner``, root, read
+- ``negotiation_plan``: ``python -m tasks.negotiation.plan_by_workspace <task> --by workrunner``, root, read
   only: one JSON line, the slot's new documents (the seat sets the most, oldest first, each with its text as the seat
   extracts it), each matter's Negotiation Details tab as it stands, who the firm is, and the files the seat
-  could not read. Valid for a waiting or a taken job. In place of the job, ``--held --ids-only`` gives the
+  could not read. Valid for a waiting or a taken task. In place of the task, ``--held --ids-only`` gives the
   seat's held documents' ids, matters and counters with nothing fetched, and ``--files <id,...>`` plans
   exactly those (a dry sitting's hold-and-check pages the held set by them, negotiation_check.py). ``--held``
   alone (every held document fetched and read in one call) is never asked from here: it ran past the
   seat call's timeout (2026-12-13).
-- ``negotiation_enter``: ``python -m tasks.negotiation.enter_by_workspace <job> <record> --by workrunner``,
+- ``negotiation_enter``: ``python -m tasks.negotiation.enter_by_workspace <task> <record> --by workrunner``,
   dry run then ``--confirm <digest>``, root (runners/tasks/tasks/workspace_write.py): every outcome the
   deciding code planned entered on its tab and the firm emailed once per notice, from the confirmed plan;
   exit 5 when a tab changed since the plan (nothing written: the next slot reads again).
@@ -56,7 +56,7 @@ RETRY = 3
 #: The seat read's budget variable (runners/tasks/tasks/negotiation/plan_budget.py ``BUDGET_ENV``): one name in
 #: two places, pinned equal by tests/test_negotiation_plan_budget.py.
 BUDGET_ENV = "SMD_PLAN_BUDGET_S"
-#: A job's plan read stops cleanly once this share of the seat call's wait is spent (``plan_budget_s``).
+#: A task's plan read stops cleanly once this share of the seat call's wait is spent (``plan_budget_s``).
 PLAN_SHARE = 0.6
 #: The most tries one plan op makes while each keeps more reads than the last (the read resumes from them).
 PLAN_RESUMES = 8
@@ -69,13 +69,13 @@ NEGOTIATION = Lane(
     queue="NEGOTIATION_QUEUE",
     job_dir="{TASKS_RUN}/negotiation-jobs/{job}/envelope.json",
 )
-#: What the seat writer says on a refusal when the record is already the job's.
+#: What the seat writer says on a refusal when the record is already the task's.
 ALREADY = ("already entered", "already recorded")
 #: The negotiation ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
 NEGOTIATION_READS = frozenset({"negotiation_envelope", "negotiation_plan", "negotiation_state"})
 #: The states a slot's row holds (workspace_broker/negotiation_ledger.py ``STATES``).
 ROW_STATES = ("queued", "running", "delivered", "failed")
-#: The row's state asked of the broker, root, in the jobs venv: argv is the job.
+#: The row's state asked of the broker, root, in the tasks venv: argv is the task.
 STATE_SCRIPT = f"""
 import json, os, sys
 from tasks.broker_client import BrokerClient
@@ -87,7 +87,7 @@ print({SENTINEL!r} + json.dumps({{"ok": True, "state": row.get("state")}}))
 
 
 def negotiation_argv(layout: dict[str, str], verb: str, job: str, *args: str) -> list[str]:
-    """The negotiation lane's take lines (seat_take ``take_argv``)."""
+    """The negotiation kind's take lines (seat_take ``take_argv``)."""
     return take_argv(layout, NEGOTIATION, verb, job, *args)
 
 
@@ -99,9 +99,9 @@ def plan_argv(
     dry: bool = False,
     budget_s: int | None = None,
 ) -> list[str]:
-    """A job's plan; or, for a dry sitting's hold-and-check (no job row read), the held set's ids, matters
+    """A task's plan; or, for a dry sitting's hold-and-check (no task row read), the held set's ids, matters
     and counters (``held``: ``--held --ids-only``, nothing fetched) or the plan of exactly the documents
-    ``files`` names. ``dry``: a job's plan read whatever its state (read only: a past request replayed).
+    ``files`` names. ``dry``: a task's plan read whatever its state (read only: a past request replayed).
     ``budget_s``: the try's budget, in the environment the seat's read takes it from (``BUDGET_ENV``; a seat
     older than it ignores it and reads as before)."""
     which = ["--held", "--ids-only"] if held else ["--files", ",".join(files)] if files is not None else [job]
@@ -135,7 +135,7 @@ def enter_argv(layout: dict[str, str], job: str, path: str, confirm: str | None,
 
 def entered_answer(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
     """The writer's answer: on a dry run its digests (the record's and its plan's) and the outcomes it
-    decided, ``ok`` on a confirm, ``already_delivered`` when the record is already the job's (``already``),
+    decided, ``ok`` on a confirm, ``already_delivered`` when the record is already the task's (``already``),
     ``tab_changed`` when a document or a tab moved since the plan (exit 5: nothing written), or the code
     ``seat_paused`` while the client has the Operator paused."""
     if answer_of(done).get("code") == SEAT_PAUSED:

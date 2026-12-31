@@ -1,6 +1,6 @@
 """The stub worker: a dry sitting that runs every code step, check and the dry filing with no paid call.
 
-A job is first run for real by the seat driver on the fake seat with the fake agent program, which leaves its
+A task is first run for real by the seat driver on the fake seat with the fake agent program, which leaves its
 home with recorded answers, as a workspace keeps them. The fake agent program is then removed and the network
 shut: the stub sitting runs the same request on those answers alone and reaches the dry filing; without them,
 each session is answered empty and the line counts it. Every paid path raises while a stub sitting
@@ -36,7 +36,7 @@ def stand_in(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def _recorded(tmp: Path) -> Path:
-    """A delivered job's home on the fake workspace, then no agent program left to run."""
+    """A delivered task's home on the fake workspace, then no agent program left to run."""
     (tmp / "fake.py").write_text(AGENT)
     end = seat_job.run_job(JOB, home_root=tmp / "workrunner", seat=ChronSeat(),
                            make_worker=lambda: CliWorker(f"{sys.executable} {tmp / 'fake.py'}"), cap_usd=20.0)  # fmt: skip
@@ -86,7 +86,7 @@ def test_a_stub_sitting_on_saved_answers_reaches_the_dry_filing_with_no_call(
 def test_without_saved_answers_each_step_is_answered_empty_and_the_line_says_so(
     tmp_path: Path, no_network: list[Any], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path / "nohome"))  # no ~/workrunner/<job> to find
+    monkeypatch.setenv("HOME", str(tmp_path / "nohome"))  # no ~/workrunner/<task> to find
     line = dry_sitting.run_with_worker(_args(tmp_path / "dry", None), ChronSeat())
     assert line["stub"]["answers_held"] == 0 and line["stub"]["stubbed"] >= 1 and no_network == []
     assert "served_exact" not in line["stub"], line  # nothing it wrote is a saved answer's work

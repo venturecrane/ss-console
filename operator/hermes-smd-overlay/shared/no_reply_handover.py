@@ -1,10 +1,10 @@
 """A request nothing answered goes to the firm's workspace before SMD hears of it (2026-12-12).
 
-The request cards' NO REPLY alarm (``shared.request_cards``: no reply and no job
+The request cards' NO REPLY alarm (``shared.request_cards``: no reply and no task
 after :data:`shared.request_cards.NO_REPLY_AFTER`) was built before the
-workspace hand-over existed, and so ended with a person at SMD. Each due
-``no_reply`` card's request is first offered to the broker's hand-over (reason
-``no_reply``, ``workspace_broker/handover.py``); a card handed over is not sent.
+workspace took requests, and so ended with a person at SMD. Each due
+``no_reply`` card's request is first offered to the broker to hand (reason
+``no_reply``, ``workspace_broker/handover.py``); a card handed is not sent.
 A request whose reply was held (2026-12-15) is offered too: the shortfall alert
 that held reply raised went to a person, and nothing started the request's work.
 
@@ -23,7 +23,7 @@ logger = logging.getLogger(__name__)
 
 
 #: A turn that has ended is given this long for what it already set going (a
-#: reply still on its way through the broker, a job's first row) to be recorded.
+#: reply still on its way through the broker, a task's first row) to be recorded.
 TURN_SETTLES = timedelta(seconds=60)
 
 
@@ -33,7 +33,7 @@ def due(req: dict, now: datetime, replies: list[dict] | None = None) -> bool:
     ``shared.lost_turns``: nothing will answer it), :data:`TURN_SETTLES` after
     its turn ended, else :data:`shared.request_cards.NO_REPLY_AFTER` after it was
     listed or its turn last did something, whichever is later: a turn that
-    keeps finishing calls is never handed over (2026-12-29: one that was filing 80 papers was, at
+    keeps finishing calls is never handed (2026-12-29: one that was filing 80 papers was, at
     half an hour, and the workspace began the same filing beside it).
     ``replies`` are the ledger's reply rows
     (``shared.request_answers.reply_rows``): when the turn's reply is queued for
@@ -57,7 +57,7 @@ def due(req: dict, now: datetime, replies: list[dict] | None = None) -> bool:
 def card(vid: str, base: dict, received: datetime, now: datetime, *, held: bool) -> dict:
     """The ``no_reply`` card of request ``vid``. ``held`` (one of its replies was
     held or failed, so SMD already has the shortfall alert) marks it ``held``:
-    the hand-over still reads it, and it is never POSTed (:func:`offer`)."""
+    the handed request still reads it, and it is never POSTed (:func:`offer`)."""
     from shared import request_cards as rc
 
     made = {
@@ -91,15 +91,15 @@ def offer(
 
     Each due ``no_reply`` card's request (by its internet message id) is offered
     to :func:`shared.smd_owed.hand_over_no_reply` (the broker's ``no_reply``
-    hand-over). Handed over, the card is marked done in
+    handed request). Handed, the card is marked done in
     ``store`` (a :class:`shared.request_cards.CardStore`) and not POSTed: the
-    workspace answers it, and SMD hears only if it cannot. Not handed over (the
+    workspace answers it, and SMD hears only if it cannot. Not handed (the
     reason off, no broker, no message id, a refusal or a raise), the alarm goes
     to SMD as before, unless the card is ``held``: one of its replies was held,
     so SMD already has the shortfall alert, and the card is dropped unmarked so
     the next tick offers the request again. Offers stop at half the tick's
     budget (a slow broker): the cards left go to SMD as alarms, held ones aside.
-    Each hand-over carries the one matter the thread's earlier replies named
+    Each handed request carries the one matter the thread's earlier replies named
     (``audit_db_path``'s ledger, :func:`_thread_matters`), else no matter."""
     from shared import request_cards as rc  # imports this module: read at call time
     from shared import smd_owed
@@ -121,14 +121,14 @@ def offer(
             vid = str(vid_of[card["card_key"]]["vendor_message_id"]) if ref else ""
             matter = {"matter": matters[vid]} if vid in matters else {}
             handed = bool(ref) and smd_owed.hand_over_no_reply(ref, **matter) is True
-        except Exception:  # noqa: BLE001 - a failed hand-over sends SMD the alarm instead
+        except Exception:  # noqa: BLE001 - a failed handed request sends SMD the alarm instead
             logger.warning("request_cards: the no-reply hand-over failed", exc_info=True)
             handed = False
         if handed:
             store.mark_done(card["card_key"], now_s)
         elif not card.get("held"):
             out.append(card)
-        # A held card not handed over is dropped and left unmarked: SMD already
+        # A held card not handed is dropped and left unmarked: SMD already
         # has the shortfall alert, and the next tick offers it again.
     return out
 

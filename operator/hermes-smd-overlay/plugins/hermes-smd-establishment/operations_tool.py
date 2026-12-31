@@ -1,7 +1,7 @@
 """The operations request tool's description, schema and concern fields.
 
 Split out of the establishment plugin's ``__init__`` (2026-12-13, the module-size
-ratchet) when the tool gained the job an ask is about (``lane``,
+ratchet) when the tool gained the task an ask is about (``lane``,
 ``matter_number``, ``limit``; the broker's ``ops_concern``).
 """
 
@@ -60,7 +60,7 @@ _OPERATIONS_TOOL_SCHEMA: dict[str, Any] = {
 
 
 def concern_fields(args: dict[str, Any]) -> dict[str, Any]:
-    """What the request is about when it is about a job's document; the broker validates."""
+    """What the request is about when it is about a task's document; the broker validates."""
     out: dict[str, Any] = {}
     for key in ("lane", "matter_number"):
         value = str(args.get(key) or "").strip()

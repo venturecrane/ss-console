@@ -4,7 +4,7 @@ D1 goes through the same CommandRunner as Fly, so when "no command after a
 cancel" covered every command, a cancelled worker's lease DELETE or UPDATE was
 refused before wrangler ran and every seat of a parallel ring stayed held for
 the 2 h TTL; the finally-clear of the quiesce marker was refused too, recorded
-as a cut, and left the seat claiming no client job for 30 minutes. These run
+as a cut, and left the seat claiming no client task for 30 minutes. These run
 the real FleetStore, D1, Fly, BusyGate and CommandRunner; only process
 creation is replaced, by a recorder that answers as wrangler and flyctl would.
 """
@@ -274,7 +274,7 @@ def _one_seat(rec: Recorder, do_seat: Any) -> list[SeatOutcome]:
 
 
 def test_a_deploy_cut_short_holds_600s_and_keeps_the_marker(rec: Recorder) -> None:
-    """Fly may still be updating the Machine: the lease is kept for FLY_SIDE_S and no job may start."""
+    """Fly may still be updating the Machine: the lease is kept for FLY_SIDE_S and no task may start."""
     fly = ScriptedFlyRunner(time_out_deploy=True)
     flyc = Fly(fly, ".")  # type: ignore[arg-type]
     gate = _Idle(flyc, HOLDER)

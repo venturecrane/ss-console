@@ -1,4 +1,4 @@
-"""`fetch`: the candidate files of every matter this run reads, onto the job's
+"""`fetch`: the candidate files of every matter this run reads, onto the task's
 disk. $0, read-only, resumable (``matter.pull.fetch_all``, the one downloader,
 and its ``pulled.jsonl``: a row already ``ok`` is never fetched again).
 
@@ -16,7 +16,7 @@ Reads can fetch more (``read.py``'s ``fetch_doc`` tool calls ``fetch_one``),
 so a document a verifier names is opened, not reported as missing.
 
 **Filled from the text cache** (``textcache.py``, 2026-10-24). A file whose
-listing still shows the ``(modified, size)`` it had when an earlier job read
+listing still shows the ``(modified, size)`` it had when an earlier task read
 it, and whose text the cache holds, is not downloaded: its text goes to
 ``txt/<id>.txt`` and its ``pulled.jsonl`` row is ``{ok, sha256, cached: true}``
 with no ``path``. Its raw bytes are fetched only if something needs them (a
@@ -63,7 +63,7 @@ def pending_bytes(data: Path, matter_id: str, files: list[dict[str, Any]], ids: 
 
 
 def disk_check(data: Path, pending: int) -> tuple[bool, int, int]:
-    """(fits, needed, free): whether ``pending`` listed bytes fit on the job's
+    """(fits, needed, free): whether ``pending`` listed bytes fit on the task's
     volume with the headroom and the reserve.
 
     2026-10-23: a list over all 230 litigation matters had fetched 4.5 GB onto
@@ -220,7 +220,7 @@ def heal_cached(
 
 def index_downloads(cache: Any, data: Path, matter_id: str, files: list[dict[str, Any]]) -> int:
     """Record each downloaded file's listing against its content in the
-    cache's file index, so the next job can skip the download
+    cache's file index, so the next task can skip the download
     (``TextCache.put_file`` refuses a changed or missing file itself)."""
     if cache is None:
         return 0
@@ -246,7 +246,7 @@ def write_report(data: Path, report: dict[str, Any]) -> None:
 
 
 def cached_text(data: Path, matter_id: str, file_id: str) -> str | None:
-    """A file's extracted text from the job's ``txt/``; a content duplicate
+    """A file's extracted text from the task's ``txt/``; a content duplicate
     resolves to its original. Needs no raw bytes (an offline replay)."""
     rows = pulled(data, matter_id)
     cur = file_id

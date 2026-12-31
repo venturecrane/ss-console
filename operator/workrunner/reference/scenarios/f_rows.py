@@ -114,7 +114,7 @@ ROWS: tuple[Scenario, ...] = (
         title="Batch 3 comes back usage_limit: not settled, not an attempt; the job waits and is not claimed early",
         kind="batches",
         # times=2: a usage limit outlives a reply lost to a kill (kill matrix call_returned on b3), so the
-        # re-run after recovery is refused again and the job still waits; unkilled, only the first run is made.
+        # re-run after recovery is refused again and the task still waits; unkilled, only the first run is made.
         inputs=_fail(3, "usage_limit", 2),
         expect=BatchExpect(
             state="queued",

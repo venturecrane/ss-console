@@ -1,25 +1,25 @@
-"""Agent-facing tools for the drafting job (a litigation document a firm
+"""Agent-facing tools for the drafting task (a litigation document a firm
 administrator asks the Operator for, drafted in the firm's authored house
 style; ss-console drafting_verbs.py).
 
-The demand job's shape exactly (demand.py), for five document classes.
+The demand task's shape exactly (demand.py), for five document classes.
 
 WHO ASKED IS NEVER THE MODEL'S TO SAY. ``requested_by``, ``request_ref`` and
 ``request_text`` are filled HERE from the turn's verified inbound origin, the
 same way demand.py fills them; the tool schema has no field for any of them.
 A turn no email opened submits nothing: a draft is always person-initiated.
 
-The broker then checks the rest (the lane enabled on the seat, the class
+The broker then checks the rest (the kind of work enabled on the seat, the class
 switched on for the firm, the allowance, the requester on scope.admins, the
 filing target, no unfinished draft of that class on the matter) and answers
-with a job id, or a refusal carrying a closed ``code``.
+with a task id, or a refusal carrying a closed ``code``.
 
 WHAT THE FIRM IS TOLD IS CODE'S, NEVER THE MODEL'S (2026-11-19). The submit
 answers with ``say``, one fixed sentence the reply is, word for word; the
 reply relay refuses any other body
 (``hermes-smd-reply/relay_checks.turn_say``). Until then an accepted submit
 answered ``message: "Drafting job <id> is queued on this Machine..."``, and the
-model relayed mechanics, or promised what the job would do. The sentences:
+model relayed mechanics, or promised what the task would do. The sentences:
 
 * accepted, a fresh draft: :func:`acknowledgment` (the matter number is the one
   the broker validated and echoed);
@@ -40,7 +40,7 @@ model relayed mechanics, or promised what the job would do. The sentences:
   nothing is said about this request, the rest of the email is answered, and
   the relay refuses a reply that mentions the request anyway. An email that
   asked only this gets no reply and is listed as unanswered.
-* an addition (``drafting_task_add_to_request``) to a draft whose job has
+* an addition (``drafting_task_add_to_request``) to a draft whose task has
   failed or was stopped (owner's ruling, 2026-11-20): the same rule. The
   revise sentence only when the broker answered ``smd_told: true`` (it
   recorded the addition as work SMD owes, ``drafting_addition``), else
@@ -51,7 +51,7 @@ model relayed mechanics, or promised what the job would do. The sentences:
   into that. I'll reply in this thread.", and carried to any draft of the same
   class still running on the matter.
 
-No job id reaches the model from these tools; the id stays in the logs and the
+No task id reaches the model from these tools; the id stays in the logs and the
 broker's rows.
 """
 
@@ -90,7 +90,7 @@ DOCUMENT_CLASSES = (
 
 
 #: The class whose request may carry the attorney's OWN documents: sets of
-#: discovery he drafted himself, for the job to place in the court's caption on
+#: discovery he drafted himself, for the task to place in the court's caption on
 #: the firm's paper (ss-console drafting/place.py).
 ATTACHMENT_CLASSES = ("discovery_set",)
 #: ss-console workspace_broker/drafting_attachments.py: the broker's socket
@@ -108,7 +108,7 @@ def _request_attachments(origin: Any) -> tuple[list[dict[str, str]], str]:
     Read by the message id of the turn's VERIFIED origin, never an id or a
     file the model names: the documents are the request's, exactly as the
     words are. A Microsoft 365 seat only (A&P's transport); another seat
-    carries none and the job drafts as before."""
+    carries none and the task drafts as before."""
     if email_adapter.email_adapter() != email_adapter.ADAPTER_MSGRAPH:
         return [], ""
     try:
@@ -360,9 +360,9 @@ def _added_result(result: str, resp: dict[str, Any]) -> str:
 def _add_to_request(
     origin: Any, job_id: str, *, about_filed: bool = False, then: Any = None
 ) -> str:
-    """The verified email's own words, by code, to the job they are about. The
+    """The verified email's own words, by code, to the task they are about. The
     words and the thread come from the seat's request index row for this email;
-    the model names at most which job, and the broker checks that.
+    the model names at most which task, and the broker checks that.
     ``about_filed``: the email is about documents already filed on the matter
     (``drafting_filed``). ``then(added, resp)``: what the answer becomes after."""
     try:
@@ -417,7 +417,7 @@ def drafting_task_add_to_request(args: dict[str, Any], session_id: str = "", **_
 
 
 def _task_of(job_id: str) -> dict[str, Any] | None:
-    """The broker's status row for a job, or None when it cannot be read."""
+    """The broker's status row for a task, or None when it cannot be read."""
     if not job_id:
         return None
     try:
@@ -430,7 +430,7 @@ def _task_of(job_id: str) -> dict[str, Any] | None:
 
 def _duplicate(resp: dict[str, Any], klass: str, number: str) -> str:
     """The same email already queued a draft of this kind. On the same matter it
-    is the same request: the sentence true for that job (a revision, or a draft
+    is the same request: the sentence true for that task (a revision, or a draft
     already filed or on hold). On another matter nothing was queued: the
     Operator owns the follow-up, never a request to send it again."""
     queued = _number(resp.get("queued_matter_number"))
@@ -506,7 +506,7 @@ def _not_accepted(origin: Any, resp: dict[str, Any], klass: str, number: str, ca
     if resp.get("underway") and resp.get("job_id") and carry:
         # This email collided with a draft still running: it is about that
         # draft, and the reply must say whether its words got there. The
-        # job's id stays here; the model is never handed it.
+        # task's id stays here; the model is never handed it.
         return json.dumps(
             {
                 "accepted": False,
@@ -579,7 +579,7 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     )
     revising = resp.get("mode") == "revise"
     queued_class = str(resp.get("document_class") or klass)
-    # The matter the broker validated the job on, never only the model's word.
+    # The matter the broker validated the task on, never only the model's word.
     resolved = _number(resp.get("matter_number")) or number
     if resolved != number:
         logger.warning("drafting_task_submit: the broker echoed another matter number; saying its")
@@ -599,10 +599,10 @@ def drafting_task_status(args: dict[str, Any], **_: Any) -> str:
     task = resp.get("job")
     out: dict[str, Any] = {"job": task}
     if isinstance(task, dict) and task.get("state") == "failed":
-        # A failed drafting job is SMD's to resolve, never the client's. This
+        # A failed drafting task is SMD's to resolve, never the client's. This
         # shape is what the audit plugin records as a shortfall (code
         # drafting_job_failed), which raises SMD's shortfall alert; the client
-        # is told nothing (the broker refuses the reply for a failed job).
+        # is told nothing (the broker refuses the reply for a failed task).
         out.update(
             {
                 "status": "refused",
@@ -697,7 +697,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
 }
 
 
-#: On a seat that hands a firm person's job requests to its workspace (``work_kind_proofs.hands_over_requests``), the
+#: On a seat that hands a firm person's task requests to its workspace (``work_kind_proofs.hands_over_requests``), the
 #: submit takes a drafting ask naming none of the listed documents too: the class is optional, and the model is told
 #: to leave it out when none fits. Everywhere else the tool is :data:`TOOLS`' entry, as before 2026-12-23.
 CLASS_LESS_NOTE = (

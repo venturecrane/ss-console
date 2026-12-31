@@ -1,15 +1,15 @@
-"""The jobs runner's text store: a paid read is bought once, not per job.
+"""The task runner's text store: a paid read is bought once, not per task.
 
-WHY (2026-10-24). Text lived only in each job's dir, so every list re-fetched
+WHY (2026-10-24). Text lived only in each task's dir, so every list re-fetched
 every file and re-sent every scanned page to vision. Three lists over the same
 230 matters bought the same pages three times. Wave 5 (2026-11-16) moved this
-module here from ``tasks/litigation/`` and added the page store every lane
+module here from ``tasks/litigation/`` and added the page store every kind of work
 reads through (``matter/store``).
 
 On the volume (``$TASKS_DATA_DIR/litigation/textcache/``, the runner's own;
 ``STORE_ENV`` names it)::
 
-    <sha256>.txt          the litigation lane's extracted text of the file with that content
+    <sha256>.txt          the litigation kind's extracted text of the file with that content
     <sha256>.json         {method_version, scanned_pages, chars, matter_ids[], job_id, at}
     files/<file_id>.json  {modified, size, sha256, matter_id}: the listing a
                           file had when its content was that sha
@@ -21,8 +21,8 @@ how text is made is a miss, never a stale hit. A file's text is reused WITHOUT
 downloading it only when its listing still shows the same ``(modified, size)``.
 
 A cache is an economy, never a gate: a write that fails is logged once and the
-cache goes quiet; the job carries on reading. A failure is never cached (the
-next job tries the file again); a ``DEFERRED`` placeholder is, because it is
+cache goes quiet; the task carries on reading. A failure is never cached (the
+next task tries the file again); a ``DEFERRED`` placeholder is, because it is
 what extract writes for a page read on demand (``view_page`` fetches the raw
 file then). A rehearsal opens the cache READ-ONLY (``read_only``) and its
 counting OCR stub's placeholder is refused here even if one reached a write.
@@ -31,7 +31,7 @@ Client data: the store holds matter text. It is a runtime layer of the seat's
 volume (the handbook's layer inventory): ``purge --matter <id>`` removes a
 matter from both halves, ``purge --sha <sha256>`` drops one file's pages,
 ``probe --matter <id>`` exits nonzero while anything still names the matter,
-and ``stats`` counts entries, bytes and each lane's hits and misses ("gone
+and ``stats`` counts entries, bytes and each kind's hits and misses ("gone
 means gone").
 """
 
@@ -54,7 +54,7 @@ from .litigation import extract as extract_mod
 from .matter import store as page_store
 from .stages.pleading_margin import strip_document
 
-#: The store's dir on every lane seat; set, it also switches the page store on.
+#: The store's dir on every task seat; set, it also switches the page store on.
 STORE_ENV = page_store.ENV
 DATA_ENV = "TASKS_DATA_DIR"
 DEFAULT_DATA_DIR = seat_layout.TASKS_DATA
@@ -119,7 +119,7 @@ class TextCache:
         log: Callable[[str], None] = print,
     ) -> None:
         self.root = cache_dir(root)
-        #: Why writes stopped on this run (a real run records it in its job state).
+        #: Why writes stopped on this run (a real run records it in its task state).
         self.quiet_reason = ""
         self.method_version = method_version
         self.job_id = job_id
@@ -284,7 +284,7 @@ def purge_matter(root: str | Path | None, matter_id: str, dry_run: bool = False)
     return out
 
 
-# ---- seed: a finished job's texts into the cache ---------------------------------------------
+# ---- seed: a finished task's texts into the cache ---------------------------------------------
 def _seed_row(cache: TextCache, mdir: Path, mid: str, r: dict[str, Any], listing: dict[str, Any]) -> str:
     """One pulled row into the cache; the outcome's name."""
     sha = r.get("sha256")
@@ -375,7 +375,7 @@ def purge_sha(root: str | Path | None, sha: str, dry_run: bool = False) -> dict[
 
 
 def stats(root: str | Path | None) -> dict[str, Any]:
-    """Entries, bytes, and each lane's page hits and misses."""
+    """Entries, bytes, and each kind's page hits and misses."""
     base = cache_dir(root)
     metas = sorted(base.glob("*.json")) if base.is_dir() else []
     texts = sorted(base.glob("*.txt")) if base.is_dir() else []

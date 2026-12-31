@@ -10,7 +10,7 @@ settles that class before a review is paid for.
 4. Findings the audit flagged and nobody fixed, forwarded as "open items"
    (``compose.STRICT_CLASSES``, ``finish._draft``).
 5. A request whose premise the record does not bear out (the same: a served
-   paper's audit finding is repaired or the job fails, never marked in place).
+   paper's audit finding is repaired or the task fails, never marked in place).
 6. A defined term worded differently from the served response, and
 7. the attorney block and a shared term worded differently across the sets of
    one request (``sets.align``, ``sets.authored_head``).
@@ -50,7 +50,7 @@ def _checker(monkeypatch):
 # ---- 3. a note that says nothing never reaches the attorney -----------------------------------
 
 
-# ---- 4 and 5. a served paper's audit findings are applied, or the job fails -------------------
+# ---- 4 and 5. a served paper's audit findings are applied, or the task fails -------------------
 
 
 # ---- 6 and 7. one front matter across the sets of one request ----------------------------------

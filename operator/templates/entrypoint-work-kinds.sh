@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# entrypoint-work-kinds.sh: the job lanes' shared boot work, SOURCED by entrypoint.sh
-# (same shell, as root) after the volume sweep and before the per-lane fragments,
-# the broker and the jobs daemon launch. It decides which lanes this seat
+# entrypoint-work-kinds.sh: the kinds' shared boot work, SOURCED by entrypoint.sh
+# (same shell, as root) after the volume sweep and before the per-kind fragments,
+# the broker and the tasks daemon launch. It decides which kinds of work this seat
 # runs (ADR 0100) and builds only their tree: the chronology runner's firm config
-# and controls, the runner's run dir and bind mount, each authored lane's dirs.
-# Exports SMD_AUTHORED_KINDS and kind_on for the entrypoint and the lane files.
+# and controls, the runner's run dir and bind mount, each authored kind's dirs.
+# Exports SMD_AUTHORED_KINDS and kind_on for the entrypoint and the kind files.
 # Reads AUDIT_BIND_DB, CONFIG_DIR, LIVE_CUSTOMER_YAML, TASKS_DATA_DIR, CUSTOMER_SLUG,
 # R2_* and _seed_endpoint from the entrypoint.
 # shellcheck shell=bash
@@ -24,13 +24,13 @@ setpriv --reuid=workspace-broker --regid=workspace-broker --init-groups --no-new
   "${SMD_LAYOUT_BROKER_PYTHON}" -m workspace_broker.task_tables "${AUDIT_BIND_DB}" \
   || { log "FATAL: the task tables could not be settled"; exit 1; }
 
-# ADR 0100: what this seat authors decides what boots. A job lane is authored when a
+# ADR 0100: what this seat authors decides what boots. A kind of work is authored when a
 # persona enables its skill (shared/capabilities.py: the one predicate the gateway,
-# the self-test and the release controller ask too). A seat that authors no lane
-# boots no runner, no lane dirs and no lane fetches: on a 1 GB seat that was 45 MB
+# the self-test and the release controller ask too). A seat that authors no kind of work
+# boots no runner, no kind dirs and no kind of work fetches: on a 1 GB seat that was 45 MB
 # and a minute of fetch retries for work it never does (2026-10-31, captain-mark).
-# If the predicate cannot run, every lane boots, as before ADR 0100: a client seat
-# must never lose a lane to a broken read.
+# If the predicate cannot run, every kind of work boots, as before ADR 0100: a client seat
+# must never lose a kind of work to a broken read.
 # A COMMA list, never spaces: it is exported (the runner reads it), so every child
 # inherits it, the gateway included, and seat-probe rebuilds the gateway's env by
 # word-splitting; a space-separated value broke every probe on smd-staging
@@ -45,18 +45,18 @@ fi
 export SMD_AUTHORED_KINDS
 log "authored job lanes: ${SMD_AUTHORED_KINDS:-none}"
 kind_on() { case ",${SMD_AUTHORED_KINDS}," in *",$1,"*) return 0 ;; esac; return 1; }
-# Every lane's broker env is passed on below whether or not the lane booted; an
+# Every kind's broker env is passed on below whether or not the kind of work booted; an
 # empty queue dir makes its verbs answer fail-closed (medchron_verbs.py build).
 SMD_MEDCHRON_QUEUE_DIR="" SMD_DEMAND_QUEUE_DIR="" SMD_DRAFTING_QUEUE_DIR="" SMD_LITIGATION_QUEUE_DIR=""
 SMD_LITIGATION_FIRM_CONFIG="" SMD_NEGOTIATION_QUEUE_DIR=""
 
 # ss#2614: the chronology runner's per-firm config rides the same vault prefix.
 # Same fail-static shape as customer.yaml above, without the FATAL arm: a seat
-# without it boots fine and the runner refuses every job with one loud line.
-# Root-owned, group jobs read-only (the driver child reads it; the agent
+# without it boots fine and the runner refuses every task with one loud line.
+# Root-owned, group tasks read-only (the driver child reads it; the agent
 # uid has no group membership and no need to read the firm's tables).
 MEDCHRON_FIRM_CONFIG="${CONFIG_DIR}/medchron-firm.yaml"
-# The fetch verdict is recorded like every other lane's inputs (fetched | kept |
+# The fetch verdict is recorded like every other kind's inputs (fetched | kept |
 # absent | unreachable in /run/smd-kinds/medchron.inputs; entrypoint-fetch-inputs.sh
 # defines the recorder and why): a seat that enables the chronology skill with no
 # firm config in its vault (a cleanly empty listing) passes the self-test with a
@@ -66,7 +66,7 @@ MEDCHRON_FIRM_CONFIG="${CONFIG_DIR}/medchron-firm.yaml"
 . /app/entrypoint-fetch-inputs.sh
 _vault="s3://${R2_BUCKET_CONFIG}/vaults/${CUSTOMER_SLUG}/"
 _r2() { AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${R2_SECRET_ACCESS_KEY:?}" aws "$@" --endpoint-url "${_seed_endpoint}"; }
-# The fetch itself runs at the END of this file, after the jobs bundle is
+# The fetch itself runs at the END of this file, after the tasks bundle is
 # mounted: the copy is validated by the runner's own loader before it is used.
 
 # ss#2614: the chronology runner's tree, converged on every boot with explicit
@@ -83,8 +83,8 @@ _r2() { AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${R2_SE
 # run dir. A later boot finds only this name, and the release before this one
 # renames it back the same way.
 # Never merged: when both names exist and the old one holds anything but
-# directories, the lanes do not boot at all (one loud line, and the self-test's
-# jobs-volume checks fail; a root hand decides which tree is the seat's). An old
+# directories, the kinds of work do not boot at all (one loud line, and the self-test's
+# tasks-volume checks fail; a root hand decides which tree is the seat's). An old
 # tree holding directories only is what an older image's boot leaves after a
 # rollback (its install -d lines): it is removed with rmdir alone, which cannot
 # delete a file, and the boot goes on. Never a symlink under /opt/data, which
@@ -152,9 +152,9 @@ done
 export TASKS_DATA_DIR="${_jv_new}"
 # The folders and the files the next release renames inside the tree, put back
 # under the names this one reads: one rename each, whole. An empty folder under
-# either name gives way; when both hold something no lane boots, as above. A task's
+# either name gives way; when both hold something no kind of work boots, as above. A task's
 # saved files name its own folder in full, so the other name stays as a link to it.
-# Only where a lane is authored: elsewhere these are words the agent may use itself.
+# Only where a kind of work is authored: elsewhere these are words the agent may use itself.
 for _jv_old in "${_jv_new}"/{tasks,demand-tasks,drafting-tasks,litigation-tasks,negotiation-tasks,kind-proofs,kind-holds,kind-proofs.yaml,kind-proofs.runtime.json}; do
   _jv_n="${_jv_old##*/}"
   _jv_n="${_jv_n/%tasks/jobs}"
@@ -181,7 +181,7 @@ if [ -n "${_jv_refused}" ]; then
   SMD_AUTHORED_KINDS=""
   export SMD_AUTHORED_KINDS
 fi
-# ADR 0100: the lane tree exists only on a seat that authors a lane.
+# ADR 0100: the kind tree exists only on a seat that authors a kind of work.
 if [ -n "${SMD_AUTHORED_KINDS//,/}" ]; then
 install -d -o root -g root -m 0755 "${TASKS_DATA_DIR}"
 mkdir -p "${TASKS_RUN_DIR}"
@@ -216,9 +216,9 @@ unset -f _jv_files _jv_held
 unset _rd _smd_tasks_run_dirs _SMD_JV _jv_old _jv_new _jv_refused _jv_outcome _jv_before _jv_after _jv_n _jv_state
 # <<< jobs-volume
 # The store of paid page text (wave 5, tasks/textcache.py and tasks/matter/store.py):
-# every page a lane paid a model to read, kept by file sha, page and method so no
-# lane pays for it again. On EVERY lane seat, not only a litigation one: the
-# chronology, demand, drafting and negotiation lanes read pages too, and
+# every page a kind of work paid a model to read, kept by file sha, page and method so no
+# kind of work pays for it again. On EVERY task seat, not only a litigation one: the
+# chronology, demand, drafting and negotiation kinds of work read pages too, and
 # TASKS_TEXTCACHE_DIR is what switches the page store on (the daemon passes it to
 # each child, CHILD_ENV_PASS). Same dir as the litigation text cache, so one
 # purge covers both: transcribed matter text, child-only 0700, its parent
@@ -231,24 +231,24 @@ if [ -n "${SMD_AUTHORED_KINDS//,/}" ]; then
 fi
 if kind_on medchron; then
 install -d -o root -g workspace-broker -m 0770 "${TASKS_DATA_DIR}/queue"
-# jobs/: root-owned, group jobs EXECUTE-ONLY (0710) — the driver child
-# must traverse it to reach its own job dir (live-caught 2026-08-31: 0700
+# jobs/: root-owned, group tasks EXECUTE-ONLY (0710) — the driver child
+# must traverse it to reach its own task dir (live-caught 2026-08-31: 0700
 # gave the child PermissionError on its job.yaml) but must not be able to
-# list or open sibling jobs; each job dir is 0700 jobs.
+# list or open sibling tasks; each task dir is 0700 tasks.
 install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/jobs"
 export SMD_MEDCHRON_QUEUE_DIR="${TASKS_RUN_DIR}/queue"
 fi
 # The chronology runner's INSTALL-level artifacts — the scanned-page
 # classifier's authored control pages (`controls.json` + the PDFs it names) and
 # the vendored ICD tables (`icd/`) — ride the same vault prefix as the firm
-# config, under medchron-controls/. Every job gets a fresh data_root under
-# jobs/<id>/, so no job can carry them; the runner resolves them against this
+# config, under medchron-controls/. Every task gets a fresh data_root under
+# jobs/<id>/, so no task can carry them; the runner resolves them against this
 # tree (Job.install_root, which the daemon points at the run dir). Seeded from
 # the vault on EVERY boot, so a volume recreate converges on the authored set
-# instead of refusing every job until someone copies files in by hand. Same
+# instead of refusing every task until someone copies files in by hand. Same
 # fail-static shape as medchron-firm.yaml, no FATAL arm: a seat with nothing in
-# its vault boots fine and the runner refuses the classify stage of each job
-# with one loud line. Root-owned, group jobs read-only: the child reads
+# its vault boots fine and the runner refuses the classify stage of each task
+# with one loud line. Root-owned, group tasks read-only: the child reads
 # its falsifier and can never rewrite it (a classifier that can edit its own
 # controls measures nothing).
 MEDCHRON_CONTROLS_DIR="${TASKS_DATA_DIR}/controls"
@@ -279,9 +279,9 @@ if [ -d "${MEDCHRON_CONTROLS_DIR}" ]; then
   find "${MEDCHRON_CONTROLS_DIR}" -type f -exec chmod 0640 {} +
 fi
 
-# ADR 0100 W3: the jobs bundle, installed and bind-mounted over /opt/tasks and
-# /opt/connectors/smokeball on a seat that authors a lane. Last in this file so it
-# runs before the lane fragments, the jobs daemon and the gateway use either.
+# ADR 0100 W3: the tasks bundle, installed and bind-mounted over /opt/tasks and
+# /opt/connectors/smokeball on a seat that authors a kind of work. Last in this file so it
+# runs before the kind fragments, the tasks daemon and the gateway use either.
 # shellcheck source=/dev/null
 . /app/entrypoint-bundles.sh
 

@@ -35,8 +35,8 @@ TOP_KEYS = frozenset(
         "limits",
     }
 )
-#: ``[limits] wall_s``: this kind's wall clock on the workspace, read by bin/ops-workrunner-run in place of
-#: its one global figure (the hand-over design, section 3). Absent: the global figure.
+#: ``[limits] wall_s``: this kind's wall clock on the workspace, read by bin/ops-coordinator-run in place of
+#: its one global figure (the design for handed requests, section 3). Absent: the global figure.
 LIMIT_KEYS = frozenset({"wall_s"})
 COST_KEYS = frozenset({"cap_micros"})
 HELP_KEYS = frozenset(
@@ -46,10 +46,10 @@ TEXT_KEYS = frozenset({"text"})
 # A kind's stop may say ``second = true``: before it goes to help, the runner consults the second agent
 # (core/second.py), which may send the step back to run again with a note.
 STOP_KEYS = TEXT_KEYS | {"second", "owner"}
-# Who finishes a job that ends on the stop (``owner``): ``workspace`` ONLY when the hand-over's own checks cover
+# Who finishes a task that ends on the stop (``owner``): ``workspace`` ONLY when the workspace's own checks cover
 # what the stop checks, so the firm's workspace may redo it through its general kind; ``smd`` for a stop the
-# hand-over cannot re-check (an accuracy check of the kind's own, a safeguard, an ask only SMD decides, a question
-# for the firm, machinery). Read by the hand-over's one rule (workspace_broker/stop_owners.py); every
+# workspace cannot re-check (an accuracy check of the kind's own, a safeguard, an ask only SMD decides, a question
+# for the firm, machinery). Read by the one rule for handed requests (workspace_broker/stop_owners.py); every
 # kind of a pack declares it on every stop (workrunner_adapters/tests/test_stop_owners.py). Absent: ``smd``.
 STOP_OWNERS = ("workspace", "smd")
 # A question may say what its answer is: ``answer`` is one of ANSWER_SHAPES, and a ``choice`` names its
@@ -66,7 +66,7 @@ INPUT_TYPES = {"str": str, "int": int, "bool": bool, "list": list}
 # "model": the model a paid step runs on: Ctx.model fills it into a request that names none, and Ctx.work hands it
 # to a run that names none. One setting per step, so a comparison of tiers changes one line of a kind's
 # declaration; a paid step without one is refused (check_paid_steps_name_a_model).
-# "since": the kind version a step was added in (default 1). A job saved on an earlier version, resuming at a
+# "since": the kind version a step was added in (default 1). A task saved on an earlier version, resuming at a
 # cursor past it, never ran it and never will: its steps read no result of it (versions._unrun_before_cursor).
 STEP_KEYS = frozenset(
     {"id", "rev", "mode", "paid", "fresh", "reads", "after", "timeout_s", "check", "effects", "asks", "model",
@@ -144,7 +144,7 @@ class KindDecl:
     second_timeout_s: int = DEFAULT_SECOND["second_timeout_s"]
     #: This kind's wall clock in seconds on the workspace; 0: the runner's global figure.
     wall_s: int = 0
-    #: Who finishes a job that ends on each stop (STOP_OWNERS); a stop that declares none is ``smd``.
+    #: Who finishes a task that ends on each stop (STOP_OWNERS); a stop that declares none is ``smd``.
     stop_owners: dict[str, str] = field(default_factory=dict)
     #: Each question that declares its answer: what the firm's reply must be to be used.
     answers: dict[str, AnswerSpec] = field(default_factory=dict)
@@ -248,7 +248,7 @@ def check_steps_since(raw: dict[str, Any]) -> None:
 
 
 def check_versions(raw: dict[str, Any]) -> None:
-    """A kind resumes only from versions before its own: a job is never carried onto older code by a declaration."""
+    """A kind resumes only from versions before its own: a task is never carried onto older code by a declaration."""
     version, earlier = raw.get("version"), raw.get("resumes_from", [])
     if not isinstance(version, int) or isinstance(version, bool) or version < 1:
         raise DeclarationError("invalid_version", f"version {version!r} must be an integer of 1 or more")

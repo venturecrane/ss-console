@@ -1,7 +1,7 @@
-"""A negotiation plan read that is seen, kept and bounded: its progress printed, its reads kept for the job's
+"""A negotiation plan read that is seen, kept and bounded: its progress printed, its reads kept for the task's
 next try, and each try stopped cleanly before the workspace's wait runs out.
 
-WHY (2026-12-14). The plan read (``plan_by_workspace <job>``) lists every open matter's files, reads the tabs
+WHY (2026-12-14). The plan read (``plan_by_workspace <task>``) lists every open matter's files, reads the tabs
 of each matter with new files and fetches up to ``scan.MAX_DOCS`` documents, one Smokeball call after another, each of which
 may sleep out a rate limit. Its work grows with the firm, and it ran past the seat call's 870 s bound three
 tries in a row: each try started again from nothing, was killed mid-call, and printed nothing anyone could
@@ -15,12 +15,12 @@ THREE PARTS:
   counts and seconds only, never a name, a title or a word of a document: the workspace logs only lines of
   exactly that shape (seat_calls ``progress_lines``). While the read runs, the connector's own deadline is set
   a reserve past the budget (draft_budget ``set_deadline``), so a rate limit is never slept out past it.
-* ``Checkpoint``: what a try read, kept under the job's own dir on the seat (``<job dir>/plan-checkpoint``):
+* ``Checkpoint``: what a try read, kept under the task's own dir on the seat (``<job dir>/plan-checkpoint``):
   the open matters, each matter's file listing and tabs, each document as the seat read it, each matter's
-  parties. The next try of the same job reads them back instead of asking Smokeball again, so every try
-  advances. It holds nothing the job dir does not hold during a read today (the fetched files and their
-  text), it is root's own (0700/0600), it is discarded when older than ``MAX_AGE_S`` (a job given back and
-  taken hours later reads fresh), and it is removed when the job ends (``forget``: the workspace's end, a
+  parties. The next try of the same task reads them back instead of asking Smokeball again, so every try
+  advances. It holds nothing the task dir does not hold during a read today (the fetched files and their
+  text), it is root's own (0700/0600), it is discarded when older than ``MAX_AGE_S`` (a task given back and
+  taken hours later reads fresh), and it is removed when the task ends (``forget``: the workspace's end, a
   release, a delivered confirm).
 * ``spent``: whether a failure is the budget's (ours, or the connector's ``OutOfTime``), anywhere in its
   chain, so one matter's read that ran into the deadline is never taken for a matter that cannot be read.
@@ -48,8 +48,8 @@ from records_contract import progress_lines as progress_vocab
 from .. import retention
 from ..workspace_write import Transient
 
-#: The checkpoint's folder in the job's dir (a release's ``keep_only`` removes it with the rest), and its age
-#: past which it is read fresh and the lane's hourly wipe removes it whatever the job's state: one home,
+#: The checkpoint's folder in the task's dir (a release's ``keep_only`` removes it with the rest), and its age
+#: past which it is read fresh and the kind's hourly wipe removes it whatever the task's state: one home,
 #: ``retention``.
 CHECKPOINT = retention.PLAN_CHECKPOINT
 MAX_AGE_S = retention.PLAN_CHECKPOINT_MAX_AGE_S
@@ -67,7 +67,7 @@ _STARTED = retention.PLAN_CHECKPOINT_STARTED
 
 
 class BudgetSpent(Transient):
-    """The try's budget is spent: nothing is wrong, the next try of the same job resumes from the checkpoint."""
+    """The try's budget is spent: nothing is wrong, the next try of the same task resumes from the checkpoint."""
 
     def __init__(self, phase: str, kept: int) -> None:
         super().__init__(f"the plan read's budget was spent while {phase}; {kept} reads kept for the next try")
@@ -79,7 +79,7 @@ class BudgetSpent(Transient):
 
 def spent(exc: BaseException | None) -> bool:
     """Whether ``exc`` (or anything in its chain) is the budget running out: ours, or the connector's
-    ``OutOfTime`` (matched by name: the jobs runner never needs the connector to load this)."""
+    ``OutOfTime`` (matched by name: the task runner never needs the connector to load this)."""
     seen: set[int] = set()
     while exc is not None and id(exc) not in seen:
         seen.add(id(exc))
@@ -188,7 +188,7 @@ _PHASES = {"open": 1, "listing": 2, "tabs": 3, "docs": 4, "other": 5}
 
 
 class Checkpoint:
-    """What one job's plan reads kept on the seat. ``root`` None: nothing kept or read back (a dry read, a job
+    """What one task's plan reads kept on the seat. ``root`` None: nothing kept or read back (a dry read, a task
     not taken yet). ``write`` False: read back only (the seat writer)."""
 
     def __init__(self, root: Path | None, write: bool = True, clock: Callable[[], float] = time.time) -> None:
@@ -262,7 +262,7 @@ def _write(path: Path, text: str) -> None:
 
 
 def root_of(lane: Any, job_id: str) -> Path | None:
-    """The job's checkpoint folder, when the job has a dir on the seat (it is taken); else None."""
+    """The task's checkpoint folder, when the task has a dir on the seat (it is taken); else None."""
     task_dir = getattr(lane, "task_dir", None)
     if task_dir is None:
         return None
@@ -271,7 +271,7 @@ def root_of(lane: Any, job_id: str) -> Path | None:
 
 
 def forget(lane: Any, job_id: str) -> None:
-    """The job's checkpoint removed: the job ended, or was delivered."""
+    """The task's checkpoint removed: the task ended, or was delivered."""
     task_dir = getattr(lane, "task_dir", None)
     if task_dir is not None:
         shutil.rmtree(Path(task_dir(job_id)) / CHECKPOINT, ignore_errors=True)

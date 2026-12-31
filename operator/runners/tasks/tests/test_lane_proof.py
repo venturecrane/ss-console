@@ -1,7 +1,7 @@
-"""The lane-proof gate (work_kind_proof.py, proof_run.py, work_kind_proof_cli.py): a job
+"""The kind-proof gate (work_kind_proof.py, proof_run.py, work_kind_proof_cli.py): a task
 of a kind not proven on this seat waits and is noted once; a proof run is the
-lane's real pipeline with nothing written and nothing recorded; ``accept`` of a
-passed proof releases the waiting job, which then runs exactly as before.
+kind's real pipeline with nothing written and nothing recorded; ``accept`` of a
+passed proof releases the waiting task, which then runs exactly as before.
 
 Every test here runs the REAL gate (the ``real_work_kind_gate`` fixture opts out of
 conftest's every-lane-proven default)."""
@@ -134,7 +134,7 @@ def test_work_kind_keys_carry_the_drafting_class_and_an_unreadable_one_is_never_
 
 
 def test_the_retired_case_file_work_kind_is_no_kind_of_task():
-    # Retired 2026-12-09: a stray case file envelope is an unknown lane, never proven.
+    # Retired 2026-12-09: a stray case file envelope is an unknown kind of work, never proven.
     assert work_kind_proof.work_kind_key("casefile", {"mode": "full"}).startswith("unknown-lane.")
 
 
@@ -217,7 +217,7 @@ def test_a_held_task_does_not_starve_a_proven_work_kind_behind_it(lane):
     _authored(d.run_dir, {})
     _submit(d, client, A)
     d.tick()
-    # The same queue, a second job; prove the lane only for the claim decision
+    # The same queue, a second task; prove the kind of work only for the claim decision
     # by checking claim order: an unproven head must not stop the scan.
     _submit(d, client, B)
     work_kind_proof.append_event(d.run_dir, {"event": "proven", "key": "demand-letter-drafter"})
@@ -250,15 +250,15 @@ def test_a_proof_run_writes_nothing_records_nothing_and_passes(lane, tmp_path):
     before = list(client.records)
     proof_run.request(d.queue, A)
     assert d.tick() is None  # the tick ran the proof and claimed nothing
-    assert client.records == before  # the firm's job row never moved
+    assert client.records == before  # the firm's task row never moved
     assert not (d.run_dir / "FILED").exists()
     res = proof_run.results(d.run_dir)[-1]
     assert res["status"] == "passed" and res["key"] == "demand-letter-drafter" and res["cents"] == 425
     twin = Path(res["path"]) / A
     assert json.loads((twin / "env.json").read_text())["proof"] == "1"
     assert [a["path"] for a in res["artifacts"]] == ["data/out/Demand.docx"]  # what it made, not what it pulled
-    assert not (d.jobs / A).exists()  # nothing in the real job dirs, so no deliver wake can fire
-    assert (d.queue / f"{A}.json").is_file()  # the firm's job still waits
+    assert not (d.jobs / A).exists()  # nothing in the real task dirs, so no deliver wake can fire
+    assert (d.queue / f"{A}.json").is_file()  # the firm's task still waits
     assert not list(d.queue.glob(".prove-*"))
 
 
@@ -302,15 +302,15 @@ def test_a_proof_of_a_task_with_no_envelope_anywhere_is_refused(lane):
 
 
 def test_a_finished_real_request_can_be_proved_again_without_touching_it(lane):
-    """The proactive proof: a delivered job's own envelope, run again in the
-    twin tree. Its job dir, its ledger row and the firm's matter are untouched."""
+    """The proactive proof: a delivered task's own envelope, run again in the
+    twin tree. Its task dir, its ledger row and the firm's matter are untouched."""
     d, client = lane
     _authored(d.run_dir, {"demand-letter-drafter": {"evidence": "x"}})
     _submit(d, client, B)
-    assert d.tick() == "delivered"  # an ordinary live job, proven lane
+    assert d.tick() == "delivered"  # an ordinary live task, proven kind of work
     before = (list(client.records), (d.jobs / B / "daemon.json").read_text(), (d.run_dir / "FILED").read_text())
     work_kind_proof.append_event(d.run_dir, {"event": "revoked", "key": "demand-letter-drafter"})
-    assert _cli(d.run_dir, "dry-run", B) == 0  # found in its job dir, not the queue
+    assert _cli(d.run_dir, "dry-run", B) == 0  # found in its task dir, not the queue
     d.tick()
     res = proof_run.results(d.run_dir)[-1]
     assert res["status"] == "passed" and res["job_id"] == B
@@ -391,7 +391,7 @@ def test_the_litigation_status_stops_before_filing_and_commits_no_state(tmp_path
     assert manifest.load_prior(tmp_path / "state", M1) is None  # the cursor did not advance
 
 
-# -- the one-object lanes: litigation and negotiation write a dict, not a list -----------
+# -- the one-object kinds of work: litigation and negotiation write a dict, not a list -----------
 
 # The litigation runner's real shape (``__main__._cmd_litigate``): ONE JSON object in
 # verdict.json, the same line on stdout. In a proof run it says dry_run at the file stage.
@@ -419,7 +419,7 @@ def test_a_litigation_proof_reads_the_runners_one_object_verdict(honest, status,
     d, client = lit_work_kind(tmp_path, script=LIT_RUNNER % {"honest": honest})
     _authored(d.run_dir, {})
     task = lit_submit(d, client)
-    d.tick()  # unproven: the job waits
+    d.tick()  # unproven: the task waits
     before = list(client.records)
     proof_run.request(d.queue, task)
     d.tick()
@@ -430,7 +430,7 @@ def test_a_litigation_proof_reads_the_runners_one_object_verdict(honest, status,
     else:
         assert res["why"] == "the runner wrote no dry_run verdict"
     assert client.records == before  # the proof moved no ledger row
-    assert (d.queue / f"{task}.json").is_file()  # the firm's job still waits
+    assert (d.queue / f"{task}.json").is_file()  # the firm's task still waits
 
 
 @pytest.mark.parametrize(
@@ -457,8 +457,8 @@ def test_no_verdict_file_is_no_verdict(tmp_path):
 
 def test_a_kept_envelope_proves_again_after_the_task_dir_is_wiped(lane):
     """2026-10-14: the only composed discovery request on a seat was due to be
-    wiped at 72 h while its lane was still being fixed. ``keep`` copies its
-    envelope, and a proof run still finds it once the job dir is gone."""
+    wiped at 72 h while its kind of work was still being fixed. ``keep`` copies its
+    envelope, and a proof run still finds it once the task dir is gone."""
     import shutil
 
     d, client = lane
@@ -472,7 +472,7 @@ def test_a_kept_envelope_proves_again_after_the_task_dir_is_wiped(lane):
     assert _cli(d.run_dir, "dry-run", B) == 0
     d.tick()
     assert proof_run.results(d.run_dir)[-1]["status"] == "passed"
-    assert not (d.jobs / B).exists()  # the real lane's dir stays gone
+    assert not (d.jobs / B).exists()  # the real kind's dir stays gone
 
 
 def test_keep_refuses_without_a_task_dir_and_kept_envelopes_age_out(lane):

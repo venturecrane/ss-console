@@ -3,7 +3,7 @@ file neither opens; each filed file read once in a check run. Every name, date a
 
 FALSIFIER (a $0 rerun, 2026-12-16): the check read every page of every filed PDF with pypdf, page by page in
 Python, and again for the number check; a long exhibit held a check for over 30 minutes. These PDFs are built here
-by MuPDF, so the suite needs the jobs venv's readers and is skipped where they are not installed."""
+by MuPDF, so the suite needs the tasks venv's readers and is skipped where they are not installed."""
 
 from __future__ import annotations
 

@@ -2,14 +2,14 @@
 its ceiling reserved before it starts, run detached to its own end.
 
 ONE AT A TIME. ``side.pid`` in the row's home names the run that holds the row: its pid, its start time
-(``ps -o lstart``, as bin/ops-monitor's ``alive`` reads it), its kind and its reservation. It is created whole and
+(``ps -o lstart``, as bin/ops-supervisor's ``alive`` reads it), its kind and its reservation. It is created whole and
 exclusively (written to a temporary file, then ``os.link``ed into place, which fails when one is there), under
 ``side.lock`` so a stale one is cleared by one starter only. A claim whose process is gone, or is another process
 now, is stale. While one kind holds the row the other is refused.
 
 ITS CEILING, BEFORE IT STARTS. The starter reserves ``worker-runs/<kind>-<n>.given`` at prepare_reads
-``side_ceiling`` (half of what the conversation has left, as bin/ops-monitor counts it) before the run is begun,
-so the run never pulls or pays before its limit is on the row; a resumed recipe reserves what its job may still pay,
+``side_ceiling`` (half of what the conversation has left, as bin/ops-supervisor counts it) before the run is begun,
+so the run never pulls or pays before its limit is on the row; a resumed recipe reserves what its task may still pay,
 and is refused when the ceiling does not cover that. The run is told its reservation in ``OPS_SIDE_RUN``
 (``<row> <kind>-<n>``), and a ``-run`` verb without it is refused: only the run a starter began is one.
 """
@@ -27,9 +27,9 @@ CLAIM, LOCK, ENV = "side.pid", "side.lock", "OPS_SIDE_RUN"
 
 
 def started_at(pid: int) -> str:
-    """When the process began, as ``ps -o lstart=`` gives it (bin/ops-monitor ``started_at``); "" when it is gone."""
+    """When the process began, as ``ps -o lstart=`` gives it (bin/ops-supervisor ``started_at``); "" when it is gone."""
     argv = ["ps", "-o", "lstart=", "-p", str(pid)]
-    got = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603 - ps on one pid, as bin/ops-monitor asks it
+    got = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603 - ps on one pid, as bin/ops-supervisor asks it
     return " ".join(got.stdout.split())
 
 
@@ -71,7 +71,7 @@ def _claim(home: Path, kind: str) -> str:
 
 def start(home: Path, kind: str, cmd: Sequence[str], log: Path, *, need: float | None = None) -> str:
     """The run begun detached, its ceiling reserved first: ``started``, ``running``, ``refused:<why>``. Never waits.
-    ``need``: a resumed run's reservation, exactly what its job may still pay (its first cap less its spend); refused,
+    ``need``: a resumed run's reservation, exactly what its task may still pay (its first cap less its spend); refused,
     nothing started, when the ceiling does not cover it."""
     from workrunner_adapters.prepare_reads import reserve, row_spent, settle, side_ceiling
 

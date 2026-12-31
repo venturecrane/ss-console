@@ -162,7 +162,7 @@ describe('the launcher', () => {
     expect(existsSync(join(OP, `${module.replaceAll('.', '/')}.py`))).toBe(true)
   })
 
-  it('the lane check sees the operator tree alone, as a step does', () => {
+  it('the kind check sees the operator tree alone, as a step does', () => {
     expect(run(['lane-check', 'memo']).out).toBe(
       `${OP}|${OP}|-m workrunner_adapters.lane_python --check-kind memo`
     )
@@ -388,7 +388,7 @@ describe('the walled user', () => {
     expect(oldAccount()).toEqual([])
   })
 
-  it("its job folder is the volume's, bound once", () => {
+  it("its task folder is the volume's, bound once", () => {
     // The entrypoint's own lines, with stand-ins for the programs only root can run.
     const entry = readFileSync(join(OPS, 'entrypoint.sh'), 'utf8')
     const from = entry.indexOf('  if id walled')

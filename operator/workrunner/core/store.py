@@ -2,10 +2,10 @@
 the process lock and startup recovery.
 
 Every transition is one transaction holding the state change, its event and
-whatever rides with it. Every write on a claimed job carries
-``WHERE id=? AND lease_epoch=?``; zero rows means another owner took the job
+whatever rides with it. Every write on a claimed task carries
+``WHERE id=? AND lease_epoch=?``; zero rows means another owner took the task
 and raises LeaseLost. One runner process per database, held by flock: at
-startup, under the lock, every running job goes back to queued with its epoch
+startup, under the lock, every running task goes back to queued with its epoch
 bumped, so recovery never waits on a timer and there is no lease expiry.
 """
 
@@ -94,7 +94,7 @@ def job(conn: sqlite3.Connection, job_id: int) -> sqlite3.Row:
 
 
 def fence(conn: sqlite3.Connection, job_id: int, epoch: int) -> None:
-    """Prove the caller still holds the job's lease inside its transaction."""
+    """Prove the caller still holds the task's lease inside its transaction."""
     cur = conn.execute("UPDATE jobs SET updated_at = updated_at WHERE id = ? AND lease_epoch = ?", (job_id, epoch))
     if cur.rowcount != 1:
         raise LeaseLost(f"job {job_id} is no longer at epoch {epoch}")
@@ -146,7 +146,7 @@ def insert_job(
     cost_cap: int,
     now: float,
 ) -> int:
-    """Insert a queued job, its first run and its `submitted` event (the table's creation row)."""
+    """Insert a queued task, its first run and its `submitted` event (the table's creation row)."""
     states.check(states.NEW, "queued", "submitted", None)
     cur = conn.execute(
         "INSERT INTO jobs (submit_key, kind, kind_version, routine_id, reply_to, inputs_json, inputs_hash, state, "
@@ -173,9 +173,9 @@ def insert_job(
 
 
 def recover(store: Store, now: float) -> list[int]:
-    """Under the runner lock: every running job back to queued, epoch bumped, event `recovered`.
+    """Under the runner lock: every running task back to queued, epoch bumped, event `recovered`.
 
-    In the same transaction every call the job reserved and never settled
+    In the same transaction every call the task reserved and never settled
     becomes presumed spend: the kill may have come after the provider was paid.
     Doing it here, not when the step next asks the same call, means a retry that
     asks something different (risk 10) cannot leave the reservation behind.
@@ -189,7 +189,7 @@ def recover(store: Store, now: float) -> list[int]:
 
 
 def presume_reserved(conn: sqlite3.Connection, job_id: int) -> None:
-    """Move every reserved, unsettled call of the job to presumed, in the calls, runs and the allowance."""
+    """Move every reserved, unsettled call of the task to presumed, in the calls, runs and the allowance."""
     rows = conn.execute(
         "SELECT id, generation, reserved FROM calls WHERE job_id = ? AND reserved > 0 AND settled IS NULL", (job_id,)
     ).fetchall()

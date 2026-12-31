@@ -1,8 +1,8 @@
-"""tasks-firm-inputs-current: the lane's symlink and the applier's state agree.
+"""tasks-firm-inputs-current: the kind's symlink and the applier's state agree.
 
 The probe runs against a fixture seat root (SMD_SEAT_ROOT). Each falsifier the
 probe's docstring names is driven here: a re-pointed symlink, a missing
-version, a deleted state file, and a versioned lane the state never recorded.
+version, a deleted state file, and a versioned kind of work the state never recorded.
 """
 
 from __future__ import annotations

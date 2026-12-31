@@ -4,11 +4,11 @@ Three subcommands, each taking ``--state DIR``:
 
 ``matrix``  runs every row of the answer key, and each row's kill matrix, with
             plain checks; one line per row; exits 1 if any row fails.
-``serve``   starts one job whose step runs for a while, prints ``mid-step``
+``serve``   starts one task whose step runs for a while, prints ``mid-step``
             when that step is under way, and keeps the runner going after the
-            job ends so a caller can ``docker exec`` into it. Started again on
-            the same directory (after a kill) it recovers the job and carries on.
-``verify``  checks that job: it was killed inside its long step, it then ended
+            task ends so a caller can ``docker exec`` into it. Started again on
+            the same directory (after a kill) it recovers the task and carries on.
+``verify``  checks that task: it was killed inside its long step, it then ended
             ``finished``, and each response and the one outside act happened once.
 
 The long-running kind is written into the state directory by ``serve``, a

@@ -10,7 +10,7 @@ design holds only if the signatures code derives keep apart the causes a person
 found by hand. The key is the per-request hand key (``--key``: the GAP-SHAPES
 verified rows, one ``{"row": <census id>, "causes": ["c05", ...]}`` per line).
 
-Each census request becomes its misses: the misses of the jobs it names, the
+Each census request becomes its misses: the misses of the tasks it names, the
 request-level misses that carry its ``request_ref``, and the stop the census
 recorded when the ledger shows none with that code. A request with none at all
 is one ``unrecorded`` miss: counted, never dropped (it is the request-level
@@ -28,7 +28,7 @@ carries it) and whose code covers several causes prints as ``SPLIT``. One that
 IS some cause's own is not split, even when its requests carry other causes
 too (a request is counted under every cause that hit it).
 
-A signature the registry does not know (its code is listed for no lane, or the
+A signature the registry does not know (its code is listed for no kind of work, or the
 classifier answered ``new``) prints as ``NEW``: its own line, never folded into
 a known one.
 
@@ -61,13 +61,13 @@ from bin.lib import work_health as wh
 FIELDS = {"id": "row_id", "jobs": "job_ids", "kind": "kind", "stop": "first_stop", "request": "request_ref",
           "hand": "hand_causes", "action": "person_action"}  # fmt: skip
 CENSUS_CAUSES = tuple(f"c{n:02d}" for n in range(1, 24))
-#: The census's own first_stop codes for a request whose ledger shows no job
-#: ending (2026-12-02 history run): no job made at intake, intake recorded no
-#: stop, the Operator asked the sender back. No lane writes them; the registry
+#: The census's own first_stop codes for a request whose ledger shows no task
+#: ending (2026-12-02 history run): no task made at intake, intake recorded no
+#: stop, the Operator asked the sender back. No kind of work writes them; the registry
 #: lists them under drafting, and a test reads this tuple.
-#: The hand census's own first_stop codes for a request the ledger shows no job
-#: ending for: no job was made at intake, intake recorded no stop, the Operator
-#: asked the sender back. No lane writes them, so they are known only in a
+#: The hand census's own first_stop codes for a request the ledger shows no task
+#: ending for: no task was made at intake, intake recorded no stop, the Operator
+#: asked the sender back. No kind of work writes them, so they are known only in a
 #: history run (:func:`with_census`), never in the hourly registry, where a live
 #: reason reading "none" is a new cause (review r38 P3).
 CENSUS_STOP_CODES = ("no_task_created", "no_job_created", "none", "asked_back")  # the second: its old name
@@ -163,7 +163,7 @@ def _census_stop(req: Request) -> Optional[ms.Miss]:
 
 
 def adopt_kinds(requests: list[Request], task_kinds: dict[str, str]) -> None:
-    """A request's kind from its job's own SUBMITTED row (document class,
+    """A request's kind from its task's own SUBMITTED row (document class,
     ``.revise``) where the ledger has one: the census label is coarser."""
     for r in requests:
         found = next((task_kinds[j] for j in r.jobs if task_kinds.get(j)), "")
@@ -293,7 +293,7 @@ def live_bar(requests: list[Request], live: list[ms.Miss]) -> tuple[str, bool]:
     misses as the deriver reads them, with no census stop, no census or
     file-inferred hand finish and no classifier sub (2026-12-02, review r30:
     a bar measured on inputs the seat never has proves nothing about the seat).
-    The census still names which jobs make a request and the key its causes:
+    The census still names which tasks make a request and the key its causes:
     that is the answer the bar is scored against, never an input."""
     reqs = [replace(r, stop="", hand_done=False) for r in requests]
     verdicts, _ = judge(reqs, signatures(reqs, live))

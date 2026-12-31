@@ -1,8 +1,8 @@
-"""The job-lane outputs are in sync with operator/contracts/work-kinds.yaml.
+"""The kind of work outputs are in sync with operator/contracts/work-kinds.yaml.
 
 operator/bin/gen-work-kinds.py writes one Python module per install tree, the
 console's TypeScript module and a shell file from the one declaration. This is
-the CI guard that a lane added or changed in the yaml reaches every output, and
+the CI guard that a kind of work added or changed in the yaml reaches every output, and
 that nobody edits an output by hand.
 
 Run::
@@ -72,7 +72,7 @@ def _enabled() -> set[str]:
 
 
 def test_a_work_kind_is_taken_by_nothing_exactly_when_no_workspace_and_no_seat_run_takes_it() -> None:
-    """The committed copy against the workspace's switched-on kinds, for every lane with a queue."""
+    """The committed copy against the workspace's switched-on kinds, for every kind with a queue."""
     path = work_kind_takers_gen.OPERATOR / "ops-machine/finisher/candidates.py"
     kinds = work_kind_takers_gen._module("_candidates_under_test", path).LANE_KINDS
     enabled, seat = _enabled(), work_kind_takers_gen.seat_run_keys()
@@ -81,12 +81,12 @@ def test_a_work_kind_is_taken_by_nothing_exactly_when_no_workspace_and_no_seat_r
         runs = any(key == k or key.startswith(f"{k}.") for k in seat)
         assert work_kind_takers.nothing_takes(key) is (kind not in enabled and not runs), key
     said = {work_kind_takers.nothing_takes(work_kinds.KIND_SKILL[work_kind]) for work_kind in work_kinds.QUEUED_KINDS}
-    assert said == {True, False}  # both answers are held by today's lanes, so neither half is vacuous
+    assert said == {True, False}  # both answers are held by today's kinds, so neither half is vacuous
     assert work_kind_takers.nothing_takes("document-drafter.a_class_added_later")
 
 
 def test_switching_a_kind_on_gives_its_work_kind_a_taker() -> None:
-    """A kind of a lane's own and a drafting class, neither written anywhere in the generator."""
+    """A request kind of a kind of work's own and a drafting class, neither written anywhere in the generator."""
     work_kinds = {"some-skill": "some_kind", "some-skill.again": "some_kind", "other-skill": "other_kind"}
     assert work_kind_takers_gen.workspace_keys({"some_kind", "new_paper"}, work_kinds) == (
         "document-drafter.new_paper",
@@ -105,7 +105,7 @@ def test_the_generated_python_reads_back_the_declaration() -> None:
     assert mod.WORK_KINDS == tuple(work_kind.name for work_kind in decl.lanes)
     for name, _comment, value in gen.constants(decl):
         assert getattr(mod, name) == value, name
-    # Not vacuous: the declaration holds today's seven lanes and their columns.
+    # Not vacuous: the declaration holds today's seven kinds of work and their columns.
     assert set(mod.WORK_KINDS) == {
         "medchron",
         "demand",

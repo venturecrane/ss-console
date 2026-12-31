@@ -1,7 +1,7 @@
-"""SMD's per-job cost cap on a drafting job (``cap_cents``, 2026-11-24).
+"""SMD's per-task cost cap on a drafting task (``cap_cents``, 2026-11-24).
 
-SMD needed a $35 cap on one A&P drafting job and could enforce it only by
-watching the job and stopping it. The envelope now carries an optional
+SMD needed a $35 cap on one A&P drafting task and could enforce it only by
+watching the task and stopping it. The envelope now carries an optional
 ``cap_cents``: a whole number of cents, accepted from root only, carried to the
 runner in the queue file. Absent, nothing changes. Each test fails if the line
 it defends is removed."""

@@ -13,12 +13,12 @@
 WHY. The firm's stored rules must be exactly what the firm stated. A rule stored
 twice (the same words saved again) could not be
 taken out: a record's ``replaces``
-drops only the same person's same words. Every job then read both.
+drops only the same person's same words. Every task then read both.
 
 THE CHECKS, against the installed store (``rule_store_read``), never the caller:
 the two ids differ; the retired rule is installed; the surviving rule is
 installed under the same property; both are in ``wording.json`` (the reach the
-lanes read); and the survivor reaches every document the retired rule does
+kinds read); and the survivor reaches every document the retired rule does
 (``doc_kinds`` a superset, ``set_types`` none or a superset, ``attorney`` and
 ``reader`` none or the same). Any miss refuses and nothing is written. The root
 intake re-checks all of it on the vault's own copy before it writes
@@ -29,19 +29,19 @@ ONE INSTALL PATH. The run goes through the spool and the intake's
 kept, the new one read back, the applier converges, and the seat's property body
 and ``wording.json`` both lose the rule. A rule that names no code
 (``rules_without_code`` in the firm's drafting file) is matched by id against
-the rules a job froze; a retired id answers to no rule, so an entry naming it
+the rules a task froze; a retired id answers to no rule, so an entry naming it
 stops nothing from then on.
 
-A RUNNING JOB IS NEVER CHANGED. Each job freezes its rules into its own data
-when it starts (``firm_wording.freeze`` in the jobs bundle) and reads only that
-copy after, resumed or not. A retire therefore reaches the next job and no
-running one, so it is not refused while jobs run.
+A RUNNING TASK IS NEVER CHANGED. Each task freezes its rules into its own data
+when it starts (``firm_wording.freeze`` in the tasks bundle) and reads only that
+copy after, resumed or not. A retire therefore reaches the next task and no
+running one, so it is not refused while tasks run.
 
 WHAT PROVES A DUPLICATE (review r28): reach is not enough. The two rules'
 words must be the same once spacing and case are folded (``rule_retire_match``);
 a rule that only seems to point back at another is for the firm to state
 again, never retired here. The dry run prints the retired rule's
-fingerprint and a live retire must name it (``expect``). A stop a job makes for
+fingerprint and a live retire must name it (``expect``). A stop a task makes for
 the retired rule (``rules_without_code``, sent by the root command) must stay
 with the survivor.
 

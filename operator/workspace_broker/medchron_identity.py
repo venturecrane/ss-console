@@ -1,17 +1,17 @@
-"""Who each chronology job was for, kept so an UPDATE never asks again.
+"""Who each chronology task was for, kept so an UPDATE never asks again.
 
 THE PROBLEM (2026-10-29). An update on a matter that already holds a delivered
 chronology asked the firm to confirm the client's date of birth: the update
 rides the RUN's identity rules, the matter's contact record carries no date,
 and the confirmation rule written for a first run (2026-10-27) fired. The firm
 had already been through that once, for the delivered chronology. The date the
-delivered job ran on is the right one for the update by definition: the
+delivered task ran on is the right one for the update by definition: the
 delivered entries were all checked against it.
 
 The broker never kept it. The ledger row records the clients' names
-(``client_keys``) and the queue file goes to the runner, whose job directory is
+(``client_keys``) and the queue file goes to the runner, whose task directory is
 unreadable to this uid and is wiped 72 hours after delivery. So this table
-keeps each job's units, written at submit, read back for an update.
+keeps each task's units, written at submit, read back for an update.
 
 WHERE THE DATE GOES, AND WHERE IT DOES NOT. Only into an update envelope this
 broker validates and queues, which is where the runner has always received it.
@@ -20,11 +20,11 @@ a date is on record, never the date, and nothing here audits or logs a unit.
 The model needs no date of birth to ask for an update, so it is never handed
 one.
 
-A job submitted before this table existed has no row. Its clients still show
+A task submitted before this table existed has no row. Its clients still show
 (from ``client_keys``) with ``dob_on_record: false``, so the skill knows to read
-the date from the file instead; it is never guessed here. While its job dir is
+the date from the file instead; it is never guessed here. While its task dir is
 still on the seat, ``python -m tasks.medchron.units_backfill`` (root) keeps its units
-from the job's own envelope through :func:`backfill`.
+from the task's own envelope through :func:`backfill`.
 """
 
 from __future__ import annotations
@@ -41,7 +41,7 @@ CREATE_SQL = (
 )
 
 #: The unit fields kept. ``dob`` is the reason the table exists; the rest are
-#: what lets an update name the same client the delivered job named.
+#: what lets an update name the same client the delivered task named.
 _KEPT = ("unit", "client_name", "name_token", "surname", "dob", "folder_prefix")
 
 
@@ -59,7 +59,7 @@ ensure = _ensure
 
 
 def remember(ledger: Any, job_id: str, envelope: dict[str, Any]) -> None:
-    """Keep the queued envelope's units against its job id."""
+    """Keep the queued envelope's units against its task id."""
     units = [{k: u[k] for k in _KEPT if k in u} for u in envelope.get("units") or [] if isinstance(u, dict)]
     conn = ledger._connect()
     try:
@@ -74,7 +74,7 @@ def remember(ledger: Any, job_id: str, envelope: dict[str, Any]) -> None:
 
 
 def _delivered_rows(ledger: Any, matter_id: str) -> list[tuple[Any, ...]]:
-    """``(client_keys, units_json)`` per delivered job on the matter, newest first."""
+    """``(client_keys, units_json)`` per delivered task on the matter, newest first."""
     conn = ledger._connect()
     try:
         _ensure(conn)
@@ -91,7 +91,7 @@ def _delivered_rows(ledger: Any, matter_id: str) -> list[tuple[Any, ...]]:
 
 
 def _delivered_units(ledger: Any, matter_id: str) -> dict[str, dict[str, Any]]:
-    """Per client key, the unit from the NEWEST delivered job that kept one."""
+    """Per client key, the unit from the NEWEST delivered task that kept one."""
     out: dict[str, dict[str, Any]] = {}
     for _keys, raw in _delivered_rows(ledger, matter_id):
         if not raw:
@@ -106,9 +106,9 @@ def _delivered_units(ledger: Any, matter_id: str) -> dict[str, dict[str, Any]]:
 def delivered_clients(ledger: Any, matter_id: str) -> list[dict[str, Any]]:
     """The clients the matter's delivered chronologies were for, without dates.
 
-    One entry per client: the name and surname the delivered job used, the
+    One entry per client: the name and surname the delivered task used, the
     folder prefix on a joint matter, and ``dob_on_record``. A client known only
-    from ``client_keys`` (a job delivered before units were kept) carries the
+    from ``client_keys`` (a task delivered before units were kept) carries the
     stored key as its name and ``dob_on_record: false``.
     """
     kept = _delivered_units(ledger, matter_id)
@@ -125,7 +125,7 @@ def delivered_clients(ledger: Any, matter_id: str) -> list[dict[str, Any]]:
 
 
 def fill_update_dobs(ledger: Any, envelope: dict[str, Any]) -> dict[str, Any]:
-    """An UPDATE envelope with each missing ``dob`` taken from the delivered job.
+    """An UPDATE envelope with each missing ``dob`` taken from the delivered task.
 
     Only an envelope carrying the ``update`` block, and only a unit that names
     no date: a date the Operator did pass is never overwritten. A client with no
@@ -152,14 +152,14 @@ def fill_update_dobs(ledger: Any, envelope: dict[str, Any]) -> dict[str, Any]:
     return {**envelope, "units": filled}
 
 
-# ---- the backfill, for jobs submitted before this table existed ----------------
-#: What ``backfill`` did with one job. Closed, so the CLI counts by outcome and
+# ---- the backfill, for tasks submitted before this table existed ----------------
+#: What ``backfill`` did with one task. Closed, so the CLI counts by outcome and
 #: never prints what a unit holds.
 BACKFILL_OUTCOMES = ("recorded", "already_recorded", "unknown_job", "no_dob", "names_differ")
 
 
 def recorded(ledger: Any, job_id: str) -> bool:
-    """Whether this job's units are already kept."""
+    """Whether this task's units are already kept."""
     conn = ledger._connect()
     try:
         _ensure(conn)
@@ -170,20 +170,20 @@ def recorded(ledger: Any, job_id: str) -> bool:
 
 
 def backfill(ledger: Any, job_id: str, units: Any, *, dry_run: bool = False) -> str:
-    """Keep the units of a job submitted before this table existed.
+    """Keep the units of a task submitted before this table existed.
 
-    The units come from the job's own envelope in the runner's job directory
+    The units come from the task's own envelope in the runner's task directory
     (``tasks.medchron.units_backfill``, root on the seat), which survives about 72
     hours after delivery. Returns one of ``BACKFILL_OUTCOMES``:
 
     * ``already_recorded``: a row exists (written at submit, or by an earlier
       backfill). Never replaced, so a second run changes nothing.
-    * ``unknown_job``: no ledger row. Nothing is kept for a job this broker
+    * ``unknown_job``: no ledger row. Nothing is kept for a task this broker
       never queued.
     * ``no_dob``: no unit names a date, so there is nothing an update could
       reuse.
     * ``names_differ``: the units name clients the ledger row does not, so they
-      are not that job's units.
+      are not that task's units.
 
     The matter is the ledger row's, never the caller's. ``dry_run`` decides
     the same outcome and writes nothing (``recorded`` then means "would be").

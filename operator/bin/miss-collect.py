@@ -87,7 +87,7 @@ def history(args: argparse.Namespace) -> int:
     if args.key:
         requests = mh.read_key(Path(args.key), requests)
     rows = mh.read_ledger(Path(args.ledger))
-    keys = workspace_keys(args.seat)  # the seats the ledger is from: their workspace lanes wait on purpose
+    keys = workspace_keys(args.seat)  # the seats the ledger is from: their workspace kinds wait on purpose
     d = md.Deriver(reg, workspace_keys=keys).feed(rows)
     misses = d.misses()
     # A second, untouched derivation: the classifier writes subs onto ``misses``.
@@ -146,7 +146,7 @@ def _seats(path: Path) -> list[str]:
 
 
 def workspace_keys(slugs: list[str]) -> frozenset[str]:
-    """The lane keys these seats' lane-proofs close FOR the firm's workspace (``taken_by: workrunner``): a job
+    """The kind keys these seats' kind-proofs close FOR the firm's workspace (``taken_by: workrunner``): a task
     waiting at one waits for the workspace on purpose, never a miss."""
     root = work_health_revoked.CUSTOMERS
     return frozenset(k for s in slugs for k in work_health_revoked.revoked_keys(s, root))
@@ -154,7 +154,7 @@ def workspace_keys(slugs: list[str]) -> frozenset[str]:
 
 def _seat_misses(slug: str, rows: list[dict], reg: ms.Registry, files: dict[str, str]) -> ch.Seat:
     """One seat's misses, with a hand finish inferred where its matter file feed is given."""
-    # A job waiting at a lane the seat closed for the firm's workspace waits for it on purpose: no miss.
+    # A task waiting at a kind the seat closed for the firm's workspace waits for it on purpose: no miss.
     workspace = workspace_keys([slug])
     d = md.Deriver(reg, workspace_keys=workspace).feed(rows)
     misses = d.misses()

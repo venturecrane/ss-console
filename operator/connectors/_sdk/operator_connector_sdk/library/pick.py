@@ -1,6 +1,6 @@
 """Which of a firm's accepted examples (or bases) a document is drafted from and held to, for its attorney.
 
-One rule for both routes that draft a firm's documents (2026-12-10): the seat's drafting lane
+One rule for both routes that draft a firm's documents (2026-12-10): the seat's drafting kind
 (runners/tasks/tasks/drafting/library_examples.py) and the client workspace's (workrunner_adapters/
 library_choice.py, which lays out the files its drafter reads, and the pack's format code, which holds a
 document to them).
@@ -19,7 +19,7 @@ Tiers 3 and 4 are reached only when the library holds no file of the document's 
 or the firm (2026-12-10, proof 4 of #4523: a firm whose one response example names no set type had every
 response draft unscored). Tier 5 only when it holds none of those either (proof 5: the firm's one response
 example was of a set type no draft shared, and every response draft was held): the format checks compare
-formatting, never a label's words, and a held job is worse. A drafter never reads another kind's
+formatting, never a label's words, and a held task is worse. A drafter never reads another kind's
 (``drafted_from``): a response to requests for admission is never written from a response to requests for
 production.
 

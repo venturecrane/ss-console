@@ -1,6 +1,6 @@
 """The demand on the firm's workspace, the seat's side (tasks/demand/workspace_task.py, workspace_delivery.py):
-the take of a demand waiting under its lane-hold note, its release, the read-only inputs with the firm's own
-cap, and the work runner's delivery, which records only its own take.
+the take of a demand waiting under its kind-hold note, its release, the read-only inputs with the firm's own
+cap, and the workspace's delivery, which records only its own take.
 
 Driven against the REAL broker (the demand verbs and ledger, its release edge and audit rows) with Smokeball a
 fake listing serving invented bytes. Every name, id and address here is invented."""
@@ -25,14 +25,14 @@ WORKRUNNER_FILED = ["file-demand:demand", "file-audit:gap_audit"]
 
 
 def _waiting(seat) -> str:
-    """A demand submitted as the gateway submits one and noted by the lane gate (its proof revoked)."""
+    """A demand submitted as the gateway submits one and noted by the kind gate (its proof revoked)."""
     broker, _client, work_kind, _db, queue = seat
     out = broker.handle(
         {"action": "demand_task_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
     assert out["accepted"], out
     jid = out["job_id"]
-    (queue / f"{jid}.json").replace(work_kind.queue / f"{jid}.json")  # the broker's queue is the lane's on a seat
+    (queue / f"{jid}.json").replace(work_kind.queue / f"{jid}.json")  # the broker's queue is the kind's on a seat
     _record(seat, jid, "submitted", {"reason": f"{HOLD_PREFIX}{KEY}"})
     return jid
 
@@ -63,7 +63,7 @@ def test_a_waiting_demand_is_taken_released_and_taken_again(seat) -> None:
     wj.take(work_kind, jid, by="workrunner")
     row = broker.demand.ledger.read(jid)
     assert row["state"] == "running" and row["reason"] == f"workrunner: taken by the firm's workspace ({KEY})"
-    assert (work_kind.queue / f"{jid}.json").is_file()  # the envelope still read where the waiting job's was
+    assert (work_kind.queue / f"{jid}.json").is_file()  # the envelope still read where the waiting task's was
     wj.progress(work_kind, jid, by="workrunner", marker="bills", cents=250)
     wj.release(work_kind, jid, by="workrunner")
     assert broker.demand.ledger.read(jid)["state"] == "submitted"
@@ -87,7 +87,7 @@ def test_the_workspaces_delivery_records_its_own_take_and_sets_its_envelope_asid
     assert row["state"] == "delivered" and row["folder_id"] == FOLDER
     assert json.loads(row["delivery_json"])["delivered_by"] == "workrunner"
     assert work_kind._daemon_state(jid)["delivered_by"] == "workrunner"
-    assert not (work_kind.queue / f"{jid}.json").exists()  # the take's queued copy set aside: the job has ended
+    assert not (work_kind.queue / f"{jid}.json").exists()  # the take's queued copy set aside: the task has ended
     assert "DEMAND_TASK_DELIVERED" in _types(db)
 
 
@@ -98,7 +98,7 @@ def test_a_demand_the_old_work_kind_touched_is_never_taken_nor_recorded_by_the_w
     jid = _waiting(seat)
     jd = work_kind.task_dir(jid)
     jd.mkdir(parents=True)
-    (work_kind.queue / f"{jid}.json").replace(jd / "envelope.json")  # the old lane's claim
+    (work_kind.queue / f"{jid}.json").replace(jd / "envelope.json")  # the old kind's claim
     _record(seat, jid, "running", {})
     if how == "old_lane_failed":
         _record(seat, jid, "failed", {"cents": 90, "reason": "stage_unfinished: compose"})
@@ -128,7 +128,7 @@ def test_the_inputs_carry_the_firms_own_cap_and_what_smd_approved_past_it(seat, 
 
 
 class _FactsSeat:
-    """The seat's matter record read, as the lane reads it (``facts.read``)."""
+    """The seat's matter record read, as the kind of work reads it (``facts.read``)."""
 
     def matter_facts(self, matter_id: str) -> dict:
         return {"client_name": "Alpha Example", "client_emails": [ADMIN], "errors": []}
@@ -149,12 +149,12 @@ def test_a_dry_read_of_an_ended_demand_reads_its_inputs_and_a_plain_read_refuses
 
 
 def test_a_dry_read_of_a_demand_whose_envelope_was_wiped_takes_the_matter_from_its_ledger_row(seat, tmp_path) -> None:
-    """A delivered demand's envelope goes with its job dir; a dry sitting's read takes the matter from
+    """A delivered demand's envelope goes with its task dir; a dry sitting's read takes the matter from
     the ledger row instead. A plain read still refuses with no envelope: only the dry sitting reads the row."""
     broker, _client, work_kind, _db, _queue = seat
     jid = _waiting(seat)
     work_kind.inputs_dir = str(make_inputs(tmp_path / "firm-inputs"))
-    (work_kind.queue / f"{jid}.json").unlink()  # wiped, as the seat wipes a finished job's files
+    (work_kind.queue / f"{jid}.json").unlink()  # wiped, as the seat wipes a finished task's files
     asked: list[str] = []
 
     class _Seat(_FactsSeat):

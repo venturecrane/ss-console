@@ -1,7 +1,7 @@
-"""A re-run of a finished demand job (demand_task_rerun, root only; 2026-10-06).
+"""A re-run of a finished demand task (demand_task_rerun, root only; 2026-10-06).
 
-A NEW job with the same envelope (digest-checked against the old job), naming
-the job it supersedes, so its completion reply binds afresh in the requester's
+A NEW task with the same envelope (digest-checked against the old task), naming
+the task it supersedes, so its completion reply binds afresh in the requester's
 thread. Every submit check still applies.
 """
 
@@ -44,7 +44,7 @@ def test_a_delivered_task_reruns_as_a_new_task(seat) -> None:
     conn.close()
     assert supersedes == old and ref == REF
     assert _queued_envelope(queue, out["job_id"])["supersedes"] == old
-    # Once per superseded job; and the same email still cannot submit afresh.
+    # Once per superseded task; and the same email still cannot submit afresh.
     assert _rerun(broker, old, _queued_envelope(queue, old), uid=0)["accepted"] is False
     assert submit(broker)["accepted"] is False
 
@@ -65,7 +65,7 @@ def test_a_rerun_while_the_matter_has_an_active_task_is_refused(seat) -> None:
 
 
 def test_a_rerun_must_carry_the_original_envelope(seat) -> None:
-    """FALSIFIER: drop the digest check and root can queue any text under an old job."""
+    """FALSIFIER: drop the digest check and root can queue any text under an old task."""
     broker, _db, _y, queue = seat
     old = submit(broker)["job_id"]
     call(broker, "demand_task_record", uid=0, job_id=old, state="failed", fields={"reason": "x"})

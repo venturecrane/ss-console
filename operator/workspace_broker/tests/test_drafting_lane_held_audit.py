@@ -1,8 +1,8 @@
-"""A queued drafting job held at its lane gate writes an audit row (2026-12-02).
+"""A queued drafting task held at its kind gate writes an audit row (2026-12-02).
 
-The lane gate (``runners/tasks/tasks/work_kind_proof.py``) notes ``task_for_workspace: <key>``
-on the job row in the same state, and a same-state record wrote no audit row, so
-the hourly miss collector, which reads only the ledger, never saw a held job.
+The kind gate (``runners/tasks/tasks/work_kind_proof.py``) notes ``task_for_workspace: <key>``
+on the task row in the same state, and a same-state record wrote no audit row, so
+the hourly miss collector, which reads only the ledger, never saw a held task.
 Each test fails if the line it defends is removed.
 """
 
@@ -29,7 +29,7 @@ def _held_rows(db: str) -> list[dict]:
 
 
 def test_a_work_kind_hold_note_writes_one_audit_row_with_the_kind_of_task(seat) -> None:
-    """FALSIFIER: drop the same-state audit and the held job leaves no row."""
+    """FALSIFIER: drop the same-state audit and the held task leaves no row."""
     broker, db, _yaml, _queue = seat
     jid = submit(broker)["job_id"]
     state = broker.drafting.ledger.read(jid)["state"]
@@ -41,7 +41,7 @@ def test_a_work_kind_hold_note_writes_one_audit_row_with_the_kind_of_task(seat) 
 
 
 def test_the_work_kind_hold_row_names_no_matter_so_the_matter_record_never_lists_it(seat) -> None:
-    """FALSIFIER: write it with the job's matter and the firm's per-matter audit
+    """FALSIFIER: write it with the task's matter and the firm's per-matter audit
     record (object-audit-record.ts scopeToRef keys on matter_ref) lists it."""
     broker, db, _yaml, _queue = seat
     jid = submit(broker)["job_id"]

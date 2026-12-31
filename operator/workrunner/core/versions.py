@@ -1,14 +1,14 @@
-"""A job meets new code: its kind's declaration changed between its claims. Builder C owns this file.
+"""A task meets new code: its kind's declaration changed between its claims. Builder C owns this file.
 
-A job continues when its saved version is the current one, or is in the new
+A task continues when its saved version is the current one, or is in the new
 declaration's ``resumes_from`` and every step with a saved result in this
 generation still exists, and its inputs still pass the declaration
 (``kind_version_moved``). Otherwise help opens with
-``kind_version_incompatible``: a job is never run blind on code it was not
+``kind_version_incompatible``: a task is never run blind on code it was not
 written for. A kind with no loadable declaration at claim opens help with
 ``kind_missing`` (D16).
 
-A job submitted while its kind could not be loaded carries version 0 and has
+A task submitted while its kind could not be loaded carries version 0 and has
 run nothing, so the first declaration that loads adopts it, provided its
 inputs pass.
 """
@@ -55,7 +55,7 @@ def check_at_claim(rt: Runtime, claim: Claim) -> bool:
 
 
 def incompatibility(conn: sqlite3.Connection, job_id: int, generation: int, saved: int, decl: KindDecl) -> str | None:
-    """Why a job saved on version ``saved`` cannot go on under ``decl``; None when it can."""
+    """Why a task saved on version ``saved`` cannot go on under ``decl``; None when it can."""
     if saved != NEVER_BOUND and saved not in decl.resumes_from:
         return f"version {decl.version} does not resume from version {saved}"
     declared = {s.id for s in decl.steps}
@@ -79,11 +79,11 @@ def incompatibility(conn: sqlite3.Connection, job_id: int, generation: int, save
 def _unrun_before_cursor(conn: sqlite3.Connection, job_id: int, decl: KindDecl, saved: int = NEVER_BOUND) -> str | None:
     """Resuming at the cursor skips every step ordered before it, so each must already hold a result.
 
-    A new version that adds a step before the job's cursor would otherwise
-    never run that step for this job, and the steps after it would read
+    A new version that adds a step before the task's cursor would otherwise
+    never run that step for this task, and the steps after it would read
     nothing where the declaration promises its result. A step the declaration
-    says was added after the job's saved version (``since``) is the exception:
-    the kind declares that a job saved before it goes on without it, and its
+    says was added after the task's saved version (``since``) is the exception:
+    the kind declares that a task saved before it goes on without it, and its
     later steps read no result of it (2026-12-13).
     """
     cursor = store.job(conn, job_id)["cursor_step"]
@@ -102,8 +102,8 @@ def _unrun_before_cursor(conn: sqlite3.Connection, job_id: int, decl: KindDecl, 
 
 
 def on_kind_missing(rt: Runtime, job_id: int, epoch: int) -> None:
-    """At claim, the job's kind has no loadable declaration: help with ``kind_missing`` at the job's
-    cursor step (None when it never reached one). The job keeps its state until claimed (risk 6).
+    """At claim, the task's kind has no loadable declaration: help with ``kind_missing`` at the task's
+    cursor step (None when it never reached one). The task keeps its state until claimed (risk 6).
     """
     now = rt.now()
     with rt.store.tx() as conn:
@@ -122,6 +122,6 @@ def on_kind_missing(rt: Runtime, job_id: int, epoch: int) -> None:
 
 
 def _cursor_step(conn: sqlite3.Connection, job_id: int) -> str | None:
-    """The step the job stands at; None before its first step and after its last."""
+    """The step the task stands at; None before its first step and after its last."""
     cursor = store.job(conn, job_id)["cursor_step"]
     return str(cursor) if cursor else None

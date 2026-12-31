@@ -23,7 +23,7 @@ dependencies = [
     "pillow>=13",
     # PR 9: the timeline visuals.
     "matplotlib>=3.8",
-    # The litigation status job (tasks/litigation/): court papers saved as
+    # The litigation status task (tasks/litigation/): court papers saved as
     # .rtf are read with striprtf (pure Python, no deps); .doc goes through the
     # apt antiword binary the image installs, never a Python package.
     "striprtf>=0.0.26",

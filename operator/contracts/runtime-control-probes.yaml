@@ -372,7 +372,7 @@ probes:
       The write-clamp and read-clamp arms are pinned by overlay tests; this probe
       is about the client-visible effect, which no test can stand in for.
 
-  # The four chronology runner-gate probes (`jobs probe claim_audit|extractive|
+  # The four chronology runner-gate probes (`tasks probe claim_audit|extractive|
   # cross_client|provenance`) were removed 2026-12-12 with the seat's own
   # chronology run they planted into: the firm's workspace makes every
   # chronology, and the seat self-test cannot plant a check of the work

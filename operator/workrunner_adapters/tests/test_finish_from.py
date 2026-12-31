@@ -19,7 +19,7 @@ WRITES = {"chron_take", "file", "file_version", "chron_deliver:dry", "chron_deli
 
 @pytest.fixture
 def dry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A dry sitting of the waiting job JOB on the stand-in kind, reaching its delivery."""
+    """A dry sitting of the waiting task TASK on the stand-in kind, reaching its delivery."""
     monkeypatch.setattr(seat_job, "PACK_KINDS", STAND_IN)
     monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FakeTools)
     out = tmp_path / "dry"
@@ -142,7 +142,7 @@ def test_pages_past_what_the_seat_now_allows_wait_and_nothing_is_filed(tmp_path:
 def test_a_finish_past_the_cost_limits_files_under_the_setting_and_records_what_it_passed(
     tmp_path: Path, dry: Path
 ) -> None:
-    """Without the seat's ``limits.mode: proceed`` a finish over the job's cap is held (``cost_limit:``); with it the
+    """Without the seat's ``limits.mode: proceed`` a finish over the task's cap is held (``cost_limit:``); with it the
     finish files, and its limits as they stood go on its row (the Captain, 2026-12-08)."""
     held = ChronSeat(cap_usd=0.0)
     assert _finish(tmp_path, held, dry) == "cost_limit:per_job_cap"
@@ -176,7 +176,7 @@ def test_an_update_is_filed_as_a_new_version_of_the_chronology_as_it_stands(
 
 
 class _HeldChronSeat(ChronSeat):
-    """The job the workspace itself took and paused (a ``continue:`` sitting): its queue file moved into its dir
+    """The task the workspace itself took and paused (a ``continue:`` sitting): its queue file moved into its dir
     at the take; the take now answers that the workspace already holds it, unless ``ours`` is False (the seat's
     daemon claimed it)."""
 
@@ -197,7 +197,7 @@ class _HeldChronSeat(ChronSeat):
 def test_a_waiting_jobs_dry_run_still_finishes_once_the_workspace_itself_holds_the_job(
     tmp_path: Path, dry: Path
 ) -> None:
-    """Review of #4608: the queue no longer holds a job the workspace took; its finish goes on only on the take's
+    """Review of #4608: the queue no longer holds a task the workspace took; its finish goes on only on the take's
     own answer that the workspace holds it (never the dir copy's existence), and is refused for one the seat's
     daemon claimed, with nothing filed."""
     assert _finish(tmp_path, _HeldChronSeat(ours=True), dry) == "delivered"
@@ -208,7 +208,7 @@ def test_a_waiting_jobs_dry_run_still_finishes_once_the_workspace_itself_holds_t
 
 def test_finish_from_refuses_a_replays_manifest_and_a_job_the_seat_no_longer_queues(tmp_path: Path) -> None:
     """Defense in depth: a manifest marked a replay is never filed for real; and a finish whose
-    job is not in the drafting queue now (claimed or ended on the seat) files nothing."""
+    task is not in the drafting queue now (claimed or ended on the seat) files nothing."""
     out = tmp_path / "dry"
     out.mkdir()
     (out / "record.json").write_text("{}")

@@ -1,29 +1,29 @@
-"""``python -m tasks.stop <lane> <job_id> --by WHO --why WHY``: SMD ends a job, in any state.
+"""``python -m tasks.stop <kind> <task_id> --by WHO --why WHY``: SMD ends a task, in any state.
 
-Root on the seat only (``fly ssh console`` / seat-probe as root). The job ends
+Root on the seat only (``fly ssh console`` / seat-probe as root). The task ends
 ``stopped_by_smd``: no further model call, nothing filed, no DELIVER wake, and
 the daemon never runs or resumes it (``smd_stop.py`` has the whole design).
 
-* RUNNING: the request lands in the job dir; the child stops within a minute.
-* QUEUED or HELD for a lane proof (no job dir yet): its envelope moves into a
-  job dir beside the request, so no claim can run it, and the lane records it
-  ``failed`` / ``stopped_by_smd`` within a second or two and sets its lane
-  hold aside (2026-11-06, A&P memo job 01M6PNY4, which nothing could end).
+* RUNNING: the request lands in the task dir; the child stops within a minute.
+* QUEUED or HELD for a kind proof (no task dir yet): its envelope moves into a
+  task dir beside the request, so no claim can run it, and the kind records it
+  ``failed`` / ``stopped_by_smd`` within a second or two and sets its kind of work
+  hold aside (2026-11-06, A&P memo task 01M6PNY4, which nothing could end).
 * PARKED, PAUSED or waiting to retry (claimed, not running): recorded the same way.
 * FAILED: already ended; a pending resume request for it is withdrawn, so it
   never runs again unless SMD asks again.
 
-Prints the job's state and spend before, writes the request, waits for the
-lane to record it, and prints the state and spend after. Running it twice is
+Prints the task's state and spend before, writes the request, waits for the
+kind of work to record it, and prints the state and spend after. Running it twice is
 safe: the second run reads the stop back.
 
 Exit codes: 0 stopped (or already stopped, or already failed); 1 refused (not
-root, unknown lane, no such job, the job was delivered); 3 the request is
-written but the lane has not recorded the stop within ``--wait`` seconds (the
-request stays: the lane records it, and never starts the job again).
+root, unknown kind of work, no such task, the task was delivered); 3 the request is
+written but the kind of work has not recorded the stop within ``--wait`` seconds (the
+request stays: the kind records it, and never starts the task again).
 
 NEVER AN OPERATOR ACT. There is no broker verb and no agent tool for this. The
-job dirs are root:tasks and the tasks uid's 0700; the Operator's agent uid has no
+task dirs are root:tasks and the tasks uid's 0700; the Operator's agent uid has no
 path to them, and this command refuses any caller that is not uid 0.
 """
 
@@ -41,9 +41,9 @@ from . import work_kinds, resume as resume_mod, smd_stop, spend
 from .daemon import DEFAULT_RUN_DIR, RUN_DIR_ENV, TERMINAL
 from .work_kind_proof_cli import QUEUES
 
-#: Each lane's job dirs and child pid file under the run dir (each lane's
+#: Each kind's task dirs and child pid file under the run dir (each kind's
 #: ``jobs`` property and ``run_child`` pidfile; the chronology's predate the
-#: other lanes and carry no prefix).
+#: other kinds of work and carry no prefix).
 WORK_KINDS: dict[str, tuple[str, str]] = {
     lane: (work_kinds.KIND_TASKS_DIR[lane], work_kinds.KIND_CHILD_PID[lane]) for lane in work_kinds.QUEUED_KINDS
 }
@@ -99,14 +99,14 @@ def _stop_queued(args: argparse.Namespace, queue: Path, jd: Path, at: float) -> 
 
 
 def _stop_claimed(args: argparse.Namespace, queue: Path, jd: Path, running: bool, at: float) -> int | None:
-    """The stop of a job with a job dir. An exit code when it is decided here
-    (already stopped, failed, delivered); None when the lane must record it."""
+    """The stop of a task with a task dir. An exit code when it is decided here
+    (already stopped, failed, delivered); None when the kind of work must record it."""
     before = _state(jd)
     _say("before", args.lane, jd, before)
     # A stop withdraws any resume still waiting, in every state: a resume
-    # clears the stop and sets the job back to ``failed``, so a marker left
-    # behind would run a job SMD has just told to stay stopped (a resume asked
-    # and then a stop, or a resume written while the job ran and then a stop).
+    # clears the stop and sets the task back to ``failed``, so a marker left
+    # behind would run a task SMD has just told to stay stopped (a resume asked
+    # and then a stop, or a resume written while the task ran and then a stop).
     resume = queue / f"{resume_mod.MARKER_PREFIX}{args.job_id}.json"
     if resume.is_file():
         resume.unlink()

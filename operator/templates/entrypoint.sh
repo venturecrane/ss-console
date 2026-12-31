@@ -16,7 +16,7 @@ log() {
 # (operator/bin/gen-seat-layout.py) and COPY'd beside this file: SMD_LAYOUT_<ID>
 # assignments, exported to nothing. Sourced first, so every path below can name
 # it; a missing file fails the boot here (set -e), never a later `set -u` mid-boot.
-# Each sourced lane file that names it sources it too. Unquoted uses are safe:
+# Each sourced kind file that names it sources it too. Unquoted uses are safe:
 # the generator refuses a path with any character but [A-Za-z0-9/._-].
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/_seat-layout.generated.sh"
@@ -157,14 +157,14 @@ AUDIT_DB="${AUDIT_DIR}/audit.db"
 # `chmod` then wrote to, or re-moded, whatever it named. Every runtime write and
 # read now goes through runners/supervisor/root_ledger.py (dir fd, no follow).
 GATEWAY_LIVENESS_LEDGER_DIR="${HERMES_HOME:-/opt/data}/.smd-root/gateway-liveness"
-# ss#2614: the chronology runner's queue + job workdirs. Root-owned on the
-# volume (a job's exhibits are hundreds of MB and a crash must resume), pruned
+# ss#2614: the chronology runner's queue + task workdirs. Root-owned on the
+# volume (a task's exhibits are hundreds of MB and a crash must resume), pruned
 # from the sweep for the same reason as the audit subtree, and reached by the
 # broker and the daemon through a bind mount below (the gateway's mid-boot
 # chmod of /opt/data severs a child dir's group-traverse; see the audit note).
 # ADR 0103 R2: the tree is /opt/data/tasks (entrypoint-work-kinds.sh moves the old
-# /opt/data/medchron there once). Exported: the jobs daemon passes it to each
-# lane child, whose volume defaults resolve under it.
+# /opt/data/medchron there once). Exported: the tasks daemon passes it to each
+# kind child, whose volume defaults resolve under it.
 export TASKS_DATA_DIR="${SMD_LAYOUT_TASKS_DATA}"
 # Group-readable default so the broker's rollback journal is readable by the
 # hermes mode=ro read seam during a write window. Explicit chmods below for the
@@ -176,7 +176,7 @@ umask 027
 # to hermes on every reboot and silently false-close the tamper-resistance.
 # .smd-root is root's own audit-loss tally (overlay audit_failure_counter); re-
 # owning it would make smd_root_loss_dir wipe it as agent-planted every boot.
-# Every name of the jobs tree is pruned (ADR 0103): this sweep runs before
+# Every name of the tasks tree is pruned (ADR 0103): this sweep runs before
 # entrypoint-work-kinds.sh renames an older one, and must never hand it to hermes.
 find /opt/data \( -path "${AUDIT_DIR}" -o -path "${GATEWAY_LIVENESS_LEDGER_DIR}" -o -path /opt/data/sender-enrollment -o -path /opt/data/mailbox-keeper -o -path "${TASKS_DATA_DIR}" -o -path /opt/data/medchron -o -path /opt/data/jobs -o -path "${HERMES_HOME:-/opt/data}/.smd-root" \) -prune -o -print0 | xargs -0 -r chown hermes:hermes
 
@@ -237,14 +237,14 @@ mountpoint -q "${AUDIT_BIND_DIR}" \
   || { log "FATAL: could not bind-mount ${AUDIT_DIR} -> ${AUDIT_BIND_DIR}"; exit 1; }
 
 . /app/entrypoint-work-kinds.sh  # ADR 0100: authored lanes, firm config, controls, lane tree
-# The demand lane's (2026-10-06), the drafting lane's and the litigation status
-# lane's (2026-10-07) and the negotiation watch's (2026-10-09) queues, job dirs
+# The demand kind's (2026-10-06), the drafting kind's and the litigation status
+# kind's (2026-10-07) and the negotiation watch's (2026-10-09) queues, task dirs
 # and inputs: sourced, same shell, so their exports reach the broker launch and
 # the daemon below. One loop line: the ratchet holds this file. image-manifest
-# is not a lane: it publishes what this image can run (2026-10-13 A&P outage).
-# fetch-inputs is not a lane either: it is the retrying vault fetch the three
-# lanes with firm inputs share (2026-10-14: one silent failed fetch left A&P's
-# litigation lane with no inputs for a whole release), so it is sourced first.
+# is not a kind of work: it publishes what this image can run (2026-10-13 A&P outage).
+# fetch-inputs is not a kind of work either: it is the retrying vault fetch the three
+# kinds of work with firm inputs share (2026-10-14: one silent failed fetch left A&P's
+# litigation kind of work with no inputs for a whole release), so it is sourced first.
 # marketing is a marketing seat's advertising-gate registers (ADR 0098), root:hermes.
 # sender-enrollment is the broker-owned invite-code store (ADR 0106), on every seat; mailbox-keeper is the keeper's broker-owned state.
 # shellcheck disable=SC1090 # /app/entrypoint-{fetch-inputs,demand,drafting,litigation,negotiation,marketing,sender-enrollment,mailbox-keeper,work-kind-proofs,image-manifest}.sh
@@ -326,7 +326,7 @@ export SMD_CUSTOMER_YAML="${LIVE_CUSTOMER_YAML}"
 # SMD_GATEWAY_PID (the broker's SO_PEERCRED identity for it, the liveness
 # watcher's kill target) is its real pid before the broker starts. The
 # entrypoint no longer execs into it: it stays tini's child and supervises the
-# Machine stop (drain the jobs daemon, then the gateway). Both halves live
+# Machine stop (drain the tasks daemon, then the gateway). Both halves live
 # in the sourced file, which says why.
 # shellcheck source=/dev/null
 . /app/runners/supervisor/entrypoint-supervisor.sh
@@ -487,7 +487,7 @@ launch_broker() {
 # signal stays ignored across setpriv, env -i and exec). tini -g signals this
 # whole process group at a Machine stop, and the broker has no handler, so it
 # used to die at the first instant of the stop while the gateway (its own
-# session since the job-safe stop) ran on for up to 45 s and the jobs
+# session since the task-safe stop) ran on for up to 45 s and the tasks
 # daemon drained for up to 240 s with nothing to record to: the daemon's
 # job_record calls failed, the gateway's rows were held and lost, and a send
 # in flight could leave with no row (2026-10-20). Now the broker outlives both
@@ -593,7 +593,7 @@ else
 fi
 # Skills as a release artifact (fleet waves): installed before the drop so
 # bootstrap seeds from it; its poller re-installs a promoted version live. The
-# firm-inputs boot tick then records what the lane fragments adopted.
+# firm-inputs boot tick then records what the kind fragments adopted.
 smd_skills_applier; smd_firm_inputs_applier
 
 # Re-assert ownership after the fetch. The applier hardens each file it writes,
@@ -649,21 +649,21 @@ fi
 
 # Root-side chronology runner daemon (routine 11, ss#2614). Same fork point and
 # respawn discipline as the appliers above, for the same reason: it owns the
-# root-only job dirs and the queue, and it drops each driver child to the
-# jobs uid itself (setpriv), which a hermes process could never do. What
+# root-only task dirs and the queue, and it drops each driver child to the
+# tasks uid itself (setpriv), which a hermes process could never do. What
 # the child gets is an ALLOW-LIST from this env (the daemon copies only the
 # Anthropic key, the Smokeball credentials and the firm config path; R2 and
 # Google credentials never reach it). Import-gated so an image whose venv is
 # missing degrades to a loud "NOT launched" line, never a broken boot. Runs
 # from its own root-owned venv, not the Hermes one.
 #
-# Lane memory caps (2026-10-13): customer.yaml machine.lane_memory_mb, when
-# authored, becomes the SMD_*_MEMORY_MAX_BYTES env each lane writes into its
+# Kind memory caps (2026-10-13): customer.yaml machine.lane_memory_mb, when
+# authored, becomes the SMD_*_MEMORY_MAX_BYTES env each kind of work writes into its
 # cgroup (tasks.work_kind_memory prints the NAME=BYTES words; nothing when
 # unauthored, so the code defaults stand). Re-read on every respawn so a live
 # config change reaches the next daemon start. The words are digits only.
-# ADR 0100: only a seat that authors a job lane runs the runner, and the runner
-# starts only the lanes this seat authors (SMD_AUTHORED_KINDS, exported above).
+# ADR 0100: only a seat that authors a kind of work runs the runner, and the runner
+# starts only the kinds of work this seat authors (SMD_AUTHORED_KINDS, exported above).
 if [ -z "${SMD_AUTHORED_KINDS//,/}" ]; then
   log "Root jobs daemon NOT launched (this seat authors no job lane)"
 elif [ -x ${SMD_LAYOUT_TASKS_PYTHON} ] && ${SMD_LAYOUT_TASKS_PYTHON} -c "import tasks.daemon" 2>/dev/null; then

@@ -39,7 +39,7 @@ check = true
 timeout_s = 60
 """
 
-# The document job's shape (packs/law_ca/documents/job.py, _check): check, save, redraft, recheck, and
+# The document task's shape (packs/law_ca/documents/job.py, _check): check, save, redraft, recheck, and
 # hold on code's own finding about the revision.
 PLUGIN = """\
 from workrunner.api import CheckVerdict, Done, NeedHelp

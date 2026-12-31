@@ -4,7 +4,7 @@
  * The one writer of a firm's inputs per kind of work to R2: provisioning's stage fragments
  * and the engagements repo's merge workflow both run it. Each run here uses a
  * fake `aws` on PATH that records its argv and serves a tmp dir as the bucket,
- * and a fake runner checkout whose `tasks.<lane>.firm` validator refuses any
+ * and a fake runner checkout whose `tasks.<kind>.firm` validator refuses any
  * marker containing BAD and any pinned input missing from the staged tree.
  * The properties that matter, each with a run that fails if it broke:
  *

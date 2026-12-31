@@ -1,18 +1,18 @@
-"""Hold classes: the firm-safe name of why a job stopped, and who owns it.
+"""Hold classes: the firm-safe name of why a task stopped, and who owns it.
 
-WHY (2026-10-13). A litigation job held at its gates woke the DELIVER turn with
+WHY (2026-10-13). A litigation task held at its gates woke the DELIVER turn with
 counts and "stopped at gates". The skill said "surface and ask", so the
 Operator improvised and emailed the firm to "resubmit the same request, or send
-it to SMD". Nothing the firm could do would have moved that job: the hold was
+it to SMD". Nothing the firm could do would have moved that task: the hold was
 caused by our own seed data. A hold our side caused is OUR failure; the firm
 hears what is on the matter now, that nothing is needed from it, and that SMD
 is finishing it. The firm is asked something only when the answer is genuinely
 theirs (a record in the file that names someone else, two chronologies that
 could each be the current one).
 
-CHRONOLOGY WORK_KIND, 2026-10-24 (the Captain): the firm hears from the Operator
+CHRONOLOGIES, 2026-10-24 (the Captain): the firm hears from the Operator
 about a chronology ONLY when it is delivered. A held chronology sends the firm
-nothing, so on that lane the class no longer picks firm wording: it picks the
+nothing, so on that kind of work the class no longer picks firm wording: it picks the
 page (every chronology hold pages SMD, ``already_current`` and
 ``which_chronology`` included, because once the firm stopped hearing about them
 nobody else would have) and the one hold that still wakes the DELIVER turn, for
@@ -21,14 +21,14 @@ A record that names another person no longer holds a chronology at all: it is
 left out by rule and disclosed in the delivered package
 (``gates/foreign_identity.withhold_by_rule``).
 
-``classify`` turns a job's coded reason into two things:
+``classify`` turns a task's coded reason into two things:
 
 * the **hold class**, a closed, firm-safe token the DELIVER wake carries as
   ``Hold class: <token>.`` and each skill maps to fixed wording. It never
   carries the reason's text, a gate name or a document's words.
 * the **page code** (``gate.CODES``), or None, under which the daemon pages SMD
   through ``proof/watch.alert``. The technical reason rides only there, in the
-  alert's detail and the job row SMD reads.
+  alert's detail and the task row SMD reads.
 """
 
 from __future__ import annotations
@@ -76,7 +76,7 @@ _LIMIT_SETTINGS = ("per_job_cap_usd", "chronology_package_page_allowance_per_mon
 #: (substring of an ``update_held:`` reason, class, page code). First match wins.
 #: "nothing new to" (2026-10-25): an update that concludes nothing new now ends
 #: DELIVERED already current with nothing filed (``update/outcome``) and never
-#: logs this reason; the row stays so a job held by an earlier runner keeps its
+#: logs this reason; the row stays so a task held by an earlier runner keeps its
 #: class and page. One that could not PROVE nothing new holds as ours instead
 #: ("found nothing to add, and ..."), paged under ``update_held``.
 _UPDATE_HELD = (
@@ -144,9 +144,9 @@ def _medchron(reason: str) -> tuple[str, str | None]:
 
 
 def classify(lane: str, reason: str | None) -> tuple[str, str | None]:
-    """``(hold class, page code or None)`` for a HELD job's reason.
+    """``(hold class, page code or None)`` for a HELD task's reason.
 
-    On the chronology and litigation lanes a reason this module does not know
+    On the chronology and litigation kinds of work a reason this module does not know
     is ours (``smd_finishing``) and pages: an unrecognised hold must never reach
     the firm as a question, and never go unseen by SMD."""
     text = str(reason or "").strip()

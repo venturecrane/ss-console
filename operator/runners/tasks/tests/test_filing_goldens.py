@@ -1,8 +1,8 @@
 """Every way of filing work into a firm's Smokeball, recorded from today's code.
 
-``goldens/filing/cells.json`` is the committed matrix: two lanes (the filing
-call each lane makes, ``filing_scenes.py``) by the endings below, each cell
-either recorded in ``goldens/filing/<lane>/<ending>.json`` or declared not
+``goldens/filing/cells.json`` is the committed matrix: two kinds of work (the filing
+call each kind of work makes, ``filing_scenes.py``) by the endings below, each cell
+either recorded in ``goldens/filing/<kind>/<ending>.json`` or declared not
 applicable there with its reason. A cell missing from either side fails
 ``test_every_golden_cell_is_declared_and_recorded``.
 
@@ -113,7 +113,7 @@ def _after_the_first_send(calls: list[dict[str, Any]], i: int) -> bool:
 
 def rebuilt_cell(lane: str, root: Path, mp: Any) -> dict[str, Any]:
     """The run killed once its first send is recorded sent, the first file
-    rebuilt with other bytes (a lane re-run between attempts), then resumed."""
+    rebuilt with other bytes (a kind of work re-run between attempts), then resumed."""
     sc = WORK_KINDS[lane](root / "run", "clean", mp)
     sc.seat.kill_after = _kill_index(lane, root / "probe", mp, _after_the_first_send, "clean")
     first = _run(sc)
@@ -202,7 +202,7 @@ def _land(seat: RecordingSeat, fid: str, name: str, folder: str, data: bytes) ->
 
 
 def _frozen_scene(state: str, root: Path, mp: Any) -> Scene:
-    """The lane's clean scene with the frozen record on disk, and the vendor
+    """The kind's clean scene with the frozen record on disk, and the vendor
     holding what that record says was sent (``vendor``: ``landed``, or
     ``absent-first`` for a send whose POST never landed)."""
     spec = FROZEN[state]
@@ -244,7 +244,7 @@ def _local_bytes(lane: str, record_dir: Path) -> dict[str, bytes]:
 
 # ---- the tests -----------------------------------------------------------------------------
 def test_every_golden_cell_is_declared_and_recorded():
-    """MUTATION: drop a golden, a lane, an ending or a not-applicable reason and this fails."""
+    """MUTATION: drop a golden, a kind, an ending or a not-applicable reason and this fails."""
     assert set(MATRIX["lanes"]) == set(WORK_KINDS)
     assert all(k.split("/")[0] in WORK_KINDS and k.split("/")[1] in ENDINGS for k in NOT_APPLICABLE)
     assert all(len(why) > 20 for why in NOT_APPLICABLE.values()), "each not-applicable cell says why"
@@ -260,7 +260,7 @@ def test_every_golden_cell_is_declared_and_recorded():
 
 @pytest.mark.parametrize("lane,ending", CELLS, ids=[f"{lane}/{e}" for lane, e in CELLS])
 def test_a_filing_cell_records_what_its_golden_holds(tmp_path, monkeypatch, lane, ending):
-    """MUTATION: change how any lane sends, records, reads back or names a file and its cells fail."""
+    """MUTATION: change how any kind sends, records, reads back or names a file and its cells fail."""
     doc = cell(lane, ending, tmp_path, monkeypatch)
     got = normal(doc, tmp_path)
     name = f"{lane}/{ending}"
@@ -309,7 +309,7 @@ def _first_list_after_last(method: str) -> Any:
     return pick
 
 
-#: record -> (lane, where the run is killed, the ending it runs under).
+#: record -> (kind of work, where the run is killed, the ending it runs under).
 CAPTURE: dict[str, tuple[str, Any, str]] = {
     "standing-pending": ("litigation", _after_nth("add_file"), "clean"),
     "standing-sent": ("litigation", lambda calls, i: i > 0 and calls[i - 1]["call"] == "add_file", "clean"),

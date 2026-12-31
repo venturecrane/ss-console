@@ -58,7 +58,7 @@ def library_counts(folders: dict[str, Path], attorney: str | None = None) -> dic
     return {
         "base": count("firm_base"),
         "examples": count("examples"),
-        **form_sets.counts(folders.get(form_sets.FOLDER), attorney),  # ``attorney``: the job's, by printed name
+        **form_sets.counts(folders.get(form_sets.FOLDER), attorney),  # ``attorney``: the task's, by printed name
     }
 
 
@@ -68,7 +68,7 @@ class FolderDoorway:
     ) -> None:
         self.matter, self.folders, self.filed, self.state_dir = matter, folders, filed, state_dir
         self.receipts = filed / "receipts.json"
-        #: The job's responsible attorney by name, for the court form's attorney block (form_sets.py).
+        #: The task's responsible attorney by name, for the court form's attorney block (form_sets.py).
         self.attorney = attorney
 
     def read(self, target: str, query: dict[str, Any]) -> Any:

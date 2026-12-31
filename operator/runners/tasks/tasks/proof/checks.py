@@ -1,6 +1,6 @@
-"""Code checks every lane can run on what it is about to deliver.
+"""Code checks every kind of work can run on what it is about to deliver.
 
-Each returns facts, never grades: the lane decides what a hit means for its
+Each returns facts, never grades: the kind of work decides what a hit means for its
 output (a dollar figure absent from the record is MUST-FIX in a negotiation row
 that claims the document offered it, and only SHOULD-FIX in a demand, whose
 totals are sums the record never states). The 2026-10-13 critique of this plan
@@ -26,7 +26,7 @@ from ..text_rules import SENTINEL_LINE as _SENTINEL
 #: (ss#2819), job/auditor vocabulary in attorney notes (2026-10-12).
 #: Three phrases are fenced against the firm's own English, because a hit is a
 #: MUST-FIX hold: "by Code of Civil Procedure" (statute citations), "the model
-#: year" / "the make and model" (vehicle cases), "the job's duties" (a lost-wage
+#: year" / "the make and model" (vehicle cases), "the task's duties" (a lost-wage
 #: claim). Without the fences a correct declaration would hold on its citation.
 #: "by code only" / "by code alone" / "by code number" is a record's own
 #: wording too: a diagnosis a form lists as a code with no description (a
@@ -46,7 +46,7 @@ _SYSTEM = re.compile(
 #: One review, 2026-10-24: "The image carries no transcribed text.", "In
 #: the transcription, the boxes for ...", "Text on the following page ...
 #: reads as follows"). Kept apart from ``_SYSTEM`` because the demand and
-#: litigation lanes share that list, and a demand may properly speak of a
+#: litigation kinds of work share that list, and a demand may properly speak of a
 #: deposition's transcription. The citation tail ", machine transcription"
 #: never matches: every phrase here needs its own article or noun.
 #: The second group is what a client chronology's hand edits removed on four
@@ -143,7 +143,7 @@ def money_in_sources(sources: str) -> set[int]:
 
 def money_not_in(text: str, sources: str, *, also: Iterable[int] = ()) -> list[int]:
     """``$`` figures in the text that the sources state nowhere (``also``: the
-    figures a lane derived in code, e.g. a ledger total)."""
+    figures a kind of work derived in code, e.g. a ledger total)."""
     known = money_in_sources(sources) | set(also)
     out: list[int] = []
     for c in money(text):

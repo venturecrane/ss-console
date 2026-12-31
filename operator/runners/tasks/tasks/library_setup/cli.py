@@ -1,8 +1,8 @@
-"""``jobs library-setup <task_dir>``: one "set up our ..." job (``job.py``).
+"""``tasks library-setup <task_dir>``: one "set up our ..." task (``job.py``).
 
 The verdict is a one-element JSON list (the shape ``verdict.read`` reads): the
 only line on stdout, and the same text in ``verdict.json``. Progress goes to stderr. Exit 0 for every recorded outcome
-(observed, delivered, held): the lane reads the verdict, never the exit code,
+(observed, delivered, held): the kind of work reads the verdict, never the exit code,
 except that no verdict at all is a failure.
 """
 

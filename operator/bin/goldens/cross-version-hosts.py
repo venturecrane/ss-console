@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Cross-version job folders: the merge-base's job host and this tree's carry
-each other's jobs across a restart, both directions.
+"""Cross-version task folders: the merge-base's task host and this tree's carry
+each other's tasks across a restart, both directions.
 
-WHY. A release restarts the jobs daemon between two ticks of any job, so the
-new host resumes job folders the old host wrote, and a roll back hands the new
+WHY. A release restarts the tasks daemon between two ticks of any task, so the
+new host resumes task folders the old host wrote, and a roll back hands the new
 host's folders to the old one. The host matrix goldens hold each version to
 the same behaviour within one process; this runs
 ``runners/tasks/tests/test_host_cross_version.py`` with the merge-base tree as

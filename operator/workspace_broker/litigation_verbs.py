@@ -1,6 +1,6 @@
 """The ``litigation_*`` broker verbs: the request edge of the litigation status
-job (one fresh status workbook of the firm's open litigation matters, filed to
-the firm's own library matter), registered the way the drafting lane's are:
+task (one fresh status workbook of the firm's open litigation matters, filed to
+the firm's own library matter), registered the way the drafting kind's are:
 ``verbs.py`` declares each verb's peer classes and checks them first, and
 asserts at import that its litigation rows and ``VERBS`` below agree.
 
@@ -21,15 +21,15 @@ Peer gating, per verb:
                                           execute_code turn cannot start a
                                           scheduled run the firm never enabled.
     litigation_task_status   gateway PID, agent uid, or uid 0. Root gets the
-                            full row, and with no job id the Pacific month's
-                            spend (``month_cents``), which the runner's lane
+                            full row, and with no task id the Pacific month's
+                            spend (``month_cents``), which the runner's kind of work
                             meters against the firm's budget, and the billing
                             cycle's status-list allowance (``list_allowance``),
-                            which the lane checks before a list starts.
+                            which the kind checks before a list starts.
     litigation_task_record   uid 0 only (the runner daemon)
     litigation_task_resume   uid 0 only, with NO agent tool.
     litigation_task_close    uid 0 only, with NO agent tool: SMD ends a HELD
-                            job it finished by hand (``held -> failed``,
+                            task it finished by hand (``held -> failed``,
                             once), so nothing on the seat answers it again.
                             Writes no queue file, no resume marker and no
                             wake; ``failed`` is the ending the reply binding
@@ -53,20 +53,20 @@ THE SUBMIT CHECKS, in order, none of which spends anything:
    by email in Smokeball's staff list) hold any staff role on, resolved by the
    runner (2026-10-24);
    (A staff reassignment is submitted by its own verbs, ``litigation_moves``.)
-8. no unfinished job for the same scope, and this email (or this Pacific
+8. no unfinished task for the same scope, and this email (or this Pacific
    date's scheduled run) has not already queued one (re-checked in the
    ledger's write transaction). A FAILED requested run does not count: it
    delivered nothing and told nobody, so its email may ask again
    (2026-10-13); a failed scheduled run still holds its date.
 
 THE CYCLE'S LIST ALLOWANCE (2026-10-24) is NOT a submit check. Like the
-chronology's page allowance it is read when the job starts, by the lane
+chronology's page allowance it is read when the task starts, by the kind of work
 (``list_allowance`` on the root status view): a status list that would be past
 the billing cycle's included lists is HELD there (``list_allowance:``, class
 ``smd_finishing``, SMD paged ``limit_held`` to quote it), never run and never
 charged. After the firm accepts the quote, root resubmits the request with
 ``over_allowance_ref`` (the evidence id), which rides the row and lets that one
-job run; only root may set it.
+task run; only root may set it.
 
 Audit rows carry ids, counts and states, never the request text and never a
 matter fact.
@@ -123,7 +123,7 @@ from .litigation_report import EnvelopeError, writes as report_writes
 from .litigation_scope import ScopeRefused, named_scope
 from .medchron_ledger import admins_from_customer_yaml
 
-#: A person asked the runner to re-run a failed job. NOT a transition.
+#: A person asked the runner to re-run a failed task. NOT a transition.
 RESUME_AUDIT_TYPE = "LITIGATION_TASK_RESUME_REQUESTED"
 
 _PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -267,7 +267,7 @@ class LitigationVerbs:
         return out
 
     def list_allowance(self, exclude: str = "") -> dict[str, Any]:
-        """The billing cycle's status-list allowance the lane checks before a
+        """The billing cycle's status-list allowance the kind checks before a
         list starts (``litigation_allowance``)."""
         return litigation_allowance.list_allowance(self.customer_yaml, self._db, self._now(), exclude)
 
@@ -473,14 +473,14 @@ class LitigationVerbs:
         fields = request.get("fields")
         if not task_id or state not in STATES or not isinstance(fields, dict):
             raise ValueError("litigation_task_record requires job_id, a known state, and a fields object")
-        # Audit-only metadata (a lost deliver wake, recorded in the job's
-        # current state), never a column, as the chronology lane keeps it
-        # (2026-10-30: a litigation job's lost wake was refused twice).
+        # Audit-only metadata (a lost deliver wake, recorded in the task's
+        # current state), never a column, as the chronology kind keeps it
+        # (2026-10-30: a litigation task's lost wake was refused twice).
         wake = (fields := dict(fields)).pop("wake", None)
-        # Audit-only: the job's page-store counts, and the run record (run_meta.py): the workspace's take and end.
+        # Audit-only: the task's page-store counts, and the run record (run_meta.py): the workspace's take and end.
         store, run = page_store_meta.take(fields), run_meta.take(fields)
         row = self._db.record(task_id, state, fields)
-        # A same-state note writes no row but its own: the lane gate's wait, the workspace's progress, the lost
+        # A same-state note writes no row but its own: the kind gate's wait, the workspace's progress, the lost
         # wake; the release edge has its own (litigation_take.py). The row's own state: no record moves a handed list's (litigation_handed.note).
         action = litigation_take.audit_type(row, row["state"], fields, AUDIT_TYPE, wake)
         if action is None:
@@ -553,12 +553,12 @@ class LitigationVerbs:
         return {"ok": True, "job_id": task_id, "queued": True}
 
     def _close(self, request: dict[str, Any]) -> dict[str, Any]:
-        """SMD's close of a held job it finished by hand: the row moves
+        """SMD's close of a held task it finished by hand: the row moves
         ``held -> failed`` once and one LITIGATION_TASK_FAILED audit row records
-        it in ids and tokens only (SMD's sentence stays on the job row's
+        it in ids and tokens only (SMD's sentence stays on the task row's
         ``close_reason``). Nothing else is written: no queue file, no resume
         marker, no wake, so no completion turn exists to answer the requester,
-        and the reply binding refuses a failed job if anything asks."""
+        and the reply binding refuses a failed task if anything asks."""
         task_id = str(request.get("job_id") or "")
         reason = str(request.get("reason") or "").strip()
         source_ref = str(request.get("source_ref") or "").strip()

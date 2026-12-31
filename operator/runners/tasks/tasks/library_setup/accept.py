@@ -1,9 +1,9 @@
 """The administrator chose a document: make the library file from it and file it.
 
-The broker queues this job only for a choice it checked in code (the verified
+The broker queues this task only for a choice it checked in code (the verified
 sender is the Named Administrator who asked, the reply names exactly one of the
 listed documents, the list is the newest; ``workspace_broker/library_setup_
-choose.py``). This job, the tasks uid's child, then:
+choose.py``). This task, the tasks uid's child, then:
 
 1. reads the seat's switch again (unreadable holds; off does nothing);
 2. downloads the chosen document and requires the bytes the hunt listed (a file
@@ -20,10 +20,10 @@ choose.py``). This job, the tasks uid's child, then:
 5. files the made file in the firm's Document Library (``file.file_library``,
    through a client that can make exactly one ``add_file`` or
    ``add_file_version`` write and no other);
-6. leaves the made file in the job's data folder for the lane, which hands it to
+6. leaves the made file in the task's data folder for the kind of work, which hands it to
    the broker for the root writer (``establish_intake/library_accept.py``).
 
-THE VERDICT, by outcome: ``filed`` (the lane spools the acceptance),
+THE VERDICT, by outcome: ``filed`` (the kind of work spools the acceptance),
 ``delivered`` with ``setup_outcome`` ``changed``, ``unusable`` (it kept words
 of its case) or ``not_a_form`` (its layout gives no places to write into; the
 firm is told, nothing was filed), ``held`` (SMD's: the firm is told nothing), or

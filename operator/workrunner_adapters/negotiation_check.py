@@ -1,24 +1,24 @@
 """A HOLD-AND-CHECK of the negotiation watch over the seat's held documents, at no cost, writing nothing.
 
-    python -m workrunner_adapters.seat_job --dry --negotiation --held [<job_id>] --seat-app hermes-<slug>
+    python -m workrunner_adapters.seat_job --dry --negotiation --held [<task_id>] --seat-app hermes-<slug>
         --repo <checkout> --out <dir> [--worker stub|subscription|walled]
     python -m workrunner_adapters.seat_job --dry --negotiation --files <id,id,...> --seat-app hermes-<slug>
         --repo <checkout> --out <dir> [--worker stub|subscription|walled]
 
 The bar before the kind is switched on (docs/plans/job-runner/remaining-kinds.md, "Negotiation"): the held
 documents, three times, against the two-reader answer key kept in the firm's workspace. Each run here is the
-real slot's own code (the lane's row in sitting_lanes.py, the real kind, the real runner) behind dry_sitting
+real slot's own code (the kind's row in sitting_lanes.py, the real kind, the real runner) behind dry_sitting
 ``DrySeat``, and the seat's own writer deciding in its dry run (``enter_by_workspace --dry-run``, which
 writes nothing): every other write is logged as the command it would have sent, never sent.
 
 PAGED, NEVER READ WHOLE. The held set is first read as ids alone (``plan_by_workspace --held --ids-only``:
-each held file's id, its matter and its counters from the lane's state, nothing fetched from Smokeball), and
+each held file's id, its matter and its counters from the kind's state, nothing fetched from Smokeball), and
 each slot then plans only its own documents (``--files``). The held set fetched and read in one call (every
 held document's bytes and text) ran past the workspace's 900 s seat-call timeout three times on the firm's
 seat (2026-12-13), with no way to count the held set from outside: a call's size must be bounded by the
 slot, never by how much the seat happens to hold.
 
-A CAPPED REHEARSAL (``--files``) needs no held set and no job home: exactly the documents named, at most
+A CAPPED REHEARSAL (``--files``) needs no held set and no task home: exactly the documents named, at most
 one slot's worth (``SLOT``), planned and run through the real slot as one slot.
 
 SLOTS BY WHOLE MATTERS. The held set is read in slots of at most as many documents as a slot reads (the seat's own
@@ -33,19 +33,19 @@ What is written to ``<out>``:
 
 - ``outcomes.json``: every slot's dry-run outcome list as the seat printed it, concatenated in slot order;
 - ``slots.json``: each slot's file ids and the ending it reached, so a stopped slot is visible;
-- ``negotiation/<job>.json``: the staged record each slot sent to the writer's dry run.
+- ``negotiation/<task>.json``: the staged record each slot sent to the writer's dry run.
 
-SAVED ANSWERS THROUGH THE SEAT'S OWN CODE, for new instructions or new checks: no model call, no seat, no job,
+SAVED ANSWERS THROUGH THE SEAT'S OWN CODE, for new instructions or new checks: no model call, no seat, no task,
 nothing written anywhere.
 
     python -m workrunner_adapters.negotiation_check <folder> [--keys <keys.json>] [--text]
 
 A case is any folder under ``<folder>`` (or itself) that holds ``inputs/index.json``: what one call shows a reader,
-as the job lays it out (packs/law_ca/negotiation/job.py: ``index.json``, ``about.json`` and the texts the index
+as the task lays it out (packs/law_ca/negotiation/job.py: ``index.json``, ``about.json`` and the texts the index
 names), so one matter, no document in parts. Beside ``inputs``, at any depth, is each reader's answer, a
 ``lists*.json``. A case with more answers than an entry needs readers is checked once for every set of them; an
-answer the job would not take is a line of its own (``unusable``) and is left out. Each case goes through the
-job's own parser
+answer the task would not take is a line of its own (``unusable``) and is left out. Each case goes through the
+task's own parser
 (packs/law_ca/negotiation/reads.py), the seat's record (``enter_record``) and what the seat makes of it
 (``enter_outcomes``), every tab taken as one the Operator keeps. Printed, one JSON line each: every matter's
 rows entered and already there, the questions SMD would get with their reasons and how many emails the firm would
@@ -85,7 +85,7 @@ SYNTHETIC = "dry-sitting-negotiation"
 def slots_of(documents: list[dict[str, Any]], most: int = SLOT) -> list[list[str]]:
     """The held documents' ids in slots of whole matters (the module's docstring says why), each matter's
     oldest first, matters in the order of their oldest document; a slot is filled up to ``most`` documents and
-    a matter with more is a slot of its own. A held id the lane's state names no matter for (``matter_id``
+    a matter with more is a slot of its own. A held id the kind's state names no matter for (``matter_id``
     "") is put with the others the state names none for."""
     matters: dict[str, list[dict[str, Any]]] = {}
     for doc in sorted(documents, key=lambda d: str(d.get("saved") or "")):  # stable: a tie keeps the given order
@@ -206,7 +206,7 @@ def _tabs(shown: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _answers(case: Path, index: list[dict[str, Any]]) -> tuple[list[tuple[str, Any]], list[dict[str, Any]]]:
-    """(each answer saved in the case, by its path there, as the job takes it; a line for each it would not take)."""
+    """(each answer saved in the case, by its path there, as the task takes it; a line for each it would not take)."""
     from packs.law_ca.negotiation import reads
 
     good, bad = [], []

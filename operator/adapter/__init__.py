@@ -28,7 +28,7 @@ ADR-0043 runtime-read seam; see `bin/lib/seam_pull.py`.) Specifically:
   voice toolchain that lived in `voice/` was removed with ss ADR 0083
   decision 6, 2026-11-07.)
 * The Anthropic price list (`cost_telemetry/anthropic_pricing.json`) the
-  job runner prices each run from.
+  task runner prices each run from.
 * (The trust-ceiling rule is not here. Its copy, `trust_ceiling.py`, ran
   on no seat and was deleted 2026-11-12; the one rule is the overlay's
   `hermes-smd-trust/enforce.py`, which the boot invariants load.)

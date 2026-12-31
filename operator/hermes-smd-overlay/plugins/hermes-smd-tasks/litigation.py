@@ -1,8 +1,8 @@
-"""Agent-facing tools for the litigation status job (the firm's litigation
+"""Agent-facing tools for the litigation status task (the firm's litigation
 status list, re-read from the matters and filed as a workbook; ss-console
 litigation_verbs.py).
 
-The drafting job's shape (drafting.py). WHO ASKED IS NEVER THE MODEL'S TO SAY:
+The drafting task's shape (drafting.py). WHO ASKED IS NEVER THE MODEL'S TO SAY:
 ``requester``, ``message_ref`` and ``request_text`` are filled HERE from the
 turn's verified inbound origin; the tool schema has no field for any of them.
 A turn no email opened submits nothing. The scheduled run is not submitted
@@ -17,8 +17,8 @@ files the list covers, by name (the broker resolves each against the firm's
 authored lists and refuses a name it cannot; one side named covers every
 matter they hold any staff role on), or the whole firm. Both sides named: only
 the matters where both hold. The broker checks the rest (the skill enabled,
-the requester on scope.admins, the filing target, no unfinished litigation job
-for that scope, the monthly cap) and answers with a job id or a reason to relay
+the requester on scope.admins, the filing target, no unfinished litigation task
+for that scope, the monthly cap) and answers with a task id or a reason to relay
 as it comes back.
 """
 
@@ -172,7 +172,7 @@ def litigation_task_status(args: dict[str, Any], **_: Any) -> str:
         task.setdefault("job_id", task_id)
     out: dict[str, Any] = {"job": task}
     if task is not None and task.get("state") == "failed":
-        # A failed litigation job is SMD's to resolve, never the client's. This
+        # A failed litigation task is SMD's to resolve, never the client's. This
         # shape is what the audit plugin records as a shortfall (code
         # litigation_job_failed), which raises SMD's shortfall alert; the
         # client is told nothing.

@@ -1,6 +1,6 @@
-"""A matter prepared once for the job runner's agent: every file's text by page, and a summary of each.
+"""A matter prepared once for the runner's agent: every file's text by page, and a summary of each.
 
-WHY (the Captain, 2026-12-15: quality and affordability are both required). The job runner's agent was handed
+WHY (the Captain, 2026-12-15: quality and affordability are both required). The runner's agent was handed
 the raw matter folder and read it again in every session, PDF by PDF and scan by scan, at full price. Code now
 reads the matter once, at the batch's half price, and the agent works from what it wrote. No page-bearing bytes
 are under the row's home when the worker starts:
@@ -30,7 +30,7 @@ long file's summary is one batched call under finisher/prepare-summary-brief.md,
 on the page it cites, at $0, and a line that fails is dropped.
 
 THE PRIVILEGE WALL, every kind. A saved email between the firm and its client, or inside the firm, is held out
-by records_contract.wall ``wall_reason`` on its addresses (the demand lane's rule, tasks/demand/pull.py), and a
+by records_contract.wall ``wall_reason`` on its addresses (the demand kind's rule, tasks/demand/pull.py), and a
 printed one by ``printed_email_wall``: no text, no summary, no page read, no Word copy, ``"walled": true``. A seat
 that answers without the firm's privilege settings, or without the client's contacts, walls every saved email
 and every page shaped like a printed email (fail closed). A seat that cannot be reached is no answer at all:
@@ -351,7 +351,7 @@ def probe(home: Path, matter: str) -> list[str]:
     return sorted(str(p) for p in folder.rglob("*") if p.is_file() and p.name != ".lock") if folder.is_dir() else []
 
 
-#: How long one ``prepare`` call from bin/ops-monitor may wait on its batches before it ends ``continue``.
+#: How long one ``prepare`` call from bin/ops-supervisor may wait on its batches before it ends ``continue``.
 SITTING_S = 3000.0
 
 
@@ -365,7 +365,7 @@ def again(row_home: Path, seat_app: str, repo: Path, given: Path | None = None) 
         got = asked(seat, "handover_row", {"owed_id": row_home.name}, "handover_row")
     except Unreachable:  # the row is prepared on the next call
         return "continue:prepare.unreachable.handover_row"
-    if not got.get("ok"):  # a closed row in the spelling every closed code reaches ops-monitor in
+    if not got.get("ok"):  # a closed row in the spelling every closed code reaches ops-supervisor in
         return f"failed:{still_ours.refused(str(got.get('error') or ''))}"
     try:
         cap = float((row_home / "cap_usd").read_text().strip())
@@ -374,7 +374,7 @@ def again(row_home: Path, seat_app: str, repo: Path, given: Path | None = None) 
     try:
         end = prepare(row_home, row_home / "inputs" / "matter", seat, got["row"], cap,
                       deadline=time.monotonic() + SITTING_S, given=given)  # fmt: skip
-    except Exception as exc:  # noqa: BLE001 - one line, always: ops-monitor reads only the last
+    except Exception as exc:  # noqa: BLE001 - one line, always: ops-supervisor reads only the last
         _log(f"prepare: {type(exc).__name__}")
         return "failed:prepare_error"
     if end["state"] == "failed":

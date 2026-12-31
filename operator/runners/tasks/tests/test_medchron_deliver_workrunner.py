@@ -1,6 +1,6 @@
-"""`tasks.medchron.deliver_by_smd --by workrunner`: the work runner's chronology
+"""`tasks.medchron.deliver_by_smd --by workrunner`: the workspace's chronology
 delivery, recorded once, as the Operator's own, debiting exactly the pages read
-and the run's own cost (2026-12-07, the chronology's move onto the rebuilt job
+and the run's own cost (2026-12-07, the chronology's move onto the rebuilt task
 runner).
 
 What each group stands against:
@@ -8,7 +8,7 @@ What each group stands against:
 * the digest: a confirm whose answer was lost and is sent again would record
   the delivery twice and wake two replies to the firm;
 * the attribution: a delivery the Operator finished stamped ``by: smd`` reads as
-  SMD stepping in, and the lane's "finished with nobody" count never moves;
+  SMD stepping in, and the kind's "finished with nobody" count never moves;
 * the pages: a covered file with no pages read is skipped by the next update
   with none of it in the chronology, and an update that re-lists covered files
   debits their pages twice;
@@ -45,7 +45,7 @@ RECORD: dict[str, Any] = {
     "read": [{"file_id": "d1", "pages": [1, 2, 3]}, {"file_id": "d2", "pages": [4, 7]}],
 }
 TAKEN = {"claimed": False, "state": dbs.DOCUMENT_DELIVERABLES}
-#: The ledger row of a job the firm's workspace took (``workspace_task take``).
+#: The ledger row of a task the firm's workspace took (``workspace_task take``).
 TAKEN_ROW = {
     "state": "running",
     "reason": "workrunner: taken by the firm's workspace (medical-chronology-maintainer)",
@@ -153,7 +153,7 @@ def test_the_digest_covers_every_fact_recorded():
 
 def test_a_repeated_confirm_after_a_lost_answer_records_nothing_and_exits_zero(tmp_path, monkeypatch, capsys):
     """Risk 9c: the seat recorded the delivery and its answer was lost; the
-    work runner sends the same confirm again."""
+    workspace sends the same confirm again."""
     d, broker = _seat(tmp_path)
     _main(d, monkeypatch, tmp_path, "--dry-run")
     dig = _digest(capsys)
@@ -311,7 +311,7 @@ def test_a_run_on_the_subscription_is_recorded_at_no_cost_with_its_pages(tmp_pat
     fields = broker.records[-1][2]
     assert fields["pages"] == 5 and fields["cents"] == 0
     assert fields["delivery"]["pages_read"] == {"d1": 3, "d2": 2}
-    assert fields["delivery"]["metered"] is False  # the delivery record says how the job ran
+    assert fields["delivery"]["metered"] is False  # the delivery record says how the task ran
     assert fields["pages_debit"] is True  # its pages debit the cycle at 0 cents
 
 
@@ -340,7 +340,7 @@ def test_the_review_notes_counts_ride_the_delivery_for_the_reply(tmp_path):
     assert one != other  # the counts are part of what the confirm confirms
 
 
-#: The bar a chronology met before it was filed, as the work runner's record carries it (one per client).
+#: The bar a chronology met before it was filed, as the workspace's record carries it (one per client).
 BAR = {"visits": 6, "pages": 58, "rows": 412, "missing": 2, "sentences": 233, "wrong": 0, "readings": 1,
        "control": "caught", "met": True, "checked_by_smd": False, "basis": "rate"}  # fmt: skip
 #: A hold a person at SMD cleared: filed as it was left, said so.
@@ -417,7 +417,7 @@ def test_pages_past_the_cycles_left_plus_approved_are_refused(tmp_path, left, ap
         return
     with pytest.raises(dbs.Refused, match="^over_allowance_unapproved: "):
         dbs.plan(d, JOB, _rec(), update=False, by=dbs.DOCUMENT_DELIVERABLES)
-    assert broker.records == [] and broker.allowance_calls[-1] == JOB  # this job's own work left out
+    assert broker.records == [] and broker.allowance_calls[-1] == JOB  # this task's own work left out
 
 
 def test_notes_carry_the_same_counts():
@@ -438,7 +438,7 @@ OLD_FILING = [{"id": "file-new", "name": "Chronology.docx", "size": 737000, "mod
 def test_notify_reads_each_file_back_by_sha_however_long_ago_it_was_filed(tmp_path, monkeypatch):
     """A filing two weeks before the record (a joint matter across two days, a filing
     just before midnight, a retry the next morning): the hand route's today rule would
-    refuse it forever; the work runner proves the bytes instead."""
+    refuse it forever; the workspace proves the bytes instead."""
     from tasks.medchron import workspace_delivery
 
     d, broker = _seat(tmp_path)
@@ -500,7 +500,7 @@ def test_an_update_that_reads_a_covered_file_again_is_refused(tmp_path):
 
 
 def _take(life: Any, jid: str) -> None:
-    """The workspace takes the queued job (``workspace_task take``)."""
+    """The workspace takes the queued task (``workspace_task take``)."""
     from tasks.medchron import workspace_task
 
     workspace_task.take(life.lane, jid, by=dbs.DOCUMENT_DELIVERABLES)
@@ -577,7 +577,7 @@ def test_on_the_real_ledger_the_cycle_moves_by_the_pages_read_and_the_cost_lands
     assert got["update"]["pages_used"] == used + 9 and got["update"]["cents_used"] == cents + 3150
     graded = {g["job_id"]: g for g in got["grades"]}
     assert graded and all(g["state"] == "delivered" for g in graded.values())
-    # The first job is unaided; the update is aided only by the same-matter rule
-    # (another job on the matter within 7 days), never by who delivered it.
+    # The first task is unaided; the update is aided only by the same-matter rule
+    # (another task on the matter within 7 days), never by who delivered it.
     assert any(g["unaided"] for g in graded.values())
     assert all(not any(r.startswith("by_") for r in g["aided"]) for g in graded.values())

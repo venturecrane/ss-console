@@ -1,4 +1,4 @@
-"""The hourly triage's next step for a drafting job that ended held or failed,
+"""The hourly triage's next step for a drafting task that ended held or failed,
 by the leading code of its reason (``runners/tasks/tasks/drafting/outcome.py``
 REASON_CODES; who owns each and how it ends is ``drafting/endings.py``).
 
@@ -34,7 +34,7 @@ STEPS: dict[str, str] = {
         "Held: code could not tell what to draft from the request. Read the request and the reason on the seat, "
         "then queue it again with what it needs, or draft it by hand; the firm hears only the delivery."
     ),
-    # The finisher (removed 2026-12-12; a past row may still carry these): its accepted rows were not
+    # The seat's finish step (removed 2026-12-12; a past row may still carry these): its accepted rows were not
     # filed and nothing was sent; the requester was told nothing.
     "finisher_unfiled": "Nothing was filed. Finish it by hand.",
     # A new version is on the matter and the delivery is not recorded: running anything again files twice.
@@ -187,13 +187,13 @@ TRIAGE: dict[str, str] = {
 
 
 def noted(lane: str, reason: Optional[str]) -> Optional[str]:
-    """The triage line for a DELIVERED drafting job that left a part for SMD
+    """The triage line for a DELIVERED drafting task that left a part for SMD
     (a code its reason carries is ``smd_noted``): each such code's line; None
     for every other delivery."""
     if lane != WORK_KIND:
         return None
     # Every SMD code the reason carries, not only its first: a firm-rule defect
-    # follows the lane's own reason (an exhibit hold), and both are named
+    # follows the kind's own reason (an exhibit hold), and both are named
     # (rule keeper R1, review R1-3). ``reason`` is the codes ``carried`` kept, or
     # the reason as written.
     text = str(reason or "").strip()
@@ -209,7 +209,7 @@ _CODE = re.compile(r"(?:^|; )([a-z_]+):")
 def carried(lane: str, reason: object) -> Optional[str]:
     """The drafting codes a delivered reason carries, space-separated, in order:
     only words this table knows, never the free text around them. None for
-    another lane or a reason with no code (the caller keeps its leading word)."""
+    another kind of work or a reason with no code (the caller keeps its leading word)."""
     if lane != WORK_KIND or not isinstance(reason, str):
         return None
     codes = [c for c in dict.fromkeys(_CODE.findall(reason.strip().lower())) if c in TRIAGE]
@@ -217,7 +217,7 @@ def carried(lane: str, reason: object) -> Optional[str]:
 
 
 def next_step(lane: str, code: Optional[str]) -> Optional[str]:
-    """The triage line for a drafting job's reason code; None for another lane
+    """The triage line for a drafting task's reason code; None for another kind of work
     or a code with no row (the caller prints its generic line)."""
     if lane != WORK_KIND or not code:
         return None

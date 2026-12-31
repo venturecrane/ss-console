@@ -7,7 +7,7 @@ rc=0
 ok() { printf 'PASS %s\n' "$1"; }
 bad() { printf 'FAIL %s\n' "$1"; rc=1; }
 
-# A job runs over several ticks; a Machine restart mid-way resumes it only when the claim
+# A task runs over several ticks; a Machine restart mid-way resumes it only when the claim
 # can tell this boot from the one it started under (bin/ops-coordinator-take, BOOT). The boot id is READ: a
 # /proc file reports size 0 however much it holds, so `-s` failed this check on every workspace
 # (2026-12-07). OPS_BOOT_ID_FILE names another file, and `ops-selftest --boot-id` runs this check alone
@@ -107,7 +107,7 @@ if [ -f /etc/smd-ops-workspace ]; then
   # The walls of the user the walled agent runs as (bin/walls,
   # docs/runbooks/operator/finisher.md), proven as that user: it cannot read
   # /home/ops or the Max login, holds no seat, mail, model or login credential,
-  # cannot run fly, gh or the mail tools, sudo gives it nothing, and its job
+  # cannot run fly, gh or the mail tools, sudo gives it nothing, and its task
   # dir is the encrypted volume. Each wall prints its own PASS or FAIL line.
   if id walled >/dev/null 2>&1; then
     canary=$(sudo -n -u walled /opt/ops/bin/walls 2>&1)

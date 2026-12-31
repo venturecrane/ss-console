@@ -7,12 +7,12 @@ served copy is stocked as the firm's own (``form_stock``), its sha256 is held
 against every file the Operator filed, read from the records each filing
 writes:
 
-* a work-runner job's home on the workspace: ``filed.json`` (its receipts:
+* a workspace task's home on the workspace: ``filed.json`` (its receipts:
   ``name``, ``file_id``, ``sha256`` per filed file, ``seat_job``) and
   ``delivered.json``;
-* a seat job's directory: ``delivery.json`` (the send record's rows,
+* a seat task's directory: ``delivery.json`` (the send record's rows,
   ``tasks/filing.py`` ``SendRecord``) and ``receipts.json``;
-* an export of the broker's delivered jobs: rows whose ``delivery_json``
+* an export of the broker's delivered tasks: rows whose ``delivery_json``
   carries the delivered ``files`` (``drafting/deliver_by_smd.py``).
 
 Every dict in a record that names a filed file (a ``sha256`` of 64 lowercase
@@ -20,8 +20,8 @@ hex beside a ``file_id`` or a ``name``) counts, and every filed form's
 fingerprint (``propound.FINGERPRINT_KEY``, the record writer of #4611): a copy
 served after the attorney dated and signed it is not our bytes, but says what
 our filed form says. The Operator's only maker of
-a DISC-001 is ``drafting/forms/propound.py``, which runs in the work-runner
-route, so the work runner's job homes are where its filed forms are recorded.
+a DISC-001 is ``drafting/forms/propound.py``, which runs in the firm's
+workspace, so its task homes are where its filed forms are recorded.
 
 Fails closed: a path that does not exist, no record found under the paths
 given, or a record that cannot be read or parsed raises ``RecordsUnreadable``;

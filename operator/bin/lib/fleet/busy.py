@@ -1,18 +1,18 @@
-"""The busy gate: never restart a seat in the middle of a job.
+"""The busy gate: never restart a seat in the middle of a task.
 
 Read LIVE, by `fly machine exec` (HTTPS, no tunnel), at the moment of decision, by the shipped
 remote_busy_probe.py (works on images that predate any fleet tooling). D1's
 heartbeat columns are a dashboard, not a gate: a heartbeat is minutes old by
-construction, and on images before the lane beat threads a running chronology's
+construction, and on images before the kind of work beat threads a running chronology's
 heartbeat goes stale for the whole run.
 
 BUSY means any of:
-  * a lane's job child pid is alive, or a lane heartbeat names a running job;
-  * a lane has wakes pending (a finished job's notice not yet sent);
+  * a kind's task child pid is alive, or a kind heartbeat names a running task;
+  * a kind of work has wakes pending (a finished task's notice not yet sent);
   * a DELIVER turn started in the last TURN_BUSY_S and its reply is not yet
-    seen (the wake is consumed, so the lane reads idle while the turn sends);
+    seen (the wake is consumed, so the kind of work reads idle while the turn sends);
   * a live gateway reports turns in flight: an answer to an inbound email is
-    no lane and no cron. Asked live first (the gateway's ``active-work`` control
+    no kind of work and no cron. Asked live first (the gateway's ``active-work`` control
     verb, what Hermes' own restart guard asks); the ``active_agents`` snapshot in
     gateway_state.json is read only from a gateway that does not answer it;
   * a gateway process is still STARTING: no gateway_state.json names its pid
@@ -22,14 +22,14 @@ BUSY means any of:
     minutes, and a release replaced the Machine mid-startup). One starting for
     longer than GATEWAY_STARTING_MAX_S is wedged, not working, and is not busy:
     a release is then the remedy, not the harm;
-  * a lane daemon is alive but its heartbeat is STALE: it cannot be shown idle,
+  * a kind daemon is alive but its heartbeat is STALE: it cannot be shown idle,
     so it is treated as busy (a stale heartbeat never reads as idle), unless
-    the live daemon started after that beat was written: then it is a lane the
+    the live daemon started after that beat was written: then it is a kind of work the
     daemon does not run, left on the volume, and says nothing about now;
   * a managed cron (``op-managed:``) fires within the window, or fired within
     the last few minutes (its turn may still be running in the gateway);
   * a client workspace's seat call is in flight (2026-12-14: a scheduled slot failed three times in one day,
-    at 09:20, 10:21 and 12:04 MST, and a revision job was mid-read at the 12:04 restart). The workspace is
+    at 09:20, 10:21 and 12:04 MST, and a revision task was mid-read at the 12:04 restart). The workspace is
     another app this run holds no token for (ADR 0054), so its calls show themselves on the seat: each runs
     under the release guard's shell, whose argument names the most the call can run (tasks/seat_bound.py).
     The marker says ``"workspace": true`` only while nothing else holds the release (BusyGate
@@ -49,8 +49,8 @@ bind mount of it) and survive the restart.
 The quiesce marker (no new claims; expires on its own) is written BEFORE the
 first probe, every time, and the gate answers idle only from a probe taken after
 the marker stood. A first probe that read idle used to return with no marker
-(2026-11-19 and 11-22): queued and between-retry jobs read idle by design, so a
-lane could claim one between the check and the restart, and the restart killed
+(2026-11-19 and 11-22): queued and between-retry tasks read idle by design, so a
+kind of work could claim one between the check and the restart, and the restart killed
 it. Busy -> keep the marker ahead of its expiry and poll until idle, up to a
 cap. The cap ends in WAITING_IDLE: the seat is skipped with the reason, never
 deployed mid-task. The caller clears the marker once its release has decided
@@ -129,7 +129,7 @@ class Verdict:
     busy: bool
     reasons: list[str] = field(default_factory=list)
     facts: dict[str, Any] = field(default_factory=dict)
-    # What the probe saw that is NOT work (a stale job-child pidfile): said, never busy.
+    # What the probe saw that is NOT work (a stale task-child pidfile): said, never busy.
     notes: list[str] = field(default_factory=list)
     # A workspace call past its own bound: also in notes, and named in the seat's outcome (take_pause_note).
     overdue: list[str] = field(default_factory=list)
@@ -145,9 +145,9 @@ def _work_kind_reasons(lane: dict[str, Any], stale_after: float) -> list[str]:
     if int(lane.get("wakes_pending") or 0) > 0:
         out.append(f"{name}: {lane['wakes_pending']} wake(s) pending")
     age = lane.get("age_s")
-    # A file the live daemon never wrote is a lane it does not run (ADR 0100: a
-    # seat that stopped authoring a lane keeps the old beat on the volume). A
-    # running job still shows as its child pid above.
+    # A file the live daemon never wrote is a kind of work it does not run (ADR 0100: a
+    # seat that stopped authoring a kind of work keeps the old beat on the volume). A
+    # running task still shows as its child pid above.
     leftover = lane.get("written_before_daemon") is True
     if lane.get("daemon_alive") and not leftover and (age is None or float(age) > stale_after):
         out.append(f"{name}: heartbeat stale ({age}s) with its daemon alive; cannot show it idle")
@@ -198,7 +198,7 @@ def _child_reasons(facts: dict[str, Any]) -> list[str]:
 
 
 def _stale_notes(facts: dict[str, Any]) -> list[str]:
-    """A job-child pidfile the probe did not believe (its pid dead, or the file
+    """A task-child pidfile the probe did not believe (its pid dead, or the file
     older than this boot): a daemon killed mid-task left it. Not work: a restart
     cuts nothing off, so it never holds a release or defers a rollback."""
     out = []
@@ -282,8 +282,8 @@ def decide(
     behind: float = CRON_BEHIND_S,
     target: dict[str, str] | None = None,
 ) -> Verdict:
-    """Busy for a forward release. ``target``: the release's lane fingerprints, which
-    decide whether a job paused for a release may count as idle (drain.paused_reasons)."""
+    """Busy for a forward release. ``target``: the release's kind fingerprints, which
+    decide whether a task paused for a release may count as idle (drain.paused_reasons)."""
     reasons = _child_reasons(facts)
     for work_kind in facts.get("lanes") or []:
         reasons.extend(_work_kind_reasons(work_kind, stale_after))
@@ -301,9 +301,9 @@ def decide(
 def decide_rollback(facts: dict[str, Any]) -> Verdict:
     """Busy for a ROLLBACK: only work a restart would really cut off.
 
-    A live job child, a gateway turn in flight, a DELIVER turn still sending, a client workspace's seat call
+    A live task child, a gateway turn in flight, a DELIVER turn still sending, a client workspace's seat call
     in flight (within its bound).
-    Everything else ``decide`` counts (a gateway still starting, a stale lane
+    Everything else ``decide`` counts (a gateway still starting, a stale kind of work
     heartbeat, a store it could not read, a cron window, an email being tried
     against the gateway) is what a broken
     release looks like from outside: a crash-looping gateway is "starting" with
@@ -336,7 +336,7 @@ def quiesce_source(
     restarted: bool = False,
 ) -> str:
     """The seat-side marker writer with its ARGS. ``drain_lanes`` non-empty adds the marker's
-    ``drain`` key, ``{"<lane>": "<target fingerprint>"}`` (drain.py); ``workspace`` its
+    ``drain`` key, ``{"<kind>": "<target fingerprint>"}`` (drain.py); ``workspace`` its
     ``"workspace": true``, which holds the client workspace's new seat calls back (tasks/seat_bound.py) and, until
     ``restarted`` is said too, new mail (the overlay's shared/release_hold.py)."""
     args: dict[str, Any] = {"action": action, "by": by, "until": until, "reason": reason, "prefix": prefix}
@@ -367,13 +367,13 @@ class BusyGate:
         self.sleep = sleep
         self.clock = clock
         self.probe_source = (HERE / "remote_busy_probe.py").read_text(encoding="utf-8")
-        # The lanes a release may pause (operator/fleet/drain-work-kinds.yaml), read when first needed.
+        # The kinds a release may pause (operator/fleet/drain-work-kinds.yaml), read when first needed.
         self._drain_work_kinds = drain_work_kinds
-        # Per seat, until clear(): the release's lane fingerprints, and the drain the marker carries.
+        # Per seat, until clear(): the release's kind fingerprints, and the drain the marker carries.
         self._target: dict[str, dict[str, str]] = {}
         self._drain: dict[str, dict[str, str]] = {}
         self._drain_at: dict[str, float] = {}
-        # Per seat, until taken: the line saying a job paused for this release (take_pause_note).
+        # Per seat, until taken: the line saying a task paused for this release (take_pause_note).
         self._pause_note: dict[str, str] = {}
         # Per seat, until taken: the workspace calls past their bound the release did not wait on.
         self._overdue: dict[str, str] = {}
@@ -383,7 +383,7 @@ class BusyGate:
         self._up: set[str] = set()
 
     def take_pause_note(self, seat: str) -> str:
-        """ "" or one line naming each job that paused for this release: its lane, its job id
+        """ "" or one line naming each task that paused for this release: its kind, its task id
         and the seconds from the pause request to the idle read, and each client workspace seat
         call the release went ahead without (past its own bound). The release puts it in the
         seat's outcome, so the tick summary and `fleet status` show every pause and resume."""
@@ -401,13 +401,13 @@ class BusyGate:
         took = self.clock() - self._drain_at[seat]
         tasks = [j for j in drain.paused_tasks(verdict.facts)[0] if j["lane"] in asked]
         if not tasks:
-            return  # the job ended on its own after the ask: nothing paused, nothing to say
+            return  # the task ended on its own after the ask: nothing paused, nothing to say
         named = ", ".join(f"{j['lane']} job {j['job_id']}" for j in tasks)
         self._pause_note[seat] = f"paused for this release: {named}, idle {took:.0f}s after the pause was asked"
         log(f"{seat}: {self._pause_note[seat]}")
 
     def set_target(self, seat: str, fingerprints: dict[str, str]) -> None:
-        """The lane fingerprints of the bundle this release leaves the seat on (drain.work_kind_fingerprints)."""
+        """The kind fingerprints of the bundle this release leaves the seat on (drain.work_kind_fingerprints)."""
         self._target[seat] = dict(fingerprints)
 
     def _judge(self, seat: str) -> Callable[[dict[str, Any]], Verdict]:
@@ -444,7 +444,7 @@ class BusyGate:
 
     def clear(self, seat: str) -> None:
         """Best effort: a new boot ignores an expired marker anyway. Ends the seat's drain too:
-        a job asked to pause carries on once the marker is gone."""
+        a task asked to pause carries on once the marker is gone."""
         self._target.pop(seat, None)
         self._ws.discard(seat)
         self._up.discard(seat)
@@ -484,7 +484,7 @@ class BusyGate:
         """Idle verdict, or the last busy verdict once ``max_wait`` has passed.
 
         The marker is written first, so an idle verdict always comes from a
-        probe taken while no lane could claim: nothing starts between this
+        probe taken while no kind of work could claim: nothing starts between this
         answer and the caller's restart, nor at the new boot (the supervisor
         keeps a live fleet marker across the stop). A seat with no Machine has
         nothing to mark and nothing running.
@@ -497,7 +497,7 @@ class BusyGate:
         A seat that cannot be marked or probed (a Machine that never came up,
         an image whose exec is broken) is rolled back, not left down on the
         failing image: the release's marker has stood since before its deploy,
-        so no lane can have claimed anything since.
+        so no kind of work can have claimed anything since.
         """
         try:
             return self._wait(seat, max_wait, log, decide_rollback)
@@ -506,7 +506,7 @@ class BusyGate:
             return Verdict(False, [f"seat unreadable at the rollback ({exc}); the release marker stood throughout"])
 
     def restarted(self, seat: str, log: Callable[[str], None]) -> None:
-        """The release's restart is over: new mail goes through again, while lanes and the workspace's calls
+        """The release's restart is over: new mail goes through again, while kinds and the workspace's calls
         stay held for the checks that follow (up to half an hour, and a rollback's wait holds mail again)."""
         self._up.add(seat)
         self.renew(seat, log)
@@ -519,10 +519,10 @@ class BusyGate:
             log(f"{seat}: could not renew the quiesce marker ({exc}); it stands until its expiry")
 
     def _redrain(self, seat: str, verdict: Verdict, log: Callable[[str], None], quiesce: Callable[[], None]) -> None:
-        """After a busy forward probe: ask the seat to pause its running jobs, or stop asking.
+        """After a busy forward probe: ask the seat to pause its running tasks, or stop asking.
 
         The marker carries ``drain`` only while the probe shows nothing but
-        pausable jobs (drain.drain_for); any other reason withdraws it, so a job
+        pausable tasks (drain.drain_for); any other reason withdraws it, so a task
         is never paused for a release that will wait anyway.
         """
         if self._drain_work_kinds is None:
@@ -622,8 +622,8 @@ class BusyGate:
                     self._note_pause(seat, verdict, log)
                 self._note_overdue(seat, verdict, log)
                 return verdict
-        # What the gate can know: it asked, and the probe never showed the job paused.
-        # A seat declines (its lane code changes, its jobs bundle cannot pause yet)
+        # What the gate can know: it asked, and the probe never showed the task paused.
+        # A seat declines (its kind code changes, its tasks bundle cannot pause yet)
         # exactly as it would look with no safe point reached.
         paused = {j["lane"] for j in drain.paused_tasks(verdict.facts)[0]}
         for work_kind in [x for x in self._drain.get(seat, {}) if x not in paused] if drains else []:

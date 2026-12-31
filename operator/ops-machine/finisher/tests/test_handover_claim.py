@@ -1,6 +1,6 @@
-"""A hand-over row on the workspace: one claim at a time per matter or thread beside other hand-overs, never beside
-a live recipe document job nor ahead of a job of the group waiting on a usage limit, carried by its own driver under its own wall, and a could-not
-ending is over (docs/plans/job-runner/map.md)."""
+"""A handed request row on the workspace: one claim at a time per matter or thread beside other handed requests, never
+beside a live recipe document task nor ahead of a task of the group waiting on a usage limit, carried by its own driver
+under its own wall, and a could-not ending is over (docs/plans/job-runner/map.md)."""
 
 from __future__ import annotations
 
@@ -36,8 +36,8 @@ OTHER = "m00000000000000bb"
 
 
 def test_a_hand_over_waits_only_while_another_live_hand_over_is_on_its_matter(tmp_path: Path) -> None:
-    """FALSIFIER: drop the keys and a hand-over waits on every live claim of the documents group: a firm's
-    requests, all hand-overs, start one per tick whatever their matter (2026-12-15)."""
+    """FALSIFIER: drop the keys and a handed request waits on every live claim of the documents group: a firm's
+    requests, all handed requests, start one per tick whatever their matter (2026-12-15)."""
     t = 1_000_000
     first = "01HFFFFFFFFFFFFFFFFFFFFFFF"
     assert _claim(tmp_path, "start", first, "as_asked", "workrunner", MATTER, now=t).split()[0] == "STARTED"
@@ -53,8 +53,8 @@ def test_a_hand_over_waits_only_while_another_live_hand_over_is_on_its_matter(tm
 
 
 def test_a_hand_over_waits_while_a_recipe_document_job_is_live_whatever_its_keys(tmp_path: Path) -> None:
-    """FALSIFIER: let the keys decide between a hand-over and a recipe job (whose claim names no matter) and
-    the hand-over runs beside a recipe job on its matter, both filing a revision; the recipe job waits too."""
+    """FALSIFIER: let the keys decide between a handed request and a recipe task (whose claim names no matter) and
+    the handed request runs beside a recipe task on its matter, both filing a revision; the recipe task waits too."""
     t = 1_500_000
     assert _claim(tmp_path, "start", RECIPE, "discovery_response", "workrunner", now=t).split()[0] == "STARTED"
     assert _claim(tmp_path, "start", ROW, "as_asked", "workrunner", MATTER, now=t + 1).split() == [
@@ -139,7 +139,8 @@ def test_a_hand_over_runs_its_own_driver_and_a_could_not_ending_is_over(tmp_path
 def test_a_request_passed_on_at_intake_is_taken_by_the_eight_components_whatever_the_switch_says(
     tmp_path: Path,
 ) -> None:
-    """The one driver of a hand-over; its task is left for bin/ops-supervisor, never in the form a person takes. FALSIFIER:
+    """The one driver of a handed request; its task is left for bin/ops-supervisor, never in the form a person takes.
+    FALSIFIER:
     read the switch here, and a request is taken by code nothing here can finish."""
     for n, value in enumerate((None, True, "standalone")):
         tmp = tmp_path / str(n)
@@ -188,8 +189,8 @@ def test_a_could_not_hand_over_leaves_one_hand_work_task_however_often_it_ends(t
 def test_a_recipe_job_ended_as_hand_work_leaves_the_same_task_naming_its_order(tmp_path: Path) -> None:
     """A discovery set whose form alone could not be filled (no served copy stocked) ends could_not with its order
     kept as codes beside it (seat_order.hand_work): the same one task, naming the matter and the order file. A
-    recipe job's could_not with no order kept (litigation's list allowance) leaves none (below). FALSIFIER: the
-    old guard, as_asked alone, leaves no task and the job waits on nobody."""
+    recipe task's could_not with no order kept (litigation's list allowance) leaves none (below). FALSIFIER: the
+    old guard, as_asked alone, leaves no task and the task waits on nobody."""
     run_home = tmp_path / "home" / "workrunner" / ROW
     run_home.mkdir(parents=True)
     (run_home / "matter").write_text("M-9")
@@ -234,7 +235,7 @@ def test_a_recipe_kind_still_runs_the_seat_job_driver(tmp_path: Path) -> None:
 
 
 def test_the_tick_starts_a_hand_over_row_as_a_work_runner_claim(tmp_path: Path) -> None:
-    """The candidate line ``handover`` is the work runner's: claimed in workrunner mode, kind as_asked."""
+    """The candidate line ``handover`` is the workspace's: claimed in ``workrunner`` mode, kind as_asked."""
     tick = tmp_path / "bin" / "ops-coordinator-tick"
     tick.parent.mkdir()
     shutil.copy(BIN / "ops-coordinator-tick", tick)
@@ -293,7 +294,7 @@ def test_a_recipe_job_waits_for_a_live_hand_over_and_recipe_jobs_still_run_besid
 
 
 def _drafting_kinds() -> list[str]:
-    """Every drafting class the seat runs a job for (``workrunner_adapters/row_home.py`` ``KIND_OF``), read from
+    """Every drafting class the seat runs a task for (``workrunner_adapters/row_home.py`` ``KIND_OF``), read from
     its source so a class added there and not to the claim's documents group fails here."""
     import ast
 
@@ -310,8 +311,8 @@ def _drafting_kinds() -> list[str]:
 
 
 def test_every_drafting_kind_and_its_revision_holds_a_hand_over(tmp_path: Path) -> None:
-    """FALSIFIER: a drafting class missing from DOCUMENTS (a kind only a job makes, pleadings_chart or
-    osc_response, as #4555 left it) runs beside a hand-over on the same matter and the same accounts."""
+    """FALSIFIER: a drafting class missing from DOCUMENTS (a kind only a task makes, pleadings_chart or
+    osc_response, as #4555 left it) runs beside a handed request on the same matter and the same accounts."""
     kinds = _drafting_kinds()
     assert {"memo", "pleadings_chart", "osc_response"} <= set(kinds)
     t = 1_000_000
@@ -331,8 +332,8 @@ def _seat_answers(tmp: Path, line: str) -> str:
 
 def test_a_held_revision_goes_to_the_hand_over_and_is_never_mailed(tmp_path: Path) -> None:
     """Today's miss, invented ids: a revision held on a stop no code was listed for goes to the workspace's
-    hand-over, carrying its code and job, and the claim ends done (the tick mails only held claims). FALSIFIER:
-    take the catch-all's hand-over out and this ends held, mailed to SMD."""
+    handed request, carrying its code and task, and the claim ends done (the tick mails only held claims). FALSIFIER:
+    take the catch-all's handed request out and this ends held, mailed to SMD."""
     seam = _seat_answers(tmp_path, f"HANDOVER {ROW} opened revise_no_such_number")
     _, ended = _run(tmp_path, "revise_mediation_brief", "help_revise_no_such_number", OPS_WORKRUNNER_HANDOVER=seam)
     assert ended == f"end {ROW} 1 done handed_over:revise_no_such_number"
@@ -345,7 +346,8 @@ def test_a_held_revision_goes_to_the_hand_over_and_is_never_mailed(tmp_path: Pat
 
 
 def test_a_demand_failure_goes_to_the_hand_over_the_same_way(tmp_path: Path) -> None:
-    """The variation: another lane, another ending shape (a demand content failure the kind declares), the same one rule."""
+    """The variation: another kind of work, another ending shape (a demand content failure the kind declares), the same
+    one rule."""
     seam = _seat_answers(tmp_path, f"HANDOVER {ROW} opened placeholder_in_paper")
     _, ended = _run(tmp_path, "demand_letter", "help_placeholder_in_paper", OPS_WORKRUNNER_HANDOVER=seam)
     assert ended == f"end {ROW} 1 done handed_over:placeholder_in_paper"
@@ -371,12 +373,12 @@ def test_an_ending_that_is_not_a_hold_of_the_work_is_never_offered_to_the_hand_o
 @pytest.mark.parametrize(
     ("kind", "end", "seat_says", "claim", "task"),
     [
-        # (1) the hand-over takes it: done, never mailed, no task.
+        # (1) the handed request takes it: done, never mailed, no task.
         ("revise_memo", "help_rule_unmet", "opened rule_unmet", "done handed_over:rule_unmet", False),
         # (2) work nobody could finish: done, one hand-work task the workspace's next session takes.
         ("as_asked", "could_not:work_not_finished", "", "done could_not:work_not_finished", True),
         ("discovery_set", "could_not:form_not_stocked", "", "done could_not:form_not_stocked", True),
-        # (3) an SMD page: an ask only SMD decides, or a hand-over that could not open.
+        # (3) an SMD page: an ask only SMD decides, or a handed request that could not open.
         ("revise_memo", "help_allowance_spent", "kept not_admitted", "held workrunner_help_allowance_spent", False),
         ("memo", "help_rule_unmet", "kept seat_broker_unreachable", "held workrunner_help_rule_unmet", False),
         ("memo", "needs_firm:which_set", "", "held needs_firm:which_set", False),
@@ -385,8 +387,8 @@ def test_an_ending_that_is_not_a_hold_of_the_work_is_never_offered_to_the_hand_o
 def test_every_held_job_that_filed_nothing_reaches_exactly_one_of_the_three_endings(
     tmp_path: Path, kind: str, end: str, seat_says: str, claim: str, task: bool
 ) -> None:
-    """Nothing dropped (the Captain, 12-14): finished by the hand-over, a hand-work task, or SMD paged (a held claim
-    is what the tick mails). Never a done claim with neither a hand-over nor a task behind it."""
+    """Nothing dropped (the Captain, 12-14): finished by the handed request, a hand-work task, or SMD paged (a held
+    claim is what the tick mails). Never a done claim with neither a handed request nor a task behind it."""
     run_home = tmp_path / "home" / "workrunner" / ROW
     run_home.mkdir(parents=True)
     if kind == "discovery_set":
@@ -398,7 +400,7 @@ def test_every_held_job_that_filed_nothing_reaches_exactly_one_of_the_three_endi
     assert claim.startswith("held") or "handed_over:" in claim or task
 
 
-# The release gate (the walled agent's canary) guards the walled agent alone (the Captain, 2026-12-17): a hand-over
+# The release gate (the walled agent's canary) guards the walled agent alone (the Captain, 2026-12-17): a handed request
 # row bound for the eight components starts none, so a canary that will not pass never holds it; a run that can start the
 # walled agent still waits on it exactly as before.
 _FAILING_AGENT = (
@@ -428,7 +430,7 @@ def test_a_hand_over_bound_for_the_lead_runs_though_the_canary_fails(tmp_path: P
 
 @pytest.mark.parametrize("kind", ["memo", "revise_discovery_response", "medical_chronology"])
 def test_a_recipe_job_still_waits_on_a_failed_canary(tmp_path: Path, kind: str) -> None:
-    """FALSIFIER: skip the gate by kind wrongly and a recipe job starts the walled agent on an unproven image."""
+    """FALSIFIER: skip the gate by kind wrongly and a recipe task starts the walled agent on an unproven image."""
     ran, ended = _gated(tmp_path, kind, "delivered")
     assert not ran
     assert ended == f"end {ROW} 1 waiting needs_smd:workrunner_canary_failed"

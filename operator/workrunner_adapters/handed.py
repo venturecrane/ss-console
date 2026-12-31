@@ -1,14 +1,14 @@
-"""What a job is handed to draft and check from, laid out by one call: the firm's Document Library for its kind, its
+"""What a task is handed to draft and check from, laid out by one call: the firm's Document Library for its kind, its
 recorded rules and the signing attorney's voice, all for the same attorney (2026-12-21).
 
 WHY. The voice (voice_inputs.py) was built on 12-11 into the recipe route's own layout only. Drafting moved to the
-workspace lead's route (row_library.py), whose layout never laid it out: 16 of the lead's job folders since 12-16
-held a library record and none a voice record. What a job is handed was assembled separately at each place that lays
-a job out, so a new route silently dropped a piece. Now every route lays its library through :func:`lay`, which lays
+workspace lead's route (row_library.py), whose layout never laid it out: 16 of the lead's task folders since 12-16
+held a library record and none a voice record. What a task is handed was assembled separately at each place that lays
+a task out, so a new route silently dropped a piece. Now every route lays its library through :func:`lay`, which lays
 the voice beside it, and a test fails on a ``library`` or ``voice`` seat read anywhere else (tests/test_handed.py).
 
 A voice read that never reached the seat waits, as any unread input does. One the seat answered with an error is
-recorded as not read (its code in ``voice.json``) and the job goes on in the voice of its examples: no row waits for
+recorded as not read (its code in ``voice.json``) and the task goes on in the voice of its examples: no row waits for
 ever on a voice the seat cannot give. Only a drafting kind (:func:`drafting`) is held to its voice by the check.
 """
 
@@ -35,7 +35,7 @@ LAID = "voice_laid.json"
 
 @dataclass(frozen=True)
 class Signer:
-    """The attorney a job is laid out for: ``library``, the whose the library's files are chosen by (None: every
+    """The attorney a task is laid out for: ``library``, the whose the library's files are chosen by (None: every
     attorney's); ``voice``, the attorney the voice is chosen for ({} for none: the firm's own); ``rules``, the rules
     read's own arguments for them."""
 
@@ -52,7 +52,7 @@ def chosen(whose: dict[str, Any] | None) -> Signer:
 def of_matter(seat: Seat, matter_id: str, request: str) -> Signer:
     """The attorney of the matter, or the one the request names (op_matter_attorney), read once, for a route that lays
     out every attorney's files: the rules and the voice are theirs. None, or one the roster does not settle: the
-    firm's own. Not read: the same, and the rules say they could not be read; the job goes on."""
+    firm's own. Not read: the same, and the rules say they could not be read; the task goes on."""
     if not matter_id:
         return Signer()
     asked = seat("matter_attorney", {"matter_id": matter_id, "request": request})
@@ -65,7 +65,7 @@ def of_matter(seat: Seat, matter_id: str, request: str) -> Signer:
 
 
 def drafting(kind: str) -> bool:
-    """Whether ``kind`` (or a library slot's name) is one a firm's drafting job makes (seat_job.KIND_OF, the one
+    """Whether ``kind`` (or a library slot's name) is one a firm's drafting task makes (seat_job.KIND_OF, the one
     list): the kinds the check holds to their signer's voice."""
     from workrunner_adapters.seat_job import KIND_OF  # the runner's driver, which imports this module
 
@@ -111,7 +111,7 @@ def lay(
 
 
 def _not_read(examples_dir: Path, whose: dict[str, Any], code: str) -> dict[str, Any]:
-    """The record of a voice the seat could not give: the job goes on, and its record says so."""
+    """The record of a voice the seat could not give: the task goes on, and its record says so."""
     record = {"": {"attorney": whose.get("key") or None, "code": NOT_READ, "not_read": code}}
     examples_dir.mkdir(parents=True, exist_ok=True)
     (examples_dir / voice_inputs.RECORD).write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
@@ -172,7 +172,7 @@ def record(examples_dir: Path) -> dict[str, str] | None:
 
 def unread(codes: dict[str, str] | None) -> list[str]:
     """The codes of :func:`record` that say part of the voice could not be read (none of the selection's own)."""
-    from operator_connector_sdk.library import voice  # pyright: ignore[reportMissingImports] - the jobs venv's
+    from operator_connector_sdk.library import voice  # pyright: ignore[reportMissingImports] - the tasks venv's
 
     return sorted({c for c in (codes or {}).values() if c not in voice.CODES})
 

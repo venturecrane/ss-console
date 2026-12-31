@@ -1,5 +1,5 @@
-"""A worker's finished files, checked by code and laid out as a staged hand-over for the one finish
-(handover_staged.py, its ``StagedSeat`` and ``stage``). bin/ops-monitor calls it on the
+"""A worker's finished files, checked by code and laid out as a staged handed request for the one finish
+(handover_staged.py, its ``StagedSeat`` and ``stage``). bin/ops-supervisor calls it on the
 lead's result.
 
     python -m workrunner_adapters.handover_from_worker <row id> <result.json> --seat-app hermes-<slug>
@@ -7,9 +7,9 @@ lead's result.
 
 CHECK FIRST (result_check.py): before anything is held, code's checks run on the result and write
 ``<home>/check.json``. A result that fails holds nothing, leaves no ``staged/``, prints
-``STAGED <row> check_failed`` and exits nonzero; the monitor sends the worker back with check.json's path. One whose
+``STAGED <row> check_failed`` and exits nonzero; the Supervisor sends the worker back with check.json's path. One whose
 every finding is ``facts_not_verified`` (the independent read could not be had) ends ``verify_unavailable`` instead:
-nothing held, the lead not sent back, the monitor tries again next tick.
+nothing held, the lead not sent back, the Supervisor tries again next tick.
 What is held is the check's own bytes (the filing scrub's), never the worker's raw files. ``stage_result`` is
 the only way ``staged/`` is made, so a staged result proves the check passed.
 
@@ -51,11 +51,11 @@ from workrunner_adapters.seat_home import write_whole
 
 CHECK_FAILED = "check_failed"
 #: Every refusal is that the independent read could not be had (result_verify.py): nothing is held and the lead is
-#: not sent back, since nothing in the document is wrong; bin/ops-monitor tries again on its next tick.
+#: not sent back, since nothing in the document is wrong; bin/ops-supervisor tries again on its next tick.
 VERIFY_UNREAD = "facts_not_verified"
 VERIFY_UNAVAILABLE = "verify_unavailable"
 #: Whether the matter already holds a new file could not be read (matter_copies ``UNREAD``): nothing held, the lead
-#: not resumed, checked again next tick (bin/ops-monitor ``unreached``) up to verify_wait ``WAIT_S`` from the first,
+#: not resumed, checked again next tick (bin/ops-supervisor ``unreached``) up to verify_wait ``WAIT_S`` from the first,
 #: then filed as new with a note (matter_copies ``IDENTITY_UNPROVEN``).
 MATTER_UNREAD = "matter_unread"
 #: The refusals that say only that a read could not be had: the facts, or the reply (reply_question ``NOT_READ``).
@@ -156,7 +156,7 @@ def _stage_locked(
         shutil.rmtree(finish, ignore_errors=True)  # a finish that filed and sent nothing
     shutil.rmtree(home / handover_staged.OUT, ignore_errors=True)
     shutil.rmtree(home / result_check.CHECKED, ignore_errors=True)
-    (home / "hand-work.task").touch()  # the lead holds this row: bin/ops-workrunner-run leaves no task for it again
+    (home / "hand-work.task").touch()  # the lead holds this row: bin/ops-coordinator-run leaves no task for it again
     row = seat("handover_row", {"owed_id": owed_id})  # a read: the staged seat passes it through as it is
     if not row.get("ok"):
         return f"handover_row_{row.get('error') or 'unread'}"

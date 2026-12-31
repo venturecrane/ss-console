@@ -27,7 +27,7 @@ FIELDS = {
 }
 #: The same, in a task's own saved files only: ``task`` is too common a word to be heard so anywhere else.
 FILE_FIELDS = {"task": "job", "by_work_kind": "by_lane", "task_cap_usd": "job_cap_usd"}
-#: The hand-over switch's keys in the seat's authored proofs file, the one file SMD writes rather than the seat.
+#: The keys of the switch that hands requests to the workspace, in the seat's authored proofs file, the one file SMD writes rather than the seat.
 SWITCHES = {"handed_reasons": "handover_reasons", "handed_options": "handover_options"}
 #: ``task_id`` is also the runtime's own id on every tool call's entry, and the client's system's id of a calendar
 #: task. Ours is a ULID and neither of those is, so only a ULID is heard as ours.
@@ -36,7 +36,7 @@ _ULID_CHAR = "[0-9A-HJKMNP-TV-Z]"
 _ULID = re.compile(rf"\A{_ULID_CHAR}{{26}}\Z")
 
 _STOPPED = ("drafting", "medchron", "demand", "workspace")
-#: The job kinds a held reply can be recorded as the reply of (the broker's
+#: The task kinds a held reply can be recorded as the reply of (the broker's
 #: ``reply_binding.JOB_KINDS``): ``job`` is ``{"kind": <one>, "job_id": <ULID>}``.
 TASK_KINDS = frozenset({"demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job"})
 #: What a field says: an owed item's kind and reason, how it closed, a proof's code, the kind a reply is bound to.
@@ -83,7 +83,7 @@ def file_fields(said: Any) -> Any:
 
 
 def switch(said: dict[str, Any], key: str) -> Any:
-    """What the authored proofs file says of a hand-over switch (:data:`SWITCHES`), by its known name or the new one."""
+    """What the authored proofs file says of a switch that hands requests to the workspace (:data:`SWITCHES`), by its known name or the new one."""
     return said.get(key, said.get(next(new for new, known in SWITCHES.items() if known == key)))
 
 

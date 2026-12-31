@@ -1,38 +1,38 @@
-"""The drafting lane: the root daemon's third slot, for drafting jobs.
+"""The drafting kind of work: the root daemon's third slot, for drafting tasks.
 
-The chronology daemon with the demand lane's swaps made again. It imports no
-demand WORK_KIND code (``demand_work_kind.py`` is the model, owned by the demand lane);
+The chronology daemon with the demand kind's swaps made again. It imports no
+demand kind code (``demand_work_kind.py`` is the model, owned by the demand kind of work);
 the drafting CHILD imports demand's kind-agnostic stages, pinned by
 ``tests/test_drafting_demand_contract.py``.
 
 * its own queue (``SMD_DRAFTING_QUEUE_DIR``, written by the broker's
-  ``drafting_task_submit`` as ``<queue>/<job_id>.json``) and its own job dirs
+  ``drafting_task_submit`` as ``<queue>/<task_id>.json``) and its own task dirs
   (``<run_dir>/drafting-jobs``);
 * the broker's DRAFTING verbs (``drafting_task_status`` / ``drafting_task_record``
   / ``drafting_allowance``, root only, the same shapes as demand's);
-* its child: ``jobs draft <task_dir>``, with the drafting firm inputs on the
+* its child: ``tasks draft <task_dir>``, with the drafting firm inputs on the
   allow-listed env and ``job.json`` stamped fresh before every run with the
-  seat's slug, the month's drafting spend and the jobs left this cycle. Not the
+  seat's slug, the month's drafting spend and the tasks left this cycle. Not the
   records vendor's env: no drafting stage uses it;
-* its wake: the ``document-drafter`` skill's DELIVER mode, carrying the job id,
+* its wake: the ``document-drafter`` skill's DELIVER mode, carrying the task id,
   class, outcome, folder id, the read-back files by ROLE and size, and the
-  count of caption discrepancies and of the record corrections the job made
+  count of caption discrepancies and of the record corrections the task made
   from the court's paper. Never a file name or a reason: those carry
   client text, and the DELIVER turn reads them from the ledger row.
 
-Memory: the drafting child runs in the DEMAND lane's memory cgroup, under its
+Memory: the drafting child runs in the DEMAND kind's memory cgroup, under its
 cap, and waits while a demand child runs, so the Machine's caps still sum to
 the chronology's and the demand's (2.5 GB + 1 GB on a 4 GB Machine) rather
 than adding a third.
 
 Unusable drafting inputs (no ``drafting-firm.yaml`` on the seat, or a schema
-miss) defer a job once; on the next attempt it is recorded ``failed``
+miss) defer a task once; on the next attempt it is recorded ``failed``
 (``config_missing``: our cause, resumable, SMD alerted) instead of looping
-silently. A held or failed job pages SMD once before its wake
+silently. A held or failed task pages SMD once before its wake
 (``task_notes.tell``: one ``job_stopped`` page) and its requester is told
 nothing (Captain, 2026-11-06): the DELIVER turn it wakes is refused its bind,
 and its status read still raises SMD's shortfall alert. There is no re-run verb for drafting,
-so nothing is seeded from a superseded job.
+so nothing is seeded from a superseded task.
 """
 
 from __future__ import annotations
@@ -77,13 +77,13 @@ INPUTS_ENV = "TASKS_DRAFTING_INPUTS"
 MEMORY_ENV = "SMD_DRAFTING_MEMORY_MAX_BYTES"
 DEFAULT_MEMORY = 1024 * 1024 * 1024
 SKILL = "document-drafter"
-#: The demand lane's memory cgroup and child pid file: drafting shares the
+#: The demand kind's memory cgroup and child pid file: drafting shares the
 #: first and waits on the second (see the module docstring).
 CGROUP = "demand"
 DEMAND_CHILD_PID = "demand-child.pid"
 DEMAND_BUSY_RETRY_SECONDS = 30.0
 #: The record of ledger-path briefs SMD released (``drafting/review_first.py``),
-#: one JSON line per filed release, under the run dir (never wiped with a job):
+#: one JSON line per filed release, under the run dir (never wiped with a task):
 #: the count ``evidence.review_first`` is read against, stamped into job.json.
 RELEASES = "drafting-ledger-releases.jsonl"
 #: A released form interrogatory set's line names its class (``drafting/forms/lane_hook.FORM_SET``).
@@ -94,7 +94,7 @@ def _delivery_notes(data: Path) -> dict[str, Any]:
     """A delivery's reply notes beyond its files: a library edit handed off
     (``library_edit``). The exhibits carry no note: the firm hears nothing of
     them but the files filed, in no new words without the Captain's (review
-    r32, 2026-12-02); SMD reads the rest from the job's own record."""
+    r32, 2026-12-02); SMD reads the rest from the task's own record."""
     out: dict[str, Any] = {}
     edit = library_edit_handoff.delivery_note(data)
     if edit is not None:
@@ -112,7 +112,7 @@ def _uploads_started(path: Path) -> bool:
 
 
 def releases(run_dir: Path, cls: str = "") -> list[str]:
-    """The job ids of every released held job of ``cls`` that filed, once each:
+    """The task ids of every released held task of ``cls`` that filed, once each:
     ``""`` a ledger brief (a line with no class), else the set type it names."""
     p = Path(run_dir) / RELEASES
     if not p.is_file():
@@ -131,7 +131,7 @@ def releases(run_dir: Path, cls: str = "") -> list[str]:
 
 class DraftingBroker:
     """``status``/``record`` mapped onto the drafting verbs, plus the month's
-    drafting spend and the jobs left this cycle."""
+    drafting spend and the tasks left this cycle."""
 
     def __init__(self, client: BrokerClient) -> None:
         self.client = client
@@ -145,8 +145,8 @@ class DraftingBroker:
         )
 
     def month_state(self, exclude_job_id: str) -> tuple[int, int]:
-        """(this Pacific month's drafting spend in cents, drafting jobs left this
-        cycle), both with this job excluded. A missing field raises: the lane
+        """(this Pacific month's drafting spend in cents, drafting tasks left this
+        cycle), both with this task excluded. A missing field raises: the kind of work
         defers rather than run unmetered."""
         resp = self.client._request({"action": "drafting_allowance", "exclude_job_id": exclude_job_id})
         cents, remaining = resp.get("cents_used"), resp.get("remaining")
@@ -172,19 +172,19 @@ class DraftingWorkKind(Daemon):
     BACKS_OFF = True
     TASK_WORD = "drafting"
     HELD_RESUME_REFUSED = "resume of held drafting job %s refused: a held job is final; ask again"
-    #: The warning the first deferral on unusable firm inputs logs (job id, error).
+    #: The warning the first deferral on unusable firm inputs logs (task id, error).
     INPUTS_DEFERRED = "drafting inputs not usable yet, deferring %s once: %s"
-    #: How long a job that found another lane's child running waits.
+    #: How long a task that found another kind's child running waits.
     BUSY_RETRY_SECONDS = DEMAND_BUSY_RETRY_SECONDS
-    #: The child pid files a job does not START while one is live (``_busy``).
+    #: The child pid files a task does not START while one is live (``_busy``).
     BUSY_PIDS: ClassVar[tuple[str, ...]] = ()
-    #: The drafting lane's own steps around its child: a library setup job
+    #: The drafting kind's own steps around its child: a library setup task
     #: handed to ``library_setup_work_kind`` first, the firm rule and wording alerts
     #: before the child, the repair, layout and refusal alerts after it, and the
-    #: library hand-overs once it ended. The lanes built on this one have none.
+    #: library changes once it ended. The kinds of work built on this one have none.
     DRAFTING_STEPS = True
 
-    #: The progress note last sent per job (``drafting/progress.py``).
+    #: The progress note last sent per task (``drafting/progress.py``).
     progress_sent: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
@@ -199,12 +199,12 @@ class DraftingWorkKind(Daemon):
             progress_mod.report(self, running, self.progress_sent, self.clock)
 
     def _note_paused(self, job_id: str) -> None:
-        """A release paused the job: one progress note (an internal
+        """A release paused the task: one progress note (an internal
         ``DRAFTING_TASK_PROGRESS`` row, never shown to the firm), so the triage
         measures the pause from its start; the resume records ``running``."""
         progress_mod.paused(self, job_id, self.progress_sent, self.clock)
 
-    # -- one job (the host runs it: ``Daemon.run_job``) ---------------------------
+    # -- one task (the host runs it: ``Daemon.run_job``) ---------------------------
     def _write_job(self, job_id: str) -> Path:
         jd = self.task_dir(job_id)
         env = both_names.read_json(jd / "envelope.json")
@@ -225,14 +225,14 @@ class DraftingWorkKind(Daemon):
         prior = (env.get("revise") or {}).get("prior_job_id") if isinstance(env.get("revise"), dict) else None
         if prior:
             form_saved.hand_to(self.run_dir, str(prior), jd / "data")  # a form set's saved values (forms/saved.py)
-            units = env["revise"].get("units") or []  # a set revision: every prior job's served sets
+            units = env["revise"].get("units") or []  # a set revision: every prior task's served sets
             form_saved.hand_all(self.run_dir, [str(u.get("prior_job_id")) for u in units], jd / "data")
         (jd / "job.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
         self._chown_child(jd)
         return jd
 
     def child_verb(self, env: dict[str, Any]) -> str | None:
-        """A library setup job runs its own child (``library_setup_work_kind.child_cmd``)."""
+        """A library setup task runs its own child (``library_setup_work_kind.child_cmd``)."""
         verb = super().child_verb(env)
         return (
             library_setup_work_kind.CHILD
@@ -246,8 +246,8 @@ class DraftingWorkKind(Daemon):
         return self._gate(job_id)
 
     def _gate(self, job_id: str) -> str | None:
-        """Unusable firm inputs defer a job once, then fail it (``config_missing``,
-        ``_fail_unconfigured``); a job waits while another lane's child it
+        """Unusable firm inputs defer a task once, then fail it (``config_missing``,
+        ``_fail_unconfigured``); a task waits while another kind's child it
         yields to is running (``waiting``, retried after ``BUSY_RETRY_SECONDS``)."""
         exc = self._inputs_error()
         if exc is not None:
@@ -273,7 +273,7 @@ class DraftingWorkKind(Daemon):
 
     def _busy(self) -> bool:
         """The drafting child waits while a demand child runs (it shares that
-        cgroup); the lanes built on this one wait on any of ``BUSY_PIDS`` live."""
+        cgroup); the kinds of work built on this one wait on any of ``BUSY_PIDS`` live."""
         if self.DRAFTING_STEPS:
             return (self.run_dir / DEMAND_CHILD_PID).is_file()
         return any(child_mod.live(self.run_dir / p) for p in self.BUSY_PIDS)
@@ -307,7 +307,7 @@ class DraftingWorkKind(Daemon):
     def _fail_unconfigured(self, job_id: str, exc: Exception) -> str:
         """Our cause, said once: the seat has no usable drafting inputs. Failed
         (resumable once the inputs are staged) so SMD's alert fires, instead of
-        a job that defers every hour and tells no one."""
+        a task that defers every hour and tells no one."""
         first = str(exc).split(";")[0][:300]
         reason = f"config_missing: the drafting firm inputs are not usable on this seat: {first}"
         cents = spend.recorded_cents(self.task_dir(job_id), self.WORK_KIND, 0)
@@ -326,9 +326,9 @@ class DraftingWorkKind(Daemon):
         return "failed"
 
     def _cgroup_preexec(self) -> Callable[[], None] | None:
-        """The DEMAND lane's memory cgroup, so the caps do not add a third
-        gigabyte (the demand lane sets its limit; this joins it, creating it at
-        the same limit only when the demand lane has not yet)."""
+        """The DEMAND kind's memory cgroup, so the caps do not add a third
+        gigabyte (the demand kind of work sets its limit; this joins it, creating it at
+        the same limit only when the demand kind of work has not yet)."""
         mode = memory_cap_mode(self.cgroup_root)
         if mode == "none":
             return None
@@ -399,7 +399,7 @@ class DraftingWorkKind(Daemon):
             fields["reason"] = str(v["reason"])[:500]
         kind = str(v.get("smd_released_class") or "")
         if state == "delivered" and v.get("smd_released") and job_id not in releases(self.run_dir, kind):
-            # A held job SMD released has filed: it counts toward its class's review_first.
+            # A held task SMD released has filed: it counts toward its class's review_first.
             row = {"job_id": job_id, "at": self.clock(), **({"class": kind} if kind else {})}
             with (Path(self.run_dir) / RELEASES).open("a", encoding="utf-8") as fh:
                 fh.write(json.dumps(row) + "\n")
@@ -408,7 +408,7 @@ class DraftingWorkKind(Daemon):
             fields["folder_id"] = str(v.get("folder_id") or "")
             fields["delivery"] = {"files": list(v.get("files") or []), "cents": cents}
             if v.get("served_sets"):
-                # A response job's served sets, filed or being prepared by us (drafting/served.py).
+                # A response task's served sets, filed or being prepared by us (drafting/served.py).
                 fields["delivery"]["served_sets"] = list(v["served_sets"])
             for key in ("set_lines", "sets_left"):
                 # A propounded revision's one line per set, changed or left (revise/propounded_run.py).
@@ -422,7 +422,7 @@ class DraftingWorkKind(Daemon):
             fields["delivery"] = {"uploads_started": True}
         fields.update(
             page_store_mod.task_fields(self.task_dir(job_id))
-        )  # the job's page-store counts, for its audit row
+        )  # the task's page-store counts, for its audit row
         if self.DRAFTING_STEPS:
             # Its stage timings and expected finish outlive the run dir (``drafting/progress.py``).
             fields.update(progress_mod.final_fields(self.task_dir(job_id)))
@@ -433,11 +433,11 @@ class DraftingWorkKind(Daemon):
             logger.error("could not record %s for %s: %s (the state file keeps it)", state, job_id, exc)
         self._write_state(job_id, state=state, finished_at=self.clock(), reason=fields.get("reason"))
         if state != "delivered":
-            # A held or failed job pages SMD; the firm is told nothing
+            # A held or failed task pages SMD; the firm is told nothing
             # (task_notes, Captain 2026-11-06).
             task_notes.tell(self, job_id, why=f"the job ended {state}")
         elif v.get("served_sets"):
-            # A response job's sets SMD still owes: paged, and listed by work
+            # A response task's sets SMD still owes: paged, and listed by work
             # health until SMD records each (drafting/deliver_by_smd.py --set).
             task_notes.tell_owed(self, job_id, v["served_sets"])
         task = self._compose_wake(job_id, state, {**fields, "files": v.get("files") or []}, stage=v.get("stage"))
@@ -471,10 +471,10 @@ class DraftingWorkKind(Daemon):
             f"Caption corrections: {len(fields.get('caption_corrections') or [])}.",
         ]
         if isinstance(env.get("revise"), dict):
-            # Code-authored: the broker decided this job revises a filed draft.
+            # Code-authored: the broker decided this task revises a filed draft.
             lines.append("Mode: revision (new versions of the filed files, in place).")
         if fields.get("delivered_by") == "smd":
-            # A hand delivery (deliver_by_smd): no lane check ran on these files, so
+            # A hand delivery (deliver_by_smd): none of the kind's checks ran on these files, so
             # the reply claims a firm-rules check only when the record says one ran
             # (2026-11-24: "checked against all of your firm rules", untrue).
             ran = fields.get("firm_rules_checked") is True
@@ -488,8 +488,8 @@ class DraftingWorkKind(Daemon):
 
 
 def build_work_kind(d: Daemon) -> DraftingWorkKind | None:
-    """The lane beside a built chronology daemon, or None when this seat has no
-    drafting queue (an image whose entrypoint predates the lane)."""
+    """The kind of work beside a built chronology daemon, or None when this seat has no
+    drafting queue (an image whose entrypoint predates the kind of work)."""
     raw = os.environ.get(QUEUE_ENV, "").strip()
     if not raw:
         logger.info("no %s; the drafting lane is not started", QUEUE_ENV)

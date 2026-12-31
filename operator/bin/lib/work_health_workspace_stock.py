@@ -34,7 +34,7 @@ running, and only for a workspace whose switch is on in the triage's own workspa
 ``STOCKUNCHECKED``, ``STOCKUNLISTED``, ``STOCKUNRULED`` and ``STOCKSEATBEHIND`` are information, never items:
 kept on the reading (``unchecked``, ``unlisted``, ``unruled`` as {slot: reason}, ``behind``), in the triage's cache.
 
-A reading without ``STOCKLISTED`` (an older checkout with no keeper, no jobs venv, a cut-off call) is the gap
+A reading without ``STOCKLISTED`` (an older checkout with no keeper, no tasks venv, a cut-off call) is the gap
 "library keeper not checked", never clean. When no reading was taken this hour the last one stands, from the
 triage's cache, so a bad example stays flagged.
 """
@@ -67,7 +67,7 @@ _KINDS = re.compile(r"^STOCKKINDS ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,8})$")
 
 
 def command(seat_app: str) -> str:
-    """The health reading, from the workspace's checkout and jobs venv, as the voice listing runs."""
+    """The health reading, from the workspace's checkout and tasks venv, as the voice listing runs."""
     return (
         'r="$HOME/dev/ss-console/operator"; py="$r/runners/jobs/.venv/bin/python"; [ -x "$py" ] && '
         '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m workrunner_adapters.stock_keeper health '

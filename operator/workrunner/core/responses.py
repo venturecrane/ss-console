@@ -1,8 +1,8 @@
 """The Operator's four responses, written by code, staged as `tell` effects.
 
 Each is staged in the same transaction as the state change it reports, under
-an idem key ``<job>:<generation>:<which>[:<wait>]``, so a kill can neither lose
-one nor send one twice. A job with no ``reply_to`` (a scheduled job) gets none.
+an idem key ``<task>:<generation>:<which>[:<wait>]``, so a kill can neither lose
+one nor send one twice. A task with no ``reply_to`` (a scheduled task) gets none.
 
 The words: "Got it." and "Here it is." are the runner's own. A question's words
 are the kind's ``[questions.<code>]``, except the cost question, which is the
@@ -46,7 +46,7 @@ def idem_key(job_id: int, generation: int, which: str, wait_id: int | None = Non
 
 
 def parse_idem_key(key: str) -> tuple[int, int, str]:
-    """(job, generation, which) of a response's idem key."""
+    """(task, generation, which) of a response's idem key."""
     job, generation, which = key.split(":")[:3]
     return int(job), int(generation), which
 
@@ -82,7 +82,7 @@ def _stage(
     wait_id: int | None = None,
     needs: tuple[int, ...] = (),
 ) -> int | None:
-    """Stage one tell. None when the job has no one to reply to. At most once per key."""
+    """Stage one tell. None when the task has no one to reply to. At most once per key."""
     if job["reply_to"] is None:
         return None
     key = idem_key(int(job["id"]), int(job["generation"]), which, wait_id)
@@ -143,6 +143,6 @@ def stage_here_it_is(conn: sqlite3.Connection, job_id: int, needs: tuple[int, ..
 def stage_could_not(
     conn: sqlite3.Connection, job_id: int, decl: KindDecl | None, reason: str, *, now: float
 ) -> int | None:
-    """Staged in the transaction that ends the job could_not (D6). A stopped job is told nothing (D7)."""
+    """Staged in the transaction that ends the task could_not (D6). A stopped task is told nothing (D7)."""
     text = COULD_NOT_PREFIX + reason_text(decl, reason)
     return _stage(conn, _job(conn, job_id), "could_not", reason, text, now=now)

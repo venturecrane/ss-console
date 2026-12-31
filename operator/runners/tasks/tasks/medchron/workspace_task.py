@@ -1,23 +1,23 @@
 """The firm's workspace takes a waiting chronology from the seat, and gives it back.
 
-    python -m tasks.medchron.workspace_task take <job_id> --by workrunner
-    python -m tasks.medchron.workspace_task progress <job_id> <marker> --by workrunner [--cents N]
-    python -m tasks.medchron.workspace_task hold-allowance <job_id> <pages> <left> <over> --by workrunner
-    python -m tasks.medchron.workspace_task release <job_id> --by workrunner
-    python -m tasks.medchron.workspace_task end <job_id> could-not <reason_code> --by workrunner [--cents N]
-    python -m tasks.medchron.workspace_task approved <job_id> --by workrunner      (prints an integer)
-    python -m tasks.medchron.workspace_task approve-standing <job_id> <need> <pages> <left> --by workrunner
+    python -m tasks.medchron.workspace_task take <task_id> --by workrunner
+    python -m tasks.medchron.workspace_task progress <task_id> <marker> --by workrunner [--cents N]
+    python -m tasks.medchron.workspace_task hold-allowance <task_id> <pages> <left> <over> --by workrunner
+    python -m tasks.medchron.workspace_task release <task_id> --by workrunner
+    python -m tasks.medchron.workspace_task end <task_id> could-not <reason_code> --by workrunner [--cents N]
+    python -m tasks.medchron.workspace_task approved <task_id> --by workrunner      (prints an integer)
+    python -m tasks.medchron.workspace_task approve-standing <task_id> <need> <pages> <left> --by workrunner
 
 and the delivery: ``python -m tasks.medchron.deliver_by_smd ... --by workrunner``,
 which requires the take and closes it. SMD decides a page-allowance wait with
-``python -m tasks.medchron.allowance approve|decline <job_id> --by NAME``.
+``python -m tasks.medchron.allowance approve|decline <task_id> --by NAME``.
 
-Root only, on the seat, with the jobs venv's python, like ``deliver_by_smd``.
+Root only, on the seat, with the tasks venv's python, like ``deliver_by_smd``.
 Each prints one JSON line and exits 0 (done), 4 (already so: an idempotent
 repeat, nothing written), 2 (refused, nothing written) or 3 (a write failed
 partway; the same command again finishes it).
 
-The take, progress, release and end are every lane's (``tasks.workspace_take``,
+The take, progress, release and end are every kind's (``tasks.workspace_take``,
 which says how each works); this module binds them to the chronology and keeps
 what is the chronology's own:
 
@@ -26,10 +26,10 @@ what is the chronology's own:
   cycle of its ``created_at``);
 * A PAGE-ALLOWANCE WAIT stays ``running``: its reason is ``workrunner: waiting on
   page allowance approval: ...`` with the figures, and the ops machine sends the
-  one email; the seat pages nobody. A take of a job in that wait puts it back
+  one email; the seat pages nobody. A take of a task in that wait puts it back
   running (a new cycle or a raised allowance may have freed it; the recorder still
   checks the pages);
-* on a seat whose customer.yaml sets ``limits.mode: proceed``, a job past the
+* on a seat whose customer.yaml sets ``limits.mode: proceed``, a task past the
   allowance never waits: ``approve-standing`` writes the approval SMD's ``approve`` writes,
   attributed to the setting (``allowance.approve_standing``);
 * a RELEASE keeps SMD's approval file and the attempts, decision, hold figures and
@@ -102,7 +102,7 @@ def hold_allowance(d: Any, job_id: str, *, by: str, pages: int, left: int, over:
 
 
 def approved(d: Any, job_id: str) -> int:
-    """The pages SMD approved past the allowance for this job (``allowance-approval.json``)."""
+    """The pages SMD approved past the allowance for this task (``allowance-approval.json``)."""
     return allowance.approved_pages(d.task_dir(job_id))
 
 

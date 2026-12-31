@@ -479,7 +479,7 @@ def test_the_final_values_follow_a_carried_event_and_the_calendar(tmp_path: Path
     first = _run(tmp_path, ScriptedLit(result_fn=good_result), seat)
     assert first.run().verdict == "delivered"
     read3 = json.loads(first._mfile(M1, "read3.json").read_text())["result"]
-    # A second job, so the papers are not new since the last list.
+    # A second task, so the papers are not new since the last list.
     r = _run(tmp_path, ScriptedLit(result_fn=good_result), seat, job="j2", job_id="01KTJ0BX0000000000000000BB")
     assert r.run().verdict == "delivered"
     d = read3["defendants"][0]

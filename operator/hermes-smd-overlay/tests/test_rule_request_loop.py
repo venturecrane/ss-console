@@ -367,7 +367,7 @@ def test_an_operations_request_reaches_smd_and_returns_the_fixed_sentence(plugin
         "Raise the monthly drafting cap for the firm",
         "Approve a second pass on the deposition summary beyond its allowance",
         "Turn off the Friday deadline list for the paralegals",
-        # A document already delivered: the tool reads no job, so nothing it hands
+        # A document already delivered: the tool reads no task, so nothing it hands
         # the model may carry or invite a status ("has not been started").
         "Go past the page allowance on the summary that was delivered last week",
     ],
@@ -1985,14 +1985,14 @@ def test_a_letter_with_no_proposal_id_still_asks_no_broker(plugin):
     ("lane", "refused"),
     [
         ("medchron", "limit_proceeds"),
-        # Unseen variations: another lane, and a document already delivered.
+        # Unseen variations: another kind of work, and a document already delivered.
         ("drafting", "limit_proceeds"),
         ("demand", "already_delivered"),
     ],
 )
 def test_an_ask_smd_has_nothing_to_decide_is_never_emailed(plugin, lane, refused):
     """2026-12-13: a chronology ask became an operations request about the page
-    allowance on a seat whose limits proceed. The tool now names the job the ask
+    allowance on a seat whose limits proceed. The tool now names the task the ask
     is about; when the broker says SMD has nothing to decide, nothing is sent and
     the model gets the broker's instruction, never the passed-on sentence."""
     mod, state = plugin

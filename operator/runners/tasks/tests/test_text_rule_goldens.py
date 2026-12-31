@@ -2,7 +2,7 @@
 
 The text rules (dates read and written, money, citations, the system's own
 words, markers, garbled text and text layers, Word / PDF / RTF / HTML to text)
-are written several times across the lanes (lanes review 2026-11-10, concept 7).
+are written several times across the kinds of work (kinds of work review 2026-11-10, concept 7).
 Wave 2 gives them one home. This is the instrument that proves the move changed
 no answer. By calling each REAL checker:
 
@@ -151,7 +151,7 @@ def synthetic(tmp: Path) -> dict[str, Any]:
     calls["tasks.negotiation.text.html_text"] = lambda: neg.html_text(HTML)
     calls["tasks.litigation.extract.ocr_pages"] = lambda: lit.ocr_pages(PAGES)
     calls["tasks.negotiation.text.ocr_pages"] = lambda: neg.ocr_pages(PAGES)
-    # Word, PDF: the readers each lane has of its own.
+    # Word, PDF: the readers each kind of work has of its own.
     calls["tasks.demand.review.docx_text(docx)"] = lambda: demand_review.docx_text(docx_path)
     calls["tasks.litigation.extract.docx_text(docx)"] = lambda: lit.docx_text(docx_bytes)
     calls["tasks.negotiation.text.docx_text(docx)"] = lambda: neg.docx_text(docx_bytes)

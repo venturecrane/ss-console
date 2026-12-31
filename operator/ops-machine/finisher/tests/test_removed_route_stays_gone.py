@@ -1,5 +1,5 @@
 """The workspace's older drafting and demand route was deleted on 2026-12-27: nothing that starts a program or
-installs one may name it again. Each place is read as the data it is (a parsed JSON or YAML file, the lane
+installs one may name it again. Each place is read as the data it is (a parsed JSON or YAML file, the kind
 table), so a sentence about the route is not a hit and a restored entry is."""
 
 from __future__ import annotations
@@ -82,7 +82,7 @@ def test_no_firm_switches_a_document_kind_on() -> None:
 
 
 def test_the_check_sees_a_restored_entry_however_it_is_written() -> None:
-    """FALSIFIER: each way a name comes back, in a step's script, a start command or a lane's needs."""
+    """FALSIFIER: each way a name comes back, in a step's script, a start command or a kind's needs."""
     assert named({"start": ["{python}", "-m", "workrunner_adapters.demand_sitting"]}) == [
         "workrunner_adapters.demand_sitting"
     ]

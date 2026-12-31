@@ -1,6 +1,6 @@
 """The chronology's reply goes out once (2026-11-13).
 
-Every lane's ledger carries the reply-once compare-and-set (``work_kind_ledger.ReplyOnce``) and the broker takes it at
+Every kind's ledger carries the reply-once compare-and-set (``work_kind_ledger.ReplyOnce``) and the broker takes it at
 the send's first POST. The chronology's once-only had rested on the bound-reply claim alone.
 
 Through the real classes: the real ``Broker``, the real ledger on a real sqlite file, the real ``MsGraphOps`` over
@@ -47,7 +47,7 @@ def _landed(box: FakeMailbox) -> int:
     return sum(1 for m in box.sent if m["id"] == "S")
 
 
-# -- the chronology lane --------------------------------------------------------------
+# -- the chronology kind --------------------------------------------------------------
 
 
 def test_a_chronology_reply_is_marked_on_its_ledger_and_goes_out_once(tmp_path: Path) -> None:

@@ -1,6 +1,6 @@
 """The verified reply binding (hermes-smd-reply/binding.py), overlay side.
 
-A job's completion wake or a scheduled turn binds to ONE earlier email through
+A task's completion wake or a scheduled turn binds to ONE earlier email through
 the broker; its create_draft is then relayed like any reply, but transmitted
 through ``msgraph_reply_bound``. Each test pins a guard and fails without it.
 """
@@ -73,7 +73,7 @@ class _FakeBroker:
                 "bound": False,
                 "reason": "that email has already been answered from this mailbox",
             }
-        # A drafting job's bind carries its words on every seat (task_reply).
+        # A drafting task's bind carries its words on every seat (task_reply).
         words = {"fixed_wording": [DRAFTING_WORDS]} if req.get("kind") == "drafting_job" else {}
         return {"ok": True, "bound": True, "sender": ADMIN, "graph_message_id": GRAPH_ID, **words}
 
@@ -500,11 +500,11 @@ def test_the_plugin_registers_the_tool_and_the_wake_hook(tmp_path, monkeypatch) 
     assert ctx.tools["reply_bind"]["schema"]["parameters"]["additionalProperties"] is False
 
 
-# -- a demand job's wake has one channel (2026-10-06 practice job)
+# -- a demand task's wake has one channel (2026-10-06 practice task)
 
 
 def test_a_demand_wake_refuses_a_binding_by_email_id(lane) -> None:
-    """FALSIFIER: drop the handoff+job branch and the email-id bind is taken."""
+    """FALSIFIER: drop the handoff+task branch and the email-id bind is taken."""
     mod, _d1, _broker, _ = lane
     _wake(mod)
     out = _bind(mod, {"internet_message_id": "<req@firm.example>"})
@@ -550,8 +550,8 @@ def test_other_turns_are_untouched_by_the_wake_guard(lane) -> None:
     ],
 )
 def test_a_wake_bind_by_email_id_is_refused_before_the_broker(lane, args) -> None:
-    """A live demand job: the broker's 'already had its bound reply' reached the model
-    first, so it never learned to bind by job id. FALSIFIER: drop the
+    """A live demand task: the broker's 'already had its bound reply' reached the model
+    first, so it never learned to bind by task id. FALSIFIER: drop the
     reply_bind branch and the guard lets the broker be asked."""
     mod, _d1, _broker, _ = lane
     _wake(mod)
@@ -570,7 +570,7 @@ def test_a_wake_bind_by_its_own_task_id_passes_the_guard(lane) -> None:
     )
 
 
-# -- a drafting job's wake: the demand wake's rules, its own kind
+# -- a drafting task's wake: the demand wake's rules, its own kind
 
 
 def _drafting_wake(mod, session: str = WAKE, job: str = JOB) -> None:
@@ -598,7 +598,7 @@ def _verdict(kind: str, job: str = JOB) -> str:
 
 def test_a_drafting_wake_replies_through_a_drafting_binding(lane) -> None:
     """FALSIFIER: hard-code kind=demand_job in _request_from_args and the broker
-    looks the drafting job up on the demand ledger."""
+    looks the drafting task up on the demand ledger."""
     mod, d1, broker, _ = lane
     _drafting_wake(mod)
     assert _bind(mod, {"job_id": JOB})["bound"] is True
@@ -712,7 +712,7 @@ def test_the_bound_reply_path_stays_open_in_a_drafting_wake(lane) -> None:
     )
 
 
-# -- a chronology job's wake (2026-10-07): a held chronology's wake was not
+# -- a chronology task's wake (2026-10-07): a held chronology's wake was not
 # recognised, and the Operator emailed the requester AND the matter's attorney
 
 
@@ -779,9 +779,9 @@ def test_a_demand_binding_is_refused_in_a_chronology_wake(lane) -> None:
     assert out["reason"] == f"this wake is for chronology job {JOB}; it cannot answer another job"
 
 
-# -- a litigation status job's wake. A REQUEST-trigger wake is fenced exactly
+# -- a litigation status task's wake. A REQUEST-trigger wake is fenced exactly
 # like a drafting wake. A SCHEDULED-trigger wake has no request email: its one
-# channel is the job's binding in the broker's new_message mode (the broker
+# channel is the task's binding in the broker's new_message mode (the broker
 # sets the recipient and the subject); every send tool stays refused.
 
 SUBJECT = "Litigation status list, October 7, 2026"
@@ -794,7 +794,7 @@ def _litigation_wake(
     job: str = JOB,
     sender: str = "webhook:handoff",
 ) -> None:
-    # The lane's own wake (ss-console litigation_work_kind.py, the frozen interface).
+    # The kind's own wake (ss-console litigation_work_kind.py, the frozen interface).
     mod.on_pre_llm_call(
         session_id=session,
         sender_id=sender,
@@ -812,7 +812,7 @@ def _litigation_wake(
 
 
 def _new_message_broker(mod, monkeypatch, broker) -> None:
-    """The broker's answer for a scheduled litigation job (ss-console
+    """The broker's answer for a scheduled litigation task (ss-console
     reply_binding.py): a new message, no email id."""
 
     def bind_reply(req):
@@ -849,8 +849,8 @@ SEND_TOOLS = [
 
 
 def test_a_litigation_request_wake_replies_through_a_litigation_binding(lane) -> None:
-    """FALSIFIER: drop "litigation" from _JOB_KIND and the bind goes to the
-    demand ledger, which has no such job."""
+    """FALSIFIER: drop "litigation" from _TASK_KIND and the bind goes to the
+    demand ledger, which has no such task."""
     mod, d1, broker, _ = lane
     _litigation_wake(mod)
     assert _bind(mod, {"job_id": JOB})["bound"] is True
@@ -886,7 +886,7 @@ def test_a_demand_binding_is_refused_in_a_litigation_wake(lane) -> None:
 
 
 def test_a_scheduled_wake_sends_one_new_message_through_the_binding(lane, monkeypatch) -> None:
-    """The scheduled run's status email: bound by job id, the broker answers
+    """The scheduled run's status email: bound by task id, the broker answers
     new_message with no email id, and the draft goes out through
     msgraph_reply_bound. FALSIFIER: require a graph id for every binding and
     the scheduled run can never deliver."""
@@ -915,7 +915,7 @@ def test_a_scheduled_wake_sends_only_once(lane, monkeypatch) -> None:
 
 
 def test_two_scheduled_runs_each_send(lane, monkeypatch) -> None:
-    """The once-only key is per job: FALSIFIER: key the new message on its
+    """The once-only key is per task: FALSIFIER: key the new message on its
     empty email id and the second day's run is held as a duplicate."""
     mod, _d1, broker, _ = lane
     _new_message_broker(mod, monkeypatch, broker)
@@ -1109,7 +1109,7 @@ def test_a_negotiation_wake_answers_no_email(lane) -> None:
 
 # -- an SMD note (ss-console note_by_smd.py): root records a note on SMD's
 # command and wakes the gateway. A reply-mode note (v1, no trigger line)
-# answers the colleague's own email through the note job's binding, in their
+# answers the colleague's own email through the note task's binding, in their
 # thread; a new-message note (v2, "Trigger: scheduled.") has no request email
 # and binds the broker's ONE new message. Nothing else either way.
 
@@ -1128,7 +1128,7 @@ def _note_wake(mod, session: str = WAKE, job: str = JOB, scheduled: bool = False
 
 def test_a_note_wake_replies_through_a_note_binding(lane) -> None:
     """FALSIFIER: drop "note" from the wake regex and the wake is no wake: the
-    job id binds as a demand job, which the broker looks up on the wrong ledger."""
+    task id binds as a demand task, which the broker looks up on the wrong ledger."""
     mod, d1, broker, _ = lane
     _note_wake(mod)
     assert _bind(mod, {"job_id": JOB})["bound"] is True
@@ -1244,8 +1244,8 @@ def test_a_scheduled_note_wake_may_call_no_send_tool(lane, tool) -> None:
 
 
 # -- the duplicate guard: a bound reply is keyed on its binding, not the email
-# (2026-10-12, A&P drafting job: the request email's failure reply committed the
-# email's id, and the job's delivery hours later was held as duplicate_reply and
+# (2026-10-12, A&P drafting task: the request email's failure reply committed the
+# email's id, and the task's delivery hours later was held as duplicate_reply and
 # dropped until a gateway restart cleared the in-process guard)
 
 
@@ -1484,7 +1484,7 @@ def test_no_draft_id_is_invented(result) -> None:
     assert wd.draft_id_of(result) == ""
 
 
-# -- a held job's fixed wording (ss-console 2026-10-24, job 01M5MWGB). The broker
+# -- a held task's fixed wording (ss-console 2026-10-24, task 01M5MWGB). The broker
 # refuses a held litigation or chronology reply whose words are not its hold
 # class's fixed wording, quoting the exact text. The overlay must hand that text
 # to the model as a hold to redraft from, not bury it as a send failure.
@@ -1625,7 +1625,7 @@ def test_a_second_wording_refusal_still_names_the_text() -> None:
     assert HELD_TEXT in text and "Do NOT redraft" not in text
 
 
-# -- a job's delivery reply never speaks the system's vocabulary (2026-11-03)
+# -- a task's delivery reply never speaks the system's vocabulary (2026-11-03)
 #
 # A delivered mediation brief's reply told the requesting attorney "The job
 # searched his reports" and "The job's source for this is the complaint". The
@@ -1643,7 +1643,7 @@ _FIRM_WORDS = (
 
 
 def test_a_drafting_delivery_reply_naming_the_job_never_goes_out(lane) -> None:
-    """Since 2026-11-05 a drafting job's reply is the broker's words whatever
+    """Since 2026-11-05 a drafting task's reply is the broker's words whatever
     the model drafts (task_reply): the attorney never reads "The job searched
     his reports", and nothing is held for a redraft that cannot change it."""
     mod, d1, broker, _ = lane

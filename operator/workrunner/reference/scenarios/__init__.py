@@ -1,4 +1,4 @@
-"""The scenario table: every made-up job and the ending it must reach, as data.
+"""The scenario table: every made-up task and the ending it must reach, as data.
 
 ALL is every row; by_id() finds one. problems() checks one row against the
 closed vocabularies in schema.py and schema_agent.py and returns what is wrong with it, so the

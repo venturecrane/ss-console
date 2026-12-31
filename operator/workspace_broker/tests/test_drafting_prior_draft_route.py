@@ -1,6 +1,6 @@
 """A1 (2026-11-23): a response delivery that names a set's draft an earlier Operator
-job delivered (the runner's ``served.PRIOR`` row, with that job's id). A change
-sent in reply to the delivery must reach that draft too, by file id, from the job
+task delivered (the runner's ``served.PRIOR`` row, with that task's id). A change
+sent in reply to the delivery must reach that draft too, by file id, from the task
 that filed it. Every name and number is invented.
 """
 
@@ -42,7 +42,7 @@ def test_an_amend_or_supplement_ask_in_a_deliverys_thread_is_still_a_revision(tm
 
 
 def _deliver_naming_prior(broker, writer, ref: str, prior_job: str, prior_name: str = PRIOR_NAME) -> str:
-    """A delivered response job that filed the production set (d-9) and named the special set's prior draft."""
+    """A delivered response task that filed the production set (d-9) and named the special set's prior draft."""
     out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=ref, document_class=RESPONSE))
     jid = out["job_id"]
     call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
@@ -72,7 +72,7 @@ def test_a_change_in_reply_reaches_the_named_prior_draft_filed_by_another_task(t
     assert out["accepted"] and out["revise_of"] == named
     rev = _queued(queue, out["job_id"])["revise"]
     got = {u["file_id"]: u["prior_job_id"] for u in rev["units"]}
-    assert got == {"d-9": named, "d-1": older}  # the older job's other file (d-2) is not this request's
+    assert got == {"d-9": named, "d-1": older}  # the older task's other file (d-2) is not this request's
     assert rev["prior_job_id"] == named and rev["folder_id"] == "folder-0002"
 
 

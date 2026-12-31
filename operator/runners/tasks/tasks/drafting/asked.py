@@ -5,7 +5,7 @@ interrogatory unanswered: 63 numbers checked on the served form, 62
 responses. The review's numbering check (``review.response_findings``) holds
 an Operator draft with a gap, but a document SMD files by hand never passes
 through it. This is that check as one function any caller can make, on the
-lane's own draft or on a hand-filed file:
+kind's own draft or on a hand-filed file:
 
 * the numbers the served set asks: a form set's checked numbers (the form
   reader's, ``served.review_map``); any other set's served numbers (an
@@ -17,7 +17,7 @@ lane's own draft or on a hand-filed file:
   label after it (``forms.checks.structure``).
 
 ``gaps`` gives both differences. A number asked and not answered is wrong
-content, never delivered: the lane writes it into the set's audit as a
+content, never delivered: the kind of work writes it into the set's audit as a
 MISSING_ITEM finding (``rows``), the item repair drafts that one response,
 and a gap left after the repairs holds the set with its numbers in the reason
 (``repair_budget``). A response to an unasked number is an UNASKED finding,
@@ -97,7 +97,7 @@ _SKIP_ON_NO = re.compile(
 
 
 def _form_heads(text: str) -> str:
-    """``text`` with each form heading in the lane's own label shape."""
+    """``text`` with each form heading in the kind's own label shape."""
     from .forms.render_body import LABEL, RESPONSE_LABEL
 
     def one(ln: str) -> str:

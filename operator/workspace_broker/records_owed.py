@@ -1,5 +1,6 @@
 """The one item SMD gets for a request the firm's workspace did not take and the seat has no other route for: papers
-from a matter's file (``records_verbs.py``), or work its email's hand-over row does not hold (``task_intake._smds``)."""
+from a matter's file (``records_verbs.py``), or work its email's handed request row does not hold
+(``task_intake._smds``)."""
 
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ def owe(
 ) -> bool:
     """Record a records request the workspace did not take, once per email: keyed on its RFC id, else the
     transport's own id. True, with nothing written, when this item was already recorded for the email (under
-    either id) or an open hand-over row holds it. An open item of another kind (a refused draft, a question)
+    either id) or an open handed request row holds it. An open item of another kind (a refused draft, a question)
     does not stand for the papers: it closes on its own answer, and the papers would be owed nowhere. Never
     raises. ``beside``: the kind of work the email's own row does not hold, in place of papers, so the row never
     stands for it."""
@@ -41,7 +42,7 @@ def owe(
 
 
 def _held(db_path: str, refs: list[str], detail: str, *, by_row: bool) -> bool:
-    """Whether this item, open or closed, or (``by_row``) an open hand-over row (``reason`` set) names one of the
+    """Whether this item, open or closed, or (``by_row``) an open handed request row (``reason`` set) names one of the
     email's ids."""
     try:
         conn = smd_owed._connect(db_path)

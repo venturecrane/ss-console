@@ -192,7 +192,7 @@ def _broker(answer: dict[str, Any] | None):
         shutil.rmtree(folder, ignore_errors=True)
 
 
-#: The task runner from this checkout, which the seat's jobs python has installed.
+#: The task runner from this checkout, which the seat's tasks python has installed.
 JOBS_ROOT = Path(__file__).resolve().parents[2] / "runners" / "jobs"
 TASKS_PYTHON = "seat-jobs-python"  # stands for the seat layout's TASKS_PYTHON
 

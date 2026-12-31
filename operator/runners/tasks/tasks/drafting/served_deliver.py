@@ -1,12 +1,12 @@
-"""``deliver_by_smd --set``: a served set SMD owed on a delivered response job.
+"""``deliver_by_smd --set``: a served set SMD owed on a delivered response task.
 
-A response job delivers the sets the Operator drafted and tells the attorney
+A response task delivers the sets the Operator drafted and tells the attorney
 the others are "being prepared by us" (``served.py``). SMD drafts and files
-each by hand and records it here, on the same job:
+each by hand and records it here, on the same task:
 
-* ``plan_set`` / ``apply_set``: the proof row first (every file of the job,
+* ``plan_set`` / ``apply_set``: the proof row first (every file of the task,
   this set's added), then the delivered record (its files and its served sets,
-  this one filed, ``told: false``, ``recorded_at``), then the job's own copies,
+  this one filed, ``told: false``, ``recorded_at``), then the task's own copies,
   then a page for whatever is still owed. A rerun after a write that stopped
   part way finishes it: when the ledger already says the set is filed by these
   very files, only the local writes are done again.
@@ -33,7 +33,7 @@ from . import served as served_mod
 #: A set record emails nobody: SMD sends the reply line as an SMD note, then records --told.
 NO_EMAIL = "no email will be sent: send the reply line to the attorney as an SMD note, then run --told"
 
-#: The cumulative read-back of a response job's filed files, each set SMD
+#: The cumulative read-back of a response task's filed files, each set SMD
 #: recorded included: what the next record's proof row extends.
 PROOF_FILES = "served-proof.json"
 
@@ -46,7 +46,7 @@ def _stored(row: dict[str, Any]) -> dict[str, Any]:
 
 
 def filed_proof(jd: Any) -> list[dict[str, Any]] | None:
-    """The delivered job's files as last proven, {file_id, size, sha256} in
+    """The delivered task's files as last proven, {file_id, size, sha256} in
     manifest order: this tool's own record of them, else the runner's verdict."""
 
     def verdict_files(doc: Any) -> Any:
@@ -67,7 +67,7 @@ def filed_proof(jd: Any) -> list[dict[str, Any]] | None:
 
 
 def _delivered(d: Any, job_id: str) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    """The delivered row and its served sets, the ledger's own (else the job's copy)."""
+    """The delivered row and its served sets, the ledger's own (else the task's copy)."""
     row = d.broker.status(job_id)
     if row is None or row.get("state") != "delivered":
         raise Refused(f"job {job_id} is {(row or {}).get('state')}; --set records a set owed on a delivered job")
@@ -116,7 +116,7 @@ def plan_set(
     if hit.get("status") == served_mod.FILED:
         local = _local_rows(jd)
         if hit.get("document") == document and _hit(job_id, local, set_label).get("status") != served_mod.FILED:
-            # The ledger took this record and the job's own copy did not: finish it.
+            # The ledger took this record and the task's own copy did not: finish it.
             return {**base, "finish": True, "served_sets": rows, "still_owed": owed(rows)}
         raise Refused(f"{set_label} is already filed on job {job_id}; nothing was written")
     stored = list(_stored(row).get("files") or [])

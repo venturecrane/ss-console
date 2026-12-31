@@ -1,4 +1,4 @@
-"""The words a DELIVERED job's reply says, rendered by code from the job's own
+"""The words a DELIVERED task's reply says, rendered by code from the task's own
 ledger row (and, for the chronology, the broker's allowance read), so the model
 relays them and never composes them (mechanism 4, ADR 0104).
 
@@ -165,13 +165,13 @@ def compose(*paragraphs: str) -> str:
     return "\n\n".join(p for p in paragraphs if p)
 
 
-#: How a planned drafting job's reply lines begin (records_contract.order ``reply_lines``, checked on the seat
+#: How a planned drafting task's reply lines begin (records_contract.order ``reply_lines``, checked on the seat
 #: by tasks/drafting/deliver_by_smd.py before they are recorded): any other line is never said.
 COVERAGE_STARTS = ("This covers: ", "Not covered: ")
 
 
 def coverage(delivery: dict[str, Any]) -> str:
-    """Who a planned job's sets cover, and who not and why, in the planner's fixed words; "" for any other job."""
+    """Who a planned task's sets cover, and who not and why, in the planner's fixed words; "" for any other task."""
     found = delivery.get("coverage")
     said = [x for x in found if isinstance(x, str) and x.startswith(COVERAGE_STARTS)] if isinstance(found, list) else []
     return lines(*said)
@@ -289,7 +289,7 @@ def _reassign(row: dict[str, Any]) -> str:
 
 
 def litigation(row: dict[str, Any]) -> str:
-    """A delivered litigation report's reply. The folder is the one the job
+    """A delivered litigation report's reply. The folder is the one the task
     was submitted to file into (``folder_name`` on the row since 2026-11-04);
     a row from before then omits it."""
     folder = str(row.get("folder_name") or "").strip() or None

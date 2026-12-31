@@ -245,7 +245,7 @@ describe('ops-idle-stop', () => {
     expect(r.stopRequested).toBe(false)
   })
 
-  // 2026-12-16 to 12-23: the monitor's 5-minute tick starts in the same second as this script, was called a task
+  // 2026-12-16 to 12-23: the Supervisor's 5-minute tick starts in the same second as this script, was called a task
   // every time, and the Machine never stopped.
   const TICK_PS = [
     ...REAL_IDLE_PS,
@@ -264,7 +264,7 @@ describe('ops-idle-stop', () => {
     expect(r.stopRequested).toBe(true)
   })
 
-  it('a monitor still running after a minute is work: a lead, or an install', () => {
+  it('a Supervisor still running after a minute is work: a lead, or an install', () => {
     const r = run({ ...quiet, ps: TICK_PS, ages: { ...YOUNG, 51: 300 } })
     expect(r.out).toContain('busy: job running: 51 ops-supervisor')
     expect(r.stopRequested).toBe(false)
@@ -338,7 +338,7 @@ describe('ops-idle-stop', () => {
     }
   )
 
-  it('a request a person holds does not: the monitor does nothing for it', () => {
+  it('a request a person holds does not: the Supervisor does nothing for it', () => {
     const r = run({
       ...quiet,
       inbox: ['task-monitor-20270101T000000-1-ROWA.md', 'task-20270101T000000-1.md'],

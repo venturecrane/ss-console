@@ -3,8 +3,8 @@
 * ``python -m firm_inputs_applier`` — the poll loop, run inside the one root
   poller process (root_pollers). Every ``SMD_FIRM_INPUTS_POLL_SECONDS``
   (default 15) it HEADs each authored lane's marker and adopts a changed one.
-* ``python -m firm_inputs_applier --once`` — one tick at boot, after the lane
-  fragments ran (entrypoint-supervisor.sh ``smd_firm_inputs_applier``). The
+* ``python -m firm_inputs_applier --once`` — one tick at boot, after the
+  kind fragments ran (entrypoint-supervisor.sh ``smd_firm_inputs_applier``). The
   fragments already fetched; this writes the state file the heartbeat reads and
   catches a publish that landed during the boot. Always exits 0: a boot must
   never fail on it.

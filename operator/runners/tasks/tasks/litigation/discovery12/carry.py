@@ -5,7 +5,7 @@ paper since the last list.
 
 The unit is one CASE. Its saved record is the case's post-gate result as the
 last DELIVERED breakdown printed it (``final.json``'s row), with the hand
-``kind_hits`` it printed beside. A later job reuses it only when the case's
+``kind_hits`` it printed beside. A later task reuses it only when the case's
 KEY matches: a digest of exactly what the read would be sent (each paper's
 file id, name, saved date, size and text, in order, after the duplicate and
 attachment rules of ``run._chunks``) and how it would be read (the three
@@ -169,7 +169,7 @@ def record(
         "kind_hits": kind_hits,
         "complete": {f: complete.get(f) for f in MERGED} if complete else None,
         # The digest the rows were merged against (``run._completed`` stamps
-        # it), never the values reloaded later; the seed hashes the lane's now.
+        # it), never the values reloaded later; the seed hashes the kind's now.
         "prior_hash": (complete.get("prior_hash") or prior_hash(prior)) if complete else None,
         "provenance": provenance,
     }
@@ -189,7 +189,7 @@ def purge(state: Path, matter_id: str) -> bool:
     return existed
 
 
-# ---- the seed: a delivered job's results, with SMD's corrections ---------------------------------
+# ---- the seed: a delivered task's results, with SMD's corrections ---------------------------------
 def problems(rec: Any) -> str | None:
     """Why a supplied (hand-corrected) case record cannot be saved, or None.
     Parsed, never cast: its sections must survive the result shape unchanged,
@@ -231,10 +231,10 @@ def seed(
     completes: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Save ``finals`` (rows shaped as ``final.json``, corrections made before
-    the merge applied) against ``run``'s job: each case's key is computed from
-    that job's own texts with today's code. ``completes`` (rows shaped as
+    the merge applied) against ``run``'s task: each case's key is computed from
+    that task's own texts with today's code. ``completes`` (rows shaped as
     ``final-complete.json``, corrections made after the merge applied) are the
-    merged rows as delivered, kept against the lane's current status values.
+    merged rows as delivered, kept against the kind's current status values.
     ``hand`` names the matter numbers read by hand, which need a provenance
     note. Returns what was saved and every case left out with its reason."""
     from ..manifest import load_prior

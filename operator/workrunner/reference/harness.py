@@ -1,7 +1,7 @@
 """Runs one scenario row against a temp state directory with the stand-ins.
 
 Two halves. ``Driver`` lives in a child process (``python -m
-workrunner.reference.harness drive``): it sets the world up, submits the jobs,
+workrunner.reference.harness drive``): it sets the world up, submits the tasks,
 ticks the runner and performs each script action at its moment (D19). A kill
 (``os._exit(137)`` at a crash point) ends that process; ``run_scenario`` in the
 calling process then starts it again on the same directory, and the driver
@@ -279,7 +279,7 @@ class Driver:
                 raise DriverStuck(f"{self.row.id}: not done after {DRIVE_TIMEOUT_S}s")
 
     def _done(self) -> bool:
-        """Every action done, the primary job ended, and nothing of its left to send or apply."""
+        """Every action done, the primary task ended, and nothing of its left to send or apply."""
         if self._next() is not None:
             return False
         if job(self.store.conn, self.primary)["state"] not in states.TERMINAL:

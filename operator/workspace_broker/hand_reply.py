@@ -1,16 +1,16 @@
-"""A job's reply SMD sends by hand is recorded as the job's reply (2026-11-06).
+"""A task's reply SMD sends by hand is recorded as the task's reply (2026-11-06).
 
-THE DEFECT (A&P). A drafting job's completion reply went out as an SMD hand
+THE DEFECT (A&P). A drafting task's completion reply went out as an SMD hand
 release (overlay ``shared.matter_file_review``: a held row, then root's
 ``approve``). That is a plain ``msgraph_reply``, outside the bound-reply claim
-(``reply_binding.py``): the job kept ``reply_sent_at`` empty, ``bound_replies``
+(``reply_binding.py``): the task kept ``reply_sent_at`` empty, ``bound_replies``
 held no claim for its key, and a ``jobs rewake`` would have sent the
 code-written completion a second time.
 
 Two pieces, both on the binding's own rules (its ``verify``, its claim at the
 POST, its settling), kept here so ``reply_binding.py`` stays within its size:
 
-* :func:`hand_reply`: a plain reply that names ``for_job`` takes the job's
+* :func:`hand_reply`: a plain reply that names ``for_job`` takes the task's
   once-only claim and ledger mark AT the POST, exactly as the bound reply does;
 * :func:`thread_status`: what ``delivery_reply_status`` tells ``jobs rewake``
   and the drafting DELIVER wake before they start a completion turn.
@@ -46,18 +46,18 @@ logger = logging.getLogger(__name__)
 
 
 def hand_reply(broker: BrokerContext, action: str, request: dict[str, Any]) -> dict[str, Any]:
-    """An ordinary ``msgraph_reply`` that IS a job's reply (``for_job``), sent
+    """An ordinary ``msgraph_reply`` that IS a task's reply (``for_job``), sent
     from SMD's review release (overlay ``shared.matter_file_review approve
-    --job``), recorded exactly as the bound reply would have been: the job's
+    --job``), recorded exactly as the bound reply would have been: the task's
     once-only claim and its ledger mark are taken AT the POST, so a later
-    ``jobs rewake`` or DELIVER wake finds the job answered and sends nothing.
+    ``jobs rewake`` or DELIVER wake finds the task answered and sends nothing.
 
     WHY (A&P, 2026-11-06): a hand release went out as a plain reply, the claim
     was never taken, and a rewake would have emailed the attorney a second
-    completion. The words are SMD's, root-approved, so the job's fixed wording
-    is not held to here; everything else is the bound reply's: the job must be
+    completion. The words are SMD's, root-approved, so the task's fixed wording
+    is not held to here; everything else is the bound reply's: the task must be
     replyable and unanswered (the same ``verify``), and the email this replies to
-    must be in the job's own thread."""
+    must be in the task's own thread."""
     if action != "msgraph_reply":
         raise BindingRefused("only a reply in the job's thread can be recorded as the job's reply")
     ops = _ops(broker)
@@ -106,7 +106,7 @@ def hand_reply(broker: BrokerContext, action: str, request: dict[str, Any]) -> d
 
 
 def thread_status(broker: BrokerContext, kind: str, ident: str) -> dict[str, Any]:
-    """Whether job ``ident``'s completion reply may still be sent, for the
+    """Whether task ``ident``'s completion reply may still be sent, for the
     runner's ``rewake`` and DELIVER wake (2026-11-06): ``{"checked": bool,
     "answered": sentence}``. ``answered`` is "" when nothing stands in the way;
     ``checked`` is False when the mailbox or the ledger could not be read, which
@@ -116,14 +116,14 @@ def thread_status(broker: BrokerContext, kind: str, ident: str) -> dict[str, Any
     except BindingRefused as exc:
         if exc.code in ("already_replied", "thread_answered"):
             return {"checked": True, "answered": str(exc)}
-        # Every other refusal (not ended, failed, no such job) is the bind's own
+        # Every other refusal (not ended, failed, no such task) is the bind's own
         # to say at the send; it is not a reply already in the thread.
         return {"checked": True, "answered": ""}
     except (MsGraphRefused, MsGraphTransportError, OSError, sqlite3.Error, ValueError) as exc:
         logger.warning("thread_status: could not check %s %s: %s", kind, ident, exc)
         return {"checked": False, "answered": ""}
     row = v.row if isinstance(v.row, dict) else {}
-    # The ledger's mark for THIS outcome (a resumed job's earlier held reply
+    # The ledger's mark for THIS outcome (a resumed task's earlier held reply
     # carries an older key and owes nothing now).
     if row.get("reply_sent_at") and row.get("reply_key") == _outcome(v):
         return {

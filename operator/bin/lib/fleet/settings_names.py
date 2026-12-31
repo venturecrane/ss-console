@@ -1,7 +1,7 @@
 """Never put software that cannot read a seat's customer.yaml on that seat.
 
 A client's settings may be written in the Product Definition's words or in the
-older ones (operator/contracts/client-settings-names.yaml). An image and a jobs
+older ones (operator/contracts/client-settings-names.yaml). An image and a tasks
 bundle built since both were read each declare it: ``settings_names`` in the
 image's image-capabilities.json and in the bundle's manifest, at least the
 version of the table in this checkout. Older software would read every renamed
@@ -85,7 +85,7 @@ class SettingsNames:
             raise
 
     def pointer(self, seat: str) -> Any | None:
-        """The jobs bundle the seat's next boot mounts, or None when it has none."""
+        """The tasks bundle the seat's next boot mounts, or None when it has none."""
         return self.r2.get_json(bundle_pointer_key(seat, TASKS))
 
     def image_refusal(self, seat: str, image: str, target: Any) -> str:

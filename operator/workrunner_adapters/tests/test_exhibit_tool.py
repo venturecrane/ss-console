@@ -1,5 +1,5 @@
-"""``row_tools exhibit`` through the drafting lane's own exhibit code, and the built PDF through result_check: real PDFs
-(pymupdf, the jobs venv's), a stand-in seat. Run in the jobs venv by operator-substrate.yml; elsewhere it skips.
+"""``row_tools exhibit`` through the drafting kind's own exhibit code, and the built PDF through result_check: real PDFs
+(pymupdf, the tasks venv's), a stand-in seat. Run in the tasks venv by operator-substrate.yml; elsewhere it skips.
 Every name, date and id is invented.
 
 FALSIFIER (the branch before this change): there was no verb, the lead built exhibits by hand, and the check filed a
@@ -16,7 +16,7 @@ import pytest
 pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
 pytest.importorskip("tasks.drafting.exhibits", reason="the task runner is the jobs venv's")
 
-from workrunner_adapters import exhibit_check as xc, result_check, row_tools  # noqa: E402 - imported after the skips, which need the jobs venv
+from workrunner_adapters import exhibit_check as xc, result_check, row_tools  # noqa: E402 - imported after the skips, which need the tasks venv
 
 ROW = "01HEXHIBITEXHIBITEXHIBIT00"
 MATTER = "matter-invented-91"

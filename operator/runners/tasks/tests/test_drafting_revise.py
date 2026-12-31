@@ -227,7 +227,7 @@ def _plan(tmp_path: Path, seat: VersionSeat) -> list[dict]:
     return out
 
 
-# ---- the envelope and the lane key ---------------------------------------------------------
+# ---- the envelope and the kind key ---------------------------------------------------------
 REVISE = {
     "prior_job_id": "01JAAAAAAAAAAAAAAAAAAAAAAA",
     "folder_id": "folder-0001",
@@ -242,7 +242,7 @@ def test_a_revision_waits_for_its_own_proof_run() -> None:
     assert key == "document-drafter.revise_mediation_brief" and work_kind_proof.KEY_RE.match(key)
 
 
-# ---- the whole job, off the seat -----------------------------------------------------------
+# ---- the whole task, off the seat -----------------------------------------------------------
 class RunSeat(VersionSeat):
     def matter_number(self, matter_id: str) -> str | None:
         from demand_testkit import MATTER

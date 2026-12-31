@@ -1,6 +1,6 @@
-"""The daemon's negotiation lane: one wake per new offer (each on its own
-notice id), one wake for a failed job, none for a run with nothing new, and
-the wait behind any other lane's live child."""
+"""The daemon's negotiation kind of work: one wake per new offer (each on its own
+notice id), one wake for a failed task, none for a run with nothing new, and
+the wait behind any other kind's live child."""
 
 from __future__ import annotations
 

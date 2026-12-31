@@ -1,4 +1,4 @@
-"""The drafting job's broker verbs (drafting_verbs.py): each submit check in
+"""The drafting task's broker verbs (drafting_verbs.py): each submit check in
 order, the peer gates, the runner's record, the cents, and the resume marker.
 Each test fails if the line it defends is removed."""
 
@@ -143,7 +143,7 @@ def test_an_admin_request_is_queued_in_the_runners_shape_and_audited(seat) -> No
 
 def test_a_seat_without_the_skill_queues_nothing(seat) -> None:
     """FALSIFIER: drop the listed-and-enabled check and a seat that never
-    switched the lane on queues paid work."""
+    switched the kind of work on queues paid work."""
     broker, _db, yaml_path, queue = seat
     yaml_path.write_text(NO_SKILL_YAML)
     out = submit(broker)
@@ -205,7 +205,7 @@ def test_a_second_draft_of_the_same_class_on_a_matter_refuses(seat) -> None:
     assert "already underway" in out["reason"]
     again = submit(broker)  # the same email, the same class
     assert again["accepted"] is False and "request email" in again["reason"]
-    # A different class on the same matter, even from the same email, is its own job.
+    # A different class on the same matter, even from the same email, is its own task.
     assert submit(broker, document_class="memo")["accepted"] is True
     assert submit(broker, matter={"id": OTHER_MATTER, "number": "900202"})["accepted"] is True
 
@@ -299,7 +299,7 @@ def test_record_moves_the_row_and_the_projection_carries_the_report(seat) -> Non
             },
             # The runner sends this one top-level; it lands in the same report.
             "caption_discrepancies": [{"field": "case_number"}],
-            # The record fields the job corrected from the court's paper.
+            # The record fields the task corrected from the court's paper.
             "caption_corrections": [{"field": "plaintiff", "from": "A", "to": "B", "source_document": "C"}],
         },
     )
@@ -376,7 +376,7 @@ def test_a_same_state_note_writes_no_audit_row(seat) -> None:
 
 
 def test_the_demand_work_kind_is_untouched_by_a_drafting_submit(seat) -> None:
-    """The two lanes share the db file, never a table."""
+    """The two kinds of work share the db file, never a table."""
     broker, db, *_ = seat
     submit(broker)
     conn = sqlite3.connect(db)
@@ -486,7 +486,7 @@ def test_every_refusal_carries_its_closed_code(seat) -> None:
     assert submit(broker, request_ref="<another@mail.firm.example>")["code"] == "underway"
     again = submit(broker)
     assert again["code"] == drafting_verbs.REFUSAL_DUPLICATE_CODE and again["queued_matter_number"] == "900201"
-    # What the queued job is and where it stands, so the overlay's sentence is
+    # What the queued task is and where it stands, so the overlay's sentence is
     # true for it (review 2026-11-19); never its id in the reply.
     assert (again["queued_mode"], again["queued_state"]) == ("draft", "submitted")
     # The same email naming a second matter is the same key, and says which matter is queued.

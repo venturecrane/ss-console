@@ -500,7 +500,7 @@ def test_a_matter_guid_after_the_word_matter_is_one_hit_with_the_matter_remedy()
 
 
 # ---------------------------------------------------------------------------
-# system_vocabulary: a job's delivery reply (2026-11-03)
+# system_vocabulary: a task's delivery reply (2026-11-03)
 # ---------------------------------------------------------------------------
 
 
@@ -547,7 +547,7 @@ def test_a_task_reply_naming_our_work_is_refused(body: str) -> None:
         "The model year of the vehicle is 2019.",
         "The railing was not required by code.",
         "In the long run the lien may be reduced.",
-        # The firm's own name for the seat, as a held job's fixed wording uses it.
+        # The firm's own name for the seat, as a held task's fixed wording uses it.
         "Nothing new has been put in the firm's Operator Library.",
         "The mediation brief is filed. His reports were searched, and the source for this is the complaint.",
     ],

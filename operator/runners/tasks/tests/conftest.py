@@ -1,4 +1,4 @@
-"""pytest fixtures for the jobs runner tests. Data and helpers live in
+"""pytest fixtures for the task runner tests. Data and helpers live in
 jobs_testkit.py (see its docstring for why they are not here)."""
 
 from __future__ import annotations
@@ -184,9 +184,9 @@ def fake_pipeline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 @pytest.fixture
 def real_work_kind_gate() -> None:
-    """Ask for this to run a daemon test against the REAL lane-proof gate
+    """Ask for this to run a daemon test against the REAL kind-proof gate
     (test_lane_proof.py). Every other daemon test predates the gate and is
-    about its own lane's behavior, so it sees every lane proven."""
+    about its own kind's behavior, so it sees every kind of work proven."""
 
 
 @pytest.fixture(autouse=True)

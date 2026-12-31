@@ -1,15 +1,15 @@
-"""A resumed job is counted once against the month, in every lane.
+"""A resumed task is counted once against the month, in every kind of work.
 
-Each lane stamps ``month_cents_used`` into the job before its child runs, and
+Each kind of work stamps ``month_cents_used`` into the task before its child runs, and
 the child adds its OWN spend (its usage ledgers) to it before every paid call
-(``limits.Limits``). A failed job already recorded its spend at the broker, so
-a resume whose month read included that row counted the job twice: a wrong
+(``limits.Limits``). A failed task already recorded its spend at the broker, so
+a resume whose month read included that row counted the task twice: a wrong
 budget refusal (never an overspend). Litigation, negotiation and records
-sent no job id to exclude (the 2026-11-10 lanes review, finding M2);
+sent no task id to exclude (the 2026-11-10 kinds of work review, finding M2);
 demand, drafting and the chronology always did.
 
-Each case runs a lane's REAL class against its REAL broker verbs and ledger
-(``workspace_broker``): job A spends and fails, a second job B records its own
+Each case runs a kind's REAL class against its REAL broker verbs and ledger
+(``workspace_broker``): task A spends and fails, a second task B records its own
 spend, A is resumed, and its child writes down the month figure it was handed.
 The arithmetic is proved both ways: month + own equals the true total (no
 double count) and is never below it (no under count), and the monthly limit
@@ -172,12 +172,12 @@ def _fail_with_spend(lane: Any, verbs: Any, submit: Callable[[int], str], n: int
 
 @pytest.mark.parametrize("lane_name", sorted(WORK_KINDS))
 def test_a_resumed_task_is_metered_against_the_month_once(tmp_path, monkeypatch, lane_name):
-    """MUTATION: drop the job id from the lane's month read and the resumed
-    child is handed both jobs' spend, so month + own reads 1500 for a true 1000."""
+    """MUTATION: drop the task id from the kind's month read and the resumed
+    child is handed both tasks' spend, so month + own reads 1500 for a true 1000."""
     work_kind, verbs, submit = WORK_KINDS[lane_name](tmp_path, monkeypatch)
     a = _fail_with_spend(work_kind, verbs, submit, 1)
     b = _fail_with_spend(work_kind, verbs, submit, 2)
-    # Both jobs' spend is at the broker: A's and the other job B's.
+    # Both tasks' spend is at the broker: A's and the other task B's.
     true_total = verbs.month_cents("")[1]
     assert true_total == 2 * OWN
     assert verbs.handle(f"{lane_name}_task_resume", {"job_id": a, "reason": "fixed the gate"}, 0)["ok"]
@@ -185,7 +185,7 @@ def test_a_resumed_task_is_metered_against_the_month_once(tmp_path, monkeypatch,
     seen = [int(x) for x in (work_kind.task_dir(a) / "month-seen.txt").read_text().split()]
     own = spend.priced_cents(work_kind.task_dir(a), work_kind.WORK_KIND)
     assert own == OWN
-    # Run 1 saw nothing spent yet; the resume sees every job's spend but its own.
+    # Run 1 saw nothing spent yet; the resume sees every task's spend but its own.
     assert seen[0] == 0
     assert seen[1] == true_total - OWN == verbs.month_cents(a)[1]
     assert seen[1] + own == true_total, "a resumed job's own spend was counted twice"

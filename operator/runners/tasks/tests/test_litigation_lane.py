@@ -1,5 +1,5 @@
-"""The daemon's litigation lane: its queue and verbs, the stamped job, the
-wait behind a live demand or drafting child, the heartbeat during a job, the
+"""The daemon's litigation kind of work: its queue and verbs, the stamped task, the
+wait behind a live demand or drafting child, the heartbeat during a task, the
 wake text, and the CLI's one-line verdict."""
 
 from __future__ import annotations
@@ -163,7 +163,7 @@ def test_the_heartbeat_keeps_the_tick_fresh_during_a_long_task(tmp_path, monkeyp
 
     monkeypatch.setattr(work_kind, "heartbeat", beat)
     _submit(work_kind, client, wait_for=str(go))
-    assert work_kind.tick() == "delivered"  # the child saw the beats; with none it exits 9 and the job fails
+    assert work_kind.tick() == "delivered"  # the child saw the beats; with none it exits 9 and the task fails
     assert beats.count(JOB) >= 4  # the tick's own beat plus the thread's during the child
 
 

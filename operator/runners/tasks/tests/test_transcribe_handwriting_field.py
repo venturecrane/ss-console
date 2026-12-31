@@ -4,11 +4,11 @@ The page prompt is the chronology's (``stages/vision.SYSTEM``), whose REQUIRED
 first line is ``HANDWRITING: yes|no``. The chronology turns that line into its
 page mark (``handwriting_field``); the demand and drafting transcription
 (``demand/transcribe.py``) kept the raw reply, so the field line sat in the
-source text their drafters read (the 2026-11-10 lanes review, finding F2).
+source text their drafters read (the 2026-11-10 kinds of work review, finding F2).
 
 Each case runs the REAL ``transcribe.run`` over a real one-page PDF through the
 REAL ``llm.Doorway`` and usage ledger, at $0: a fresh page answered by a fake
-client, and a resumed job whose saved partial holds a raw reply from before the
+client, and a resumed task whose saved partial holds a raw reply from before the
 fix.
 """
 

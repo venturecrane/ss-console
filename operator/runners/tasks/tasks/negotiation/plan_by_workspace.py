@@ -1,23 +1,23 @@
 """The seat tells the firm's workspace what a negotiation watch run reads: read only, one JSON line.
 
-    python -m tasks.negotiation.plan_by_workspace <job_id> --by workrunner
+    python -m tasks.negotiation.plan_by_workspace <task_id> --by workrunner
     python -m tasks.negotiation.plan_by_workspace --files <id,id,...> --by workrunner
     python -m tasks.negotiation.plan_by_workspace --held --by workrunner
     python -m tasks.negotiation.plan_by_workspace --held --ids-only --by workrunner
 
-The first is a run (waiting, or taken by the work runner: ``tasks.workspace_plan``): the slot's new
+The first is a run (waiting, or taken by the workspace: ``tasks.workspace_plan``): the slot's new
 offer papers by each matter's cursor, at most ``scan.MAX_DOCS``, and its other new emails to look at (``view.task_view``). The other two
-are for a hold-and-check run ONLY, with no job: exactly the files named, or every file the lane's state
+are for a hold-and-check run ONLY, with no task: exactly the files named, or every file the kind's state
 holds for SMD or keeps new (``held.json``, ``retrying.json``), each with its matter,
 oldest first, no cap (``view.given_view``); the seat's settings come from the broker's root view.
-``--held --ids-only`` is the held set from the lane's state alone, nothing fetched from Smokeball
+``--held --ids-only`` is the held set from the kind's state alone, nothing fetched from Smokeball
 (``view.held_index``): ``{"ok", "held": [{file_id, matter_id, held, attempts}], "max_docs"}``.
 A hold-and-check reads it first and then plans ``--files`` a slot of at most ``max_docs`` at a time: the
 whole held set fetched and read in one call ran past the workspace's seat-call timeout (2026-12-13).
 
-It writes nothing of the firm's or the lane's: no ledger row, no daemon state, no cursor, no tab. A run's read
-of a taken job keeps what it read under the job's own dir (``plan_budget``: the listings, tabs, documents and
-parties, read back by the job's next try, removed when the job ends), prints progress lines on stderr
+It writes nothing of the firm's or the kind's: no ledger row, no daemon state, no cursor, no tab. A run's read
+of a taken task keeps what it read under the task's own dir (``plan_budget``: the listings, tabs, documents and
+parties, read back by the task's next try, removed when the task ends), prints progress lines on stderr
 (counts and seconds only), and with ``SMD_PLAN_BUDGET_S`` set stops cleanly once that budget is spent: exit 3
 with ``"resume": true`` and the count of reads kept, so the next try goes on from there. Printed
 (``view.to_json``):
@@ -77,7 +77,7 @@ def firm_of(env: dict[str, Any], seat: Any) -> Any:
 def read(
     lane: Any, job_id: str, env: dict[str, Any], *, budget_s: float | None = None, keep: bool = True
 ) -> dict[str, Any]:
-    """A run's plan (``workspace_plan.Reader``). ``keep``: the job's reads kept on the seat under its own dir and
+    """A run's plan (``workspace_plan.Reader``). ``keep``: the task's reads kept on the seat under its own dir and
     read back on its next try (``plan_budget.Checkpoint``; a dry read keeps nothing). ``budget_s``: the try
     stops cleanly once it is spent (``plan_budget.BudgetSpent``, exit 3 with ``resume``), so every try advances
     and none is killed mid-call. Progress lines on stderr either way."""
@@ -113,7 +113,7 @@ def reader_for(budget_s: float | None, dry: bool) -> workspace_plan.Reader:
 
 
 def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
-    """A hold-and-check run's plan: given documents, no job."""
+    """A hold-and-check run's plan: given documents, no task."""
     env = view_mod.env_of_seat(lane)
     seat = open_seat(lane)
     firm = firm_of(env, seat)
@@ -123,7 +123,7 @@ def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
 
 
 def _gate(lane: Any, by: str) -> None:
-    """A read with no job: by the work runner, on a seat that runs the lane (``workspace_plan.SHARED``)."""
+    """A read with no task: by the workspace, on a seat that runs the kind (``workspace_plan.SHARED``)."""
     if by != workspace_write.DOCUMENT_DELIVERABLES:
         raise workspace_plan.PlanRefused(
             "bad_by",
@@ -139,7 +139,7 @@ def _refused(exc: BaseException) -> int:
 
 
 def run_ids(lane: Any, by: str) -> int:
-    """The held set's ids, matters and failed reads from the lane's state, one line; no seat is opened."""
+    """The held set's ids, matters and failed reads from the kind's state, one line; no seat is opened."""
     try:
         _gate(lane, by)
         held = view_mod.held_index(view_mod.state_mod.state_dir(getattr(lane, "state_dir", None)))

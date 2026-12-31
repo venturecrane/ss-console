@@ -1,6 +1,6 @@
-"""The request and its thread for a hand-over row, read from the Operator's mailbox by id (the design's section 2).
+"""The request and its thread for a handed request row, read from the Operator's mailbox by id (the design's section 2).
 
-THE ROW CARRIES IDS. A hand-over row names its request email (``request_ref``: a Graph id for a reply
+THE ROW CARRIES IDS. A handed request row names its request email (``request_ref``: a Graph id for a reply
 stamped could-not, an RFC 5322 Message-ID for a drafting request). The broker resolves it, through the reply
 binding's own lookup (``reply_binding.request_email``: the message in this mailbox's Inbox, never a draft or
 one it sent), into the email's Graph id and its conversation id, and keeps both on the row
@@ -11,7 +11,7 @@ Ids only on the row (Law 15).
 THE TEXT GOES TO THE WORKSPACE ONLY. ``handed_mail`` (root only, root's ``tasks.handover_seat``) answers
 the request email and the thread as the workspace lays them out: each message this mailbox received in that
 conversation, and each it sent there (a reply already given, by the Operator or by a person through it), up to
-the moment the workspace claimed the row (``claimed_at``), oldest first, as plain text: the job runner's agent
+the moment the workspace claimed the row (``claimed_at``), oldest first, as plain text: the runner's agent
 judges from the whole thread what is left to do. Each message carries ``attachments``: its file attachments by id,
 name, type and size (``firm_answer.attachments``), the request email's own included, so the workspace fetches
 every one by the firm-answer file read (``firm_answer_file``); an attachment that is not a file (a forwarded
@@ -59,7 +59,7 @@ def resolver(ops: MsGraphOps) -> Resolve:
 
 
 def fill(db_path: str, resolve: Resolve) -> int:
-    """Each open hand-over row with no conversation id yet gets its email's Graph id and conversation id.
+    """Each open handed request row with no conversation id yet gets its email's Graph id and conversation id.
     Returns how many were filled. A row whose email cannot be found or read is left, to be tried again."""
     from . import smd_owed
 
@@ -110,7 +110,7 @@ def thread(ops: MsGraphOps, conversation_id: str, until: str, *, with_files: boo
     time; "" for no limit), oldest first: ``{graph_message_id, internet_message_id, sender, received_at,
     ours, subject, text}`` (``ours``: sent by this mailbox); ``with_files``: each with Graph's own attachment list
     (``graph_attachments``, None when Graph gave none) and its ``has_attachments``, from the same read; a read Graph refuses with the lists is
-    made without them. Raises when it cannot look: a thread half-read is never handed over as the whole one."""
+    made without them. Raises when it cannot look: a thread half-read is never handed as the whole one."""
     from .firm_answer import EXPAND_FILES, expanded
     from .msgraph_lookup import _quoted, inbox_id, read_messages
 
@@ -149,7 +149,7 @@ def thread(ops: MsGraphOps, conversation_id: str, until: str, *, with_files: boo
 
 
 def mail(db_path: str, ops: MsGraphOps, owed_id: str) -> dict[str, Any]:
-    """The request email and its thread for an open hand-over row the workspace has claimed."""
+    """The request email and its thread for an open handed request row the workspace has claimed."""
     from .firm_answer import own_list
     from .handover_return import Refused, read_open
     from .thread_answered import say_what_each_answered

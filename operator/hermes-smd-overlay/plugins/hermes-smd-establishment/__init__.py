@@ -1367,7 +1367,7 @@ def _customer_slug() -> str:
 def _origin_field(session_id: Any) -> dict[str, Any]:
     """``{"origin": <this turn's message anchor>}``, or ``{}`` (shared.send_anchor).
 
-    A job wake's anchor is not an origin: a rule is stated in an email."""
+    A task wake's anchor is not an origin: a rule is stated in an email."""
     anchor = send_anchor.message_origin(
         session_id if isinstance(session_id, str) and session_id else None
     )
@@ -2359,7 +2359,7 @@ def _readback_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, Any]
     return {"action": "block", "message": _READBACK_MISSING_MESSAGE.format(readback=owed[0])}
 
 
-#: Reads the seat's live jobs for :func:`_work_underway_gate`. A module
+#: Reads the seat's live tasks for :func:`_work_underway_gate`. A module
 #: attribute so a test can stand in for the broker.
 _LIVE_WORK_READER = work_claims.default_live_reader
 
@@ -2384,10 +2384,10 @@ def _strings_of(value: Any) -> list[str]:
 
 
 def _work_underway_gate(session_id: Any, tool_name: str, args: Any) -> dict[str, Any] | None:
-    """A reply may say work is underway only when a job for it is live.
+    """A reply may say work is underway only when a task for it is live.
 
     The claim is read from the outgoing text; whether it is true is read from
-    the lane ledgers (:mod:`shared.work_claims`), never from the model.
+    the kind ledgers (:mod:`shared.work_claims`), never from the model.
     An act block the seat itself asks for word for word is never read as a claim.
     """
     body = "\n".join(_strings_of(args))
@@ -3569,7 +3569,7 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
         if withheld is not None:
             return withheld
         if isinstance(tool_name, str) and tool_name and _is_send_shaped(tool_name):
-            # 2026-11-04: "still being prepared" with no job running.
+            # 2026-11-04: "still being prepared" with no task running.
             withheld = _work_underway_gate(kwargs.get("session_id"), tool_name, kwargs.get("args"))
             if withheld is not None:
                 return withheld

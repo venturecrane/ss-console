@@ -1,4 +1,4 @@
-"""No mark of ours inside a Word file or an Excel workbook a lane files: one check, one scrub, every route.
+"""No mark of ours inside a Word file or an Excel workbook a kind files: one check, one scrub, every route.
 
 A firm's document is the firm's. Nothing of ours may ride in it, in ANY part of the file, not only the words
 a reader sees: shape and style names, field codes, headers and footers and the document properties travel
@@ -15,7 +15,7 @@ bookmarks), and a person may be named Claude; so no broad pattern is read, only:
 * the old head our writers gave the names of the styles and shapes they made (:data:`OLD_NAME_HEAD`), in a
   style's or a drawn shape's name only, DrawingML and VML alike;
 * the whole value of a document property our writers or their libraries write (:data:`MAKER_VALUES`);
-* our ids in the words a reader sees, in the forms our writers emit them (the job's own layout record, a ULID, a sha256).
+* our ids in the words a reader sees, in the forms our writers emit them (the task's own layout record, a ULID, a sha256).
 
 * :func:`marks_in` lists every mark: the part, where in it, and the words found.
 * :func:`scrub` fixes the marks that are ours to fix without touching a word the firm reads: the document
@@ -29,7 +29,7 @@ An Excel workbook (a billing worksheet, a litigation list) is read in its proper
 defined names (for our handles only: a sheet named for a person is the firm's); its cells are the firm's
 data and are not read.
 
-Used by the seat's filing (``tasks/filing.py``, every lane that files a new file or a new version) and by
+Used by the seat's filing (``tasks/filing.py``, every kind that files a new file or a new version) and by
 the workspace route's own code check (``packs/law_ca/documents/code_checks.py``); a filled court form's
 document properties are held to :func:`property_marks` too (``tasks/drafting/forms/form_fill.py``). Stdlib only, as the
 whole package is; every part is read with ``safe_xml``, which expands and fetches nothing.
@@ -96,12 +96,12 @@ MAKER_VALUES = re.compile(
 )
 
 #: Our own ids, in the forms our writers emit them into a document's words:
-#: * a matter file as the seat laid it out for the job: :func:`laid_name` ("<file id> <name>", written by
+#: * a matter file as the seat laid it out for the task: :func:`laid_name` ("<file id> <name>", written by
 #:   ``workrunner_adapters/seat_calls.py`` ``op_pull_matter``). An index of exhibits carried 15 of these into a
 #:   firm's document (#4496). No name is guessed from the text's shape: the layout writes down every string it
-#:   laid (:func:`write_layout`), and only those exact strings are held, plus a bare file id of that same job.
-#:   Without the job's record, no file id or name is read at all: a firm's own GUID is the firm's.
-#: * a job or ledger id: a ULID, 26 :data:`CROCKFORD` characters (``workspace_broker`` ``_ulid``, the
+#:   laid (:func:`write_layout`), and only those exact strings are held, plus a bare file id of that same task.
+#:   Without the task's record, no file id or name is read at all: a firm's own GUID is the firm's.
+#: * a task or ledger id: a ULID, 26 :data:`CROCKFORD` characters (``workspace_broker`` ``_ulid``, the
 #:   overlay's ``shared/ids.ulid``).
 #: * a sha256 as our ledgers and the filing record it: 64 lowercase hex.
 CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
@@ -123,7 +123,7 @@ def laid_name(file_id: str, name: str) -> str:
 
 @dataclass(frozen=True)
 class Layout:
-    """What one job's layout wrote: each exact laid string, and the file ids it laid them under."""
+    """What one task's layout wrote: each exact laid string, and the file ids it laid them under."""
 
     laid: frozenset[str]
     file_ids: frozenset[str]
@@ -155,8 +155,8 @@ def read_layout(folder: Path | str) -> Layout | None:
 
 
 def our_ids(words: str, layout: Layout | None = None) -> list[str]:
-    """Our ids in one paragraph's words: each exact string the job laid out (the longest at each place), a
-    bare file id of the job, a ULID, a sha256."""
+    """Our ids in one paragraph's words: each exact string the task laid out (the longest at each place), a
+    bare file id of the task, a ULID, a sha256."""
     found: list[str] = []
     if layout is not None:
         for m in SEAT_FILE_ID.finditer(words):
@@ -283,7 +283,7 @@ def _parts(data: bytes) -> list[tuple[str, bytes]] | None:
 
 def marks_in(data: bytes, layout: Layout | None = None) -> list[Mark]:
     """Every mark of ours in a Word file or an Excel workbook, part by part; none for bytes that are not a
-    readable zip. ``layout``: the job's own layout record (:func:`read_layout`), the only source of the file
+    readable zip. ``layout``: the task's own layout record (:func:`read_layout`), the only source of the file
     names and ids held as ours."""
     return [m for part, xml in _parts(data) or [] for m in _part_marks(part, xml, layout)]
 

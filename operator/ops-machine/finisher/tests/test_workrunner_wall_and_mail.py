@@ -1,4 +1,4 @@
-"""The work runner's claim on a workspace: the wall stops an attempt before the claim can start another,
+"""The workspace's claim on a workspace: the wall stops an attempt before the claim can start another,
 and a hold where a filing may be on the matter is never mailed as SMD's to finish by hand (2026-12-06)."""
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ def test_an_attempt_is_stopped_at_the_wall_with_everything_it_started(tmp_path: 
         "OPS_WORKRUNNER_KILL_AFTER_SECONDS": "1",
     }
     began = time.monotonic()
-    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
+    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed task id
     assert time.monotonic() - began < 20
     assert (tmp_path / "claim.log").read_text().split() == ["end", JOB, "1", "held", "workrunner_wall_clock"]
     child = int((tmp_path / "child").read_text())
@@ -91,7 +91,7 @@ def test_a_driver_stopped_at_its_memory_ceiling_ends_held_by_that_name_never_a_c
         "OPS_REPO": str(repo),
         "OPS_FINISHER_BIN": str(fake),
     }
-    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
+    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed task id
     assert (tmp_path / "claim.log").read_text().split() == ["end", JOB, "1", "held", "workrunner_memory_ceiling"]
 
 
@@ -141,7 +141,7 @@ def test_a_work_runner_hold_with_a_filing_on_the_matter_is_mailed_do_not_finish_
 
 
 def test_a_work_runner_claim_that_died_without_an_ending_is_held_and_reported_once(tmp_path: Path) -> None:
-    """A run killed between the seat job's stop and its delivery leaves a claim "running" that nothing
+    """A run killed between the seat task's stop and its delivery leaves a claim "running" that nothing
     offers again: past its wall and grace, report ends it held ``workrunner_claim_stale``, once."""
     claims = tmp_path / "finisher" / "claims"
     claims.mkdir(parents=True)
@@ -194,10 +194,10 @@ def _claim_run(tmp_path: Path, *args: str, now: int = 1_000_100) -> str:
 def test_a_run_the_machine_killed_before_any_filing_runs_again_as_the_same_job_unmailed(
     tmp_path: Path, reason: str, kind: str
 ) -> None:
-    """2026-12-12: two of six real workspace jobs died on 12-09 (one killed for memory, rc 137) and were held
+    """2026-12-12: two of six real workspace tasks died on 12-09 (one killed for memory, rc 137) and were held
     and mailed at their first attempt, though nothing was filed; SMD finished both by hand. A machine kill with
     nothing filed and an attempt left ends ``retry``: never listed by report, and the next start runs attempt 2
-    of the same job (its runner state carries it on). crash_rc139 and a chronology are variations the fix was
+    of the same task (its runner state carries it on). crash_rc139 and a chronology are variations the fix was
     not built from."""
     _running_claim(tmp_path, kind=kind)
     assert _claim_run(tmp_path, "end", JOB, "1", "held", reason).split() == ["ENDED", JOB, "retry", reason]
@@ -237,7 +237,7 @@ def test_the_run_script_and_the_real_claim_carry_a_killed_driver_into_attempt_tw
 ) -> None:
     """The whole path at $0: ops-coordinator-run with the real ops-coordinator-take, a driver killed with no
     ending (rc 137, as on 12-09), or one whose seat stayed out of reach through its restart wait (12-14), then
-    the next tick's start: attempt 2 of the same job is launched."""
+    the next tick's start: attempt 2 of the same task is launched."""
     home, repo, fake = tmp_path / "home", tmp_path / "repo", tmp_path / "bin"
     home.mkdir()
     (home / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
@@ -263,7 +263,7 @@ def test_the_run_script_and_the_real_claim_carry_a_killed_driver_into_attempt_tw
         "OPS_REPO": str(repo),
         "OPS_FINISHER_BIN": str(fake),
     }
-    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed job id
+    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=25)  # noqa: S603 - the script under test and a fixed task id
     record = json.loads((home / "finisher" / "claims" / f"{JOB}.json").read_text())
     assert (record["state"], record["reason"]) == ("retry", reason)
     assert _claim_run(home, "start", JOB, "discovery_response", "workrunner").split()[:4] == [
@@ -278,7 +278,7 @@ def test_the_run_script_and_the_real_claim_carry_a_killed_driver_into_attempt_tw
 def test_a_run_whose_seat_stayed_out_of_reach_runs_again_as_attempt_two_unmailed(tmp_path: Path, kind: str) -> None:
     """2026-12-14: a slot claimed as a release restarted the seat could not read its plan or end its row and was
     held for a person, nothing filed. A seat out of reach (``seat_unreachable:``) is RERUN's like a machine
-    kill: attempt 2 of the same job, not mailed. A drafting kind is the variation."""
+    kill: attempt 2 of the same task, not mailed. A drafting kind is the variation."""
     _running_claim(tmp_path, kind=kind)
     assert _claim_run(tmp_path, "end", JOB, "1", "held", UNREACHED).split() == ["ENDED", JOB, "retry", UNREACHED]
     assert _claim_run(tmp_path, "report") == ""

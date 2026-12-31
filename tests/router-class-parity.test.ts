@@ -103,7 +103,7 @@ describe('matter-inbox-router: the demand class', () => {
   })
 
   it('DELIVER binds by task id, sends nothing else on a refusal, and names where files went', () => {
-    // 2026-10-06 practice job: DELIVER bound by the email's id (refused, the
+    // 2026-10-06 practice task: DELIVER bound by the email's id (refused, the
     // email had its acknowledgment), then emailed the responsible attorney and
     // said the files were "in the matter's demand folder" when they were filed
     // to the library matter. Each pin below is one of those three failures.

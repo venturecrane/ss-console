@@ -1,4 +1,4 @@
-"""A response job reads only what its sets need, states its cost and finish time, and stops at the cap.
+"""A response task reads only what its sets need, states its cost and finish time, and stops at the cap.
 
 The falsifiers (every name and value invented; sizes from three real matters
 measured 2026-11-20: 575 / 1,367 / 1,425 pages, 201-468 scan pages, 1.4M-4.4M
@@ -11,8 +11,8 @@ characters, 285-331 files):
    queued; a scan page no unit's selection reads is never queued either.
 4. A pack over its cap keeps billing pages and first pages, and counts what it left out.
 5. The projection subtracts the pages the page store already holds, read, never paid.
-6. A job over the firm's cap stops before any paid stage.
-7. Other classes still digest as before; a response job composes from its packs.
+6. A task over the firm's cap stops before any paid stage.
+7. Other classes still digest as before; a response task composes from its packs.
 8. The three measured sizes project without error, and more pages never cost less.
 """
 

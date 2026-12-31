@@ -1,31 +1,31 @@
 #!/bin/bash
-# ops-coordinator-run <job> <attempt>: one work-runner attempt on a drafting job
+# ops-coordinator-run <task> <attempt>: one attempt on the workspace at a task
 # still waiting on the seat, run as ops under ops-job on a client workspace
-# (started by `ops-coordinator-take start <job> <kind> workrunner`, detached).
+# (started by `ops-coordinator-take start <task> <kind> workrunner`, detached).
 #
-# It runs the driver of the job's kind from this workspace's checkout, by the
+# It runs the driver of the task's kind from this workspace's checkout, by the
 # checkout's launcher, ops-machine/run, the one place that names its modules
 # (OPS_REPO, default ~/dev/ss-console), brought to main first (else it
 # waits needs_smd:workrunner_checkout_stuck), with the task runner's venv, which
-# must hold every module the job's lane imports (made or refreshed by
+# must hold every module the task's kind imports (made or refreshed by
 # ops-tasks-venv under a lock, else it waits needs_smd:workrunner_no_jobs_venv,
 # needs_smd:workrunner_stale_install or needs_smd:workrunner_lock_timeout; the driver reads the matter through the
 # task runner's own ssh seat), reaching the seat with the workspace's seat token (from ~/.ops-secrets).
 # The agent itself runs walled, as the unix user walled, through bin/walled-agent. On a client
 # workspace it runs on the client's own metered key (2026-12-11), which the wrapper reads as root from
-# ~/.ops-secrets and gives the agent alone, under a dollar budget from the job's cap; the key is taken out
+# ~/.ops-secrets and gives the agent alone, under a dollar budget from the task's cap; the key is taken out
 # of this script's environment before anything starts, so the driver never holds it. On a Machine with no
-# client key it runs on SMD's Claude subscription, and with no account the job waits
+# client key it runs on SMD's Claude subscription, and with no account the task waits
 # needs_smd:workrunner_no_subscription.
 #
-# The ending is the driver's last line, "WORKRUNNER_END <job> <code>":
+# The ending is the driver's last line, "WORKRUNNER_END <task> <code>":
 #   delivered, already_delivered -> the claim ends done
-#   could_not:<code>            -> done: a hand-over (kind as_asked)
+#   could_not:<code>            -> done: a handed request (kind as_asked)
 #                                  the seat ended could-not and paged SMD; never taken again.
 #                                  It also leaves one hand-work task in ~/inbox (hand_work_task).
-#                                  A home that keeps an order as codes (hand-work.order.json, a job of the
+#                                  A home that keeps an order as codes (hand-work.order.json, a task of the
 #                                  document kinds removed on 2026-12-27) leaves the same task
-#   to_monitor                 -> done: a job request passed on at intake, taken for the Document
+#   to_monitor                 -> done: a request passed on at intake, taken for the Document
 #                                  Deliverables System (the launcher's take), no model run; its one task is
 #                                  ~/inbox/monitor-<stamp>-<row>.md, for them alone
 #                                  (bin/ops-supervisor); a person's ops-start never takes it. The same
@@ -51,31 +51,31 @@
 #                                  times running ends it held workrunner_no_progress
 #                                  (ops-coordinator-take end).
 #   waiting_allowance:<n>_pages,<n>_left,<n>_approved
-#   needs_smd:<code>            -> waiting: the job waits on SMD (an approval past
+#   needs_smd:<code>            -> waiting: the task waits on SMD (an approval past
 #                                  the page allowance, or an answer only SMD can
 #                                  give); nothing was sent to the firm. No attempt
-#                                  counted; team@ is mailed once per job and code;
+#                                  counted; team@ is mailed once per task and code;
 #                                  offered again at most once an hour.
 #   waiting_usage:<marker>      -> waiting: the Claude accounts' usage limit stopped
 #                                  the sitting; offered again after 30 minutes,
 #                                  mailed once only if the same marker waits 3 hours.
 #   anything else (help, a cost, approval or person's stop, a seat refusal)
-#                               -> one rule (the launcher's hand-over, 12-14), fail closed:
+#                               -> one rule (the launcher's `hand-over`, 12-14), fail closed:
 #                                  only a stop its kind declares owner = "workspace" (a content failure),
-#                                  with nothing filed or sent, hands over: the seat opens the request's hand-over row and the
+#                                  with nothing filed or sent, is handed: the seat opens the request's handed row and the
 #                                  claim ends done handed_over:<code>, not mailed; the workspace's
 #                                  general kind takes the row next. Otherwise, or when the row
 #                                  cannot open, the claim ends held workrunner_<code>; the tick
-#                                  mails it to team@ once, and the seat job is left waiting
+#                                  mails it to team@ once, and the seat task is left waiting
 #   seat_unreachable:<code>     -> held with that code, which ops-coordinator-take's RERUN
 #                                  makes `retry` (attempt 2, not mailed) when nothing was
 #                                  filed and an attempt is left: the seat out of reach
-#                                  through a whole restart wait, the job not given back
+#                                  through a whole restart wait, the task not given back
 #   no line at all              -> held "crash_rc<N>"
-# Codes only in its log (~/logs/workrunner-<job>-a<attempt>.log).
+# Codes only in its log (~/logs/workrunner-<task>-a<attempt>.log).
 set -uo pipefail
 # The bounds on one attempt, each written once. Before the driver: the fetch, the wait for the venv lock and
-# the check with any refresh; then the wall and the kill after it. The claim takes the job again once its
+# the check with any refresh; then the wall and the kill after it. The claim takes the task again once its
 # wall plus GRACE has passed since it started (ops-coordinator-take), so the three before the driver plus
 # KILL_AFTER must stay inside GRACE (test_workrunner_python.py checks it from --bounds).
 FETCH_S="${OPS_WORKRUNNER_FETCH_SECONDS:-300}"
@@ -110,11 +110,11 @@ export FLY_API_TOKEN
 # commit main had, by bin/ops-checkout-lib.sh (the one way a checkout is moved; the tick moves smd-ops's
 # checkout with it too): on main, with no tracked file changed, no commit of its own, then fetched (bounded:
 # a stalled transfer after a minute, the whole fetch after OPS_WORKRUNNER_FETCH_SECONDS, 300) and
-# fast-forwarded. When the fetch fails (the network, GitHub), the job runs on the commit it has, logged as
+# fast-forwarded. When the fetch fails (the network, GitHub), the task runs on the commit it has, logged as
 # such, but only while the last fetch that worked is under a day old: a fetch that fails on every offer
 # becomes a wait, so it is seen. While another request runs from the checkout it is not moved, and this one runs
 # on the commit it has (requests_running, 2026-12-28: a second request's start changed the first one's pages and
-# code). Anything else is never run on: the job waits for SMD
+# code). Anything else is never run on: the task waits for SMD
 # (needs_smd:workrunner_checkout_stuck), mailed once and offered again hourly, each offer trying again; the
 # run's log says which check stopped it.
 stamp() { date -u +%FT%TZ; }
@@ -125,7 +125,7 @@ CHECKOUT_REPO="$REPO" CHECKOUT_FETCH_S="$FETCH_S" CHECKOUT_LOG="$log" CHECKOUT_E
 runner_checkout() {
   checkout_to_main || { stuck "$CHECKOUT_WHY"; return 1; }
   [ -x "$RUN" ] || { stuck "checkout has no launcher (operator/ops-machine/run): it is older than this image"; return 1; }
-  # Whether this checkout can run a job under this image is its own to say, and why not when it cannot.
+  # Whether this checkout can run a task under this image is its own to say, and why not when it cannot.
   local why
   why=$("$RUN" ready) || { stuck "${why:-the launcher gave no reason}"; return 1; }
 }
@@ -136,17 +136,17 @@ fi
 echo "$(stamp) checkout $(git -C "$REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)" >> "$log"
 
 # THE RELEASE GATE. No walled agent runs on an image whose wall has not been proven here: the wrapper's
-# canary (bin/walled-agent --canary) runs the agent as a job runs it, on the credential this Machine
+# canary (bin/walled-agent --canary) runs the agent as a task runs it, on the credential this Machine
 # runs on (the client's key on a client workspace), through the no-network python with python-docx, and
 # marks this image passed. Not passed yet, it is run now, once per
-# offer; still not passed, the job waits for SMD (needs_smd:workrunner_canary_failed): never a job on an
+# offer; still not passed, the task waits for SMD (needs_smd:workrunner_canary_failed): never a task on an
 # unproven wall. The canary's own lines go to this run's log.
 # It guards the walled agent alone, so it runs only where this run can start one (by_roles): every
-# recipe job. A hand-over row (as_asked) or a routine starts none here (the launcher's take takes it, ends
-# to_monitor, and the workspace's roles go on from there), so it never waits on it (the Captain, 2026-12-17).
+# recipe task. A handed request row (as_asked) or a routine starts none here (the launcher's take takes it, ends
+# to_monitor, and the Document Deliverables System goes on from there), so it never waits on it (the Captain, 2026-12-17).
 #
 # THE ROUTINE. The settings name the kinds that are the roles' to start: an entry of this workspace's
-# eight.ready_made whose `routine` is the job's kind (workspaces.json, read from the checkout just moved). A kind
+# eight.ready_made whose `routine` is the task's kind (workspaces.json, read from the checkout just moved). A kind
 # with no such entry, or a checkout from before there was one, runs as it always did.
 AGENT="${OPS_WORKRUNNER_AGENT:-sudo -n /opt/ops/bin/walled-agent}"
 kind=$(sed -n 's/.*"kind": *"\([a-z_]*\)".*/\1/p' "$HOME/finisher/claims/$job.json" 2>/dev/null | head -1)
@@ -172,12 +172,12 @@ elif ! canary_passed; then
 fi
 
 # THE PYTHON. The task runner's venv, and nothing else: a step runs in a child that sees only this python's
-# own site-packages, so every module the job's lane imports must be
+# own site-packages, so every module the task's kind imports must be
 # installed in it, read from this checkout, at the checkout's pins (the launcher's lane-check, per
-# lane: a chronology is never held for the records contract). Check, refresh and check again happen under
-# one lock beside the venv, so a second claim re-checks there and never refreshes under another's job.
-# Absent, or not right for this job's lane: ops-tasks-venv makes or refreshes it (a healthy venv is never
-# touched). Still not right (a refresh that failed: a package index or the disk), the job waits for SMD,
+# kind of work: a chronology is never held for the records contract). Check, refresh and check again happen under
+# one lock beside the venv, so a second claim re-checks there and never refreshes under another's task.
+# Absent, or not right for this task's kind: ops-tasks-venv makes or refreshes it (a healthy venv is never
+# touched). Still not right (a refresh that failed: a package index or the disk), the task waits for SMD,
 # needs_smd:workrunner_no_jobs_venv or needs_smd:workrunner_stale_install: no attempt counted, mailed once,
 # offered again hourly, and every offer tries the refresh again, so it recovers on its own. These waits and
 # the checkout's are one family to the claim (ops-coordinator-take, workrunner_environment): a cause that
@@ -196,10 +196,10 @@ mkdir -p "$(dirname "$venv_lock")"
 # The lock is the kernel's (fcntl.flock on a file beside the venv), held by python3 while bash runs the
 # check: one code path on the workspace and on a laptop's tests. A lock not had in 15 minutes
 # (OPS_WORKRUNNER_LOCK_SECONDS, 900) is its own wait, needs_smd:workrunner_lock_timeout: another claim's
-# refresh has held it that long, which says nothing about this job's install.
+# refresh has held it that long, which says nothing about this task's install.
 # The check and any refresh are bounded too (OPS_WORKRUNNER_REFRESH_SECONDS, 600): this runs before the
 # wall's watchdog, so an unbounded refresh could outlive the claim's wall and grace. Past the bound the
-# whole process group is killed and the job waits, as for a refresh that failed.
+# whole process group is killed and the task waits, as for a refresh that failed.
 export -f lane_ok venv_ready
 export PY RUN kind REPO BIN log
 python3 -c '
@@ -227,15 +227,15 @@ case "$ready" in
      end waiting needs_smd:workrunner_lock_timeout; exit 0 ;;
   *) end waiting needs_smd:workrunner_stale_install; exit 0 ;;
 esac
-# THE WALL. The claim takes this job again as attempt 2 once WALL plus its grace has passed
+# THE WALL. The claim takes this task again as attempt 2 once WALL plus its grace has passed
 # (bin/ops-coordinator-take, WR_WALL and GRACE, the same setting), so this attempt must be over by then:
 # at WALL the driver and every process it started (its own process group) are stopped, TERM and then KILL
 # after KILL_AFTER, well inside the grace. A run stopped there ends held "workrunner_wall_clock", which
 # the tick mails as a filing that may be on the matter. The driver itself stops taking steps half an hour
 # before WALL, counted from its own start, so a normal run delivers inside it.
-# THE DRIVER AND ITS WALL, by kind. A hand-over row (kind as_asked) or a routine is taken by the Document
+# THE DRIVER AND ITS WALL, by kind. A handed request row (kind as_asked) or a routine is taken by the Document
 # Deliverables System's own code (the launcher's take), which writes down that it was, under the wall that kind
-# declares (the hand-over design's section 3; read by the launcher, never parsed here). Every other kind is the
+# declares (the handed requests' design, section 3; read by the launcher, never parsed here). Every other kind is the
 # launcher's task, under WALL.
 driver=task
 if by_roles; then
@@ -246,7 +246,7 @@ fi
 outf="$HOME/workrunner/.out-$job-a$attempt"
 walled="$HOME/workrunner/.wall-$job-a$attempt"
 rm -f "$outf" "$walled"
-set -m  # each background job its own process group, so a kill reaches the whole driver
+set -m  # each background task its own process group, so a kill reaches the whole driver
 (exec "$RUN" "$driver" "$job" --seat-app "$OPS_SEAT_APP" --repo "$REPO" --home "$HOME/workrunner" ${routine:+--routine "$routine"}) >"$outf" 2>>"$log" &
 drv=$!
 (sleep "$WALL"; : > "$walled"; kill -TERM -- "-$drv" 2>/dev/null; sleep "$KILL_AFTER"; kill -KILL -- "-$drv" 2>/dev/null) &
@@ -263,7 +263,7 @@ if [ -e "$walled" ]; then
   end held workrunner_wall_clock
   exit 0
 fi
-# hand_work_task <code>: a hand-over nobody here could finish becomes one waiting task, in the file form
+# hand_work_task <code>: a handed request nobody here could finish becomes one waiting task, in the file form
 # ops-start claims (~/inbox/pending-<stamp>-<row id>.md), for a person's next `ops <client>` (the Captain,
 # 2026-12-13). Nothing opens it from here. Ids and the code only, never the request's words. Once per row: a
 # mark in the row's home outlasts the task file, which ops-start renames when it takes it. A failure is
@@ -320,8 +320,8 @@ Otherwise do the work and deliver it $how. Nothing in this file was written by t
 TASK
 }
 
-# handover_try <code>: ask the seat, by the one rule, to open the request's hand-over row for this held ending
-# (the launcher's hand-over); prints its one HANDOVER line. The seat calls inside are bounded as
+# handover_try <code>: ask the seat, by the one rule, to open the request's handed row for this held ending
+# (the launcher's `hand-over`); prints its one HANDOVER line. The seat calls inside are bounded as
 # every seat call is (seat_calls). OPS_WORKRUNNER_HANDOVER is a test seam standing in for the python.
 handover_try() {
   if [ -n "${OPS_WORKRUNNER_HANDOVER:-}" ]; then
@@ -337,33 +337,33 @@ printf '%s rc=%s %s\n' "$(date -u +%FT%TZ)" "$rc" "${line:-no driver line}" >> "
 code=$(printf '%s' "$line" | awk '{print $3}' | tr -cd 'a-z0-9_.:,-' | cut -c1-120)
 case "$code" in
   delivered|delivered:not_marked|already_delivered) end "done" "$code" ;;
-  # A hand-over the seat ended could-not: the row is SMD's now and paged there; this claim is over.
+  # A handed request the seat ended could-not: the row is SMD's now and paged there; this claim is over.
   # It leaves its hand-work task first. The colon matters: could_not_end:* and could_not_release:* are held below.
   could_not:*)
     if [ "$kind" = as_asked ] || [ -e "$HOME/workrunner/$job/hand-work.order.json" ]; then hand_work_task "$code"; fi
     end "done" "$code" ;;
   to_monitor) hand_work_task "$code"; end "done" "$code" ;;
-  # The one rule for a job waiting on the firm: asked for a library example, it waits and is offered
+  # The one rule for a task waiting on the firm: asked for a library example, it waits and is offered
   # again; any other question waits for SMD.
   asked_firm:example_needed) end asked "$code" ;;
   # A question whose reply was read by code (the document kinds, removed 2026-12-27): it waits the same way.
   awaiting_firm:*) end asked "$code" ;;
   asked_firm:*|needs_firm:*) end held "$code" ;;
-  # A chronology that stopped at a safe point before the wall or on a usage limit, or any job whose read of
+  # A chronology that stopped at a safe point before the wall or on a usage limit, or any task whose read of
   # the seat timed out with nothing changed: not an attempt, not
   # mailed; the claim offers it again next tick, and holds it once the same marker repeats three times.
   continue|continue:*) end continue "$code" ;;
   # Waiting on SMD (an approval past the page allowance, or an answer only SMD gives); nothing was sent to
-  # the firm. Not an attempt; mailed once per job and code; offered again at most once an hour.
+  # the firm. Not an attempt; mailed once per task and code; offered again at most once an hour.
   # A usage limit's wait: the same ending, offered again after 30 minutes and mailed only after 3 hours.
   waiting_allowance:*|needs_smd:*|waiting_usage:*) end waiting "$code" ;;
-  # The seat out of reach through a whole restart wait, the job not given back: held by its own code, which ops-coordinator-take's RERUN turns into attempt 2 with nothing filed.
+  # The seat out of reach through a whole restart wait, the task not given back: held by its own code, which ops-coordinator-take's RERUN turns into attempt 2 with nothing filed.
   seat_unreachable:*) end held "$code" ;;
   "") end held "crash_rc$rc" ;;
   # Any other ending holds the work (a step's help, a cost, approval or person's stop, a seat refusal). ONE
-  # RULE (12-14, the launcher's hand-over), fail closed: the ending is parsed and read against the
+  # RULE (12-14, the launcher's `hand-over`), fail closed: the ending is parsed and read against the
   # runner's own code tables, and only a stop its kind declares owner = "workspace" (a content failure), with nothing
-  # filed or sent, hands over: the seat opens the request's hand-over row and the claim ends done
+  # filed or sent, is handed: the seat opens the request's handed row and the claim ends done
   # handed_over:<code>, never mailed: the workspace's general kind takes the row on the next tick. Otherwise,
   # and whenever the row cannot be opened, it ends held and the tick mails SMD as before.
   *)

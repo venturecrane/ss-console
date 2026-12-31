@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The work runner's proof inside the seat's own image, as the jobs uid.
+# The workspace's proof inside the seat's own image, as the tasks uid.
 #
-# Starts one job whose step runs for a while, kills the container with SIGKILL
+# Starts one task whose step runs for a while, kills the container with SIGKILL
 # while that step is under way, starts the same container again, and checks
-# the job then ended finished with each response and its one outside act
+# the task then ended finished with each response and its one outside act
 # happening once. Then runs the whole scenario table, with every row's kill
 # matrix, in the same container. Prints the image's Python and SQLite.
 #
@@ -74,7 +74,7 @@ in_container() {
 }
 
 docker volume create "$volume" >/dev/null
-# A new named volume belongs to root; the jobs uid must own its state directory.
+# A new named volume belongs to root; the tasks uid must own its state directory.
 docker run --rm --platform linux/amd64 --user 0 -v "$volume:/state" --entrypoint "$PYTHON" "$image" \
   -c "import os; os.chown('/state', $JOBS_UID, -1); os.chmod('/state', 0o700)"
 

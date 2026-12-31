@@ -35,7 +35,7 @@ trusted is read again on the next check, and only a rule absent from a usable
 store is a failure.
 
 Every close is recorded on the item itself (``closed_at``, ``closed_why`` naming
-the proposal), the way ``smd_owed.close_for_job`` records its close.
+the proposal), the way ``smd_owed.close_for_task`` records its close.
 """
 
 from __future__ import annotations

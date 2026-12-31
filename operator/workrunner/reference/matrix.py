@@ -1,12 +1,12 @@
 """The kill matrix: run a row once recording every crash point it reaches, then once per
-(point, job, ordinal) with a kill there and restarts until it ends, checking each run against D24.
+(point, task, ordinal) with a kill there and restarts until it ends, checking each run against D24.
 
 Which points are killed, and why every one of them is reached on every run:
 
-- Every point of the row's primary job. A crash point counts per job, and one
-  job's own sequence of points does not depend on how it interleaves with another.
+- Every point of the row's primary task. A crash point counts per task, and one
+  task's own sequence of points does not depend on how it interleaves with another.
 - A companion's points only up to the primary's first claim: its submit comes
-  before the primary's and the claim takes jobs in id order, so those are reached
+  before the primary's and the claim takes tasks in id order, so those are reached
   in a fixed order. A companion's later points are not: whether it commits a step
   before the primary ends is the row's own timing (that is what
   ``state_at_primary_end`` reads), so a kill aimed there might never fire. Every
@@ -30,7 +30,7 @@ Point = tuple[str, int, int]
 
 
 def reached_points(row: Scenario, base: Path) -> tuple[list[Point], int]:
-    """Every (point, job, ordinal) one clean run reaches, in order, and the primary job's id."""
+    """Every (point, task, ordinal) one clean run reaches, in order, and the primary task's id."""
     log = base / "points.log"
     run_scenario(row, base / "record", fault_env={crashpoint.ENV: "record", crashpoint.LOG_ENV: str(log)})
     primary = int(json.loads((base / "record" / "progress.json").read_text())["primary"])

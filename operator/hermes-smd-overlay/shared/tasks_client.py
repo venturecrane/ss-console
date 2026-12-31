@@ -1,4 +1,4 @@
-"""Overlay client for the chronology-package job seam (routine 11, ss#2614).
+"""Overlay client for the chronology-package task seam (routine 11, ss#2614).
 
 A thin transport
 over the capability broker's Unix socket for the five ``medchron_*`` verbs
@@ -28,7 +28,7 @@ SAVE_SECONDS = 40.0
 
 
 class TasksBrokerError(RuntimeError):
-    """A jobs broker request failed (broker unreachable, refused, or malformed)."""
+    """A tasks broker request failed (broker unreachable, refused, or malformed)."""
 
 
 class TasksBrokerClient:
@@ -46,7 +46,7 @@ class TasksBrokerClient:
         return self._save({"action": "medchron_task_submit", "envelope": envelope})
 
     def status(self, job_id: str | None = None, matter_id: str | None = None) -> dict[str, Any]:
-        """One job by id, or a MATTER's cumulative delivered coverage, or the
+        """One task by id, or a MATTER's cumulative delivered coverage, or the
         recent list when neither is given.
 
         Each key is added only when truthy, so a call that passes neither sends
@@ -77,7 +77,7 @@ class TasksBrokerClient:
             }
         )
 
-    # -- the demand job (ss-console operator/workspace_broker/demand_verbs.py) --
+    # -- the demand task (ss-console operator/workspace_broker/demand_verbs.py) --
     def demand_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """``accepted`` with a ``job_id``, or ``accepted: False`` with a ``reason``."""
         return self._save({"action": "demand_task_submit", "envelope": envelope})
@@ -91,13 +91,13 @@ class TasksBrokerClient:
     def demand_allowance(self) -> dict[str, Any]:
         return self._request({"action": "demand_allowance"})
 
-    # -- the drafting job (ss-console operator/workspace_broker/drafting_verbs.py) --
+    # -- the drafting task (ss-console operator/workspace_broker/drafting_verbs.py) --
     def drafting_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """``accepted`` with a ``job_id``, or ``accepted: False`` with a ``reason``."""
         return self._save({"action": "drafting_task_submit", "envelope": envelope})
 
     def drafting_add_to_request(self, **fields: Any) -> dict[str, Any]:
-        """A requester's later words for a running job. ``result`` says what happened."""
+        """A requester's later words for a running task. ``result`` says what happened."""
         return self._save({"action": "drafting_task_add_to_request", **fields})
 
     def drafting_status(self, job_id: str | None = None) -> dict[str, Any]:
@@ -110,7 +110,7 @@ class TasksBrokerClient:
         return self._request({"action": "drafting_allowance"})
 
     def library_setup_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
-        """A "set up our ..." job (ss-console library_setup_verbs.py): ``accepted``
+        """A "set up our ..." task (ss-console library_setup_verbs.py): ``accepted``
         with a ``job_id`` and ``live``, or ``accepted: False`` with a ``reason``."""
         return self._save({"action": "library_setup_submit", "envelope": envelope})
 
@@ -125,7 +125,7 @@ class TasksBrokerClient:
         ``outcome`` and ``sent``, never a figure."""
         return self._save({"action": action, **values})
 
-    # -- the litigation status job (ss-console operator/workspace_broker/litigation_verbs.py) --
+    # -- the litigation status task (ss-console operator/workspace_broker/litigation_verbs.py) --
     def litigation_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """``accepted`` with a ``job_id``, or ``accepted: False`` with a ``reason``."""
         return self._save({"action": "litigation_task_submit", "envelope": envelope})
@@ -136,19 +136,19 @@ class TasksBrokerClient:
         return self._save({"action": action, **values})
 
     def litigation_status(self, job_id: str) -> dict[str, Any]:
-        """One job's state, stage and counts (never matter facts)."""
+        """One task's state, stage and counts (never matter facts)."""
         return self._request({"action": "litigation_task_status", "job_id": job_id})
 
     # -- a matter-records request (ss-console operator/workspace_broker/records_verbs.py) --
     def records_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """``accepted`` with a ``job_id`` and the ``ack`` sentence to relay, or
         ``accepted: False`` with a ``reason`` (``already_queued`` /
-        ``already_done`` when this email already has a job)."""
+        ``already_done`` when this email already has a task)."""
         return self._save({"action": "records_task_submit", "envelope": envelope})
 
     # -- the negotiation watch (ss-console operator/workspace_broker/negotiation_verbs.py) --
     def negotiation_status(self, job_id: str) -> dict[str, Any]:
-        """A notice's composed message and subject, or a job's state and counts."""
+        """A notice's composed message and subject, or a task's state and counts."""
         return self._request({"action": "negotiation_task_status", "job_id": job_id})
 
     # -- the turn's thread (ss-console operator/workspace_broker/thread_recent.py) --
@@ -171,14 +171,14 @@ class TasksBrokerClient:
         return list(self._request({"action": "medchron_task_list"}).get("jobs") or [])
 
     def list_with_credits(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        """The jobs and SMD's page credits (2026-10-29) from one read, so the
+        """The tasks and SMD's page credits (2026-10-29) from one read, so the
         console's cycle figure subtracts the same credits the seat does."""
         resp = self._request({"action": "medchron_task_list"})
         return list(resp.get("jobs") or []), list(resp.get("credits") or [])
 
     # -- the help review (ss-console operator/workspace_broker/help_signals.py) --
     def help_task_signals(self, days: int = 7) -> dict[str, Any]:
-        """Held and failed jobs in the window: lane, state, hold class and
+        """Held and failed tasks in the window: kind of work, state, hold class and
         request ref per row, never matter content. Raises when the broker or
         the ledger cannot answer, so "could not look" never reads as "none"."""
         return self._request({"action": "help_task_signals", "days": days})

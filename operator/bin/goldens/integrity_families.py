@@ -55,12 +55,12 @@ class Family:
     #: have is introduced by the PR: nothing is regenerated against the base, and
     #: these must pass on the PR's tree instead.
     checks: tuple[str, ...] = ()
-    #: Which interpreter runs ``checks``: ``runner`` (the jobs venv, the runner's
-    #: pytest config), ``broker`` (the jobs venv, the operator's config),
+    #: Which interpreter runs ``checks``: ``runner`` (the tasks venv, the runner's
+    #: pytest config), ``broker`` (the tasks venv, the operator's config),
     #: ``capture`` (the caller capture's venv) or ``overlay`` (the seat runtime's
     #: own venv, run from ``hermes-smd-overlay/``).
     check_with: str = "runner"
-    #: Which interpreter writes an in-place set: ``runner`` (the jobs venv, the
+    #: Which interpreter writes an in-place set: ``runner`` (the tasks venv, the
     #: runner's pytest config) or ``overlay`` (Python 3.14 with the overlay's
     #: dependencies and dev extras, as the ``overlay`` CI job installs them;
     #: ``tests`` are then under ``hermes-smd-overlay/`` and run from there with
@@ -176,7 +176,7 @@ FAMILIES: tuple[Family, ...] = (
         "**/*",
         f"{_RG}/reader/allowed-changes.json",
         "inplace",
-        # How every lane reads a firm's file (each lane's reader over the
+        # How every kind of work reads a firm's file (each kind's reader over the
         # fixtures, with the pages sent to paid reading and the store left),
         # each download site through each scenario, the connector's reader, and
         # every join of a file's name and extension (wave 5).

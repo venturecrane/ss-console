@@ -1,4 +1,4 @@
-"""The broker's half of the whole-email hand-over (``handover.whole_email_on``, ``seat_note.py``). Invented values.
+"""The broker's half of the whole-email handed request (``handover.whole_email_on``, ``seat_note.py``). Invented values.
 
 The seat's switch ``handover_options: [whole_email]`` beside ``handover_reasons`` in its lane-proofs.yaml: absent,
 a handed request's answer, a read-bound ask and a seat note do exactly what they did before (nothing, for the two
@@ -216,13 +216,13 @@ def _second():
     return timedelta(seconds=1)
 
 
-# --- the option needs both reasons it hands over by ------------------------------------------------------------------
+# --- the option needs both reasons it hands by ------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("reasons", [["no_reply"], ["request"], []])
 def test_the_validator_refuses_the_whole_email_without_both_its_reasons(tmp_path, reasons) -> None:
-    """Without ``request`` a lane submit after the bound's hand-over would run the job on the seat while the lead
-    does the email too (paid twice, two replies); without ``no_reply`` the bound has no row to open."""
+    """Without ``request`` a kind's submit after the bound's handed request would run the task on the seat while the
+    lead does the email too (paid twice, two replies); without ``no_reply`` the bound has no row to open."""
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runners" / "tasks"))
     from tasks import work_kind_proof
 
@@ -335,7 +335,7 @@ def test_the_seat_answered_closes_only_the_row_the_bound_opened(ledger, switch) 
 
 @pytest.mark.parametrize("later", ["alarm", "job"])
 def test_a_later_stop_of_an_email_the_seat_answered_is_handed_over(ledger, switch, later) -> None:
-    """The answered row is the record, not a hold: the no-reply alarm or a job's stop on the same email opens a row."""
+    """The answered row is the record, not a hold: the no-reply alarm or a task's stop on the same email opens a row."""
     db, _append, _pages = ledger
     switch(handover.WHOLE_EMAIL, reasons=(handover.NO_REPLY, handover.REQUEST, handover.TASK_STOPPED))
     ask = {"kind": smd_owed.KIND_NO_REPLY, "request_ref": REQUEST, "at": smd_owed.AT_READ_BOUND}
@@ -406,7 +406,7 @@ def test_an_answered_mark_lives_a_bounded_time_in_a_bounded_store(ledger, switch
 
 
 def test_the_seat_answered_keeps_a_rows_other_work(ledger, switch) -> None:
-    """A row a lane's request opened (its document work) keeps it; only the email's turn mark is cleared."""
+    """A row a kind's request opened (its document work) keeps it; only the email's turn mark is cleared."""
     db, _append, _pages = ledger
     switch(handover.WHOLE_EMAIL)
     assert _verb(db, kind=smd_owed.KIND_NO_REPLY, request_ref=REQUEST)["handed"] is True

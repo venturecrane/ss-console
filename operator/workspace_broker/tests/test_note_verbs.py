@@ -48,7 +48,7 @@ def _message(**over) -> dict:
 
 
 class _Box(rb.FakeMailbox):
-    """The fake mailbox, also holding each filing job's request email
+    """The fake mailbox, also holding each filing task's request email
     (``requests``), found by its Graph id or its RFC id the way Graph answers
     them; ``requests_fail`` makes those reads fail the way a mailbox outage does."""
 
@@ -79,7 +79,7 @@ class _Box(rb.FakeMailbox):
         return rb._Response(json.dumps(body))
 
 
-#: Each test broker's mailbox, so a job's request email can be put in it.
+#: Each test broker's mailbox, so a task's request email can be put in it.
 _BOXES: dict[str, _Box] = {}
 
 
@@ -333,7 +333,7 @@ NOTE_FACTS = (
 HERE_TASK = "01JOBAAAAAAAAAAAAAAAAAAAAA"
 _TASK_SQL = {
     "drafting": (
-        # A delivered job, with the columns the send's hand-filing gate reads (note_hand_filing).
+        # A delivered task, with the columns the send's hand-filing gate reads (note_hand_filing).
         "CREATE TABLE IF NOT EXISTS drafting_tasks (id TEXT PRIMARY KEY, request_ref TEXT, state TEXT, reason TEXT, created_at TEXT)",
         "INSERT OR REPLACE INTO drafting_tasks VALUES (?, ?, 'delivered', '', '')",
     ),
@@ -349,9 +349,9 @@ _TASK_SQL = {
 
 
 def _place(broker, lane: str, job_id: str, request_ref: str, thread: str) -> None:
-    """A job of ``lane`` whose request email is in ``thread``: its row in the
-    audit db's job table, and the request email in the seat's mailbox, found by
-    the job's request_ref (its RFC id, else its Graph id)."""
+    """A task of ``lane`` whose request email is in ``thread``: its row in the
+    audit db's task table, and the request email in the seat's mailbox, found by
+    the task's request_ref (its RFC id, else its Graph id)."""
     create, insert = _TASK_SQL[lane]
     conn = sqlite3.connect(broker.audit_db_path)
     try:
@@ -377,8 +377,8 @@ def _place(broker, lane: str, job_id: str, request_ref: str, thread: str) -> Non
 
 
 def _prove(broker, *shas: str, lane: str = "drafting", job_id: str = HERE_TASK, thread: str = "CONV-1") -> None:
-    """A DELIVERY_PROVEN row carrying these shas, as a lane or deliver_by_smd
-    writes it, for a job whose request email is in ``thread`` (the answered
+    """A DELIVERY_PROVEN row carrying these shas, as a kind of work or deliver_by_smd
+    writes it, for a task whose request email is in ``thread`` (the answered
     email's conversation is CONV-1)."""
     _place(broker, lane, job_id, rb.IMID if lane == "drafting" else f"AAMkREQ{job_id}=", thread)
     files = [{"file_id": f"F{i}", "size": 10, "sha256": s} for i, s in enumerate(shas)]
@@ -533,7 +533,7 @@ def _record_facts(broker) -> dict:
 
 def test_a_proof_of_a_task_in_another_thread_vouches_for_nothing(tmp_path: Path) -> None:
     """FALSIFIER (review r39, P2): the document's sha on another matter's
-    delivery is no evidence for this note; the same sha on a job in this
+    delivery is no evidence for this note; the same sha on a task in this
     email's thread is."""
     broker, _ = _seat(tmp_path)
     _prove(broker, SHA_A, lane="medchron", job_id="01OTHERMATTERJOBAAAAAAAAAA", thread="CONV-OTHER")

@@ -1,8 +1,8 @@
-"""Every job-lane list the fleet tools hold equals operator/contracts/work-kinds.yaml.
+"""Every list of kinds the fleet tools hold equals operator/contracts/work-kinds.yaml.
 
 The declaration is generated into ``bin/lib/work_kinds.py``. Each list below was
 a hand copy; this compares it with the generated constant (by the column that
-says how it differs), so a lane added to the yaml and missed here, or a hand
+says how it differs), so a kind of work added to the yaml and missed here, or a hand
 list edited alone, fails.
 """
 
@@ -16,7 +16,7 @@ from bin.lib.fleet.preflight import WORK_KIND_VAULT_MARKERS
 
 
 def _marker(lane: str) -> str:
-    """The vault object that pins a lane's inputs (its manifest)."""
+    """The vault object that pins a kind's inputs (its manifest)."""
     return f"{lane}-firm.yaml" if lane in jl.FIRM_INPUT_FILE_KINDS else f"{lane}/{lane}-firm.yaml"
 
 

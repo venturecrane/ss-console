@@ -1,4 +1,4 @@
-"""The tool that carries a requester's later words to his running drafting job
+"""The tool that carries a requester's later words to his running drafting task
 (2026-11-05, A&P: the reply said the direction was noted and nothing carried it).
 The words and the thread are the seat's index row for the verified email; the
 reply is the result's, so no turn can say they landed unless they did."""
@@ -272,7 +272,7 @@ _OURS = ("our side", "on our end", "smd", "stopped", "failed", "broke")
 
 
 def test_no_fixed_sentence_the_work_kind_says_to_the_firm_names_our_side(seat) -> None:
-    """Every sentence the drafting lane can put in a reply, scanned: none tells
+    """Every sentence the drafting kind can put in a reply, scanned: none tells
     the firm that something broke on our side or that SMD was told."""
     mod, _client = seat
     said: list[str] = [mod._NOT_ADDED]
@@ -312,7 +312,7 @@ DELIVERED = {"state": "delivered", **MATTER, "document_class": "discovery_respon
 
 def test_an_addition_to_a_delivered_draft_is_submitted_by_code(seat) -> None:
     """The email is about the filed document: code submits it with the
-    delivered job's matter and class, and the reply is the submit's sentence.
+    delivered task's matter and class, and the reply is the submit's sentence.
     FALSIFIER: answer ``next`` and the change lands only if the model makes a
     second call; when it does not, the ask is dropped (cause 7, 2026-12-02)."""
     mod, client = seat
@@ -452,7 +452,7 @@ def test_a_broker_that_does_not_answer_says_not_added(seat, monkeypatch) -> None
 
 def test_a_submit_handed_to_the_workspace_carries_nothing_to_the_running_draft(seat) -> None:
     """A memo on a matter with a memo running, passed to the workspace (task_intake, 2026-12-15): the broker's
-    handed answer names no running job, so the email's words are never added to it and nothing is said."""
+    handed answer names no running task, so the email's words are never added to it and nothing is said."""
     mod, client = seat
     client.submit_answer = {"ok": True, "accepted": False, "code": "handed_to_workspace",
                             "handed_to_workspace": True, "smd_told": False}  # fmt: skip

@@ -2,8 +2,8 @@
 """Email team@smd.services about the state of the WORK on every live seat.
 
 WHY (Captain, 2026-10-13). Machine health is paged within minutes; the work was
-not watched at all. A job stuck in "running" looked like progress forever, the
-seat's NO REPLY card switched off once any job existed and had never fired in
+not watched at all. A task stuck in "running" looked like progress forever, the
+seat's NO REPLY card switched off once any task existed and had never fired in
 production, the daily reconcilers wrote to GitHub issues nobody read, and an
 idle dead Smokeball token stayed silent for 42 hours. This run reads every live
 seat and emails the work that needs a person, in plain language.
@@ -328,8 +328,8 @@ def _operator_items(
     owed_tasks = owed_wh.owed_tasks_kwargs(open_owed, proof_wh.delivery_proof_items)
     items += proof_wh.delivery_proof_items(slug, rows, cfg, now, closed, **owed_tasks)
     items += owed_wh.smd_owed_items(slug, rows, cfg, now, closed, open_owed, paused)
-    # One job, one line: a hold that is about a job already listed is said on
-    # that job's line, not again as a silent run (triage, 2026-11-04).
+    # One task, one line: a hold that is about a task already listed is said on
+    # that task's line, not again as a silent run (triage, 2026-11-04).
     listed_tasks = frozenset(it.job for it in items if it.job)
     items += keeper_wh.keeper_items(slug, rows, now, config)
     items += page_store_wh.page_store_items(slug, rows, cfg, now)

@@ -12,7 +12,7 @@ TERMINAL = ("finished", "could_not", "stopped")
 WAITING = ("waiting_client", "waiting_approval", "waiting_help")
 REASON_REQUIRED = ("could_not", "stopped")
 
-# The "from" of a job's creation: the only row that inserts rather than updates.
+# The "from" of a task's creation: the only row that inserts rather than updates.
 NEW = ""
 
 # (from, to, event). The event is the one recorded with the change; any other
@@ -34,10 +34,10 @@ TRANSITIONS: frozenset[tuple[str, str, str]] = frozenset(
         # A helper's handed-back act that still needs a person's check is held like any other.
         ("queued", "waiting_approval", "approval_requested"),
         ("running", "waiting_help", "help_requested"),
-        # An effect found unknown, or a read-back mismatch, while the job is not claimed.
+        # An effect found unknown, or a read-back mismatch, while the task is not claimed.
         ("queued", "waiting_help", "help_requested"),
         ("running", "finished", "finished"),
-        # A signal resolving a wait moves the job to queued; it is claimed later (D8).
+        # A signal resolving a wait moves the task to queued; it is claimed later (D8).
         ("waiting_client", "queued", "answered"),
         ("waiting_client", "queued", "cost_yes"),
         ("waiting_approval", "queued", "approved"),
@@ -50,13 +50,13 @@ TRANSITIONS: frozenset[tuple[str, str, str]] = frozenset(
         ("waiting_client", "could_not", "could_not"),
         ("waiting_approval", "could_not", "could_not"),
         ("waiting_help", "could_not", "could_not"),
-        # A stop ends the job from anywhere it is not already ended; during a wait it cancels the wait.
+        # A stop ends the task from anywhere it is not already ended; during a wait it cancels the wait.
         ("queued", "stopped", "stopped"),
         ("running", "stopped", "stopped"),
         ("waiting_client", "stopped", "stopped"),
         ("waiting_approval", "stopped", "stopped"),
         ("waiting_help", "stopped", "stopped"),
-        # A re-run of an ended job, stopped included, starts a new generation (D11).
+        # A re-run of an ended task, stopped included, starts a new generation (D11).
         ("finished", "queued", "rerun_started"),
         ("could_not", "queued", "rerun_started"),
         ("stopped", "queued", "rerun_started"),

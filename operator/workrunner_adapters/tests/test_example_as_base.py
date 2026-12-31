@@ -54,7 +54,7 @@ def test_the_newest_example_is_the_base(tmp_path: Path) -> None:
 
 
 def test_no_base_and_no_example_is_none_of_either(tmp_path: Path) -> None:
-    """FALSIFIER: take a base from nothing and a job runs with no firm document at all."""
+    """FALSIFIER: take a base from nothing and a task runs with no firm document at all."""
     got, base = _lay(tmp_path, {"ok": True, "base": [], "examples": []})
     assert got == {"ok": True, "base": 0, "examples": 0, "kinds": []} and base == []
 

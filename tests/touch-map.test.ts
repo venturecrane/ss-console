@@ -102,7 +102,7 @@ describe('touch map: single paths', () => {
     ['operator/eight/pages/worker.md', 'client-work'],
     ['operator/eight/tests/test_finish.py', 'none'],
     ['operator/ops-machine/finisher/candidates.py', 'client-work'],
-    // The workspace programs that run a client's job, by the component they
+    // The workspace programs that run a client's task, by the component they
     // belong to, and their launcher.
     ['operator/ops-machine/bin/ops-supervisor', 'client-work'],
     ['operator/ops-machine/bin/ops-coordinator-take', 'client-work'],
@@ -112,7 +112,7 @@ describe('touch map: single paths', () => {
     ['operator/ops-machine/bin/ops-coordinator-tick', 'client-work'],
     ['operator/ops-machine/run', 'client-work'],
     ['operator/ops-machine/workspaces.json', 'seat'],
-    // The workspace's own upkeep runs no client job.
+    // The workspace's own upkeep runs no client task.
     ['operator/ops-machine/bin/ops-triage', 'none'],
     ['operator/ops-machine/bin/ops-claude-failover', 'none'],
     ['operator/ops-machine/bin/ops-idle-stop', 'none'],
@@ -151,7 +151,7 @@ describe('touch map: single paths', () => {
     expect(classifyPaths(['operator/templates/Dockerfile', 'docs/x.md']).cls).toBe('seat')
   })
 
-  it('a test-only change to a lane is not a client surface', () => {
+  it('a test-only change to a kind of work is not a client surface', () => {
     expect(
       classifyPaths(['operator/runners/medchron/tests/test_records_run.py']).clientSurface
     ).toBe(false)

@@ -1,5 +1,5 @@
 """`tasks.demand.deliver_by_smd`: a demand SMD finished and filed by hand becomes the
-demand job's delivery, its files read back from the matter by id (2026-12-09).
+demand task's delivery, its files read back from the matter by id (2026-12-09).
 
 Driven against the REAL broker: the demand verbs and ledger, and the real
 ``delivery_proof_record`` verb writing the ``DELIVERY_PROVEN`` row. Smokeball is a
@@ -161,7 +161,7 @@ def seat(tmp_path):
 
 
 def _ended(seat, how: str = "stopped") -> str:
-    """A demand job submitted as the gateway submits one, claimed, and ended
+    """A demand task submitted as the gateway submits one, claimed, and ended
     ``how``: failed, stopped by SMD (``tasks.stop``), or held."""
     broker, _client, work_kind, _db, queue = seat
     out = broker.handle(
@@ -303,7 +303,7 @@ def test_a_second_record_is_refused(seat):
     assert _audits(db, "DELIVERY_PROVEN") == 1 and _audits(db, "DEMAND_TASK_DELIVERED") == 1
 
 
-# -- the rest of drafting's checks, on the demand lane --------------------------------
+# -- the rest of drafting's checks, on the demand kind of work --------------------------------
 
 
 def test_with_notify_the_bound_reply_is_armed_once(seat):

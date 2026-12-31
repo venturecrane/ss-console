@@ -1,7 +1,7 @@
 """The record the firm's workspace sends the seat for one negotiation watch run, checked: only what its readers
 listed for each matter. Pure.
 
-    {"job": <job id>, "asks": <the instructions the readers answered>, "seen": <the plan's "seen">,
+    {"job": <task id>, "asks": <the instructions the readers answered>, "seen": <the plan's "seen">,
      "cents"?: <the run's spend so far, whole cents>,
      "documents": [{"file_id", "sha256"} a new document read | {"file_id", "failed": <code>}
                    | {"file_id", "later": <code>} one left for the next sitting (the spend limit)],

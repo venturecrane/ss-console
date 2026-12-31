@@ -22,7 +22,7 @@ from .tools import dump
 class RunPlumbing:
     """What every run of this family keeps the same way (litigation and
     deadlines): its seat, opened on first use; its staged state file; and the
-    firm's day, frozen when the job first starts so a resume keeps its date."""
+    firm's day, frozen when the task first starts so a resume keeps its date."""
 
     data: Path
     job: Any
@@ -153,7 +153,7 @@ class RunBase(RunPlumbing):
         client: Any,
         log: Callable[[str], None],
     ) -> None:
-        """The job's paid session, capped by the job's own caps or else the
+        """The task's paid session, capped by the task's own caps or else the
         firm's, every request passing ``_before_call`` first."""
         cap = self.job.per_job_cap_usd or float(self.firm.data["per_job_cap_usd"])
         monthly = self.job.monthly_budget_usd or float(self.firm.data["monthly_budget_usd"])
@@ -173,8 +173,8 @@ class RunBase(RunPlumbing):
         )
 
     def _frozen_events_mode(self) -> bool:
-        """The seat's ``status_from_events`` switch, read fresh when a job first
-        starts and kept in its state, so one job is one mode however it resumes."""
+        """The seat's ``status_from_events`` switch, read fresh when a task first
+        starts and kept in its state, so one task is one mode however it resumes."""
         mode = self._state().get(eventmode.STATE_KEY)
         if mode is None:
             mode = eventmode.current(self.log)
@@ -218,13 +218,13 @@ class RunBase(RunPlumbing):
         )
 
     def _note_cache(self) -> None:
-        """A text cache that stopped writing is recorded in the job's state,
-        never silent: the job reads on, and the next one pays again."""
+        """A text cache that stopped writing is recorded in the task's state,
+        never silent: the task reads on, and the next one pays again."""
         c = self.cache
         if c is not None and c.quiet and not self._state().get("cache_disabled"):
             self._put("cache_disabled", c.quiet_reason or "writes failed")
         if self.page_store is not None:
-            self.page_store.flush()  # the job's page_store.json: store on or off, its hits and misses
+            self.page_store.flush()  # the task's page_store.json: store on or off, its hits and misses
 
     def _json(self, name: str) -> Any:
         return json.loads((self.data / name).read_text(encoding="utf-8"))

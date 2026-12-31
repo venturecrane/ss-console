@@ -1,7 +1,7 @@
-"""`tasks.litigation_close`: SMD ends a held litigation job it finished by hand,
+"""`tasks.litigation_close`: SMD ends a held litigation task it finished by hand,
 through the broker's root-only `litigation_task_close`, and nothing else.
 
-WHY (2026-10-14). A held litigation job SMD filed by hand had no way off `held`
+WHY (2026-10-14). A held litigation task SMD filed by hand had no way off `held`
 on the seat. Each test names the failure it stands against."""
 
 from __future__ import annotations

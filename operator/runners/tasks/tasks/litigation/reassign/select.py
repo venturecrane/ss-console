@@ -118,7 +118,7 @@ def read_candidate(get: Callable[..., Any], stub: dict[str, Any], need_lit: bool
 
 
 def _listed(get: Callable[..., Any], root: Path, spec: dict[str, Any], from_ids: set[str]) -> list[dict[str, Any]]:
-    """The candidates, listed once per job."""
+    """The candidates, listed once per task."""
     root.mkdir(parents=True, exist_ok=True)
     head = root / "listing.json"
     if not head.is_file():

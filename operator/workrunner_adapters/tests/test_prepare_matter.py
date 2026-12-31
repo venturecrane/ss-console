@@ -787,7 +787,7 @@ def test_an_unreadable_seat_at_the_paid_gate_waits_pays_nothing_and_closes_nothi
 
 
 def _hold(home: Path, how: str) -> Path:
-    """A person takes the row over, as bin/ops-monitor ``held_by_person`` reads it: an ops-handoff task naming it,
+    """A person takes the row over, as bin/ops-supervisor ``held_by_person`` reads it: an ops-handoff task naming it,
     or a seat folder in the workspace's work tree. Returns what to remove to lift the hold."""
     ops = home.parent.parent
     if how == "task":
@@ -803,7 +803,7 @@ def _hold(home: Path, how: str) -> Path:
 @pytest.mark.parametrize("how", ["task", "seat_folder"])
 def test_a_row_held_then_released_waits_then_carries_on(tmp_path: Path, monkeypatch: Any, how: str) -> None:
     """(b) A person holds the row: no paid reading on the firm's key, the run ends ``continue`` and is not
-    closed; with the hold lifted, the same row prepares in full. The monitor's own task is no hold."""
+    closed; with the hold lifted, the same row prepares in full. The Supervisor's own task is no hold."""
     monkeypatch.setenv("OPS_WORKSPACE_SLUG", "invented-workspace")
     home, client = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("", "")}), FakeClient()
     monitor = tmp_path / "inbox" / f"task-monitor-20261215T215900-{home.name}.md"

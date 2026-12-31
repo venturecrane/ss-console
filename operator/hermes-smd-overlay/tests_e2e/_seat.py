@@ -130,10 +130,10 @@ def filled_template() -> str:
 
 
 def with_every_lane(text: str) -> str:
-    """The seat authors every job lane, by enabling each lane's skill on the one
-    persona (ADR 0100: a seat registers only the lane tools it authors). The
-    dispatch contract checks every lane tool, so the harness seat is the one that
-    has them all; a lane added to ``WORK_KINDS`` joins the harness by itself."""
+    """The seat authors every kind of work, by enabling each kind's skill on the one
+    persona (ADR 0100: a seat registers only the kind tools it authors). The
+    dispatch contract checks every kind tool, so the harness seat is the one that
+    has them all; a kind of work added to ``WORK_KINDS`` joins the harness by itself."""
     from shared import capabilities
 
     doc: dict[str, Any] = yaml.safe_load(text)

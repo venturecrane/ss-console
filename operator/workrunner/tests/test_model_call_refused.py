@@ -161,7 +161,7 @@ def test_a_refused_call_is_asked_anew_after_a_clearance_and_nothing_else_is(tmp_
 
 
 def test_a_call_refused_again_stops_the_job_again_and_the_next_clearance_asks_it_again(tmp_path: Path) -> None:
-    """Two rounds: a job already resumed once carries on too."""
+    """Two rounds: a task already resumed once carries on too."""
     job = _refused_at_batch_two(tmp_path)
     job.clear()
     assert job.run() == ("waiting_help", ["records:1", "records:1:again"])

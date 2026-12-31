@@ -1,4 +1,4 @@
-"""A file a handed-over request delivered, cited by a note and corrected by SMD (``handover_correct.py``,
+"""A file a handed request delivered, cited by a note and corrected by SMD (``handover_correct.py``,
 ``note_filed.py``). Real intake, delivery, ledgers and note verbs; every value is invented."""
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ def _file(sha: str = A, file_id: str = "F-1") -> dict:
 
 
 def _open(broker, n: int = 1, thread: str = "CONV-1") -> str:
-    """A handed-over request whose email the mailbox holds in ``thread``; its row's id."""
+    """A handed request whose email the mailbox holds in ``thread``; its row's id."""
     ref = f"<ask-{n}@firm.example>"
     nv._place(broker, "medchron", f"01PLACEHOLDER{n}", ref, thread)
     db = broker.audit_db_path
@@ -84,7 +84,8 @@ def _note(broker, *shas: str) -> dict:
 
 
 def test_a_note_may_cite_a_document_a_handed_over_request_delivered(seat) -> None:
-    """THE FAULT: no seat job proved it, so every note citing one was refused. FALSIFIER: drop the hand-overs' read."""
+    """THE FAULT: no seat task proved it, so every note citing one was refused. FALSIFIER: drop the handed requests'
+    read."""
     broker, box = seat
     _deliver(broker, _open(broker), _file())
     assert _note(broker, A)["outcome"] == "sent" and len(ns._posts(box)) == 1

@@ -1,4 +1,4 @@
-"""Every job keeps the limits it ran under and its pages, and the daemon puts them on its row; a job queued
+"""Every task keeps the limits it ran under and its pages, and the daemon puts them on its row; a task queued
 under the seat's ``limits.mode: proceed`` also runs with its limits lifted (Captain, 2026-12-08). Without
 the queue file's stamp every limit binds (``test_limits.py`` holds the limits themselves)."""
 

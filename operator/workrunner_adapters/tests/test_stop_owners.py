@@ -1,7 +1,7 @@
-"""Who finishes a job that ends on a stop is declared where the stop is defined (12-14): every ``[stops.<code>]``
+"""Who finishes a task that ends on a stop is declared where the stop is defined (12-14): every ``[stops.<code>]``
 of every kind.toml carries ``owner = "workspace" | "smd"``, and the one rule both sides call
 (``workspace_broker/stop_owners.py``) holds every one of those declarations. It also holds the stops of kinds since
-removed: a job that ended on one is still a row on the seat, and its owner must not change because its kind went."""
+removed: a task that ended on one is still a row on the seat, and its owner must not change because its kind went."""
 
 from __future__ import annotations
 
@@ -32,7 +32,7 @@ def test_every_stop_of_every_kind_declares_its_owner(path: Path) -> None:
 
 
 def _declared() -> dict[str, set[str]]:
-    """code -> the owners the packs' kinds declare for it (the general kind aside: it never hands over)."""
+    """code -> the owners the packs' kinds declare for it (the general kind aside: it is never handed)."""
     reg = Registry([p for p in sorted(PACKS.glob("*/kinds")) if p.parent.name != "general"])
     assert not reg.refused
     found: dict[str, set[str]] = {}
@@ -75,7 +75,7 @@ def test_a_misspelt_owner_is_refused_at_load() -> None:
         ("placeholder_in_paper", True),
         ("records_unreadable", True),
         ("revise_form_by_hand", False),
-        # the kind's own accuracy checks, which the hand-over does not re-check
+        # the kind's own accuracy checks, which the workspace does not re-check
         ("bar_not_met", False),
         ("entry_held", False),
         ("citation_impossible", False),

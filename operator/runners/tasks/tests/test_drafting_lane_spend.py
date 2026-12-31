@@ -1,7 +1,7 @@
-"""A drafting job's ledger row carries what the job really cost.
+"""A drafting task's ledger row carries what the task really cost.
 
 The 2026-11-06 answer key: a runner killed with -15 during a release wrote no
-verdict, and the lane recorded the row failed at 0 cents while the job's usage
+verdict, and the kind of work recorded the row failed at 0 cents while the task's usage
 ledgers showed $2.22 and $7.07. The firm's allowance and SMD's cost read low.
 Each test fails if the rule it defends is removed from ``drafting_work_kind.py``.
 """
@@ -74,7 +74,7 @@ def test_a_runner_killed_without_a_verdict_records_its_ledger_spend(tmp_path):
 def test_a_runner_killed_without_a_verdict_runs_again_instead_of_failing(tmp_path):
     """2026-11-04/05: two mediation briefs whose runner was killed with -15
     ended no_verdict, failed, for a person. A kill no stop explains says
-    nothing about the request or the file: the job stays claimed, its ledger
+    nothing about the request or the file: the task stays claimed, its ledger
     row gets a running note, and it runs again after the delay.
     MUTATION: drop ``_requeue_killed`` and the first tick records failed."""
     work_kind, client = _work_kind(tmp_path, script=KILLED)
@@ -149,7 +149,7 @@ def test_an_unreadable_price_table_keeps_the_reported_figure(tmp_path, monkeypat
 
 
 def test_config_missing_on_a_task_that_already_spent_records_that_spend(tmp_path):
-    """A resumed job whose inputs went missing keeps the spend of its earlier
+    """A resumed task whose inputs went missing keeps the spend of its earlier
     attempt. MUTATION: record 0 there and this reads 0."""
     work_kind, client = _work_kind(tmp_path, inputs=False)
     jid = _submit(work_kind, client)

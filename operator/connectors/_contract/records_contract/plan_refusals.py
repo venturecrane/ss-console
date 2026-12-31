@@ -3,15 +3,15 @@
 The seat raises only these (runners/tasks/tasks/workspace_plan.py ``PlanRefused`` rejects any other), and the
 firm's workspace reads only these (workrunner_adapters/seat_take.py ``refusal_code`` reads any other as
 ``UNLABELLED``). A closed set at both ends: a code is never built from data, so no request's or matter's words
-can ride on one. A lane's new refusal adds its code here, in the same change as its raise site.
+can ride on one. A kind's new refusal adds its code here, in the same change as its raise site.
 
-WHY (2026-12-14): every lane read's own refusal ended ``refused`` alike, so a replayed records request that
+WHY (2026-12-14): every kind read's own refusal ended ``refused`` alike, so a replayed records request that
 ended ``plan_refused:refused`` could not be told a correct refusal from our fault.
 """
 
 from __future__ import annotations
 
-#: The shared gate's refusals, every lane's alike (workspace_plan ``gate``/``run``).
+#: The shared gate's refusals, every kind's alike (workspace_plan ``gate``/``run``).
 SHARED = frozenset({"bad_by", "no_lane", "no_job", "not_waiting", "no_envelope"})
 #: The negotiation read's own (tasks/negotiation/enter_plan.py ``firm_of``, view.py ``task_view``).
 NEGOTIATION = frozenset({"no_firm_domain", "seed_unusable"})
@@ -20,7 +20,7 @@ DEMAND = frozenset({"demand_inputs_unusable"})
 #: An error no read raises on purpose, by its kind (workspace_plan ``code_of``).
 ERRORS = frozenset({"error_broker", "error_os", "error_value"})
 #: A refusal with no code from this registry: a bare ``Refused`` on the seat, or a code the workspace does not
-#: know. Ours to label, never a lane's "no".
+#: know. Ours to label, never a kind's "no".
 UNLABELLED = "unlabelled"
 
 CODES = SHARED | NEGOTIATION | DEMAND | ERRORS | {UNLABELLED}

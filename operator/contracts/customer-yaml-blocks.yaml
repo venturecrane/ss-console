@@ -30,7 +30,7 @@
 #              inert, where it is validated.
 # note:        for inert, WHY it is not wired (deliberate vs not-yet); free text.
 # owner:       (top-level only; absent = core) the capability whose code is
-#              the block's ONLY reader (ADR 0100): a job lane key or a connector
+#              the block's ONLY reader (ADR 0100): a kind key or a connector
 #              capability key from overlay shared/capabilities.py, or `core`.
 #              A seat that authors a block without authoring its owner is
 #              refused by the conformance test and the console validator

@@ -1,16 +1,16 @@
-"""The litigation lane: the root daemon's fourth slot, for litigation status jobs.
+"""The litigation kind of work: the root daemon's fourth slot, for litigation status tasks.
 
-The drafting lane with the litigation swaps (it subclasses ``DraftingWorkKind`` for
+The drafting kind of work with the litigation swaps (it subclasses ``DraftingWorkKind`` for
 the loop, the held-is-final rule, the back-off and the cgroup join):
 
 * its own queue (``SMD_LITIGATION_QUEUE_DIR``, written by the broker's
-  ``litigation_task_submit`` as ``<queue>/<job_id>.json``), job dirs
+  ``litigation_task_submit`` as ``<queue>/<task_id>.json``), task dirs
   ``<run_dir>/litigation-jobs``, tick ``<run_dir>/litigation-tick``, child pid
   ``<run_dir>/litigation-child.pid``;
-* the broker's LITIGATION verbs: ``litigation_task_status`` (a job's row; with
-  no job id, the root view's ``month_cents``) and ``litigation_task_record``;
-* its child: ``jobs litigate <task_dir>``, with the litigation inputs and
-  the lane's state dir on the allow-listed env, and ``job.json`` stamped fresh
+* the broker's LITIGATION verbs: ``litigation_task_status`` (a task's row; with
+  no task id, the root view's ``month_cents``) and ``litigation_task_record``;
+* its child: ``tasks litigate <task_dir>``, with the litigation inputs and
+  the kind's state dir on the allow-listed env, and ``job.json`` stamped fresh
   before every run with the slug, the month's litigation spend and the two
   caps from ``litigation-firm.yaml``;
 * its wake: the ``litigation-status`` skill's DELIVER mode, counts only;
@@ -25,11 +25,11 @@ the loop, the held-is-final rule, the back-off and the cgroup join):
   DELIVER turn it wakes is refused its bind (broker ``stop_note``). A delivered
   list is replied on by that turn, in the skill's words, as before.
 
-Memory: the child joins the DEMAND lane's memory cgroup and waits while a
+Memory: the child joins the DEMAND kind's memory cgroup and waits while a
 demand OR a drafting child is live, so the Machine's caps do not grow by a
-fourth slot. A litigation job runs for a long time, so a heartbeat thread keeps
-the lane's tick fresh while the child runs (the drafting lane's tick stalls for
-a whole job; boot smoke and monitoring read this tick).
+fourth slot. A litigation task runs for a long time, so a heartbeat thread keeps
+the kind's tick fresh while the child runs (the drafting kind's tick stalls for
+a whole task; boot smoke and monitoring read this tick).
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ BUSY_PIDS = tuple(work_kinds.KIND_CHILD_PID[lane] for lane in work_kinds.KIND_WA
 BUSY_RETRY_SECONDS = 30.0
 HEARTBEAT_SECONDS = 30.0
 #: The deadlines report's file names (``litigation/deadlines/book.py``), the
-#: only names a wake ever carries: a fixed template, a date, a job suffix.
+#: only names a wake ever carries: a fixed template, a date, a task suffix.
 DEADLINES_FILE = re.compile(
     r"(Litigation deadlines|Statute report) \d{1,2}-\d{1,2}-\d{2} \(Operator [0-9A-Z]{6}\)\.xlsx"
 )
@@ -89,8 +89,8 @@ class LitigationBroker:
         )
 
     def list_allowance(self, job_id: str) -> dict[str, Any]:
-        """The cycle's status-list allowance without this job. A missing value
-        raises: the lane defers rather than run a list it cannot meter."""
+        """The cycle's status-list allowance without this task. A missing value
+        raises: the kind of work defers rather than run a list it cannot meter."""
         v = self.client._request({"action": "litigation_task_status", "exclude_job_id": job_id}).get("list_allowance")
         if not isinstance(v, dict) or not isinstance(v.get("authored"), bool):
             raise BrokerError("litigation_task_status carried no list_allowance; the list cannot be metered")
@@ -98,9 +98,9 @@ class LitigationBroker:
 
     def month_cents(self, exclude_job_id: str) -> int:
         """This Pacific month's litigation spend. A missing value raises: the
-        lane defers rather than run unmetered.
-        The job itself is left out (``exclude_job_id``): its child adds its
-        own spend, so a resumed job is counted once, not twice."""
+        kind of work defers rather than run unmetered.
+        The task itself is left out (``exclude_job_id``): its child adds its
+        own spend, so a resumed task is counted once, not twice."""
         v = self.client._request({"action": "litigation_task_status", "exclude_job_id": exclude_job_id}).get(
             "month_cents"
         )
@@ -134,8 +134,8 @@ class LitigationWorkKind(DraftingWorkKind):
     def task_doc(self, job_id: str, envelope: dict[str, Any] | None = None) -> dict[str, Any]:
         """The child's ``job.json``: the envelope stamped with the slug, the month's litigation spend and the
         two caps from ``litigation-firm.yaml``. The firm's workspace reads the same document
-        (``litigation/workspace_task.py`` ``inputs``), so both routes run a job from one stamp. ``envelope``:
-        the job's envelope as given (a dry read of a job never taken, whose job dir holds none yet)."""
+        (``litigation/workspace_task.py`` ``inputs``), so both routes run a task from one stamp. ``envelope``:
+        the task's envelope as given (a dry read of a task never taken, whose task dir holds none yet)."""
         from .litigation import firm as lit_firm
 
         env = envelope if envelope is not None else both_names.read_json(self.task_dir(job_id) / "envelope.json")
@@ -195,7 +195,7 @@ class LitigationWorkKind(DraftingWorkKind):
     def _allowance_reason(self, job_id: str, envelope: dict[str, Any] | None = None) -> str | None:
         """The ``list_allowance:`` hold reason when this status list may not
         start, else None. Raises ``BrokerError`` when the broker cannot say.
-        ``envelope``: as given, in place of the job dir's (``job_doc``)."""
+        ``envelope``: as given, in place of the task dir's (``job_doc``)."""
         if proof_watch.in_proof_run(self):
             return None  # a proof run's twin files nothing and is never delivered
         try:
@@ -217,7 +217,7 @@ class LitigationWorkKind(DraftingWorkKind):
                 "the list was not started"
             )
         used, allowance = int(state.get("used") or 0), int(state.get("allowance") or 0)
-        task_measures.counted(self, job_id, allowance, used)  # the count as it stood, on the job's row
+        task_measures.counted(self, job_id, allowance, used)  # the count as it stood, on the task's row
         if used < allowance or task_measures.lifts(env):
             return None  # within the count, or the seat's limits.mode: proceed
         return (
@@ -239,7 +239,7 @@ class LitigationWorkKind(DraftingWorkKind):
         except BrokerError as exc:
             logger.warning("broker could not meter %s's list allowance, deferring: %s", job_id, exc)
             return "deferred"
-        cents = spend.recorded_cents(self.task_dir(job_id), self.WORK_KIND, 0)  # a resumed job keeps what it spent
+        cents = spend.recorded_cents(self.task_dir(job_id), self.WORK_KIND, 0)  # a resumed task keeps what it spent
         fields: dict[str, Any] = {"cents": cents, "reason": reason[:500], "stage": "allowance"}
         state, fields = proof_watch.settle(self, job_id, [], "held", fields)
         try:
@@ -289,7 +289,7 @@ class LitigationWorkKind(DraftingWorkKind):
         fields["files"] = [f for f in v.get("files") or [] if isinstance(f, dict)]
         if isinstance(v.get("counts"), dict):  # the deadlines report's named counts (integers only)
             fields["counts"] = {str(k): int(n) for k, n in v["counts"].items() if isinstance(n, int)}
-        if isinstance(v.get("writes"), list):  # a reassignment's writes, onto the job's audit row
+        if isinstance(v.get("writes"), list):  # a reassignment's writes, onto the task's audit row
             fields["writes"] = [w for w in v["writes"] if isinstance(w, dict)]
         if isinstance(v.get("plan"), dict):  # a reassignment's list, which a yes approves
             fields["plan"] = v["plan"]
@@ -297,7 +297,7 @@ class LitigationWorkKind(DraftingWorkKind):
             fields["reason"] = str(v["reason"])[:500]
         fields.update(
             page_store_mod.task_fields(self.task_dir(job_id))
-        )  # the job's page-store counts, for its audit row
+        )  # the task's page-store counts, for its audit row
         state, fields = proof_watch.settle(self, job_id, [v], state, fields)
         try:
             self.broker.record(job_id, state, fields)
@@ -376,7 +376,7 @@ class LitigationWorkKind(DraftingWorkKind):
         self, job_id: str, state: str, fields: dict[str, Any], env: dict[str, Any], trig: str, stage: str | None
     ) -> str:
         """The deadlines report's wake. Code-authored text only: integers, the
-        file names this code composed (a fixed template, the date and the job
+        file names this code composed (a fixed template, the date and the task
         suffix, never a matter fact), and tokens."""
         raw = fields.get("counts")
         counts: dict[str, Any] = raw if isinstance(raw, dict) else {}

@@ -1,6 +1,6 @@
 """Agent-facing tool for "set up the document library" (or "refresh" it), and for
-"set up our discovery responses" (any one kind the drafting job makes): the
-drafting lane's second kind of job (ss-console library_setup_verbs.py).
+"set up our discovery responses" (any one kind the drafting task makes): the
+drafting kind's second kind of task (ss-console library_setup_verbs.py).
 
 WHO ASKED IS NEVER THE MODEL'S TO SAY. ``requested_by``, ``request_ref`` and
 ``request_text`` are filled HERE from the turn's verified inbound origin, as the
@@ -8,9 +8,9 @@ drafting tool fills them. The model gives only which kind and, for an attorney's
 own file, the attorney's name as the request gives it: values code acts on. It gives
 nothing of a choice: the email is read here, and the broker checks the reading.
 
-THE ANSWER. ``live`` false: the seat's switch is off; the job only counts, and
+THE ANSWER. ``live`` false: the seat's switch is off; the task only counts, and
 the turn answers the request exactly as it does today. ``live`` true: ``say``
-is the sentence to relay, as given; the job's own reply comes later, in code. A
+is the sentence to relay, as given; the task's own reply comes later, in code. A
 refusal's ``reason`` is the broker's sentence, relayed as given. Every sentence
 the firm reads comes from the broker (``library_setup_wording``), never this file.
 """

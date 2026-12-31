@@ -20,7 +20,7 @@
 
     python -m workrunner_adapters.lead_seat nothing-asked <row> --seat-app A --repo R [--home ~/workrunner]
 
-print ``QUIET <row> ok`` or ``QUIET <row> <the seat's refusal>``. Run by bin/ops-monitor only; the lead's
+print ``QUIET <row> ok`` or ``QUIET <row> <the seat's refusal>``. Run by bin/ops-supervisor only; the lead's
 settings refuse it.
 """
 

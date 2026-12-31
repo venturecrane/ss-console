@@ -15,7 +15,7 @@ workspace's own checkout prints, with no seat call,
 
 Ids and codes only; no sentence is printed. Each is an item while its record is inside :data:`WITHIN`, with a
 stable key per row and code, NEW once and "still open" after. A listing without ``PREFERENCESLISTED`` (an older
-checkout, no jobs venv, a cut-off call) is the gap "signers' preferences not checked", never clean.
+checkout, no tasks venv, a cut-off call) is the gap "signers' preferences not checked", never clean.
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ RANK = 23
 #: How long after its record was written a preference not kept is listed.
 WITHIN = timedelta(days=2)
 GAP = "signers' preferences not checked: the listing did not run."
-#: The listing, from the workspace's checkout and jobs venv, as the structure listing runs. ``listed`` prints its own
+#: The listing, from the workspace's checkout and tasks venv, as the structure listing runs. ``listed`` prints its own
 #: ``PREFERENCESLISTED`` last: a run that stops early prints none.
 COMMAND = (
     'r="$HOME/dev/ss-console/operator"; py="$r/runners/jobs/.venv/bin/python"; [ -x "$py" ] && '

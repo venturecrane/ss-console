@@ -2,13 +2,13 @@
 # DO NOT EDIT BY HAND. Regenerate: python3 operator/bin/gen-work-kinds.py
 # CI checks it is in sync (operator/bin/tests/test_job_lanes_generation.py).
 
-"""The job lanes, generated from operator/contracts/work-kinds.yaml. Stdlib only."""
+"""The kinds of work, generated from operator/contracts/work-kinds.yaml. Stdlib only."""
 
 from __future__ import annotations
 
 import re
 
-#: Every job lane, in declared order.
+#: Every kind of work, in declared order.
 WORK_KINDS: tuple[str, ...] = (
     "medchron",
     "demand",
@@ -19,7 +19,7 @@ WORK_KINDS: tuple[str, ...] = (
     "records",
 )
 
-#: Job lane -> the skill whose being enabled authors it.
+#: Kind -> the skill whose being enabled authors it.
 KIND_SKILL: dict[str, str] = {
     "medchron": "medical-chronology-maintainer",
     "demand": "demand-letter-drafter",
@@ -30,7 +30,7 @@ KIND_SKILL: dict[str, str] = {
     "records": "matter-records",
 }
 
-#: Job lane -> its job kind (the broker's reply kind).
+#: Kind -> its stored task kind (the broker's reply kind).
 KIND_TASK_KIND: dict[str, str] = {
     "medchron": "medchron_job",
     "demand": "demand_job",
@@ -41,7 +41,7 @@ KIND_TASK_KIND: dict[str, str] = {
     "records": "records_job",
 }
 
-#: Lanes whose jobs the runner takes from a queue under the run dir.
+#: Kinds whose tasks the runner takes from a queue under the run dir.
 QUEUED_KINDS: tuple[str, ...] = (
     "medchron",
     "demand",
@@ -50,7 +50,7 @@ QUEUED_KINDS: tuple[str, ...] = (
     "negotiation",
 )
 
-#: Queued lane -> its queue under the run dir.
+#: Queued kind -> its queue under the run dir.
 KIND_QUEUE_DIR: dict[str, str] = {
     "medchron": "queue",
     "demand": "demand-queue",
@@ -59,7 +59,7 @@ KIND_QUEUE_DIR: dict[str, str] = {
     "negotiation": "negotiation-queue",
 }
 
-#: Queued lane -> its job dirs under the run dir.
+#: Queued kind -> its task dirs under the run dir.
 KIND_TASKS_DIR: dict[str, str] = {
     "medchron": "jobs",
     "demand": "demand-jobs",
@@ -68,7 +68,7 @@ KIND_TASKS_DIR: dict[str, str] = {
     "negotiation": "negotiation-jobs",
 }
 
-#: Queued lane -> its child pid file under the run dir.
+#: Queued kind -> its child pid file under the run dir.
 KIND_CHILD_PID: dict[str, str] = {
     "medchron": "child.pid",
     "demand": "demand-child.pid",
@@ -77,7 +77,7 @@ KIND_CHILD_PID: dict[str, str] = {
     "negotiation": "negotiation-child.pid",
 }
 
-#: The word a completion wake uses -> the job kind it names.
+#: The word a completion wake uses -> the task kind it names.
 WAKE_WORD_TASK_KIND: dict[str, str] = {
     "chronology": "medchron_job",
     "demand": "demand_job",
@@ -87,37 +87,37 @@ WAKE_WORD_TASK_KIND: dict[str, str] = {
     "note": "note_job",
 }
 
-#: Queued lane -> the lanes whose running child keeps its next job from starting.
+#: Queued kind -> the kinds whose running child keeps its next task from starting.
 KIND_WAITS_FOR: dict[str, tuple[str, ...]] = {
     "litigation": ("demand", "drafting"),
     "negotiation": ("demand", "drafting"),
 }
 
-#: Lane -> the most filed documents one revision of its job takes (the broker refuses more; the job checks).
+#: Kind -> the most filed documents one revision takes (the broker refuses more; the task checks).
 KIND_REVISE_MAX_UNITS: dict[str, int] = {
     "drafting": 30,
 }
 
-#: Job kinds whose held, failed or waiting job tells the requester nothing (SMD is paged; the broker refuses the reply).
+#: Task kinds whose held, failed or waiting task tells the requester nothing (SMD is paged; the broker refuses the reply).
 SILENT_STOP_TASK_KINDS: tuple[str, ...] = (
     "drafting_job",
     "litigation_job",
 )
 
-#: The lanes whose reply goes to the person who asked alone: each email of one is its own request.
+#: The kinds whose reply goes to the person who asked alone: each email of one is its own request.
 REPLY_TO_ASKER_ONLY_KINDS: tuple[str, ...] = (
     "litigation",
     "records",
 )
 
-#: Job kinds whose wake may be a scheduled run's (no request email).
+#: Task kinds whose wake may be a scheduled run's (no request email).
 SCHEDULED_TASK_KINDS: tuple[str, ...] = (
     "litigation_job",
     "negotiation_job",
     "note_job",
 )
 
-#: Lanes that write a request card row.
+#: Kinds that write a request card row.
 REQUEST_CARD_KINDS: tuple[str, ...] = (
     "medchron",
     "demand",
@@ -126,7 +126,7 @@ REQUEST_CARD_KINDS: tuple[str, ...] = (
     "records",
 )
 
-#: Lane -> what a person calls its work in a card email.
+#: Kind -> what a person calls its work in a card email.
 KIND_EMAIL_LABEL: dict[str, str] = {
     "medchron": "chronology",
     "demand": "demand",
@@ -135,7 +135,7 @@ KIND_EMAIL_LABEL: dict[str, str] = {
     "negotiation": "negotiation",
 }
 
-#: Audit action_type prefix the broker writes -> its lane.
+#: Audit action_type prefix the broker writes -> its kind.
 AUDIT_PREFIX_KIND: dict[str, str] = {
     "MEDCHRON": "medchron",
     "DEMAND": "demand",
@@ -144,7 +144,7 @@ AUDIT_PREFIX_KIND: dict[str, str] = {
     "NEGOTIATION": "negotiation",
 }
 
-#: Lanes with firm inputs in the vault.
+#: Kinds with firm inputs in the vault.
 FIRM_INPUT_KINDS: tuple[str, ...] = (
     "medchron",
     "demand",
@@ -152,17 +152,17 @@ FIRM_INPUT_KINDS: tuple[str, ...] = (
     "litigation",
 )
 
-#: Firm-input lanes whose inputs are one file, <lane>-firm.yaml.
+#: Firm-input kinds whose inputs are one file, <kind>-firm.yaml.
 FIRM_INPUT_FILE_KINDS: tuple[str, ...] = ("medchron",)
 
-#: Firm-input lanes whose inputs are a directory, <lane>/.
+#: Firm-input kinds whose inputs are a directory, <kind>/.
 FIRM_INPUT_DIR_KINDS: tuple[str, ...] = (
     "demand",
     "drafting",
     "litigation",
 )
 
-#: Firm-input lane -> the runner module whose validate() judges its inputs.
+#: Firm-input kind -> the runner module whose validate() judges its inputs.
 KIND_FIRM_MODULE: dict[str, str] = {
     "medchron": "tasks.medchron.config",
     "demand": "tasks.demand.firm",
@@ -170,10 +170,10 @@ KIND_FIRM_MODULE: dict[str, str] = {
     "litigation": "tasks.litigation.firm",
 }
 
-#: Lanes whose firm inputs the applier also copies for the broker.
+#: Kinds whose firm inputs the applier also copies for the broker.
 BROKER_FIRM_COPY_KINDS: tuple[str, ...] = ("litigation",)
 
-#: Firm inputs that are not job lanes.
+#: Firm inputs that are not kinds of work.
 FIRM_INPUT_EXTRAS: tuple[str, ...] = ("attorneys",)
 
 #: A Record action that says JOB for one task, and the same action's name today.

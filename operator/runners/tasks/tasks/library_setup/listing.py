@@ -1,20 +1,20 @@
-"""``jobs library-list --kind demand_letter``: what the firm's Document Library
-holds for one kind of document, as the jobs read it. Reads only.
+"""``tasks library-list --kind demand_letter``: what the firm's Document Library
+holds for one kind of document, as the tasks read it. Reads only.
 
 It reads the seat's installed library ledger through the SDK
 (``operator_connector_sdk.library.read_installed``), the same answer the demand
-job's ``library_pick`` reads, and prints one JSON object: the ledger's status
+task's ``library_pick`` reads, and prints one JSON object: the ledger's status
 and, for each accepted file of the kind (every variant of it), its slot, its
 contract (``prototypes`` the old house reference, ``example`` a finished
 document), whose it is (an attorney key or ``firm``), its file id and version,
 and who accepted it as a code (``smd`` or ``firm``). For each variant it also
-says whether a finished example is there, which is what the demand job needs
+says whether a finished example is there, which is what the demand task needs
 (``example_needed`` otherwise).
 
 Codes, ids and kind names only: never a file name (a file name carries its
 client's) and never a word of a document. Run in the client's workspace::
 
-    jobs library-list --kind demand_letter [--spec-dir DIR]
+    tasks library-list --kind demand_letter [--spec-dir DIR]
 """
 
 from __future__ import annotations

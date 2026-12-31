@@ -110,11 +110,11 @@ echo "unexpected aws invocation: $*" >&2
 exit 99
 `
 
-// Stand-in for `uv run ... python3 -m tasks.work_kind_proof <file>` (the lane-proofs
+// Stand-in for `uv run ... python3 -m tasks.work_kind_proof <file>` (the kind-proofs
 // validator, scripts/lib/kind-proofs-publish.sh). The real validator has its
 // own suite (operator/runners/tasks/tests/test_lane_proof.py); here what matters
 // is that the publisher gates the upload on its exit code. A file holding the
-// word INVALID is refused, as the real one refuses a bad lane key.
+// word INVALID is refused, as the real one refuses a bad kind key.
 const FAKE_UV = `#!/usr/bin/env bash
 echo "$*" >> "\${FAKE_UV_LOG}"
 file=""
@@ -510,7 +510,7 @@ describe('ci-publish-customer-configs: validation and template dirs', () => {
 // A seat's lane-proofs.yaml rides the same publish as its customer.yaml
 // (2026-12-09: PR #4475's six merged revocations reached no seat, because only
 // the provisioner wrote vaults/<slug>/lane-proofs.yaml).
-describe('ci-publish-customer-configs: lane proofs reach the vault on merge', () => {
+describe('ci-publish-customer-configs: kind proofs reach the vault on merge', () => {
   const PROOFS_KEY = 'vaults/ashton-price/lane-proofs.yaml'
   const REVOKED =
     'schema: 1\nlanes: {}\nrevoked:\n  - key: document-drafter.memo\n    why: the workspace takes it\n    taken_by: workrunner\n'
@@ -527,7 +527,7 @@ describe('ci-publish-customer-configs: lane proofs reach the vault on merge', ()
 
     expect(res.code).toBe(0)
     expect(readFileSync(join(fx.bucketDir, PROOFS_KEY), 'utf8')).toBe(REVOKED)
-    // Validated by the jobs runner's own validator, on the authored file, first.
+    // Validated by the task runner's own validator, on the authored file, first.
     expect(res.uvCalls).toHaveLength(1)
     expect(res.uvCalls[0]).toMatch(
       /python3 -m tasks\.work_kind_proof operator\/customers\/ashton-price\/lane-proofs\.yaml$/
@@ -568,9 +568,9 @@ describe('ci-publish-customer-configs: lane proofs reach the vault on merge', ()
   })
 })
 
-// Three faults the review of PR #4490 found, each a lane opened or closed on a
+// Three faults the review of PR #4490 found, each a kind of work opened or closed on a
 // seat by the wrong bytes, or an operator misled about what the vault holds.
-describe('ci-publish-customer-configs: lane proofs, stale runs, cap and read-back', () => {
+describe('ci-publish-customer-configs: kind proofs, stale runs, cap and read-back', () => {
   const PROOFS_KEY = 'vaults/ashton-price/lane-proofs.yaml'
   const OLD = 'schema: 1\nlanes: {}\nrevoked: []\n'
   const REVOKED =

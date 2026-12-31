@@ -1,4 +1,4 @@
-"""A fake practice system and the two jobs of a staff reassignment, for its tests here and the broker's.
+"""A fake practice system and the two tasks of a staff reassignment, for its tests here and the broker's.
 
 Every name, number and id here is invented. The fake applies a write only after a later read (the vendor answers before
 it applies), moves a matter's open tasks itself for the tasks it is told to, and can refuse to ever apply a chosen
@@ -129,7 +129,7 @@ class Vendor:
             return {"value": [row for row, _l, _f in self.w["matters"].values()] if params["Status"] == "Open" else []}
         if path == "/tasks":
             return {"value": [t for t in self.w["tasks"].values() if t["matter"]["id"] == params["MatterId"]]}
-        if path == "/events":  # firm-wide; ``From`` is NOT honoured here, so the job's own date check is tested
+        if path == "/events":  # firm-wide; ``From`` is NOT honoured here, so the task's own date check is tested
             self.event_listings.append(params)
             return {"value": copy.deepcopy(list(self.w.get("events", {}).values()))}
         parts = path.strip("/").split("/")
@@ -212,7 +212,7 @@ def task_run(task_dir: Path, inputs: Path, vendor: Vendor) -> run_mod.ReassignRu
 
 
 def make_first(tmp_path: Path, vendor: Vendor, **spec: Any) -> run_mod.ReassignRun:
-    """The job a request queues: it makes the list and writes nothing."""
+    """The task a request queues: it makes the list and writes nothing."""
     jd = make_job(tmp_path / "first", report="reassign", reassign={**SPEC, **spec}, scope={"all": True},
                   request_text="update all cases assigned to Pat Example or Wendy to Dana Newhire")  # fmt: skip
     return task_run(jd, make_inputs(tmp_path / "inputs"), vendor)
@@ -225,7 +225,7 @@ def approved_of(plan: dict[str, Any]) -> dict[str, Any]:
 
 
 def make_second(tmp_path: Path, vendor: Vendor, plan: dict[str, Any], **spec: Any) -> run_mod.ReassignRun:
-    """The job a yes to ``plan`` queues."""
+    """The task a yes to ``plan`` queues."""
     jd = make_job(tmp_path / "job", report="reassign", scope={"all": True}, request_text="Yes, go ahead.",
                   reassign={**SPEC, **spec, "approved": approved_of(plan)})  # fmt: skip
     return task_run(jd, tmp_path / "inputs", vendor)

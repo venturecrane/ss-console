@@ -133,8 +133,8 @@ ISOLATE_NAMES="$(isolate_set)" \
 [ -n "${ISOLATE_NAMES}" ] \
   || { echo "reprovision-staging: empty isolate set — refusing to run without isolation" >&2; exit 1; }
 
-# Never restart a seat in the middle of a job (fleet release, 2026-10-19). The
-# same live busy gate `fleet release` uses: a running lane job, pending wakes,
+# Never restart a seat in the middle of a task (fleet release, 2026-10-19). The
+# same live busy gate `fleet release` uses: a running task, pending wakes,
 # a managed cron firing within 10 minutes or a stale heartbeat all mean busy;
 # busy sets the quiesce marker (no new claims) and waits up to 30 minutes for
 # idle. Still busy, or the probe could not tell, refuses. A seat with no app yet

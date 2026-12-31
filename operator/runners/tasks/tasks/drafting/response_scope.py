@@ -1,6 +1,6 @@
-"""What a discovery-response job reads: the parts of the matter file each set needs.
+"""What a discovery-response task reads: the parts of the matter file each set needs.
 
-WHY (2026-11-20). A response job built the lane's whole-file digest like any
+WHY (2026-11-20). A response task built the kind's whole-file digest like any
 other class. Measured on three matters (575 to 1,425 pages, 1.4M to 4.4M
 characters, 285 to 331 files), two passed the digest's 1.6M-character ceiling
 and would have been condensed with paid calls, and every scanned page was
@@ -41,7 +41,7 @@ So, in code, never a model:
   ``Pack`` and ``left_out_note`` says it in a sentence for the attorney notes.
 
 ``unit_pack`` is the compose seam: a unit directory holding ``pack.md`` is
-composed from it instead of the job's text (``compose.Drafter.compose``).
+composed from it instead of the task's text (``compose.Drafter.compose``).
 
 **A change's touched unit** (``touched_pack``, 2026-12-02): the same pack,
 ranked by the unit's own words and the attorney's instruction, read for one
@@ -520,7 +520,7 @@ def _inventory_rows(data: Path) -> list[dict[str, Any]]:
 
 
 def inventory(data: Path) -> str:
-    """Every file the job may cite, by name, category and pages: no page text."""
+    """Every file the task may cite, by name, category and pages: no page text."""
     rows = _inventory_rows(data)
     lines = ["THE FILE INVENTORY (every document in the matter file, listed by code; no page text):", ""]
     from . import exhibit_plan

@@ -1,20 +1,20 @@
-"""One "set up our ..." job, from ``job.json`` to its verdict. Reads only.
+"""One "set up our ..." task, from ``job.json`` to its verdict. Reads only.
 
-THE ORDER, ALL IN CODE (no model call anywhere in this job):
+THE ORDER, ALL IN CODE (no model call anywhere in this task):
 
 1. The seat's ``logic_in_code.library_setup`` switch, read now through the
-   connector's copy. A switch the seat cannot read HOLDS the job for SMD
+   connector's copy. A switch the seat cannot read HOLDS the task for SMD
    (``switch_unreadable``): an unreadable switch must neither send nor write.
-   The job is live only when the switch enforces now AND it did when the
+   The task is live only when the switch enforces now AND it did when the
    request was queued (``live`` on the envelope), so a firm never hears twice.
 2. An attorney named in the request is matched to the roster
    (``roster.attorneys`` / ``roster.pick``). An attorney the roster does not
    have is told to the firm; a roster that cannot be built holds for SMD.
 3. The read-only hunt (``firmbase.hunt``) over the firm's open and pending
    matters, narrowed to that attorney's own files when one was named. A matter
-   whose listing failed holds the job (``could_not_look``): "could not look" is
+   whose listing failed holds the task (``could_not_look``): "could not look" is
    never "none found". ``setup_kind: library`` ("set up the document library")
-   hunts every kind in ``KINDS`` over one listing (``hunt.hunt_all``); a job
+   hunts every kind in ``KINDS`` over one listing (``hunt.hunt_all``); a task
    that names a matter or a document's name (``point_matter``, ``point_name``,
    the administrator pointing at a document) hunts only that (``hunt.pointed``).
 4. At most ``TOP`` candidates whose length is in the kind's band AND that the
@@ -26,12 +26,12 @@ THE ORDER, ALL IN CODE (no model call anywhere in this job):
 5. For each kind, the file the seat uses now (the accepted-file ledger's entry,
    ``accept.replaces``): a ledger that cannot be read holds (``ledger_unreadable``).
 
-A job whose ``mode`` is ``accept`` is the administrator's choice from such a
+A task whose ``mode`` is ``accept`` is the administrator's choice from such a
 list (``accept.py``).
 
 THE VERDICT carries ids, dates, numbers, counts and codes, never a file name or
 any text of a document (the hunt's names carry client names). It is the one
-thing the lane records. State:
+thing the kind records. State:
 
 * ``observed``: the switch is off. Counted and recorded; nothing is sent.
 * ``delivered``: live; the firm is told the outcome (candidates, none found,
@@ -61,7 +61,7 @@ BAD_TASK = "bad_job"
 LEDGER_UNREADABLE = "ledger_unreadable"
 #: The administrator pointed at a matter the case system does not have: told.
 MATTER_NOT_FOUND = "matter_not_found"
-#: ``setup_outcome`` of a "set up the document library" job: one list per kind.
+#: ``setup_outcome`` of a "set up the document library" task: one list per kind.
 LIBRARY_LISTS = "library"
 
 OBSERVED, DELIVERED, HELD = "observed", "delivered", "held"
@@ -303,7 +303,7 @@ def run(
     pieces: list[str] | None = None,
     spec_dir: Any = None,
 ) -> dict[str, Any]:
-    """The verdict for one job (the module docstring)."""
+    """The verdict for one task (the module docstring)."""
     sw = switch()
     live = bool(job.get("live")) and sw.enforcing and sw.error is None
     if sw.error is not None:
@@ -362,7 +362,7 @@ def run(
 
 
 def run_dir(task_dir: Path, *, inputs_dir: str | None = None, **kw: Any) -> dict[str, Any]:
-    """``run`` on a job dir's ``job.json``; a job file that will not read holds."""
+    """``run`` on a task dir's ``job.json``; a task file that will not read holds."""
     try:
         task = json.loads((Path(task_dir) / "job.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):

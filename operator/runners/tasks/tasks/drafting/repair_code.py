@@ -6,7 +6,7 @@ A response restates each served request word for word and answers it once
 audit's verdicts are about exactly that: NOT_VERBATIM (a restatement that is
 not the served text) and MISSING_ITEM (a served request with no response).
 Until 2026-12-02 both went to the model as repairs and, when a repair did not
-clear them, held the job (``repair_budget``) although code holds the served
+clear them, held the task (``repair_budget``) although code holds the served
 text and can count the responses itself. Now, for a response unit whose
 served requests code read (``served.review_map``):
 

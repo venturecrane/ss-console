@@ -1,4 +1,4 @@
-"""A litigation job that held, failed, or waited on its lane's proof run tells
+"""A litigation task that held, failed, or waited on its kind's proof run tells
 SMD, never the firm (Captain, 2026-11-06; ``workspace_broker/stop_note.py``).
 
 THE CALL. "No, not now. We are still refining and monitoring. we should know.
@@ -96,5 +96,5 @@ def test_a_delivered_list_still_binds_and_is_not_code_sent(tmp_path: Path) -> No
 def test_task_note_send_still_refuses_litigation() -> None:
     """The broker's code-sent verb is drafting only: nothing new can send a
     litigation reply in code."""
-    # The hand-over's reply is code's too (handover_return.py); it has no stops to be silent about.
+    # The handed request's reply is code's too (handover_return.py); it has no stops to be silent about.
     assert reply_text.CODE_SENT_KINDS == {"drafting_job", "handover_job"}

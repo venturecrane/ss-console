@@ -1,6 +1,6 @@
-"""The jobs runner's seat-path defaults resolve to the values they always had.
+"""The task runner's seat-path defaults resolve to the values they always had.
 
-The runner reads its jobs-family paths from the generated ``tasks.seat_layout``
+The runner reads its tasks-family paths from the generated ``tasks.seat_layout``
 (operator/contracts/seat-layout.yaml). Each row below is a default that was a
 hand-written literal before the migration, with that literal: a regenerated
 module or a wrong constant name changes a resolved value and fails here.
@@ -32,7 +32,7 @@ CONSTANTS = {
     "work_kind_proof_cli.DEFAULT_RUN_DIR": (work_kind_proof_cli.DEFAULT_RUN_DIR, "/run/smd-tasks"),
 }
 
-# (lane class, the queue_dir default it replaced).
+# (kind class, the queue_dir default it replaced).
 QUEUES: dict[str, tuple[Any, str]] = {
     "DemandWorkKind": (DemandWorkKind, "/run/smd-tasks/demand-queue"),
     "DraftingWorkKind": (DraftingWorkKind, "/run/smd-tasks/drafting-queue"),

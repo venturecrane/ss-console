@@ -44,8 +44,8 @@ def administrator(broker: BrokerContext, sender: str) -> bool:
 
 
 def _of_row(row: Any, own_email: bool) -> set[str]:
-    """What each piece of work on a hand-over row makes: a document kind, else its lane, else ``""`` (not known). The
-    row an email of its own opened says nothing until a piece of work is on it."""
+    """What each piece of work on a handed request row makes: a document kind, else its kind of work, else ``""`` (not
+    known). The row an email of its own opened says nothing until a piece of work is on it."""
     tasks, found = handover.tasks_of(task_intake._json(row["envelope_json"])), set()
     for task in tasks:
         klass = str(task.get("document_class") or (row["document_class"] if len(tasks) == 1 else "") or "")
@@ -55,7 +55,7 @@ def _of_row(row: Any, own_email: bool) -> set[str]:
 
 
 def thread_work(broker: BrokerContext, internet_id: str) -> set[str]:
-    """What every piece of work the broker's hand-over rows hold for this email's thread makes. A row that ended
+    """What every piece of work the broker's handed request rows hold for this email's thread makes. A row that ended
     because its email asked for nothing held no work."""
     if broker.msgraph is None:
         raise ForSmd("there is no mailbox to read the email's thread in")

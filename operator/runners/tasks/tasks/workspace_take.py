@@ -1,41 +1,41 @@
-"""The firm's workspace takes a waiting job from the seat, and gives it back: any lane.
+"""The firm's workspace takes a waiting task from the seat, and gives it back: any kind of work.
 
-Each lane binds this once (``tasks.<lane>.workspace_task``, a ``Binding``), and its
+Each kind of work binds this once (``tasks.<kind>.workspace_task``, a ``Binding``), and its
 command lines are the same everywhere:
 
-    python -m tasks.<lane>.workspace_task take <job_id> --by workrunner
-    python -m tasks.<lane>.workspace_task progress <job_id> <marker> --by workrunner [--cents N]
-    python -m tasks.<lane>.workspace_task release <job_id> --by workrunner
-    python -m tasks.<lane>.workspace_task end <job_id> could-not <reason_code> --by workrunner [--cents N]
+    python -m tasks.<kind>.workspace_task take <task_id> --by workrunner
+    python -m tasks.<kind>.workspace_task progress <task_id> <marker> --by workrunner [--cents N]
+    python -m tasks.<kind>.workspace_task release <task_id> --by workrunner
+    python -m tasks.<kind>.workspace_task end <task_id> could-not <reason_code> --by workrunner [--cents N]
 
-Root only, on the seat, with the jobs venv's python. Each prints one JSON line and
+Root only, on the seat, with the tasks venv's python. Each prints one JSON line and
 exits 0 (done), 4 (already so: an idempotent repeat, nothing written), 2 (refused,
 nothing written) or 3 (a write failed partway; the same command again finishes it).
 
-WHY (2026-12-07). The chronology moved first onto the rebuilt job runner in the
-firm's workspace (``tasks.medchron.workspace_task``); this is what every lane the
+WHY (2026-12-07). The chronology moved first onto the Document Deliverables System in the
+firm's workspace (``tasks.medchron.workspace_task``); this is what every kind of work the
 workspace runs shares, lifted out so there is one rule and no copies. While the workspace
-works a job the seat shows it running there with a progress line a status question
-reads, and the seat's own route never runs it too, even if its lane proof is
+works a task the seat shows it running there with a progress line a status question
+reads, and the seat's own route never runs it too, even if its kind proof is
 re-opened by a rollback.
 
 THE TAKE, in this order: the daemon state ``workrunner``
 (``work_kind_proof.WORKSPACE_STATE``: ``admits`` never admits it, and with ``claimed``
 false no restart resumes it and no wipe ends it); the queued envelope renamed into
-the job dir (the daemon's claim makes the same atomic rename, ``claim_move``, so of
-two at once exactly one wins); a copy of it back at ``<queue>/<job>.json`` (written
+the task dir (the daemon's claim makes the same atomic rename, ``claim_move``, so of
+two at once exactly one wins); a copy of it back at ``<queue>/<task>.json`` (written
 as a dotfile the daemon's scan skips, then renamed), so the envelope read keeps
-finding it until the job ends; the lane-hold marker beside it; then the ledger
+finding it until the task ends; the kind-hold marker beside it; then the ledger
 ``running`` with the reason ``workrunner: taken by the firm's workspace (<lane key>)``.
 Every row an open take writes keeps the ``workrunner`` prefix: the ops machine's
-pickup offers a job again only on such a row or on the waiting note.
+pickup offers a task again only on such a row or on the waiting note.
 
 PROGRESS is a stage note (the marker the workspace's ``continue:`` line names), and
-with ``--cents`` the job's cost so far on its row, so the month's budget counts a
-running job's spend. RELEASE puts the row back to the lane's waiting state with its
+with ``--cents`` the task's cost so far on its row, so the month's budget counts a
+running task's spend. RELEASE puts the row back to the kind's waiting state with its
 ``task_for_workspace: <key>`` note (the broker admits that move only off a ``workrunner``
 reason, ``workspace_broker/lane_take``), keeps what SMD decided and what was spent
-(the binding names it), and removes the rest of the job dir. END records ``failed``
+(the binding names it), and removes the rest of the task dir. END records ``failed``
 with the workspace's code (and its cost) and sets the envelope aside.
 """
 
@@ -66,7 +66,7 @@ HOLD_NAME = "lane-hold.json"
 HOLD_NAMES = (HOLD_NAME, "kind-hold.json")
 #: The kind of work's proof key in a taken task's state file: the old name, which the release before this one reads.
 KEY_SAVED = "lane_key"  # the old name, until the saved files change
-#: Dates a work-runner job's spend on its row (``workspace_broker/lane_take.DEBIT_NOW``).
+#: Dates a workspace task's spend on its row (``workspace_broker/lane_take.DEBIT_NOW``).
 DEBIT_NOW = "debit_now"
 _CODE = re.compile(r"\A[a-z][a-z0-9_]{0,47}\Z")
 #: Exit codes.
@@ -78,38 +78,38 @@ class Already(Exception):
 
 
 class Paused(Refused):
-    """The client has the Operator paused: nothing was taken, and the job stays as it is."""
+    """The client has the Operator paused: nothing was taken, and the task stays as it is."""
 
     code = work_kind_proof.SEAT_PAUSED
 
 
 @dataclass(frozen=True)
 class Binding:
-    """What one lane is: its words, its waiting state, what a release keeps."""
+    """What one kind of work is: its words, its waiting state, what a release keeps."""
 
-    #: The job's noun in a refusal ("chronology").
+    #: The task's noun in a refusal ("chronology").
     noun: str
-    #: The ledger state a waiting job holds, and a release returns it to.
+    #: The ledger state a waiting task holds, and a release returns it to.
     waiting: str
-    #: The longest marker the lane's stage column keeps.
+    #: The longest marker the kind's stage column keeps.
     marker_max: int
     #: Whether a record of spend dates the row's debit (``lane_take.DEBIT_NOW``).
     debit_now: bool
     #: The daemon fields a release keeps: what SMD decided and what was spent.
     keep_fields: tuple[str, ...] = ("attempts", "cents")
-    #: The job-dir files a release keeps.
+    #: The task-dir files a release keeps.
     keep_files: tuple[str, ...] = ()
-    #: A taken job whose row this says should run again: the take records it once more.
+    #: A taken task whose row this says should run again: the take records it once more.
     retake: Optional[Callable[[dict[str, Any]], bool]] = None
-    #: The daemon environment names the lane's CLI needs (``hand_delivery.daemon_env``).
+    #: The daemon environment names the kind's CLI needs (``hand_delivery.daemon_env``).
     env: tuple[str, ...] = field(default_factory=tuple)
-    #: Why a taken job may be neither released nor ended now ("" when it may), read from its
-    #: daemon state: a lane's delivery cut short after an irreversible write (a seat writer's
+    #: Why a taken task may be neither released nor ended now ("" when it may), read from its
+    #: daemon state: a kind's delivery cut short after an irreversible write (a seat writer's
     #: record cut short after its first write, workspace_write.py) is finished by its own command.
     busy: Optional[Callable[[dict[str, Any]], str]] = None
 
     def held_by(self, st: dict[str, Any]) -> None:
-        """Refuse a release or an end while :attr:`busy` says the job is mid-delivery."""
+        """Refuse a release or an end while :attr:`busy` says the task is mid-delivery."""
         why = self.busy(st) if self.busy is not None else ""
         if why:
             raise Refused(why)
@@ -136,7 +136,7 @@ def row_of(d: Any, job_id: str, b: Binding) -> dict[str, Any]:
 
 
 def mine(d: Any, job_id: str, by: str, b: Binding) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The ledger row and daemon state of a job ``by`` has taken."""
+    """The ledger row and daemon state of a task ``by`` has taken."""
     row, st = row_of(d, job_id, b), d._daemon_state(job_id)
     if st.get("state") != STATE or st.get("taken_by") != by:
         raise Refused(f"job {job_id} is not taken by {by} (its daemon state reads {st.get('state')})")
@@ -149,7 +149,7 @@ def ours(row: dict[str, Any]) -> bool:
 
 def _not_paused(d: Any, job_id: str) -> None:
     """A take, a first one or one asked again by a program that goes on, waits for the resume: nothing is read or
-    spent for the job while the client has the Operator paused."""
+    spent for the task while the client has the Operator paused."""
     if work_kind_proof.seat_paused(d):
         raise Paused(f"the Operator is paused on this seat; job {job_id} stays as it is")
 
@@ -206,9 +206,9 @@ def _spend(b: Binding, cents: int) -> dict[str, Any]:
 
 @contextmanager
 def not_writing(d: Any, job_id: str) -> Iterator[None]:
-    """The job's lock (``task_lock``) for one take verb, refused at once while a seat-writer confirm holds it
+    """The task's lock (``task_lock``) for one take verb, refused at once while a seat-writer confirm holds it
     (review of #4493, 2026-12-09): an end, a release or a progress note landing in a confirm's planning
-    left the ledger failed while the reply still went, or the job queued with no queue file. A job with no
+    left the ledger failed while the reply still went, or the task queued with no queue file. A task with no
     dir yet has no confirm running."""
     jd = d.task_dir(job_id)
     if not jd.is_dir():
@@ -224,8 +224,8 @@ def not_writing(d: Any, job_id: str) -> Iterator[None]:
 
 
 def progress(d: Any, job_id: str, *, by: str, marker: str, b: Binding, cents: Optional[int] = None) -> dict[str, Any]:
-    """The stage note, and with ``cents`` the job's cost so far on its row: the month's
-    budget counts a running job's spend; never its pages."""
+    """The stage note, and with ``cents`` the task's cost so far on its row: the month's
+    budget counts a running task's spend; never its pages."""
     if not b.marker().match(marker):
         raise Refused(f"the marker must be a-z, 0-9 and _, from a letter, at most {b.marker_max} characters")
     cents_ok(cents)
@@ -242,7 +242,7 @@ def _progress(d: Any, job_id: str, *, by: str, marker: str, b: Binding, cents: O
         raise Already(f"job {job_id} already shows {marker}")
     d.broker.record(job_id, "running", {"stage": marker})
     if spend and cents is not None:
-        d._write_state(job_id, cents=cents)  # first: the recorder reads it as the work runner's own cost
+        d._write_state(job_id, cents=cents)  # first: the recorder reads it as the workspace's own cost
         d.broker.record(job_id, "running", _spend(b, cents))
     d._write_state(job_id, progress=marker)
     return {"ok": True, "job_id": job_id, "marker": marker, **({"cents": cents} if cents is not None else {})}
@@ -285,11 +285,11 @@ def _release(d: Any, job_id: str, *, by: str, b: Binding) -> dict[str, Any]:
 
 
 def keep_only(d: Any, job_id: str, st: dict[str, Any], b: Binding) -> None:
-    """Remove from the job dir what a fresh take rebuilds; keep what the binding names
+    """Remove from the task dir what a fresh take rebuilds; keep what the binding names
     (what SMD decided and what was spent). A later take merges into it."""
     jd = d.task_dir(job_id)
     for p in list(jd.iterdir()) if jd.is_dir() else []:
-        # The job's lock file is never removed: a holder's lock is on that file, and a new one in its
+        # The task's lock file is never removed: a holder's lock is on that file, and a new one in its
         # place would let the next opener in beside it (review of #4493, 2026-12-09).
         if p.name in b.keep_files or p.name == task_lock.NAME:
             continue
@@ -332,7 +332,7 @@ def _end(d: Any, job_id: str, *, by: str, code: str, b: Binding, cents: Optional
 
 
 def run(d: Any, act: Callable[[Any], Any], b: Binding) -> int:
-    """One act, one line: JSON, or an integer a lane's read returns."""
+    """One act, one line: JSON, or an integer a kind's read returns."""
     try:
         if d is None:
             raise Refused(f"this seat has no {b.noun} lane running; nothing was written")
@@ -353,12 +353,12 @@ def run(d: Any, act: Callable[[Any], Any], b: Binding) -> int:
     return DONE
 
 
-#: The verbs every lane has.
+#: The verbs every kind of work has.
 VERBS = ("take", "progress", "release", "end")
 
 
 def parser(prog: str, description: str, extra: tuple[str, ...] = ()) -> tuple[argparse.ArgumentParser, dict[str, Any]]:
-    """The shared command line, and its sub-parsers by verb (a lane adds its own ``extra``)."""
+    """The shared command line, and its sub-parsers by verb (a kind adds its own ``extra``)."""
     ap = argparse.ArgumentParser(prog=prog, description=description)
     sub = ap.add_subparsers(dest="verb", required=True)
     verbs = {v: sub.add_parser(v) for v in (*VERBS, *extra)}
@@ -388,7 +388,7 @@ def acts(a: argparse.Namespace, b: Binding) -> dict[str, Callable[[Any], Any]]:
 
 
 def daemon_env(b: Binding) -> None:
-    """The names the lane's CLI needs, from the running daemon's environment when the
+    """The names the kind's CLI needs, from the running daemon's environment when the
     shell does not set them (a bare root shell on the seat)."""
     for k, v in hand_delivery.daemon_env([n for n in b.env if not os.environ.get(n)]).items():
         os.environ[k] = v

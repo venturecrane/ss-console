@@ -1,4 +1,4 @@
-"""Synthetic fixtures for the litigation job: a firm-inputs dir in
+"""Synthetic fixtures for the litigation task: a firm-inputs dir in
 ``litigation-firm.yaml``'s schema, an envelope, a seat that lists matters and
 staff, and a scripted model that answers the three reads with tool calls.
 

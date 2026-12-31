@@ -1,10 +1,10 @@
-"""Attorney-notes lines written by the lane's code pass the review's own wording check.
+"""Attorney-notes lines written by the kind's code pass the review's own wording check.
 
 Until 2026-12-01 four such lines said "by code" (the exhibit index's, a
 rejected challenge item's, the opening demand's, a layout-only form revision's),
 and the review refuses the system's own vocabulary ("by code",
-``review._INTERNAL``) as a must-fix, so those jobs were held at review. Each
-line here is produced by the lane's own function. Every value is invented.
+``review._INTERNAL``) as a must-fix, so those tasks were held at review. Each
+line here is produced by the kind's own function. Every value is invented.
 """
 
 from __future__ import annotations

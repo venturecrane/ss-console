@@ -70,7 +70,7 @@ def test_a_beat_the_live_daemon_never_wrote_is_not_busy() -> None:
     # 2026-10-31, pilot-smokeball: the W1 image stopped running drafting,
     # litigation and negotiation there; their old beats stayed on the volume,
     # named the live daemon's pid, and held four releases "busy" for 3 h.
-    # FALSIFIER: drop the leftover rule and this lane is busy again.
+    # FALSIFIER: drop the leftover rule and this kind of work is busy again.
     work_kind = {
         "file": "drafting-heartbeat.json",
         "age_s": 10532,
@@ -83,7 +83,7 @@ def test_a_beat_the_live_daemon_never_wrote_is_not_busy() -> None:
     # Unknown start time (an old probe, no /proc) keeps the stale rule.
     assert busy.decide(_facts(lanes=[dict(work_kind, written_before_daemon=None)])).busy
     assert busy.decide(_facts(lanes=[dict(work_kind, written_before_daemon=False)])).busy
-    # A leftover that names a running job is still busy.
+    # A leftover that names a running task is still busy.
     assert busy.decide(_facts(lanes=[dict(work_kind, running="job-1")])).busy
 
 
@@ -186,8 +186,8 @@ def test_a_seat_before_the_volume_move_is_read_and_quiesced_at_its_old_run_dir(t
     # ADR 0103 R2: the gate runs from the newest tooling against a seat whose
     # image still binds the tree at /run/smd-medchron only (the seat a rollout
     # is about to move, and every held seat until its turn).
-    # FALSIFIER: read /run/smd-tasks alone and this seat has no lane, no child,
-    # and the verdict is idle with a job running; the marker lands nowhere.
+    # FALSIFIER: read /run/smd-tasks alone and this seat has no kind of work, no child,
+    # and the verdict is idle with a task running; the marker lands nowhere.
     _, data = _seat(tmp_path)
     (tmp_path / "run" / "smd-jobs").rmdir()
     old = tmp_path / "run" / "smd-medchron"
@@ -216,7 +216,7 @@ def test_a_moved_seat_is_read_at_the_new_run_dir_even_while_the_old_one_is_bound
 
 
 def test_a_deliver_turn_in_flight_is_busy() -> None:
-    # 2026-11-02, A&P: seven offer-email turns started at 09:48:38, the lane
+    # 2026-11-02, A&P: seven offer-email turns started at 09:48:38, the kind of work
     # read idle (wakes consumed, child gone), the release restarted the Machine
     # at 09:48:48 and four emails never went.
     # FALSIFIER: drop the turn rule and this verdict is idle.
@@ -813,7 +813,7 @@ def test_the_probe_finds_a_starting_gateway_process_and_not_its_forked_child(tmp
 # --- the marker stands before the verdict (2026-11-19 and 11-22) -----------------------
 #
 # Both release interruptions on record began with a first probe that read idle:
-# wait_idle returned before writing any marker, so a queued or between-retry job
+# wait_idle returned before writing any marker, so a queued or between-retry task
 # (idle by design) was claimed between the check and the restart.
 
 
@@ -842,7 +842,7 @@ def test_a_first_probe_that_reads_idle_still_follows_the_marker() -> None:
 
 
 def test_a_seat_that_turns_busy_after_the_marker_is_busy() -> None:
-    # The marker stops new claims, not a job claimed a moment before it: the
+    # The marker stops new claims, not a task claimed a moment before it: the
     # probe after the marker is what decides, and it reads the child.
     fly = _OrderedFly()
     fly.probe_facts["captain-mark"] = [_facts(children=[{"file": "child.pid", "pid": "77", "alive": True}])]
@@ -908,7 +908,7 @@ def test_a_pidfile_from_before_this_boot_naming_a_live_pid_is_stale_not_busy(tmp
     # wait and a rollback was deferred.
     run, _ = _seat(tmp_path)
     pidfile = run / "child.pid"
-    pidfile.write_text(str(os.getpid()))  # alive, and not our job child
+    pidfile.write_text(str(os.getpid()))  # alive, and not our task child
     os.utime(pidfile, (1_000_000_000, 1_000_000_000))
     kids = _probe_children(tmp_path, time.time() - 60)
     assert kids == [{"file": "child.pid", "pid": str(os.getpid()), "alive": False, "stale": True, "before_boot": True}]
@@ -923,7 +923,7 @@ def test_a_pidfile_from_before_this_boot_naming_a_live_pid_is_stale_not_busy(tmp
     assert not _gate(fly).wait_idle("captain-mark", 60, log.append).busy
     assert not _gate(fly).wait_rollback("captain-mark", 60, log.append).busy
     assert any("stale pidfile" in line for line in log)
-    # Written this boot, the same live pid is a job child: busy, as before.
+    # Written this boot, the same live pid is a task child: busy, as before.
     os.utime(pidfile, None)
     fresh = _probe_children(tmp_path, time.time() - 60)
     assert fresh[0]["alive"] is True and busy.decide(_facts(children=fresh)).busy

@@ -4,7 +4,7 @@
   fleet release <release-id> [--only SLUG] [--parallel N] [--force-mid-task]
                 [--dry-run] [--accept-kind-inputs] [--max-idle-wait SECONDS]
                 [--verify bash|selftest] [--no-ssh-fallback] [--no-bundle-align]
-                                                      run by hand: reads the jobs bundle switch the
+                                                      run by hand: reads the tasks bundle switch the
                                                       tick reads and logs on or OFF before any deploy;
                                                       refuses when it cannot be read (align_switch.py)
   fleet release <release-id>|latest --tick [--max-idle-wait SECONDS] [--dry-run]
@@ -12,18 +12,18 @@
                                                       at most one ring, after the bake; self-test decides.
                                                       `latest` then steps the skills releases the same
                                                       way, each seat only once its image has the
-                                                      skills' commit, then the jobs bundle releases,
-                                                      only to seats that author a job lane
+                                                      skills' commit, then the tasks bundle releases,
+                                                      only to seats that author a kind of work
   fleet bundle-base --sha SHA                         print the image a bundle built at SHA is built in
   fleet bundle-record --version V --sha SHA --image-ref REF
-                                                      record a published jobs bundle (CI)
+                                                      record a published tasks bundle (CI)
   fleet selftest --plant CHECK_ID SLUG [--window SECONDS]
                                                       release twin only: plant one real violation, prove
                                                       the self-test alert opens and resolves
   fleet release --skills <version> [--only SLUG] [--parallel N] [--dry-run]
   fleet release --bundle <version>|latest --only SLUG [--max-idle-wait SECONDS] [--dry-run]
-                                                      urgent: one jobs bundle to one seat that
-                                                      authors a lane (release-tick.yml ARTIFACT=bundle);
+                                                      urgent: one tasks bundle to one seat that
+                                                      authors a kind (release-tick.yml ARTIFACT=bundle);
                                                       runs whatever BUNDLE_RELEASE_ENABLED says
   fleet status [--json]
   fleet releases [--json] [--limit N]
@@ -45,7 +45,7 @@
 Exit codes: 0 success; 1 a seat failed / was refused / rollout halted, or the
 --only seat did not end done (still busy after the idle wait, or held); 2 usage;
 3 tooling error (nothing decided); 4 refused before anything ran (lease held,
-unknown release, source guard, a jobs bundle switch that could not be read). A tick adds 5 (waiting: bake running, lease
+unknown release, source guard, a tasks bundle switch that could not be read). A tick adds 5 (waiting: bake running, lease
 held by another rollout, nothing to do) and 6 (an earlier halt stands; a person
 must act); its 1 means THIS tick halted the release.
 
@@ -189,7 +189,7 @@ def _add_release_parser(sub: Any) -> None:
         choices=("bash", "selftest"),
         # selftest since 2026-10-26: the cross-check release (img-202610232220-4118de5f)
         # agreed on every seat but one, where the self-test was right (the pilot's
-        # missing demand inputs), and both paths now judge lanes alike (#3448).
+        # missing demand inputs), and both paths now judge kinds of work alike (#3448).
         default="selftest",
         help="who decides a seat: the boot smoke over ssh (the self-test's verdict is recorded beside it), "
         "or the seat's heartbeat self-test (the boot smoke decides when no verdict arrives)",
@@ -341,7 +341,7 @@ def cmd_release_image(ctx: Ctx, a: argparse.Namespace) -> int:
     if a.tick:
         return cmd_release_tick(ctx, a)
     release = _image_release(ctx, a.release_id)
-    # Before anything is deployed: the jobs bundle switch, read as the tick reads it (2026-11-17).
+    # Before anything is deployed: the tasks bundle switch, read as the tick reads it (2026-11-17).
     aligned = align_switch.decide(ctx, release["release_id"], a.only, a.no_bundle_align)
     meta = ctx.r2.get_json(image_key(release["image_digest"], "release.json")) or {}
     holder = holder_id()
@@ -359,9 +359,9 @@ def cmd_release_image(ctx: Ctx, a: argparse.Namespace) -> int:
 
 
 def cmd_release_tick(ctx: Ctx, a: argparse.Namespace) -> int:
-    """One scheduler step (tick.py). Never forces a busy seat, never accepts lane inputs.
+    """One scheduler step (tick.py). Never forces a busy seat, never accepts kind inputs.
 
-    ``latest`` steps the image, the skills and the jobs bundle, client rings
+    ``latest`` steps the image, the skills and the tasks bundle, client rings
     before SMD's own last ring (artifact_tick.latest_tick has the order and why).
     """
     if a.only or a.force_mid_task or a.accept_kind_inputs or a.parallel != 1 or a.no_bundle_align:
@@ -401,11 +401,11 @@ def _image_tick(ctx: Ctx, a: argparse.Namespace, hold_ring: int | None = None) -
         ctx.store,
         ctx.log,
         ctx.clock,
-        # A halt that was only a lane-input refusal clears once main declares the lanes (tick.py step 3).
+        # A halt that was only a kind-input refusal clears once main declares the kinds (tick.py step 3).
         retriable=lambda rel, seat, row: roll.preflight.refusal_now_declared(
             seat, rel, row.get("detail"), roll.current_sha(seat)
         ),
-        # A lane seat waits while the jobs bundle its new image needs is still being published (bundle_align.py).
+        # A task seat waits while the tasks bundle its new image needs is still being published (bundle_align.py).
         defer=(lambda rel: align.deferrals(rel, seats)) if align else None,
     )
     if a.release_id == "latest":
@@ -494,12 +494,12 @@ def cmd_release_skills(ctx: Ctx, a: argparse.Namespace) -> int:
 
 
 def cmd_release_bundle(ctx: Ctx, a: argparse.Namespace) -> int:
-    """One jobs bundle to ONE seat, now: the urgent path (release-tick.yml ARTIFACT=bundle).
+    """One tasks bundle to ONE seat, now: the urgent path (release-tick.yml ARTIFACT=bundle).
 
     The same seat lease, busy gate, pointer write, restart, read-back and
     rollback as the tick's bundle step, with no ring order and no bake, and
     regardless of BUNDLE_RELEASE_ENABLED (it is how the first bundle is walked
-    seat by seat). Only a seat that authors a job lane may take one.
+    seat by seat). Only a seat that authors a kind of work may take one.
     """
     if not a.only:
         raise Refusal("--bundle goes to one seat: give --only SLUG (the tick rolls bundles ring by ring)")

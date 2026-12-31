@@ -2,16 +2,16 @@
 (work-health.py --machines, run by operator/ops-machine/bin/ops-triage on smd-ops).
 
 WHY (2026-12-10). A client workspace's volume reached 94% used (8.8 GB free of
-147 GB) with nothing said: session transcripts, agent checkouts and job folders
-grew without bound, and a job or a hand job that runs out of disk fails. The
+147 GB) with nothing said: session transcripts, agent checkouts and task folders
+grew without bound, and a task or a hand task that runs out of disk fails. The
 nightly tidy (operator/ops-machine/bin/ops-workspace-tidy, run by the workspace
 sweep) clears what is safe to clear; this check is the early warning for what
 it cannot. At ``FLAG_PCT`` used or more the workspace is an item, listed and
-deduped like a stuck or failed job (one stable key per workspace, so it is NEW
+deduped like a stuck or failed task (one stable key per workspace, so it is NEW
 once and "still open" after). Below it, nothing is said.
 
 READING. ``df -Pk /home/ops`` over ``fly ssh``, only on a Machine that is
-already running: the check never wakes a workspace (the miss hand-over in
+already running: the check never wakes a workspace (the miss report in
 ops-triage follows the same rule). A stopped Machine writes nothing, so its
 last reading still stands: readings are kept in a cache on smd-ops
 (``default_cache``) and the last one is used while the Machine is stopped. A

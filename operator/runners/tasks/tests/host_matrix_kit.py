@@ -1,19 +1,19 @@
-"""The job host matrix: every lane host x every ending its code can reach,
-run through the REAL lane class (built by its own ``build_work_kind``), the REAL
-broker (``workspace_broker.server.Broker`` with every lane's verbs and
+"""The task host matrix: every kind host x every ending its code can reach,
+run through the REAL kind class (built by its own ``build_work_kind``), the REAL
+broker (``workspace_broker.server.Broker`` with every kind's verbs and
 ledgers, answering over a real unix socket through the runner's real
 ``BrokerClient``), the real ``child.run_child`` spawning a real process, and
-the real lane-proof gate. Only the child's RUN class is swapped
+the real kind-proof gate. Only the child's RUN class is swapped
 (``host_matrix_child.py``), for one returning the cell's verdict built by the
-lane's own verdict class.
+kind's own verdict class.
 
 Each cell is a short list of steps. After every step the matrix records:
 
 * ``result``: what the step returned (a tick's state word);
 * ``wire``: every broker request and reply, as the bytes crossed the socket;
 * ``audit``: every audit row the broker appended (action type and metadata);
-* ``daemon``: every job dir's ``daemon.json``;
-* ``job_files``: ``job.json`` / ``job.yaml`` as the lane wrote them;
+* ``daemon``: every task dir's ``daemon.json``;
+* ``job_files``: ``job.json`` / ``job.yaml`` as the kind of work wrote them;
 * ``children``: each child launch: argv, env (verbatim: every secret is its
   placeholder), cwd, pid file, whether a cgroup preexec ran, and the cgroup
   tree after;
@@ -51,7 +51,7 @@ from bin.lib.golden_diff import diffs, load_allowed, reviewed, unexplained  # no
 
 CHILD = Path(__file__).resolve().parent / "host_matrix_child.py"
 GOLDENS = Path(__file__).resolve().parent / "goldens" / "host_matrix"
-#: The lane clock. Far from the real date, so a value read from the lane clock
+#: The kind clock. Far from the real date, so a value read from the kind clock
 #: and one read from the wall clock never look alike after normalising.
 CLOCK = 1_700_000_000.0
 WAKE_SECRET = "host-matrix-wake-secret"
@@ -152,7 +152,7 @@ NOT_APPLICABLE: dict[str, str] = {
     "negotiation/wake_lost": "the seat runs no negotiation job since 2026-12-14: the firm's workspace runs the negotiation watch, and the old run (jobs negotiate) is removed",
 }
 
-#: Child-env names each lane passes from the daemon's own environment, given
+#: Child-env names each kind of work passes from the daemon's own environment, given
 #: a placeholder value so the matrix records which names reach the child.
 PASSED_ENV = (
     "TASKS_DATA_DIR",
@@ -281,7 +281,7 @@ def freeze_broker_clock(mp: Any, seat: Seat) -> None:
     same on every machine and every day (no month is normalised away)."""
     import datetime as _dt
 
-    import workspace_broker.server  # noqa: F401 - imported so every lane module is loaded before the patch
+    import workspace_broker.server  # noqa: F401 - imported so every kind module is loaded before the patch
 
     class SeatClock(_dt.datetime):
         @classmethod
@@ -375,7 +375,7 @@ def broker_up(seat: Seat, hidden: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Children: record what the lane launches, then launch the matrix child
+# Children: record what the kind of work launches, then launch the matrix child
 # ---------------------------------------------------------------------------
 
 

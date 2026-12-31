@@ -1,6 +1,6 @@
 """The law pack's REAL medical_chronology kind on the fictional matter FX-0412, through the practice run.
 
-The records are the shared fixture (packs/law_ca/tests/fixtures/chronology, laid out as a job's records are),
+The records are the shared fixture (packs/law_ca/tests/fixtures/chronology, laid out as a task's records are),
 the doorway is the practice run's (case_folder.py, the seat driver's in shape), the runner is the real one,
 and only the agents are stand-ins: the kind builder's own correct reader, writer, checker, sorter and image
 reader (packs/law_ca/tests/chron_support.py), answering from the answer key. The score is held to key.json.

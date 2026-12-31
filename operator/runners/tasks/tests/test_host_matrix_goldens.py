@@ -1,7 +1,7 @@
-"""The job host matrix (``host_matrix_kit.py``): every lane host x every
+"""The task host matrix (``host_matrix_kit.py``): every kind host x every
 ending its code reaches, compared with ``goldens/host_matrix/``.
 
-A change to how any lane host claims, runs, records, wakes or waits must
+A change to how any kind host claims, runs, records, wakes or waits must
 leave every cell equal to its golden, except the dotted paths
 ``goldens/host_matrix/allowed-changes.json`` names for that cell (a reviewed
 change, made in the PR that changes the behaviour; an entry the merge-base
@@ -48,8 +48,8 @@ def test_every_cell_is_captured_or_declared_not_applicable():
 def test_a_task_queued_behind_its_own_work_kind_runs_after_it_and_gets_one_wake(
     tmp_path, monkeypatch, real_work_kind_gate, cell
 ):
-    """Both jobs of the lane end, the second claimed only after the first, and
-    no job's wake is posted twice."""
+    """Both tasks of the kind of work end, the second claimed only after the first, and
+    no task's wake is posted twice."""
     steps = json.loads(json.dumps(run_cell(tmp_path, monkeypatch, cell), sort_keys=True))
     first = next(s for s in steps if s["step"] == "first")
     assert len(first["children"]) == 1
@@ -61,7 +61,7 @@ def test_a_task_queued_behind_its_own_work_kind_runs_after_it_and_gets_one_wake(
 
 @pytest.mark.parametrize("cell", CELLS)
 def test_a_cell_matches_its_golden(tmp_path, monkeypatch, real_work_kind_gate, cell):
-    """MUTATION: change what a lane host records, wakes, writes or launches for any ending and its cell fails."""
+    """MUTATION: change what a kind host records, wakes, writes or launches for any ending and its cell fails."""
     got = json.loads(json.dumps(run_cell(tmp_path, monkeypatch, cell), sort_keys=True))
     wire_changed = check_cell(cell, got)
     out = os.environ.get("TASKS_GOLDENS_OUT")

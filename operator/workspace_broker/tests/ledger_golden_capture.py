@@ -1,4 +1,4 @@
-"""What each broker job ledger golden records (``ledger_golden_kit.py`` says
+"""What each broker task ledger golden records (``ledger_golden_kit.py`` says
 why). One function per golden file; each returns the JSON document."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from typing import Any
 
 from ledger_golden_kit import GOLDENS, WORK_KINDS, Lane, Seat, as_recorded, module, normal, settle, stored
 
-#: Every lane with a ledger golden set: the job lanes and the note ledger.
+#: Every kind of work with a ledger golden set, and the note ledger.
 ALL = (*WORK_KINDS, "note")
 NOTE_TABLES = ("note_jobs",)
 #: The Pacific month edges (PDT ends 2026-11-01; PST ends 2026-12-01).
@@ -28,7 +28,7 @@ def tables_of(name: str) -> tuple[str, ...]:
 
 
 def open_today(name: str, db: Path, queue: Path) -> Any:
-    """Today's ledger class of the lane, opened on ``db`` (its ``ensure_schema`` runs)."""
+    """Today's ledger class of the kind of work, opened on ``db`` (its ``ensure_schema`` runs)."""
     from workspace_broker.demand_ledger import DemandLedger
     from workspace_broker.drafting_ledger import DraftingLedger
     from workspace_broker.library_setup_ledger import SetupLedger

@@ -1,4 +1,4 @@
-"""The demand job's independent pre-delivery review: the last stage before
+"""The demand task's independent pre-delivery review: the last stage before
 anything is filed, over the files exactly as they would be filed.
 
 WHY (2026-10-13). Twice a coverage report went onto a firm's matter in place
@@ -26,7 +26,7 @@ Two documents, two reviews, one rule (``proof.review``):
   with its own adversarial prompt, never the drafter's.
 * **The coverage report.** Code checks its wording; the model reads every
   premise failure the report states against the source the premise stage
-  quoted, and a failure the source does not establish holds the job.
+  quoted, and a failure the source does not establish holds the task.
 
 A hold is ``failed`` with ``review_held:`` (a demand ``held`` is final; a
 review hold must stay resumable), nothing is filed, and SMD is paged by the
@@ -104,13 +104,13 @@ then a final line exactly `VERDICT: <n> MUST-FIX, <n> SHOULD-FIX, <n> NOTE`. No 
 
 
 class ReviewHeld(RuntimeError):
-    """A MUST-FIX held the job: nothing filed, ``failed`` with ``review_held``.
+    """A MUST-FIX held the task: nothing filed, ``failed`` with ``review_held``.
 
     The message is ONE LINE (``held_summary``): the ledger keeps 500
     characters of a reason, and on 2026-11-06 a hold with five must-fix
     findings showed work health one and a half of them. Every finding rides
     ``findings`` instead (``held_findings``), which the broker writes onto the
-    job's ``DEMAND_TASK_FAILED`` audit row in full."""
+    task's ``DEMAND_TASK_FAILED`` audit row in full."""
 
     def __init__(self, message: str, findings: list[dict[str, str]] | None = None) -> None:
         super().__init__(message)
@@ -207,11 +207,11 @@ def _what(role: str) -> str:
 
 
 # ---- code findings ---------------------------------------------------------------
-#: What only this lane writes into a firm's files and must never: the seat's
-#: tool names, the stages and check labels of the demand job, its template's
+#: What only this kind of work writes into a firm's files and must never: the seat's
+#: tool names, the stages and check labels of the demand task, its template's
 #: internal name. The shared list (``checks.system_vocabulary``) carries the
 #: general words; these are added here, not there, because the chronology and
-#: litigation lanes file medical and court text this list would misread
+#: litigation kinds of work file medical and court text this list would misread
 #: ("the axial skeleton", a G2 lesion). Each term is a phrase, not a bare word,
 #: where a record could carry the word ("symptoms manifest", "the skeleton").
 #: Case matters for the check labels: they are capitals in the audit's rows.
@@ -250,7 +250,7 @@ FIRM_BANNED = (
     ),
     # the lookup limit's internal name (2026-11-07: "not looked up (over the
     # cap)" 91 times in a vendor table); never a record's "cap" (a dental cap,
-    # a policy cap is "policy limits" in this lane)
+    # a policy cap is "policy limits" in this kind of work)
     re.compile(r"\bover the cap\b|\bthe cap\b(?=\s+(?:on|of|for) (?:lookups?|calls?|the job|this job|spend))", re.I),
 )
 
@@ -269,7 +269,7 @@ def firm_banned(text: str) -> list[str]:
 
 def wording(texts: dict[str, str]) -> list[R.Finding]:
     """System vocabulary and sentinels in anything the firm reads: settled by
-    code, before the model reads a line, and graded MUST-FIX so the job HOLDS
+    code, before the model reads a line, and graded MUST-FIX so the task HOLDS
     with the words named (``review_held: ... says "..."``). Never rewritten
     in place: a hit is a defect at its source, which a hold makes someone fix."""
     out: list[R.Finding] = []
@@ -513,7 +513,7 @@ def model_review(
     return R.run_model(doorway, model, system, user, key, hold_checks, max_tokens=output_max(model, REVIEW_MAX_TOKENS))
 
 
-# ---- the decision, shared with the drafting job ----------------------------------
+# ---- the decision, shared with the drafting task ----------------------------------
 def decide(
     data: Path, task_dir: Path, fresh: Callable[[], tuple[list[R.Finding], str]], *, lane: str
 ) -> tuple[str, dict[str, Any]]:

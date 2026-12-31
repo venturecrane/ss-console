@@ -1,23 +1,23 @@
-# The kinds of job PROVEN on this seat (the lane-proof gate,
-# operator/runners/jobs/jobs/lane_proof.py; runbook
-# docs/runbooks/operator/lane-proof.md).
+# The kinds of task PROVEN on this seat (the kind proof gate,
+# operator/runners/tasks/tasks/work_kind_proof.py; runbook
+# docs/runbooks/operator/work-kind-proof.md).
 #
-# A job of a kind listed here runs the moment it is asked for. A job of any
+# A task of a kind listed here runs the moment it is asked for. A task of any
 # other kind WAITS (queued, never failed), and SMD is paged at once with the
-# request and the lane, until SMD runs it as a proof run on the request's own
+# request and the kind of work, until SMD runs it as a proof run on the request's own
 # matter (nothing written, nothing emailed), reads what it produced, and
 # accepts it on the seat. The in-turn skills listed here are the asks the
 # Operator answers inside a turn; those are never held, but an unlisted one
 # pages SMD on its first live use.
 #
 # Seeded 2026-10-13 from the seat's own ledgers (vfy_01M4V168KX39PHM10KG1K7RVV6,
-# read-only census of the job tables) and the request cards. Only clean live
-# deliveries count. Evidence names job ids, PR numbers and dates, never a
+# read-only census of the task tables) and the request cards. Only clean live
+# deliveries count. Evidence names task ids, PR numbers and dates, never a
 # client, a matter or a file name: this repo is public.
 #
-# A census row count is only the rows that existed at its timestamp. A lane
-# with no delivered job is "no evidence yet", never "never run": check the
-# ledger for an in-flight job before saying more.
+# A census row count is only the rows that existed at its timestamp. A kind of work
+# with no delivered task is "no evidence yet", never "never run": check the
+# ledger for an in-flight task before saying more.
 #
 # Revocations go under `revoked:` and win over every runtime proof until this
 # file changes (a runtime `jobs lane-proof revoke` is the faster, undoable
@@ -294,7 +294,7 @@ revoked:
 
 # The seat hands the request to the firm's workspace for these stops (docs/plans/job-runner/map.md); switched on 2026-12-11.
 # no_reply added 2026-12-12 on the Captain's order ("Complete these and completely remove the old code"): a request nothing answered goes to the workspace, not to SMD.
-# request ON again 2026-12-15 on the Captain's order ("Let's reshape this the correct way ... and get it on the seat"): a firm person's job request goes straight to the workspace, where the four-step job runner prepares the matter once at half price, its agent does the work from that, code checks it, and the finish files it (workspace_broker/job_intake.py, workrunner_adapters/prepare_matter.py, result_check.py, bin/ops-monitor). On only once the seat and the workspace both run that code.
+# request ON again 2026-12-15 on the Captain's order ("Let's reshape this the correct way ... and get it on the seat"): a firm person's task request goes straight to the workspace, where the four-step runner prepares the matter once at half price, its agent does the work from that, code checks it, and the finish files it (workspace_broker/task_intake.py, workrunner_adapters/prepare_matter.py, result_check.py, bin/ops-supervisor). On only once the seat and the workspace both run that code.
 # Since 2026-12-24 the workspace's roles do that work, with their own save and reply (operator/eight/README.md).
 handover_reasons:
   - change_to_filed
@@ -304,7 +304,7 @@ handover_reasons:
   - no_reply
   - request
 
-# whole_email ON 2026-12-23 on the Captain's word of 2026-12-22 ("there's plenty of time to go ahead and get it on the seat and switched on"): once any part of an email is with the workspace, the workspace answers the whole email once and the seat's own turn sends no second reply; a turn that reads 25 documents with no act for the firm and no reply is handed over (#4837, docs/plans/job-runner/map.md). On only once the seat and the workspace both run that code.
+# whole_email ON 2026-12-23 on the Captain's word of 2026-12-22 ("there's plenty of time to go ahead and get it on the seat and switched on"): once any part of an email is with the workspace, the workspace answers the whole email once and the seat's own turn sends no second reply; a turn that reads 25 documents with no act for the firm and no reply is handed (#4837, docs/plans/job-runner/map.md). On only once the seat and the workspace both run that code.
 # tasks ON 2026-12-27 on the Captain's word of that day ("go ahead", to "Do you want me to turn on 'one email, several documents'"): every document one email asks for is a task of its own, made and saved on the matter its own ask named, with one reply (#4899, operator/workspace_broker/handover_tasks.py); a document for a second client matter is not made yet, and the reply and SMD's item say so. On only once the seat and the workspace both run that code. To go back: take the word out, and wait until no open request holds tasks before any release older than #4899.
 handover_options:
   - whole_email

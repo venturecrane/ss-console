@@ -85,7 +85,7 @@ def cmd_purge_kept(args: argparse.Namespace) -> int:
 
 
 def cmd_probe_kept(args: argparse.Namespace) -> int:
-    """Prints what remains of the job's kept files; non-zero while anything does."""
+    """Prints what remains of the task's kept files; non-zero while anything does."""
     remaining = kept.probe_job(Path(args.state_dir), args.job)
     print(remaining)
     return 1 if remaining else 0

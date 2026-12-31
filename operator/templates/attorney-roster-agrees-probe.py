@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Seat check: each lane's own attorney list agrees with the firm's attorney roster.
+"""Seat check: each kind's own attorney list agrees with the firm's attorney roster.
 
-Run with the jobs venv python (it imports the runner's ``tasks.attorneys.agree``).
+Run with the tasks venv python (it imports the runner's ``tasks.attorneys.agree``).
 The boot smoke sends this file's text to the Machine over ssh; the in-image
 self-test runs the image's copy at /app/attorney-roster-agrees-probe.py. One
 program, two transports (operator/templates/seat-checks.sh, check id

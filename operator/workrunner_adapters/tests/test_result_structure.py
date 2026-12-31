@@ -573,7 +573,7 @@ def test_a_hard_finding_found_unchanged_refuses_twice_then_passes_as_a_note(tmp_
 def test_a_row_looping_on_another_finding_writes_the_same_check_json_so_its_page_fires(
     tmp_path: Path, fake: Fake, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """FALSIFIER (second review): a count that grows each check changes check.json each time, and ops-monitor's
+    """FALSIFIER (second review): a count that grows each check changes check.json each time, and ops-supervisor's
     same-ending page (a checksum of result.json and check.json) never fires for a row stuck on another finding."""
     home = _home(tmp_path)
     made = home.parent / "Brief.docx"

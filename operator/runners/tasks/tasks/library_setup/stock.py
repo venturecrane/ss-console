@@ -1,11 +1,11 @@
-"""``jobs library-stock``: SMD makes a firm's discovery library file from one of
-the firm's own filed papers, for the root writer to stock (the jobs half of
+"""``tasks library-stock``: SMD makes a firm's discovery library file from one of
+the firm's own filed papers, for the root writer to stock (the tasks half of
 ``establish_intake/library_stock.py``).
 
 Run in the client's ops workspace by SMD, with a finished paper the firm filed
 (downloaded from the matter's file; its file id is the provenance)::
 
-    jobs library-stock --kind discovery_response --docx PAPER.docx \\
+    tasks library-stock --kind discovery_response --docx PAPER.docx \\
         --source-file-id <file id> --out DIR [--source-version V] [--attorney KEY]
 
 It refuses a paper the Operator wrote (``firmbase.adopt.operator_authored``: our
@@ -35,14 +35,14 @@ runs on it (the root writer exempts this contract alone); a paper the Operator
 wrote is still refused. ``--set-type`` names the kind of discovery set it is,
 so a response to requests for admission follows the firm's own response to
 requests for admission; a discovery example must name it. Only a kind the
-drafting lane reads examples for (:data:`EXAMPLE_KINDS`) takes one. Its contract
+drafting kind of work reads examples for (:data:`EXAMPLE_KINDS`) takes one. Its contract
 is ``example``; it joins the slot's list and replaces nothing.
 
 A MEDICAL CHRONOLOGY (``--kind medical_chronology``, 2026-12-07) is stocked from
 one of the firm's finished chronologies (``chronology_make``): its styles, page
 setup, headers and footers, its headings and its table's header row are kept,
 and every other paragraph and table row of the case is removed. The chronology
-job writes its rows into that table. Its contract is ``styles`` (the body is
+task writes its rows into that table. Its contract is ``styles`` (the body is
 written fresh); an example of it is the firm's finished chronology, kept whole.
 """
 
@@ -78,7 +78,7 @@ CHRONOLOGY = "medical_chronology"
 #: and the library keeper stocks each slot by its rule (``firmbase.hunt_rules``,
 #: ``firmbase.own_papers.kinds``). Pinned equal to the registry by
 #: ``tests/document-kinds-registry.test.ts``, so a kind added there is stockable.
-#: A demand's example is its variant's (2026-12-09): the demand job takes the
+#: A demand's example is its variant's (2026-12-09): the demand task takes the
 #: letter's format from the firm's finished demand of that variant
 #: (``tasks/demand/library_pick.pick_example``), never from another variant's.
 EXAMPLE_KINDS = (
@@ -221,7 +221,7 @@ def made_for(
 ) -> tuple[Any, dict[str, Any]]:
     """(the made file or None, the answer). Every check before anything is
     written; the root writer runs the no-client-text check again on the bytes
-    it is handed, so where the jobs runner cannot import it (a seat's jobs
+    it is handed, so where the task runner cannot import it (a seat's tasks
     environment holds no overlay) the answer says it is left to the writer."""
     from ..firmbase.adopt import operator_authored
 

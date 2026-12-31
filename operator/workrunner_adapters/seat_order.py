@@ -12,12 +12,12 @@ every read:
   (``{"parties": [{"name", "side": "client"|"other", "roles": [...]}]}``), read on the seat by the
   connector's own readers, written to ``dest``.
 - ``page_readings`` ``{sha256, pages}``: what the seat's page store already holds for those pages of those
-  bytes (jobs/matter/store ``any_reading``), read as root from the store's directory in the seat's layout.
-  The store is on the seat's volume and nowhere else: a workspace has no page store setting (jobs/matter/store ``ENV``) and no copy
-  of it, so a scanned pleading's transcription is read from the seat (``SeatPageStore``), never paid for
+  bytes (tasks/matter/store ``any_reading``), read as root from the store's directory in the seat's layout.
+  The store is on the seat's volume and nowhere else: a workspace has no page store setting (tasks/matter/store ``ENV``)
+  and no copy of it, so a scanned pleading's transcription is read from the seat (``SeatPageStore``), never paid for
   here. A page the store does not hold, or a read the seat does not answer, is the blank layer it was.
 
-The doorway (seat_doorway.py) serves ``listing`` (only the files the job laid out, so every id it names can
+The doorway (seat_doorway.py) serves ``listing`` (only the files the task laid out, so every id it names can
 be read), ``matter_parties``, and ``file_text`` asked by a listing id.
 """
 
@@ -119,7 +119,7 @@ class SeatPageStore:
 
 
 def _laid(folders: dict[str, Path]) -> dict[str, str]:
-    """Each file id the job laid out -> the name it was laid out under (file_marks ``write_layout``)."""
+    """Each file id the task laid out -> the name it was laid out under (file_marks ``write_layout``)."""
     try:
         rows = json.loads(file_marks.layout_record(folders["matter_files"]).read_text(encoding="utf-8"))["laid"]
     except (OSError, ValueError, KeyError, TypeError):
@@ -128,7 +128,7 @@ def _laid(folders: dict[str, Path]) -> dict[str, str]:
 
 
 def serve(target: str, query: dict[str, Any], folders: dict[str, Path], dest: Path) -> dict[str, Any] | None:
-    """The listing and party reads from the job's own inputs; None for a read that is not one of them. ``file_text``
+    """The listing and party reads from the task's own inputs; None for a read that is not one of them. ``file_text``
     asked by a listing id is answered as the file the id was laid out under (``translated``)."""
     inputs = folders["matter_files"].parent
     if target == "listing":

@@ -1,5 +1,5 @@
-"""One litigation job as the runner reads it: the broker's envelope plus what
-the lane stamps before every run (the seat's slug, the month's litigation
+"""One litigation task as the runner reads it: the broker's envelope plus what
+the kind of work stamps before every run (the seat's slug, the month's litigation
 spend, read fresh, and the two caps from the firm config).
 
 The envelope (the broker's ``litigation_task_submit`` writes exactly this)::
@@ -26,7 +26,7 @@ they asked for is a value the broker checked, never read from the text here.
 
 Re-validated here (the broker's package is not on the runner's venv): the
 runner refuses an envelope it cannot read the same way the broker refused to
-queue one. A scheduled job carries the requester the broker filled in and a
+queue one. A scheduled task carries the requester the broker filled in and a
 ``scheduled:<YYYY-MM-DD>`` message ref; its request text may be empty.
 """
 

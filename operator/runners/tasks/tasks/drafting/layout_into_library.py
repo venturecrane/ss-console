@@ -4,7 +4,7 @@ version the ledger records as written by code (design 2026-11-06, piece 5,
 
 DARK BEHIND ``logic_in_code.layout_into_library`` (observe on every seat).
 
-* OBSERVE (absent, or ``observe``): the job computes what it WOULD apply, the
+* OBSERVE (absent, or ``observe``): the task computes what it WOULD apply, the
   rule values the order of precedence gives to a rule that the accepted file
   does not yet carry (``layout_precedence``, ``in_file`` False), and records it
   in the record beside the document (``into_library``). It writes nothing: the
@@ -21,8 +21,8 @@ DARK BEHIND ``logic_in_code.layout_into_library`` (observe on every seat).
 
 An unreadable switch is not "on": this writes into the firm's library, so the
 door that fails closed is the one that writes nothing. Nothing is written for a
-lane proof run, for a job that is itself accepting a firm's save (one new
-version per job), or for a file that is not a marked file.
+kind proof run, for a task that is itself accepting a firm's save (one new
+version per task), or for a file that is not a marked file.
 
 THE DAEMON'S HALF (after the child): :func:`alert_unplaced` pages SMD with
 :data:`UNPLACED` for every rule the ledger could not place against a firm's
@@ -49,7 +49,7 @@ from . import layout_precedence as LP
 logger = logging.getLogger(__name__)
 
 SWITCH = "layout_into_library"
-#: What the job leaves for the root daemon when it wrote a rule version.
+#: What the task leaves for the root daemon when it wrote a rule version.
 RULE_JSON = "library-rule.json"
 RULE_DOCX = "library-rule.docx"
 #: The proof code: a rule the ledger could not place against a firm's edit, or

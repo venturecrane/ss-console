@@ -3,12 +3,12 @@
 WHY. ``medchron_allowance`` handed the model the remaining pages and nothing else.
 On a seat whose limits proceed (the broker's ``task_measures.overage`` is
 ``proceed``), a remainder of 0 read like a stop only SMD could lift, so an
-attorney's chronology ask became an operations request to SMD instead of a job.
+attorney's chronology ask became an operations request to SMD instead of a task.
 The broker already knew; the tool dropped the field.
 
 WHAT THIS DOES. :func:`shaped` keeps the keys a tool shows and always adds the
 broker's ``overage`` with, when the seat proceeds, ``past_allowance``: the plain
-instruction to submit the job. One helper for the chronology, demand and drafting
+instruction to submit the task. One helper for the chronology, demand and drafting
 reads, so no allowance read can leave it out.
 """
 

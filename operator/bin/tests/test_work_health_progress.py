@@ -1,7 +1,7 @@
 """A long pull that keeps moving is not stuck; one whose count froze is (2026-11-24).
 
-A drafting job pulling about 500 files read as frozen for 26 minutes: the
-triage judged a running job from its RUNNING row alone. Its runner now notes
+A drafting task pulling about 500 files read as frozen for 26 minutes: the
+triage judged a running task from its RUNNING row alone. Its runner now notes
 where it is, and the broker writes ``DRAFTING_TASK_PROGRESS`` only when the
 stage or the count MOVED. Times and ids are invented.
 """
@@ -55,6 +55,6 @@ def test_a_running_task_whose_count_froze_is_stuck_from_its_last_move() -> None:
 
 
 def test_a_progress_row_is_not_a_state() -> None:
-    """It never ends or starts a job: a job with only progress rows is not read."""
+    """It never ends or starts a task: a task with only progress rows is not read."""
     tasks = wh.tasks_from_rows([_row("DRAFTING_TASK_PROGRESS", NOW, stage="pull", progress="1/2")])
     assert tasks == []

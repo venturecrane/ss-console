@@ -1,5 +1,5 @@
 """The store of paid page text (wave 5, ``tasks/matter/store.py``): a page read
-the same way is paid for once, on any lane and any matter, and a matter can
+the same way is paid for once, on any kind of work and any matter, and a matter can
 be purged from it and proven gone. Every store here is under the test's own
 tmp dir (``TASKS_TEXTCACHE_DIR`` set by a fixture, never ``/opt/data``)."""
 
@@ -51,7 +51,7 @@ def test_a_page_put_once_is_served_again_and_a_hit_adds_its_matter(store_dir: Pa
 
 def test_a_store_this_process_cannot_read_is_a_miss_not_a_crash(store_dir: Path) -> None:
     """Live-caught on the twin, 2026-11-16: a store reached through a path the
-    process may not traverse raised PermissionError out of ``get``, so the job
+    process may not traverse raised PermissionError out of ``get``, so the task
     would have stopped instead of paying on as it does with no store."""
     s = store_mod.from_env("litigation", log=lambda m: None)
     s.put(SHA, 1, _mv(), "PAGE ONE", M1, stop_reason=END)
@@ -68,7 +68,7 @@ def test_a_store_this_process_cannot_read_is_a_miss_not_a_crash(store_dir: Path)
 
 def test_any_reading_serves_a_finished_page_whichever_work_kind_read_it_and_claims_nothing(store_dir: Path) -> None:
     """The request planner's read (workrunner_adapters/doc_pages ``transcribed``): it pays for nothing, so any
-    lane's finished reading of the page is its text; a failure, another page or another file is none."""
+    kind's finished reading of the page is its text; a failure, another page or another file is none."""
     s = store_mod.from_env("litigation", log=lambda m: None)
     s.put(SHA, 1, _mv(), "PAGE ONE", M1, stop_reason=END)
     s.put(SHA, 2, paid.method(policy.DRAFTING, "claude-sonnet-5").version, "PAGE TWO", M1, stop_reason=END)
@@ -224,12 +224,12 @@ def test_purge_by_sha_drops_one_files_pages_and_its_whole_file_entry(store_dir: 
     assert not (store_dir / SHA).exists() and not (store_dir / f"{SHA}.txt").exists()
 
 
-# ---- the lanes ------------------------------------------------------------------------------
+# ---- the kinds ------------------------------------------------------------------------------
 def test_a_reader_change_no_longer_repays_for_scanned_pages_when_the_store_is_on(
     tmp_path: Path, store_dir: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """S3: EXTRACT_VERSION misses the whole-file entry, but each page a model
-    read is keyed by its own method, so the second job pays for none."""
+    read is keyed by its own method, so the second task pays for none."""
     from tasks.litigation import extract as extract_mod
 
     a, ca = _through_extract(tmp_path, "job-aa", CountingSeat(_docs()))

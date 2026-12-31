@@ -1,7 +1,7 @@
 """The negotiation watch's agent tool (hermes-smd-tasks/negotiation.py).
 
 Scheduled only: there is no submit tool. The one status read hands the
-completion wake a notice's composed message, or a failed job's shortfall.
+completion wake a notice's composed message, or a failed task's shortfall.
 Each test fails if the guard it names is removed.
 """
 

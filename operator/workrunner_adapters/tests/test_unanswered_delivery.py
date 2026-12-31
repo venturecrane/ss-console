@@ -3,8 +3,8 @@ Machine) is the seat out of reach, and the sitting ends ``seat_unreachable:deliv
 it again; a writer that crashed on the seat (a traceback) or refused stays the writer's own ending.
 
 The incident (2026-12-15): a negotiation watch's dry run was cut by a seat restart, flyctl exited 1, the
-workspace read it as ``deliver_exit_1`` and held the job for a person, though a dry run writes nothing. These
-tests use other lanes' writers (demand, the document delivery) and made-up jobs only."""
+workspace read it as ``deliver_exit_1`` and held the task for a person, though a dry run writes nothing. These
+tests use other kinds' writers (demand, the document delivery) and made-up tasks only."""
 
 from __future__ import annotations
 

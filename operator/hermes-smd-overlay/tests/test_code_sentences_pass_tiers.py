@@ -8,9 +8,9 @@ every such exchange would be held. This test collects them by source, not by
 memory: every non-docstring string literal (and every f-string's fixed text) in
 the modules that author firm-facing words, found by grepping the overlay and
 the broker for the keys the relay treats as text to send (``say``,
-``confirmation_text``, read-backs, held notices, refusal reasons a lane relays):
+``confirmation_text``, read-backs, held notices, refusal reasons a kind of work relays):
 
-* the drafting, records and help lanes (``hermes-smd-tasks/drafting.py``,
+* the drafting, records and help kinds of work (``hermes-smd-tasks/drafting.py``,
   ``records.py``, ``hermes-smd-initiation/help_guide.py``, ``help_line.py``);
 * the establishment plugin's ask-notes and read-back wording as origin/main has
   it (``hermes-smd-establishment/__init__.py``, broker ``establishment_rules``);
@@ -18,8 +18,8 @@ the broker for the keys the relay treats as text to send (``say``,
   ``casework_reply.py``, ``casework_rules.py``);
 * act read-backs (broker ``act_records_order``, ``act_event_set``);
 * held-notice texts (``hermes-smd-reply/notice.py``, ``held_notice.py``);
-* the records lane's broker acknowledgment and reasons (``records_verbs``), and
-  the library-setup lane's say (``library_setup_wording``, ``library_setup_choose``,
+* the records kind's broker acknowledgment and reasons (``records_verbs``), and
+  the library-setup kind's say (``library_setup_wording``, ``library_setup_choose``,
   ``library_setup_verbs``; ``hermes-smd-tasks/library_setup.py``);
 * the desk and training plugins, the champion wall and material check, and the
   broker's act, operations and send-as wording (``establishment_acts``,

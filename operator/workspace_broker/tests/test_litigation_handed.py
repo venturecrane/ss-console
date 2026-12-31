@@ -58,7 +58,7 @@ def _yaml(extra: str = "", **over: str) -> str:
 
 @pytest.fixture
 def handing(seat, monkeypatch):
-    """The seat with every report switched on and requests handed; ``on(False)`` turns the hand-over off."""
+    """The seat with every report switched on and requests handed; ``on(False)`` turns the handed request off."""
     broker, db, yaml_path, queue, firm = seat
     broker.audit_db_path = db
     yaml_path.write_text(_yaml())
@@ -340,7 +340,7 @@ CLIENT = "0a1b2c3d-1111-4222-8333-444455556666"
 
 
 def _memo(broker, n: int = 1) -> dict | None:
-    """A drafting submit of the same email, its lane's checks passed."""
+    """A drafting submit of the same email, its kind's checks passed."""
     env = {"request_ref": _ref(n), "requested_by": lv.ADMIN, "request_text": "And a memo, please.",
            "matter": {"id": CLIENT, "number": "2026-7"}, "document_class": "memo"}  # fmt: skip
     return task_intake.hand(broker, "drafting_task_submit", {"envelope": env})
@@ -495,7 +495,7 @@ def test_a_list_the_ledger_refuses_beside_a_row_is_smds(handing) -> None:
     on(False)
     assert _ask(broker)["accepted"] is True
     on(True)
-    assert "already queued" in _ask(broker)["reason"]  # no row: the seat's own job answers it, as today
+    assert "already queued" in _ask(broker)["reason"]  # no row: the seat's own task answers it, as today
     assert _memo(broker)["handed_to_workspace"] is True
     _smds(_ask(broker, **_of("deadlines")))
     assert _told(db) == ["litigation work"] and len(lv.queued(queue)) == 1

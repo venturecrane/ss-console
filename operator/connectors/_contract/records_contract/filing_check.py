@@ -1,7 +1,7 @@
 """The one check before any document the firm will read is filed (docs/plans/job-runner/map.md).
 Trade-neutral: it names no trade, no document kind and no vendor. Stdlib only.
 
-Every route that files a firm document calls :func:`check`: the recipe kinds, the hand-over, and SMD's
+Every route that files a firm document calls :func:`check`: the recipe kinds, a handed request, and SMD's
 recorder. Its four parts, each a callable the caller passes in, so the check itself holds no pattern of any
 trade:
 
@@ -10,8 +10,8 @@ trade:
 * ``marks``: no mark of ours in any part of the file (``records_contract/file_marks.py``);
 * ``cut``: every cut PDF page compared with its source page (no caller supplies one today: ``None`` blocks
   a cut document, as below);
-* the row's own, in code here: the document is on the handed-over matter, and a new version names only
-  a file the hand-over was given.
+* the row's own, in code here: the document is on the request's own matter, and a new version names only
+  a file the handed request was given.
 
 A PART THE CALLER COULD NOT SUPPLY BLOCKS. ``None`` for a part is ``check_unavailable:<part>``, a blocking
 finding: a caller whose pack supplies no such part files nothing that needs it.
@@ -118,7 +118,7 @@ def check(
 ) -> list[dict[str, str]]:
     """Every blocking finding on the documents; [] only when every part ran and found nothing.
 
-    ``matter``: the matter the work was handed over on. ``handed_files``: the file ids a new version may
+    ``matter``: the matter the work was handed on. ``handed_files``: the file ids a new version may
     name (None: no new version may be filed)."""
     out: list[dict[str, str]] = []
     docs = list(documents)

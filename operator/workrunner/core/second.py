@@ -14,7 +14,7 @@ Code decides everything else:
 - whether to consult at all (``why_not``): the stop is marked; the tried line is one a run again can change
   (never ``output_not_stored``: the same file is refused the same way); no stop or drain is in hand; the
   step has rounds left (``second_rounds`` per step and generation); a run has been made since the last
-  consult (a step that ends the same way with nothing run again goes to a person); and the job's room
+  consult (a step that ends the same way with nothing run again goes to a person); and the task's room
   covers the consult's ceiling plus the settled cost of the runs a rerun sets aside, the same again for each
   paid step after this one (a draft rerun is checked again);
 - whether the answer is usable (``check_answer``): a rerun needs a note of its own (non-empty, within
@@ -24,7 +24,7 @@ Code decides everything else:
 
 A rerun is one transaction: the attempt ends, a help row is written already cleared (``cleared_by``
 'second', the note as its clearance), the step's failed runs are set aside as a person's clearance would set
-them aside, and the job goes back to the queue (``second_cleared``). Nobody is mailed; the same sitting goes
+them aside, and the task goes back to the queue (``second_cleared``). Nobody is mailed; the same sitting goes
 on. The note reaches the step through ``Ctx.second_note()`` only while the step's newest clearance is the
 second agent's, so a person's words never reach a brief. Anything else (``cannot``, an unusable answer, no
 round or room left) opens help exactly as before, with the consult's answer on the help row.
@@ -244,7 +244,7 @@ def _consult(rt: Runtime, run: StepRun, stop_code: str, tried: str, rnd: int) ->
 
 def _rerun(rt: Runtime, run: StepRun, stop_code: str, tried: str, record: dict[str, Any]) -> Next:
     """One transaction: the step's failed runs set aside, a help row already cleared by the second agent,
-    and the job back to the queue at the same step, its attempts counted from none."""
+    and the task back to the queue at the same step, its attempts counted from none."""
     now = rt.now()
     with rt.store.tx() as conn:
         store.fence(conn, run.job_id, run.claim.epoch)

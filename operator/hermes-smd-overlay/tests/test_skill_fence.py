@@ -167,7 +167,7 @@ def test_a_skill_that_does_not_load_is_answered_with_the_sentence_the_reply_chan
     slug,
 ) -> None:
     """The fence's refusal tells the model to write the reply channel's own look-into sentence, the one it stamps
-    as looking into (and so hands over or pages SMD), never to tell the person the skill did not load: a stated
+    as looking into (and so hands or pages SMD), never to tell the person the skill did not load: a stated
     limit is what the reply channel holds."""
     from shared import reply_could_not
 

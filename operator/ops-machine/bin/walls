@@ -1,12 +1,12 @@
 #!/bin/bash
-# walls: prove, as the unix user `walled`, the walls the work runner's
+# walls: prove, as the unix user `walled`, the walls the workspace's
 # agent relies on (bin/walled-agent runs it as this user). bin/ops-selftest
 # runs it through /etc/sudoers.d/smd-walled, which keeps nothing from ops's
 # environment. Each wall prints its own PASS or FAIL line; exit 1 on any FAIL.
 # (The user was named finisher until 2026-12-30; a PASS or FAIL line still starts with that word, which is what
 # the self-test and the people reading it look for.)
 #
-# Test seam: WALLS_ROOT prefixes the job dir path.
+# Test seam: WALLS_ROOT prefixes the task dir path.
 set -uo pipefail
 R="${WALLS_ROOT:-}"
 JOBS="$R/home/walled/jobs"

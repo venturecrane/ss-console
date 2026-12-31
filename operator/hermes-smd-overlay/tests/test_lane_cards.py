@@ -1,11 +1,11 @@
-"""The lane-proof gate's page (shared/work_kind_proofs.py, the task_for_workspace cards in
+"""The kind proof gate's page (shared/work_kind_proofs.py, the task_for_workspace cards in
 shared/request_cards.py).
 
-The seat half of "SMD hears about a new kind of ask immediately": a job the
+The seat half of "SMD hears about a new kind of ask immediately": a task the
 root daemon holds because its kind is not proven on the seat (the hold note on
 its ledger row) is carded at once, under its request or on its own when it has
 none; an in-turn skill read by a replying session that is not proven is carded
-once per seat; a proven lane is never carded."""
+once per seat; a proven kind of work is never carded."""
 
 from __future__ import annotations
 
@@ -234,13 +234,13 @@ def test_the_rule_matches_the_contract_cases_ss_console_also_reads(tmp_path):
         assert {k: p.is_proven(k) for k in case["expect"]} == case["expect"], case["name"]
 
 
-# -- a lane SMD closed on purpose: the work runner takes it (2026-12-07) -------------------
+# -- a kind of work SMD closed on purpose: the workspace takes it (2026-12-07) -------------------
 
 CLOSED_WHY = "Closed on the Captain's yes: the work runner in the firm's workspace takes this kind."
 
 
 def test_a_runtime_revocation_reads_revoked_with_its_why_and_when(ledger, tmp_path):
-    """The firm's seat, 12:23 MST: a chronology waited on a lane revoked at runtime,
+    """The firm's seat, 12:23 MST: a chronology waited on a kind of work revoked at runtime,
     and the card said it had never been proven. FALSIFIER: read only the authored
     file's revoked list and this card says never_proven, with no why."""
     _hold(ledger, "medchron_tasks", "medical-chronology-maintainer")
@@ -288,7 +288,7 @@ def test_an_authored_revocation_carries_its_why(ledger, tmp_path):
         and cards[0]["work_kind"]["revoked_why"] == CLOSED_WHY
     )
     assert cards[0]["work_kind"]["revoked_at"] == ""
-    # No taker named: the console's closed-kind card, never the work runner's.
+    # No taker named: the console's closed-kind card, never the workspace's.
     assert "revoked_taken_by" not in cards[0]["work_kind"]
 
 
@@ -335,13 +335,13 @@ def test_a_work_kind_proven_again_after_a_runtime_revocation_is_not_revoked(tmp_
 
 # A revocation re-paged old requests as first uses (ashton-price, 2026-12-07 and
 # 2026-12-11): the in-turn card read today's proof state against every request in
-# the index, so a request whose job had long been delivered paged "NEW KIND OF ASK,
+# the index, so a request whose task had long been delivered paged "NEW KIND OF ASK,
 # first use" the minute its skill was revoked. The skill and ids here are invented.
 SKILL = "letter-drafter"
 
 
 def _revoked_proofs(tmp_path: Path, *, at: str | None = None) -> work_kind_proofs.Proofs:
-    """``SKILL`` proven, then revoked for the work runner: the authored shape (no
+    """``SKILL`` proven, then revoked for the workspace: the authored shape (no
     time) when ``at`` is None, else a runtime revocation at ``at``."""
     tmp_path.mkdir(parents=True, exist_ok=True)
     if at is None:
@@ -361,7 +361,7 @@ def _revoked_proofs(tmp_path: Path, *, at: str | None = None) -> work_kind_proof
 def test_a_revocation_never_pages_a_first_use_for_a_request_whose_task_ended(
     ledger, tmp_path, state
 ):
-    """FALSIFIER: drop the ended-job check in ``_ended_before`` and each of these
+    """FALSIFIER: drop the ended-task check in ``_ended_before`` and each of these
     old requests pages a first use of the revoked skill."""
     _in_turn(ledger, SKILL)
     ledger.job("demand_tasks", state, 1)
@@ -370,8 +370,8 @@ def test_a_revocation_never_pages_a_first_use_for_a_request_whose_task_ended(
 
 
 def test_a_new_request_of_a_revoked_skill_still_pages(ledger, tmp_path):
-    """A request whose job waits on the closed lane (the gate's hold note) is
-    still news; so is one with no job at all."""
+    """A request whose task waits on the closed kind of work (the gate's hold note) is
+    still news; so is one with no task at all."""
     _in_turn(ledger, SKILL)
     ledger.job("demand_tasks", "submitted", 1, reason=f"task_for_workspace: {SKILL}")
     cards = _work_kind_cards(_decide(ledger, [_request(minutes_ago=10)], _revoked_proofs(tmp_path)))

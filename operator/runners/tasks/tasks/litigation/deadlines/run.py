@@ -1,4 +1,4 @@
-"""`jobs litigate <task_dir>` for a deadlines report: one job, resumable.
+"""`tasks litigate <task_dir>` for a deadlines report: one task, resumable.
 
     pull -> book -> check -> file -> report
 
@@ -13,7 +13,7 @@ from the practice system, not prose): each built file re-read from its BYTES
 must hold exactly the rows the build counted, sheet by sheet, and no cell may
 carry an internal id; and the kit's falsifier must find no matter outside the
 litigation test carrying a future LawToolBox date (a rule date the workbook
-would leave out). Either failure holds the job before anything is filed.
+would leave out). Either failure holds the task before anything is filed.
 """
 
 from __future__ import annotations

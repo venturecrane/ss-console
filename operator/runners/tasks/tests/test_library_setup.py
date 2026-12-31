@@ -1,5 +1,5 @@
-"""'Set up our ...': the job that finds the firm's own files of a kind, both switch
-states, the roster, the holds, and the drafting lane's second kind of job. Every
+"""'Set up our ...': the task that finds the firm's own files of a kind, both switch
+states, the roster, the holds, and the drafting kind's second kind of task. Every
 fixture is made up; no document system is reached, and the client fake refuses
 every call that is not a read."""
 
@@ -225,7 +225,7 @@ def test_a_named_attorney_is_exactly_one_on_the_roster_or_not_at_all(named, want
     assert (found.folded_name if found else None, said) == (want, outcome)
 
 
-# ---- the job, both switch states ------------------------------------------------------
+# ---- the task, both switch states ------------------------------------------------------
 
 
 def _run(job=None, mode="enforce", **kw):
@@ -430,7 +430,7 @@ def test_an_unknown_kind_or_an_unreadable_task_file_holds(tmp_path):
     assert J.run_dir(tmp_path)["hold"] == J.BAD_TASK
 
 
-# ---- the drafting lane's second kind of job --------------------------------------------
+# ---- the drafting kind's second kind of task --------------------------------------------
 
 RUNNER = """
 import json, sys, pathlib

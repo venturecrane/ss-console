@@ -1,5 +1,5 @@
 """The negotiation watch's broker verbs (negotiation_verbs.py): the scheduled
-submit and its peer pins, each submit check, one job per cron slot and one at a
+submit and its peer pins, each submit check, one task per cron slot and one at a
 time, the runner's record writing one notice per offer, the notice's status
 read, and the monthly spend on root's status."""
 
@@ -122,7 +122,7 @@ def test_the_runs_cap_is_the_authored_one_in_either_word(seat, word):
 
 def test_the_run_carries_the_firms_own_mail_domains_from_its_roster(seat):
     """The seat decides whose message makes an offer by the firm's own domains: the whole-domain grants
-    of the organization roster, never a person's address on it (an SMD operator's)."""
+    of the organization roster, never a person's address on it (a person at SMD)."""
     broker, _db, yaml_path, queue = seat
     names = "customer_name: 'Example Law Group LLP'\nfirm_identity:\n  name: 'EXAMPLE LAW GROUP, LLP'\n"
     roster = "scope:\n  inbound_allow_from:\n    - '@FirmLaw.example'\n    - ops@smd.example\n"
@@ -232,7 +232,7 @@ def test_record_and_resume_are_root_only(seat):
 
 
 def test_the_wait_note_and_the_workspaces_progress_get_rows_of_their_own(seat):
-    """The ops machine's pickup reads a waiting run and a running take from audit rows: the lane gate's
+    """The ops machine's pickup reads a waiting run and a running take from audit rows: the kind gate's
     same-state note and a progress note each write one; any other same-state record writes none."""
     broker, db, _y, _q = seat
     task = submit(broker)["job_id"]

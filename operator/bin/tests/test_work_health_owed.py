@@ -104,7 +104,7 @@ def test_a_help_question_is_listed_in_its_own_words() -> None:
 
 def test_an_addition_to_a_stopped_draft_tells_staff_to_make_it_by_hand() -> None:
     """Owner's ruling, 2026-11-20: the requester was given the revise
-    acknowledgment, so the line names the ended job and how to deliver it."""
+    acknowledgment, so the line names the ended task and how to deliver it."""
     task = "01JENDEDJOBAAAAAAAAAAAAAAA"
     row = {
         "id": OWED,
@@ -217,7 +217,7 @@ def _handed(taker: str, **over) -> dict:
 
 
 def test_a_hand_over_row_is_listed_from_the_minute_it_opens_as_with_the_workspace() -> None:
-    """The design's section 2: the hourly triage lists a hand-over from the minute it opens,
+    """The design's section 2: the hourly triage lists a handed request from the minute it opens,
     labelled as with the workspace. FALSIFIER: list it as SMD's to do and a person steps in on
     work the workspace has."""
     open_owed = {"owed": [_handed("workspace")], "owed_jobs": []}
@@ -262,7 +262,7 @@ def _handed_stop(minutes: int, claimed: str = "", **over) -> dict:
 
 
 def test_a_hand_over_never_started_past_the_bound_is_flagged_as_a_miss() -> None:
-    """Nothing sits unseen (the Captain, 12-14): a held job handed to the workspace that no run has read within
+    """Nothing sits unseen (the Captain, 12-14): a held task handed to the workspace that no run has read within
     the bound is a new MISS line, never "nothing to do". FALSIFIER: drop the claimed_at check and this row reads
     as with the workspace, nothing to do, until its deadline."""
     open_owed = {"owed": [_handed_stop(61)], "owed_jobs": []}

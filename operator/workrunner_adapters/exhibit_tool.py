@@ -1,9 +1,9 @@
-"""``row_tools exhibit``: a records, bills or other exhibit built by the drafting lane's own exhibit code, at $0.
+"""``row_tools exhibit``: a records, bills or other exhibit built by the drafting kind's own exhibit code, at $0.
 
     row_tools exhibit <row> records|bills|other <letter> <file id>[:without=<pages>]... [--patient-of-record "<name>|<why>"]
 
 WHY (a $0 rerun of a past request, 2026-12-16): a lead built a records exhibit by hand with six pages of another
-person's report in it, and a bills exhibit without four of the matter's bills. The lane's exhibit code
+person's report in it, and a bills exhibit without four of the matter's bills. The kind's exhibit code
 (tasks/drafting/exhibits.py ``read_pages``, ``decide``, ``build``, ``check``, with exhibit_pages_rules) already reads
 every page, leaves another person's page out and names it, and builds the PDF as a cover and the kept pages; this
 verb runs it on the files the lead fetched (``row_tools fetch``) and the pages already saved for them (``read``,
@@ -28,7 +28,7 @@ IDENTICAL FILES ARE ONE FILE (exhibit_copies.py), settled before any page is dec
 every copy's, a page that any copy's reading shows is another person's is another person's, and ``:without=`` on one is
 on all. A file wholly inside another leaves; a single page held twice, a look-alike, and a page that is also in another
 exhibit built for the row stay and are named. The firm's own page rules (``response_scope.exhibits.pages`` in its
-settings) are applied as the drafting lane applies them, in every kind; a firm that set none leaves nothing out by them,
+settings) are applied as the drafting kind applies them, in every kind; a firm that set none leaves nothing out by them,
 and a file one of its ``never`` rows names is said, for the lead to take off.
 """
 
@@ -51,7 +51,7 @@ KINDS = {
     xc.BILLS: ("MEDICAL BILLS", "billing"),
     xc.OTHER_KIND: ("EXHIBIT", "other"),
 }
-#: The seat's own settings an exhibit is read by, as the drafting lane reads them: its name and ``response_scope``.
+#: The seat's own settings an exhibit is read by, as the drafting kind reads them: its name and ``response_scope``.
 FIRM = "firm.json"
 #: Each built page of an exhibit, beside it: its file and page, and its picture, for the row's other exhibits.
 PAGES = "pages.json"
@@ -378,7 +378,7 @@ def _elsewhere(out: Path, built: dict[str, Any], pages: exhibit_copies.Pages) ->
 
 
 def _of_record_pages(rows: list[dict[str, Any]], words: dict[tuple[str, int], str], por: dict[str, Any]) -> None:
-    """The patient of record's pages, which the lane's rules call another person's (no birth date on the card to hold
+    """The patient of record's pages, which the kind's rules call another person's (no birth date on the card to hold
     them to): kept, as the client's, when the patient label names that person and no one else."""
     names = whose.client_names(por)
     for r in rows:
@@ -429,7 +429,7 @@ def _other(rows: list[dict[str, Any]], without: dict[str, set[int]], said: dict[
 
 
 def _keep_all(rows: list[dict[str, Any]], without: dict[str, set[int]]) -> None:
-    """Any other exhibit keeps every page it is given: a page no code can read (a photograph) or one the lane's rules
+    """Any other exhibit keeps every page it is given: a page no code can read (a photograph) or one the kind's rules
     would leave out (a fax cover, an authorization) is kept, for the lead to open and settle."""
     for r in rows:
         left = r["page"] in without.get(r["id"], set()) or r.get("missing_part") == "lost"
@@ -476,9 +476,9 @@ def _built(home: Path, out: Path, kind: str, built: list[dict[str, Any]], rows: 
 
 
 def scope(seat: Any, home: Path) -> str:
-    """The seat's own response_scope patterns (its drafting settings), the bill rule its jobs use, in
+    """The seat's own response_scope patterns (its drafting settings), the bill rule its tasks use, in
     ``case-files/scope.json``, and with the firm's name in ``case-files/firm.json``, the rules an exhibit's pages are
-    read by; none read is the lane's defaults."""
+    read by; none read is the kind's defaults."""
     for name in (xc.SCOPE, FIRM):
         (home / CASE_FILES / name).unlink(missing_ok=True)
     got = seat("drafting_levers", {})

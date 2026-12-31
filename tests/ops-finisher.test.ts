@@ -1,14 +1,11 @@
 /**
  * The Coordinator's claims on a client ops workspace, and the tick that hands
- * them out (docs/runbooks/operator/finisher.md). The scripts keep the drafting
- * finisher's names; the finisher itself (finisher-seat, finisher-session,
- * ops-finisher-run, its pending/settle claims and its candidates branch) was
- * removed 2026-12-12, and its tests went with it. These run the real scripts
+ * them out (docs/runbooks/operator/finisher.md). These run the real scripts
  * against temporary homes, with `fly`, `ss-env` and the seat replaced by shims,
  * and invented values only:
  *
  *  - finisher/candidates.py reads only workspaces with `workrunner.enabled_kinds`,
- *    and an unreadable seat is a line (its work-runner branches are tested in
+ *    and an unreadable seat is a line (its workspace branches are tested in
  *    operator/ops-machine/finisher/tests/);
  *  - bin/ops-coordinator-take claims once (O_EXCL), expires, caps at two
  *    attempts, honours the disk floor, starts the Document Deliverables System, keeps the
@@ -16,7 +13,7 @@
  *  - bin/walls prints a PASS or FAIL line per wall and fails off the
  *    finisher user;
  *  - bin/ops-coordinator-tick wakes a stopped workspace, hands each candidate to
- *    the claim as a work-runner start, and mails a held claim once through
+ *    the claim as a workspace start, and mails a held claim once through
  *    ops-triage's sender.
  */
 import { type ChildProcess, execFileSync, spawn, spawnSync } from 'node:child_process'
@@ -118,7 +115,7 @@ function candidates(kinds: string[], rows: unknown[] | null = ROWS): string {
   )
 }
 
-describe('finisher candidates', () => {
+describe('candidates the Coordinator picks up', () => {
   it("a task still waiting on the seat, of a kind in workrunner.enabled_kinds, is the Coordinator's", () => {
     expect(candidates(['memo']).trim().split('\n')).toEqual([
       `CAND\tacme-law\tops-acme-law\t${TASK_A}\tmemo\tworkrunner_queued`,
@@ -177,9 +174,8 @@ const launched = (home: string) =>
     ? readFileSync(join(home, 'launched'), 'utf8').trim().split('\n')
     : []
 
-/** The Coordinator's wall clock (OPS_WORKRUNNER_WALL_SECONDS, default 25200; the
- * finisher's 2700 s wall went with the finisher) plus the grace: a seat call still
- * running at the wall (900 s), the kill-after (30 s), a filing still asking the
+/** The Coordinator's wall clock (OPS_WORKRUNNER_WALL_SECONDS, default 25200)
+ * plus the grace: a seat call still running at the wall (900 s), the kill-after (30 s), a filing still asking the
  * seat (1200 s) and a minute more. */
 const WALL = 25200
 const EXPIRY = WALL + 900 + 30 + 1200 + 60
@@ -862,7 +858,7 @@ esac
     )
     expect(fail.stdout).not.toContain('fm2_')
 
-    // Only workrunner.enabled_kinds switches a workspace on: the finisher's old key does nothing.
+    // Only workrunner.enabled_kinds switches a workspace on: the old `finisher` key does nothing.
     const old = setup({ cands: '', report: '', cleanEnv: true })
     const ws = workspaces([]) as { workspaces: Record<string, Record<string, unknown>> }
     ws.workspaces['acme-law'].finisher = { enabled_kinds: ['memo'] }
@@ -930,7 +926,7 @@ esac
       expect(body).toContain('Do not finish by hand')
       expect(body).toContain('drafting_job_finish_resume')
       expect(body).not.toContain("SMD's to finish by hand")
-      // The finisher's pending claims, and the settle that ended them, are gone.
+      // Pending claims, and the settle that ended them, are gone.
       expect(t.read('fly.log')).not.toContain('ops-coordinator-take settle')
     }
   )

@@ -15,7 +15,7 @@ WORK_FAILED = "work_failed"
 
 
 def why(job_home: Path) -> list[dict[str, Any]]:
-    """Each job of a run's runner state: its state, every stop it asked help for (step, code, what was tried), each
+    """Each task of a run's runner state: its state, every stop it asked help for (step, code, what was tried), each
     model call that came back an error (its key and the error's name) and its last events. Read before the state is deleted, so a failed run keeps the record of the step that failed."""
     import sqlite3
 
@@ -51,7 +51,7 @@ def settled(home: Path) -> bool:
 
 
 def _open_help(job_home: Path) -> list[dict[str, Any]] | None:
-    """Every open help request and every job's state in a run's runner state; None when it holds none or does not
+    """Every open help request and every task's state in a run's runner state; None when it holds none or does not
     read."""
     import sqlite3
 
@@ -78,14 +78,14 @@ def _open_help(job_home: Path) -> list[dict[str, Any]] | None:
 
 
 def stepped_in(job_home: Path) -> bool:
-    """A job of the run waits on a step-in no resume can clear, any but a ``work_failed`` one: it cannot be resumed."""
+    """A task of the run waits on a step-in no resume can clear, any but a ``work_failed`` one: it cannot be resumed."""
     helps = [h for s in _open_help(job_home) or [] for h in s["help"]]
     return any(mode == "step_in" and code != WORK_FAILED for _i, _j, code, mode in helps)
 
 
 def resumable(home: Path, job_home: Path) -> bool:
-    """Whether a run that did not finish keeps its job home: the row not settled, runner state that reads, and every
-    job in it neither ended (finished, could not, stopped) nor past its clears."""
+    """Whether a run that did not finish keeps its task home: the row not settled, runner state that reads, and every
+    task in it neither ended (finished, could not, stopped) nor past its clears."""
     from workrunner.core.states import TERMINAL
 
     if settled(home):

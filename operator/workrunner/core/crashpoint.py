@@ -1,14 +1,14 @@
 """Named crash points. A no-op unless WORKRUNNER_FAULT is set.
 
-A crash point is named by (point, job, ordinal): the ordinal-th time THIS job
-reaches the point in this process. Counting per job is what makes a kill land
+A crash point is named by (point, task, ordinal): the ordinal-th time THIS task
+reaches the point in this process. Counting per task is what makes a kill land
 in the same place on every run: with two jobs in two slots, the order in which
 their points interleave is the scheduler's, but each job's own sequence is not.
 
-``WORKRUNNER_FAULT=<point>:<job>:<ordinal>`` ends the process with
+``WORKRUNNER_FAULT=<point>:<task>:<ordinal>`` ends the process with
 ``os._exit(137)`` there: no cleanup, no flush, no ``finally``, which is what a
 kill looks like to the store. ``WORKRUNNER_FAULT=record`` appends each
-``<point>:<job>:<ordinal>`` reached to the file named by WORKRUNNER_FAULT_LOG,
+``<point>:<task>:<ordinal>`` reached to the file named by WORKRUNNER_FAULT_LOG,
 so the kill matrix knows every place to kill.
 """
 
@@ -38,7 +38,7 @@ _counts: dict[tuple[str, int], int] = {}
 
 
 def parse(spec: str) -> tuple[str, int, int]:
-    """(point, job, ordinal) of a ``<point>:<job>:<ordinal>`` spec. Anything else is refused, never ignored."""
+    """(point, task, ordinal) of a ``<point>:<task>:<ordinal>`` spec. Anything else is refused, never ignored."""
     point, job, ordinal = spec.split(":")
     if point not in POINTS or not job.isdigit() or not ordinal.isdigit() or int(ordinal) < 1:
         raise ValueError(f"{ENV}={spec!r} is not <point>:<job>:<ordinal>")

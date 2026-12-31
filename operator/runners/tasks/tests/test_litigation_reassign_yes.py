@@ -1,6 +1,6 @@
 """An administrator asks to move a colleague's cases, reads the list, and answers (2026-12-28), end to end at $0.
 
-The real broker, the real runner and the real lane report; only the firm's Smokeball (``reassign_testkit.Vendor``) and
+The real broker, the real runner and the real kind report; only the firm's Smokeball (``reassign_testkit.Vendor``) and
 its mailbox are stood in for. ``Firm.ask`` passes what the agent passes: the values it read, each with the person's own
 words. Every name, number, id and address here is invented."""
 
@@ -119,7 +119,7 @@ class Firm:
                          asked={"when": "now", **asked})  # fmt: skip
 
     def run(self, job: str) -> dict[str, Any]:
-        """The queued job as the daemon runs it, and its verdict through the lane's own report."""
+        """The queued task as the daemon runs it, and its verdict through the kind's own report."""
         jd = self.lane.task_dir(job)
         jd.mkdir(parents=True, exist_ok=True)
         (self.lane.queue_dir / f"{job}.json").replace(jd / "envelope.json")
@@ -135,7 +135,7 @@ class Firm:
         return out
 
     def list_for(self, text: str, asked: dict[str, Any], sender: str = ADMIN) -> str:
-        """Ask, run the first job, and read the email that came back."""
+        """Ask, run the first task, and read the email that came back."""
         got = self.ask(text, asked, sender)
         assert got["accepted"] is True, got
         self.run(got["job_id"])

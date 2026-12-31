@@ -56,7 +56,7 @@ def test_on_leaves_an_smd_form_set_alone(tmp_path: Path, monkeypatch: pytest.Mon
 
 
 def _alone(tmp: Path) -> None:
-    """The text set is SMD's: the form is the job's only Operator set."""
+    """The text set is SMD's: the form is the task's only Operator set."""
     raw = json.loads((tmp / "served.json").read_text())
     raw["sets"][0]["drafted_by"] = "smd"
     (tmp / "served.json").write_text(json.dumps(raw))
@@ -106,7 +106,7 @@ def test_a_form_no_read_confirms_is_held_for_smd_and_the_text_sets_still_draft(
 def test_a_form_no_read_confirms_with_nothing_else_to_draft_still_stops(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A guard, not a change: a job whose only Operator set is the form has nothing else to draft."""
+    """A guard, not a change: a task whose only Operator set is the form has nothing else to draft."""
     data, _ = _job(tmp_path, "operator")
     raw = json.loads((tmp_path / "served.json").read_text())
     raw["sets"][0]["drafted_by"] = "smd"

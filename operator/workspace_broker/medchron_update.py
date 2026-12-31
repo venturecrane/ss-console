@@ -31,14 +31,14 @@ ADDED_COLUMNS = (
     # could go out twice. NULL on an older row reads "not yet replied".
     ("reply_sent_at", "ALTER TABLE medchron_tasks ADD COLUMN reply_sent_at TEXT"),
     ("reply_key", "ALTER TABLE medchron_tasks ADD COLUMN reply_key TEXT"),
-    # 2026-11-19 (``medchron_progress``): the job's kind (run or update), kept
+    # 2026-11-19 (``medchron_progress``): the task's kind (run or update), kept
     # at submit, and the stage the runner last reported with the finish time
     # it expects. NULL on an older row: no kind (the person duplicate rule
     # then leaves it to the work-digest rule), no stage reported yet.
     ("kind", "ALTER TABLE medchron_tasks ADD COLUMN kind TEXT"),
     ("stage", "ALTER TABLE medchron_tasks ADD COLUMN stage TEXT"),
     ("expected_finish", "ALTER TABLE medchron_tasks ADD COLUMN expected_finish TEXT"),
-    # 2026-12-02 (``medchron_redo``): the delivered job a redo rebuilds in the
+    # 2026-12-02 (``medchron_redo``): the delivered task a redo rebuilds in the
     # current form, kept at submit from root's request only; and, on that
     # delivered row, the redo that replaced it. A superseded row is skipped by
     # every reader of what the firm holds (``_live_deliveries``).
@@ -125,7 +125,7 @@ def delivered_refusal(env: dict[str, Any], delivered_count: Any, redo_target: An
     full run).
 
     PER CLIENT, not per matter (2026-10-17). A joint matter holds one
-    chronology per client, and the runner's own guard looks for THIS job's
+    chronology per client, and the runner's own guard looks for THIS task's
     clients' files only, so client A's delivery must not refuse client B's
     first chronology. A ledger row that records no clients (written before
     the column, or a backfill) counts for every client: unknown is never none.
@@ -222,7 +222,7 @@ def delivered_cited(ledger: Any, matter_id: str) -> dict[str, dict[str, str]]:
     hash for the same id wins. Ids and hashes only, never a document.
 
     WHY (2026-11-06). An update recognised a cited source the firm already
-    holds by reading the delivered job's dir, and retention wipes that dir 72
+    holds by reading the delivered task's dir, and retention wipes that dir 72
     hours after delivery: on a client seat an update requested later
     recognised none of the cited files it re-pulled, and would have filed
     them again as new exhibits. The ledger row outlives the dir, so the
@@ -238,14 +238,14 @@ def delivered_cited(ledger: Any, matter_id: str) -> dict[str, dict[str, str]]:
 
 
 def delivered_files(ledger: Any, matter_id: str) -> dict[str, str]:
-    """``{file id: sha256}``: every file a delivered job on the matter filed and
+    """``{file id: sha256}``: every file a delivered task on the matter filed and
     proved by hash (each delivered row's ``delivery.files``), oldest row first
     so a newer hash for the same id wins. Ids and hashes only.
 
     WHY (2026-11-17). An update that refreshes the billing worksheet, the
     records review or the review notes retires the delivered copy only when it
     is still the file SMD filed: a copy the firm edited since is left in the
-    folder. The delivered job dir that knew those hashes is wiped 72 hours
+    folder. The delivered task dir that knew those hashes is wiped 72 hours
     after delivery; the ledger row is not."""
     out: dict[str, str] = {}
     for delivery in _live_deliveries(ledger, matter_id):
@@ -272,7 +272,7 @@ def delivered_forms(ledger: Any, matter_id: str) -> dict[str, str]:
     WHY (2026-12-02). An update writes its new entries in the form of the
     chronology it goes into; read from a sentence in the delivered document,
     a firm's edit of that sentence would flip it. The ledger row is not
-    edited by the firm and outlives the job dir. A row a redo superseded is
+    edited by the firm and outlives the task dir. A row a redo superseded is
     not read (``_live_deliveries``): the redo's form is the one the firm holds."""
     out: dict[str, str] = {}
     for delivery in _live_deliveries(ledger, matter_id):
@@ -309,7 +309,7 @@ def cited_block(ledger: Any, env: dict[str, Any]) -> dict[str, Any]:
 def matter_clients(ledger: Any, matter_id: str) -> list[dict[str, str]]:
     """Every client a delivered chronology on the matter was for, by name,
     surname and folder prefix, never a date of birth (2026-11-17). An update
-    for one client of a joint matter is a one-unit job; without the other
+    for one client of a joint matter is a one-unit task; without the other
     clients' folder rules its billing refresh read the other client's ledgers
     as this client's (``tasks.stages.billing_update``)."""
     from .medchron_identity import delivered_clients

@@ -608,7 +608,7 @@ def list_matters(
         Offset=offset,
     )
     _attach_captions_to_list(client, resp)
-    # ss#2167 — the reply lane's membership binding. Measured 2026-08-10
+    # ss#2167 — the reply route's membership binding. Measured 2026-08-10
     # (vfy_01KZQ200CB8XE84E1M38PQ5WGB): get_matter does NOT fire on reply turns
     # (4/77 replies vs a 3/77 control), so party data from the single-matter read
     # never reaches 74% of sends. The router DOES resolve a sender by contact, and

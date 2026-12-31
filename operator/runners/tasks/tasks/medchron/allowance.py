@@ -1,17 +1,17 @@
 """SMD decides a chronology that would overrun the firm's cycle page allowance.
 
-    python -m tasks.medchron.allowance approve <job_id> --by "<name>" [--pages N] [--dry-run]
-    python -m tasks.medchron.allowance decline <job_id> --by "<name>" [--dry-run]
-    python -m tasks.medchron.allowance resume-limit <job_id> --by "<name>" [--dry-run]
-    python -m tasks.medchron.allowance approved <job_id>     (read only: the pages approved for the job)
+    python -m tasks.medchron.allowance approve <task_id> --by "<name>" [--pages N] [--dry-run]
+    python -m tasks.medchron.allowance decline <task_id> --by "<name>" [--dry-run]
+    python -m tasks.medchron.allowance resume-limit <task_id> --by "<name>" [--dry-run]
+    python -m tasks.medchron.allowance approved <task_id>     (read only: the pages approved for the task)
 
-A job the firm's workspace took and held on the allowance (``workspace.py``
+A task the firm's workspace took and held on the allowance (``workspace.py``
 ``hold-allowance``, 2026-12-07) is approved and declined the same way: approve
 writes the same approval file and the same billable approval row, through the
-record that puts the job back ``running`` in the workspace, and wakes no daemon.
-    python -m tasks.medchron.allowance credit --pages N --by "<name>" --why "<reason>" [--job <job_id>] [--dry-run]
+record that puts the task back ``running`` in the workspace, and wakes no daemon.
+    python -m tasks.medchron.allowance credit --pages N --by "<name>" --why "<reason>" [--job <task_id>] [--dry-run]
 
-Root only, on the seat, with the jobs venv's python: the same uid and
+Root only, on the seat, with the tasks venv's python: the same uid and
 environment as the runner daemon (``SMD_WORKSPACE_BROKER_SOCKET``,
 ``CUSTOMER_SLUG``, ``SMD_TASKS_RUN_DIR``), like ``deliver_by_smd``.
 
@@ -20,17 +20,17 @@ allowance holds before its first paid stage (``limits.check_before_first_paid``)
 and the firm hears nothing (a held chronology sends nothing, ``watch.wake_owed``).
 Until now SMD's page said only ``limit_held`` with the hold sentence, and there
 was no way to act on it: ``medchron_task_resume`` refuses a limit hold, so the
-job sat held until the cycle turned. The alert now carries the figures a
+task sat held until the cycle turned. The alert now carries the figures a
 decision needs, and these two commands are the decision:
 
-* **approve** resumes the held job with an approved overage: up to ``--pages``
+* **approve** resumes the held task with an approved overage: up to ``--pages``
   (default: the overrun the hold reported) more pages pass the PAGE check for
-  this job. The dollar limits (``per_job_cap_usd``, ``monthly_budget_usd``)
+  this task. The dollar limits (``per_job_cap_usd``, ``monthly_budget_usd``)
   still bind on every paid stage and every paid call. The approval is written
-  to the job dir (``allowance-approval.json``, which the driver reads), and the
-  broker's resume writes the job's ``MEDCHRON_TASK_RUNNING`` audit row with the
+  to the task dir (``allowance-approval.json``, which the driver reads), and the
+  broker's resume writes the task's ``MEDCHRON_TASK_RUNNING`` audit row with the
   approved pages, who approved and when: the record the overage is billed from.
-* **decline** ends the job (ledger ``failed``, debiting only the pages of the
+* **decline** ends the task (ledger ``failed``, debiting only the pages of the
   units that finished) and pages SMD that it did. It writes NO requester wake:
   the chronology skill has no authored wording for a declined or held
   chronology (its DELIVER mode sends nothing on any stop), and the broker
@@ -41,25 +41,25 @@ decision needs, and these two commands are the decision:
   a correction of SMD's own miss is not the firm's to pay for. The cycle the
   credit is written in charges that many fewer pages (floored at 0); another
   cycle is untouched; documents and cents are untouched (the cents are SMD's
-  real cost). With ``--job`` the credit is also that job's own headroom when
+  real cost). With ``--job`` the credit is also that task's own headroom when
   the runner meters it, so a correction does not hold on waived pages. The
   broker writes the credit row and a ``MEDCHRON_ALLOWANCE_CREDITED`` audit row
-  (pages, who, the job): the record billing reads. Keep ``--why`` free of
+  (pages, who, the task): the record billing reads. Keep ``--why`` free of
   patient names; it is stored on the seat, never shown on the console.
 
-What approve and decline refuse: a job not held on the page allowance; a job the daemon is
+What approve and decline refuse: a task not held on the page allowance; a task the daemon is
 running or has queued; a decision already recorded for this hold. Approve also
 refuses (2026-12-05) when the hold's projected cost of reading the pages would not
-fit the month's ``monthly_budget_usd`` or the job's cap: approved, the job would
-hold on that dollar limit instead, so the limit is raised first and the job
+fit the month's ``monthly_budget_usd`` or the task's cap: approved, the task would
+hold on that dollar limit instead, so the limit is raised first and the task
 waits in this hold meanwhile.
 
-* **resume-limit** (2026-12-06) is for a job that held on ``monthly_budget_usd``
+* **resume-limit** (2026-12-06) is for a task that held on ``monthly_budget_usd``
   or ``per_job_cap_usd`` anyway (the real cost ran past the projection). Raise
   the limit in the firm's ``medchron-firm.yaml`` first; it refuses until the held
   step's projected cost fits the live limits (a hold that stopped mid-stage, at a
   paid call, recorded no projection: it is checked only for the limit no longer
-  being reached, and may hold again at no cost), then resumes the job at the stage
+  being reached, and may hold again at no cost), then resumes the task at the stage
   it held (finished stages and their paid work are kept) through the broker's
   ``medchron_task_resume`` with ``limit_raised_by``. The runner re-checks both
   limits before every paid stage and call.
@@ -81,7 +81,7 @@ from ..limits import ALLOWANCE_SETTING, BUDGET_SETTING, CAP_SETTING
 from ..resume import MARKER_PREFIX
 
 APPROVAL_FILE = "allowance-approval.json"
-#: The two commands, as the alert prints them for one job.
+#: The two commands, as the alert prints them for one task.
 APPROVE_CMD = "python -m tasks.medchron.allowance approve {job} --by NAME"
 DECLINE_CMD = "python -m tasks.medchron.allowance decline {job} --by NAME"
 DECLINED_REASON = (
@@ -105,7 +105,7 @@ def _approvals(task_dir: Path) -> list[dict[str, Any]]:
 
 
 def approved_pages(task_dir: Path) -> int:
-    """Every page SMD approved past the allowance for this job, summed. An
+    """Every page SMD approved past the allowance for this task, summed. An
     unreadable file is no approval: the page check stays as the firm set it."""
     total = 0
     for r in _approvals(task_dir):
@@ -171,14 +171,14 @@ def on_hold(d: Any, job_id: str, outcomes: list[Any], reason: str) -> str | None
 
 
 # ---- the decisions --------------------------------------------------------------
-#: The reason of a job the firm's workspace runs while it waits for SMD's approval of
+#: The reason of a task the firm's workspace runs while it waits for SMD's approval of
 #: pages past the allowance (``workspace_task.hold_allowance``). The row stays
 #: ``running``: the ops machine's pickup re-offers only a ``workrunner`` row.
 WORKSPACE_WAITING = "workrunner: waiting on page allowance approval"
 
 
 def workspace_held(st: dict[str, Any], row: dict[str, Any] | None = None) -> bool:
-    """A job the firm's workspace took that waits on the allowance (its row, when given, says so too)."""
+    """A task the firm's workspace took that waits on the allowance (its row, when given, says so too)."""
     from ..work_kind_proof import WORKSPACE_STATE
 
     waits = row is None or (
@@ -190,7 +190,7 @@ def workspace_held(st: dict[str, Any], row: dict[str, Any] | None = None) -> boo
 def _held_on(
     d: Any, job_id: str, by: str, settings: tuple[str, ...], what: str
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The broker row and daemon state of a job held on one of ``settings``,
+    """The broker row and daemon state of a task held on one of ``settings``,
     idle and not queued; refused otherwise."""
     if not by.strip():
         raise Refused("--by is required: who decided")
@@ -222,11 +222,11 @@ def _check_held(d: Any, job_id: str, by: str) -> tuple[dict[str, Any], dict[str,
 
 
 def _live_limits(d: Any, job_id: str) -> tuple[int, int, bool]:
-    """The month's budget and this job's cap, in cents, from the firm config
-    as it is NOW (the applier swaps it live) and the job's own ``cap_usd``
+    """The month's budget and this task's cap, in cents, from the firm config
+    as it is NOW (the applier swaps it live) and the task's own ``cap_usd``
     (a redo's, ``redo_form``), plus whether that own cap is the one binding:
     it can only lower the firm's (``driver``), so raising the firm's
-    ``per_job_cap_usd`` does nothing for such a job."""
+    ``per_job_cap_usd`` does nothing for such a task."""
     from . import config as config_mod
 
     try:
@@ -263,14 +263,14 @@ def _misfit(budget: int, cap: int, *, proj: int, month: int, spent: int) -> str 
 
 
 def _dollar_refusal(d: Any, job_id: str, row: dict[str, Any], hold: dict[str, Any]) -> str | None:
-    """Why an approval would only move the job into a dollar hold, or None.
+    """Why an approval would only move the task into a dollar hold, or None.
 
-    Approved anyway, a job whose reading the month's budget (or the job's cap)
+    Approved anyway, a task whose reading the month's budget (or the task's cap)
     cannot pay for holds at its first paid stage on that dollar limit
-    (2026-12-05). So the approval is refused while the job is still in the
+    (2026-12-05). So the approval is refused while the task is still in the
     page-allowance hold; ``resume-limit`` is for a dollar hold that happens
     anyway. The figure is the hold's ``projected_cents``, the cost of READING
-    the job's pages only; the later paid stages are not in it, so passing here
+    the task's pages only; the later paid stages are not in it, so passing here
     is necessary, not sufficient."""
     budget, cap, own = _live_limits(d, job_id)
     proj = int(hold.get("projected_cents") or 0)
@@ -300,7 +300,7 @@ def _cost_figures(d: Any, job_id: str) -> dict[str, int] | None:
 
 
 def plan_resume_limit(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
-    """Resume a job held on ``monthly_budget_usd`` or ``per_job_cap_usd`` once
+    """Resume a task held on ``monthly_budget_usd`` or ``per_job_cap_usd`` once
     the limit is raised so the held step fits, read from the live firm config
     and the month's cents. It resumes at the stage it held: the runner skips
     every finished stage, so paid work is kept, and re-checks both limits
@@ -370,16 +370,16 @@ def plan_approve(d: Any, job_id: str, *, by: str, pages: int | None) -> dict[str
 def _plan_workspace_approve(
     d: Any, job_id: str, *, n: int, by: str, attempt: int, actor: str = "smd", who: str = "by SMD"
 ) -> dict[str, Any]:
-    """A workspace job's approval: no daemon to resume, so the record that puts the job
+    """A workspace task's approval: no daemon to resume, so the record that puts the task
     back running in the workspace carries the approval, and its audit row is the one the
     overage is billed from.
 
-    ``n`` is the pages past the allowance the job needs IN ALL (the wait's ``over``, or
+    ``n`` is the pages past the allowance the task needs IN ALL (the wait's ``over``, or
     ``--pages``). Approvals ADD, as the old route's do: each approval appends to the
     approval file and bills its own pages (``approved_pages`` sums them). So an
     approval the file already covers is ALREADY SO, writes no approval and no billing
-    row, and only moves the job back to running; a larger one writes, and bills, only
-    the difference. One job's pages are never billed twice (a release keeps the file,
+    row, and only moves the task back to running; a larger one writes, and bills, only
+    the difference. One task's pages are never billed twice (a release keeps the file,
     ``workspace_take.keep_only``, bound by ``workspace_task.BINDING``)."""
     have = approved_pages(d.task_dir(job_id))
     if have >= n:
@@ -408,7 +408,7 @@ STANDING_BY = "standing setting limits.mode: proceed"
 
 
 def approve_standing(d: Any, job_id: str, *, need: int, pages: int, left: int) -> dict[str, Any]:
-    """A workspace job past the page allowance, on a seat whose firm set ``proceed``: the same approval
+    """A workspace task past the page allowance, on a seat whose firm set ``proceed``: the same approval
     ``approve`` writes (the approval file and the ``running`` record whose audit row the overage is billed
     from), for ``need`` pages past the allowance in all, attributed to the setting. The wait is recorded
     first (``workspace_task.hold_allowance``), as the broker admits an approval only from it, and left at
@@ -453,7 +453,7 @@ def apply_approve(d: Any, p: dict[str, Any]) -> None:
     write_approval(jd, pages=dec["pages"], by=dec["by"], attempt=dec["attempt"], at=at)
     d._chown_child(path)
     try:
-        if "record" in p:  # a workspace-held job (plan_approve): back to the workspace, no daemon woken
+        if "record" in p:  # a workspace-held task (plan_approve): back to the workspace, no daemon woken
             d.broker.record(task_id, *p["record"])
         else:
             d.broker._request(p["resume"])
@@ -467,7 +467,7 @@ def apply_approve(d: Any, p: dict[str, Any]) -> None:
 
 
 def plan_decline(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
-    """The job ends ``failed``, debiting only the pages a unit that did not
+    """The task ends ``failed``, debiting only the pages a unit that did not
     stop at the allowance was built from, counted once as ``daemon._report``
     counts them (a held unit read nothing it is charged for)."""
     row, st = _check_held(d, job_id, by)
@@ -529,7 +529,7 @@ def apply_decline(d: Any, p: dict[str, Any]) -> None:
 
 def plan_credit(d: Any, *, pages: int, by: str, why: str, job_id: str | None) -> dict[str, Any]:
     """Refused, never filled in: pages not > 0, no author, no reason, or a
-    job the broker does not hold."""
+    task the broker does not hold."""
     if isinstance(pages, bool) or not isinstance(pages, int) or pages <= 0:
         raise Refused("--pages must be a whole number greater than 0")
     if not by.strip():
@@ -624,11 +624,11 @@ _DONE = {
 
 
 def credit_wake_lines(broker: Any, job_id: str, state: str, fields: dict[str, Any]) -> list[str]:
-    """For the daemon's DELIVER wake: SMD's page credits on this job (written
+    """For the daemon's DELIVER wake: SMD's page credits on this task (written
     by ``credit``, a person's act; the runner never writes one), so the reply's
-    "consumed" is the pages the firm is charged for. Credits land in the job's
+    "consumed" is the pages the firm is charged for. Credits land in the task's
     own cycle, so this figure and the cycle's "remains" come from one rule.
-    Unreadable is no line: the reply then states the job's pages as it always
+    Unreadable is no line: the reply then states the task's pages as it always
     did, and the allowance tool's remainder is still the credited one."""
     from ..broker_client import BrokerError
 

@@ -152,7 +152,7 @@ def test_a_task_wake_anchors_on_its_own_task() -> None:
 )
 def test_every_task_work_kind_wake_anchors_on_its_task(word: str, kind: str) -> None:
     """Every job lane, the litigation status lane (#431) included: the broker
-    resolves the job's request email and requires its From to be the job's
+    resolves the task's request email and requires its From to be the task's
     requester. FALSIFIER: drop a kind from shared.turn_sources and its wake has
     no anchor."""
     TURN_SOURCES.note(f"s-{word}", "webhook:handoff", f"Done: for {word} job {JOB}.")

@@ -1,4 +1,4 @@
-"""What the firm's workspace settles on a hand-over row besides its result (2026-12-15).
+"""What the firm's workspace settles on a handed request row besides its result (2026-12-15).
 
 The laptop process answered a firm request in its own words, settled which matter it was on when the
 Operator had not, and ended quietly when someone had already answered. The workspace now does the same
@@ -13,7 +13,7 @@ through the seat, each in one place here:
   none. Root's ``tasks.handover_seat`` resolves the number through the seat's own connector first and refuses
   an id that is not that number's, so the broker is only ever handed the connector's own pair. Until the row is
   staged the workspace may replace a matter it set or one the seat inferred (``smd_owed.INFERRED``); a matter a
-  job or intake settled, or a number the row already named, is never replaced;
+  task or intake settled, or a number the row already named, is never replaced;
 * the quiet ending (:data:`QUIET`, a ``handed_deliver`` form): nothing filed, nothing sent. The workspace names
   the message that answered (``answered_by``); the seat confirms only the fact, that the Operator's mailbox sent
   it in this row's conversation after the row's own request email (``answered_since.sent_in_thread``). Whether it answers is the workspace's judgment;
@@ -21,7 +21,7 @@ through the seat, each in one place here:
   is filed or sent and nobody is paged. The workspace judges the words; the seat checks the facts
   (nothing_asked.py) and the row's ``closed_why`` is ``handover_nothing_asked``;
 * the clock (:func:`claim`): the first claim moves the deadline, to :data:`handover.REQUEST_DEADLINE` from
-  then, so a long job is not ended at the unclaimed row's three hours; each later read keeps it at least
+  then, so a long task is not ended at the unclaimed row's three hours; each later read keeps it at least
   :data:`handover.DEADLINE` away, and a row already past its deadline is never revived.
 
 * the papers (``attach``): papers of the matter's file that the one reply carries, made ready and spooled by root's
@@ -372,7 +372,7 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
     joined = any(lacks(t) for t in handover.tasks_of(env)[1:])
     settled = False
     if by not in (WORKSPACE, smd_owed.INFERRED):
-        # A job's, intake's or the person's matter, by id or only by the number it named, is never replaced.
+        # A task's, intake's or the person's matter, by id or only by the number it named, is never replaced.
         settled = bool(current and current != matter_id) or bool(not current and named and named != number)
         if settled and not joined:
             raise Refused("operator_matter", "the Operator settled another matter for this row")
@@ -380,7 +380,7 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
             return {"ok": True, "set": False, "matter_id": current}
         settled = settled or bool(current)
     # The workspace's stamp on a row that named no matter at all, or whose matter was the seat's guess (now
-    # confirmed, so it is read and filed on); a number a job, intake or the person named stays settled.
+    # confirmed, so it is read and filed on); a number a task, intake or the person named stays settled.
     stamp = WORKSPACE if by in (WORKSPACE, smd_owed.INFERRED) or not (current or named) else by
     conn = smd_owed._connect(db_path)
     try:

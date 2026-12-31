@@ -6,7 +6,7 @@
    still found: its count from the $0 pixel read, its number from the file or
    the matter, its parties from the record (``served_formset.py``).
 2. A request that names one kind of set in passing, beside image-only exhibit
-   files SMD wrote in the discovery folder: the request does not narrow the job
+   files SMD wrote in the discovery folder: the request does not narrow the task
    and SMD's own files are never counted as discovery scans.
 
 Every name, number and date is invented. The read is injected; no model is called.
@@ -28,7 +28,7 @@ def _firm_told(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 #: What the text read of a blank form returns: nothing the form's drawn fill-ins hold.
-#: A served text set beside the form: a lane job always has one the Operator drafts.
+#: A served text set beside the form: a task always has one the Operator drafts.
 
 
 # ---- 2b. a form set OUR side propounded is not served on us -----------------------------------

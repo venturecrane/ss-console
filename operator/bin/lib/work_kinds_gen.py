@@ -1,9 +1,9 @@
-"""Project every job-lane output from operator/contracts/work-kinds.yaml.
+"""Project every kind of work output from operator/contracts/work-kinds.yaml.
 
-The yaml is the one place a job lane is declared, with each way the old hand
+The yaml is the one place a kind of work is declared, with each way the old hand
 lists legitimately differed as a named column. This module shape-checks it and
 renders the committed outputs: one Python module per install tree that cannot
-import another tree's code (the jobs bundle, the workspace broker, the
+import another tree's code (the tasks bundle, the workspace broker, the
 overlay's shared package, the adapter, the laptop fleet tools), a TypeScript module for the
 console, and a bash-3.2-safe shell file. Every sequence keeps the yaml's order.
 
@@ -223,52 +223,52 @@ def constants(decl: Declaration) -> list[tuple[str, str, object]]:
 
 
 def _run_constants(lanes: tuple[Lane, ...]) -> list[tuple[str, str, object]]:
-    """The lanes, their skills and kinds, their run-dir names and their wakes."""
+    """The kinds of work, their skills and kinds, their run-dir names and their wakes."""
     return [
-        ("WORK_KINDS", "Every job lane, in declared order.", tuple(work_kind.name for work_kind in lanes)),
+        ("WORK_KINDS", "Every kind of work, in declared order.", tuple(work_kind.name for work_kind in lanes)),
         (
             "KIND_SKILL",
-            "Job lane -> the skill whose being enabled authors it.",
+            "Kind -> the skill whose being enabled authors it.",
             {work_kind.name: work_kind.skill for work_kind in lanes},
         ),
         (
             "KIND_TASK_KIND",
-            "Job lane -> its job kind (the broker's reply kind).",
+            "Kind -> its stored task kind (the broker's reply kind).",
             {work_kind.name: f"{work_kind.name}_job" for work_kind in lanes},
         ),
         (
             "QUEUED_KINDS",
-            "Lanes whose jobs the runner takes from a queue under the run dir.",
+            "Kinds whose tasks the runner takes from a queue under the run dir.",
             tuple(work_kind.name for work_kind in lanes if work_kind.queued),
         ),
         (
             "KIND_QUEUE_DIR",
-            "Queued lane -> its queue under the run dir.",
+            "Queued kind -> its queue under the run dir.",
             {work_kind.name: work_kind.queue_dir for work_kind in lanes if work_kind.queued},
         ),
         (
             "KIND_TASKS_DIR",
-            "Queued lane -> its job dirs under the run dir.",
+            "Queued kind -> its task dirs under the run dir.",
             {work_kind.name: work_kind.tasks_dir for work_kind in lanes if work_kind.queued},
         ),
         (
             "KIND_CHILD_PID",
-            "Queued lane -> its child pid file under the run dir.",
+            "Queued kind -> its child pid file under the run dir.",
             {work_kind.name: work_kind.child_pid for work_kind in lanes if work_kind.queued},
         ),
         (
             "WAKE_WORD_TASK_KIND",
-            "The word a completion wake uses -> the job kind it names.",
+            "The word a completion wake uses -> the task kind it names.",
             {work_kind.wake_word: f"{work_kind.name}_job" for work_kind in lanes if work_kind.wake_word},
         ),
         (
             "KIND_WAITS_FOR",
-            "Queued lane -> the lanes whose running child keeps its next job from starting.",
+            "Queued kind -> the kinds whose running child keeps its next task from starting.",
             {work_kind.name: work_kind.waits_for for work_kind in lanes if work_kind.waits_for},
         ),
         (
             "KIND_REVISE_MAX_UNITS",
-            "Lane -> the most filed documents one revision of its job takes (the broker refuses more; the job checks).",
+            "Kind -> the most filed documents one revision takes (the broker refuses more; the task checks).",
             {
                 work_kind.name: work_kind.revise_max_units
                 for work_kind in lanes
@@ -277,17 +277,17 @@ def _run_constants(lanes: tuple[Lane, ...]) -> list[tuple[str, str, object]]:
         ),
         (
             "SILENT_STOP_TASK_KINDS",
-            "Job kinds whose held, failed or waiting job tells the requester nothing (SMD is paged; the broker refuses the reply).",
+            "Task kinds whose held, failed or waiting task tells the requester nothing (SMD is paged; the broker refuses the reply).",
             tuple(f"{work_kind.name}_job" for work_kind in lanes if work_kind.silent_stops),
         ),
         (
             "REPLY_TO_ASKER_ONLY_KINDS",
-            "The lanes whose reply goes to the person who asked alone: each email of one is its own request.",
+            "The kinds whose reply goes to the person who asked alone: each email of one is its own request.",
             tuple(work_kind.name for work_kind in lanes if work_kind.reply_to_asker_only),
         ),
         (
             "SCHEDULED_TASK_KINDS",
-            "Job kinds whose wake may be a scheduled run's (no request email).",
+            "Task kinds whose wake may be a scheduled run's (no request email).",
             tuple(f"{work_kind.name}_job" for work_kind in lanes if work_kind.scheduled),
         ),
     ]
@@ -300,41 +300,41 @@ def _input_constants(decl: Declaration) -> list[tuple[str, str, object]]:
     return [
         (
             "REQUEST_CARD_KINDS",
-            "Lanes that write a request card row.",
+            "Kinds that write a request card row.",
             tuple(work_kind.name for work_kind in lanes if work_kind.request_card),
         ),
         (
             "KIND_EMAIL_LABEL",
-            "Lane -> what a person calls its work in a card email.",
+            "Kind -> what a person calls its work in a card email.",
             {work_kind.name: work_kind.email_label for work_kind in lanes if work_kind.email_label},
         ),
         (
             "AUDIT_PREFIX_KIND",
-            "Audit action_type prefix the broker writes -> its lane.",
+            "Audit action_type prefix the broker writes -> its kind.",
             {work_kind.audit_prefix: work_kind.name for work_kind in lanes if work_kind.audit_prefix},
         ),
-        ("FIRM_INPUT_KINDS", "Lanes with firm inputs in the vault.", tuple(work_kind.name for work_kind in firm)),
+        ("FIRM_INPUT_KINDS", "Kinds with firm inputs in the vault.", tuple(work_kind.name for work_kind in firm)),
         (
             "FIRM_INPUT_FILE_KINDS",
-            "Firm-input lanes whose inputs are one file, <lane>-firm.yaml.",
+            "Firm-input kinds whose inputs are one file, <kind>-firm.yaml.",
             tuple(work_kind.name for work_kind in firm if work_kind.firm_inputs == "file"),
         ),
         (
             "FIRM_INPUT_DIR_KINDS",
-            "Firm-input lanes whose inputs are a directory, <lane>/.",
+            "Firm-input kinds whose inputs are a directory, <kind>/.",
             tuple(work_kind.name for work_kind in firm if work_kind.firm_inputs == "dir"),
         ),
         (
             "KIND_FIRM_MODULE",
-            "Firm-input lane -> the runner module whose validate() judges its inputs.",
+            "Firm-input kind -> the runner module whose validate() judges its inputs.",
             {work_kind.name: work_kind.firm_module for work_kind in firm},
         ),
         (
             "BROKER_FIRM_COPY_KINDS",
-            "Lanes whose firm inputs the applier also copies for the broker.",
+            "Kinds whose firm inputs the applier also copies for the broker.",
             tuple(work_kind.name for work_kind in lanes if work_kind.broker_firm_copy),
         ),
-        ("FIRM_INPUT_EXTRAS", "Firm inputs that are not job lanes.", decl.firm_input_extras),
+        ("FIRM_INPUT_EXTRAS", "Firm inputs that are not kinds of work.", decl.firm_input_extras),
     ]
 
 
@@ -442,7 +442,7 @@ def _py_value(value: object) -> str:
 def render_python(decl: Declaration) -> str:
     lines = [
         header("#"),
-        f'"""The job lanes, generated from {CONTRACT_REL}. Stdlib only."""',
+        f'"""The kinds of work, generated from {CONTRACT_REL}. Stdlib only."""',
         "",
         "from __future__ import annotations",
         "",
@@ -474,12 +474,12 @@ def _ts_value(value: object) -> str:
 
 def render_ts(decl: Declaration) -> str:
     """The console's copy (src/), prettier-stable."""
-    parts = [header("//"), f"/** The job lanes, generated from {CONTRACT_REL}. */\n"]
+    parts = [header("//"), f"/** The kinds of work, generated from {CONTRACT_REL}. */\n"]
     for name, comment, value in constants(decl):
         if name not in TS_CONSTANTS:
             continue
         if isinstance(value, dict):
-            # `as const` keeps the literal keys, so `keyof typeof` names the lanes.
+            # `as const` keeps the literal keys, so `keyof typeof` names the kinds of work.
             parts.append(f"\n/** {comment} */\nexport const {name} = {_ts_value(value)} as const\n")
             continue
         decl_line = f"export const {name}: readonly string[] = "

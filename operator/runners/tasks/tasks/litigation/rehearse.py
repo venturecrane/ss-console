@@ -1,4 +1,4 @@
-"""`jobs litigate --rehearse <report.json>`: the real job on the real seat,
+"""`tasks litigate --rehearse <report.json>`: the real task on the real seat,
 minus every effect.
 
 What a rehearsal guarantees, each pinned by a test:
@@ -6,10 +6,10 @@ What a rehearsal guarantees, each pinned by a test:
 * **No write to the firm's system.** The seat is wrapped read-only: a
   ``create_folder`` or ``add_file`` raises before any request is made, and the
   walk stops before ``file`` (and ``report``) in any case.
-* **No broker call.** The runner never speaks to the broker; a rehearsal job
+* **No broker call.** The runner never speaks to the broker; a rehearsal task
   dir that has no ``job.json`` gets a synthetic one (scope all, nothing to
-  file to, this month's spend 0), so the lane is not involved at all.
-* **No touch of the lane's state.** The state dir is ``--state-dir`` or, when
+  file to, this month's spend 0), so the kind of work is not involved at all.
+* **No touch of the kind's state.** The state dir is ``--state-dir`` or, when
   none is given, ``<task_dir>/rehearsal-state``; never the volume's. It is
   seeded ONCE from ``<inputs>/baseline/`` (never overwritten), and nothing is
   committed to it: ``report`` does not run.
@@ -64,8 +64,8 @@ class RehearsalError(RuntimeError):
 
 
 class OfflineSeat:
-    """No seat at all (a laptop replay of a copied job dir): every listing,
-    mint and write raises, so a replay reads only what the job dir holds."""
+    """No seat at all (a laptop replay of a copied task dir): every listing,
+    mint and write raises, so a replay reads only what the task dir holds."""
 
     writes_refused = 0
 
@@ -183,7 +183,7 @@ class RehearsalRun(LitigationRun):
         self.page_store.read_only, self.page_store.record_to = (
             True,
             None,
-        )  # a rehearsal writes no page and no job record
+        )  # a rehearsal writes no page and no task record
         self._ocr_lock = threading.Lock()
 
     def _ocr(self, png: bytes) -> str:

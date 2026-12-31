@@ -1,4 +1,4 @@
-"""How removing a copy of ours from the jobs venv can go wrong, each made to happen (the review of the change,
+"""How removing a copy of ours from the tasks venv can go wrong, each made to happen (the review of the change,
 2026-12-07): a removal that fails is never swallowed, a third party's folder that shares one of our names is
 never removed, nothing outside a package folder is ever listed, and a project file that says something odd adds
 nothing. Real venvs, built as in test_workrunner_venv_copies.py."""
@@ -122,7 +122,7 @@ def test_a_third_partys_folder_with_one_of_our_names_is_never_removed(tmp_path: 
 
 def test_a_refresh_stopped_by_a_conflict_leaves_the_held_job_naming_only_the_conflict(tmp_path: Path) -> None:
     """The refresh stops on a conflict before it installs anything, so the pins installed are still this
-    checkout's: the lane check the job is held on names the conflict and not requirements/jobs.txt, which would
+    checkout's: the kind check the task is held on names the conflict and not requirements/jobs.txt, which would
     send SMD to the pins first."""
     venv, site = _venv(tmp_path)
     op = _checkout(tmp_path, site)
@@ -146,7 +146,7 @@ def test_a_project_file_naming_no_package_folder_lists_nothing_outside_one(
     (site / "b").mkdir(parents=True)
     monkeypatch.setattr(lane_python, "OPERATOR", op)
     monkeypatch.setattr(lane_python, "_sites", lambda: [site])
-    assert lane_python.our_packages() == {"b", "x"}  # a path names its last folder; ".", "" and "jobs" none
+    assert lane_python.our_packages() == {"b", "x"}  # a path names its last folder; ".", "" and "tasks" none
     assert lane_python.installed_copies() == [("b", site / "b")]
     assert all(path.parent == site and path.name for _, path in lane_python.installed_copies())
 

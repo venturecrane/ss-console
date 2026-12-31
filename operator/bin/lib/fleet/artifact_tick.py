@@ -1,4 +1,4 @@
-"""The artifact half of a `latest` tick: skills and the jobs bundle, and the git questions they share.
+"""The artifact half of a `latest` tick: skills and the tasks bundle, and the git questions they share.
 
 Split out of cli.py (2026-10-31, ADR 0100 W3) when the bundle step pushed that
 module past the 500-line ceiling. cli.py re-exports every name here, so
@@ -191,7 +191,7 @@ def newer_image_since(ctx: Any) -> Callable[[], bool]:
     release newer than the newest recorded when this was made exists, so the step ends with
     progress and the run it starts takes that image from the first ring (tick.run_promoting ``yield_when``).
     2026-11-05: the bundle step carried bnd-1991f54c through every ring, busy-gate waits included,
-    while 6db0f014's image waited 18 minutes for the lane."""
+    while 6db0f014's image waited 18 minutes for its turn."""
 
     def images() -> set[str]:
         return {str(r["release_id"]) for r in ctx.store.recent_releases(20) if r.get("kind") == "image"}
@@ -214,10 +214,10 @@ def _isolated(ctx: Any, what: str, step: Callable[[], int]) -> tuple[int, Except
 def latest_tick(ctx: Any, a: argparse.Namespace, image_tick: Callable[[int | None], int]) -> int:
     """A `latest` tick. Paying clients' seats take everything before SMD's own seats take anything.
 
-    Pass 1 holds the last ring (SMD's own seats): the image, then the skills, then the jobs bundle
+    Pass 1 holds the last ring (SMD's own seats): the image, then the skills, then the tasks bundle
     each step the rings before it. Pass 2 runs the three again with no hold, which is the last
     ring's turn. 2026-11-05, run 42041885945: ashton-price took the image at 14:23Z, the run then
-    deployed that image to our own four seats one at a time until 14:52Z, and the client's jobs
+    deployed that image to our own four seats one at a time until 14:52Z, and the client's tasks
     bundle only started after that (15:02Z): 34 minutes merge-to-seat for the image, 74 for the bundle.
 
     Image first within a pass, so a seat the image step just moved can take skills and a bundle
@@ -302,7 +302,7 @@ def _bundles_in_flight(ctx: Any, name: str = bundles.TASKS) -> list[dict[str, An
 # step's env by release-tick.yml). Absent or anything but 'true': the tick rolls
 # no bundle. CI still publishes candidates, and the urgent one-seat path
 # (`fleet release --bundle ... --only SEAT`) still runs: that is how one seat
-# takes a bundle out of ring order (a real job on the pilot, say) while the
+# takes a bundle out of ring order (a real task on the pilot, say) while the
 # rings run ashton-price, then SMD's own seats and ap-staging.
 BUNDLE_SWITCH = "BUNDLE_RELEASE_ENABLED"
 
@@ -338,7 +338,7 @@ def bundle_align_for(ctx: Any, enabled: bool | None = None) -> BundleAlign | Non
 
 
 def bundle_rings(ctx: Any) -> list[Ring]:
-    """The rings with only the seats whose customer.yaml authors a job lane."""
+    """The rings with only the seats whose customer.yaml authors a kind of work."""
     every = ctx.rings()
     authoring = bundles.authoring_seats(ctx.repo, [s for ring in every for s in ring.seats])
     return bundles.authoring_rings(every, authoring)
@@ -383,10 +383,10 @@ def bundle_release_named(ctx: Any, version: str, name: str = bundles.TASKS) -> d
 
 
 def _bundles_tick(ctx: Any, a: argparse.Namespace, hold_ring: int | None = None) -> int:
-    """The jobs bundle step of a `latest` tick: rings FILTERED to the seats that author a job lane.
+    """The tasks bundle step of a `latest` tick: rings FILTERED to the seats that author a kind.
 
     Filtered, not deferred: a deferred seat keeps a release incomplete for ever
-    (tick.plan_tick), and a seat that authors no lane never takes a jobs bundle,
+    (tick.plan_tick), and a seat that authors no kind of work never takes a tasks bundle,
     so it must neither be touched nor block completion (bundles.py). Off unless
     BUNDLE_RELEASE_ENABLED is 'true' (:data:`BUNDLE_SWITCH`).
     """
@@ -417,7 +417,7 @@ def _newest_verified_image(ctx: Any) -> dict[str, Any] | None:
     A held seat keeps every image release incomplete (tick.plan_tick), so with
     seats held for days no image is ever "completed" and a merge that builds no
     image had nothing to build its bundle in (2026-12-05: four seats held since
-    12-02, the bundle for a jobs-only merge was refused). A seat that is done on
+    12-02, the bundle for a tasks-only merge was refused). A seat that is done on
     an image passed its self-test on it, which is the property the base needs.
     """
     for cand in ctx.store.recent_releases(IN_FLIGHT_MAX * 3):
@@ -474,7 +474,7 @@ def cmd_bundle_floor(ctx: Any, a: argparse.Namespace) -> int:
 
 
 def cmd_bundle_record(ctx: Any, a: argparse.Namespace) -> int:
-    """Record a jobs bundle CI just published (kind 'bundle', release id bnd-<version>)."""
+    """Record a tasks bundle CI just published (kind 'bundle', release id bnd-<version>)."""
     version = ids.bundle_version(a.version)
     if not ids.SHA_RE.match(a.sha):
         raise ValueError(f"--sha must be a 40-hex commit: {a.sha!r}")

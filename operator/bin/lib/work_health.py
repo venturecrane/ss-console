@@ -1,8 +1,8 @@
 """The state of the WORK on one seat, read from its audit ledger (work-health.py).
 
 WHY THIS EXISTS (Captain, 2026-10-13). Machine health pages within minutes,
-but nothing watched the work: a job stuck in ``running`` read as work in
-progress forever; the seat's own NO REPLY card switches off the moment any job
+but nothing watched the work: a task stuck in ``running`` read as work in
+progress forever; the seat's own NO REPLY card switches off the moment any task
 row exists (overlay ``shared/request_cards.py``) and had never fired in
 production; the daily reconcilers' findings lived only in GitHub issues; and an
 idle dead Smokeball token was silent for 42 hours. This module turns one seat's
@@ -11,8 +11,8 @@ ledger rows into ITEMS, each one a piece of work someone must look at.
 CONSOLE-SIDE, like the reconcilers it folds in: rows come through the ADR 0043
 runtime-read seam, because a seat cannot be the auditor of its own silence.
 
-WHAT AN ITEM CARRIES. Only what team@ alert mail already carries: the lane, a
-matter number, the leading token of a job's reason (``review_held``, never the
+WHAT AN ITEM CARRIES. Only what team@ alert mail already carries: the kind of work, a
+matter number, the leading token of a task's reason (``review_held``, never the
 sentence after it, which can name a document), times, and the request's card id
 (the first 12 hex of sha256 of its vendor message id: the same prefix as the
 ``Card:`` line of that request's team@ card). Never a sender, a subject, or a
@@ -39,21 +39,21 @@ from bin.lib.seat_names import heard_reason, known_row
 
 CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "work-health.yaml"
 
-#: The audit action_type prefix of each job lane, as the broker writes it
-#: (``operator/workspace_broker/<lane>_ledger.py`` AUDIT_TYPE); the
+#: The audit action_type prefix of each kind of work, as the broker writes it
+#: (``operator/workspace_broker/<kind>_ledger.py`` AUDIT_TYPE); the
 #: ``audit_prefix`` column of operator/contracts/work-kinds.yaml.
 WORK_KIND_PREFIXES = dict(work_kinds.AUDIT_PREFIX_KIND)
-#: Leading reason tokens a person writes when ending a job on purpose.
+#: Leading reason tokens a person writes when ending a task on purpose.
 #: ``stopped_by_smd`` is written only by SMD's stop command
 #: (``operator/runners/tasks/tasks/smd_stop.py``), which records who stopped the
-#: job and why: decided work, not open work (triage, 2026-11-06).
+#: task and why: decided work, not open work (triage, 2026-11-06).
 _CLOSED_REASONS = frozenset({"superseded", "closed", "cancelled", "canceled", "stopped_by_smd"})
 #: A staff reassignment's list, waiting for an administrator's yes until the hour its email named, when the broker
 #: closes it (``litigation_asks``). The firm's to answer: not open work, and never stuck.
 ASKED_REASON = "awaiting_go"
-#: ``RELEASED``: the firm's workspace handed the job back to its lane gate's wait (``*_TASK_RELEASED``).
+#: ``RELEASED``: the firm's workspace handed the task back to its kind gate's wait (``*_TASK_RELEASED``).
 IN_FLIGHT = {"SUBMITTED": "queued", "QUEUED": "queued", "RELEASED": "queued", "RUNNING": "running"}
-#: A running job's progress row: not a state, the instant it last moved (``Job.moved``).
+#: A running task's progress row: not a state, the instant it last moved (``Job.moved``).
 PROGRESS = "PROGRESS"
 ENDED_BAD = {"HELD": "held", "FAILED": "failed"}
 _REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
@@ -86,7 +86,7 @@ class Config:
     # Seat slug -> purpose (ADR 0107, operator/fleet/seats.yaml). A seat the
     # file does not name takes the default threshold.
     seat_purposes: dict[str, str] = field(default_factory=dict)
-    #: How many of a lane's latest page-reading jobs the page store's repeat
+    #: How many of a kind's latest page-reading tasks the page store's repeat
     #: misses are read over (``work_health_page_store``).
     page_store_cold_tasks: int = 3
 
@@ -147,8 +147,8 @@ class Item:
     #: Set on an item that must PAGE (its own email every run while it stands),
     #: not only sit in the digest: a dead sign-in stops all work.
     page: Optional[Page] = None
-    #: The job this item is about, when it is about one: how "one job, one
-    #: line" finds the other lines about the same job (triage, 2026-11-04).
+    #: The task this item is about, when it is about one: how "one task, one
+    #: line" finds the other lines about the same task (triage, 2026-11-04).
     job: Optional[str] = None
     #: The newest occurrence a repeating item counts (a call-failure line's last
     #: hit). An item already reported is NEW again only when this moves past
@@ -275,7 +275,7 @@ def stamped(rows: list[dict]) -> list[tuple[datetime, dict]]:
 
 
 # ---------------------------------------------------------------------------
-# jobs
+# tasks
 # ---------------------------------------------------------------------------
 
 
@@ -286,33 +286,33 @@ class Job:
     events: list[tuple[datetime, str, Optional[str]]] = field(default_factory=list)
     matter: Optional[str] = None
     scheduled: bool = False
-    #: When a person asked the lane to resume this job (``*_TASK_RESUME_REQUESTED``).
-    #: Not a state, so it never enters ``events``; it is how a delivered job is
+    #: When a person asked the kind of work to resume this task (``*_TASK_RESUME_REQUESTED``).
+    #: Not a state, so it never enters ``events``; it is how a delivered task is
     #: known to have needed a hand.
     resumes: list[datetime] = field(default_factory=list)
-    #: When a running job last MOVED (``*_TASK_PROGRESS``: its stage or its
+    #: When a running task last MOVED (``*_TASK_PROGRESS``: its stage or its
     #: files-pulled count changed, 2026-11-24). A long pull that keeps moving is
     #: not stuck; one whose count froze is, from the last move. Not a state.
     moved: Optional[datetime] = None
-    #: The lane key the job's lane-gate note names (``lane_unproven: <key>``), a code key
-    #: only: what ``work_health_revoked`` matches against the seat's revoked lanes.
+    #: The kind key the task's kind-gate note names (``lane_unproven: <key>``), a code key
+    #: only: what ``work_health_revoked`` matches against the seat's revoked kinds of work.
     work_kind_note: Optional[str] = None
-    #: Who finished a job delivered after a hold or failure: "operator" when the
-    #: finisher filed it (``finished_by`` on its DELIVERED row), else a person.
+    #: Who finished a task delivered after a hold or failure: "operator" when the
+    #: seat's old finish step filed it (``finished_by`` on its DELIVERED row), else a person.
     finished_by: Optional[str] = None
 
     @property
     def submitted_at(self) -> datetime:
-        """The job's first row in the read window (its ordering instant)."""
+        """The task's first row in the read window (its ordering instant)."""
         return self.events[0][0]
 
     @property
     def started_at(self) -> Optional[datetime]:
-        """When the job was really submitted, for a person to read: the instant
+        """When the task was really submitted, for a person to read: the instant
         inside its ULID, else its first row when that row IS the submission.
-        None when neither is known: an old job closed today shows only its
+        None when neither is known: an old task closed today shows only its
         close in the window, and calling that its start read "started Nov 6"
-        for a job from August (triage, 2026-11-06)."""
+        for a task from August (triage, 2026-11-06)."""
         minted = ulid_time(self.job_id)
         if minted is not None:
             return minted
@@ -346,7 +346,7 @@ def task_entry(row: dict) -> Optional[tuple[str, str]]:
 
 
 def tasks_from_rows(rows: list[dict]) -> list[Job]:
-    """Every job the window shows, keyed (lane, job_id), events in ledger order.
+    """Every task the window shows, keyed (kind of work, job_id), events in ledger order.
     A resume note (``*_TASK_RESUME_REQUESTED``) is not a state: it goes to
     ``resumes``, never ``events``."""
     tasks: dict[tuple[str, str], Job] = {}
@@ -387,15 +387,15 @@ def tasks_from_rows(rows: list[dict]) -> list[Job]:
     for key, at in moved.items():
         if key in tasks:
             tasks[key].moved = at
-    # A resume whose job's state rows fell outside the window has no state to judge.
+    # A resume whose task's state rows fell outside the window has no state to judge.
     return [job for job in tasks.values() if job.events]
 
 
 def hand_steps(job: Job, closed: frozenset[str] | set[str] = frozenset()) -> list[str]:
-    """Each point a person had to step in before this job delivered, in ledger
+    """Each point a person had to step in before this task delivered, in ledger
     order: a hold or failure it came back from (only a person releases a held
-    job or resumes a failed one), and every resume a person asked for. Empty for
-    a job that ran straight through. ``closed``: the lane keys the seat closed FOR
+    task or resumes a failed one), and every resume a person asked for. Empty for
+    a task that ran straight through. ``closed``: the kind keys the seat closed FOR
     the firm's workspace; a wait at one is the route to it, not a person's step."""
     steps: list[tuple[datetime, str]] = []
     for ts, state, reason in job.events[:-1]:
@@ -422,9 +422,9 @@ def _task_name(job: Job, cfg: Config) -> str:
 
 
 def _superseded(job: Job, jobs: list[Job]) -> bool:
-    """A later job in the same lane on the same matter delivered: the bad
-    ending was answered. Scheduled jobs carry no matter: any later delivered
-    scheduled run of the lane answers them."""
+    """A later task in the same kind of work on the same matter delivered: the bad
+    ending was answered. Scheduled tasks carry no matter: any later delivered
+    scheduled run of the kind of work answers them."""
     for other in jobs:
         if other is job or other.lane != job.lane or other.last[1] != "DELIVERED":
             continue
@@ -439,7 +439,7 @@ CLOSED_PATH = CONTRACT_PATH.parent / "work-health-closed.yaml"
 
 
 def load_closed(path: Path = CLOSED_PATH) -> set[tuple[str, str]]:
-    """(seat, job id) pairs SMD closed with a written reason (see the file).
+    """(seat, task id) pairs SMD closed with a written reason (see the file).
     An entry without a reason is refused: the reason is the record."""
     raw = yaml.safe_load(path.read_text(encoding="utf-8")) if path.exists() else None
     out: set[tuple[str, str]] = set()
@@ -456,22 +456,22 @@ def load_closed(path: Path = CLOSED_PATH) -> set[tuple[str, str]]:
 
 
 def _queue_clock(job: Job, jobs: list[Job], cfg: Config, now: datetime) -> Optional[datetime]:
-    """When a queued job's wait began to count, or None while it is still
+    """When a queued task's wait began to count, or None while it is still
     rightly waiting.
 
-    A lane does not start a job while a child of a lane it waits for is live
-    (work-kinds.yaml ``waits_for``, the runner's ``BUSY_PIDS``). So a queued job
-    behind a RUNNING job of such a lane, inside that job's own run limit, is
-    waiting, not stuck: on 2026-11-04 a negotiation job queued behind a running
-    demand job was listed as stuck after 15 minutes. A blocker that hangs is
+    A kind of work does not start a task while a child of a kind of work it waits for is live
+    (work-kinds.yaml ``waits_for``, the runner's ``BUSY_PIDS``). So a queued task
+    behind a RUNNING task of such a kind of work, inside that task's own run limit, is
+    waiting, not stuck: on 2026-11-04 a negotiation task queued behind a running
+    demand task was listed as stuck after 15 minutes. A blocker that hangs is
     still caught, by its own run limit. Once the blockers end, the queue limit
     counts from the last of them, not from the submission.
 
-    A lane also waits for ITSELF: the runner starts one job at a time per lane,
-    oldest first (runners/tasks/tasks/daemon.py), so a job queued behind a running
-    job of its own lane is waiting too. On 2026-11-17 one request queued two
+    A kind of work also waits for ITSELF: the runner starts one task at a time per kind of work,
+    oldest first (runners/tasks/tasks/daemon.py), so a task queued behind a running
+    task of its own kind of work is waiting too. On 2026-11-17 one request queued two
     chronologies; the second, a few dozen pages, waited behind the first, a
-    few thousand pages, and was listed stuck after 30 minutes while the lane
+    few thousand pages, and was listed stuck after 30 minutes while the kind of work
     was doing exactly what it should."""
     since = job.last[0]
     waits = (job.lane, *work_kinds.KIND_WAITS_FOR.get(job.lane, ()))
@@ -497,8 +497,8 @@ def job_items(
     holds: Optional[list[dict]] = None,
     revoked: Optional[set[str]] = None,
 ) -> list[Item]:
-    """``revoked``: the lane keys the seat's authored file revokes (a job waiting on one
-    is the work runner's, ``work_health_revoked``); None reads them from this checkout."""
+    """``revoked``: the kind keys the seat's authored file revokes (a task waiting on one
+    is the workspace's, ``work_health_revoked``); None reads them from this checkout."""
     tasks = tasks_from_rows(rows)
     closed_work_kinds = work_health_revoked.revoked_keys(seat) if revoked is None else revoked
     out: list[Item] = []
@@ -510,11 +510,11 @@ def job_items(
         name = _task_name(job, cfg)
         work_kind_key = work_health_revoked.lane_hold(job, holds, parse_ts) if state in IN_FLIGHT else None
         waiting = work_health_revoked.closed_wait(seat, job, name, work_kind_key, closed_work_kinds, now, item)
-        if waiting is not None:  # a lane SMD closed on purpose: the work runner's, never a proof to run
+        if waiting is not None:  # a kind SMD closed on purpose: the workspace's, never a proof to run
             out += waiting
             continue
         if work_kind_key:
-            # Held by the lane gate (PR #3148) until SMD's proof run: waiting,
+            # Held by the kind gate (PR #3148) until SMD's proof run: waiting,
             # not running and not stuck.
             out.append(
                 item(
@@ -564,7 +564,7 @@ def job_items(
 
 
 def _ended_item(seat: str, job: Job, name: str) -> Item:
-    """A job that ended held or failed: open work until someone decides."""
+    """A task that ended held or failed: open work until someone decides."""
     ts, state, reason = job.last
     why = f" ({reason})" if reason else ""
     kind = "job_held" if state == "HELD" else "job_failed"
@@ -592,7 +592,7 @@ def _noted_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> O
                 job=job.job_id)  # fmt: skip
 
 
-#: A job that DELIVERED, but only after a person stepped in. The requester has
+#: A task that DELIVERED, but only after a person stepped in. The requester has
 #: the work and waits on nothing; the cause is SMD's to make code. Its own kind,
 #: not ``job_hand_step`` (work SMD still owes a firm person), so the two-hour
 #: "still waiting" reminder never mails it as owed (2026-12-05: two such lines
@@ -636,7 +636,7 @@ def _hand_step_item(
 
 def answers(row: dict) -> Optional[str]:
     """The request a reply that went out answered, or None when ``row`` is not one. The seat's own reply plugin
-    writes REPLY_SENT; a reply the broker sends itself (the firm's workspace's, a job's, an SMD note) has only the
+    writes REPLY_SENT; a reply the broker sends itself (the firm's workspace's, a task's, an SMD note) has only the
     broker's CONFIRM_SEND_DISPATCHED. The seat's request cards read the same two (overlay ``shared/request_answers``)."""
     md, action = meta(row), row.get("action_type")
     if action == "REPLY_SENT" or (action == "CONFIRM_SEND_DISPATCHED" and md.get("outcome") == "sent"):
@@ -649,8 +649,8 @@ def request_items(
     seat: str, rows: list[dict], cfg: Config, now: datetime, closed: Optional[set[tuple[str, str]]] = None
 ) -> list[Item]:
     """A firm person's request (INBOUND_RECEIVED, trust_class internal) that no
-    reply answered (:func:`answers`). Unlike the seat's own NO REPLY card, a job row
-    does NOT excuse it: the acknowledgement is owed whether or not a job runs."""
+    reply answered (:func:`answers`). Unlike the seat's own NO REPLY card, a task row
+    does NOT excuse it: the acknowledgement is owed whether or not a task runs."""
     first_seen: dict[str, datetime] = {}
     replied = {answers(row) for row in rows}
     held: dict[str, tuple[datetime, Optional[str]]] = {}

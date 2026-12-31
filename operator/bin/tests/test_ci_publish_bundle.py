@@ -243,7 +243,7 @@ def _tarball_member(prefix: Path, member: str) -> bytes:
 
 def test_the_manifest_and_the_bundle_carry_the_same_work_kind_fingerprints(tmp_path: Path) -> None:
     """FALSIFIER: a seat reads the file, the release controller the manifest; if
-    they differ, the controller pauses a job the seat then refuses to resume."""
+    they differ, the controller pauses a task the seat then refuses to resume."""
     proc, prefix, _events = _publish(tmp_path)
     assert proc.returncode == 0, proc.stdout + proc.stderr
     (manifest_path,) = prefix.glob("*.json")

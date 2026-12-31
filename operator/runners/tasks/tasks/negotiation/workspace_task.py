@@ -1,20 +1,20 @@
 """The firm's workspace takes a waiting negotiation watch run from the seat, and gives it back.
 
-    python -m tasks.negotiation.workspace_task take <job_id> --by workrunner
-    python -m tasks.negotiation.workspace_task progress <job_id> <marker> --by workrunner [--cents N]
-    python -m tasks.negotiation.workspace_task release <job_id> --by workrunner
-    python -m tasks.negotiation.workspace_task end <job_id> could-not <reason_code> --by workrunner [--cents N]
+    python -m tasks.negotiation.workspace_task take <task_id> --by workrunner
+    python -m tasks.negotiation.workspace_task progress <task_id> <marker> --by workrunner [--cents N]
+    python -m tasks.negotiation.workspace_task release <task_id> --by workrunner
+    python -m tasks.negotiation.workspace_task end <task_id> could-not <reason_code> --by workrunner [--cents N]
 
 and what the run works from and what it enters:
-``python -m tasks.negotiation.plan_by_workspace <job_id> --by workrunner`` (read only) and
-``python -m tasks.negotiation.enter_by_workspace <job_id> <record.json> --by workrunner --dry-run`` then
-``--confirm <digest> --plan <plan>``, which enters the rows, sends the notices and ends the job delivered.
+``python -m tasks.negotiation.plan_by_workspace <task_id> --by workrunner`` (read only) and
+``python -m tasks.negotiation.enter_by_workspace <task_id> <record.json> --by workrunner --dry-run`` then
+``--confirm <digest> --plan <plan>``, which enters the rows, sends the notices and ends the task delivered.
 
-Root only, on the seat, with the jobs venv's python. Each prints one JSON line and exits 0 (done),
+Root only, on the seat, with the tasks venv's python. Each prints one JSON line and exits 0 (done),
 4 (already so: an idempotent repeat, nothing written), 2 (refused, nothing written) or 3 (a write
 failed partway; the same command again finishes it).
 
-The take, progress, release and end are every lane's (``tasks.workspace_take``, which says how each
+The take, progress, release and end are every kind's (``tasks.workspace_take``, which says how each
 works); this module binds them to the negotiation watch:
 
 * the WAITING ROW is ``queued`` (the broker's ``negotiation_task_submit`` queues each weekday slot's
@@ -27,7 +27,7 @@ works); this module binds them to the negotiation watch:
   (``workspace_write.busy``): only its own confirm finishes it.
 
 WHY (2026-12-08). The weekday watch missed real offers, demands and a carrier's acceptances
-(``docs/plans/job-runner/remaining-kinds.md``, "Negotiation"). It moves onto the rebuilt job runner
+(``docs/plans/job-runner/remaining-kinds.md``, "Negotiation"). It moves onto the Document Deliverables System
 in the firm's workspace, where the readers each list every matter's events and code counts the entries
 they give alike (``votes``); the seat keeps the writes, the cursor and what the firm is emailed.
 """
@@ -53,7 +53,7 @@ BINDING = wt.Binding(
     marker_max=MARKER_MAX,
     debit_now=False,
     keep_fields=("attempts", "cents"),
-    # The lane's own settings, and the Smokeball client's (the names the daemon passes its children).
+    # The kind's own settings, and the Smokeball client's (the names the daemon passes its children).
     env=(
         daemon_mod.SOCKET_ENV,
         seat_config.SLUG_VAR,
@@ -69,7 +69,7 @@ BINDING = wt.Binding(
 
 
 def build() -> Any:
-    """The negotiation lane as the seat runs it, or None when the seat runs none."""
+    """The negotiation kind of work as the seat runs it, or None when the seat runs none."""
     from ..negotiation_work_kind import build_work_kind
 
     return build_work_kind(daemon_mod.build())
@@ -88,8 +88,8 @@ def release(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
 
 
 def end(d: Any, job_id: str, *, by: str, code: str, cents: int | None = None) -> dict[str, Any]:
-    """The job ended failed, and its plan read's kept reads removed (``plan_budget.forget``; a release's
-    ``keep_only`` removes them with the rest of the job dir)."""
+    """The task ended failed, and its plan read's kept reads removed (``plan_budget.forget``; a release's
+    ``keep_only`` removes them with the rest of the task dir)."""
     out = wt.end(d, job_id, by=by, code=code, b=BINDING, cents=cents)
     plan_budget.forget(d, job_id)
     return out

@@ -1,17 +1,17 @@
-"""The kind of job a ``task_done`` request card names (``task.kind``).
+"""The kind of task a ``task_done`` request card names (``task.kind``).
 
-A kind is the job's WORK_KIND-PROOF KEY, the name the lane-proof gate already gives
-each kind of job (``operator/runners/tasks/tasks/work_kind_proof.py`` ``work_kind_key``):
-the lane's skill, plus the class for the lanes whose classes are different
-jobs. SMD reads it to count how each kind of job ended, so a kind that is not
-the key the gate really uses would count one job under another's name. Hence
+A kind is the task's WORK_KIND-PROOF KEY, the name the kind proof gate already gives
+each kind of task (``operator/runners/tasks/tasks/work_kind_proof.py`` ``work_kind_key``):
+the kind's skill, plus the class for the kinds of work whose classes are different
+tasks. SMD reads it to count how each kind of task ended, so a kind that is not
+the key the gate really uses would count one task under another's name. Hence
 the rule: a kind is named only when the ledger row says exactly which key the
-job ran under, and is None otherwise, never the bare skill of a lane whose
+task ran under, and is None otherwise, never the bare skill of a kind of work whose
 key carries a class.
 
-What each lane's ledger row says, mirrored from ``work_kind_key``:
+What each kind's ledger row says, mirrored from ``work_kind_key``:
 
-* drafting: ``document_class``, with ``revise_`` before it when the job
+* drafting: ``document_class``, with ``revise_`` before it when the task
   revises a delivered document (``revise_of`` set; work_kind_proof.py:102-106, the
   ledger writes ``revise_of`` only on a revision, drafting_ledger.py:548-562).
   An amended discovery response (work_kind_proof.py:96-100) is marked only on the
@@ -20,12 +20,12 @@ What each lane's ledger row says, mirrored from ``work_kind_key``:
   their own keys (work_kind_proof.py:108-122); a ``status`` list is the skill alone
   (work_kind_proof.py:134, the fall-through), which is the key that list is proven
   under. A NULL report (a row older than the column) names no kind.
-* every other lane: no class column, so no kind. Their keys depend on the
+* every other kind of work: no class column, so no kind. Their keys depend on the
   envelope (a chronology update, work_kind_proof.py:129-133), not on the row.
 
 A ledger older than a column the statement names fails as "no such column"
-when the statement is prepared; the lane then reads through today's
-statements and its jobs carry no kind.
+when the statement is prepared; the kind of work then reads through today's
+statements and its tasks carry no kind.
 """
 
 from __future__ import annotations
@@ -52,9 +52,9 @@ _LITIGATION_KEYED = frozenset({"deadlines", "reassign", "discovery12"})
 #: The litigation report whose key is the skill alone (work_kind_proof.py:134).
 _LITIGATION_PLAIN = "status"
 
-#: The per-lane job reads with the class column, placed before the id so the
-#: id stays the last column (``heartbeat._request_by_job`` reads ``row[-1]``).
-#: A lane absent here has no class column and reads through today's statements.
+#: The per-kind task reads with the class column, placed before the id so the
+#: id stays the last column (``heartbeat._request_by_task`` reads ``row[-1]``).
+#: A kind of work absent here has no class column and reads through today's statements.
 KIND_SQL = {
     "drafting": (
         "SELECT request_ref, state, reason, matter_number, updated_at, attempt,"
@@ -73,7 +73,7 @@ KIND_SQL = {
 def work_kind_rows(
     conn: sqlite3.Connection, lane: str, horizon: str, fallbacks: tuple[str, ...]
 ) -> list:
-    """One lane's job rows as ``(ref, state, reason, matter, updated_at,
+    """One kind's task rows as ``(ref, state, reason, matter, updated_at,
     attempt, task_class, id)``. Tries the class read, then each of today's
     statements in ``fallbacks`` (which carry no class) on "no such column".
     Any other error, "no such table" included, is the caller's."""
@@ -91,7 +91,7 @@ def work_kind_rows(
 
 
 def kind_of(lane: str, task_class: object) -> str | None:
-    """The job's lane-proof key, or None when its row does not say which."""
+    """The task's kind proof key, or None when its row does not say which."""
     skill = work_kinds.KIND_SKILL.get(lane)
     if skill is None or lane not in KIND_SQL or not isinstance(task_class, str):
         return None

@@ -16,7 +16,7 @@ So the script's read becomes a source, and the whole design is about keeping it
 that and nothing more:
 
 * **A projection, not a payload.** Only DATE atoms and validated
-  ``(matterNumber, dates)`` records are handed over and seeded. An ACK code, a
+  ``(matterNumber, dates)`` records are handed and seeded. An ACK code, a
   subject line, a matter caption or a sentence of the script's prose never
   reaches the register — a value the script composed must not verify just
   because the script wrote it down. Records seed as ASSOCIATIONS (pairs), so a

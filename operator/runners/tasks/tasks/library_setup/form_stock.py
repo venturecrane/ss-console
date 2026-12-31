@@ -1,5 +1,5 @@
 """SMD stocks one of a firm's own served form-interrogatory sets (the court's
-DISC-001, a fillable PDF) for its document library (2026-12-13): the jobs half
+DISC-001, a fillable PDF) for its document library (2026-12-13): the tasks half
 of the root writer ``establish_intake/library_form.py``.
 
 Run in the client's ops workspace by SMD, with a set the firm served

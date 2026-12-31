@@ -60,7 +60,7 @@ print("@@SEAT@@" + json.dumps({"ok": True, "folder_id": folder_id, "file_id": p.
 """
 )
 
-#: The matter's responsible attorney by name, the drafting lane's own read (form_letter_facts.responsible_attorney).
+#: The matter's responsible attorney by name, the drafting kind's own read (form_letter_facts.responsible_attorney).
 ATTORNEY_SCRIPT = PROGRAMS["responsible_attorney"]
 
 #: The matters whose number, title or parties match the words: the connector's own matter search (Smokeball's

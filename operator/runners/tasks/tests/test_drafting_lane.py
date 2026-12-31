@@ -1,5 +1,5 @@
-"""The daemon's drafting lane: its own queue, the drafting verbs, the wake text,
-deferral on the drafting inputs only, and its start beside the demand lane."""
+"""The daemon's drafting kind of work: its own queue, the drafting verbs, the wake text,
+deferral on the drafting inputs only, and its start beside the demand kind of work."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ class FakeClient:
             return {"ok": True, "used": 0, "remaining": 5, "cents_used": 1234}
         if a.startswith("delivery_"):  # the daemon's proven-delivery verbs (proof/watch.py)
             return {"ok": True, "replies": []}
-        if a == "task_note_send":  # a delivered job's lost-wake reply in code (tasks/task_notes.py)
+        if a == "task_note_send":  # a delivered task's lost-wake reply in code (tasks/task_notes.py)
             row = self.rows.get(req["job_id"]) or {}
             return {"ok": True, "outcome": "sent", "state": row.get("state", ""), "stop_class": "", "key": "k"}
         raise AssertionError(f"the drafting lane must speak only drafting verbs, not {a}")
@@ -183,7 +183,7 @@ def test_the_daemon_starts_the_drafting_work_kind_beside_the_demand_work_kind_an
     monkeypatch.setattr(negotiation_work_kind, "start_work_kind", lambda *_a, **_k: started.append("negotiation"))
     monkeypatch.setattr(medchron_work_kind, "start_work_kind", lambda *_a, **_k: started.append("medchron"))
     lanes.start_work_kinds(object(), stop=lambda: True, poll_seconds=1.0)
-    # one lane failing to start stops none of the others
+    # one kind of work failing to start stops none of the others
     assert started == ["demand", "litigation", "negotiation", "medchron"]
 
 

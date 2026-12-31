@@ -1,4 +1,4 @@
-"""Broker-owned ledger for demand jobs: the gap audit and draft demand a firm
+"""Broker-owned ledger for demand tasks: the gap audit and draft demand a firm
 administrator asks the Operator for (docs/specs/operator/demand-drafting-routine.md).
 
 THE CONTRACT the request edge (broker verbs, overlay tool, skill) and the runner
@@ -10,9 +10,9 @@ work to the page allowance and record a demand's reads as chronology coverage
 (review of the plan, 2026-10-06). Same audit db file, same broker writer, same
 monotonic states, for the reasons ``medchron_ledger`` gives.
 
-THE ENVELOPE (``validate_envelope``), written to ``<queue>/<job_id>.json``:
+THE ENVELOPE (``validate_envelope``), written to ``<queue>/<task_id>.json``:
 
-    matter            {"id": uuid, "number": str}      the matter the job READS
+    matter            {"id": uuid, "number": str}      the matter the task READS
     file_to           {"id": uuid, "number": str}|null  where it FILES (null: the
                                                         same matter; a rehearsal
                                                         names the library matter)
@@ -32,16 +32,16 @@ THE WAKE (the runner's completion, for the DELIVER turn): ``job_id``, ``kind:
 ([{name, size}] as read back), ``requested_by``, ``request_ref``, ``reason``.
 
 THE ALLOWANCE is a COUNT of demands per billing cycle (the firm's authored
-``demand_allowance_per_cycle``), on the chronology cycle's anchor. A job counts
+``demand_allowance_per_cycle``), on the chronology cycle's anchor. A task counts
 while it is IN FLIGHT (submitted, running: the slot is reserved, so two
 submits cannot both take the last one) and once it recorded cents, whatever it
 ended as. HELD is FINAL in the runner (nothing drives held -> failed), so a
-held job reserves nothing and does not block its matter: only its paid cents
-count, and a new request on the matter is a new job. A job that ended before any paid stage (a premise failure, a cap
+held task reserves nothing and does not block its matter: only its paid cents
+count, and a new request on the matter is a new task. A task that ended before any paid stage (a premise failure, a cap
 estimate over the limit) and paid nothing does not.
 
 SUBMIT IS ATOMIC (review 2026-10-06). ``submit`` re-checks, inside one
-``BEGIN IMMEDIATE`` transaction, that the request email has no job yet
+``BEGIN IMMEDIATE`` transaction, that the request email has no task yet
 (``request_ref`` is UNIQUE), that no demand is unfinished on the matter, and
 that the cycle has a demand left, so two concurrent submits cannot both pass.
 
@@ -51,7 +51,7 @@ spend is the sum of the increases inside it (``spend_between``).
 
 THE REPLY is once per (attempt, outcome): ``mark_replied`` is a compare-and-set
 on ``reply_key``, so a restart or a second wake can never send a second reply
-for the same outcome, while a job that fails, is resumed (``attempt`` + 1) and
+for the same outcome, while a task that fails, is resumed (``attempt`` + 1) and
 ends again gets the one reply its new outcome is owed.
 """
 
@@ -73,7 +73,7 @@ STATES = ("submitted", "running", "held", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
 #: A move INTO one of these states with no reason of its own clears the reason
 #: an earlier hold or failure left on the row (medchron_ledger, #3097): a
-#: resumed job delivered with its failure reason still on the row had the
+#: resumed task delivered with its failure reason still on the row had the
 #: DELIVER turn tell the firm about refusals the filed document never had.
 REASON_CLEARING = frozenset({"running", "delivered"})
 AUDIT_TYPE = {
@@ -92,7 +92,7 @@ _ALLOWED_NEXT = {
     "failed": {"running"},
 }
 #: The release edge (``work_kind_take.release_table``, 2026-12-11): the firm's workspace gives a demand it took
-#: back to the lane gate's wait, ``submitted`` with its ``task_for_workspace: <key>`` note
+#: back to the kind gate's wait, ``submitted`` with its ``task_for_workspace: <key>`` note
 #: (``tasks.demand.workspace_task``). Off the table above, and illegal, word for word, for any row the
 #: workspace did not take: the old route's running row carries no ``workrunner`` reason.
 RELEASE_EDGE = ("running", "submitted")
@@ -128,9 +128,9 @@ CREATE_SQL = (
     ")"
 )
 CREATE_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_demand_tasks_created ON demand_tasks(created_at)"
-#: One job per request email (the idempotency key).
-#: One job per request email, except a person's re-run of a finished job,
-#: which carries the same email and names the job it supersedes. The first
+#: One task per request email (the idempotency key).
+#: One task per request email, except a person's re-run of a finished task,
+#: which carries the same email and names the task it supersedes. The first
 #: version of this index keyed on request_ref alone and is dropped on upgrade.
 DROP_OLD_UNIQUE_REF_SQL = "DROP INDEX IF EXISTS uq_demand_tasks_request_ref"
 CREATE_UNIQUE_REF_SQL = (
@@ -171,9 +171,9 @@ class EnvelopeError(ValueError):
 
 
 class SubmitRefused(ValueError):
-    """A valid request the ledger will not queue NOW (a duplicate, a job
+    """A valid request the ledger will not queue NOW (a duplicate, a task
     already on the matter, the cycle's allowance spent). ``job_id`` names the
-    job it collided with, when there is one."""
+    task it collided with, when there is one."""
 
     def __init__(self, message: str, job_id: str | None = None) -> None:
         super().__init__(message)
@@ -225,7 +225,7 @@ def validate_envelope(req: Any) -> dict[str, Any]:
 
 
 class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
-    """The demand lane on the shared ledger (``work_kind_ledger``): its tables, its
+    """The demand kind on the shared ledger (``work_kind_ledger``): its tables, its
     DDL, its cents check and its UPDATE."""
 
     TASKS = "demand_tasks"
@@ -253,7 +253,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
         effective_from: str | None = None,
         exclude: str = "",
     ) -> dict[str, Any]:
-        """Demands used and remaining this cycle, without ``exclude`` (the job
+        """Demands used and remaining this cycle, without ``exclude`` (the task
         asking, so it never counts against its own slot). Unauthored is
         ``authored: False`` with nothing remaining: the fail-closed answer."""
         window = cycle_window(now or _iso_utc(), anchor_day, effective_from)
@@ -277,7 +277,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
 
     # -- intake ------------------------------------------------------------
     def active_on_matter(self, matter_id: str) -> str | None:
-        """An unfinished demand job on this matter, which a second submit would duplicate."""
+        """An unfinished demand task on this matter, which a second submit would duplicate."""
         conn = self._connect()
         try:
             row = conn.execute(
@@ -300,8 +300,8 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
     ) -> str:
         """Row, then queue file, so an envelope on disk always has its row.
 
-        ``supersedes`` makes this a RE-RUN of that finished job: the same email
-        may queue again, once per superseded job, with every other check intact.
+        ``supersedes`` makes this a RE-RUN of that finished task: the same email
+        may queue again, once per superseded task, with every other check intact.
 
         The duplicate, the matter and (when ``allowance`` is given) the cycle
         are re-checked inside one ``BEGIN IMMEDIATE``, so concurrent submits
@@ -332,7 +332,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
             if allowance is not None:
                 window = cycle_window(now, anchor_day, effective_from)
                 used = self._used(conn, window.start, window.end)
-                # The count as it stood goes on the job's row (task_measures.py); under the
+                # The count as it stood goes on the task's row (task_measures.py); under the
                 # seat's ``limits.mode: proceed`` a demand past it is queued all the same.
                 counted = {"count_allowance": allowance, "count_used": used}
                 if used >= allowance and not task_measures.lifted():
@@ -389,7 +389,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
 
     # -- the runner's report -----------------------------------------------
     def _next(self) -> dict[str, Any]:
-        """The lane's table of moves plus the release edge (``lane_take``)."""
+        """The kind's table of moves plus the release edge (``work_kind_take``)."""
         return release_table(_ALLOWED_NEXT, RELEASE_EDGE)
 
     def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:

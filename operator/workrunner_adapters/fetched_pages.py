@@ -48,14 +48,14 @@ def saved_page(home: Path, fid: str, page: int) -> Path:
 
 
 def lay(home: Path, fid: str, path: Path, pages: list[int], mark: bool = False) -> tuple[list[Path], list[int]]:
-    """(each page laid out, the pages still not read): each page's own text layer, read by the jobs venv's PDF
+    """(each page laid out, the pages still not read): each page's own text layer, read by the tasks venv's PDF
     library; none for a file that is no PDF, or when the library is missing. ``mark``: the check's own lay
     (:func:`lay_cited`), each page marked as laid by it."""
     from workrunner_adapters.chron_records import is_pdf
     from workrunner_adapters.seat_home import write_whole
 
     try:
-        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
+        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the tasks venv has it; CI may not
 
         sheets = PdfReader(str(path)).pages if is_pdf(path) else []
         texts = {n: (sheets[n - 1].extract_text() or "").strip() for n in pages if 1 <= n <= len(sheets)}

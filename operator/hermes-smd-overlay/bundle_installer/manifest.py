@@ -63,7 +63,7 @@ LAYOUT_LATEST_TEMPLATE = "fleet/bundles/{name}/layout-{layout}/latest.json"
 UNKEYED_LAYOUT = 1
 
 MAX_MANIFEST_BYTES = 64 * 1024
-#: The jobs bundle is two venvs (a few hundred MB); past this is a mistake or an
+#: The tasks bundle is two venvs (a few hundred MB); past this is a mistake or an
 #: attempt to fill the volume, and the release is refused.
 MAX_TARBALL_BYTES = 2 * 1024 * 1024 * 1024
 

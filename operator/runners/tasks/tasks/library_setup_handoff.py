@@ -1,10 +1,10 @@
-"""The made library file, handed from the jobs runner to the root writer.
+"""The made library file, handed from the task runner to the root writer.
 
 The child filed the made file in the firm's Document Library and left its bytes
-in the job's data folder (``library_setup/accept.py``). This, in the root daemon:
+in the task's data folder (``library_setup/accept.py``). This, in the root daemon:
 
 1. hands the bytes and what the child recorded to the broker
-   (``library_setup_accept_submit``, root only). The broker checks the job row
+   (``library_setup_accept_submit``, root only). The broker checks the task row
    and the bytes' sha256 and spools a ``library_accept`` run in the shape of
    ``establish_intake/library_accept.SUBMISSION_FIELDS``;
 2. waits for the intake's answer (``library_setup_accept_status``): the root

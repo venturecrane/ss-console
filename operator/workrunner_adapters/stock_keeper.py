@@ -8,7 +8,7 @@
 
 WHY (2026-12-21). Every document the Operator makes starts from the firm's Document Library, in the firm's own
 format and the signing attorney's own voice. Stocking it with each attorney's own finals was hand work; this is
-that loop as a standing job on the firm's ops workspace, with no model: the firm's matters listed, each kind's
+that loop as a standing task on the firm's ops workspace, with no model: the firm's matters listed, each kind's
 candidates judged (``tasks.firmbase.own_papers``: not the Operator's paper, by the seat's write record and the
 file's owner and marks, ``uploader.verdict``; the kind's length; one roster signer), planned against what the
 library holds (three per kind, set type and attorney; a byte budget per kind) and submitted one at a time
@@ -21,7 +21,7 @@ pass of every kind under the rules as they are now": while the last one is newer
 kind, and ran under the same rules file (its digest, :func:`rules_digest`, read with no import), ``run`` exits
 making no seat call at all. A kind whose rule is new (or that a ``--kind`` pass, or a seat on an older image,
 left out) is not covered, so the next tick runs a pass: verdicts are kept per kind, file and
-version, so nothing is reset and only the new kind's files are judged. A kind the seat's jobs package does not
+version, so nothing is reset and only the new kind's files are judged. A kind the seat's tasks package does not
 know yet is answered ``kind_not_on_seat`` before any download and nothing of it is kept.
 
 It stops stocking for the run, and says so, when the roster cannot be read (never read as "nobody"), when the
@@ -109,7 +109,7 @@ class Keeper:
     pass_id: Any = 0
     #: Only these kinds this invocation (``--kind``); empty, every kind with a rule.
     kinds: tuple[str, ...] = ()
-    #: The kinds the seat's own jobs package did not know this invocation (``seat_stock_scripts.SEAT_BEHIND``).
+    #: The kinds the seat's own tasks package did not know this invocation (``seat_stock_scripts.SEAT_BEHIND``).
     behind: set[str] = field(default_factory=set)
     #: False for a retry of the kinds a seat did not know (:func:`behind_retry`): the last pass's matters and
     #: listings are used as they are, never read again, so a seat behind for a kind costs no hourly re-listing.

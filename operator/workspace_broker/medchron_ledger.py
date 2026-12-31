@@ -1,10 +1,10 @@
-"""Broker-owned ledger for chronology-package jobs (routine 11, ss#2614).
+"""Broker-owned ledger for chronology-package tasks (routine 11, ss#2614).
 
-One row per job the Operator (or root on the box) submits; the row is the small
+One row per task the Operator (or root on the box) submits; the row is the small
 durable record the console reads and the monthly allowance is counted from:
 states, counts, cents, the delivery folder. Never document content, never a
 page of text. The envelope the runner consumes is written beside it as
-``queue/<id>.json``; the run's working files live under the root-owned jobs
+``queue/<id>.json``; the run's working files live under the root-owned tasks
 dir and are wiped after delivery.
 
 WHY this table lives in the audit db file: the broker holds the only RW handle on that file, it sits
@@ -29,7 +29,7 @@ States and the audit type each transition pins:
     failed     MEDCHRON_TASK_FAILED
 
 Transitions are monotonic except held -> running (a seat pause lifting, or a
-hold the firm resolved and resubmitted through a fresh run of the same job, or
+hold the firm resolved and resubmitted through a fresh run of the same task, or
 an audit-gate or visit-check hold a person resumes through `medchron_task_resume`) and
 failed -> running (a resume, ss#2903: the defect was fixed and the stages the
 state file already finished are still good). `delivered` remains a dead end.
@@ -82,9 +82,9 @@ _ALLOWED_NEXT = {
     "delivered": set(),
     # The resume edge (ss#2903). NOT a loosening into "anything may be retried":
     # a resume is requested by a person through `medchron_task_resume`, which
-    # refuses without a reason, and the daemon re-queues the job so the driver
+    # refuses without a reason, and the daemon re-queues the task so the driver
     # skips the stages already `done` in state.json. What it replaces is a fresh
-    # job that re-pays every completed stage: one matter paid $62.01 and
+    # task that re-pays every completed stage: one matter paid $62.01 and
     # then $62.80 to die at `merge` twice, while the same rescue done by hand on
     # a later matter cost $4 against $104.
     #
@@ -140,7 +140,7 @@ CREATE_WORK_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_medchron_tasks_work ON m
 # though no caller value reaches the text, and a literal is easier to check by
 # eye anyway. The guard below is what keeps the literal honest: adding a
 # terminal state without widening the SQL would silently start matching
-# finished jobs as duplicates, refusing rebuilds the firm is entitled to.
+# finished tasks as duplicates, refusing rebuilds the firm is entitled to.
 _TERMINAL_ORDERED = tuple(sorted(TERMINAL))
 if len(_TERMINAL_ORDERED) != 2:  # pragma: no cover - a wiring error, not a runtime path
     raise RuntimeError(f"_ACTIVE_TWIN_SQL is written for 2 terminal states, TERMINAL has {len(_TERMINAL_ORDERED)}")
@@ -148,11 +148,11 @@ if len(_TERMINAL_ORDERED) != 2:  # pragma: no cover - a wiring error, not a runt
 # A HELD row stops blocking in two cases (2026-10-13, an A&P matter): when a later
 # delivery on the same matter exists (the held work was delivered or replaced,
 # so a resubmission is a new ask, not a twin), and when the hold is older than
-# the runner's held-job retention window (its workdir and queue file are wiped,
+# the runner's held-task retention window (its workdir and queue file are wiped,
 # so it can never resume and nothing is waiting behind it). Before this, a
 # 3-week-old upload hold whose package had been delivered twice since refused
 # a Named Administrator's fresh request as a "duplicate", and the request left
-# the chronology lane entirely.
+# the chronology kind entirely.
 _ACTIVE_TWIN_SQL = (
     "SELECT j.id, j.state FROM medchron_tasks j "
     "WHERE j.work_digest = ? AND j.work_digest IS NOT NULL AND j.state NOT IN (?, ?) "
@@ -162,7 +162,7 @@ _ACTIVE_TWIN_SQL = (
     "ORDER BY j.created_at DESC LIMIT 1"
 )
 
-#: The runner wipes a held job's workdir AND its queue file after this long
+#: The runner wipes a held task's workdir AND its queue file after this long
 #: (`tasks/retention.py` DEFAULT_HELD_WIPE_HOURS, one working week). A hold
 #: past it cannot resume, so it is not work a resubmission would duplicate.
 HELD_STALE_AFTER = timedelta(hours=24 * 7)
@@ -184,7 +184,7 @@ PROJECTION = (
     "folder_id",
     # 2026-09-16: the console groups attempts of one piece of work the way the
     # seat's debit does, so it needs the key. Byte-pinned to the overlay's
-    # `_MEDCHRON_JOBS_COLUMNS`; bumped together (OVERLAY_REF).
+    # `_MEDCHRON_TASKS_COLUMNS`; bumped together (OVERLAY_REF).
     "work_digest",
     # 2026-09-17: the covered/uncovered document id sets (routine 11's UPDATE
     # reads its delta from them). Ids and counts only, never a document and
@@ -198,14 +198,14 @@ PROJECTION = (
     # no reader shows it until its wording is decided.
     "kind",
     "stage",
-    # 2026-12-02 (``medchron_redo``): the delivered job a redo rebuilds, an
+    # 2026-12-02 (``medchron_redo``): the delivered task a redo rebuilds, an
     # id only. The console leaves a redo's pages out of the cycle's use the
     # way ``_DEBITS_SQL`` does; byte-pinned to the overlay's
-    # `_MEDCHRON_JOBS_COLUMNS`.
+    # `_MEDCHRON_TASKS_COLUMNS`.
     "redo_of",
     # 2026-12-07: a delivery recorded to debit its pages at any cents (0 or 1).
     # The console debits as ``_DEBITS_SQL`` does; byte-pinned to the overlay's
-    # `_MEDCHRON_JOBS_COLUMNS`.
+    # `_MEDCHRON_TASKS_COLUMNS`.
     "pages_debit",
 )
 
@@ -219,15 +219,15 @@ def digest(obj: Any) -> str:
 
 
 #: The envelope fields that describe the WORK, as opposed to who asked for it.
-#: ``digest()`` over the whole envelope cannot answer "is this the same job?",
+#: ``digest()`` over the whole envelope cannot answer "is this the same task?",
 #: because ``requested_by`` and ``request_ref`` are composed by the agent from
 #: the asking message: an administrator who asks twice in one thread produces
 #: two different envelope digests for one piece of work, and the second one is a
 #: second bill. The work digest excludes provenance so the duplicate is visible,
 #: and excludes ``cap_usd`` so lowering the cap on a retry still reads as the
-#: same job rather than a new one. ``redo_of`` (2026-12-02, ``medchron_redo``):
+#: same task rather than a new one. ``redo_of`` (2026-12-02, ``medchron_redo``):
 #: a redo is its own work (its pages never debited, ``_DEBITS_SQL``) and never
-#: reads as a twin of the delivered job it rebuilds; absent, digests are unchanged.
+#: reads as a twin of the delivered task it rebuilds; absent, digests are unchanged.
 _WORK_KEYS = ("matter", "units", "incident", "injuries", "selection", "update", "redo_of")
 
 
@@ -415,12 +415,12 @@ def allowance_from_customer_yaml(path: str | Path) -> int | None:
 
 
 class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.CreditLedger):
-    """The chronology lane on the shared ledger (``work_kind_ledger``): its table,
+    """The chronology kind on the shared ledger (``work_kind_ledger``): its table,
     its DDL, its page credits and its UPDATE. Kept as they were: a record takes
     no write lock first (``BEGIN = None``) and its row after carries no
     ``prev_state``; there is no spend table (the window's debits are its
     cents). The reply-once mark (``ReplyOnce``, 2026-11-13) is taken by the
-    broker's bound reply at its first POST, as on every other lane: before it,
+    broker's bound reply at its first POST, as on every other kind of work: before it,
     a chronology's once-only rested on the bound-reply claim alone."""
 
     TASKS = "medchron_tasks"
@@ -438,12 +438,12 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         #
         # Same reason, 2026-09-17, for ``covered_json``: the covered/uncovered
         # document id sets an UPDATE reads its delta from. Nullable on purpose
-        # — a job delivered before this release covered documents nobody
+        # — a task delivered before this release covered documents nobody
         # recorded, and a guess would silently drop records from the next
         # update (which is the whole defect this column exists to close). The
         # skill treats NULL as "unknown", says so, and submits nothing.
         #
-        # Same reason, 2026-10-17, for ``client_keys``: the clients a job is
+        # Same reason, 2026-10-17, for ``client_keys``: the clients a task is
         # for (medchron_update.client_keys), so a joint matter's delivery
         # refuses a RUN for its own clients only. NULL on an older row reads
         # as every client.
@@ -457,30 +457,30 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         # After the column exists (the debit groups on it).
         conn.execute(CREATE_WORK_INDEX_SQL)
         # 2026-10-29: SMD's page credits (`medchron_credits`), created
-        # beside the jobs table so an existing seat's ledger gains it.
+        # beside the tasks table so an existing seat's ledger gains it.
         medchron_credits.ensure_schema(conn)
 
     # -- the window's debits -----------------------------------------------
-    # ONE rule for pages, documents and cents: a job DEBITS THE WINDOW when it
+    # ONE rule for pages, documents and cents: a task DEBITS THE WINDOW when it
     # recorded cents, whatever state it ended in, and one piece of WORK debits
-    # once however many jobs it took. Counting delivered jobs only (the rule
+    # once however many tasks it took. Counting delivered tasks only (the rule
     # before 2026-09-09) let a run that read 3,000 pages and spent real money
     # against the vendor leave no mark, because it held or failed after the
     # money moved. Counting every launch (the rule before 2026-09-16) charged
-    # one chronology three times. Held-at-zero jobs are not debits: nothing was
+    # one chronology three times. Held-at-zero tasks are not debits: nothing was
     # read and nothing was spent.
     def debits(self, window: Window, exclude_job_id: str | None = None) -> dict[str, int]:
         """The window's debited pages, documents and cents, in one read so the
         three can never disagree about which rows they counted. Rows group by
         `work_digest` (a NULL digest is its own group); pages and documents are
-        the group's MAX, cents its SUM. The window is half-open on a job's
+        the group's MAX, cents its SUM. The window is half-open on a task's
         CREATED time, and the console computes it from the same fixture-pinned
         algorithm (`cycle_window.py`) and groups on the same projected digest,
         so the two surfaces cannot disagree about a period's figure. The
         laptop pipeline (the private engagements repo) meters its own runs
         from one calibration row per delivered unit and already skips the
         running slug, so it has never counted a relaunch twice; it is not a
-        contract surface. `exclude_job_id` leaves out that job's whole work
+        contract surface. `exclude_job_id` leaves out that task's whole work
         group."""
         conn = self._connect()
         try:
@@ -505,7 +505,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         `used`/`remaining` are the allowance's own unit and `unit` says which
         it is, so a caller can never read a page count as a document count.
         The document and cents figures ride alongside for the console and the
-        runner's cost limits. `exclude_job_id` leaves out that job's whole work group,
+        runner's cost limits. `exclude_job_id` leaves out that task's whole work group,
         which is what a resume needs so it is not metered against itself.
 
         `anchor_day` is the firm's billing-cycle day; without one the window is
@@ -520,7 +520,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         """
         window = cycle_window(now or _iso_utc(), anchor_day, effective_from)
         # SMD's page credits (2026-10-29): `credit_figures` nets them out of
-        # the window's debit; `own_credit` is the excluded job's headroom.
+        # the window's debit; `own_credit` is the excluded task's headroom.
         # One read of the window's debits (pages, documents and cents can then
         # never disagree about which rows they counted).
         deb = self.debits(window, exclude_job_id)
@@ -546,7 +546,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
                 **extra,
             }
         # A redo's pages are not debited (``_DEBITS_SQL``); while it runs it may
-        # read up to the delivered job's pages however spent the cycle is
+        # read up to the delivered task's pages however spent the cycle is
         # (``medchron_redo.headroom``).
         if exclude_job_id:
             own_credit = max(own_credit, headroom(self, exclude_job_id))
@@ -621,7 +621,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
 
         **This deliberately does not go through `submit()`.** `submit()` writes a
         queue envelope, and the runner daemon globs that directory and CLAIMS
-        what it finds (`daemon.py` `claim_next`), so submitting synthetic jobs to
+        what it finds (`daemon.py` `claim_next`), so submitting synthetic tasks to
         register history would launch that many real, paid chronology runs. There
         is a test asserting this method leaves the queue directory empty, and it
         is there to stop exactly that regression.
@@ -695,21 +695,21 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         return dict(row)
 
     def active_duplicate(self, envelope: dict[str, Any]) -> tuple[str, str] | None:
-        """``(job_id, state)`` of a job already doing THIS work and not yet
+        """``(job_id, state)`` of a task already doing THIS work and not yet
         finished, or None.
 
-        Terminal jobs are deliberately not matched: a delivered package the firm
+        Terminal tasks are deliberately not matched: a delivered package the firm
         wants rebuilt, or a failed one worth retrying, is a legitimate second
-        submission. A HELD job is matched, because a resubmission of held work
+        submission. A HELD task is matched, because a resubmission of held work
         would hold again at the same gate and the useful answer is to name the
-        job waiting on a decision rather than to queue a twin behind it -- unless
+        task waiting on a decision rather than to queue a twin behind it -- unless
         the hold is SUPERSEDED (a later delivery on the matter) or STALE (past the
-        runner's held-job retention, so it cannot resume). Either kind is not work
+        runner's held-task retention, so it cannot resume). Either kind is not work
         in flight, and refusing a fresh request against it strands the request
         (an A&P matter, 2026-10-13; see `_ACTIVE_TWIN_SQL`).
 
-        The state rides along so the refusal can say what is true of THIS job.
-        "Already running" reads as reassurance, and saying it about a job that
+        The state rides along so the refusal can say what is true of THIS task.
+        "Already running" reads as reassurance, and saying it about a task that
         stopped hours ago for a spend decision would be the kind of confident
         wrong sentence a person then relays to a client.
         """
@@ -727,19 +727,19 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         return medchron_progress.same_person(self, envelope, stale_before)
 
     def person_cover(self, envelope: dict[str, Any]) -> list[dict[str, Any]]:
-        """Per client, the active job already for that person (``medchron_progress``)."""
+        """Per client, the active task already for that person (``medchron_progress``)."""
         return medchron_progress.person_cover(self, envelope, _stale_before())
 
     def work_twin(self, job_id: str) -> dict[str, Any] | None:
-        """Another job carrying THIS job's work that is delivered or still live.
+        """Another task carrying THIS task's work that is delivered or still live.
 
         The refusal a resume needs and `active_duplicate` does not give it
         (ss#2903). That one exempts terminal rows -- deliberately, so a firm may
         resubmit a failed matter -- and is only consulted on submit. But once a
-        later job has re-run and DELIVERED the same work, resuming the older
+        later task has re-run and DELIVERED the same work, resuming the older
         failed row would upload the package onto a matter that already has it.
         The standing example on the first client seat: two failed rows whose
-        third job finished.
+        third task finished.
 
         A row with no `work_digest` cannot be compared, so it never matches;
         that fails toward allowing the resume, which is the recoverable side.
@@ -775,8 +775,8 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         when the matter has no delivered row carrying a record.
 
         Cumulative, not latest, and that is the whole point. A delivery's own
-        record covers only the units of that one job (`covered.py` merges across
-        a job's units and nothing merges across jobs), so reading the newest row
+        record covers only the units of that one task (`covered.py` merges across
+        a task's units and nothing merges across tasks), so reading the newest row
         alone would tell the second update that the FIRST chronology's documents
         were never covered -- and it would re-read the entire matter, thousands
         of pages against a cycle allowance, on every matter, forever.
@@ -785,13 +785,13 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         or uncovered (`union_coverage`, which orders rows by `created_at` itself):
         an update replaces the delivered document, so what the newest chronology
         holds is what the firm holds. An id only older rows name keeps its status
-        from the newest of them. Within one job `merge_covered` still lets
+        from the newest of them. Within one task `merge_covered` still lets
         `uncovered` win across units, which are parts of one delivery.
 
         Only `delivered` rows are considered. That is what makes a `failed` or
         `held` row harmless without touching it -- those rows cannot transition
         out of their state (`_ALLOWED_NEXT`), so filtering is the only cleanup
-        available, and it is also the correct one: a job that failed covered
+        available, and it is also the correct one: a task that failed covered
         nothing.
         """
         conn = self._connect()
@@ -839,7 +839,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
             sets.append("reason=?")
             vals.append(str(fields["reason"] or "")[:500] or None)
         elif state != cur["state"] and state in REASON_CLEARING:
-            # 2026-10-07: a job held at the audit gate was resumed and
+            # 2026-10-07: a task held at the audit gate was resumed and
             # delivered, and its row still carried the hold's reason. The
             # DELIVER turn read it and told the requester two entries
             # needed attorney review; the delivered document had none.
@@ -870,7 +870,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
             sets.append("delivery_json=?")
             vals.append(medchron_addition.added(cur["delivery_json"], fields[medchron_addition.FIELD])[0])
         if fields.get(DEBIT_NOW) is True:
-            # A work-runner job's spend (and, at delivery, its pages) debit the
+            # A workspace task's spend (and, at delivery, its pages) debit the
             # cycle it is recorded in (``medchron_take.debit_now``).
             sets.append("created_at=?")
             vals.append(now)
@@ -881,7 +881,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         """A stage note, answered without a transition: it never writes
         ``state``, only one UPDATE conditioned on ``state='running'``. The
         heartbeat sends notes while the child runs, and one in flight as the
-        job ends (the beat thread is joined with a timeout) would otherwise
+        task ends (the beat thread is joined with a timeout) would otherwise
         commit after the held or failed record and move the row back to
         running; this ledger takes no write lock before reading the row."""
         if not medchron_progress.is_stage_note(state, fields):
@@ -889,7 +889,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         return medchron_progress.apply_note(self, job_id, fields)
 
     def _result(self, row: dict[str, Any], cur: sqlite3.Row, state: str, extra: Any) -> dict[str, Any]:
-        """The row after, as it is: this lane's record never carried ``prev_state``."""
+        """The row after, as it is: this kind's record never carried ``prev_state``."""
         return row
 
 

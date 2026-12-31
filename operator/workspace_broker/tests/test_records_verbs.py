@@ -1,5 +1,5 @@
-"""The ``records_task_submit`` broker verb (records_verbs.py): who may ask, the hand-over to the firm's
-workspace, and the one item SMD is given when a request was not handed over."""
+"""The ``records_task_submit`` broker verb (records_verbs.py): who may ask, the handed request to the firm's
+workspace, and the one item SMD is given when a request was not handed."""
 
 from __future__ import annotations
 
@@ -180,7 +180,7 @@ def test_the_staff_list_reads_as_the_overlays_does(monkeypatch):
     assert staff_list(doc) == mod.staff_list(doc) and staff_list({}) == mod.staff_list({})
 
 
-# ---- not handed over: one item for SMD, and silence ------------------------------------------------
+# ---- not handed: one item for SMD, and silence ------------------------------------------------
 
 
 def test_with_the_switch_off_smd_gets_one_item_and_one_page(seat, off):
@@ -206,7 +206,7 @@ def test_a_closed_item_is_not_opened_and_paged_again_for_the_same_email(seat, of
 
 
 def test_an_email_with_no_rfc_id_is_smds_keyed_on_the_transports_id(seat):
-    """The workspace finds an email by its RFC id, so one without it cannot be handed over."""
+    """The workspace finds an email by its RFC id, so one without it cannot be handed."""
     assert submit(seat["broker"], internet_message_id="")["code"] == "with_smd"
     assert [r["request_ref"] for r in owed(seat["db"])] == [REF]
 

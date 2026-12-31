@@ -53,16 +53,16 @@ DELIVER_SKILLS = {
     "medchron": SKILLS / "medical-chronology-maintainer",
     "negotiation": SKILLS / "negotiation-watch",
 }
-#: Lanes whose DELIVER section does not carry the block yet. The drafting and demand
+#: Kinds of work whose DELIVER section does not carry the block yet. The drafting and demand
 #: skills belong to the document-library work and join when it finishes; until then
-#: no seat may run fixed_wording enforce for these lanes. Each must still have a
+#: no seat may run fixed_wording enforce for these kinds of work. Each must still have a
 #: DELIVER section, and must not carry the block half-added.
 PENDING_SKILLS = {
     "demand": SKILLS / "demand-letter-drafter",
     "drafting": SKILLS / "document-drafter",
 }
-#: Lanes no skill sends: the broker sends their one reply in code (task_note_send), so no DELIVER section
-#: carries their words. The hand-over (handover_return.py, reply_binding CODE_ONLY_KINDS).
+#: Kinds of work no skill sends: the broker sends their one reply in code (task_note_send), so no DELIVER section
+#: carries their words. The handed request (handover_return.py, reply_binding CODE_ONLY_KINDS).
 CODE_ONLY_WORK_KINDS = {"handover", "note"}  # the note: note_send sends its recorded words (2026-12-12)
 #: sha256 of each DELIVER section with the block taken out: main's composing rules
 #: as they stood when the block went in. A failure here means a composing rule

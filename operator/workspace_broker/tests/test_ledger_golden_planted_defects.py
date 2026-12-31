@@ -1,6 +1,6 @@
 """The ledger goldens catch a broken ledger: each test plants one defect in a
 REAL broker ledger (an illegal transition allowed, a reply-once mark that
-marks twice, a month read that ignores the excluded job) and proves the
+marks twice, a month read that ignores the excluded task) and proves the
 golden comparison then FAILS.
 """
 

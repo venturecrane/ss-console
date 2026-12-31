@@ -609,7 +609,7 @@ def _help_signals_handler(
 # question the guide did not cover was answered by guessing. Now the model notes
 # ``not_in_guide`` and relays the fixed hand-off (``help_guide.NOT_IN_GUIDE_SAY``)
 # as a required block of the reply, in the Operator's own voice. SMD learns of it
-# from the broker's record, written before the sentence is handed over
+# from the broker's record, written before the sentence is handed
 # (``help_guide.not_in_guide_answer``, ``shared.smd_owed``): the hourly triage lists
 # it until SMD closes it, and no later note or reply clears it. Without that
 # record the say is ``none``: the reply says nothing about the question.
