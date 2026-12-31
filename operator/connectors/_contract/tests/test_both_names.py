@@ -161,3 +161,31 @@ def test_an_alert_about_no_one_task_is_stored_by_the_name_before() -> None:
     assert bn.row(json.loads(raw)) == alert
     assert bn.stored_row(ALERT | {"task_id": ONE}) == ALERT | {"task_id": ONE}
     assert bn.stored_row({"task_id": "9f2d3c"}) == {"task_id": "9f2d3c"}  # the runtime's own
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        {"task_id": ONE, "plan": [{"id": "lane", "n": None}, {"work_kind": None}]},
+        {"task_id": ONE, "plan": [{"deep": [{"lane_key": "demand"}]}]},
+        {"words": 'they wrote "job_id" here', "job_id": TWO},
+        [{"job_id": ONE}, 3, None],
+        {},
+        "a word",
+    ],
+)
+def test_a_file_read_without_the_walk_says_what_the_walk_says(said: object, tmp_path) -> None:
+    """MUTATION: look for the names before at the top of the file only, and the deep one is not heard."""
+    (tmp_path / "f.json").write_text(json.dumps(said, indent=1))
+    assert bn.read_json(tmp_path / "f.json") == bn.fields(said)
+
+
+def test_a_file_with_none_of_the_names_before_is_not_walked(tmp_path, monkeypatch) -> None:
+    (tmp_path / "f.json").write_text(json.dumps({"task_id": ONE, "cursor": [{"id": "a"}] * 3}))
+    monkeypatch.setattr(bn, "fields", lambda said: pytest.fail("walked"))
+    assert bn.read_json(tmp_path / "f.json")["task_id"] == ONE
+
+
+def test_a_name_before_written_with_an_escaped_letter_is_heard(tmp_path) -> None:
+    (tmp_path / "f.json").write_text('{"job\\u005fid": "' + ONE + '"}')
+    assert bn.read_json(tmp_path / "f.json") == {"task_id": ONE}
