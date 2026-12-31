@@ -276,7 +276,8 @@ def parse(source: Any) -> Any:
     ``yaml.safe_load`` returns or raises, its settings in the old words."""
     import yaml
 
-    doc = yaml.safe_load(source)
+    # The C loader where PyYAML has it: the same document, many times faster.
+    doc = yaml.load(source, Loader=getattr(yaml, "CSafeLoader", yaml.SafeLoader))
     seen = _Seen()
     out = _translate(doc, _RULES, "", seen)
     differ = [f"{both.new} and {both.old}" for both in seen.both if both.differs]
