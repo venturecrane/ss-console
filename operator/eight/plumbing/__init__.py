@@ -69,6 +69,7 @@ OPS: dict[str, Op] = {
     "handover_deliver": Op("record", ONCE, {"delivered": bool, "already": bool, "reply": str}, "record", "deliver"),
     # After the reply only
     "handover_prefer": Op("owed_id quote kind signer about?", ONCE, {"accepted": bool}, "record", "prefer"),
+    "usage_report": Op("requests", ONCE, {"kept": list, "unknown": list, "refused": list}, "record", "usage-report"),
     # THE CLIENT'S SYSTEM, READ. words: 1-120 characters. matters: number id title caption status
     "cases": Op("words", READ, {"more": bool, "matters": list}, "connector", "cases"),
     # files: id name ext size folderId updated modified created folder. No hash. name is WITHOUT the extension; a few
@@ -88,7 +89,7 @@ OPS: dict[str, Op] = {
     "send_file": Op("matter_id folder_id folder_name path name", ONCE, {"folder_id": str}, "write", "send_file"),
     # Refuses: version_refused, nothing stored: the file is no longer at that version, folder and name, or it broke
     "send_version": Op("matter_id file_id version folder_id name path", ONCE, {}, "write", "send_version"),
-    # pages: 400 at most asked; {"n": text or null} answered. Refuses: no_reader
+    # pages: 400 at most asked; {"n": text or null} answered
     "page_readings": Op("sha256 pages", READ, {"pages": dict}),
     # THE FIRM'S LIBRARY AND RULES, READ RAW: library.py, alone in asking for these, chooses and lays out. files, in the
     # order accepted: role ("base" or "examples") attorney set_type file_id sha256 accepted_at. attorney is the folded
@@ -109,8 +110,10 @@ OPS: dict[str, Op] = {
 }
 
 # WHAT AN ERROR CODE MEANS. A code in none of these is the seat REFUSING: asking again changes nothing.
+AWAITING = "awaiting_approval"  # the firm's yes to drafting past its cost limit: nothing begun or said, SMD not told
 #: The client has the Operator paused, or the seat's limit refuses saves, or one of the two cannot be read: held till over.
-PAUSED = frozenset({"seat_paused", "seat_stop_unread", "seat_not_permitted", "seat_limit_unread", "seat_held"})
+PAUSED = frozenset({"seat_paused", "seat_stop_unread", "seat_not_permitted", "seat_limit_unread",
+                    "seat_held", AWAITING})  # fmt: skip
 #: Nothing was sent: safe to ask again, a write too. Look here BEFORE UNREACHABLE, whose first word one shares.
 NOTHING_SENT = PAUSED | {"seat_unreachable:nothing_placed", "record_not_placed"}
 #: The seat cannot be reached now, each perhaps with ``:cause`` after it. A WRITE MAY HAVE HAPPENED.
@@ -151,9 +154,7 @@ class Row:
 
     owed_id: str
     request_ref: str
-    conversation_id: str
     claimed_at: str
     matter_id: str = ""
-    matter_number: str = ""
     raw: dict[str, Any] = field(default_factory=dict, repr=False)
     supports: tuple[str, ...] = ()

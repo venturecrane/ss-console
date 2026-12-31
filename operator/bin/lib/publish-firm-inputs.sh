@@ -105,7 +105,9 @@ trap 'rm -rf "${WORK}"' EXIT
 FILTERS=()
 case "${KIND}" in
   demand|drafting) FILTERS=(--exclude "eval/*" --exclude "request-brief-*") ;;
-  litigation) FILTERS=(--exclude "eval/*" --exclude "*.md") ;;
+  # baseline/ (a first state for the lists) is matter content: it lives in the
+  # vault alone, so it is never uploaded from git and --delete leaves it there.
+  litigation) FILTERS=(--exclude "eval/*" --exclude "*.md" --exclude "baseline/*") ;;
   attorneys) FILTERS=(--exclude "*" --include "attorneys.json") ;;
 esac
 

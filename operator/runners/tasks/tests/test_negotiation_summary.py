@@ -18,11 +18,11 @@ OURS = f"{HEAD} Latest: our $1,000,000 demand of 7/28/26 has no response in the 
 DEMAND = {"row": 0, "demand_amount": "1000000", "demand_date": "2026-07-28", "note": "Our 998 offer, per 'x' letter"}
 TENDER = {
     "row": 1,
-    "offer_amount": "956000",
+    "offer_amount": "820000",
     "offer_date": "2026-09-23",
     "note": "Example Mutual, via counsel Pat Doe policy-limits tender; answers our 998 offer of 7/28/26; from 'y' email",
 }
-SAID = "Example Mutual, via counsel Pat Doe policy-limits tender of $956,000"
+SAID = "Example Mutual, via counsel Pat Doe policy-limits tender of $820,000"
 
 
 # ---- the pure rule ---------------------------------------------------------------------------
@@ -31,9 +31,9 @@ def test_a_newer_offer_replaces_no_response():
 
 
 def test_a_newer_figure_of_ours_is_named_as_unanswered():
-    counter = {"row": 2, "demand_amount": "975000", "demand_date": "2026-10-02"}
+    counter = {"row": 2, "demand_amount": "840000", "demand_date": "2026-10-02"}
     assert S.latest([DEMAND, TENDER, counter]) == (
-        f"Latest: {SAID} (9/23/26); our $975,000 figure of 10/2/26 has no response in the file."
+        f"Latest: {SAID} (9/23/26); our $840,000 figure of 10/2/26 has no response in the file."
     )
     answer = {"row": 3, "offer_date": "2026-10-09"}
     assert S.latest([DEMAND, TENDER, counter, answer]) == "Latest: offer (amount not stated) (10/9/26)."

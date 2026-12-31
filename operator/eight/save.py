@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import tempfile
 import time
 import unicodedata
@@ -25,6 +24,7 @@ from tasks.proof.readback import READBACK_PAUSE_SECONDS, READBACK_TRIES
 from records_contract import first_copy
 
 from eight.plumbing import NOTHING_SENT, Seat, later, ops
+from eight.plumbing.thread import whole
 
 Answer = dict[str, Any]
 SAVES, PLAN, SENT = "saves", "saves/plan.json", "saves/record-sent.json"
@@ -55,19 +55,7 @@ def asked(got: Answer) -> Answer:
 
 
 def keep(path: Path, held: Answer | bytes) -> None:
-    """On the disk itself, name and all, before this returns."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    part = path.with_name(path.name + ".part")
-    with part.open("wb") as f:
-        f.write(held if isinstance(held, bytes) else json.dumps(held, indent=1).encode())
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(part, path)
-    folder = os.open(path.parent, os.O_RDONLY)
-    try:
-        os.fsync(folder)
-    finally:
-        os.close(folder)
+    whole(path, held if isinstance(held, bytes) else json.dumps(held, indent=1))
 
 
 def load(path: Path) -> Answer:

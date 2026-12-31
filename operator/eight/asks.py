@@ -10,6 +10,9 @@ def ending(said: str, mark: str) -> str:
     return next((x.removeprefix(mark).strip(" *`") for x in reversed(lines) if x.startswith(mark)), "")
 
 
+#: What the Lead says after ``CHANGE:`` where we delivered a document in the conversation before (pages/lead.md, step 1).
+CHANGES = ("correction", "new change", "unclear")
+
 _CAN_GO = f"""One reply carries at most {batches.MAX_FILES_PER_REPLY} papers, a page range counted as one, and \
 {batches.MAX_BYTES_PER_REPLY // 1048576} MB in all, with at most {limits.MAX_EXTRACT_PAGES} pages cut from one paper. \
 Only these types can go: {", ".join(sorted(limits.SENDABLE))}. Leave out the rest, and say in the reply where it sits.

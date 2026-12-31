@@ -42,7 +42,7 @@ def lay(seat: FakeSeat, tmp: Path, kind: str = KIND, who: str = "", sender: str 
     (home / "inputs/request").mkdir(parents=True, exist_ok=True)
     text = f"From: {sender or 'clerk@firm.example'}\nReceived: today\n\n{more.pop('body', 'Please do it.')}"
     (home / "inputs/request/request.txt").write_text(text)
-    row = Row(ROW, "m-1", "conv-1", "2026-01-01T00:00:00Z", more.pop("matter", MATTER), "1001", more.pop("raw", {}))
+    row = Row(ROW, "m-1", "2026-01-01T00:00:00Z", more.pop("matter", MATTER), more.pop("raw", {}))
     ok, lines = library.lay(seat, home, row, kind, who, settings=more.pop("settings", {}))  # type: ignore[arg-type]
     return ok, "\n".join(lines)
 

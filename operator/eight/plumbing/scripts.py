@@ -107,9 +107,6 @@ from tasks.matter.store import PageStore
 root, sha = sys.argv[1], sys.argv[2]
 pages = [int(p) for p in sys.argv[3].split(",") if p]
 held = PageStore(root, lane="drafting", read_only=True, log=lambda _m: None)
-if not hasattr(held, "any_reading"):
-    print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_reader"}))
-    raise SystemExit
 print("@@SEAT@@" + json.dumps({"ok": True, "pages": {str(n): held.any_reading(sha, n) for n in pages}}))
 """,
     "library": LEDGER_HEAD

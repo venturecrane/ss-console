@@ -81,8 +81,8 @@ def test_a_new_file_and_a_version_are_saved_once_however_often_it_is_asked(at: H
 
 def test_every_send_has_its_receipt_on_the_disk_first(at: Home, monkeypatch: pytest.MonkeyPatch) -> None:
     at.new(folder="Fresh").version()
-    order, sync, call = list[str](), save.os.fsync, at.seat.call
-    monkeypatch.setattr(save.os, "fsync", lambda fd: (order.append("disk"), sync(fd))[1])
+    order, sync, call = list[str](), os.fsync, at.seat.call
+    monkeypatch.setattr(os, "fsync", lambda fd: (order.append("disk"), sync(fd))[1])
     monkeypatch.setattr(at.seat, "call", lambda op, **a: (order.append(op), call(op, **a))[1])
     at.go()
     for op in SENDS:

@@ -10,22 +10,20 @@ A scheduled run (take.py ``--routine``) has none of these: its program is starte
 
 from __future__ import annotations
 
-import argparse
 import re
 import time
 import traceback
 from collections.abc import Callable
 from functools import partial
-from pathlib import Path
 
 from records_contract import first_copy
 
 from eight import agents, changes, finish, reply, save
-from eight.asks import AGAIN, CHECKER, LEAD, LINE, SINCE, WORKER, ending
+from eight.asks import AGAIN, CHANGES, CHECKER, LEAD, LINE, SINCE, WORKER, ending
 from eight.finish import Route
 from eight.plumbing import LISTING, PAUSED, WORKED_FROM, Seat, files, ready_made, take
 from eight.plumbing.seat import error_code
-from eight.record import Place, Record
+from eight.record import Record, place_from
 
 TRIES, WAIT_S = 30, 60.0
 ROUTINE_DONE, RIGHT = "closed:routine_done", "verdict: right"
@@ -141,7 +139,10 @@ class Coordinator:
         """The Lead's words on the conversation, laid out by code just before; ``unread``: SMD's line when it cannot."""
         if name not in self.rec.state["said"] and (code := self.settled(partial(self.route.lay, name))) != "ok":
             raise ForSmd(code, unread)
-        return self.step(name, "lead.md", own, *given)
+        said = self.step(name, "lead.md", own, *given)
+        if (change := ending(said, "CHANGE:").lower()) and not ending(said, "LEAD:").startswith("NO CHANGE"):
+            self.rec.save(change=next((c for c in CHANGES if change.startswith(c)), "unclear"))
+        return said
 
     def make(self, plan: str, again: str = "") -> None:
         """The plan's work, checked, and fixed."""
@@ -269,17 +270,6 @@ class Coordinator:
         return f"person:{code}"  # still ours on the seat, so SMD can finish it through the Operator
 
 
-def place_from(argv: list[str] | None, prog: str, *more: str) -> tuple[Place, argparse.Namespace]:
-    ap = argparse.ArgumentParser(prog=f"python -m {prog}")
-    for name in more:
-        ap.add_argument(name)
-    for flag in ("--seat-app", "--repo", "--model"):
-        ap.add_argument(flag, required=True)
-    ap.add_argument("--home", default="", help="as bin/ops-monitor names it: ~/workrunner")
-    a = ap.parse_args(argv)
-    return Place(Path(a.repo), a.seat_app, a.model), a
-
-
 def main(argv: list[str] | None = None) -> int:
     place, a = place_from(argv, "eight.coordinator", "row")
     if a.row not in place.open_rows():
@@ -293,6 +283,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"EIGHT {a.row} {Coordinator(rec, Route.open_seat(rec)).run()}")
     finally:
         rec.drop()
+        ready_made.report(place.repo, place.seat_app, place.home)
     return 0
 
 

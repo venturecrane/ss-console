@@ -58,6 +58,17 @@ class Place:
         return rows if self.switch() else [r for r in rows if take.route(self.home / "workrunner" / r)]
 
 
+def place_from(argv: list[str] | None, prog: str, *more: str) -> tuple[Place, argparse.Namespace]:
+    ap = argparse.ArgumentParser(prog=f"python -m {prog}")
+    for name in more:
+        ap.add_argument(name)
+    for flag in ("--seat-app", "--repo", "--model"):
+        ap.add_argument(flag, required=True)
+    ap.add_argument("--home", default="", help="as bin/ops-monitor names it: ~/workrunner")
+    a = ap.parse_args(argv)
+    return Place(Path(a.repo), a.seat_app, a.model), a
+
+
 class Record:
     def __init__(self, place: Place, row: str) -> None:
         self.place, self.row = place, row
@@ -71,9 +82,13 @@ class Record:
         try:
             return json.loads((self.dir / "state.json").read_text(encoding="utf-8"))
         except FileNotFoundError:
-            return {"step": "", "said": {}, "opened": time.time(), "restarts": 0, "stopped": "", "told": ""}
+            return dict(step="", said={}, steps={}, opened=time.time(), restarts=0, stopped="", told="")
 
     def save(self, **now: Any) -> None:
+        """``steps``: each paid run and the step open when it was set aside, for the report of what a request cost."""
+        if self.state["step"] and "steps" in self.state:
+            for run in (self.home / cost.RUNS).glob("*.given"):
+                self.state["steps"].setdefault(run.stem, self.state["step"])
         self.state.update(now, at=time.time())
         whole(self.dir / "state.json", json.dumps(self.state, indent=1))
 

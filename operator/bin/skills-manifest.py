@@ -94,13 +94,13 @@ def skill_pin(skill_dir: Path) -> str:
     """The 6-hex pin customer.yaml uses: the overlay's boot hash, restated.
 
     bootstrap.translate._skill_content_hash (overlay) sha256s every file, sorted
-    by path, as ``relpath NUL bytes NUL``. Restated rather than imported because
-    CI does not install the overlay; tests/fleet-skill-needs.test.ts holds the
-    two in step against the gen-image-manifest pins of the same tree.
+    by path, as ``relpath NUL bytes NUL``, but for ``__pycache__``. Restated
+    rather than imported because CI does not install the overlay here; the
+    overlay's tests/test_bootstrap_translate.py holds the two in step.
     """
     digest = hashlib.sha256()
     for path in sorted(skill_dir.rglob("*")):
-        if path.is_file():
+        if path.is_file() and "__pycache__" not in path.parts:
             digest.update(path.relative_to(skill_dir).as_posix().encode())
             digest.update(b"\x00")
             digest.update(path.read_bytes())

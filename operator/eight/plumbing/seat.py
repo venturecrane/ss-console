@@ -182,7 +182,7 @@ class RealSeat:
         return False
 
     def _record(self, verb: str, record: Answer) -> Answer:
-        path = f"/tmp/workrunner-handover-{verb}-{record['owed_id']}.json"
+        path = f"/tmp/workrunner-handover-{verb}-{record.get('owed_id', 'all')}.json"
         with self._placed(path, json.dumps(record).encode()) as placed:
             return self.broker(verb, path) if placed else {"ok": False, "error": "record_not_placed"}
 

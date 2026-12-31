@@ -131,9 +131,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         else:
             self._nothing_new(row)
             plan = self._readied(row)
-            ids = "tasks" in row.supports and self.rec.state.get("tasks")
-            got = ops.handover_stage(self.seat, owed_id=owed, **({"tasks": ids} if ids else {}))
-            if got.get("error") == "new_task":
+            ids = {"tasks": self.rec.state.get("tasks", [])} if "tasks" in row.supports else {}
+            if (got := ops.handover_stage(self.seat, owed_id=owed, **ids)).get("error") == "new_task":
                 raise Stop(NEW_EMAIL)  # one was put on the request since: the Lead has not read it
             asked(got)  # from here the seat puts nothing more on it and lets nobody set another matter
             if any(t["matter_id"] != was["matter_id"] for t, was in zip(self._row().raw["tasks"], row.raw["tasks"])):

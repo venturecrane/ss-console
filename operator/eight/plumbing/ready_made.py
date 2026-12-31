@@ -14,11 +14,12 @@ Each is an entry of ``eight.ready_made`` in workspaces.json:
   share_of_limit    the part of what is left of the request's cost limit that one run is given
   work_waits        true when the work needs what it makes: the next agent is not started while it goes on
   limit_usd, limit_for, limit_not_for    optional: cost.py ``limit``
+  work_kind         the kind of work (contracts/work-kinds.yaml) it does, for the report of what a request cost
   routine           the kind of scheduled run it is for: the Coordinator alone starts it, never an agent, and no request
                     pays for it. Its ``status`` prints one word, the seat's: queued, running, delivered or failed
 
-In a command {python} {repo} {seat_app} {home_root} {row} are filled in, and the word {words} becomes what the agent
-gave after ``start``. A started program finds "<row> <run>" in OPS_SIDE_RUN, its money in worker-runs/<run>.given, and
+Beside them ``eight.report`` is one command, :func:`report`. In a command {python} {repo} {seat_app} {home_root} {row}
+are filled in, and the word {words} becomes what the agent gave after ``start``. A started program finds "<row> <run>" in OPS_SIDE_RUN, its money in worker-runs/<run>.given, and
 writes what it spent to worker-runs/<run>.json as {"total_cost_usd": n}. One that does not is counted at all it had.
 An entry that is wrong or half written fails tests/plumbing/test_settings.py, before it can reach a firm.
 """
@@ -145,6 +146,20 @@ def start_routine(home: Path, name: str, settings: dict[str, Any]) -> bool:
         return lock is not None
 
 
+def report(repo: Path, seat_app: str, home: Path) -> None:
+    """The firm's ``eight.report`` started on its own: the seat is told what each request cost. Nothing waits for it, and
+    whatever keeps it from starting is written in the log and stops nothing: the next one tells what this one did not."""
+    try:
+        settings = cost.settings(repo, seat_app)
+        if "report" in settings:
+            cmd = _filled(settings["report"], home / "workrunner" / "all", settings)
+            with (home / "logs" / "monitor.log").open("a", encoding="utf-8") as log:
+                subprocess.Popen(cmd, **_there(settings),  # noqa: S603 - the settings' own command, no shell
+                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)  # fmt: skip
+    except Exception as exc:  # noqa: BLE001 - no request may stop or wait for what it cost to be told
+        print(f"EIGHT report not started: {type(exc).__name__}")
+
+
 def standing(home: Path, name: str, settings: dict[str, Any]) -> str:
     """The word of the routine's ``status``, or the code of a seat that could not be asked."""
     got = _ask(declared(settings)[name]["status"], home, settings)
@@ -168,10 +183,8 @@ def _stands(home: Path, entry: dict[str, Any], settings: dict[str, Any]) -> tupl
 
 def _said(home: Path, entry: dict[str, Any], run: dict[str, Any], settings: dict[str, Any]) -> str:
     """The program's own last line: what it made and where, or why not. The lines above it are for others."""
-    if "status" in entry:
-        text = _ask(entry["status"], home, settings).stdout
-    else:
-        text = text_of(home / FOLDER / f"{run['run']}.out")
+    kept = home / FOLDER / f"{run['run']}.out"
+    text = _ask(entry["status"], home, settings).stdout if "status" in entry else text_of(kept)
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     return f"It says: {lines[-1]}" if lines else "It left no word."
 

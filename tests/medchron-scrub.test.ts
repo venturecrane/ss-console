@@ -5,9 +5,9 @@
  * source carried a firm's provider aliases, client surnames, and matter numbers
  * in constants and comments. This test bans those tokens from ever appearing
  * under operator/runners/** without naming them here: it carries only sha256
- * hashes of lowercased tokens (the plaintext list lives in the private
- * engagements repo at operator/customers/<slug>/medchron/denylist.txt, and
- * tools/medchron/scrub_hashes.py regenerates the hashes).
+ * hashes of lowercased tokens. The plaintext list is archived; the private
+ * engagements repo's operator/customers/<slug>/medchron/denylist.txt says where,
+ * and how to add a token's hash here.
  *
  * Matching: every candidate phrase in a scanned file (runs of 1..4 words of
  * letters/digits/&/./' separated by single spaces, lowercased) is hashed and

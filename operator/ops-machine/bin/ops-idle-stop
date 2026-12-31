@@ -160,6 +160,8 @@ if [ -z "$reason" ]; then
     [ -e "$t" ] || continue
     row=$(basename "$t" .md); row=${row##*-}
     [ -n "$slug" ] && [ -d "$HOME/work/$slug/seat/$row" ] && continue
+    # It waits on the firm's yes to more drafting: no work until then.
+    grep -Eq '"stopped": *"(seat_error_)?awaiting_approval"' "$HOME/state/monitor/eight/$row/state.json" 2>/dev/null && continue
     reason="firm request open $row"; break
   done
 fi

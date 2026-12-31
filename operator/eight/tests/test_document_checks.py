@@ -518,7 +518,7 @@ def test_a_document_whose_name_says_reply_is_not_the_reply(stand: Stand) -> None
 
 def noted(*lines: str) -> Row:
     raw = {"envelope": {"seat_notes": [{"request_ref": "r", "text": "\n".join(["Moved one file.", *lines])}]}}
-    return Row(owed_id=ROW, request_ref="r", conversation_id="c", claimed_at="", raw=raw)
+    return Row(owed_id=ROW, request_ref="r", claimed_at="", raw=raw)
 
 
 FIRST = f"Not done: this act waits. The act's line: {ACT} make the folder Drafts"

@@ -998,6 +998,23 @@ export interface LogicInCode {
 }
 
 /**
+ * The `drafting_cost_limit:` block: a firm's agreed amount for drafting in one
+ * billing cycle. Read on the seat by `workspace_broker/drafting_usage.py`.
+ */
+export interface DraftingCostLimit {
+  /** New drafting waits for the firm's yes once the cycle's total reaches this. */
+  per_cycle_usd: number
+  /** The firm is told once when the total reaches this; never above `per_cycle_usd`. */
+  tell_at_usd: number
+  /** How much more the firm is asked to approve each time the amount is reached. */
+  ask_step_usd: number
+  /** The kinds of work the limit covers. */
+  work_kinds: string[]
+  /** Addresses copied on both emails. */
+  copy_to: string[]
+}
+
+/**
  * Authored reply-channel send-rate policy (#2070). Governs ONLY the
  * hermes-smd-reply relay — the autonomous/confirm send path never consults
  * this limiter. The Machine live-reads the block per reply
@@ -1467,6 +1484,8 @@ export interface CustomerYaml {
    * when unauthored, which every reader takes as `observe`.
    */
   logic_in_code?: LogicInCode
+  /** What the firm pays for drafting in a billing cycle. Omitted when unauthored: no limit. */
+  drafting_cost_limit?: DraftingCostLimit
 }
 
 export type ValidationErrorCode =

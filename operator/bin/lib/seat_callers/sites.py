@@ -174,6 +174,20 @@ def _connector_pull(ctx: Ctx, module: Any) -> dict[str, Any]:
     return {}
 
 
+def _drafting_limit(doc: dict[str, Any]) -> None:
+    doc["drafting_cost_limit"] = {
+        "per_cycle_usd": 1000,
+        "tell_at_usd": 800,
+        "ask_step_usd": 200,
+        "work_kinds": ["medchron", "demand", "drafting"],
+        "copy_to": ["second@example.com"],
+    }
+    for persona in doc["personas"]:
+        for skill in persona["skills"]:
+            if "chronology_package_page_allowance_per_month" in skill.get("settings", {}):
+                skill["settings"]["chronology_package_cycle_anchor_day"] = 9
+
+
 OVERRIDES: dict[str, dict[str, Any]] = {
     "operator/adapter/d1_env.py::namespaced_executor_from_env": {
         "env": lambda c: {"CF_ACCOUNT_ID": "synthetic", "AIE_D1_DATABASE_ID": "synthetic", "CF_API_TOKEN": "synthetic"},
@@ -216,6 +230,8 @@ OVERRIDES: dict[str, dict[str, Any]] = {
             "roles_dir": str(c.repo / "operator" / "roles"),
         },
     },
+    "operator/workspace_broker/drafting_usage.py::settings_from_customer_yaml": {"adds": _drafting_limit},
+    "operator/workspace_broker/drafting_usage_seat.py::names": {"adds": _drafting_limit},
     "operator/workspace_broker/server.py::Broker.__init__": {
         "env": lambda c: {"SMD_GATEWAY_PID": "1"},
         "answer": lambda c, m, broker: broker.customer_slug,  # the broker also holds stores with random ids
