@@ -12,6 +12,11 @@ THE MATTER
   fetch <request> <file id> ...             those files, as the client has them now.
   read <request> <file id> <pages: 3-5,9>   those pages as text. It says plainly which are unread.
   save <request> <file id> <page> <file>    keeps your own reading of a page you opened, written in <file>.
+HIDING A DETAIL IN A PDF
+  redact <request> <pdf> <places file>      a new PDF with each place gone from it. The places file, pages as they show:
+                                            {"pages": {"3": [{"box": [left, top, right, bottom], "why": "the rule"},
+                                            {"find": "exact words", "why": "the rule"}], "7": []}}, a box in shares of
+                                            the page from 0 to 1; [] makes a page one picture as it prints.
 HOW THIS CLIENT WANTS IT
   library <request>                         the kinds of paper the Library holds.
   library <request> <kind> [--for "<name>"] that kind's papers, rules and wording, for the person who signs.
@@ -34,12 +39,14 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from tasks.matter import hidden
+
 from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, cost, files, later, library, ready_made, take, thread  # fmt: skip
 from document_deliverables.plumbing.thread import Say
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
 VERBS: dict[str, tuple[int, int | None]] = {
-    **{"thread": (0, 0), "related": (0, 0), "list": (0, 0), "library": (0, None)},
+    **{"thread": (0, 0), "related": (0, 0), "list": (0, 0), "library": (0, None), "redact": (2, 2)},
     **{"cases": (1, None), "matter": (2, 2), "fetch": (1, None), "read": (2, 2), "save": (3, 3), "ready": (0, None)},
 }
 _say = partial(print, flush=True)  # at once: a command cut short by its shell has still said what it had done
@@ -89,6 +96,7 @@ def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: st
         "fetch": lambda: files.fetch(seat, home, row, rest, say),
         "read": lambda: files.read(seat, home, row, rest[0], files.pages_named(rest[1]), say),
         "save": lambda: files.save(home, row, rest[0], rest[1], Path(rest[2]), say),
+        "redact": lambda: hidden.redact(home, Path(rest[0]), Path(rest[1]), say),
         "ready": lambda: ready_made.ready(home, rest, settings or {}, say),
     }[verb]()
 

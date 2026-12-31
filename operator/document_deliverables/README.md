@@ -102,6 +102,9 @@ a fix the Checker still finds something wrong in is fixed once more, then it is 
 It brings each paper it works on up to every rule laid for it, not only the one asked
 about, and the reply says what changed. The person's own changes to the paper stay.
 
+A detail a rule keeps from the reader of a PDF is hidden with the tool's `redact` and
+no other way: the page becomes one picture with the place painted out, as tall as its line.
+
 ## 4. Checker (pages/checker.md)
 
 Asks the same four questions of every piece of work, with proof for every
@@ -116,6 +119,9 @@ reply names it if somebody stated it), and where the person's own change departs
 with the ids marked. Ids with fewer lines than papers go back to the Checker once, for
 those lines alone; with or without them the reply goes. A stated rule not followed is wrong, a
 learned one could be better.
+
+It opens the close-up of each place hidden in a PDF, which code lists with its reason: any part
+of a hidden line still visible around its bar is wrong.
 
 ## 5. Supervisor (pages/supervisor.md)
 

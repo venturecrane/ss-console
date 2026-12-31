@@ -1,4 +1,4 @@
-"""Invented PDFs for the tests of what a page holds and does not show (test_shown.py, test_hide.py): scans, typed pages,
+"""Invented PDFs for the tests of what is hidden in a PDF (test_hide.py): scans, typed pages,
 forms, and the ways a detail is hidden on them, well and badly. Every value is invented."""
 
 from __future__ import annotations
@@ -7,6 +7,7 @@ import io
 from collections.abc import Callable
 from typing import Any
 
+import numpy as np
 import pymupdf
 from PIL import Image, ImageDraw, ImageFont
 
@@ -76,12 +77,6 @@ def drawn(doc: Any, do: Callable[[Any], object], **how: Any) -> bytes:
     return saved(doc, **how)
 
 
-def bar(page: Any, box: Any = PLACE, colour: float = 0, label: str = "") -> None:
-    page.draw_rect(pymupdf.Rect(box) + (-2, -2, 2, 2), color=(colour,) * 3, fill=(colour,) * 3)
-    if label:
-        page.insert_text((box[0] + 4, box[3] - 4), label, fontsize=11, color=(1 - colour,) * 3)
-
-
 def struck(im: Image.Image, share: float = 1.0, colour: int = 0, label: str = "") -> Image.Image:
     """The picture with a strip painted in it over ``share`` of the number's height."""
     im, half = im.copy(), PLACE.height * share / 2 + (3 if share == 1 else 0)
@@ -91,19 +86,6 @@ def struck(im: Image.Image, share: float = 1.0, colour: int = 0, label: str = ""
     if label:
         d.text((PLACE.x0 * DOTS + 10, PLACE.y0 * DOTS), label, font=font(12 * DOTS), fill=255 - colour)
     return im
-
-
-def annotated(page: Any) -> None:
-    a = page.add_rect_annot(PLACE + (-2, -2, 2, 2))
-    a.set_colors(stroke=(0, 0, 0), fill=(0, 0, 0))
-    a.update()
-
-
-def patch(page: Any, label: str = "") -> None:
-    im = Image.new("L", (300, 60), 0)
-    if label:
-        ImageDraw.Draw(im).text((8, 8), label, font=font(36), fill=255)
-    page.insert_image(PLACE + (-2, -2, 2, 2), stream=packed(im, "PNG"), keep_proportion=False)
 
 
 def form(filled: bool = True) -> Any:
@@ -128,3 +110,53 @@ def form(filled: bool = True) -> Any:
     w.field_value = True
     page.add_widget(w)
     return doc
+
+
+def turned(doc: Any, by: int = 90) -> Any:
+    doc[-1].set_rotation(by)
+    return doc
+
+
+def tiled(overlap: int = 0) -> Any:
+    """A scan kept in strips, as some scanners do."""
+    im, doc = picture(), pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    for y in range(0, 2200, 275):
+        end = min(y + 275 + overlap, 2200)
+        strip = im.crop((0, y, 1700, end))
+        page.insert_image((0, y / DOTS, 612, end / DOTS), stream=packed(strip))
+    return doc
+
+
+def layered() -> Any:
+    """A scan kept as a pale ground, which holds a ghost of its letters, and ink laid over it through a soft mask."""
+    dark = np.asarray(picture()) < 128
+    ground = Image.fromarray(np.where(dark, 200, 240).astype(np.uint8)).resize((425, 550))
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_image(page.rect, stream=packed(ground))
+    ink, mask = Image.new("RGB", (1700, 2200), (20, 20, 60)), Image.fromarray(dark.astype(np.uint8) * 255)
+    page.insert_image(page.rect, stream=packed(ink, "PNG"), mask=packed(mask, "PNG"))
+    return doc
+
+
+def wrapped() -> Any:
+    """A page drawn whole as one form, as a merge or a fax service leaves it."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.show_pdf_page(page.rect, scanned(), 0)
+    return doc
+
+
+SCANS: dict[str, Callable[[], Any]] = {
+    "scan": lambda: scanned(ocr=""),
+    "scan with its words": scanned,
+    "turned": lambda: turned(scanned(ocr="")),
+    "upside down with its words": lambda: turned(scanned(), 180),
+    "one bit": lambda: scanned(picture(mode="1"), "PNG", ocr=""),
+    "colour": lambda: scanned(picture(mode="RGB"), ocr=""),
+    "strips": tiled,
+    "strips that overlap": lambda: tiled(6),
+    "soft mask": layered,
+    "wrapped in a form": wrapped,
+}

@@ -49,7 +49,7 @@ class Route:
 You run from the checkout {repo}. The request is laid out in {home}/inputs/request/.
 Your reach into the client's file, the conversation, the Document Library and the client's Standards is one command, document_deliverables.tool:
   cd {repo}/operator && {python} -m document_deliverables.tool <verb> {row}
-Its verbs are thread, related, cases, matter, list, fetch, read, save, library and ready, each explained at the top
+Its verbs are thread, related, cases, matter, list, fetch, read, save, redact, library and ready, each explained at the top
 of {repo}/operator/document_deliverables/tool.py. Start with `thread {row}`, the whole conversation as it is now. `library {row}` names
 the Library's kinds, and `library {row} <kind> --for "<person>"` lays one out for the person who signs. `ready {row}`
 names the ready-made runs there are, and where your page or a tool says `recipe` or `prepare` it means the run of that
