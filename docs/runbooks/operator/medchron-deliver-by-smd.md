@@ -93,7 +93,7 @@ holds is refused.
 ## The Document Deliverables System's delivery (from the firm's workspace)
 
 A chronology the Operator finishes on the rebuilt Document Deliverables System is recorded by the
-same tool, called by the Document Deliverables System (`workrunner_adapters/seat_calls.py`), never
+same tool, called by the Document Deliverables System (`document_deliverables/support/seat_calls.py`), never
 by a person:
 
 ```bash

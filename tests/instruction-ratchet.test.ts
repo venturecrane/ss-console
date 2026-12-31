@@ -71,9 +71,9 @@ describe('instruction-page ratchet', () => {
     expect(Object.keys(baseline)).toEqual(
       expect.arrayContaining([
         'operator/skills/matter-inbox-router/SKILL.md',
-        'operator/workrunner_adapters/lead_says.py::*',
-        'operator/workrunner_adapters/lead_says_rows.py::*',
-        'operator/workrunner_adapters/tool_says.py::*',
+        'operator/document_deliverables/support/lead_says.py::*',
+        'operator/document_deliverables/support/lead_says_rows.py::*',
+        'operator/document_deliverables/support/tool_says.py::*',
       ])
     )
   })

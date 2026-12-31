@@ -19,7 +19,7 @@ from records_contract import both_names
 
 from . import delivered_wording, task_measures
 
-#: The marker a build that did not finish leaves (workrunner_adapters/litigation_sitting.py): it holds no place in the
+#: The marker a build that did not finish leaves (document_deliverables/support/litigation_sitting.py): it holds no place in the
 #: cycle's allowance.
 STOPPED = "stopped"
 

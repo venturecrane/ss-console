@@ -78,7 +78,7 @@ Operator's read-back is refused. Any miss is a refusal and nothing is written.
 
 ```bash
 # from the firm's ops workspace
-python -m workrunner_adapters.note_by_hand --seat-app hermes-<slug> --recent --match "<surname or subject word>"
+python -m document_deliverables.support.note_by_hand --seat-app hermes-<slug> --recent --match "<surname or subject word>"
 ```
 
 **Write each rule to a file** (keeps apostrophes out of the shell): `rule.txt`
@@ -249,8 +249,8 @@ replaces the old one), then:
 ```bash
 cd ~/dev/ss-console/operator
 export PYTHONPATH=$PWD:$PWD/runners/tasks
-runners/jobs/.venv/bin/python -m workrunner_adapters.working_notes --seat-app hermes-<slug> --kind <kind> --text-file ~/note.txt --dry-run
-runners/jobs/.venv/bin/python -m workrunner_adapters.working_notes --seat-app hermes-<slug> --kind <kind> --text-file ~/note.txt --confirm <digest>
+runners/tasks/.venv/bin/python -m document_deliverables.support.working_notes --seat-app hermes-<slug> --kind <kind> --text-file ~/note.txt --dry-run
+runners/tasks/.venv/bin/python -m document_deliverables.support.working_notes --seat-app hermes-<slug> --kind <kind> --text-file ~/note.txt --confirm <digest>
 ```
 
 `--all` in place of `--kind` is the note for every kind; `--remove` in place of
@@ -269,5 +269,5 @@ example: correct or remove it. That line is kept in the request's record on the
 workspace (`~ops/state/monitor/eight/<row>/state.json`) and is sent to nobody: read it there
 when reviewing a request.
 
-Code: `operator/workrunner_adapters/working_notes.py`. Tests:
-`operator/workrunner_adapters/tests/test_working_notes.py`.
+Code: `operator/document_deliverables/support/working_notes.py`. Tests:
+`operator/document_deliverables/support/tests/test_working_notes.py`.

@@ -2,7 +2,7 @@
 
 ``caption_thin``: a pleading's first page whose layer names neither side; ``layer_thin``: a layer of too few
 words on any page; ``unstamped_dismissal``: a dismissal whose filed stamp may be only an image. Read by
-workrunner_adapters/doc_pages.py. No name, matter or document is in any of them.
+document_deliverables/support/doc_pages.py. No name, matter or document is in any of them.
 """
 
 from __future__ import annotations

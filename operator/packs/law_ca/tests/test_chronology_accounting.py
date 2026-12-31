@@ -1,6 +1,6 @@
 """Every file the seat's driver lays out from a matter is accounted for, or the chronology holds before it files.
 
-The driver lists a Word file under ``documents`` (workrunner_adapters/chron_records.py); until 2026-12-12 the kind
+The driver lists a Word file under ``documents`` (document_deliverables/support/chron_records.py); until 2026-12-12 the kind
 read Word files only from ``files``, so a Word file of the matter was never sorted, never listed in the review
 notes, and the chronology filed without a word about it. Every name here is invented.
 """
@@ -13,7 +13,7 @@ from typing import Any
 
 from packs.law_ca.chronology import pages
 from packs.law_ca.tests import chron_support as s
-from workrunner.api import NeedHelp
+from document_deliverables.runs.api import NeedHelp
 
 
 def _edit(ctx: s.Ctx, change: Any) -> None:

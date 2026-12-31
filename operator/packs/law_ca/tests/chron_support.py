@@ -19,9 +19,9 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.chronology import paper, values
-from workrunner.api import Done
-from workrunner.core import declaration
-from workrunner.core.registry import load_plugin
+from document_deliverables.runs.api import Done
+from document_deliverables.runs.core import declaration
+from document_deliverables.runs.core.registry import load_plugin
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "chronology"
 KIND = Path(__file__).resolve().parents[1] / "kinds" / "medical_chronology"

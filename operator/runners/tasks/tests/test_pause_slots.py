@@ -2,7 +2,7 @@
 run is offered to nobody and taken by nobody, and once the pause lifts it is taken once.
 
 Over the real lane gate, lanes, take and broker, with the rows they write read by the real ops machine pickup
-(ops-machine/finisher/candidates.py). Every matter, name and word is made up (the kits' own)."""
+(document_deliverables/pickup/candidates.py). Every matter, name and word is made up (the kits' own)."""
 
 from __future__ import annotations
 
@@ -27,7 +27,7 @@ from workspace_broker import work_kind_take, negotiation_verbs
 from workspace_broker.tests import test_litigation_verbs as lv
 
 pytestmark = pytest.mark.usefixtures("real_work_kind_gate")
-CANDIDATES = Path(__file__).resolve().parents[3] / "ops-machine" / "finisher" / "candidates.py"
+CANDIDATES = Path(__file__).resolve().parents[3] / "document_deliverables" / "pickup" / "candidates.py"
 STOPS = ["HARD_STOP", "unreadable"]
 
 

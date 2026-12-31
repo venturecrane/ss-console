@@ -2,7 +2,7 @@
 
 Words are blind where there are none: a scanned page has no text layer, so a re-filed scan or a re-encoded copy of
 one is known by its picture. Moved here from the closed chronology route (``medchron/update/pageid``) for the
-workspace's exhibit copies (``workrunner_adapters/exhibit_copies``); the rule and its calibration are unchanged.
+workspace's exhibit copies (``document_deliverables/support/exhibit_copies``); the rule and its calibration are unchanged.
 
 * EXACT: the page rendered at EXACT_DPI in grayscale is pixel-for-pixel the
   same image (sha256 of the pixels).

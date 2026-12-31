@@ -5,7 +5,7 @@ Names from the plan: ``workspace_seat.SeatPaused(SeatError)`` with an EMPTY mess
 ``seat_paused`` alone) and the token below, found in stdout or stderr. The token is looked for before the answer is read:
 the call script prints an answer of its own, with the refusal inside it.
 
-``test_seat_pause_joint_lot_c.py`` in eight/tests holds the same over the real programs' real output. Every value is
+``test_seat_pause_joint_lot_c.py`` in document_deliverables/tests holds the same over the real programs' real output. Every value is
 invented."""
 
 from __future__ import annotations

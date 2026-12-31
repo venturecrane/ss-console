@@ -1,6 +1,6 @@
 # Firm documents, style, attorney and audience: what exists today
 
-**Closed 2026-12-21: superseded by docs/plans/job-runner/map.md.**
+**Closed 2026-12-21: superseded by docs/plans/document-deliverables/map.md.**
 
 Research map, 2026-11-06. Step 1 of the document-library work. No design here.
 

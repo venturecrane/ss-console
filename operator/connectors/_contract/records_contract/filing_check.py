@@ -1,4 +1,4 @@
-"""The one check before any document the firm will read is filed (docs/plans/job-runner/map.md).
+"""The one check before any document the firm will read is filed (docs/plans/document-deliverables/map.md).
 Trade-neutral: it names no trade, no document kind and no vendor. Stdlib only.
 
 Every route that files a firm document calls :func:`check`: the recipe kinds, the hand-over, and SMD's

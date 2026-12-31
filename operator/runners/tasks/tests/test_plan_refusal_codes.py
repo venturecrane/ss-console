@@ -31,7 +31,7 @@ from tasks.hand_delivery import Refused
 from tasks.negotiation import plan_by_workspace as pbw
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
-from workrunner_adapters import seat_negotiation, sitting
+from document_deliverables.support import seat_negotiation, sitting
 
 TASKS = Path(workspace_plan.__file__).resolve().parent
 

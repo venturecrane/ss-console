@@ -21,7 +21,7 @@ every Operator message).
 A CARRIER'S ACCEPTANCE of the firm's demand (2026-12-08: 3 of the 10 real
 events the watch missed were acceptances, and it recorded none) gets its own
 three lines (``acceptance``), the words proposed in
-docs/plans/job-runner/remaining-kinds.md:
+docs/plans/document-deliverables/remaining-kinds.md:
 
     Acceptance on matter 915260, "Doe v. Example".
     Example Mutual accepted our demand of $15,000 dated 9/1/26, per "Accept.pdf" letter.

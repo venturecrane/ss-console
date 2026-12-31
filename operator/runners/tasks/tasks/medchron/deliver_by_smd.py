@@ -7,7 +7,7 @@
     python -m tasks.medchron.deliver_by_smd <job_id> <addition.json> --addition --by <you> --dry-run
     python -m tasks.medchron.deliver_by_smd <job_id> <addition.json> --addition --by <you> --confirm <digest>
 
-    # the work runner, from the firm's workspace (workrunner_adapters/seat_calls.py):
+    # the work runner, from the firm's workspace (document_deliverables/support/seat_calls.py):
     python -m tasks.medchron.deliver_by_smd <job_id> <record.json> --by workrunner --notify [--update] --dry-run
     python -m tasks.medchron.deliver_by_smd <job_id> <record.json> --by workrunner --notify [--update] --confirm <digest>
 
@@ -131,7 +131,7 @@ from . import workspace_delivery
 UPDATE_LINE = "Request: update into the delivered chronology."
 REPLY_KIND = "medchron_job"
 RECORDABLE_FROM = frozenset({"failed", "held"})
-#: ``--by`` for the work runner's own delivery (``workrunner_adapters/seat_calls.py`` ``BY``).
+#: ``--by`` for the work runner's own delivery (``document_deliverables/support/seat_calls.py`` ``BY``).
 DOCUMENT_DELIVERABLES = "workrunner"
 #: The run block of the work runner's delivery: the runner's own, nobody stepping in
 #: (``workspace_broker/run_meta.py`` ``EVENTS``).
