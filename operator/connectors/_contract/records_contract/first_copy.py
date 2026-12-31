@@ -16,6 +16,9 @@ from pathlib import Path
 
 #: In a request's home: the sha256 of the first copy of each file, by the file's id; and the copies, ``<id> <name>``.
 FIRST, COPIES = "case-files/first", "case-files/files"
+#: And a mark for each file a fetch was asked for and did not bring. Beside the records, never in one: a mark there says
+#: that the work starts over, and a copy the home was given another way would no longer be held to be its first.
+MISSED = "case-files/missed"
 #: In place of a sha256: the work on the file starts over, and only a copy fetched from now on is its first.
 AGAIN = "fetch it again"
 
@@ -67,3 +70,15 @@ def start_over(home: Path, file_id: str) -> None:
     _write(path(home, file_id), AGAIN)
     for copy in (home / COPIES).glob(f"{glob.escape(file_id)} *"):
         copy.unlink()
+
+
+def not_brought(home: Path, *file_ids: str) -> None:
+    """A fetch was asked for these and brought none of them, so the work may say of each that it could not be read. It
+    stays said, whatever a later fetch brings."""
+    for file_id in file_ids:
+        _write(home / MISSED / file_id.replace("/", "_"), "")
+
+
+def unsure(home: Path, file_id: str) -> bool:
+    """Whether what the work saw of it is not on record: a fetch did not bring it, or its work is to be done again."""
+    return (home / MISSED / file_id.replace("/", "_")).exists() or marked(home, file_id)

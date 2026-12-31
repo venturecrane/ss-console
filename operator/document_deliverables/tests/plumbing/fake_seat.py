@@ -410,7 +410,8 @@ class FakeSeat:
         named = [(f, Path(f["name"])) for f in held]
         return {"ok": True, "files": [{"id": f["id"], "name": n.stem, "ext": n.suffix, "size": len(f["data"]),
                                        "folderId": f["folder"], "folder": self._path(matter_id, f["folder"]).strip("/"),
-                                       **dict.fromkeys(("updated", "modified", "created"), f.get("modified", CLAIMED)),
+                                       "created": f.get("created", CLAIMED), "updated": f.get("modified", CLAIMED),
+                                       "modified": f.get("modified", CLAIMED),
                                        **self.listed_late.get(f["id"], {})} for f, n in named]}  # fmt: skip
 
     def _shown(self, matter_id: str, file_id: str) -> bytes | None:

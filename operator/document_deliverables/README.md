@@ -34,11 +34,15 @@ one reply in the same conversation, and never sends a second.
 Between the last save and the reply it lists the matter once more. When a paper
 of anyone else's has come in or changed since the Worker last listed it, another
 request's saved work included, the Worker reads those papers and puts right what
-they make untrue in the reply, once (`reply.py` `true_now`). A paper that was on that
-list, and was last changed before the request was opened, is none of these: the
-client's system can list for minutes what a paper was before. Where the paper was
-fetched, the copy has to be what is there now, and a request with a ready-made
-run is not given this, since what that run read is on no record. A document already
+they make untrue in the reply, once (`reply.py` `true_now`). The client's system can
+list for minutes what a paper was before, so a paper on that list is no news when
+nothing the work could have seen of it has changed and it has had no version after
+its first save. That is: it was made before the request was opened and last changed
+within seconds of being made; its row is the same but for the size and the times;
+and it was never asked for, or the copy fetched is what is there now. A fetch that
+failed, or a ready-made run, whose reads are on no record, makes it new. Its
+last-changed time is never held to our clock: some are stamped hours or years
+early. A document already
 saved stays as it is: when a paper shows it is wrong, the reply says so. An email
 that comes during that look is the next request's. A reply somebody sends during
 it is the only one: nothing of ours goes, and SMD is told. A look never costs the

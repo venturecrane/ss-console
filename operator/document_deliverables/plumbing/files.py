@@ -148,6 +148,7 @@ def fetch(seat: Seat, home: Path, row: Row, ids: list[str], say: Say) -> bool:
         folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as came:  # a fetch cut short leaves no half file to be read
         got = ops.pull_files(seat, matter_id=row.matter_id, files=names, dest=came, partial=True)
+        first_copy.not_brought(home, *(got["failed"] if got["ok"] else ids))
         if not got["ok"]:
             return again(say, "The files could not be fetched", got["error"])
         for fid in got["sha256"]:

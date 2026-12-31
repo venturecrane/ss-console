@@ -6,7 +6,7 @@ from __future__ import annotations
 import json
 import re
 from contextlib import suppress
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +24,9 @@ CORRECTED = "corrected-reply.txt"
 MOST_PAPERS = 10  # more at once is a whole set filed: to read that is the work again, and no last look
 #: Characters a correction may add, room for five documents now wrong: what adds more is a reply nobody has checked.
 MOST_ADDED = 2000
+#: How long after it is made a paper's first save can still stamp it: measured 0.8 to 0.9 seconds between the two stamps.
+FIRST_SAVE = timedelta(seconds=5)
+SAVED = dict.fromkeys(("size", "modified", "updated"))  # all of a list's row that this save changes
 LIST_S = 300.0  # for the one more listing, asked once: the longest measured took 214
 
 #: An act that waits, in the Operator's note: its tag, by which the go-ahead is matched, and what it is.
@@ -45,18 +48,20 @@ def as_checked(rec: Record, key: str) -> Any:
     return plan[key] if key in plan else rec.result().get(key)
 
 
-def _known(rec: Record, seat: Seat, row: Row, f: dict[str, Any], listed: dict[str, dict[str, Any]]) -> bool:
-    """Whether the work had this paper as it is, by the Worker's list; its name and folder are none of it. A list can show
-    for minutes what a paper was before: one last changed before the request was opened is known too, when any copy fetched
-    holds what is there now. In doubt it is new, as after a ready-made run: what that read is not on record."""
-    was, at = listed.get(f["id"]), {"matter_id": row.matter_id, "file_id": f["id"]}
-    if was is None or all(f.get(k) == was.get(k) for k in ("size", "modified")):
-        return was is not None
-    first, runs = first_copy.path(rec.home, f["id"]), (rec.home / ready_made.FOLDER).glob("*.run")
-    with suppress(KeyError, TypeError, ValueError, OverflowError):  # no time to go by
-        if datetime.fromisoformat(f["modified"]) < datetime.fromtimestamp(rec.state["opened"], UTC) and not any(runs):
-            return not first.exists() or thread.text_of(first) == ops.read_sha(seat, **at).get("sha256")
-    return False
+def _held(rec: Record, f: dict[str, Any], was: dict[str, Any]) -> str | None:
+    """A list can show for minutes what a paper was before. ``f`` is no news when nothing the work could have seen of it
+    has changed since its row ``was``, and it has had no version after its first save: the sha256 the copy fetched has to
+    hold still, "" when none was. None: it is new, and so is any in doubt."""
+    if was and all(f.get(k) == was.get(k) for k in ("size", "modified")):
+        return ""
+    with suppress(KeyError, TypeError, ValueError, OverflowError, OSError):  # no time to go by, or no record
+        made, changed = datetime.fromisoformat(f["created"]), datetime.fromisoformat(f["modified"])
+        first = made < datetime.fromtimestamp(rec.state["opened"], UTC) and made <= changed <= made + FIRST_SAVE
+        same = f | SAVED == was | SAVED and f["modified"] != was["modified"]  # its size alone: no such save
+        runs = any((rec.home / ready_made.FOLDER).glob("*.run"))  # what such a run read is on no record
+        if first and same and not runs and not first_copy.unsure(rec.home, f["id"]):
+            return first_copy.sha(rec.home, f["id"])
+    return None
 
 
 def true_now(rec: Record, seat: Seat, row: Row, record: dict[str, Any]) -> dict[str, Any]:
@@ -68,12 +73,15 @@ def true_now(rec: Record, seat: Seat, row: Row, record: dict[str, Any]) -> dict[
         last = thread.read_json(rec.home / WORKED_FROM, thread.read_json(rec.home / LISTING, None))
         got = {} if last is None else ops.matter_listing(seat, matter_id=row.matter_id, within=LIST_S)
         listed, ours = {f["id"]: f for f in last or []}, {f["file_id"] for f in record["files"]}
-        new = [f for f in got.get("files", []) if f["id"] not in ours and not _known(rec, seat, row, f, listed)]
+        held = [(f, _held(rec, f, listed.get(f["id"], {}))) for f in got.get("files", []) if f["id"] not in ours]
+        new, at = [(f, sha) for f, sha in held if sha != ""], {"matter_id": row.matter_id}
+        if len(new) <= MOST_PAPERS:  # counted before any is read
+            new = [(f, h) for f, h in new if not h or ops.read_sha(seat, **at, file_id=f["id"]).get("sha256") != h]
         why = got.get("error") or ("too_many_papers" if len(new) > MOST_PAPERS else "")
         rec.save(last_look=why and f"not_taken:{why}")
         if why or not new:
             return record
-        keep(rec.home / SINCE, {"files": new})
+        keep(rec.home / SINCE, {"files": [f for f, _sha in new]})
         thread.whole(rec.home / LISTING, json.dumps(got["files"], indent=1))  # `fetch` names a file by it
     if LAST_LOOK not in rec.state["said"]:
         raise Stop(PAPERS_SINCE)
