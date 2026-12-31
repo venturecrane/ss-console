@@ -29,7 +29,7 @@ from eight.tests.plumbing.fake_seat import FOLDER, MATTER, ROW, FakeSeat
 from eight.tests.plumbing.test_seat import APP, REPO, Wire, done, play, today
 from eight.tests.plumbing.test_seat import seat as seat, wire as wire
 
-GIVEN: dict[str, Any] = {"files": {}, "names": ["a"], "pages": [1], "record": {}}
+GIVEN: dict[str, Any] = {"files": {}, "names": ["a"], "pages": [1], "record": {}, "requests": []}
 
 
 class Says:
@@ -54,8 +54,7 @@ def test_each_call_has_its_function_and_sends_what_the_contract_names(op: str) -
         assert [n + "?" * (p.default is not p.empty) for n, p in takes.items()][1:] == OPS[op].args.split()
     seat = Says({"ok": False, "error": "a_refusal"})
     assert getattr(ops, op)(seat, **needed(op)) == {"ok": False, "error": "a_refusal"}
-    said = {"make_folder": {"parent_id": ""}, "handover_prefer": {"about": "wording"}}
-    assert seat.asked == [(op, needed(op) | said.get(op, {}))]  # any other optional one left alone is not sent
+    assert seat.asked == [(op, needed(op))]  # an optional one left alone is not sent
 
 
 def test_a_claim_moved_says_when_and_nothing_else() -> None:
@@ -103,6 +102,7 @@ def test_the_fake_seats_answers_have_the_shapes(tmp_path: Path) -> None:
         "handover_deliver": {"record": {"owed_id": ROW, "form": "answer", "message": "Yes."}},
         "library": {"kind": "", "dest": str(tmp_path)},
         "working_notes": {"names": ["all"]},
+        "usage_report": {"requests": []},
         "person_ways": {"address": "robin@example.test"},
     }
     assert {op: getattr(ops, op)(seat, **args).get("malformed") for op, args in asked.items()} == dict.fromkeys(asked)

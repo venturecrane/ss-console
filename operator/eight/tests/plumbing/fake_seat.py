@@ -126,6 +126,7 @@ class FakeSeat:
         self.unsendable: dict[str, str] = {}  # row -> why its reply will never go
         self._sent_at_close: dict[str, int] = {}
         self.preferences: list[dict[str, Any]] = []
+        self.takes_usage, self.usage = True, dict[str, dict[str, Any]]()  # False: a seat not updated yet
         self.supports = [*handover_settle.SUPPORTS]  # without "attach": a person who may not be sent papers
         self.shows_tasks = True  # False: a seat not updated yet, whose stage takes the row alone
         self.cannot_go: dict[str, str] = {}  # file id -> why the seat will not send it
@@ -632,6 +633,16 @@ class FakeSeat:
         self.replies[-1] |= {"attach": first["attach"]} if first.get("attach") else {}
         self._did(replied=owed)
         return "sent"
+
+    def _op_usage_report(self, requests: list[dict[str, Any]]) -> dict[str, Any]:
+        """As the seat keeps them: the last payload of each request it knows; an older seat has no such call."""
+        if not self.takes_usage:
+            return no("usage")
+        known = [r["request"] for r in requests if r["request"] in self.rows]
+        self.usage |= {r["request"]: r for r in requests if r["request"] in known}
+        self._did(told=known)
+        unknown = [r["request"] for r in requests if r["request"] not in known]
+        return {"ok": True, "kept": known, "unknown": unknown, "refused": []}
 
     def _op_handover_prefer(
         self, owed_id: str, quote: str | list[str], kind: str, signer: str, about: str = "wording"

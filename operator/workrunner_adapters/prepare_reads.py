@@ -229,9 +229,14 @@ def reserve(row_home: Path, kind: str, limit: float) -> Path:
         return path
 
 
-def settle(path: Path, spent: float) -> None:
-    """The run's spend, one ``{"total_cost_usd": x}`` line, in the .json its reservation named."""
-    path.write_text(json.dumps({"total_cost_usd": round(spent, 6)}) + "\n", encoding="utf-8")
+def settle(path: Path, spent: float, by_model: dict[str, float] | None = None) -> None:
+    """The run's spend, one ``{"total_cost_usd": x}`` line, in the .json its reservation named. ``by_model``: what its
+    calls cost by model (lead_spend.by_model), kept there as an agent's own result says it, since the ledger they come
+    from goes with the matter's files."""
+    said: dict[str, Any] = {"total_cost_usd": round(spent, 6)}
+    if by_model:
+        said["modelUsage"] = {model: {"costUSD": round(usd, 6)} for model, usd in by_model.items()}
+    path.write_text(json.dumps(said) + "\n", encoding="utf-8")
 
 
 class Purse:

@@ -212,6 +212,15 @@ def test_the_other_subcommands_are_one_verb_each(tmp_path) -> None:
     assert handover_seat.run(["delete", OWED], request) == {"ok": False, "error": "usage"}
 
 
+def test_a_report_of_costs_reaches_the_broker_with_only_its_requests(tmp_path) -> None:
+    request, calls = _broker({})
+    path = tmp_path / "usage.json"
+    path.write_text(json.dumps({"requests": [{"request": OWED}], "more": 1}))
+    handover_seat.run(["usage-report", str(path)], request)
+    assert calls == [{"action": "usage_report", "requests": [{"request": OWED}]}]
+    assert handover_seat.client_timeout(["usage-report", str(path)]) == handover_seat.FILE_TIMEOUT_S
+
+
 def test_only_root_runs_it(capsys) -> None:
     assert handover_seat.main(["row", OWED], euid=lambda: 1000) == 2
     assert '"not_root"' in capsys.readouterr().out

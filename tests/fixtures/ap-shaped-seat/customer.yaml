@@ -1425,3 +1425,12 @@ matter_file_delivery:
 # as every switch is proven on the pilot before a client seat.
 logic_in_code:
   library_setup: enforce
+
+# ---- DRAFTING COST LIMIT ----
+# Invented figures. No live seat's amount is copied here.
+drafting_cost_limit:
+  per_cycle_usd: 1000
+  tell_at_usd: 800
+  ask_step_usd: 200
+  work_kinds: [medchron, demand, drafting]
+  copy_to: [team@smd.services]

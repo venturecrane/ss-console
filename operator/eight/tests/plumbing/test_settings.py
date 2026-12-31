@@ -19,14 +19,14 @@ from eight.tests.plumbing import fake_seat
 TEXT, COMMAND, SHARE, USD, YES_NO, WHICH = "text", "command", "share", "usd", "yes_no", "which"
 KEYS = {
     **{"name": TEXT, "describe": TEXT, "start": COMMAND, "status": COMMAND, "accept": COMMAND},
-    **{"routine": TEXT},
+    **{"routine": TEXT, "work_kind": TEXT},
     **{"share_of_limit": SHARE, "work_waits": YES_NO},
     **{"limit_usd": USD, "limit_for": WHICH, "limit_not_for": WHICH},
 }
-ALWAYS = {"name", "describe", "start", "share_of_limit", "work_waits"}
+ALWAYS = {"name", "describe", "start", "share_of_limit", "work_waits", "work_kind"}
 #: A scheduled run's entry (``routine``): what it needs, and what is a request's alone. The firm's own cap for such a
 #: run binds on the seat, and nothing of it is saved or replied to here.
-ROUTINE = {"name", "routine", "start", "status"}
+ROUTINE = {"name", "routine", "start", "status", "work_kind"}
 NEVER = {"share_of_limit", "accept", "limit_usd", "limit_for", "limit_not_for"}
 #: A key -> what means nothing, or stops a request, without it.
 NEEDS = {
@@ -85,7 +85,8 @@ def wrong(eight: Any) -> list[str]:
     """What is wrong with one firm's block, in words; none when it is right."""
     if not isinstance(eight, dict) or not isinstance(eight.get("ready_made", []), list):
         return ["not a block of settings"]
-    out = [f"{k}: not a setting" for k in eight if k not in ("limit_usd", "ready_made")]
+    out = [f"{k}: not a setting" for k in eight if k not in ("limit_usd", "ready_made", "report")]
+    out += [f"report: {w}" for w in _command(eight["report"])] if "report" in eight else []
     out += _value(USD, eight["limit_usd"]) if "limit_usd" in eight else []
     runs = [e for e in eight.get("ready_made", []) if isinstance(e, dict)]
     out += ["a run that is no entry"] if len(runs) < len(eight.get("ready_made", [])) else []
@@ -99,6 +100,7 @@ def wrong(eight: Any) -> list[str]:
         out += [f"{at}: {k} on a routine" for k in sorted(NEVER & set(e)) if "routine" in e]
         out += [f"{at}: {k} without {n}" for k in NEEDS if k in e for n in sorted(NEEDS[k] - set(e))]
         out += [f"{at}: {k}: {w}" for k, v in e.items() for w in (_value(KEYS[k], v) if k in KEYS else ["not a key"])]
+        out += [f"{at}: no kind of work {e['work_kind']}"] if e.get("work_kind", "") not in {"", *LANES} else []
         out += [] if re.fullmatch(r"[a-z][a-z0-9_]*", str(at)) else [f"{at}: the name is not a plain one"]
     return out
 
@@ -216,10 +218,11 @@ def test_a_firm_on_the_standalone_route_has_todays_limits() -> None:
 def good() -> dict[str, Any]:
     run = {
         **{"name": "sorter", "describe": "Sorts.", "start": ["{python}", "-m", "eight.tool", "{row}", "{words}"]},
-        **{"status": ["{python}", "-c", "1"], "share_of_limit": 0.5, "work_waits": True},
+        **{"status": ["{python}", "-c", "1"], "share_of_limit": 0.5, "work_waits": True, "work_kind": min(LANES)},
         **{"limit_usd": 300, "limit_for": {"document_class": ["any"]}, "limit_not_for": {"reason": ["any"]}},
     }
-    return {"limit_usd": 200, "ready_made": [run]}
+    report = ["{python}", "-m", "workrunner_adapters.usage_report", "--seat-app", "{seat_app}", "--repo", "{repo}"]
+    return {"limit_usd": 200, "ready_made": [run], "report": report}
 
 
 def test_a_right_one_is_right() -> None:
@@ -251,6 +254,7 @@ def test_a_half_written_entry_is_found(key: str) -> None:
         ("status", ["{pyhton}"]),
         ("name", "Two words"),
         ("limit_fro", {"envelope.lane": [min(LANES)]}),
+        ("work_kind", "no-such-kind"),
         ("accept", "one line"),
         ("accept", ["{python}", "-m", "workrunner_adapters.no_such_bar", "{home_root}/{row}"]),
     ],
@@ -264,6 +268,7 @@ def test_a_wrong_entry_is_found(key: str, value: Any) -> None:
 def scheduled(**more: Any) -> dict[str, Any]:
     run = {
         "name": "watcher",
+        "work_kind": min(LANES),
         "routine": "any_kind",
         "start": ["{python}", "-c", "1"],
         "status": ["{python}", "-c", "1"],
@@ -286,7 +291,8 @@ def test_a_scheduled_runs_entry_is_held_to_its_own_keys() -> None:
     assert wrong(twice) == ["two routines for one kind"]
 
 
-@pytest.mark.parametrize("bad", [[], {"limit": 1}, {"limit_usd": "200"}, {"ready_made": {}}, {"ready_made": ["x"]}])
+@pytest.mark.parametrize("bad", [[], {"limit": 1}, {"limit_usd": "200"}, {"ready_made": {}}, {"ready_made": ["x"]},
+                                 {"report": "one line"}, {"report": ["{python}", "-m", "eight.no_such_program"]}])  # fmt: skip
 def test_a_block_of_the_wrong_shape_is_found(bad: Any) -> None:
     assert wrong(bad)
 

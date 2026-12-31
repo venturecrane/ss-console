@@ -57,10 +57,16 @@ def diffs(a: Any, b: Any, path: str = "") -> list[str]:
     return [] if a == b else [path or "<root>"]
 
 
+def _is_set(items: list[Any]) -> bool:
+    return all(isinstance(x, str) for x in items) and items == sorted(set(items))
+
+
 def losses(old: Any, new: Any, path: str = "") -> list[str]:
     """The paths where ``new`` does not keep what ``old`` held: a key or a list
     item gone, or a value changed. A key or a trailing list item only ``new``
-    has is an addition and is not reported (a new cell, case or step)."""
+    has is an addition and is not reported (a new cell, case or step). Names in
+    alphabetical order are a set written as a list, so one added between two others
+    moves no other: only a name that went is reported."""
     if isinstance(old, dict) and isinstance(new, dict):
         out: list[str] = []
         for k in sorted(old, key=str):
@@ -68,6 +74,8 @@ def losses(old: Any, new: Any, path: str = "") -> list[str]:
             out += [sub] if k not in new else losses(old[k], new[k], sub)
         return out
     if isinstance(old, list) and isinstance(new, list):
+        if _is_set(old) and _is_set(new):
+            return [f"{path}.{i}" if path else str(i) for i, x in enumerate(old) if x not in new]
         out = []
         for i, x in enumerate(old):
             sub = f"{path}.{i}" if path else str(i)
