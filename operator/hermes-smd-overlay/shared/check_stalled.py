@@ -29,9 +29,9 @@ from shared.trust_decision import TrustDecision
 
 #: How long one pre-tool check may wait on the broker, all its round trips together.
 #: A healthy broker answers in milliseconds. The check's other bounded waits are the
-#: two sqlite reads (5 s each) and one agreed-act claim (10 s, left alone because a
-#: claim that timed out may have been taken), so 5 s keeps the worst case under
-#: Hermes' 30 s with room for a slow CPU.
+#: two sqlite reads (5 s each) and one agreed-act claim (15 s per socket step, left
+#: alone because a claim that timed out may have been taken). 5 s keeps an ordinary
+#: check well under Hermes' 30 s; all of those running out on one call can still reach it.
 WAIT_SECONDS = 5.0
 #: A row still has to be handed to the broker after the wait is spent; its answer is
 #: not waited for beyond this.
@@ -99,22 +99,32 @@ def stalled(result: object, decision: TrustDecision | None) -> bool:
     """Whether a blocked call was blocked because its check never finished.
 
     ``decision`` is what the trust hook recorded for the call. A rule's refusal
-    recorded there stays a refusal, even if Hermes had stopped waiting for it."""
+    recorded there stays a refusal, even if Hermes had stopped waiting for it. So
+    does another plugin's: Hermes delivers the first block of several, so the text
+    delivered must itself be a stall's, whatever the trust hook recorded."""
     if decision is not None and not decision.allowed:
-        return decision.reason.startswith(f"{CODE}:")
+        if not decision.reason.startswith(f"{CODE}:"):
+            return False
+        if _delivered(result) == MESSAGE:
+            return True
     return hermes_gave_up(result)
 
 
 def hermes_gave_up(result: object) -> bool:
     """Whether a blocked call's ``result`` is Hermes saying a hook did not answer."""
+    return _HERMES_GAVE_UP.match(_delivered(result)) is not None
+
+
+def _delivered(result: object) -> str:
+    """The refusal's own words, out of the ``{"error": ...}`` Hermes wraps them in."""
     if not isinstance(result, str):
-        return False
+        return ""
     try:
         body = json.loads(result)
     except ValueError:
-        body = result
+        return result
     text = body.get("error") if isinstance(body, dict) else body
-    return isinstance(text, str) and _HERMES_GAVE_UP.match(text) is not None
+    return text if isinstance(text, str) else ""
 
 
 __all__ = [

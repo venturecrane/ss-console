@@ -257,7 +257,7 @@ def test_a_silent_broker_is_a_quick_refusal_that_may_be_tried_again(
     assert GRANT_ARG not in args
     decision = TRUST_DECISIONS.peek("call-1", tool)
     assert decision is not None and not decision.allowed
-    assert check_stalled.stalled(None, decision)
+    assert check_stalled.stalled(json.dumps({"error": verdict["message"]}), decision)
 
 
 def test_a_broker_that_answers_decides_as_before(config, broker):
@@ -270,7 +270,8 @@ def test_a_broker_that_answers_decides_as_before(config, broker):
     refused = _check(WRITE, {"title": "Test"}, call_id="call-2")
     assert refused is not None and refused["message"] != check_stalled.MESSAGE
     decision = TRUST_DECISIONS.peek("call-2", WRITE)
-    assert decision is not None and not check_stalled.stalled(None, decision)
+    assert decision is not None
+    assert not check_stalled.stalled(json.dumps({"error": refused["message"]}), decision)
 
 
 def test_the_call_tried_again_goes_through_once_the_broker_answers(config, broker):
@@ -368,3 +369,66 @@ def test_a_refusal_recorded_after_hermes_stopped_waiting_stays_a_refusal(
     brake, row, _ = _file(monkeypatch, tmp_path, "mcp_smokeball_delete_events", HERMES_NAMED)
     assert brake == [("refusal", "mcp_smokeball_delete_events")]
     assert row["plugin_block"] is True and "callback_timeout" not in row
+
+
+@pytest.mark.parametrize(
+    ("delivered", "filed"),
+    [
+        ("Refused: this conversation's space could not be resolved.", "plugin_block"),
+        (HERMES_NAMED, "callback_timeout"),
+    ],
+    ids=["another plugin refused", "hermes gave up too"],
+)
+def test_what_was_delivered_decides_when_our_own_check_also_stalled(
+    config, broker, monkeypatch, tmp_path, delivered, filed
+):
+    """Hermes runs every plugin's hook and delivers the first block."""
+    broker[0]["authorize"] = None
+    assert _check(WRITE, {"title": "Test"}) is not None
+    brake, row, events = _file(monkeypatch, tmp_path, WRITE, delivered)
+    refused = filed == "plugin_block"
+    assert brake == ([("refusal", WRITE)] if refused else [])
+    assert [key for key in ("plugin_block", "callback_timeout") if key in row] == [filed]
+    assert [klass for klass, _ in events] == (["not_allowed"] if refused else ["failed"])
+
+
+SEND_A = {"to": "a@x.test", "subject": "A", "body": "first"}
+
+
+@pytest.mark.parametrize(
+    ("tool", "stalled", "later"),
+    [
+        ("smd_send_message", SEND_A, {"to": "b@x.test", "subject": "B", "body": "second"}),
+        ("smd_send_message", SEND_A, SEND_A),
+        (
+            "mcp_smokeball_create_task",
+            {"matter_id": "m-1", "subject": "one"},
+            {"matter_id": "m-1", "subject": "two"},
+        ),
+    ],
+    ids=["another send", "the same send", "another task on the matter"],
+)
+def test_a_stalled_call_is_reported_whatever_worked_later(
+    config, monkeypatch, tmp_path, tool, stalled, later
+):
+    """The row cannot say a later call was the same one, so none clears it."""
+    client = FakeD1Client()
+    monkeypatch.setattr(audit, "_WRITER", audit.AuditLogWriter(client))
+    monkeypatch.setattr(audit, "_CUSTOMER_SLUG", "testco")
+    monkeypatch.setattr(audit, "_cost_breaker", _RecordingBreaker)
+    blocked = {"status": "blocked", "error_type": "plugin_block"}
+    for call_id, args, result, ending in (
+        ("call-1", stalled, {"error": HERMES_NAMED}, blocked),
+        ("call-2", later, {"ok": True}, {"status": "ok"}),
+    ):
+        audit.on_post_tool_call(
+            tool_name=tool,
+            args=args,
+            result=json.dumps(result),
+            session_id="s-1",
+            tool_call_id=call_id,
+            **ending,
+        )
+    conn = _ledger_from(client, tmp_path / "ledger.db")
+    facts = heartbeat.count_shortfalls(conn, heartbeat.datetime.now(heartbeat.timezone.utc))
+    assert [(e["class"], e["code"]) for e in facts.events] == [("failed", "callback_timeout")]
