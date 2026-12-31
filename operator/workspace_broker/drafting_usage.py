@@ -335,10 +335,11 @@ def waits(work_kinds: Iterable[str], *, begun: bool, follows_delivery: bool, t: 
 CAP_EMAIL, WARNING_EMAIL = "cap_email", "warning_email"
 
 
-def email_due(t: Totals, settings: Settings, sent: Iterable[tuple[str, float]]) -> str:
-    """The email the total calls for, "" for none. ``sent``: this cycle's, each with the amount in force it was sent
-    at. The warning goes only as the cycle's first; the cap email once for each amount in force."""
-    sent = set(sent)
+def email_due(t: Totals, settings: Settings, held: Iterable[tuple[str, float]]) -> str:
+    """The email the total calls for, "" for none. ``held``: every event of this cycle and its amount, an email's being
+    the amount in force it was sent at. An opening amount, a yes or an answer is no email. The warning goes only as the
+    cycle's first email; the cap email once for each amount in force."""
+    sent = {(what, usd) for what, usd in held if what in (CAP_EMAIL, WARNING_EMAIL)}
     if t.total >= t.in_force:
         return "" if (CAP_EMAIL, t.in_force) in sent else CAP_EMAIL
     return WARNING_EMAIL if t.total >= settings.tell_at_usd and not sent else ""
