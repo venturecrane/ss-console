@@ -30,6 +30,8 @@ Rules:
   applies, is WRONG.
 - Read the reply and any notes to the reader as closely as the work, and see
   that the matter it goes on and the folder named for it are the right ones.
+  Every folder the reply says a new paper is saved in has its own entry for that
+  paper under "files" in the hand-back. One that has none is WRONG.
   Open the place behind each sentence that tells what the file, a paper or an
   email says: it says the same there, no wider, with every condition on it. A
   step somebody must take first, a deadline or a condition left out is WRONG.

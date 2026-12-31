@@ -110,6 +110,12 @@ def act_waits(stand: Stand) -> None:
     one_new(stand)
 
 
+def several_folders(stand: Stand) -> None:
+    """One paper for a folder that is there and two that are not, listed once for each the reply names."""
+    stand.does["worker"] = lambda: stand.back("new_document", "Plover is in Work, Drafts and Drafts/Old.",
+                                              *(new(stand, folder=f) for f in ("Work", "Drafts", "Drafts/Old")))  # fmt: skip
+
+
 def there_already(stand: Stand) -> None:
     """A document handed back that the matter holds already: found by its bytes, and never sent."""
     fid = stand.seat.add_file("Plover.docx", word("Words of Plover.docx."))
@@ -129,6 +135,7 @@ SHAPES: dict[Callable[[Stand], None], str] = {
     two_matters: "saves=2 new=2 versions=0 staged=2 run=as_recorded",
     run_made: "saves=1 new=1 versions=0 staged=1 run=as_recorded",
     changed_meanwhile: "saves=1 new=0 versions=1 staged=1",
+    several_folders: "saves=3 new=3 versions=0 staged=3",
     act_waits: "saves=1 new=1 versions=0 staged=1",
     there_already: "saves=0 new=0 versions=0 staged=1",
 }
