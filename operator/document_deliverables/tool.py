@@ -34,6 +34,8 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from records_contract import first_copy
+
 from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, cost, files, later, library, ready_made, take, thread  # fmt: skip
 from document_deliverables.plumbing.thread import Say
 
@@ -64,6 +66,8 @@ def stopped(code: str) -> str:
 def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: str = "",
         settings: dict[str, Any] | None = None) -> bool:  # fmt: skip
     """One verb, once the request is seen to be still ours. True when all that was asked was done."""
+    if verb == "fetch":  # before anything can stop it: the last look goes by what was asked for, not by what came
+        first_copy.ask(home, rest)
     least, most = VERBS[verb]
     if len(rest) < least or (most is not None and len(rest) > most):
         say(f"`{verb}` was given the wrong number of words. The top of {Path(__file__).resolve()} shows each one.")
