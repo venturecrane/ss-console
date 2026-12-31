@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import json
 import re
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -13,11 +12,10 @@ import yaml
 
 from document_deliverables.support import handed_task, seat_task
 from document_deliverables.support.result_bar import CHRONOLOGY_KIND
+from document_deliverables.support.tasks_python import OPERATOR
 
 from document_deliverables.plumbing import cost, take
 from document_deliverables.tests.plumbing import fake_seat
-
-OPERATOR = Path(__file__).resolve().parents[3]
 
 TEXT, COMMAND, SHARE, USD, YES_NO, WHICH = "text", "command", "share", "usd", "yes_no", "which"
 KEYS = {

@@ -238,7 +238,8 @@ def test_a_look_up_turned_the_wrong_way_is_named_before_the_base_is_given_it(tmp
     """Both trees run with this PR's ``both_names.py``, so no golden could show it."""
     gi = _integrity()
     text = BOTH_NAMES.read_text(encoding="utf-8")
-    assert text.count(right) == 1 and gi.stored_otherwise(BOTH_NAMES, BOTH_NAMES) == []
+    assert gi.stored_otherwise(BOTH_NAMES, BOTH_NAMES) == []
     turned = tmp_path / "both_names.py"
-    turned.write_text(text.replace(right, wrong), encoding="utf-8")
+    before, after = text.split(right)  # said once, or this stops here
+    turned.write_text(f"{before}{wrong}{after}", encoding="utf-8")
     assert gi.stored_otherwise(BOTH_NAMES, turned)
