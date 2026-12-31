@@ -189,9 +189,9 @@ def test_an_owed_addition_on_the_same_email_is_answered_by_the_hand_over_too(sea
     assert addition["closed_at"] and "workspace" in addition["closed_why"]
 
 
-def test_an_owed_item_of_another_class_is_not_closed_and_the_memo_is_smds_too(seat, switch) -> None:
-    """A refusal on the same email for ANOTHER document is still SMD's: nothing closes it, no row opens beside it,
-    and the memo is told to SMD once, never a seat job nothing runs."""
+def test_an_owed_item_of_another_class_stays_smds_and_the_memo_is_handed_on(seat, switch) -> None:
+    """A refusal on the same email for ANOTHER document is still SMD's: nothing closes it, and the memo goes to the
+    workspace, told that SMD has the other document."""
     from workspace_broker import smd_owed
 
     broker, db, _yaml, queue = seat
@@ -199,11 +199,10 @@ def test_an_owed_item_of_another_class_is_not_closed_and_the_memo_is_smds_too(se
     assert smd_owed.owe_drafting(db, broker.ledger.append, other, "envelope_invalid")
     switch(True)
     for _ in range(2):
-        got = _memo(broker, FIRST)
-        assert (got["code"], got["smd_told"]) == ("with_smd", True) and drafting_t.queued(queue) == []
-    owed = _owed(db, FIRST)
-    assert [r["kind"] for r in owed] == [smd_owed.KIND_DRAFTING, smd_owed.KIND_RECORDS]
-    assert [r["closed_at"] for r in owed] == [None, None]
+        assert _memo(broker, FIRST).get("handed_to_workspace") is True and drafting_t.queued(queue) == []
+    assert [r["closed_at"] for r in _owed(db, FIRST)] == [None, None]
+    (row,) = _rows(db)
+    assert f"SMD answers: {smd_owed.KIND_DRAFTING}" in row["envelope_json"]
 
 
 def test_root_submit_still_queues_the_seat_task(seat, switch) -> None:
@@ -230,9 +229,9 @@ def test_a_request_beside_a_rule_is_handed_on_whatever_became_of_the_rule(seat, 
     assert row["request_ref"] == FIRST and row["taker"] == "workspace" and not drafting_t.queued(queue)
 
 
-def test_no_row_opens_and_the_owed_item_stays_open_when_another_item_holds_the_email(seat, switch) -> None:
-    """Review 2026-12-21: E owes a refused memo AND a help item, with a memo running on the matter. The row
-    cannot open (the help item is SMD's), so the memo's owed item must not be closed."""
+def test_the_row_opens_beside_another_item_and_closes_only_the_memos_own(seat, switch) -> None:
+    """E owes a refused memo AND a help item, with a memo running on the matter: the row takes the memo, whose item it
+    closes, and says that SMD answers the question."""
     from workspace_broker import smd_owed
 
     broker, db, _yaml, queue = seat
@@ -243,9 +242,14 @@ def test_no_row_opens_and_the_owed_item_stays_open_when_another_item_holds_the_e
     assert smd_owed.record(db, broker.ledger.append, smd_owed.KIND_HELP, FIRST, "an invented help item")
     switch(True)
     _memo(broker, FIRST)
-    assert _rows(db) == [] and len(drafting_t.queued(queue)) == 1
-    memo = [r for r in _owed(db, FIRST) if r["kind"] == smd_owed.KIND_DRAFTING]
-    assert memo and all(r["closed_at"] is None for r in memo)
+    (row,) = _rows(db)
+    assert len(drafting_t.queued(queue)) == 1
+    assert (
+        f"SMD answers: {smd_owed.KIND_HELP}" in row["envelope_json"]
+        and smd_owed.KIND_DRAFTING not in row["envelope_json"]
+    )
+    closed = {r["kind"]: bool(r["closed_at"]) for r in _owed(db, FIRST)}
+    assert (closed[smd_owed.KIND_DRAFTING], closed[smd_owed.KIND_HELP]) == (True, False)
 
 
 def test_a_doubled_space_matter_number_still_matches_its_owed_item(seat, switch) -> None:
@@ -374,12 +378,12 @@ def test_a_class_less_ask_from_someone_not_an_administrator_is_still_refused(sea
     assert got["accepted"] is False and got["code"] == "not_admin" and _rows(db) == []
 
 
-def test_a_class_less_ask_whose_row_cannot_open_is_owed_never_a_seat_task(seat, switch) -> None:
-    from workspace_broker import smd_owed
+def test_a_class_less_ask_whose_row_cannot_open_is_owed_never_a_seat_task(seat, switch, monkeypatch) -> None:
+    from workspace_broker import handover
 
-    broker, db, _yaml, queue = seat
-    assert smd_owed.record(db, broker.ledger.append, smd_owed.KIND_HELP, THIRD, "an invented help item")
+    broker, _db, _yaml, queue = seat
     switch(True)
+    monkeypatch.setattr(handover, "reason_for", lambda _kind, _code: "")
     got = _unlisted(broker, THIRD, "")
     assert (got["accepted"], got["code"], got["smd_told"]) == (False, "with_smd", True), got
     assert drafting_t.queued(queue) == []

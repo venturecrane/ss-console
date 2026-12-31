@@ -537,9 +537,10 @@ def test_an_older_console_refusing_the_handed_kinds_leaves_the_slots_to_other_ca
 
 @pytest.mark.parametrize("rfc", [IMID, ""])
 def test_a_records_request_smd_holds_is_not_alarmed_a_second_time(ledger, rfc) -> None:
-    """The broker's own record (``records_owed.owe``) paged SMD once and the turn said nothing, so the
-    alarm stays quiet, whichever id the email had. Closed with no reply sent, the alarm may fire.
-    FALSIFIER: drop ``with_smd`` from ``decide`` and SMD is paged twice for one ask."""
+    """The broker's own record (``records_owed.owe``) paged SMD once and the turn finished saying nothing, so the
+    alarm stays quiet, whichever id the email had, and after SMD has closed it. A turn that did not finish judged
+    nothing about the rest of the email, so its item is no reason to be quiet.
+    FALSIFIER: read no item in ``unanswered`` and SMD is paged twice for one ask."""
     paged: list[dict] = []
 
     def page(row: dict) -> str:
@@ -549,19 +550,26 @@ def test_a_records_request_smd_holds_is_not_alarmed_a_second_time(ledger, rfc) -
     for _ in range(2):  # a turn that submits twice records it once
         assert records_owed.owe(str(ledger.path), page, rfc, VID, "24-0417")
     assert len(paged) == 1
-    req = _request(internet_message_id=rfc)
+    ended = {"turn_ended_at": (NOW - timedelta(minutes=40)).timestamp()}
+    req = _request(internet_message_id=rfc, **ended)
+    for died in (
+        {"turn_ended_at": None},
+        {"turn_failed_at": 1.0},
+        {"turn_lost_at": NOW.timestamp()},
+    ):
+        assert [c["kind"] for c in _decide(ledger, [{**req, **died}])] == ["no_reply"]
     assert _decide(ledger, [req]) == []
     ledger.conn.execute("UPDATE smd_owed SET closed_at = ?", (_ts(1),))
     ledger.conn.commit()
-    assert [c["kind"] for c in _decide(ledger, [req])] == ["no_reply"]
-    # Another item SMD holds for the email is not this one: the alarm is as it was.
-    ledger.conn.execute("UPDATE smd_owed SET closed_at = NULL, kind = 'help_question'")
+    assert _decide(ledger, [req]) == []
+    # An item about a rule is no part of the email's reply.
+    ledger.conn.execute("UPDATE smd_owed SET kind = 'rule_stated'")
     ledger.conn.commit()
     assert [c["kind"] for c in _decide(ledger, [req])] == ["no_reply"]
 
 
-def test_the_records_kind_is_the_brokers() -> None:
-    assert hc.KIND_RECORDS == broker_owed.KIND_RECORDS
+def test_the_rule_kinds_are_the_brokers() -> None:
+    assert hc.RULE_KINDS == broker_owed.RULE_KINDS
 
 
 LIST_ID = "01M5L1ST000000000000000001"

@@ -39,6 +39,8 @@ and ``help_question`` / ``rule_not_recorded`` (the agent's, through
 ``reply_not_fulfilled`` (the reply plugin's, through ``smd_owed_record``: a
 reply stamped ``could_not``, recorded once per email, :func:`owe_not_fulfilled`), and
 ``records_not_handed`` (the broker's own, from ``records_task_submit``, ``records_owed.py``), and
+``email_handed`` (the reply plugin's, through ``smd_owed_record``: the turn handed its email over with a note,
+:func:`email_handed.hand_over_email`), and
 ``negotiation_run_stuck`` (the broker's own, from ``negotiation_task_submit``, ``negotiation_owed.py``), and
 ``drafting_job_stopped`` (written only as a hand-over row, ``handover.on_job_ended``), and
 ``request_no_reply`` (the gateway ticker's, through ``smd_owed_record``: a request with no reply and no
@@ -62,6 +64,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import handover, owed_rows
+from .email_ref import MESSAGE_ID as _MESSAGE_ID
+from .email_ref import email_ref, of_email
 from .audit_ledger import _iso_utc, _ulid
 from .broker_context import BrokerContext
 
@@ -106,11 +110,12 @@ KIND_NO_REPLY = handover.KIND_NO_REPLY
 #: A staff member's request for papers from a matter's file that was not handed to the firm's workspace
 #: (``records_verbs.py``): the seat has no other route for it and the turn says nothing, so SMD owes it.
 #: Work its email's hand-over row does not hold is the same item (``task_intake._smds``). Once per email and
-#: ask (``records_owed.owe``). The gateway's no-reply alarm leaves these emails alone, since this
-#: item already paged SMD (overlay ``shared/handed_cards.with_smd``, the same name).
+#: ask (``records_owed.owe``). It says SMD is on that part of the email, never who sends the email's reply.
 KIND_RECORDS = "records_not_handed"
 #: A negotiation watch run still running at a later slot, once per run (``negotiation_owed.tell``).
 KIND_NEGOTIATION = "negotiation_run_stuck"
+#: The Operator's turn left the email, or a part of it, to someone else (:func:`email_handed.hand_over_email`).
+KIND_HANDED = handover.KIND_HANDED
 NO_REPLY_DETAIL = "nothing answered the request and no job took it at the no-reply alarm"
 #: Not a row: the seat's closing text on an email the workspace has, kept on that email's row (``seat_note.py``).
 KIND_SEAT_NOTE = "seat_note"
@@ -136,7 +141,8 @@ KIND_OPS = "ops_request"
 #: so a rule is never lost.
 INTERNAL_KINDS = frozenset({KIND_RULE, KIND_NEEDS_PERSON})
 #: Every item that is about a RULE its email states. The email may ask for work beside it, and an item about the rule
-#: never means SMD has that work: not for its hand-over (:func:`record`), nor for a reply it is owed (:func:`_open_for`).
+#: never means SMD has that work: not as a part it answers (:func:`email_handed.smds_parts`), nor for a reply it is owed
+#: (:func:`_open_for`).
 #: 2026-12-30: one email stated a rule and asked for documents to be corrected; the rule's item, opened because its
 #: save had timed out, was read as "SMD has this email", and the work never reached the workspace.
 RULE_KINDS = INTERNAL_KINDS | {KIND_INSTALL, KIND_RULE_UNRECORDED, KIND_NOT_RECORDED}
@@ -153,6 +159,7 @@ _LANE = {
     KIND_RULE_UNRECORDED: "operator",
     KIND_NOT_FULFILLED: "operator",
     KIND_NO_REPLY: "operator",
+    KIND_HANDED: "operator",
     **dict.fromkeys((handover.KIND_JOB_REQUEST, KIND_OPS, KIND_RECORDS), "operator"),
     KIND_NEGOTIATION: "negotiation",
     # A stopped job's hand-over row pages on its own lane (``handover.JOB_KINDS``).
@@ -166,7 +173,6 @@ KIND_TASK_STOPPED = handover.KIND_TASK_STOPPED
 #: A could-not code as the reply plugin stamps it (``shared/reply_could_not.CODES``).
 _CODE = re.compile(r"^[a-z_]{1,40}$")
 DETAIL_MAX = 300
-_MESSAGE_ID = re.compile(r"^<?[^\s<>]{3,500}@[^\s<>]{1,250}>?$")
 _TRANSPORT_ID = re.compile(r"^\S{3,600}$")
 #: A matter the seat settled, as a hand-over row's envelope carries it: the connector's id, and its number
 #: where the seat knows it ("" where not). The same column-safe shapes the drafting envelope admits.
@@ -201,6 +207,8 @@ OWED_COLUMNS = (
     "deadline_at",
     # The request's thread, an id (handover_mail.py): the tick queues a later email's row behind it.
     "conversation_id",
+    # The transport's own id of the email, which the triage's could-not lines name it by.
+    "request_graph_id",
     # When the workspace first read a hand-over row (its claim): the triage flags one never started.
     "claimed_at",
     # When the workspace staged its finished result for SMD's check: the triage lists it waiting on the check.
@@ -261,6 +269,7 @@ def record(
     detail: str,
     *,
     page: bool = True,
+    smds: bool = False,
     alert_detail: str | None = None,
     close_first: tuple[str, str, str] | None = None,
     refuse_if: Callable[[sqlite3.Connection], bool] | None = None,
@@ -275,7 +284,11 @@ def record(
     A stop the hand-over admits, with its reason on (``handover.reason_for``), is written as a
     hand-over row; when the email already has one, nothing is written and True is answered (one row
     per email, a could-not final). ``page=False`` (a job's stop, ``handover.on_job_ended``) writes
-    the row alone, and only as a hand-over row.
+    the row alone, and only as a hand-over row. ``smds``: SMD's own item, whatever the hand-over admits.
+
+    THE SINGLE INSERT'S ID: the row is keyed on ``email_ref(request_ref, request_graph_id)``, with the transport's id
+    beside it when the caller has one. A hand-over row's note names each part of the email SMD has
+    (:func:`email_handed.smds_parts`).
 
     ``close_first``: ``(lane, document_class, matter_number)`` of a request whose lane passed every check and
     is handed on (task_intake.hand): the items its accepted job would answer (:func:`_close_answered`) are closed
@@ -286,9 +299,13 @@ def record(
     if not db_path or (page and append is None):
         logger.warning("smd_owed: no database or ledger, %s for %s not recorded", kind, request_ref[-16:])
         return False
+    from . import email_handed  # imports this module: read at call time
+
     owed_id = _ulid()
+    graph_id = _text(fields.get("request_graph_id"), 600)
+    request_ref = email_ref(request_ref, graph_id)
     code = _text(fields.get("refusal_code")) or kind
-    reason = handover.reason_for(kind, code) if request_ref else ""
+    reason = handover.reason_for(kind, code) if request_ref and not smds else ""
     try:
         conn = _connect(db_path)
         try:
@@ -298,20 +315,20 @@ def record(
                 if close_first and reason:
                     lane, klass, number = close_first
                     _close_answered(conn, lane, request_ref, klass, number, f"handed to the workspace ({kind})")
-                held = handover.held_for(conn, request_ref, RULE_KINDS) if reason else ""
-                if held == "handed":
+                if reason and handover.held_for(conn, request_ref, graph_id):
                     conn.rollback()  # the email's row exists already: nothing of ours is written
                     return True
-                if held == "owed":
-                    reason = ""  # SMD already has this email by hand
                 if not page and not reason:
                     conn.rollback()  # no row written: every item closed above stays open
                     return False
                 # One clock read: the row's opening and its hand-over deadline are the same instant.
                 opened = datetime.now(timezone.utc)
+                envelope = fields.get("envelope")
+                envelope = email_handed.with_parts(conn, envelope, request_ref, graph_id) if reason else envelope
                 conn.execute(
                     "INSERT INTO smd_owed (id, created_at, kind, request_ref, document_class, matter_number, "
-                    "refusal_code, detail, envelope_json, taker, reason, deadline_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "refusal_code, detail, envelope_json, request_graph_id, taker, reason, deadline_at) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (
                         owed_id,
                         handover.stamp(opened),
@@ -321,7 +338,8 @@ def record(
                         _text(fields.get("matter_number")),
                         _text(fields.get("refusal_code")),
                         str(detail or "")[:DETAIL_MAX],
-                        json.dumps(fields["envelope"], sort_keys=True) if "envelope" in fields else None,
+                        json.dumps(envelope, sort_keys=True) if envelope is not None else None,
+                        graph_id,
                         *handover.row_values(reason, opened),
                     ),
                 )
@@ -382,7 +400,7 @@ def owe_addition(
     """Record an addition that could not reach its draft (the job had ended
     ``state``), naming the job for SMD. The same email to the same job is one
     item: a repeat answers True while that item is open. Never raises."""
-    ref = _text(request_ref, 600)
+    ref = email_ref(_text(request_ref, 600))
     klass, number = _text(document_class), _text(matter_number)
     if db_path and ref and _open_addition(db_path, ref, job_id):
         return True
@@ -481,7 +499,7 @@ def close_for_task(db_path: str | None, request_ref: str, document_class: str, m
         try:
             with conn:
                 why = f"job {job_id} accepted for the same request"
-                return _close_answered(conn, None, request_ref, document_class, matter_number, why)
+                return _close_answered(conn, None, email_ref(request_ref), document_class, matter_number, why)
         finally:
             conn.close()
     except sqlite3.Error:
@@ -519,7 +537,7 @@ def open_items(db_path: str) -> dict[str, Any]:
     return {
         "owed": open_now,
         "owed_tasks": [owed_rows.task(r) for r in delivered if owed_rows.owes_a_set(r)],
-        "finished": {ref: when for ref, when in ended.items() if ref not in {o["request_ref"] for o in open_now}},
+        "finished": {ref: when for ref, when in ended.items() if ref not in owed_rows.refs(open_now)},
     }
 
 
@@ -582,72 +600,77 @@ def record_verb(
     """``smd_owed_record``: the agent records a help question or a rule not
     recorded, keyed on the email that asked. ``smd_told`` says whether it was."""
     kind = str(request.get("kind") or "")
-    if kind not in AGENT_KINDS | {KIND_NO_REPLY} | SEAT_KINDS:
-        raise ValueError(f"kind must be one of {sorted(AGENT_KINDS | {KIND_NO_REPLY} | SEAT_KINDS)}")
+    known = AGENT_KINDS | {KIND_NO_REPLY, KIND_HANDED} | SEAT_KINDS
+    if kind not in known:
+        raise ValueError(f"kind must be one of {sorted(known)}")
     ref = str(request.get("request_ref") or "")
+    graph_id = str(request.get("request_graph_id") or "")
+    if graph_id and not _TRANSPORT_ID.match(graph_id):
+        raise ValueError("request_graph_id must be the email's id in the mailbox")
     bound = kind == KIND_NO_REPLY and request.get("at") == AT_READ_BOUND  # a turn still reading offers its email
     # The seat's word on an email of its own: by its RFC id, or as a look-into row is keyed, the transport's.
     if (bound and _MESSAGE_ID.match(ref)) or (kind in SEAT_KINDS and _TRANSPORT_ID.match(ref)):
         from . import seat_note
 
-        return seat_note.verb(broker.audit_db_path, kind, ref, request)
+        return seat_note.verb(broker.audit_db_path, kind, email_ref(ref, graph_id), request)
+    from . import email_handed
+
     ledger = broker.ledger
     append = ledger.append if ledger is not None else None
-    matter = inferred_matter(request.get("matter")) if kind in (KIND_NO_REPLY, KIND_NOT_FULFILLED) else {}
-    if kind == KIND_NO_REPLY:
-        if not _MESSAGE_ID.match(ref):
-            raise ValueError("request_ref must be the asking email's message id")
-        # SMD is not told here: ``handed`` False means the ticker sends SMD's alarm card itself.
-        return {"ok": True, "smd_told": False, "handed": hand_over_no_reply(broker.audit_db_path, ref, **matter)}
-    if kind == KIND_NOT_FULFILLED:
-        # The reply row's ``in_reply_to``: the transport's own id of the email
-        # answered, which on some transports is not an RFC 5322 id.
-        if not _TRANSPORT_ID.match(ref):
-            raise ValueError("request_ref must be the answered email's id")
-        told = owe_not_fulfilled(broker.audit_db_path, append, ref, request.get("code"), **matter)
-        return {"ok": True, "smd_told": told}
+    fields: dict[str, Any] = {"request_graph_id": graph_id}
+    if kind in (KIND_NO_REPLY, KIND_NOT_FULFILLED, KIND_HANDED):
+        fields |= inferred_matter(request.get("matter"))
+    if kind in (KIND_NOT_FULFILLED, KIND_HANDED):
+        return {
+            "ok": True,
+            "smd_told": email_handed.left_waiting(broker.audit_db_path, append, kind, ref, request, fields),
+        }
     if not _MESSAGE_ID.match(ref):
         raise ValueError("request_ref must be the asking email's message id")
-    told = record(broker.audit_db_path, append, kind, ref, str(request.get("detail") or ""))
+    if kind == KIND_NO_REPLY:
+        # SMD is not told here: ``handed`` False means the ticker sends SMD's alarm card itself.
+        return {"ok": True, "smd_told": False, "handed": hand_over_no_reply(broker.audit_db_path, ref, **fields)}
+    told = record(broker.audit_db_path, append, kind, ref, str(request.get("detail") or ""), **fields)
     return {"ok": True, "smd_told": told}
 
 
-def hand_over_no_reply(db_path: str | None, request_ref: str, **matter: Any) -> bool:
+def hand_over_no_reply(db_path: str | None, request_ref: str, **fields: Any) -> bool:
     """Hand a request nothing answered to the firm's workspace: True when its hand-over row is open now
     (opened by this call, or already there for this email), False when it is not handed over (the reason
-    is off on this seat, SMD already owes the email by hand, or the write failed), and then the caller
-    alarms SMD as before. Writes no audit row and pages nobody. ``matter``: :func:`matter_fields` of the
+    is off on this seat, or the write failed), and then the caller alarms SMD as before. Writes no audit row
+    and pages nobody. ``fields``: the email's id in the mailbox, and :func:`matter_fields` of the
     matter the thread's replies named, put on the row. Never raises."""
-    return record(db_path, None, KIND_NO_REPLY, request_ref, NO_REPLY_DETAIL, page=False, **matter)
+    return record(db_path, None, KIND_NO_REPLY, request_ref, NO_REPLY_DETAIL, page=False, **fields)
 
 
 def owe_not_fulfilled(
-    db_path: str | None, append: Callable[[dict[str, Any]], Any] | None, request_ref: str, code: Any, **matter: Any
+    db_path: str | None, append: Callable[[dict[str, Any]], Any] | None, request_ref: str, code: Any, **fields: Any
 ) -> bool:
     """Record a reply that left the person waiting, once per email: when any
     item is already open for the same email (a help question, an earlier
     could-not reply) the person is already owed, and True is answered without
     a second row. A stated rule is no such item: it closes on its own install
-    (``_open_for``). ``matter``: :func:`matter_fields` of the matter the reply's turn settled, put on the
-    row so the workspace that takes it reads that matter. Never raises."""
+    (``_open_for``). It answers "has SMD been told", and no more: an email the turn hands over goes by
+    :func:`email_handed.hand_over_email`. ``fields``: the email's id in the mailbox, and :func:`matter_fields` of the matter the
+    reply's turn settled, put on the row so the workspace that takes it reads that matter. Never raises."""
     found = str(code or "")
     if not _CODE.match(found):
         found = "other"
-    if db_path and _open_for(db_path, request_ref):
+    if db_path and _open_for(db_path, request_ref, str(fields.get("request_graph_id") or "")):
         return True
     detail = f"the reply did not give them what they asked ({found})"
-    return record(db_path, append, KIND_NOT_FULFILLED, request_ref, detail, refusal_code=found, **matter)
+    return record(db_path, append, KIND_NOT_FULFILLED, request_ref, detail, refusal_code=found, **fields)
 
 
-def _open_for(db_path: str, request_ref: str) -> bool:
+def _open_for(db_path: str, request_ref: str, graph_id: str = "") -> bool:
     """An item already owes this email's ask (an open operations request
     does: SMD's decision is its answer). An item about a rule (:data:`RULE_KINDS`) does not: it closes when the
     rule is recorded or installs, and an ask beside the rule would then be owed nowhere (review 2026-12-02)."""
     try:
         conn = _connect(db_path)
         try:
-            kinds = conn.execute("SELECT kind FROM smd_owed WHERE request_ref=? AND closed_at IS NULL", (request_ref,))
-            return any(kind not in RULE_KINDS for (kind,) in kinds)
+            rows = of_email(conn, request_ref, graph_id)
+            return any(r["closed_at"] is None and r["kind"] not in RULE_KINDS for r in rows)
         finally:
             conn.close()
     except sqlite3.Error:

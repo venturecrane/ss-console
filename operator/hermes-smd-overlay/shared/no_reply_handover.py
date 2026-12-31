@@ -54,6 +54,22 @@ def due(req: dict, now: datetime, replies: list[dict] | None = None) -> bool:
     return any(now - datetime.fromtimestamp(t, tz=timezone.utc) >= w for t, w in waits)
 
 
+def unanswered(req: dict, replied: bool, task: bool, conn: sqlite3.Connection) -> bool:
+    """Whether a listed request no hand-over row has is still nobody's to answer. ``replied``: a reply to it was sent.
+    ``task``: a job was started for it; ``conn`` reads the items SMD has about it (``handed_cards.smd_items``).
+    A job or an item is a part of the email being dealt with, so it settles the email only on the word of a turn that
+    finished by itself and handed nothing over; and an email a turn did hand over is unanswered until a row has it,
+    whatever was sent before."""
+    from shared import handed_cards, request_index, smd_owed
+
+    items = handed_cards.smd_items(conn, req)
+    if smd_owed.KIND_HANDED in items:
+        return False
+    if req.get("handed_at"):
+        return True
+    return not replied and not ((task or items) and request_index.ended_itself(req))
+
+
 def card(req: dict, base: dict, received: datetime, now: datetime, *, held: bool) -> dict:
     """The ``no_reply`` card of request ``req``. ``held`` (one of its replies was
     held or failed, so SMD already has the shortfall alert) marks it ``held``:
@@ -93,7 +109,7 @@ def offer(
 
     Each due ``no_reply`` card's request (by its internet message id) is offered
     to :func:`shared.smd_owed.hand_over_no_reply` (the broker's ``no_reply``
-    hand-over). Handed over, the card is marked done in
+    hand-over); one its turn had handed over is asked for again as that (:func:`_ask`). Handed over, the card is marked done in
     ``store`` (a :class:`shared.request_cards.CardStore`) and not POSTed: the
     workspace answers it, and SMD hears only if it cannot. Not handed over (the
     reason off, no broker, no message id, a refusal or a raise), the alarm goes
@@ -105,7 +121,6 @@ def offer(
     (``audit_db_path``'s ledger, :func:`_thread_matters`), else no matter, and the
     turn's closing text (``turn_note``) goes on its row as the seat's note."""
     from shared import request_cards as rc  # imports this module: read at call time
-    from shared import smd_owed
 
     started = monotonic_fn()
     vid_of = {rc.card_key(str(r["vendor_message_id"]), "no_reply"): r for r in requests}
@@ -123,19 +138,31 @@ def offer(
         try:
             vid = str(vid_of[card["card_key"]]["vendor_message_id"]) if ref else ""
             matter = {"matter": matters[vid]} if vid in matters else {}
-            handed = bool(ref) and smd_owed.hand_over_no_reply(ref, **matter) is True
+            handed = bool(ref) and _ask(vid_of[card["card_key"]], ref, matter)
         except Exception:  # noqa: BLE001 - a failed hand-over sends SMD the alarm instead
             logger.warning("request_cards: the no-reply hand-over failed", exc_info=True)
             handed = False
         if handed:
             store.mark_done(card["card_key"], now_s)
-            if note := vid_of[card["card_key"]].get("turn_note"):
-                smd_owed.seat_note(ref, note)  # what the turn did and left, for the one reply
         elif not card.get("held"):
             out.append(card)
         # A held card not handed over is dropped and left unmarked: SMD already
         # has the shortfall alert, and the next tick offers it again.
     return out
+
+
+def _ask(req: dict, ref: str, matter: dict[str, str]) -> bool:
+    """Hand request ``req`` over, with what its turn did and left (``turn_note``) for the one reply."""
+    from shared import smd_owed
+
+    vid, note = str(req["vendor_message_id"]), str(req.get("turn_note") or "")
+    if req.get("handed_at"):
+        return smd_owed.hand_over_email(ref, note, graph_id=vid, **matter) is True
+    if smd_owed.hand_over_no_reply(ref, graph_id=vid, **matter) is not True:
+        return False
+    if note:
+        smd_owed.seat_note(ref, note)
+    return True
 
 
 def _thread_matters(path: str | None, requests: list[dict], due: set[str]) -> dict[str, str]:
@@ -158,4 +185,4 @@ def _thread_matters(path: str | None, requests: list[dict], due: set[str]) -> di
         return {}
 
 
-__all__ = ["TURN_SETTLES", "card", "due", "offer"]
+__all__ = ["TURN_SETTLES", "card", "due", "offer", "unanswered"]

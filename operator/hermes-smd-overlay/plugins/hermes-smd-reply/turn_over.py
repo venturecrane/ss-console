@@ -8,7 +8,8 @@ it can simply stop. Nothing noticed until the half-hour check.
 So the end of EVERY email turn is put on the request index, and the same NO REPLY
 check (``shared.no_reply_handover.due``) takes the email
 :data:`shared.no_reply_handover.TURN_SETTLES` later, by the same rule as at half
-an hour: a reply, a job or a hand-over on record means there is nothing to do.
+an hour: a reply or a hand-over on record means there is nothing to do, and so does a
+job or an item of SMD's when the turn finished by itself (``no_reply_handover.unanswered``).
 This module judges nothing. Whether the turn was right to say nothing is left to
 whoever the check hands the email to, as it always was.
 
@@ -17,10 +18,10 @@ from the turn's last tool call (:func:`acted`), so a long turn still at work is
 left to finish, and one that hangs is taken half an hour after it went quiet.
 
 A TURN THAT LEAVES ITS EMAIL TO SOMEONE ELSE calls one tool, :data:`TOOL_NAME`, with a note (2026-12-30,
-``shared.silence.HAND_OVER``). The call is the hand-over: SMD's owed row is written then, whatever the turn already
-sent or queued, and the note goes on it when the turn ends. From the call on, the turn's closing text is never the
-reply, on any seat. A mark in that text was tried first, and a mark one character off emailed the note to the person.
-Any other turn's closing text is kept with its end, for whoever the check hands the email to.
+``shared.silence.HAND_OVER``). The call is the hand-over: the email's one row is opened then, with the note on it,
+whatever else SMD or a job has of the email, and ``shared.whole_email`` holds the email as it holds one a lane handed
+over: nothing more of the turn is a reply to it, on any seat, and its closing text is a further note. A mark in that
+text was tried first, and a mark one character off emailed the note to the person. Any other turn's closing text is kept with its end, for whoever the check hands the email to.
 
 A turn that says "Let me look into that" hands its email to the workspace and may go on
 filing (2026-12-29). So the email's row is marked while the turn runs (:func:`owe_reply`),
@@ -32,7 +33,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from typing import Any, NamedTuple
+from typing import Any
 
 from shared import (
     answered_messages,
@@ -56,17 +57,6 @@ _UNSENT: dict[str, int] = {}
 #: Each email's closing text, from the turn's last words until its end is recorded.
 _CLOSING: dict[str, str] = {}
 
-
-class _Left(NamedTuple):
-    """An email its turn left to someone else: the turn's note, and what its owed row is written from."""
-
-    note: str
-    origin: Any
-    session_id: str
-
-
-#: The emails handed over by the turn now running on them (:func:`hand_over`), until its end is recorded.
-_LEFT: dict[str, _Left] = {}
 
 #: A turn at work is written down once in this many seconds, not at every call.
 ACTED_EVERY = 60.0
@@ -114,8 +104,7 @@ def register(ctx: Any) -> None:
 
 
 def hand_over(args: Any, session_id: str = "", **_: Any) -> str:
-    """:data:`TOOL_NAME`: this turn's email is someone else's to finish. Its owed row is written now, before anything
-    else the turn's end sends, and tried again at that end if the broker did not take it. Never raises."""
+    """:data:`TOOL_NAME`: this turn's email is someone else's to finish (``whole_email.hand_over``)."""
     sid = inbound.turn_session(session_id)
     origin = inbound.SESSION_INBOUND_ORIGIN.bound_this_turn(sid) if sid else None
     email = str(getattr(origin, "message_id", "") or "")
@@ -124,33 +113,8 @@ def hand_over(args: Any, session_id: str = "", **_: Any) -> str:
         return json.dumps({"handed_over": False, "reason": "no email opened this turn"})
     if not note_text:
         return json.dumps({"handed_over": False, "reason": "say in note what is left"})
-    before = _LEFT.get(email)
-    words = f"{before.note}\n\n{note_text}" if before else note_text
-    _LEFT[email] = _Left(words, origin, sid)
-    _owe_left(email)
+    whole_email.hand_over(origin, note_text, matter_gate.matter_ref_for(sid))
     return json.dumps({"handed_over": True, "instruction": HANDED})
-
-
-def left(email: Any) -> bool:
-    """Whether the turn now running on ``email`` handed it over: nothing more of that turn is a reply to it."""
-    return str(email or "") in _LEFT
-
-
-def _owe_left(email: str) -> None:
-    """The owed row of an email its turn left, once: under the email's RFC id, which a lane's own hand-over and the
-    NO REPLY check use too, so one email has one row. It is the row a "let me look into that" reply writes."""
-    found = _LEFT[email]
-    ref = str(getattr(found.origin, "internet_message_id", "") or "") or email
-    owed = {
-        reply_could_not.METADATA_KEY: "looking_into",
-        "in_reply_to": ref,
-        "recipient": getattr(found.origin, "sender_address", ""),
-    }
-    if email not in _OWED and smd_owed.owe_reply(
-        "REPLY_SENT", owed, matter=matter_gate.matter_ref_for(found.session_id)
-    ):
-        _OWED[email] = ref
-        smd_owed.seat_turn_open(ref)
 
 
 def begun(session_id: Any) -> None:
@@ -180,14 +144,21 @@ def acted(session_id: Any) -> None:
 
 def owe_reply(action_type: str, metadata: dict, *, matter: str | None) -> None:
     """``smd_owed.owe_reply``; an answer owed is on a row the workspace may take now, so the row is marked while
-    the email's turn runs (it is in :data:`_ACTED`): a reply a sweep sends later has no turn to clear a mark.
-    An email the turn handed over has its row already, under its RFC id, and gets no second one."""
+    the email's turn runs (it is in :data:`_ACTED`): a reply a sweep sends later has no turn to clear a mark."""
     email = str(metadata.get("in_reply_to") or "")
-    if email in _LEFT and email in _OWED:
-        return
-    if smd_owed.owe_reply(action_type, metadata, matter=matter) and email in _ACTED:
-        _OWED[email] = email
-        smd_owed.seat_turn_open(email)
+    rfc = _rfc_id(email) if metadata.get(reply_could_not.METADATA_KEY) else ""
+    if smd_owed.owe_reply(action_type, metadata, matter=matter, rfc=rfc) and email in _ACTED:
+        _OWED[email] = smd_owed.email_ref(rfc, email)
+        smd_owed.seat_turn_open(_OWED[email])
+
+
+def _rfc_id(email: str) -> str:
+    """The listed email's RFC id, or "" when it is not listed or cannot be read: its row is then under the mailbox's."""
+    try:
+        return str((request_index.read_request(email) or {}).get("internet_message_id") or "")
+    except Exception:  # noqa: BLE001 - the reply is out; what it owes is recorded all the same
+        logger.warning("hermes-smd-reply: the listed email could not be read", exc_info=True)
+        return ""
 
 
 def text_unsent(cfg: Any, origin: Any, text: str) -> None:
@@ -203,17 +174,10 @@ def closing(origin: Any, text: Any) -> str:
     return email
 
 
-def owing(origin: Any, stamp: dict[str, str]) -> dict[str, str]:
-    """The could-not stamp for a held act's question, which code sends at the end of a turn that handed its email
-    over: that line is a sent reply, and the workspace's own reply is refused once the email reads as answered. The
-    stamp says it is not the answer. On any other turn, the line's own ``stamp``."""
-    handed = left(getattr(origin, "message_id", ""))
-    return {reply_could_not.METADATA_KEY: "looking_into"} if handed else stamp
-
-
-def note(message_id: str, session_id: str, said: bool) -> None:
+def note(message_id: str, session_id: str, said: bool, status: dict) -> None:
     """The turn that ``message_id`` opened is over, its own deliveries included;
-    ``said``: the turn sent them something, or tried to. "" (a wake, a cron) and
+    ``said``: the turn sent them something, or tried to; ``status``: how
+    it ended (``completed``: it finished, and did not fail or get stopped). "" (a wake, a cron) and
     an email that is not listed are nobody's wait.
 
     Text that was dropped with nothing sent beside it is logged, so it can be
@@ -221,16 +185,8 @@ def note(message_id: str, session_id: str, said: bool) -> None:
     chars = _UNSENT.pop(message_id, 0)
     words = _CLOSING.pop(message_id, "")
     _ACTED.pop(message_id, None)
-    if message_id in _LEFT:
-        _owe_left(message_id)  # only when the broker did not take it at the call
-        words = _LEFT.pop(message_id).note
-        if message_id not in _OWED:
-            logger.error("hermes-smd-reply: the handed-over email %s has no owed row", message_id)
-        handed = words
-    else:
-        handed = ""
     if ref := _OWED.pop(message_id, ""):
-        smd_owed.seat_note(ref, handed)
+        smd_owed.seat_note(ref, "")
     if chars and not said and not answered_messages.answered(message_id):
         logger.warning(
             "hermes-smd-reply: turn text dropped: email=%s session=%s chars=%d",
@@ -239,7 +195,7 @@ def note(message_id: str, session_id: str, said: bool) -> None:
             chars,
         )
     if message_id:
-        request_index.mark_turn_ended(message_id, words)
+        request_index.mark_turn_ended(message_id, words, status.get("completed") is True)
 
 
 def log_lost(message_id: str, session_id: str, status: dict) -> None:
@@ -264,6 +220,5 @@ __all__ = [
     "log_lost",
     "note",
     "owe_reply",
-    "owing",
     "text_unsent",
 ]

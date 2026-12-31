@@ -9,6 +9,7 @@ from collections.abc import Callable
 from typing import Any
 
 from . import smd_owed
+from .email_ref import email_ref, of_email
 
 logger = logging.getLogger(__name__)
 
@@ -31,28 +32,25 @@ def owe(
     does not stand for the papers: it closes on its own answer, and the papers would be owed nowhere. Never
     raises. ``beside``: the kind of work the email's own row does not hold, in place of papers, so the row never
     stands for it."""
-    refs = [r for r in (rfc_id, message_ref) if r]
     detail = "papers from a matter's file were asked for and the request did not go to the workspace"
     if beside:
         detail = f"{beside} was asked for in an email that also asks for other work, and did not go to the workspace"
-    if db_path and _held(db_path, refs, detail, by_row=not beside):
+    if db_path and _held(db_path, rfc_id, message_ref, detail, by_row=not beside):
         return True
-    return smd_owed.record(db_path, append, smd_owed.KIND_RECORDS, refs[0], detail, matter_number=matter)
+    ref, fields = email_ref(rfc_id, message_ref), {"matter_number": matter, "request_graph_id": message_ref}
+    return smd_owed.record(db_path, append, smd_owed.KIND_RECORDS, ref, detail, **fields)
 
 
-def _held(db_path: str, refs: list[str], detail: str, *, by_row: bool) -> bool:
+def _held(db_path: str, rfc_id: str, message_ref: str, detail: str, *, by_row: bool) -> bool:
     """Whether this item, open or closed, or (``by_row``) an open hand-over row (``reason`` set) names one of the
     email's ids."""
     try:
         conn = smd_owed._connect(db_path)
         try:
             return any(
-                conn.execute(
-                    "SELECT 1 FROM smd_owed WHERE request_ref=? AND ((kind=? AND detail=?) "
-                    "OR (? AND reason != '' AND closed_at IS NULL)) LIMIT 1",
-                    (ref, smd_owed.KIND_RECORDS, detail, by_row),
-                ).fetchone()
-                for ref in refs
+                (r["kind"] == smd_owed.KIND_RECORDS and r["detail"] == detail)
+                or (by_row and r["reason"] and r["closed_at"] is None)
+                for r in of_email(conn, rfc_id, message_ref)
             )
         finally:
             conn.close()

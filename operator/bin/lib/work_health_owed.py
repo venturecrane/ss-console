@@ -133,6 +133,10 @@ _WHAT = {
         "A firm person's request had no reply and no job at {at}, 30 minutes or more after it arrived. "
         "Request email {ref}."
     ),
+    "email_handed": (
+        "The Operator left this email to someone else to finish at {at} and sent its sender nothing ({detail}). "
+        "Request email {ref}."
+    ),
     "records_not_handed": (
         "Work a colleague asked for was not made, seen at {at}, and nothing is working on it: {detail}. Request "
         "email {ref}."
@@ -239,6 +243,11 @@ _TODO = {
         "Do what they asked and answer in that thread through the SMD note lane, then close it in "
         "work-health-closed.yaml (job: {owed})."
     ),
+    "email_handed": (
+        "The item's note says what was done and what is left. Finish that and answer in that thread through the SMD "
+        "note lane, leaving any part the note says SMD answers to its own item, then close it in "
+        "work-health-closed.yaml (job: {owed})."
+    ),
     "records_not_handed": (
         "Answer in that thread with what they asked for, then close it in work-health-closed.yaml "
         "(job: {owed}). Then see why: work asked for after its email's request was finished or with a person is "
@@ -285,14 +294,15 @@ def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, Any]]:
 def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:
     """The request emails of the seat's open owed items: a could-not reply to
     one is listed as that owed item, not a second time as a could-not line. SMD's
-    own rule tasks owe the person nothing, so they never hide a could-not line."""
+    own rule tasks owe the person nothing, so they never hide a could-not line. Each item under both ids it has: a
+    reply's line names the mailbox's."""
     rows = (open_owed or {}).get("owed") or []
     return frozenset(
-        str(r.get("request_ref"))
+        str(ref)
         for r in rows
         if isinstance(r, dict)
-        and r.get("request_ref")
-        and str(r.get("kind") or "") not in INTERNAL_KINDS | {"ops_request"}
+        for ref in (r.get("request_ref"), r.get("request_graph_id"))
+        if ref and str(r.get("kind") or "") not in INTERNAL_KINDS | {"ops_request"}
     )
 
 

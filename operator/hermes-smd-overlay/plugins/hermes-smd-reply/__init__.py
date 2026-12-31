@@ -2079,7 +2079,7 @@ def _deliver_owed_act(session_id: str, *, pending: Any = _UNSET, origin: Any = _
                 # Why this row exists: the model withheld nothing and sent
                 # nothing, so the seat delivered the act line itself.
                 "seat_delivered_act": proposal_id,
-                **turn_over.owing(origin, reply_could_not.metadata(act_delivery.body_for(line))),
+                **reply_could_not.metadata(act_delivery.body_for(line)),
             },
             session_id=session_id,
         )
@@ -2238,7 +2238,7 @@ def _send_held_line(session_id: str, origin: Any) -> str:
             return "off"
         if _REPLIED.committed(message_id) or answered_messages.answered(message_id):
             return "answered"
-        if turn_over.left(message_id) or _HOLD_COUNTS.count(message_id) == 0:
+        if _HOLD_COUNTS.count(message_id) == 0:
             return "not_held"
         if _email_adapter(cfg) != "agentmail":
             # Built for the AgentMail reply transport (the seats that author
@@ -2284,7 +2284,7 @@ def _end_of_turn(session_id: str, email: str, origin: Any, attempted: bool, *res
     try:
         _end_of_turn_settle(session_id, origin, attempted, *rest)
     finally:
-        turn_over.note(email, session_id, attempted or _REPLIED.committed(email))
+        turn_over.note(email, session_id, attempted or _REPLIED.committed(email), rest[-1])
 
 
 def on_turn_end(**kwargs: Any) -> None:
@@ -2345,7 +2345,7 @@ def _deliver_text_reply(
     text = response if isinstance(response, str) else ""
     if whole_email.keep_as_note(origin, text):
         return "with_workspace"  # the workspace's lead sends the email's one reply; the text is its note
-    if turn_over.left(origin.message_id) or silence.is_silent(text):
+    if silence.is_silent(text):
         return "silent"
     message_id = origin.message_id
     if attempted is None:

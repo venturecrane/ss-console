@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 from typing import Any
 
 from shared import act_broker, broker_socket
@@ -37,6 +38,8 @@ ACT_NOT_DONE = "act_not_done"
 ACT_OUTCOME_UNKNOWN = "act_outcome_unknown"
 #: A request with no reply and no job at the no-reply alarm, handed to the firm's workspace.
 KIND_NO_REPLY = "request_no_reply"
+#: An email its turn left to someone else (``hand_over_email``): the broker's row is the one holder of its reply.
+KIND_HANDED = "email_handed"
 #: The seat's own turn's closing text on an email the workspace has (``shared.whole_email``).
 KIND_SEAT_NOTE = "seat_note"
 #: The seat holds an email for the workspace: its row marks the seat's turn open (``seat_turn_open``).
@@ -45,6 +48,29 @@ KIND_SEAT_TURN = "seat_turn"
 KIND_SEAT_ANSWERED = "seat_answered"
 #: A no-reply hand-over asked by a turn still reading (``workspace_broker/smd_owed.py`` ``record_verb``).
 AT_READ_BOUND = "read_bound"
+
+
+#: An RFC 5322 id, with or without its brackets (the broker's own rule, ``workspace_broker/email_ref.py``).
+_MESSAGE_ID = re.compile(r"^<?[^\s<>]{3,500}@[^\s<>]{1,250}>?$")
+
+
+def email_ref(rfc: Any, transport: Any = "") -> str:
+    """The one id an email has on the broker's rows: its RFC id in its brackets, or the transport's own id only when
+    there is none. Pinned to the broker's by the tests."""
+    for given in (rfc, transport):
+        bare = str(given or "").strip().strip("<>").strip()
+        if _MESSAGE_ID.match(bare):
+            return f"<{bare}>"
+    return str(transport or "").strip() or str(rfc or "").strip()
+
+
+def _ids(rfc: Any, transport: Any) -> dict[str, str]:
+    """The payload's ids of one email: the one it is keyed on, and the mailbox's own beside it."""
+    beside = str(transport or "").strip()
+    return {
+        "request_ref": email_ref(rfc, beside),
+        **({"request_graph_id": beside} if beside else {}),
+    }
 
 
 def _request(payload: dict[str, Any]) -> dict[str, Any]:
@@ -61,7 +87,7 @@ def record(
 ) -> bool:
     """True only when the broker recorded it. ``send`` replaces the call (tests). ``code``: what the broker keeps of
     a ``KIND_NOT_FULFILLED`` item in place of ``detail``; the ones here are never handed to the workspace."""
-    ref = str(request_ref or "").strip()
+    ref = email_ref(request_ref)
     if not ref:
         logger.warning("smd_owed: %s has no request email id, not recorded", kind)
         return False
@@ -93,7 +119,9 @@ def _matter(matter: Any) -> dict[str, Any]:
     return {"matter": {"id": found, "number": ""}} if found else {}
 
 
-def owe_reply(action_type: str, metadata: Any, send: Any = None, matter: Any = None) -> bool:
+def owe_reply(
+    action_type: str, metadata: Any, send: Any = None, matter: Any = None, rfc: str = ""
+) -> bool:
     """A sent reply (``action_type`` ``REPLY_SENT``; any other row owes nothing) that told a firm person the Operator could not do what they
     asked, or that it would look into it
     (``reply_could_not``'s ``could_not`` stamp on the REPLY_SENT row): SMD owes
@@ -102,7 +130,8 @@ def owe_reply(action_type: str, metadata: Any, send: Any = None, matter: Any = N
     request card, and sat 19 hours). The hourly triage lists it, and reminds the
     Captain at two hours, until SMD closes it. True only when the broker said it
     is recorded; False for a reply that owes nothing. ``matter``: the one matter
-    the turn settled, carried onto the hand-over row (None when unclear). Never raises."""
+    the turn settled, carried onto the hand-over row (None when unclear). ``rfc``: the answered email's RFC id,
+    which the row is keyed on. Never raises."""
     if action_type != "REPLY_SENT" or not isinstance(metadata, dict):
         return False
     code, ref = metadata.get("could_not"), str(metadata.get("in_reply_to") or "").strip()
@@ -117,7 +146,7 @@ def owe_reply(action_type: str, metadata: Any, send: Any = None, matter: Any = N
             {
                 "action": VERB,
                 "kind": KIND_NOT_FULFILLED,
-                "request_ref": ref,
+                **_ids(rfc, ref),
                 "code": code,
                 "detail": f"reply stamped {code}",
                 **_matter(matter),
@@ -135,7 +164,12 @@ def owe_reply(action_type: str, metadata: Any, send: Any = None, matter: Any = N
 
 
 def hand_over_no_reply(
-    request_ref: Any, send: Any = None, matter: Any = None, *, at_bound: bool = False
+    request_ref: Any,
+    send: Any = None,
+    matter: Any = None,
+    *,
+    at_bound: bool = False,
+    graph_id: str = "",
 ) -> bool:
     """Ask the broker to hand a request nothing answered to the firm's workspace
     (``workspace_broker/handover.py``, reason ``no_reply``). True only when the
@@ -143,11 +177,12 @@ def hand_over_no_reply(
     off on this seat, a refusal, a raise) is False, and the caller sends SMD the
     no-reply alarm as before. ``matter``: the one matter the thread's own replies
     named (``request_answers.thread_matters``), or None. ``at_bound``: asked by a
-    turn still reading past the whole-email bound (:func:`offer_at_bound`). Never raises."""
+    turn still reading past the whole-email bound (:func:`offer_at_bound`). ``graph_id``: the email's id in the
+    mailbox, kept beside the one the row is keyed on. Never raises."""
     return (
         offer_at_bound(request_ref, send, matter) is True
         if at_bound
-        else _hand_over(request_ref, send, matter, {}) is True
+        else _hand_over(request_ref, send, matter, {}, graph_id) is True
     )
 
 
@@ -158,13 +193,39 @@ def offer_at_bound(request_ref: Any, send: Any = None, matter: Any = None) -> bo
     return _hand_over(request_ref, send, matter, {"at": AT_READ_BOUND})
 
 
-def _hand_over(request_ref: Any, send: Any, matter: Any, bound: dict[str, Any]) -> bool | None:
-    ref = str(request_ref or "").strip()
+def hand_over_email(
+    request_ref: Any, note: str, send: Any = None, matter: Any = None, graph_id: str = ""
+) -> bool:
+    """This email is someone else's to finish and to answer: its row, with ``note`` on it, whatever other items it has
+    (``workspace_broker/email_handed.py``). True only when the broker has both. Never raises."""
+    ids = _ids(request_ref, graph_id)
+    if not ids["request_ref"]:
+        return False
+    try:
+        answer = (send or _request)(
+            {"action": VERB, "kind": KIND_HANDED, **ids, "text": str(note), **_matter(matter)}
+        )
+    except Exception:  # noqa: BLE001 - asked again at the turn's end, and by the no-reply check
+        logger.warning("smd_owed: %s was not handed over", ids["request_ref"][-16:], exc_info=True)
+        return False
+    return isinstance(answer, dict) and answer.get("ok") is True and answer.get("smd_told") is True
+
+
+def _hand_over(
+    request_ref: Any, send: Any, matter: Any, bound: dict[str, Any], graph_id: str = ""
+) -> bool | None:
+    ref = email_ref(request_ref)
     if not ref:
         return False
     try:
         answer = (send or _request)(
-            {"action": VERB, "kind": KIND_NO_REPLY, "request_ref": ref, **_matter(matter), **bound}
+            {
+                "action": VERB,
+                "kind": KIND_NO_REPLY,
+                **_ids(ref, graph_id),
+                **_matter(matter),
+                **bound,
+            }
         )
     except Exception:  # noqa: BLE001 - not handed over means SMD's alarm goes out, never a crash
         logger.warning(
@@ -196,7 +257,7 @@ def seat_answered(request_ref: Any, send: Any = None) -> bool:
 
 
 def _seat(kind: str, request_ref: Any, key: str, send: Any, **extra: Any) -> bool:
-    ref = str(request_ref or "").strip()
+    ref = email_ref(request_ref)
     if not ref:
         return False
     try:
@@ -234,6 +295,7 @@ def open_page(send: Any = None) -> dict[str, Any]:
 __all__ = [
     "ACT_NOT_DONE",
     "ACT_OUTCOME_UNKNOWN",
+    "KIND_HANDED",
     "KIND_HELP",
     "KIND_NOT_FULFILLED",
     "KIND_NO_REPLY",
@@ -244,6 +306,8 @@ __all__ = [
     "KIND_SEAT_NOTE",
     "KIND_SEAT_TURN",
     "VERB",
+    "email_ref",
+    "hand_over_email",
     "hand_over_no_reply",
     "offer_at_bound",
     "open_page",

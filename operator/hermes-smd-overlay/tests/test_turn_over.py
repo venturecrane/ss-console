@@ -242,7 +242,7 @@ def test_a_turn_at_work_beside_the_workspace_keeps_its_open_mark_fresh(
     )
     for mid in ("m1", "m2"):  # m2 is the seat's own: nobody is told of it
         seat.mail(mid)
-    held = whole_email._Email(with_workspace=True, ref="<m1@firm.example>", noted=ended)
+    held = whole_email._Email(handed=True, ref="<m1@firm.example>", noted=ended)
     monkeypatch.setitem(whole_email._EMAILS, "m1", held)
     for minute in (20, 45):
         seat.acts("m1", minute, monkeypatch)

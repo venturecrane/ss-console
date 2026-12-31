@@ -176,6 +176,8 @@ def run_relay(case: C.Case, raise_at: tuple[int, ...] = ()) -> recorder.Scope:
         # Step 5a's register, fresh per case: no case but a say knob has a
         # whole-reply sentence this turn ("match": the draft's own text).
         # (A tree from before step 5a has no register: the knob does nothing there.)
+        if knobs.get("handed") and hasattr(mod.relay_checks, "whole_email"):
+            mp.setattr(mod.relay_checks.whole_email, "with_workspace", lambda _email: True)
         turn_says = getattr(mod.relay_checks, "TurnSays", None)
         if turn_says is not None:
             mp.setattr(mod.relay_checks, "_TURN_SAYS", turn_says())

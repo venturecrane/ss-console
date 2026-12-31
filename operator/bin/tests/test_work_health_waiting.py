@@ -158,6 +158,9 @@ def test_a_request_owed_by_the_broker_is_listed_once_not_twice():
     ``owed_refs`` and the request is listed (and reminded) twice."""
     owed = {"owed": [{"id": "01OWED", "kind": "reply_not_fulfilled", "request_ref": VID}], "owed_jobs": []}
     assert could_not.could_not_items(SEAT, _waiting_rows(130), CFG, NOW, owed=owed_wh.owed_refs(owed)) == []
+    # The item is keyed on the email's RFC id, with the mailbox's beside it (2026-12-30).
+    owed["owed"][0] |= {"request_ref": "<ask@mail.firm.example>", "request_graph_id": VID}
+    assert could_not.could_not_items(SEAT, _waiting_rows(130), CFG, NOW, owed=owed_wh.owed_refs(owed)) == []
     assert len(could_not.could_not_items(SEAT, _waiting_rows(130), CFG, NOW)) == 1
     (line,) = owed_wh.smd_owed_items(
         SEAT,

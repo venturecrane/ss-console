@@ -39,7 +39,7 @@ import logging
 import sqlite3
 from datetime import datetime, timedelta, timezone
 
-from shared import work_kinds
+from shared import smd_owed, work_kinds
 
 logger = logging.getLogger(__name__)
 
@@ -95,13 +95,19 @@ _ROWS_SQL = (
     " conversation_id, envelope_json, deadline_at FROM smd_owed WHERE reason != '' AND substr(created_at,1,19) >= ?"
     " ORDER BY created_at, id"
 )
-#: A request for a matter's papers the workspace did not take (the broker's kind, the same name).
-KIND_RECORDS = "records_not_handed"
-#: A request only SMD can decide, whose decision is its answer (the broker's kind, the same name).
-KIND_OPS = "ops_request"
-_WITH_SMD_SQL = (
-    "SELECT 1 FROM smd_owed WHERE kind IN (?, ?) AND closed_at IS NULL"
-    " AND request_ref != '' AND request_ref IN (?, ?, ?, ?) LIMIT 1"
+#: Items about a rule, which are no part of an email's reply (the broker's ``RULE_KINDS``, pinned equal by the tests).
+RULE_KINDS = frozenset(
+    {
+        "rule_install_failed",
+        "rule_needs_person",
+        "rule_not_recorded",
+        "rule_stated",
+        "rule_stated_unrecorded",
+    }
+)
+_SMD_ITEMS_SQL = (
+    "SELECT DISTINCT kind FROM smd_owed WHERE reason = '' AND (request_ref IN (?1, ?2, ?3)"
+    " OR (request_graph_id != '' AND request_graph_id = ?3))"
 )
 
 
@@ -195,21 +201,21 @@ def holder_of(held: dict[str, dict], req: dict) -> dict | None:
     return held.get(ref) if isinstance(ref, str) and ref else None
 
 
-def with_smd(conn: sqlite3.Connection, req: dict) -> bool:
-    """Whether SMD already owes this email's papers by hand (``workspace_broker/smd_owed.py``
-    ``KIND_RECORDS`` or ``KIND_OPS``, open): recording it paged SMD and the turn said nothing, so a NO REPLY card
-    would be a second page for one ask, and a hand-over a second answer to it. The row is under any of the email's
-    ids, and an operations row drops the RFC id's brackets (``workspace_broker/ops_owed.py`` ``ask_refs``). Closed with no reply sent, the alarm may fire. A seat without the
-    table has none."""
-    ids = (str(req.get("internet_message_id") or ""), str(req.get("vendor_message_id") or ""))
-    refs = (*ids, *(i.strip("<>") for i in ids))
+def smd_items(conn: sqlite3.Connection, req: dict) -> frozenset[str]:
+    """The kinds of the items SMD has, or had, for a part of this email. One says that SMD was told about that part,
+    never who sends the email's reply; the exception is ``smd_owed.KIND_HANDED``, the email itself as SMD's own item. A
+    closed one counts: SMD's decision goes out as its own letter. Rows are under the email's one id
+    (``smd_owed.email_ref``) or the mailbox's. The id without brackets is how an operations item was keyed before
+    2026-12-30: it goes 8 days after this change's release (:data:`HOLD_BACK`). A seat without the table has none."""
+    vid = str(req.get("vendor_message_id") or "")
+    ref = smd_owed.email_ref(req.get("internet_message_id"), vid)
     try:
-        found = conn.execute(_WITH_SMD_SQL, (KIND_RECORDS, KIND_OPS, *refs)).fetchone()
+        found = conn.execute(_SMD_ITEMS_SQL, (ref, ref.strip("<>"), vid)).fetchall()
     except sqlite3.OperationalError as exc:
-        if "no such table" in str(exc):
-            return False
+        if "no such table" in str(exc) or "no such column" in str(exc):
+            return frozenset()
         raise
-    return found is not None
+    return frozenset(str(kind) for (kind,) in found) - RULE_KINDS
 
 
 def ending(row: dict) -> str | None:
@@ -379,5 +385,5 @@ __all__ = [
     "holder_of",
     "holders",
     "rows",
-    "with_smd",
+    "smd_items",
 ]
