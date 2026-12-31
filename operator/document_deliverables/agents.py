@@ -7,7 +7,6 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import re
 import signal
 import subprocess
 import time
@@ -23,8 +22,6 @@ from document_deliverables.record import Place, Record
 PAGES = Path(__file__).resolve().parent / "pages"
 OPS_JOB, CLAUDE, SETTINGS = "/opt/ops/bin/ops-job", "/opt/ops/bin/claude", "operator/document_deliverables/settings.json"  # fmt: skip
 LEAST_USD = 0.50  # bin/ops-monitor's runaway stop: with less than this left, nothing is started
-#: The last line asked for (asks.py): words that end with it are the whole answer, also where a tool is called after them.
-CLOSED = re.compile(r"^\W*(?:VERDICT|LEAD|REPLY): .*\s*\Z", re.M)
 
 
 class CostLimit(Exception):
@@ -76,10 +73,11 @@ def words(got: dict[str, Any] | None) -> str:
 
 def all_said(rec: Record, run: dict[str, Any], got: dict[str, Any] | None) -> str:
     """Every message the run ended a turn with: its result is the last alone, and a command that ends late wakes an agent
-    for one more. Where its transcript does not lead to that result, the result, and the step is named in ``last_only``."""
-    last = words(got)
-    if not (said := ledger.session_said(run["sid"], run.get("since", ""), last, CLOSED)):
-        rec.save(last_only=[*rec.state.get("last_only", []), run["step"]])
+    for one more. Where there are several, ``parts`` in the state keeps them apart for what reads them line by line."""
+    last, step = words(got), run["step"]
+    if not (said := ledger.session_said(run["sid"], run.get("since", ""), last)):
+        print(f"{rec.row} {step}: its transcript does not lead to its result, which is all that is kept")
+    rec.save(parts={**rec.state.get("parts", {}), step: [*said[:-1], last] if len(said) > 1 else []})
     return "\n\n".join([*said[:-1], last])
 
 

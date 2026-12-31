@@ -15,15 +15,15 @@ from functools import partial
 
 from records_contract import first_copy
 
-from document_deliverables import PYTHON, agents, changes, finish, reply, save
-from document_deliverables.asks import AGAIN, CHANGES, CHECKER, LEAD, LINE, RULES, SINCE, WORKER, ending, verdict
+from document_deliverables import PYTHON, agents, asks, changes, finish, reply, save
+from document_deliverables.asks import AGAIN, CHANGES, CHECKER, LEAD, RULES, SINCE, WORKER, ending
 from document_deliverables.finish import Route
 from document_deliverables.plumbing import LISTING, PAUSED, WORKED_FROM, Seat, files, library, ready_made, take
 from document_deliverables.plumbing.seat import error_code
 from document_deliverables.record import Record, place_from
 
 TRIES, WAIT_S = 30, 60.0
-ROUTINE_DONE, RIGHT, BACK = "closed:routine_done", "verdict: right", "This was sent back: fix each WRONG"
+ROUTINE_DONE, BACK = "closed:routine_done", "This was sent back: fix each WRONG"
 
 
 class ForSmd(Exception):
@@ -146,28 +146,28 @@ class Coordinator:
             self.fix(plan, found, again)
 
     def checked(self, step: str, *given: tuple[str, str]) -> tuple[str, bool]:
-        """The Checker's words, and whether the work is right: no finding listed WRONG at the first check, no stated rule
-        NOT FOLLOWED, no verdict of WRONG, an earlier one too. Rules it left out at first go back to it once, alone."""
-        said, more, first = self.step(step, "checker.md", CHECKER, *given), "", step.startswith("checker")
-        if first and (left := changes.rules(self.rec, said)[0]):
+        """The Checker's words, and whether they pass the work. A first check with no line of a rule is asked once for it."""
+        said, more, again = self.step(step, "checker.md", CHECKER, *given), "", "rules of " + step
+        if step.startswith("checker") and (left := changes.rules(self.rec, changes.parts(self.rec, step))[0]):
             asked = (("What you wrote", said), ("The rules with no line", "\n".join(left)))
             try:
-                more = self.step("rules of " + step, "checker.md", RULES, *asked)
+                more = self.step(again, "checker.md", RULES, *asked)
             except (agents.CostLimit, agents.Stopped) as why:
                 if isinstance(why, agents.Stopped) and not str(why).startswith("agent_"):
                     raise  # the seat, not the Checker: without its lines the work stands as it was judged
-                self.rec.save(said={**self.rec.state["said"], "rules of " + step: ""})
+                self.rec.save(said={**self.rec.state["said"], again: ""})
         found = f"{said}\n{more}"
-        broken = [f"WRONG: rule {r} was stated and is not followed" for r in changes.rules(self.rec, found)[1]]
-        listed = first and re.search(r"^(?:[\s>*`_#+•-]|\d+[.)])*WRONG\b", found, re.M)  # whatever its last line says
-        ruled = listed or broken or "verdict: wrong" in map(verdict, found.splitlines())
-        return "\n".join([found, *broken]), not ruled and self.right(step, said)
+        broken = [f"WRONG: rule {r} was stated and is not followed" for r in changes.rules(self.rec, [found])[1]]
+        right = not (more and False in changes.says(self.rec, again)) or self.right(again)  # else as it was judged
+        return "\n".join([found, *broken]), right and self.right(step)
 
-    def right(self, step: str, said: str) -> bool:
-        """The verdict, the whole of the last line; when that is neither, the Checker is asked once for the line alone."""
-        if verdict(said) not in (RIGHT, "verdict: wrong"):
-            said = self.step(f"verdict of {step}", "checker.md", LINE, ("What you wrote", said))
-        return verdict(said) == RIGHT
+    def right(self, step: str) -> bool:
+        """What the last message says, where it says and no other differs; else the Checker is asked once, over them all."""
+        says = changes.says(self.rec, step)
+        if says[-1] is None or len({*says} - {None}) > 1:
+            own, wrote = asks.DIFFER if False in says else asks.LINE, ("What you wrote", self.rec.state["said"][step])
+            return asks.verdict(self.step(f"verdict of {step}", "checker.md", own, wrote)) == asks.RIGHT
+        return says[-1]
 
     def fix(self, plan: str, found: str, again: str) -> None:
         """What was found WRONG put right and checked: twice at most, as a fix can bring a slip of its own."""

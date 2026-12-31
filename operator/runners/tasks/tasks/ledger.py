@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import json
 import os
-import re
 import sys
 import threading
 import time
@@ -180,14 +179,11 @@ def session_usd(prices: Path, session: str, since: str = "", projects: Path | No
     return None if rows is None else out
 
 
-def session_said(
-    session: str, since: str, last: str, whole: re.Pattern[str], projects: Path | None = None
-) -> list[str]:
+def session_said(session: str, since: str, last: str, projects: Path | None = None) -> list[str]:
     """Each message an agent session ended a turn with at or after ``since``, in order, up to ``last``, the one its
-    result gives, by its own transcript. None that calls a tool, which is what it says between two looks, unless
-    ``whole`` finds in it words that are complete by themselves; none said again whole in a later one, since lines of
-    them are counted; nothing of the agents it started or of Claude Code's own notices. Empty when there is no
-    transcript, it cannot be read, or it does not hold ``last``."""
+    result gives, by its own transcript. None that calls a tool, which is what it says between two looks; nothing of the
+    agents it started or of Claude Code's own notices. Empty when there is no transcript, it cannot be read, or it does
+    not hold ``last``."""
     said: list[str] = []
     for path in sorted((projects or projects_dir()).glob(f"*/{session}.jsonl")):
         try:
@@ -198,19 +194,18 @@ def session_said(
             try:
                 rec = json.loads(line)
                 message = rec["message"]
-                stop, blocks = message["stop_reason"], message["content"]
+                ends, blocks = message["stop_reason"] in TURN_ENDS, message["content"]
                 text = "\n".join(b["text"] for b in blocks if b["type"] == "text")
             except (ValueError, KeyError, TypeError):
                 continue
             own = (
                 rec.get("type") == "assistant" and not rec.get("isSidechain") and message.get("model") != "<synthetic>"
             )
-            if own and text.strip() and str(rec.get("timestamp") or "")[:19] >= since[:19]:
-                if stop in TURN_ENDS or (stop == "tool_use" and whole.search(text)):
-                    said.append(text)
+            if own and ends and text.strip() and str(rec.get("timestamp") or "")[:19] >= since[:19]:
+                said.append(text)
     while said and said[-1].strip() != last.strip():
         said.pop()
-    return [text for n, text in enumerate(said, 1) if not any(text.strip() in later for later in said[n:])]
+    return said
 
 
 def report(path: Path, pricing: Pricing) -> str:

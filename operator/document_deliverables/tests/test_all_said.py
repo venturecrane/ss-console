@@ -13,6 +13,7 @@ import pytest
 from document_deliverables import agents
 from document_deliverables.tests.stand import NOTICE, Stand, session
 from document_deliverables.tests.stand import stand as own
+from document_deliverables.tests.test_rules_marked import FIRMS, KIND, STATED, hands_back, line
 
 __all__ = ["own"]  # the fixture
 REPORT = "1. The date.\nWRONG: the date in the note is not the one in the file.\n\nVERDICT: WRONG"
@@ -39,8 +40,9 @@ def ran(own: Stand, last: str | None, write: Callable[[str], object], **result: 
     return agents.run(rec, "checker", "Look.")
 
 
-def last_only(own: Stand) -> object:
-    return own.rec.state.get("last_only")
+def apart(own: Stand) -> object:
+    """The step's messages as they are kept beside its words: none where there was one."""
+    return own.rec.state["parts"]["checker"]
 
 
 @pytest.mark.parametrize(
@@ -51,34 +53,32 @@ def last_only(own: Stand) -> object:
         pytest.param([NOTICE, end("Still waiting for the other one."), NOTICE], id="two notices"),
     ],
 )
-def test_the_report_and_the_closing_line_are_both_kept(own: Stand, between: list[tuple[str, str]]) -> None:
+def test_the_report_and_the_closing_line_are_both_kept(
+    own: Stand, between: list[tuple[str, str]], capsys: pytest.CaptureFixture[str]
+) -> None:
     said = ran(own, CLOSING, lambda sid: session(own.home, sid, LOOKS, end(REPORT), *between, end(CLOSING)))
     waits = [text for stop, text in between if stop == "end_turn"]
-    assert said == "\n\n".join([REPORT, *waits, CLOSING])
-    assert last_only(own) is None
+    assert apart(own) == [REPORT, *waits, CLOSING] and said == "\n\n".join([REPORT, *waits, CLOSING])
+    assert "transcript" not in capsys.readouterr().out
 
 
-def test_a_whole_report_that_calls_a_tool_after_it_is_kept(own: Stand) -> None:
-    """It ends with the last line asked for, so it is no word between two looks."""
-    said = ran(own, CLOSING, lambda sid: session(own.home, sid, LOOKS, ("tool_use", REPORT), LOOKS, end(CLOSING)))
-    assert said == f"{REPORT}\n\n{CLOSING}"
+@pytest.mark.parametrize("ends", ["VERDICT: WRONG", "**VERDICT:** WRONG", "The work is right in all else."])
+def test_what_is_said_beside_a_tool_call_is_left_out_whatever_it_ends_with(own: Stand, ends: str) -> None:
+    """Nothing in the transcript tells a report there from a word between two looks, so none is guessed at."""
+    beside = ("tool_use", f"WRONG: the date.\n{ends}")
+    assert ran(own, CLOSING, lambda sid: session(own.home, sid, LOOKS, beside, NOTICE, LOOKS, end(CLOSING))) == CLOSING
+    assert apart(own) == []
 
 
 @pytest.mark.parametrize("only", ["Good.\nVERDICT: RIGHT", "\n  1. Do it.\u2028Then that. \n\nLEAD: PLAN \n"])
 def test_one_final_message_is_the_result_as_it_is(own: Stand, only: str) -> None:
     said = ran(own, only, lambda sid: session(own.home, sid, LOOKS, LOOKS, end(only.strip())))
-    assert said == only and last_only(own) is None
+    assert said == only and apart(own) == []
 
 
 def test_a_line_separator_in_a_report_loses_nothing(own: Stand) -> None:
     report = "WRONG: one.\u2028WRONG: two.\x85\nVERDICT: WRONG"
     assert ran(own, CLOSING, lambda sid: session(own.home, sid, end(report), NOTICE, end(CLOSING))).startswith(report)
-
-
-def test_a_report_said_again_whole_is_kept_once(own: Stand) -> None:
-    """Code counts the lines on a rule: one said twice would stand for a second paper."""
-    again = f"The same as before.\n{REPORT}"
-    assert ran(own, again, lambda sid: session(own.home, sid, end(REPORT), NOTICE, end(again))) == again
 
 
 def test_what_is_not_the_agents_own_is_left_out(own: Stand) -> None:
@@ -120,10 +120,10 @@ def unreadable(own: Stand, sid: str) -> None:
     ],
 )
 def test_a_transcript_that_cannot_be_used_leaves_the_result_and_is_named(
-    own: Stand, write: Callable[[Stand, str], object]
+    own: Stand, write: Callable[[Stand, str], object], capsys: pytest.CaptureFixture[str]
 ) -> None:
     assert ran(own, CLOSING, lambda sid: write(own, sid)) == CLOSING
-    assert last_only(own) == ["checker"]
+    assert apart(own) == [] and f"{own.rec.row} checker: its transcript does not lead" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize(
@@ -139,7 +139,6 @@ def test_a_run_with_no_answer_ends_as_before(
 ) -> None:
     with pytest.raises(ends):
         ran(own, last, lambda sid: session(own.home, sid, end(REPORT)), **result)
-    assert last_only(own) is None
 
 
 def test_a_run_finished_after_its_coordinator_died_keeps_all_it_said(own: Stand) -> None:
@@ -150,21 +149,82 @@ def test_a_run_finished_after_its_coordinator_died_keeps_all_it_said(own: Stand)
     assert agents.run(rec, "checker", "Look.") == f"{REPORT}\n\n{CLOSING}"
 
 
-# -- a whole request ---------------------------------------------------------------------------------------------------
+# -- a whole request: each message is read by itself -------------------------------------------------------------------
+
+STILL = "The date is still not the one in the file.\n**VERDICT: WRONG**"
+BACK = "I looked again: the file does have that date, so what I said of it falls.\nVERDICT: RIGHT"
 
 
-@pytest.mark.parametrize("closing", [CLOSING, RIGHT])
-def test_the_worker_is_given_what_was_found_whatever_the_closing_line_says(own: Stand, closing: str) -> None:
+def goes(own: Stand, **says: str | list[str]) -> list[str]:
+    """One request with these words for the Checker's steps, taken to its one reply: the steps it took."""
     own.makes()
-    own.does["checker"] = lambda: [REPORT, closing]
-    own.go()
-    assert "fix" in own.steps() and "WRONG: the date in the note" in own.given("fix")
-    assert len(own.replies()) == 1
+    own.does |= {step.replace("_", " "): lambda told=told: told for step, told in says.items()}
+    assert own.go() == "filed" and len(own.replies()) == 1
+    return own.steps()
 
 
-def test_a_check_of_a_fix_that_closes_right_after_wrong_is_wrong(own: Stand) -> None:
-    own.makes()
-    own.does["checker"] = lambda: REPORT
-    own.does["confirm"] = lambda: ["The date is still not the one in the file.\n**VERDICT: WRONG**", RIGHT]
-    own.go()
-    assert "still not the one in the file" in own.given("fix 2") and len(own.replies()) == 1
+@pytest.mark.parametrize(
+    "only",
+    [
+        "You asked about:\n> WRONG: the date.\n> VERDICT: WRONG\nIt is put right.\nVERDICT: RIGHT",
+        "## Before\nVERDICT: WRONG\n## Now, after the fix\nVERDICT: RIGHT",
+    ],
+)
+def test_one_message_that_quotes_an_earlier_verdict_is_read_by_its_last_line(own: Stand, only: str) -> None:
+    assert goes(own, checker=REPORT, confirm=only) == ["lead", "worker", "checker", "fix", "confirm"]
+
+
+def test_one_first_report_that_names_both_endings_is_read_by_its_last_line(own: Stand) -> None:
+    only = "I end with one of these:\nVERDICT: WRONG\nVERDICT: RIGHT\nAll of it holds.\nVERDICT: RIGHT"
+    assert goes(own, checker=only) == ["lead", "worker", "checker"]
+
+
+@pytest.mark.parametrize("first", [REPORT, "WRONG: the date, it seems. I am still waiting for the last page."])
+def test_a_finding_taken_back_in_a_later_message_is_asked_about_once(own: Stand, first: str) -> None:
+    assert goes(own, checker=[first, BACK]) == ["lead", "worker", "checker", "verdict of checker"]
+    asked = own.given("verdict of checker")
+    assert first in asked and BACK in asked and asked.index(first) < asked.index(BACK)
+
+
+def test_a_verdict_taken_back_at_the_check_of_a_fix_is_asked_about_once(own: Stand) -> None:
+    steps = goes(own, checker=REPORT, confirm=[STILL, BACK])
+    assert steps == ["lead", "worker", "checker", "fix", "confirm", "verdict of confirm"]
+
+
+@pytest.mark.parametrize("answer", ["VERDICT: WRONG", "I cannot say."])
+def test_a_careless_last_line_hides_no_finding(own: Stand, answer: str) -> None:
+    steps = goes(own, checker=[REPORT, RIGHT], verdict_of_checker=answer)
+    assert steps == ["lead", "worker", "checker", "verdict of checker", "fix", "confirm"]
+    assert "WRONG: the date in the note" in own.given("fix")
+
+
+def test_a_careless_last_line_at_the_check_of_a_fix_hides_none_either(own: Stand) -> None:
+    steps = goes(own, checker=REPORT, confirm=[STILL, RIGHT], verdict_of_confirm="VERDICT: WRONG")
+    assert steps[3:] == ["fix", "confirm", "verdict of confirm", "fix 2", "confirm 2"]
+    assert "still not the one in the file" in own.given("fix 2")
+
+
+@pytest.mark.parametrize("last", [CLOSING, "WRONG: the name too.\nVERDICT: WRONG"])
+def test_messages_that_agree_are_not_asked_about_and_the_worker_gets_them_all_in_order(own: Stand, last: str) -> None:
+    assert goes(own, checker=[REPORT, last]) == ["lead", "worker", "checker", "fix", "confirm"]
+    assert f"{REPORT}\n\n{last}" in own.given("fix")
+
+
+def test_a_message_that_judges_nothing_differs_from_none(own: Stand) -> None:
+    assert goes(own, checker=["Still waiting for the last page.", RIGHT]) == ["lead", "worker", "checker"]
+
+
+def test_a_stated_rule_marked_again_as_followed_is_asked_about_once(own: Stand) -> None:
+    hands_back(own, FIRMS, papers=(("Note.docx", KIND),))
+    own.does["checker"] = lambda: [f"{line(STATED, 'NOT FOLLOWED', 1)}\nVERDICT: WRONG", f"{line(STATED, 'FOLLOWED', 1)}\n{BACK}"]  # fmt: skip
+    assert own.go() == "filed" and own.steps() == ["lead", "worker", "checker", "verdict of checker"]
+
+
+def test_a_line_said_again_does_not_stand_for_a_second_paper(own: Stand) -> None:
+    """Two papers, one rule; the first paper's line comes twice, under two openings, and the second's never did."""
+    hands_back(own, FIRMS, papers=(("Note 1.docx", KIND), ("Note 2.docx", KIND)))
+    one = line(STATED, "FOLLOWED", 1)
+    own.does["checker"] = lambda: [f"My report.\n{one}\nVERDICT: RIGHT", f"As I said before:\n{one}\nVERDICT: RIGHT"]
+    own.does["rules of checker"] = lambda: f"{line(STATED, 'NOT FOLLOWED', 2)}\nVERDICT: WRONG"
+    assert own.go() == "filed"
+    assert own.steps() == ["lead", "worker", "checker", "rules of checker", "fix", "confirm"]
