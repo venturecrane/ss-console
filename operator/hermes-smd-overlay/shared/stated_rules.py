@@ -48,6 +48,10 @@ VERB = "rule_record_stated"
 VERB_STATUS = "establish_status"
 VERB_LIST = "rule_undo_list"
 VERB_UNDO = "rule_stated_undo"
+#: How long one ask of the broker here may take: a save reads the email that states the rule, and its thread, from the
+#: mailbox, up to four reads of 15 s each (``workspace_broker/msgraph_ops.py`` ``TIMEOUT_S``). Given 15 s in all, a slow
+#: mailbox made a rule read as not recorded while its save went on (2026-12-30).
+SAVE_SECONDS = 60.0
 #: How long the turn waits out the intake's converge window: front-loaded, about 100 s in all
 #: (the plugin's ``_INSTALL_POLL_DELAYS``; a pilot install took 20 s).
 POLL_DELAYS: tuple[float, ...] = (0.0, 2.0, 3.0, 5.0, 8.0, 12.0, 15.0, 18.0, 18.0, 18.0)
@@ -406,6 +410,7 @@ __all__ = [
     "NOT_UNDONE",
     "NO_PROMISE",
     "POLL_DELAYS",
+    "SAVE_SECONDS",
     "VERB",
     "VERB_LIST",
     "VERB_STATUS",
