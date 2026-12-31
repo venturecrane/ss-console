@@ -20,6 +20,13 @@ side call (the session title, a summary) and is answered with plain text
 without consuming the script. Every main-loop request is recorded with the tool
 names it offered and the tool results it carried back, which is what the model
 would have seen.
+
+The overlay's own no-tool calls (``shared.model_call``) go to one fixed host, so a
+seat config cannot point them here: ``AnthropicMessagesStub.serve_overlay`` does, and
+no harness run reaches the real API. The second reading of a stated rule or
+preference (``shared.rule_reading``) is answered ``right``; what a model makes of a
+line is not this harness's subject. Every other such call gets the side-call text,
+which the overlay takes as no answer.
 """
 
 from __future__ import annotations
@@ -27,6 +34,7 @@ from __future__ import annotations
 import itertools
 import json
 import threading
+import urllib.request
 from collections import deque
 from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -35,6 +43,7 @@ from typing import Any
 
 CLOSING_TEXT = "Done."
 SIDE_CALL_TEXT = "Harness session"
+READING_TEXT = '{"answer": "right"}'
 
 
 @dataclass
@@ -238,6 +247,7 @@ class AnthropicMessagesStub:
 
     def __init__(self, script: ModelScript) -> None:
         self.script = script
+        self.reading_prompt: str | None = None
         stub = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -265,7 +275,8 @@ class AnthropicMessagesStub:
                     )
                 else:
                     stub.script.note_side_call()
-                    turn = ScriptedTurn(text=SIDE_CALL_TEXT)
+                    reading = body.get("system") == stub.reading_prompt
+                    turn = ScriptedTurn(text=READING_TEXT if reading else SIDE_CALL_TEXT)
                 message = _anthropic_message(stub.script, turn, str(body.get("model") or ""))
                 if body.get("stream"):
                     self._reply(200, _anthropic_stream(message), "text/event-stream")
@@ -297,6 +308,30 @@ class AnthropicMessagesStub:
         to the real API (and was refused for the fake key)."""
         host, port = self._server.server_address[:2]
         return f"http://{host}:{port}/anthropic"
+
+    def serve_overlay(self) -> None:
+        """Answer the overlay's own model calls from here for the rest of the process.
+        Never undone: after ``stop`` such a call fails, and still never leaves the machine."""
+        from shared import model_call, rule_reading
+
+        self.reading_prompt = rule_reading.PROMPT.read_text(encoding="utf-8")
+        base_url = self.base_url
+
+        class ToTheStub:
+            def open(self, request: urllib.request.Request, timeout: float) -> Any:
+                path = request.full_url.removeprefix(f"https://{model_call.API_HOST}")
+                assert path.startswith("/v1/"), request.full_url
+                local = urllib.request.Request(
+                    f"{base_url}{path}",
+                    data=request.data,
+                    method=request.get_method(),
+                    headers={"content-type": "application/json"},
+                )
+                return urllib.request.build_opener(urllib.request.ProxyHandler({})).open(
+                    local, timeout=timeout
+                )
+
+        model_call.OPENER = ToTheStub()
 
     def stop(self) -> None:
         self._server.shutdown()

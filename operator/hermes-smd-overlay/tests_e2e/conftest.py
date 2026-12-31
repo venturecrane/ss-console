@@ -324,6 +324,7 @@ def harness(hermes_src: str) -> Iterator[Harness]:
     root = Path(tempfile.mkdtemp(prefix="e2e", dir="/tmp"))
     script = ModelScript()
     model = AnthropicMessagesStub(script)
+    model.serve_overlay()
     broker = StubBroker(str(root / "b.sock"))
     hooks = HookRecorder()
     dispatches = DispatchRecorder()
