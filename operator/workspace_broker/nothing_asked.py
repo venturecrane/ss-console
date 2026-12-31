@@ -27,10 +27,11 @@ Codes only (Law 15).
 
 from __future__ import annotations
 
-import json
 import re
 import unicodedata
 from typing import Any
+
+from records_contract import both_names
 
 from .mail_text import html_to_text
 
@@ -111,7 +112,7 @@ def refusal(row: Any, ops: Any) -> str:
     from . import handover_mail
     from .firm_answer import own_list
 
-    if a_request(str(row["reason"] or ""), str(row["refusal_code"] or ""), json.loads(row["envelope_json"] or "{}")):
+    if a_request(str(row["reason"] or ""), str(row["refusal_code"] or ""), both_names.read_text(row["envelope_json"])):
         return A_REQUEST
     conversation, graph_id = str(row["conversation_id"] or ""), str(row["request_graph_id"] or "")
     if not conversation or not graph_id:

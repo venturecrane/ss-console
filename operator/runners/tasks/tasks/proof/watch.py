@@ -403,7 +403,7 @@ def check_reply_watches(d: Any) -> None:
             resp = _client(d)._request(
                 {
                     "action": "delivery_reply_status",
-                    "kind": w["kind"],
+                    "kind": both_names.heard(w["kind"]),
                     "job_id": task_id,
                     # An AgentMail seat has no bound replies; the broker counts its own
                     # dispatched sends to this requester since the watch was armed.

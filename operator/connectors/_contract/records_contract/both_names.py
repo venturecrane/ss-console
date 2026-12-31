@@ -27,6 +27,8 @@ FIELDS = {
 }
 #: The same, in a task's own saved files only: ``task`` is too common a word to be heard so anywhere else.
 FILE_FIELDS = {"task": "job", "by_work_kind": "by_lane", "task_cap_usd": "job_cap_usd"}
+#: The hand-over switch's keys in the seat's authored proofs file, the one file SMD writes rather than the seat.
+SWITCHES = {"handed_reasons": "handover_reasons", "handed_options": "handover_options"}
 #: ``task_id`` is also the runtime's own id on every tool call's entry, and the client's system's id of a calendar
 #: task. Ours is a ULID and neither of those is, so only a ULID is heard as ours.
 SHARED = "task_id"
@@ -80,6 +82,11 @@ def file_fields(said: Any) -> Any:
     return _known(said, FIELDS | FILE_FIELDS)
 
 
+def switch(said: dict[str, Any], key: str) -> Any:
+    """What the authored proofs file says of a hand-over switch (:data:`SWITCHES`), by its known name or the new one."""
+    return said.get(key, said.get(next(new for new, known in SWITCHES.items() if known == key)))
+
+
 def read_json(path: Path) -> Any:
     """A saved request or marker, its fields under their known names. Raises as ``json.loads`` and the read do."""
     return fields(json.loads(path.read_text(encoding="utf-8")))
@@ -127,6 +134,7 @@ __all__ = [
     "FIELDS",
     "FILE_FIELDS",
     "SHARED",
+    "SWITCHES",
     "TASK_KINDS",
     "WORDS",
     "fields",
@@ -136,4 +144,5 @@ __all__ = [
     "row",
     "spellings",
     "sql",
+    "switch",
 ]
