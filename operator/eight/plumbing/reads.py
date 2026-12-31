@@ -1,7 +1,5 @@
 """The reads that are more than one command: files in pieces, a matter's folders beside its files, files by their ids.
-
-``RealSeat.call`` finds each by its call's name. "Not there" and "could not be looked at" are always two answers here.
-"""
+``RealSeat.call`` finds each by its call's name. "Not there" and "could not be looked at" are always two answers here."""
 
 from __future__ import annotations
 
@@ -104,9 +102,9 @@ def working_notes(seat: RealSeat, names: list[str]) -> Answer:
 
 
 def person_ways(seat: RealSeat, address: str) -> Answer:
-    """As the agent user, whose database it is: root never opens it."""
-    rules = f"{CONFIG}/specs/{WORDING_REL}"
-    return seat.connector("person_ways", "/opt/data/agent-state.db", address, rules, OPERATOR_EMAILS)
+    """As the agent user, whose database it is: root never opens it. A fifth value is the person's own words."""
+    args = (f"{CONFIG}/specs/{WORDING_REL}", OPERATOR_EMAILS, seat_layout.HERMES_PYTHON)
+    return seat.connector("person_ways", "/opt/data/agent-state.db", address, *args)
 
 
 def responsible_attorney(seat: RealSeat, matter_id: str) -> Answer:
@@ -144,8 +142,8 @@ def library(seat: RealSeat, kind: str, dest: str) -> Answer:
     return {"ok": True, "files": files, "kinds": kinds, "attorneys": sorted({w for w in who if w})}
 
 
-def matter_listing(seat: RealSeat, matter_id: str) -> Answer:
-    ssh = seat.ssh()
+def matter_listing(seat: RealSeat, matter_id: str, within: float = 0) -> Answer:
+    ssh = seat.ssh(within)
     rows = [f for f in ssh.list_files(matter_id) if not f.get("deleted")]
     paths = {str(f.get("id")): str(f.get("path") or "").strip("/") for f in ssh.folder_tree(matter_id)}
     keep = ("id", "name", "ext", "size", "folderId", "modified", "created")

@@ -252,6 +252,33 @@ def test_how_to_work_with_the_person_goes_to_their_preferences(stated, monkeypat
     assert len(_records(state)) == 1
 
 
+@pytest.mark.parametrize(
+    "about",
+    [
+        {"about": stated_rules.ABOUT_PERSON},
+        {"about": stated_rules.ABOUT_EMAILS, "whose": "sender"},
+    ],
+)
+@pytest.mark.parametrize("answer", [{"ok": True, "ended": []}, {"ok": False, "error": "Not kept"}])
+def test_how_to_work_with_the_person_is_kept_in_their_notes_at_once(
+    stated, monkeypatch, about, answer
+):
+    """FALSIFIER: the turn was told to call another tool, and what they said was lost when it did not."""
+    mod, state = stated
+    given = []
+
+    def keep(args, **kwargs):
+        given.append((args, kwargs))
+        return json.dumps(answer)
+
+    monkeypatch.setattr(stated_rules.person_notes, "KEEP", keep)
+    said = "Until I say otherwise, lead with the deadline."
+    assert _say(mod, [said], message=said, rule="Lead with the deadline.", **about) == answer
+    note = {"preference": "Lead with the deadline.", "quote": [said], "replaces": []}
+    assert given == [(note, {"session_id": SESSION})]
+    assert _records(state) == [] and state["owed"] == [] and state["read"] == []
+
+
 OUR_EMAILS = "When you email us, start each new topic in a new paragraph."
 
 
@@ -494,11 +521,12 @@ def test_one_held_rule_the_broker_refuses_does_not_stop_the_next(sweep):
     assert len(_records(state)) == 2 and state["owed"] == []
 
 
-def test_one_pass_reads_no_more_than_its_share(sweep):
+def test_one_pass_reads_all_the_broker_offers(sweep):
+    """How many a pass reads is the broker's one number (``rule_held.PER_PASS``)."""
     once, state = sweep
     state["held"] = [_held(n) for n in range(8)]
     once()
-    assert len(state["read"]) == stated_rules.HELD_PER_PASS
+    assert len(state["read"]) == 8
 
 
 def test_every_seat_offers_the_rule_tool_and_the_undo(seat):  # noqa: F811

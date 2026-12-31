@@ -38,7 +38,10 @@ WHY_MAX = 300
 ABOUT = {
     "files": "what is made or saved with them, file names and folders",
     "something_else": "something else",
+    "working_with_them": "how the assistant works with this person",
 }
+#: What a person's own way of working with the assistant covers, whatever kinds were named.
+_FOR_THEM = "every reply and document made for this person"
 _OF_THEIRS = re.compile(rf"({SAME_AS}|{REPLACES}) (\d{{1,3}})")
 
 
@@ -56,16 +59,32 @@ class Reading:
         return f"{self.answer} {self.rule_id}".strip()
 
 
-def message(own: list[str], item: dict[str, Any], theirs: list[dict[str, Any]]) -> str:
-    """What the model is shown: their lines, the rule and its proof, what it covers, and what they already have."""
-    reader, matter = item.get("reader"), item.get("matter")
-    covers = {
-        "about": ABOUT.get(str(item.get("about")), "how they are written"),
-        "documents": kinds_said(item.get("kinds") or [])
+def _covers(item: dict[str, Any]) -> dict[str, Any]:
+    """What a rule covers, as the model is shown it: the one checked, and each of theirs."""
+    reader = item.get("reader")
+    kinds = _FOR_THEM if item.get("about") == "working_with_them" else ""
+    return {
+        "documents": kinds
+        or kinds_said(item.get("kinds") or [])
         or "the kind of document this email thread is about",
         "whose": {"sender": "the sender's own"}.get(str(item.get("whose")), item.get("whose")),
         "written to": READER_WORDS.get(reader, reader) if reader else "anybody",
-        "matters": "this one alone" if matter else "every matter",
+        "matters": "this one alone" if item.get("matter") else "every matter",
+    }
+
+
+def _of_theirs(item: dict[str, Any]) -> str:
+    """One of their items: its mark, what it covers when the broker says, and its words."""
+    mark, covers = LEARNED if learned(item) else STATED, item.get("covers")
+    its = f"; covers {json.dumps(_covers(covers), ensure_ascii=False)}" if covers else ""
+    return f"({mark}{its}) {' '.join(str(item.get('text')).split())}"
+
+
+def message(own: list[str], item: dict[str, Any], theirs: list[dict[str, Any]]) -> str:
+    """What the model is shown: their lines, the rule and its proof, what it covers, and what they already have."""
+    covers = {
+        "about": ABOUT.get(str(item.get("about")), "how they are written"),
+        **_covers(item),
     }
     parts = {
         "EMAIL": "\n".join(own) or "(none: they changed the document and wrote nothing)",
@@ -73,10 +92,7 @@ def message(own: list[str], item: dict[str, Any], theirs: list[dict[str, Any]]) 
         "RULE": str(item.get("rule") or ""),
         "PROOF": "\n".join(f"- {p}" for p in item.get("proof") or []) or "(none)",
         "COVERS": json.dumps(covers, ensure_ascii=False),
-        "THEIR ITEMS": "\n".join(
-            f"{n}: ({LEARNED if learned(t) else STATED}) {' '.join(str(t.get('text')).split())}"
-            for n, t in enumerate(theirs, 1)
-        )
+        "THEIR ITEMS": "\n".join(f"{n}: {_of_theirs(t)}" for n, t in enumerate(theirs, 1))
         or "(none)",
     }
     return "\n\n".join(f"{name}\n{text}" for name, text in parts.items())

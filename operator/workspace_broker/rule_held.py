@@ -6,14 +6,15 @@ One row of ``pending_rules`` each, ``kind`` :data:`KIND`: the rule in one line, 
 covers, whose it is and where it came from. The row IS the rule: once read as right it is committed under its own id
 (:func:`becomes`), so what was held, what is installed and what a person takes back have one name.
 
-HELD OR CANDIDATE. A held row waits for a reading, :data:`HELD_S` at most; a STATED rule never read is SMD's one item, a
-lesson never read is dropped. A
+HELD OR CANDIDATE. A held row waits for a reading, :data:`HELD_S` and :data:`READS_MAX` offers at most, since each offer
+is a paid model call; a STATED rule never read is SMD's one item, a lesson never read is dropped. A stated rule the seat
+may not keep (``no`` in its payload, why) is SMD's and is never offered. A
 CANDIDATE was read and is not yet certain: a change to a document with nobody saying why, or a lesson the person's words
 do not plainly say. It is shown to nobody and never leaves this table until a second instance bears it out
 (``rule_kept``); one never borne out ends after :data:`CANDIDATE_S`, with no item.
 
-ONCE PER EMAIL AND WORDS. ``key`` names the email and the words of it a row rests on, so a request finished twice holds
-one row. It outlives the words, which are blanked when the row ends: a rule taken back is not learned again from the
+ONCE PER EMAIL, WORDS AND RULE. ``key`` names the email and the words of it a row rests on, so a request finished twice
+holds one row; two rules that rest on the same words are two rows. It outlives the words, which are blanked when the row ends: a rule taken back is not learned again from the
 email that gave it (:func:`forget`).
 
 Client text: the rule, the person's words and what else they wrote in that email. Removal: ``preference_purge``;
@@ -40,14 +41,15 @@ KIND = "rule_held"
 SCOPE = "firm_adjust"
 HELD_S = RULE_TTL_SECONDS
 CANDIDATE_S = 90 * 86_400
-#: How long a row whose writing failed waits before it is offered again: each offer costs a reading.
+#: How long a row that was offered, and is still held, waits before it is offered again.
 AGAIN_S = 60 * 60
+#: The most rows one pass is offered, and the most times one row is: each offer costs a reading.
+PER_PASS, READS_MAX = 5, 5
 #: How an ended row's words were left: turned down, or kept and then taken back.
 DECLINED, UNDONE = "declined", "undone"
 #: An installed item that left to make room for a rule a person stated; a held row nobody read in time.
 ROOM, EXPIRED = "room", "expired"
-#: How long the caller a row was handed to has it to itself. The seat runs two sweepers.
-CLAIM_S = 10 * 60
+_STOPS = " .,;:!"
 _BY_KEY = "SELECT * FROM pending_rules WHERE scope=? AND json_extract(payload_json, '$.key')=? ORDER BY created_at"
 _ALL_OPEN = (
     "SELECT * FROM pending_rules WHERE kind=? AND consumed_at IS NULL AND declined_at IS NULL AND lapsed_at IS NULL "
@@ -58,7 +60,7 @@ _ALL_OPEN = (
 def key_of(source: str, words: list[str], emails: bool) -> str:
     """The email (or changed file) and the words of it a row rests on, as one name without either. A sentence may be
     a rule for documents and another for the Operator's own emails."""
-    said = " ".join(fold(w) for w in words).rstrip(" .,;:!")  # quoted with its full stop or without
+    said = " ".join(fold(w) for w in words).rstrip(_STOPS)  # quoted with its full stop or without
     parts = [str(source).strip().casefold(), said, "emails" if emails else "documents"]
     return hashlib.sha256("\n".join(parts).encode()).hexdigest()[:32]
 
@@ -76,20 +78,32 @@ def _all(pending: Any, query: str, args: tuple[Any, ...]) -> list[dict[str, Any]
     return [pending._hydrate(r) for r in rows]
 
 
-def find(pending: Any, key: str) -> dict[str, Any] | None:
-    """The newest row that rests on these words, in any state."""
-    found = _all(pending, _BY_KEY, (SCOPE, key))
+def find(pending: Any, key: str, rule: str) -> dict[str, Any] | None:
+    """The newest row that says ``rule`` on these words, in any state, with its full stop or without, or that a rule
+    taken back left: it kept no words, so it stands for every rule on them."""
+    said = {"", *(_hash_text(rule.rstrip(_STOPS) + stop) for stop in ("", *_STOPS)), _hash_text(rule)}
+    found = [r for r in _all(pending, _BY_KEY, (SCOPE, key)) if r["text_sha256"] in said]
     return found[-1] if found else None
 
 
+def lesson_on(pending: Any, key: str) -> dict[str, Any] | None:
+    """The oldest open row for something learned from these words."""
+    return next((r for r in _all(pending, _BY_KEY, (SCOPE, key)) if is_open(r) and _learned(r)), None)
+
+
 def with_words(pending: Any) -> list[dict[str, Any]]:
-    """Every row here that still holds somebody's words: open, or ended as SMD's item. What a purge looks through."""
-    return _all(pending, "SELECT * FROM pending_rules WHERE kind=? AND text != '' ORDER BY created_at", (KIND,))
+    """Every rule's row that still holds somebody's words, however far it got. What a purge looks through."""
+    rows = "SELECT * FROM pending_rules WHERE scope=? AND kind IN ('rule', ?) AND text != '' ORDER BY created_at"
+    return _all(pending, rows, (SCOPE, KIND))
 
 
 def open_rows(pending: Any) -> list[dict[str, Any]]:
     """Every held row and candidate, oldest first."""
     return _all(pending, _ALL_OPEN, (KIND,))
+
+
+def _learned(row: dict[str, Any]) -> bool:
+    return (row["payload"] or {}).get("how") == LEARNED
 
 
 def is_candidate(row: dict[str, Any]) -> bool:
@@ -223,35 +237,44 @@ def forget(conn: Any, ids: list[str], by: str) -> None:
 
 
 def sweep(pending: Any, append: Any, now: float) -> None:
-    """End what nobody will read: a stated rule past its week is SMD's one item; a lesson, held or a candidate, is
-    dropped."""
+    """End what nobody will read: a stated rule past its time or its offers, or never the seat's to keep, is SMD's one
+    item; a lesson, held or a candidate, is dropped."""
     from . import waiting_rules  # at call time: it reaches this store through smd_owed
 
-    over = [r for r in open_rows(pending) if r["expires_at"] < now]
-    stated = {r["proposal_id"]: r for r in over if (r["payload"] or {}).get("how") != LEARNED}
-    keep = waiting_rules.hand_over(pending._db_path, append, [*stated.values()], "never read a second time")
-    for row in over:
-        if row["proposal_id"] not in keep:
-            end(pending, row, "sweep", keep_words=row["proposal_id"] in stated, now=now, ended=EXPIRED)
+    for row in open_rows(pending):
+        p, stated = row["payload"] or {}, not _learned(row)
+        read_out = not is_candidate(row) and _offers(p) >= READS_MAX and _due(p, now)
+        if not (p.get("no") or read_out or row["expires_at"] < now):
+            continue
+        why = f"not kept ({p['no']})" if p.get("no") else "never read a second time"
+        if not stated or not waiting_rules.hand_over(pending._db_path, append, [row], why):
+            end(pending, row, "sweep", keep_words=stated, now=now, ended=EXPIRED)
 
 
-def _theirs(payload: dict[str, Any], caller: int, now: float) -> bool:
-    return payload.get("caller") in (None, caller) or float(payload.get("claimed_until") or 0) <= now
+def _offers(payload: dict[str, Any]) -> int:
+    return int(payload.get("offers") or 0)
+
+
+def _due(payload: dict[str, Any], now: float) -> bool:
+    return float(payload.get("again_at") or 0) <= now
 
 
 def claim(pending: Any, caller: int) -> list[dict[str, Any]]:
-    """The held rows for this caller (its process) to read now, each its own for :data:`CLAIM_S`: another caller is not
-    shown them, so no row is read twice. Taken under the write lock."""
+    """The held rows for this caller (its process) to read now, oldest first, :data:`PER_PASS` at most. Each is offered
+    to nobody again for :data:`AGAIN_S`, whatever comes of it: no row is read twice at once, one that cannot be read
+    never costs a call a pass, and it never keeps the rows behind it waiting. Taken under the write lock."""
     now, out = time.time(), []
     conn = pending._connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
         for r in map(pending._hydrate, conn.execute(_ALL_OPEN, (KIND,)).fetchall()):
-            p = r["payload"]
-            due = r["expires_at"] >= now and float(p.get("again_at") or 0) <= now
-            if is_candidate(r) or not due or not _theirs(p, caller, now):
+            p = r["payload"] or {}
+            due = r["expires_at"] >= now and _due(p, now) and _offers(p) < READS_MAX
+            if is_candidate(r) or p.get("no") or not due:
                 continue
-            r["payload"] = {**p, "caller": caller, "claimed_until": now + CLAIM_S}
+            if len(out) == PER_PASS:
+                break
+            r["payload"] = {**p, "caller": caller, "again_at": now + AGAIN_S, "offers": _offers(p) + 1}
             sql = "UPDATE pending_rules SET payload_json=? WHERE proposal_id=?"
             conn.execute(sql, (_json(r["payload"]), r["proposal_id"]))
             out.append(r)
@@ -262,8 +285,8 @@ def claim(pending: Any, caller: int) -> list[dict[str, Any]]:
 
 
 def is_theirs(row: dict[str, Any], caller: int) -> bool:
-    """Whether ``caller`` may answer for the row: nobody else has it now."""
-    return _theirs(row["payload"], caller, time.time())
+    """Whether ``caller`` may answer for the row: it was offered to nobody else since."""
+    return row["payload"].get("caller") in (None, caller)
 
 
 def ended_for_room(pending: Any, run_id: str, ids: Any, now: float) -> None:
@@ -287,11 +310,12 @@ def ended_for_room(pending: Any, run_id: str, ids: Any, now: float) -> None:
 __all__ = [
     "AGAIN_S",
     "CANDIDATE_S",
-    "CLAIM_S",
     "DECLINED",
     "EXPIRED",
     "HELD_S",
     "KIND",
+    "PER_PASS",
+    "READS_MAX",
     "ROOM",
     "UNDONE",
     "back",
@@ -307,6 +331,7 @@ __all__ = [
     "is_open",
     "is_theirs",
     "key_of",
+    "lesson_on",
     "open_rows",
     "put",
     "sweep",

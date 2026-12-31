@@ -1021,12 +1021,13 @@ class EstablishIntake:
             # One already in effect gains only the evidence it lacks. The rules this
             # one replaces leave BEFORE it is appended and before the ceiling is
             # counted, so a restatement on a full property records.
-            added, notes, ended = wording_rules.merge(adjustments, adjustment, MAX_ADJUSTMENTS)
+            # A run that only brings evidence never adds a rule that has gone since.
+            args = (adjustments, adjustment, MAX_ADJUSTMENTS, sub.get("evidence_only") is True)
+            added, notes, ended = wording_rules.merge(*args)
             if added is None:
                 return None, [f"{output_class}.{prop} {r}" for r in notes]
-            body = entry.get("body")
-            rendered = render_spec(body if isinstance(body, str) else "", added, zone)
-            size = len(rendered.encode("utf-8"))
+            body = entry["body"] if isinstance(entry.get("body"), str) else ""
+            size = len(render_spec(body, added, zone).encode("utf-8"))
             if size > MAX_SPEC_BYTES:
                 return None, [
                     f"{output_class}.{prop} would render to {size} bytes with this "

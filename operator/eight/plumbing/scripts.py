@@ -1,8 +1,5 @@
 """The programs run on the client's seat, by ``seat.py`` and ``reads.py`` here and by the older client
-(workrunner_adapters): their texts, each here alone, and no logic of this side's.
-
-From ``make_folder`` on they write; ``working_notes`` can too, and is only ever told "read" from here.
-"""
+(workrunner_adapters): their texts, each here alone. From ``make_folder`` on they write."""
 
 #: The library's ledger as every program that reads it does (workrunner_adapters/voice_inputs.py too): this kind's
 #: entries whose contract is known, and one entry's Word file. None when there is no readable ledger.
@@ -22,7 +19,32 @@ def ledger():
 def entries():
     return [e for e in ledger() if e.get("kind") == kind and e.get("contract") in BASES + (EXAMPLE,)]
 def word(e):
-    return base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()
+    return base64.b64encode(open(root + "/files/" + e["sha256"] + ".docx", "rb").read()).decode()"""
+
+#: SMD's working notes as every program that reads or writes them does (workrunner_adapters/working_notes.py too): each
+#: part of the path opened from the one above it, no link followed, nothing taken that another than root can write.
+NOTES_HEAD = """
+import base64, hashlib, json, os, stat, sys
+verb, root, cap, names = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
+def look(path, flags, kind, at=None):
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | flags, dir_fd=at)
+    st = os.fstat(fd)
+    if not kind(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o022:
+        raise PermissionError
+    return fd
+def folder():
+    top, last = os.path.split(root)
+    return look(last, os.O_DIRECTORY, stat.S_ISDIR, look(top, os.O_DIRECTORY, stat.S_ISDIR))
+def note(name):
+    try:
+        data = os.read(look(name + ".txt", 0, stat.S_ISREG, folder()), cap + 1)
+    except FileNotFoundError:
+        return ["none", ""]
+    except OSError:
+        return ["not root's own", ""]
+    if len(data) > cap:
+        return ["over %d bytes" % cap, ""]
+    return [hashlib.sha256(data).hexdigest(), base64.b64encode(data).decode()]
 """
 
 PROGRAMS = {
@@ -81,92 +103,28 @@ from tasks.matter.store import PageStore
 root, sha = sys.argv[1], sys.argv[2]
 pages = [int(p) for p in sys.argv[3].split(",") if p]
 held = PageStore(root, lane="drafting", read_only=True, log=lambda _m: None)
-if not hasattr(held, "any_reading"):
-    print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_reader"}))
-    raise SystemExit
 print("@@SEAT@@" + json.dumps({"ok": True, "pages": {str(n): held.any_reading(sha, n) for n in pages}}))
 """,
     "library": LEDGER_HEAD
     + """
-COURT_FORM = 'court_form'
-
 def blob(e):
     return {"data": word(e), "attorney": e.get("attorney"), "set_type": e.get("set_type"), "accepted_at": e.get("accepted_at")}
-def court_forms():
-    out = []
-    for e in ledger():
-        if e.get("kind") != kind or e.get("contract") != COURT_FORM:
-            continue
-        try:
-            data = word(e)
-        except (OSError, KeyError, TypeError):
-            continue
-        out.append({"data": data, "sha256": e.get("sha256"), "attorney": e.get("attorney"),
-                    "court_form": e.get("court_form") if isinstance(e.get("court_form"), dict) else {}})
-    return out
 mine = entries()
 kinds = sorted({str(e.get("kind")) for e in ledger() if e.get("contract") in BASES + (EXAMPLE,)})
 attorneys = sorted({str(e["attorney"]) for e in ledger() if e.get("contract") in BASES + (EXAMPLE,) and e.get("attorney")})
 base = [e for e in mine if e["contract"] in BASES]
 examples = [e for e in mine if e["contract"] == EXAMPLE]
 print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "examples": [blob(e) for e in examples],
-                               "forms": court_forms(), "kinds": kinds, "attorneys": attorneys}))
+                               "kinds": kinds, "attorneys": attorneys}))
 """,
-    "working_notes": """
-import base64, hashlib, json, os, stat, sys
-verb, root, cap, names = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4:]
-def look(path, flags, kind, at=None):
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | flags, dir_fd=at)
-    st = os.fstat(fd)
-    if not kind(st.st_mode) or st.st_uid != os.geteuid() or st.st_mode & 0o022:
-        raise PermissionError
-    return fd
-def folder(make):
-    at = None
-    for part in os.path.split(root):
-        try:
-            at = look(part, os.O_DIRECTORY, stat.S_ISDIR, at)
-        except FileNotFoundError:
-            if not make:
-                raise
-            os.mkdir(part, 0o700, dir_fd=at)
-            at = look(part, os.O_DIRECTORY, stat.S_ISDIR, at)
-    return at
-def note(name, make=False):
-    try:
-        data = os.read(look(name + ".txt", 0, stat.S_ISREG, folder(make)), cap + 1)
-    except FileNotFoundError:
-        return ["none", ""]
-    except OSError:
-        return ["not root's own", ""]
-    if len(data) > cap:
-        return ["over %d bytes" % cap, ""]
-    return [hashlib.sha256(data).hexdigest(), base64.b64encode(data).decode()]
-def gone(name, at):
-    try:
-        os.unlink(name, dir_fd=at)
-    except FileNotFoundError:
-        pass
-if verb != "read":
-    (name, was, new), data = names, sys.stdin.buffer.read() if verb == "put" else b""
-    names = [name]
-    whole = verb == "remove" or hashlib.sha256(data).hexdigest() == new
-    if whole and was != "not root's own" and note(name, verb == "put")[0] == was:
-        at = folder(False)
-        if verb == "remove":
-            gone(name + ".txt", at)
-        else:
-            gone(".new", at)
-            fd = os.open(".new", os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600, dir_fd=at)
-            with os.fdopen(fd, "wb") as f:
-                f.write(data)
-            os.replace(".new", name + ".txt", src_dir_fd=at, dst_dir_fd=at)
+    "working_notes": NOTES_HEAD
+    + """
 print("@@SEAT@@" + json.dumps({"working_notes": {n: note(n) for n in names}}))
 """,
     # no database, table or rules: there are none. One that cannot be read is said so, never answered as none
     "person_ways": """
-import json, os, sqlite3, sys
-path, who, store, emails = sys.argv[1:]
+import json, os, sqlite3, subprocess, sys
+path, who, store, emails, hermes = sys.argv[1:]
 out, all_ = {"ok": True, "ways": []}, "the client's rule for every email, never a document; a later listed one wins, the person's own over all"
 try:
     rules = [r for r in json.load(open(store))["rules"] if emails in r["doc_kinds"]]
@@ -176,15 +134,19 @@ except FileNotFoundError:
 except (OSError, ValueError, KeyError, TypeError):
     out["ways"] = [[all_, "NOT READ", "Such rules could not be read, not known to be none.", None]]
 try:
-    os.stat(path)
-    db = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
-    if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'peer_preferences'").fetchone():
-        out["ways"] += db.execute("SELECT source, recorded_at, preference, how_to_apply FROM peer_preferences"
-            " WHERE peer_id = ? AND superseded_by IS NULL AND kind = 'preference' AND space = '' AND from_web = 0"
-            " ORDER BY recorded_at DESC, rowid DESC LIMIT 12", (who,)).fetchall()
-except FileNotFoundError:
-    pass
-except (OSError, sqlite3.Error):
+    ran = subprocess.run([hermes, "-I", "-m", "shared.person_notes", who], capture_output=True, text=True, timeout=60)
+    if "No module named" in ran.stderr and "Traceback" not in ran.stderr:  # a seat one version behind: its table, read here
+        os.stat(path)
+        db = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
+        if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'peer_preferences'").fetchone():
+            out["ways"] += db.execute("SELECT source, recorded_at, preference, how_to_apply FROM peer_preferences"
+                " WHERE peer_id = ? AND superseded_by IS NULL AND kind = 'preference' AND space = '' AND from_web = 0"
+                " ORDER BY recorded_at DESC, rowid DESC LIMIT 12", (who,)).fetchall()
+    else:
+        out["ways"] += json.loads(ran.stdout.split("@@SEAT@@", 1)[1])["ways"]
+except FileNotFoundError as gone:
+    out = out if gone.filename == path else {"ok": False, "error": "ways_unread"}
+except (OSError, subprocess.SubprocessError, sqlite3.Error, ValueError, LookupError):
     out = {"ok": False, "error": "ways_unread"}
 print("@@SEAT@@" + json.dumps(out))
 """,

@@ -284,6 +284,24 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
     expect(r.out).toContain('publishing 1 file(s)')
   })
 
+  it("litigation leaves the vault's seed alone: none uploaded, none deleted", () => {
+    // With no seed in the checkout, and with a stray one: the vault's copy is the only copy.
+    const strays: Record<string, string>[] = [
+      {},
+      { 'baseline/baseline.json': 'x', 'baseline/matters/m.json': 'x' },
+    ]
+    for (const stray of strays) {
+      const s = scene('litigation', { 'litigation-firm.yaml': 'inputs: {}\n', ...stray })
+      const r = publish(s, 'litigation')
+      expect(r.code).toBe(0)
+      expect(r.out).toContain('publishing 1 file(s)')
+      // aws keeps a destination key its --exclude matches, --delete or not.
+      expect(r.aws.find((l) => l.startsWith('s3 sync'))).toMatch(
+        /--delete (?:\S+ \S+ )*--exclude baseline\/\*(?: |$)/
+      )
+    }
+  })
+
   it('drafting backfills pinned inputs from R2 before the --delete sync', () => {
     const s = scene('drafting', {
       'drafting-firm.yaml': 'inputs:\n  exemplars/brief-1.docx: abc\n',

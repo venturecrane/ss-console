@@ -1,5 +1,4 @@
-"""The Document Library and the client's Standards as the agents read them: a client-wide layer, one person's own on top. In
-order: their own paper, the firm's, that of the one person the firm names as its standard, and last, apart, anybody's.
+"""The Document Library and the client's Standards as the agents read them: one person's own over a client-wide layer.
 Papers and words are given as they are, never summed up. A failed read is said, never called empty or left half laid."""
 
 from __future__ import annotations
@@ -13,26 +12,25 @@ from collections import namedtuple
 from pathlib import Path
 from typing import Any
 
-from tasks.wording_rules_store import KINDS, NAMED_IN_RULE, OPERATOR_EMAILS
+from tasks.wording_rules_store import (KINDS, LEARNED, LEARNED_HEADING, NAMED_IN_RULE, OPERATOR_EMAILS, covers_kind,
+                                       learned, name_key as _fold)  # fmt: skip
 from operator_connector_sdk.library import pick, roster, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 
 from eight.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later, ops
+from eight.plumbing.thread import PERSON, person, read_json, text_of
 
 SETTING, SPECS, ROSTER = "firm_standard_attorney", "specs/", f"{Path(roster.DEFAULT_DIR).name}/{roster.FILE_NAME}"
 WORDING, LAYOUT = (f"{SPECS}classes/work_product/{n}.json" for n in ("wording", "layout"))
-OTHERS, DESCRIBED = "others", "library-keeper/kinds.json"  # the second: the upkeep's words on the kinds it named
-SMD_NOTES = (
-    "SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over them, "
-    "and they are never quoted or mentioned to the firm."
-)
+OTHERS, CHOICE, SENDER = "others", "choice.json", "the person who sent it"
+SMD_NOTES = ("SMD's working notes, not the firm's words: the request, the rules file and the firm's examples win over "
+             "them, and they are never quoted or mentioned to the firm.")  # fmt: skip
 OTHER_KINDS = "For other kinds of document: the paper this one starts from first, then these; say when you use one."
 RANK = (pick.ATTORNEY, pick.FIRM, pick.ATTORNEY_ANY_SET, pick.FIRM_ANY_SET, "anybody", "another_person")
 File = dict[str, Any]
 Whose = namedtuple("Whose", "key name source hold emails", defaults=("", "", "everybody's papers", "", ()))
 
 
-class _NotRead(OSError):
-    """A read this cannot do without; its message is the line the agent is shown."""
+class _NotRead(OSError): ...  # a read this cannot do without; its message is the line the agent is shown
 
 
 def _need(got: dict[str, Any], what: str, always: bool = True) -> dict[str, Any]:
@@ -41,10 +39,6 @@ def _need(got: dict[str, Any], what: str, always: bool = True) -> dict[str, Any]
     if code and (again or always):
         raise _NotRead(f"{what} COULD NOT BE READ ({code}): {'ask again' if again else 'it is not known to be empty'}")
     return got
-
-
-def _fold(name: Any) -> str:
-    return " ".join(str(name or "").split()).casefold()
 
 
 def _words(value: Any, default: str = "") -> str:
@@ -80,11 +74,10 @@ def _whose(seat: Seat, home: Path, row: Row, who: str, people: dict[str, set[str
     if who and people:
         fits = [n for n in people if _fits(who, n)]
         return one(fits[0], "named with --for") if len(fits) == 1 else Whose(hold="not_one_person")
-    path = home / REQUEST_DIR / "request.txt"
-    head, _, body = (path.read_text(encoding="utf-8", errors="replace") if path.is_file() else "").partition("\n")
+    head, _, body = text_of(home / REQUEST_DIR / "request.txt").partition("\n")
     wrote = set(re.findall(r"[^\s<>:,;]+@[^\s<>,;]+", head.casefold()))
     if sender := next((n for n, emails in people.items() if emails & wrote), ""):
-        return one(sender, "the person who sent it")
+        return one(sender, SENDER)
     for text in (*re.findall(r"(?im)^\s*(?:requesting|signing|responsible)\s+\w+\s*:(.+)$", body), body):
         named = [n for n in people if " " in n and f" {_fold(_words(n))} " in f" {_fold(_words(text))} "]
         if len(named) == 1:
@@ -99,12 +92,10 @@ def _whose(seat: Seat, home: Path, row: Row, who: str, people: dict[str, set[str
 
 
 def _standard(got: dict[str, Any], whose: Whose, named: Any, kind: str) -> tuple[list[File], str]:
-    """The named person's papers that stand for the firm's, and what is said of it: only where neither the signer nor
-    the firm has a finished one (a blank form is none), a form only where neither has anything. It stops nothing."""
-    if named is None:
-        return [], ""
+    """The named person's papers that stand for the firm's, where signer and firm have none, and what is said of it."""
     if not isinstance(named, str) or not (key := _fold(named)):
-        return [], f"FIRM STANDARD NOT SET: {SETTING} is not one person's name, so no one's papers stand for the firm's"
+        why = f"FIRM STANDARD NOT SET: {SETTING} is not one person's name, so no one's papers stand for the firm's"
+        return [], "" if named is None else why
     named = " ".join(named.split())
     if key not in got["attorneys"]:
         return [], f"FIRM STANDARD: {named} is named for it and the library holds no paper of theirs"
@@ -122,8 +113,7 @@ def _standard(got: dict[str, Any], whose: Whose, named: Any, kind: str) -> tuple
 
 
 def _taken(files: list[File], key: str) -> tuple[list[tuple[File, str]], list[str | None]]:
-    """(each paper taken, with its tier; the kinds of set neither the person nor the firm has one of). Everybody's,
-    with nobody settled. ``pick``'s last tier is for format checks: work never starts from another set's paper."""
+    """(each paper, with its tier; the sets neither person nor firm has). Never another set's, ``pick``'s last tier."""
     if not key:
         return [(e, "anybody") for e in files], [] if files else [None]
     out, missing = [], []
@@ -179,9 +169,9 @@ def _clauses(rule: Any, reach: str) -> list[str]:
     return [s for s in said if s] or [s for s in [" ".join(str(rule.get("text") or "").split())] if s]
 
 
-def _rules(files: dict[str, Any], kind: str, whose: Whose, dest: Path) -> tuple[list[str], list[dict[str, Any]]]:
-    """``dest``: the firm's rules for the kind, the person's own, then both's for other kinds, each clause on its own
-    line. Never another person's, nor one for our emails: a layout rule's owner and kinds are its wording rule's."""
+def _rules(files: Any, kind: str, whose: Whose, on: Any, dest: Path) -> tuple[list[str], list[File], dict[str, str]]:
+    """``dest``: the firm's rules for the kind, the person's own, both's for other kinds, then what was learned; never
+    another person's or matter's: a layout rule's owner and kinds are its wording rule's. Last, each id marked, and how."""
     kept, unread, owner = [], {}, {}
     for reach, name, rel in (("doc_kinds", "wording", WORDING), ("doc_classes", "layout", LAYOUT)):
         try:
@@ -197,27 +187,31 @@ def _rules(files: dict[str, Any], kind: str, whose: Whose, dest: Path) -> tuple[
             if rule is not of and (said == _clauses(of, "doc_kinds") or not of and "wording" in unread):
                 continue  # the same words in both files, once; or perhaps another person's: not shown, the reading said
             kinds = of.get("doc_kinds") or rule[reach] or KINDS  # all of KINDS, or none said: every document
-            if kinds != [OPERATOR_EMAILS] and (not (who := of.get("attorney")) or _fold(who) == whose.key):
-                here = kind.partition(".")[0] in kinds or NAMED_IN_RULE in kinds or all(k in kinds for k in KINDS)
-                kept.append((int(bool(who)) if here else 2, str(of.get("at") or ""), name, said, rule, of, kinds))
-    none = [] if any(k[0] < 2 for k in kept) else [f"NO RULES recorded for {_words(kind)}"]
-    lines = [f"NOT ALL OF THE FIRM'S RULES COULD BE READ ({' and '.join(unread)}): ask again"] if unread else none
-    lines += [] if kind.partition(".")[0] in KINDS else ["A PREFERENCE for this kind must name it in its own words"]
-    text = [*lines, "Follow each rule; cite by number. If two disagree, a person's own wins, else the later listed."]
-    for n, (rank, _at, name, said, _, of, kinds) in enumerate(sorted(kept, key=lambda k: k[:2]), 1):  # as stated
-        text += [OTHER_KINDS] if rank == 2 and OTHER_KINDS not in text else []
-        own = f"{whose.name}'s own, " if of.get("attorney") else ""
-        whence = f" ({own}stated {of.get('stated_on') or 'on no date'})"
-        whence += f" (only in a document written for: {_words(of['reader'])})" if of.get("reader") else ""
-        head = f"{n}. [{name}]{whence}" + (f" (recorded for {', '.join(map(str, kinds))})" if rank == 2 else "")
-        text += [f"{head} {said[0]}"] if len(said) == 1 else [head, *(f"   {n}.{i} {s}" for i, s in enumerate(said, 1))]
+            ours = not of.get("matter") or _fold(of["matter"]) == _fold(on)
+            if ours and kinds != [OPERATOR_EMAILS] and (not (who := of.get("attorney")) or _fold(who) == whose.key):
+                here = covers_kind(kinds, kind.partition(".")[0]) or NAMED_IN_RULE in kinds
+                if here or not learned(of):  # learned on one kind of paper, it says nothing of another
+                    rank = 3 if learned(of) else int(bool(who)) if here else 2
+                    kept.append((rank, str(of.get("at") or ""), name, said, rid, of, kinds))
+    lines = [f"NOT ALL OF THE FIRM'S RULES COULD BE READ ({' and '.join(unread)}): ask again"] if unread else []
+    lines += [] if unread or any(k[0] < 2 for k in kept) else [f"NO RULES recorded for {_words(kind)}"]
+    text = [*lines, "Follow each rule. If two disagree, a person's own wins, else the later listed."]
+    for rank, _at, name, said, rid, of, kinds in sorted(kept, key=lambda k: k[:2]):  # as stated
+        head = ["", "", OTHER_KINDS, f"## {LEARNED_HEADING}"][rank]
+        text += [head] if head and head not in text else []
+        sort, own = LEARNED if rank == 3 else "stated", f"{whose.name}'s own, " if of.get("attorney") else ""
+        whence = f"{name}, {own}{sort} {of.get('stated_on') or 'on no date'}"
+        whence += "".join(f"; only for {k}: {_words(of[k])}" for k in ("reader", "matter") if of.get(k))
+        whence += f"; recorded for {', '.join(map(str, kinds))}" if rank == 2 else ""
+        line = f"- [{sort.replace('stated', 'rule')} {rid or 'with no id'}] ({whence}):"
+        text += [f"{line} {said[0]}"] if len(said) == 1 else [line, *(f"  {i}. {s}" for i, s in enumerate(said, 1))]
     dest.write_text("\n".join(text) + "\n", encoding="utf-8")
-    return [str(dest), *lines], [k[4] for k in kept if k[0] < 2 and k[2] == "wording"]
+    marked = {k[4]: LEARNED if k[0] == 3 else "stated" for k in kept if k[0] != 2 and k[4]}
+    return [str(dest), *lines], [k[5] for k in kept if k[0] < 2 and k[2] == "wording"], marked
 
 
 def _voice(seat: Seat, examples: list[File], whose: Whose, rules: Any, folder: Path) -> tuple[Any, list[str]]:
-    """Both layers of finished papers in ``examples/voice/`` and, in ``voice.txt``, which are whose with the person's
-    recorded words quoted. Preferences that cannot be trusted are left out and said; they stop nothing."""
+    """Finished papers of both layers in ``examples/voice/``; whose, and the person's own words, in ``voice.txt``."""
 
     def read(rel: str) -> bytes | None:
         text = _need(ops.firm_files(seat, names=[SPECS + rel]), "THEM")["files"].get(SPECS + rel)
@@ -242,8 +236,7 @@ def _voice(seat: Seat, examples: list[File], whose: Whose, rules: Any, folder: P
 
 
 def _notes(seat: Seat, kind: str, dest: Path) -> list[str]:
-    """SMD's notes for every kind, then this one. Notes that cannot be read never hold back the firm's own rules."""
-    names = list(dict.fromkeys(["all", kind.partition(".")[0], kind]))
+    names = list(dict.fromkeys(["all", kind.partition(".")[0], kind]))  # every kind's, then this one's
     got = ops.working_notes(seat, names=names)
     held = {n: got["notes"].get(n) or ["none", ""] for n in names} if got["ok"] else {"all": [got["error"], ""]}
     if texts := [text.strip() for _state, text in held.values() if text]:
@@ -252,11 +245,15 @@ def _notes(seat: Seat, kind: str, dest: Path) -> list[str]:
     return ([str(dest), SMD_NOTES] if texts else []) + ([f"SMD NOTES LEFT OUT: {left}"] if left else [])
 
 
+def slot(kind: Any) -> str:
+    """The kind as its folder is named: never a path out of the row's own."""
+    return "_".join(re.findall(r"[a-z0-9.]+", str(kind or "").casefold())).strip(".")
+
+
 def lay(seat: Seat, home: Path, row: Row, kind: str = "", who: str = "", *, settings: Any) -> tuple[bool, list[str]]:
     """(whether it was laid, the lines the tool prints). With no ``kind``, the kinds there are. A kind's folder is
     emptied first, so nothing chosen for somebody else is read as this answer's. ``settings``: this firm's own entry."""
-    kind = "_".join(re.findall(r"[a-z0-9.]+", kind.casefold())).strip(".")  # so never a path out of the row's folder
-    folder = home / LIBRARY / (kind or "none")
+    folder = home / LIBRARY / ((kind := slot(kind)) or "none")
     shutil.rmtree(folder, ignore_errors=True)
     try:
         with tempfile.TemporaryDirectory(dir=home) as data:
@@ -271,12 +268,12 @@ def lay(seat: Seat, home: Path, row: Row, kind: str = "", who: str = "", *, sett
         return False, [str(why)]
     if got["files"]:
         return True, lines
-    try:
-        about = {k: v.get("describe") for k, v in json.loads((home.parent / DESCRIBED).read_text()).items()}
-    except (OSError, ValueError, AttributeError):
-        about = {}  # a description is a help, never a reason to hide the kind
-    lines.append(f"THE LIBRARY HOLDS {'these kinds' if got['kinds'] else 'no papers yet'}")
-    return True, [*lines, *(f"{k}: {about.get(k) or ''}" for k in got["kinds"])]
+    about = read_json(
+        home.parent / "library-keeper/kinds.json", {}
+    )  # the upkeep's: a help, never a reason to hide the kind
+    about = {k: v.get("describe") for k, v in about.items() if type(v) is dict} if type(about) is dict else {}
+    held = f"THE LIBRARY HOLDS {'these kinds' if got['kinds'] else 'no papers yet'}"
+    return True, [*lines, held, *(f"{k}: {about.get(k) or ''}" for k in got["kinds"])]
 
 
 def _lay(seat: Seat, home: Path, row: Row, kind: str, who: str, named: Any, got: Any, folder: Path) -> list[str]:
@@ -292,9 +289,12 @@ def _lay(seat: Seat, home: Path, row: Row, kind: str, who: str, named: Any, got:
         lines.append(f"IF SOMEBODY ELSE SIGNS IT, ask again with --for and the name: {', '.join(others)}")
     if row.raw.get("delivered"):
         lines.append("A REVISION keeps the signer of the document as it stands: if that is not them, ask with --for")
-    ruled, reach = _rules(files, kind, whose, folder / RULES)
+    if whose.source != SENDER:  # whose own are beside the request
+        person(seat, folder / PERSON, whose.name, sorted(whose.emails), lines.append)
+    ruled, reach, marked = _rules(files, kind, whose, row.raw.get("matter_number"), folder / RULES)
     record, laid = _papers(got, whose, named, kind, folder)
     spoken, told = _voice(seat, [f for f in got["files"] if f["role"] == "examples"], whose, reach, folder)
-    kept = {"kind": kind, "attorney": whose.key, "source": whose.source, "hold": whose.hold, **record, "voice": spoken}
-    (folder / "choice.json").write_text(json.dumps(kept, indent=1), encoding="utf-8")
+    kept = {"kind": kind, "attorney": whose.key, "source": whose.source, "hold": whose.hold, **record, "voice": spoken,
+            "name": whose.name, "rules": marked}  # fmt: skip
+    (folder / CHOICE).write_text(json.dumps(kept, indent=1), encoding="utf-8")
     return [*lines, *ruled, *_notes(seat, kind, folder / "smd-notes.txt"), *laid, *told]

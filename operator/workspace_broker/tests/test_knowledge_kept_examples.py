@@ -42,7 +42,7 @@ class Kept(Desk):
 
     def __init__(self, seat) -> None:
         super().__init__(seat)
-        self.mailed = 0
+        self.mailed, self.told = 0, {}
         for file_id, who in ((DRAFT, AVERY), (OTHER_DRAFT, AVERY), (BLAKES, BLAKE)):
             ref = f"<CA{file_id}@mail.firm.example>"
             owed = self.hand(ref, "complaint", talk=f"TALK-{file_id}")
@@ -72,12 +72,15 @@ class Kept(Desk):
         """What the seat's sweeper is shown to read, by id."""
         got = smd._agent(self.broker, action="rule_held")
         assert got.get("ok") is True, got
-        return {h["id"]: h["request"] for h in got["held"]}
+        shown = {h["id"]: h["request"] for h in got["held"]}
+        self.told |= shown
+        return shown
 
     def read(self, held: str, answer: str = "right") -> dict:
         """The sweeper's pass over one held row: the second reading's answer goes back with the request it was shown."""
         told = {"held": held, "read": answer, **({"why": "It is not in their words."} if answer == "wrong" else {})}
-        out = smd._agent(self.broker, **{**self.waiting()[held], "action": "rule_record_stated", **told})
+        self.waiting()
+        out = smd._agent(self.broker, **{**self.told[held], "action": "rule_record_stated", **told})
         self.install()
         return out
 
@@ -263,8 +266,9 @@ def test_the_same_words_by_a_person_at_the_firm_above_the_line_are_held(desk) ->
     """The control for the refusals above."""
     gid = desk.mail(ATTORNEY, CAPTION_SAID, under=QUOTED)
     held = desk.hold(gid, CAPTION, CAPTION_SAID, evidence=[{"kind": "said", "file": DRAFT}])
-    assert held["ok"] is True and list(desk.waiting()) == [held["held"]]
-    assert desk.waiting()[held["held"]]["proof"] == [CAPTION_SAID] and desk.store() == {}, "held, not yet kept"
+    shown = desk.waiting()
+    assert held["ok"] is True and list(shown) == [held["held"]]
+    assert shown[held["held"]]["proof"] == [CAPTION_SAID] and desk.store() == {}, "held, not yet kept"
 
 
 # -- example 6: a stated rule -------------------------------------------------------------------------------------------

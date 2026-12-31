@@ -2,27 +2,24 @@
 work readied, saved once (save.py), replied to once (reply.py).
 
 In this order: what was written since the Lead read is looked for, once; the documents are stripped and accepted; the
-request is staged, saved, read back and replied to. An email that comes after the first receipt is the next request's."""
+request is staged, saved, read back, looked over (reply.py) and replied to. An email after a receipt is the next one's."""
 
 from __future__ import annotations
 
 import contextlib
 import json
-import re
 import shutil
 import time
 from collections.abc import Callable
-from email.utils import parseaddr
 from functools import partial
 from pathlib import Path
 from typing import Any
 
-from tasks.attorneys import roster
 from records_contract import first_copy
+from tasks.wording_rules_store import learned
 
 from eight import attach, reply, save, strip
-from eight.asks import ending
-from eight.plumbing import PAUSED, STAGED, Row, Seat, cost, files, later, library, ops, ready_made, seat, thread
+from eight.plumbing import OPS, PAUSED, STAGED, Row, Seat, cost, files, later, ops, ready_made, seat, thread
 from eight.record import Record
 from eight.save import Stop, asked
 
@@ -93,12 +90,6 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         self.rec.save(tasks=[t["id"] for t in row.raw["tasks"]])  # the Lead's: no `thread` of another agent adds to it
         return "ok" if thread.lay(self.seat, self.rec.home, row, lambda _line: None) else "mailbox_unread"
 
-    def busy(self) -> bool:
-        return ready_made.awaited(self.rec.home, self.settings)
-
-    def reserve(self, least: float) -> tuple[Path, float] | None:
-        return cost.reserve(self.rec.home, "eight", 0.5, least=least)
-
     # -- the endings that send nothing ---------------------------------------------------------------------------------
 
     def quiet(self, answered_by: str = "") -> str:
@@ -116,6 +107,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             record = save.load(home / save.SENT) or self._saved()
             if thread.held_by_person(home):  # taken since, or before a later try at the reply alone
                 raise Stop(HELD)
+            self._teach(replied=False)
             reply.deliver(home, self.seat, record)
         except Stop as why:
             thread.whole(home / SAID, why.say)
@@ -126,33 +118,34 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
 
     def sent_back(self, by: str = SAID) -> str:
         """What the last try told the Worker to fix; "" when it is SMD's. ``by`` FOR_SMD: whatever it said."""
-        said = self.rec.home / by
-        return said.read_text(encoding="utf-8") if said.is_file() else ""
-
-    def nothing_made(self) -> bool:
-        """The Worker's own word that it could not make the document: a hand-back with no files that is no answer."""
-        result = self.rec.result()
-        return bool(result) and result.get("form") != "answer" and not result.get("files")
+        return thread.text_of(self.rec.home / by)
 
     def _saved(self) -> dict[str, Any]:
         """The reply's record, every file it names saved and read back."""
         home, owed = self.rec.home, self.rec.row
         row = self._row()
-        if save.began(home):
+        if save.began(home) or (home / reply.SINCE).exists():
             plan = save.load(home / save.PLAN)
         else:
             self._nothing_new(row)
             plan = self._readied(row)
-            ids = self.rec.state.get("tasks", []) if "tasks" in row.supports else []
-            if (got := ops.handover_stage(self.seat, owed_id=owed, tasks=ids)).get("error") == "new_task":
+            ids = {"tasks": self.rec.state.get("tasks", [])} if "tasks" in row.supports else {}
+            if (got := ops.handover_stage(self.seat, owed_id=owed, **ids)).get("error") == "new_task":
                 raise Stop(NEW_EMAIL)  # one was put on the request since: the Lead has not read it
             asked(got)  # from here the seat puts nothing more on it and lets nobody set another matter
             if any(t["matter_id"] != was["matter_id"] for t, was in zip(self._row().raw["tasks"], row.raw["tasks"])):
                 raise Stop("seat_error_matter_set_meanwhile")  # nothing is saved: the next try takes it as it is
             save.keep(home / save.PLAN, plan)
         done = save.save_all(home, self.seat, plan)
-        return {**plan["accepted"], "owed_id": owed, "form": plan["form"], "files": done, "answer": [],
-                "message": plan["message"]}  # fmt: skip
+        record = {"owed_id": owed, "form": plan["form"], "files": done, "answer": [], "message": plan["message"]}
+        record = self._true_now(row, plan["accepted"] | record)
+        if (home / reply.SINCE).exists() and ops.handover_answered(self.seat, owed_id=owed).get("answered"):
+            raise Stop("answered_during_the_last_look")
+        save.as_they_are(self.seat, plan, done)  # always: the listing alone can take minutes
+        return record
+
+    def _true_now(self, row: Row, record: dict[str, Any]) -> dict[str, Any]:
+        return reply.true_now(self.rec, self.seat, row, record)
 
     def _nothing_new(self, row: Row) -> None:
         """No email, and no reply of ours, that the Lead has not read: one goes back to it. A reply it has read is no bar:
@@ -202,7 +195,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
                        "not read. Leave it out; step 17 of your page says how to tell what was not made.")  # fmt: skip
         accepted |= {k: v for k, v in (("attach", papers), ("left", {"tasks", "left"} & {*row.supports} and left)) if v}
         message = reply.with_acts(message, row, result.get("acts_done"))
-        return {"form": form, "message": message, "files": out, "accepted": accepted}
+        kept = {k: result.get(k) for k in ("acts_done", "rules")}  # as checked: no later step changes them
+        return {"form": form, "message": message, "files": out, "accepted": accepted, **kept}
 
     def _file(self, n: int, f: dict[str, Any], held: Path, on: dict[str, str], wrong: list[str]) -> dict[str, Any]:
         """One document of the result, its bytes as they will be saved set aside in ``held``. Only from this request's
@@ -235,38 +229,37 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         save.keep(kept, data)
         at = {"path": str(kept), "name": name, "folder_name": str(f.get("folder_name") or ""), "file_id": fid}
         at |= {"task": task, "matter_id": on.get(task, "")}
+        whose = {c.get("name") or "" for c in self.rec.chosen([f])}  # whom a correction of it is about
+        at |= {"attorney": whose.pop()} if len(whose) == 1 and "" not in whose else {}
         return at | {"base": str(base or ""), "base_sha256": first, "sha256": files._sha(kept), "bytes": len(data)}
 
     def _delivered(self) -> None:
-        """Marked as delivered, for the daily sweep and the Coordinator; then what the client's emails taught us."""
+        """What the client's emails taught is given; then it is marked as delivered, for the daily sweep and the Coordinator."""
         home = self.rec.home
         shutil.rmtree(home / "inputs", ignore_errors=True)
+        self._teach(replied=True)
         thread.whole(home / ".DELIVERED", time.strftime("%Y-%m-%d") + "\n")
         thread.whole(home / "delivered.json", json.dumps({"owed_id": self.rec.row, "at": time.time(), "from": "eight"}))
-        if given := self.rec.result().get("preferences"):
-            self._preferences(given if isinstance(given, list) else [given])
 
-    def _preferences(self, given: list[Any]) -> None:
-        """The signer's own lasting sentences, given to the seat, which checks that each is theirs: five at most, those
-        the last check named. One not kept is left for SMD's hourly list (result_preferences.py ``listed``)."""
-        checks = [w for step, w in self.rec.state["said"].items() if step.startswith(("checker", "confirm"))]
-        named = ending("".join(checks[-1:]), "PREFERENCES RIGHT:")
-        right = named.replace(",", " ").split() if re.fullmatch(r"[\d, ]+", named) else []  # any other word: none
-        who, lost = None, list[dict[str, Any]]()
-        with contextlib.suppress(Exception):
-            text = asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER]
-            who = roster.parse(text or "").by_email(parseaddr(thread._after(self.rec.home)["requester"])[1])
-        for n, p in enumerate(given, 1):
+    def _teach(self, replied: bool) -> None:
+        """What the client's emails taught, each given to the seat, which judges and keeps it (rule_record_stated.py): what
+        a person stated before the reply, once; after it what was learned, and what the seat has not settled. It stops
+        nothing. One that would be lost unseen is left for SMD's hourly list (result_preferences.py)."""
+        given, done = reply.as_checked(self.rec, "rules") or [], dict(self.rec.state.get("rules") or {})
+        for n, r in enumerate(given if isinstance(given, list) else [given], 1):
+            if done.get(str(n)) or not replied and (str(n) in done or learned(r)):
+                continue
+            done[str(n)] = False
             with contextlib.suppress(Exception):  # one that is not as asked for, or got no answer, stops no other
-                pieces = [" ".join(q.split()) for q in ([p["quote"]] if isinstance(p["quote"], str) else p["quote"])]
-                quote = pieces if len(pieces) > 1 else "".join(pieces)
-                said = {"quote": quote, "kind": p["kind"], "about": p.get("about") or "wording"}
-                if who and str(n) in right[:5] and 0 < len(" ".join(pieces)) <= 300:
-                    if ops.handover_prefer(self.seat, owed_id=self.rec.row, signer=who.name, **said).get("accepted"):
-                        continue
-            lost.append({"answer": n, "code": "not_kept"})
-        if lost:
-            thread.whole(self.rec.home / "preferences-dropped.json", json.dumps(lost))
+                asked_for = OPS["handover_rule"].args.split()[1:]
+                named = {k: r[k] for a in asked_for if (k := a.rstrip("?")) in r or k == a}
+                got = ops.handover_rule(self.seat, owed_id=self.rec.row, **named)
+                told = got.get("to_smd") or got.get("technical") or learned(r)  # refused: SMD has it, or is not to
+                done[str(n)] = bool(got["ok"] and (got["accepted"] or told))
+            self.rec.save(rules=done)
+        if replied and (lost := [n for n, settled in done.items() if not settled]):
+            dropped = [{"answer": int(n), "code": "not_kept"} for n in lost]
+            thread.whole(self.rec.home / "preferences-dropped.json", json.dumps(dropped))
 
 
 def _id(m: dict[str, Any]) -> str:

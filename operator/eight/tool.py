@@ -34,7 +34,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from eight.plumbing import REQUEST_DIR, SEAT_APP, Seat, cost, files, later, library, ready_made, thread
+from eight.plumbing import REQUEST_DIR, SEAT_APP, Seat, cost, files, later, library, ready_made, take, thread
 from eight.plumbing.thread import Say
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
@@ -82,7 +82,7 @@ def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: st
         return ok
     return {
         "thread": lambda: thread.lay(seat, home, row, say),
-        "related": lambda: thread.related(home, say),
+        "related": lambda: take.related(home, say),
         "cases": lambda: files.cases(seat, home, " ".join(rest), say),
         "matter": lambda: files.set_matter(seat, home, row, rest[0], rest[1], say),
         "list": lambda: files.listing(seat, home, row, say),
@@ -117,10 +117,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if run(a.what, seat, home, a.rest, _say, a.signer, settings) else 1
     except Exception as exc:  # noqa: BLE001 - whatever broke, the agent is told in words what to do next
         at = traceback.extract_tb(exc.__traceback__)[-1]  # where, and not its own words: they may be the client's
-        print(
-            f"eight.tool {a.what} {a.request} {type(exc).__name__} {Path(at.filename).name}:{at.lineno}",
-            file=sys.stderr,
-        )
+        print(f"eight.tool {a.what} {a.request} {type(exc).__name__} {Path(at.filename).name}:{at.lineno}",
+              file=sys.stderr)  # fmt: skip
         _say(f"This command broke ({type(exc).__name__}). Run it once more. If it breaks again, go on without it where "
              "you can, and say what you could not reach.")  # fmt: skip
         return 1

@@ -48,7 +48,7 @@ from records_contract.older_names import by_older_name
 
 from .broker_context import BrokerContext
 from . import audit_verbs, casework_verbs, establish_verbs, send_as_acts, transmit_verbs, workspace_verbs
-from . import dispatch_read
+from . import dispatch_read, drafting_usage_verbs
 from . import (
     demand_verbs,
     drafting_verbs,
@@ -225,8 +225,7 @@ VERBS: tuple[Verb, ...] = (
     Verb("rule_held", _only(AGENT), rule_record_stated.held_verb),
     Verb("rule_undo_list", _only(AGENT), rule_undo.list_verb),
     Verb("rule_stated_undo", _only(AGENT), rule_undo.undo_verb),
-    # SMD retires an installed rule as a duplicate of a surviving one, through
-    # the same install path; and reads whether the store converged. Root only.
+    # SMD retires a rule that duplicates another, through the same install path; and reads whether it converged.
     Verb("rule_retire_by_smd", _only(ROOT), rule_retire_verbs.retire_verb),
     Verb("rule_retire_probe", _only(ROOT), rule_retire_verbs.probe_verb),
     # A signer's sentence from their own revision request kept as their rule for the kind, on the
@@ -255,6 +254,8 @@ VERBS: tuple[Verb, ...] = (
     Verb("handed_matter", _only(ROOT), handover_settle.verb),
     # A delivered file SMD corrected on the matter: the delivery takes its new sha256 (handover_correct.py).
     Verb("handed_correct", _only(ROOT), handover_correct.verb),
+    # What each request's drafting cost, from the firm's workspace (drafting_usage_verbs.py).
+    Verb("usage_report", _only(ROOT), drafting_usage_verbs.report_verb),
     # The firm's reply to a job's one fixed question, read for the firm's workspace (firm_answer.py).
     Verb("firm_answer_thread", _only(ROOT), firm_answer.verb),
     Verb("firm_answer_file", _only(ROOT), firm_answer.verb),
@@ -277,7 +278,6 @@ VERBS: tuple[Verb, ...] = (
     Verb("medchron_backfill_covered", _only(ROOT), _medchron),
     # Keeps a pre-2026-10-29 job's units from its job dir. Root only, no agent tool.
     Verb("medchron_units_backfill", _only(ROOT), _medchron),
-    # Replaces a delivered job's coverage record recomputed from its job dir. Root only.
     Verb("medchron_covered_recompute", _only(ROOT), _medchron),
     Verb("medchron_task_resume", _only(ROOT), _medchron),
     # SMD's page credit against the allowance (2026-10-29). Root only.
@@ -385,16 +385,16 @@ VERBS: tuple[Verb, ...] = (
     # it reads the mailbox.
     Verb("msgraph_reply_bind", _only(GATEWAY), reply_binding.bind_verb),
     Verb("msgraph_reply_bound", _only(GATEWAY), reply_binding.reply_verb),
-    # The relay's working draft, deleted once its reply has gone out
-    # (msgraph_drafts.py: the Drafts-folder leak, ashton-price 2026-10-12).
-    # Gateway-only: the relay is the only caller, and only a draft is deleted.
+    # The relay's working draft, deleted once its reply has gone out (msgraph_drafts.py). Only a draft is deleted.
     Verb("msgraph_discard_draft", _only(GATEWAY), msgraph_drafts.discard_draft_verb),
-    # What this mailbox already sent in the thread of the turn's own email, and
-    # the drafting files delivered for it (thread_recent.py, 2026-11-23): the
-    # turn's context, so a reply never contradicts the thread. Gateway-only.
+    # What this mailbox already sent in the thread of the turn's own email, and the drafting files delivered for it
+    # (thread_recent.py, 2026-11-23): the turn's context, so a reply never contradicts the thread.
     Verb("thread_recent", _only(GATEWAY), thread_recent.recent_verb),
     # The text of the one message of ours that email answers, for reading it.
     Verb("thread_answered", _only(GATEWAY), thread_recent.answered_verb),
+    # What drafting has cost this cycle, and an administrator's yes to more; each answers its email itself.
+    Verb("drafting_usage_read", _only(GATEWAY), drafting_usage_verbs.reply_verb),
+    Verb("drafting_usage_approve", _only(GATEWAY), drafting_usage_verbs.reply_verb),
     # ADR 0089 staff send-as: propose and decide transmit (the approval email;
     # the send AS a staff member), so they are gateway-only like the channels.
     # The reply notice goes to a fixed recipient about an already-sent draft and
@@ -408,9 +408,8 @@ VERBS: tuple[Verb, ...] = (
     # amendment 5a). The verb carries no approver field for the same reason: the
     # row's approver is the only person a click can ever act as.
     Verb("send_as_decide_link", GATEWAY_OR_AGENT, send_as_acts.decide_link_verb),
-    # ADR 0106 invite-code enrollment: the webhook router, before any model
-    # turn, asks the broker to redeem a code an unlisted sender emailed.
-    # Gateway-only: no cron child, execute_code turn or root shell redeems.
+    # ADR 0106 invite-code enrollment: the webhook router, before any model turn, asks the broker to redeem a code
+    # an unlisted sender emailed.
     Verb("sender_enrollment_redeem", _only(GATEWAY), enrollment_verbs.redeem_verb),
     # ...and an administrator's request for a code (the guide's tool): the
     # broker mints it and sends it to that administrator; the turn sees an id.

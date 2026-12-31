@@ -132,7 +132,12 @@ def taken(seat: real.RealSeat, far: Seat, op: str, args: dict[str, Any], says: d
     assert said.get("error") not in ("usage", "not_an_object"), (op, far.words)
     assert {k: said.get(k) for k in says or {"ok": True}} == (says or {"ok": True}), (op, said)
     assert far.asked and {a["action"] for a in far.asked} <= set(FROZEN), op
-    lost = [v for v in leaves(args) if v not in [*leaves(far.asked), *far.looked]]
+    named = {"owed_id"} if op == "handover_rule" else set()  # it names the file alone: a rule rests on its email
+    lost = [
+        v
+        for v in leaves({k: v for k, v in args.items() if k not in named})
+        if v not in [*leaves(far.asked), *far.looked]
+    ]
     assert not lost, f"{op}: given, and never passed on: {lost}"
     own = [a["action"] for a in far.asked] + ["handover_job", MATTER]  # what the seat's command says of itself
     strays = [v for v in leaves(far.asked) if v and isinstance(v, str) and v not in [*leaves(args), *own]]

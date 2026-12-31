@@ -36,7 +36,7 @@ def seat() -> FakeSeat:
 
 def row_of(seat: FakeSeat) -> Row:
     raw = ops.handover_row(seat, owed_id=ROW)["row"]
-    return Row(ROW, raw["request_ref"], raw["conversation_id"], raw["claimed_at"], raw["matter_id"])
+    return Row(ROW, raw["request_ref"], raw["claimed_at"], raw["matter_id"])
 
 
 def said(run: Callable[[list[str]], bool]) -> tuple[bool, str]:
@@ -109,7 +109,7 @@ def test_a_death_anywhere_sets_the_matter_once(tmp_path: Path) -> None:
     def run(seat: FakeSeat) -> None:
         got = ops.handover_row(seat, owed_id=ROW)
         if got["ok"]:  # the gate: a row that cannot be read stops the command
-            row = Row(ROW, "", "", "", got["row"]["matter_id"])
+            row = Row(ROW, "", "", got["row"]["matter_id"])
             files.set_matter(seat, tmp_path, row, "2002", ELSEWHERE, lambda _: None)
 
     assert killed_everywhere(make, run, check=check) >= 8

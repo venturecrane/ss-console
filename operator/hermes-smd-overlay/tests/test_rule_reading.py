@@ -71,6 +71,27 @@ def test_the_model_sees_the_email_the_rule_its_proof_and_only_that_persons_items
     assert shown["THEIR ITEMS"] == want
 
 
+def test_the_model_is_told_what_each_of_their_items_covers_when_that_is_known(model):
+    """FALSIFIER: shown words alone, it answered that one attorney's rule replaces the whole firm's."""
+    covers = {"kinds": ["demand_letter"], "whose": "Blake Orr", "matter": "9001"}
+    rule_reading.read(OWN, ITEM, [{**THEIRS[0], "covers": covers}, THEIRS[1]])
+    first, second = _shown(model)["THEIR ITEMS"].split("\n")
+    assert first.startswith("1: (stated; covers {") and first.endswith("}) Date it on the right.")
+    for part in ('"demand letters"', '"Blake Orr"', '"anybody"', '"this one alone"'):
+        assert part in first
+    assert second == "2: (learned) Use short headings."
+
+
+@pytest.mark.parametrize("kinds", [[], ["demand_letter"]])
+def test_how_to_work_with_a_person_covers_everything_made_for_them(model, kinds):
+    """FALSIFIER: it was shown as how one kind of document is written, and read as wrong or no rule."""
+    rule_reading.read(OWN, {**ITEM, "about": stated_rules.ABOUT_PERSON, "kinds": kinds}, [])
+    covers = json.loads(_shown(model)["COVERS"])
+    assert covers["about"] == "how the assistant works with this person"
+    assert covers["documents"] == "every reply and document made for this person"
+    assert f'"about" is "{covers["about"]}"' in rule_reading.PROMPT.read_text("utf-8")
+
+
 def test_every_part_the_model_is_shown_is_named_in_its_prompt(model):
     rule_reading.read("", {**ITEM, "how": "learned", "matter": "9001"}, [])
     prompt = rule_reading.PROMPT.read_text("utf-8")

@@ -33,7 +33,7 @@ from typing import Any, Optional
 
 from bin.lib import work_health as wh
 from bin.lib import work_health_paused as paused_wh
-from eight.plumbing import PAUSED
+from eight.plumbing import AWAITING, PAUSED
 
 GIVEN_KIND = "role_request_given_to_smd"
 STALLED_KIND = "role_request_not_moving"
@@ -96,7 +96,9 @@ def items(ws: dict[str, str], reading: dict[str, Any], now: datetime, paused: bo
         since = read_at if got["run"] else read_at - timedelta(seconds=got["idle"])
         waited = now - since
         hold = _hold(got["how"])
-        if hold and hold != CLIENTS_PAUSE:
+        if hold == AWAITING:  # it waits on the firm, and the seat's own line says so (work_health_owed KIND_AWAITING)
+            found = None
+        elif hold and hold != CLIENTS_PAUSE:
             found = _held(ws, got, since, hold)
         elif hold and paused:
             found = _paused(ws, got, since)

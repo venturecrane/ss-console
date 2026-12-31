@@ -24,7 +24,7 @@ The runner calls the Smokeball connector's `create_folder` and `add_file` from i
 
 Four gates in the runner, registered in `operator/contracts/runtime-controls.yaml` as `unprobed` until the Machine-resident driver ships (slice 5, #2614):
 
-1. `medchron_claim_audit`: every dated claim in the document is checked against a rendering of the page it cites; a claim that is not supported is repaired or dropped, never shipped (`tools/medchron/audit_citations.py`, `audit_repair_loop.py`).
+1. `medchron_claim_audit`: every dated claim in the document is checked against a rendering of the page it cites; a claim that is not supported is repaired or dropped, never shipped (first built as `audit_citations.py` and `audit_repair_loop.py`; archive: `tools/medchron/`).
 2. `medchron_extractive_gate`: the document carries no causation, severity, or valuation language as the runner's own finding, and no totals; charges appear exactly as the source states them, cited (`strip_nonrecord.py` and the composition prompts' extractive floor, agreement section 2.3(c)).
 3. `medchron_cross_client_gate`: on joint matters, no page belonging to one client lands in another client's exhibits or chart (`check_unit_identity.py`, per-unit quarantine).
 4. `medchron_provenance_gate`: every file the package reads is owned by a unit, byte-duplicate, name-excluded, or an explained orphan; an unexplained file halts delivery (`coverage_gate.py`).
@@ -172,7 +172,9 @@ wrong the same way on every side. A reader table sits alongside both, because th
 divergence that actually bites is upstream of the arithmetic -- a quoted `"15"`
 passes the open scalar validator and reads as 15 on a coercing surface and as
 nothing on a type-checking one. `operator/bin/tests/cycle-window-mutation-check.sh`
-proves all of this can fail, and asserts its own import path first: on 2026-09-10
+proves the seat's and the console's suites can fail (the laptop pipeline, the third
+implementation, was retired and archived on 2026-12-30, and its part of the check
+went with it), and asserts its own import path first: on 2026-09-10
 a tamper proof in this repo came back green against a stale non-editable install.
 
 **Absent is not invalid.** No anchor means "no cycle known, meter by calendar

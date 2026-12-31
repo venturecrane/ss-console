@@ -12,9 +12,10 @@ from typing import Any
 
 import pytest
 
+from eight import reply
 from eight import save as saves
-from eight.plumbing import library
-from eight.tests.plumbing.fake_seat import AFTER, HALF, MATTER, ROW, SIGNER, Killed
+from eight.plumbing import files, library, thread
+from eight.tests.plumbing.fake_seat import AFTER, BEFORE, HALF, MATTER, ROW, SIGNER, Killed
 from eight.tests.stand import Stand, stand
 from eight.tests.test_tasks import BRIEF, FAR, LIST, MEMO, ask, on, two
 from packs.law_ca.tests import revise_support as docs
@@ -376,6 +377,67 @@ def test_a_checked_save_gone_on_with_is_not_said_to_be_unchecked(
         save(back, given)
     capsys.readouterr()
     assert save(back, None) == "delivered" and "NOT CHECKED" not in capsys.readouterr().out
+
+
+def test_what_a_person_wrote_goes_as_they_wrote_it_whatever_came_in(stand: Stand) -> None:
+    """FALSIFIER: look the matter over as the system does (eight/reply.py ``true_now``): no Worker is there to ask, and
+    the work is saved with nothing said."""
+    given_back(stand)
+    assert read(stand) == "read"
+    row = thread.still_ours(stand.seat, stand.row_home)
+    assert not isinstance(row, str) and files.listing(stand.seat, stand.row_home, row, lambda _line: None)
+    file = paper(stand, "")
+    del file["task"]
+    stand.seat.add_file("Answer.pdf", b"answer")
+    ran = stand.steps()
+    assert save(stand, result(file, message="Work is there.")) == "delivered"
+    assert stand.replies() == ["Work is there."] and stand.steps() == ran
+
+
+@pytest.mark.parametrize("had", [False, True])
+def test_a_person_goes_on_with_a_save_whose_reply_the_system_was_looking_over(stand: Stand, had: bool) -> None:
+    """The look it had is used; one it had not is not waited for."""
+    works = lambda: stand.back("new_document", "As it was.", {"path": stand.work(), "folder_name": "Work"})  # noqa: E731
+
+    def listed() -> None:
+        row = thread.still_ours(stand.seat, stand.row_home)
+        assert not isinstance(row, str) and files.listing(stand.seat, stand.row_home, row, lambda _line: None)
+        works()
+
+    def look() -> str:
+        if not had:
+            raise Killed
+        (stand.rec.work / reply.CORRECTED).write_text("As it is now.")
+        stand.seat.fail(BEFORE, op="handover_deliver")
+        return "REPLY: CORRECTED"
+
+    stand.does |= {"worker": listed, "last look": look}
+    stand.does["checker"] = lambda: (stand.seat.add_file("Answer.pdf", b"answer"), None)[1]
+    with pytest.raises(Killed):
+        stand.go()
+    stand.rec.close("person:supervisor")
+    assert save(stand, None) == "delivered" and stand.replies() == ["As it is now." if had else "As it was."]
+
+
+def test_a_persons_answer_goes_and_not_the_one_the_system_was_looking_over(stand: Stand) -> None:
+    """FALSIFIER: keep ``saves/since.json`` beside a new result, and the finish goes on from the system's own plan."""
+
+    def listed() -> None:
+        row = thread.still_ours(stand.seat, stand.row_home)
+        assert not isinstance(row, str) and files.listing(stand.seat, stand.row_home, row, lambda _line: None)
+        stand.back("answer", "As it was.")
+
+    def look() -> str:
+        raise Killed
+
+    stand.does |= {"worker": listed, "last look": look}
+    stand.does["checker"] = lambda: (stand.seat.add_file("Answer.pdf", b"answer"), None)[1]
+    with pytest.raises(Killed):
+        stand.go()
+    stand.rec.close("person:supervisor")
+    assert read(stand) == "read"
+    assert save(stand, {"form": "answer", "message": "In my words.", "files": []}) == "delivered"
+    assert stand.replies() == ["In my words."]
 
 
 # -- the older two commands --------------------------------------------------------------------------------------------

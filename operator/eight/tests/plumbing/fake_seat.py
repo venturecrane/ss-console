@@ -125,7 +125,8 @@ class FakeSeat:
         self.reply_outcomes: list[str] = []
         self.unsendable: dict[str, str] = {}  # row -> why its reply will never go
         self._sent_at_close: dict[str, int] = {}
-        self.preferences: list[dict[str, Any]] = []
+        self.taught: list[dict[str, Any]] = []  # each rule given, as given
+        self.takes_usage, self.usage = True, dict[str, dict[str, Any]]()  # False: a seat not updated yet
         self.supports = [*handover_settle.SUPPORTS]  # without "attach": a person who may not be sent papers
         self.shows_tasks = True  # False: a seat not updated yet, whose stage takes the row alone
         self.cannot_go: dict[str, str] = {}  # file id -> why the seat will not send it
@@ -396,7 +397,7 @@ class FakeSeat:
         files = [{"folderId": f["folder"], "created": CLAIMED} for f in held["files"].values()]
         return {"ok": True, "folders": folders, "files": files}
 
-    def _op_matter_listing(self, matter_id: str) -> dict[str, Any]:
+    def _op_matter_listing(self, matter_id: str, within: float = 0) -> dict[str, Any]:
         """Never one begun and not sent, which has no bytes."""
         dated = dict.fromkeys(("updated", "modified", "created"), CLAIMED)
         held = [f for f in self.matters[matter_id]["files"].values() if f["data"] is not None]
@@ -633,12 +634,33 @@ class FakeSeat:
         self._did(replied=owed)
         return "sent"
 
-    def _op_handover_prefer(
-        self, owed_id: str, quote: str | list[str], kind: str, signer: str, about: str = "wording"
+    def _op_usage_report(self, requests: list[dict[str, Any]]) -> dict[str, Any]:
+        """As the seat keeps them: the last payload of each request it knows; an older seat has no such call."""
+        if not self.takes_usage:
+            return no("usage")
+        known = [r["request"] for r in requests if r["request"] in self.rows]
+        self.usage |= {r["request"]: r for r in requests if r["request"] in known}
+        self._did(told=known)
+        unknown = [r["request"] for r in requests if r["request"] not in known]
+        return {"ok": True, "kept": known, "unknown": unknown, "refused": []}
+
+    def _op_handover_rule(
+        self,
+        owed_id: str,
+        rule: str,
+        proof: list[str],
+        about: str,
+        how: str,
+        message_id: str = "",
+        kinds: list[str] | None = None,
+        whose: str = "",
+        reader: str = "",
+        matter: str = "",
+        evidence: list[dict[str, str]] | None = None,
     ) -> dict[str, Any]:
-        self.preferences.append({"quote": quote, "kind": kind, "signer": signer, "about": about})
-        self._did(kept=quote)
-        return {"ok": True, "accepted": True}
+        self.taught.append({"rule": rule, "proof": proof, "how": how, "message_id": message_id})
+        self._did(kept=rule)
+        return {"ok": True, "accepted": True, "held": f"held-{len(self.taught)}"}
 
 
 def killed_everywhere(

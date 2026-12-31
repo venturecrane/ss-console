@@ -82,7 +82,6 @@ from workrunner_adapters import (
     attorney_marks,
     firm_rules,
     firm_standard,
-    form_sets,
     library_choice,
     library_lead,
     library_who,
@@ -399,14 +398,11 @@ class RealSeat(
         base_dir: str,
         examples_dir: str,
         whose: dict[str, Any] | None = None,
-        forms_dir: str | None = None,
         others_dir: str | None = None,
     ) -> dict[str, Any]:
         """The accepted base and examples of ``kind``; with ``whose`` (op_matter_attorney's), only the files
         that attorney's job takes, each kind of set's own or the firm's (library_choice.choose), recorded
-        beside the examples. ``forms_dir``: where the firm's served court forms are laid out, every attorney's
-        (form_sets.py: the caption takes the job's attorney's own copy). With nothing under ``kind``,
-        ``kinds``: every kind name the library holds a base or an example under. ``others_dir``: the lead's own
+        beside the examples. With nothing under ``kind``, ``kinds``: every kind name the library holds a base or an example under. ``others_dir``: the lead's own
         layout, each file once and the other attorneys' kept apart (library_lead.py). Where the firm names one
         person's papers for its standard (firm_standard.py), ``standard``: what the lead is told of it."""
         done = self._root(["python3", "-I", "-c", LIBRARY_SCRIPT, SPECS, kind])
@@ -446,9 +442,6 @@ class RealSeat(
         out = {"ok": bool(got.get("ok")), "base": len(kept["base"]), "examples": len(kept["examples"])}
         if not kept["base"] and not kept["examples"]:
             out["kinds"] = [str(k) for k in got.get("kinds") or []]
-        if forms_dir is not None:
-            form_sets.write_stocked(Path(forms_dir), list(got.get("forms") or []))
-            out |= form_sets.counts(Path(forms_dir), (whose or {}).get("name"))
         return out | standard
 
     def op_rules(

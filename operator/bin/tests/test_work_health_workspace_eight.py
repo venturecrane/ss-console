@@ -111,6 +111,12 @@ def test_an_open_request_is_left_alone_while_its_run_goes_on(tmp_path: Path) -> 
     assert not any(c[1:3] == ["ssh", "console"] for c in calls)  # never woken
 
 
+def test_a_request_waiting_for_the_firms_yes_is_never_an_item(tmp_path: Path) -> None:
+    """The seat's own line says it. FALSIFIER: read it as the seat's own hold, and SMD is told to mend the seat."""
+    for word in ("awaiting_approval", "seat_error_awaiting_approval"):
+        assert _look(tmp_path, f"EIGHT {ROW} - {50 * HOUR} stopped:{word} -\n") == ([], {})
+
+
 def test_a_listing_that_did_not_run_is_a_gap_never_none(tmp_path: Path) -> None:
     items, gaps = _look(tmp_path, f"EIGHT {ROW} worker 60 person:cost_limit -\n", listed=False)
     assert items == [] and gaps == {"example-firm": [eight.GAP]}

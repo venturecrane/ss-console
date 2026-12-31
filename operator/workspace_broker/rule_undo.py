@@ -25,7 +25,7 @@ from . import preference_marker, preference_purge, rule_record_verbs, rule_said,
 from .broker_context import BrokerContext
 from .establishment_validation import EstablishmentValidationError, require_address
 from .rule_reach import LEARNED, STATED
-from .rule_reach_said import ForSmd, administrator, attorney_by_email
+from .rule_reach_said import ForSmd, administrator, attorney_by_email, covers
 from .rule_record_stated import may_state, refused
 from .rule_record_words import NotTheirRule, RecordRefused, fold, stands_in
 
@@ -102,7 +102,8 @@ def _again(broker: BrokerContext, sender: str, found: dict[str, dict[str, Any]])
 def list_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
-    """``rules``: ``{id, text, for, whose, own, how}`` each, empty when there is nothing to take back."""
+    """``rules``: ``{id, text, for, covers, whose, own, how}`` each, empty when there is nothing to take back.
+    ``covers`` is what a second reading is shown of each (``rule_kept.beside``)."""
     if broker.ledger is None or broker.establishment is None or may_state(broker, request.get("sender")) is not None:
         return {"ok": True, "rules": []}
     sender = require_address(request.get("sender"), "sender")
@@ -121,6 +122,7 @@ def list_verb(
                 "id": r["id"],
                 "text": rule_said.quoted(r["text"]),
                 "for": rule_said.wording_rules_store.kinds_said(r["doc_kinds"] or []),
+                "covers": covers(r, attorney_by_email(sender) or ""),
                 "whose": r["whose"],
                 "own": bool(r.get("own")),
                 "how": r.get("how") or STATED,

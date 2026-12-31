@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -165,11 +164,10 @@ def test_only_a_stated_rule_not_followed_sends_the_work_back(own: Stand, record:
     assert ("fix" in own.steps()) is (record is FIRMS and mark == "NOT FOLLOWED")
 
 
-def test_the_pages_name_the_marks_their_grades_and_the_worker_hands_back_rules() -> None:
-    pages = Path(library.__file__).parents[1] / "pages"
-    checker, worker = (" ".join((pages / f"{p}.md").read_text().split()) for p in ("checker", "worker"))
-    assert all(mark in checker for mark in ("FOLLOWED", "NOT FOLLOWED", "DOES NOT APPLY", "COULD BE BETTER"))
-    assert '"rules": [' in worker and '"preferences"' not in worker
+def test_the_checker_is_told_the_three_marks(own: Stand) -> None:
+    makes(own, FIRMS)
+    own.go()
+    assert all(mark in own.given("checker") for mark in ("FOLLOWED", "NOT FOLLOWED", "DOES NOT APPLY"))
 
 
 # -- what the request taught -----------------------------------------------------------------------------------------------

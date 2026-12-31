@@ -1,0 +1,524 @@
+"""The reply is true of the matter as it goes: what came in while the work was checked and saved is read before it is sent,
+once. Every value is invented."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from eight import agents, reply, save
+from eight.finish import Route
+from eight.plumbing import LISTING, cost, files, thread
+from eight.tests.plumbing.fake_seat import AFTER, BEFORE, FOLDER, MATTER, ROW, Killed, killed_everywhere
+from eight.tests.stand import LATER, Stand
+from eight.tests.stand import stand as own
+from eight.tests.test_strip import word
+
+__all__ = ["own"]  # the fixture
+STEPS = ["lead", "worker", "checker"]
+LOOK = [*STEPS, "last look"]
+FIRST, FIXED = "The answer has not come in.", "The answer has come in."
+
+
+def lists(own: Stand) -> None:
+    """The Worker's `list`, asked again where the seat did not answer."""
+    for _ in range(3):
+        row = thread.still_ours(own.seat, own.row_home)
+        if not isinstance(row, str) and files.listing(own.seat, own.row_home, row, lambda _line: None):
+            return
+    raise AssertionError("the matter was not listed")
+
+
+def made(own: Stand, message: str = FIRST, **more: Any) -> None:
+    """The Worker lists the matter, then makes one new document and the reply."""
+
+    def works() -> None:
+        lists(own)
+        own.back("new_document", message, {"path": own.work(), "folder_name": "Work"}, **more)
+
+    own.does["worker"] = works
+
+
+def says(own: Stand, text: str, end: str = "REPLY: CORRECTED") -> None:
+    own.does["last look"] = lambda: (own.rec.work / "corrected-reply.txt").write_text(text) and f"Read.\n{end}"
+
+
+def adds(own: Stand, name: str, data: bytes) -> None:
+    """Somebody adds a paper while the check goes on."""
+    own.does["checker"] = lambda: (own.seat.add_file(name, data), None)[1]
+
+
+def during(own: Stand, op: str, does: Callable[[], object], times: int = 1) -> None:
+    """``does`` as the seat takes the next ``op``: somebody at the client, while our own call goes on."""
+    call, left = own.seat.call, [times]
+
+    def taken(asked: str, **args: Any) -> dict[str, Any]:
+        got = call(asked, **args)
+        if asked == op and left[0]:
+            left[0] -= 1
+            does()
+        return got
+
+    own.seat.call = taken  # type: ignore[method-assign]
+
+
+def listings(own: Stand) -> int:
+    """How often the matter was listed after the last file went."""
+    asked = [c.op for c in own.seat.calls]
+    sends = [n for n, op in enumerate(asked) if op in ("send_file", "send_version")]
+    return asked[sends[-1] if sends else 0 :].count("matter_listing")
+
+
+def came(own: Stand) -> list[str]:
+    return [f["name"] for f in json.loads((own.row_home / reply.SINCE).read_text())["files"]]
+
+
+def test_with_nothing_new_the_reply_goes_as_written_after_one_more_listing(own: Stand) -> None:
+    own.seat.add_file("Old.pdf", b"old")
+    made(own)
+    assert own.go() == "filed" and own.steps() == STEPS and own.replies() == [FIRST]
+    assert listings(own) == 2  # the save's own look for its file, and this one
+    assert not (own.row_home / reply.SINCE).exists() and not own.rec.state["last_look"]
+
+
+def test_a_paper_that_came_in_while_we_saved_is_read_and_the_reply_put_right(own: Stand) -> None:
+    """FALSIFIER: send the record as it was made (finish.py ``_saved``)."""
+    tag = "[act A-1]"
+    own.seat.rows[ROW]["envelope"] = {"seat_notes": [{"text": f"Not done: Move the date. {tag} Say go ahead."}]}
+    made(own)
+    during(own, "send_file", lambda: own.seat.add_file("Answer.pdf", b"answer"))
+    says(own, FIXED)
+    assert own.go() == "filed" and own.steps() == LOOK and came(own) == ["Answer"]
+    assert own.replies() == [f"{FIXED}\n\n{tag} Say go ahead."] and own.sent() == ["send_file"]
+    told = own.given("last look")
+    assert "pages/worker.md" in told and f"{own.row_home}/{reply.SINCE}" in told and FIRST in told and tag in told
+    assert "Answer" in (own.row_home / LISTING).read_text()  # so `fetch` gives it its own name
+
+
+def test_an_act_seen_done_is_not_put_back_under_a_corrected_reply(own: Stand) -> None:
+    tag = "[act A-1]"
+    own.seat.rows[ROW]["envelope"] = {"seat_notes": [{"text": f"Not done: Move the date. {tag} Say go ahead."}]}
+    made(own, acts_done=[tag])
+    during(own, "send_file", lambda: own.seat.add_file("Answer.pdf", b"answer"))
+    says(own, FIXED)
+    assert own.go() == "filed" and own.replies() == [FIXED]
+
+
+def test_a_paper_that_touches_nothing_leaves_the_reply_as_it_was(own: Stand) -> None:
+    made(own)
+    during(own, "send_file", lambda: own.seat.add_file("Bill.pdf", b"bill"))
+    says(own, "Not to be sent.", "**REPLY: AS IT IS.**")
+    assert own.go() == "filed" and own.steps() == LOOK and own.replies() == [FIRST]
+
+
+def test_a_paper_that_came_in_before_the_save_is_read_too_whoever_put_it_there(own: Stand) -> None:
+    """Our own saved work of another request among them: this one's reply was written without it."""
+    made(own)
+    adds(own, "Work of another request.docx", word("Other work."))
+    says(own, FIXED)
+    assert own.go() == "filed" and came(own) == ["Work of another request"] and own.replies() == [FIXED]
+
+
+def test_our_new_version_is_no_news_and_a_new_version_of_a_paper_it_rests_on_is(own: Stand) -> None:
+    """A variation the fix was not built from: nothing was added, one paper was replaced. FALSIFIER: go by ids alone."""
+    ours, theirs = own.seat.add_file("Draft.docx", word("Theirs.")), own.seat.add_file("Record.pdf", b"one")
+
+    def works() -> None:
+        lists(own)
+        own.fetch(ours)
+        own.back("revision", FIRST, {"path": own.work(words="Theirs and ours."), "file_id": ours})
+
+    own.does["worker"] = works
+    newer = {"data": b"one and two", "version": 2}
+    during(own, "send_version", lambda: own.seat.matters[MATTER]["files"][theirs].update(newer))
+    says(own, FIXED)
+    assert own.go() == "filed" and came(own) == ["Record"] and own.replies() == [FIXED]
+    assert own.sent() == ["send_version"]
+
+
+def test_an_answer_with_no_document_is_held_to_it_too(own: Stand) -> None:
+    own.does["worker"] = lambda: (lists(own), own.back("answer", FIRST))
+    adds(own, "Answer.pdf", b"answer")
+    says(own, FIXED)
+    assert own.go() == "filed" and own.steps() == LOOK and own.replies() == [FIXED] and not own.sent()
+
+
+@pytest.mark.parametrize("form", ["answer", "new_document"])
+def test_an_email_during_the_look_is_the_next_requests_and_the_corrected_reply_goes(own: Stand, form: str) -> None:
+    """FALSIFIER: let an answer be readied again after the look: it goes back to the Lead, and what the look put right is
+    lost or put on another reply."""
+    made(own)
+    if form == "answer":
+        own.does["worker"] = lambda: (lists(own), own.back("answer", FIRST))
+    adds(own, "Answer.pdf", b"answer")
+
+    def look() -> str:
+        own.mail("Another thing.", LATER)
+        (own.rec.work / "corrected-reply.txt").write_text(FIXED)
+        return "REPLY: CORRECTED"
+
+    own.does["last look"] = look
+    assert own.go() == "filed" and own.steps() == LOOK and own.replies() == [FIXED]
+
+
+def test_a_paper_that_comes_in_during_the_look_starts_no_second_one(own: Stand) -> None:
+    made(own)
+    during(own, "send_file", lambda: own.seat.add_file("Answer.pdf", b"answer"))
+
+    def look() -> str:
+        own.seat.add_file("One more.pdf", b"more")
+        (own.rec.work / "corrected-reply.txt").write_text(FIXED)
+        return "REPLY: CORRECTED"
+
+    own.does["last look"] = look
+    assert own.go() == "filed" and own.steps() == LOOK and own.replies() == [FIXED]
+
+
+@pytest.mark.parametrize(("when", "op"), [(BEFORE, "handover_deliver"), (AFTER, "handover_deliver")])
+def test_a_program_stopped_at_the_reply_looks_and_asks_no_second_time(own: Stand, when: str, op: str) -> None:
+    made(own)
+    during(own, "send_file", lambda: own.seat.add_file("Answer.pdf", b"answer"))
+    says(own, FIXED)
+    own.seat.fail(when, None, op)
+    with pytest.raises(Killed):
+        own.go()
+    before = listings(own)
+    assert own.go() == "filed" and own.steps() == LOOK and listings(own) == before
+    assert own.replies() == [FIXED] and own.sent() == ["send_file"]
+
+
+@pytest.mark.parametrize("code", ["seat_unreachable", "timeout_expired", "a_refusal"])
+def test_a_look_that_cannot_be_taken_never_holds_the_reply_and_is_on_the_record(own: Stand, code: str) -> None:
+    """FALSIFIER: ask for the listing as every other answer is asked for (save.py ``asked``)."""
+    made(own)
+    seen = own.seat._op_read_sha
+
+    def last(**args: Any) -> dict[str, Any]:  # the save has seen its file: the next listing is the look's
+        own.seat.fail(BEFORE, code, "matter_listing", times=9)
+        return seen(**args)
+
+    own.seat._op_read_sha = last  # type: ignore[method-assign]
+    assert own.go() == "filed" and own.steps() == STEPS and own.replies() == [FIRST]
+    assert own.rec.state["last_look"] == f"not_taken:{code}"
+
+
+@pytest.mark.parametrize("listed", [False, True])
+def test_with_no_list_of_this_matter_there_is_nothing_to_tell_a_new_paper_by(own: Stand, listed: bool) -> None:
+    """None was taken, or it is of the matter the request was on before: neither makes the whole file news."""
+    own.seat.add_file("Old.pdf", b"old", MATTER)
+    own.makes(message=FIRST)
+    if listed:
+        lists(own)
+        (own.row_home / files.OF_MATTER).write_text("matter-before")
+    assert own.go() == "filed" and own.steps() == STEPS and own.replies() == [FIRST] and listings(own) == 1
+
+
+def answered(own: Stand) -> None:
+    """The one paper most of these need: it comes in while we save."""
+    made(own)
+    during(own, "send_file", lambda: own.seat.add_file("Answer.pdf", b"answer"))
+
+
+def went_as_written(own: Stand, why: str) -> None:
+    """The client has the reply that was checked, once, and the record says why it was not looked over."""
+    assert own.go() == "filed" and own.replies() == [FIRST] and own.sent() == ["send_file"]
+    assert own.rec.state["last_look"] == f"not_taken:{why}" and own.rec.state["ended"] == "filed"
+
+
+@pytest.mark.parametrize(
+    ("text", "end", "why"),
+    [
+        ("His number is 123-45-6789.", "REPLY: CORRECTED", "ssn"),
+        (" ", "REPLY: CORRECTED", "empty"),
+        (FIXED, "It is put right.", "no_ending"),
+        ("x" * (len(FIRST) + reply.MOST_ADDED + 1), "REPLY: CORRECTED", "too_long"),
+    ],
+)
+def test_a_correction_that_cannot_go_is_dropped_and_the_reply_goes_as_written(
+    own: Stand, text: str, end: str, why: str
+) -> None:
+    """FALSIFIER: make it SMD's, and the client has a saved document and no word of it."""
+    answered(own)
+    says(own, text, end)
+    went_as_written(own, why)
+    assert own.steps() == LOOK
+
+
+def ends(own: Stand, said: dict[str, Any] | None, then: type[BaseException] | None = None) -> None:
+    """The look's run leaves ``said`` as its result, None: nothing, and ``then`` its Coordinator dies."""
+    launch = agents.launch
+
+    def run(place: Any, message: str, usd: float, sid: str, out: Path, *more: Any) -> None:
+        launch(place, message, usd, sid, out, *more)
+        if own.rec.state["step"] == reply.LAST_LOOK:
+            out.unlink() if said is None else out.write_text(json.dumps(said))
+            if then:
+                raise then
+
+    own.patch.setattr(agents, "launch", run)
+
+
+@pytest.mark.parametrize(
+    ("said", "why"),
+    [
+        ({"subtype": "error_max_budget_usd", "is_error": True, "total_cost_usd": 1.0}, "cost_limit"),
+        ({"subtype": "success", "is_error": True, "result": "It broke."}, "agent_failed"),
+        ({"subtype": "success", "is_error": False, "result": " "}, "agent_failed"),
+        (None, "agent_killed"),
+    ],
+)
+def test_a_look_that_stops_costs_no_reply(own: Stand, said: dict[str, Any] | None, why: str) -> None:
+    """FALSIFIER: run it as any other step, and the request is SMD's with the work saved and nothing said."""
+    answered(own)
+    says(own, FIXED)
+    ends(own, said)
+    went_as_written(own, why)
+    assert own.steps() == LOOK and not list((own.home / "inbox").glob("pending-*"))
+
+
+def test_with_too_little_left_no_look_is_started_and_the_reply_goes(own: Stand) -> None:
+    made(own)
+
+    def spent() -> None:
+        own.seat.add_file("Answer.pdf", b"answer")
+        (own.row_home / cost.LIMIT).write_text("0.10")
+
+    during(own, "send_file", spent)
+    went_as_written(own, "cost_limit")
+    assert own.steps() == STEPS
+
+
+@pytest.mark.parametrize("finished", [True, False])
+def test_a_coordinator_killed_during_the_look_pays_for_no_second_one(own: Stand, finished: bool) -> None:
+    """One that had finished is taken, with the correction it wrote; one that had not is let go. The step's own new
+    start is there, whatever the steps before it used up."""
+    answered(own)
+    says(own, FIXED)
+    own.rec.save(restarts=1)
+    good = {"subtype": "success", "is_error": False, "result": "REPLY: CORRECTED", "total_cost_usd": 0.01}
+    ends(own, good if finished else None, Killed)
+    with pytest.raises(Killed):
+        own.go()
+    assert own.rec.state["restarts"] == 0
+    assert own.go() == "filed" and own.steps() == LOOK and own.replies() == [FIXED if finished else FIRST]
+    assert own.rec.state["last_look"] == ("" if finished else "not_taken:agent_killed")
+
+
+def test_a_correction_file_from_before_the_look_is_never_what_goes(own: Stand) -> None:
+    made(own)
+    works = own.does["worker"]
+    own.does["worker"] = lambda: ((own.rec.work / reply.CORRECTED).write_text("Not this."), works(), None)[2]
+    during(own, "send_file", lambda: own.seat.add_file("Answer.pdf", b"answer"))
+    own.does["last look"] = lambda: "REPLY: CORRECTED"
+    went_as_written(own, "empty")
+
+
+@pytest.mark.parametrize("n", [reply.MOST_PAPERS, reply.MOST_PAPERS + 1])
+def test_a_whole_set_filed_at_once_is_not_read_over_again(own: Stand, n: int) -> None:
+    made(own)
+    during(own, "send_file", lambda: [own.seat.add_file(f"Record {k}.pdf", b"page") for k in range(n)])
+    says(own, FIXED)
+    if n > reply.MOST_PAPERS:
+        went_as_written(own, "too_many_papers")
+        assert own.steps() == STEPS
+    else:
+        assert own.go() == "filed" and own.replies() == [FIXED] and len(came(own)) == n
+
+
+TAG = "[act A-1]"
+WANT = {"rule": "Use short lines.", "how": "stated"}
+
+
+@pytest.mark.parametrize("older", [False, True])
+def test_the_look_changes_nothing_of_what_was_checked_but_the_reply(own: Stand, older: bool) -> None:
+    """It writes over the result: the act seen done and the rules stay as the Checker saw them.
+    ``older``: a release before kept the plan without them, and a request it was finishing reads them where they were."""
+    own.seat.rows[ROW]["envelope"] = {"seat_notes": [{"text": f"Not done: Move the date. {TAG} Say go ahead."}]}
+    made(own, acts_done=[TAG], rules=[WANT])
+    during(own, "send_file", lambda: own.seat.add_file("Answer.pdf", b"answer"))
+    own.does["checker"] = lambda: "Good.\nVERDICT: RIGHT"
+    kept: list[Any] = []
+    own.patch.setattr(
+        Route, "_teach", lambda self, replied: replied and kept.extend(reply.as_checked(self.rec, "rules"))
+    )
+
+    def look() -> str:
+        if older:
+            plan = json.loads((own.row_home / save.PLAN).read_text())
+            del plan["acts_done"], plan["rules"]
+            (own.row_home / save.PLAN).write_text(json.dumps(plan))
+        else:
+            own.back("answer", "Another reply.", acts_done=[], rules=[{**WANT, "rule": "Theirs."}])
+        (own.rec.work / reply.CORRECTED).write_text(FIXED)
+        return "REPLY: CORRECTED"
+
+    own.does["last look"] = look
+    assert own.go() == "filed" and own.replies() == [FIXED] and kept == [WANT]
+
+
+@pytest.mark.parametrize("form", ["new_document", "revision"])
+@pytest.mark.parametrize("corrected", [True, False])
+def test_a_colleague_who_works_on_our_saved_document_during_the_look_costs_no_reply(
+    own: Stand, form: str, corrected: bool
+) -> None:
+    """FALSIFIER: name the bytes we saved (save.py ``as_they_are``): the seat ends the request with nothing said.
+    What the colleague made of it stays, and is never written over."""
+    answered(own)
+    op = "send_file"
+    if form == "revision":
+        op, theirs = "send_version", own.seat.add_file("Draft.docx", word("Theirs."))
+
+        def works() -> None:
+            lists(own)
+            own.fetch(theirs)
+            own.back("revision", FIRST, {"path": own.work(words="Theirs and ours."), "file_id": theirs})
+
+        own.does["worker"] = works
+        during(own, op, lambda: own.seat.add_file("Answer.pdf", b"answer"))
+    edited = word("Theirs, ours and a colleague's.")
+
+    def look() -> str:
+        ours = next(f for f in own.seat.matters[MATTER]["files"].values() if f["name"].endswith(".docx"))
+        ours.update(data=edited, version=ours["version"] + 1)
+        (own.rec.work / reply.CORRECTED).write_text(FIXED)
+        return "REPLY: CORRECTED" if corrected else "REPLY: AS IT IS"
+
+    own.does["last look"] = look
+    assert own.go() == "filed" and own.replies() == [FIXED if corrected else FIRST] and own.sent() == [op]
+    assert [f["data"] for f in own.seat.matters[MATTER]["files"].values() if f["name"].endswith(".docx")] == [edited]
+
+
+def test_a_colleague_who_works_on_it_while_the_program_is_down_costs_no_reply_either(own: Stand) -> None:
+    """A variation: no paper came and no look was had; the program died between the save and the reply."""
+    theirs = own.seat.add_file("Draft.docx", word("Theirs."))
+    edited = word("Theirs, ours and a colleague's.")
+
+    def works() -> None:
+        lists(own)
+        own.fetch(theirs)
+        own.back("revision", FIRST, {"path": own.work(words="Theirs and ours."), "file_id": theirs})
+
+    own.does["worker"] = works
+    during(own, "send_version", lambda: own.seat.fail(BEFORE, op="matter_listing"))
+    with pytest.raises(Killed):
+        own.go()
+    own.seat.matters[MATTER]["files"][theirs].update(data=edited, version=3)
+    assert own.go() == "filed" and own.replies() == [FIRST] and own.sent() == ["send_version"]
+    assert own.seat.matters[MATTER]["files"][theirs]["data"] == edited
+
+
+@pytest.mark.parametrize("form", ["new_document", "revision"])
+def test_a_colleague_who_works_on_it_during_the_one_more_listing_costs_no_reply(own: Stand, form: str) -> None:
+    """No paper came, so no look was had, and nothing was stopped. FALSIFIER: name the bytes the client has now only on a
+    finish that was begun before."""
+    op, edited = "send_file", word("Ours and a colleague's.")
+    made(own)
+    if form == "revision":
+        op, theirs = "send_version", own.seat.add_file("Draft.docx", word("Theirs."))
+
+        def works() -> None:
+            lists(own)
+            own.fetch(theirs)
+            own.back("revision", FIRST, {"path": own.work(words="Theirs and ours."), "file_id": theirs})
+
+        own.does["worker"] = works
+    call, edits = own.seat.call, list[str]()
+
+    def taken(asked: str, **args: Any) -> dict[str, Any]:
+        got = call(asked, **args)
+        if args.get("within"):  # the look's own listing, and no other
+            (ours,) = own.seat.matters[MATTER]["files"].values()
+            ours.update(data=edited, version=ours["version"] + 1)
+            edits.append(ours["id"])
+        return got
+
+    own.seat.call = taken  # type: ignore[method-assign]
+    assert own.go() == "filed" and own.steps() == STEPS and len(edits) == 1
+    assert own.replies() == [FIRST] and own.sent() == [op]
+    assert [f["data"] for f in own.seat.matters[MATTER]["files"].values()] == [edited]
+
+
+def test_the_checkers_list_is_never_the_one_the_work_was_made_from_when_the_worker_goes_again(own: Stand) -> None:
+    """The client writes again, and the second time the Worker lists nothing. FALSIFIER: take the list on the disk after
+    each of the Worker's steps."""
+    made(own)
+
+    def checks() -> None:
+        own.seat.add_file("Answer.pdf", b"answer")
+        lists(own)
+        own.mail("One more thing.")
+
+    own.does["checker"] = checks
+    own.does["worker again"] = lambda: own.back("new_document", FIRST, {"path": own.work(), "folder_name": "Work"})
+    says(own, FIXED)
+    assert own.go() == "filed" and own.steps() == [*STEPS, "lead again", "worker again", "checker again", "last look"]
+    assert came(own) == ["Answer"] and own.replies() == [FIXED]
+
+
+def test_a_folder_given_another_name_is_no_news(own: Stand) -> None:
+    """FALSIFIER: compare the listing's whole rows, and every paper in the folder is new."""
+    own.seat.add_file("Old.pdf", b"old")
+    made(own)
+    during(own, "send_file", lambda: own.seat.matters[MATTER]["folders"][FOLDER].update(name="Work, closed"))
+    assert own.go() == "filed" and own.steps() == STEPS and own.replies() == [FIRST]
+
+
+def test_a_paper_the_checker_listed_is_still_news_to_the_worker(own: Stand) -> None:
+    """FALSIFIER: go by the last list on the disk, which the Checker's own `list` has moved."""
+    made(own)
+    own.does["checker"] = lambda: (own.seat.add_file("Answer.pdf", b"answer"), lists(own), None)[2]
+    says(own, FIXED)
+    assert own.go() == "filed" and came(own) == ["Answer"] and own.replies() == [FIXED]
+
+
+def test_the_one_more_listing_is_asked_once_and_told_how_long_it_may_take(own: Stand) -> None:
+    made(own)
+    assert own.go() == "filed"
+    within = [c.args.get("within") for c in own.seat.calls if c.op == "matter_listing"]
+    assert within[-1] == reply.LIST_S and not any(within[:-1])
+
+
+def test_a_reply_sent_by_somebody_else_during_the_look_is_the_only_one(own: Stand) -> None:
+    """FALSIFIER: go by the look at the thread before the save alone, and the client is answered twice."""
+    answered(own)
+
+    def look() -> str:
+        own.seat.sent.append(own.seat.message("s-1", "I have told him.", LATER, ours=True))  # type: ignore[union-attr]
+        (own.rec.work / reply.CORRECTED).write_text(FIXED)
+        return "REPLY: CORRECTED"
+
+    own.does["last look"] = look
+    assert own.smds() == "answered_during_the_last_look" and own.steps() == LOOK and own.sent() == ["send_file"]
+
+
+def test_stopped_at_any_call_with_a_paper_come_in_one_reply_goes_and_it_is_the_true_one(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    n = iter(range(10_000))
+
+    def make() -> Stand:
+        stand = Stand(tmp_path / str(next(n)), monkeypatch)
+        made(stand)
+        adds(stand, "Answer.pdf", b"answer")
+        says(stand, FIXED)
+        return stand
+
+    def check(stand: Stand) -> None:
+        done = (stand.row_home / "delivered.json").exists()
+        not_seen = stand.rec.state.get("last_look")  # its one listing was what failed: it goes as written
+        assert stand.replies() == [FIRST if not_seen else FIXED] * done and stand.steps().count("last look") <= 1
+        assert done or stand.rec.state["stopped"] in (save.NOT_SHOWN, "seat_error_folder_not_seen"), stand.rec.state
+
+    assert killed_everywhere(make, lambda stand: stand.go(), lambda stand: stand.seat, check) > 20
+
+
+def test_the_step_is_one_the_hourly_check_can_read() -> None:
+    from bin.lib import work_health_workspace_eight as hourly
+
+    line = f"EIGHT {ROW} {reply.LAST_LOOK.replace(' ', '-')} 12 open -"
+    got = hourly.parse(f"{line}\nEIGHTLISTED\n")
+    assert got and got["requests"][0]["step"] == "last-look" and not got["refused"]

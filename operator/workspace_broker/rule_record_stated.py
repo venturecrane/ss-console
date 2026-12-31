@@ -31,6 +31,7 @@ words. Nobody is ever written to about something learned.
 
 from __future__ import annotations
 
+import logging
 import time
 from typing import Any
 
@@ -50,6 +51,8 @@ from .recipient_policy import authored_policy, normalize_address
 from .rule_reach import LEARNED, STATED
 from .rule_reach_said import ForSmd
 from .rule_record_words import NOT_IN_EMAIL, NotTheirRule, RecordRefused, stands_in
+
+logger = logging.getLogger(__name__)
 
 VERB, HELD = "rule_record_stated", "rule_held"
 RULE_MAX, PROOF_MAX, OWN_MAX = 600, 2000, 20_000
@@ -177,16 +180,21 @@ def _item(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     try:
         item["subject"] = _subject(broker, ref, sender, request, attorney)
     except ForSmd as exc:
-        item |= {"no": str(exc), "subject": {"output_class": rule_reach_said.OUTPUT_CLASS}}
+        # Whose and which documents it says it is for, so a removal of that attorney's finds the words SMD is left with.
+        item |= {"no": str(exc), "subject": rule_reach_said.declared(broker, ref, sender, request, attorney)}
+        payload["no"] = item["no"]  # SMD's from the start: never offered for a reading, whatever stops below
     return item
 
 
 def _hold(broker: BrokerContext, item: dict[str, Any], turn: bool) -> tuple[dict[str, Any], bool]:
-    """``(the row that holds these words, whether it is this item's)``: written now, or the one already there. What a
+    """``(the row that holds this rule on these words, whether it is this item's)``: written now, or the one already
+    there. Another rule on the same words is another row, and the second reading says when the two are one. What a
     person states takes the place of what was only learned from the same words, and a turn says it better than the
     workspace did. Under the establishment lock."""
-    pending = rule_record_verbs._store(broker).pending
-    found = rule_held.find(pending, item["payload"]["key"])
+    pending, key = rule_record_verbs._store(broker).pending, item["payload"]["key"]
+    found = rule_held.find(pending, key, item["rule"])
+    if found is None and item["payload"]["how"] == STATED:
+        found = rule_held.lesson_on(pending, key)
     if found is None:
         return rule_held.put(pending, item), True
     if found["kind"] != rule_held.KIND:  # committed
@@ -282,7 +290,7 @@ def held_verb(
 ) -> dict[str, Any]:
     """``held``: ``{id, request, own_text, theirs}`` for each row to read now, which is this caller's alone for
     a while. ``request`` goes back whole with the answer; ``theirs`` is what it may be the same as, or take the place
-    of."""
+    of. One that cannot be shown now is left out, and ends as one never read does; it never keeps back the others."""
     if broker.ledger is None or broker.establishment is None:
         return {"ok": True, "held": []}
     store = rule_record_verbs._store(broker)
@@ -290,7 +298,13 @@ def held_verb(
         preference_purge.read_back(broker)
         store.pending.sweep(ledger=broker.ledger)
         rows = rule_held.claim(store.pending, pid)
-    return {"ok": True, "held": [_shown(broker, row) for row in rows]}
+    held = []
+    for row in rows:
+        try:
+            held.append(_shown(broker, row))
+        except Exception:  # this row's own: it was offered, so it is not here again until its time
+            logger.exception("held rule %s could not be shown", row["proposal_id"])
+    return {"ok": True, "held": held}
 
 
 def _shown(broker: BrokerContext, row: dict[str, Any]) -> dict[str, Any]:

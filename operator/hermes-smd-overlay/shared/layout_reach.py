@@ -25,8 +25,10 @@ NOT EVERY RECORD COMPILES (:func:`compiles`). What was learned from past work is
 never a setting code applies, and a rule for one matter is in words alone, since
 a setting reaches every matter: neither is in ``layout.json`` at all.
 
-A RULE THAT CARRIES ITS PROOF (2026-12-30) compiles from the person's own words,
-not from the sentence written about them, and always for its recorded kinds.
+A RULE THAT CARRIES ITS PROOF (2026-12-30) always compiles for its recorded kinds,
+and from its own sentence like every other, the one the second reading approved.
+Never from the proof: a person's words can say what is wrong now, so a setting read
+from them can be the opposite of the rule. Its sentence is also always said in words.
 
 THE SWITCH is the seat's ``logic_in_code.wording_rules``, the one the wording
 path uses. Off, every other rule compiles as
@@ -71,20 +73,6 @@ def compiles(adj: Any) -> bool:
     )
 
 
-def setting_words(adj: dict[str, Any]) -> str:
-    """The words a setting is read from: the person's own when the record keeps them, else its text."""
-    return " ".join(adj.get("proof") or ()) or str(adj.get("text") or "")
-
-
-def every_clause_compiled(adj: dict[str, Any]) -> bool:
-    """Whether code applies the whole of a rule that carries its proof, for every document it covers."""
-    kinds = adj.get("doc_kinds") or ()
-    if not compiles(adj) or not kinds or not set(kinds) <= set(layout_rules.DOC_CLASSES):
-        return False
-    body = _scoped_rule(adj)
-    return bool(body["compiled"]) and not body["prose"]
-
-
 def _laid_out(kinds: Any) -> list[str]:
     recorded = kinds if isinstance(kinds, (list, tuple)) else ()
     if wording_rules_store.EVERY in recorded:
@@ -94,7 +82,7 @@ def _laid_out(kinds: Any) -> list[str]:
 
 def _scoped_rule(adj: dict[str, Any]) -> dict[str, Any]:
     """One rule compiled for the kinds it recorded, laid-out kinds only."""
-    text, at = setting_words(adj), str(adj.get("at") or "")
+    text, at = str(adj.get("text") or ""), str(adj.get("at") or "")
     kinds = _laid_out(adj.get("doc_kinds"))
     if kinds:
         return layout_rules.compile_rule(text, at, doc_classes=kinds)
@@ -139,7 +127,5 @@ __all__ = [
     "compile_adjustments",
     "compiled_as_switch",
     "compiles",
-    "every_clause_compiled",
-    "setting_words",
     "switched_on",
 ]

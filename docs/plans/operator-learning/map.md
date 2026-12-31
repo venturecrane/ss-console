@@ -6,22 +6,22 @@ The Captain made this the priority on 2026-12-30 and approved this map the same 
 
 Learning is not a new system and adds no component. It is the Core System's Knowledge Base being kept up to date by the work (`docs/handbook/product-definition.md`, "Knowledge: what does it know?").
 
-| What happened | Where it is kept |
-| --- | --- |
-| A person says how they want the work | Standards, that person's own (Format if it can be checked, Style if it is judged) |
-| A person says it for the whole client | Standards, the baseline, said back first and easy to undo |
-| A person says how the work gets done here | Handbook, a house rule |
-| The Operator finds out something about the job by doing it | Memory: Experience |
-| How a person likes to be worked with | Memory: Relationships |
+| What happened                                              | Where it is kept                                                                  |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------- |
+| A person says how they want the work                       | Standards, that person's own (Format if it can be checked, Style if it is judged) |
+| A person says it for the whole client                      | Standards, the baseline, said back first and easy to undo                         |
+| A person says how the work gets done here                  | Handbook, a house rule                                                            |
+| The Operator finds out something about the job by doing it | Memory: Experience                                                                |
+| How a person likes to be worked with                       | Memory: Relationships                                                             |
 
-| Component | Its part |
-| --- | --- |
-| Operator Agent, Worker | Whoever did the work reports what it was told or found out, with the person's exact words |
-| Gatekeeper | Confirms who sent the message, so only the client's own people teach |
-| Knowledge Base | Keeps each item in its place with its source, one item each; gives the right items to whoever does the next work; drops one when the person says otherwise |
-| Checker | Marks each item that applies to a document: followed, not followed, does not apply |
-| Enforcer | Unchanged: nothing learned widens what the Operator may do |
-| Recorder | Writes down what was learned, from whom, and when it ended |
+| Component              | Its part                                                                                                                                                   |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Operator Agent, Worker | Whoever did the work reports what it was told or found out, with the person's exact words                                                                  |
+| Gatekeeper             | Confirms who sent the message, so only the client's own people teach                                                                                       |
+| Knowledge Base         | Keeps each item in its place with its source, one item each; gives the right items to whoever does the next work; drops one when the person says otherwise |
+| Checker                | Marks each item that applies to a document: followed, not followed, does not apply                                                                         |
+| Enforcer               | Unchanged: nothing learned widens what the Operator may do                                                                                                 |
+| Recorder               | Writes down what was learned, from whom, and when it ended                                                                                                 |
 
 ## The bar
 
@@ -31,11 +31,11 @@ Never: learning from anyone outside the client; one person's habit applied to an
 
 ## The pieces
 
-| Piece | Once it exists | State |
-| --- | --- | --- |
-| 1 | What a person says once, a rule or a correction, is kept with its source, shown on that attorney's next work, and marked by the Checker | being built |
-| 2 | Whenever the Operator next works on a matter's document, every rule in force is applied to it, not only the one asked about; an ask that covers several drafts does all of them in one go | not started |
-| 3 | What the client changed in our drafts, and asks it repeats, are kept after a second instance | not started |
+| Piece | Once it exists                                                                                                                                                                            | State                                            |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 1     | What a person says once, a rule or a correction, is kept with its source, shown on that attorney's next work, and marked by the Checker                                                   | built (2026-12-30), not yet on the client's seat |
+| 2     | Whenever the Operator next works on a matter's document, every rule in force is applied to it, not only the one asked about; an ask that covers several drafts does all of them in one go | not started                                      |
+| 3     | What the client changed in our drafts, and asks it repeats, are kept after a second instance                                                                                              | not started                                      |
 
 ## Why this order
 

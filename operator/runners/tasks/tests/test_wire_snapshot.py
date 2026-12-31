@@ -71,6 +71,7 @@ DIRECT = (
     "note_preview",
     "note_send",
     "rule_record_stated",
+    "usage_report",
 )
 
 

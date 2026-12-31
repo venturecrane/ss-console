@@ -322,6 +322,9 @@ def test_the_same_words_for_other_documents_are_another_rule(desk) -> None:
     everyones = desk.recorded(PARALEGAL)
     own = desk.recorded(ATTORNEY, whose="sender", imid=ID2)
     assert own != everyones and set(desk.store()) == {own, everyones}
+    listed = smd._agent(desk.broker, action="rule_undo_list", sender=ATTORNEY)["rules"]
+    reach = {r["id"]: r["covers"]["whose"] for r in listed}
+    assert reach == {own: "sender", everyones: "everyone"}  # what the seat's second reading weighs the two by
 
 
 @pytest.mark.parametrize("about", ["something_else", "", None, "voice"])
@@ -949,7 +952,7 @@ def _laid(tmp_path, kind: str, name: str = "") -> tuple[str, str]:
         for rel in (library.WORDING, library.LAYOUT)
         if (path := rule_undo.rule_store_read.spec_dir() / rel.removeprefix(library.SPECS)).is_file()
     }
-    library._rules(files, kind, library.Whose(name.casefold(), name), tmp_path / "rules.txt")
+    library._rules(files, kind, library.Whose(name.casefold(), name), None, tmp_path / "rules.txt")
     here, _, elsewhere = (tmp_path / "rules.txt").read_text().partition(library.OTHER_KINDS)
     return here, elsewhere
 

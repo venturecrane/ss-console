@@ -4,7 +4,6 @@
 
 It writes the request's matter, its cost limit, its conversation and, last, its ROUTE, the mark that it was taken here.
 With ``--routine`` the seat is asked nothing: the route alone is written, with the entry of ready_made.py it starts.
-
 Prints ``WORKRUNNER_END <row> <code>``, which bin/ops-workrunner-run waits for; at ``to_monitor`` it leaves the task
 bin/ops-monitor finds the request by.
 """
@@ -13,11 +12,13 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import re
+from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from eight.plumbing import Seat, cost, ops
-from eight.plumbing.thread import ROW_ID, whole
+from eight.plumbing import AFTER_CLAIM, REQUEST_DIR, Seat, cost, ops, thread
+from eight.plumbing.thread import ROW_ID, Say, text_of, whole
 
 STANDALONE, ROUTINE = "standalone", "routine"
 TAKEN, DELIVERED = "to_monitor", "already_delivered"
@@ -33,8 +34,7 @@ def _record(home: Path) -> Path:
 
 def route(home: Path) -> str:
     """``standalone`` for a request taken here, ``routine <entry>`` for a scheduled run, else ""."""
-    path = _record(home) / ROUTE
-    return path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+    return text_of(_record(home) / ROUTE).strip()
 
 
 def routine(home: Path) -> str:
@@ -63,8 +63,30 @@ def take(seat: Seat, home: Path, settings: dict[str, Any]) -> str:
 
 def conversation(home: Path) -> str:
     """The email conversation the request is in, as one word. One not known is a conversation of its own."""
-    path = home / CONVERSATION
-    return (path.read_text(encoding="utf-8").strip() if path.is_file() else "") or home.name
+    return text_of(home / CONVERSATION).strip() or home.name
+
+
+def related(home: Path, say: Say) -> bool:
+    """This sender's other requests on this workspace and anyone's still open, newest first, and how each ended."""
+    who = parseaddr(str(thread._after(home).get("requester") or ""))[1].lower()
+    if not who:
+        say("Run `thread` first: it finds who is asking.")
+        return False
+    root = home.parent.parent
+    going = {h.name for h in home.parent.iterdir() if any((root / "inbox").glob(f"task-monitor-*-{h.name}.md"))}
+    same = [h for h in home.parent.iterdir() if h != home and ROW_ID.fullmatch(h.name) and (h / AFTER_CLAIM).is_file()]
+    same = [
+        h for h in same if h.name in going or parseaddr(str(thread._after(h).get("requester") or ""))[1].lower() == who
+    ]
+    same.sort(key=lambda h: (h.name in going, (h / AFTER_CLAIM).stat().st_mtime), reverse=True)
+    for h in same[:20]:
+        outs = (root / "outbox").glob(f"task-monitor-*-{h.name}.md")
+        ended = [e for out in outs for e in re.findall(r"^MONITOR \S+ (\S+)", out.read_text(errors="replace"), re.M)]
+        still = f"open, {'before' if h.name < home.name else 'after'} this one"
+        say(f"{h.name} {still if h.name in going else (ended or ['ended'])[-1]}: {h / REQUEST_DIR}, {h / AFTER_CLAIM}")
+    say(f"{len(same)} other request(s). They tell you what was asked and how they like things; every "
+        "fact in the work still comes from this matter's own file." if same else "No other request.")  # fmt: skip
+    return True
 
 
 def main(argv: list[str] | None = None) -> int:

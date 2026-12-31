@@ -14,6 +14,7 @@
     python -m tasks.handover_seat rule <request.json>
     python -m tasks.handover_seat prefer <request.json>
     python -m tasks.handover_seat correct <request.json>
+    python -m tasks.handover_seat usage-report <request.json>
 
 Root only, with the broker's socket in the daemon's own variable (``daemon.SOCKET_ENV``; the workspace's ``seat_calls`` names it from the seat's
 layout). Each subcommand is one broker verb of
@@ -59,6 +60,8 @@ layout). Each subcommand is one broker verb of
   request delivered them: each is read back by id on its task's matter at its new sha256 first (:func:`_correct`; one
   not there refuses, and the row is as it was), then recorded on the delivery (``handed_correct``). Sends and files
   nothing.
+* ``usage-report``: ``{"requests": [...]}``, what each request's runs cost (``usage_report``,
+  ``workspace_broker/drafting_usage_verbs.py``).
 
 WHILE THE SEAT HOLDS (:func:`_held`: the client has the Operator paused, ``seat_paused``, or its limit does not allow a
 save, ``seat_not_permitted``; ``seat_stop_unread`` and ``seat_limit_unread`` when either cannot be read) ``row`` says so
@@ -83,6 +86,7 @@ from operator_connector_sdk import seat_limit, seat_stop
 from . import handover_attach
 from .broker_client import BrokerClient, BrokerError
 from .daemon import CHILD_ENV_PASS, SOCKET_ENV
+from .wording_rules_store import ABOUT_EMAILS
 
 SENTINEL = "@@SEAT@@"
 
@@ -328,6 +332,8 @@ def _stage(request: Callable[[dict[str, Any]], dict[str, Any]], owed: str, tasks
 
 #: What a rule is handed over with; code reads who wrote the email, and whose a lesson is, on the seat.
 RULE_KEYS = ("message_id", "rule", "proof", "about", "kinds", "whose", "reader", "matter", "how", "evidence")
+#: The subcommands whose one argument is a file holding a JSON object (:func:`_of_file`).
+OF_FILE = ("deliver", "attach", "stop-open", "matter", "rule", "prefer", "correct", "usage-report")
 
 
 def _as_a_rule(args: dict[str, Any]) -> dict[str, Any]:
@@ -340,7 +346,7 @@ def _as_a_rule(args: dict[str, Any]) -> dict[str, Any]:
         "owed_id": str(args.get("owed_id") or ""),
         "rule": " ".join(" ".join(proof).split()),
         "proof": proof,
-        "about": args.get("about") or "wording",
+        "about": ABOUT_EMAILS if emails else args.get("about") or "wording",
         "kinds": [] if emails else [args.get("kind")],
         "whose": "everyone" if emails else "sender",
         "how": "stated",
@@ -367,6 +373,8 @@ def _of_file(
     if argv[0] in ("rule", "prefer"):
         rule = _as_a_rule(args) if argv[0] == "prefer" else {k: args[k] for k in RULE_KEYS if k in args}
         return request({"action": "rule_record_stated", **rule})
+    if argv[0] == "usage-report":
+        return request({"action": "usage_report", "requests": args.get("requests")})
     return request({"action": "handed_stop_open", **args})
 
 
@@ -396,20 +404,21 @@ def run(
         return request({"action": "firm_answer_file", **ask})
     if len(argv) == 3 and argv[0] == "end":
         return request({"action": "handed_end", "owed_id": argv[1], "code": argv[2]})
-    if len(argv) == 2 and argv[0] in ("deliver", "attach", "stop-open", "matter", "rule", "prefer", "correct"):
+    if len(argv) == 2 and argv[0] in OF_FILE:
         return _of_file(argv, request, sha_of, matter_of, client_of)
     return {"ok": False, "error": "usage"}
 
 
 #: How long one broker answer may take. A file piece reads the whole attachment from the mailbox before it answers,
-#: so a slow mailbox needs longer than any other verb, and so does a delivery, whose reply may carry papers; both stay
-#: inside the workspace's own bound on one seat call (workrunner_adapters/seat_calls.py ``TIMEOUT_S``, 900 s).
+#: so a slow mailbox needs longer than any other verb, and so do a delivery, whose reply may carry papers, and a report
+#: of costs, which may send an email; all stay inside the workspace's own bound on one seat call
+#: (workrunner_adapters/seat_calls.py ``TIMEOUT_S``, 900 s).
 BROKER_TIMEOUT_S = 120.0
 FILE_TIMEOUT_S = 600.0
 
 
 def client_timeout(argv: list[str]) -> float:
-    return FILE_TIMEOUT_S if argv[:1] in (["answer-file"], ["deliver"]) else BROKER_TIMEOUT_S
+    return FILE_TIMEOUT_S if argv[:1] in (["answer-file"], ["deliver"], ["usage-report"]) else BROKER_TIMEOUT_S
 
 
 def main(argv: list[str] | None = None, *, euid: Callable[[], int] = os.geteuid) -> int:

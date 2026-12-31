@@ -10,11 +10,19 @@ import json
 
 import pytest
 
+from shared import rule_reading
 from shared.d1_client import D1Client
 from shared.inbound import SESSION_TAINT
 from tests.email_turn import email_arrived, turn_of
 
 from .conftest import load_plugin
+
+
+@pytest.fixture(autouse=True)
+def _read_as_right(monkeypatch):
+    """The second reading calls a model, which no test does: here each line is what they meant."""
+    right = rule_reading.Reading(rule_reading.RIGHT)
+    monkeypatch.setattr(rule_reading, "read", lambda *_args: right)
 
 
 @pytest.fixture

@@ -81,8 +81,12 @@ def ways(tmp_path):
         conn.execute("INSERT INTO peer_preferences VALUES (?,?,?,?,?,?,?,?,?)", own)
     conn.close()
 
+    behind = tmp_path / "hermes-python"  # a seat with no ``shared.person_notes``: the program reads the table itself
+    behind.write_text("#!/bin/sh\necho 'No module named shared.person_notes' >&2\nexit 1\n")
+    behind.chmod(0o755)
+
     def run(who: str) -> list[list]:
-        args = [str(notes), who, str(spec_dir() / store.WORDING_REL), EMAILS]
+        args = [str(notes), who, str(spec_dir() / store.WORDING_REL), EMAILS, str(behind)]
         done = subprocess.run(  # noqa: S603 - this interpreter, on the program text the repo itself ships
             [sys.executable, "-c", PROGRAMS["person_ways"], *args], capture_output=True, text=True, check=True
         )

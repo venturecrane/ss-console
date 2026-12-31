@@ -107,18 +107,30 @@ def test_a_property_of_learned_items_alone_has_no_layout_at_all(tmp_path):
     assert _bytes(spec_dir, "layout.json") == b"" and _bytes(spec_dir, "wording.json")
 
 
-def test_a_rule_with_its_proof_compiles_from_the_persons_words_and_is_said_whole_unless_all_of_it_did():
-    proof = ["Two blank lines before the court name."]
-    whole = _adj(text="Leave a double gap above the court's name.", proof=proof)
-    [compiled] = layout_reach.compile_adjustments([whole], False)["rules"]
-    assert compiled["compiled"] and compiled["doc_classes"] == ["memo"]
-    assert wording_rules._wording("format", whole) == []
-    half = {**whole, "proof": [*proof, "Keep it readable."]}
-    assert wording_rules._wording("format", half) == [half["text"]]
-    beyond = {**whole, "doc_kinds": ["memo", "complaint"]}
-    assert wording_rules._wording("format", beyond) == [whole["text"]], (
-        "no code lays out a complaint"
-    )
+@pytest.mark.parametrize(
+    ("text", "said", "compiles"),
+    [
+        ("Double space the signature block.", "The signature block is single spaced.", False),
+        ("Headings double spaced.", "Headings single spaced.", True),
+        (
+            "Leave a double gap above the court's name.",
+            "Two blank lines before the court name.",
+            False,
+        ),
+    ],
+)
+def test_a_rule_with_its_proof_compiles_from_its_own_sentence_and_is_always_said(
+    text, said, compiles
+):
+    """FALSIFIER: compiled from the proof, a remark on what is wrong now became the setting, and
+    the sentence that says the opposite was dropped."""
+    adj = _adj(text=text, proof=[said])
+    [rule] = layout_reach.compile_adjustments([adj], False)["rules"]
+    [bare] = layout_reach.compile_adjustments([_adj(text=text)], False)["rules"]
+    [other] = layout_reach.compile_adjustments([_adj(text=said)], False)["rules"]
+    read, plain, remark = ([c["text"] for c in r["compiled"]] for r in (rule, bare, other))
+    assert remark == [said] and read == plain == ([text] if compiles else [])
+    assert wording_rules._wording("format", adj) == [text]
 
 
 # -- who reads it, and how it is told ---------------------------------------------------------------------------------
@@ -273,16 +285,30 @@ def test_a_stated_rule_at_a_full_property_ends_the_oldest_learned_item_and_says_
     assert wording_rules.append_rule(full, _adj(59), MAX_ADJUSTMENTS)[0] is None
 
 
-def test_a_person_replaces_their_own_in_other_words_and_nobody_elses():
+def test_a_person_replaces_their_own_in_other_words_and_a_lesson_only_for_its_attorney():
     old = _learned(1)
     proof = {"proof": ["on one line again"], "replaces": [old["id"]]}
     new = _learned(2, text="Put the parties on one line.", **proof)
     assert wording_rules.append_rule([old], dict(new), 50)[0] == [new]
+    # Somebody else's lesson leaves only for a record about the same attorney's documents, with its proof.
     other = {**new, "instructed_by": "blake@firm.example"}
-    assert wording_rules.append_rule([old], other, 50)[0] is None
+    assert wording_rules.append_rule([old], dict(other), 50)[0] == [other]
+    for wrong in ({**other, "attorney": BLAKE}, {**other, "proof": []}):
+        assert wording_rules.append_rule([old], wrong, 50)[0] is None
+    not_theirs = {**_adj(1), "instructed_by": "blake@firm.example"}
+    assert wording_rules.append_rule([not_theirs], dict(new), 50)[0] is None
     assert wording_rules.append_rule([_adj(1)], dict(new), 50)[0] is None, "a stated one stays"
     stated = _adj(2, "Put the parties on one line.", **proof)
     assert wording_rules.append_rule([old], stated, 50)[0] == [stated]
+
+
+def test_a_run_that_only_brings_evidence_never_adds_the_rule():
+    """FALSIFIER: taken after the removal, the run's own copy of the lesson was appended as new."""
+    more = _learned(1, evidence=[EDIT])
+    out, notes, _ = wording_rules.merge([_adj(5)], dict(more), 50, True)
+    assert out is None and "no longer here" in notes[0]
+    [kept] = wording_rules.merge([_learned(1)], dict(more), 50, True)[0]
+    assert kept["evidence"] == [SAID, EDIT]
 
 
 def test_smd_can_take_back_a_learned_item_whoever_recorded_it():

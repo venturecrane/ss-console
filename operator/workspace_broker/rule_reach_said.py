@@ -15,6 +15,7 @@ checks what was declared against the broker's own records:
 
 from __future__ import annotations
 
+import contextlib
 import re
 from pathlib import Path
 from typing import Any
@@ -153,7 +154,7 @@ def emails(request: dict[str, Any]) -> list[str]:
 
 def made_for(broker: BrokerContext, internet_id: str, files: list[str] | None = None) -> str:
     """The one attorney these delivered ``files`` were made for, or with none named, every file delivered in the
-    email's thread; by the roster's name, ``""`` when the deliveries do not say or say more than one."""
+    email's thread; by the roster's name, ``""`` when any delivery does not say or they say more than one."""
     db = str(broker.audit_db_path)
     if files:
         of = delivered_record.attorneys_of(db)
@@ -179,6 +180,39 @@ def whose(broker: BrokerContext, sender: str, internet_id: str, declared: Any) -
     if not name:
         raise ForSmd("it is for one person's own documents, and the roster does not have them as a signing attorney")
     return name
+
+
+def declared(
+    broker: BrokerContext, internet_id: str, sender: str, request: dict[str, Any], attorney: str = ""
+) -> dict[str, Any]:
+    """What a rule the seat may not keep says it is for, as far as it can be told: the attorney, by the roster's name
+    when it has them, and the kinds. Never raises :class:`ForSmd`; what cannot be told is left out."""
+    said = " ".join(str(request.get("whose") or "").split())[:200]
+    if not attorney and said == SENDER:
+        attorney = attorney_by_email(sender) or ""
+        if not attorney:
+            with contextlib.suppress(ForSmd):
+                attorney = made_for(broker, internet_id)
+    elif not attorney and said != EVERYONE:
+        attorney = attorney_by_name(said) or said
+    asked = request.get("kinds")
+    named = [_slug(k) for k in asked] if isinstance(asked, list) else []
+    out = {"output_class": OUTPUT_CLASS, "attorney": attorney, "doc_kinds": wording_rules_store.in_order(named)}
+    return {k: v for k, v in out.items() if v}
+
+
+def covers(reach: dict[str, Any], own: str = "") -> dict[str, Any]:
+    """A kept rule's reach in the words a rule is declared in, for the second reading to weigh two by. ``own``: the
+    attorney who is ``sender`` there."""
+    attorney = str(reach.get("attorney") or "")
+    whose = SENDER if attorney and fold(attorney) == fold(own) else attorney or EVERYONE
+    said = {
+        "kinds": reach.get("doc_kinds"),
+        "whose": whose,
+        "reader": reach.get("reader"),
+        "matter": reach.get("matter"),
+    }
+    return {k: v for k, v in said.items() if v}
 
 
 def reader(declared: Any) -> str:
@@ -215,6 +249,8 @@ __all__ = [
     "administrator",
     "attorney_by_email",
     "attorney_by_name",
+    "covers",
+    "declared",
     "email_of",
     "emails",
     "fold",

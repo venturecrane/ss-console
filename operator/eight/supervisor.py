@@ -17,10 +17,9 @@ import traceback
 import uuid
 
 from eight import agents
-from eight.coordinator import place_from
-from eight.finish import Route
-from eight.plumbing import PAUSED, take, thread
-from eight.record import Place, Record
+from eight.finish import Route, not_yet
+from eight.plumbing import AWAITING, PAUSED, ready_made, take, thread
+from eight.record import Place, Record, place_from
 
 LOOK_EVERY_S, LOOK_USD = 3600.0, 1.00
 LOOK_S = 600.0  # it runs inside bin/ops-monitor's tick, which nothing else may wait on
@@ -67,11 +66,12 @@ def orders(place: Place, lines: list[str]) -> dict[str, tuple[str, str]]:
 
 
 def begin(rec: Record, rows: list[str]) -> None:
-    """A new request started, once no other of its conversation is open before it: the second reads the first's reply.
-    One that waits is read on the seat at each look: the seat ends a request nobody reads (its deadline)."""
-    same = [r for r in rows if take.conversation(rec.home.parent / r) == take.conversation(rec.home)]
-    if same[0] == rec.row and not any("at" in Record(rec.place, row).state for row in same):
-        rec.save()
+    """A new request started, once no other of its conversation is open before it, but one that waits for the firm's yes.
+    One that waits is read on the seat at each look: the seat ends a request nobody reads."""
+    same = [Record(rec.place, r) for r in rows if take.conversation(rec.home.parent / r) == take.conversation(rec.home)]
+    same = [r for r in same if r.row == rec.row or r.state["stopped"] != AWAITING]
+    if same[0].row == rec.row and not any("at" in r.state for r in same[1:]):
+        rec.save(stopped="")
         start(rec.place, rec.row)
     else:
         Route(rec, Route.open_seat(rec)).ours()
@@ -102,14 +102,17 @@ def again(rec: Record, name: str) -> None:
     rec.close(f"person:{UNFINISHED}")
 
 
-def resume(rec: Record, why: str) -> None:
-    """A request a pause holds, begun again at every look, and it goes on when the pause is over. Its row is read first, as
-    ``begin`` does: a Coordinator with only the reply left does not. No agent is asked and no restart is counted."""
-    if why != "seat_paused" and not (told := rec.dir / why).exists():
+def resume(rec: Record, why: str, rows: list[str]) -> None:
+    """A request a pause holds, begun again at every look, no restart counted, until the pause is over. Its row is read
+    first, as ``begin`` does. One that waits for the firm's yes takes its turn once the seat no longer holds it."""
+    if why not in ("seat_paused", AWAITING) and not (told := rec.dir / why).exists():
         rec.tell_smd(why, f"Its seat lets nothing be saved or sent ({why}). Mend that on the seat, then end this task.")
         told.touch()
-    Route(rec, Route.open_seat(rec)).ours()
-    start(rec.place, rec.row)
+    code = Route(rec, Route.open_seat(rec)).ours()
+    if why != AWAITING:
+        start(rec.place, rec.row)
+    elif not not_yet(code):
+        begin(rec, rows)
 
 
 def look(place: Place) -> bool:
@@ -123,7 +126,7 @@ def look(place: Place) -> bool:
             if "at" not in rec.state:
                 begin(rec, rows)
             elif (why := rec.state["stopped"].removeprefix("seat_error_")) in PAUSED and not running(rec):
-                resume(rec, why)
+                resume(rec, why, rows)
             elif name := take.routine(rec.home):
                 if not running(rec):
                     again(rec, name)
@@ -148,7 +151,9 @@ def look(place: Place) -> bool:
 
 def main(argv: list[str] | None = None) -> int:
     place, _a = place_from(argv, "eight.supervisor")
-    return 0 if not place.open_rows() or look(place) else 1
+    well = not place.open_rows() or look(place)
+    ready_made.report(place.repo, place.seat_app, place.home)
+    return 0 if well else 1
 
 
 if __name__ == "__main__":

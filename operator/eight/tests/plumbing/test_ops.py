@@ -11,13 +11,14 @@ import json
 import shlex
 import sqlite3
 import subprocess
+import sys
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
 import pytest
-from tasks import case_turn
+from tasks import case_turn, seat_layout
 
 from eight.plumbing import OPS, library, ops
 from eight.plumbing import reads
@@ -29,7 +30,7 @@ from eight.tests.plumbing.fake_seat import FOLDER, MATTER, ROW, FakeSeat
 from eight.tests.plumbing.test_seat import APP, REPO, Wire, done, play, today
 from eight.tests.plumbing.test_seat import seat as seat, wire as wire
 
-GIVEN: dict[str, Any] = {"files": {}, "names": ["a"], "pages": [1], "record": {}}
+GIVEN: dict[str, Any] = {"files": {}, "names": ["a"], "pages": [1], "record": {}, "requests": []}
 
 
 class Says:
@@ -54,8 +55,7 @@ def test_each_call_has_its_function_and_sends_what_the_contract_names(op: str) -
         assert [n + "?" * (p.default is not p.empty) for n, p in takes.items()][1:] == OPS[op].args.split()
     seat = Says({"ok": False, "error": "a_refusal"})
     assert getattr(ops, op)(seat, **needed(op)) == {"ok": False, "error": "a_refusal"}
-    said = {"make_folder": {"parent_id": ""}, "handover_prefer": {"about": "wording"}}
-    assert seat.asked == [(op, needed(op) | said.get(op, {}))]  # any other optional one left alone is not sent
+    assert seat.asked == [(op, needed(op))]  # an optional one left alone is not sent
 
 
 def test_a_claim_moved_says_when_and_nothing_else() -> None:
@@ -98,11 +98,12 @@ def test_the_fake_seats_answers_have_the_shapes(tmp_path: Path) -> None:
         "pull_files": {"matter_id": MATTER, "files": {fid: "b.docx"}, "dest": str(tmp_path)},
         "handover_matter": {"owed_id": ROW, "number": "1001", "id": MATTER},
         "handover_stage": {"owed_id": ROW},
-        "handover_prefer": {"owed_id": ROW, "quote": "q", "kind": "k", "signer": "s"},
+        "handover_rule": {"owed_id": ROW, "rule": "r", "proof": ["p"], "about": "wording", "how": "stated"},
         "handover_attach": {"owed_id": ROW, "attach": [{"file_id": fid, "pages": "", "sha256": sha(b"other")}]},
         "handover_deliver": {"record": {"owed_id": ROW, "form": "answer", "message": "Yes."}},
         "library": {"kind": "", "dest": str(tmp_path)},
         "working_notes": {"names": ["all"]},
+        "usage_report": {"requests": []},
         "person_ways": {"address": "robin@example.test"},
     }
     assert {op: getattr(ops, op)(seat, **args).get("malformed") for op, args in asked.items()} == dict.fromkeys(asked)
@@ -207,12 +208,31 @@ ASKER = "robin@example.test"
 Ways = Callable[[str], dict[str, Any]]
 
 
+def notes_module(tmp_path: Path, body: str) -> str:
+    """A stand-in for the seat's own Python, which is asked for ``shared.person_notes``."""
+    file = tmp_path / "hermes-python"
+    file.write_text(
+        f"#!{sys.executable}\nimport json, sys\nassert sys.argv[1:4] == ['-I', '-m', 'shared.person_notes']\n{body}\n"
+    )
+    file.chmod(0o755)
+    return str(file)
+
+
+#: A seat one version behind: it has no such module, and Python says so with no traceback.
+BEHIND = "sys.exit('No module named shared.person_notes')"
+RUN = subprocess.run  # before any fixture stands in for it
+
+
 @pytest.fixture
-def ways(wire: Wire, seat: real.RealSeat, tmp_path: Path) -> Ways:
+def ways(wire: Wire, seat: real.RealSeat, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Ways:
     """Asked at the real door: the very line it sends is run here, on a database in ``tmp_path``."""
+
+    monkeypatch.setattr(seat_layout, "HERMES_PYTHON", notes_module(tmp_path, BEHIND))
 
     def run(address: str) -> dict[str, Any]:
         def sent(argv: list[str], **_kw: Any) -> subprocess.CompletedProcess[bytes]:
+            if argv[0] == seat_layout.HERMES_PYTHON:  # the program's own ask, on the seat
+                return RUN(argv, **_kw)
             assert argv[0].endswith("seat-probe.sh")  # as the agent user, never as root
             assert "/opt/data/agent-state.db" in argv[-1]
             got = play(argv[-1].replace("/opt/data", str(tmp_path)))
@@ -297,6 +317,44 @@ def test_only_a_persons_own_standing_preferences_are_sent(ways: Ways, kept: Any)
     note("A fact to keep.", kind="memory")
     got = ways(ASKER)
     assert [[w[0], *w[2:]] for w in got["ways"]] == [["demonstrated", "lead with the answer.", "First line."]]
+
+
+def test_the_seats_own_reading_gives_their_own_words_first_and_none_cut(
+    ways: Ways, kept: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: read the table here still, and an old instruction goes silent behind twelve newer habits."""
+    _db, note = kept
+    note("Old one.", quote="as I said")
+    for n in range(13):
+        note(f"Habit {n}.", source="demonstrated")
+    paths = [p for p in sys.path if p]
+    body = (
+        f"sys.path[:0] = {paths!r}\nfrom shared import person_notes\nways = person_notes.ways(sys.argv[4], "
+        f"{str(tmp_path / 'agent-state.db')!r})\nprint('@@SEAT@@' + json.dumps(dict(ok=True, staff=True, ways=ways)))"
+    )
+    monkeypatch.setattr(seat_layout, "HERMES_PYTHON", notes_module(tmp_path, body))
+    got = ways(ASKER)["ways"]
+    assert got[0][2:] == ["Old one.", None, "as I said"] and len(got) == 13 and {len(w) for w in got[1:]} == {4}
+
+
+@pytest.mark.parametrize(
+    ("body", "want"),
+    [
+        ("print('@@SEAT@@' + json.dumps(dict(ok=True, staff=False, ways=[])))", {"ok": True, "ways": []}),
+        ("print('@@SEAT@@' + json.dumps(dict(ok=False, error='notes_unread')))", None),
+        ("raise ModuleNotFoundError('No module named x')", None),  # it is there and broke: no older seat
+        ("", None),
+    ],
+    ids=["not_staff", "unread", "broken", "silent"],
+)
+def test_only_a_seat_without_the_reading_is_read_as_before(
+    ways: Ways, kept: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, body: str, want: Any
+) -> None:
+    """FALSIFIER: fall back on any failure, and somebody off the client's staff has notes again."""
+    _db, note = kept
+    note("Short replies.")
+    monkeypatch.setattr(seat_layout, "HERMES_PYTHON", notes_module(tmp_path, body))
+    assert ways(ASKER) == (want or {"ok": False, "error": "ways_unread"})
 
 
 def test_a_changed_or_ended_preference_is_never_sent(ways: Ways, kept: Any) -> None:

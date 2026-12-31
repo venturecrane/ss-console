@@ -101,7 +101,7 @@ def test_an_untagged_letter_or_a_missing_kind_is_refused():
         DM.make_prototypes(_firm_demand(tagged=False), "house", IDENTITY)
     assert untagged.value.code == "untagged"
     with pytest.raises(Unusable) as missing:
-        DM.make_prototypes(_firm_demand(), "crabtree", IDENTITY)
+        DM.make_prototypes(_firm_demand(), "boxed", IDENTITY)
     assert missing.value.code == "prototypes_missing"
 
 

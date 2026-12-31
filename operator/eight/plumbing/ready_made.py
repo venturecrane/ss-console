@@ -1,28 +1,6 @@
-"""Programs the firm's settings declare that can do part of a request's work. This code knows none of them.
-
-Each is an entry of ``eight.ready_made`` in workspaces.json:
-
-  name, describe    what the Lead reads to choose it. A Word file it makes lies in <name>/<run>/filed/ (changes.py)
-  start             the program, a list of words, run in ``operator/`` on its own until it ends: exit 0, it did its work
-  status            optional: a command that says where it stands. It is asked only when nothing is running
-  accept            optional: a command that judges what is about to be saved, asked on EVERY save and reply, whatever
-                    the request is. On its stdin, as JSON: row (the request as the seat gives it), result (the
-                    Worker's) and files (path name file_id base; base: the client's copy, "" for a new file). Exit 0:
-                    passed, its last line, if any, a JSON object the reply's record takes as it is. 1: the Worker is to
-                    fix what it printed. 3: it is SMD's, for what it printed. Anything else, and an exit 1 or 3 with
-                    nothing printed, is no judgment: it is asked again later, and never passes
-  share_of_limit    the part of what is left of the request's cost limit that one run is given,
-                    and never more than cost.py ``beside``
-  work_waits        true when the work needs what it makes: the next agent is not started while it goes on
-  limit_usd, limit_for, limit_not_for    optional: cost.py ``limit``
-  routine           the kind of scheduled run it is for: the Coordinator alone starts it, never an agent, and no request
-                    pays for it. Its ``status`` prints one word, the seat's: queued, running, delivered or failed
-
-In a command {python} {repo} {seat_app} {home_root} {row} are filled in, and the word {words} becomes what the agent
-gave after ``start``. A started program finds "<row> <run>" in OPS_SIDE_RUN, its money in worker-runs/<run>.given, and
-writes what it spent to worker-runs/<run>.json as {"total_cost_usd": n}. One that does not is counted at all it had.
-An entry that is wrong or half written fails tests/plumbing/test_settings.py, before it can reach a firm.
-"""
+"""Programs the firm's settings declare that can do part of a request's work, each an entry of ``eight.ready_made`` in
+workspaces.json. This code knows none of them. What an entry holds is in README.md, "What a ready-made run declares"; one
+that is wrong or half written fails tests/plumbing/test_settings.py, before it can reach a firm."""
 
 from __future__ import annotations
 
@@ -39,13 +17,11 @@ from pathlib import Path
 from typing import Any
 
 from eight.plumbing import cost
-from eight.plumbing.thread import whole
+from eight.plumbing.thread import text_of, whole
 
 FOLDER, LOCK = "ready", "ready/lock"
 TRIES, ASK_S = 3, 900.0
 GOING, OVER = ("queued", "running"), ("delivered", "failed")  # what a routine's ``status`` may print
-#: The other paid run a lead's side runs share their half with (prepare_reads.py ``BESIDE``): its check's own read.
-CHECKED = "verify"
 RUN = '"$@"; echo $? > "$0"'  # the program, and its exit written down after it: nothing of ours stays to wait for it
 
 
@@ -104,8 +80,7 @@ def _begun(home: Path) -> list[dict[str, Any]]:
     cut short, or is still going)."""
     out = []
     for path in (home / FOLDER).glob("*.run"):
-        end = path.with_suffix(".end")
-        code = end.read_text(encoding="utf-8").strip() if end.is_file() else ""
+        code = text_of(path.with_suffix(".end")).strip()
         kept = json.loads(path.read_text(encoding="utf-8"))
         out.append({**kept, "run": path.stem, "worked": code == "0" if code else None})
     return sorted(out, key=lambda r: r["at"])
@@ -123,8 +98,7 @@ def _start(home: Path, entry: dict[str, Any], words: list[str], settings: dict[s
             last = _said(home, entry, mine[-1], settings)
             if len(mine) >= TRIES:
                 return False, f"{name} did not finish in {TRIES} tries: do without it. {last}"
-        most = cost.beside(home, [*declared(settings), CHECKED])
-        if (money := cost.reserve(home, name, float(entry["share_of_limit"]), most=most)) is None:
+        if (money := cost.reserve(home, name, float(entry["share_of_limit"]))) is None:
             return False, f"{name} was not started: the request has reached its cost limit. Do without it."
         _launch(home, entry, money.result.stem, words, lock, settings)
         return True, f"{name} has started. {_GOING}"
@@ -150,6 +124,20 @@ def start_routine(home: Path, name: str, settings: dict[str, Any]) -> bool:
         return lock is not None
 
 
+def report(repo: Path, seat_app: str, home: Path) -> None:
+    """The firm's ``eight.report`` started on its own: the seat is told what each request cost. Nothing waits for it, and
+    whatever keeps it from starting is written in the log and stops nothing: the next one tells what this one did not."""
+    try:
+        settings = cost.settings(repo, seat_app)
+        if "report" in settings:
+            cmd = _filled(settings["report"], home / "workrunner" / "all", settings)
+            with (home / "logs" / "monitor.log").open("a", encoding="utf-8") as log:
+                subprocess.Popen(cmd, **_there(settings),  # noqa: S603 - the settings' own command, no shell
+                                 stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)  # fmt: skip
+    except Exception as exc:  # noqa: BLE001 - no request may stop or wait for what it cost to be told
+        print(f"EIGHT report not started: {type(exc).__name__}")
+
+
 def standing(home: Path, name: str, settings: dict[str, Any]) -> str:
     """The word of the routine's ``status``, or the code of a seat that could not be asked."""
     got = _ask(declared(settings)[name]["status"], home, settings)
@@ -173,11 +161,8 @@ def _stands(home: Path, entry: dict[str, Any], settings: dict[str, Any]) -> tupl
 
 def _said(home: Path, entry: dict[str, Any], run: dict[str, Any], settings: dict[str, Any]) -> str:
     """The program's own last line: what it made and where, or why not. The lines above it are for others."""
-    if "status" in entry:
-        text = _ask(entry["status"], home, settings).stdout
-    else:
-        out = home / FOLDER / f"{run['run']}.out"
-        text = out.read_text(encoding="utf-8", errors="replace") if out.is_file() else ""
+    kept = home / FOLDER / f"{run['run']}.out"
+    text = _ask(entry["status"], home, settings).stdout if "status" in entry else text_of(kept)
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     return f"It says: {lines[-1]}" if lines else "It left no word."
 

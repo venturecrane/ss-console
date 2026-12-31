@@ -6,7 +6,9 @@
     not_a_rule       it was about this one document, or no rule at all: let go. A stated one is SMD's one item.
     same_as <id>     it says what <id> already says. A kept item learned gains the evidence and nothing else of it
                      changes; a candidate that now has two instances is kept.
-    replaces <id>    kept, in place of <id>, which must be the same person's own.
+    replaces <id>    kept, in place of <id>, when that is theirs to end and is for no more than this is (:func:`_ends`).
+                     For more than this, both are kept. A person's own word is kept beside somebody else's lesson,
+                     which ranks below it.
 
 The model says what the words mean. Code says who may replace what, whose it is and whether there is room
 (``rule_record_verbs._ceiling``). It is installed by the one path every rule takes (``rule_record_verbs._record``),
@@ -64,10 +66,11 @@ def _installed(rule_id: str = "") -> list[dict[str, Any]]:
 
 
 def instances(evidence: list[dict[str, str]]) -> list[dict[str, str]]:
-    """``evidence`` with each thing seen once."""
-    seen: dict[tuple[str, ...], dict[str, str]] = {}
+    """``evidence`` with each thing seen once: one email is one, whatever it says and of how many files."""
+    seen: dict[tuple[str, str], dict[str, str]] = {}
     for e in evidence:
-        seen.setdefault(tuple(str(e.get(k) or "") for k in ("kind", "file", "email")), e)
+        by = ("email", "file") if e["kind"] == "said" else ("file", "email")
+        seen.setdefault((e["kind"], next((str(e[k]) for k in by if e.get(k)), "")), e)
     return [*seen.values()][:EVIDENCE_MAX]
 
 
@@ -76,22 +79,27 @@ def certain(evidence: list[dict[str, str]]) -> bool:
     return any(e["kind"] == "said" for e in evidence) or len(instances(evidence)) > 1
 
 
-def beside(broker: BrokerContext, row: dict[str, Any]) -> list[dict[str, str]]:
-    """What the row may be the same as, or replace: the person's own rules, and what is learned or not yet certain
-    about the same attorney's documents."""
+def beside(broker: BrokerContext, row: dict[str, Any]) -> list[dict[str, Any]]:
+    """What the row may be the same as, or replace, each with what it covers: the person's own rules, and what is
+    learned or not yet certain about the same attorney's documents."""
     attorney = fold(str(row["subject"].get("attorney") or ""))
 
     def near(rule: dict[str, Any]) -> bool:
         same = bool(attorney) and fold(str(rule.get("attorney") or "")) == attorney
         return rule.get("instructed_by") == row["instructed_by"] or same and rule.get("how") == LEARNED
 
-    kept = [(str(r["rule_id"]), str(r["text"]), str(r.get("how") or STATED)) for r in _installed() if near(r)]
+    kept = [(str(r["rule_id"]), str(r["text"]), str(r.get("how") or STATED), r) for r in _installed() if near(r)]
     maybe = [
-        (c["proposal_id"], c["text"], LEARNED)
+        (c["proposal_id"], c["text"], LEARNED, c["subject"])
         for c in rule_held.open_rows(_pending(broker))
         if rule_held.is_candidate(c) and fold(str(c["subject"].get("attorney") or "")) == attorney
     ]
-    return [{"id": i, "text": t, "how": how} for i, t, how in [*kept, *maybe]]
+    whose = str(row["payload"].get("whose") or "")
+    own = str(row["subject"].get("attorney") or "") if whose == rule_reach_said.SENDER and not _learned(row) else ""
+    return [
+        {"id": i, "text": t, "how": how, "covers": rule_reach_said.covers(reach, own)}
+        for i, t, how, reach in [*kept, *maybe]
+    ]
 
 
 def drop(broker: BrokerContext, row: dict[str, Any], **left: Any) -> None:
@@ -148,7 +156,8 @@ def _is(broker: BrokerContext, row: dict[str, Any], rule: dict[str, Any], reques
 
 def _add_evidence(broker: BrokerContext, row: dict[str, Any], rule: dict[str, Any]) -> None:
     """Hand the root intake the kept item again with what was seen now: under an id it already holds it adds the
-    evidence that is new and changes nothing else (``shared.wording_rules.add_evidence``)."""
+    evidence that is new and changes nothing else, and without that id nothing at all
+    (``shared.wording_rules.merge``)."""
     run_id, at = secrets.token_hex(16), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     adjustment = {
         "id": rule["rule_id"],
@@ -164,6 +173,7 @@ def _add_evidence(broker: BrokerContext, row: dict[str, Any], rule: dict[str, An
     submission = {
         "phase": "install",
         "scope": rule_record_verbs.SCOPE,
+        "evidence_only": True,  # the rule may be gone by the time the run is taken: it is never put back
         "run_id": run_id,
         "output_class": rule_reach_said.OUTPUT_CLASS,
         "property": rule["property"],
@@ -175,13 +185,31 @@ def _add_evidence(broker: BrokerContext, row: dict[str, Any], rule: dict[str, An
     rule_record_verbs._store(broker)._materialize_run(run_id, submission, [], move=False)
 
 
-def _covers(have: dict[str, Any], row: dict[str, Any]) -> bool:
-    """Whether a rule's reach takes in all of the row's: what says the same of less is not the same rule."""
-    want, covers = row["subject"], rule_said.wording_rules_store.covers_kind
+def _covers(have: dict[str, Any], want: dict[str, Any]) -> bool:
+    """Whether one reach takes in all of another: what says the same of less is not the same rule."""
+    covers, sets = rule_said.wording_rules_store.covers_kind, have.get("set_types")
     wider = all(
         not have.get(k) or fold(str(have[k])) == fold(str(want.get(k) or "")) for k in ("attorney", "reader", "matter")
     )
-    return wider and all(covers(have.get("doc_kinds") or [], kind) for kind in want["doc_kinds"])
+    wider = wider and (not sets or bool(want.get("set_types")) and set(want["set_types"]) <= set(sets))
+    return wider and all(covers(have.get("doc_kinds") or [], kind) for kind in want.get("doc_kinds") or [])
+
+
+def _attorney_is(row: dict[str, Any]) -> str:
+    """The roster attorney the row's person is, or ``""``."""
+    return rule_reach_said.attorney_by_email(row["instructed_by"]) or ""
+
+
+def _may_end(row: dict[str, Any], rule: dict[str, Any]) -> bool:
+    """Whether ``rule`` is this person's to end: their own, or a lesson about the documents of the attorney they are."""
+    me = fold(_attorney_is(row)) if rule.get("how") == LEARNED else ""
+    return _own(row, rule) or bool(me) and fold(str(rule.get("attorney") or "")) == me
+
+
+def _ends(row: dict[str, Any], rule: dict[str, Any]) -> list[str]:
+    """``rule``, when keeping the row ends it: theirs to end, of the same property, and for nothing the row is not."""
+    here = rule.get("property") == row["subject"]["property"] and _covers(row["subject"], rule)
+    return [str(rule["rule_id"])] if here and _may_end(row, rule) else []
 
 
 def _keep(
@@ -190,12 +218,13 @@ def _keep(
     """Install the row as the rule it is."""
     held, subject = row["payload"], row["subject"]
     if replaces is None and (same := rule_said.installed(row["text"], subject)) is not None:
-        if not _again(row, same):
-            if _learned(row) or same.get("how") != LEARNED:
-                return _is(broker, row, same, request)
-        else:
+        if _again(row, same):
             subject = {**subject, "property": same["property"], "doc_kinds": same["doc_kinds"]}
-            replaces = [same["rule_id"]] if _own(row, same) else []
+            replaces = [same["rule_id"]] if _may_end(row, same) else []
+        elif _learned(row) or same.get("how") != LEARNED:
+            return _is(broker, row, same, request)
+        else:
+            replaces = _ends(row, same)
     p: dict[str, Any] = {
         "sender": row["instructed_by"],
         "recorded_by": rule_reach_said.RECORDED_BY,
@@ -205,6 +234,7 @@ def _keep(
         "own_part": row["text"],
         "refers_to": "",
         "replaces": replaces or [],
+        "attorney_is": _attorney_is(row),
         "email": held["email"],
         "held": row["proposal_id"],
         "how": held["how"],
@@ -277,9 +307,10 @@ def _same(broker: BrokerContext, row: dict[str, Any], rule_id: str, request: dic
     if maybe is not None:
         if not _learned(row):  # said outright now: the rule is theirs, in the words just read as right
             out = _keep(broker, row, request)
-            drop(broker, maybe, became=out["proposal_id"])
+            if _covers(row["subject"], maybe["subject"]):
+                drop(broker, maybe, became=out["proposal_id"])
             return out
-        if not _covers(maybe["subject"], row):
+        if not _covers(maybe["subject"], row["subject"]):
             return _right(broker, row, request)
         out = _borne_out(broker, maybe, row, request)
         drop(broker, row, became=rule_id)  # its instance is the candidate's from here on
@@ -287,12 +318,10 @@ def _same(broker: BrokerContext, row: dict[str, Any], rule_id: str, request: dic
     [rule] = _installed(rule_id) or [None]
     if rule is None:
         raise RecordRefused(f"rule {rule_id} is not installed, so nothing is the same as it")
-    if not _covers(rule, row):
+    if not _covers(rule, row["subject"]):
         return _right(broker, row, request)
-    if not _learned(row) and rule.get("how") == LEARNED:
-        return _keep(broker, row, request, [rule_id] if _own(row, rule) else [])
-    if _again(row, rule):
-        return _keep(broker, row, request, [rule_id] if _own(row, rule) else [])
+    if not _learned(row) and rule.get("how") == LEARNED or _again(row, rule):
+        return _keep(broker, row, request, _ends(row, rule))
     return _is(broker, row, rule, request)
 
 
@@ -302,12 +331,17 @@ def _instead(broker: BrokerContext, row: dict[str, Any], rule_id: str, request: 
     maybe = _candidate(broker, row, rule_id)
     if maybe is not None:
         out = _keep(broker, row, request)
-        drop(broker, maybe)
+        if _covers(row["subject"], maybe["subject"]):
+            drop(broker, maybe)
         return out
     [rule] = _installed(rule_id) or [None]
     if rule is None:
         raise RecordRefused(f"rule {rule_id} is not installed, so nothing takes its place")
-    if not _own(row, rule):
+    if not _covers(row["subject"], rule):
+        return _right(broker, row, request)  # for other work, or for less of it: both stand
+    if not _learned(row) and rule.get("how") == LEARNED:
+        return _keep(broker, row, request, _ends(row, rule))
+    if not _may_end(row, rule):
         raise ForSmd("it would take the place of a rule someone else gave")
     if _learned(row) and rule.get("how") != LEARNED:
         raise ForSmd("something learned never takes the place of a rule a person stated")

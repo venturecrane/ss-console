@@ -170,7 +170,9 @@ def test_a_paper_the_client_changed_is_fetched_again(own: Stand) -> None:
     sends(own, fid)
     own.does["checker"] = lambda: own.seat.matters[MATTER]["files"][fid].update(data=newer, version=2)
     sends(own, fid, step="fix refused")
-    assert own.go() == "filed" and "it changed since it was fetched" in told(own)
+    own.does["last look"] = lambda: "REPLY: AS IT IS"  # the list the work was made from had the older one
+    assert own.go() == "filed" and "it changed since it was fetched" in own.given("fix refused")
+    assert own.steps() == ["lead", "worker", "checker", "fix refused", "confirm refused", "last look"]
     assert own.seat.replies[0]["attach"][0]["sha256"] == sha(newer)
 
 

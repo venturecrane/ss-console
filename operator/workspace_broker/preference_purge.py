@@ -15,8 +15,9 @@ property carrying ``withdraw``, and the root intake re-checks the mark and remov
 rows in the broker's rule store (which hold the sentence) and writes one ``PREFERENCE_PURGED`` audit row,
 ids and the kind only. A person who takes back a rule they stated themselves comes the same way (``rule_undo``): the
 row then names them (``asked_by``) and the Operator, not SMD. A rule whose install failed is in no store but the broker's rows: the live run
-deletes those rows at once (:func:`waiting`), with the same audit row, and every row not yet kept: held for its second
-reading, a candidate, or SMD's to record (``rule_held.with_words``). Layers: ``.claude/rules/removal-layers.md``.
+deletes those rows at once (:func:`waiting`), with the same audit row, and every other row that still holds the words and
+is in no store (``rule_held.with_words``): held for its second reading, a candidate, SMD's to record, stopped on its way
+to being kept, or a rule another took the place of. Layers: ``.claude/rules/removal-layers.md``.
 
 Exit status: 0 done or a clean dry run, 1 the probe found some still kept, 2 refused, 3 the broker could not
 be reached.
@@ -63,6 +64,11 @@ def _matches(rule: dict[str, Any], attorney: str, kind: str) -> bool:
     return fold(rule.get("attorney")) == fold(attorney) and kind in (rule.get("doc_kinds") or [])
 
 
+def _on_record(subject: dict[str, Any], attorney: str, kind: str) -> bool:
+    """:func:`_matches` for a rule in no store. One that names no kind could be for any, so it is for this one too."""
+    return _matches({**subject, "doc_kinds": subject.get("doc_kinds") or [kind]}, attorney, kind)
+
+
 def _asked(request: dict[str, Any]) -> tuple[str, str, str]:
     attorney, kind = (" ".join(str(request.get(k) or "").split()) for k in ("attorney", "kind"))
     rule_id = str(request.get("id") or "").strip().lower()
@@ -93,28 +99,27 @@ def kept(attorney: str, kind: str, rule_id: str = "") -> dict[str, list[str]]:
 
 
 def waiting(broker: BrokerContext, attorney: str, kind: str) -> dict[str, str]:
-    """Each rule kept this way and in no store: ``pending`` or ``failed`` once committed, else ``held``."""
-    pending = rule_record_verbs._store(broker).pending
-    held = [r for r in rule_held.with_words(pending) if _matches(r["subject"] or {}, attorney, kind)]
-    out = {r["proposal_id"]: "held" for r in held}
-    conn = pending._connect()
-    try:
-        committed = conn.execute(
-            "SELECT proposal_id FROM pending_rules WHERE scope=? AND consumed_at IS NOT NULL AND installed_at IS NULL "
-            "AND declined_at IS NULL AND replaced_by IS NULL",
-            (rule_record_verbs.SCOPE,),
-        ).fetchall()
-    finally:
-        conn.close()
-    for (proposal_id,) in committed:
-        row = pending.get(str(proposal_id)) or {}
-        if not _matches(row.get("subject") or {}, attorney, kind):
+    """Each rule kept this way whose words are on record and in no store: ``pending`` or ``failed`` once committed,
+    ``held`` when it never was, ``left`` when it was installed and is not any more."""
+    pending, store, out = rule_record_verbs._store(broker).pending, rule_store_read.read_store(), {}
+    for row in rule_held.with_words(pending):
+        rule_id = str(row["proposal_id"])
+        if not _on_record(row["subject"] or {}, attorney, kind):
             continue
-        mark = preference_marker.mark_of(broker.audit_db_path, proposal_id=proposal_id)
+        if row["consumed_at"] is None:
+            # A row on its way to a commit that never came is a plain rule's, and still names what it rests on.
+            if row["kind"] == rule_held.KIND or (row["payload"] or {}).get("key"):
+                out[rule_id] = "held"
+            continue
+        mark = preference_marker.mark_of(broker.audit_db_path, proposal_id=rule_id)
         if mark is None:
             raise RecordRefused("the audit log cannot be read now")
-        if mark:
-            out[str(proposal_id)] = rule_record_verbs._install_state(broker, row, settle=False)
+        if not mark:
+            continue
+        if row["installed_at"] is None and row["replaced_by"] is None:
+            out[rule_id] = rule_record_verbs._install_state(broker, row, settle=False)
+        elif store.presence(rule_id) == rule_store_read.ABSENT:
+            out[rule_id] = "left"
     return out
 
 
@@ -198,6 +203,7 @@ def purge_verb(
                 "failed": never,
             }
         with broker._establish_lock:
+            read_back(broker)
             found = kept(attorney, kind, rule_id)
             never = _failed(broker, attorney, kind, rule_id)
             runs = [_spool(store, prop, ids, kind) for prop, ids in sorted(found.items())]
@@ -215,17 +221,17 @@ def _waiting(broker: BrokerContext, attorney: str, kind: str, rule_id: str) -> d
     if not rule_id:
         return found
     row = (rule_record_verbs._store(broker).pending.get(rule_id) or {}) if rule_id not in found else {}
-    if row.get("subject") and not _matches(row["subject"], attorney, kind):
+    if row.get("subject") and not _on_record(row["subject"], attorney, kind):
         raise Refused(f"rule {rule_id} is on record, but not as one of theirs for that kind")
     return {i: state for i, state in found.items() if i == rule_id}
 
 
 def _failed(broker: BrokerContext, attorney: str, kind: str, rule_id: str) -> list[str]:
-    """Those no store holds or will: not yet kept, or their install failed. Refused when the one rule named is still on its way: it would install after."""
+    """Those no store holds or will: not kept, not any more, or their install failed. Refused when the one rule named is still on its way: it would install after."""
     waits = _waiting(broker, attorney, kind, rule_id)
     if waits.get(rule_id) == "pending":
         raise Refused(f"rule {rule_id} is not installed yet; ask again once it is")
-    return sorted(i for i, state in waits.items() if state in ("failed", "held"))
+    return sorted(i for i, state in waits.items() if state in ("failed", "held", "left"))
 
 
 def _drop(broker: BrokerContext, store: Any, ids: list[str], kind: str, asked_by: str = "") -> None:

@@ -32,6 +32,7 @@ from typing import Any
 
 from shared import (
     layout_rules,
+    person_notes,
     provenance,
     rule_reading,
     rules_by_hand,
@@ -61,8 +62,6 @@ POLL_DELAYS: tuple[float, ...] = (0.0, 2.0, 3.0, 5.0, 8.0, 12.0, 15.0, 18.0, 18.
 NO_PROMISE = {"promise": True}
 NOT_UNDONE = {"promise": True, "undone": True}
 
-#: How many held rules one pass of the sweeper reads: each is a model call.
-HELD_PER_PASS = 5
 #: What the tool declares, and the broker is sent as it was declared.
 DECLARED = ("about", "kinds", "whose", "reader", "matter")
 
@@ -265,13 +264,14 @@ def keep(
 
 
 def keep_held(broker: Callable[..., Any]) -> int:
-    """Read what the broker holds and hand each its answer; how many ended. What is unread stays held, and the
-    broker gives it to SMD when its time is up. Nothing here writes to anybody. Never raises."""
+    """Read what the broker holds and hand each its answer; how many ended. What is unread stays held: the broker
+    says how many a pass reads and how often (``rule_held.claim``), and ends it when that is used up. Nothing
+    here writes to anybody. Never raises."""
     ended = 0
     try:
         answer = broker({"action": VERB_HELD})
         rows = answer.get("held") if isinstance(answer, dict) and answer.get("ok") is True else None
-        for row in (rows or [])[:HELD_PER_PASS]:
+        for row in rows or []:
             item = {**row["request"], "held": row["id"]}
             try:
                 _reading, out = keep(
@@ -294,12 +294,15 @@ def propose(
     sleep: Callable[[float], Any] = time.sleep,
 ) -> dict[str, Any]:
     """The tool's whole result for one stated rule."""
-    # Nothing was recorded, so nothing is said and SMD is owed nothing. A seat that keeps no preferences has no
-    # such tool: there it goes on, and is SMD's like anything else that is no rule.
+    # How to work with this one person is kept in their own notes, whose keeper reads it and says what was kept. A
+    # seat that keeps no notes has none: there it goes on, and is SMD's like anything else that is no rule.
     about = args.get("about")
     theirs = about == ABOUT_PERSON or about == ABOUT_EMAILS and args.get("whose") == "sender"
     if theirs and peer_memory_enabled():
-        return {"instruction": _TO_PREFERENCE}
+        if person_notes.KEEP is None:
+            return {"instruction": _TO_PREFERENCE}
+        note = {"preference": args.get("rule"), "quote": args.get("proof"), "replaces": []}
+        return json.loads(person_notes.KEEP(note, session_id=session_id))
     if not known:
         return _nothing("Not recorded: this turn has no verified sender and email.", NO_PROMISE)
     said = args.get("proof")

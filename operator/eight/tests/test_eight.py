@@ -92,7 +92,7 @@ def test_a_request_taken_before_notes_were_laid_out_goes_on_without_them(
 ) -> None:
     """Its files were laid by the code before this: no ``person.txt``, and every page says "if there is one"."""
     fixed_once(stand)
-    monkeypatch.setattr(thread, "_person", lambda *_a: None)
+    monkeypatch.setattr(thread, "person", lambda *_a: None)
     assert stand.go() == "filed" and stand.steps() == STEPS
     for page in ("lead", "worker", "checker"):
         text = " ".join((PAGES / f"{page}.md").read_text().split())
@@ -107,7 +107,7 @@ def test_every_agent_is_told_its_one_tool_and_the_worker_how_to_hand_back(stand:
     assert not any("row_tools" in g for g in given.values())
     form = page("worker.md").partition("## The hand-back")[2]
     assert "Nothing made at all is new_document with no files, never answer." in form
-    assert '"preferences": [{"quote": ["<their words>"' in form
+    assert '"rules": [{"how": "<stated or learned>", "message_id": "' in form and '"preferences"' not in form
     for step in ("worker", "fix"):
         assert "in the form your page ends with" in given[step]
 

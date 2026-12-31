@@ -178,8 +178,9 @@ def _evidence_problem(entry: Any) -> bool:
 
 
 def _instance(entry: dict[str, Any]) -> tuple[Any, ...]:
-    """One instance: the same file, or the same email about it, read twice, is one."""
-    return entry.get("kind"), entry.get("file"), entry.get("email")
+    """One instance: the same file changed, or the same email, whatever it says and of how many files, is one."""
+    by = ("email", "file") if entry.get("kind") == "said" else ("file", "email")
+    return entry.get("kind"), next((entry[k] for k in by if entry.get(k)), None)
 
 
 def visible(adjustment: dict[str, Any]) -> bool:
@@ -302,7 +303,7 @@ def _same_words(old: Any, new: dict[str, Any]) -> bool:
 
 
 def merge(
-    adjustments: list[Any], adjustment: dict[str, Any], cap: int
+    adjustments: list[Any], adjustment: dict[str, Any], cap: int, evidence_only: bool = False
 ) -> tuple[list[Any] | None, list[str], list[str]]:
     """``(the property's list, notes, ids ended)`` with ``adjustment`` in it, or ``(None, refusals, [])``.
 
@@ -310,11 +311,16 @@ def merge(
     same thing said or seen again, adds the evidence the kept rule lacks and nothing
     else, so the firm's sentence is never rendered twice (:func:`add_evidence`).
     ``ended``: the learned items a stated rule took the place of at the ceiling.
+    ``evidence_only``: a run that only brings evidence for a kept rule. One taken back
+    since the run was made is gone, whichever of the two runs is taken first: it is
+    never put back from the run's copy of it.
     """
     told, more = add_evidence(adjustments, adjustment)
     if told is not None:
         note = "its evidence was added" if more else "nothing changed"
         return told, [f"this adjustment was already in effect; {note}"], []
+    if evidence_only:
+        return None, [f"rule {adjustment['id']} is no longer here; nothing was changed"], []
     added, refused = append_rule(adjustments, adjustment, cap)
     if added is None:
         return None, refused, []
@@ -359,6 +365,16 @@ def append_rule(
     return [*kept, adjustment], []
 
 
+def _lesson_about(old: dict[str, Any], new: dict[str, Any]) -> bool:
+    """Whether ``old`` was learned about the one attorney ``new``, which carries its proof, is for (or everyone)."""
+    whose = fold_text(new.get("attorney"))
+    return (
+        wording_rules_store.learned(old)
+        and bool(new.get("proof"))
+        and whose in ("", fold_text(old.get("attorney")))
+    )
+
+
 def _drop_replaced(
     adjustments: list[Any], adjustment: dict[str, Any]
 ) -> tuple[list[Any], list[str]]:
@@ -369,7 +385,10 @@ def _drop_replaced(
     same person's and say the same words (:func:`_same_words`), else the whole
     run is refused. One that carries its proof may say it in other words: the seat
     read both against that person's email (``shared/rule_reading.py``). A learned
-    item never takes a stated rule's place. One no longer there is not an error: a
+    item never takes a stated rule's place. Somebody else's lesson leaves only for
+    a record that carries its proof and is for the same attorney's documents, or
+    everyone's: the broker read off the roster, which root has not, that its writer
+    is that attorney. One no longer there is not an error: a
     retry, or a rule another restatement already replaced. The rules a replaced rule
     itself replaced are carried on to the new one's ``replaces``, so a hand list
     naming any of them still finds it.
@@ -385,7 +404,8 @@ def _drop_replaced(
         if not isinstance(old, dict) or old.get("id") not in gone:
             kept.append(old)
             continue
-        if str(old.get("instructed_by") or "").strip().casefold() != who:
+        same = str(old.get("instructed_by") or "").strip().casefold() == who
+        if not same and not _lesson_about(old, adjustment):
             problems.append(f"rule {old['id']} was stated by someone else; it is not replaced")
         elif wording_rules_store.learned(adjustment) and not wording_rules_store.learned(old):
             problems.append(f"rule {old['id']} was stated; a learned item does not replace it")
@@ -444,12 +464,10 @@ def _wording(prop: str, adj: dict[str, Any]) -> list[str]:
     """What the rule says in words: the whole sentence for a voice rule, and for a
     format rule the clauses the layout compiler left as prose (the rest is applied
     by code, and saying it to the model too would apply it twice). One that carries
-    its proof, or never compiles, is said whole unless code applies all of it."""
+    its proof, or never compiles, is always said whole."""
     text = str(adj.get("text") or "")
-    if prop != layout_rules.LAYOUT_PROPERTY or not layout_reach.compiles(adj):
+    if prop != layout_rules.LAYOUT_PROPERTY or adj.get("proof") or not layout_reach.compiles(adj):
         return [text]
-    if adj.get("proof"):
-        return [] if layout_reach.every_clause_compiled(adj) else [text]
     return [c["text"] for c in layout_rules.compile_rule(text)["prose"]]
 
 

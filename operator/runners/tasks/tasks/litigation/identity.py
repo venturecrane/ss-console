@@ -170,8 +170,8 @@ def _party_words(r: dict[str, Any]) -> frozenset[str]:
 def pair_rows(old: Any, new: Any) -> dict[str, str]:
     """``{new key: old key}`` for sets whose party a read wrote shorter or
     longer than the last list did: the same kind and set number, one party's
-    words all within the other's ("Bartholome, Ramirez and Roseville City
-    School District" / "Bill Bartholome, Susanna Ramirez, Roseville City
+    words all within the other's ("Alpha, Beta and Exampletown City
+    School District" / "Ann Alpha, Bo Beta, Exampletown City
     School District"; 2026-10-14 proof run). Only a key neither list shares,
     and only when exactly one row on each side can be its pair; any other
     reading of the parties stays two sets."""

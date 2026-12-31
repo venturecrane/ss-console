@@ -16,7 +16,8 @@ from . import handover, handover_correct
 
 
 def attorneys_of(db_path: str, owed_ids: list[str] | None = None) -> dict[str, str]:
-    """Each delivered file's attorney, as its newest delivery naming one says; of these requests alone when given."""
+    """Each delivered file's attorney, as its newest delivery naming one says, and ``""`` when none does; of these
+    requests alone when given."""
     from .handover_return import _connect  # at call time: it imports this file
 
     conn = _connect(db_path)
@@ -27,12 +28,17 @@ def attorneys_of(db_path: str, owed_ids: list[str] | None = None) -> dict[str, s
     files = (
         f for r in rows if owed_ids is None or r["owed_id"] in owed_ids for f in json.loads(r["files_json"] or "[]")
     )
-    return {str(f["file_id"]): str(f["attorney"]) for f in files if isinstance(f, dict) and f.get("attorney")}
+    out: dict[str, str] = {}
+    for f in files:
+        if isinstance(f, dict) and f.get("file_id"):
+            file_id = str(f["file_id"])
+            out[file_id] = str(f.get("attorney") or "") or out.get(file_id, "")
+    return out
 
 
 def attorney_of(db_path: str, file_id: str) -> str | None:
     """Whose document a file we delivered was; None when no delivery says."""
-    return attorneys_of(db_path).get(file_id)
+    return attorneys_of(db_path).get(file_id) or None
 
 
 def handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, owed_id: str) -> list[dict[str, Any]]:

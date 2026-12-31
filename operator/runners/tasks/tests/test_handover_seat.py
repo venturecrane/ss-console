@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from tasks import handover_seat
+from tasks import handover_seat, wording_rules_store
 
 OWED = "01JHANDOVER000000000000000"
 
@@ -210,6 +210,15 @@ def test_the_other_subcommands_are_one_verb_each(tmp_path) -> None:
     handover_seat.run(["stop-open", str(path)], request)
     assert [c["action"] for c in calls] == ["handed_row", "handed_mail", "handed_end", "handed_stop_open"]
     assert handover_seat.run(["delete", OWED], request) == {"ok": False, "error": "usage"}
+
+
+def test_a_report_of_costs_reaches_the_broker_with_only_its_requests(tmp_path) -> None:
+    request, calls = _broker({})
+    path = tmp_path / "usage.json"
+    path.write_text(json.dumps({"requests": [{"request": OWED}], "more": 1}))
+    handover_seat.run(["usage-report", str(path)], request)
+    assert calls == [{"action": "usage_report", "requests": [{"request": OWED}]}]
+    assert handover_seat.client_timeout(["usage-report", str(path)]) == handover_seat.FILE_TIMEOUT_S
 
 
 def test_only_root_runs_it(capsys) -> None:
@@ -421,7 +430,7 @@ def test_a_rule_reaches_the_one_route_with_what_it_is_and_nothing_else(tmp_path,
     [
         ("Every caption in  small capitals.", "layout", ("Every caption in small capitals.", ["memo"], "sender")),
         (["Never:", "use Latin"], None, ("Never: use Latin", ["memo"], "sender")),
-        ("No em dashes.", "emails", ("No em dashes.", [], "everyone")),
+        ("No em dashes.", "emails", ("No em dashes.", [], "everyone")),  # today's word for it: the test below
     ],
 )
 def test_a_workspace_one_release_behind_reaches_the_same_route_as_a_stated_rule(tmp_path, quote, about, want) -> None:
@@ -429,7 +438,14 @@ def test_a_workspace_one_release_behind_reaches_the_same_route_as_a_stated_rule(
     rule, kinds, whose = want
     proof = quote if isinstance(quote, list) else [quote]
     assert _ruled(tmp_path, "prefer", old) == {"owed_id": OWED, "rule": rule, "proof": proof, "how": "stated",
-                                               "about": about or "wording", "kinds": kinds, "whose": whose}  # fmt: skip
+                                               "about": {"emails": "your_emails"}.get(about, about or "wording"),
+                                               "kinds": kinds, "whose": whose}  # fmt: skip
+
+
+def test_an_older_rule_for_our_emails_is_about_what_the_seat_keeps_them_under(tmp_path) -> None:
+    """FALSIFIER: pass on the older word, "emails", which the seat's one route takes for nothing it keeps."""
+    old = {"owed_id": OWED, "quote": "No em dashes.", "kind": "memo", "signer": "Avery Q", "about": "emails"}
+    assert _ruled(tmp_path, "prefer", old)["about"] == wording_rules_store.ABOUT_EMAILS
 
 
 # -- a correction SMD saved after the delivery ---------------------------------------------------------

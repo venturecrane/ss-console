@@ -158,3 +158,25 @@ def test_a_hand_over_line_carries_its_matter_and_thread_as_hashes_never_the_numb
     assert got[ROW_B].split(",")[0] == got[ROW_A].split(",")[0]  # the same matter, written with spaces round it
     assert got[ROW_C] == h("t", "CONV-S")  # no matter named yet: its thread alone
     assert all("INV" not in v for v in got.values())
+
+
+HELD = {"id": ROW_A, "created_at": "2031-03-04T11:00:00.000Z", "taker": "workspace", "reason": "change_to_filed",
+        "conversation_id": "CONV-H", "hold_at": "2031-03-04T11:05:00.000Z"}  # fmt: skip
+BEHIND = {**HELD, "id": ROW_B, "created_at": "2031-03-04T11:30:00.000Z", "hold_at": ""}
+
+
+def _ids(tmp: Path, *owed: dict) -> list[str]:
+    return [line.split("\t")[3] for line in _handover(tmp, ["memo"], ["change_to_filed"], owed=list(owed))]
+
+
+def test_a_row_held_for_the_firms_yes_blocks_no_other_and_is_still_offered(tmp_path: Path) -> None:
+    """FALSIFIER: let it be first in its thread and a chronology asked for later in that thread waits for the yes;
+    leave it out altogether and nobody reads it again, so the yes never starts it."""
+    assert _ids(tmp_path, HELD, BEHIND) == [ROW_A, ROW_B]
+    assert _ids(tmp_path, HELD, {**BEHIND, "hold_at": HELD["hold_at"]}) == [ROW_A, ROW_B]
+
+
+def test_a_released_row_waits_behind_the_one_already_worked_in_its_thread(tmp_path: Path) -> None:
+    released = {**HELD, "hold_at": ""}
+    assert _ids(tmp_path, released, {**BEHIND, "claimed_at": "2031-03-04T11:31:00.000Z"}) == [ROW_B]
+    assert _ids(tmp_path, released, BEHIND) == [ROW_A]
