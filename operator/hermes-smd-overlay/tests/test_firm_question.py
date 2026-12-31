@@ -603,6 +603,25 @@ def test_a_delivery_with_no_file_names_points_at_the_message_above() -> None:
     )
 
 
+def test_what_the_workspace_delivered_is_listed_one_line_each_and_no_more_than_five() -> None:
+    """A turn asked about work the workspace delivered in the thread reads what was made and on which matter; a long
+    thread shows its newest five."""
+    filed = [
+        {
+            "at": f"2026-12-31T1{n}:05:00Z",
+            "document": "discovery_response",
+            "matter": "900417",
+            "files": [f"Responses {n}.docx", f"Exhibit {n}.pdf"],
+        }
+        for n in range(7)
+    ]
+    lines = thread_recent.render({"accepted": True, "sent": None, "filed": filed}).splitlines()
+    assert [ln for ln in lines if ln.startswith("- ")] == [
+        f"- 2026-12-31 1{n}:05 UTC: discovery response, matter 900417: Responses {n}.docx, Exhibit {n}.pdf"
+        for n in range(2, 7)
+    ]
+
+
 def test_no_thread_no_block() -> None:
     _email_turn("s-thread-2", conversation_id="")
     broker = _Broker({"ok": True, "accepted": True, "sent": [{"at": "x", "text": "y"}]})

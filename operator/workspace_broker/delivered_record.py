@@ -1,5 +1,5 @@
 """What the record of our own deliveries says (``handed_deliveries.files_json``): which documents an earlier request
-on a matter was given, and whose each one was.
+on a matter was given, whose each one was, and what the workspace saved for the requests of one email thread.
 
 WHOSE: the person it was made for, sent by the workspace with each file it delivers (``person``, their address;
 ``attorney``, their name, from a workspace a release behind). A later correction of the
@@ -10,10 +10,13 @@ document teaches that person's own work and nobody else's (``rule_reach_said.mad
 from __future__ import annotations
 
 import json
+import logging
 import sqlite3
 from typing import Any
 
 from . import handed, handed_correct
+
+logger = logging.getLogger(__name__)
 
 
 def people_of(db_path: str, owed_ids: list[str] | None = None) -> dict[str, str]:
@@ -79,4 +82,49 @@ def handed_on_matter(
     return [f for _at, f in sorted(out, key=lambda x: x[0], reverse=True)]
 
 
-__all__ = ["attorney_of", "handed_on_matter", "people_of"]
+def saved_in_thread(
+    conn: sqlite3.Connection, conversation_id: str, refs_json: str, since: str, labels: dict[str, str]
+) -> list[dict[str, Any]]:
+    """The documents the workspace saved since ``since`` for the requests of one email thread: one entry for each piece
+    of work of each delivery, ``{at, document, matter, files}``, the document called by ``labels`` (by kind of work),
+    else its class. A request is the thread's by its row's conversation, or by its email being one of the thread's
+    (``refs_json``) where the row names no conversation. Names only, never the reply's words, and no folder: the record
+    holds none. A delivery that saved nothing (an answer, a quiet ending) has no entry. [] when the record cannot be
+    read, so it never costs the caller what else it reads."""
+    try:
+        rows = conn.execute(
+            "SELECT o.envelope_json, o.document_class, o.matter_number, d.files_json, d.delivered_at "
+            "FROM handed_deliveries d JOIN smd_owed o ON o.id = d.owed_id WHERE d.delivered_at >= ? "
+            "AND (o.conversation_id = ? OR (o.conversation_id = '' "
+            "AND o.request_ref IN (SELECT value FROM json_each(?)))) ORDER BY d.delivered_at DESC LIMIT 20",
+            (since, conversation_id, refs_json),
+        ).fetchall()
+        return [entry for row in rows for entry in _saved(row, labels)]
+    except (sqlite3.Error, ValueError, KeyError, TypeError, AttributeError) as exc:
+        logger.warning("delivered_record: the thread's deliveries were not read (%s)", type(exc).__name__)
+        return []
+
+
+def _saved(row: sqlite3.Row, labels: dict[str, str]) -> list[dict[str, Any]]:
+    """One delivery's entries (:func:`saved_in_thread`). A file that names no task is the first's."""
+    from .handed_return import _envelope, _inferred  # at call time: it imports this file
+
+    env = _envelope(row["envelope_json"])
+    tasks = {t["id"]: t for t in handed.tasks_of(env)}
+    names: dict[str, list[str]] = {}
+    for f in json.loads(row["files_json"] or "[]"):
+        if f.get("name"):
+            task = f["task"] if f.get("task") in tasks else next(iter(tasks))
+            names.setdefault(task, []).append(str(f["name"])[:200])
+    of_row = "" if len(tasks) > 1 or _inferred(env) else row["matter_number"]
+    out = []
+    for task, files in names.items():
+        t = tasks[task]
+        klass = t.get("document_class", "") if handed.TASKS in env else row["document_class"]
+        what = labels.get(t["work_kind"]) or klass or "document"
+        out.append({"at": row["delivered_at"], "document": what, "matter": t.get("matter_number") or of_row,
+                    "files": files})  # fmt: skip
+    return out
+
+
+__all__ = ["attorney_of", "handed_on_matter", "people_of", "saved_in_thread"]

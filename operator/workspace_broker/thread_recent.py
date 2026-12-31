@@ -21,7 +21,9 @@ replies) and what was filed for it were invisible to it.
   within the window, in every lane whose job ends in a deliverable (a draft,
   a demand, a chronology, the litigation status list, a matter's records), each its time, what it is, its matter number, whose
   cases or which matters when the lane is a list, and its file names
-  (:func:`delivered_for_refs`, read from the lane tables in the audit db).
+  (:func:`delivered_for_refs`, read from the lane tables in the audit db), and
+  what the firm's workspace saved for the thread's requests, the same way
+  (``delivered_record.saved_in_thread``, left out until 2026-12-31).
 
 WHY EVERY LANE (2026-12-03). A firm staff member asked for the litigation
 status list in a thread; it was filed and sent there. Her next email in that
@@ -58,7 +60,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import msgraph_lookup
+from . import delivered_record, msgraph_lookup
 from .broker_context import BrokerContext
 from .mail_text import html_to_text
 from .mailbox_keeper_classify import strip_quoted
@@ -222,6 +224,8 @@ _DELIVERING: tuple[tuple[str, str, str], ...] = (
         "ORDER BY updated_at DESC LIMIT 20",
     ),
 )
+#: What a kind of work's deliverable is called, by kind.
+_LABELS = {table.removesuffix("_tasks"): label for table, label, _sql in _DELIVERING}
 _LITIGATION_REPORTS = {"deadlines": "deadlines report", "reassign": "staff reassignment"}
 MAX_FILED = 20
 
@@ -302,9 +306,10 @@ def _work_kind(
         return []
 
 
-def delivered_for_refs(db_path: str, refs: list[str], since: str) -> list[dict[str, Any]]:
+def delivered_for_refs(db_path: str, refs: list[str], since: str, conversation_id: str = "") -> list[dict[str, Any]]:
     """Jobs in any delivering lane delivered at or after ``since`` for any of
-    these request emails (internet message ids), oldest first, the newest
+    these request emails (internet message ids), and what the workspace saved
+    for the requests of their conversation, oldest first, the newest
     :data:`MAX_FILED`. A lane whose table this seat never made, or whose read
     fails, is skipped."""
     wanted = json.dumps([r for r in refs if isinstance(r, str) and r][:MAX_REFS])
@@ -318,6 +323,8 @@ def delivered_for_refs(db_path: str, refs: list[str], since: str) -> list[dict[s
             if table in tables
             for f in _work_kind(conn, table, label, sql, (since, wanted))
         ]
+        if "handed_deliveries" in tables:
+            out += delivered_record.saved_in_thread(conn, conversation_id, wanted, since, _LABELS)
     finally:
         conn.close()
     out.sort(key=lambda f: f["at"])
@@ -328,7 +335,7 @@ def _filed(broker: BrokerContext, ops: Any, conversation_id: str, since: str) ->
     if not broker.audit_db_path:
         return []
     refs = _request_refs(ops, conversation_id)
-    return delivered_for_refs(str(broker.audit_db_path), refs, since) if refs else []
+    return delivered_for_refs(str(broker.audit_db_path), refs, since, conversation_id) if refs else []
 
 
 def _section(name: str, read: Any) -> tuple[Any, dict[str, str]]:

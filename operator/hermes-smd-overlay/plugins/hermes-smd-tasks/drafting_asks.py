@@ -25,7 +25,8 @@ ASKS: dict[str, tuple[str, ...]] = {
         "discovery responses",
     ),
     "memo": (
-        "a drafted memo document (a case or legal memo to the file or the attorney); never a note in the record",
+        "a memo: a paper on the case, its law or the work done on it (work already delivered included) that they "
+        "want to have; not a short note that something happened",
     ),
     "depo_outline": ("a deposition outline", "depo outline", "questions for a deposition"),
     "pleadings_chart": (

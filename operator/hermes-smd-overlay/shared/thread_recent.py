@@ -11,8 +11,8 @@ asks the broker (``thread_recent``, gateway only; ss-console
 ``operator/workspace_broker/thread_recent.py``) for the messages this mailbox
 sent in that email's conversation (in-turn replies, SMD notes, job deliveries,
 SMD's own replies), newest :data:`MAX_SHOWN`, each its time, the start of its
-text and its attachment names, and the drafting files delivered for a request in
-that thread. :func:`render` turns them into a short block the model reads with
+text and its attachment names, and the documents delivered for a request in
+that thread, by the seat or by the firm's workspace. :func:`render` turns them into a short block the model reads with
 the rule: never contradict them; if the thing asked is already done, say so in
 one line.
 
