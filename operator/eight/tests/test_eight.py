@@ -665,6 +665,8 @@ def test_another_persons_paper_never_lends_its_signer_to_the_work() -> None:
 def test_a_rule_that_points_to_other_rules_is_held_to_all_of_them_on_the_printed_page() -> None:
     lead, worker, checker = page("lead.md"), page("worker.md"), page("checker.md")
     assert "A rule with no such line was not checked." in checker
+    for text in (worker, checker):  # "with line 1" is that line: a name just above it was passed as spacing, 2026-12-30
+        assert "level with that number" in text.replace("level with that\n  number", "level with that number")
     assert "brings in every requirement they set" in worker and "brings in every requirement they set" in checker
     assert "one they said to leave or are holding, and one filed, served or sent" in lead
     assert "change no earlier paper they did not ask for" in lead

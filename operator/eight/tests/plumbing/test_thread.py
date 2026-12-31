@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from eight.plumbing import AFTER_CLAIM, REQUEST_DIR, Row, thread
+from eight.plumbing import AFTER_CLAIM, REQUEST_DIR, Row, ops, thread
 from eight.tests.plumbing.fake_seat import CLAIMED, MATTER, ROW, FakeSeat, Killed
 
 LATER, LATEST = "2026-01-05T10:30:00.000Z", "2026-01-05T10:45:00.000Z"
@@ -179,7 +179,6 @@ def test_what_the_row_holds_is_laid_beside_its_emails(seat: FakeSeat, home: Path
     row |= {"matter_id": "", "inferred_matter_id": "guess-1", "inferred_matter_number": "77", "seat_turn_open": True}
     row["refusal_code"] = "invented_stop"
     row["delivered"] = [{"file_id": "f-1", "name": SECRET}]
-    assert thread.note_unread(home, ours(seat, home))
     _, said = lay(seat, home)
     assert SECRET not in said
     for file in (thread.NOTE, thread.ALSO, thread.DELIVERED):
@@ -192,9 +191,6 @@ def test_what_the_row_holds_is_laid_beside_its_emails(seat: FakeSeat, home: Path
     )
     assert "Not switched on for this client, so never made here: Invented form." in said
     assert "still finishing its own turn" in said and "stopped at invented_stop" in said
-    assert not thread.note_unread(home, ours(seat, home))
-    row["envelope"] = {}  # a note no longer on the row is nothing to read
-    assert not thread.note_unread(home, ours(seat, home))
 
 
 def test_a_mailbox_out_of_reach_leaves_what_the_operator_recorded_and_says_so(seat: FakeSeat, home: Path) -> None:
@@ -233,8 +229,10 @@ def test_a_file_cut_short_is_fetched_again(seat: FakeSeat, home: Path) -> None:
 
 
 def new(seat: FakeSeat, home: Path) -> int | str:
-    row = ours(seat, home)
-    return thread.new_mail(seat, row, thread._after(home).get("read_to", ""))
+    """How many emails came since the conversation was last laid out whole, by the mark the finish asks from."""
+    since = thread._after(home).get("read_to", "")
+    got = ops.answer_thread(seat, request_ref=ours(seat, home).request_ref, since=since)
+    return sum(m.get("queued") is not True for m in got["messages"]) if got["ok"] else str(got["error"])
 
 
 def test_mail_is_new_until_it_is_laid_out(seat: FakeSeat, home: Path) -> None:
@@ -308,3 +306,7 @@ def test_the_senders_other_requests_are_named_with_how_each_ended(seat: FakeSeat
     said.clear()
     assert thread.related(home, said.append)
     assert said[0].startswith(f"{OTHER} filed: ") and "1 other request(s)" in said[1] and len(said) == 2
+    (home.parent.parent / "inbox" / f"task-monitor-1-{OTHER[:-1]}3.md").write_text("Another person's, still open.\n")
+    said.clear()
+    assert thread.related(home, said.append) and len(said) == 3
+    assert said[0].startswith(f"{OTHER[:-1]}3 open, {'before' if OTHER[:-1] + '3' < ROW else 'after'} this one: ")

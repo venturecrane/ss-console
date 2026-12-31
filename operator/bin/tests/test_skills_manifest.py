@@ -101,10 +101,10 @@ def test_manifest_shape_objects_and_pins(tmp_path: Path) -> None:
     assert "mode" not in m["files"]["demo-skill/SKILL.md"]
     for entry in m["files"].values():
         assert (objects / entry["sha256"]).is_file()
-    # the pin is the overlay boot hash over EVERY file (the __pycache__ too, as the overlay hashes the dir)
+    # the pin is the overlay boot hash over every file that ships: never the __pycache__, as in the overlay
     digest = hashlib.sha256()
     for path in sorted(d.rglob("*")):
-        if path.is_file():
+        if path.is_file() and path.suffix != ".pyc":
             digest.update(path.relative_to(d).as_posix().encode() + b"\x00" + path.read_bytes() + b"\x00")
     assert m["pins"]["demo-skill"] == digest.hexdigest()[:6]
 

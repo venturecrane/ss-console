@@ -85,7 +85,9 @@ Rules:
   client spelled out. Open their official text yourself and go through it one
   requirement at a time, against the pages as they will print. Where one says
   which line or how far down the page, look where the words land against the
-  printed line numbers: a line between two numbers is on neither. One they
+  printed line numbers: a line between two numbers is on neither. Where one
+  names the line a part starts at, the part's first line prints level with that
+  number; above it, however little, is not met. One they
   plainly set for that part of the paper and the work does not meet is WRONG,
   also when the paper it started from has the same fault. A general one set
   against how the client's own papers do that part, or one that is arguable, is
