@@ -47,20 +47,20 @@ EVENTS = [
     {
         "event_id": "e1",
         "matter_id": M1,
-        "matter_number": "200213",
+        "matter_number": "932101",
         "subject": "Old deadline",
         "start_time": "2026-01-05T00:00:00Z",
     },
     {
         "event_id": "e2",
         "matter_id": M1,
-        "matter_number": "200213",
+        "matter_number": "932101",
         "subject": "Trial",
         "start_time": "2026-02-01T09:00:00Z",
     },
 ]
 READBACK = (
-    f"[act {PROPOSAL}] Delete 2 Smokeball calendar events: 2 on matter 200213 "
+    f"[act {PROPOSAL}] Delete 2 Smokeball calendar events: 2 on matter 932101 "
     '(2026-01-05 "Old deadline"; 2026-02-01 "Trial"). Should I go ahead?'
 )
 

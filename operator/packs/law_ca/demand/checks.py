@@ -1,6 +1,6 @@
 """What code checks in a demand before it is filed: findings it verifies itself, each holding the letter.
 
-Used by the check before a hand-finished demand is filed (workrunner_adapters/result_check.py):
+Used by the check before a hand-finished demand is filed (document_deliverables/support/result_check.py):
 
 - ``amount_not_admitted``: a dollar amount in the letter that is none of the bills two reads agreed on, their
   total, the amount demanded, or an amount a document the wall kept states; an amount the reads disagreed on

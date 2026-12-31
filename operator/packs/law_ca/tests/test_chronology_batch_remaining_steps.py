@@ -18,8 +18,8 @@ import pytest
 
 from packs.law_ca.chronology import direct as DR
 from packs.law_ca.tests import chron_support as cs, direct_support as ds, visit_support as vs
-from workrunner.api import ModelReply
-from workrunner_adapters import direct_model as DM
+from document_deliverables.runs.api import ModelReply
+from document_deliverables.support import direct_model as DM
 
 #: The stages this change adds, as the firm's setting names them.
 STAGES = ("labels", "revise", "measure", "sort", "cite")

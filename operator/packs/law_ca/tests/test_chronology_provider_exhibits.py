@@ -16,7 +16,7 @@ from typing import Any
 from packs.law_ca.chronology import compose_content as CN, exhibits, filing
 from packs.law_ca.chronology import provider_groups as PG
 from packs.law_ca.tests import chron_support as s
-from workrunner.api import Done, NeedHelp
+from document_deliverables.runs.api import Done, NeedHelp
 
 #: Two providers, cited out of date order: the later PT visit's row comes first.
 ENTRIES = [
@@ -247,7 +247,7 @@ def test_the_whole_kind_files_one_exhibit_per_provider_and_every_citation_lands(
     assert exhibits.missing(table.text_of(table.read_xml(doc)), CC.listed_exhibits(doc), made, set(), rows=1) == []
 
 
-# -- grouping by the old route's rules, and dates that are never empty (seat rehearsal of 201146, 2026-12-10) ----
+# -- grouping by the old route's rules, and dates that are never empty (seat rehearsal of one matter, 2026-12-10) ----
 #
 # The rehearsal made 12 exhibits where the firm's standard gives 7: one system under two names, one provider
 # under spelling, location and capitals variants, and 84 pages of known providers under Unattributed Records.

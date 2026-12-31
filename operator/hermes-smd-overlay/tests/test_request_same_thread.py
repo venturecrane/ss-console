@@ -30,7 +30,7 @@ from tests.conftest import load_plugin
 OPERATOR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(OPERATOR))
 
-from workrunner_adapters import (  # noqa: E402
+from document_deliverables.support import (  # noqa: E402
     finish_from,
     handover_from_worker,
     handover_job,
@@ -252,9 +252,9 @@ def prepared(monkeypatch):
         (row_home / "prepared" / "READY").write_text("")
         return {"state": "ready", "marker": "", "spent_usd": 0.0, "code": None}
 
-    module = types.ModuleType("workrunner_adapters.prepare_matter")
+    module = types.ModuleType("document_deliverables.support.prepare_matter")
     module.prepare = prepare
-    monkeypatch.setitem(sys.modules, "workrunner_adapters.prepare_matter", module)
+    monkeypatch.setitem(sys.modules, "document_deliverables.support.prepare_matter", module)
     real = (
         result_check.flow.checks_for
     )  # the pack's format check needs libraries this environment lacks

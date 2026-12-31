@@ -87,6 +87,10 @@ CODES = frozenset(
         # an our-side drafting refusal or a help question.
         # Never written by a job; listed here so the vocabularies stay one.
         "smd_owed",
+        # 2026-12-30: a firm's drafting cost limit cannot be read, or an email about it did not go or may not
+        # have (workspace_broker/drafting_usage_seat.py). SMD only.
+        "drafting_limit_unread",
+        "drafting_email_failed",
     }
 )
 

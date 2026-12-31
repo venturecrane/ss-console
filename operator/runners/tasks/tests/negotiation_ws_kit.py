@@ -111,7 +111,7 @@ class Smokeball:
         self.crash_on: int | None = None
         self.client = self
 
-    def matter(self, mid: str = M1, number: str = "200123", title: str = "Doe v. Example", rows=None, details=None):
+    def matter(self, mid: str = M1, number: str = "915260", title: str = "Doe v. Example", rows=None, details=None):
         self.matters[mid] = {"id": mid, "number": number, "title": title, "status": "Open"}
         self.other[mid] = [("Sample Mutual", "casey@carrier.example")]
         self.files.setdefault(mid, [])

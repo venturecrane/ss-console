@@ -188,6 +188,40 @@ def test_every_test_file_area_triggers_the_workflow() -> None:
     )
 
 
+# Folders of operator/ whose change runs no suite here, each with why. Anything else must be on a path list.
+NO_SUITE = {
+    "assessment-eval": "TypeScript, run by the repo's own vitest and tsc",
+    "bundles": "a page",
+    "fleet": "which seats run which release: read by the release workflows, pinned in tests/ and bin/tests",
+    "grading": "dated grading runs and their rubric",
+    "observability": "pages",
+    "references": "pages",
+    "ops-machine": "the workspace's image and settings: ops-image.yml builds and boots it; its programs are listed one by one",
+}
+
+
+def _unlisted(folders: dict[str, str], patterns: list[str]) -> list[str]:
+    """Folders of operator/ (each with one file of it) that no pattern takes and nothing excuses."""
+    return [f for f, one in folders.items() if f not in NO_SUITE and not any(_matches(p, one) for p in patterns)]
+
+
+def test_every_folder_is_on_a_path_list_or_excused() -> None:
+    """A folder that moves keeps its suites: on 2026-12-30 three became operator/document_deliverables, and a list
+    that still said only the old names would have run none of them on a change to the new one."""
+    tracked = subprocess.run(
+        ["git", "ls-files", "-z", "--", "operator"], cwd=REPO_ROOT, capture_output=True, text=True, check=True
+    ).stdout.split("\0")
+    folders = {p.split("/")[1]: p for p in tracked if p.count("/") > 1}
+    patterns = _detect.load_patterns(PATHS_FILE)
+    assert len(folders) > 20 and "document_deliverables" in folders
+    assert _unlisted(folders, patterns) == []
+    assert set(NO_SUITE) <= set(folders), "an excuse for a folder that is gone"
+    # FALSIFIER: the same folders on the list as it was before the move, and a folder nobody listed.
+    before = [p for p in patterns if "document_deliverables" not in p]
+    assert _unlisted(folders, before) == ["document_deliverables"]
+    assert _unlisted({"brand_new": "operator/brand_new/a.py"}, patterns) == ["brand_new"]
+
+
 def test_path_list_covers_the_mechanism_itself() -> None:
     paths = _trigger_paths(_load_workflow())
     for repo_rel in (
@@ -959,11 +993,11 @@ def test_every_file_the_seat_image_copies_is_on_the_image_path_list() -> None:
 
 
 def test_the_work_runner_runs_the_suites_and_builds_no_image() -> None:
-    """The rebuilt runner (docs/plans/job-runner/piece-1-frame.md) ships to no seat until
+    """The rebuilt runner (docs/plans/document-deliverables/piece-1-frame.md) ships to no seat until
     piece 2 gives it a publisher, so a change to it runs the suites and builds no image.
-    FALSIFIER: drop operator/workrunner/** from the artifact list and the first assertion
+    FALSIFIER: drop operator/document_deliverables/runs/** from the artifact list and the first assertion
     fails; drop it from the substrate list and the second does."""
-    path = "operator/workrunner/core/runner.py"
+    path = "operator/document_deliverables/runs/core/runner.py"
     assert not _is_image_path(path)
     assert _detect.relevant_paths([path], _detect.load_patterns(PATHS_FILE))
 

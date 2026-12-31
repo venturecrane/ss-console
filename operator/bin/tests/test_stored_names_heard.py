@@ -176,7 +176,7 @@ def _load(name: str, path: Path) -> ModuleType:
     return module
 
 
-candidates = _load("candidates_heard", OPERATOR / "ops-machine" / "finisher" / "candidates.py")
+candidates = _load("candidates_heard", OPERATOR / "document_deliverables" / "pickup" / "candidates.py")
 WAITING = [
     entry(1, "DRAFTING_TASK_SUBMITTED", job_id=A, document_class="memo", mode="draft"),
     entry(2, "MEDCHRON_TASK_SUBMITTED", job_id=B, deliverables=["x"], request_ref="r", trigger="request"),

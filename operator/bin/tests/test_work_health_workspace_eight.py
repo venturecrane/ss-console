@@ -1,6 +1,6 @@
 """Requests worked by the workspace's roles, in the hourly triage (bin/lib/work_health_workspace_eight.py, read in
 work_health_workspace_tasks.py's listing). `fly` is replaced by a fake runner; every id, code and time is invented. The
-lines themselves come from eight.record.listed, tested in eight/tests/test_eight.py."""
+lines themselves come from document_deliverables.record.listed, tested in document_deliverables/tests/test_eight.py."""
 
 from __future__ import annotations
 
@@ -13,6 +13,7 @@ import pytest
 
 from bin.lib import work_health as wh
 from bin.lib import work_health_workspace_eight as eight
+from bin.lib import work_health_workspace_preferences as prefs
 from bin.lib import work_health_workspace_tasks as tasks
 
 NOW = datetime(2026, 12, 24, 18, 0, tzinfo=timezone.utc)
@@ -111,6 +112,12 @@ def test_an_open_request_is_left_alone_while_its_run_goes_on(tmp_path: Path) -> 
     assert not any(c[1:3] == ["ssh", "console"] for c in calls)  # never woken
 
 
+def test_a_request_waiting_for_the_firms_yes_is_never_an_item(tmp_path: Path) -> None:
+    """The seat's own line says it. FALSIFIER: read it as the seat's own hold, and SMD is told to mend the seat."""
+    for word in ("awaiting_approval", "seat_error_awaiting_approval"):
+        assert _look(tmp_path, f"EIGHT {ROW} - {50 * HOUR} stopped:{word} -\n") == ([], {})
+
+
 def test_a_listing_that_did_not_run_is_a_gap_never_none(tmp_path: Path) -> None:
     items, gaps = _look(tmp_path, f"EIGHT {ROW} worker 60 person:cost_limit -\n", listed=False)
     assert items == [] and gaps == {"example-firm": [eight.GAP]}
@@ -143,11 +150,13 @@ def test_a_line_that_is_not_ids_and_codes_is_refused_counted_and_never_echoed(tm
 
 
 def test_the_listing_is_asked_for_the_seats_own_app(tmp_path: Path) -> None:
-    """Without the app, a request no agent has begun may be left out (eight/record.py)."""
+    """Without the app, a request no agent has begun may be left out (document_deliverables/record.py)."""
     calls: list = []
     _look(tmp_path, "", calls=calls)
     (listing,) = [c[-1] for c in calls if c[1:3] == ["ssh", "console"]]
-    assert "-m eight.record --seat-app" in listing and listing.rstrip("'\"").endswith("tasks hermes-example-firm")
+    assert "-m document_deliverables.record --seat-app" in listing and listing.rstrip("'\"").endswith(
+        "tasks hermes-example-firm"
+    )
 
 
 def test_the_shell_half_run_for_real(tmp_path: Path) -> None:
@@ -160,10 +169,38 @@ def test_the_shell_half_run_for_real(tmp_path: Path) -> None:
         return subprocess.run(argv, env=env, capture_output=True, text=True, check=False)  # noqa: S603 - runs our own listing in tmp_path
 
     assert (run().returncode, run().stdout) == (0, "LISTED\n")
-    py = tmp_path / "dev/ss-console/operator/runners/jobs/.venv/bin/python"
+    py = tmp_path / "dev/ss-console/operator/runners/tasks/.venv/bin/python"
     py.parent.mkdir(parents=True)
     py.write_text('#!/bin/sh\necho "$PWD $PYTHONPATH $*"\n')
     py.chmod(0o755)
+    assert run().stdout == "LISTED\n"  # a python, and no stamp: a venv whose making never ended
+    (py.parents[1] / ".jobs-pins.sha256").write_text("invented\n")
     said = run().stdout.splitlines()[0]
     top = f"{tmp_path}/dev/ss-console/operator"
-    assert said.endswith(f"{top} {top}:{top}/runners/jobs -m eight.record --seat-app hermes-example-firm")
+    assert said.endswith(
+        f"{top} {top}:{top}/runners/tasks:{top}/runners/jobs -m eight.record --seat-app hermes-example-firm"
+    )
+
+
+def test_a_request_smd_closed_with_a_reason_is_no_longer_listed(tmp_path: Path) -> None:
+    """2026-12-30: two requests closed in work-health-closed.yaml were still listed an hour later."""
+    contracts = tmp_path / "operator" / "contracts"
+    contracts.mkdir(parents=True)
+
+    def close(seat: str) -> None:
+        entry = f"  - seat: {seat}\n    job: {ROW}\n    reason: nothing was asked\n"
+        (contracts / wh.CLOSED_PATH.name).write_text(f"closed:\n{entry}")
+
+    given = "".join(f"EIGHT {r} confirm 60 person:still_wrong -\n" for r in (ROW, OTHER))
+    kept = f"PREFERENCE {int(NOW.timestamp())} {ROW} not_kept\n"
+    close("another-firm")
+    assert sorted((i.kind, i.job) for i in _look(tmp_path, given + kept)[0]) == [
+        (eight.GIVEN_KIND, ROW),
+        (eight.GIVEN_KIND, OTHER),
+        (prefs.KIND, ROW),
+    ]
+    close("example-firm")
+    assert [i.job for i in _look(tmp_path, given + kept)[0]] == [OTHER]
+    # One still open is listed all the same: closing it here stops nothing on the workspace.
+    (still,) = _look(tmp_path, f"EIGHT {ROW} worker {3 * HOUR} open -\n")[0]
+    assert (still.kind, still.job) == (eight.STALLED_KIND, ROW)

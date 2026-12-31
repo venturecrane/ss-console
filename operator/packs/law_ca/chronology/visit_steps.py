@@ -36,7 +36,7 @@ from packs.law_ca.chronology import cut as CUT
 from packs.law_ca.chronology.cut import signals as CS
 from packs.law_ca.chronology.facts import packet as PK
 from packs.law_ca.chronology.visit_runs import Failed, Runs, Unread
-from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
+from document_deliverables.runs.api import Ctx, Done, NeedHelp, Outcome, Retry
 
 #: Pictures per transcription run; record pages per label run (the old route's ``labels.BATCH``).
 TRANSCRIBE, BATCH = 20, 10

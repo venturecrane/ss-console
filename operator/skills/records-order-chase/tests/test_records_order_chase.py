@@ -66,14 +66,14 @@ READS = {
     "vendorName": "Example Vendor",
     "matters": {
         M_PENDING: {
-            "number": "203508",
+            "number": "984511",
             "client": "Jane Example",
             "locations": [
                 {"id": "1", "request_id": "123456", "name": "Example Community Health Center", "status": "Completed"},
                 {"id": "2", "request_id": "123457", "name": "Example Imaging", "status": "Not Started"},
             ],
         },
-        M_ERROR: {"number": "201208", "client": "John Example", "vendorError": "http_500"},
+        M_ERROR: {"number": "967177", "client": "John Example", "vendorError": "http_500"},
     },
 }
 
@@ -113,9 +113,9 @@ def test_two_matters_one_complete_one_pending_one_erroring(seat, capsys):
     assert dispatch["recipients"] == [RECIPIENT] and dispatch["cc"] == []
     assert "Example Imaging" in body and "123457" in body and "Not Started" in body
     assert "Example Community Health Center" not in body and "123456" not in body
-    assert "Matter 203508, Jane Example" in body
+    assert "Matter 984511, Jane Example" in body
     assert "Ordered: 2026-10-06 (28 days ago)" in body
-    assert "Matter 201208, John Example, order placed 2026-10-20: the vendor did not answer (HTTP 500)" in body
+    assert "Matter 967177, John Example, order placed 2026-10-20: the vendor did not answer (HTTP 500)" in body
     assert "- An order placed 2026-10-21: the order's matter is not on record" in body
     assert dispatch["subject"] == "Records orders: 1 request not yet in, 2 could not be checked"
     assert "—" not in body and "—" not in dispatch["subject"]
@@ -128,7 +128,7 @@ def test_the_follow_up_is_addressed_to_the_vendor_and_states_only_what_was_read(
     assert "Follow-up to send to Example Vendor:" in body
     assert (
         "Could you tell us where request 123457 stands? It is for records from Example Imaging for our client "
-        "Jane Example (our matter 203508), ordered on 2026-10-06. Your system shows it as Not Started."
+        "Jane Example (our matter 984511), ordered on 2026-10-06. Your system shows it as Not Started."
     ) in body
     assert "Nothing has been sent to Example Vendor or to any provider." in body
 
@@ -152,7 +152,7 @@ def test_only_completed_reads_as_in():
 
 def test_a_vendor_404_on_an_ordered_matter_is_listed_not_dropped(seat, capsys):
     reads = json.loads(json.dumps(READS))
-    reads["matters"][M_PENDING] = {"number": "203508", "client": "Jane Example", "vendorError": "http_404"}
+    reads["matters"][M_PENDING] = {"number": "984511", "client": "Jane Example", "vendorError": "http_404"}
     verdict = _run(capsys, orders=ORDERS[:1], reads=reads)
     body = _envelope(seat["home"])["dispatches"][0]["full_body"]
     assert verdict["unchecked"] == 1
@@ -202,7 +202,7 @@ def test_an_unreadable_ledger_sends_nothing(seat, capsys):
 def test_stdout_carries_no_matter_number_name_or_facility(seat, capsys):
     PRE_RUN.run(CFG, read_orders=lambda: ORDERS, read_matters=lambda ids: READS, clock=lambda: NOW)
     out = capsys.readouterr().out
-    for value in ("203508", "201208", "Jane", "Example Imaging", "123457"):
+    for value in ("984511", "967177", "Jane", "Example Imaging", "123457"):
         assert value not in out
 
 
@@ -216,7 +216,7 @@ def test_the_handoff_pairs_each_printed_matter_with_its_order_dates(seat, capsys
     _run(capsys)
     handoff = json.loads((seat["home"] / ".smd" / "pre_run" / "records-order-chase.json").read_text())
     pairs = {r["matterNumber"]: r["dates"] for r in handoff["records"]}
-    assert pairs == {"203508": ["2026-10-06"], "201208": ["2026-10-20"]}
+    assert pairs == {"984511": ["2026-10-06"], "967177": ["2026-10-20"]}
     assert "2026-10-21" in handoff["dates"] and "2026-11-03" in handoff["dates"]
 
 

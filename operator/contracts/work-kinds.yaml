@@ -11,7 +11,7 @@
 # (workspace_broker/task_intake.py); a job that still queues here waits for the
 # workspace's work runner to take it. The note lane sends from the broker with
 # no job run (workspace_broker/note_send.py). Map:
-# docs/plans/job-runner/map.md, "How a request runs today".
+# docs/plans/document-deliverables/map.md, "How a request runs today".
 #
 # WHY THIS EXISTS (2026-11-12, wave 1 item 1.5). A job lane (a paid or queued
 # job the jobs runner executes for a firm) was named in about forty files: the

@@ -85,6 +85,7 @@ interface Setup {
   ages?: Record<string, number> // pid -> seconds running; a process not named has run for hours
   inbox?: string[]
   heldRows?: string[] // rows a person's folder holds
+  stopped?: Record<string, string> // row -> the word its record says it stopped with
   crontab?: string | null // the volume's ~/.crontab; null for none
   image?: 'crontab' | 'crontab-workspace' // whose schedule it is, when no crontab is given
   off?: string // a schedule commented out of it
@@ -124,6 +125,11 @@ function run(s: Setup): { out: string; stopRequested: boolean } {
   for (const name of s.inbox ?? []) writeFileSync(join(home, 'inbox', name), 'task')
   for (const row of s.heldRows ?? [])
     mkdirSync(join(home, 'work', 'x', 'seat', row), { recursive: true })
+  for (const [row, word] of Object.entries(s.stopped ?? {})) {
+    const record = join(home, 'state', 'monitor', 'eight', row)
+    mkdirSync(record, { recursive: true })
+    writeFileSync(join(record, 'state.json'), JSON.stringify({ stopped: word }, null, 1))
+  }
   writeFileSync(join(root, 'uptime'), `${s.uptimeSec ?? 10 * 24 * 3600}.42 1234.5\n`)
   const mode = s.tmux ?? 'ok'
   writeFileSync(
@@ -245,7 +251,7 @@ describe('ops-idle-stop', () => {
     ...REAL_IDLE_PS,
     '50 1 sh /bin/sh -c /opt/ops/bin/ops-supervisor >> /home/ops/logs/monitor.log 2>&1',
     '51 50 ops-supervisor /bin/bash /opt/ops/bin/ops-supervisor',
-    '52 51 python python -m workrunner_adapters.still_ours held ROW',
+    '52 51 python python -m document_deliverables.support.still_ours held ROW',
     '53 51 git git fetch origin main',
     '54 1 ops-claude-fail /bin/bash /opt/ops/bin/ops-claude-failover',
   ]
@@ -341,6 +347,16 @@ describe('ops-idle-stop', () => {
     expect(r.stopRequested).toBe(true)
   })
 
+  it('a request waiting for the firm to approve more drafting does not; one its seat paused does', () => {
+    const inbox = ['monitor-20270101T000000-1-ROWA.md']
+    expect(run({ ...quiet, inbox, stopped: { ROWA: 'awaiting_approval' } }).stopRequested).toBe(
+      true
+    )
+    const paused = run({ ...quiet, inbox, stopped: { ROWA: 'seat_paused' } })
+    expect(paused.out).toContain('busy: firm request open ROWA')
+    expect(paused.stopRequested).toBe(false)
+  })
+
   it('a live lock is busy, as before', () => {
     const r = run({ livePidLock: true, lastBusyAgoSec: 70 * MIN })
     expect(r.out).toContain('busy: lock chronology.lock')
@@ -389,7 +405,7 @@ describe('ops-idle-stop', () => {
       ps: [
         ...IDLE_PS,
         '40 14 ops-library-kee /bin/bash /opt/ops/bin/ops-library-keeper',
-        '41 40 python /home/ops/dev/ss-console/operator/runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper run /home/ops/workrunner',
+        '41 40 python /home/ops/dev/ss-console/operator/runners/tasks/.venv/bin/python -m document_deliverables.support.stock_keeper run /home/ops/workrunner',
       ],
       lastBusyAgoSec: 70 * MIN,
     })

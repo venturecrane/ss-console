@@ -1,4 +1,4 @@
-"""The hand-over row, seat side (docs/plans/job-runner/map.md;
+"""The hand-over row, seat side (docs/plans/document-deliverables/map.md;
 ``workspace_broker/handover.py``).
 
 Every value is invented.
@@ -555,7 +555,7 @@ def test_a_seat_task_held_at_a_filing_stage_stays_smds_with_no_delivery_recorded
 
 
 def test_the_filing_family_has_one_home_read_by_both_sides() -> None:
-    from workrunner_adapters import handover_stops
+    from document_deliverables.support import handover_stops
 
     assert handover_stops.filing_stage is handover.filing_stage
     for code in ("filing_send_unknown", "upload", "deliver_x", "readback_mismatch", "effect_unknown"):

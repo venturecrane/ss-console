@@ -487,7 +487,7 @@ def render_firm_form_letter(
     otherwise the letter prints a marker. Never cite a value from the email.
     The health notice is signed by the matter's ASSISTING staff member (the
     legal assistant on the file), with their email in the letter, and opens
-    "retained by Ms. Rodriguez" from the client contact's own title.
+    "retained by Ms. Example" from the client contact's own title.
 
     Every value is read here from the matter: the client's name, the date of
     loss, the claim number, the carrier and its fax/email/address from the

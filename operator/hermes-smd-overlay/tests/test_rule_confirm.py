@@ -89,7 +89,7 @@ def test_a_tag_that_is_not_the_shape_is_not_a_tag(bad):
 
 OLDER_OUTLOOK = (
     "\n\nFrom: Quill <q@firm.com>\nSent: Thursday, August 21, 2026 6:04 PM\n"
-    f"To: Christine Smith <c@firm.com>\nSubject: RE: 200213\n\n{READBACK}\n"
+    f"To: Christine Smith <c@firm.com>\nSubject: RE: 932101\n\n{READBACK}\n"
 )
 LATER = {
     "gmail": (
@@ -244,7 +244,7 @@ def test_a_subject_line_names_no_act(adapter):
     later = _prompt(
         adapter, "Approved\n\nOn Fri, Quill <q@firm.com> wrote:\n> The memo is filed.\n"
     )
-    later = later.replace("Re: the act you asked about", f"Re: [act {ACT_A}] 200213")
+    later = later.replace("Re: the act you asked about", f"Re: [act {ACT_A}] 932101")
     assert rc.find_tags(later) == (ACT_A,) and rc.answered_tags(later) == ()
 
 

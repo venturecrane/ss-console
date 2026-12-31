@@ -1,4 +1,4 @@
-"""The hand-over row, the seat's half (docs/plans/job-runner/map.md).
+"""The hand-over row, the seat's half (docs/plans/document-deliverables/map.md).
 
 Where the seat would write "SMD owes this" for a stop on the allow-list below,
 the broker marks that same ``smd_owed`` row as a HAND-OVER row: ``taker`` is
@@ -17,7 +17,7 @@ root-owned ``kind-proofs.yaml``, read beside ``work_kind_takers``. A reason not
 listed there never opens a row. Absent or unreadable: off. A seat whose firm's
 workspace runner is held (``workrunner.enabled_kinds`` empty in
 ``ops-machine/workspaces.json``) may list none:
-``ops-machine/finisher/tests/test_workrunner_kinds_built.py`` refuses the merge.
+``ops-machine/tests/test_workrunner_kinds_built.py`` refuses the merge.
 
 ONE ROW PER EMAIL. A partial unique index on the request email over hand-over
 rows. A second admitted stop for the same email opens nothing and answers that
@@ -99,7 +99,7 @@ KIND_TASK_STOPPED = "drafting_job_stopped"
 KIND_MEDCHRON_STOPPED = "medchron_job_stopped"
 KIND_DEMAND_STOPPED = "demand_job_stopped"
 #: Row g (the design's section 1): a job the firm's WORKSPACE ran that ended held on a stop :func:`hands_over`
-#: admits (``workrunner_adapters/handover_stops.py``), opened by the workspace through ``handed_stop_open``
+#: admits (``document_deliverables/support/handover_stops.py``), opened by the workspace through ``handed_stop_open``
 #: (``handover_return.py``). Never a job of the general kind itself (:data:`GENERAL_KIND`).
 KIND_WORKSPACE_STOPPED = "workspace_job_stopped"
 GENERAL_KIND = "as_asked"
@@ -149,12 +149,12 @@ TAKER_SMD = "smd"
 DEADLINE = timedelta(hours=3)
 #: A JOB REQUEST's row (reason :data:`REQUEST`): the whole job is done on the workspace, so its row needs room
 #: for the longest kind's own wall there (each kind's ``[limits] wall_s``, else the work runner's general wall,
-#: ``workrunner_adapters/seat_job.py`` ``WALL_S``, 7 hours, which no kind overrides today), plus the claim and
+#: ``document_deliverables/support/seat_job.py`` ``WALL_S``, 7 hours, which no kind overrides today), plus the claim and
 #: the stage. The workspace stops its worker at the kind's wall or this deadline, whichever comes first
-#: (``workrunner_adapters/handover_worker.py`` ``STOP_BY``, bin/ops-monitor). Bug review of PR #4664: with
+#: (``document_deliverables/support/handover_worker.py`` ``STOP_BY``, bin/ops-monitor). Bug review of PR #4664: with
 #: :data:`DEADLINE` a chronology or demand was swept could-not mid-run and could never be filed.
 REQUEST_DEADLINE = timedelta(hours=12)
-#: A row the workspace finished and STAGED for SMD's check (workrunner_adapters/handover_staged.py): its deadline
+#: A row the workspace finished and STAGED for SMD's check (document_deliverables/support/handover_staged.py): its deadline
 #: moves to this long from the staging (``handover_settle.stage``), so the 3-hour clock never ends a result that
 #: is only waiting on the check. The hourly triage pages while it waits past an hour (bin/lib/work_health_owed.py).
 STAGED_DEADLINE = timedelta(hours=72)
@@ -203,6 +203,7 @@ COLUMNS = {
     "claimed_at": "ALTER TABLE smd_owed ADD COLUMN claimed_at TEXT NOT NULL DEFAULT ''",
     # When the workspace staged its finished result for SMD's check (``handover_settle.stage``).
     "staged_at": "ALTER TABLE smd_owed ADD COLUMN staged_at TEXT NOT NULL DEFAULT ''",
+    "hold_at": "ALTER TABLE smd_owed ADD COLUMN hold_at TEXT NOT NULL DEFAULT ''",
 }
 INDEX_SQL = "CREATE UNIQUE INDEX IF NOT EXISTS smd_owed_handover_email ON smd_owed (request_ref) WHERE reason != ''"
 _STAMP = "%Y-%m-%dT%H:%M:%S."
@@ -252,7 +253,7 @@ def tasks_of(env: Mapping[str, Any]) -> list[dict[str, Any]]:
     return [{**on, **block} for block in env.get("submitted") or [{"id": FIRST_TASK, "envelope": {}}]]
 
 
-#: THE FILING FAMILY, one home for the seat and the workspace (``workrunner_adapters/handover_stops.py`` reads it):
+#: THE FILING FAMILY, one home for the seat and the workspace (``document_deliverables/support/handover_stops.py`` reads it):
 #: an ending or reason of a filing, upload or delivery stage, or of a filing whose outcome is unknown. Whether
 #: anything reached the matter is yes or cannot be told, so it fails closed: SMD's, for a correction or a read of
 #: the matter, never a fresh do. Matched on the code's start (``upload: ...``, ``filing_send_unknown``,
@@ -320,14 +321,14 @@ def _stamp(dt: datetime) -> str:
     return dt.strftime(_STAMP) + f"{dt.microsecond // 1000:03d}Z"
 
 
-def held_for(conn: sqlite3.Connection, request_ref: str, internal: frozenset[str]) -> str:
+def held_for(conn: sqlite3.Connection, request_ref: str, rules: frozenset[str]) -> str:
     """``handed`` when the email already has a hand-over row (any state), ``owed`` when SMD owes it
-    by hand (an open row, SMD's own rule tasks aside), else "". A row the seat answered itself holds nothing:
+    by hand (an open row, one about a rule it states aside), else "". A row the seat answered itself holds nothing:
     its reason is emptied at its close (``seat_note.answered``), which also takes it out of :data:`INDEX_SQL`."""
     if conn.execute("SELECT 1 FROM smd_owed WHERE request_ref=? AND reason != '' LIMIT 1", (request_ref,)).fetchone():
         return "handed"
     kinds = conn.execute("SELECT kind FROM smd_owed WHERE request_ref=? AND closed_at IS NULL", (request_ref,))
-    return "owed" if any(r[0] not in internal for r in kinds) else ""
+    return "owed" if any(r[0] not in rules for r in kinds) else ""
 
 
 def filed(row: Mapping[str, Any]) -> bool:
@@ -437,7 +438,10 @@ def sweep(db_path: str, append: Callable[[dict[str, Any]], Any] | None, now: dat
     late = [
         str(r["id"])
         for r in rows
-        if r.get("taker") == TAKER_WORKSPACE and r.get("deadline_at") and str(r["deadline_at"]) <= due
+        if r.get("taker") == TAKER_WORKSPACE
+        and r.get("deadline_at")
+        and str(r["deadline_at"]) <= due
+        and not r.get("hold_at")  # it waits on the firm's yes, and its deadline starts when it is released
     ]
     return [owed_id for owed_id in late if end_could_not(db_path, append, owed_id, "deadline")]
 
@@ -456,6 +460,9 @@ def sweep_verb(
             handover_mail.fill(broker.audit_db_path, handover_mail.resolver(broker.msgraph))
         except Exception:  # never stops the clock: the ids are filled on a later sweep
             logger.exception("handover: the request ids could not be filled")
+    from . import drafting_usage_mail
+
+    drafting_usage_mail.tick(broker)
     _ops_reconcile(broker)
     return {"ok": True, "ended": sweep(broker.audit_db_path, ledger.append if ledger is not None else None)}
 

@@ -20,7 +20,7 @@ from workspace_broker.tests.test_reply_binding import MAILBOX, FakeMailbox, _bro
 
 ROOT = {"peer_pid": 1, "peer_uid": 0}
 FIRM = "assistant@firm.example"
-CANDIDATES = Path(__file__).resolve().parents[2] / "ops-machine" / "finisher" / "candidates.py"
+CANDIDATES = Path(__file__).resolve().parents[2] / "document_deliverables" / "pickup" / "candidates.py"
 
 
 @pytest.fixture(autouse=True)

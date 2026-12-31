@@ -220,7 +220,7 @@ def cited_matters(body: str, known_numbers: Iterable[str] = ()) -> set[str]:
     length-desc sort is for determinism only: with ``\\b`` on both ends a
     prefix token fails its trailing boundary and the engine backtracks to the
     longer match, so ordering cannot change what is found. This pass is what
-    lets the gate see a firm's bare-digit matter numbers ("201537", "4853"),
+    lets the gate see a firm's bare-digit matter numbers ("979788", "4013"),
     which ``_MATTER_NUM_RE`` deliberately does not match — no shape can, at
     acceptable precision. Same safety argument the module already states for
     IGNORECASE: only tokens that resolve to a matter this session actually

@@ -1,8 +1,8 @@
-"""The hand-over's return, seat side (docs/plans/job-runner/map.md).
+"""The hand-over's return, seat side (docs/plans/document-deliverables/map.md).
 
 The firm's workspace takes an open hand-over row (``handover.py``), does the work, and reports back here
 through four root-only verbs, each run by root's ``tasks.handover_seat`` command, which the workspace
-driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
+driver calls over the seat's own ssh (``document_deliverables/support/seat_calls.py``):
 
 * ``handed_row``: one open hand-over row with what the workspace lays out as inputs: the request
   email's id, the matter, the stop, the deadline, the envelope the seat recorded (the request's own
@@ -28,7 +28,7 @@ driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
   (``handover.COULD_NOT``), goes back to SMD and pages (``handover.end_could_not``). What the agent saw
   never reaches the seat: only the code.
 * ``handed_stage``: the workspace finished the row and STAGED it for SMD's check
-  (workrunner_adapters/handover_staged.py): nothing filed, nothing sent. The row stays open and the
+  (document_deliverables/support/handover_staged.py): nothing filed, nothing sent. The row stays open and the
   workspace's; ``staged_at`` is set once and its deadline moves to ``handover.STAGED_DEADLINE`` from then, so
   the seat's 3-hour clock never ends a result that only waits on the check. A row not open, or not the
   workspace's, is refused.
@@ -264,10 +264,12 @@ def read_open(db_path: str, owed_id: str) -> sqlite3.Row:
     return row
 
 
-def read_row(db_path: str, owed_id: str) -> dict[str, Any]:
-    """The open hand-over row the workspace works from, claimed. Refused unless open and the workspace's."""
+def read_row(db_path: str, owed_id: str, claim: bool = True) -> dict[str, Any]:
+    """The open hand-over row the workspace works from, claimed. Refused unless open and the workspace's. One that
+    waits for the firm (``drafting_usage_seat.row``) stays unclaimed: nothing of it has begun."""
     read_open(db_path, owed_id)
-    handover_settle.claim(db_path, owed_id)
+    if claim:
+        handover_settle.claim(db_path, owed_id)
     row = read_open(db_path, owed_id)
     env = _envelope(row["envelope_json"])
     guess = env.pop("matter", {}) if _inferred(env) else {}
@@ -492,8 +494,6 @@ def open_stop(
     the stop is SMD's alone, the job filed something, the email's hand-over already ended (one per email: a
     could-not is final), or the row could not be written. True when the email's row is open with the
     workspace, new or already (no second hand-over for one request)."""
-    from . import smd_owed
-
     if kind == handover.GENERAL_KIND or not _KIND.match(kind) or not _ULID.match(job_id):
         return False
     try:
@@ -615,22 +615,20 @@ def _answer(fn: Callable[[], dict[str, Any]]) -> dict[str, Any]:
 
 
 def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
+    from . import drafting_usage_seat, handover_mail
+
     db = _db(broker)
     if action == "handed_row":
         owed = str(request.get("owed_id") or "")
         if broker.msgraph is not None:
-            from . import handover_mail
-
             try:
                 handover_mail.fill(db, handover_mail.resolver(broker.msgraph))
             except Exception:  # noqa: BLE001 - the row is answered all the same; its ids are filled later
                 pass
-        return _answer(lambda: handover_settle.row_answer(broker.msgraph, read_row(db, owed)))
+        return _answer(lambda: handover_settle.row_answer(broker.msgraph, drafting_usage_seat.row(broker, db, owed)))
     if action == "handed_mail":
         if broker.msgraph is None:
             return {"ok": False, "error": "no_mailbox"}
-        from . import handover_mail
-
         ops = broker.msgraph
         return _answer(lambda: handover_mail.mail(db, ops, str(request.get("owed_id") or "")))
     if action == "handed_deliver":

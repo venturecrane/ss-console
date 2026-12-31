@@ -1,4 +1,4 @@
-"""A litigation list a request asked for, built whole at $0: the workspace's ready-made run (workrunner_adapters/
+"""A litigation list a request asked for, built whole at $0: the workspace's ready-made run (document_deliverables/support/
 litigation_sitting.py ``build``) and the jobs runner's own job, over the REAL broker, ledger and seat commands. The job
 runs from a past run's saved reads behind the dry sitting's two doors (litigation_dry.py): no model is called, nothing
 is written to the firm's system, and no network is opened. Every name, id and value here is invented."""
@@ -30,8 +30,8 @@ from tasks.dry_seat import FILINGS
 from tasks.paid import session as paid_session
 from tasks.litigation import workspace_task as wj
 from tasks.litigation.discovery12 import carry
-from workrunner_adapters import litigation_accept, litigation_dry
-from workrunner_adapters import litigation_sitting as ls
+from document_deliverables.support import litigation_accept, litigation_dry
+from document_deliverables.support import litigation_sitting as ls
 
 
 class _Seat:

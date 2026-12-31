@@ -3,7 +3,7 @@
 The instruction handed to the drafting model, after
 `operator/templates/drafting/drafting-discipline.md` has been loaded verbatim. This is
 the reusable form of the prove-out's WS3 instruction
-(`venturecrane/engagements:operator/customers/ashton-price/prove-out/prompts/ws3-demand-instruction.txt`),
+(archive: `ashton-price/prove-out/prompts/ws3-demand-instruction.txt`),
 generalized from one fictional claimant to any matter and hardened with what the
 graded run found.
 

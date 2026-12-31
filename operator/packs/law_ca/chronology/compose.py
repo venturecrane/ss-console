@@ -31,7 +31,7 @@ from packs.law_ca.chronology import cite_files, common, compose_check as CC, com
 from packs.law_ca.chronology import finish, short_form, table, values
 from packs.law_ca.chronology.facts import write as FW
 from packs.law_ca.chronology.facts.numbers import EX_CITE
-from workrunner.api import Ctx, Done, NeedHelp, Outcome
+from document_deliverables.runs.api import Ctx, Done, NeedHelp, Outcome
 
 ANSWER = "chronology.docx"
 #: The help stop of a document code would not vouch for after the one repair (kind.toml [stops]).
@@ -140,7 +140,7 @@ def _run(ctx: Ctx, key: str, reads: list[Any], version: str) -> tuple[dict[str, 
     return reply, (ctx.kept(made) if made is not None else None), common.usage(reply)
 
 
-#: The last lines of a repair's problems: it ends with a file, or with its reason (201146, 2026-12-10: a repair
+#: The last lines of a repair's problems: it ends with a file, or with its reason (2026-12-10: a repair
 #: ran 10 turns and 44 seconds and left nothing, and the hold said only that no file was written).
 REPAIR_ENDING = (
     f"End with {ANSWER}. If you cannot make it, write reason.txt in the same folder instead, one line saying what "

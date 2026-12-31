@@ -1,10 +1,10 @@
 # Demand drafting routine (on request)
 
-> **Replaced.** This describes the first design, a task queued on the seat. A demand request is now handed at intake to the firm's ops workspace, where the Document Deliverables System makes and checks it (`operator/eight/README.md`). The act and the scope below still hold; "How it runs" does not.
+> **Replaced.** This describes the first design, a task queued on the seat. A demand request is now handed at intake to the firm's ops workspace, where the Document Deliverables System makes and checks it (`operator/document_deliverables/README.md`). The act and the scope below still hold; "How it runs" does not.
 
 **Status:** the runner is built, not yet deployed (2026-10-06): `operator/runners/tasks/tasks/demand/` (stages 1 to 8), the daemon's demand queue (`demand_work_kind.py`, its own slot beside the chronology), and the firm inputs in engagements `operator/customers/ashton-price/demand/` (voice, skeleton, prompts, house reference, `demand-firm.yaml` pinning each by sha256). The request edge (broker verbs, overlay tool, the skill's REQUEST and DELIVER modes) is built separately. The Captain decided on 2026-10-06 that the firm's own request is the go-ahead. Every figure below was measured on real matters between 2026-09-01 and 2026-09-24. Nothing is estimated unless it says so.
 
-**What it replaces:** today a session drives the laptop drafting pipeline (engagements `tools/drafting`, `tools/medchron`) by hand. On 2026-09-24 that took 5 h 14 min for four matters, because the drafting stages themselves (about 25 minutes per demand) sat inside queue waits, seat-transport failures and rework. Why, and the evidence: `docs/runbooks/operator/incidents/2026-09-24-demand-batch-took-five-hours.md`.
+**What it replaces:** today a session drives the laptop drafting pipeline (archive: `ashton-price/tools/drafting`, `tools/medchron`) by hand. On 2026-09-24 that took 5 h 14 min for four matters, because the drafting stages themselves (about 25 minutes per demand) sat inside queue waits, seat-transport failures and rework. Why, and the evidence: `docs/runbooks/operator/incidents/2026-09-24-demand-batch-took-five-hours.md`.
 
 ## The act
 
@@ -38,7 +38,7 @@ Stages, in order. Nothing paid runs before stage 3 passes.
 4. **Summarise the record** in parallel, **streamed live** (not Batch), in chunks of about 120K characters.
 5. **Compose** the demand (streamed).
 6. **Audit** every factual sentence against the summary (live), then **repair** the flagged sections, then **re-audit**. The auditor receives the skeleton, so the firm's standing boilerplate is not flagged as invented.
-7. **Render** into the firm's own demand file and **check the format** before filing: `house_docx.py` renders into the content-free copy of a firm demand, and `format_check.py` must pass (engagements `operator/customers/ashton-price/tools/drafting/`). The connector's generic `render_docx_draft` is not the demand renderer: its layout is not the firm's and it refuses the em dashes the firm's demands use.
+7. **Render** into the firm's own demand file and **check the format** before filing: `house_docx.py` renders into the content-free copy of a firm demand, and `format_check.py` must pass (archive: `ashton-price/tools/drafting/`; in the runner, `tasks/demand/house.py` and `tasks/drafting/format_check.py`). The connector's generic `render_docx_draft` is not the demand renderer: its layout is not the firm's and it refuses the em dashes the firm's demands use.
 8. **File and read back:** create the matter folder, register each file and upload its bytes, then poll until the stored name and size match.
 9. **Reply** to the requester with the folder name and the items that need the attorney.
 

@@ -856,6 +856,14 @@ matter_file_delivery:
   recipients:
     - '@smdopslab.onmicrosoft.com'
   review_first: 0 # as ashton-price: no files reply waits for SMD (Captain, 2026-12-11)
+# ---- DRAFTING COST LIMIT ----
+# Mirrors ashton-price (2026-12-30).
+drafting_cost_limit:
+  per_cycle_usd: 3500 # new drafting waits for a firm administrator's yes at this total
+  tell_at_usd: 2800 # the administrators are told once at this total
+  ask_step_usd: 1000 # how much more the email at the limit asks for
+  work_kinds: [medchron, demand, drafting]
+  copy_to: [team@smd.services] # copied on both emails
 logic_in_code:
   library_setup: enforce
   # Mirrors ashton-price (2026-11-21): the lanes read confirmed wording rules.

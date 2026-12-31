@@ -3,7 +3,7 @@
 Ported from the old route (``runners/tasks/tasks/stages/visit_check_rules.py`` and
 ``medchron/update/values.py``) in the fact list's reading (the old ``v1``); the page check adds its own
 steps through ``prep``'s `before` (``pagecheck.reading``). The pack imports
-only the standard library, ``workrunner.api`` and itself, so the code is copied, not shared. The parity
+only the standard library, ``document_deliverables.runs.api`` and itself, so the code is copied, not shared. The parity
 test (``runners/tasks/tests/test_chron_facts_parity.py``) runs both copies on the same made-up text until the
 old route is removed.
 
@@ -22,7 +22,7 @@ Key = tuple[Hashable, int]
 
 #: A citation as an entry prints it: "(Exhibit 4 - p. 3-5)" or "(FILE: a.pdf, p. 2)".
 #: A FILE citation's name may hold one level of parentheses: a pull names a second copy "X (1).pdf", and a
-#: citation of it read as no citation left a whole visit with none (201146 row 184, 2026-12-10).
+#: citation of it read as no citation left a whole visit with none (row 184 of one chronology, 2026-12-10).
 CITES = re.compile(r"\((?:Exhibit \d+[^()]*|FILE:(?:[^()]|\([^()]*\))*)\)")
 #: An exhibit citation, loosely spelled, taken out before numbers are read.
 CITE = re.compile(r"\(Exhibit (\d+)\s*(?:-\s*p\.\s*([0-9,\s\-]+?))?\s*(?:,\s*machine transcription)?\)")

@@ -158,7 +158,7 @@ _WORKSPACE_TODO = (
     "Nothing to do while the workspace has it: if it is not delivered by {due} the seat ends it and pages SMD."
 )
 _COULD_NOT = "Handed to the firm's workspace ({reason}), which could not finish it; ours again: "
-#: A hand-over the workspace finished and STAGED for SMD's check (workrunner_adapters/handover_staged.py):
+#: A hand-over the workspace finished and STAGED for SMD's check (document_deliverables/support/handover_staged.py):
 #: nothing filed and no reply sent. ONE RULE: listed while the row is open and the workspace's, whatever ends
 #: it (the finish, the row ended back to SMD, delivered another way), and a MISS once it has waited past
 #: STAGED_AFTER. The seat's deadline for it is the longer staged one (handover.STAGED_DEADLINE).
@@ -175,8 +175,8 @@ _STAGED_MISS = (
 _STAGED_TODO = (
     "Open a session on the firm's workspace (ops <client>): it takes the row's waiting task, which names "
     "~/workrunner/{owed}/staged/staged.json and the one finish command. With no staged.json its save was cut short: "
-    "go on with workrunner_adapters.hand_finish save {owed}. If the check fails, end the row back "
-    "to SMD with workrunner_adapters.hand_closed (--end-row) and do it by hand. The seat ends it at {due}."
+    "go on with document_deliverables.support.hand_finish save {owed}. If the check fails, end the row back "
+    "to SMD with document_deliverables.support.hand_closed (--end-row) and do it by hand. The seat ends it at {due}."
 )
 #: How long a hand-over row may wait with the workspace before its first read (the claim, ``claimed_at``) and
 #: still be on its way: the tick offers it every 10 minutes, behind at most a live document job. Past this, a row
@@ -194,6 +194,11 @@ _NOT_STARTED_TODO = (
     "(conversation_id)? Fix what stopped it; the tick takes the row on its next run. If it will not run before its "
     "deadline ({due}), the seat ends it and pages."
 )
+#: New drafting the seat holds until the firm approves a higher amount for the cycle (workspace_broker/
+#: drafting_usage_seat.py). Its own kind: nobody waits on SMD, so it is never a miss and never a reminder.
+KIND_AWAITING = "waiting_on_firm"
+_AWAITING = "Drafting asked for at {at} waits for the firm to approve a higher amount for this billing cycle. Request email {ref}."
+_AWAITING_TODO = "Nothing: it starts by itself once the firm approves, or when the next cycle begins."
 _TODO = {
     "drafting_waiting": (
         "Make the change by hand on the draft that job filed (runbook drafting-deliver-by-smd), or resume the job "
@@ -326,6 +331,8 @@ def _line(
         "due": hhmm(due) if due is not None else "(no deadline recorded)",
     }
     late = (now - ts) if now is not None else timedelta(0)
+    if taker == "workspace" and md.get("hold_at"):
+        return item(seat, KIND_AWAITING, f"owed:{owed_id}", ts, _AWAITING.format(**fill), _AWAITING_TODO, job=owed_id)
     if (
         reason
         and taker == "workspace"
@@ -413,6 +420,7 @@ __all__ = [
     "CODE",
     "INTERNAL_KINDS",
     "KIND",
+    "KIND_AWAITING",
     "KIND_NOT_STARTED",
     "KIND_RULE_TASK",
     "KIND_STAGED",

@@ -138,6 +138,11 @@ KIND_OPS = "ops_request"
 #: The hourly triage still lists each, as ours to record, until it is closed,
 #: so a rule is never lost.
 INTERNAL_KINDS = frozenset({KIND_RULE, KIND_NEEDS_PERSON})
+#: Every item that is about a RULE its email states. The email may ask for work beside it, and an item about the rule
+#: never means SMD has that work: not for its hand-over (:func:`record`), nor for a reply it is owed (:func:`_open_for`).
+#: 2026-12-30: one email stated a rule and asked for documents to be corrected; the rule's item, opened because its
+#: save had timed out, was read as "SMD has this email", and the work never reached the workspace.
+RULE_KINDS = INTERNAL_KINDS | {KIND_INSTALL, KIND_RULE_UNRECORDED, KIND_NOT_RECORDED}
 #: The kinds the agent may record (the others are the broker's own).
 AGENT_KINDS = frozenset({KIND_HELP, KIND_RULE, KIND_NOT_RECORDED, KIND_NOT_FULFILLED, KIND_RULE_UNRECORDED})
 _LANE = {
@@ -203,6 +208,8 @@ OWED_COLUMNS = (
     "claimed_at",
     # When the workspace staged its finished result for SMD's check: the triage lists it waiting on the check.
     "staged_at",
+    # Since when a drafting request has waited for the firm to approve a higher amount (drafting_usage_seat.py).
+    "hold_at",
 )
 
 _OPEN_SQL_NO_TASKS = (
@@ -297,7 +304,7 @@ def record(
                 if close_first and reason:
                     lane, klass, number = close_first
                     _close_answered(conn, lane, request_ref, klass, number, f"handed to the workspace ({kind})")
-                held = handover.held_for(conn, request_ref, INTERNAL_KINDS) if reason else ""
+                held = handover.held_for(conn, request_ref, RULE_KINDS) if reason else ""
                 if held == "handed":
                     conn.rollback()  # the email's row exists already: nothing of ours is written
                     return True
@@ -641,22 +648,18 @@ def owe_not_fulfilled(
 def _open_for(db_path: str, request_ref: str) -> bool:
     """An item already owes this email's ask (an open operations request
     does: the Operator's one reply to it is "Let me look into that", and SMD's
-    decision is that answer). SMD's own rule tasks and an
-    install failure do not: they close when the rule is recorded or installs,
-    and an ask beside the rule would then be owed nowhere (review 2026-12-02)."""
+    decision is that answer). An item about a rule (:data:`RULE_KINDS`) does not: it closes when the
+    rule is recorded or installs, and an ask beside the rule would then be owed nowhere (review 2026-12-02)."""
     try:
         conn = _connect(db_path)
         try:
-            row = conn.execute(
-                "SELECT 1 FROM smd_owed WHERE request_ref=? AND closed_at IS NULL AND kind NOT IN (?, ?, ?, ?) LIMIT 1",
-                (request_ref, KIND_RULE, KIND_NEEDS_PERSON, KIND_INSTALL, KIND_RULE_UNRECORDED),
-            ).fetchone()
+            kinds = conn.execute("SELECT kind FROM smd_owed WHERE request_ref=? AND closed_at IS NULL", (request_ref,))
+            return any(kind not in RULE_KINDS for (kind,) in kinds)
         finally:
             conn.close()
     except sqlite3.Error:
         logger.exception("smd_owed: the open items for a request could not be read")
         return False  # recorded again rather than lost
-    return row is not None
 
 
 def open_verb(

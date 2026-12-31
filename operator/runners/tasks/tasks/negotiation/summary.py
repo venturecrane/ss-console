@@ -3,7 +3,7 @@
 WHY. The 10/9/26 backfill opened each tab it filled with a summary ("Entered
 10/9/26 from the offer letters and emails saved in this file. Latest: our
 $1,000,000 demand of 7/28/26 has no response in the file."). The first live
-negotiation run (2026-10-10) added the carrier's $956,000 tender beneath it,
+negotiation run (2026-10-10) added the carrier's $820,000 tender beneath it,
 and the summary went on telling the firm the demand had no response: a false
 statement in the firm's own record. So when a run writes a row, it rewrites the
 summary's "Latest:" part from the tab as it now stands.

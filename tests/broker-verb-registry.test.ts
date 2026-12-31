@@ -285,6 +285,11 @@ const EXPECTED_VERBS = [
   'staff_reassign_go',
   'staff_reassign_submit',
   'suppressed_wake_append',
+  // What each request's drafting cost, reported by the firm's workspace; and the turn's two tools on it, each
+  // answering its email itself (drafting_usage_verbs.py).
+  'usage_report',
+  'drafting_usage_read',
+  'drafting_usage_approve',
   // What this mailbox already sent in the turn's own thread, and the drafting
   // files delivered for it (thread_recent.py): the turn's context.
   // The one message of ours the turn's email answers, for reading it (thread_recent.py).

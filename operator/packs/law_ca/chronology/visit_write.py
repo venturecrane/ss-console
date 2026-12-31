@@ -40,7 +40,7 @@ from packs.law_ca.chronology.pagecheck.entry import Entry, VisitPages
 from packs.law_ca.chronology.visit_facts import packets_of, row_of
 from packs.law_ca.chronology.visit_runs import Failed, Runs, Unread
 from packs.law_ca.chronology.visit_steps import texts_of
-from workrunner.api import Ctx, Done, NeedHelp, Outcome, Retry
+from document_deliverables.runs.api import Ctx, Done, NeedHelp, Outcome, Retry
 
 #: The words a date cell holds for an entry of undated pages.
 NO_DATE = "Date not stated"
@@ -158,7 +158,7 @@ class _Writer:
             raise Failed(f"prose:{v['vid']}", "no entry, though the visit's reading gave facts")
         if text is None:
             return False
-        # The prose writer types each citation's file name: it is written as the records store it (201146: a
+        # The prose writer types each citation's file name: it is written as the records store it (one matter: a
         # stored name's double space came back single, and the visit's citations matched no file).
         text = cite_files.canonical(text, {str(f) for f, _p in [*v["pages"], *v["cited"]]})
         self.texts[v["vid"]] = text

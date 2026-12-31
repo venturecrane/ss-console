@@ -58,9 +58,9 @@ def test_the_selector_reads_counter_and_998_only_as_words(name, want):
 # ---- the notice --------------------------------------------------------------------------
 def test_the_notice_names_matter_party_amount_date_and_the_entry():
     rec = {"event": _offer(), "status": "written", "row": 2}
-    text = N.compose({"number": "200123", "title": "Doe v. Example"}, DOC, rec)
+    text = N.compose({"number": "915260", "title": "Doe v. Example"}, DOC, rec)
     assert text.splitlines() == [
-        'New offer on matter 200123, "Doe v. Example".',
+        'New offer on matter 915260, "Doe v. Example".',
         'Example Mutual offer of $15,000 dated 10/7/26, per "Offer letter 10-07.pdf" letter.',
         "Entered in Negotiation Details, row 3.",
     ]
@@ -79,16 +79,16 @@ def _unquoted_capitals(text: str) -> list[str]:
 def test_capitals_in_the_firms_record_names_ride_inside_double_quotes():
     doc = {**DOC, "name": "SETTLEMENT OFFER LETTER 10-07.pdf"}
     rec = {"event": _offer(), "status": "written", "row": 0}
-    text = N.compose({"number": "201167", "title": "JONES, MARIA v. ACME TRUCKING"}, doc, rec)
+    text = N.compose({"number": "964966", "title": "JONES, MARIA v. ACME TRUCKING"}, doc, rec)
     assert _unquoted_capitals(text) == [], text
-    unread = N.compose({"number": "201167", "title": "JONES v. ACME"}, doc, {**rec, "unread": True})
+    unread = N.compose({"number": "964966", "title": "JONES v. ACME"}, doc, {**rec, "unread": True})
     assert _unquoted_capitals(unread) == [], unread
 
 
 def test_a_double_quote_in_a_record_name_cannot_end_the_quoting_early():
     doc = {**DOC, "name": 'OFFER "FINAL" LETTER.pdf'}
     rec = {"event": _offer(), "status": "written", "row": 0}
-    text = N.compose({"number": "201167", "title": 'SMITH "JUNIOR" v. ACME'}, doc, rec)
+    text = N.compose({"number": "964966", "title": 'SMITH "JUNIOR" v. ACME'}, doc, rec)
     assert _unquoted_capitals(text) == [], text
 
 
@@ -97,13 +97,13 @@ def test_a_pipe_in_a_record_name_never_reaches_the_alert():
     (overlay _PIPE_ROW), which held the alert."""
     doc = {**DOC, "name": "Offer | Example Mutual | 10-07.pdf"}
     rec = {"event": {**_offer(), "by": "Example | Mutual"}, "status": "written", "row": 0}
-    text = N.compose({"number": "202508", "title": "Doe | Roe | MVA"}, doc, rec)
+    text = N.compose({"number": "984185", "title": "Doe | Roe | MVA"}, doc, rec)
     assert "|" not in text, text
 
 
 def test_a_not_entered_notice_asks_for_the_letter_to_be_checked():
     rec = {"event": _offer(), "status": "not_entered", "reason": "the tab's ten rows are full"}
-    text = N.compose({"number": "200123", "title": ""}, DOC, rec)
+    text = N.compose({"number": "915260", "title": ""}, DOC, rec)
     assert text.endswith("Not entered in Negotiation Details, please check the letter: the tab's ten rows are full.")
 
 

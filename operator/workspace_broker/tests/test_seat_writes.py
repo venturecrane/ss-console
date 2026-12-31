@@ -14,7 +14,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from eight.plumbing import Row, thread
+from document_deliverables.plumbing import Row, thread
 from workspace_broker import audit_verbs, handover_return, seat_note, seat_writes, smd_owed
 from workspace_broker.tests import broker_kit
 
@@ -124,7 +124,7 @@ def test_a_write_with_no_known_outcome_is_said_to_be_unknown(seat: Seat, status:
 
 def test_both_workspace_readers_leave_an_act_of_unknown_outcome_to_be_done() -> None:
     """The words printed beside a note forbid redoing what it lists; what the note calls "yours" is not forbidden."""
-    from workrunner_adapters import tool_says
+    from document_deliverables.support import tool_says
 
     assert "yours" in seat_writes.UNKNOWN
     for words in (thread.NOTE_WORDS, tool_says.SEAT_NOTE_HEAD):

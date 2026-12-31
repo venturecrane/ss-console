@@ -39,7 +39,7 @@ def _signed_in(status: int) -> Exception:
 def _seat(tmp_path: Path, monkeypatch: Any, fault: Exception) -> Seat:
     """Two matters with a new offer each; every ask for the first one's file ends in ``fault``."""
     seat = Seat(tmp_path, monkeypatch)
-    for mid, number in ((M1, "200123"), (M2, "200456")):
+    for mid, number in ((M1, "915260"), (M2, "935993")):
         seat.sb.matter(mid, number)
         arrivals.commit("negotiation", mid, [], data=seat.state)
     seat.sb.add_file("bad", "Offer", b"", "2026-10-05T17:00:00Z")
@@ -84,7 +84,7 @@ def test_a_file_never_served_has_its_three_tries_and_the_other_matters_offer_is_
         told.append([n["matter_number"] for n in seat.notices(task)])
         tries.append(state_mod.load(seat.state / state_mod.ATTEMPTS, {}).get("bad"))
     assert [r["offer_amount"] for r in seat.sb.tabs[M2][0]["rows"].values()] == ["15000"]
-    assert (told, tries) == ([["200456"], [], ["200123"], []], [1, 2, None, None])
+    assert (told, tries) == ([["935993"], [], ["915260"], []], [1, 2, None, None])
 
 
 @pytest.mark.parametrize(

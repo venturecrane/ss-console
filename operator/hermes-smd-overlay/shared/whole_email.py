@@ -31,7 +31,7 @@ WHAT THIS HOLDS, in code, per email turn, keyed by the email that opened the tur
 What is NEVER refused here, at any count: a write of any class (moving or copying files on the matter, filing
 an email or an attachment, a served document's capture, a memo, a task, a calendar entry, invoice intake), a
 lane submit, a metadata read, a send to someone other than the sender. The workspace lead has no tool for
-those acts (``workrunner_adapters/row_tools.py``), so they stay the seat's. After :data:`REFUSALS_BEFORE_ALL`
+those acts (``document_deliverables/support/row_tools.py``), so they stay the seat's. After :data:`REFUSALS_BEFORE_ALL`
 refusals in one email's turn, the cut-off's own classes (outside-text reads, replies to the sender, code) are
 all refused with :data:`ALL_REFUSAL`, so a model that keeps calling ends its turn; its acts on the file still run.
 

@@ -406,7 +406,7 @@ def test_an_old_ledger_gains_the_revise_column(tmp_path) -> None:
 
 
 def test_after_an_answered_revision_the_next_reply_revises_the_same_files(tmp_path) -> None:
-    """2026-12-14 (workrunner_adapters/seat_answered.py): a formatting revision code proved needs nothing is
+    """2026-12-14 (document_deliverables/support/seat_answered.py): a formatting revision code proved needs nothing is
     recorded as delivered with the delivered files themselves, by the same ids and sha256s. The next reply in the
     thread revises those same files, never a delivery of nothing. FALSIFIER: record the answered job with no
     files and the next reply has nothing to revise."""

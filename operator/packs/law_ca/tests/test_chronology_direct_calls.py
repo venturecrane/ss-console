@@ -17,7 +17,7 @@ import pytest
 from packs.law_ca.chronology import common, direct as DR
 from packs.law_ca.tests import chron_support as cs, direct_support as ds, visit_support as vs
 from packs.law_ca.tests.test_chronology_visit_method import PROSE_WHOLE
-from workrunner.api import Done, ModelReply, NeedHelp
+from document_deliverables.runs.api import Done, ModelReply, NeedHelp
 
 #: The agent sessions the direct route keeps: the firm's form and the composed chronology read folders and write
 #: Word files (the prose writer too, which this matter never needs).

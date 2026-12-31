@@ -72,6 +72,10 @@ CODES = frozenset(
         "ending_unrecorded",
         "served_owed",
         "smd_owed",
+        # 2026-12-30: a firm's drafting cost limit cannot be read, or an email about it did not go or may not
+        # have (workspace_broker/drafting_usage_seat.py). SMD only.
+        "drafting_limit_unread",
+        "drafting_email_failed",
     }
 )
 REPLY_KINDS = frozenset(
@@ -336,7 +340,7 @@ def holds_for(db_path: str, kind: str, ident: str, since: str) -> int:
 
     WHY. A held reply claims no bound-reply row, so until now the daemon's reply
     watch saw a hold only as an absence, and paged twenty minutes after the turn
-    had already ended unsent (A&P 201167, 2026-10-20). 0 on an unreadable
+    had already ended unsent (A&P 964966, 2026-10-20). 0 on an unreadable
     ledger or a missing ``since``: the deadline page still stands behind it."""
     if not since:
         return 0

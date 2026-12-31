@@ -1,19 +1,16 @@
 """The allowance window: a billing cycle, or the calendar month when no cycle
 is authored (ss#2618).
 
-WHY THIS FILE IS SEPARATE AND DEPENDENCY-FREE. Three surfaces compute this
+WHY THIS FILE IS SEPARATE AND DEPENDENCY-FREE. Two surfaces compute this
 window and they must agree exactly:
 
   1. this module, on the seat (the broker, which is the only computer -- the
      daemon and the runner relay what it returns);
-  2. ``src/lib/admin/medchron-jobs-read.ts``, in the admin console;
-  3. the laptop pipeline in the private engagements repo, which is the surface
-     every delivered chronology has actually run on.
+  2. ``src/lib/admin/cycle-window.ts``, in the admin console.
 
-Before 2026-09-11 all three keyed on ``created_at[:7]``, and #3 derived that
-prefix from ``time.strftime`` -- LOCAL time -- so the laptop and the seat already
-disagreed about when a month began. That is the class of bug this file exists to
-end: one algorithm, stdlib only, copied rather than re-implemented, with the
+Before 2026-09-11 a third, a laptop pipeline since retired, keyed on a month
+taken from LOCAL time, so it and the seat already disagreed about when a month
+began. That is the class of bug this file exists to end: one algorithm, stdlib only, copied rather than re-implemented, with the
 shared fixture (``cycle_window_fixture.json``) hash-pinned on every side.
 
 THE RULE (Stripe's own): a cycle starts on the anchor day, clamped to the last

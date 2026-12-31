@@ -40,8 +40,9 @@ export TASKS_LITIGATION_STATE_DIR="${TASKS_RUN_DIR}/litigation/state"
 # `python -m tasks.textcache purge --matter <id>`.
 install -d -o tasks -g tasks -m 0700 "${TASKS_DATA_DIR}/litigation/textcache"
 
-# The firm inputs (litigation-firm.yaml, and once the seed baseline/), staged by
-# provision-customer.sh through lib/stage-litigation-inputs.sh. Fail-static
+# The firm inputs: litigation-firm.yaml, staged by provision-customer.sh through
+# lib/stage-litigation-inputs.sh, and the seed baseline/, which is in the vault
+# alone (put there by hand, never from git). Fail-static
 # like the drafting inputs: refreshed from the vault every boot, the existing
 # copy kept on a failed fetch, deferred litigation jobs when there is none.
 export TASKS_LITIGATION_INPUTS="${CONFIG_DIR}/litigation"

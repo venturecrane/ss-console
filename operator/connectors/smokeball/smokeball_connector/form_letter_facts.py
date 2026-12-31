@@ -291,7 +291,7 @@ def client_name(client: Any, matter: dict[str, Any]) -> Fact:
 def responsible_attorney(client: Any, matter: dict[str, Any]) -> str | None:
     """The matter's responsible staff member's name as the staff record gives it, first and last name, or
     None: the one read of who a matter's attorney is, for the drafting lane's facts (tasks/demand/facts.py)
-    and the client workspace's choice of examples and rules (workrunner_adapters/seat_scripts.py)."""
+    and the client workspace's choice of examples and rules (document_deliverables/support/seat_scripts.py)."""
     staff_id = matter.get("personResponsibleStaffId")
     staff = client.get(f"/staff/{staff_id}") if staff_id else {}
     staff = staff if isinstance(staff, dict) else {}
@@ -389,7 +389,7 @@ def preparer_facts(client: Any, matter: dict[str, Any], title: str | None) -> di
 
 
 def client_salutation(client: Any, matter: dict[str, Any]) -> Fact:
-    """``Ms. Rodriguez``: the client contact's own title and last name, as the
+    """``Ms. Example``: the client contact's own title and last name, as the
     firm's notices write the client in their first sentence. A contact with no
     title prints the marker; a title is never inferred from a first name."""
     ids = [c for c in matter.get("clientIds") or [] if isinstance(c, str)]

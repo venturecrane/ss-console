@@ -12,7 +12,7 @@ from typing import Any
 
 from packs.law_ca.chronology import job
 from packs.law_ca.tests.chron_support import Ctx, run
-from workrunner.api import NeedHelp
+from document_deliverables.runs.api import NeedHelp
 
 EMPTY = {"ok": False, "error_code": "no_output", "files": [], "usage_micros": 700}
 
