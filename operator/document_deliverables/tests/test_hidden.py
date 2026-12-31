@@ -12,10 +12,10 @@ import pytest
 
 pymupdf = pytest.importorskip("pymupdf")  # the workspace's PDF library: CI's jobs environment has it
 
-from document_deliverables import tool  # noqa: E402 - after the skip
-from document_deliverables.tests.plumbing.fake_seat import MATTER  # noqa: E402
-from document_deliverables.tests.stand import Stand  # noqa: E402
-from document_deliverables.tests.stand import stand as own  # noqa: E402
+from document_deliverables import tool  # noqa: E402 - below the skip, which needs the PDF library asked for first
+from document_deliverables.tests.plumbing.fake_seat import MATTER  # noqa: E402 - below the skip, which needs the PDF library asked for first
+from document_deliverables.tests.stand import Stand  # noqa: E402 - below the skip, which needs the PDF library asked for first
+from document_deliverables.tests.stand import stand as own  # noqa: E402 - below the skip, which needs the PDF library asked for first
 
 __all__ = ["own"]  # the fixture
 SECRET, WHY = "900-12-3456", "the court's rule on personal numbers"
