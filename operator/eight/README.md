@@ -58,6 +58,10 @@ Reads the request and the client's file and writes the plan: what is being
 asked for, for whom, which Library papers to start from, which of the client's
 Standards apply, and what the Worker must gather.
 
+A request that needs papers an earlier open request is still making or changing
+waits for that one to end, and is planned from the file as it was left. The Lead
+says so (`LEAD: AFTER`); code waits, and only for one that came before.
+
 ## 3. Worker (pages/worker.md)
 
 Does the work in the plan: reads the file, starts from the Library paper, and
