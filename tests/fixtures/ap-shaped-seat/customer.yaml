@@ -666,7 +666,7 @@ personas:
       # draft delivered internally for attorney review; never served, filed, or
       # sent outside the firm by the Operator. Discipline + ten evidence-derived
       # gates: operator/templates/drafting/drafting-discipline.md (prove-out:
-      # venturecrane/engagements ashton-price/prove-out/EVIDENCE.md). No draft
+      # archive: ashton-price/prove-out/EVIDENCE.md). No draft
       # surfaces without passing drafting_gate_check.py (execution point per the
       # discipline doc — code_execution stays refused on this seat).
       # STAGING REHEARSAL SEAT: this authoring is ours, for the fixture

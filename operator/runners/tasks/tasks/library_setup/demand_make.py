@@ -2,7 +2,7 @@
 Pure: bytes in, bytes out. No model call.
 
 HOW THE DEMAND JOB READS ITS FILE (``demand/house.py`` ``HouseWriter``, and the
-numbered and crabtree writers). The file is a "prototypes" file: one of the
+numbered and boxed writers). The file is a "prototypes" file: one of the
 firm's own demands with one element per paragraph or table kind, each tagged
 ``PROTO:<kind>`` in its first paragraph. The writer keeps the page setup,
 styles, headers and footers, clones each prototype for its formatting (fonts,
@@ -38,6 +38,7 @@ from typing import Iterable
 
 from lxml import etree
 
+from ..demand.firm import LAYOUTS
 from ..firmbase.base import DOCUMENT, W
 from . import frame_facts as K, make as make_mod
 from .make import Unusable
@@ -45,7 +46,6 @@ from .make import Unusable
 TAG = re.compile(r"^PROTO:(\w+)$")
 _TAG_START = re.compile(r"^\s*PROTO:(\w+)")
 _HEAD_FOOT = re.compile(r"^word/(header|footer)\d*\.xml$")
-LAYOUTS = ("house", "numbered", "crabtree")
 
 
 @dataclass(frozen=True)
@@ -59,9 +59,9 @@ class DemandMade:
 
 def layout_kinds(layout: str) -> tuple[str, ...]:
     """The prototype kinds the demand writer of ``layout`` requires."""
-    from ..demand import house, house_crabtree, house_numbered
+    from ..demand import house, house_boxed, house_numbered
 
-    return {"house": house.KINDS, "numbered": house_numbered.KINDS, "crabtree": house_crabtree.KINDS}[layout]
+    return {"house": house.KINDS, "numbered": house_numbered.KINDS, "boxed": house_boxed.KINDS}[layout]
 
 
 def _first_paragraph(el: etree._Element) -> etree._Element:

@@ -5,7 +5,7 @@ yields nothing: pypdf reports it was "not decrypted" and the extract stage
 records that as the file's error. No unit can own a file with no text, so
 before 2026-10-22 it reached the orphans decision as unexplained residue and
 held the whole run (one large chronology, matter 299007, an emailed
-"Hospital Encounters" PDF). The same class held Martinez in August.
+"Hospital Encounters" PDF). The same class held another matter in August.
 
 The reason is a measured fact about the file, not a judgement about its
 content, so it is disclosed rather than held: the orphans decision explains

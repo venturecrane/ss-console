@@ -29,7 +29,7 @@
         },
         "Gamma Counsel": {
           "bar_number": "999999",
-          "format": "crabtree",
+          "format": "boxed",
           "initials": "GQC/ex",
           "signer": "Gamma Q. Counsel",
           "title": "Founding Partner"
@@ -58,7 +58,7 @@
         "footer_markers": ["Settlement Communication", "1119, 1152"]
       },
       "formats": {
-        "crabtree": {
+        "boxed": {
           "pre_suit": {
             "banner": true,
             "banner_statute": "Example Code Civ. Proc. §§ 999-999.5",
@@ -82,8 +82,8 @@
               "General Damages — Pain and Suffering",
               "Demand"
             ],
-            "house_reference": "house_reference_crabtree",
-            "layout": "crabtree",
+            "house_reference": "house_reference_boxed",
+            "layout": "boxed",
             "lead_heading": "PREAMBLE - SUMMARY OF CLAIM",
             "mail_line": "VIA ELECTRONIC MAIL AND CERTIFIED MAIL, RETURN RECEIPT REQUESTED",
             "re_one_of": [],
@@ -91,7 +91,7 @@
             "re_vs": false,
             "sf_office": "505 Example St., Example City, CA 90001",
             "sign_for": "Attorneys for Claimant {client}",
-            "skeleton": "skeleton_crabtree",
+            "skeleton": "skeleton_boxed",
             "valediction": "Very truly yours,"
           }
         }
@@ -101,9 +101,9 @@
           "path": "drafting_discipline.md",
           "sha256": "d34808299383c46b7ea79d695825f81a6963729b59d900af94f13b6693cc879d"
         },
-        "house_reference_crabtree": {
-          "path": "house-reference-crabtree.docx",
-          "sha256": "<sha256 of house-reference-crabtree.docx>"
+        "house_reference_boxed": {
+          "path": "house-reference-boxed.docx",
+          "sha256": "<sha256 of house-reference-boxed.docx>"
         },
         "house_reference_house": {
           "path": "house-reference.docx",
@@ -133,8 +133,8 @@
           "path": "prompt_repair.md",
           "sha256": "fdebe35af74237484eee4fe1a9674d582822524e9c055b9167b1d99ff5a921ac"
         },
-        "skeleton_crabtree": {
-          "path": "skeleton-crabtree.md",
+        "skeleton_boxed": {
+          "path": "skeleton-boxed.md",
           "sha256": "e8c722b1e0f0bc1851d9be417ecadf034d195ae5b2ed9f844893527febe19f43"
         },
         "skeleton_house": {
@@ -553,10 +553,10 @@
       "problems": ["format.footer_markers: expected list[str]"]
     },
     "formats :: blank": {
-      "problems": ["attorneys.Gamma Counsel.format: 'crabtree' names no entry in formats"]
+      "problems": ["attorneys.Gamma Counsel.format: 'boxed' names no entry in formats"]
     },
     "formats :: missing": {
-      "problems": ["attorneys.Gamma Counsel.format: 'crabtree' names no entry in formats"]
+      "problems": ["attorneys.Gamma Counsel.format: 'boxed' names no entry in formats"]
     },
     "formats :: unknown_sibling": {
       "problems": ["formats.zz_unknown_key: expected a map of variants"]
@@ -564,246 +564,246 @@
     "formats :: wrong_type": {
       "problems": ["formats: required section missing or not a map"]
     },
-    "formats.crabtree :: blank": {
-      "problems": ["formats.crabtree.pre_suit: required"]
+    "formats.boxed :: blank": {
+      "problems": ["formats.boxed.pre_suit: required"]
     },
-    "formats.crabtree :: missing": {
-      "problems": ["attorneys.Gamma Counsel.format: 'crabtree' names no entry in formats"]
+    "formats.boxed :: missing": {
+      "problems": ["attorneys.Gamma Counsel.format: 'boxed' names no entry in formats"]
     },
-    "formats.crabtree :: unknown_sibling": {
+    "formats.boxed :: unknown_sibling": {
       "problems": [
-        "formats.crabtree.zz_unknown_key: unknown variant (expected ['pre_suit', 'litigation'])"
+        "formats.boxed.zz_unknown_key: unknown variant (expected ['pre_suit', 'litigation'])"
       ]
     },
-    "formats.crabtree :: wrong_type": {
-      "problems": ["formats.crabtree: expected a map of variants"]
+    "formats.boxed :: wrong_type": {
+      "problems": ["formats.boxed: expected a map of variants"]
     },
-    "formats.crabtree.pre_suit :: blank": {
+    "formats.boxed.pre_suit :: blank": {
       "problems": [
-        "formats.crabtree.pre_suit.skeleton: required",
-        "formats.crabtree.pre_suit.house_reference: required",
-        "formats.crabtree.pre_suit.headings: required",
-        "formats.crabtree.pre_suit.re_required: required",
-        "formats.crabtree.pre_suit.re_one_of: required",
-        "formats.crabtree.pre_suit.mail_line: required",
-        "formats.crabtree.pre_suit.banner: required",
-        "formats.crabtree.pre_suit.forbidden: required",
-        "formats.crabtree.pre_suit.re_vs: required"
+        "formats.boxed.pre_suit.skeleton: required",
+        "formats.boxed.pre_suit.house_reference: required",
+        "formats.boxed.pre_suit.headings: required",
+        "formats.boxed.pre_suit.re_required: required",
+        "formats.boxed.pre_suit.re_one_of: required",
+        "formats.boxed.pre_suit.mail_line: required",
+        "formats.boxed.pre_suit.banner: required",
+        "formats.boxed.pre_suit.forbidden: required",
+        "formats.boxed.pre_suit.re_vs: required"
       ]
     },
-    "formats.crabtree.pre_suit :: missing": {
-      "problems": ["formats.crabtree.pre_suit: required"]
+    "formats.boxed.pre_suit :: missing": {
+      "problems": ["formats.boxed.pre_suit: required"]
     },
-    "formats.crabtree.pre_suit :: unknown_sibling": {
-      "problems": ["formats.crabtree.pre_suit.zz_unknown_key: unknown key (closed key set)"]
+    "formats.boxed.pre_suit :: unknown_sibling": {
+      "problems": ["formats.boxed.pre_suit.zz_unknown_key: unknown key (closed key set)"]
     },
-    "formats.crabtree.pre_suit :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit: expected a map"]
+    "formats.boxed.pre_suit :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit: expected a map"]
     },
-    "formats.crabtree.pre_suit.banner :: blank": {
-      "problems": ["formats.crabtree.pre_suit.banner: expected bool"]
+    "formats.boxed.pre_suit.banner :: blank": {
+      "problems": ["formats.boxed.pre_suit.banner: expected bool"]
     },
-    "formats.crabtree.pre_suit.banner :: missing": {
-      "problems": ["formats.crabtree.pre_suit.banner: required"]
+    "formats.boxed.pre_suit.banner :: missing": {
+      "problems": ["formats.boxed.pre_suit.banner: required"]
     },
-    "formats.crabtree.pre_suit.banner :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.banner: expected bool"]
+    "formats.boxed.pre_suit.banner :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.banner: expected bool"]
     },
-    "formats.crabtree.pre_suit.banner_statute :: blank": {
-      "problems": ["formats.crabtree.pre_suit.banner_statute: expected str"]
+    "formats.boxed.pre_suit.banner_statute :: blank": {
+      "problems": ["formats.boxed.pre_suit.banner_statute: expected str"]
     },
-    "formats.crabtree.pre_suit.banner_statute :: missing": {
-      "problems": ["formats.crabtree.pre_suit.banner_statute: required for the crabtree layout"]
+    "formats.boxed.pre_suit.banner_statute :: missing": {
+      "problems": ["formats.boxed.pre_suit.banner_statute: required for the boxed layout"]
     },
-    "formats.crabtree.pre_suit.banner_statute :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.banner_statute: expected str"]
+    "formats.boxed.pre_suit.banner_statute :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.banner_statute: expected str"]
     },
-    "formats.crabtree.pre_suit.banner_title :: blank": {
-      "problems": ["formats.crabtree.pre_suit.banner_title: expected str"]
+    "formats.boxed.pre_suit.banner_title :: blank": {
+      "problems": ["formats.boxed.pre_suit.banner_title: expected str"]
     },
-    "formats.crabtree.pre_suit.banner_title :: missing": {
-      "problems": ["formats.crabtree.pre_suit.banner_title: required for the crabtree layout"]
+    "formats.boxed.pre_suit.banner_title :: missing": {
+      "problems": ["formats.boxed.pre_suit.banner_title: required for the boxed layout"]
     },
-    "formats.crabtree.pre_suit.banner_title :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.banner_title: expected str"]
+    "formats.boxed.pre_suit.banner_title :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.banner_title: expected str"]
     },
-    "formats.crabtree.pre_suit.box_deadline :: blank": {
-      "problems": ["formats.crabtree.pre_suit.box_deadline: expected str"]
+    "formats.boxed.pre_suit.box_deadline :: blank": {
+      "problems": ["formats.boxed.pre_suit.box_deadline: expected str"]
     },
-    "formats.crabtree.pre_suit.box_deadline :: missing": {
-      "problems": ["formats.crabtree.pre_suit.box_deadline: required for the crabtree layout"]
+    "formats.boxed.pre_suit.box_deadline :: missing": {
+      "problems": ["formats.boxed.pre_suit.box_deadline: required for the boxed layout"]
     },
-    "formats.crabtree.pre_suit.box_deadline :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.box_deadline: expected str"]
+    "formats.boxed.pre_suit.box_deadline :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.box_deadline: expected str"]
     },
-    "formats.crabtree.pre_suit.box_lines :: blank": {
+    "formats.boxed.pre_suit.box_lines :: blank": {
       "problems": []
     },
-    "formats.crabtree.pre_suit.box_lines :: missing": {
+    "formats.boxed.pre_suit.box_lines :: missing": {
       "problems": []
     },
-    "formats.crabtree.pre_suit.box_lines :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.box_lines: expected list[str]"]
+    "formats.boxed.pre_suit.box_lines :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.box_lines: expected list[str]"]
     },
-    "formats.crabtree.pre_suit.box_title :: blank": {
-      "problems": ["formats.crabtree.pre_suit.box_title: expected str"]
+    "formats.boxed.pre_suit.box_title :: blank": {
+      "problems": ["formats.boxed.pre_suit.box_title: expected str"]
     },
-    "formats.crabtree.pre_suit.box_title :: missing": {
-      "problems": ["formats.crabtree.pre_suit.box_title: required for the crabtree layout"]
+    "formats.boxed.pre_suit.box_title :: missing": {
+      "problems": ["formats.boxed.pre_suit.box_title: required for the boxed layout"]
     },
-    "formats.crabtree.pre_suit.box_title :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.box_title: expected str"]
+    "formats.boxed.pre_suit.box_title :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.box_title: expected str"]
     },
-    "formats.crabtree.pre_suit.footer_markers :: blank": {
+    "formats.boxed.pre_suit.footer_markers :: blank": {
       "problems": []
     },
-    "formats.crabtree.pre_suit.footer_markers :: missing": {
-      "problems": ["formats.crabtree.pre_suit.footer_markers: required for the crabtree layout"]
+    "formats.boxed.pre_suit.footer_markers :: missing": {
+      "problems": ["formats.boxed.pre_suit.footer_markers: required for the boxed layout"]
     },
-    "formats.crabtree.pre_suit.footer_markers :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.footer_markers: expected list[str]"]
+    "formats.boxed.pre_suit.footer_markers :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.footer_markers: expected list[str]"]
     },
-    "formats.crabtree.pre_suit.forbidden :: blank": {
+    "formats.boxed.pre_suit.forbidden :: blank": {
       "problems": []
     },
-    "formats.crabtree.pre_suit.forbidden :: missing": {
-      "problems": ["formats.crabtree.pre_suit.forbidden: required"]
+    "formats.boxed.pre_suit.forbidden :: missing": {
+      "problems": ["formats.boxed.pre_suit.forbidden: required"]
     },
-    "formats.crabtree.pre_suit.forbidden :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.forbidden: expected list[str]"]
+    "formats.boxed.pre_suit.forbidden :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.forbidden: expected list[str]"]
     },
-    "formats.crabtree.pre_suit.headings :: blank": {
+    "formats.boxed.pre_suit.headings :: blank": {
       "problems": []
     },
-    "formats.crabtree.pre_suit.headings :: missing": {
-      "problems": ["formats.crabtree.pre_suit.headings: required"]
+    "formats.boxed.pre_suit.headings :: missing": {
+      "problems": ["formats.boxed.pre_suit.headings: required"]
     },
-    "formats.crabtree.pre_suit.headings :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.headings: expected list[str]"]
+    "formats.boxed.pre_suit.headings :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.headings: expected list[str]"]
     },
-    "formats.crabtree.pre_suit.house_reference :: blank": {
+    "formats.boxed.pre_suit.house_reference :: blank": {
       "problems": [
-        "formats.crabtree.pre_suit.house_reference: expected str",
-        "formats.crabtree.pre_suit.house_reference: names no entry in inputs"
+        "formats.boxed.pre_suit.house_reference: expected str",
+        "formats.boxed.pre_suit.house_reference: names no entry in inputs"
       ]
     },
-    "formats.crabtree.pre_suit.house_reference :: missing": {
-      "problems": ["formats.crabtree.pre_suit.house_reference: required"]
+    "formats.boxed.pre_suit.house_reference :: missing": {
+      "problems": ["formats.boxed.pre_suit.house_reference: required"]
     },
-    "formats.crabtree.pre_suit.house_reference :: wrong_type": {
+    "formats.boxed.pre_suit.house_reference :: wrong_type": {
       "problems": [
-        "formats.crabtree.pre_suit.house_reference: expected str",
-        "formats.crabtree.pre_suit.house_reference: names no entry in inputs"
+        "formats.boxed.pre_suit.house_reference: expected str",
+        "formats.boxed.pre_suit.house_reference: names no entry in inputs"
       ]
     },
-    "formats.crabtree.pre_suit.layout :: blank": {
+    "formats.boxed.pre_suit.layout :: blank": {
       "problems": [
-        "formats.crabtree.pre_suit.layout: expected str",
-        "formats.crabtree.pre_suit.layout: expected one of ['house', 'numbered', 'crabtree']"
+        "formats.boxed.pre_suit.layout: expected str",
+        "formats.boxed.pre_suit.layout: expected one of ['house', 'numbered', 'boxed']"
       ]
     },
-    "formats.crabtree.pre_suit.layout :: missing": {
+    "formats.boxed.pre_suit.layout :: missing": {
       "problems": []
     },
-    "formats.crabtree.pre_suit.layout :: wrong_type": {
+    "formats.boxed.pre_suit.layout :: wrong_type": {
       "problems": [
-        "formats.crabtree.pre_suit.layout: expected str",
-        "formats.crabtree.pre_suit.layout: expected one of ['house', 'numbered', 'crabtree']"
+        "formats.boxed.pre_suit.layout: expected str",
+        "formats.boxed.pre_suit.layout: expected one of ['house', 'numbered', 'boxed']"
       ]
     },
-    "formats.crabtree.pre_suit.lead_heading :: blank": {
-      "problems": ["formats.crabtree.pre_suit.lead_heading: expected str"]
+    "formats.boxed.pre_suit.lead_heading :: blank": {
+      "problems": ["formats.boxed.pre_suit.lead_heading: expected str"]
     },
-    "formats.crabtree.pre_suit.lead_heading :: missing": {
-      "problems": ["formats.crabtree.pre_suit.lead_heading: required for the crabtree layout"]
+    "formats.boxed.pre_suit.lead_heading :: missing": {
+      "problems": ["formats.boxed.pre_suit.lead_heading: required for the boxed layout"]
     },
-    "formats.crabtree.pre_suit.lead_heading :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.lead_heading: expected str"]
+    "formats.boxed.pre_suit.lead_heading :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.lead_heading: expected str"]
     },
-    "formats.crabtree.pre_suit.mail_line :: blank": {
+    "formats.boxed.pre_suit.mail_line :: blank": {
       "problems": []
     },
-    "formats.crabtree.pre_suit.mail_line :: missing": {
-      "problems": ["formats.crabtree.pre_suit.mail_line: required"]
+    "formats.boxed.pre_suit.mail_line :: missing": {
+      "problems": ["formats.boxed.pre_suit.mail_line: required"]
     },
-    "formats.crabtree.pre_suit.mail_line :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.mail_line: expected str?"]
+    "formats.boxed.pre_suit.mail_line :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.mail_line: expected str?"]
     },
-    "formats.crabtree.pre_suit.re_one_of :: blank": {
+    "formats.boxed.pre_suit.re_one_of :: blank": {
       "problems": []
     },
-    "formats.crabtree.pre_suit.re_one_of :: missing": {
-      "problems": ["formats.crabtree.pre_suit.re_one_of: required"]
+    "formats.boxed.pre_suit.re_one_of :: missing": {
+      "problems": ["formats.boxed.pre_suit.re_one_of: required"]
     },
-    "formats.crabtree.pre_suit.re_one_of :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.re_one_of: expected list[str]"]
+    "formats.boxed.pre_suit.re_one_of :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.re_one_of: expected list[str]"]
     },
-    "formats.crabtree.pre_suit.re_required :: blank": {
+    "formats.boxed.pre_suit.re_required :: blank": {
       "problems": []
     },
-    "formats.crabtree.pre_suit.re_required :: missing": {
-      "problems": ["formats.crabtree.pre_suit.re_required: required"]
+    "formats.boxed.pre_suit.re_required :: missing": {
+      "problems": ["formats.boxed.pre_suit.re_required: required"]
     },
-    "formats.crabtree.pre_suit.re_required :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.re_required: expected list[str]"]
+    "formats.boxed.pre_suit.re_required :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.re_required: expected list[str]"]
     },
-    "formats.crabtree.pre_suit.re_vs :: blank": {
-      "problems": ["formats.crabtree.pre_suit.re_vs: expected bool"]
+    "formats.boxed.pre_suit.re_vs :: blank": {
+      "problems": ["formats.boxed.pre_suit.re_vs: expected bool"]
     },
-    "formats.crabtree.pre_suit.re_vs :: missing": {
-      "problems": ["formats.crabtree.pre_suit.re_vs: required"]
+    "formats.boxed.pre_suit.re_vs :: missing": {
+      "problems": ["formats.boxed.pre_suit.re_vs: required"]
     },
-    "formats.crabtree.pre_suit.re_vs :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.re_vs: expected bool"]
+    "formats.boxed.pre_suit.re_vs :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.re_vs: expected bool"]
     },
-    "formats.crabtree.pre_suit.sf_office :: blank": {
-      "problems": ["formats.crabtree.pre_suit.sf_office: expected str"]
+    "formats.boxed.pre_suit.sf_office :: blank": {
+      "problems": ["formats.boxed.pre_suit.sf_office: expected str"]
     },
-    "formats.crabtree.pre_suit.sf_office :: missing": {
-      "problems": ["formats.crabtree.pre_suit.sf_office: required for the crabtree layout"]
+    "formats.boxed.pre_suit.sf_office :: missing": {
+      "problems": ["formats.boxed.pre_suit.sf_office: required for the boxed layout"]
     },
-    "formats.crabtree.pre_suit.sf_office :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.sf_office: expected str"]
+    "formats.boxed.pre_suit.sf_office :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.sf_office: expected str"]
     },
-    "formats.crabtree.pre_suit.sign_for :: blank": {
-      "problems": ["formats.crabtree.pre_suit.sign_for: expected str"]
+    "formats.boxed.pre_suit.sign_for :: blank": {
+      "problems": ["formats.boxed.pre_suit.sign_for: expected str"]
     },
-    "formats.crabtree.pre_suit.sign_for :: missing": {
+    "formats.boxed.pre_suit.sign_for :: missing": {
       "problems": []
     },
-    "formats.crabtree.pre_suit.sign_for :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.sign_for: expected str"]
+    "formats.boxed.pre_suit.sign_for :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.sign_for: expected str"]
     },
-    "formats.crabtree.pre_suit.skeleton :: blank": {
+    "formats.boxed.pre_suit.skeleton :: blank": {
       "problems": [
-        "formats.crabtree.pre_suit.skeleton: expected str",
-        "formats.crabtree.pre_suit.skeleton: names no entry in inputs"
+        "formats.boxed.pre_suit.skeleton: expected str",
+        "formats.boxed.pre_suit.skeleton: names no entry in inputs"
       ]
     },
-    "formats.crabtree.pre_suit.skeleton :: missing": {
-      "problems": ["formats.crabtree.pre_suit.skeleton: required"]
+    "formats.boxed.pre_suit.skeleton :: missing": {
+      "problems": ["formats.boxed.pre_suit.skeleton: required"]
     },
-    "formats.crabtree.pre_suit.skeleton :: wrong_type": {
+    "formats.boxed.pre_suit.skeleton :: wrong_type": {
       "problems": [
-        "formats.crabtree.pre_suit.skeleton: expected str",
-        "formats.crabtree.pre_suit.skeleton: names no entry in inputs"
+        "formats.boxed.pre_suit.skeleton: expected str",
+        "formats.boxed.pre_suit.skeleton: names no entry in inputs"
       ]
     },
-    "formats.crabtree.pre_suit.valediction :: blank": {
-      "problems": ["formats.crabtree.pre_suit.valediction: expected str"]
+    "formats.boxed.pre_suit.valediction :: blank": {
+      "problems": ["formats.boxed.pre_suit.valediction: expected str"]
     },
-    "formats.crabtree.pre_suit.valediction :: missing": {
-      "problems": ["formats.crabtree.pre_suit.valediction: required for the crabtree layout"]
+    "formats.boxed.pre_suit.valediction :: missing": {
+      "problems": ["formats.boxed.pre_suit.valediction: required for the boxed layout"]
     },
-    "formats.crabtree.pre_suit.valediction :: wrong_type": {
-      "problems": ["formats.crabtree.pre_suit.valediction: expected str"]
+    "formats.boxed.pre_suit.valediction :: wrong_type": {
+      "problems": ["formats.boxed.pre_suit.valediction: expected str"]
     },
     "inputs :: blank": {
       "problems": [
         "variants.pre_suit.skeleton: names no entry in inputs",
         "variants.pre_suit.house_reference: names no entry in inputs",
-        "formats.crabtree.pre_suit.skeleton: names no entry in inputs",
-        "formats.crabtree.pre_suit.house_reference: names no entry in inputs",
+        "formats.boxed.pre_suit.skeleton: names no entry in inputs",
+        "formats.boxed.pre_suit.house_reference: names no entry in inputs",
         "inputs.voice_profile: required",
         "inputs.voice_fixed_strings: required",
         "inputs.voice_adjustments: required",
@@ -855,35 +855,35 @@
     "inputs.drafting_discipline.sha256 :: wrong_type": {
       "problems": ["inputs.drafting_discipline: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree :: blank": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed :: blank": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree :: missing": {
-      "problems": ["formats.crabtree.pre_suit.house_reference: names no entry in inputs"]
+    "inputs.house_reference_boxed :: missing": {
+      "problems": ["formats.boxed.pre_suit.house_reference: names no entry in inputs"]
     },
-    "inputs.house_reference_crabtree :: unknown_sibling": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed :: unknown_sibling": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree :: wrong_type": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed :: wrong_type": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree.path :: blank": {
+    "inputs.house_reference_boxed.path :: blank": {
       "problems": []
     },
-    "inputs.house_reference_crabtree.path :: missing": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed.path :: missing": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree.path :: wrong_type": {
+    "inputs.house_reference_boxed.path :: wrong_type": {
       "problems": []
     },
-    "inputs.house_reference_crabtree.sha256 :: blank": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed.sha256 :: blank": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree.sha256 :: missing": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed.sha256 :: missing": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree.sha256 :: wrong_type": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed.sha256 :: wrong_type": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
     "inputs.house_reference_house :: blank": {
       "problems": ["inputs.house_reference_house: expected {path, sha256} with a 64-hex sha256"]
@@ -1095,35 +1095,35 @@
     "inputs.prompt_repair.sha256 :: wrong_type": {
       "problems": ["inputs.prompt_repair: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree :: blank": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed :: blank": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree :: missing": {
-      "problems": ["formats.crabtree.pre_suit.skeleton: names no entry in inputs"]
+    "inputs.skeleton_boxed :: missing": {
+      "problems": ["formats.boxed.pre_suit.skeleton: names no entry in inputs"]
     },
-    "inputs.skeleton_crabtree :: unknown_sibling": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed :: unknown_sibling": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree :: wrong_type": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed :: wrong_type": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree.path :: blank": {
+    "inputs.skeleton_boxed.path :: blank": {
       "problems": []
     },
-    "inputs.skeleton_crabtree.path :: missing": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed.path :: missing": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree.path :: wrong_type": {
+    "inputs.skeleton_boxed.path :: wrong_type": {
       "problems": []
     },
-    "inputs.skeleton_crabtree.sha256 :: blank": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed.sha256 :: blank": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree.sha256 :: missing": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed.sha256 :: missing": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree.sha256 :: wrong_type": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed.sha256 :: wrong_type": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
     "inputs.skeleton_house :: blank": {
       "problems": ["inputs.skeleton_house: expected {path, sha256} with a 64-hex sha256"]

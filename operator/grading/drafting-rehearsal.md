@@ -6,7 +6,7 @@ the exact skill versions being promoted (see the fail-closed activation block in
 `operator/customers/ashton-price/customer.yaml`).
 
 Evidence base: the 2026-07-28 drafting prove-out
-(`venturecrane/engagements:operator/customers/ashton-price/prove-out/EVIDENCE.md`).
+(archive: `ashton-price/prove-out/EVIDENCE.md`).
 The prove-out validated the drafting engine on a bare API harness; this battery
 validates the same behavior as authored skills on a live seat, which is exactly
 what the prove-out could not test (its "honest limits" section: no connectors,

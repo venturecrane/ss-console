@@ -219,7 +219,7 @@ def test_screen_keeps_only_emails_whose_text_carries_litigation_words():
 
 
 def test_screen_reads_how_people_write_about_a_hearing_in_mail():
-    # 2026-10-06: "Mersberg: CMC Statement - hearing set for 10/21" was screened
+    # 2026-10-06: "Example: CMC Statement - hearing set for 10/21" was screened
     # out on the firm's file-name patterns alone.
     s = update.screen_plan(update.plan_changed([], ["e1"], {}), {"e1": "the hearing is set for 10/21"}, FIRM)
     assert s["trigger_files"] == ["e1"] and vocab.GROUP_CASE in s["read_groups"]

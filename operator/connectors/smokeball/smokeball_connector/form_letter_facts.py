@@ -389,7 +389,7 @@ def preparer_facts(client: Any, matter: dict[str, Any], title: str | None) -> di
 
 
 def client_salutation(client: Any, matter: dict[str, Any]) -> Fact:
-    """``Ms. Rodriguez``: the client contact's own title and last name, as the
+    """``Ms. Example``: the client contact's own title and last name, as the
     firm's notices write the client in their first sentence. A contact with no
     title prints the marker; a title is never inferred from a first name."""
     ids = [c for c in matter.get("clientIds") or [] if isinstance(c, str)]
