@@ -2,9 +2,8 @@
 copy of the court's form by the task runner's code (2026-12-13).
 
 THE STOCKED COPIES. The firm's served copies of DISC-001 kept in its Document Library are the library ledger's
-``court_form`` entries; the seat lays each copy down by its digest (spec_applier/library.py). The library read
-(seat_calls ``op_library``, its script seat_scripts ``LIBRARY_SCRIPT``) lists them beside the bases and
-examples, and ``write_stocked`` lays them out in the job's inputs as ``court_forms/<sha256>.pdf`` with an index
+``court_form`` entries; the seat lays each copy down by its digest (spec_applier/library.py). ``write_stocked``
+lays them out in the job's inputs as ``court_forms/<sha256>.pdf`` with an index
 (``forms.json``) of what the ledger says of each: form, revision, kind of case, kind of party asked, attorney.
 A rehearsal is handed the same folder. ``counts`` is what the kind's library step reads: how many copies, and
 whether one is on the revision the filler fills (``forms_ready``).

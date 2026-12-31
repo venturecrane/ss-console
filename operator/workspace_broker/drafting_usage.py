@@ -40,10 +40,19 @@ LIMIT = "limit"
 _PASSES = ("", " again")
 #: The first making of the document and its first check, and the same once more when the client wrote again. The Lead's
 #: look once an earlier request it waited for has ended ("lead after") is the Lead's own step (:func:`_free`).
-BILLED_STEPS = frozenset(s + p for s in ("lead", "worker", "checker", "verdict of checker") for p in _PASSES)
+#: The "last look" is the Worker's, over the reply once more when a paper came in while the document was made.
+BILLED_STEPS = frozenset(s + p for s in ("lead", "worker", "checker", "verdict of checker") for p in _PASSES) | {
+    "last look"
+}
 _ROUNDS = tuple(n + p for p in ("", " again", " refused") for n in ("", " 2"))
-#: Every fix and its re-check, and the Coordinator's own steps, which start no agent.
-FREE_STEPS = frozenset(s + r for s in ("fix", "confirm", "verdict of confirm") for r in _ROUNDS) | {"finish", "routine"}
+#: Every fix and its re-check, the paper the Worker mends because the seat could not take it ("worker back"), the
+#: Checker asked again for the rules it left out, and the Coordinator's own steps, which start no agent.
+FREE_STEPS = (
+    frozenset(s + r for s in ("fix", "confirm", "verdict of confirm") for r in _ROUNDS)
+    | {"rules of checker" + p for p in _PASSES}
+    | {"worker back" + p for p in _PASSES}
+    | {"finish", "routine"}
+)
 
 #: The runs of an agent, one a step. Every other run is a program the step started.
 AGENT_RUNS = frozenset({"eight", "worker", "monitor"})

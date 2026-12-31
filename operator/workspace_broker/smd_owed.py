@@ -67,7 +67,7 @@ from records_contract import both_names
 
 from . import handover, owed_rows
 from .email_ref import MESSAGE_ID as _MESSAGE_ID
-from .email_ref import email_ref, of_email
+from .email_ref import email_ref, is_chat, of_email
 from .audit_ledger import _iso_utc, _ulid
 from .broker_context import BrokerContext
 
@@ -630,7 +630,8 @@ def record_verb(
             "ok": True,
             "smd_told": email_handed.left_waiting(broker.audit_db_path, append, kind, ref, request, fields),
         }
-    if not _MESSAGE_ID.match(ref):
+    # A stated rule may have been said in a chat, which has no email; no other kind may be recorded without one.
+    if not _MESSAGE_ID.match(ref) and not (kind in STATED_KINDS and is_chat(ref)):
         raise ValueError("request_ref must be the asking email's message id")
     if kind == KIND_NO_REPLY:
         # SMD is not told here: ``handed`` False means the ticker sends SMD's alarm card itself.

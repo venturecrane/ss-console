@@ -30,6 +30,7 @@ from .establishment_validation import (
     readback_for,
     require_address,
 )
+from . import rule_held
 from .rule_reach import firm_subject
 
 
@@ -66,12 +67,15 @@ def duplicate_answer(
 class RuleProposals(ProposalLifecycle):
     """propose / lapse_notified / pending_rules (ss-console#2529, #2546)."""
 
-    def propose(self, request: dict[str, Any], *, replacing: frozenset[str] = frozenset()) -> dict[str, Any]:
+    def propose(
+        self, request: dict[str, Any], *, replacing: frozenset[str] = frozenset(), held: str = ""
+    ) -> dict[str, Any]:
         """Store one firm rule, about to be committed by the caller.
 
         ``replacing`` (2026-12-02): committed rules the caller's record
-        replaces, which are not duplicates of it. Nothing is installed here and
-        nothing is in effect.
+        replaces, which are not duplicates of it. ``held``: the row that already
+        holds the rule (``rule_held``), which becomes this one under its own id.
+        Nothing is installed here and nothing is in effect.
         """
         pending = self._require_pending()
         instructed_by = require_address(request.get("instructed_by"), "instructed_by")
@@ -86,12 +90,10 @@ class RuleProposals(ProposalLifecycle):
         # row and write NOTHING (:func:`duplicate_answer`).
         if (same := duplicate_answer(pending, instructed_by, RULE_SCOPE, text, replacing, subject)) is not None:
             return same
-        row = pending.create(
-            scope=RULE_SCOPE,
-            subject=subject,
-            text=text,
-            instructed_by=instructed_by,
-        )
+        if held:
+            row = rule_held.becomes(pending, held, subject, text)
+        else:
+            row = pending.create(scope=RULE_SCOPE, subject=subject, text=text, instructed_by=instructed_by)
 
         metadata = {
             "proposal_id": row["proposal_id"],
@@ -150,7 +152,7 @@ class RuleProposals(ProposalLifecycle):
         row = pending.get(proposal_id)
         if row is None:
             raise EstablishmentValidationError(f"nothing was proposed under {proposal_id}; nothing to report")
-        if row["kind"] == "rule":
+        if row["kind"] in ("rule", rule_held.KIND):
             raise EstablishmentValidationError(f"{proposal_id} is a rule; nobody is written to about how one ended")
         noun = "operations request" if row["kind"] == OPS_REQUEST_KIND else "act"
         if row["declined_at"] is None and row["lapsed_at"] is None and row.get("installed_at") is None:
@@ -212,7 +214,7 @@ class RuleProposals(ProposalLifecycle):
             # Without the flag it answers "can this still be confirmed".
             visible = (
                 row is not None
-                and row["kind"] != "rule"
+                and row["kind"] not in ("rule", rule_held.KIND)
                 and (outcomes_raw or (row["consumed_at"] is None and row["expires_at"] >= time.time()))
             )
             open_rows = [row] if row is not None and visible else []

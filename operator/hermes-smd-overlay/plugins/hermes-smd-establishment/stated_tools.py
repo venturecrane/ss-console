@@ -10,27 +10,36 @@ there are any (``stated_rules.undo_note``)."""
 from __future__ import annotations
 
 import sys
+from collections.abc import Callable
 from typing import Any
 
-from shared import stated_rules, wording_rules_store
+from shared import cost_breaker, own_reply, stated_rules, wording_rules, wording_rules_store
 from shared.tool_registration import register_wrapped_tool
 from shared.workspace_broker import SOCKET_ENV
 
+from . import sweeper as lapse_sweeper
+
 TOOL_UNDO = "establish_undo"
 
-PROPOSE_SCHEMA: dict[str, Any] = {
+_PROPOSE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "quote": {
+        "rule": {
+            "type": "string",
+            "description": (
+                "The one rule they want followed, in one plain line that says it by itself to "
+                "someone who never sees this email. Only what they said: every condition and "
+                "exception they gave, and nothing they did not."
+            ),
+        },
+        "proof": {
             "type": "array",
             "items": {"type": "string"},
             "description": (
-                "The rule in the person's own words, as one or more pieces, each copied character "
-                "for character from what they wrote in THIS email, in the order they stand. They "
-                "are joined and saved, and followed by someone who never sees the email, so give "
-                "every piece that person needs: the whole sentence, and with it a heading above a "
-                "list ('Please never:'), a line after the list, or the sentence that 'this' or "
-                "'the same' points to. Leave out greetings, thanks and other rules."
+                "Their own words for this rule, as one or more pieces, each copied character for "
+                "character from what they wrote in THIS email. Give every piece the rule rests "
+                "on, a heading above a list or the sentence that 'this' points to included. "
+                "Leave out what they asked for this one time only, and other rules."
             ),
         },
         "about": {
@@ -57,20 +66,16 @@ PROPOSE_SCHEMA: dict[str, Any] = {
                 "until Friday'), even when the sentence names a kind of document."
             ),
         },
-        "doc_kinds": {
+        "kinds": {
             "type": "array",
-            "items": {
-                "type": "string",
-                "enum": [*wording_rules_store.KINDS, wording_rules_store.NAMED_IN_RULE],
-            },
+            "items": {"type": "string"},
             "description": (
-                "The kinds of document they mean, every kind when they mean all documents. In a "
-                "thread about one demand letter, 'the letter' is that demand letter. "
-                f"'{wording_rules_store.NAMED_IN_RULE}' is for a kind not on this list, when the "
-                "words in `quote` name it ('every complaint should ...'), alone or beside kinds "
-                "that are; never for one that is. Empty when "
-                "they do not say and it is plainly the work this thread is about, and for "
-                f"'{stated_rules.ABOUT_EMAILS}'."
+                "The kinds of document they mean, each in lower case with underscores. Use these "
+                f"where one fits: {', '.join(wording_rules_store.KINDS)}. For any other kind, its "
+                f"plain name ('complaint'). '{wording_rules_store.EVERY}' when they mean all "
+                "documents. In a thread about one demand letter, 'the letter' is that demand "
+                "letter. Empty when they do not say and it is plainly the work this thread is "
+                f"about, and for '{stated_rules.ABOUT_EMAILS}'."
             ),
         },
         "whose": {
@@ -87,16 +92,35 @@ PROPOSE_SCHEMA: dict[str, Any] = {
         },
         "reader": {
             "type": ["string", "null"],
-            "enum": [*wording_rules_store.READER_WORDS, None],
             "description": (
                 "Only when they limit the rule to documents written to one reader ('in letters to "
-                "adjusters'); otherwise null."
+                "{reader}'), one of: {readers}. Otherwise null."
+            ),
+        },
+        "matter": {
+            "type": ["string", "null"],
+            "description": (
+                "Only when they limit the rule to one matter ('for this case, always ...'): that "
+                "matter's number. Otherwise null."
             ),
         },
     },
-    "required": ["quote", "about", "doc_kinds", "whose"],
+    "required": ["rule", "proof", "about", "kinds", "whose"],
     "additionalProperties": False,
 }
+
+
+def propose_schema() -> dict[str, Any]:
+    """The rule tool's fields, the readers being those this seat lists now; a law firm's when it lists none, or its
+    settings cannot be read (the broker checks what is declared either way)."""
+    readers = wording_rules.seat_readers() or wording_rules_store.READERS
+    fields = _PROPOSE_SCHEMA["properties"]
+    said = fields["reader"]["description"].format(
+        reader=wording_rules_store.reader_words(readers[0]), readers=", ".join(readers)
+    )
+    reader = {**fields["reader"], "enum": [*readers, None], "description": said}
+    return {**_PROPOSE_SCHEMA, "properties": {**fields, "reader": reader}}
+
 
 PROPOSE_DESCRIPTION = (
     "Record a standing rule: how the person wants documents made and saved, or your emails to "
@@ -142,6 +166,24 @@ def ask(payload: dict[str, Any]) -> dict[str, Any]:
     return plugin._broker_request(payload, timeout=stated_rules.SAVE_SECONDS)
 
 
+def start_sweeper(sweep: Callable[[], Any], interval_s: float) -> Any:
+    """The establishment sweeper's thread, which writes to staff, and beside it one of its own for learning, whose
+    model calls would keep a letter waiting: the rules held for a second reading (``stated_rules.keep_held``), which
+    the workspace handed over or a turn could not have read, and one sent reply read for what its person said that
+    should last (``own_reply.sweep``). It spends only its own share (``cost_breaker.learning``)."""
+
+    def learn() -> Any:
+        with cost_breaker.learning() as may:
+            if may:
+                stated_rules.keep_held(ask)
+            own_reply.sweep(ask, propose_schema()["properties"], may)
+        return lapse_sweeper.SweepResult()
+
+    letters = lapse_sweeper.start_sweeper_thread(sweep=sweep, interval_s=interval_s)
+    lapse_sweeper.start_sweeper_thread(sweep=learn, interval_s=interval_s, name="smd-learning")
+    return letters
+
+
 def _undo(args: dict[str, Any], **kwargs: Any) -> str:
     plugin = sys.modules[__name__.rpartition(".")[0]]
     return stated_rules.undo_tool(args, kwargs, plugin._ADMIN_STASH, ask)
@@ -160,4 +202,4 @@ def register(ctx: Any) -> None:
     )
 
 
-__all__ = ["PROPOSE_DESCRIPTION", "PROPOSE_SCHEMA", "TOOL_UNDO", "register"]
+__all__ = ["PROPOSE_DESCRIPTION", "TOOL_UNDO", "propose_schema", "register", "start_sweeper"]

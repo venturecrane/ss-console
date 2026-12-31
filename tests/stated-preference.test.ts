@@ -12,8 +12,8 @@ import {
 } from '../src/lib/portal/operator/stated-preference'
 
 /**
- * A rule the seat kept from an attorney's own revision request (2026-12-22,
- * operator/workspace_broker/preference_record.py). Its two rows reach the feed
+ * A rule the seat kept from a person's own words (2026-12-22,
+ * operator/workspace_broker/rule_record_stated.py). Its two rows reach the feed
  * with the actor preference_marker.py writes; the firm sees ONE truthful line,
  * never "SMD recorded" (nobody at SMD did) and never "Applied a rule" as a
  * second line for the same act.

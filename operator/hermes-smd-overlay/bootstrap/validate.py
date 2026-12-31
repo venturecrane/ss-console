@@ -37,9 +37,8 @@ except ImportError as exc:  # pragma: no cover - import-time guard
     ) from exc
 
 from bootstrap import (
-    drafting_cost_limit,
+    optional_blocks,
     scope_people,
-    sender_enrollment_rules,
     skill_settings_rules,
 )
 from bootstrap.secret_scan import finding_to_error, parsed_value_errors, scan_raw_yaml
@@ -282,8 +281,7 @@ def validate_customer_yaml(customer_yaml: Path) -> list[str]:
     _validate_retired_fields(cfg, errors)
     _validate_custody_guard(cfg, errors)
     _validate_logic_in_code(cfg, errors)
-    errors.extend(sender_enrollment_rules.errors_for(cfg))
-    errors.extend(drafting_cost_limit.errors_for(cfg))
+    errors.extend(optional_blocks.errors_for(cfg))
 
     return errors
 

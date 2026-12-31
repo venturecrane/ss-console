@@ -79,14 +79,35 @@ def test_a_memo_rule_is_stored_byte_for_byte_as_before_any_kind_was_kept(tmp_pat
     )
 
 
-def test_the_voice_file_is_unchanged_by_a_reach(tmp_path, monkeypatch):
-    """Chat turns read the .md: the reach lives in wording.json only."""
-    _, with_reach = _install(tmp_path, monkeypatch, [_adj(doc_kinds=["memo"])])
+@pytest.mark.parametrize(
+    ("reach", "said"),
+    [
+        ({"doc_kinds": ["memo"]}, ", for memos"),
+        ({"doc_kinds": ["memo"], "reader": "adjuster"}, ", for memos, written to an adjuster only"),
+        (
+            {"doc_kinds": ["memo"], "attorney": ATTORNEY, "person": "avery@example.com"},
+            f", for {ATTORNEY}'s own work only: memos",
+        ),
+        (
+            {
+                "doc_kinds": ["memo"],
+                "person": "dana@example.com",
+                "reader": "unit_owners",
+                "subject": "U-12",
+            },
+            ", for dana@example.com's own work only: memos, written to unit owners only, for matter U-12 only",
+        ),
+    ],
+)
+def test_the_installed_file_says_what_each_rule_covers(tmp_path, monkeypatch, reach, said):
+    """A chat turn reads the .md, so a rule for one person, reader or kind must not read there as everybody's."""
+    _, with_reach = _install(tmp_path, monkeypatch, [_adj(**reach)])
     plain_dir = tmp_path / "plain"
     plain_dir.mkdir()
     _, without = _install(plain_dir, monkeypatch, [_adj()])
     rel = "classes/work_product/voice.md"
-    assert (with_reach / rel).read_bytes() == (without / rel).read_bytes()
+    told, plain = (with_reach / rel).read_text(), (without / rel).read_text()
+    assert said in told and told.replace(said, "") == plain
 
 
 def test_a_rule_with_no_recorded_reach_writes_no_wording_file(tmp_path, monkeypatch):
@@ -116,7 +137,7 @@ def test_a_layout_clause_is_not_said_to_the_model_twice(tmp_path, monkeypatch):
         {"doc_kinds": ["memo", "memo"]},
         {"attorney": ATTORNEY},
         {"doc_kinds": ["memo"], "attorney": " "},
-        {"doc_kinds": ["memo"], "reader": "jury"},
+        {"doc_kinds": ["memo"], "reader": "The Jury"},
         {"reader": "mediator"},
     ],
 )
@@ -129,6 +150,52 @@ def test_a_malformed_reach_refuses_the_whole_document(tmp_path, monkeypatch, rea
     assert record is None and any(
         "doc_kinds" in p or "attorney" in p or "reader" in p for p in problems
     )
+
+
+def test_a_reader_the_seat_does_not_list_is_refused_new_and_left_out_alone_when_stored(
+    tmp_path, monkeypatch
+):
+    """At the door it is refused. Kept already, by a list since changed, it takes no other rule down with it."""
+    _seat(tmp_path, monkeypatch, on=False)
+    unknown = _adj(doc_kinds=["memo"], reader="jury")
+    record, problems = EstablishIntake._verify_adjustment(
+        {**unknown, "sha256": "x", "applied_by": ADMIN}
+    )
+    assert record is None and any("reader" in p for p in problems)
+    other = {**_adj(text="Number the pages.", doc_kinds=["memo"]), "id": "5e1f00bb"}
+    result, spec_dir = _install(tmp_path, monkeypatch, [unknown, other])
+    store = wording_rules_store.read(spec_dir)
+    assert result.applied and store.status == wording_rules_store.OK
+    assert [r["rule_id"] for r in store.rules] == ["5e1f00bb"] and RULE in store.reason
+
+
+def test_a_store_installed_before_rules_showed_what_they_cover_is_written_again_once(
+    tmp_path, monkeypatch
+):
+    first, spec_dir = _install(tmp_path, monkeypatch, [_adj(doc_kinds=["memo"])])
+    again, _ = _install(tmp_path, monkeypatch, [_adj(doc_kinds=["memo"])])
+    path = spec_dir / "manifest.json"
+    old = {k: v for k, v in json.loads(path.read_text()).items() if k != "rendering"}
+    path.write_text(json.dumps(old))
+    outcomes = [
+        _install(tmp_path, monkeypatch, [_adj(doc_kinds=["memo"])])[0].outcome.value for _ in "ab"
+    ]
+    assert (first.outcome.value, again.outcome.value) == ("applied", "unchanged")
+    assert outcomes == ["applied", "unchanged"]
+
+
+def test_a_changed_list_of_readers_reaches_the_installed_store(tmp_path, monkeypatch):
+    seat = tmp_path / "seat.yaml"
+    monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(seat))
+    rule = _adj(doc_kinds=["memo"], reader="tenants")
+    counts = []
+    for listed in ("[owners]", "[owners, tenants]"):
+        seat.write_text(f"document_readers: {listed}\n")
+        _, spec_dir = _install(tmp_path, monkeypatch, [rule])
+        counts.append(len(wording_rules_store.read(spec_dir).rules))
+    seat.unlink()  # settings that cannot be read now change nothing
+    kept, spec_dir = _install(tmp_path, monkeypatch, [rule])
+    assert counts == [0, 1] and kept.outcome.value == "unchanged"
 
 
 def test_the_intake_carries_the_reach_it_verified():

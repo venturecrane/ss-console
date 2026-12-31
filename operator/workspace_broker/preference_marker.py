@@ -1,9 +1,8 @@
 """The mark on a rule the seat recorded itself from a person's own words: a signer's in their request (2026-12-22),
 or any of the client's staff's (``rule_record_stated``). The stored name is older than the second.
 
-When a firm attorney asks for a revision and says, in the same email, how they want every
-document of that kind written, the seat records that sentence as a rule scoped to them and
-the kind (``preference_record.py``). Nobody was asked to confirm it and nobody is written to,
+When somebody at the firm says how they want work done, the seat keeps it as a rule (``rule_kept.py``).
+Nobody was asked to confirm it and nobody is written to,
 so the two audit rows the firm's feed would show for it carry this mark in ``actor``: the
 ``RULE_RECORDED_BY_SMD`` row the recorder writes, and the ``ESTABLISHMENT_RESULT`` row
 written once it installs. The portal renders the first as one line that says what happened

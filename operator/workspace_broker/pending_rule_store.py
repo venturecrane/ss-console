@@ -169,9 +169,10 @@ class PendingRuleStore:
         this holds, so an open one was left by an older image that waited for a
         yes, or by a crash between the two. Nobody will ever answer it. Each is
         SMD's task first (``waiting_rules``), and stays open only while that
-        could not be written.
+        could not be written. A row held for a second reading is no such rule: it
+        waits its own time (``rule_held.sweep``).
         """
-        from . import ops_owed, waiting_rules  # at call time: both reach this store through smd_owed
+        from . import ops_owed, rule_held, waiting_rules  # at call time: they reach this store through smd_owed
 
         now = time.time() if now is None else now
         cutoff = now - TERMINAL_RETENTION_SECONDS
@@ -227,6 +228,7 @@ class PendingRuleStore:
         finally:
             conn.close()
         _record_ended(append, ended)
+        rule_held.sweep(self, append, now)
         # An operations request answered by SMD's note to its own email is
         # closed, and one still open is on SMD's owed list (``ops_owed.py``; the
         # thread half runs on the lane tick, which can read the mailbox). Never raises.
@@ -566,7 +568,7 @@ class PendingRuleStore:
         finally:
             conn.close()
 
-    def mark_installed(self, run_id: str, now: float | None = None) -> str:
+    def mark_installed(self, run_id: str, now: float | None = None, ended: Any = None) -> str:
         """Record that the run that committed a rule was observed INSTALLED.
 
         Returns the proposal id this stamped, or ``""`` when it stamped nothing
@@ -583,9 +585,13 @@ class PendingRuleStore:
         treat the column as grounds to tell somebody their rule is in force.
 
         Conditional, like every other mark here, so two reads of one result
-        stamp once.
+        stamp once. ``ended``: the learned items the root intake says it ended
+        to make room for this rule; their rows are stamped too.
         """
+        from . import rule_held  # at call time: it reaches this store
+
         now = time.time() if now is None else now
+        rule_held.ended_for_room(self, run_id, ended, now)
         conn = self._connect()
         try:
             row = conn.execute(

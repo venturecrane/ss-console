@@ -13,7 +13,9 @@ the loop, the held-is-final rule, the back-off and the cgroup join):
   the lane's state dir on the allow-listed env, and ``job.json`` stamped fresh
   before every run with the slug, the month's litigation spend and the two
   caps from ``litigation-firm.yaml``;
-* its wake: the ``litigation-status`` skill's DELIVER mode, counts only;
+* its wake: the ``litigation-status`` skill's DELIVER mode, counts only, and
+  for a delivered one what was kept of how the person it writes to wants the
+  email worded (``knowledge.for_email``; nothing kept, nothing added);
 * the billing cycle's status-list allowance (2026-10-24), read when a status
   list starts, before anything is spent (the chronology page allowance's
   moment): a list past the cycle's included lists is held ``list_allowance:``
@@ -45,7 +47,7 @@ from typing import Any, Callable
 
 from records_contract import both_names
 
-from . import work_kinds, smd_stop, task_measures, task_notes, spend, workspace_take, verdict as verdict_mod
+from . import knowledge, work_kinds, smd_stop, task_measures, task_notes, spend, workspace_take, verdict as verdict_mod
 from .broker_client import BrokerClient, BrokerError
 from .firm_inputs import pin_env
 from .matter import store as page_store_mod
@@ -287,11 +289,18 @@ class LitigationWorkKind(DraftingWorkKind):
             page_store_mod.task_fields(self.task_dir(job_id))
         )  # the job's page-store counts, for its audit row
         state, fields = proof_watch.settle(self, job_id, [v], state, fields)
+        # Read before the ending is recorded: a stop between the record and the wake would cost the client its email.
+        kept = self._kept(job_id, state)
         try:
             self.broker.record(job_id, state, fields)
         except BrokerError as exc:
             self._unrecorded(job_id, state, exc)
-        return self._close(job_id, state, fields)
+        return self._close(job_id, state, fields, kept)
+
+    def _kept(self, job_id: str, state: str) -> str:
+        """What was kept of how the person a delivered one is written to wants the email worded."""
+        requester = str(self._envelope(job_id).get("requester") or "")
+        return knowledge.for_email(self.WORK_KIND, requester) if state == "delivered" else ""
 
     def _unrecorded(self, job_id: str, state: str, exc: Exception) -> None:
         """An ending the broker did not take. The seat's own run goes on, its state file keeping it; a task the
@@ -301,7 +310,7 @@ class LitigationWorkKind(DraftingWorkKind):
             raise exc
         logger.error("could not record %s for %s: %s (the state file keeps it)", state, job_id, exc)
 
-    def _close(self, job_id: str, state: str, fields: dict[str, Any]) -> str:
+    def _close(self, job_id: str, state: str, fields: dict[str, Any], kept: str = "") -> str:
         """The task ended as its ledger row says: SMD paged on a held or failed one (the firm is told nothing,
         Captain 2026-11-06), then its state and its wake in ONE write, last. Cut short anywhere before that write,
         the task still reads as the workspace's, and :meth:`finish_taken` closes it."""
@@ -311,7 +320,8 @@ class LitigationWorkKind(DraftingWorkKind):
         ended: dict[str, Any] = {"state": state, "finished_at": self.clock(), "reason": reason}
         asked = {"state": state, "reason": reason, "report": self._envelope(job_id).get("report")}
         if not task_notes.asks(self.WORK_KIND, asked):  # a reassignment's question is the broker's: no turn is woken
-            ended["wake"] = {"pending": True, "attempts": 0, "task": self._compose_wake(job_id, state, fields)}
+            task = "\n".join(filter(None, [self._compose_wake(job_id, state, fields), kept]))
+            ended["wake"] = {"pending": True, "attempts": 0, "task": task}
         self._write_state(job_id, **ended)
         return state
 
@@ -324,7 +334,7 @@ class LitigationWorkKind(DraftingWorkKind):
         if state == "delivered" and row.get("reason"):  # recorded before the first record cleared it (``_report``)
             self.broker.record(job_id, state, {"reason": ""})
             row = {**row, "reason": ""}
-        self._close(job_id, state, row)
+        self._close(job_id, state, row, self._kept(job_id, state))
         smd_stop.set_aside_queue_copy(self, job_id, f"ended {state} in the firm's workspace")
         logger.warning("litigation task %s: its ending (%s) was cut short, and is finished here", job_id, state)
 

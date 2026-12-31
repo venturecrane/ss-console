@@ -217,6 +217,7 @@ class Rehearsal:
         _enroll(self.volume, A, B)
         self.script = ModelScript()
         self.model = AnthropicMessagesStub(self.script)
+        self.model.serve_overlay()
         self.broker = StubBroker(str(self.root / "b.sock"))
         self.profile = build_seat_home(
             self.root,
@@ -510,12 +511,15 @@ def run(root: Path) -> dict[str, Any]:
                     {
                         "preference": f"Keep answers short. {A_MARK}",
                         "source": "stated",
-                        "quote": "Please keep this",
+                        "quote": f"From now on keep your answers to me short. {A_MARK}",
                     },
                 ),
             ],
             sender=A,
-            body=f"Please keep this: Acme, met the CFO. {A_MARK}",
+            body=(
+                "Please keep this: Acme, met the CFO. "
+                f"From now on keep your answers to me short. {A_MARK}"
+            ),
         )
         r.turn(
             "b-looks-across-the-wall",

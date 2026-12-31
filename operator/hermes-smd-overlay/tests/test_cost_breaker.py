@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pytest
 
+from shared import cost_breaker
 from shared.audit_contract import INSERT_SQL
 from shared.cost_breaker import (
     _CREATE_TABLE_SQL,
@@ -103,6 +104,62 @@ def test_thresholds_from_config():
     # Malformed fails toward the platform default, never fail-open.
     assert thresholds_from_config(_Config({"cost_cap_daily_cents": 0})) is DEFAULT_THRESHOLDS
     assert thresholds_from_config(_Config({"cost_cap_daily_cents": "junk"})) is DEFAULT_THRESHOLDS
+
+
+def _spent(b, persona="_machine"):
+    return b._run(b._spent(persona))
+
+
+def test_learning_has_its_own_share_and_waits_when_it_or_half_the_cap_is_used(tmp_path):
+    """FALSIFIER: what is read after a reply was charged like an answer, with no bound but the seat's hard stop."""
+    b = _breaker(tmp_path, FakeAuditClient(), _Config({"cost_cap_daily_cents": 1000}))
+    b.record_learning_cents(99)
+    assert b.may_learn() and (_spent(b), _spent(b, "_learning")) == (99, 99)
+    b.record_learning_cents(1)
+    assert not b.may_learn(), "its share, a tenth of the cap, is used"
+    assert b.assert_allowed(), "and the seat answers all the same"
+    other = _breaker(tmp_path / "b", FakeAuditClient(), _Config({"cost_cap_daily_cents": 1000}))
+    other.record_cost_cents(499)
+    assert other.may_learn()
+    other.record_cost_cents(1)
+    assert not other.may_learn()
+
+
+def test_a_learning_charge_is_never_the_one_that_stops_the_seat(tmp_path):
+    audit = FakeAuditClient()
+    b = _breaker(tmp_path, audit, _Config({"cost_cap_daily_cents": 100}))
+    b.record_cost_cents(150)
+    for cents in (400, 1):
+        b.record_learning_cents(cents)
+        assert b.assert_allowed() and "AGENT_STOPPED" not in audit.action_types()
+        assert _spent(b) == 199
+    assert b.record_cost_cents(1).level.value == "HARD_STOP", "a real turn's own charge is"
+    assert not b.may_learn()
+
+
+@pytest.mark.parametrize(
+    ("block", "share"),
+    [({}, 10), ({"learning_share_pct": 0}, 0), ({"learning_share_pct": 25}, 25)]
+    + [({"learning_share_pct": bad}, 10) for bad in (51, -1, "20", True, 2.5)],
+)
+def test_the_share_is_a_setting_that_cannot_take_more_than_half(tmp_path, block, share):
+    assert cost_breaker.learning_share_pct(_Config(block)) == share
+    b = _breaker(tmp_path, FakeAuditClient(), _Config(block))
+    assert b.may_learn() is (share > 0)
+
+
+def test_only_what_is_read_as_learning_is_charged_as_it(tmp_path, monkeypatch):
+    b = _breaker(tmp_path, FakeAuditClient())
+    monkeypatch.setattr(cost_breaker, "seat_breaker", lambda: b)
+    cost_breaker.record_call(b, 3)
+    with cost_breaker.learning() as may:
+        assert may
+        cost_breaker.record_call(b, 5)
+    cost_breaker.record_call(b, 7)
+    assert (_spent(b), _spent(b, "_learning")) == (15, 5)
+    monkeypatch.setattr(cost_breaker, "seat_breaker", lambda: None)
+    with cost_breaker.learning() as may:
+        assert not may, "no meter, no spend"
 
 
 def test_read_level(tmp_path):

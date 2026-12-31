@@ -248,6 +248,12 @@ RELAY = Decision(
             "tests/test_rule_confirm_live_path.py",
         ),
         (
+            "own_reply.note_sent",
+            "once a reply is on the wire, marks its email to be read later for what the person "
+            "said that should last (2026-12-30); never raises and returns nothing, so it decides "
+            "nothing the relay does; proven in tests/test_own_reply.py",
+        ),
+        (
             "reply_confirm.new_ref",
             "the nonce a Graph reply carries on the broker's dispatch row (2026-12-23); it "
             "decides nothing, and it reaches the recorded _send_msgraph_reply as its "

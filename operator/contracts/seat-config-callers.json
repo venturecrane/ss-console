@@ -1826,6 +1826,71 @@
       ]
      }
     },
+    "operator/workspace_broker/knowledge_for.py::_broker": {
+     "behaviour": {
+      "empty-reply/ascii": "raise JSONDecodeError connects=1",
+      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
+      "no-socket/ascii": "raise FileNotFoundError connects=1",
+      "non-json/ascii": "raise JSONDecodeError connects=1",
+      "not-ok/ascii": "return value:dict 7a6b2b49e18f1b62 connects=1",
+      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "refused/ascii": "raise ConnectionRefusedError connects=1"
+     },
+     "calls": [
+      "broker_socket.send_frame(seat_layout.BROKER_SOCKET, frame, timeout=30.0)"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-ConnectionRefusedError-on-refused",
+      "raises-FileNotFoundError-on-no-socket",
+      "raises-JSONDecodeError-on-empty-reply",
+      "raises-JSONDecodeError-on-fault-after-send",
+      "raises-JSONDecodeError-on-non-json",
+      "returns-value-on-not-ok",
+      "wire-other"
+     ],
+     "status": "executable",
+     "tree": "broker",
+     "wire": {
+      "empty-reply/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "fault-after-send/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "non-json/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "not-ok/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "ok/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "ok/non-ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ]
+     }
+    },
     "operator/workspace_broker/ops_close.py::call_broker": {
      "behaviour": {
       "empty-reply/ascii": "raise JSONDecodeError connects=1",
@@ -4952,6 +5017,7 @@
       "customer_name",
       "digest",
       "digest.home_matter_id",
+      "document_readers",
       "drafting_cost_limit",
       "escalation",
       "escalation.escalation_window_days",
@@ -5269,6 +5335,7 @@
       "customer_name",
       "digest",
       "digest.home_matter_id",
+      "document_readers",
       "drafting_cost_limit",
       "escalation",
       "escalation.escalation_window_days",
@@ -5695,6 +5762,7 @@
       "customer_name",
       "digest",
       "digest.home_matter_id",
+      "document_readers",
       "drafting_cost_limit",
       "escalation",
       "escalation.escalation_window_days",
@@ -6186,6 +6254,52 @@
      "observed_keys": [
       "business_hours",
       "business_hours.timezone"
+     ],
+     "status": "executable",
+     "tree": "overlay"
+    },
+    "operator/hermes-smd-overlay/shared/wording_rules.py::seat_readers": {
+     "behaviour": {
+      "block-malformed": "return empty:tuple 687f5fe8c114639c reads=1",
+      "block-malformed-deep": "return empty:tuple 687f5fe8c114639c reads=1",
+      "block-missing": "return empty:tuple 687f5fe8c114639c reads=1",
+      "empty": "return empty:tuple 687f5fe8c114639c reads=1",
+      "good": "return value:tuple b245d7135f491849 reads=1",
+      "missing": "return none 74234e98afe7498f reads=1",
+      "not-mapping": "return empty:tuple 687f5fe8c114639c reads=1",
+      "real-0e29268fcb": "return empty:tuple reads=1",
+      "real-5c81ccbc83": "return empty:tuple reads=1",
+      "real-7380b64d88": "return empty:tuple reads=1",
+      "real-87c9d88a05": "return empty:tuple reads=1",
+      "real-9302036937": "return empty:tuple reads=1",
+      "real-931453a391": "return empty:tuple reads=1",
+      "real-b02aa60269": "return empty:tuple reads=1",
+      "real-c388304bc1": "return empty:tuple reads=1",
+      "real-c3de4c838e": "return empty:tuple reads=1",
+      "real-d91ae216e0": "return empty:tuple reads=1",
+      "undecodable": "return none 74234e98afe7498f reads=1",
+      "unreadable": "return none 74234e98afe7498f reads=1",
+      "yaml-syntax-error": "return none 74234e98afe7498f reads=1"
+     },
+     "calls": [
+      "seat_config.parse(fh)"
+     ],
+     "kind": "function",
+     "modes": [
+      "returns-empty-on-block-malformed",
+      "returns-empty-on-block-malformed-deep",
+      "returns-empty-on-block-missing",
+      "returns-empty-on-empty",
+      "returns-empty-on-not-mapping",
+      "returns-none-on-missing",
+      "returns-none-on-undecodable",
+      "returns-none-on-unreadable",
+      "returns-none-on-yaml-syntax-error",
+      "treats-malformed-as-absent"
+     ],
+     "observed_keys": [
+      "document_readers",
+      "document_readers.[]"
      ],
      "status": "executable",
      "tree": "overlay"
@@ -8265,6 +8379,45 @@
      "status": "executable",
      "tree": "broker"
     },
+    "operator/workspace_broker/rule_reach_said.py::_settings": {
+     "behaviour": {
+      "block-malformed": "not-applicable: no customer.yaml key observed read",
+      "block-malformed-deep": "not-applicable: no customer.yaml key observed read",
+      "block-missing": "not-applicable: no customer.yaml key observed read",
+      "empty": "return empty:dict fd0eecc3dff2f4d8 reads=1",
+      "good": "return value:dict c33514bb360fd77d reads=1",
+      "missing": "raise RecordRefused reads=1",
+      "not-mapping": "return empty:dict fd0eecc3dff2f4d8 reads=1",
+      "real-0e29268fcb": "return value:dict reads=1",
+      "real-5c81ccbc83": "return value:dict reads=1",
+      "real-7380b64d88": "return value:dict reads=1",
+      "real-87c9d88a05": "return value:dict reads=1",
+      "real-9302036937": "return value:dict reads=1",
+      "real-931453a391": "return value:dict reads=1",
+      "real-b02aa60269": "return value:dict reads=1",
+      "real-c388304bc1": "return value:dict reads=1",
+      "real-c3de4c838e": "return value:dict reads=1",
+      "real-d91ae216e0": "return value:dict reads=1",
+      "undecodable": "raise RecordRefused reads=1",
+      "unreadable": "raise RecordRefused reads=1",
+      "yaml-syntax-error": "raise RecordRefused reads=1"
+     },
+     "calls": [
+      "seat_config.load(Path(broker.customer_path), encoding=\"utf-8\", on_missing=\"raise\")"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-RecordRefused-on-missing",
+      "raises-RecordRefused-on-undecodable",
+      "raises-RecordRefused-on-unreadable",
+      "raises-RecordRefused-on-yaml-syntax-error",
+      "returns-empty-on-empty",
+      "returns-empty-on-not-mapping"
+     ],
+     "observed_keys": [],
+     "status": "executable",
+     "tree": "broker"
+    },
     "operator/workspace_broker/send_as_acts.py::_seat": {
      "behaviour": {
       "block-malformed": "not-applicable: no customer.yaml key observed read",
@@ -8803,12 +8956,12 @@
     },
     "operator/hermes-smd-overlay/plugins/hermes-smd-audit/__init__.py::_cost_breaker": {
      "behaviour": {
-      "both": "return value:CostBreaker 96fa04dfcd7bd683 reads=1",
+      "both": "return value:CostBreaker 40090438eb8a8357 reads=1",
       "empty": "return none 74234e98afe7498f",
-      "padded": "return value:CostBreaker cdcf9cf91cdc776c reads=1",
+      "padded": "return value:CostBreaker 23b8e38af72519a1 reads=1",
       "unset": "return none 74234e98afe7498f",
-      "valid": "return value:CostBreaker 030eb5860555524e reads=1",
-      "whitespace": "return value:CostBreaker a782dfbabb1e19d0 reads=1"
+      "valid": "return value:CostBreaker 5e9b928e5e63748a reads=1",
+      "whitespace": "return value:CostBreaker 5afd87ae967f3e70 reads=1"
      },
      "calls": [
       "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
@@ -8937,12 +9090,12 @@
     },
     "operator/hermes-smd-overlay/shared/cost_breaker.py::seat_breaker": {
      "behaviour": {
-      "both": "return value:CostBreaker 96fa04dfcd7bd683 reads=1",
+      "both": "return value:CostBreaker 40090438eb8a8357 reads=1",
       "empty": "return none 74234e98afe7498f",
-      "padded": "return value:CostBreaker cdcf9cf91cdc776c reads=1",
+      "padded": "return value:CostBreaker 23b8e38af72519a1 reads=1",
       "unset": "return none 74234e98afe7498f",
-      "valid": "return value:CostBreaker 030eb5860555524e reads=1",
-      "whitespace": "return value:CostBreaker a782dfbabb1e19d0 reads=1"
+      "valid": "return value:CostBreaker 5e9b928e5e63748a reads=1",
+      "whitespace": "return value:CostBreaker 5afd87ae967f3e70 reads=1"
      },
      "calls": [
       "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
@@ -9500,12 +9653,12 @@
     },
     "operator/skills/mailbox-keeper/pre_run.py::_meter": {
      "behaviour": {
-      "both": "return value:tuple ddd203b71a9bd396",
+      "both": "return value:tuple 4e7a450fc82de394",
       "empty": "return value:tuple 851dd06b78746d1e",
-      "padded": "return value:tuple 6f67c3714dc5e55a",
+      "padded": "return value:tuple f12f393486d274e1",
       "unset": "return value:tuple 851dd06b78746d1e",
-      "valid": "return value:tuple b0f4bb76c23df97b",
-      "whitespace": "return value:tuple 24fb74a882c4f78e"
+      "valid": "return value:tuple d055f95936ecabc1",
+      "whitespace": "return value:tuple 5bd369ec653ebdd2"
      },
      "calls": [
       "seat_config.slug(on_missing=\"none\", alternate=\"first\")"

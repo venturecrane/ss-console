@@ -21,7 +21,7 @@ import pytest
 
 from test_litigation_workspace import _Client, _types, _verdict, _waiting, seat  # noqa: F401 - pytest finds the fixture by name
 
-from tasks import quiesce, smd_stop, task_lock, task_notes, task_state, workspace_take
+from tasks import knowledge, quiesce, smd_stop, task_lock, task_notes, task_state, workspace_take
 from tasks.broker_client import BrokerError
 from tasks.hand_delivery import Refused
 from tasks.litigation import workspace_task as wj
@@ -66,6 +66,7 @@ class Task:
         self.report, self.verdict = ENDINGS[name]
         self.told: list[str] = []
         monkeypatch.setattr(task_notes, "_send_reply", self._reply)
+        monkeypatch.setattr(knowledge, "for_email", lambda work, person: f"- kept for {person}'s {work} emails")
         self.id = _waiting(seat)
         wj.take(self.lane, self.id, by=BY)
         env = self.lane.task_dir(self.id) / "envelope.json"
@@ -144,6 +145,8 @@ def _uncut(seat, tmp_path, monkeypatch, name: str) -> tuple[dict, list[str]]:
 def test_an_ending_cut_anywhere_is_the_uncut_one_once(seat, tmp_path, monkeypatch, name) -> None:
     want, points = _uncut(seat, tmp_path, monkeypatch, name)
     assert want["audit"] == 1 and want["queued"] is False
+    kept = "- kept for" in ((want["state"]["wake"] or {}).get("task") or "")
+    assert kept is (want["row"]["state"] == "delivered")  # so a cut one is worded as the person asked, too
     assert bool(want["state"]["wake"]) is (name != "reassignment's question")  # the question is the broker's to send
     finished_by_the_seat = 0
     for n in range(len(points)):

@@ -445,6 +445,11 @@ def install_child(mp: Any, launches: Launches, seat: Seat) -> None:
         if hasattr(mod, "run_child"):
             mp.setattr(mod, "run_child", run_child)
     mp.setattr(child_mod, "run_child", run_child)
+    if importlib.util.find_spec("tasks.knowledge"):  # the base tree this kit is also laid on may have none
+        from tasks import knowledge
+
+        nothing = {"name": "", "standards": [], "unread": [], "relationships": [], "notes_unread": ""}
+        mp.setattr(knowledge, "ask", lambda _question: dict(nothing))  # a seat where nobody has asked for anything
 
 
 def _work_kind_modules() -> list[Any]:

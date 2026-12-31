@@ -21,7 +21,7 @@ import sys
 from types import ModuleType
 from typing import Any
 
-from shared import inbound, matter_file_reply, reply_could_not, reply_sent, request_index
+from shared import inbound, matter_file_reply, own_reply, reply_could_not, reply_sent, request_index
 
 from . import notice, relay
 
@@ -84,6 +84,9 @@ def sent(
             matter_ref=cited_matter_ref,
         )
         row_written = True
+        # Read later, on its own thread, for what its person said that should last: after the
+        # reply is committed and on the ledger, so nothing of it can let the reply go twice. Never raises.
+        own_reply.note_sent(origin, reply_to, recipient_class, sent_id)
         if prepared is not None and len(prepared.batches) > 1:
             _plugin._send_file_continuations(
                 prepared, origin, session_id=session_id, matter_ref=cited_matter_ref

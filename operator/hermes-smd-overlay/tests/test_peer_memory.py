@@ -10,11 +10,19 @@ import json
 
 import pytest
 
+from shared import rule_reading
 from shared.d1_client import D1Client
 from shared.inbound import SESSION_TAINT
 from tests.email_turn import email_arrived, turn_of
 
 from .conftest import load_plugin
+
+
+@pytest.fixture(autouse=True)
+def _read_as_right(monkeypatch):
+    """The second reading calls a model, which no test does: here each line is what they meant."""
+    right = rule_reading.Reading(rule_reading.RIGHT)
+    monkeypatch.setattr(rule_reading, "read", lambda *_args: right)
 
 
 @pytest.fixture
@@ -488,3 +496,48 @@ def test_register_inactive_without_slug_still_registers(mod, monkeypatch):
     mod.register(ctx)  # must not raise
     assert "record_peer_preference" in ctx.tools
     assert mod._D1 is None  # INACTIVE
+
+
+# -- kept from code, once the turn is over (shared.own_reply) --------------------------------------
+
+
+def _after(mod, monkeypatch, peer, **args):
+    staff = {"chris@firm.com"}
+    monkeypatch.setattr(mod.person_notes, "is_staff", lambda address, _config: address in staff)
+    monkeypatch.setattr(mod.CustomerConfig, "from_volume", classmethod(lambda _cls: None))
+    wrote = "Thanks for this.\nLead with the deadline, every time."
+    note = {"preference": "Lead with the deadline.", "quote": wrote.splitlines()[1], **args}
+    out = mod.record_peer_preference_tool(note, session_id="AAMk-1", peer=peer, wrote=wrote)
+    return json.loads(out)
+
+
+def test_a_preference_is_kept_after_its_turn_has_ended(mod, client, monkeypatch):
+    """FALSIFIER: the person was known only to the live session, so anything read later was refused."""
+    _activate(mod, client)
+    mod.on_pre_llm_call(session_id="AAMk-1", sender_id="chris@firm.com", user_message="hi")
+    mod.on_session_end(session_id="AAMk-1")
+    assert _after(mod, monkeypatch, "Chris@Firm.com")["ok"] is True
+    [row] = mod.store.active_preferences(client, peer_id="chris@firm.com")
+    assert row["quote"] == "Lead with the deadline, every time."
+    tag = mod.store.tag_of(row)
+    assert _after(mod, monkeypatch, "chris@firm.com", preference=None, replaces=[tag])["ok"] is True
+    assert mod.store.active_preferences(client, peer_id="chris@firm.com") == []
+
+
+@pytest.mark.parametrize(
+    ("peer", "more"),
+    [("counsel@other.com", {}), ("chris@firm.com", {"quote": "Always copy me."})],
+)
+def test_a_stranger_or_words_not_theirs_are_refused_from_code_too(
+    mod, client, monkeypatch, peer, more
+):
+    _activate(mod, client)
+    assert _after(mod, monkeypatch, peer, **more)["ok"] is False
+    assert client.query("SELECT id FROM peer_preferences") == []
+
+
+def test_the_model_cannot_name_the_person(mod, client):
+    _activate(mod, client)
+    assert not {"peer", "wrote"} & set(mod.TOOL_SCHEMA["properties"])
+    args = {"preference": "x", "source": "stated", "peer": "chris@firm.com", "wrote": "x"}
+    assert json.loads(mod.record_peer_preference_tool(args, session_id="orphan"))["ok"] is False

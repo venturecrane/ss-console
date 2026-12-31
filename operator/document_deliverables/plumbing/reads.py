@@ -1,7 +1,5 @@
 """The reads that are more than one command: files in pieces, a matter's folders beside its files, files by their ids.
-
-``RealSeat.call`` finds each by its call's name. "Not there" and "could not be looked at" are always two answers here.
-"""
+``RealSeat.call`` finds each by its call's name. "Not there" and "could not be looked at" are always two answers here."""
 
 from __future__ import annotations
 
@@ -13,21 +11,24 @@ import shlex
 import shutil
 import tempfile
 import time
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import httpx
+from operator_connector_sdk.library import roster  # pyright: ignore[reportMissingImports] - the jobs venv's
 from tasks import seat_layout
 from tasks.matter import pull
 from tasks.proof.readback import remote_sha
 from tasks.seat import normalize_file
-from tasks.wording_rules_store import OPERATOR_EMAILS, WORDING_REL
+from workspace_broker import knowledge_for as knowledge
 
 if TYPE_CHECKING:
     from document_deliverables.plumbing.seat import RealSeat
 
 Answer = dict[str, Any]
 CONFIG, NOTES, NOTE_BYTES = seat_layout.SMD_CONFIG, "/opt/data/.smd-root/working-notes", 4000
+ROSTER = f"{Path(roster.DEFAULT_DIR).name}/{roster.FILE_NAME}"  # as ``firm_files`` names it
 GONE = (400, 404, 410)
 ROLES = {"styles": "base", "marked": "base", "prototypes": "base", "example": "examples"}
 FILE_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
@@ -103,10 +104,19 @@ def working_notes(seat: RealSeat, names: list[str]) -> Answer:
     return {"ok": True, "notes": {n: [state, b.decode("utf-8", "replace")] for n, (state, b) in held.items()}}
 
 
-def person_ways(seat: RealSeat, address: str) -> Answer:
-    """As the agent user, whose database it is: root never opens it."""
-    rules = f"{CONFIG}/specs/{WORDING_REL}"
-    return seat.connector("person_ways", "/opt/data/agent-state.db", address, rules, OPERATOR_EMAILS)
+def knowledge_for(seat: RealSeat, work: str, person: str = "", subject: str = "", scheduled: bool = False) -> Answer:
+    """The Knowledge Base's answer, asked as the agent user, whose database the notes are in: root never opens it. A
+    seat one version behind has no such verb: the same choice is made here, of its files as they are read."""
+    asked = {k: v for k, v in (("work", work), ("person", person), ("subject", subject), ("scheduled", scheduled)) if v}
+    got = seat.connector("knowledge_for", json.dumps(asked), seat_layout.BROKER_PYTHON, seat_layout.BROKER_ROOT)
+    if got.get("error") != "unknown_verb":
+        return got
+    rels = {part: f"specs/{rel}" for part, _section, rel, _reach in knowledge.PARTS}
+    held = firm_files(seat, [ROSTER, *rels.values()])["files"]
+    rules = {part: knowledge.rules_of(held[rel]) for part, rel in rels.items()}
+    choose = partial(knowledge.select, rules, knowledge.people_of(held[ROSTER]) or {})
+    notes = f"{seat_layout.DATA}/agent-state.db"
+    return knowledge.whole(asked, choose, lambda a: seat.connector("ways_before", notes, a)["ways"])
 
 
 def responsible_attorney(seat: RealSeat, matter_id: str) -> Answer:
@@ -144,8 +154,8 @@ def library(seat: RealSeat, kind: str, dest: str) -> Answer:
     return {"ok": True, "files": files, "kinds": kinds, "attorneys": sorted({w for w in who if w})}
 
 
-def matter_listing(seat: RealSeat, matter_id: str) -> Answer:
-    ssh = seat.ssh()
+def matter_listing(seat: RealSeat, matter_id: str, within: float = 0) -> Answer:
+    ssh = seat.ssh(within)
     rows = [f for f in ssh.list_files(matter_id) if not f.get("deleted")]
     paths = {str(f.get("id")): str(f.get("path") or "").strip("/") for f in ssh.folder_tree(matter_id)}
     keep = ("id", "name", "ext", "size", "folderId", "modified", "created")

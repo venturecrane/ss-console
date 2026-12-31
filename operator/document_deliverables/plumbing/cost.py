@@ -1,5 +1,4 @@
 """The cost limit of one request: every paid run takes its share before it starts and is settled after.
-
 On disk under the request's home: ``cap_usd``, its limit, written once when it is taken; and for each paid run
 ``worker-runs/<kind>-<n>.given``, what it was given, with ``<kind>-<n>.json`` beside it once what it spent is known.
 Whatever ran for the request counts, one that left no spend at all it was given. Spend that cannot be read leaves nothing.
@@ -12,13 +11,10 @@ import json
 import math
 import os
 import re
-from collections.abc import Iterable
-from datetime import datetime
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any, NamedTuple
 
-from document_deliverables.plumbing.thread import whole
+from document_deliverables.plumbing.thread import text_of, whole
 
 LIMIT, RUNS = "cap_usd", "worker-runs"
 #: What a request may cost where the firm's settings name no ``limit_usd``: today's (handover_job.py ``DEFAULT_CAP_USD``).
@@ -98,10 +94,7 @@ def _settled(path: Path) -> float | None:
 
 def _given(path: Path) -> float:
     try:
-        text = path.read_text(encoding="utf-8").strip()
-        usd = float(text or 0)  # empty: cut short before its run was started
-    except FileNotFoundError:
-        return 0.0
+        usd = float(text_of(path).strip() or 0)  # none, or empty: cut short before its run was started
     except (OSError, ValueError):
         return math.inf
     return usd if 0 <= usd < math.inf else math.inf
@@ -121,38 +114,16 @@ class Reserved(NamedTuple):
     usd: float
 
 
-def beside(home: Path, kinds: Iterable[str]) -> float:
-    """The most a run of ``kinds`` may be given where a lead (bin/ops-monitor ``launch``) has run for the request's
-    conversation: half of what that lead's newest run was given (``runs/<n>.given``), less what runs of these kinds on
-    its requests (``homes``) took since it began (``runs/<n>.since``). No bound where none ran; 0 when it does not read."""
-    try:
-        at = home / "conversation"
-        key = re.sub(r"[^a-z0-9:]", "", at.read_text(encoding="utf-8")) if at.exists() else ""
-        lead = home.parent.parent / "state" / "monitor" / f"lead-{key or home.name}"
-        newest = max((int(p.stem) for p in (lead / "runs").glob("*.given") if p.stem.isdigit()), default=None)
-        if newest is None:
-            return math.inf
-        given = float((lead / "runs" / f"{newest}.given").read_text(encoding="utf-8"))
-        since = datetime.fromisoformat((lead / "runs" / f"{newest}.since").read_text(encoding="utf-8").strip())
-        listed = (lead / "homes").read_text(encoding="utf-8").split() if (lead / "homes").exists() else []
-        runs = {p for h in listed or [home] for k in kinds for p in (Path(h) / RUNS).glob(f"{k}-*.given")}
-        taken = sum(_took(run.with_suffix("")) for run in runs if run.stat().st_mtime >= since.timestamp())
-    except (OSError, ValueError):
-        return 0.0
-    most = given / 2 - taken
-    return most if 0 < most < math.inf else 0.0
-
-
-def reserve(home: Path, kind: str, share: float, least: float = 0.0, most: float = math.inf) -> Reserved | None:
-    """``share`` of what is left, at most ``most``, set aside before a run starts. None, when that is nothing or less than
-    ``least`` is left: start nothing. A share, so that a run which starts another leaves it a part."""
+def reserve(home: Path, kind: str, share: float, least: float = 0.0) -> Reserved | None:
+    """``share`` of what is left, set aside before a run starts. None, when that is nothing or less than ``least`` is
+    left: start nothing. A share, so that a run which starts another leaves it a part."""
     if not re.fullmatch(r"[a-z][a-z0-9_]*", kind) or not 0 < share <= 1:
         raise ValueError("a paid run needs a plain name and a share of at most the whole")
     runs = home / RUNS
     runs.mkdir(parents=True, exist_ok=True)
     with (runs / ".lock").open("a") as lock:  # two starters at once would each be given a share of the same money
         fcntl.flock(lock, fcntl.LOCK_EX)
-        if (given := min((rest := left(home)) * share, most)) <= 0 or rest < least:
+        if (given := (rest := left(home)) * share) <= 0 or rest < least:
             return None
         taken = (re.fullmatch(rf"{kind}-(\d+)\.(?:given|json)", p.name) for p in runs.iterdir())
         n = max((int(m.group(1)) for m in taken if m), default=0) + 1
@@ -174,22 +145,11 @@ def transcript_usd(session: str, projects: Path | None = None) -> dict[str, floa
     from tasks import budget, ledger  # pyright: ignore[reportMissingImports] - the task runner
 
     at = projects or Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
-    found = [*at.glob(f"*/{session}.jsonl"), *at.glob(f"*/{session}/subagents/*.jsonl")]
-    used: dict[str, tuple[str, dict[str, Any]]] = {}  # a message comes over several lines, its last one whole
-    for path in found:
-        for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines()):
-            try:
-                message = json.loads(line)["message"]
-                usage, model = message["usage"], str(message.get("model") or "")
-            except (ValueError, KeyError, TypeError):
-                continue
-            if usage and model != "<synthetic>":
-                used[str(message.get("id") or f"{path}:{n}")] = (model, usage)
     out: dict[str, float] = {}
     try:
-        price = budget.Pricing.load(PRICES).price_row
-        for model, u in used.values():
-            out[model] = out.get(model, 0.0) + price({"model": model, **ledger.usage_dict(SimpleNamespace(**u))})
+        price, rows = budget.Pricing.load(PRICES).price_row, ledger.session_rows(at, session)
+        for row in rows or []:
+            out[row["model"]] = out.get(row["model"], 0.0) + price(row)
     except (budget.BudgetError, KeyError, ValueError, TypeError, AttributeError):
         return None
-    return out if found else None
+    return None if rows is None else out
