@@ -52,7 +52,7 @@ from typing import Any, Callable
 
 from records_contract import both_names
 
-from .. import daemon as daemon_mod, litigation_work_kind, seat_config, smd_stop, verdict as verdict_mod
+from .. import daemon as daemon_mod, litigation_work_kind, seat_config, smd_stop, task_lock, verdict as verdict_mod
 from .. import workspace_take as wt
 from ..hand_delivery import Refused
 from ..matter import store as page_store
@@ -261,10 +261,11 @@ def allowance(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
     """The cycle's list allowance stops this list: held before anything is spent, as the seat's route holds
     it (SMD paged ``limit_held``, the firm told nothing). ``held`` None: the allowance does not stop it."""
     _taken(d, task_id, by)
-    state = d._allowance_hold(task_id)
-    if state == "deferred":
-        raise Refused(f"the broker could not meter job {task_id}'s list allowance; nothing was written")
-    _ended(d, task_id, "held by its list allowance")
+    with task_lock.held(d.task_dir(task_id)):  # as ``deliver``: never beside the seat's own finish
+        state = d._allowance_hold(task_id)
+        if state == "deferred":
+            raise Refused(f"the broker could not meter job {task_id}'s list allowance; nothing was written")
+        _ended(d, task_id, "held by its list allowance")
     return {"ok": True, "task_id": task_id, "held": state}
 
 
@@ -276,23 +277,45 @@ def _ended(d: Any, task_id: str, why: str) -> None:
 
 def deliver(d: Any, task_id: str, verdict_path: str, *, by: str) -> dict[str, Any]:
     """The run's verdict, recorded by the lane's own report: the ending, SMD paged on a hold or a failure,
-    and the DELIVER wake that replies to the firm. Once: a job whose ending is already recorded is Already."""
+    and the DELIVER wake that replies to the firm. Once: a job whose ending is already recorded is Already. One
+    whose row ended and was cut short before its state and wake is finished here when this verdict is the row's own
+    ending with the row's own files, and refused when it is not. The task's lock is held throughout, so the seat's
+    own finish (``workspace_take.finish_ended``) never runs beside it."""
+    if not d.task_dir(task_id).is_dir():
+        _taken(d, task_id, by)  # refused, in its own words
+    with task_lock.held(d.task_dir(task_id)):
+        return _deliver(d, task_id, verdict_path, by=by)
+
+
+def _saved(row: dict[str, Any]) -> tuple[Any, ...]:
+    """An ending and what it saved, as the ledger row or a verdict names it: the state, the folder, each file."""
+    files = [f for f in row.get("files") or [] if isinstance(f, dict)]
+    named = sorted((str(f.get("name") or ""), f.get("size"), str(f.get("sha256") or "")) for f in files)
+    return row.get("state") or row.get("verdict"), row.get("folder_id") or None, named
+
+
+def _deliver(d: Any, task_id: str, verdict_path: str, *, by: str) -> dict[str, Any]:
     st = d._daemon_state(task_id)
     if st.get("state") in EXIT and st.get("finished_at"):
         raise Already(f"job {task_id} already ended {st.get('state')}")
-    _taken(d, task_id, by)
+    row, _st = wt.mine(d, task_id, by, BINDING)
+    if row.get("state") not in EXIT:
+        _taken(d, task_id, by)
     try:
         v = json.loads(Path(verdict_path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise Refused(f"the verdict could not be read: {exc}") from exc
     if not isinstance(v, dict) or v.get("verdict") not in EXIT:
         raise Refused("the verdict names no ending (delivered, held or failed)")
+    if row.get("state") in EXIT:
+        kept = json.loads((row.get("row") or {}).get("delivery_json") or "{}")
+        if _saved({**row, "files": kept.get("files")}) != _saved(v):
+            raise Refused(f"job {task_id} is {row['state']} already, and not with this verdict's files")
+        if not wt.settled(d, task_id, row):
+            d.finish_taken(task_id, row)
+        return {"ok": True, "task_id": task_id, "state": row["state"]}
     verdict_mod.write(d.task_dir(task_id), json.dumps(v))
     state = d._report(task_id, EXIT[str(v["verdict"])], "")
-    if state == "delivered":
-        # The take's own reason is not the delivered row's: a reason left on a delivered row once told a
-        # requester false things (work_kind_proof.py). A same-state note, no audit row.
-        d.broker.record(task_id, "delivered", {"reason": ""})
     _ended(d, task_id, f"ended {state}")
     return {"ok": True, "task_id": task_id, "state": state}
 

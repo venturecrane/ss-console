@@ -1,7 +1,7 @@
 """A demand the firm's workspace took, on the demand ledger's audit rows (2026-12-11).
 
 The demand moves onto the rebuilt job runner in the firm's workspace the way the chronology, the records
-kind and the negotiation watch did (``lane_take``): the seat's runner holds a waiting demand unrun under
+kind and the negotiation watch did (``work_kind_take``): the seat's runner holds a waiting demand unrun under
 its revoked lane proof with a same-state note (``submitted``, reason ``task_for_workspace:
 demand-letter-drafter``), the workspace takes it (``running``, a ``workrunner`` reason), notes its stage and
 cost while it runs it, and may give it back to wait (``demand_ledger.RELEASE_EDGE``).

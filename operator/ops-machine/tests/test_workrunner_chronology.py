@@ -130,7 +130,7 @@ def test_with_neither_chronology_kind_listed_the_output_is_what_it_was(tmp_path:
 
 def _new_shape(rows: list[dict[str, object]]) -> list[dict[str, object]]:
     """The same jobs as the broker writes them since 2026-12-07: the lane gate's same-state note on a waiting
-    chronology is MEDCHRON_TASK_KIND_HELD (workspace_broker/medchron_take.py LANE_HELD_AUDIT_TYPE)."""
+    chronology is MEDCHRON_TASK_KIND_HELD (workspace_broker/medchron_take.py WORK_KIND_HELD_AUDIT_TYPE)."""
     out = []
     for r in rows:
         md = json.loads(str(r["metadata"]))

@@ -294,7 +294,7 @@ def _stamped(repo: Path, venv: Path) -> None:
 
 def test_a_venv_missing_a_pinned_module_a_work_kind_imports_is_repaired_not_reported_current(tmp_path: Path) -> None:
     """The pins and our own packages can be right while a pinned module a lane imports is gone (a removed
-    wheel, a failed install): the lane lists (lane_python.NEEDED) are checked too, so it is reinstalled."""
+    wheel, a failed install): the lane lists (tasks_python.NEEDED) are checked too, so it is reinstalled."""
     repo, venv, fake = _venv_repo(tmp_path)
     _stamped(repo, venv)
     assert "jobs venv current" in _tasks_venv(repo, venv, fake)

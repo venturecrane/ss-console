@@ -389,7 +389,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
 
     # -- the runner's report -----------------------------------------------
     def _next(self) -> dict[str, Any]:
-        """The lane's table of moves plus the release edge (``lane_take``)."""
+        """The lane's table of moves plus the release edge (``work_kind_take``)."""
         return release_table(_ALLOWED_NEXT, RELEASE_EDGE)
 
     def _guard(self, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:

@@ -32,7 +32,7 @@ from typing import Any
 
 from records_contract import both_names
 
-from .. import work_kinds, proof_mode
+from .. import work_kinds, proof_mode, task_state
 from . import PROOF_KEY, gate, holds
 
 logger = logging.getLogger("tasks.daemon")
@@ -93,6 +93,8 @@ def alert(d: Any, task_id: str, code: str, detail: str = "", *, unit: str = "") 
         return False
     attempt = _attempt(d, task_id)
     st = d._daemon_state(task_id)
+    if st.get("state") == task_state.UNREADABLE:
+        return False  # that read told SMD already, and what is said here could not be kept, so it would be said again
     sent = {_kept_as(k): at for k, at in (st.get("proof_alerts") or {}).items()}
     key = _kept_as(f"{code}:{unit or attempt}")
     now = d.clock()

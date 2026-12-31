@@ -280,7 +280,7 @@ def test_without_notify_nothing_is_sent(seat):
     jid = _ended(seat)
     p = _plan(work_kind, jid)
     assert p["email"].startswith("no email will be sent")
-    dbs.apply(work_kind, p)
+    dbs.hand_delivery.apply(work_kind, p)
     st = work_kind._daemon_state(jid)
     assert st["wake"]["pending"] is False and work_kind._wakes_pending() == []
     assert "Delivered by: SMD, by hand." in st["wake"]["task"]
@@ -297,7 +297,7 @@ def test_a_file_id_not_on_the_matter_is_refused(seat):
 def test_a_second_record_is_refused(seat):
     broker, client, work_kind, db, _q = seat
     jid = _ended(seat)
-    dbs.apply(work_kind, _plan(work_kind, jid))
+    dbs.hand_delivery.apply(work_kind, _plan(work_kind, jid))
     with pytest.raises(dbs.Refused, match="delivered"):
         _plan(work_kind, jid)
     assert _audits(db, "DELIVERY_PROVEN") == 1 and _audits(db, "DEMAND_TASK_DELIVERED") == 1
@@ -311,7 +311,7 @@ def test_with_notify_the_bound_reply_is_armed_once(seat):
     jid = _ended(seat)
     p = _plan(work_kind, jid, notify=True)
     assert p["email"].startswith("the Operator WILL email the requester")
-    dbs.apply(work_kind, p)
+    dbs.hand_delivery.apply(work_kind, p)
     assert work_kind._wakes_pending() == [jid]
     task = work_kind._daemon_state(jid)["wake"]["task"]
     assert task.startswith(f"Run the demand-letter-drafter skill's DELIVER mode for demand job {jid}.")
@@ -349,8 +349,8 @@ def test_a_write_cut_short_is_finished_by_a_re_run(seat):
     jid = _ended(seat)
     client.fail_once.add("demand_task_record")
     with pytest.raises(BrokerError):
-        dbs.apply(work_kind, _plan(work_kind, jid))
-    dbs.apply(work_kind, _plan(work_kind, jid))
+        dbs.hand_delivery.apply(work_kind, _plan(work_kind, jid))
+    dbs.hand_delivery.apply(work_kind, _plan(work_kind, jid))
     assert _row(broker, jid)["state"] == "delivered" and work_kind._daemon_state(jid)["state"] == "delivered"
 
 

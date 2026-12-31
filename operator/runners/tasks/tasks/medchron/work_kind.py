@@ -34,7 +34,7 @@ from typing import Any, Callable
 
 from records_contract import both_names
 
-from .. import daemon as daemon_mod
+from .. import daemon as daemon_mod, workspace_take
 from ..daemon import Daemon
 from ..proof import holds as proof_holds
 from ..skill_load import load_line
@@ -74,6 +74,15 @@ class MedchronWorkKind(Daemon):
     proof_recorded: bool | None = None
     HEARTBEAT = "heartbeat"
     TICK = "tick"
+
+    def claim_next(self) -> str | None:
+        workspace_take.finish_ended(self)
+        return super().claim_next()
+
+    def finish_taken(self, task_id: str, row: dict[str, Any]) -> None:
+        from . import deliver_by_smd
+
+        deliver_by_smd.finish(self, task_id, row)
 
     # -- the deliver wake (ss#2616) --------------------------------------------
     def _compose_wake(self, task_id: str, state: str, fields: dict[str, Any], *, stage: str | None = None) -> str:

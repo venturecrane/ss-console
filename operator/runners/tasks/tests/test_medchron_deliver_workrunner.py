@@ -151,6 +151,17 @@ def test_the_digest_covers_every_fact_recorded():
     assert digest(_rec(read=list(reversed(RECORD["read"])))) == one  # the order a caller lists them in is not a fact
 
 
+def test_the_digests_are_the_ones_the_release_before_gives(tmp_path):
+    """A delivery planned on one release is confirmed on the next by its digest. The words it is made of ("job" is one)
+    are no name of ours to change: both values are what the release of 2026-12-31 gives for the same facts."""
+    rec, task = _rec(), "01M1CWACT2NSB1WFSZXD3KQK5F"
+    told = {"update": False, "notify": True, "by": "workrunner", "read": dbs._page_numbers(rec)}
+    assert dbs.record_digest(task, dbs.parse_record(rec, workrunner=True), **told) == "a4579c38f34734ed"
+    d, broker = _seat(tmp_path, row={"state": "delivered", "folder_id": "folder-7"})
+    broker.rows[task] = broker.rows[TASK]
+    assert dbs.plan_addition(d, task, {"files": rec["files"]}, by="a")["digest"] == "3d797625716aeba4"
+
+
 def test_a_repeated_confirm_after_a_lost_answer_records_nothing_and_exits_zero(tmp_path, monkeypatch, capsys):
     """Risk 9c: the seat recorded the delivery and its answer was lost; the
     work runner sends the same confirm again."""

@@ -6,7 +6,7 @@ On the firm's workspace (2026-12-08, after the copy check shipped) the jobs venv
 installed in it resolves inside the operator tree, and "inside the tree" was what the checks took for the
 checkout's own source. The earlier tests built their venv beside the checkout, never in it.
 
-A package's source is the folder its project builds it from (lane_python.our_sources), never merely a path
+A package's source is the folder its project builds it from (tasks_python.our_sources), never merely a path
 under the checkout. These build the real shape with real uv (a real wheel of a project that declares our packages, installed
 into a venv at runners/tasks/.venv), then run the real lane check and the real ops-tasks-venv on it."""
 

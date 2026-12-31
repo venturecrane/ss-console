@@ -6,9 +6,6 @@
     python -m tasks.demand.workspace_task end <job_id> could-not <reason_code> --by workrunner [--cents N]
     python -m tasks.demand.workspace_task inputs <job_id> --by workrunner           (read only)
 
-and the delivery: ``python -m tasks.demand.deliver_by_smd <job_id> --filed <id>:<role> ... --by workrunner
---notify``, which requires the take and closes it (``workspace_delivery.py``).
-
 Root only, on the seat, with the jobs venv's python. Each prints one JSON line and exits 0 (done), 4
 (already so: an idempotent repeat, nothing written), 2 (refused, nothing written) or 3 (a write failed
 partway; the same command again finishes it).

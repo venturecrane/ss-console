@@ -338,7 +338,7 @@ DECLARED_ACTION_TYPES = frozenset(
         # (operator/workspace_broker/medchron_take.py PROGRESS_AUDIT_TYPE).
         "MEDCHRON_TASK_PROGRESS",
         # The lane gate's same-state note on a waiting chronology, or its clearing
-        # (operator/workspace_broker/medchron_take.py LANE_HELD_AUDIT_TYPE).
+        # (operator/workspace_broker/medchron_take.py WORK_KIND_HELD_AUDIT_TYPE).
         "MEDCHRON_TASK_KIND_HELD",
         # Files SMD added by hand to a delivered chronology (its missing exhibits, 2026-12-10), kept as an
         # addition to the delivery (operator/workspace_broker/medchron_addition.py ADDED_AUDIT_TYPE).

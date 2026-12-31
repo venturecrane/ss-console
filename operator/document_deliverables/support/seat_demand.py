@@ -9,16 +9,11 @@
   and the job's limits (the cap is the firm's own ``budget.per_job_cap_usd``, never a figure here);
 - ``demand_pull``: the matter's files pulled into the workspace by the demand lane's own pull
   (tasks/demand/pull.py ``run``, its selection, its fetch and its email wall), through the seat's Smokeball
-  client over ssh (tasks/seat.py ``SshSeat``): it reads the seat and writes nothing there;
-- ``demand_deliver``: ``python -m tasks.demand.deliver_by_smd <job> --filed <id>:<role> ... --by workrunner
-  --notify``, dry run then ``--confirm <digest>``, root: every filed file read back from the matter by its id
-  and sha256, the delivery recorded, the Operator's own reply in the request thread
-  (tasks/demand/workspace_delivery.py).
+  client over ssh (tasks/seat.py ``SshSeat``): it reads the seat and writes nothing there.
 """
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 from typing import Any
@@ -33,7 +28,6 @@ from document_deliverables.support.seat_take import (
     dry_unknown,
     refusal_code,
     take_argv,
-    unanswered,
 )
 
 #: The longest stage note a demand's progress row carries (tasks/demand/workspace_task.py ``MARKER_MAX``).
@@ -47,35 +41,11 @@ DEMAND = WorkKind(
 )
 #: The demand ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
 DEMAND_READS = frozenset({"demand_envelope", "demand_inputs", "demand_pull"})
-#: What the recorder says when the delivery is already the job's.
-ALREADY = ("already delivered", "already has its delivered reply")
 
 
 def demand_argv(layout: dict[str, str], verb: str, task: str, *args: str) -> list[str]:
     """The demand lane's take lines (seat_take ``take_argv``)."""
     return take_argv(layout, DEMAND, verb, task, *args)
-
-
-def deliver_argv(layout: dict[str, str], task: str, filed: list[list[str]], confirm: str | None) -> list[str]:
-    """The recorder's dry run, or its confirm with the dry run's digest: each filed file by id and role."""
-    argv = [layout["TASKS_PYTHON"], "-m", "tasks.demand.deliver_by_smd", task]
-    for file_id, role in filed:
-        argv += ["--filed", f"{file_id}:{role}"]
-    argv += ["--by", "workrunner", "--notify"]
-    return argv + (["--confirm", confirm] if confirm else ["--dry-run"])
-
-
-def delivered_answer(code: int, out: str, err: str) -> dict[str, Any]:
-    """The recorder's answer: its digest on a dry run, ``ok`` on a confirm, ``already_delivered`` when the
-    record is already the job's, the exit code on any other refusal."""
-    if code != DONE:
-        hit = any(a in err for a in ALREADY)
-        return {"ok": hit, "error": "already_delivered" if hit else f"deliver_exit_{code}"}
-    try:
-        plan = json.loads(out.split("\nEMAIL:")[0].split("\nNothing was written")[0])
-    except ValueError:
-        plan = {}
-    return {"ok": True, "digest": plan.get("digest") if isinstance(plan, dict) else None}
 
 
 class DemandOps(TakeOps):
@@ -125,22 +95,11 @@ class DemandOps(TakeOps):
             return {"ok": False, "error": "no_space" if exc.errno == 28 else "pull_failed"}
         return {"ok": True, "listed": report["listed"], "selected": report["selected"]}
 
-    def op_demand_deliver(self, task: str, filed: list[list[str]], confirm: str | None) -> dict[str, Any]:
-        done = self._root(deliver_argv(self.layout, task, filed, confirm))  # type: ignore[attr-defined]
-        if (lost := unanswered(done)) is not None:
-            return lost
-        return delivered_answer(
-            done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
-        )
-
 
 __all__ = [
-    "ALREADY",
     "DEMAND",
     "DEMAND_READS",
     "MARKER_MOST",
     "DemandOps",
-    "delivered_answer",
-    "deliver_argv",
     "demand_argv",
 ]

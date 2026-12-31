@@ -299,6 +299,12 @@ def _said_today(x: Any) -> Any:
     return re.sub(r"\w+", lambda m: both_names.heard(m[0]), x)
 
 
+#: What this release does store in another spelling, by the end of its key path: the kind a reply is watched for, which
+#: every release hears by either name (``both_names.heard`` in ``proof/watch.check_reply_watches``). This list alone
+#: excuses a spelling: the goldens' own list also holds entries that would hide an alert's kept key said anew.
+SPELLED_ANEW = (".reply_watch.kind",)
+
+
 def _stored(steps: Any) -> Any:
     """What a run left in a store, spelled as it is there: the Record and each task's state. The next release, and the
     one put back over it, read it as it is spelled. (A task's ``job.json`` is each release's own: it writes the file
@@ -407,7 +413,7 @@ def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_work_
         found = _judge(_diffs(_recorded(got["same"]), _recorded(got[name])), allowed, inherited, exact)
         assert found == [], f"{name}: {cell} restarted after tick {k}"
         spelled = _diffs(_stored(got["same"]), _stored(got[name]))
-        assert unexcused(spelled, allowed, inherited) == [], f"{name}: {cell} stores another spelling"
+        assert [d for d in spelled if not d.endswith(SPELLED_ANEW)] == [], f"{name}: {cell} stores another spelling"
 
 
 def test_a_stored_name_said_the_other_way_is_a_difference():

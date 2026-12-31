@@ -117,14 +117,26 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import sys
 from typing import Any
 
-from .. import daemon as daemon_mod, hand_delivery, hand_notify, run_record, seat_config, smd_stop
+from .. import (
+    daemon as daemon_mod,
+    hand_delivery,
+    hand_notify,
+    run_record,
+    seat_config,
+    smd_stop,
+    task_lock,
+    workspace_take,
+)
 from ..broker_client import BrokerError
 from ..hand_delivery import Refused
 from . import workspace_delivery
+
+logger = logging.getLogger("tasks.daemon")
 
 #: The lane's own wording (medchron/work_kind.py `_compose_wake`); the DELIVER skill reads
 #: this line as "the reply says the chronology was updated".
@@ -477,6 +489,8 @@ def plan(
     }
 
 
+#: What a workspace delivery has left to write once its row is delivered, on the task's state until it is written.
+TO_FINISH = "delivery_to_finish"
 #: The record field of an addition (``workspace_broker/medchron_addition.py`` ``FIELD``).
 ADDITION_FIELD = "delivery_addition"
 
@@ -534,10 +548,40 @@ def apply(d: Any, p: dict[str, Any]) -> None:
             d.broker.record(p["task_id"], state, fields)
         hand_delivery.client(d)._request(p["proof"])
         return
-    if not p.get("already_recorded"):
+    if p.get("already_recorded"):
+        return
+    if p["state"]["delivered_by"] != DOCUMENT_DELIVERABLES:
         hand_delivery.apply(d, p)
-    if p.get("state", {}).get("delivered_by") == DOCUMENT_DELIVERABLES:
-        smd_stop.set_aside_queue_copy(d, p["task_id"], "delivered by the firm's workspace")
+        return
+    task_id = p["task_id"]
+    with task_lock.held(d.task_dir(task_id)):
+        now = d._daemon_state(task_id).get("state")
+        if now == "delivered":
+            return  # the seat's own look finished it since this was planned
+        if now != workspace_take.STATE:
+            raise BrokerError(f"job {task_id} is {now} since this was planned; nothing was written")
+        # First, what is left to do once the row is delivered: cut short there, the seat finishes from it.
+        d._write_state(task_id, **{TO_FINISH: {"proof": p["proof"], "state": p["state"]}})
+        hand_delivery.apply(d, {**p, "state": {**p["state"], TO_FINISH: None}})
+        smd_stop.set_aside_queue_copy(d, task_id, "delivered by the firm's workspace")
+
+
+def finish(d: Any, task_id: str, row: dict[str, Any]) -> None:
+    """The workspace's delivery, cut short after its row was delivered: its proof, its state and its wake, as its
+    own confirm would have written them (``workspace_take.finish_ended``, which holds the task's lock)."""
+    if row.get("state") == "delivered":
+        saved = d._daemon_state(task_id).get(TO_FINISH)
+        if not saved:
+            raise ValueError("delivered, and what was left to write is not on file")
+        hand_delivery.apply(
+            d, {"task_id": task_id, "records": [], **saved, "state": {**saved["state"], TO_FINISH: None}}
+        )
+    elif row.get("state") in smd_stop.LEDGER_ENDED:  # SMD declined the pages past the allowance: its own act
+        d._write_state(task_id, state=row["state"], reason=row.get("reason"), finished_at=d.clock())
+    else:
+        return
+    smd_stop.set_aside_queue_copy(d, task_id, f"ended {row['state']} in the firm's workspace")
+    logger.warning("chronology task %s: its ending (%s) was cut short, and is finished here", task_id, row["state"])
 
 
 def run(d: Any, make_plan: Any, *, dry_run: bool, confirm: str | None, need_confirm: bool, done: str) -> int:

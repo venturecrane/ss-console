@@ -59,7 +59,7 @@ _NOTE = "lane_unproven:"
 
 
 #: Lanes whose lane gate's note is its own KIND_HELD row (LANE_HELD in older entries) and was a same-state SUBMITTED row before
-#: (the chronology, until 2026-12-07, ``medchron_take.LANE_HELD_AUDIT_TYPE``; a job still waiting on a
+#: (the chronology, until 2026-12-07, ``medchron_take.WORK_KIND_HELD_AUDIT_TYPE``; a job still waiting on a
 #: seat carries that shape). Another lane's KIND_HELD row is read from its card, as before.
 NOTE_AS_SUBMITTED = frozenset({"medchron"})
 

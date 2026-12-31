@@ -76,7 +76,7 @@ from document_deliverables.support.work_kind_queues import WORK_KIND_QUEUES
 from document_deliverables.support.names import fit_name
 from document_deliverables.support.seat_calls import SeatCall
 from document_deliverables.support.seat_chron import chron_argv
-from document_deliverables.support.seat_demand import DEMAND_READS, deliver_argv, demand_argv
+from document_deliverables.support.seat_demand import DEMAND_READS, demand_argv
 from document_deliverables.support.seat_matter_record import MATTER_RECORD_READS
 from document_deliverables.support.seat_litigation import (
     LITIGATION_DRY_READS,
@@ -253,8 +253,6 @@ class DrySeat:
             if op.startswith(prefix) and op.removeprefix(prefix) in take_verbs(args):
                 verb, *rest = take_verbs(args)[op.removeprefix(prefix)]
                 return shlex.join(argv_of(self.layout, verb, task, *rest))
-        if op == "demand_deliver":
-            return shlex.join(deliver_argv(self.layout, task, list(args["filed"]), args.get("confirm")))
         if op == "litigation_allowance":
             return shlex.join(litigation_argv(self.layout, "allowance", task))
         if op == "litigation_deliver":
@@ -323,15 +321,6 @@ class DrySeat:
     def dry_ask(self, task: str, request_ref: str, text: str, approved_by: str, confirm: str | None) -> dict[str, Any]:
         """A note in the request's thread (seat_calls ``op_ask``): logged as it would go, answered as sent."""
         return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True, "asked": "sent", "dry": True}
-
-    def dry_demand_deliver(self, task: str, filed: list[list[str]], confirm: str | None) -> dict[str, Any]:
-        """A demand's delivery (tasks.demand.deliver_by_smd --by workrunner): each filing by id and role kept as
-        its record, answered as recorded; the score is taken at the confirm."""
-        record = {"task": task, "filed": [list(f) for f in filed]}
-        (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
-        if confirm is not None and self.on_record is not None:
-            self.on_record(record)
-        return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True}
 
     def dry_chron_deliver(self, task: str, record: dict[str, Any], update: bool, confirm: str | None) -> dict[str, Any]:
         (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")

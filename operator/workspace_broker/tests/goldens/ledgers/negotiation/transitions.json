@@ -18,7 +18,7 @@
           "state": "delivered",
           "task_id": "01KTJ0BX000000000000000001",
           "trigger": "scheduled",
-          "updated_at": "2026-10-20T17:00:05.000Z"
+          "updated_at": "2026-10-20T17:00:03.000Z"
         },
         "recent": [
           {
@@ -42,7 +42,7 @@
             "stage": "report",
             "state": "delivered",
             "trigger": "scheduled",
-            "updated_at": "2026-10-20T17:00:05.000Z"
+            "updated_at": "2026-10-20T17:00:03.000Z"
           }
         ],
         "reply": {
@@ -61,7 +61,7 @@
             "state": "delivered",
             "task_id": "01KTJ0BX000000000000000001",
             "trigger": "scheduled",
-            "updated_at": "2026-10-20T17:00:05.000Z"
+            "updated_at": "2026-10-20T17:00:03.000Z"
           },
           "notice_ids": ["01KTJ0BX000000000000000003"],
           "ok": true
@@ -88,7 +88,7 @@
           "stage": "report",
           "state": "delivered",
           "trigger": "scheduled",
-          "updated_at": "2026-10-20T17:00:05.000Z"
+          "updated_at": "2026-10-20T17:00:03.000Z"
         },
         "tables": {
           "negotiation_jobs": [
@@ -113,7 +113,7 @@
               "stage": "report",
               "state": "delivered",
               "trigger": "scheduled",
-              "updated_at": "2026-10-20T17:00:05.000Z"
+              "updated_at": "2026-10-20T17:00:03.000Z"
             }
           ],
           "negotiation_notices": [

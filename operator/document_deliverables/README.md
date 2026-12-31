@@ -81,7 +81,9 @@ request's paid runs cost and which step each belonged to; nothing waits for that
 
 Reads the request and the client's file and writes the plan: what is being
 asked for, for whom, which Library papers to start from, which of the client's
-Standards apply, and what the Worker must gather.
+Standards apply, and what the Worker must gather. Each paper is laid for its own
+kind and the person at the client whose paper it is; of one kind in one request, one
+person's are made and the others are named as left.
 
 A request that needs papers an earlier open request is still making or changing
 waits for that one to end, and is planned from the file as it was left. The Lead
@@ -97,16 +99,22 @@ will (`Route.unfit`: a paper with no folder, a file that does not open, a paper 
 reply cannot carry), and it goes back once with the reason. Fixes what the Checker sends back, and what the save refuses;
 a fix the Checker still finds something wrong in is fixed once more, then it is SMD's.
 
+It brings each paper it works on up to every rule laid for it, not only the one asked
+about, and the reply says what changed. The person's own changes to the paper stay.
+
 ## 4. Checker (pages/checker.md)
 
 Asks the same four questions of every piece of work, with proof for every
 finding. Sorts findings into wrong and could-be-better. Leaving out something
 the reader needs to know or do is wrong. One round.
 
-It writes one line for each rule laid out for the work: its id, FOLLOWED, NOT
-FOLLOWED or DOES NOT APPLY, and where it looked. Code compares the ids laid out
-with the ids marked. Ids with no line go back to the Checker once, for those lines
-alone; with or without them the reply goes. A stated rule not followed is wrong, a
+It writes one line for each rule laid out for the work, for each finished paper: its
+id, FOLLOWED, NOT FOLLOWED or DOES NOT APPLY, the paper and where it looked. DOES NOT
+APPLY is also for a rule another one wins over, and for one that would change what a
+signed, sworn, filed, served or sent paper states when nobody asked for that (the
+reply names it if somebody stated it), and where the person's own change departs from one. Code compares the ids laid out
+with the ids marked. Ids with fewer lines than papers go back to the Checker once, for
+those lines alone; with or without them the reply goes. A stated rule not followed is wrong, a
 learned one could be better.
 
 ## 5. Supervisor (pages/supervisor.md)
@@ -212,6 +220,9 @@ listed that does not come to its parts or is not found where it is said to be. A
 verdict is asked once more for that line; still none is WRONG. Whether a document is a new paper or a
 new version of one is the Worker's word, and the Checker's to judge. The line of
 each act that waits for a go-ahead is put under the reply by code.
+
+Whether a rule is followed, gives way to another or must leave a used paper alone is
+judged by the Checker; code only reads its marks.
 
 A mistake on a real request is fixed in a page. Code changes only for the five.
 
