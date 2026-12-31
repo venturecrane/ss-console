@@ -91,7 +91,7 @@ def _common(tmp_path: Path) -> dict[str, Any]:
 
 def _litigation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[int], str]]:
     from litigation_testkit import make_inputs
-    from tasks.litigation_work_kind import LitigationBroker, LitigationLane
+    from tasks.litigation_work_kind import LitigationBroker, LitigationWorkKind
     from workspace_broker.litigation_ledger import LitigationLedger
     from workspace_broker.litigation_verbs import LitigationVerbs
 
@@ -102,7 +102,7 @@ def _litigation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[i
     firm = tmp_path / "broker-firm.yaml"
     firm.write_text("monthly_budget_usd: 750\nper_job_cap_usd: 500\n")
     verbs = LitigationVerbs(ledger, customer_yaml=str(y), audit_append=lambda row: "id", firm_config_path=str(firm))
-    work_kind = LitigationLane(
+    work_kind = LitigationWorkKind(
         **_common(tmp_path),
         broker=LitigationBroker(RootClient("litigation_", verbs)),
         queue_dir=q,
@@ -128,14 +128,14 @@ def _litigation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[i
 
 
 def _negotiation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[int], str]]:
-    from tasks.negotiation_work_kind import NegotiationBroker, NegotiationLane
+    from tasks.negotiation_work_kind import NegotiationBroker, NegotiationWorkKind
     from workspace_broker.negotiation_ledger import NegotiationLedger
     from workspace_broker.negotiation_verbs import NegotiationVerbs
 
     q = tmp_path / "run" / "negotiation-queue"
     ledger = NegotiationLedger(str(tmp_path / "audit.db"), q)
     verbs = NegotiationVerbs(ledger, customer_yaml=str(tmp_path / "customer.yaml"), audit_append=lambda row: "id")
-    work_kind = NegotiationLane(
+    work_kind = NegotiationWorkKind(
         **_common(tmp_path),
         broker=NegotiationBroker(RootClient("negotiation_", verbs)),
         queue_dir=q,
@@ -161,7 +161,7 @@ def _negotiation(tmp_path: Path, monkeypatch: Any) -> tuple[Any, Any, Callable[[
     return work_kind, verbs, submit
 
 
-LANES = {"litigation": _litigation, "negotiation": _negotiation}
+WORK_KINDS = {"litigation": _litigation, "negotiation": _negotiation}
 
 
 def _fail_with_spend(lane: Any, verbs: Any, submit: Callable[[int], str], n: int) -> str:
@@ -170,20 +170,20 @@ def _fail_with_spend(lane: Any, verbs: Any, submit: Callable[[int], str], n: int
     return jid
 
 
-@pytest.mark.parametrize("lane_name", sorted(LANES))
+@pytest.mark.parametrize("lane_name", sorted(WORK_KINDS))
 def test_a_resumed_task_is_metered_against_the_month_once(tmp_path, monkeypatch, lane_name):
     """MUTATION: drop the job id from the lane's month read and the resumed
     child is handed both jobs' spend, so month + own reads 1500 for a true 1000."""
-    work_kind, verbs, submit = LANES[lane_name](tmp_path, monkeypatch)
+    work_kind, verbs, submit = WORK_KINDS[lane_name](tmp_path, monkeypatch)
     a = _fail_with_spend(work_kind, verbs, submit, 1)
     b = _fail_with_spend(work_kind, verbs, submit, 2)
     # Both jobs' spend is at the broker: A's and the other job B's.
     true_total = verbs.month_cents("")[1]
     assert true_total == 2 * OWN
-    assert verbs.handle(f"{lane_name}_job_resume", {"job_id": a, "reason": "fixed the gate"}, 0)["ok"]
+    assert verbs.handle(f"{lane_name}_task_resume", {"job_id": a, "reason": "fixed the gate"}, 0)["ok"]
     assert work_kind.tick() == "failed"
-    seen = [int(x) for x in (work_kind.job_dir(a) / "month-seen.txt").read_text().split()]
-    own = spend.priced_cents(work_kind.job_dir(a), work_kind.LANE)
+    seen = [int(x) for x in (work_kind.task_dir(a) / "month-seen.txt").read_text().split()]
+    own = spend.priced_cents(work_kind.task_dir(a), work_kind.WORK_KIND)
     assert own == OWN
     # Run 1 saw nothing spent yet; the resume sees every job's spend but its own.
     assert seen[0] == 0

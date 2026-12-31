@@ -35,8 +35,8 @@ from typing import Any
 
 from .. import arrivals
 
-LANE = "negotiation"
-STATE_ENV = "JOBS_NEGOTIATION_STATE_DIR"
+WORK_KIND = "negotiation"
+STATE_ENV = "TASKS_NEGOTIATION_STATE_DIR"
 ATTEMPTS = "attempts.json"
 #: Its counters of the looks at an email that gave no answer: this, then the file id.
 LOOK = "look:"
@@ -97,7 +97,7 @@ def dump(path: Path, obj: Any) -> None:
 def _matter_files(state: Path, matter_id: str) -> set[str]:
     """The file ids the lane's state ties to the matter: its cursor and what the state keeps of it."""
     try:
-        cur = arrivals.cursor(LANE, matter_id, data=state) or {}
+        cur = arrivals.cursor(WORK_KIND, matter_id, data=state) or {}
     except arrivals.ArrivalsError:
         cur = {}
     handled = load(state / HANDLED, {})
@@ -116,7 +116,7 @@ def purge_matter(state: Path, matter_id: str, dry_run: bool = False) -> dict[str
     out = {
         "cursor": 0, "quiet": 0, "handled": 0, "retrying": 0, "not_read": 0, "read_kept": 0, "taken_back": 0, "moves": 0, "attempts": 0, "held": 0
     }  # fmt: skip
-    cur = arrivals.lane_dir(LANE, state) / "manifest" / f"{matter_id}.json"
+    cur = arrivals.work_kind_dir(WORK_KIND, state) / "manifest" / f"{matter_id}.json"
     if cur.is_file():
         out["cursor"] = 1
         if not dry_run:

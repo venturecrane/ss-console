@@ -11,7 +11,7 @@ transition leaves `held` but `failed`, and nothing on the seat makes it. A held
 job is still replyable (`reply_binding.py`), so a late completion turn could
 answer the requester a second time, and the job reads as open work.
 
-WHAT IT DOES. One call to the broker's root-only `litigation_job_close`:
+WHAT IT DOES. One call to the broker's root-only `litigation_task_close`:
 
   1. the ledger row moves `held -> failed` in one write transaction, its
      `reason` set to the token `closed`, SMD's sentence in `close_reason`, the
@@ -43,7 +43,7 @@ from typing import Any
 from .broker_client import BrokerClient, BrokerError
 from .daemon import SOCKET_ENV
 
-VERB = "litigation_job_close"
+VERB = "litigation_task_close"
 
 
 def request(job_id: str, reason: str, source_ref: str, *, dry_run: bool) -> dict[str, Any]:

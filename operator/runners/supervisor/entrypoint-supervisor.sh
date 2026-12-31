@@ -5,7 +5,7 @@
 # `COPY operator/runners/ /app/runners/`, so it needs no Dockerfile line of its
 # own; its own file because entrypoint.sh sits at its shell size ratchet.
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # log, JOBS_RUN_DIR and the R2_* names are set by entrypoint.sh, which sources this file
+# shellcheck disable=SC2154 # log, TASKS_RUN_DIR and the R2_* names are set by entrypoint.sh, which sources this file
 #
 # WHY THE ENTRYPOINT NO LONGER EXECS INTO THE GATEWAY (fleet job-safe restarts).
 # It used to end in `exec setpriv ... /app/bootstrap.sh`, and bootstrap execs
@@ -53,7 +53,7 @@ _SMD_RELEASE_SENTINEL="__SMD_GATEWAY_RELEASE__"
 # machine-stop let the boot delete it (smd_quiesce_clear_stale), and the lanes
 # claimed mid-release (2026-11-19, 11-22). An unreadable expiry is not live.
 smd_quiesce_held_by_other() {
-  local _f="${JOBS_RUN_DIR:-}/quiesce" _until
+  local _f="${TASKS_RUN_DIR:-}/quiesce" _until
   [ -f "${_f}" ] || return 1
   if grep -q '"by": "machine-stop"' "${_f}"; then return 1; fi
   _until="$(sed -n 's/.*"until": *\([0-9][0-9]*\).*/\1/p' "${_f}" | head -n 1)"
@@ -63,8 +63,8 @@ smd_quiesce_held_by_other() {
 # The quiesce file the daemon and every lane read (tasks/quiesce.py). A live
 # marker another writer holds is left standing: it already stops new work.
 smd_quiesce_write() { # by reason seconds
-  local _f="${JOBS_RUN_DIR:-}/quiesce" _until
-  [ -d "${JOBS_RUN_DIR:-}" ] || return 0
+  local _f="${TASKS_RUN_DIR:-}/quiesce" _until
+  [ -d "${TASKS_RUN_DIR:-}" ] || return 0
   if smd_quiesce_held_by_other; then
     log "Supervisor: a live quiesce stands (${_f}); kept, not overwritten: $(head -c 300 "${_f}")"
     return 0
@@ -84,8 +84,8 @@ smd_quiesce_write() { # by reason seconds
 # file, because smd_quiesce_write leaves another writer's live quiesce alone and
 # that one may be a release that is only waiting. Removed at the next boot.
 smd_gateway_stopping_write() { # seconds
-  local _f="${JOBS_RUN_DIR:-}/gateway-stopping"
-  [ -d "${JOBS_RUN_DIR:-}" ] || return 0
+  local _f="${TASKS_RUN_DIR:-}/gateway-stopping"
+  [ -d "${TASKS_RUN_DIR:-}" ] || return 0
   if printf '{"until": %s}\n' "$(( $(date +%s) + $1 ))" > "${_f}.tmp" \
      && chmod 0644 "${_f}.tmp" && mv -f "${_f}.tmp" "${_f}"; then
     return 0
@@ -97,8 +97,8 @@ smd_gateway_stopping_write() { # seconds
 # Machine stop's own one ended with that Machine; any other writer's (the fleet
 # rollout) stands until it expires or its writer removes it.
 smd_quiesce_clear_stale() {
-  local _f="${JOBS_RUN_DIR:-}/quiesce"
-  [ -z "${JOBS_RUN_DIR:-}" ] || rm -f "${JOBS_RUN_DIR}/gateway-stopping"
+  local _f="${TASKS_RUN_DIR:-}/quiesce"
+  [ -z "${TASKS_RUN_DIR:-}" ] || rm -f "${TASKS_RUN_DIR}/gateway-stopping"
   [ -f "${_f}" ] || return 0
   if grep -q '"by": "machine-stop"' "${_f}"; then
     rm -f "${_f}" && log "Cleared the previous Machine stop's quiesce (${_f})"
@@ -234,10 +234,10 @@ _smd_supervisor_stop() {
   log "Supervisor: ${1} received; quiescing the lanes, draining the jobs daemon (<=${SMD_SUPERVISOR_DAEMON_WAIT_SECONDS}s), then the gateway (<=${SMD_SUPERVISOR_GATEWAY_WAIT_SECONDS}s)"
   smd_gateway_stopping_write "${SMD_SUPERVISOR_QUIESCE_SECONDS}"
   smd_quiesce_write machine-stop "Machine stop (${1})" "${SMD_SUPERVISOR_QUIESCE_SECONDS}"
-  if [ -n "${SMD_JOBS_LOOP_PID:-}" ]; then
-    kill -TERM "${SMD_JOBS_LOOP_PID}" 2>/dev/null || true
-    pkill -TERM -P "${SMD_JOBS_LOOP_PID}" 2>/dev/null || true
-    if _smd_wait_for "${SMD_JOBS_LOOP_PID}" "${SMD_SUPERVISOR_DAEMON_WAIT_SECONDS}"; then
+  if [ -n "${SMD_TASKS_LOOP_PID:-}" ]; then
+    kill -TERM "${SMD_TASKS_LOOP_PID}" 2>/dev/null || true
+    pkill -TERM -P "${SMD_TASKS_LOOP_PID}" 2>/dev/null || true
+    if _smd_wait_for "${SMD_TASKS_LOOP_PID}" "${SMD_SUPERVISOR_DAEMON_WAIT_SECONDS}"; then
       log "Supervisor: jobs daemon drained"
     else
       log "WARN: jobs daemon still running after ${SMD_SUPERVISOR_DAEMON_WAIT_SECONDS}s; stopping the gateway anyway (claimed jobs resume on the next boot)"

@@ -201,16 +201,16 @@
       "path": "/opt/tasks",
       "expect": "present",
       "kind": "dir",
-      "when": "lanes"
+      "when": "work_kinds"
     },
     "tasks_data": {
       "path": "/opt/data/tasks",
       "env": [
-        "JOBS_DATA_DIR"
+        "TASKS_DATA_DIR"
       ],
       "expect": "present",
       "kind": "dir",
-      "when": "lanes"
+      "when": "work_kinds"
     },
     "tasks_page_index": {
       "path": "/opt/data/tasks/page-index",
@@ -219,11 +219,11 @@
     "tasks_pricing": {
       "path": "/opt/tasks/anthropic_pricing.json",
       "env": [
-        "JOBS_PRICING_JSON"
+        "TASKS_PRICING_JSON"
       ],
       "expect": "present",
       "kind": "file",
-      "when": "lanes"
+      "when": "work_kinds"
     },
     "tasks_python": {
       "path": "/opt/tasks/.venv/bin/python",
@@ -239,27 +239,26 @@
     "tasks_run": {
       "path": "/run/smd-tasks",
       "env": [
-        "SMD_JOBS_RUN_DIR"
+        "SMD_TASKS_RUN_DIR"
       ],
       "expect": "present",
       "kind": "dir",
-      "when": "lanes"
+      "when": "work_kinds"
     },
     "tasks_spend_watch": {
       "path": "/run/smd-tasks/spend-watch.json",
       "expect": "lazy",
       "kind": "file",
-      "when": "lanes"
+      "when": "work_kinds"
     },
     "tasks_textcache": {
       "path": "/run/smd-tasks/litigation/textcache",
       "env": [
-        "JOBS_TEXTCACHE_DIR",
-        "JOBS_LITIGATION_TEXTCACHE_DIR"
+        "TASKS_TEXTCACHE_DIR"
       ],
       "expect": "present",
       "kind": "dir",
-      "when": "lanes"
+      "when": "work_kinds"
     },
     "volume_customer_yaml": {
       "path": "/opt/data/customer.yaml",

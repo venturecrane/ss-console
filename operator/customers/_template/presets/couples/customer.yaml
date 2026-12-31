@@ -42,7 +42,6 @@ customer_name: '[COUPLE NAME]'
 # ---- SEAT DESCRIPTOR ----
 seat:
   kind: customer
-  product: hosted-agent
   role: couples
 
 vertical: mixed

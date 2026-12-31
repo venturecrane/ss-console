@@ -15,12 +15,12 @@ from typing import Any
 import pytest
 
 from tasks import arrivals, daemon, work_kind_proof_cli
-from tasks.demand_work_kind import DemandLane
-from tasks.drafting_work_kind import DraftingLane
+from tasks.demand_work_kind import DemandWorkKind
+from tasks.drafting_work_kind import DraftingWorkKind
 from tasks import textcache
 from tasks.litigation import manifest as litigation_manifest
-from tasks.litigation_work_kind import LitigationLane
-from tasks.negotiation_work_kind import NegotiationLane
+from tasks.litigation_work_kind import LitigationWorkKind
+from tasks.negotiation_work_kind import NegotiationWorkKind
 
 # (resolved value, the literal it replaced), captured before the migration.
 CONSTANTS = {
@@ -34,10 +34,10 @@ CONSTANTS = {
 
 # (lane class, the queue_dir default it replaced).
 QUEUES: dict[str, tuple[Any, str]] = {
-    "DemandLane": (DemandLane, "/run/smd-tasks/demand-queue"),
-    "DraftingLane": (DraftingLane, "/run/smd-tasks/drafting-queue"),
-    "LitigationLane": (LitigationLane, "/run/smd-tasks/litigation-queue"),
-    "NegotiationLane": (NegotiationLane, "/run/smd-tasks/negotiation-queue"),
+    "DemandWorkKind": (DemandWorkKind, "/run/smd-tasks/demand-queue"),
+    "DraftingWorkKind": (DraftingWorkKind, "/run/smd-tasks/drafting-queue"),
+    "LitigationWorkKind": (LitigationWorkKind, "/run/smd-tasks/litigation-queue"),
+    "NegotiationWorkKind": (NegotiationWorkKind, "/run/smd-tasks/negotiation-queue"),
 }
 
 

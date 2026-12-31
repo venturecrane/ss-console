@@ -78,7 +78,7 @@ def _drive(life: Life, kind: str) -> str:
         from tasks import smd_stop
 
         jid = life.submit()
-        smd_stop.stop_queued(life.lane.queue, life.lane.job_dir(jid), by="smd@example.test", why="matrix", at=1.0)
+        smd_stop.stop_queued(life.lane.queue, life.lane.task_dir(jid), by="smd@example.test", why="matrix", at=1.0)
         life.tick()
     elif kind == "replaces":
         jid = _failed(life)
@@ -107,7 +107,7 @@ SITES = {
 }
 
 
-def test_a_stop_by_smd_names_smd(tmp_path, monkeypatch, real_lane_gate):
+def test_a_stop_by_smd_names_smd(tmp_path, monkeypatch, real_work_kind_gate):
     life, server = build(tmp_path, monkeypatch)
     try:
         with server as port:

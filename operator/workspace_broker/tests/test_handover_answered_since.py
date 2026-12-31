@@ -1,5 +1,5 @@
 """What counts as a reply in a hand-over row's thread after its claim (``answered_since.py``), read by the
-workspace's finish through ``handover_answered`` before anything is filed or sent. Code never closes a row on it:
+workspace's finish through ``handed_answered`` before anything is filed or sent. Code never closes a row on it:
 the claim is untouched by a read, and a row is closed only by its delivery or its ending.
 
 2026-12-15: a request was answered by hand through the broker's own bound reply (CONFIRM_SEND_DISPATCHED, no
@@ -66,7 +66,7 @@ def _sent(box: FakeMailbox, n: int, *, after_claim: bool = True) -> dict:
 
 
 def _asked(broker, owed: str) -> dict:
-    return broker.handle({"action": "handover_answered", "owed_id": owed}, **ROOT)
+    return broker.handle({"action": "handed_answered", "owed_id": owed}, **ROOT)
 
 
 def _claimed_at(path: str, owed: str) -> str:
@@ -89,7 +89,7 @@ def test_a_hand_reply_sent_after_the_claim_is_found_and_nothing_is_closed(tmp_pa
     assert _asked(broker, owed) == {"ok": True, "answered": True}
     assert _claimed_at(path, owed) == CLAIMED  # a read moves nothing
     assert handover_return.read_open(path, owed)["closed_at"] is None  # and closes nothing: the agent judges
-    moved = broker.handle({"action": "handover_answered", "owed_id": owed, "reclaim": True}, **ROOT)
+    moved = broker.handle({"action": "handed_answered", "owed_id": owed, "reclaim": True}, **ROOT)
     assert moved["ok"] and _claimed_at(path, owed) == moved["claimed_at"] > CLAIMED
     assert _asked(broker, owed) == {"ok": True, "answered": False}  # the reply is now before the claim
 

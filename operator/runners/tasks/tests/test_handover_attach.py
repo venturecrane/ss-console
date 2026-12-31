@@ -30,9 +30,9 @@ class Seat:
 
     def __init__(self, **answers) -> None:
         self.answers = {
-            "handover_row": ROW,
-            "handover_deliver": {"ok": True, "delivered": True},
-            "job_note_send": {"ok": True, "outcome": "sent"},
+            "handed_row": ROW,
+            "handed_deliver": {"ok": True, "delivered": True},
+            "task_note_send": {"ok": True, "outcome": "sent"},
             **answers,
         }
         self.calls: list[dict] = []
@@ -85,14 +85,14 @@ def test_a_check_names_each_paper_and_spools_and_sends_nothing(tmp_path) -> None
     assert set(out["files"][0]) == {"file_id", "name", "pages", "size", "task"}
     assert len({f["name"] for f in out["files"]}) == 3 and all(f["name"].endswith(".pdf") for f in out["files"])
     assert "Clinic visit" in out["files"][0]["name"] and out["files"][0]["size"] == len(pdf(2))
-    assert seat.acts() == ["handover_row"]
+    assert seat.acts() == ["handed_row"]
 
 
 def test_a_delivery_spools_the_checked_papers_and_names_them_to_the_broker(tmp_path) -> None:
     seat = Seat()
     asks = [seat.paper(1, "Clinic visit", pdf(2)), seat.paper(2, "Hospital chart", pdf(9), "3-4")]
     assert seat.deliver(tmp_path, asks) == {"ok": True, "delivered": True, "already": False, "reply": "sent"}
-    assert seat.acts() == ["handover_row", "attachment_put", "attachment_put", "handover_deliver", "job_note_send"]
+    assert seat.acts() == ["handed_row", "attachment_put", "attachment_put", "handed_deliver", "task_note_send"]
     sent = seat.calls[3]["attach"]
     assert seat.spool[sent[0]["handle"]] == pdf(2)  # whole: the matter's own bytes
     assert len(PdfReader(io.BytesIO(seat.spool[sent[1]["handle"]])).pages) == 2
@@ -114,7 +114,7 @@ def test_a_saved_email_goes_as_a_pdf_with_every_attachment_it_holds(tmp_path, mo
     monkeypatch.setattr(emails, "read", lambda _raw: mail)
     seat = Seat()
     assert seat.deliver(tmp_path, [seat.paper(1, "Adjuster letter.msg", b"mail", ext=".msg")])["reply"] == "sent"
-    (sent,) = next(c for c in seat.calls if c["action"] == "handover_deliver")["attach"]
+    (sent,) = next(c for c in seat.calls if c["action"] == "handed_deliver")["attach"]
     assert sent["name"].endswith(".pdf") and ".msg" not in sent["name"]
     pages = PdfReader(io.BytesIO(seat.spool[sent["handle"]])).pages
     assert len(pages) == 5 and "not in this copy" not in pages[0].extract_text()
@@ -188,7 +188,7 @@ def test_a_busy_answer_is_asked_again_and_a_refusal_is_for_good(tmp_path, where,
         assert _codes(got) == [(fid(1), "cannot_go")]
     else:
         assert got == {"ok": False, "error": handover_attach.LATER}
-    assert seat.acts() == ["handover_row"]
+    assert seat.acts() == ["handed_row"]
 
 
 def test_papers_past_the_count_are_refused_unfetched_with_every_other_reason_in_one_answer(tmp_path) -> None:
@@ -254,21 +254,21 @@ def test_a_row_another_email_was_added_to_carries_no_papers(tmp_path, verb) -> N
             None, {**ROW["row"], "request_ref": "<one@firm.example>", "envelope": envelope}
         )
 
-    merged = Seat(handover_row=row(lane="drafting", also=[{"request_ref": "<two@firm.example>", "request_text": "x"}]))
+    merged = Seat(handed_row=row(lane="drafting", also=[{"request_ref": "<two@firm.example>", "request_text": "x"}]))
     extra = {"form": "answer", "files": [], "answer": [], "message": "Here."} if verb == "deliver" else {}
     assert _codes(merged.run(tmp_path, verb, [merged.paper(1, "A", pdf(1))], **extra)) == [
         ("", "asker_may_not_receive")
     ]
-    assert merged.acts() == ["handover_row"] and merged.box.downloads == []
-    alone = Seat(handover_row=row(lane="drafting"))
+    assert merged.acts() == ["handed_row"] and merged.box.downloads == []
+    alone = Seat(handed_row=row(lane="drafting"))
     assert alone.run(tmp_path, verb, [alone.paper(1, "A", pdf(1))], **extra)["ok"] is True
 
 
 def test_a_person_who_may_not_be_sent_papers_or_a_row_with_no_matter_is_said_plainly(tmp_path) -> None:
     ask = [Seat().paper(1, "A", pdf(1))]
-    no = Seat(handover_row={**ROW, "supports": ["message"]})
+    no = Seat(handed_row={**ROW, "supports": ["message"]})
     assert _codes(no.run(tmp_path, "attach", ask)) == [("", "asker_may_not_receive")]
-    guess = Seat(handover_row={**ROW, "row": {"id": OWED, "matter_id": "", "inferred_matter_id": MATTER}})
+    guess = Seat(handed_row={**ROW, "row": {"id": OWED, "matter_id": "", "inferred_matter_id": MATTER}})
     assert _codes(guess.run(tmp_path, "attach", ask)) == [(fid(1), "no_matter")] and guess.box.downloads == []
 
 
@@ -277,7 +277,7 @@ def test_a_refused_set_never_goes_out_as_words_alone(tmp_path) -> None:
     seat = Seat()
     asks = [seat.paper(1, "A", pdf(1)), {**seat.paper(2, "B", pdf(1)), "sha256": "0" * 64}]
     assert _codes(seat.deliver(tmp_path, asks)) == [(fid(2), "changed")]
-    assert seat.acts() == ["handover_row"]
+    assert seat.acts() == ["handed_row"]
 
 
 def test_a_blip_of_the_firms_system_is_later_and_leaves_the_row_open(tmp_path) -> None:
@@ -290,7 +290,7 @@ def test_a_blip_of_the_firms_system_is_later_and_leaves_the_row_open(tmp_path) -
     seat.box.get = down  # type: ignore[method-assign]
     assert seat.deliver(tmp_path, asks) == {"ok": False, "error": handover_attach.LATER}
     assert seat.run(tmp_path, "attach", asks) == {"ok": False, "error": handover_attach.LATER}
-    assert set(seat.acts()) == {"handover_row"}
+    assert set(seat.acts()) == {"handed_row"}
 
 
 @pytest.mark.parametrize("fails_at", [1, 2, 3], ids=["the first", "the second", "the second, half in"])
@@ -311,7 +311,7 @@ def test_a_later_paper_not_taken_leaves_the_brokers_spool_as_it_was(tmp_path, mo
             if len(puts) == fails_at:
                 return {"ok": False, "error": "IntakeRefused"}
             return {"ok": True, **attachment_intake.put(spool, payload["payload"])}
-        if payload["action"] == "handover_deliver":
+        if payload["action"] == "handed_deliver":
 
             def deliver() -> dict:
                 try:
@@ -332,12 +332,12 @@ def test_a_later_paper_not_taken_leaves_the_brokers_spool_as_it_was(tmp_path, mo
     got = handover_seat.run(["deliver", str(path)], request, client_of=lambda: seat.box)
     assert got == {"ok": False, "error": handover_attach.NOT_SPOOLED} and refusals == ["bad_attach"]
     assert sorted(p.name for p in spool.iterdir()) == before and any(kept in name for name in before)
-    assert "job_note_send" not in seat.acts()
+    assert "task_note_send" not in seat.acts()
 
 
 def test_a_row_already_delivered_only_asks_for_its_reply_again(tmp_path) -> None:
     done = {"ok": True, "delivered": False, "code": "already_delivered"}
-    seat = Seat(handover_row={"ok": False, "error": "already_delivered"}, handover_deliver=done)
+    seat = Seat(handed_row={"ok": False, "error": "already_delivered"}, handed_deliver=done)
     asks = [seat.paper(1, "A", pdf(1))]
     assert seat.deliver(tmp_path, asks) == {"ok": True, "delivered": False, "already": True, "reply": "sent"}
     assert seat.spool == {} and seat.box.downloads == []
@@ -368,13 +368,13 @@ def test_a_paper_goes_from_its_own_tasks_matter(tmp_path) -> None:
         {"id": "T-3", "matter_id": None},
     ]
     seat = Seat(
-        handover_row={
+        handed_row={
             **ROW,
             "row": {"id": OWED, "matter_id": "m-library", "tasks": tasks, "envelope": {"tasks": tasks}},
         }
     )
     ask = seat.paper(1, "A", pdf(1))
     assert seat.deliver(tmp_path, [{**ask, "task": "T-2"}])["reply"] == "sent"
-    assert next(c for c in seat.calls if c["action"] == "handover_deliver")["attach"][0]["task"] == "T-2"
+    assert next(c for c in seat.calls if c["action"] == "handed_deliver")["attach"][0]["task"] == "T-2"
     for task in ("T-3", "T-9", ""):
         assert _codes(seat.run(tmp_path, "attach", [{**ask, "task": task}])) == [(fid(1), "no_matter")]

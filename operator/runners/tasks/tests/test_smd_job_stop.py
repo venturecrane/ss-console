@@ -60,7 +60,7 @@ def _stop_when_running(lane: Any, jid: str, *, by: str = "scott", why: str = "du
     """Write SMD's stop the moment the child is alive, as the CLI would."""
 
     def go() -> None:
-        jd = lane.job_dir(jid)
+        jd = lane.task_dir(jid)
         deadline = time.monotonic() + 20
         while not (jd / "child-ran").is_file() and time.monotonic() < deadline:
             time.sleep(0.02)
@@ -71,7 +71,7 @@ def _stop_when_running(lane: Any, jid: str, *, by: str = "scott", why: str = "du
     return t
 
 
-@cut_t.LANES
+@cut_t.WORK_KINDS
 def test_smd_stop_wins_over_a_machine_stop_landing_at_the_same_time(tmp_path, make, monkeypatch):
     monkeypatch.setenv(smd_stop.GRACE_ENV, "0.3")
     work_kind, client, submit, _skill = make(tmp_path)
@@ -86,7 +86,7 @@ def test_smd_stop_wins_over_a_machine_stop_landing_at_the_same_time(tmp_path, ma
     assert [s for j, s, _f in client.records if j == jid][-1] == "failed"
 
 
-@cut_t.LANES
+@cut_t.WORK_KINDS
 def test_a_seat_restart_before_the_stop_was_recorded_never_starts_the_task(tmp_path, make):
     """The stop was asked; the seat restarted before the lane recorded it. The
     job is still claimed and running in daemon.json, so the next boot would
@@ -97,12 +97,12 @@ def test_a_seat_restart_before_the_stop_was_recorded_never_starts_the_task(tmp_p
     work_kind.stopping = lambda: True
     assert work_kind.tick() == "interrupted"  # the Machine stop: left claimed
     assert work_kind._daemon_state(jid).get("state") not in daemon_mod.TERMINAL
-    smd_stop.request(work_kind.job_dir(jid), by="scott", why="stop it", at=time.time())
+    smd_stop.request(work_kind.task_dir(jid), by="scott", why="stop it", at=time.time())
     _spin(work_kind, tmp_path)
     work_kind.stopping = lambda: False
     # Recorded by the sweep before anything is claimed: no child, no run_job.
     assert work_kind.tick() is None
-    assert not (work_kind.job_dir(jid) / "child-ran").exists(), "a stopped job must not start again"
+    assert not (work_kind.task_dir(jid) / "child-ran").exists(), "a stopped job must not start again"
     assert work_kind._daemon_state(jid)["state"] == "stopped_by_smd"
     assert [s for j, s, _f in client.records if j == jid][-1] == "failed"
 
@@ -122,7 +122,7 @@ def test_a_machine_stop_alone_still_leaves_the_task_claimed_for_the_next_boot(tm
 def test_an_explicit_smd_resume_clears_the_old_stop(tmp_path):
     work_kind, client, submit, _skill = cut_t._drafting(tmp_path)
     jid = submit()
-    jd = work_kind.job_dir(jid)
+    jd = work_kind.task_dir(jid)
     jd.mkdir(parents=True, exist_ok=True)
     (jd / "envelope.json").write_text("{}")
     smd_stop.request(jd, by="scott", why="dup", at=0)
@@ -184,7 +184,7 @@ def test_the_doorway_ignores_a_machine_stop(tmp_path):
 
 # ---- the CLI ------------------------------------------------------------------------
 def _job(tmp_path: Path, lane: str = "drafting", state: str = "running") -> Path:
-    tasks_name, _pid = stop.LANES[lane]
+    tasks_name, _pid = stop.WORK_KINDS[lane]
     jd = tmp_path / "run" / tasks_name / "01JOB"
     jd.mkdir(parents=True)
     (jd / "daemon.json").write_text(json.dumps({"state": state, "claimed": True, "attempts": 1}))
@@ -270,5 +270,5 @@ def test_the_cli_refuses_an_unknown_task_and_a_path(tmp_path):
 def test_the_cli_knows_every_work_kind_that_runs_a_child():
     from tasks import lanes
 
-    names = {n.removesuffix("_work_kind") for n in lanes.LANES} - {"note"}  # the note lane runs no child
-    assert names == set(stop.LANES)
+    names = {n.removesuffix("_work_kind") for n in lanes.WORK_KINDS} - {"note"}  # the note lane runs no child
+    assert names == set(stop.WORK_KINDS)

@@ -90,7 +90,7 @@ def _build(seat, tmp_path, monkeypatch, pricing_path, past: Path | None) -> tupl
     run = _child(_tenant(), pricing_path, out, monkeypatch, {})
 
     def child(argv: list[str], **kw: Any) -> Any:
-        monkeypatch.setenv("JOBS_PROOF_RUN", kw["env"].get("JOBS_PROOF_RUN", ""))
+        monkeypatch.setenv("TASKS_PROOF_RUN", kw["env"].get("TASKS_PROOF_RUN", ""))
         return run(argv, **kw)
 
     code, line = ls.build(_blocks(owed, block), home=home, seat=_Seat(work_kind, out, past), run=child)
@@ -162,7 +162,7 @@ def _firms_child(firm: Any, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pri
     inner = _child(firm, pricing_path, tmp_path / "out", monkeypatch, {})
 
     def child(argv: list[str], **kw: Any) -> Any:
-        monkeypatch.setenv("JOBS_PROOF_RUN", kw["env"].get("JOBS_PROOF_RUN", ""))
+        monkeypatch.setenv("TASKS_PROOF_RUN", kw["env"].get("TASKS_PROOF_RUN", ""))
         monkeypatch.setattr(seat_mod, "open_seat", lambda _slug: firm)
         monkeypatch.setattr(paid_session, "env_client", lambda: model)
         return inner(argv, **kw)
@@ -252,7 +252,7 @@ def test_a_list_is_accepted_whenever_a_memo_joins_its_request_and_takes_the_requ
     def memo() -> None:
         sent = {"request_ref": ref, "requested_by": lv.ADMIN, "request_text": "And a memo."}
         sent["matter"] = {"id": far, "number": "24-0117"}
-        assert task_intake.hand(broker, "drafting_job_submit", {"envelope": sent})["handed_to_workspace"] is True
+        assert task_intake.hand(broker, "drafting_task_submit", {"envelope": sent})["handed_to_workspace"] is True
 
     if joins == "before":
         memo()
@@ -298,7 +298,7 @@ def test_a_list_whose_run_stopped_beside_a_delivered_memo_is_one_line_of_the_rep
     assert lv.submit(broker, message_ref=ref, **handed._of(report))["handed_to_workspace"] is True
     sent = {"request_ref": ref, "requested_by": lv.ADMIN, "request_text": "And a memo."}
     sent["matter"] = {"id": "0a1b2c3d-1111-4222-8333-444455556666", "number": "24-0117"}
-    assert task_intake.hand(broker, "drafting_job_submit", {"envelope": sent})["handed_to_workspace"] is True
+    assert task_intake.hand(broker, "drafting_task_submit", {"envelope": sent})["handed_to_workspace"] is True
     (owed,) = [r["id"] for r in handed._rows(db) if r["request_ref"] == ref]
     row = handover_return.read_row(db, owed)
     memo = next(t["id"] for t in row["tasks"] if t["lane"] == "drafting")

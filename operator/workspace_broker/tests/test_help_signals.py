@@ -1,4 +1,4 @@
-"""help_job_signals: the help review's job outcomes (ss-console#3423, increment 3).
+"""help_task_signals: the help review's job outcomes (ss-console#3423, increment 3).
 
 What these pin, each with the harm it prevents:
 
@@ -70,6 +70,7 @@ def _job(
     conn.close()
 
 
+# One row is noted in the word used before 2026-12-30, and is heard as the same wait.
 def test_only_held_failed_and_work_kind_unproven_tasks_in_the_window_are_returned(tmp_path):
     """FALSIFIER: drop the state filter and a delivered job reads as a struggle."""
     path = _ledger(tmp_path)
@@ -85,7 +86,7 @@ def test_only_held_failed_and_work_kind_unproven_tasks_in_the_window_are_returne
     assert [r["request_ref"] for r in rows] == ["<b@x>", "<c@x>", "<d@x>", "<f@x>"]
     by_ref = {r["request_ref"]: r for r in rows}
     assert by_ref["<b@x>"] == {"lane": "demand", "state": "failed", "hold_class": None, "request_ref": "<b@x>"}
-    assert by_ref["<c@x>"]["hold_class"] == "lane_unproven"
+    assert by_ref["<c@x>"]["hold_class"] == "task_for_workspace"
     assert by_ref["<d@x>"]["hold_class"] == "another_person"
     assert by_ref["<f@x>"]["hold_class"] == "nothing_in_scope"
     assert set(out["lanes_read"]) == {"demand", "medchron", "litigation"}
@@ -137,7 +138,7 @@ def test_every_task_work_kind_that_can_hold_or_fail_is_read():
     reads as "nothing held" in the review, because it was never asked."""
     work_kinds = _holdable_task_work_kinds()
     assert {"demand", "medchron", "library_setup"} <= work_kinds, work_kinds
-    assert work_kinds <= set(help_signals.LANES), sorted(work_kinds - set(help_signals.LANES))
+    assert work_kinds <= set(help_signals.WORK_KINDS), sorted(work_kinds - set(help_signals.WORK_KINDS))
 
 
 def test_a_failed_library_setup_task_is_counted(tmp_path):
@@ -186,8 +187,8 @@ def test_help_task_signals_dispatches_for_the_agent_uid(tmp_path):
     broker.gateway_pid = 4242
     broker.agent_uid = 1001
     broker.audit_db_path = str(path)
-    reply = verbs.dispatch(broker, {"action": "help_job_signals", "days": 7}, 9999, 1001)
+    reply = verbs.dispatch(broker, {"action": "help_task_signals", "days": 7}, 9999, 1001)
     assert reply["ok"] is True and reply["window_days"] == 7
     assert [r["lane"] for r in reply["rows"]] == ["demand"]
     with pytest.raises(PermissionError):
-        verbs.dispatch(broker, {"action": "help_job_signals"}, 9999, 2002)
+        verbs.dispatch(broker, {"action": "help_task_signals"}, 9999, 2002)

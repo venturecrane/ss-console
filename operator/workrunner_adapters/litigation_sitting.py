@@ -6,10 +6,10 @@ discovery breakdown) is run here by the SAME job the seat's route ran, unchanged
 <job dir>`` (runners/tasks/tasks/litigation/), with its stages, its gates (a value the file does not support
 prints "Not in file", #4367), its filing and its read-back. Only its two doors differ:
 
-* the firm's Smokeball through the seat (``JOBS_SEAT=workspace``, runners/tasks/tasks/workspace_seat.py: the
+* the firm's Smokeball through the seat (``TASKS_SEAT=workspace``, runners/tasks/tasks/workspace_seat.py: the
   listing, the mint and the https fetch as before, the connector's client and its folder and file writes run
   on the seat, which names the writer);
-* its model calls through the workspace's root wrapper (``JOBS_MODEL_CLIENT=wrapper``, wrapper_api.py), so
+* its model calls through the workspace's root wrapper (``TASKS_MODEL_CLIENT=wrapper``, wrapper_api.py), so
   the job never holds the firm's key.
 
 The sitting, in order:

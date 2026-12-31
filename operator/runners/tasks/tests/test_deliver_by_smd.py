@@ -17,7 +17,7 @@ from pathlib import Path
 import pytest
 
 import test_upload_daemon as ud
-from tasks.medchron import lane as lane_mod
+from tasks.medchron import lane as kind_mod
 from tasks.medchron import deliver_by_smd as dbs
 
 JOB = "01M4AAAAAAAAAAAAAAAAAAAAAA"
@@ -55,7 +55,7 @@ def _seat(tmp_path: Path, *, row_state: str = "failed", state: dict | None = Non
     broker = _Broker()
     d.broker = broker
     broker.rows[JOB] = {"state": row_state}
-    jd = d.job_dir(JOB)
+    jd = d.task_dir(JOB)
     jd.mkdir(parents=True)
     env = (
         envelope
@@ -181,7 +181,7 @@ def test_the_daemon_never_runs_the_task_after_it(tmp_path):
     _deliver(d)
     assert d.tick() is None
     assert JOB not in d._in_progress()
-    assert not (d.job_dir(JOB) / "ran").exists()
+    assert not (d.task_dir(JOB) / "ran").exists()
 
 
 def test_a_second_run_refuses(tmp_path):
@@ -302,10 +302,10 @@ def test_an_incomplete_record_is_refused(tmp_path, drop, match):
 
 def test_dry_run_prints_everything_and_writes_nothing(tmp_path, monkeypatch, capsys):
     d, broker = _seat(tmp_path)
-    before = (d.job_dir(JOB) / "daemon.json").read_text()
+    before = (d.task_dir(JOB) / "daemon.json").read_text()
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
-    monkeypatch.setattr(lane_mod, "build", lambda: d)
+    monkeypatch.setattr(kind_mod, "build", lambda: d)
     assert dbs.main([JOB, str(rec), "--update", "--dry-run"]) == 0
     printed = capsys.readouterr().out
     assert "EMAIL: no email will be sent" in printed
@@ -315,14 +315,14 @@ def test_dry_run_prints_everything_and_writes_nothing(tmp_path, monkeypatch, cap
     assert dbs.UPDATE_LINE in out["state"]["wake"]["task"]
     assert broker.records == []
     assert not [r for r in broker.proof_requests if r["action"] == "delivery_proof_record"]
-    assert (d.job_dir(JOB) / "daemon.json").read_text() == before
+    assert (d.task_dir(JOB) / "daemon.json").read_text() == before
 
 
 def test_main_applies_and_a_refusal_exits_nonzero(tmp_path, monkeypatch, capsys):
     d, broker = _seat(tmp_path)
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
-    monkeypatch.setattr(lane_mod, "build", lambda: d)
+    monkeypatch.setattr(kind_mod, "build", lambda: d)
     assert dbs.main([JOB, str(rec), "--update", "--quiet"]) == 0
     assert d._daemon_state(JOB)["wake"]["pending"] is False  # recorded; nobody emailed
     assert JOB not in d._wakes_pending()

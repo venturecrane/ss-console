@@ -55,7 +55,7 @@ and its definition of YOU / YOUR by code, so a set to one party never carries
 another's name where the party served is stated.
 
 Rehearsal at $0 (reads job.json, data/caption.json and data/facts.json; spends
-nothing, writes nothing): ``python -m tasks.drafting.parties <job_dir>``.
+nothing, writes nothing): ``python -m tasks.drafting.parties <task_dir>``.
 """
 
 from __future__ import annotations
@@ -532,9 +532,9 @@ def resolve(request: str, values: list[str], ours_defend: bool = False, record: 
     return Resolved([], whole)
 
 
-def override(job_dir: Path, values: list[str]) -> list[str] | None:
+def override(task_dir: Path, values: list[str]) -> list[str] | None:
     """SMD's hand-named parties (``parties.json``), each a caption candidate, or None."""
-    p = Path(job_dir) / OVERRIDE
+    p = Path(task_dir) / OVERRIDE
     if not p.is_file():
         return None
     cands = candidates(values)
@@ -551,10 +551,10 @@ def _read(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
 
 
-def _job(data: Path, job_dir: Path, request: str) -> Resolved:
+def _job(data: Path, task_dir: Path, request: str) -> Resolved:
     cap, facts = _read(data / "caption.json"), _read(data / "facts.json")
     values = other_values(cap, facts)
-    got = override(job_dir, values)
+    got = override(task_dir, values)
     record = tuple(
         str(p["name"])
         for p in cap.get("parties") or []
@@ -565,10 +565,10 @@ def _job(data: Path, job_dir: Path, request: str) -> Resolved:
     return res
 
 
-def served_on(data: Path, job_dir: Path, request: str) -> list[str]:
+def served_on(data: Path, task_dir: Path, request: str) -> list[str]:
     """The parties a job's request serves its sets on (``override``, else
     ``resolve``), from its data directory; ``PartyUnknown`` stops it."""
-    return _job(data, job_dir, request).planned
+    return _job(data, task_dir, request).planned
 
 
 def unit_title(p: dict[str, Any]) -> str:
@@ -671,13 +671,13 @@ def bind(doc: str, party: str, theirs: list[str]) -> tuple[str, list[str], list[
     return doc, notes, problems
 
 
-def bound(doc: str, party: str | None, label: str, data: Path, job_dir: Path, request: str) -> tuple[str, list[str]]:
+def bound(doc: str, party: str | None, label: str, data: Path, task_dir: Path, request: str) -> tuple[str, list[str]]:
     """``bind`` for a unit served on ``party`` (none: unchanged), against every
     party the request and caption name; a definition of YOU still naming
     another party fails the job (``party_mismatch``)."""
     if not party:
         return doc, []
-    doc, notes, problems = bind(doc, party, _job(data, job_dir, request).known)
+    doc, notes, problems = bind(doc, party, _job(data, task_dir, request).known)
     if problems:
         raise DraftingFailed(f"party_mismatch: {label}: " + "; ".join(problems))
     return doc, notes
@@ -698,7 +698,7 @@ def main(argv: list[str] | None = None) -> int:
     """$0 rehearsal: the parties a job's request would plan, read from its own files."""
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) != 1:
-        print("usage: python -m tasks.drafting.parties <job_dir>", file=sys.stderr)
+        print("usage: python -m tasks.drafting.parties <task_dir>", file=sys.stderr)
         return 2
     jd = Path(args[0])
     request = str(_read(jd / "job.json").get("request_text") or "")

@@ -10,7 +10,7 @@ is finishing it. The firm is asked something only when the answer is genuinely
 theirs (a record in the file that names someone else, two chronologies that
 could each be the current one).
 
-CHRONOLOGY LANE, 2026-10-24 (the Captain): the firm hears from the Operator
+CHRONOLOGY WORK_KIND, 2026-10-24 (the Captain): the firm hears from the Operator
 about a chronology ONLY when it is delivered. A held chronology sends the firm
 nothing, so on that lane the class no longer picks firm wording: it picks the
 page (every chronology hold pages SMD, ``already_current`` and

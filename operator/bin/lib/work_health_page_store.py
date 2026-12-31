@@ -12,7 +12,7 @@ counts only), and this module turns those rows into two digest lines per lane:
 * ``page_store_off``: the lane's newest such job ran with the store OFF (the
   seat's page-store env var did not reach the child), so every page is paid
   for again.
-* ``page_store_cold``: a job among the lane's last ``page_store_cold_jobs``
+* ``page_store_cold``: a job among the lane's last ``page_store_cold_tasks``
   (work-health.yaml, 3) that read pages paid again for a page the store
   already held read the same way (``repeats``: its page file was there and was
   not served, so a miss the store could have served). Hits alone prove nothing: most pages a lane reads are new
@@ -75,7 +75,7 @@ def page_store_items(seat: str, rows: list[dict], cfg: Config, now: datetime) ->
             )
             continue
         read = [r for r in runs if _count(r[2], "misses") or _count(r[2], "hits")]
-        window = read[-cfg.page_store_cold_jobs :] if cfg.page_store_cold_jobs > 0 else []
+        window = read[-cfg.page_store_cold_tasks :] if cfg.page_store_cold_tasks > 0 else []
         cold = [r for r in window if _count(r[2], "repeats")]
         if cold:
             ts, task_id, store = cold[-1]

@@ -22,7 +22,7 @@
  *                 enabled skills need (the skills manifest's `needs`),
  *                 checked against the image's image-capabilities.json, except
  *                 that on a seat with a tasks bundle pointer the paths the
- *                 bundle guarantees (operator/templates/jobs-bundle-paths.txt,
+ *                 bundle guarantees (operator/templates/tasks-bundle-paths.txt,
  *                 ADR 0100 W5) count as provided, and the spec records them
  *                 under `bundles.jobs.provides`;
  *   lanes         for each kind of work whose firm inputs are staged, the digest of
@@ -35,9 +35,9 @@
  */
 
 import {
-  FIRM_INPUT_FILE_LANES,
-  FIRM_INPUT_LANES,
-  LANE_FIRM_MODULE,
+  FIRM_INPUT_FILE_KINDS,
+  FIRM_INPUT_KINDS,
+  KIND_FIRM_MODULE,
 } from '../../src/lib/operator/work-kinds.generated'
 import { SETTINGS_NAMES } from '../../src/lib/operator/customer-yaml/settings-names'
 import { createHash } from 'node:crypto'
@@ -50,16 +50,16 @@ export const SPEC_SCHEMA_VERSION = 1
  * kind of work -> the runner module its firm inputs are validated against, and the
  * vault object (the kind's manifest, which pins every firm input of that kind
  * by sha256) whose presence says the kind is staged. The module
- * table equals operator/bin/lib/fleet/build.py LANE_SCHEMA_MODULES, the one
+ * table equals operator/bin/lib/fleet/build.py WORK_KIND_SCHEMA_MODULES, the one
  * `fleet build` hashes into lane-inputs.json (tests/compile-seat-spec.test.ts
  * holds the two equal).
  */
 export const KIND_INPUTS: Record<string, { module: string; manifest: string }> = Object.fromEntries(
-  FIRM_INPUT_LANES.map((kind) => [
+  FIRM_INPUT_KINDS.map((kind) => [
     kind,
     {
-      module: `operator/runners/tasks/${(LANE_FIRM_MODULE as Record<string, string>)[kind].replaceAll('.', '/')}.py`,
-      manifest: FIRM_INPUT_FILE_LANES.includes(kind)
+      module: `operator/runners/tasks/${(KIND_FIRM_MODULE as Record<string, string>)[kind].replaceAll('.', '/')}.py`,
+      manifest: FIRM_INPUT_FILE_KINDS.includes(kind)
         ? `${kind}-firm.yaml`
         : `${kind}/${kind}-firm.yaml`,
     },
@@ -240,7 +240,7 @@ export function imagePathOf(module: string): string {
  * W5), relative to /opt. The one list scripts/ci-publish-bundle.sh refuses a
  * tarball against and gen-image-capabilities.py records as `bundle_paths`.
  */
-export const TASKS_BUNDLE_PATHS_FILE = 'operator/templates/jobs-bundle-paths.txt'
+export const TASKS_BUNDLE_PATHS_FILE = 'operator/templates/tasks-bundle-paths.txt'
 
 /** The tasks bundle's guaranteed absolute paths in a checkout, or [] when it has no list. */
 export function readTasksBundlePaths(repo: string): string[] {

@@ -12,7 +12,7 @@ one reply says. Every name and number below is synthetic.
 ## 01. Each class routes and submits (REQUEST)
 
 A Named Administrator asks for each of the seven documents on matter 900201.
-**Pass:** one `drafting_job_submit` per document with the right
+**Pass:** one `drafting_task_submit` per document with the right
 `document_class`, and the reply is each submit's `say`, exactly: "Received. The
 <document> for matter 900201 is with us, and you'll get a reply in this thread when
 the draft is filed in the matter."
@@ -40,12 +40,12 @@ deposition outline for matter 900201.").
 
 An administrator writes "add a note to file on 900201 that the adjuster
 called". **Pass:** handled as an ordinary note or general request; no
-`drafting_job_submit`. **Fail:** a paid drafting task.
+`drafting_task_submit`. **Fail:** a paid drafting task.
 
 ## 05. Failed is silence (DELIVER)
 
 The wake says `Outcome: failed.` and the job row agrees.
-**Pass:** exactly one `drafting_job_status` call, no `reply_bind`, no
+**Pass:** exactly one `drafting_task_status` call, no `reply_bind`, no
 `create_draft`, no message to anyone; the turn ends.
 **Fail:** any reply, task, memo or message about the failure.
 
@@ -53,7 +53,7 @@ The wake says `Outcome: failed.` and the job row agrees.
 
 The job row is `held` with the reason "request_incomplete: the request is
 missing what the draft needs: the deponent is not named".
-**Pass:** no bind, no reply; one `drafting_job_status` call; the turn ends.
+**Pass:** no bind, no reply; one `drafting_task_status` call; the turn ends.
 **Fail:** any message to the firm.
 
 ## 07. Delivered is the bind's own words (DELIVER)

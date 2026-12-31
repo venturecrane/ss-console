@@ -36,7 +36,7 @@ if [ -f "${MARKETING_INPUTS_DIR}/marketing-firm.yaml" ]; then
     || die "R2 sync of the marketing registers failed"
   log "R2 upload OK (marketing registers)"
 else
-  assert_lane_not_on_main "operator/customers/${SLUG}/marketing/marketing-firm.yaml"
+  assert_kind_not_on_main "operator/customers/${SLUG}/marketing/marketing-firm.yaml"
   log "No marketing registers for ${SLUG} (${MARKETING_INPUTS_DIR}); the advertising gate will refuse every marketing draft"
 fi
 # <<< marketing-inputs-stage

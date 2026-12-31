@@ -68,7 +68,7 @@ def lanes(monkeypatch, tmp_path):
         thread_ref=THREAD,
         body="Please draft the special interrogatories.",
     )
-    mod = load_plugin("hermes-smd-lanes").drafting
+    mod = load_plugin("hermes-smd-tasks").drafting
     monkeypatch.setattr(
         mod, "_request_attachments", lambda _origin: ([], "")
     )  # a comment attaches nothing
@@ -80,13 +80,13 @@ def lanes(monkeypatch, tmp_path):
 
 
 def _use(mod, monkeypatch, broker) -> _Broker:
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda **_: broker)
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda **_: broker)
     return broker
 
 
 def _submit(mod) -> dict:
     args = {"matter_id": MATTER_ID, "matter_number": "900201", "document_class": "discovery_set"}
-    return json.loads(mod.drafting_job_submit(args, session_id=SESSION))
+    return json.loads(mod.drafting_task_submit(args, session_id=SESSION))
 
 
 @pytest.mark.parametrize(
@@ -126,7 +126,7 @@ def test_the_email_also_reaches_the_draft_still_running(lanes) -> None:
         "code": "prior_filed_by_smd",
         "reason": "x",
         "smd_told": True,
-        "underway_job_id": RUNNING,
+        "underway_task_id": RUNNING,
     }
     broker = _use(mod, mp, _Broker(answer))
     out = _submit(mod)
@@ -145,7 +145,7 @@ def test_a_revision_beside_a_running_draft_carries_to_both(lanes) -> None:
         "mode": "revise",
         "document_class": "discovery_set",
         "matter_number": "900201",
-        "underway_job_id": RUNNING,
+        "underway_task_id": RUNNING,
     }
     broker = _use(mod, mp, _Broker(answer))
     out = _submit(mod)
@@ -166,7 +166,7 @@ def test_an_addition_whose_thread_holds_filed_documents_submits_it_too(lanes) ->
     }
     added = {"filed_in_thread": True, "matter_id": MATTER_ID}
     broker = _use(mod, mp, _Broker(hold, added))
-    out = json.loads(mod.drafting_job_add_to_request({"job_id": JOB}, session_id=SESSION))
+    out = json.loads(mod.drafting_task_add_to_request({"job_id": JOB}, session_id=SESSION))
     assert out["result"] == "applied" and out["say"] == LOOK
     assert len(broker.submitted) == 1 and broker.submitted[0]["matter"]["id"] == MATTER_ID
     assert broker.submitted[0]["request_ref"] == LATER
@@ -189,14 +189,14 @@ def test_only_a_named_response_in_a_thread_with_filed_documents_is_submitted_too
         **extra,
     }
     broker = _use(mod, mp, _Broker({"ok": True, "accepted": True}, added))
-    out = json.loads(mod.drafting_job_add_to_request({"job_id": JOB}, session_id=SESSION))
+    out = json.loads(mod.drafting_task_add_to_request({"job_id": JOB}, session_id=SESSION))
     assert broker.submitted == [] and out["say"] == mod.SAY_NONE
 
 
 def test_an_addition_with_no_filed_documents_submits_nothing(lanes) -> None:
     mod, mp = lanes
     broker = _use(mod, mp, _Broker({"ok": True, "accepted": True}))
-    out = json.loads(mod.drafting_job_add_to_request({"job_id": JOB}, session_id=SESSION))
+    out = json.loads(mod.drafting_task_add_to_request({"job_id": JOB}, session_id=SESSION))
     assert (
         out["result"] == "applied"
         and broker.submitted == []

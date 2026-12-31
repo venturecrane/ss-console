@@ -131,19 +131,19 @@ def test_the_written_map_is_never_hashed_into_itself(base, tmp_path: Path) -> No
 
 
 def test_the_keys_are_the_daemon_work_kind_names(base) -> None:
-    """The seat's reader and the fleet look a lane up by its daemon ``LANE``."""
+    """The seat's reader and the fleet look a lane up by its daemon ``WORK_KIND``."""
     tree, before, _reaches, _units = base
     index = lf.module_index(tree / lf.PKG)
     for work_kind in before:
         source = index[lf.work_kind_root(work_kind, index)].read_text(encoding="utf-8")
-        assert f'    LANE = "{work_kind}"' in source, work_kind
+        assert f'    WORK_KIND = "{work_kind}"' in source, work_kind
     assert {"medchron", "drafting", "litigation"} <= set(before)
 
 
 def test_every_work_kind_that_runs_a_child_has_a_fingerprint(base) -> None:
     """The laptop's generated lane table is the independent source."""
     _tree, before, _reaches, _units = base
-    assert set(before) == set(work_kinds.LANE_CHILD_PID)
+    assert set(before) == set(work_kinds.KIND_CHILD_PID)
     assert all(re.fullmatch(r"[0-9a-f]{64}", v) for v in before.values())
 
 
@@ -162,7 +162,7 @@ def test_an_unresolved_string_import_hashes_the_whole_package(base, tmp_path: Pa
     mod.write_text(mod.read_text(encoding="utf-8") + "\n\ndef _x(n):\n    return importlib.import_module(n)\n")
     pkg = copy / lf.PKG
     index = lf.module_index(pkg)
-    units = lf.owned_units(tuple(work_kinds.JOB_LANES))
+    units = lf.owned_units(tuple(work_kinds.WORK_KINDS))
     r = lf.reach("drafting", index, units, pkg)
     assert r.unresolved
     assert lf.hashed("litigation/run.py", r, units, {})

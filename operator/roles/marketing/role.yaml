@@ -1,6 +1,6 @@
 # The marketing role (ADR 0098): a law firm's marketing coordinator.
 #
-# A seat selects it with `seat.role: marketing` and `seat.product: operator`.
+# A seat selects it with `seat.role: marketing`.
 # The seat drafts the firm's public marketing (blog posts, social posts, YouTube
 # descriptions, Business Profile posts, review replies, press releases, a topic
 # slate) and delivers every piece to the firm's administrator for approval.

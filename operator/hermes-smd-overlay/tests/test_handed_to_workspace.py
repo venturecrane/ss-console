@@ -14,9 +14,9 @@ from tests.test_demand_tools import MATTER, _clear, _Client, _email
 
 @pytest.fixture
 def demand(monkeypatch):
-    mod = load_plugin("hermes-smd-lanes").demand
+    mod = load_plugin("hermes-smd-tasks").demand
     client = _Client()
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client)
     _clear()
     yield mod, client
     _clear()
@@ -34,11 +34,11 @@ HANDED = {
 def test_the_demand_tool_says_nothing_about_a_request_passed_to_the_workspace(
     demand, monkeypatch
 ) -> None:
-    """FALSIFIER: drop ``handed`` from demand_job_submit and the turn relays a refusal reason."""
+    """FALSIFIER: drop ``handed`` from demand_task_submit and the turn relays a refusal reason."""
     mod, client = demand
     monkeypatch.setattr(client, "demand_submit", lambda envelope: dict(HANDED))
     _email()
-    out = json.loads(mod.demand_job_submit(dict(MATTER)))
+    out = json.loads(mod.demand_task_submit(dict(MATTER)))
     assert (
         out["say"] == "none" and out["reason"] == "handed_to_workspace" and out["accepted"] is False
     )
@@ -53,7 +53,7 @@ def test_any_other_answer_is_not_read_as_handed(demand) -> None:
 
 
 def test_the_drafting_tool_says_none_on_the_handed_code() -> None:
-    drafting = load_plugin("hermes-smd-lanes").drafting
+    drafting = load_plugin("hermes-smd-tasks").drafting
     assert drafting.refusal_say("handed_to_workspace", "memo", "9999-INV") == drafting.SAY_NONE
 
 
@@ -79,10 +79,10 @@ def test_work_the_broker_gave_smd_is_never_said_refused(lane, monkeypatch) -> No
 
 
 def _answered(lane, answer, monkeypatch) -> dict:
-    from tests.test_job_intake_envelopes import ORIGIN, _lanes
+    from tests.test_job_intake_envelopes import ORIGIN, _work_kinds
 
-    plugin = load_plugin("hermes-smd-lanes")
-    module, tool, args = _lanes(plugin)[lane]
+    plugin = load_plugin("hermes-smd-tasks")
+    module, tool, args = _work_kinds(plugin)[lane]
     client = type(
         "C",
         (),
@@ -92,6 +92,6 @@ def _answered(lane, answer, monkeypatch) -> dict:
         ),
     )()
     for mod in (plugin, plugin.demand, plugin.drafting, plugin.records, plugin.litigation):
-        monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client, raising=False)
+        monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client, raising=False)
         monkeypatch.setattr(mod, "_origin", lambda *_a, **_k: ORIGIN, raising=False)
     return json.loads(getattr(module, tool)(dict(args), session_id="mail-turn-handed"))

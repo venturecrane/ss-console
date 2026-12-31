@@ -177,7 +177,7 @@ def test_the_tasks_user_is_exempt_only_on_a_daemon_launched_task(monkeypatch):
     goes out with no row."""
     broker = _Broker()
     monkeypatch.setenv(wr.SOCKET_ENV, broker.path)
-    monkeypatch.setattr(wr, "_user", lambda: "jobs")
+    monkeypatch.setattr(wr, "_user", lambda: "tasks")
     sent: list[httpx.Request] = []
     with pytest.raises(wr.WriteNotRecorded):
         _client(sent).request("POST", "/tasks", json={"subject": "x"})

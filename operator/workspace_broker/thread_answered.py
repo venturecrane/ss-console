@@ -123,7 +123,7 @@ def _answers(ops: MsGraphOps, db_path: str, conversation_id: str, since: str, em
 
 def since_request(row: dict[str, Any] | None, received_at: Any) -> dict[str, Any] | None:
     """``row`` counted from its request email's arrival when it says so (``since_request``: a hand-over
-    of a request nothing answered, ``handover_return.HandoverLedger``), so any reply to that email since
+    of a request nothing answered, ``handover_return.HandedLedger``), so any reply to that email since
     it arrived refuses this one. An unreadable arrival keeps the row's own time. Any other row is unchanged."""
     if not row or not row.get("since_request"):
         return row

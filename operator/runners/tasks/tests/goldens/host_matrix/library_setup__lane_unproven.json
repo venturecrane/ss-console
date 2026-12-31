@@ -53,7 +53,7 @@
         "metadata": {
           "attempt": 1,
           "code": "job_stopped",
-          "detail": "submitted (waiting): lane_unproven: document-drafter.library_setup; the requester was not told (by design: SMD only, while the lane is refined)",
+          "detail": "submitted (waiting): task_for_workspace: document-drafter.library_setup; the requester was not told (by design: SMD only, while the lane is refined)",
           "job_id": "<ULID1>",
           "lane": "drafting"
         },
@@ -66,7 +66,7 @@
     "job_files": {},
     "log": [
       "WARNING tasks.daemon drafting job <ULID1> HELD: lane document-drafter.library_setup is not proven on this seat (lane-proofs.yaml absent)",
-      "WARNING tasks.daemon drafting job <ULID1>: proof alert job_stopped raised (submitted (waiting): lane_unproven: document-drafter.library_setup; the requester was not told (by design: SMD only, while the lane is refined))"
+      "WARNING tasks.daemon drafting job <ULID1>: proof alert job_stopped raised (submitted (waiting): task_for_workspace: document-drafter.library_setup; the requester was not told (by design: SMD only, while the lane is refined))"
     ],
     "readers": {
       "busy_probe": {
@@ -161,7 +161,7 @@
           "ok": true
         },
         "request": {
-          "action": "drafting_job_status",
+          "action": "drafting_task_status",
           "job_id": "<ULID1>"
         }
       },
@@ -179,7 +179,7 @@
             "mode": "list",
             "parent_id": null,
             "pointed": null,
-            "reason": "lane_unproven: document-drafter.library_setup",
+            "reason": "task_for_workspace: document-drafter.library_setup",
             "reply_sent_at": null,
             "report": null,
             "requester": "admin@firm.example",
@@ -190,9 +190,9 @@
           "ok": true
         },
         "request": {
-          "action": "drafting_job_record",
+          "action": "drafting_task_record",
           "fields": {
-            "reason": "lane_unproven: document-drafter.library_setup"
+            "reason": "task_for_workspace: document-drafter.library_setup"
           },
           "job_id": "<ULID1>",
           "state": "submitted"
@@ -223,7 +223,7 @@
             "mode": "list",
             "parent_id": null,
             "pointed": null,
-            "reason": "lane_unproven: document-drafter.library_setup",
+            "reason": "task_for_workspace: document-drafter.library_setup",
             "reply_key": null,
             "reply_sent_at": null,
             "report_json": null,
@@ -237,7 +237,7 @@
           "ok": true
         },
         "request": {
-          "action": "drafting_job_status",
+          "action": "drafting_task_status",
           "job_id": "<ULID1>"
         }
       },
@@ -250,7 +250,7 @@
           "action": "delivery_proof_alert",
           "attempt": 1,
           "code": "job_stopped",
-          "detail": "submitted (waiting): lane_unproven: document-drafter.library_setup; the requester was not told (by design: SMD only, while the lane is refined)",
+          "detail": "submitted (waiting): task_for_workspace: document-drafter.library_setup; the requester was not told (by design: SMD only, while the lane is refined)",
           "job_id": "<ULID1>",
           "lane": "drafting"
         }
@@ -343,8 +343,8 @@
       {
         "argv": [
           "setpriv",
-          "--reuid=jobs",
-          "--regid=jobs",
+          "--reuid=tasks",
+          "--regid=tasks",
           "--init-groups",
           "--no-new-privs",
           "nice",
@@ -360,11 +360,6 @@
           "ANTHROPIC_API_KEY": "value-of-ANTHROPIC_API_KEY",
           "CUSTOMER_SLUG": "example",
           "HOME": "<TMP>/seat/run/drafting-jobs/<ULID1>",
-          "JOBS_DAEMON_JOB_ID": "<ULID1>",
-          "JOBS_DATA_DIR": "value-of-JOBS_DATA_DIR",
-          "JOBS_DRAFTING_INPUTS": "<TMP>/seat/inputs/drafting",
-          "JOBS_PRICING_JSON": "<TMP>/seat/pricing.json",
-          "JOBS_SEAT": "client",
           "MEDCHRON_FIRM_CONFIG": "value-of-MEDCHRON_FIRM_CONFIG",
           "PATH": "/usr/bin:/bin",
           "SMOKEBALL_ACCOUNT_ID": "value-of-SMOKEBALL_ACCOUNT_ID",
@@ -374,7 +369,12 @@
           "SMOKEBALL_CLIENT_SECRET": "value-of-SMOKEBALL_CLIENT_SECRET",
           "SMOKEBALL_ENVIRONMENT": "value-of-SMOKEBALL_ENVIRONMENT",
           "SMOKEBALL_REFRESH_TOKEN_FILE": "value-of-SMOKEBALL_REFRESH_TOKEN_FILE",
-          "SMOKEBALL_REGION": "value-of-SMOKEBALL_REGION"
+          "SMOKEBALL_REGION": "value-of-SMOKEBALL_REGION",
+          "TASKS_DAEMON_TASK_ID": "<ULID1>",
+          "TASKS_DATA_DIR": "value-of-TASKS_DATA_DIR",
+          "TASKS_DRAFTING_INPUTS": "<TMP>/seat/inputs/drafting",
+          "TASKS_PRICING_JSON": "<TMP>/seat/pricing.json",
+          "TASKS_SEAT": "client"
         },
         "job_id": "<ULID1>",
         "lane": "drafting",
@@ -488,7 +488,7 @@
             "mode": "list",
             "parent_id": null,
             "pointed": null,
-            "reason": "lane_unproven: document-drafter.library_setup",
+            "reason": "task_for_workspace: document-drafter.library_setup",
             "reply_key": null,
             "reply_sent_at": null,
             "report_json": null,
@@ -502,7 +502,7 @@
           "ok": true
         },
         "request": {
-          "action": "drafting_job_status",
+          "action": "drafting_task_status",
           "job_id": "<ULID1>"
         }
       },
@@ -531,7 +531,7 @@
           "ok": true
         },
         "request": {
-          "action": "drafting_job_record",
+          "action": "drafting_task_record",
           "fields": {
             "reason": ""
           },
@@ -564,7 +564,7 @@
           "ok": true
         },
         "request": {
-          "action": "drafting_job_record",
+          "action": "drafting_task_record",
           "fields": {},
           "job_id": "<ULID1>",
           "state": "running"
@@ -600,7 +600,7 @@
           "ok": true
         },
         "request": {
-          "action": "drafting_job_record",
+          "action": "drafting_task_record",
           "fields": {
             "cents": 0,
             "report": {

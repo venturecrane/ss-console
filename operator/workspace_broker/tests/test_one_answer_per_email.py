@@ -47,7 +47,7 @@ class _Seat:
         conn.close()
 
     def workspace_replies(self) -> str:
-        request = {"action": "job_note_send", "kind": "handover_job", "job_id": self.row}
+        request = {"action": "task_note_send", "kind": "handover_job", "job_id": self.row}
         try:
             return str(self.broker.handle(request, peer_pid=1, peer_uid=0))
         except Exception as exc:  # noqa: BLE001 - the refusal's words are what is read
@@ -135,7 +135,7 @@ def test_an_email_that_asked_for_two_things_gets_both_answers(tmp_path, monkeypa
     row = conn.execute("SELECT id FROM smd_owed").fetchone()[0]
     conn.close()
     handover_return.deliver(db, None, row, "answer", [], [], message="The memo part.")
-    broker.handle({"action": "job_note_send", "kind": "handover_job", "job_id": row}, peer_pid=1, peer_uid=0)
+    broker.handle({"action": "task_note_send", "kind": "handover_job", "job_id": row}, peer_pid=1, peer_uid=0)
     box.sent.clear()  # the job ends later: nothing in the thread is newer than its finish
     task = T._litigation_task(tmp_path, ["running", "delivered"])
     T._send(broker, {"kind": "litigation_job", "job_id": task})

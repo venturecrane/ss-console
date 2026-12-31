@@ -56,7 +56,7 @@ def mailbox(monkeypatch):
 
     box = Mailbox()
     box.texts, box.asked = {}, []
-    monkeypatch.setattr(reply_reader, "JobsBrokerClient", lambda **_: box)
+    monkeypatch.setattr(reply_reader, "TasksBrokerClient", lambda **_: box)
     reply_reader._fetched.cache_clear()
     yield box
     reply_reader._fetched.cache_clear()

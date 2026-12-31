@@ -66,7 +66,7 @@ def work_kind_of(owners: tuple[str, ...]) -> str:
     return owners[0].removesuffix("_ledger.py")
 
 
-LANES = {work_kind_of(row[0]): row for row in LEDGERS}
+WORK_KINDS = {work_kind_of(row[0]): row for row in LEDGERS}
 
 
 def git(*args: str) -> str:
@@ -170,7 +170,7 @@ def build(files: dict[str, str], module: str, cls: str, db: Path, queue: Path) -
 
 
 def work_kind_steps(lane: str) -> list[dict[str, Any]]:
-    owners, module, cls = LANES[lane]
+    owners, module, cls = WORK_KINDS[lane]
     hist = {owner: history(owner) for owner in owners}
     order: list[str] = []
     for owner in owners:
@@ -202,7 +202,7 @@ def work_kind_steps(lane: str) -> list[dict[str, Any]]:
 
 
 def main() -> int:
-    for work_kind in sorted(LANES):
+    for work_kind in sorted(WORK_KINDS):
         steps = work_kind_steps(work_kind)
         dest = OUT / work_kind
         dest.mkdir(parents=True, exist_ok=True)

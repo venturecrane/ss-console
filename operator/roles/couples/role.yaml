@@ -1,7 +1,7 @@
 # The couples role (ADR 0090): a hosted agent a couple shares.
 #
 # A role is a packaged hosted-agent job. A seat selects it with
-# `seat.role: couples`; `seat.product` stays `hosted-agent`. This file is the
+# `seat.role: couples`. This file is the
 # package manifest: what the job is made of. SMD sets a couple's seat up by
 # copying the seat template, filling in the two partners' names and emails
 # (`people:`), merging that through a PR and reprovisioning. Everything after

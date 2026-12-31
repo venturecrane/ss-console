@@ -37,7 +37,7 @@ set -euo pipefail
 SLUG="${1:-}"
 ACTION="${2:-}"
 [ -n "${SLUG}" ] && [ -n "${ACTION}" ] || {
-  echo "usage: $0 <slug> status | dry-run <job> [--wait S] | keep <job> | pull <job> [DEST] | accept <job> --evidence vfy_... --by NAME | revoke <key> --why ... --by NAME [--taken-by workrunner] | withdraw <lane> <job> --by NAME --why ..." >&2
+  echo "usage: $0 <slug> status | dry-run <task> [--wait S] | keep <task> | pull <task> [DEST] | accept <task> --evidence vfy_... --by NAME | revoke <key> --why ... --by NAME [--taken-by workrunner] | withdraw <lane> <task> --by NAME --why ..." >&2
   exit 2
 }
 shift 2
@@ -50,7 +50,7 @@ APP="hermes-${SLUG}"
 # generated): the runner and run dir the commands below name on the seat.
 # shellcheck source=/dev/null
 . "$(dirname "${BASH_SOURCE[0]}")/../templates/_seat-layout.generated.sh"
-JOBS="${SMD_LAYOUT_TASKS_BIN}"
+TASKS="${SMD_LAYOUT_TASKS_BIN}"
 RUN_DIR="${SMD_LAYOUT_TASKS_RUN}"
 
 on_seat() {
@@ -61,28 +61,28 @@ on_seat() {
 
 case "${ACTION}" in
   status | dry-run | keep | accept | revoke)
-    on_seat "${JOBS}" lane-proof "${ACTION}" "$@"
+    on_seat "${TASKS}" lane-proof "${ACTION}" "$@"
     ;;
   withdraw)
     # The old name: an Operator on an earlier release has no other, and every later one answers it.
     on_seat "${SMD_LAYOUT_TASKS_PYTHON}" -m jobs.stop "$@"
     ;;
   pull)
-    JOB="${1:-}"
-    [[ "${JOB}" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || { echo "pull needs a job id" >&2; exit 2; }
-    DEST="${2:-${TMPDIR:-/tmp}/lane-proof/${SLUG}/${JOB}}"
+    TASK="${1:-}"
+    [[ "${TASK}" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || { echo "pull needs a task id" >&2; exit 2; }
+    DEST="${2:-${TMPDIR:-/tmp}/lane-proof/${SLUG}/${TASK}}"
     mkdir -p "${DEST}"
     if git -C "${DEST}" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
       echo "refused: ${DEST} is inside a git checkout; proof artifacts are client material" >&2
       exit 2
     fi
     # The newest twin of that job, whichever lane ran it.
-    TWIN="$(on_seat sh -c "ls -1d ${RUN_DIR}/lane-proofs/*/*/${JOB} 2>/dev/null | sort | tail -1")"
-    [ -n "${TWIN}" ] || { echo "no proof run of ${JOB} on ${SLUG}" >&2; exit 1; }
-    on_seat tar -C "$(dirname "${TWIN}")" -czf - --exclude "${JOB}/data/raw" --exclude "${JOB}/data/*/raw" \
-      "${JOB}" proof.json 2>/dev/null >"${DEST}/twin.tgz" || true
+    TWIN="$(on_seat sh -c "ls -1d ${RUN_DIR}/lane-proofs/*/*/${TASK} 2>/dev/null | sort | tail -1")"
+    [ -n "${TWIN}" ] || { echo "no proof run of ${TASK} on ${SLUG}" >&2; exit 1; }
+    on_seat tar -C "$(dirname "${TWIN}")" -czf - --exclude "${TASK}/data/raw" --exclude "${TASK}/data/*/raw" \
+      "${TASK}" proof.json 2>/dev/null >"${DEST}/twin.tgz" || true
     tar -C "${DEST}" -xzf "${DEST}/twin.tgz" && rm -f "${DEST}/twin.tgz"
-    echo "pulled ${JOB}'s proof run to ${DEST}"
+    echo "pulled ${TASK}'s proof run to ${DEST}"
     find "${DEST}" -type f \( -name '*.docx' -o -name '*.xlsx' -o -name 'proof.json' -o -name 'dry-run-report.txt' \) | sort
     ;;
   *)

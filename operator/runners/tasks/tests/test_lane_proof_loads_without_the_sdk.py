@@ -1,5 +1,5 @@
 """The lane-proofs validator runs where the connector SDK is not installed (Deploy's publish step:
-``scripts/lib/lane-proofs-publish.sh``). 2026-12-26: ``seat_probes`` loaded the SDK's stop reader at import, the
+``scripts/lib/kind-proofs-publish.sh``). 2026-12-26: ``seat_probes`` loaded the SDK's stop reader at import, the
 validator could not start, and no seat's settings were published until it was put right."""
 
 from __future__ import annotations
@@ -10,15 +10,15 @@ from pathlib import Path
 
 import pytest
 
-JOBS = Path(__file__).resolve().parents[1]
-CUSTOMERS = JOBS.parents[1] / "customers"
+TASKS = Path(__file__).resolve().parents[1]
+CUSTOMERS = TASKS.parents[1] / "customers"
 #: The SDK cannot be loaded in the child: a None entry makes every import of it fail.
 NO_SDK = "import sys; sys.modules['operator_connector_sdk'] = None\n"
 
 
 def run(code: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603 - this interpreter, our own text
-        [sys.executable, "-c", NO_SDK + code], capture_output=True, text=True, cwd=JOBS, timeout=120, check=False
+        [sys.executable, "-c", NO_SDK + code], capture_output=True, text=True, cwd=TASKS, timeout=120, check=False
     )
 
 

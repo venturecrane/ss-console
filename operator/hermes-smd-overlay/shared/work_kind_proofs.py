@@ -2,7 +2,7 @@
 
 The seat's lane-proof gate lives in ss-console's jobs runner
 (``operator/runners/tasks/tasks/work_kind_proof.py``): the root daemon holds a
-job whose kind is not proven, and notes ``lane_unproven: <key>`` on its ledger
+job whose kind is not proven, and notes ``task_for_workspace: <key>`` on its ledger
 row. This module is the READ side the gate's heartbeat leg needs to page SMD
 (``request_cards``): the same two root-owned files, read the same way.
 
@@ -32,10 +32,12 @@ from typing import Any
 from shared import seat_layout
 
 DEFAULT_DIR = seat_layout.TASKS_RUN
-DIR_ENV = "SMD_LANE_PROOFS_DIR"
+DIR_ENV = "SMD_KIND_PROOFS_DIR"
 AUTHORED_NAME = "lane-proofs.yaml"
 RUNTIME_NAME = "lane-proofs.runtime.json"
-HOLD_PREFIX = "lane_unproven:"
+HOLD_PREFIX = "task_for_workspace:"
+#: The same note on a row written before 2026-12-30.
+OLDER_HOLD_PREFIX = "lane_unproven:"
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}(?:\.[a-z0-9_]{1,40})?$")
 
 
@@ -145,7 +147,7 @@ def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
 
 def proofs_dir(directory: str | Path | None = None) -> Path:
     """The directory the gate reads both files from: ``directory``, else
-    ``$SMD_LANE_PROOFS_DIR``, else the jobs run dir (a bind mount of the seat's
+    ``$SMD_KIND_PROOFS_DIR``, else the jobs run dir (a bind mount of the seat's
     jobs tree, so a file written here is the one every reader sees)."""
     return Path(directory or os.environ.get(DIR_ENV) or DEFAULT_DIR)
 
@@ -182,9 +184,9 @@ def load(directory: str | Path | None = None) -> Proofs:
 
 def held_key(reason: object) -> str | None:
     """The lane key a ledger row's hold note names, or None."""
-    if not isinstance(reason, str) or not reason.startswith(HOLD_PREFIX):
+    if not isinstance(reason, str) or not reason.startswith((HOLD_PREFIX, OLDER_HOLD_PREFIX)):
         return None
-    key = reason[len(HOLD_PREFIX) :].strip()
+    key = reason.partition(":")[2].strip()
     return key if KEY_RE.match(key) else None
 
 

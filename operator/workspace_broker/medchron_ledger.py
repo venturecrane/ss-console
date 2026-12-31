@@ -16,7 +16,7 @@ durable belongs there.
 WHY the runner reports through the broker instead of writing here: the runner
 daemon is root and cannot append audit rows through the generic verb (gateway
 PID gate) nor the agent-uid verbs (uid 0 is never the agent). So every state
-transition arrives as ``medchron_job_record`` (root-only) and the broker writes
+transition arrives as ``medchron_task_record`` (root-only) and the broker writes
 the ledger row AND the audit row under its own uid, the way the establishment
 verbs write ``ACT_PROPOSED``. One writer, one chain.
 
@@ -30,7 +30,7 @@ States and the audit type each transition pins:
 
 Transitions are monotonic except held -> running (a seat pause lifting, or a
 hold the firm resolved and resubmitted through a fresh run of the same job, or
-an audit-gate or visit-check hold a person resumes through `medchron_job_resume`) and
+an audit-gate or visit-check hold a person resumes through `medchron_task_resume`) and
 failed -> running (a resume, ss#2903: the defect was fixed and the stages the
 state file already finished are still good). `delivered` remains a dead end.
 """
@@ -54,13 +54,13 @@ from .medchron_update import ADDED_COLUMNS, client_keys, pages_debit_sets, updat
 from .medchron_redo import headroom
 from .medchron_coverage import parse_covered, parse_why, union_coverage, validate_covered
 from . import task_intake, task_measures, medchron_addition, medchron_progress, seat_config
-from .medchron_take import DEBIT_NOW, WORKRUNNER_PREFIX, WorkspaceRelease
+from .medchron_take import DEBIT_NOW, DOCUMENT_DELIVERABLES_PREFIX, WorkspaceRelease
 
 # Re-exported: `validate_covered` moved to medchron_coverage at ss#2834 when this
 # module crossed the size ceiling, and the runner, the verbs and the tests all
 # import it from here. Keeping the name reachable at its old home makes the split
 # a refactor rather than a rename every caller has to follow.
-__all__ = ["WORKRUNNER_PREFIX", "validate_covered"]
+__all__ = ["DOCUMENT_DELIVERABLES_PREFIX", "validate_covered"]
 
 STATES = ("submitted", "running", "held", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
@@ -81,7 +81,7 @@ _ALLOWED_NEXT = {
     "held": {"running", "failed"},
     "delivered": set(),
     # The resume edge (ss#2903). NOT a loosening into "anything may be retried":
-    # a resume is requested by a person through `medchron_job_resume`, which
+    # a resume is requested by a person through `medchron_task_resume`, which
     # refuses without a reason, and the daemon re-queues the job so the driver
     # skips the stages already `done` in state.json. What it replaces is a fresh
     # job that re-pays every completed stage: one matter paid $62.01 and
@@ -423,7 +423,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
     broker's bound reply at its first POST, as on every other lane: before it,
     a chronology's once-only rested on the bound-reply claim alone."""
 
-    JOBS = "medchron_tasks"
+    TASKS = "medchron_tasks"
     BEGIN = None
 
     def _create(self, conn: sqlite3.Connection) -> None:

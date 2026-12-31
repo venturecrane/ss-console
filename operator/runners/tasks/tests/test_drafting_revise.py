@@ -237,8 +237,8 @@ REVISE = {
 
 def test_a_revision_waits_for_its_own_proof_run() -> None:
     env = {"document_class": "mediation_brief"}
-    assert work_kind_proof.lane_key("drafting", env) == "document-drafter.mediation_brief"
-    key = work_kind_proof.lane_key("drafting", {**env, "revise": REVISE})
+    assert work_kind_proof.work_kind_key("drafting", env) == "document-drafter.mediation_brief"
+    key = work_kind_proof.work_kind_key("drafting", {**env, "revise": REVISE})
     assert key == "document-drafter.revise_mediation_brief" and work_kind_proof.KEY_RE.match(key)
 
 

@@ -1,7 +1,7 @@
 """The litigation firm inputs: ``litigation-firm.yaml`` (one file, no pins).
 
 Delivered from the firm's vault (``vaults/<slug>/litigation/``) into
-``$JOBS_LITIGATION_INPUTS`` by the entrypoint, root-owned and read-only to
+``$TASKS_LITIGATION_INPUTS`` by the entrypoint, root-owned and read-only to
 the job's uid. A schema miss DEFERS a litigation job once, then fails it
 ``config_missing`` (the lane); every other lane keeps running.
 
@@ -61,7 +61,7 @@ from ..firm_config import FirmConfigError, FirmFile
 
 from . import stage, vocab
 
-ENV_DIR = "JOBS_LITIGATION_INPUTS"
+ENV_DIR = "TASKS_LITIGATION_INPUTS"
 DEFAULT_DIR = seat_layout.LITIGATION_INPUTS
 CONFIG_NAME = "litigation-firm.yaml"
 _UUID = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")

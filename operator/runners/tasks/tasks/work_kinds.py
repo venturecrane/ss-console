@@ -9,7 +9,7 @@ from __future__ import annotations
 import re
 
 #: Every job lane, in declared order.
-JOB_LANES: tuple[str, ...] = (
+WORK_KINDS: tuple[str, ...] = (
     "medchron",
     "demand",
     "drafting",
@@ -20,7 +20,7 @@ JOB_LANES: tuple[str, ...] = (
 )
 
 #: Job lane -> the skill whose being enabled authors it.
-LANE_SKILL: dict[str, str] = {
+KIND_SKILL: dict[str, str] = {
     "medchron": "medical-chronology-maintainer",
     "demand": "demand-letter-drafter",
     "drafting": "document-drafter",
@@ -31,7 +31,7 @@ LANE_SKILL: dict[str, str] = {
 }
 
 #: Job lane -> its job kind (the broker's reply kind).
-LANE_JOB_KIND: dict[str, str] = {
+KIND_TASK_KIND: dict[str, str] = {
     "medchron": "medchron_job",
     "demand": "demand_job",
     "drafting": "drafting_job",
@@ -42,7 +42,7 @@ LANE_JOB_KIND: dict[str, str] = {
 }
 
 #: Lanes whose jobs the runner takes from a queue under the run dir.
-QUEUED_LANES: tuple[str, ...] = (
+QUEUED_KINDS: tuple[str, ...] = (
     "medchron",
     "demand",
     "drafting",
@@ -51,7 +51,7 @@ QUEUED_LANES: tuple[str, ...] = (
 )
 
 #: Queued lane -> its queue under the run dir.
-LANE_QUEUE_DIR: dict[str, str] = {
+KIND_QUEUE_DIR: dict[str, str] = {
     "medchron": "queue",
     "demand": "demand-queue",
     "drafting": "drafting-queue",
@@ -60,7 +60,7 @@ LANE_QUEUE_DIR: dict[str, str] = {
 }
 
 #: Queued lane -> its job dirs under the run dir.
-LANE_JOBS_DIR: dict[str, str] = {
+KIND_TASKS_DIR: dict[str, str] = {
     "medchron": "jobs",
     "demand": "demand-jobs",
     "drafting": "drafting-jobs",
@@ -69,7 +69,7 @@ LANE_JOBS_DIR: dict[str, str] = {
 }
 
 #: Queued lane -> its child pid file under the run dir.
-LANE_CHILD_PID: dict[str, str] = {
+KIND_CHILD_PID: dict[str, str] = {
     "medchron": "child.pid",
     "demand": "demand-child.pid",
     "drafting": "drafting-child.pid",
@@ -78,7 +78,7 @@ LANE_CHILD_PID: dict[str, str] = {
 }
 
 #: The word a completion wake uses -> the job kind it names.
-WAKE_WORD_JOB_KIND: dict[str, str] = {
+WAKE_WORD_TASK_KIND: dict[str, str] = {
     "chronology": "medchron_job",
     "demand": "demand_job",
     "drafting": "drafting_job",
@@ -88,37 +88,37 @@ WAKE_WORD_JOB_KIND: dict[str, str] = {
 }
 
 #: Queued lane -> the lanes whose running child keeps its next job from starting.
-LANE_WAITS_FOR: dict[str, tuple[str, ...]] = {
+KIND_WAITS_FOR: dict[str, tuple[str, ...]] = {
     "litigation": ("demand", "drafting"),
     "negotiation": ("demand", "drafting"),
 }
 
 #: Lane -> the most filed documents one revision of its job takes (the broker refuses more; the job checks).
-LANE_REVISE_MAX_UNITS: dict[str, int] = {
+KIND_REVISE_MAX_UNITS: dict[str, int] = {
     "drafting": 30,
 }
 
 #: Job kinds whose held, failed or waiting job tells the requester nothing (SMD is paged; the broker refuses the reply).
-SILENT_STOP_JOB_KINDS: tuple[str, ...] = (
+SILENT_STOP_TASK_KINDS: tuple[str, ...] = (
     "drafting_job",
     "litigation_job",
 )
 
 #: The lanes whose reply goes to the person who asked alone: each email of one is its own request.
-REPLY_TO_ASKER_ONLY_LANES: tuple[str, ...] = (
+REPLY_TO_ASKER_ONLY_KINDS: tuple[str, ...] = (
     "litigation",
     "records",
 )
 
 #: Job kinds whose wake may be a scheduled run's (no request email).
-SCHEDULED_JOB_KINDS: tuple[str, ...] = (
+SCHEDULED_TASK_KINDS: tuple[str, ...] = (
     "litigation_job",
     "negotiation_job",
     "note_job",
 )
 
 #: Lanes that write a request card row.
-REQUEST_CARD_LANES: tuple[str, ...] = (
+REQUEST_CARD_KINDS: tuple[str, ...] = (
     "medchron",
     "demand",
     "drafting",
@@ -127,7 +127,7 @@ REQUEST_CARD_LANES: tuple[str, ...] = (
 )
 
 #: Lane -> what a person calls its work in a card email.
-LANE_EMAIL_LABEL: dict[str, str] = {
+KIND_EMAIL_LABEL: dict[str, str] = {
     "medchron": "chronology",
     "demand": "demand",
     "drafting": "drafting",
@@ -136,7 +136,7 @@ LANE_EMAIL_LABEL: dict[str, str] = {
 }
 
 #: Audit action_type prefix the broker writes -> its lane.
-AUDIT_PREFIX_LANE: dict[str, str] = {
+AUDIT_PREFIX_KIND: dict[str, str] = {
     "MEDCHRON": "medchron",
     "DEMAND": "demand",
     "DRAFTING": "drafting",
@@ -145,7 +145,7 @@ AUDIT_PREFIX_LANE: dict[str, str] = {
 }
 
 #: Lanes with firm inputs in the vault.
-FIRM_INPUT_LANES: tuple[str, ...] = (
+FIRM_INPUT_KINDS: tuple[str, ...] = (
     "medchron",
     "demand",
     "drafting",
@@ -153,17 +153,17 @@ FIRM_INPUT_LANES: tuple[str, ...] = (
 )
 
 #: Firm-input lanes whose inputs are one file, <lane>-firm.yaml.
-FIRM_INPUT_FILE_LANES: tuple[str, ...] = ("medchron",)
+FIRM_INPUT_FILE_KINDS: tuple[str, ...] = ("medchron",)
 
 #: Firm-input lanes whose inputs are a directory, <lane>/.
-FIRM_INPUT_DIR_LANES: tuple[str, ...] = (
+FIRM_INPUT_DIR_KINDS: tuple[str, ...] = (
     "demand",
     "drafting",
     "litigation",
 )
 
 #: Firm-input lane -> the runner module whose validate() judges its inputs.
-LANE_FIRM_MODULE: dict[str, str] = {
+KIND_FIRM_MODULE: dict[str, str] = {
     "medchron": "tasks.medchron.config",
     "demand": "tasks.demand.firm",
     "drafting": "tasks.drafting.firm",
@@ -171,7 +171,7 @@ LANE_FIRM_MODULE: dict[str, str] = {
 }
 
 #: Lanes whose firm inputs the applier also copies for the broker.
-BROKER_FIRM_COPY_LANES: tuple[str, ...] = ("litigation",)
+BROKER_FIRM_COPY_KINDS: tuple[str, ...] = ("litigation",)
 
 #: Firm inputs that are not job lanes.
 FIRM_INPUT_EXTRAS: tuple[str, ...] = ("attorneys",)

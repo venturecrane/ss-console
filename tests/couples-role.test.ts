@@ -45,7 +45,7 @@ const role = parseYaml(readFileSync(resolve(ROLE_DIR, 'role.yaml'), 'utf8')) as 
   record_stores: string[]
 }
 const template = parseYaml(readFileSync(resolve(role.seat_template), 'utf8')) as {
-  seat: { role: string; product: string }
+  seat: { role: string }
   personas: Array<{
     skills: Array<{
       name: string
@@ -63,7 +63,6 @@ describe('couples role package', () => {
     expect(role.role).toBe('couples')
     expect(existsSync(resolve(ROLE_DIR, role.persona))).toBe(true)
     expect(template.seat.role).toBe('couples')
-    expect(template.seat.product).toBe('hosted-agent')
     expect(role.privacy.model).toBe('spaces')
     expect(role.required_connections).toEqual([])
   })

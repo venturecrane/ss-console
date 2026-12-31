@@ -782,8 +782,8 @@ def test_cli_tick_refuses_force_and_work_kind_acceptance() -> None:
     w = World()
     ctx = cli.Ctx(cli.REPO, None, w.store, w.r2, w.fly, log=lambda m: None)  # type: ignore[arg-type]
     rid = w.rel["release_id"]
-    assert cli.main(["release", rid, "--tick", "--force-mid-job"], ctx=ctx) == 2
-    assert cli.main(["release", rid, "--tick", "--accept-lane-inputs"], ctx=ctx) == 2
+    assert cli.main(["release", rid, "--tick", "--force-mid-task"], ctx=ctx) == 2
+    assert cli.main(["release", rid, "--tick", "--accept-kind-inputs"], ctx=ctx) == 2
     assert cli.main(["release", rid, "--tick", "--only", "scott"], ctx=ctx) == 2
     assert w.fly.deploys == []
 

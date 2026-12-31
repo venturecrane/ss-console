@@ -15,11 +15,11 @@ import {
 import { parseFirmInputs } from '../src/lib/operator/heartbeat-firm-inputs'
 import {
   FIRM_INPUT_EXTRAS,
-  FIRM_INPUT_FILE_LANES,
-  FIRM_INPUT_LANES,
-  LANE_EMAIL_LABEL,
-  LANE_FIRM_MODULE,
-  LANE_SKILL,
+  FIRM_INPUT_FILE_KINDS,
+  FIRM_INPUT_KINDS,
+  KIND_EMAIL_LABEL,
+  KIND_FIRM_MODULE,
+  KIND_SKILL,
 } from '../src/lib/operator/work-kinds.generated'
 import { cardSubject } from '../src/lib/operator/request-card-email'
 import type { RequestCard } from '../src/lib/operator/request-card'
@@ -29,14 +29,14 @@ const ENTRY = { verdict: 'fetched', etag8: '1a2b3c4d', applied_at: null }
 
 describe('the console kind-of-work lists equal the declaration', () => {
   it('the capability table names every kind of work with its skill, in declared order', () => {
-    expect(Object.entries(WORK_KIND_SKILL)).toEqual(Object.entries(LANE_SKILL))
+    expect(Object.entries(WORK_KIND_SKILL)).toEqual(Object.entries(KIND_SKILL))
   })
 
   it('the heartbeat accepts exactly the firm-input kinds of work and the extras', () => {
-    for (const kind of [...FIRM_INPUT_LANES, ...FIRM_INPUT_EXTRAS]) {
+    for (const kind of [...FIRM_INPUT_KINDS, ...FIRM_INPUT_EXTRAS]) {
       expect(parseFirmInputs({ [kind]: ENTRY }), kind).not.toBeNull()
     }
-    for (const kind of WORK_KINDS.filter((l) => !FIRM_INPUT_LANES.includes(l))) {
+    for (const kind of WORK_KINDS.filter((l) => !FIRM_INPUT_KINDS.includes(l))) {
       expect(parseFirmInputs({ [kind]: ENTRY }), kind).toBeNull()
     }
   })
@@ -50,18 +50,18 @@ describe('the console kind-of-work lists equal the declaration', () => {
         who: 'someone@firm.example',
         subject: 's',
       } as unknown as RequestCard
-      const word = (LANE_EMAIL_LABEL as Record<string, string>)[kind] ?? kind
+      const word = (KIND_EMAIL_LABEL as Record<string, string>)[kind] ?? kind
       expect(cardSubject('seat', card)).toContain(`: ${word} delivered: `)
     }
   })
 
   it('the seat-spec compiler knows each firm-input kind of work by its module and manifest', () => {
     const expected = Object.fromEntries(
-      FIRM_INPUT_LANES.map((kind) => [
+      FIRM_INPUT_KINDS.map((kind) => [
         kind,
         {
-          module: `operator/runners/tasks/${(LANE_FIRM_MODULE as Record<string, string>)[kind].replaceAll('.', '/')}.py`,
-          manifest: FIRM_INPUT_FILE_LANES.includes(kind)
+          module: `operator/runners/tasks/${(KIND_FIRM_MODULE as Record<string, string>)[kind].replaceAll('.', '/')}.py`,
+          manifest: FIRM_INPUT_FILE_KINDS.includes(kind)
             ? `${kind}-firm.yaml`
             : `${kind}/${kind}-firm.yaml`,
         },

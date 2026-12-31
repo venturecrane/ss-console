@@ -73,7 +73,7 @@ def sb(tmp_path, monkeypatch) -> Smokeball:
     monkeypatch.setattr(lt, "_client", lt._client)
     monkeypatch.setattr(lt, "load_layout_config", lt.load_layout_config)
     monkeypatch.setattr(lt, "SLEEP", lambda _s: None)
-    monkeypatch.setattr(plan_by_workspace, "open_seat", lambda _lane: SimpleNamespace(client=vendor))
+    monkeypatch.setattr(plan_by_workspace, "open_seat", lambda _work_kind: SimpleNamespace(client=vendor))
     monkeypatch.setenv("SMD_DIRECT_WRITE_ACTOR", "pat")
     vendor.lane = SimpleNamespace(state_dir=str(tmp_path), broker=SimpleNamespace(settings=dict, recent=list))  # type: ignore[attr-defined]
     vendor.tab(0, [DEMAND, FIRST, WRONG], f"{HEAD} Latest: Sample Mutual offer of $11,000 (3/4/31).")
@@ -281,17 +281,17 @@ def test_a_row_added_while_the_summary_is_written_is_not_left_out_of_it(sb, caps
 def test_nothing_is_taken_back_while_a_run_is_entering_and_could_put_it_back(sb, tmp_path, capsys, monkeypatch, args):
     """Over the real ledger: a run cut short while entering refuses it, and once it is finished it goes on."""
     seat = Watch(tmp_path / "seat", monkeypatch)
-    monkeypatch.setattr(plan_by_workspace, "open_seat", lambda _lane: seat.sb)
-    job, rec, dry, down = cut_short(seat, capsys, monkeypatch)
+    monkeypatch.setattr(plan_by_workspace, "open_seat", lambda _work_kind: seat.sb)
+    task, rec, dry, down = cut_short(seat, capsys, monkeypatch)
     entering = seat.lane.broker.recent
-    monkeypatch.setattr(plan_by_workspace, "open_seat", lambda _lane: SimpleNamespace(client=sb))
+    monkeypatch.setattr(plan_by_workspace, "open_seat", lambda _work_kind: SimpleNamespace(client=sb))
     monkeypatch.setattr(T.seat_view, "bind_layout", BIND)
     sb.lane.broker.recent = entering
     sb.tabs[0][DETAILS_KEY] = HEAD
     assert go(sb, *args) == 2
     err = capsys.readouterr().err
-    assert job in err and "workrunner: entering the offers" in err and sb.patches == []
-    seat.ledger.record(job, "failed", {"reason": "ended by hand"})
+    assert task in err and "workrunner: entering the offers" in err and sb.patches == []
+    seat.ledger.record(task, "failed", {"reason": "ended by hand"})
     assert go(sb, *args) == 0
 
 

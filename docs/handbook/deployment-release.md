@@ -61,8 +61,8 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/bundles.py
   - label: operator/bin/lib/fleet/bundle_align.py (the image step points a seat that does document work at its bundle before it boots)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/bundle_align.py
-  - label: operator/templates/jobs-bundle-commit-probe.py (the self-test refuses a bundle older than the image)
-    href: https://github.com/venturecrane/ss-console/blob/main/operator/templates/jobs-bundle-commit-probe.py
+  - label: operator/templates/tasks-bundle-commit-probe.py (the self-test refuses a bundle older than the image)
+    href: https://github.com/venturecrane/ss-console/blob/main/operator/templates/tasks-bundle-commit-probe.py
   - label: operator/bin/lib/fleet/ordering.py (when a seat may take a skills or bundle release)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/bin/lib/fleet/ordering.py
   - label: scripts/ci-publish-bundle.sh
@@ -339,7 +339,13 @@ reachable: `infisical run --env=prod --path=/ss --silent -- operator/bin/fleet <
 
 **Rolling back** a seat or the fleet is `fleet release <previous img id>`:
 the earlier image is still in the registry and its release row is still in
-D1, so going back is a release like any other.
+D1, so going back is a release like any other. The seat's skills go back
+first: an image that lacks what the seat's present skills need is refused
+before anything is deployed, and the refusal names the command
+(`fleet release --skills <earlier version> --only <slug>`; code:
+`operator/bin/lib/fleet/pointed_skills.py`). An ordinary release, image first
+and skills after, is never held by this, and neither is the automatic way back
+after a failed self-test.
 
 For each seat, in order, every step recorded in D1 `fleet_rollouts`:
 
@@ -366,7 +372,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   passes with a note. It finds problems, or it cannot be asked: the kind is
   refused until
   its inputs are re-staged (`operator/bin/reprovision.sh <slug>`, then rerun
-  with `--accept-lane-inputs`), or until a person declares in the repo that the
+  with `--accept-kind-inputs`), or until a person declares in the repo that the
   staged inputs still fit: an entry in `operator/fleet/work-kind-inputs-accepted.yaml`
   naming the commit the schema modules changed at, the kinds, who and why. A
   release built at or after that commit then passes a seat whose image is from
@@ -399,7 +405,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   it. Busy, the gate waits for idle, up to
   `--max-idle-wait` (30 minutes). Still busy: the seat is skipped as
   `waiting_idle`, never deployed mid-task. Queued work is not busy; the queue is
-  on the volume and survives the restart. `--force-mid-job` skips the gate, and
+  on the volume and survives the restart. `--force-mid-task` skips the gate, and
   says so loudly. A probe or quiesce call that loses its connection to Fly is
   retried, a poll apart, up to 3 times in a row; a connection that stays down,
   or a probe that ran and failed, halts the seat as a tooling error.
@@ -458,7 +464,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   <id>, idle <n>s after the pause was asked" at the front of its outcome in `fleet status` and the
   tick summary (after a leading `SEAT DOWN:`, which stays first), the read-back of each kind's
   first real pause; and the same `waiting_idle` reasons as always, plus the
-  two above. `--force-mid-job` is unchanged and a tick never passes it.
+  two above. `--force-mid-task` is unchanged and a tick never passes it.
 - **Record and snapshot.** The seat's current image and deployed fly.toml are
   recorded as its rollback target, and the volume is snapshotted. A release
   built with `--not-volume-forward-compatible` halts a failing seat instead of
@@ -662,7 +668,7 @@ Two workflows run the release (ADR 0096).
     verdict is a tooling error that stalls that seat. The busy gate still
     probes the seat, waiting up to 10 minutes; a seat still busy is left
     `waiting_idle` and a later tick picks it up. A tick never passes
-    `--force-mid-job` or `--accept-lane-inputs`, so a firm-input schema change the
+    `--force-mid-task` or `--accept-kind-inputs`, so a firm-input schema change the
     seat's staged inputs do not pass halts
     the tick at preflight until a person re-stages the seat or merges the
     call in `operator/fleet/work-kind-inputs-accepted.yaml`. A kind that is
@@ -870,7 +876,7 @@ do document work. A merge touching a path in `.github/operator-bundle-paths.txt`
 the deploy workflow's `publish-bundle` job (`scripts/ci-publish-bundle.sh`)
 build the two venvs inside the seat image this merge built (else the newest
 completed image built from main), at the same paths, with
-`operator/templates/jobs-runtime.sh`, the script the Dockerfile itself runs. It
+`operator/templates/tasks-runtime.sh`, the script the Dockerfile itself runs. It
 uploads `fleet/bundles/jobs/<version>.tar.zst`, reads it back, then the manifest
 `fleet/bundles/jobs/<version>.json` (name, version, sha256, size, source
 commit, base image, Python version), and records `fleet_releases` kind
@@ -926,6 +932,12 @@ at 3. The release tool reads that from the image itself
 (`operator/bin/lib/fleet/stored_names.py`): a seat on an image that can do this
 is never put on one that cannot, forward or back. The recovery from there is
 the volume snapshot.
+
+**Putting a seat back by hand on an image from before 2026-12-31.** Put the
+skills back first, then the image: the older image does not have the tools the
+newer skills name, and the release refuses that order the other way round. Then
+look for tasks whose note begins `task_for_workspace:`: the older image sends SMD
+no card for them (the workspace still picks them up).
 
 What the image does at boot, and what holds it afterwards
 (`operator/templates/entrypoint-work-kinds.sh`, the `jobs-volume` block): it renames

@@ -204,9 +204,9 @@ SPEC = {
 }
 
 
-def task_run(job_dir: Path, inputs: Path, vendor: Vendor) -> run_mod.ReassignRun:
+def task_run(task_dir: Path, inputs: Path, vendor: Vendor) -> run_mod.ReassignRun:
     return run_mod.ReassignRun(
-        job_dir, inputs_dir=str(inputs), seat_factory=lambda: Seat(vendor), log=lambda m: None,
+        task_dir, inputs_dir=str(inputs), seat_factory=lambda: Seat(vendor), log=lambda m: None,
         poll_seconds=0.0, settle_seconds=0.0, write_pause=0.0, sleep=lambda s: None,
     )  # fmt: skip
 
@@ -239,7 +239,7 @@ def make_run(tmp_path: Path, vendor: Vendor, **spec: Any) -> run_mod.ReassignRun
 
 
 def again(tmp_path: Path, r: run_mod.ReassignRun, vendor: Vendor) -> run_mod.ReassignRun:
-    return task_run(r.job.job_dir, tmp_path / "inputs", vendor)
+    return task_run(r.job.task_dir, tmp_path / "inputs", vendor)
 
 
 def verdict(r: run_mod.ReassignRun) -> dict[str, Any]:

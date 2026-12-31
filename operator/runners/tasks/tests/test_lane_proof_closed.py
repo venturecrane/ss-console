@@ -7,7 +7,7 @@ Who takes a closed kind is explicit data on the revocation, never read from its 
 --taken-by workrunner``) makes the page the work runner's; without it the kind is simply
 closed on this seat, and re-opening it is a decision.
 
-The hold itself is unchanged: the same ``lane_unproven: <key>`` note the ops machine's
+The hold itself is unchanged: the same ``task_for_workspace: <key>`` note the ops machine's
 pickup reads, written once, and nothing runs."""
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import pytest
 from tasks import task_notes, work_kind_proof
 from test_lane_proof import A, _authored, _cli, _submit, lane  # noqa: F401 - lane is a pytest fixture, used by name
 
-pytestmark = pytest.mark.usefixtures("real_lane_gate")
+pytestmark = pytest.mark.usefixtures("real_work_kind_gate")
 
 WHY = "Closed on the Captain's order: the work runner in the firm's workspace takes this kind."
 KEY = "demand-letter-drafter"
@@ -46,8 +46,8 @@ def test_a_runtime_revocation_taken_by_the_work_runner_pages_the_work_runner(lan
     assert _cli(d.run_dir, "revoke", KEY, why=WHY, by="smd", taken_by="workrunner") == 0
     _submit(d, client, A)
     assert d.tick() is None
-    assert client.records == [(A, "submitted", {"reason": f"lane_unproven: {KEY}"})]  # the pickup's note
-    assert len(pages) == 1 and pages[0].startswith("waiting for the work runner: ")
+    assert client.records == [(A, "submitted", {"reason": f"task_for_workspace: {KEY}"})]  # the pickup's note
+    assert len(pages) == 1 and pages[0].startswith("waiting for the Document Deliverables System: ")
     assert f'("{WHY}")' in pages[0] and "proof run" not in pages[0] and "never" not in pages[0]
     when = work_kind_proof.load(d.run_dir).revocation(KEY)["at"][:10]
     assert f"closed on {when}" in pages[0] and "the firm's workspace takes it" in _hold(d)["why"]
@@ -71,7 +71,7 @@ def test_an_authored_revocation_carries_its_taker(lane, pages):
     _authored(d.run_dir, {}, revoked=[{"key": KEY, "why": WHY, "taken_by": "workrunner"}])
     _submit(d, client, A)
     d.tick()
-    assert pages == [f"waiting for the work runner: the seat's older route for this kind was closed (\"{WHY}\"); "
+    assert pages == [f"waiting for the Document Deliverables System: the seat's older route for this kind was closed (\"{WHY}\"); "
                      "the firm's workspace takes it"]  # fmt: skip
 
 

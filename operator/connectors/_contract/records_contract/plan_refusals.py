@@ -13,7 +13,7 @@ from __future__ import annotations
 
 #: The shared gate's refusals, every lane's alike (workspace_plan ``gate``/``run``).
 SHARED = frozenset({"bad_by", "no_lane", "no_job", "not_waiting", "no_envelope"})
-#: The negotiation read's own (tasks/negotiation/enter_plan.py ``firm_of``, view.py ``job_view``).
+#: The negotiation read's own (tasks/negotiation/enter_plan.py ``firm_of``, view.py ``task_view``).
 NEGOTIATION = frozenset({"no_firm_domain", "seed_unusable"})
 #: The demand read's own (tasks/demand/workspace_task.py ``inputs``).
 DEMAND = frozenset({"demand_inputs_unusable"})

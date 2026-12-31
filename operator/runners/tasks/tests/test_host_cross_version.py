@@ -20,7 +20,7 @@ wire, the audit rows, every ``daemon.json``, the job files, the child
 launches, the wakes, the log lines, the run dir's files and what the busy
 probe and the lane counts read of it.
 
-The old version is the operator tree ``$JOBS_CROSS_VERSION_OLD`` names
+The old version is the operator tree ``$TASKS_CROSS_VERSION_OLD`` names
 (``bin/goldens/cross-version-hosts.py --base <sha>`` extracts the merge-base's
 and runs this file); unset, both sides are this tree, and the file checks the
 instrument itself (a restart at any tick changes nothing a cell records).
@@ -50,14 +50,14 @@ from host_matrix_kit import (
 )
 from host_matrix_lanes import remove
 
-OLD_ENV = "JOBS_CROSS_VERSION_OLD"
-#: The lanes checked (comma-separated); unset, every lane in ``LANES``.
-WORK_KINDS_ENV = "JOBS_CROSS_VERSION_LANES"
+OLD_ENV = "TASKS_CROSS_VERSION_OLD"
+#: The lanes checked (comma-separated); unset, every lane in ``WORK_KINDS``.
+WORK_KINDS_ENV = "TASKS_CROSS_VERSION_KINDS"
 TESTS = Path(__file__).resolve().parent
 NEW = TESTS.parents[2]
 WORKER = TESTS / "host_cross_version_worker.py"
 #: The lanes whose host this check holds (the families moved onto the one host).
-LANES = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation")
+WORK_KINDS = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation")
 
 #: Ticks per cell's steps (``host_matrix_cells.STEPS``); a run that ticks a
 #: different number of times fails, so a changed step list cannot go unseen.
@@ -89,9 +89,9 @@ def _old() -> Path:
     return Path(os.environ.get(OLD_ENV) or NEW)
 
 
-def _lanes() -> tuple[str, ...]:
+def _work_kinds() -> tuple[str, ...]:
     raw = os.environ.get(WORK_KINDS_ENV, "")
-    return tuple(x for x in raw.replace(",", " ").split() if x) or LANES
+    return tuple(x for x in raw.replace(",", " ").split() if x) or WORK_KINDS
 
 
 def _ticks(cell: str) -> int:
@@ -109,7 +109,7 @@ SAMPLE = {
 
 
 def _cases() -> list[tuple[str, int]]:
-    every = [(c, k) for c in CELLS if c.split("/")[0] in _lanes() for k in range(1, _ticks(c))]
+    every = [(c, k) for c in CELLS if c.split("/")[0] in _work_kinds() for k in range(1, _ticks(c))]
     if os.environ.get(OLD_ENV):
         return every
     return [(c, k) for c, k in every if SAMPLE.get(c) == k]
@@ -274,17 +274,17 @@ def _judge(found: list[str], allowed: list[str], inherited: list[str], exact: li
 
 def test_every_cell_of_the_checked_work_kinds_has_its_cases():
     """MUTATION: a cell of a checked lane with no restart point between its ticks is not checked."""
-    cells = [c for c in CELLS if c.split("/")[0] in _lanes()]
+    cells = [c for c in CELLS if c.split("/")[0] in _work_kinds()]
     assert cells and all(_ticks(c) >= 1 for c in cells)
     assert set(TICKS) == set(STEPS)
     if os.environ.get(OLD_ENV):
         assert {c for c, _k in _cases()} == {c for c in cells if _ticks(c) > 1}
     else:
-        assert set(_cases()) == {(c, k) for c, k in SAMPLE.items() if c.split("/")[0] in _lanes()}
+        assert set(_cases()) == {(c, k) for c, k in SAMPLE.items() if c.split("/")[0] in _work_kinds()}
 
 
 @pytest.mark.parametrize(("cell", "k"), _cases())
-def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_lane_gate, cell, k):
+def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_work_kind_gate, cell, k):
     """MUTATION: a host that reads an older or newer job folder differently
     (a state word, a wake, a deferral count, a pending marker) fails here."""
     old, new = ("old", _old()), ("new", NEW)
@@ -303,7 +303,7 @@ def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_lane_
         assert found == [], f"{name}: {cell} restarted after tick {k}"
 
 
-def test_a_host_that_reads_a_folder_differently_fails(tmp_path, monkeypatch, real_lane_gate):
+def test_a_host_that_reads_a_folder_differently_fails(tmp_path, monkeypatch, real_work_kind_gate):
     """The check can fail: a "new" host that reads the pending wake the old
     host left in ``daemon.json`` one character differently must differ from
     the old host's own restart."""

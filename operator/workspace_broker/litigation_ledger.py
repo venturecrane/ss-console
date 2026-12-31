@@ -75,7 +75,7 @@ _ALLOWED_NEXT = {
     "failed": {"running"},
 }
 #: The release edge (``work_kind_take.release_table``, 2026-12-12): the firm's workspace gives a job it took back
-#: to the lane gate's wait, ``queued`` with its ``lane_unproven: <key>`` note
+#: to the lane gate's wait, ``queued`` with its ``task_for_workspace: <key>`` note
 #: (``tasks.litigation.workspace_task``). Off the table above, and illegal, word for word, for any row the
 #: workspace did not take: the old route's running row carries no ``workrunner`` reason.
 RELEASE_EDGE = ("running", "queued")
@@ -250,7 +250,7 @@ def _checked(state: str, fields: dict[str, Any]) -> tuple[list[dict[str, Any]] |
         raise ValueError(f"unknown state {state!r}")
     unknown = set(fields) - set(REPORT_FIELDS)
     if unknown:
-        raise ValueError(f"litigation_job_record carries only {list(REPORT_FIELDS)}; got {sorted(unknown)}")
+        raise ValueError(f"litigation_task_record carries only {list(REPORT_FIELDS)}; got {sorted(unknown)}")
     for key in ("cents", *COUNT_FIELDS):
         value = fields.get(key)
         if key in fields and (not isinstance(value, int) or isinstance(value, bool) or value < 0):
@@ -267,7 +267,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
     """The litigation lane on the shared ledger (``work_kind_ledger``): its tables,
     its DDL, its report check, SMD's close and its UPDATE."""
 
-    JOBS = "litigation_tasks"
+    TASKS = "litigation_tasks"
     SPEND = "litigation_spend"
 
     def _create(self, conn: sqlite3.Connection) -> None:

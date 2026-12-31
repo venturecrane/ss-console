@@ -6,7 +6,7 @@ import types
 from pathlib import Path
 
 from tasks import demand_work_kind, drafting_work_kind, lanes, litigation_work_kind, negotiation_work_kind
-from tasks.medchron import lane as medchron_lane
+from tasks.medchron import lane as medchron_work_kind
 
 
 def _record_starts(monkeypatch) -> list[str]:
@@ -16,7 +16,7 @@ def _record_starts(monkeypatch) -> list[str]:
         ("drafting", drafting_work_kind),
         ("litigation", litigation_work_kind),
         ("negotiation", negotiation_work_kind),
-        ("medchron", medchron_lane),
+        ("medchron", medchron_work_kind),
     ):
         monkeypatch.setattr(module, "start_work_kind", lambda *_a, _n=name, **_k: started.append(_n))
     return started

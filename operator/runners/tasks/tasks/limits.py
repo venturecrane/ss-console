@@ -30,9 +30,9 @@ state file, ``log-<stage>.txt``, and the job's console row.
 KEPT AND LIFTED (Captain, 2026-12-08: "we are lifting all of the limits for
 now. track them so we can price/charge for them"). Every job keeps its limits as
 they stood, and the pages its page check counted, in the file the daemon names
-in ``JOBS_LIMITS_FILE`` (:func:`keep`); the daemon puts them on the job's row
+in ``TASKS_LIMITS_FILE`` (:func:`keep`); the daemon puts them on the job's row
 (``task_measures``), where the seat's read derives what a job went past. A job
-queued under the seat's ``limits.mode: proceed`` also runs with ``JOBS_LIMITS``
+queued under the seat's ``limits.mode: proceed`` also runs with ``TASKS_LIMITS``
 set to ``proceed``: its limits are ``lifted`` and none of the three raises.
 Without that variable every limit binds exactly as before.
 """
@@ -49,10 +49,10 @@ ALLOWANCE_SETTING = "chronology_package_page_allowance_per_month"
 BUDGET_SETTING = "monthly_budget_usd"
 CAP_SETTING = "per_job_cap_usd"
 #: The child's variable that lifts the limits, and its one value.
-LIFT_ENV = "JOBS_LIMITS"
+LIFT_ENV = "TASKS_LIMITS"
 LIFT = "proceed"
 #: The child's variable naming the file its limits are kept in.
-FILE_ENV = "JOBS_LIMITS_FILE"
+FILE_ENV = "TASKS_LIMITS_FILE"
 
 
 def env_lifted() -> bool:
@@ -259,7 +259,7 @@ def check_count(limits: Limits, remaining: int | None, setting: str, what: str) 
 
 def keep(limits: Limits, *, pages: int | None = None) -> None:
     """Write the job's limits as they stood (and the pages its page check
-    counted, the largest seen) to ``JOBS_LIMITS_FILE``; nothing without it."""
+    counted, the largest seen) to ``TASKS_LIMITS_FILE``; nothing without it."""
     path = os.environ.get(FILE_ENV)
     if not path:
         return

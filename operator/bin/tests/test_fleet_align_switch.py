@@ -299,7 +299,11 @@ def test_a_rollback_the_re_smoke_could_not_verify_says_unverified_and_exits_1(tm
     UNVERIFIED branch in ImageRollout._rollback and the row reads as a routine rollback."""
     no_verdict = Check("tooling_error", "84 check(s) got no verdict over ssh")
     w, ev, _r2, ctx, _runner, _asked = _hand_world(
-        tmp_path, monkeypatch, Result(0, "true\n", ""), Check("fail", "FAILED: jobs-bundle-built-for-image"), no_verdict
+        tmp_path,
+        monkeypatch,
+        Result(0, "true\n", ""),
+        Check("fail", "FAILED: tasks-bundle-built-for-image"),
+        no_verdict,
     )
     assert _release(ctx, w, "--only", SEAT) == 1
     (row,) = w.store.rollouts.values()

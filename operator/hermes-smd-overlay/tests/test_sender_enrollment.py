@@ -33,7 +33,6 @@ GUIDE = f"""
 customer_id: smd-guide
 seat:
   kind: internal
-  product: operator
   role: guide
 sender_enrollment:
   enabled: true
@@ -445,9 +444,7 @@ DEMO = (
     dedent(GUIDE)
     .strip()
     .replace("customer_id: smd-guide", "customer_id: pilot-smokeball")
-    .replace(
-        "  kind: internal\n  product: operator\n  role: guide", "  kind: demo\n  product: operator"
-    )
+    .replace("  kind: internal\n  role: guide", "  kind: demo")
     .replace(
         "skill: product-guide\n    persona: guide",
         "skill: matter-inbox-router\n    persona: operator",
@@ -461,7 +458,7 @@ def test_the_demo_seat_switches_enrollment_on_and_no_other_kind_does() -> None:
     demo = yaml.safe_load(DEMO)
     assert se.enabled_in(demo) and se.is_demo(demo)
     for kind in ("customer", "proving", "preprod", "internal", "sandbox"):
-        other = dict(demo, seat={"kind": kind, "product": "operator"})
+        other = dict(demo, seat={"kind": kind})
         assert not se.enabled_in(other), kind
     assert not se.is_demo(yaml.safe_load(dedent(GUIDE))), "the guide keeps the guide wording"
 

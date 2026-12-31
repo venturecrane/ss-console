@@ -17,7 +17,7 @@ import {
 } from '../src/lib/portal/operator/activity-language'
 import { parseAuditEntries } from '../src/lib/portal/operator/activity-read'
 import type { AuditEntry } from '../src/lib/portal/operator/audit'
-import { LANE_SKILL } from '../src/lib/operator/work-kinds.generated'
+import { KIND_SKILL } from '../src/lib/operator/work-kinds.generated'
 
 const served: unknown = JSON.parse(
   readFileSync(path.resolve(__dirname, 'fixtures/record-handed-request.json'), 'utf8')
@@ -44,21 +44,21 @@ describe('a request the workspace makes, in Activity', () => {
 
   it.each([
     [
-      LANE_SKILL.medchron,
+      KIND_SKILL.medchron,
       'Started a medical chronology package for a matter',
       'Filed a medical chronology package on the matter',
     ],
     [
-      LANE_SKILL.demand,
+      KIND_SKILL.demand,
       'Started a gap audit and draft demand for a matter',
       'Filed a gap audit and draft demand on the matter',
     ],
     [
-      LANE_SKILL.litigation,
+      KIND_SKILL.litigation,
       'Started a litigation report',
       'Filed a litigation report in the firm library',
     ],
-    [LANE_SKILL.records, 'Started work on a request', 'Filed documents on the matter'],
+    [KIND_SKILL.records, 'Started work on a request', 'Filed documents on the matter'],
     [
       'a-skill-this-page-does-not-know',
       'Started work on a request',
@@ -70,7 +70,7 @@ describe('a request the workspace makes, in Activity', () => {
   })
 
   it('never says stuck, late, SMD or what comes next', () => {
-    for (const skill of [...Object.values(LANE_SKILL), null]) {
+    for (const skill of [...Object.values(KIND_SKILL), null]) {
       for (const action of ['TASK_STARTED', 'TASK_FILED']) {
         expect(line(action, skill)).not.toMatch(/stuck|late\b|delay|SMD|will |soon|next|\u2014/i)
       }
@@ -85,7 +85,7 @@ describe('a request the workspace makes, in Activity', () => {
   })
 
   it('still reads a Record written before these entries, under either name', () => {
-    expect(line('DRAFTING_TASK_DELIVERED', LANE_SKILL.drafting)).toBe(
+    expect(line('DRAFTING_TASK_DELIVERED', KIND_SKILL.drafting)).toBe(
       'Filed a drafted document on the matter'
     )
     expect(line('DRAFTING_JOB_SUBMITTED', null)).toBe('Started drafting a document for a matter')

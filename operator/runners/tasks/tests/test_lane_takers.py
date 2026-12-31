@@ -22,7 +22,7 @@ from tasks import (
 )
 from tasks.proof import watch
 from test_lane_proof import Client
-from test_lane_runs_on_seat import JOB, _authored, _demand_work_kind, _lane, _submit
+from test_lane_runs_on_seat import JOB, _authored, _demand_work_kind, _work_kind, _submit
 
 COMMANDS = {
     "drafting": drafting_work_kind.drafting_runner_cmd(),
@@ -30,7 +30,7 @@ COMMANDS = {
     "negotiation": negotiation_work_kind.negotiation_runner_cmd(),
     "litigation": litigation_work_kind.litigation_runner_cmd(),
 }
-KEY = work_kinds.LANE_SKILL["demand"]
+KEY = work_kinds.KIND_SKILL["demand"]
 
 
 @pytest.fixture
@@ -43,15 +43,15 @@ def pages(monkeypatch) -> list[tuple[str, str]]:
 
 
 @pytest.fixture
-def demand(tmp_path, real_lane_gate):
+def demand(tmp_path, real_work_kind_gate):
     client = Client()
     return _demand_work_kind(tmp_path, client), client
 
 
 @pytest.mark.parametrize("lane", sorted(COMMANDS))
 def test_the_table_and_the_work_kinds_own_command_agree(lane):
-    key = work_kind_proof.lane_key(lane, {})
-    d = _lane(COMMANDS[lane], LANE=lane)
+    key = work_kind_proof.work_kind_key(lane, {})
+    d = _work_kind(COMMANDS[lane], WORK_KIND=lane)
     assert work_kind_proof.nothing_takes(d, {}) is work_kind_takers.nothing_takes(key)
     if key not in work_kind_takers.WORKSPACE_KEYS:
         assert work_kind_proof.runs_on_seat(d, {}) is not work_kind_takers.nothing_takes(key)
@@ -59,17 +59,17 @@ def test_the_table_and_the_work_kinds_own_command_agree(lane):
 
 @pytest.mark.parametrize("mode", [{}, {"mode": "accept"}])
 def test_a_library_setup_task_still_has_its_run(mode):
-    d = object.__new__(drafting_work_kind.DraftingLane)
+    d = object.__new__(drafting_work_kind.DraftingWorkKind)
     d.runner_cmd = COMMANDS["drafting"]
     env = {"kind": library_setup_work_kind.KIND, **mode}
     assert work_kind_proof.nothing_takes(d, env) is False
-    assert work_kind_takers.nothing_takes(work_kind_proof.lane_key("drafting", env)) is False
+    assert work_kind_takers.nothing_takes(work_kind_proof.work_kind_key("drafting", env)) is False
 
 
 def test_an_unreadable_switch_file_pages_once_that_the_task_needs_a_hand_finish(demand, pages):
-    """The demand lane is not one ``task_notes.LANES`` pages. FALSIFIER: page only that table's and nobody is told."""
+    """The demand lane is not one ``task_notes.WORK_KINDS`` pages. FALSIFIER: page only that table's and nobody is told."""
     d, client = demand
-    assert work_kind_takers.nothing_takes(KEY) and "demand" not in task_notes.LANES
+    assert work_kind_takers.nothing_takes(KEY) and "demand" not in task_notes.WORK_KINDS
     (d.run_dir / work_kind_proof.AUTHORED_NAME).write_text("lanes: [not a map")
     _submit(d, client, JOB)
     for _ in range(3):
@@ -85,14 +85,14 @@ def test_an_unreadable_switch_file_pages_once_that_the_task_needs_a_hand_finish(
         assert words in detail, detail
     assert "proof run" not in detail and "work runner" not in detail
     # The note every pickup keys on is unchanged, and nothing ran.
-    assert client.records == [(JOB, "submitted", {"reason": f"lane_unproven: {KEY}"})]
+    assert client.records == [(JOB, "submitted", {"reason": f"task_for_workspace: {KEY}"})]
     assert (d.queue / f"{JOB}.json").is_file()
 
 
 def test_the_longest_key_keeps_every_word_of_the_page():
     """What the broker keeps of an alert is ``ALERT_MAX``: the longest class the declaration holds still says all."""
     proofs = work_kind_proof.Proofs(problems=["unreadable"])
-    longest = max((*work_kinds.LANE_SKILL.values(), "document-drafter.revise_discovery_response"), key=len)
+    longest = max((*work_kinds.KIND_SKILL.values(), "document-drafter.revise_discovery_response"), key=len)
     head = "submitted (waiting): "
     assert "does not release it" in (head + work_kind_proof.hand_finish_note(longest, proofs))[: task_notes.ALERT_MAX]
 
@@ -115,7 +115,7 @@ def test_the_same_task_of_a_kind_a_workspace_takes_is_not_paged_as_a_hand_finish
     _authored(d, {}, [{"key": KEY, "why": "closed", "taken_by": "workrunner"}])
     _submit(d, client, JOB)
     d.tick()
-    assert pages == []  # as before: a lane outside task_notes.LANES that is only waiting is silent
+    assert pages == []  # as before: a lane outside task_notes.WORK_KINDS that is only waiting is silent
 
 
 def test_a_task_already_waiting_is_paged_when_its_kind_loses_its_taker(demand, monkeypatch):

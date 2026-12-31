@@ -187,10 +187,10 @@ def task_doc(
     }
 
 
-def make_job(job_dir: Path, **kw: Any) -> Path:
-    job_dir.mkdir(parents=True, exist_ok=True)
-    (job_dir / "job.json").write_text(json.dumps(task_doc(**kw)), encoding="utf-8")
-    return job_dir
+def make_job(task_dir: Path, **kw: Any) -> Path:
+    task_dir.mkdir(parents=True, exist_ok=True)
+    (task_dir / "job.json").write_text(json.dumps(task_doc(**kw)), encoding="utf-8")
+    return task_dir
 
 
 class DemandSeat(FakeSeat):

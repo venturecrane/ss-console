@@ -51,67 +51,67 @@
     "unit": "demands",
     "used": 0
   },
-  "demand_job_record | gateway | empty": {
+  "demand_task_record | gateway | empty": {
     "error": "PermissionError",
-    "message": "demand_job_record is not permitted for this caller",
+    "message": "demand_task_record is not permitted for this caller",
     "ok": false
   },
-  "demand_job_record | gateway | known job": {
+  "demand_task_record | gateway | known job": {
     "error": "PermissionError",
-    "message": "demand_job_record is not permitted for this caller",
+    "message": "demand_task_record is not permitted for this caller",
     "ok": false
   },
-  "demand_job_record | root | empty": {
+  "demand_task_record | root | empty": {
     "error": "ValueError",
-    "message": "demand_job_record requires job_id, a known state, and a fields object",
+    "message": "demand_task_record requires job_id, a known state, and a fields object",
     "ok": false
   },
-  "demand_job_record | root | known job": {
+  "demand_task_record | root | known job": {
     "error": "ValueError",
-    "message": "demand_job_record requires job_id, a known state, and a fields object",
+    "message": "demand_task_record requires job_id, a known state, and a fields object",
     "ok": false
   },
-  "demand_job_rerun | gateway | empty": {
+  "demand_task_rerun | gateway | empty": {
     "error": "PermissionError",
-    "message": "demand_job_rerun is not permitted for this caller",
+    "message": "demand_task_rerun is not permitted for this caller",
     "ok": false
   },
-  "demand_job_rerun | gateway | known job": {
+  "demand_task_rerun | gateway | known job": {
     "error": "PermissionError",
-    "message": "demand_job_rerun is not permitted for this caller",
+    "message": "demand_task_rerun is not permitted for this caller",
     "ok": false
   },
-  "demand_job_rerun | root | empty": {
+  "demand_task_rerun | root | empty": {
     "error": "ValueError",
     "message": "no such job ",
     "ok": false
   },
-  "demand_job_rerun | root | known job": {
+  "demand_task_rerun | root | known job": {
     "accepted": false,
     "ok": true,
     "reason": "job 01KTJ0BX000000000000000001 is submitted; only a finished job is re-run"
   },
-  "demand_job_resume | gateway | empty": {
+  "demand_task_resume | gateway | empty": {
     "error": "PermissionError",
-    "message": "demand_job_resume is not permitted for this caller",
+    "message": "demand_task_resume is not permitted for this caller",
     "ok": false
   },
-  "demand_job_resume | gateway | known job": {
+  "demand_task_resume | gateway | known job": {
     "error": "PermissionError",
-    "message": "demand_job_resume is not permitted for this caller",
+    "message": "demand_task_resume is not permitted for this caller",
     "ok": false
   },
-  "demand_job_resume | root | empty": {
+  "demand_task_resume | root | empty": {
     "error": "ValueError",
-    "message": "demand_job_resume requires job_id",
+    "message": "demand_task_resume requires job_id",
     "ok": false
   },
-  "demand_job_resume | root | known job": {
+  "demand_task_resume | root | known job": {
     "error": "ValueError",
-    "message": "demand_job_resume requires a reason: what was fixed, and why the done stages still hold",
+    "message": "demand_task_resume requires a reason: what was fixed, and why the done stages still hold",
     "ok": false
   },
-  "demand_job_status | gateway | empty": {
+  "demand_task_status | gateway | empty": {
     "jobs": [
       {
         "cents": 0,
@@ -131,7 +131,7 @@
     ],
     "ok": true
   },
-  "demand_job_status | gateway | known job": {
+  "demand_task_status | gateway | known job": {
     "job": {
       "cents": 0,
       "created_at": "2026-10-20T17:00:00.000Z",
@@ -149,7 +149,7 @@
     },
     "ok": true
   },
-  "demand_job_status | root | empty": {
+  "demand_task_status | root | empty": {
     "jobs": [
       {
         "cents": 0,
@@ -169,7 +169,7 @@
     ],
     "ok": true
   },
-  "demand_job_status | root | known job": {
+  "demand_task_status | root | known job": {
     "job": {
       "attempt": 1,
       "cents": 0,
@@ -194,22 +194,22 @@
     },
     "ok": true
   },
-  "demand_job_submit | gateway | empty": {
+  "demand_task_submit | gateway | empty": {
     "accepted": false,
     "ok": true,
     "reason": "a demand envelope carries exactly ['deliverables', 'file_to', 'matter', 'request_ref', 'request_text', 'requested_by']"
   },
-  "demand_job_submit | gateway | known job": {
+  "demand_task_submit | gateway | known job": {
     "accepted": false,
     "ok": true,
     "reason": "a demand envelope carries exactly ['deliverables', 'file_to', 'matter', 'request_ref', 'request_text', 'requested_by']"
   },
-  "demand_job_submit | root | empty": {
+  "demand_task_submit | root | empty": {
     "accepted": false,
     "ok": true,
     "reason": "a demand envelope carries exactly ['deliverables', 'file_to', 'matter', 'request_ref', 'request_text', 'requested_by']"
   },
-  "demand_job_submit | root | known job": {
+  "demand_task_submit | root | known job": {
     "accepted": false,
     "ok": true,
     "reason": "a demand envelope carries exactly ['deliverables', 'file_to', 'matter', 'request_ref', 'request_text', 'requested_by']"

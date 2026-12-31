@@ -10,7 +10,7 @@ depends on the reply's wording or on a row the overlay writes after the tool
 returns. In the same call, the broker writes:
 
 * one ``smd_owed`` row (every kind; the drafting kind keeps its whole envelope
-  so staff can open the request as a job, :func:`open_job`), read with NO
+  so staff can open the request as a job, :func:`open_task`), read with NO
   lookback by the hourly work-health triage through ``smd_owed_open`` (the
   seat's ``smd_owed`` runtime read; ``bin/lib/work_health_owed.py``) and
   listed until SMD closes it in work-health-closed.yaml or it is proven
@@ -28,8 +28,8 @@ The caller is told whether the record was written (``smd_told``). When it was
 not, the overlay says nothing about that point, and the unanswered request is
 listed as no reply.
 
-Kinds: ``drafting_refused`` (the broker's own, from ``drafting_job_submit``),
-``drafting_addition`` (the broker's own, from ``drafting_job_add_to_request``:
+Kinds: ``drafting_refused`` (the broker's own, from ``drafting_task_submit``),
+``drafting_addition`` (the broker's own, from ``drafting_task_add_to_request``:
 the requester added to a draft whose job had ended failed, so the addition
 could not reach it; he is given the revise acknowledgment and SMD makes the
 change by hand; the ended job is kept as ``{"job_id": ...}`` in
@@ -39,8 +39,8 @@ and ``help_question`` / ``rule_not_recorded`` (the agent's, through
 ``smd_owed_record``, keyed on the email that asked), and
 ``reply_not_fulfilled`` (the reply plugin's, through ``smd_owed_record``: a
 reply stamped ``could_not``, recorded once per email, :func:`owe_not_fulfilled`), and
-``records_not_handed`` (the broker's own, from ``records_job_submit``, ``records_owed.py``), and
-``negotiation_run_stuck`` (the broker's own, from ``negotiation_job_submit``, ``negotiation_owed.py``), and
+``records_not_handed`` (the broker's own, from ``records_task_submit``, ``records_owed.py``), and
+``negotiation_run_stuck`` (the broker's own, from ``negotiation_task_submit``, ``negotiation_owed.py``), and
 ``drafting_job_stopped`` (written only as a hand-over row, ``handover.on_job_ended``), and
 ``request_no_reply`` (the gateway ticker's, through ``smd_owed_record``: a request with no reply and no
 job at the no-reply alarm, written only as a hand-over row, :func:`hand_over_no_reply`).
@@ -489,7 +489,7 @@ def open_items(db_path: str) -> dict[str, Any]:
     """Every open owed item, and every delivered drafting job with a served set
     still unfiled or untold, with NO lookback: the triage lists each until it
     is closed. An owed item whose id is a delivered job (opened by
-    :func:`open_job` and delivered by hand) is closed."""
+    :func:`open_task` and delivered by hand) is closed."""
     conn = _connect(db_path)
     try:
         tasks = {
@@ -509,7 +509,7 @@ def open_items(db_path: str) -> dict[str, Any]:
         )
     finally:
         conn.close()
-    return {"owed": [dict(r) for r in owed] + waiting, "owed_jobs": [_job(r) for r in delivered if _owes_a_set(r)]}
+    return {"owed": [dict(r) for r in owed] + waiting, "owed_tasks": [_job(r) for r in delivered if _owes_a_set(r)]}
 
 
 def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Row]) -> list[sqlite3.Row]:
@@ -691,7 +691,7 @@ HANDLERS = {"smd_owed_record": record_verb, "smd_owed_open": open_verb}
 # -- staff: open a refused request as a job, so the hand delivery can be recorded
 
 
-def open_job(db_path: str, jobs_dir: str, owed_id: str) -> str:
+def open_task(db_path: str, tasks_dir: str, owed_id: str) -> str:
     """Create the drafting job a refused request never became: its ledger row in
     ``failed``, and its job dir (the envelope the runner would have claimed, and
     a daemon state of ``failed``), under the owed item's own id. Then
@@ -732,7 +732,7 @@ def open_job(db_path: str, jobs_dir: str, owed_id: str) -> str:
                 f"refused on our side ({row['refusal_code']}); opened for a hand delivery",
             ),
         )
-        jd = Path(jobs_dir) / owed_id
+        jd = Path(tasks_dir) / owed_id
         jd.mkdir(parents=True, mode=0o700, exist_ok=True)
         _write(jd / "envelope.json", json.dumps(queue_record(env, owed_id), indent=1, sort_keys=True))
         _write(jd / "daemon.json", json.dumps({"state": "failed", "claimed": True}, indent=1))
@@ -751,13 +751,14 @@ def _write(path: Path, text: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m workspace_broker.smd_owed")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    op = sub.add_parser("open-job", help="open a refused drafting request as a failed job")
+    # Each under its earlier name too: this is typed from a runbook or an alert that may be of another release.
+    op = sub.add_parser("open-task", aliases=["open-job"], help="open a refused drafting request as a failed job")
     op.add_argument("owed_id")
     op.add_argument("--db", required=True, help="the broker's audit database (the drafting ledger's)")
-    op.add_argument("--jobs-dir", required=True, help="the jobs daemon's drafting job directory root")
+    op.add_argument("--tasks-dir", "--jobs-dir", required=True, help="the jobs daemon's drafting job directory root")
     args = ap.parse_args(argv)
     try:
-        print(open_job(args.db, args.jobs_dir, args.owed_id))
+        print(open_task(args.db, args.tasks_dir, args.owed_id))
     except (ValueError, sqlite3.Error, OSError) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2

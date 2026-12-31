@@ -116,7 +116,7 @@ ROLES = ("draft", "attorney_notes", "exhibit", "exhibit_index", "form")
 #: The roles a first draft's record must name one of: a Word draft, or a court form when that was all it made.
 DOCUMENT_ROLES = ("draft", "form")
 QUIET = hand_notify.NO_WAKE
-#: What the tool needs from the daemon's environment (`daemon.build`, `drafting_work_kind.build_lane`).
+#: What the tool needs from the daemon's environment (`daemon.build`, `drafting_work_kind.build_work_kind`).
 #: The rate card is one of them: without it a job's spend is priced from a path the seat does not
 #: have, and the record falls back to the row's own cents (seen on the firm seat, 2026-11-20).
 ENV = (
@@ -178,13 +178,13 @@ def _twin(d: Any, row: dict[str, Any]) -> str | None:
     the ledger's unique index (request_ref, document_class) would refuse the
     failed -> running move after the proof had landed."""
     client = hand_delivery.client(d)
-    for other in client._request({"action": "drafting_job_status"}).get("jobs") or []:
+    for other in client._request({"action": "drafting_task_status"}).get("jobs") or []:
         oid = str(other.get("id") or "")
         if oid == row.get("id") or other.get("state") == "failed":
             continue
         if other.get("document_class") != row.get("document_class"):
             continue
-        full = client._request({"action": "drafting_job_status", "job_id": oid}).get("job") or {}
+        full = client._request({"action": "drafting_task_status", "job_id": oid}).get("job") or {}
         if full.get("request_ref") and full.get("request_ref") == row.get("request_ref"):
             return oid
     return None
@@ -216,9 +216,9 @@ def plan(
     facts = parse_record(rec, revision=_is_revision(d, job_id))
     files = [{"name": f["name"], "size": f["bytes"], "role": f["role"]} for f in facts["files"]]
     row = _recordable_row(d, job_id, facts, files)
-    answers = check_answers(d.job_dir(job_id), rec, unchecked_reason=unchecked_reason)
+    answers = check_answers(d.task_dir(job_id), rec, unchecked_reason=unchecked_reason)
     stored = {k: v for k, v in answers.items() if k != "why"}  # codes and SMD's reason; the lines are printed only
-    cents = spend.recorded_cents(d.job_dir(job_id), d.LANE, int(row.get("cents") or 0))
+    cents = spend.recorded_cents(d.task_dir(job_id), d.WORK_KIND, int(row.get("cents") or 0))
     records: list[tuple[str, dict[str, Any]]] = []
     if row.get("state") == "failed":
         records.append(("running", {}))
@@ -237,7 +237,7 @@ def plan(
         }
         records.append(("delivered", delivered))
     email = hand_notify.gate(
-        d.job_dir(job_id),
+        d.task_dir(job_id),
         rec,
         facts["files"],
         notify=notify,
@@ -276,7 +276,7 @@ def _is_revision(d: Any, job_id: str) -> bool:
     """Whether the job's envelope is a revision's (its ``revise`` block); unreadable is not one, and
     ``_recordable_row`` refuses that job anyway."""
     try:
-        env = json.loads((Path(d.job_dir(job_id)) / "envelope.json").read_text(encoding="utf-8"))
+        env = json.loads((Path(d.task_dir(job_id)) / "envelope.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
     return isinstance(env, dict) and bool(env.get("revise"))
@@ -318,7 +318,7 @@ def apply(d: Any, p: dict[str, Any]) -> None:
     """The served sets kept first, as the lane keeps a delivery's
     (``drafting_work_kind._report``): a later change pins each filed set to the
     request numbers served (``revise/set_run.py``), never renumbers unchecked."""
-    form_saved.keep(d.run_dir, p["job_id"], d.job_dir(p["job_id"]) / "data", units=False)
+    form_saved.keep(d.run_dir, p["job_id"], d.task_dir(p["job_id"]) / "data", units=False)
     hand_delivery.apply(d, p)
 
 
@@ -423,7 +423,7 @@ def main(argv: list[str] | None = None) -> int:
     names = (*ENV, *hand_notify.ENV_NAMES) if a.notify else ENV
     for k, v in hand_delivery.daemon_env([n for n in names if not os.environ.get(n)]).items():
         os.environ[k] = v
-    d = drafting_work_kind.build_lane(daemon_mod.build())
+    d = drafting_work_kind.build_work_kind(daemon_mod.build())
     if a.no_hand_filing:
         return _run_none(d, a)
     if a.set_label:

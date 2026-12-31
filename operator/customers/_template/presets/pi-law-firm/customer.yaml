@@ -19,7 +19,7 @@ customer_id: '[FIRM-SLUG]'
 customer_name: '[LEGAL NAME]'
 
 # ---- SEAT DESCRIPTOR ----
-# What this seat IS. Kind and product only; lifecycle state is DERIVED from
+# What this seat IS. Kind only; lifecycle state is DERIVED from
 # probes of the running system and is deliberately absent here — a state field
 # is a claim an agent can write, and a claim an agent can write is one that rots.
 # Templates default to the MOST cautious kind: a seat nobody has relabelled is treated as if it holds a real client's data.
@@ -27,7 +27,6 @@ customer_name: '[LEGAL NAME]'
 # seat branches on it (ADR 0100).
 seat:
   kind: customer
-  product: operator
 
 # ---- FIRM IDENTITY (the letterhead, optional) ----
 # The firm's letterhead, authored ONCE, verbatim from the firm's own letterhead

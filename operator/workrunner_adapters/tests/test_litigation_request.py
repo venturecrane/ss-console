@@ -156,7 +156,7 @@ def test_a_build_makes_the_files_says_each_one_and_neither_files_nor_marks(home:
         assert f["sha256"] == ls.sha256(Path(f["path"]))
     assert [f["name"] for f in kept(home)["files"]] == names()
     assert "matters_total 12" in line and "flags_new 2" in line
-    assert job.seen[0]["JOBS_PROOF_RUN"] == "1"  # the job's own stop before it files
+    assert job.seen[0]["TASKS_PROOF_RUN"] == "1"  # the job's own stop before it files
     (asked,) = [a for op, a in seat.calls if op == "litigation_inputs"]
     assert asked["dry"] is True and asked["envelope"] == ASK and asked["job"] == ROW
     first, copied, last = seat.told()

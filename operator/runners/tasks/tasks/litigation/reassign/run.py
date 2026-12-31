@@ -1,4 +1,4 @@
-"""`jobs litigate <job_dir>` for a staff reassignment: one job, resumable.
+"""`jobs litigate <task_dir>` for a staff reassignment: one job, resumable.
 
     staff -> select -> matters -> settle -> tasks -> events -> report
 
@@ -41,7 +41,7 @@ EVENT_CHUNK = 100
 class ReassignRun:
     def __init__(
         self,
-        job_dir: Path,
+        task_dir: Path,
         *,
         inputs_dir: str | None = None,
         seat_factory: Callable[[], Any] | None = None,
@@ -51,7 +51,7 @@ class ReassignRun:
         write_pause: float | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        self.job = task_mod.load(job_dir)
+        self.job = task_mod.load(task_dir)
         if self.job.report != "reassign" or not self.job.reassign:
             raise task_mod.LitigationTaskError("not a staff reassignment job")
         self.spec: dict[str, Any] = self.job.reassign

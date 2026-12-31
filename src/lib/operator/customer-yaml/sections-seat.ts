@@ -8,7 +8,7 @@
  * upgrade runbook that had gone stale. A live client-designated seat was
  * mislabelled as serving traffic on exactly that evidence.
  *
- * KIND IS AUTHORED, STATE IS DERIVED. This block carries only the two facts
+ * KIND IS AUTHORED, STATE IS DERIVED. This block carries only the facts
  * that do not change over a seat's life. Lifecycle state — provisioned,
  * connected, serving — is deliberately ABSENT: a state field is a claim an
  * agent can write, and a claim an agent can write is a claim that rots. State
@@ -30,7 +30,6 @@ import {
   SEAT_ROLES,
   type Seat,
   type SeatKind,
-  type SeatProduct,
   type SeatRole,
   type ValidationError,
 } from './types'
@@ -53,7 +52,12 @@ export function checkSeat(root: Record<string, unknown>, errors: ValidationError
     return null
   }
   const kind = checkEnumField(raw['kind'], 'seat.kind', SEAT_KINDS, errors)
-  const product = checkEnumField(raw['product'], 'seat.product', SEAT_PRODUCTS, errors)
+  // `product` said how the seat was bought and nothing read it, so it is gone
+  // from the files (2026-12-30). A file published before that still names it.
+  const product =
+    raw['product'] === undefined || raw['product'] === null
+      ? undefined
+      : checkEnumField(raw['product'], 'seat.product', SEAT_PRODUCTS, errors)
   // `role` is optional (ADR 0090): absent means no role, so every seat authored
   // before roles existed validates unchanged.
   const role =
@@ -61,7 +65,7 @@ export function checkSeat(root: Record<string, unknown>, errors: ValidationError
       ? undefined
       : checkEnumField(raw['role'], 'seat.role', SEAT_ROLES, errors)
   if (kind === null || product === null || role === null) return null
-  const seat: Seat = { kind: kind as SeatKind, product: product as SeatProduct }
+  const seat: Seat = { kind: kind as SeatKind }
   if (role !== undefined) seat.role = role as SeatRole
   return seat
 }

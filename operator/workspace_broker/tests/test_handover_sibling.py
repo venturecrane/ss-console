@@ -66,7 +66,7 @@ def _conversation(tmp_path, siblings: int, *, after_claim: bool = False):
         row = _open(path, email["id"])
         _set(path, row, created_at=_stamp(at))
         rows.append(row)
-    assert broker.handle({"action": "handover_row", "owed_id": first}, **ROOT)["ok"] is True
+    assert broker.handle({"action": "handed_row", "owed_id": first}, **ROOT)["ok"] is True
     _set(path, first, claimed_at=_stamp(30))
     return broker, box, path, first, rows
 
@@ -90,7 +90,7 @@ def test_a_sibling_the_delivery_does_not_name_stays_open_and_is_offered_next(tmp
     assert _row(path, first)["closed_why"] == "handover_delivered"
     assert _row(path, second)["closed_at"] is None
     assert _offered(candidates, path) == [second]
-    assert broker.handle({"action": "handover_row", "owed_id": second}, **ROOT)["row"]["id"] == second
+    assert broker.handle({"action": "handed_row", "owed_id": second}, **ROOT)["row"]["id"] == second
 
 
 def test_a_sibling_whose_own_ending_names_the_reply_is_closed_by_it(tmp_path, candidates) -> None:
@@ -99,7 +99,7 @@ def test_a_sibling_whose_own_ending_names_the_reply_is_closed_by_it(tmp_path, ca
     and a request one reply answered is worked a second time."""
     broker, box, path, first, (second,) = _conversation(tmp_path, 1)
     reply = _reply(broker, box, first)
-    broker.handle({"action": "handover_row", "owed_id": second}, **ROOT)  # offered, and its lead given it
+    broker.handle({"action": "handed_row", "owed_id": second}, **ROOT)  # offered, and its lead given it
     assert _quiet(broker, second, reply["id"]) == {"ok": True, "delivered": True}
     assert _row(path, second)["closed_why"] == "handover_already_answered"
     assert _offered(candidates, path) == []
@@ -121,7 +121,7 @@ def test_of_three_rows_only_the_one_named_closes_and_the_third_is_offered_after_
     reply = _reply(broker, box, first)
     assert _row(path, second)["closed_at"] is None and _row(path, third)["closed_at"] is None
     assert _offered(candidates, path) == [second]
-    broker.handle({"action": "handover_row", "owed_id": second}, **ROOT)
+    broker.handle({"action": "handed_row", "owed_id": second}, **ROOT)
     assert _quiet(broker, second, reply["id"]) == {"ok": True, "delivered": True}
     assert _row(path, third)["closed_at"] is None
     assert _offered(candidates, path) == [third]
@@ -137,7 +137,7 @@ def test_a_reply_sent_before_the_siblings_email_cannot_end_it(tmp_path, candidat
     second = _open(path, late["id"])
     _set(path, second, created_at=_stamp(50))
     assert _offered(candidates, path) == [second]
-    broker.handle({"action": "handover_row", "owed_id": second}, **ROOT)
+    broker.handle({"action": "handed_row", "owed_id": second}, **ROOT)
     assert _quiet(broker, second, early["id"]) == {"ok": False, "error": "not_answered"}
     assert _row(path, second)["closed_at"] is None
     assert _offered(candidates, path) == [second]

@@ -29,10 +29,10 @@ def test_take_removes_it_and_keeps_counts_only() -> None:
 def test_a_negotiation_record_carrying_it_is_accepted_and_audited(seat) -> None:
     broker, db, _y, _q = seat
     task = submit(broker)["job_id"]
-    call(broker, "negotiation_job_record", uid=0, job_id=task, state="running", fields={})
+    call(broker, "negotiation_task_record", uid=0, job_id=task, state="running", fields={})
     store = {"store": "on", "hits": 2, "misses": 1}
     out = call(
-        broker, "negotiation_job_record", uid=0, job_id=task, state="delivered",
+        broker, "negotiation_task_record", uid=0, job_id=task, state="delivered",
         fields={"cents": 10, "notices": [], "page_store": store},
     )  # fmt: skip
     assert out["ok"] is True

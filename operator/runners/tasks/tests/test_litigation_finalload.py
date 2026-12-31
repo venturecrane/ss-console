@@ -190,7 +190,7 @@ def test_another_shape_is_refused_whole_and_the_cli_says_so(tmp_path, capsys):
 def test_the_cli_dry_run_prints_one_line(tmp_path, capsys):
     state, fj, files = _setup(tmp_path)
     before = _hash(state)
-    assert finalload.main(["final", str(fj), str(files), str(state), "--job-id", "X1", "--dry-run"]) == 0
+    assert finalload.main(["final", str(fj), str(files), str(state), "--task-id", "X1", "--dry-run"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["loaded"] == 1 and out["dry_run"] is True and _hash(state) == before
     assert finalload.main(["final", str(fj)]) == 2

@@ -1,4 +1,4 @@
-"""`jobs litigate <job_dir>` for the 12-section discovery breakdown
+"""`jobs litigate <task_dir>` for the 12-section discovery breakdown
 (``report: "discovery12"``): the status run's inventory, fetch, extract, text
 cache, caps and filing, with its own plan, reads, gates and files.
 
@@ -81,9 +81,9 @@ def plan_for(files: list[dict[str, Any]], firm: Any, today: Any) -> dict[str, An
 
 class Discovery12Run(LitigationRun):
     def __init__(
-        self, job_dir: Path, *, use_batch: bool = True, only: list[str] | None = None, full: bool = False, **kw: Any
+        self, task_dir: Path, *, use_batch: bool = True, only: list[str] | None = None, full: bool = False, **kw: Any
     ) -> None:
-        super().__init__(job_dir, **kw)
+        super().__init__(task_dir, **kw)
         #: Read every case again, saved records or not (a model or prompt change).
         self.full = full
         #: Matter numbers this run is limited to (the proof's five); empty is all.

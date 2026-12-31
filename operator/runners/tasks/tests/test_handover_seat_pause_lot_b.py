@@ -65,16 +65,16 @@ class Broker:
         self.then.pop(ask["action"], lambda: None)()
         return got
 
-    def handover_row(self, _ask: dict[str, Any]) -> dict[str, Any]:
+    def handed_row(self, _ask: dict[str, Any]) -> dict[str, Any]:
         if self.closed:
             return {"ok": False, "error": "already_delivered"}
         return {"ok": True, "row": {"id": OWED, "matter_id": "m-1"}, "supports": ["attach"]}
 
-    def handover_deliver(self, _ask: dict[str, Any]) -> dict[str, Any]:
+    def handed_deliver(self, _ask: dict[str, Any]) -> dict[str, Any]:
         was, self.closed = self.closed, True
         return {"ok": True, "delivered": not was} | ({"code": "already_delivered"} if was else {})
 
-    def job_note_send(self, ask: dict[str, Any]) -> dict[str, Any]:
+    def task_note_send(self, ask: dict[str, Any]) -> dict[str, Any]:
         if self.sent:
             return {"ok": True, "outcome": "already_sent"}
         self.sent.append(ask["job_id"])
@@ -106,7 +106,7 @@ def test_the_row_says_the_seat_is_paused_and_is_still_the_whole_row(
 ) -> None:
     stop(level)
     got = handover_seat.run(["row", OWED], broker)
-    assert got["ok"] is True and got["supports"] == ["attach"] and broker.asked == ["handover_row"]
+    assert got["ok"] is True and got["supports"] == ["attach"] and broker.asked == ["handed_row"]
     assert got["row"] == {"id": OWED, "matter_id": "m-1", "seat_paused": word}
 
 
@@ -116,7 +116,7 @@ def test_the_row_of_a_seat_nobody_paused_is_the_brokers_own_answer(
 ) -> None:
     if level:
         stop(level)
-    assert handover_seat.run(["row", OWED], broker) == Broker().handover_row({})
+    assert handover_seat.run(["row", OWED], broker) == Broker().handed_row({})
 
 
 def test_a_row_that_is_not_ours_is_refused_as_today_while_paused(stop: Stop, broker: Broker) -> None:
@@ -177,7 +177,7 @@ def test_after_resume_the_same_delivery_goes_once(stop: Stop, broker: Broker, tm
 
 
 @pytest.mark.parametrize("level", ["HARD_STOP", "unreadable"])
-@pytest.mark.parametrize("during", ["handover_row", "handover_deliver"])
+@pytest.mark.parametrize("during", ["handed_row", "handed_deliver"])
 def test_a_pause_that_lands_during_the_delivery_stops_its_email(
     during: str, level: str, stop: Stop, broker: Broker, tmp_path: Path
 ) -> None:
@@ -185,7 +185,7 @@ def test_a_pause_that_lands_during_the_delivery_stops_its_email(
     client's people get an email after Pause was pressed."""
     broker.then[during] = lambda: stop(level)
     out = deliver(record(tmp_path), broker)
-    assert broker.sent == [] and "job_note_send" not in broker.asked
+    assert broker.sent == [] and "task_note_send" not in broker.asked
     if broker.closed:  # an ending the workspace knows: it asks for the reply again later
         assert out == {"ok": True, "delivered": True, "already": False, "reply": "failed"}
     else:
@@ -196,7 +196,7 @@ def test_a_pause_that_lands_during_the_delivery_stops_its_email(
 
 
 def test_a_row_closed_before_the_pause_has_no_reply_until_resume(stop: Stop, broker: Broker, tmp_path: Path) -> None:
-    broker.then["handover_deliver"] = lambda: stop("HARD_STOP")
+    broker.then["handed_deliver"] = lambda: stop("HARD_STOP")
     deliver(record(tmp_path), broker)
     assert broker.closed
     assert deliver(record(tmp_path), broker) == {"ok": False, "error": "seat_paused"} and broker.sent == []
@@ -213,7 +213,7 @@ def test_an_ending_that_sends_nothing_still_closes_the_row(
     stop(level)
     out = deliver(record(tmp_path, **more), broker)
     assert out == {"ok": True, "delivered": True, "already": False, "reply": "none"}
-    assert broker.asked == ["handover_deliver"] and broker.closed
+    assert broker.asked == ["handed_deliver"] and broker.closed
 
 
 # -- one reader --------------------------------------------------------------------------------------------------------

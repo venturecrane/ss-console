@@ -40,11 +40,11 @@ def _module(name: str, path: Path) -> ModuleType:
     return module
 
 
-def workspace_keys(enabled: set[str], lane_kinds: dict[str, str]) -> tuple[str, ...]:
+def workspace_keys(enabled: set[str], task_kinds: dict[str, str]) -> tuple[str, ...]:
     """The lane keys of the enabled kinds: a lane's own by ``LANE_KINDS``, any other a drafting class."""
-    keys = {key for key, kind in lane_kinds.items() if kind in enabled}
-    drafting = enabled - set(lane_kinds.values())
-    return tuple(sorted(keys | {f"{work_kinds.LANE_SKILL['drafting']}.{kind}" for kind in drafting}))
+    keys = {key for key, kind in task_kinds.items() if kind in enabled}
+    drafting = enabled - set(task_kinds.values())
+    return tuple(sorted(keys | {f"{work_kinds.KIND_SKILL['drafting']}.{kind}" for kind in drafting}))
 
 
 def _setup_command(pkg: Path) -> str:
@@ -68,12 +68,12 @@ def seat_run_keys() -> tuple[str, ...]:
     index = work_kind_fingerprints.module_index(pkg)
     commands = {
         work_kind: work_kind_fingerprints._subcommand(index[work_kind_fingerprints.work_kind_root(work_kind, index)])
-        for work_kind in work_kinds.QUEUED_LANES
+        for work_kind in work_kinds.QUEUED_KINDS
     }
-    keys = {work_kinds.LANE_SKILL[work_kind] for work_kind, command in commands.items() if command in verbs}
+    keys = {work_kinds.KIND_SKILL[work_kind] for work_kind, command in commands.items() if command in verbs}
     if _setup_command(pkg) in verbs:
         setup = {"kind": work_kind_proof.LIBRARY_SETUP_CLASS}
-        keys |= {work_kind_proof.lane_key("drafting", e) for e in (setup, {**setup, "mode": "accept"})}
+        keys |= {work_kind_proof.work_kind_key("drafting", e) for e in (setup, {**setup, "mode": "accept"})}
     return tuple(sorted(keys))
 
 
@@ -81,7 +81,7 @@ def constants() -> list[tuple[str, str, tuple[str, ...]]]:
     machine = OPERATOR / "ops-machine"
     spaces = json.loads((machine / "workspaces.json").read_text(encoding="utf-8"))["workspaces"].values()
     enabled = {k for ws in spaces for k in ((ws.get("workrunner") or {}).get("enabled_kinds") or [])}
-    kinds = _module("_candidates_for_lane_takers", machine / "finisher" / "candidates.py").LANE_KINDS
+    kinds = _module("_candidates_for_work_kind_takers", machine / "finisher" / "candidates.py").LANE_KINDS
     return [(*_WORKSPACE, workspace_keys(enabled, dict(kinds))), (*_SEAT, seat_run_keys())]
 
 

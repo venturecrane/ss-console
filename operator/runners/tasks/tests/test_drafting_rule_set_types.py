@@ -131,7 +131,7 @@ def test_a_hand_listed_id_whose_rule_was_replaced_stops_only_the_sets_the_new_ru
 
 # ---- every reader of the frozen file goes through a helper -----------------------------------------
 
-JOBS = Path(firm_wording.__file__).parent
+TASKS = Path(firm_wording.__file__).parent
 #: Code that names the frozen file itself, each with why it may. Every other
 #: reader asks ``firm_wording`` (``rules_for`` / ``block_for`` / ``attach``
 #: filter by the document's set type; ``frozen`` / ``record`` are every rule).
@@ -152,7 +152,7 @@ UNFILTERED = {
 
 
 def _sources() -> list[tuple[str, ast.Module]]:
-    return [(str(p.relative_to(JOBS)), ast.parse(p.read_text(encoding="utf-8"))) for p in sorted(JOBS.rglob("*.py"))]
+    return [(str(p.relative_to(TASKS)), ast.parse(p.read_text(encoding="utf-8"))) for p in sorted(TASKS.rglob("*.py"))]
 
 
 def _names_file(tree: ast.Module) -> bool:

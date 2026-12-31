@@ -39,7 +39,7 @@ logger = logging.getLogger("tasks.daemon")
 
 DRAIN_ENV = "SMD_DRAIN_SECONDS"
 RUNNER_BIN = seat_layout.TASKS_BIN
-CHILD_UID_NAME = "jobs"
+CHILD_UID_NAME = "tasks"
 
 
 def as_the_child(verb: str) -> list[str]:
@@ -80,10 +80,10 @@ def drain_seconds() -> float:
         return DEFAULT_DRAIN_SECONDS
 
 
-def request_stop(job_dir: Path, chown: Callable[[Path], None] | None = None) -> None:
+def request_stop(task_dir: Path, chown: Callable[[Path], None] | None = None) -> None:
     """Drop the checkpoint request into a running job's dir (root writes it,
     the child reads it: 0644 in the child's own 0700 dir)."""
-    p = job_dir / stop_request.NAME
+    p = task_dir / stop_request.NAME
     try:
         p.write_text(f"{time.time():.0f}\n", encoding="utf-8")
         os.chmod(p, 0o644)
@@ -122,8 +122,9 @@ def run_child(
     before the lane recorded the stop must not run it again), and a child
     still running ``smd_stop.grace_seconds()`` after it appeared is
     terminated. Either way the lane's ``resume.cut_short_by_stop`` records it."""
+    kind = lane.WORK_KIND
     if smd_stop.read(cwd) is not None:
-        logger.warning("%s job %s: stopped by SMD; not started", lane.LANE, job_id)
+        logger.warning("%s job %s: stopped by SMD; not started", kind, job_id)
         return stop_request.STOP_EXIT, ""
     proc = subprocess.Popen(  # noqa: S603 - argv is the lane's configured runner command plus the job dir, no shell; env filtered
         argv,
@@ -137,7 +138,7 @@ def run_child(
     )
     pidfile.write_text(str(proc.pid))
     beat_stop = threading.Event()
-    beat = threading.Thread(target=lane._beat, args=(job_id, beat_stop), name=f"{lane.LANE}-heartbeat", daemon=True)
+    beat = threading.Thread(target=lane._beat, args=(job_id, beat_stop), name=f"{kind}-heartbeat", daemon=True)
     beat.start()
     requested_at: float | None = None
     # A release's pause request, kept apart from the Machine stop's: it starts
@@ -156,11 +157,11 @@ def run_child(
             smd_stop.take_unclaimed(lane, running=job_id)
             if smd_at is None and smd_stop.read(cwd) is not None:
                 smd_at = time.monotonic()
-                logger.warning("%s job %s: stopped by SMD; the child stops at its next model call", lane.LANE, job_id)
+                logger.warning("%s job %s: stopped by SMD; the child stops at its next model call", kind, job_id)
             if smd_at is not None and time.monotonic() - smd_at >= smd_stop.grace_seconds():
                 logger.error(
                     "%s job %s still running %.0fs after SMD's stop; terminating it",
-                    lane.LANE,
+                    kind,
                     job_id,
                     time.monotonic() - smd_at,
                 )
@@ -172,12 +173,12 @@ def run_child(
             now = time.monotonic()
             if requested_at is None:
                 requested_at = now
-                logger.warning("%s job %s: Machine stopping; asked it to checkpoint", lane.LANE, job_id)
+                logger.warning("%s job %s: Machine stopping; asked it to checkpoint", kind, job_id)
                 request_stop(cwd)
             elif now - requested_at >= lane.drain_seconds:
                 logger.error(
                     "%s job %s still running %.0fs after the stop request; terminating it (resume covers it)",
-                    lane.LANE,
+                    kind,
                     job_id,
                     now - requested_at,
                 )
@@ -198,7 +199,7 @@ def watch_release(lane: Any, job_id: str, cwd: Path, asked: bool, *, machine: bo
         if not asked:
             release_drain.note(lane, job_id, fp)
             logger.warning(
-                "%s job %s: a release is waiting; asked it to pause at its next checkpoint", lane.LANE, job_id
+                "%s job %s: a release is waiting; asked it to pause at its next checkpoint", lane.WORK_KIND, job_id
             )
             request_stop(cwd)
         return True
@@ -210,9 +211,11 @@ def watch_release(lane: Any, job_id: str, cwd: Path, asked: bool, *, machine: bo
         try:
             (cwd / stop_request.NAME).unlink(missing_ok=True)
         except OSError as exc:  # never let it orphan the running child
-            logger.warning("%s job %s: the pause request could not be withdrawn: %s", lane.LANE, job_id, exc)
+            logger.warning("%s job %s: the pause request could not be withdrawn: %s", lane.WORK_KIND, job_id, exc)
         else:
-            logger.warning("%s job %s: the release no longer waits; the pause request is withdrawn", lane.LANE, job_id)
+            logger.warning(
+                "%s job %s: the release no longer waits; the pause request is withdrawn", lane.WORK_KIND, job_id
+            )
     return False
 
 

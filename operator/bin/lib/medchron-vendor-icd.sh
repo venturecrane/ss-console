@@ -4,7 +4,7 @@
 #
 # WHY THIS EXISTS (2026-09-04, #2696 review): on a seat the chronology runner
 # resolves its ICD tables under install_root/controls/icd/, and that tree is
-# root-owned 0750 by the entrypoint so the jobs uid can read its
+# root-owned 0750 by the entrypoint so the tasks uid can read its
 # falsifier and never rewrite it. The runner's own icd_tables stage therefore
 # cannot fetch on a seat (PermissionError), and a vault without icd/ failed
 # every job at that stage until someone uploaded the tables by hand. The

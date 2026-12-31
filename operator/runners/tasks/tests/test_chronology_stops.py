@@ -6,17 +6,17 @@ THE RULES, each with the mutation that breaks it:
 
 1. A failed chronology that ``settle`` did not page raises ONE ``job_stopped``
    alert, gets no DELIVER wake, and the daemon asks the broker to send nothing.
-   Mutation: drop the ``task_notes.tell`` call in ``MedchronLane._report`` and
+   Mutation: drop the ``task_notes.tell`` call in ``MedchronWorkKind._report`` and
    nothing pages; drop the ``failed`` branch of ``watch.wake_owed`` and a wake
    is written.
 2. A failure ``settle`` already paged (a delivery without its proof) is not
    paged twice. Mutation: drop the ``paged_before`` comparison.
 3. A held chronology pages under its hold's own code only.
 4. A chronology waiting on its lane's proof run pages ``job_stopped`` once.
-   Mutation: drop ``medchron`` from ``task_notes.LANES``.
+   Mutation: drop ``medchron`` from ``task_notes.WORK_KINDS``.
 5. A lost wake on a delivered chronology sends nothing in code (a chronology
    is not code-sent) and says nobody was told. Mutation: drop the
-   ``DELIVERED_IN_CODE`` check and ``job_note_send`` is asked for.
+   ``DELIVERED_IN_CODE`` check and ``task_note_send`` is asked for.
 6. A resumed chronology that fails again pages again: its ledger rows carry no
    attempt, so the page keys on the daemon's count of starts.
 """
@@ -81,12 +81,12 @@ def test_a_chronology_waiting_on_its_proof_run_pages_once(tmp_path):
     assert task_notes.tell(d, JOB, why="waiting on the medical-chronology proof run") == task_notes.NOT_OWED
     assert task_notes.tell(d, JOB, why="waiting on the medical-chronology proof run") == task_notes.NOT_OWED
     (alert,) = _alerts(broker)
-    assert alert["code"] == "job_stopped" and alert["detail"].startswith("submitted (waiting): lane_unproven")
+    assert alert["code"] == "job_stopped" and alert["detail"].startswith("submitted (waiting): task_for_workspace")
 
 
 def test_a_lost_wake_on_a_delivered_chronology_sends_nothing(tmp_path):
     """Rule 5. The fake broker refuses any verb but the proof ones, so a
-    ``job_note_send`` fails the test."""
+    ``task_note_send`` fails the test."""
     d, broker = ud._daemon(tmp_path)
     (d.jobs / JOB).mkdir(parents=True, exist_ok=True)
     broker.rows[JOB] = {"state": "delivered"}

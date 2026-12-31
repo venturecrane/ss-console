@@ -1,5 +1,5 @@
 """`tasks.litigation_close`: SMD ends a held litigation job it finished by hand,
-through the broker's root-only `litigation_job_close`, and nothing else.
+through the broker's root-only `litigation_task_close`, and nothing else.
 
 WHY (2026-10-14). A held litigation job SMD filed by hand had no way off `held`
 on the seat. Each test names the failure it stands against."""
@@ -37,7 +37,7 @@ def test_it_sends_exactly_one_close_request_and_nothing_else(capsys) -> None:
     assert code == 0
     assert client.requests == [
         {
-            "action": "litigation_job_close",
+            "action": "litigation_task_close",
             "job_id": JOB,
             "reason": "filed by hand; requester told",
             "source_ref": VFY,

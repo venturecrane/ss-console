@@ -66,7 +66,7 @@ REASON_CODES = (
     "staff_tags_unlisted",
     # 2026-10-24: the billing cycle's included status lists are used, or the
     # authored cap cannot be read. Written by the lane before the child starts
-    # (``litigation_work_kind.LitigationLane._allowance_hold``); nothing was spent.
+    # (``litigation_work_kind.LitigationWorkKind._allowance_hold``); nothing was spent.
     "list_allowance",
     # 2026-11-22: a model request too large for its model, never sent and never
     # billed (``request_size.py``): failed, resumable, SMD told, the firm not.
