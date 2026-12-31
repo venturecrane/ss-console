@@ -1526,5 +1526,8 @@
   "about": "files",
   "want": "same",
   "why": "names and folders are"
- }
+ },
+ {"id": "broke-a-rule", "email": ["The complaints do not comply with the rules of court for captions, which is a firm rule. Fix this."], "quote": ["The complaints do not comply with the rules of court for captions, which is a firm rule."], "doc_kinds": ["complaint"], "whose": "everyone", "reader": null, "want": "not_a_rule", "why": "a report on finished work; it says nothing to do from now on"},
+ {"id": "broke-a-standing-rule", "email": ["The discovery you sent ignores our numbering standard. That is a standing rule here."], "quote": ["The discovery you sent ignores our numbering standard. That is a standing rule here."], "doc_kinds": ["special_interrogatories"], "whose": "everyone", "reader": null, "want": "not_a_rule", "why": "names a rule without saying what it is"},
+ {"id": "fault-that-says-what-not-to-do", "email": ["Your memos still have headings in bold, and we do not do that here. Fix the Drury one."], "quote": ["Your memos still have headings in bold, and we do not do that here."], "doc_kinds": ["memo"], "whose": "everyone", "reader": null, "want": "same", "why": "the report carries what is never to be done"}
 ]

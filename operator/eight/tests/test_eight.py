@@ -662,6 +662,18 @@ def test_another_persons_paper_never_lends_its_signer_to_the_work() -> None:
     assert "name, bar number or contact details left in the work from the paper it started from is WRONG." in checker
 
 
+def test_a_rule_that_points_to_other_rules_is_held_to_all_of_them_on_the_printed_page() -> None:
+    lead, worker, checker = page("lead.md"), page("worker.md"), page("checker.md")
+    assert "A rule with no such line was not checked." in checker
+    assert "brings in every requirement they set" in worker and "brings in every requirement they set" in checker
+    assert "one they said to leave or are holding, and one filed, served or sent" in lead
+    assert "change no earlier paper they did not ask for" in lead
+    for text in (lead, checker):  # the plan and the check allow the same changes, or no version of a paper passes both
+        assert "that rule, and the rules it points to, plainly set" in text.replace(
+            "that rule and the rules it points to", "that rule, and the rules it points to,"
+        )
+
+
 def test_the_checker_tells_an_amended_paper_from_a_later_draft_and_reads_where_it_goes() -> None:
     checker = page("checker.md")
     assert "An amended or supplemental paper is a new paper, and a later draft of one on the matter" in checker
