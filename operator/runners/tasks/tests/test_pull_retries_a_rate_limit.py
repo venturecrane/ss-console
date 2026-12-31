@@ -13,12 +13,15 @@ second test's mint count rises.
 
 from __future__ import annotations
 
+import resource
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from tasks.demand import pull
+from tasks.litigation import fetch as lit_fetch
+from tasks.litigation.run import LitigationRun
 
 
 class _Seat:
@@ -74,6 +77,39 @@ def test_a_404_or_403_is_final_and_not_retried(tmp_path: Path, monkeypatch: pyte
     rows = pull.fetch_all(seat, "m", _targets("a", "gone", "shut"), tmp_path, lambda _m: None)
     assert [r["ok"] for r in rows] == [True, False, False]
     assert seat.mints == [["a", "gone", "shut"]]
+
+
+def test_a_file_over_what_a_program_may_write_is_final_and_the_others_still_come(tmp_path: Path) -> None:
+    class _Small(_Seat):
+        def fetch(self, url: str, dest: Path, expected_size: int | None) -> int:
+            if url.endswith("/huge"):
+                raise OSError(27, "File too large")
+            return super().fetch(url, dest, expected_size)
+
+    seat = _Small({})
+    rows = pull.fetch_all(seat, "m", _targets("huge", "a"), tmp_path, lambda _m: None)
+    assert [r["ok"] for r in rows] == [False, True] and seat.mints == [["huge", "a"]]
+
+
+def test_a_litigation_list_goes_on_past_a_file_too_large_for_the_machine(tmp_path: Path) -> None:
+    """The real pull under a real limit on what a program may write: the disk itself refuses the one file."""
+
+    class _Big(_Seat):
+        def fetch(self, url: str, dest: Path, expected_size: int | None) -> int:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            return dest.write_bytes(url.encode() * (50_000 if url.endswith("/huge") else 1))
+
+    files = [{"id": i, "name": i, "fileExtension": ".pdf"} for i in ("a", "huge", "b")]
+    was = resource.getrlimit(resource.RLIMIT_FSIZE)
+    resource.setrlimit(resource.RLIMIT_FSIZE, (256 * 1024, was[1]))
+    try:
+        got = lit_fetch.fetch_matter(_Big({}), "m", files, ["a", "huge", "b"], tmp_path, lambda _m: None)
+    finally:
+        resource.setrlimit(resource.RLIMIT_FSIZE, was)
+    assert got["fetched"] == 2 and got["retry"] == []  # a row to retry fails the whole list (run.py ``_fetch``)
+    (finding,) = got["integrity"]
+    assert (finding["file_id"], finding["problem"]) == ("huge", lit_fetch.TOO_LARGE)
+    assert "too large to open here" in LitigationRun.integrity_flag({**finding, "name": "Huge.pdf"})
 
 
 def test_a_limit_that_outlasts_every_pass_is_still_reported(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

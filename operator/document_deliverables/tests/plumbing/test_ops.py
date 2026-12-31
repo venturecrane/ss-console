@@ -516,6 +516,7 @@ def test_files_come_by_id_each_named_when_it_did_not(
 
     monkeypatch.setattr(reads.shutil, "copyfile", full)
     assert pull("f3", partial=True)["failed"] == {"f3": "no_space"} and not (dest / "f3.pdf").exists()  # never half
+    assert reads.why_not("[Errno 27] File too large: 'x' HTTP None") == "too_large"
 
 
 def test_a_rehearsal_opens_no_live_seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

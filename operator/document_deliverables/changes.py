@@ -90,8 +90,8 @@ def listed(rec: Record, settings: dict[str, Any], step: str) -> list[tuple[str, 
     out += [f"{p}: made by a ready-made run, and not handed back" for p in sorted(spare)]
     acts = re.findall(r"\[act [^\]]+\]", str(rec.result().get("acts_done")))
     out += [f"ACT marked done by the Worker, its line will not be sent: {tag}" for tag in acts]
-    judged = {x.partition(" of ")[2] or x for x in read.get("unread", [])}  # by its paper: the fix may have read a page
-    out += [x for x in files.not_read(rec.home) if (x.partition(" of ")[2] or x) not in judged]
+    judged = {files.paper_of(x) for x in read.get("unread", [])}  # by its paper: the fix may have read a page
+    out += [x for x in files.not_read(rec.home) if files.paper_of(x) not in judged]
     stood = read.get("totals", [])
     out += [x + " Unchanged by the fix: still WRONG if you found it WRONG." * (x in stood) for x in _totals(rec)]
     whole(at := rec.home / "read" / "changes.txt", text := "\n".join(out) + "\n")
