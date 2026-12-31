@@ -70,7 +70,7 @@ def _request_card_files(monkeypatch, tmp_path_factory) -> None:
 @pytest.fixture(autouse=True)
 def _fresh_turn_provenance() -> None:
     """Every test starts with no inbound origins, no taint, no per-turn prompt marks and
-    no task wakes. ``bound_this_turn`` (the participant fence's anchor and the
+    no job wakes. ``bound_this_turn`` (the participant fence's anchor and the
     reply relay's origin) refuses a session that was handed two emails, and a
     previous test's ``s1`` is not this test's."""
     from shared import firm_captions, inbound, turn_sources
@@ -185,7 +185,7 @@ _hold_timer_threads()
 def write_seat_yaml(
     path: Path, *, work_kinds: Any = (), smokeball: bool = False, skills: Any = ()
 ) -> Path:
-    """A minimal customer.yaml authoring ``lanes`` (by enabling each kind's skill),
+    """A minimal customer.yaml authoring ``lanes`` (by enabling each lane's skill),
     any extra ``skills``, and the Smokeball connector when ``smokeball`` is set
     (ADR 0100: authored is derived from config, so a test authors the same way)."""
     import yaml
@@ -204,7 +204,7 @@ def write_seat_yaml(
 
 @pytest.fixture
 def authors_everything(monkeypatch, tmp_path_factory) -> Path:
-    """Point the live config at a seat that authors every kind of work and Smokeball:
+    """Point the live config at a seat that authors every job lane and Smokeball:
     the shape every seat had before ADR 0100 gated tools on what it authors."""
     from shared import capabilities
 

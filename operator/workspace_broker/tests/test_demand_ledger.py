@@ -1,9 +1,9 @@
-"""The demand task ledger: the contract the request edge and the runner share.
+"""The demand job ledger: the contract the request edge and the runner share.
 
 Each test defends one property, and fails if the line it defends is removed:
 the envelope is exact (no extra or missing field, a requester and a message id
-of the right shape); the queue file always has its row; a task that never paid
-does not use the allowance; an unfinished task on a matter is visible as a
+of the right shape); the queue file always has its row; a job that never paid
+does not use the allowance; an unfinished job on a matter is visible as a
 duplicate; transitions are monotonic with the resume edge; and the completion
 reply is claimable exactly once.
 """
@@ -77,9 +77,9 @@ def test_submit_writes_the_row_then_the_queue_file(ledger, tmp_path) -> None:
 
 
 def test_in_flight_and_paid_tasks_use_the_allowance(ledger) -> None:
-    """In flight (submitted/running) reserves a slot; a task that ended
+    """In flight (submitted/running) reserves a slot; a job that ended
     without paying frees it, and held is an ending. FALSIFIER: count cents > 0
-    only and the in-flight task stops reserving, so two submits could take the
+    only and the in-flight job stops reserving, so two submits could take the
     last slot."""
     paid = ledger.submit(_env())
     ledger.record(paid, "running", {})
@@ -160,9 +160,9 @@ def test_a_resume_starts_a_new_attempt_with_its_own_reply(ledger) -> None:
 
 
 def test_the_asking_task_never_counts_against_its_own_slot(ledger) -> None:
-    """The runner asks before its first paid stage, excluding itself. The task
+    """The runner asks before its first paid stage, excluding itself. The job
     holding the cycle's LAST slot must see 1 remaining, not 0. FALSIFIER: drop
-    the exclude from the count and the last task fails before paying."""
+    the exclude from the count and the last job fails before paying."""
     task = ledger.submit(_env())
     ledger.record(task, "running", {})
     assert ledger.allowance(1)["remaining"] == 0

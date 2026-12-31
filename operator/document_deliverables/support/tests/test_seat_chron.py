@@ -1,7 +1,7 @@
 """A medical chronology through the seat driver, against a stand-in seat, records tools, agent and kind.
 
 The kind is a stand-in with the law pack's inputs and question (tests/chron_kind), so what is tested here
-is the driver: the kind of work it finds, the limits it reads and passes, the hold it makes instead of asking the
+is the driver: the lane it finds, the limits it reads and passes, the hold it makes instead of asking the
 firm, the pause before its wall, the disk floor, the one delivery record and its figures.
 """
 
@@ -28,7 +28,7 @@ from document_deliverables.support.tests.chron_fakes import (
 )
 
 STAND_IN = Path(__file__).parent / "chron_kind"
-#: The pickup's alphabet for a continue's marker (bin/ops-coordinator-take ``end``).
+#: The pickup's alphabet for a continue's marker (bin/ops-finisher-claim ``end``).
 MARKER = re.compile(r"^continue:[a-z0-9_.,-]{1,120}$")
 
 
@@ -300,7 +300,7 @@ def test_a_drafting_task_still_reads_only_the_drafting_queue(tmp_path: Path) -> 
 
 
 def _question_seat(code: str) -> ChronSeat:
-    """A seat whose task the kind asks ``code`` of."""
+    """A seat whose job the kind asks ``code`` of."""
     if code == "example_needed":
         seat = ChronSeat()
         seat.examples = 0
@@ -385,7 +385,7 @@ def test_a_full_volume_holds_the_sitting_no_space_files_nothing_and_the_next_goe
 
 def test_pages_past_what_the_seat_now_allows_are_never_filed_and_wait_on_the_allowance(tmp_path: Path) -> None:
     turned = ChronSeat(pages_left=100)
-    turned.pages_left_later = 2  # the figures moved while the task read
+    turned.pages_left_later = 2  # the figures moved while the job read
     assert _run(tmp_path, turned) == "waiting_allowance:5_pages,2_left,0_approved"
     assert "file" not in turned.ops and turned.delivered is None
     assert [a for op, a in turned.calls if op == "chron_hold_allowance"] == [

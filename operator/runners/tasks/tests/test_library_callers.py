@@ -12,9 +12,9 @@ GUARD 1, THROUGH THE RESOLVER. Read from the source with ``ast``:
 * ``resolve`` is imported by exactly the three adapters and nothing else;
 * from each function that writes a document's Word bytes (the renderers named in
   :data:`ENTRY_POINTS`), every chain of callers is walked upward through the
-  whole connector and task runner, and must end at a caller, pass only through
+  whole connector and jobs runner, and must end at a caller, pass only through
   functions that carry the resolver's answer as a parameter, or end at an
-  exemption that names its reason. A NEW KIND OF WORK THAT RENDERS A .docx WITHOUT THE
+  exemption that names its reason. A NEW WORK_KIND THAT RENDERS A .docx WITHOUT THE
   RESOLVER FAILS HERE: its function is a chain end none of the lists names;
 * every module that writes Word bytes by hand (python-docx ``save``, a zip
   written) is a renderer above or an exemption with its reason.
@@ -56,7 +56,7 @@ ADAPTERS = {
     "drafting_task": (f"{TASKS}/drafting/library_pick.py", "pick_base"),
 }
 #: A function that asks an adapter on its callers' behalf and adds to its answer
-#: (the drafting task's ``ranked`` asks ``pick_base`` and decides the order of
+#: (the drafting job's ``ranked`` asks ``pick_base`` and decides the order of
 #: layout precedence in the file). A caller of it asks the adapter through it.
 WRAPPERS = {(f"{TASKS}/drafting/library_pick.py", "pick_base"): [(f"{TASKS}/drafting/library_pick.py", "ranked")]}
 #: Where each path makes its documents: the functions that ask the adapter.
@@ -269,7 +269,7 @@ def graph():
 # ---- guard 1: through the resolver ------------------------------------------------------
 
 
-#: A producing path outside the connector and the task runner, with where it reads the library instead.
+#: A producing path outside the connector and the jobs runner, with where it reads the library instead.
 OUTSIDE = {
     "chronology_task": (
         "the chronology job (packs/law_ca/chronology) is run by the job runner: it reads the seat's "
@@ -376,7 +376,7 @@ def test_every_word_render_reaches_the_resolver_or_names_its_exemption(graph):
 
 
 def test_a_new_work_kind_that_renders_without_the_resolver_fails(graph):
-    """The falsifier: one more function calling the renderer, as a new kind of work would."""
+    """The falsifier: one more function calling the renderer, as a new lane would."""
     callers, params = graph
     work_kind = (f"{TASKS}/new_lane.py", "render_a_letter")
     render_document = (f"{CONNECTOR}/docx_format.py", "render_document")

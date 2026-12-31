@@ -841,7 +841,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         verifier = send_verify.verifier_from_contract(dispositions_path=None if args.no_baseline else baseline_path)
     except Exception as exc:  # noqa: BLE001 — a broken contract is the control itself broken
-        # Not a hold and not a finding: exit >2 is the "control broke" exit the
+        # Not a hold and not a finding: exit >2 is the "control broke" lane the
         # workflow fails on directly. send-render.yaml is repo-committed and
         # CI-parsed, so this firing means the tree is inconsistent.
         print(f"send-render contract failed to load: {exc}", file=sys.stderr)

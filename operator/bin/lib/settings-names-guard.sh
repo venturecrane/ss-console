@@ -9,7 +9,7 @@
 # checkout. --published: judge the file the seat's next boot fetches or, when it
 # cannot be reached, this checkout's, saying so. The decision is `fleet settings-names` (lib/fleet/settings_names.py):
 #
-#   exit 0  the file is in the old words, or the seat's image and tasks bundle
+#   exit 0  the file is in the old words, or the seat's image and jobs bundle
 #           both declare that they read the new ones
 #   exit 4  one of them does not: the old customer.yaml must go back first
 #   exit 3  it could not be read: refused, never assumed

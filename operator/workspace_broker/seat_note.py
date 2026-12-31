@@ -7,13 +7,13 @@ its closing text is kept here instead, for the workspace lead's one reply (``doc
 thread`` lays it out as ``seat-note.txt``). The lead treats it as the seat's word, unverified: material for its
 reply, never text to quote.
 
-Kept on the open handed request row of the workspace's that holds the email, as its request or one added to it
+Kept on the open hand-over row of the workspace's that holds the email, as its request or one added to it
 (``task_intake._holds``, the one reader), in that row's envelope under :data:`KEY`: a list of ``{"request_ref", "text"}``, one
 per email; a later text from the same turn is added after the first, never in its place (the lead may already
 have read it), each at most :data:`TEXT_MAX` characters. With no such row nothing is kept and nothing is said.
 Once the row is open the note is kept even if the option was switched off since: the turn's text was not sent.
 
-AN EMAIL THE TURN HANDED TO SOMEONE ELSE keeps its note the same way (:func:`hold`), on SMD's own item too where the workspace
+AN EMAIL THE TURN HANDED OVER keeps its note the same way (:func:`hold`), on SMD's own item too where the workspace
 has none. Code closes a note with one line for each part of the email SMD itself has (:func:`put`), so the lead leaves
 that part alone.
 
@@ -25,9 +25,9 @@ THE SEAT'S TURN STILL OPEN. The seat hands the email over while its turn runs on
 its note comes at the turn's end, which may be after the lead is ready. :func:`opened` marks the email's turn open
 on the row (:data:`OPEN_KEY`, the email's id and the time), only on the seat's own word naming the email it holds
 (:func:`verb`, ``seat_turn``; or the read bound's own offer of the email, which the seat makes for the email its
-turn reads): never on the broker's guess, since a kind's request is not always the turn's email. The turn's end
+turn reads): never on the broker's guess, since a lane's request is not always the turn's email. The turn's end
 (:func:`keep`, with or without a note) clears it. While it is open ``row_tools thread`` says so, the workspace's
-Supervisor holds the finish without starting the lead, and the finish refuses the lead's reply
+monitor holds the finish without starting the lead, and the finish refuses the lead's reply
 (``handover_return.deliver``, code :data:`STILL_OPEN`). :data:`TURN_LIMIT` releases it: a turn that never ends (a
 gateway restart loses it) never holds the reply longer than that.
 
@@ -36,8 +36,8 @@ ANSWERED BY THE SEAT. A row the read bound opened (:data:`BOUND_KEY`) whose turn
 the seat says so (:func:`answered`, ``seat_answered``), so the lead never sends a second reply. Any other row the
 email is on keeps its work; only the turn's mark is cleared. The closed row stays as the record of what happened,
 but it no longer holds the email: its reason moves into its envelope (:data:`ANSWERED_REASON_KEY`) and the column
-is emptied, so the one-row-per-email index, ``handover.held_for`` and every reader of handed request rows pass it by,
-and a later stop of the same email (a task held, the no-reply alarm) is handed afresh.
+is emptied, so the one-row-per-email index, ``handover.held_for`` and every reader of hand-over rows pass it by,
+and a later stop of the same email (a job held, the no-reply alarm) is handed over afresh.
 
 ANSWERED BEFORE THE OFFER LANDS. The broker is threaded: a slow offer may still be writing when the seat, done
 waiting, says it answered. :func:`answered` first leaves a mark (:data:`MARKS_SQL`, one row per email), and the
@@ -77,7 +77,7 @@ MARKS_SQL = "CREATE TABLE IF NOT EXISTS seat_answered_marks (request_ref TEXT PR
 #: Far past any offer in flight (the seat's broker call times out in seconds); pruned on every mark.
 MARK_LIFE = timedelta(hours=24)
 MARKS_MAX = 1000
-#: Where a row the seat answered keeps the reason it was handed for (the column is emptied).
+#: Where a row the seat answered keeps the reason it was handed over for (the column is emptied).
 ANSWERED_REASON_KEY = "handed_reason"
 #: On a row the read bound opened: the email it was opened for (:func:`answered` closes only such a row).
 BOUND_KEY = "opened_at_read_bound"
@@ -95,7 +95,7 @@ def _holding_row(
     conn: sqlite3.Connection, request_ref: str, graph_id: str = "", anyone: bool = False
 ) -> sqlite3.Row | None:
     """The open row of the workspace's that holds the email; ``anyone``: or one back with SMD, or SMD's own item of an
-    email the turn handed."""
+    email the turn handed over."""
     rows = conn.execute(
         "SELECT id, kind, request_ref, request_graph_id, envelope_json, reason, taker FROM smd_owed"
         " WHERE closed_at IS NULL AND (reason != '' OR kind = ?) ORDER BY reason = '', created_at",
@@ -186,7 +186,7 @@ def answered_first(conn: sqlite3.Connection, request_ref: str, now: datetime | N
 
 def offer(db_path: str | None, request_ref: str, **matter: Any) -> bool:
     """The read bound's own offer of ``request_ref`` (``smd_owed_record`` ``at: read_bound``): like the no-reply
-    alarm's handed request, but its row opens with :func:`bound_envelope`, nothing opens for an email the seat already
+    alarm's hand-over, but its row opens with :func:`bound_envelope`, nothing opens for an email the seat already
     said it answered (:func:`answered_first`, read under the offer's own ``BEGIN IMMEDIATE``), and an email already
     on a row gets the turn's mark there. True when the email is on an open row now. Never raises."""
 
@@ -198,7 +198,7 @@ def offer(db_path: str | None, request_ref: str, **matter: Any) -> bool:
     kind, detail = smd_owed.KIND_NO_REPLY, smd_owed.NO_REPLY_DETAIL
     if not smd_owed.record(db_path, None, kind, request_ref, detail, page=False, refuse_if=answered, **fields):
         return False
-    opened(db_path, request_ref, at_bound=True)  # a row already there (a kind's) is marked too
+    opened(db_path, request_ref, at_bound=True)  # a row already there (a lane's) is marked too
     return True
 
 
@@ -339,7 +339,7 @@ def still_open(envelope: Any, now: datetime | None = None) -> bool:
 
 
 def hold_reply(row: Any) -> None:
-    """``handover_return.deliver``: refused (:data:`STILL_OPEN`) while a seat turn on one of handed request ``row``'s
+    """``handover_return.deliver``: refused (:data:`STILL_OPEN`) while a seat turn on one of hand-over ``row``'s
     emails still runs, since its note may not be on the row yet. A quiet ending waits as work does: that turn may still
     leave a sentence about a standing rule to say."""
     from .handed_return import Refused

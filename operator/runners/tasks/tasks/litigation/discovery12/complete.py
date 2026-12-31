@@ -153,7 +153,7 @@ def merge(prior: dict[str, Any], d12: dict[str, Any], hits: dict[str, list[str]]
     """The case's twelve sections completed from ``prior`` (the status list's
     values); returns a new dict with ``sections``, ``status_rows`` (sets with no
     section, or every set of a case not read), ``kind_hits`` (an empty section
-    whose kind a paper's title names: ``hits``, from the task's kind_hits.json)
+    whose kind a paper's title names: ``hits``, from the job's kind_hits.json)
     and ``completed`` counts."""
     out = copy.deepcopy(d12)
     secs: dict[str, list[dict[str, Any]]] = out.setdefault("sections", {}) or {}

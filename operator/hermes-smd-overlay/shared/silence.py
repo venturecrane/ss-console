@@ -9,8 +9,8 @@ authored as silence must never become an email, whichever path would send it.
 from __future__ import annotations
 
 #: What the model is told when an email, or any part of it, is not the turn's to finish (2026-12-30). Until then it
-#: was told to send a holding sentence, and the seat read that sentence as handing the email: 7 people in two days got
-#: "Let me look into that" as their answer. Handing it is a tool call (hermes-smd-reply ``turn_over.hand_over``):
+#: was told to send a holding sentence, and the seat read that sentence as the hand-over: 7 people in two days got
+#: "Let me look into that" as their answer. The hand-over is a tool call (hermes-smd-reply ``turn_over.hand_over``):
 #: it owes the email to the firm's workspace, or to SMD where a seat has none, with the note beside it. One reply
 #: answers the whole email, so a part done here goes in the note, not to the sender.
 HAND_OVER = (

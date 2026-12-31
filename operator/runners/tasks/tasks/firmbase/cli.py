@@ -7,7 +7,7 @@ documents, on the workspace, before it is pinned (``format.firm_bases.<kind>``).
         --in filed.docx --out discovery-set-base.docx \\
         [--customer customer.yaml] [--inputs <drafting inputs dir>]
 
-``--contract styles`` only: a marked base is made by the library-setup task,
+``--contract styles`` only: a marked base is made by the library-setup job,
 through its class's plan. The allow list for the headers and footers is the
 firm's ``firm_identity`` (``--customer``, else the seat's live customer.yaml)
 and the attorney blocks authored in its drafting inputs (``--inputs``).

@@ -1,7 +1,7 @@
 #!/bin/bash
 # ops-attach (client workspace; what `ops <alias>` on a laptop runs over fly ssh):
 # attach to the workspace's tmux session "main", creating it if needed. A task
-# handed from a laptop (~/inbox/pending-*.md, one file each, written by
+# handed over from a laptop (~/inbox/pending-*.md, one file each, written by
 # ops-handoff) gets its own window running ops-start on that file, so it opens in
 # front of the Captain even when a session is already running.
 set -uo pipefail

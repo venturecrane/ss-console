@@ -1,7 +1,7 @@
 """Progress lines for the long stages, so a quiet log means a stall.
 
 On the seat, extract read scanned pages through vision for 16 minutes without
-writing a line while the task dir kept changing; anything tailing the log
+writing a line while the job dir kept changing; anything tailing the log
 (a person, a watcher) read that as a stall. A stage now says where it is:
 every ``every`` items, and at least once every ``seconds`` while it works,
 even inside one long item (a scanned document is many vision calls).

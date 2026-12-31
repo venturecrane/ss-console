@@ -1,4 +1,4 @@
-"""records_contract.file_marks: no mark of ours inside a Word file a kind files.
+"""records_contract.file_marks: no mark of ours inside a Word file a lane files.
 
 Every file here is a minimal Word package written by the test (the contract is stdlib only, so no
 python-docx): a firm's own file, then the same file with one mark of ours planted in one part.
@@ -108,7 +108,7 @@ def test_our_domain_company_and_custom_property_are_found():
 
 
 def test_our_internal_ids_and_name_in_the_text_are_held_never_scrubbed():
-    """Each as our code writes it: the seat's "<id> <name>" layout, a task id, a checksum, our domain."""
+    """Each as our code writes it: the seat's "<id> <name>" layout, a job id, a checksum, our domain."""
     for text in (
         "Job 01JEX4MP3E0ABCDEFGHJKMNPQR",
         "Checksum 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
@@ -341,7 +341,7 @@ def test_every_untouched_firm_example_fixture_passes_with_no_hold():
     assert [p.name for p in examples if file_marks.scrub(p.read_bytes()) != p.read_bytes()] == []
 
 
-# ---- the seat's "<file id> <name>" layout: held only as the task's own layout record wrote it ---------------
+# ---- the seat's "<file id> <name>" layout: held only as the job's own layout record wrote it ---------------
 JOB_ID = "1f2e3d4c-5b6a-4789-a0b1-c2d3e4f5a6b7"  # a seat file id: 36-char lowercase canonical GUID
 OTHER_ID = "9b2e6c1d-0a4f-4e8b-b1c2-d3e4f5a6b7c8"
 NAMES = (

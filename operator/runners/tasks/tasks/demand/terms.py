@@ -10,7 +10,7 @@
   demands the policy limits, the other a figure), with limits undisclosed in
   both files. A figure that is not tied to the word
   "demand" (a medical total, a lien) is not the demand. Two different demand
-  figures in one request hold the task: which one the attorney meant is a
+  figures in one request hold the job: which one the attorney meant is a
   question for the firm, never a guess.
 * **The signer.** The attorney the request names, when it names exactly one
   attorney the firm has authored a demand signature for (a "Requesting

@@ -91,7 +91,7 @@ def test_every_code_of_the_work_kind_has_a_case():
 )
 def test_the_catch_all_is_only_for_errors_no_read_raises_and_says_which(tmp_path, monkeypatch, capsys, exc, code):
     """An unexpected error is its kind's fixed code (never one built from its class name), a bare ``Refused`` is ``unlabelled``: never the old ``refused``,
-    which could not be told from a kind's correct "no". Its words never cross."""
+    which could not be told from a lane's correct "no". Its words never cross."""
     seat = _seat(tmp_path, monkeypatch)
     task = seat.submit()
 
@@ -133,7 +133,7 @@ def test_every_registered_code_fits_the_ledgers_could_not_code():
     assert all(_CODE.match(f"plan_refused_{c}") for c in plan_refusals.CODES)
 
 
-#: The modules a plan read runs on the seat: the shared plan, and each kind's reader. A ``Refused`` raised in
+#: The modules a plan read runs on the seat: the shared plan, and each lane's reader. A ``Refused`` raised in
 #: them must be a ``PlanRefused`` with a code (a literal from the registry, a constant, or ``exc.code``).
 PLAN_READ_MODULES = (
     "workspace_plan.py",
@@ -173,7 +173,7 @@ def test_no_plan_read_module_raises_a_refusal_without_a_code():
 
 
 def test_every_literal_plan_refusal_code_in_the_tasks_tree_is_registered():
-    """Any kind's ``PlanRefused("<code>", ...)``, wherever it is raised (demand, negotiation's send path too)."""
+    """Any lane's ``PlanRefused("<code>", ...)``, wherever it is raised (demand, negotiation's send path too)."""
     bad: list[str] = []
     for f in sorted(TASKS.rglob("*.py")):
         for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):

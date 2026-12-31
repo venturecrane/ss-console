@@ -1,6 +1,6 @@
 """A firm edits the look of its library file in Word, saves, and the next draft of
 that kind has it, with nobody at SMD doing anything (design 2026-11-06, piece 4;
-``tasks/library_edit``).
+``jobs/library_edit``).
 
 THE FIRM'S SAVE IN THESE TESTS IS CONSTRUCTED, NOT SAVED BY WORD: no file saved
 by real Word is in the repo. :func:`word_save` does to an accepted file what a
@@ -203,7 +203,7 @@ def test_a_prototypes_file_is_not_checkable_here():
     assert C.problems("demand_letter", "prototypes", b"", b"") == ["contract_not_checkable"]
 
 
-# ---- the drafting task: the second draft has the change -------------------------------------
+# ---- the drafting job: the second draft has the change -------------------------------------
 
 
 FONT = "Example Serif"

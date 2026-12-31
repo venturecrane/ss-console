@@ -1,6 +1,6 @@
 """What leaves an exhibit and what stays, through ``row_tools exhibit`` and ``row_tools check``: pictures become pages,
 a file that is wholly a copy leaves by name, a page held twice and a look-alike stay named, the firm's own page rule is applied, and an exhibit a document names
-is printed beside the files. Real files (pymupdf, Pillow, pillow-heif: the tasks venv's), a stand-in seat; every name,
+is printed beside the files. Real files (pymupdf, Pillow, pillow-heif: the jobs venv's), a stand-in seat; every name,
 date and id is invented.
 
 FALSIFIER (1c287e130, run on the same files): an iPhone's HEIC and an email failed the build unnamed, a two-page TIFF
@@ -20,7 +20,7 @@ pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs ven
 pytest.importorskip("tasks.drafting.exhibits", reason="the task runner is the jobs venv's")
 pillow_heif = pytest.importorskip("pillow_heif", reason="the HEIC reader is the jobs venv's")
 
-from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat  # noqa: E402 - the tasks venv's, imported after the skips
+from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageStat  # noqa: E402 - the jobs venv's, imported after the skips
 
 from document_deliverables.support import drafting_levers, exhibit_check as xc, exhibit_names, row_tools  # noqa: E402 - imported after the skips
 from document_deliverables.support.tests import test_exhibit_tool as kit  # noqa: E402 - imported after the skips

@@ -3,58 +3,58 @@
 # CI checks it is in sync (operator/bin/tests/test_task_work_kinds_generation.py).
 # Assignments and functions only: sourcing this file exports nothing.
 # shellcheck shell=bash disable=SC2034 # read by the scripts that source this file
-# Every kind of work, in declared order.
+# Every job lane, in declared order.
 SMD_WORK_KINDS='medchron demand drafting litigation negotiation note records'
-# Kind -> the skill whose being enabled authors it.
+# Job lane -> the skill whose being enabled authors it.
 smd_kind_skill() { case "$1" in medchron) echo 'medical-chronology-maintainer' ;; demand) echo 'demand-letter-drafter' ;; drafting) echo 'document-drafter' ;; litigation) echo 'litigation-status' ;; negotiation) echo 'negotiation-watch' ;; note) echo 'smd-note' ;; records) echo 'matter-records' ;; *) return 1 ;; esac; }
 SMD_KIND_SKILL_KEYS='medchron demand drafting litigation negotiation note records'
-# Task kind of work -> its job kind (the broker's reply kind).
+# Job lane -> its job kind (the broker's reply kind).
 smd_kind_task_kind() { case "$1" in medchron) echo 'medchron_task' ;; demand) echo 'demand_task' ;; drafting) echo 'drafting_task' ;; litigation) echo 'litigation_task' ;; negotiation) echo 'negotiation_task' ;; note) echo 'note_task' ;; records) echo 'records_task' ;; *) return 1 ;; esac; }
 SMD_KIND_TASK_KIND_KEYS='medchron demand drafting litigation negotiation note records'
-# Kinds of work whose tasks the runner takes from a queue under the run dir.
+# Lanes whose jobs the runner takes from a queue under the run dir.
 SMD_QUEUED_KINDS='medchron demand drafting litigation negotiation'
-# Queued kind of work -> its queue under the run dir.
+# Queued lane -> its queue under the run dir.
 smd_kind_queue_dir() { case "$1" in medchron) echo 'queue' ;; demand) echo 'demand-queue' ;; drafting) echo 'drafting-queue' ;; litigation) echo 'litigation-queue' ;; negotiation) echo 'negotiation-queue' ;; *) return 1 ;; esac; }
 SMD_KIND_QUEUE_DIR_KEYS='medchron demand drafting litigation negotiation'
-# Queued kind of work -> its job dirs under the run dir.
+# Queued lane -> its job dirs under the run dir.
 smd_kind_tasks_dir() { case "$1" in medchron) echo 'tasks' ;; demand) echo 'demand-tasks' ;; drafting) echo 'drafting-tasks' ;; litigation) echo 'litigation-tasks' ;; negotiation) echo 'negotiation-tasks' ;; *) return 1 ;; esac; }
 SMD_KIND_TASKS_DIR_KEYS='medchron demand drafting litigation negotiation'
-# Queued kind of work -> its child pid file under the run dir.
+# Queued lane -> its child pid file under the run dir.
 smd_kind_child_pid() { case "$1" in medchron) echo 'child.pid' ;; demand) echo 'demand-child.pid' ;; drafting) echo 'drafting-child.pid' ;; litigation) echo 'litigation-child.pid' ;; negotiation) echo 'negotiation-child.pid' ;; *) return 1 ;; esac; }
 SMD_KIND_CHILD_PID_KEYS='medchron demand drafting litigation negotiation'
-# The word a completion wake uses -> the task kind it names.
+# The word a completion wake uses -> the job kind it names.
 smd_wake_word_task_kind() { case "$1" in chronology) echo 'medchron_task' ;; demand) echo 'demand_task' ;; drafting) echo 'drafting_task' ;; litigation) echo 'litigation_task' ;; negotiation) echo 'negotiation_task' ;; note) echo 'note_task' ;; *) return 1 ;; esac; }
 SMD_WAKE_WORD_TASK_KIND_KEYS='chronology demand drafting litigation negotiation note'
-# Queued kind of work -> the kinds of work whose running child keeps its next task from starting.
+# Queued lane -> the lanes whose running child keeps its next job from starting.
 smd_kind_waits_for() { case "$1" in litigation) echo 'demand drafting' ;; negotiation) echo 'demand drafting' ;; *) return 1 ;; esac; }
 SMD_KIND_WAITS_FOR_KEYS='litigation negotiation'
-# Kind of work -> the most filed documents one revision of its job takes (the broker refuses more; the task checks).
+# Lane -> the most filed documents one revision of its job takes (the broker refuses more; the job checks).
 smd_kind_revise_max_units() { case "$1" in drafting) echo '30' ;; *) return 1 ;; esac; }
 SMD_KIND_REVISE_MAX_UNITS_KEYS='drafting'
-# Task kinds whose held, failed or waiting task tells the requester nothing (SMD is paged; the broker refuses the reply).
+# Job kinds whose held, failed or waiting job tells the requester nothing (SMD is paged; the broker refuses the reply).
 SMD_SILENT_STOP_TASK_KINDS='drafting_task litigation_task'
-# The kinds of work whose reply goes to the person who asked alone: each email of one is its own request.
+# The lanes whose reply goes to the person who asked alone: each email of one is its own request.
 SMD_REPLY_TO_ASKER_ONLY_KINDS='litigation records'
-# Task kinds whose wake may be a scheduled run's (no request email).
+# Job kinds whose wake may be a scheduled run's (no request email).
 SMD_SCHEDULED_TASK_KINDS='litigation_task negotiation_task note_task'
-# Kinds of work that write a request card row.
+# Lanes that write a request card row.
 SMD_REQUEST_CARD_KINDS='medchron demand drafting litigation records'
-# Kind of work -> what a person calls its work in a card email.
+# Lane -> what a person calls its work in a card email.
 smd_kind_email_label() { case "$1" in medchron) echo 'chronology' ;; demand) echo 'demand' ;; drafting) echo 'drafting' ;; litigation) echo 'litigation list' ;; negotiation) echo 'negotiation' ;; *) return 1 ;; esac; }
 SMD_KIND_EMAIL_LABEL_KEYS='medchron demand drafting litigation negotiation'
-# Audit action_type prefix the broker writes -> its kind of work.
+# Audit action_type prefix the broker writes -> its lane.
 smd_audit_prefix_kind() { case "$1" in MEDCHRON) echo 'medchron' ;; DEMAND) echo 'demand' ;; DRAFTING) echo 'drafting' ;; LITIGATION) echo 'litigation' ;; NEGOTIATION) echo 'negotiation' ;; *) return 1 ;; esac; }
 SMD_AUDIT_PREFIX_KIND_KEYS='MEDCHRON DEMAND DRAFTING LITIGATION NEGOTIATION'
-# Kinds of work with firm inputs in the vault.
+# Lanes with firm inputs in the vault.
 SMD_FIRM_INPUT_KINDS='medchron demand drafting litigation'
-# Firm-input kinds of work whose inputs are one file, <kind>-firm.yaml.
+# Firm-input lanes whose inputs are one file, <lane>-firm.yaml.
 SMD_FIRM_INPUT_FILE_KINDS='medchron'
-# Firm-input kinds of work whose inputs are a directory, <kind>/.
+# Firm-input lanes whose inputs are a directory, <lane>/.
 SMD_FIRM_INPUT_DIR_KINDS='demand drafting litigation'
-# Firm-input kind of work -> the runner module whose validate() judges its inputs.
+# Firm-input lane -> the runner module whose validate() judges its inputs.
 smd_kind_firm_module() { case "$1" in medchron) echo 'tasks.medchron.config' ;; demand) echo 'tasks.demand.firm' ;; drafting) echo 'tasks.drafting.firm' ;; litigation) echo 'tasks.litigation.firm' ;; *) return 1 ;; esac; }
 SMD_KIND_FIRM_MODULE_KEYS='medchron demand drafting litigation'
-# Kinds of work whose firm inputs the applier also copies for the broker.
+# Lanes whose firm inputs the applier also copies for the broker.
 SMD_BROKER_FIRM_COPY_KINDS='litigation'
-# Firm inputs that are not kinds of work.
+# Firm inputs that are not job lanes.
 SMD_FIRM_INPUT_EXTRAS='attorneys'

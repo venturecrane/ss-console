@@ -15,7 +15,7 @@ import re
 from .served import SET_TYPES
 
 #: "PARTY:", "PARTIES:", or both as one label, "PARTY/PARTIES:" (measured 2026-11-30: both
-#: of a real task's request-for-production sets print it so, and were never found).
+#: of a real job's request-for-production sets print it so, and were never found).
 _PARTY = r"PART(?:Y|IES)(?:[ \t]*/[ \t]*PART(?:Y|IES))?"
 #: THE party-line vocabulary, one table: the word before PARTY on each side's
 #: line (measured 2026-11-20: half the real sets say REQUESTING). A first-page

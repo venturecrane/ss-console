@@ -1,4 +1,4 @@
-"""The seat driver against a fake seat: a document task is never run here, and what it reads and files for the rest.
+"""The seat driver against a fake seat: a document job is never run here, and what it reads and files for the rest.
 
 No seat, workspace or model is reached: every seat call goes to ``FakeSeat``, which records the op and answers
 as the seat would.
@@ -98,7 +98,7 @@ def test_a_document_task_offered_here_ends_named_and_touches_nothing(tmp_path: P
 
 
 def _undriven() -> dict[str, str]:
-    """Every kind queue no driver takes, and what its task is called: read from the two tables."""
+    """Every lane queue no driver takes, and what its job is called: read from the two tables."""
     driven = {work_kind.envelope_op for work_kind in sitting_work_kinds.WORK_KIND_TASKS}
     return {op: work_kind_queues.queue_kind(op) for op in work_kind_queues.WORK_KIND_QUEUES if op not in driven}
 
@@ -115,7 +115,7 @@ def _queued_in(holds: str) -> tuple[list[str], Any]:
 
 def test_a_task_in_a_queue_no_driver_takes_ends_by_its_kind(tmp_path: Path, monkeypatch: Any) -> None:
     """A demand has its own queue and no document class: it ended ``envelope_not_found``. One rule for every
-    queue the seat has and no driver takes, a kind of work whose driver goes later included."""
+    queue the seat has and no driver takes, a lane whose driver goes later included."""
     assert _undriven() == {"demand_envelope": "demand_letter"}
     monkeypatch.setitem(
         work_kind_queues.WORK_KIND_QUEUES, "later_envelope", work_kind_queues.WORK_KIND_QUEUES["demand_envelope"]
@@ -139,9 +139,9 @@ def test_a_task_no_queue_holds_is_still_not_found(tmp_path: Path) -> None:
 
 
 def test_an_example_that_arrives_later_keeps_its_attorney_and_its_voice(tmp_path: Path) -> None:
-    """The library read again for a task waiting on an example (chron_waits.py): nothing changes until one comes;
+    """The library read again for a job waiting on an example (chron_waits.py): nothing changes until one comes;
     then the run's folders hold the new files and the voice read beside them, for the attorney first chosen.
-    FALSIFIER: move only the Word files and the task goes on with the old folder's voice."""
+    FALSIFIER: move only the Word files and the job goes on with the old folder's voice."""
     inputs = tmp_path / "inputs"
     for name in ("base", "examples"):
         (inputs / name).mkdir(parents=True)
@@ -205,7 +205,7 @@ def test_a_chronology_base_and_example_in_the_ledger_are_laid_into_the_tasks_inp
     tmp_path: Path, monkeypatch: Any
 ) -> None:
     """The seat's ledger holding one ``medical_chronology`` base (contract ``styles``, as ``jobs library-stock
-    --kind medical_chronology`` makes it) and one finished chronology (``example``): the chronology task's read
+    --kind medical_chronology`` makes it) and one finished chronology (``example``): the chronology job's read
     answers one of each and lays each file under the name its kind expects. LIBRARY_SCRIPT runs here, not on
     a seat: only the ssh hop is replaced."""
     import subprocess

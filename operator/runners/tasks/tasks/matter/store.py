@@ -1,19 +1,19 @@
 """The store of paid page text: a page read the same way is paid for once.
 
-WHY (wave 5). The litigation kind of work kept a whole file's text per task method, so
+WHY (wave 5). The litigation lane kept a whole file's text per job method, so
 any reader change (``EXTRACT_VERSION``) re-paid every scanned page, and the
-chronology, demand and negotiation kinds of work kept nothing past the 72 hours a task
+chronology, demand and negotiation lanes kept nothing past the 72 hours a job
 dir lives: on the first real A&P update, 158 of 222 files were scans already
 paid for (``stages/vision_seed``).
 
-THE LAYOUT, beside the litigation kind's whole-file entries (``tasks/textcache``)
+THE LAYOUT, beside the litigation lane's whole-file entries (``jobs/textcache``)
 under the one store dir::
 
     pages/<file sha256>/<method>/<page>.json   {text, matter_ids[]}
     pages/.lock                                the cross-process lock
     pages/.stats.json                          {lane: {hits, misses}}
 
-``text`` is the model's raw reply for that page (each kind of work applies its own
+``text`` is the model's raw reply for that page (each lane applies its own
 handling after, exactly as for a fresh read). ``<method>`` is ``paid.Method``'s
 version: a hash of the prompt, the model, the max tokens and how the page was
 rendered, so a page read another way is a miss, never a stale hit. The same
@@ -24,9 +24,9 @@ REFUSED, so no caller can forget: a write with no matter id (it could never be
 purged or probed), a failure or refusal marker, a rehearsal's stub, a scan or
 skip mark, and empty text. A read-only store (a rehearsal) never writes.
 
-ON BY ``TASKS_TEXTCACHE_DIR`` only (every task seat's boot sets it,
+ON BY ``TASKS_TEXTCACHE_DIR`` only (every lane seat's boot sets it,
 ``templates/entrypoint-work-kinds.sh``). Unset, the store is off and counts what was
-paid, so a task records ``store: off`` instead of looking like a store with no
+paid, so a job records ``store: off`` instead of looking like a store with no
 hits. A write that fails is logged once and the store goes quiet; it is an
 economy, never a gate.
 
@@ -67,7 +67,7 @@ COMPLETE_STOPS = frozenset({"end_turn", "stop_sequence"})
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 #: Texts that are a failure, never a reading (``stages/vision`` FAILED / REFUSED).
 FAILED_TEXTS = frozenset({"[page transcription failed]", "[page transcription refused]"})
-#: Marks a kind of work writes for a page it did not read: a rehearsal's counting stub
+#: Marks a lane writes for a page it did not read: a rehearsal's counting stub
 #: (``textcache.REHEARSAL_MARK``), a scanned page left for ``view_page``, a page skipped as read
 #: elsewhere (``stages/vision.SKIPPED``).
 MARKS = ("[rehearsal OCR stub:", "[scanned page", "[not transcribed:")
@@ -137,7 +137,7 @@ def page_files(root: Path) -> list[Path]:
 
 
 class PageStore:
-    """One task's view of the store (``root`` None: off, counting only)."""
+    """One job's view of the store (``root`` None: off, counting only)."""
 
     def __init__(
         self,
@@ -154,7 +154,7 @@ class PageStore:
         self.read_only = read_only
         self.log = log
         self.cap_bytes = cap_bytes
-        #: Where the task's summary is written (``page_store.json`` in its task dir).
+        #: Where the job's summary is written (``page_store.json`` in its job dir).
         self.record_to = record_to
         self.hits = self.misses = self.writes = 0
         #: Misses of a page the store already holds read this way (its page
@@ -195,10 +195,10 @@ class PageStore:
         return str(doc["text"])
 
     def any_reading(self, sha: str | None, page: int) -> str | None:
-        """A finished reading of this page of these bytes, whichever kind's method read it (methods in name
+        """A finished reading of this page of these bytes, whichever lane's method read it (methods in name
         order, the first one stored), or None. For a reader that pays for nothing and takes no claim: the
         request planner's file text (document_deliverables/support/doc_pages ``transcribed``) reads the pleading a
-        litigation or drafting task already transcribed, and leaves the page blank when none did."""
+        litigation or drafting job already transcribed, and leaves the page blank when none did."""
         if self.root is None or not _SHA.match(str(sha or "")):
             return None
         base = self.root / PAGES / str(sha)
@@ -271,7 +271,7 @@ class PageStore:
         if not self.quiet:
             self.quiet_reason = f"{type(exc).__name__}: {str(exc)[:160]}"
             self.log(
-                f"[page store] WARN: writes stopped for this run ({self.quiet_reason}); the task pays on without it"
+                f"[page store] WARN: writes stopped for this run ({self.quiet_reason}); the job pays on without it"
             )
         self.quiet = True
 
@@ -280,25 +280,25 @@ class PageStore:
         with self._lock:
             self.misses += 1
 
-    # ---- the task's record ------------------------------------------------------------
+    # ---- the job's record ------------------------------------------------------------
     def summary(self) -> dict[str, Any]:
         return {"store": "on" if self.on else "off", "hits": self.hits, "misses": self.misses, "repeats": self.repeats}
 
     def flush(self) -> None:
-        """Add what this run counted since the last flush to the task's
-        ``page_store.json`` and to the store's per-kind stats. Never raises."""
+        """Add what this run counted since the last flush to the job's
+        ``page_store.json`` and to the store's per-lane stats. Never raises."""
         with self._lock:
             hits, misses = self.hits - self._flushed[0], self.misses - self._flushed[1]
             repeats = self.repeats - self._flushed[2]
             self._flushed = (self.hits, self.misses, self.repeats)
         try:
-            if self.record_to is not None and (hits or misses):  # a task that read no page records nothing
+            if self.record_to is not None and (hits or misses):  # a job that read no page records nothing
                 record(self.record_to, self.work_kind, self.on, hits, misses, self.quiet_reason, repeats)
             if self.root is not None and not self.read_only and (hits or misses) and (self.root / PAGES).is_dir():
                 with locked(self.root / PAGES):
                     _add_stats(self.root / PAGES / STATS, self.work_kind, hits, misses)
         except OSError as exc:
-            self.log(f"[page store] WARN: the task's page-store record was not written ({type(exc).__name__})")
+            self.log(f"[page store] WARN: the job's page-store record was not written ({type(exc).__name__})")
 
 
 def _scan(root: Path) -> int:
@@ -335,7 +335,7 @@ def _evict(root: Path, low: int, cap: int) -> int:
 
 
 def _add_stats(path: Path, work_kind: str, hits: int, misses: int) -> None:
-    """Add a run's counts to the store's per-kind stats (called holding the lock)."""
+    """Add a run's counts to the store's per-lane stats (called holding the lock)."""
     raw = _read(path) if path.is_file() else None
     stats: dict[str, Any] = raw if isinstance(raw, dict) else {}
     row = stats.get(work_kind)
@@ -344,13 +344,13 @@ def _add_stats(path: Path, work_kind: str, hits: int, misses: int) -> None:
     write_atomic(path, json.dumps(stats, indent=1, sort_keys=True))
 
 
-#: The task's record of the store, in its task dir; the kind of work reads it into the
-#: task's ledger row (``page_store``), which the hourly work-health reads.
+#: The job's record of the store, in its job dir; the lane reads it into the
+#: job's ledger row (``page_store``), which the hourly work-health reads.
 RECORD = "page_store.json"
 
 
 def record(path: Path, work_kind: str, on: bool, hits: int, misses: int, quiet: str = "", repeats: int = 0) -> None:
-    """Merge one run's counts into a task's ``page_store.json``."""
+    """Merge one run's counts into a job's ``page_store.json``."""
     old = _read(path) if path.is_file() else None
     old = old if isinstance(old, dict) else {}
     doc = {
@@ -367,7 +367,7 @@ def record(path: Path, work_kind: str, on: bool, hits: int, misses: int, quiet: 
 
 
 def read_record(task_dir: Path) -> dict[str, Any] | None:
-    """A task's store record as its ledger row carries it, or None when the task
+    """A job's store record as its ledger row carries it, or None when the job
     read no page (or ran before the store existed)."""
     doc = _read(Path(task_dir) / RECORD)
     if not isinstance(doc, dict) or doc.get("store") not in ("on", "off"):
@@ -381,7 +381,7 @@ def read_record(task_dir: Path) -> dict[str, Any] | None:
 def from_env(
     work_kind: str, *, read_only: bool = False, log: Callable[[str], None] = print, record_to: Path | None = None
 ) -> PageStore:
-    """The store for a kind that reads a page by itself: on when ``TASKS_TEXTCACHE_DIR`` is set."""
+    """The store for a lane that reads a page by itself: on when ``TASKS_TEXTCACHE_DIR`` is set."""
     return PageStore(
         os.environ.get(ENV) or None, work_kind=work_kind, read_only=read_only, log=log, record_to=record_to
     )
@@ -392,13 +392,13 @@ def enabled() -> bool:
 
 
 def child_env() -> dict[str, str]:
-    """The store's env var for a kind's child, when the daemon has it."""
+    """The store's env var for a lane's child, when the daemon has it."""
     return {ENV: os.environ[ENV]} if os.environ.get(ENV) else {}
 
 
 def task_fields(task_dir: Path) -> dict[str, Any]:
-    """``{"page_store": ...}`` for a task's final ledger record, or {} when the
-    task read no page (``workspace_broker/page_store_meta`` puts it on the row)."""
+    """``{"page_store": ...}`` for a job's final ledger record, or {} when the
+    job read no page (``workspace_broker/page_store_meta`` puts it on the row)."""
     rec = read_record(task_dir)
     return {"page_store": rec} if rec is not None else {}
 

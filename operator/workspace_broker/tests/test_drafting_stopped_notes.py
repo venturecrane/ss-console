@@ -1,23 +1,23 @@
-"""A drafting task that held, failed, or waited on its kind's proof run tells
+"""A drafting job that held, failed, or waited on its lane's proof run tells
 SMD, never the firm (Captain, 2026-11-06; ``workspace_broker/stop_note.py``).
 
 THE CALL. #3816 sent the attorney a fixed "we are checking it" note for these
-states. The same day the Captain reversed it: while the kind of work is still being
+states. The same day the Captain reversed it: while the lane is still being
 refined and watched, SMD should know and the firm should not. Only a delivered
-drafting task is replied on.
+drafting job is replied on.
 
 THE RULES, each with the mutation that breaks it:
 
 1. The gateway's bind refuses every stopped state with a "send nothing" code
    (failed ``job_failed``, held ``job_held``, waiting ``not_ended``), so the
    DELIVER turn has no binding to send on. Mutation: drop the
-   ``stop_note.held_silent`` branch in ``reply_binding._verify_task`` and a held
-   task binds to its old held words.
-2. ``task_note_send`` sends nothing for a stopped task and answers ``not_owed``
+   ``stop_note.held_silent`` branch in ``reply_binding._verify_job`` and a held
+   job binds to its old held words.
+2. ``task_note_send`` sends nothing for a stopped job and answers ``not_owed``
    with the state, the class, the key and the reason SMD's page names.
    Mutation: drop its early ``stop_class`` return and an older broker path
    could reach the send.
-3. A delivered task is unchanged: one reply, once, in the broker's words.
+3. A delivered job is unchanged: one reply, once, in the broker's words.
 4. There is no stopped wording left to send (``fixed_wording`` renders none).
 """
 
@@ -46,7 +46,7 @@ def _box() -> FakeMailbox:
 
 
 def _task(tmp_path: Path, path: list[tuple[str, str]]) -> str:
-    """A drafting task moved through ``(state, reason)`` steps."""
+    """A drafting job moved through ``(state, reason)`` steps."""
     task = _drafting_task(tmp_path, [])
     ledger = DraftingLedger(str(tmp_path / "audit.db"), tmp_path / "dq")
     for state, reason in path:
@@ -182,7 +182,7 @@ def test_a_resumed_task_that_delivers_is_owed_its_reply(tmp_path: Path) -> None:
 
 
 def test_no_stopped_wording_is_left_to_send() -> None:
-    """Rule 4: the broker renders nothing for a failed or waiting drafting task,
+    """Rule 4: the broker renders nothing for a failed or waiting drafting job,
     and no "not ready yet" note survives anywhere in the wording tables."""
     assert fixed_wording.render("drafting_task", {"state": "failed", "matter_number": "900201"}) == []
     assert fixed_wording.render("drafting_task", {"state": "submitted", "reason": "task_for_workspace: x"}) == []
@@ -193,7 +193,7 @@ def test_no_stopped_wording_is_left_to_send() -> None:
 def test_other_work_kinds_are_untouched() -> None:
     # Litigation joined the silent set for its stops only (test_litigation_stopped_notes).
     assert stop_note.SILENT_KINDS == {"drafting_task", "litigation_task"}
-    # The handed request's reply is code's too (handed_return.py); it has no stops to be silent about.
+    # The hand-over's reply is code's too (handed_return.py); it has no stops to be silent about.
     assert reply_text.CODE_SENT_KINDS == {"drafting_task", "handed_task"}
     for kind in ("demand_task", "medchron_task"):
         assert stop_note.stop_class(kind, {"state": "held", "reason": "x"}) is None
@@ -215,7 +215,7 @@ def test_the_broker_and_the_runner_read_one_silent_list() -> None:
     """One list (2026-12-11): ``SILENT_KINDS`` is the generated
     ``SILENT_STOP_TASK_KINDS``, and the runner's copy of that generated module
     holds the same kinds, so the runner's reply watch skips exactly the held
-    tasks this broker refuses a reply (tasks/proof/watch.py ``arm_reply_watch``).
+    jobs this broker refuses a reply (tasks/proof/watch.py ``arm_reply_watch``).
     FALSIFIER: give stop_note its own literal set again, or edit one generated
     module by hand, and this fails."""
     root = Path(__file__).resolve().parents[2]

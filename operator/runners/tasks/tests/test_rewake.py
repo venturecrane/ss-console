@@ -1,4 +1,4 @@
-"""`tasks rewake`: one stopped DELIVER turn started again under a new id.
+"""`jobs rewake`: one stopped DELIVER turn started again under a new id.
 
 The A&P alert (2026-10-20) was held by the send check, nothing went,
 and re-arming its wake did nothing because the gateway drops a reused
@@ -25,7 +25,7 @@ def _submit(d, broker, task_id):
 
 
 def _stopped(tmp_path):
-    """A delivered task whose DELIVER turn ran and whose reply never showed."""
+    """A delivered job whose DELIVER turn ran and whose reply never showed."""
     gate = _FakeGate()
     d, broker = _wake_daemon(tmp_path, gate.url)
     now = [1_000_000.0]
@@ -118,7 +118,7 @@ def test_an_unknown_task_or_one_without_a_task_is_refused(tmp_path):
 # -- 2026-11-06: a thread SMD already answered gets no second completion ------
 
 ANSWERED = (
-    "drafting task 01A's thread already holds a reply sent from this mailbox after the task finished "
+    "drafting job 01A's thread already holds a reply sent from this mailbox after the job finished "
     "(an SMD hand reply counts); a second completion reply is refused and nothing was sent."
 )
 
@@ -227,10 +227,10 @@ def test_the_cli_refuses_in_one_line_when_the_socket_cannot_be_reached(tmp_path,
 
 
 def _drafting_like(tmp_path, gate, answer):
-    """A daemon whose kind of work is drafting, so its DELIVER wake asks first."""
+    """A daemon whose lane is drafting, so its DELIVER wake asks first."""
     d, broker = _wake_daemon(tmp_path, gate.url)
     d.WORK_KIND = "drafting"
-    d.queue.mkdir(parents=True, exist_ok=True)  # the kind's own queue, by its name
+    d.queue.mkdir(parents=True, exist_ok=True)  # the lane's own queue, by its name
     calls = []
 
     def _request(req):
@@ -246,7 +246,7 @@ def _drafting_like(tmp_path, gate, answer):
 
 def test_a_drafting_deliver_wake_into_an_answered_thread_is_not_sent(tmp_path, caplog):
     """FALSIFIER: on origin/main the wake is posted and the completion turn
-    sends the task's reply after SMD's."""
+    sends the job's reply after SMD's."""
     gate = _FakeGate()
     d, broker, calls = _drafting_like(tmp_path, gate, {"checked": True, "answered": ANSWERED})
     _submit(d, broker, "01A")

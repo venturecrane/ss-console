@@ -40,7 +40,7 @@ const stripHashComments = (s: string): string =>
 const DOCKERFILE_CODE = stripHashComments(DOCKERFILE)
 // The task runtime's install steps (connector venvs, the task venv, the
 // build-time import smoke) live in operator/templates/tasks-runtime.sh since ADR
-// 0100 W3, which the Dockerfile runs and CI's tasks bundle build runs too. The
+// 0100 W3, which the Dockerfile runs and CI's jobs bundle build runs too. The
 // image is built from both, so assertions about what the image installs read both.
 const TASKS_RUNTIME = readFileSync(resolve('operator/templates/tasks-runtime.sh'), 'utf8')
 const IMAGE_BUILD_CODE = `${DOCKERFILE_CODE}\n${stripHashComments(TASKS_RUNTIME)}`

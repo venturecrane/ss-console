@@ -101,7 +101,7 @@ exhibit, witness, summary, Bates range, or deadline was fabricated to fill the g
    dates (CCP §2024.020 general cutoff, §2024.030 expert-discovery cutoff, both run
    from the date initially set for trial) are labeled proposals for attorney confirm; all other
    pre-trial deadlines are captured from the court's trial-setting order and surfaced.
-   The court's order and the deadline tracker own the authoritative date.
+   The court's order and the deadline lane own the authoritative date.
 5. **Scope is the attorney's.** The skill collates the authored exhibit and witness
    lists; it never decides which exhibits or witnesses belong in the binder.
 6. **Staged, never filed with the court or served.** The binder index is a draft

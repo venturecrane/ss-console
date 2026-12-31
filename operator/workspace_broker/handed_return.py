@@ -1,12 +1,12 @@
-"""The handed request's return, seat side (docs/plans/document-deliverables/map.md).
+"""The hand-over's return, seat side (docs/plans/document-deliverables/map.md).
 
-The firm's workspace takes an open handed request row (``handed.py``), does the work, and reports back here
+The firm's workspace takes an open hand-over row (``handed.py``), does the work, and reports back here
 through four root-only verbs, each run by root's ``tasks.handover_seat`` command, which the workspace
 driver calls over the seat's own ssh (``document_deliverables/support/seat_calls.py``):
 
-* ``handed_row``: one open handed request row with what the workspace lays out as inputs: the request
+* ``handed_row``: one open hand-over row with what the workspace lays out as inputs: the request
   email's id, the matter, the stop, the deadline, the envelope the seat recorded (the request's own
-  words, as the refused task's envelope holds them) and the documents the thread's tasks delivered
+  words, as the refused job's envelope holds them) and the documents the thread's jobs delivered
   (``DraftingLedger.proven_files``), and the request's Graph id and thread (``handed_mail``). The first
   read is the workspace's claim (``claimed_at``), and the Record's entry that the work started
   (``handed_record``). A row not open, or not the workspace's, is refused.
@@ -32,10 +32,10 @@ driver calls over the seat's own ssh (``document_deliverables/support/seat_calls
   workspace's; ``staged_at`` is set once and its deadline moves to ``handover.STAGED_DEADLINE`` from then, so
   the seat's 3-hour clock never ends a result that only waits on the check. A row not open, or not the
   workspace's, is refused.
-* ``handed_stop_open``: row g. A task the workspace ran that ended held opens a handed request row naming
-  the task, by the one rule (``handover.hands_over``), when the seat has ``job_stopped`` on and the task
-  filed nothing. A task of the general kind (``as_asked``) never opens one, so a handed request can never be
-  handed again.
+* ``handed_stop_open``: row g. A job the workspace ran that ended held opens a hand-over row naming
+  the job, by the one rule (``handover.hands_over``), when the seat has ``job_stopped`` on and the job
+  filed nothing. A job of the general kind (``as_asked``) never opens one, so a hand-over can never hand
+  over again.
 
 Ids and codes only in every audit row (Law 15).
 """
@@ -119,11 +119,11 @@ def _envelope(raw: Any) -> dict[str, Any]:
 
 def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id: str = "") -> list[dict[str, Any]]:
     """The documents SMD delivered that the row's work may revise, each as it was proven on the matter; [] when
-    none or unread. A stopped task's row: that task's files. A firm task request (its envelope names its kind of work,
+    none or unread. A stopped job's row: that job's files. A firm job request (its envelope names its lane,
     task_intake): every document delivered on its matter, of its class when it names one (a drafting request that
     names none, an ask outside the listed documents: of every class, since the email may be about any of them),
-    whichever route filed it: a seat task (``drafting_tasks``, by its read-back), or an earlier handed request
-    (``handed_deliveries``, newest first). One file id once: a handed request's newest version of a file stands for
+    whichever route filed it: a seat job (``drafting_tasks``, by its read-back), or an earlier hand-over
+    (``handed_deliveries``, newest first). One file id once: a hand-over's newest version of a file stands for
     it (a revision files a new version under the same id)."""
     task = str(env.get("revise_of") or env.get("task_id") or "")
     from .drafting_ledger import DraftingLedger
@@ -135,7 +135,7 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
         matter = _matter_id(db_path, env)
         if not matter:
             return []
-        # A drafting request naming no class: every class's (None). A class "" of any other kind of work: none.
+        # A drafting request naming no class: every class's (None). A class "" of any other lane: none.
         scope = None if env.get("work_kind") == "drafting" and not klass else klass
         for f in handed_on_matter(db_path, matter, str(env.get("work_kind") or ""), scope, owed_id):
             out.setdefault(f["file_id"], f)
@@ -148,7 +148,7 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
                     out.setdefault(str(f["file_id"]), {**f, "prior_task_id": j})
     except (sqlite3.Error, OSError, ValueError, TypeError):
         pass  # what was read so far
-    # Of every class (a drafting request naming none): the ten newest files of handed requests first, then seat tasks'.
+    # Of every class (a drafting request naming none): the ten newest hand-over files first, then seat jobs'.
     return list(out.values())[: 10 if env.get("work_kind") == "drafting" and not klass else None]
 
 
@@ -159,7 +159,7 @@ def _inferred(env: dict[str, Any]) -> bool:
 
 
 def _matter_id(db_path: str, env: dict[str, Any]) -> str:
-    """The matter the row was handed on: the envelope's, else the stopped task's own; "" when none, or when
+    """The matter the row was handed over on: the envelope's, else the stopped job's own; "" when none, or when
     it is only the seat's guess (:func:`_inferred`). Every reader of a row's matter comes through here."""
     if _inferred(env):
         return ""
@@ -191,7 +191,7 @@ def _delivered(db_path: str, row: sqlite3.Row, env: dict[str, Any], tasks: list[
     return list({f["file_id"]: f for f in reversed(found)}.values())[::-1]
 
 
-#: The stopped task's matter, per kind ledger as its CREATE_SQL names the columns (a litigation
+#: The stopped job's matter, per lane ledger as its CREATE_SQL names the columns (a litigation
 #: list, a negotiation watch and a note name no matter).
 MATTER_LOOKUP: dict[str, str] = {
     "drafting_tasks": "SELECT matter_id FROM drafting_tasks WHERE id = ?",
@@ -201,7 +201,7 @@ MATTER_LOOKUP: dict[str, str] = {
 
 
 def _work_kind_row(db_path: str, task_id: str, lookup: dict[str, str]) -> tuple[Any, ...]:
-    """The first kind ledger's row for ``job_id`` (each statement run only where its table exists, so a wrong
+    """The first lane ledger's row for ``job_id`` (each statement run only where its table exists, so a wrong
     column is an error, never read as "no such job"); () when no ledger holds it."""
     conn = sqlite3.connect(db_path, timeout=5.0)
     try:
@@ -217,14 +217,14 @@ def _work_kind_row(db_path: str, task_id: str, lookup: dict[str, str]) -> tuple[
 
 
 def read_open(db_path: str, owed_id: str) -> sqlite3.Row:
-    """The open handed request row the workspace's; Refused otherwise."""
+    """The open hand-over row the workspace's; Refused otherwise."""
     conn = _connect(db_path)
     try:
         row = conn.execute("SELECT * FROM smd_owed WHERE id = ?", (_owed_id(owed_id),)).fetchone()
     finally:
         conn.close()
     if row is None or not row["reason"]:
-        raise Refused("no_such_row", "there is no handed request row with that id")
+        raise Refused("no_such_row", "there is no hand-over row with that id")
     if row["closed_at"] is not None:
         raise Refused("already_delivered", "the row is closed")
     if row["taker"] != handed.TAKER_WORKSPACE:
@@ -233,7 +233,7 @@ def read_open(db_path: str, owed_id: str) -> sqlite3.Row:
 
 
 def read_row(db_path: str, owed_id: str, claim: bool = True) -> dict[str, Any]:
-    """The open handed request row the workspace works from, claimed. Refused unless open and the workspace's. One that
+    """The open hand-over row the workspace works from, claimed. Refused unless open and the workspace's. One that
     waits for the firm (``drafting_usage_seat.row``) stays unclaimed: nothing of it has begun."""
     read_open(db_path, owed_id)
     if claim:
@@ -332,7 +332,7 @@ def deliver(
 
     A delivery closes its own row and no other. Another row of the conversation still open is offered next
     (finisher/candidates.py) and ends by its own delivery, or by its own quiet ending naming this reply
-    (``answered_by``), which bin/ops-supervisor takes only for a row its lead was given. Until 2026-12-23 a delivery
+    (``answered_by``), which bin/ops-monitor takes only for a row its lead was given. Until 2026-12-23 a delivery
     also closed every unclaimed row of its conversation opened before its claim, on the guess that the thread read
     with it held that email and the reply answered it; no lead had been given that row, and a request was closed
     unanswered."""
@@ -363,7 +363,7 @@ def deliver(
         row = conn.execute("SELECT * FROM smd_owed WHERE id = ?", (owed_id,)).fetchone()
         if row is None or not row["reason"]:
             conn.rollback()
-            raise Refused("no_such_row", "there is no handed request row with that id")
+            raise Refused("no_such_row", "there is no hand-over row with that id")
         if row["closed_at"] is not None:
             owes = _rule_reply_unsent(conn, owed_id)
             conn.rollback()
@@ -408,22 +408,22 @@ def _rule_reply_unsent(conn: sqlite3.Connection, owed_id: str) -> dict[str, bool
     return {"reply_owed": True} if owed else {}
 
 
-#: The kind ledgers a workspace task's request is found in by the task's id, each one literal statement: the
-#: request email, the matter's number ("" where the kind keeps none) and its delivery record (NULL where none).
+#: The lane ledgers a workspace job's request is found in by the job's id, each one literal statement: the
+#: request email, the matter's number ("" where the lane keeps none) and its delivery record (NULL where none).
 TASK_LOOKUP: dict[str, str] = {
     "drafting_tasks": "SELECT request_ref, matter_number, delivery_json, 0 FROM drafting_tasks WHERE id = ?",
     "medchron_tasks": "SELECT request_ref, matter_number, delivery_json, 0 FROM medchron_tasks WHERE id = ?",
     "demand_tasks": "SELECT request_ref, matter_number, delivery_json, 0 FROM demand_tasks WHERE id = ?",
     "litigation_tasks": "SELECT request_ref, '', delivery_json, 0 FROM litigation_tasks WHERE id = ?",
     # SMD's always: a negotiation watch enters offers and emails the firm per offer, and a note sends SMD's own
-    # words; neither keeps a record that tells nothing was sent, so neither is ever handed (fails closed).
+    # words; neither keeps a record that tells nothing was sent, so neither is ever handed over (fails closed).
     "negotiation_tasks": "SELECT request_ref, '', NULL, 1 FROM negotiation_tasks WHERE id = ?",
     "note_tasks": "SELECT request_ref, '', NULL, 1 FROM note_tasks WHERE id = ?",
 }
 
 
 def _task_request(db_path: str, task_id: str) -> tuple[str, str, bool]:
-    """(request email, matter number, filed or SMD's alone) of a seat task by its id, from whichever kind ledger
+    """(request email, matter number, filed or SMD's alone) of a seat job by its id, from whichever lane ledger
     has it; ("", "", False) when none does."""
     row = _work_kind_row(db_path, task_id, TASK_LOOKUP)
     if not row:
@@ -432,7 +432,7 @@ def _task_request(db_path: str, task_id: str) -> tuple[str, str, bool]:
 
 
 def _handed(db_path: str, request_ref: str) -> str:
-    """``open`` when the email's handed request row is open with the workspace, ``ended`` when it has one in any
+    """``open`` when the email's hand-over row is open with the workspace, ``ended`` when it has one in any
     other state (delivered, or back with SMD and paged), else ""."""
     conn = _connect(db_path)
     try:
@@ -456,25 +456,25 @@ def open_stop(
     request_ref: str = "",
     matter_number: str = "",
 ) -> bool:
-    """Row g: a task the workspace ran that ended held opens a handed request row by the one rule
-    (``handover.hands_over``, its reason ``job_stopped`` on). The request and the matter are the task's own,
-    read from its kind's ledger when the workspace does not name them. False, so SMD is told as before, when
-    the stop is SMD's alone, the task filed something, the email's handed request already ended (one per email: a
+    """Row g: a job the workspace ran that ended held opens a hand-over row by the one rule
+    (``handover.hands_over``, its reason ``job_stopped`` on). The request and the matter are the job's own,
+    read from its lane's ledger when the workspace does not name them. False, so SMD is told as before, when
+    the stop is SMD's alone, the job filed something, the email's hand-over already ended (one per email: a
     could-not is final), or the row could not be written. True when the email's row is open with the
-    workspace, new or already (no second handed request for one request)."""
+    workspace, new or already (no second hand-over for one request)."""
     if kind == handed.GENERAL_KIND or not _KIND.match(kind) or not _ULID.match(task_id):
         return False
     try:
         found_ref, found_number, filed = _task_request(db_path, task_id)
     except sqlite3.Error:
-        return False  # the task's ledger could not be read: SMD is mailed, never a handed request on a guess
+        return False  # the job's ledger could not be read: SMD is mailed, never a hand-over on a guess
     request_ref, matter_number = request_ref or found_ref, matter_number or found_number
     if not request_ref or filed or not handed.reason_for(handed.KIND_WORKSPACE_STOPPED, stop_code):
         return False
     state = _handed(db_path, request_ref)
     if state:
         return state == "open"
-    detail = f"{kind} task {task_id} for matter {matter_number or '(none named)'} stopped on the workspace: {stop_code}"
+    detail = f"{kind} job {task_id} for matter {matter_number or '(none named)'} stopped on the workspace: {stop_code}"
     if not smd_owed.record(
         db_path,
         append,
@@ -492,8 +492,8 @@ def open_stop(
 
 
 class HandedLedger:
-    """The bound reply's view of a handed request (``reply_binding`` kind ``handover_job``): one row per
-    delivered handed request, its reply marked once."""
+    """The bound reply's view of a hand-over (``reply_binding`` kind ``handover_job``): one row per
+    delivered hand-over, its reply marked once."""
 
     def __init__(self, db_path: str) -> None:
         self.db_path = db_path
@@ -516,7 +516,7 @@ class HandedLedger:
         since = row["reason"] == handed.NO_REPLY and row["form"] not in handed_settle.QUIETS
         return {
             "id": row["id"],
-            # Never "held": a held row is replyable on other kinds of work; a handed request back with SMD has no reply.
+            # Never "held": a held row is replyable on other lanes; a hand-over back with SMD has no reply.
             "state": "delivered" if delivered else ("could_not" if row["taker"] == handed.TAKER_SMD else "running"),
             "attempt": 1,
             "request_ref": row["request_ref"],
@@ -528,7 +528,7 @@ class HandedLedger:
             **handed_settle.read_reply(row["text"], row["attach_json"]),  # its text and papers (reply_binding)
             "reply_sent_at": row["reply_sent_at"],
             # A reply this mailbox sent in the thread after the delivery refuses the bound one
-            # (thread_answered.after_finish): a person already answered. A request handed because
+            # (thread_answered.after_finish): a person already answered. A request handed over because
             # nothing answered it counts from the request's own arrival (``since_request``: the binding
             # puts the email's received time here), so any reply to it, the seat's late one or a hand reply,
             # refuses the workspace's, and a reply to another email of the thread does not; the row's opening stands in when that time cannot be read.
@@ -646,7 +646,7 @@ def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int,
             matter_number=str(request.get("matter_number") or ""),
         )
         return {"ok": True, "opened": opened}
-    raise ValueError(f"unknown handed request verb {action}")
+    raise ValueError(f"unknown hand-over verb {action}")
 
 
 __all__ = [

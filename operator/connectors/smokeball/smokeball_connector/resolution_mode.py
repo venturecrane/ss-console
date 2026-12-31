@@ -16,8 +16,8 @@ deliberate release, behind the busy gate, never a live edit.
 
 THE DEFAULT. Absent (no file, no Smokeball connector, no key) is ``observe`` for
 the release that introduces the gate: every call it would refuse is recorded
-and dispatched, so a daily cycle shows every tool it would have stopped before
-any tool is stopped. The ADR that records the gate names the release that flips
+and dispatched, so a daily cycle shows every lane it would have stopped before
+any lane is stopped. The ADR that records the gate names the release that flips
 the default.
 
 A PRESENT VALUE THAT IS NOT ONE OF THE TWO is ``enforce``, not the default. The

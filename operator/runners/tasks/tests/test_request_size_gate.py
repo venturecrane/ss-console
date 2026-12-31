@@ -1,6 +1,6 @@
 """The doorway's size stop (request_size.py), through the real Doorway and the
 real Ledger. The incident it answers (2026-11-22): one update review request of
-1,187,421 tokens went to a 1,000,000-token model, was refused, and the task
+1,187,421 tokens went to a 1,000,000-token model, was refused, and the job
 failed partway with $41 spent. Every request here is invented."""
 
 from __future__ import annotations
@@ -183,7 +183,7 @@ def test_an_unknown_model_gets_the_200k_window(ledger: ledger_mod.Ledger) -> Non
 def test_a_near_window_request_with_a_short_answer_is_held_not_cut(ledger: ledger_mod.Ledger) -> None:
     """994,000 input tokens and an 8,000-token answer leave 6,000: lowering the
     ceiling there would cut off a stage that never reads stop_reason, so the
-    request is not sent and the task ends cleanly (review 11-22)."""
+    request is not sent and the job ends cleanly (review 11-22)."""
     d = _door(ledger, _NeverCalled(counted=994_000))
     with pytest.raises(llm.RequestTooLarge):
         d.call("audit", model=BIG, messages=_pages(400), max_tokens=8_000)
@@ -336,7 +336,7 @@ def test_a_batch_round_never_submits_an_over_limit_item(ledger: ledger_mod.Ledge
     assert [(r["custom_id"], r["batch"]) for r in unsent] == [("huge", True)]
 
 
-# ---- the reports and the kinds of work ---------------------------------------------------
+# ---- the reports and the lanes ---------------------------------------------------
 def test_the_ledger_report_counts_no_unsent_row_as_a_call(ledger: ledger_mod.Ledger, pricing_path: Path) -> None:
     from tasks import budget
 

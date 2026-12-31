@@ -48,7 +48,7 @@ def index_request(
     Internal (rostered) senders only, and never an RFC 3834 auto-submitted
     message: a vendor notice or an out-of-office is not a request anyone
     waits on. The internetMessageId rides along because it is the key a queued
-    demand or chronology task records as its ``request_ref``, and the verified
+    demand or chronology job records as its ``request_ref``, and the verified
     sender because a restart may leave the turn to :func:`resolver`."""
     try:
         if envelope is None or dto is None:
@@ -69,9 +69,9 @@ def index_request(
             internet_message_id=internet_message_id,
             sender=dto.from_addr,
             subject=dto.subject,
-            # The thread ties a follow-up to the request whose task it is
+            # The thread ties a follow-up to the request whose job it is
             # about; the opening is the person's OWN words (the reader's text
-            # where the provider strips the quote), so a reply on a held task
+            # where the provider strips the quote), so a reply on a held job
             # pages SMD with what they said (shared.request_cards, held_reply).
             thread_ref=dto.thread_ref,
             body=dto.reply_text or dto.body_text,

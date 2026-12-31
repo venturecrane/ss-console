@@ -1,7 +1,7 @@
 """The worker port: one agent program doing a whole task, as the ops workspace's agent does by hand.
 
 The runner reaches it only through ``Ctx.work``, which reserves the run's own
-ceiling (or, given none, the task's remaining room) under its cost cap first and
+ceiling (or, given none, the job's remaining room) under its cost cap first and
 passes the same amount as ``limits.max_cost_micros``, and the run's own spending bound as
 ``limits.budget_micros`` (the step's ceiling, never the reservation), settles what the run reports it cost
 (one that brings back no cost report, ``usage_micros`` None, at its budget, as presumed spend), and replays a settled run's reply after a kill, so a finished run is never run
@@ -11,7 +11,7 @@ as kept files.
 
 A worker whose runs are billed to no metered key says so with ``metered =
 False`` (an agent on a subscription rather than a key billed per use). The runner then reserves nothing for its
-runs and settles each at 0 metered micros: the task's cost cap and the month
+runs and settles each at 0 metered micros: the job's cost cap and the month
 allowance neither count nor stop them. What such a run reported it would have
 cost is kept beside it as information (``NOTIONAL``), never as spend. A worker
 that says nothing is metered, as every worker was before.
@@ -26,7 +26,7 @@ from typing import Any, NotRequired, Protocol, TypedDict
 class WorkLimits(TypedDict):
     max_cost_micros: int
     timeout_s: int
-    #: The run's own spending bound, for the program's budget flag: the step's ceiling, or the task's room when
+    #: The run's own spending bound, for the program's budget flag: the step's ceiling, or the job's room when
     #: it gives none. Separate from ``max_cost_micros``, the reservation, which is 0 for an unmetered worker:
     #: a budget derived from the reservation was 0 and ended every subscription run (2026-12-10).
     budget_micros: NotRequired[int]
@@ -43,7 +43,7 @@ class WorkTask(TypedDict):
 
 # usage_limit, no_time_left, no_subscription and worker_unavailable: the run did no work (every account at
 # its limit, no time to start one, no subscription login to run it on, or the worker's program not reachable);
-# the runner defers the task rather than keeping the reply as the run's answer (core/work.py).
+# the runner defers the job rather than keeping the reply as the run's answer (core/work.py).
 # credential_in_output: the run's output held a credential, and nothing of it came back.
 ERROR_CODES = (
     "timeout",

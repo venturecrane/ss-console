@@ -33,7 +33,7 @@ def _want(cell: str) -> Any:
 
 
 def test_an_empty_or_swapped_secret_in_the_child_env_fails_the_golden(tmp_path, monkeypatch, real_work_kind_gate):
-    """FALSIFIER for M2: a kind host hands its child an empty Smokeball key and
+    """FALSIFIER for M2: a lane host hands its child an empty Smokeball key and
     the Anthropic key in its place; with secrets masked to presence both looked
     right. (The chronology host was the vehicle until its child was removed,
     2026-12-12; the litigation host hands its child the same keys.)"""

@@ -1,13 +1,13 @@
 """A client workspace's seat calls are marked for the release and held back while it restarts the seat.
 
 The incident class (2026-12-14): every release restarts the seat, and a workspace call in flight at that moment
-was cut off. One scheduled slot failed three times in one day (09:20, 10:21, 12:04 MST) and a revision task was
+was cut off. One scheduled slot failed three times in one day (09:20, 10:21, 12:04 MST) and a revision job was
 mid-read at the 12:04 restart. Two patches waited out the restart after the fact (a call that never reached the
 seat, a read cut in flight); the cause is a restart that did not know the call was there. Now each call runs on
 the seat under the release guard (tasks/seat_bound.py): the release sees it and waits (bin/tests/
 test_fleet_workspace_calls.py), and while the release's marker stands a new call is refused before it runs, so
-no task starts seat work in the gap between the release's idle verdict and its restart. The workspace waits the
-release out and goes on. Every app, task and path here is made up.
+no job starts seat work in the gap between the release's idle verdict and its restart. The workspace waits the
+release out and goes on. Every app, job and path here is made up.
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ def test_with_no_release_marker_the_call_runs_and_its_exit_comes_back(tmp_path: 
 
 
 def test_while_a_release_marker_stands_nothing_starts_on_the_seat(tmp_path: Path) -> None:
-    """The drain: a task's call (its first, or any) is refused before it runs, and says so."""
+    """The drain: a job's call (its first, or any) is refused before it runs, and says so."""
     run, made = tmp_path / "run", tmp_path / "made"
     _marker(run, time.time() + 600)
     done = _on_seat(run, "sh", "-c", f"touch {shlex.quote(str(made))}")
@@ -113,7 +113,7 @@ def test_every_route_of_a_workspace_call_carries_the_guard(monkeypatch: pytest.M
 
 def test_the_tasks_runner_seat_and_a_child_carry_the_mark(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The matter pulls and read-backs go through the task runner's ssh seat (seat-probe.sh); the litigation
-    kind's task runner is a child process with a seat of its own. Both carry the workspace's mark."""
+    lane's task runner is a child process with a seat of its own. Both carry the workspace's mark."""
     from tasks import seat as tasks_seat
 
     from document_deliverables.support import litigation_sitting
@@ -168,7 +168,7 @@ class FakeSeat:
         self.refuse, self.refused, self.ran = refuse, 0, []  # type: list[str]
         self.now, self.slept = 0.0, []  # type: float, list[float]
         monkeypatch.setattr(subprocess, "run", self.run)
-        monkeypatch.delenv(seat_bound.CALL_DEADLINE_ENV, raising=False)  # no task deadline: the drain alone
+        monkeypatch.delenv(seat_bound.CALL_DEADLINE_ENV, raising=False)  # no job deadline: the drain alone
         monkeypatch.setattr(time, "sleep", self.sleep)
         monkeypatch.setattr(time, "monotonic", lambda: self.now)
 
@@ -232,7 +232,7 @@ def test_a_filing_refused_at_any_of_its_calls_uploads_the_draft_exactly_once(
 def test_the_litigation_childs_filing_refused_mid_send_waits_and_files_once(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """The litigation kind's task runner, a child of the workspace, files through its own seat
+    """The litigation lane's task runner, a child of the workspace, files through its own seat
     (tasks/workspace_seat.py): a refusal during send_missing is waited out at that call, the file sent once and
     the send not held for a person."""
     from tasks import filing
@@ -341,7 +341,7 @@ def test_the_upload_scripts_add_once_and_leave_the_already_filed_check_to_the_re
     assert calls.count("add_file_version") == 1 and '"ok": true' in out
 
 
-# ---- a refused call never waits past the task's own deadline ----------------------------------------------------
+# ---- a refused call never waits past the job's own deadline ----------------------------------------------------
 
 
 def _refusing(monkeypatch: pytest.MonkeyPatch) -> list[float]:
@@ -359,7 +359,7 @@ def _refusing(monkeypatch: pytest.MonkeyPatch) -> list[float]:
 def test_a_refusal_late_in_a_task_stops_waiting_at_its_deadline_not_at_its_wall(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Review item d: a hold late in a run waited the full 45 minutes and the task was killed at its wall. With
+    """Review item d: a hold late in a run waited the full 45 minutes and the job was killed at its wall. With
     95 s left before its deadline it waits what fits (three pauses) and ends out of reach, which the claim runs
     again (RERUN), long before the wall."""
     now = _refusing(monkeypatch)
@@ -369,7 +369,7 @@ def test_a_refusal_late_in_a_task_stops_waiting_at_its_deadline_not_at_its_wall(
             ["x"], 900, run=subprocess.run, sleep=time.sleep, clock=time.monotonic, wall=time.time, deadline=start + 95
         )
     assert now[0] - start == 3 * seat_bound.DRAIN_PAUSE_S  # the pauses that fit, the last try at 90 s
-    # The deadline the task's driver set reaches every call it and its children make, a RealSeat op included.
+    # The deadline the job's driver set reaches every call it and its children make, a RealSeat op included.
     now[0] = start
     monkeypatch.setenv(seat_bound.CALL_DEADLINE_ENV, repr(start + 10))
     got = _seat()("deliver", {"task": TASK, "record": {}, "confirm": None})

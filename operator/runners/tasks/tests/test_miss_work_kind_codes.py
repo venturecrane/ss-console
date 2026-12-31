@@ -1,11 +1,11 @@
-"""Every kind's ordinary endings are KNOWN causes to the miss collector
-(``bin/lib/miss_signature``), recomputed from the kind's own sources: the
-chronology's delivery proof, each kind's outcome REASON_CODES and
+"""Every lane's ordinary endings are KNOWN causes to the miss collector
+(``bin/lib/miss_signature``), recomputed from the lane's own sources: the
+chronology's delivery proof, each lane's outcome REASON_CODES and
 proof/holds.py's tables, so a new ending added without a registry line fails.
 Here, not in bin/tests: those sources import python-docx and the connector
 SDK, which only the runner's venv installs.
 
-The demand kind has no code of its own left to read (its endings' module went with its workspace kind on
+The demand lane has no code of its own left to read (its endings' module went with its workspace kind on
 2026-12-27); its codes stay in the registry for the rows already written.
 
 Every value is invented."""

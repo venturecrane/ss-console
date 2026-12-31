@@ -1,4 +1,4 @@
-"""Every sentence the demand kind's CODE writes into something the firm reads.
+"""Every sentence the demand lane's CODE writes into something the firm reads.
 
 The letter's own prose is the drafter's; the gap audit's rows are the
 auditor's. What is left is code's: the attorney-notes lines that say what was

@@ -1,7 +1,7 @@
-"""A kind of work the firm's workspace runs is one ``LaneJob`` row (work_kind_sitting.py, sitting_work_kinds.py): which kind of
-work a task is, what is checked before anything is taken, and how a sitting that did not finish tells the seat.
+"""A lane the firm's workspace runs is one ``LaneJob`` row (work_kind_sitting.py, sitting_work_kinds.py): which lane a
+job is, what is checked before anything is taken, and how a sitting that did not finish tells the seat.
 
-A made-up kind of work (``tally``) bound to a real pack kind; the runner itself is stood in by ``sit`` (each test
+A made-up lane (``tally``) bound to a real pack kind; the runner itself is stood in by ``sit`` (each test
 says the ending it returns), so these test the driver's order and its endings, not a kind."""
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ KIND = "negotiation_offers"  # any kind the pack holds: the stand-in ``sit`` nev
 
 
 class Seat:
-    """A seat that answers the kind's ops and records every call, in order."""
+    """A seat that answers the lane's ops and records every call, in order."""
 
     def __init__(self, take_ok: bool = True) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
@@ -230,7 +230,7 @@ def test_the_chronology_is_the_tables_first_work_kind_and_keeps_its_envelope_whe
 
 
 class WriteRefused(Seat):
-    """A seat that takes the task but answers its release or end write not ok (a dropped connection)."""
+    """A seat that takes the job but answers its release or end write not ok (a dropped connection)."""
 
     def __init__(self, refuse: str) -> None:
         super().__init__()
@@ -245,7 +245,7 @@ class WriteRefused(Seat):
 
 def test_a_timed_out_read_whose_release_did_not_land_is_held_never_quiet(tmp_path, monkeypatch) -> None:
     """The rule (sitting_end.py, above ``read_ending``): a quiet ``continue:`` only when the seat took the
-    release; one it did not take leaves the row the workspace's, so the task is held and mailed."""
+    release; one it did not take leaves the row the workspace's, so the job is held and mailed."""
     seen = Seen()
     said = "continue:listing_timeout_expired"
     assert _run(tmp_path / "a", _work_kind(seen, lay_out_says=said), Seat(), monkeypatch) == said
@@ -282,7 +282,7 @@ def test_a_declared_stop_whose_end_write_did_not_land_is_held_and_keeps_its_inpu
 def test_a_work_kind_envelope_read_that_failed_is_never_read_as_no_such_task(
     tmp_path, monkeypatch, error, ending
 ) -> None:
-    """The document queue says not_queued, then a kind's own envelope read fails: a timeout waits like any
+    """The document queue says not_queued, then a lane's own envelope read fails: a timeout waits like any
     read (``read_ending``), any other failure keeps its code; neither becomes ``envelope_not_queued``."""
 
     def driver(task_id: str, **kw: Any) -> str:

@@ -98,7 +98,7 @@ def test_the_read_is_handed_the_papers_up_front(tmp_path, pricing_path):
 
 @pytest.fixture
 def replay(tmp_path: Path, pricing_path: Path, monkeypatch):
-    """A finished seat task (inventory, fetch, extract done), its raw files
+    """A finished seat job (inventory, fetch, extract done), its raw files
     gone, then replayed offline from read1."""
     from test_litigation_rehearse import _inputs, _rehearsal, _seat
 

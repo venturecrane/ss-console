@@ -9,7 +9,7 @@ authored directory before a stage or a reprovision:
 
 It proves the contract the two repos share and that no fixture of ours can
 stand in for: the loader accepts the authored yaml and its pins; the authored
-proof of service and declaration, appended by the task, render and pass the
+proof of service and declaration, appended by the job, render and pass the
 authored ``format`` block; the authored eleven mediation sections pass the
 section-order check. A mismatch between the authored files and the runner
 fails here, not on a seat. The bodies below are invented; only the firm's

@@ -72,7 +72,7 @@ def test_an_approved_note_naming_capitalised_folders_is_not_held(mod: Any) -> No
 
 
 def test_the_same_words_from_the_model_are_still_held(mod: Any) -> None:
-    """The exemption is the note's, not the words': a task reply the model wrote
+    """The exemption is the note's, not the words': a job reply the model wrote
     the same way, or an unbound reply, still meets the staff rules."""
     held = _check(mod, APPROVED, _bound(mod, "demand_task"))
     assert held and held[0][1] == "emphasis_marks"

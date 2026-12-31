@@ -1,7 +1,7 @@
 """The court-dates recipe's review findings (PR #4357), each as the case that
-showed it: the discovery task keeps its breakdown, the read-back reads each
-case on its own pages, the firm's sections read the discovery the task holds,
-sourced dates, one event one row, a recipe that never refuses a task, and the
+showed it: the discovery job keeps its breakdown, the read-back reads each
+case on its own pages, the firm's sections read the discovery the job holds,
+sourced dates, one event one row, a recipe that never refuses a job, and the
 no-suit line. Invented data only; each test failed on the first commit."""
 
 from __future__ import annotations
@@ -64,11 +64,11 @@ def _d12_case() -> dict[str, Any]:
     return m
 
 
-# ---- 1. one recipe governs both PDFs: the discovery task's PDF loses its discovery ----------------
+# ---- 1. one recipe governs both PDFs: the discovery job's PDF loses its discovery ----------------
 def test_the_firm_recipe_does_not_strip_the_discovery_breakdown_from_the_discovery_task(tmp_path: Path):
     """discovery12/run.py builds its PDF with layout.for_firm(self.firm), the same
     recipe as the status list. The firm's recipe leaves out "discovery", so the
-    discovery task's print-out has no discovery, and its read-back skips the check."""
+    discovery job's print-out has no discovery, and its read-back skips the check."""
     m = _d12_case()
     lay = _lay(**FIRM_RECIPE)
     out, text = _build(tmp_path, [m], lay)
@@ -104,7 +104,7 @@ def test_the_read_back_reads_a_case_on_its_own_pages(tmp_path: Path):
     assert printout.check(out, planted, lay) != [], "a date missing from its case passes because another case prints it"
 
 
-# ---- 3. "Not in file" printed where the task holds the value ------------------------------------
+# ---- 3. "Not in file" printed where the job holds the value ------------------------------------
 def test_depositions_read_the_depositions_the_task_holds(tmp_path: Path):
     """No code writes m["depositions"]; the 12-section read has a depositions
     section, printed on the same page. The Depositions table says Not in file
@@ -197,13 +197,13 @@ def test_next_row_off_keeps_the_papers_trial_when_an_all_day_mediation_shares_it
 # ---- 6. layout validation -------------------------------------------------------------------------
 def test_a_bad_printout_recipe_does_not_refuse_every_litigation_task():
     """A recipe problem is a config_missing failure of every status list and
-    discovery task (__main__.py, litigation_work_kind._inputs_error), not a printout
+    discovery job (__main__.py, litigation_work_kind._inputs_error), not a printout
     that falls back to the default."""
     assert firm.validate(firm_data(printout={"title": ""})) == []
 
 
 def test_an_empty_printout_key_is_the_default():
-    """``printout:`` with nothing under it is YAML null: refused, and the kind of work with it."""
+    """``printout:`` with nothing under it is YAML null: refused, and the lane with it."""
     assert firm.validate(firm_data(printout=None)) == []
 
 

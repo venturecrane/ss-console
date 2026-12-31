@@ -1,6 +1,6 @@
-"""The voice a task is handed with its library (document_deliverables/support/handed.py), chosen by the seat's own selection
-(voice_inputs.VoiceOps over operator_connector_sdk.library.voice) for the attorney the task is laid out for. Here,
-where the SDK and the task runner are installed; the routes themselves are in document_deliverables/support/tests/
+"""The voice a job is handed with its library (document_deliverables/support/handed.py), chosen by the seat's own selection
+(voice_inputs.VoiceOps over operator_connector_sdk.library.voice) for the attorney the job is laid out for. Here,
+where the SDK and the jobs runner are installed; the routes themselves are in document_deliverables/support/tests/
 test_handed_routes.py. Every firm, attorney, file, rule and preference is test_attorney_voice.py's, invented."""
 
 from __future__ import annotations

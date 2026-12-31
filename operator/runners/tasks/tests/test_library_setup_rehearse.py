@@ -89,7 +89,7 @@ def test_the_look_compare_sees_a_changed_page_setup():
 
 
 def test_accept_dry_runs_the_accept_checks_files_nothing_and_prints_counts_only(capsys):
-    """Since 3b the accept task drops the custom XML the plain clean keeps, so the
+    """Since 3b the accept job drops the custom XML the plain clean keeps, so the
     made memo passes the root writer's check."""
     tool = _tool()
     client = _client()

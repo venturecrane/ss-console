@@ -1,6 +1,6 @@
 """A page's text signature: when two pages carry the same words. $0.
 
-One definition for every kind of work that asks whether two pages are the same page by
+One definition for every lane that asks whether two pages are the same page by
 their words: the chronology's exhibit merge (``stages/exhibit_merge``) and the
 exhibit build's second-copy rule (``drafting/exhibit_pages_rules.duplicates``).
 A page with too little text has no signature, so empty and near-empty pages

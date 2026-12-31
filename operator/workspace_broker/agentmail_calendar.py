@@ -1,6 +1,6 @@
 """One calendar invitation on an AgentMail send, validated and built here.
 
-WHY THIS EXISTS (ss-console#3264, ADR 0092 pending). An Operator keeps a
+WHY THIS EXISTS (ss-console#3264, ADR 0092 pending). A hosted agent keeps a
 calendar for the people it serves by SENDING them invitations: an iMIP
 message (RFC 6047) whose ``text/calendar`` part carries a ``METHOD:REQUEST``
 to create or move an event and ``METHOD:CANCEL`` to remove it. Proven live in

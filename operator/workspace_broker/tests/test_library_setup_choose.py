@@ -281,7 +281,7 @@ def _accept_running(broker) -> str:
 
 
 def _store(tmp_path: Path, broker):
-    """The REAL establishment spool (its status read is the one the kind polls)."""
+    """The REAL establishment spool (its status read is the one the lane polls)."""
     from workspace_broker.establishment_store import EstablishmentStore
 
     root = tmp_path / "spool"
@@ -324,7 +324,7 @@ DONORS = [{"file_id": "d-1", "matter_id": "m-3", "sha256": "d" * 64, "extra": "d
 
 
 def test_the_hunts_chart_donors_ride_the_choice_and_the_chart_source_rides_the_acceptance(live, tmp_path):
-    """The coordinator's decision on #3876: the accept task takes a chartless memo's
+    """The coordinator's decision on #3876: the accept job takes a chartless memo's
     tables' look from the firm's own chart memos the hunt named; the broker hands it
     the ids, and the acceptance carries which one was used."""
     broker, db, *_ = live

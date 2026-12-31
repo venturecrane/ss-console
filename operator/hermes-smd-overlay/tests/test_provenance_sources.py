@@ -433,7 +433,7 @@ _EXPECTED_NON_SEEDING: frozenset[str] = frozenset(
         # chose). The seat's own state, not a record a claim is quoted from.
         "couples_settings_read",
         # ss-console #2614: broker-authored counts and states of the chronology
-        # runner's tasks (documents read, pages, cents, a folder id). Not a
+        # runner's jobs (documents read, pages, cents, a folder id). Not a
         # record the agent could quote from; nothing here seeds a claim.
         "medchron_task_status",
         "medchron_allowance",

@@ -4,7 +4,7 @@ it keeps more.
 
 The incident (2026-12-14): the negotiation plan read ran past its 870 s bound three tries in a row, each try
 from nothing, and the seat's stderr (where the time went) was dropped with the timeout. Each test was seen
-failing with its guard switched off. Made-up apps, tasks and words only; the sentinel stands for a client's
+failing with its guard switched off. Made-up apps, jobs and words only; the sentinel stands for a client's
 words.
 """
 

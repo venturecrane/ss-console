@@ -32,7 +32,7 @@ def call_key_of(idem_key: str) -> str:
 
 class BatchWorker:
     """D38: reads the batch and the ``fail`` list from the brief; the first ``times`` runs of a failing batch
-    come back with its code, later runs succeed. Every run is recorded in the stand-ins' file (task, generation,
+    come back with its code, later runs succeed. Every run is recorded in the stand-ins' file (job, generation,
     call key, the ceiling it was given) before it answers, so a runner killed after a run counts it."""
 
     def __init__(self, db: Path, on_run: Callable[[], None] | None = None) -> None:

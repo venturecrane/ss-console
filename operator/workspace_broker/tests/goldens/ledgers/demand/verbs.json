@@ -83,13 +83,13 @@
   },
   "demand_task_rerun | root | empty": {
     "error": "ValueError",
-    "message": "no such task ",
+    "message": "no such job ",
     "ok": false
   },
   "demand_task_rerun | root | known job": {
     "accepted": false,
     "ok": true,
-    "reason": "task 01KTJ0BX000000000000000001 is submitted; only a finished task is re-run"
+    "reason": "job 01KTJ0BX000000000000000001 is submitted; only a finished job is re-run"
   },
   "demand_task_resume | gateway | empty": {
     "error": "PermissionError",

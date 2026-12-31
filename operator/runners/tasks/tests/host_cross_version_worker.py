@@ -1,11 +1,11 @@
-"""One task host in its own interpreter, for the cross-version check
+"""One job host in its own interpreter, for the cross-version check
 (``test_host_cross_version.py``).
 
-``python host_cross_version_worker.py`` runs with ONE version of the task
+``python host_cross_version_worker.py`` runs with ONE version of the jobs
 runner first on ``PYTHONPATH`` (the merge-base tree's or this tree's). It
-builds the cell's kind of work exactly as ``host_matrix_cells.Run.build`` does, over
+builds the cell's lane exactly as ``host_matrix_cells.Run.build`` does, over
 the seat the test process set up (its run dir, its broker on the real unix
-socket, its wake gateway, its environment, inherited), and then ticks the kind of work
+socket, its wake gateway, its environment, inherited), and then ticks the lane
 once per line it reads on stdin:
 
     {"now": <seat clock>, "ending": <the child's ending>, "stopping": <bool>}
@@ -16,7 +16,7 @@ and answers one line per tick, after ``REPLY``:
 
 A worker that exits and a fresh one that takes over the same seat is a
 Machine restart; a fresh one on the other version is a release landing (or
-rolled back) between two ticks of a task.
+rolled back) between two ticks of a job.
 """
 
 from __future__ import annotations

@@ -1,11 +1,11 @@
-"""Kept files: bytes a step keeps for the task and later steps read back by reference (D26, D27, D28).
+"""Kept files: bytes a step keeps for the job and later steps read back by reference (D26, D27, D28).
 
-A kept file is stored as ``<state dir>/kept/<task id>/<sha256>``, written whole
+A kept file is stored as ``<state dir>/kept/<job id>/<sha256>``, written whole
 (a temporary file, flushed, then renamed) before ``keep`` returns, so a kill
 leaves either nothing or the whole file. The same bytes kept twice are one
-file. A reference is ``{"name", "sha256", "size"}``; it carries no task, so
-the task that may read it is the one whose directory holds it: a reference from
-another task finds nothing and is refused.
+file. A reference is ``{"name", "sha256", "size"}``; it carries no job, so
+the job that may read it is the one whose directory holds it: a reference from
+another job finds nothing and is refused.
 
 Every path is opened relative to an already-open directory and never follows a
 link: the state directory is the runner's, but what lies under it is written by
@@ -17,10 +17,10 @@ that already rides in the result hash of the step that kept it.
 
 A step's file crosses the pipe in pieces of at most PIECE_BYTES. A keep larger
 than one piece is written, piece by piece in order, to ``.part-<id>`` in the
-task's directory (the id is the step's own random hex), and the last piece
+job's directory (the id is the step's own random hex), and the last piece
 hashes it and renames it to its sha256. A read larger than one piece is served
 a piece at a time by offset; the step checks the whole against its sha256. A
-part a kill left behind is removed with the task's other kept files.
+part a kill left behind is removed with the job's other kept files.
 """
 
 from __future__ import annotations
@@ -43,7 +43,7 @@ from document_deliverables.runs.ports.errors import WorkDeferred
 from document_deliverables.runs.ports.kept import MAX_KEPT_BYTES, MAX_WORK_FILE_BYTES, PIECE_BYTES
 
 #: What a step's keep leaves free on the volume. A keep that would pass it, or that meets a full disk while
-#: it writes, is never a refused call the step fails on: the task goes back to the queue (``no_space``), the
+#: it writes, is never a refused call the step fails on: the job goes back to the queue (``no_space``), the
 #: sitting ends, and nothing is half written (a chronology's exhibits filled a workspace volume, 2026-12-07,
 #: and the keep failed as "could not be stored: OSError").
 KEEP_SPARE_BYTES = 1024**3
@@ -51,7 +51,7 @@ NO_SPACE = "no_space"
 
 
 def _room(rt: Runtime, need: int) -> None:
-    """Defer the task (``no_space``) unless the state directory's volume keeps its spare after ``need`` bytes."""
+    """Defer the job (``no_space``) unless the state directory's volume keeps its spare after ``need`` bytes."""
     if shutil.disk_usage(rt.state_dir).free < need + KEEP_SPARE_BYTES:
         raise WorkDeferred(NO_SPACE)
 
@@ -61,7 +61,7 @@ def _full(exc: OSError) -> bool:
 
 
 def _held(task: int, sha: str, size: int) -> bool:
-    """Whether the task already keeps a file of this sha256 and size (a regular file, never a link)."""
+    """Whether the job already keeps a file of this sha256 and size (a regular file, never a link)."""
     try:
         st = os.stat(sha, dir_fd=task, follow_symlinks=False)
     except FileNotFoundError:
@@ -137,7 +137,7 @@ def _unlink_quietly(name: str, dir_fd: int) -> None:
 
 @contextmanager
 def _existing(state_dir: Path, task_id: int) -> Iterator[tuple[int, int] | None]:
-    """(kept directory, task directory) when both exist, else None. Never creates; a link raises (ELOOP)."""
+    """(kept directory, job directory) when both exist, else None. Never creates; a link raises (ELOOP)."""
     opened = [os.open(str(state_dir), os.O_RDONLY | os.O_DIRECTORY)]
     try:
         for name in ("kept", str(task_id)):
@@ -152,7 +152,7 @@ def _existing(state_dir: Path, task_id: int) -> Iterator[tuple[int, int] | None]
 
 
 def purge_task(state_dir: Path, task_id: int) -> int:
-    """Remove the task's kept files and then its directory; returns how many entries were removed.
+    """Remove the job's kept files and then its directory; returns how many entries were removed.
 
     A link is removed as a link, never followed. Anything keep never writes (a
     directory) is left in place, so probe_job still counts it. Nothing calls
@@ -176,7 +176,7 @@ def purge_task(state_dir: Path, task_id: int) -> int:
 
 
 def probe_task(state_dir: Path, task_id: int) -> int:
-    """How many entries remain in the task's kept directory; 0 when it is gone. A link raises, never 0."""
+    """How many entries remain in the job's kept directory; 0 when it is gone. A link raises, never 0."""
     with _existing(state_dir, task_id) as dirs:
         return 0 if dirs is None else len(os.listdir(dirs[1]))
 
@@ -197,7 +197,7 @@ def decode(data_b64: str) -> bytes:
 def ctx_keep(
     rt: Runtime, run: StepRun, name: str, data_b64: str, part: str | None = None, offset: int = 0
 ) -> dict[str, Any]:
-    """Ctx.keep on the runner's side: store the bytes for this task and return their reference.
+    """Ctx.keep on the runner's side: store the bytes for this job and return their reference.
 
     With ``part``, ``data_b64`` is the last piece of a file whose earlier pieces ``ctx_keep_piece``
     wrote at offsets before ``offset``.
@@ -219,7 +219,7 @@ def ctx_keep(
                 _write_at(task, sha, data)
     except OSError as exc:
         # A link where a directory should be: the step sees an error and its attempt fails as any
-        # refused call does. A full disk defers the task. Neither may reach the runner's loop.
+        # refused call does. A full disk defers the job. Neither may reach the runner's loop.
         if _full(exc):
             raise WorkDeferred(NO_SPACE) from exc
         raise CtxRefused(f"kept file {sha[:12]} could not be stored: {type(exc).__name__}") from exc
@@ -359,7 +359,7 @@ def _copy_or_set_pending(rt: Runtime, task: int, sha: str, size: int, source: Pa
 
 
 def unkept(state_dir: Path, task_id: int, refs: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The references among ``refs`` whose file this task does not keep yet."""
+    """The references among ``refs`` whose file this job does not keep yet."""
     with _existing(state_dir, task_id) as dirs:
         if dirs is None:
             return list(refs)
@@ -368,7 +368,7 @@ def unkept(state_dir: Path, task_id: int, refs: list[dict[str, Any]]) -> list[di
 
 def keep_pending(rt: Runtime, run: StepRun, refs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Keep each work file of ``refs`` that waits as pending (``keep_path``); returns those with no pending
-    file left to keep (lost meanwhile). Defers the task (``no_space``) while the volume still has no room."""
+    file left to keep (lost meanwhile). Defers the job (``no_space``) while the volume still has no room."""
     lost = []
     with _task_dir(rt.state_dir, run.task_id) as task:
         for ref in refs:
@@ -397,9 +397,9 @@ def keep_pending(rt: Runtime, run: StepRun, refs: list[dict[str, Any]]) -> list[
 # -- a step's scratch folder, and keeping a file from it by name -------------------------------------
 #
 # A step that makes a file too large to hold in memory writes it in its own scratch folder,
-# ``<state dir>/scratch/<task id>/<attempt id>``, and keeps it by name: the runner copies it from
-# disk in pieces, so its bytes never cross the pipe. One attempt of a task runs at a time, so the
-# folder of any earlier attempt is removed when a new one is made, and the runner removes the task's
+# ``<state dir>/scratch/<job id>/<attempt id>``, and keeps it by name: the runner copies it from
+# disk in pieces, so its bytes never cross the pipe. One attempt of a job runs at a time, so the
+# folder of any earlier attempt is removed when a new one is made, and the runner removes the job's
 # scratch when each attempt ends (``drop_scratch``). Nothing in it outlives its attempt.
 
 _SCRATCH = "scratch"
@@ -421,7 +421,7 @@ def ctx_scratch(rt: Runtime, run: StepRun) -> str:
 
 
 def drop_scratch(state_dir: Path, task_id: int) -> None:
-    """Remove the task's scratch folders. Nothing to remove is not an error."""
+    """Remove the job's scratch folders. Nothing to remove is not an error."""
     _remove_tree(state_dir / _SCRATCH / str(task_id))
 
 
@@ -503,14 +503,14 @@ def _copy_open(dir_fd: int, name: str, source: Any) -> None:
 
 
 class KeptFileRefused(ValueError):
-    """A reference this task never kept, whose bytes no longer match, or that cannot be read safely."""
+    """A reference this job never kept, whose bytes no longer match, or that cannot be read safely."""
 
 
 def read_kept(state_dir: Path, task_id: int, ref: dict[str, Any]) -> bytes:
     """The bytes of a kept file of ``job_id``, checked against its reference.
 
     The one reader of kept files, for Ctx.kept and for a model adapter that
-    must hand a referenced file's bytes to its provider (D26): the task is the
+    must hand a referenced file's bytes to its provider (D26): the job is the
     first field of the idem key the adapter is given (``spend.parse_call_idem_key``).
     """
     sha = ref.get("sha256")
@@ -522,14 +522,14 @@ def read_kept(state_dir: Path, task_id: int, ref: dict[str, Any]) -> bytes:
     except OSError as exc:
         raise KeptFileRefused(f"kept file {sha[:12]} cannot be read safely: {type(exc).__name__}") from exc
     if data is None:
-        raise KeptFileRefused(f"this task kept no file {sha[:12]}")
+        raise KeptFileRefused(f"this job kept no file {sha[:12]}")
     if hashlib.sha256(data).hexdigest() != sha or len(data) != ref.get("size"):
         raise KeptFileRefused(f"kept file {sha[:12]} no longer matches its reference")
     return data
 
 
 def ctx_kept(rt: Runtime, run: StepRun, ref: dict[str, Any], offset: int | None = None) -> str:
-    """Ctx.kept on the runner's side: the bytes of a reference this task kept, base64-encoded.
+    """Ctx.kept on the runner's side: the bytes of a reference this job kept, base64-encoded.
 
     A file of at most one piece comes whole, checked against its sha256 here. A larger one comes one
     piece at a time from ``offset``, its size checked here and its sha256 by the step over the whole.
@@ -562,7 +562,7 @@ def _read_piece(state_dir: Path, task_id: int, ref: dict[str, Any], offset: int)
             try:
                 fd = os.open(sha, os.O_RDONLY | _NO_LINK, dir_fd=task)
             except FileNotFoundError:
-                raise KeptFileRefused(f"this task kept no file {sha[:12]}") from None
+                raise KeptFileRefused(f"this job kept no file {sha[:12]}") from None
             with os.fdopen(fd, "rb") as fh:
                 if os.fstat(fh.fileno()).st_size != ref.get("size"):
                     raise KeptFileRefused(f"kept file {sha[:12]} no longer matches its reference")

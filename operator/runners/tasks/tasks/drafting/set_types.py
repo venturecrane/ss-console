@@ -1,6 +1,6 @@
-"""The served set types a response task knows (``served.SET_TYPES``), in a
+"""The served set types a response job knows (``served.SET_TYPES``), in a
 module of their own so the firm file's schema (``rules_uncoded.validate``)
-reads them without loading the kind of work (``served`` imports the seat switches)."""
+reads them without loading the lane (``served`` imports the seat switches)."""
 
 from __future__ import annotations
 

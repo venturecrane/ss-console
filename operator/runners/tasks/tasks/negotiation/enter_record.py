@@ -1,7 +1,7 @@
 """The record the firm's workspace sends the seat for one negotiation watch run, checked: only what its readers
 listed for each matter. Pure.
 
-    {"job": <task id>, "asks": <the instructions the readers answered>, "seen": <the plan's "seen">,
+    {"job": <job id>, "asks": <the instructions the readers answered>, "seen": <the plan's "seen">,
      "cents"?: <the run's spend so far, whole cents>,
      "documents": [{"file_id", "sha256"} a new document read | {"file_id", "failed": <code>}
                    | {"file_id", "later": <code>} one left for the next sitting (the spend limit)],
@@ -131,7 +131,7 @@ def parse(rec: Any, task_id: str, env: dict[str, Any]) -> dict[str, Any]:
     """The record's values, checked (``Refused`` when it is not one)."""
     rec = both_names.file_fields(rec)
     if not isinstance(rec, dict) or str(rec.get("task") or "") != task_id:
-        raise Refused("the record names this task")
+        raise Refused("the record names this job")
     seen = str(rec.get("seen") or "")
     if not re.fullmatch(r"[0-9a-f]{16,64}", seen):
         raise Refused("seen is the plan's seen, repeated")

@@ -82,7 +82,7 @@ def test_a_census_stop_dropped_for_a_ledger_code_is_named(reg):
     out = _lines(reg, rows, reqs)
     assert "ATTRIBUTE now separated=0 vs_now=+0" in out
     assert "ATTRIBUTE now_but_census_stop_always separated=1 vs_now=+1" in out
-    # what the census stop knew that the ledger miss did not: here the stage and the hardcoded kind
+    # what the census stop knew that the ledger miss did not: here the stage and the hardcoded lane
     assert [ln for ln in out if ln.startswith("CENSUSSTOP ")] == [
         "CENSUSSTOP c01 row=r1 census=drafting--medchron--stop--intake--list_matter--x "
         "ledger=medchron--medchron--stop--x--list_matter--x differs=stage,work_kind"
@@ -123,8 +123,8 @@ def test_a_retry_after_the_earlier_task_ended_is_not_a_duplicate(reg):
 
 
 def test_a_work_kind_hold_is_read_from_the_brokers_audit_row_with_its_kind_of_task(reg):
-    # DRAFTING_TASK_KIND_HELD: the broker's row for the kind gate's same-state note,
-    # on the ledger the hourly collector reads (review r30 H2; no task table is read).
+    # DRAFTING_TASK_KIND_HELD: the broker's row for the lane gate's same-state note,
+    # on the ledger the hourly collector reads (review r30 H2; no job table is read).
     rows = [_row("DRAFTING_TASK_SUBMITTED", 1, task_id=J[1], document_class="discovery_response", mode="revise"),
             _row("DRAFTING_TASK_KIND_HELD", 2, task_id=J[1], state="submitted", document_class="discovery_response",
                  reason="lane_unproven: document-drafter.revise_discovery_response"),
@@ -151,7 +151,7 @@ def test_a_hand_finish_never_counts_toward_separation_and_the_key_never_decides_
     reqs = [mh.Request("r1", [J[1]], hand={"c01"}), mh.Request("r2", [J[2], J[3]], hand={"c02"}, hand_done=True)]
     got = {v.cause: (v.verdict, v.own) for v in mh.judge(reqs, mh.signatures(reqs, misses))[0]}
     assert got["c01"] == ("SHARED", 0)  # its only other signature is r2's stop too; the helped one is not a cause
-    assert got["c02"] == ("SEPARATED", 1)  # by its second task's stop
+    assert got["c02"] == ("SEPARATED", 1)  # by its second job's stop
     out = _lines(reg, rows, reqs)
     assert "ATTRIBUTE now separated=1 vs_now=+0" in out
     assert "ATTRIBUTE proof_1_collector separated=1 vs_now=+0" in out

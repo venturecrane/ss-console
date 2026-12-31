@@ -1,4 +1,4 @@
-"""The litigation task end to end on a fake seat and a scripted model: the
+"""The litigation job end to end on a fake seat and a scripted model: the
 staged walk, the read-back, the state commit, resume, holds and failures."""
 
 from __future__ import annotations

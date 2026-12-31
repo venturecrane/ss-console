@@ -29,7 +29,7 @@ THREADS = {FORM: "conv-form", RFA: "conv-rfa", NEW: "conv-new"}
 
 
 def _deliver(broker, writer, ref: str, names: list[str], *, klass: str = RESPONSE, tag: str = "x") -> str:
-    """A delivered task of ``klass`` filing one document per name, proven by file id."""
+    """A delivered job of ``klass`` filing one document per name, proven by file id."""
     out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=ref, document_class=klass))
     jid = out["task_id"]
     call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="running", fields={})
@@ -147,7 +147,7 @@ def test_new_paper_served_is_still_a_fresh_draft(tmp_path) -> None:
 
 def test_more_documents_asked_for_stay_a_new_task_not_a_refusal(tmp_path) -> None:
     """A change word in one sentence, new documents asked for in another: the new documents are a
-    new task, as before. FALSIFIER: return the refusal before the new-documents check and this
+    new job, as before. FALSIFIER: return the refusal before the new-documents check and this
     request for new work goes to SMD instead of being drafted."""
     broker, queue, _form, _rfa = _two_requests(tmp_path)
     text = "Please revise the caption. Also prepare special interrogatories to the school district."

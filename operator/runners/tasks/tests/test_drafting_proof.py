@@ -1,4 +1,4 @@
-"""The drafting task's proven delivery (2026-10-13): the independent review on
+"""The drafting job's proven delivery (2026-10-13): the independent review on
 its own model (never the drafter's), SMD's redo and release, and the read-back
 by file id, size and sha256 before the verdict may say delivered.
 

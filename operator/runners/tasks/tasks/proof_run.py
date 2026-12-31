@@ -1,24 +1,24 @@
-"""The proof run: a held task's twin, run by its own kind of work, stopped before the
-write stage (``proof_mode.py``), so SMD can prove a kind of work within hours.
+"""The proof run: a held job's twin, run by its own lane, stopped before the
+write stage (``proof_mode.py``), so SMD can prove a lane within hours.
 
-HOW IT IS ASKED FOR. ``tasks lane-proof dry-run <task_id>`` (root, on the
-seat) drops ``.prove-<task_id>.json`` into the kind's queue, the same
+HOW IT IS ASKED FOR. ``jobs lane-proof dry-run <job_id>`` (root, on the
+seat) drops ``.prove-<job_id>.json`` into the lane's queue, the same
 marker-in-the-queue shape as a resume (``resume.py``: the daemon is the only
-process that runs a child in the kind's cgroup). A forged marker buys nothing:
-a proof run writes nothing to the firm and proves nothing by itself; a kind of work is
+process that runs a child in the lane's cgroup). A forged marker buys nothing:
+a proof run writes nothing to the firm and proves nothing by itself; a lane is
 proven only by ``accept``, which is root, on the seat, with SMD's verify id.
 
-HOW IT RUNS. Inside the kind's own thread, from ``claim_next``, only when that
-kind of work is idle, so it never competes with a live task for the kind's memory cap.
-The twin is the held task's envelope in a separate tree
-(``<run_dir>/lane-proofs/<kind>/<attempt>/<task_id>``) driven by a copy of the
-kind object whose broker READS through (allowance, month spend) and whose
-``record`` writes nothing: the firm's task row never moves, no wake is queued
-where the deliver loop looks, and no notice reaches a broker. A kind of work with a
+HOW IT RUNS. Inside the lane's own thread, from ``claim_next``, only when that
+lane is idle, so it never competes with a live job for the lane's memory cap.
+The twin is the held job's envelope in a separate tree
+(``<run_dir>/kind-proofs/<lane>/<attempt>/<job_id>``) driven by a copy of the
+lane object whose broker READS through (allowance, month spend) and whose
+``record`` writes nothing: the firm's job row never moves, no wake is queued
+where the deliver loop looks, and no notice reaches a broker. A lane with a
 persistent cursor (litigation, negotiation) gets a throwaway COPY of the real
-one (``seed_state``): a proof measures what the live task would do from the
-state the live task reads. 2026-10-13: the A&P litigation proof ran on an
-EMPTY state, read every matter fresh and passed, while the live task on the
+one (``seed_state``): a proof measures what the live job would do from the
+state the live job reads. 2026-10-13: the A&P litigation proof ran on an
+EMPTY state, read every matter fresh and passed, while the live job on the
 same scope held at the gates on the stored seed. The copy is written by the
 twin and thrown away with it; nothing is ever copied back.
 
@@ -30,7 +30,7 @@ sufficient: someone reads the artifacts before ``accept`` (an automated green
 is not a review; the 2026-10-12 discovery set passed its own gates with a
 false declaration in it).
 
-A twin is kept 72 h, like a finished task, then removed: a chronology's data is
+A twin is kept 72 h, like a finished job, then removed: a chronology's data is
 a gigabyte and the volume is ten.
 """
 
@@ -57,20 +57,20 @@ MARKER_PREFIX = ".prove-"
 PROOFS_DIR = "kind-proofs"
 RESULT = "proof.json"
 KEEP_HOURS = 72.0
-#: Envelopes SMD keeps for a kind of work still being proven (``keep``), under the run
-#: dir, root-only: a task dir is wiped 72 h after it ends, and on 2026-10-14 the
-#: only composed discovery request on the seat was due to go while its kind of work was
+#: Envelopes SMD keeps for a lane still being proven (``keep``), under the run
+#: dir, root-only: a job dir is wiped 72 h after it ends, and on 2026-10-14 the
+#: only composed discovery request on the seat was due to go while its lane was
 #: still being fixed. The envelope is all a proof run reads (it pulls the
 #: matter afresh), so that is all that is kept: the request, never the records.
 KEPT_DIR = "proof-envelopes"
 KEPT_DAYS = 14.0
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
-#: A tick's result that leaves the marker for the next tick (the task did not run).
+#: A lane result that leaves the marker for the next tick (the job did not run).
 RETRY_RESULTS = frozenset({"deferred", "waiting", "interrupted"})
 
 
 class ProofBroker:
-    """Reads through to the kind's broker; every ``record`` is kept here and
+    """Reads through to the lane's broker; every ``record`` is kept here and
     written nowhere."""
 
     def __init__(self, inner: Any) -> None:
@@ -90,9 +90,9 @@ def proofs_root(run_dir: Path, work_kind: str) -> Path:
 
 
 def twin(d: Any, root: Path) -> Any:
-    """A copy of the kind ``d`` whose task dirs live under ``root``, whose broker
+    """A copy of lane ``d`` whose job dirs live under ``root``, whose broker
     writes nothing, whose child runs in proof mode, and whose heartbeat is
-    silent (the real kind's heartbeat file is the real kind's)."""
+    silent (the real lane's heartbeat file is the real lane's)."""
     cls = type(d)
     sub = type(
         f"Proof{cls.__name__}",
@@ -109,7 +109,7 @@ def twin(d: Any, root: Path) -> Any:
 
 
 def seed_state(d: Any, root: Path) -> Path:
-    """The twin's state dir: a copy of the kind's real one when it exists
+    """The twin's state dir: a copy of the lane's real one when it exists
     (made once per attempt, so a resumed proof keeps its own progress), an
     empty dir otherwise. Read from the real dir, written only under ``root``."""
     dest = Path(root) / "state"
@@ -120,14 +120,14 @@ def seed_state(d: Any, root: Path) -> Path:
         shutil.copytree(real, dest, symlinks=False, ignore_dangling_symlinks=True)
         chown = getattr(d, "_chown_child", None)
         if callable(chown):
-            chown(dest)  # the child owns the copy, as it owns its task dir
+            chown(dest)  # the child owns the copy, as it owns its job dir
     return dest
 
 
 def request(queue: Path, task_id: str) -> Path:
     """The marker the CLI writes. The attempt stamp names the twin's tree."""
     if not _ULID.match(task_id):
-        raise ValueError(f"{task_id!r} is not a task id")
+        raise ValueError(f"{task_id!r} is not a job id")
     marker = Path(queue) / f"{MARKER_PREFIX}{task_id}.json"
     asked = {"task_id": task_id, "attempt": time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())}
     marker.write_text(json.dumps(both_names.stored(asked)))
@@ -181,7 +181,7 @@ def _artifacts(jd: Path) -> list[dict[str, Any]]:
 
 
 def _spend_cents(items: list[dict[str, Any]]) -> int:
-    # A chronology's per-unit ``dollars`` is the TASK's whole spend so far
+    # A chronology's per-unit ``dollars`` is the JOB's whole spend so far
     # (driver.Budget reads every unit's ledger): taken once, never summed.
     cents = max((int(round(float(i.get("dollars") or 0) * 100)) for i in items), default=0)
     return cents + sum(int(i.get("cents") or 0) for i in items)
@@ -205,11 +205,11 @@ def kept_dir(run_dir: Path, work_kind: str) -> Path:
 
 
 def keep(run_dir: Path, work_kind: str, task_dir: Path, task_id: str) -> Path:
-    """Copy a finished task's envelope where a proof run still finds it after
-    the task dir is wiped (``source_envelope``), for ``KEPT_DAYS``. Root-only,
-    like the queue it stands in for. Refuses a task with no envelope."""
+    """Copy a finished job's envelope where a proof run still finds it after
+    the job dir is wiped (``source_envelope``), for ``KEPT_DAYS``. Root-only,
+    like the queue it stands in for. Refuses a job with no envelope."""
     if not _ULID.match(task_id):
-        raise ValueError(f"{task_id!r} is not a task id")
+        raise ValueError(f"{task_id!r} is not a job id")
     src = Path(task_dir) / task_id / "envelope.json"
     if not src.is_file():
         raise FileNotFoundError(f"no envelope in {src.parent}")
@@ -227,7 +227,7 @@ def keep(run_dir: Path, work_kind: str, task_dir: Path, task_id: str) -> Path:
 
 
 def run_pending(d: Any) -> bool:
-    """Run the oldest proof marker in this kind's queue, if any. True when the
+    """Run the oldest proof marker in this lane's queue, if any. True when the
     tick was spent on it (the caller claims nothing this tick)."""
     _wipe_old(d, d.clock())
     if not d.queue.is_dir() or sticky_level(d.sticky_db) == "HARD_STOP":
@@ -248,14 +248,14 @@ def run_pending(d: Any) -> bool:
     root = proofs_root(d.run_dir, d.WORK_KIND) / attempt
     env = source_envelope(d, task_id)
     if env is not None and not _runs_on_seat(d, env):
-        why = "this kind of work has no run of its own on the seat for this task; the firm's workspace does it"
+        why = "this lane has no run of its own on the seat for this job; the firm's workspace does it"
         _finish(root, task_id, d, {"status": "refused", "why": why})
         marker.unlink(missing_ok=True)
         return True
     jd = root / task_id
     if not (jd / "envelope.json").is_file():
         if env is None:
-            _finish(root, task_id, d, {"status": "refused", "why": "no envelope for that task in this kind of work"})
+            _finish(root, task_id, d, {"status": "refused", "why": "no envelope for that job in this lane"})
             marker.unlink(missing_ok=True)
             return True
         jd.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -275,9 +275,9 @@ def _runs_on_seat(d: Any, env: Path) -> bool:
 
 
 def source_envelope(d: Any, task_id: str) -> Path | None:
-    """The envelope a proof run copies: the held task's, still in the queue,
-    or else a FINISHED task's of this kind of work, still in its task dir (wiped at 72 h).
-    The second is how SMD proves a kind of work before the firm next asks for it: a
+    """The envelope a proof run copies: the held job's, still in the queue,
+    or else a FINISHED job's of this lane, still in its job dir (wiped at 72 h).
+    The second is how SMD proves a lane before the firm next asks for it: a
     real request's own envelope, run again without filing, no ledger row and
     no allowance used (2026-10-13, the lead's proactive-proof ask)."""
     kept = kept_dir(d.run_dir, d.WORK_KIND) / f"{task_id}.json"
@@ -289,7 +289,7 @@ def source_envelope(d: Any, task_id: str) -> Path | None:
 
 def _traversable(d: Any, root: Path) -> None:
     """The tree down to the twin, root-owned and group child EXECUTE-ONLY, the
-    modes ``jobs/`` has (entrypoint.sh): the child must reach its own task dir
+    modes ``jobs/`` has (entrypoint.sh): the child must reach its own job dir
     and must not list the others. Only where a child uid exists (the seat)."""
     if not d.child_uid:
         return
@@ -299,7 +299,7 @@ def _traversable(d: Any, root: Path) -> None:
     top = Path(d.run_dir) / PROOFS_DIR
     for p in (top, top / d.WORK_KIND, root):
         os.chown(p, 0, gid)
-        # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions - root-owned, group execute-only: the tightest mode that lets the child traverse to its own dir (the tasks/ tree's mode).
+        # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions - root-owned, group execute-only: the tightest mode that lets the child traverse to its own dir (the jobs/ tree's mode).
         os.chmod(p, 0o710)
 
 

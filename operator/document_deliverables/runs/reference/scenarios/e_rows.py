@@ -113,7 +113,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="e_lookup_drain_between_turns",
-        title="A release drains the runner after turn 2: the task pauses at the turn boundary and resumes there after restart",
+        title="A release drains the runner after turn 2: the job pauses at the turn boundary and resumes there after restart",
         kind="lookup",
         inputs=_INPUTS,
         world=_WORLD,

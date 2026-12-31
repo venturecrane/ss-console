@@ -132,11 +132,11 @@ _REASON_HINTS: dict[str, str] = {
     ),
     "no_inbox_id": "No inbox was recorded for the original message, so there is nothing to thread into.",
     "fixed_wording": (
-        "This reply is its task's fixed wording and nothing else. Nothing was sent "
+        "This reply is its job's fixed wording and nothing else. Nothing was sent "
         "and the one reply is still yours. Draft the reply again with exactly the "
         "text below as the whole body: no greeting, no sign-off, no other sentence."
     ),
-    # A turn's required sentences (relay step 5a), not a task's whole reply: the
+    # A turn's required sentences (relay step 5a), not a job's whole reply: the
     # sentences go as paragraphs, in any order, beside the rest of the answer.
     "fixed_wording_paragraphs": (
         "This reply must carry the required sentence or sentences quoted below. Nothing "
@@ -185,8 +185,8 @@ _STOP_GUIDANCE = "Do not draft this reply again."
 #: pinned equal by test): such a hold is told the paragraph rule, never the
 #: broker's whole-body one, which would contradict its own detail.
 SAY_REFUSAL_LEAD = "fixed_wording: nothing was sent and the one reply is still yours. The reply "
-#: The broker's quoted wording: a held task's two or three sentences, or a
-#: delivered task's whole reply (a drafted document's marker and caption lines).
+#: The broker's quoted wording: a held job's two or three sentences, or a
+#: delivered job's whole reply (a drafted document's marker and caption lines).
 _MAX_EXACT_DETAIL_LEN = 6000
 
 #: A reply that promised a follow-up the broker could not record, so it sent nothing (``relay.PromiseUnrecorded``).

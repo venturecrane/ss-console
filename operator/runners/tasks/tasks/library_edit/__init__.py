@@ -2,7 +2,7 @@
 with nobody at SMD doing anything (design 2026-11-06, "What a firm
 experiences" paragraph 5, "How it is built" paragraph 4).
 
-WHAT HAPPENS. A drafting or demand task asks the resolver which file it is made
+WHAT HAPPENS. A drafting or demand job asks the resolver which file it is made
 in. When the resolver answers with the accepted file AND reports that the
 library holds a newer saved version of it (``Resolution.newer``), that version
 is the firm's own save. :func:`consider`:
@@ -11,14 +11,14 @@ is the firm's own save. :func:`consider`:
 2. cleans it and checks it against the slot's accepted copy, the seat-kept one
    by fingerprint (``check.py``: every step a code);
 3. on a pass, makes THIS draft in the cleaned bytes with no one's yes: the
-   resolution the task uses is the firm's version, ``accepted_by``
+   resolution the job uses is the firm's version, ``accepted_by``
    ``firm_made``, with the case system's version id and the cleaned bytes'
    sha256 (two values: the version the firm saved and the bytes we kept). The
-   task leaves the acceptance in its data folder (:data:`EDIT_JSON`,
+   job leaves the acceptance in its data folder (:data:`EDIT_JSON`,
    :data:`EDIT_DOCX`) and the root daemon hands it to the root writer after
    the child (``handoff.py``), through the same spool and intake scope 3b built
    (``library_accept``); the record says ``accepted_pending_install`` because a
-   task cannot write the root store and the intake answers after the draft;
+   job cannot write the root store and the intake answers after the draft;
 4. on a refusal, makes the draft in the accepted copy, exactly as before this
    piece, and leaves the refusal's code for the daemon to page SMD with. The
    firm is told nothing here (``library_setup_wording.EDIT_NOT_USED``, behind
@@ -52,7 +52,7 @@ from operator_connector_sdk.library.resolver import ATTORNEY_FILE
 
 from . import check
 
-#: What the task leaves for the root daemon in its data folder.
+#: What the job leaves for the root daemon in its data folder.
 EDIT_JSON = "library-edit.json"
 EDIT_DOCX = "library-edit.docx"
 #: The record's ``install`` before the intake has answered (3b's two-value answer).
@@ -98,7 +98,7 @@ def _fetch(store: Any, res: Resolution) -> bytes | None:
 
 
 def consider(res: Resolution, store: Any, cls: str) -> Considered:
-    """The resolution a task's document is made in, a firm's newer save considered.
+    """The resolution a job's document is made in, a firm's newer save considered.
     ``cls`` is the kind the firm-base plan loads a marked file as. Never raises
     for the firm's file: every way it cannot be used is a code."""
     if res.status != RESOLVED or res.newer is None or res.file is None or res.data is None:

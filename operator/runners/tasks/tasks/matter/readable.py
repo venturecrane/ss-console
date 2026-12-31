@@ -1,9 +1,9 @@
-"""Which pages of a firm's PDF can be read from their text layer, per kind of work.
+"""Which pages of a firm's PDF can be read from their text layer, per lane.
 
-Every "no usable text" rule the kinds of work had, moved here verbatim under its own
-name (wave 5). They are NOT one rule: each kind's row in ``policy`` names its
+Every "no usable text" rule the lanes had, moved here verbatim under its own
+name (wave 5). They are NOT one rule: each lane's row in ``policy`` names its
 family, and :func:`plan` applies that family and nothing else. Calibration
-notes stay with each rule, because each threshold was measured on a kind's own
+notes stay with each rule, because each threshold was measured on a lane's own
 delivered runs.
 
 * ``litigation``: a page under the 25-character
@@ -306,11 +306,11 @@ def needs_reading(p: dict[str, Any]) -> bool:
 # ---- the one entry -------------------------------------------------------------------------
 @dataclass
 class Plan:
-    """What a kind of work does with each page of one PDF (0-based page indexes)."""
+    """What a lane does with each page of one PDF (0-based page indexes)."""
 
     #: Pages sent to paid reading at extract.
     read: list[int] = field(default_factory=list)
-    #: Pages with no usable text that are NOT read now (marked with the kind's
+    #: Pages with no usable text that are NOT read now (marked with the lane's
     #: ``deferred`` text).
     deferred: list[int] = field(default_factory=list)
     #: The chronology only: the whole file goes to vision (layer absent or junk).
@@ -320,7 +320,7 @@ class Plan:
 
 
 def plan(pages: list[str], policy: Policy, images: list[bool] | None = None) -> Plan:
-    """The kind's own decision over a PDF's page texts (``images``: whether each
+    """The lane's own decision over a PDF's page texts (``images``: whether each
     page carries an image, demand's rule). The chronology's per-page image
     test needs the open document and is :func:`vision_pages`."""
     family = policy.readable

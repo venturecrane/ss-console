@@ -1,10 +1,10 @@
-"""A password-locked PDF a firm puts in a matter, through every kind of work that reads one.
+"""A password-locked PDF a firm puts in a matter, through every lane that reads one.
 
-2026-10-28: a chronology task crashed in billing on a locked bill (fixed in
+2026-10-28: a chronology job crashed in billing on a locked bill (fixed in
 #3596). The same reader call, pymupdf touching a page of a file that needs a
-password, sat in other kinds of work. pymupdf opens a locked file without complaint
+password, sat in other lanes. pymupdf opens a locked file without complaint
 and counts its pages; it raises "document closed or encrypted" only when a
-page is read. Each kind of work now asks ``unopened.locked`` first and names the file
+page is read. Each lane now asks ``unopened.locked`` first and names the file
 with ``unopened.REASON`` the way it already names a file it cannot read.
 
 Every test here failed on main before this change (recorded in the PR).
@@ -55,7 +55,7 @@ def test_the_shared_check_tells_a_locked_file_from_one_locked_only_against_editi
     assert unopened.is_password(unopened.Locked())
 
 
-# ---- litigation status task ----------------------------------------------------------------
+# ---- litigation status job ----------------------------------------------------------------
 def test_litigation_a_locked_file_is_a_password_failure_record(tmp_path: Path) -> None:
     p = tmp_path / "Motion.pdf"
     p.write_bytes(make_locked_pdf(["NOTICE OF MOTION"]))

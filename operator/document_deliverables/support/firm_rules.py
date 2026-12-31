@@ -77,7 +77,7 @@ def kind_of(slot: str) -> tuple[str, str | None]:
     kind, its library files by slot. A name that is no slot is the kind before its first dot. The pack's name for a
     document class (``discovery_responses``, ``legal_memo``) is that class (:func:`class_of`): rules are recorded
     under the class, and a row or a lead may name the pack's kind."""
-    from operator_connector_sdk.library import ledger  # pyright: ignore[reportMissingImports] - the tasks venv's
+    from operator_connector_sdk.library import ledger  # pyright: ignore[reportMissingImports] - the jobs venv's
 
     try:
         kind, variant = ledger.parse_slot(slot)
@@ -97,7 +97,7 @@ def reader_of(kind: str, variant: str | None = None) -> str | None:
     """Who a document of ``kind`` (and ``variant``) is written for (the document-kind registry), or None when it cannot
     be read."""
     try:
-        from operator_connector_sdk.library import readers  # pyright: ignore[reportMissingImports] - the tasks venv's
+        from operator_connector_sdk.library import readers  # pyright: ignore[reportMissingImports] - the jobs venv's
     except ImportError:
         return None
     return readers.reader_for(kind, variant)

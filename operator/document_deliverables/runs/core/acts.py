@@ -18,16 +18,16 @@ ASK_KINDS = ("ask_helper", "ask_approver")
 # A receiver with a lookup that raised this many times on one act, each time with the lookup
 # saying it was not applied, is not going to take it: a person looks, rather than a loop.
 RAISES_BEFORE_HELP = 2
-# Where a task can be when one of its effects goes wrong and help may still open for it. A task
+# Where a job can be when one of its effects goes wrong and help may still open for it. A job
 # already waiting (on a person, or on help for another obstacle) is not asked again: the
-# effect's state records the obstacle, and effects.finish() opens help for it if the task comes back.
+# effect's state records the obstacle, and effects.finish() opens help for it if the job comes back.
 _HELP_FROM = ("running", "queued")
 
 
 def acts_held(conn: sqlite3.Connection) -> set[int]:
-    """The tasks none of whose outside acts may be performed now.
+    """The jobs none of whose outside acts may be performed now.
 
-    A task waiting on help, or with an act of its current generation whose outcome is unknown or whose
+    A job waiting on help, or with an act of its current generation whose outcome is unknown or whose
     read-back failed, sends no act until a person settles it (help_cleared): its acts were staged
     together, and doing the later ones over an earlier one that may not have landed is a second wrong
     thing, not a recovery. (Twin, 2026-12-07: a draft cut short by a kill went unknown, and the note
@@ -46,7 +46,7 @@ def on_raise(rt: Runtime, eff: sqlite3.Row, *, has_lookup: bool) -> None:
     """The receiver raised while performing (D14).
 
     With a lookup, the first raise leaves the act pending and ``attempted`` so the next send
-    looks it up before performing, and a task running under a claim goes back to queued for
+    looks it up before performing, and a job running under a claim goes back to queued for
     that. A second raise on the same act (its lookup having said not applied) is unknown and
     help. Without a lookup the act may or may not have happened, so it is never sent again.
     """
@@ -90,7 +90,7 @@ def _open_effect_help(rt: Runtime, conn: sqlite3.Connection, eff: sqlite3.Row, c
     """Help over one effect, inside the caller's transaction.
 
     A request to a person (a helper or an approver) whose delivery is unknown opens no help
-    of its own: the task already waits on that person, and that wait's deadline decides.
+    of its own: the job already waits on that person, and that wait's deadline decides.
     """
     task_id = int(eff["job_id"])
     if eff["act"] in ASK_KINDS or store.task(conn, task_id)["state"] not in _HELP_FROM:

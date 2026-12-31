@@ -249,7 +249,7 @@ def test_the_old_document_key_reads_as_unauthored_and_the_refusal_names_the_rena
 
 
 def test_a_task_debits_the_month_whenever_it_recorded_cents(verbs):
-    """The rule before 2026-09-09 counted DELIVERED tasks only, so a run that
+    """The rule before 2026-09-09 counted DELIVERED jobs only, so a run that
     read pages and spent real money left no mark when it held or failed after
     the money had moved. Each case below is a separate falsifier of that."""
     v, _, _ = verbs
@@ -269,12 +269,12 @@ def test_a_task_debits_the_month_whenever_it_recorded_cents(verbs):
         state="held",
         fields={"pages": 120, "cents": 350, "reason": "per_job_cap_usd: ..."},
     )
-    assert call(v, "medchron_allowance")["used"] == 120  # a HELD task with cents debits
+    assert call(v, "medchron_allowance")["used"] == 120  # a HELD job with cents debits
 
     failed = call(v, "medchron_task_submit", envelope=other(202))["task_id"]
     call(v, "medchron_task_record", peer_uid=ROOT, task_id=failed, state="running", fields={})
     call(v, "medchron_task_record", peer_uid=ROOT, task_id=failed, state="failed", fields={"pages": 30, "cents": 90})
-    assert call(v, "medchron_allowance")["used"] == 150  # a FAILED task with cents debits
+    assert call(v, "medchron_allowance")["used"] == 150  # a FAILED job with cents debits
 
     free = call(v, "medchron_task_submit", envelope=other(203))["task_id"]
     call(v, "medchron_task_record", peer_uid=ROOT, task_id=free, state="running", fields={})
@@ -355,7 +355,7 @@ def call_now() -> str:
 
 def test_exclude_task_id_leaves_out_exactly_that_row(verbs):
     """What a resume needs: the run must not be metered against the cents it
-    already recorded, and must still be metered against every other task."""
+    already recorded, and must still be metered against every other job."""
     v, _, _ = verbs
     # Two DIFFERENT matters: one envelope submitted twice is a duplicate and
     # the broker now refuses the second, which is a separate test below.
@@ -433,7 +433,7 @@ def test_the_cycle_window_decides_which_rows_are_debited(verbs):
     """The behaviour the whole change exists for: the same ledger row counts or
     does not, depending on the firm's billing cycle rather than the calendar.
 
-    A task created 2026-09-10 is INSIDE September by the calendar, and OUTSIDE a
+    A job created 2026-09-10 is INSIDE September by the calendar, and OUTSIDE a
     cycle anchored on the 15th (which runs 08-15 to 09-15 at that moment, and
     09-15 to 10-15 after it). Falsifier: revert the debit predicate to
     `substr(created_at,1,7)` and the anchored reads below return 420, because a
@@ -540,7 +540,7 @@ def test_a_failed_task_resumes_but_a_delivered_one_never_does(verbs):
     assert marker.is_file()
     # The marker leads with a dot, which is what keeps the daemon's queue scan
     # (`_queued`, which skips dotfiles) from claiming it as an envelope and
-    # trying to run a task whose id is ".resume-...".
+    # trying to run a job whose id is ".resume-...".
     assert marker.name.startswith(".")
     # The ledger edge itself: this raised before ss#2903.
     call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="running", fields={})
@@ -567,7 +567,7 @@ def test_resume_refuses_a_task_that_is_not_failed_and_one_that_does_not_exist(ve
     j = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
     with pytest.raises(ValueError, match="not failed"):
         call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="x", redo=[])
-    with pytest.raises(ValueError, match="no such task"):
+    with pytest.raises(ValueError, match="no such job"):
         call(v, "medchron_task_resume", peer_uid=ROOT, task_id="nope", reason="x", redo=[])
 
 
@@ -585,7 +585,7 @@ def test_resume_is_root_only(verbs):
 
 def test_resume_refuses_when_a_twin_already_delivered_the_same_work(verbs):
     """The refusal a person cannot reasonably work out alone. Seen live: a
-    the standing example: failed rows whose work a later task finished. Resuming
+    the standing example: failed rows whose work a later job finished. Resuming
     the stale one uploads onto a matter that already has the package."""
     v, _ledger, queue = verbs
     stale = _failed_task(v)
@@ -691,7 +691,7 @@ AUDIT_HOLD = "audit coverage: a live claim is not finally SUPPORTED; last output
 
 
 def test_a_resumed_hold_delivers_with_no_leftover_reason(verbs):
-    """2026-10-07, live: a task held at the audit gate was resumed and delivered,
+    """2026-10-07, live: a job held at the audit gate was resumed and delivered,
     and its row still carried the hold's reason. The DELIVER turn read it and
     told the requester two entries were flagged for attorney review; the
     delivered document had them correctly worded. A reason describes the state
@@ -769,7 +769,7 @@ def test_an_update_review_hold_resumes_through_the_same_verb(verbs):
         "update_held: the update found two chronologies that carry the newest date",
         "refused: list_matter: the matter already holds a delivered chronology; submit it as an update",
         "identity: an emailed attachment names a different person than the client",
-        "per_job_cap_usd: this run's projected cost would exceed the task's cost cap before audit",
+        "per_job_cap_usd: this run's projected cost would exceed the job's cost cap before audit",
         "the per-job spending cap was reached (cap_usd)",
         "seat paused (sticky stop HARD_STOP)",
         "a note naming visit_check held: in the middle is not a visit check hold",
@@ -964,7 +964,7 @@ def test_the_same_package_asked_for_twice_is_refused_and_names_the_twin(verbs):
     ],
 )
 def test_the_refusal_says_what_is_true_of_THAT_task(verbs, state, phrase):
-    """'Already running' about a task that stopped hours ago for a spend decision
+    """'Already running' about a job that stopped hours ago for a spend decision
     is the kind of confident wrong sentence somebody then relays to a client."""
     v, _, _ = verbs
     first = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
@@ -996,7 +996,7 @@ def test_a_hold_superseded_by_a_later_delivery_does_not_refuse_a_fresh_request(v
     """An A&P matter, 2026-10-13: a 09-23 upload hold whose package was delivered
     09-24 (a backfill row) and re-delivered 10-09 refused Nadine's request for
     the complete chronology as a 'duplicate', and the request left the
-    chronology kind for the operations route. A later delivery on the matter
+    chronology lane for the operations route. A later delivery on the matter
     means the held work is not waiting on anything."""
     v, _, queue = verbs
     held = _held(v)
@@ -1041,7 +1041,7 @@ def test_an_earlier_delivery_does_not_supersede_a_later_hold(verbs):
 
 
 def test_a_hold_past_the_retention_window_does_not_refuse_a_fresh_request(verbs):
-    """The runner wipes a held task's workdir and queue file after a working
+    """The runner wipes a held job's workdir and queue file after a working
     week, so a hold that old can never resume: refusing against it strands the
     request forever. Falsifier: six days old still refuses."""
     v, _, _ = verbs
@@ -1197,7 +1197,7 @@ def test_a_different_matter_is_not_a_duplicate(verbs):
 
 # ---- the covered/uncovered record (2026-09-17) --------------------------------
 def _submitted(v):
-    """One accepted task id, the way the other tests get one."""
+    """One accepted job id, the way the other tests get one."""
     resp = call(v, "medchron_task_submit", peer_uid=AGENT_UID, envelope=envelope())
     assert resp["accepted"], resp
     return resp["task_id"]
@@ -1334,7 +1334,7 @@ def test_a_later_delivery_that_covers_a_document_clears_an_earlier_uncovered_one
 
 def test_failed_rows_contribute_nothing_to_a_matters_coverage(verbs):
     """Seeded with the shape the live A&P seat actually carries: every row on the
-    matter failed or held, none delivered. A task that failed covered nothing, and
+    matter failed or held, none delivered. A job that failed covered nothing, and
     `failed` has no transition out of it, so filtering by state is both the only
     cleanup available and the correct one."""
     v, _ledger, _queue = verbs
@@ -1575,7 +1575,7 @@ def test_the_update_it_names_is_accepted_on_the_delivered_matter(verbs):
 
 
 def test_a_run_on_a_matter_without_a_delivery_is_accepted(verbs):
-    """Falsifier for over-reach: a failed or held task is not a delivery, and
+    """Falsifier for over-reach: a failed or held job is not a delivery, and
     another matter's delivery is not this one's."""
     v, _, _ = verbs
     other = call(

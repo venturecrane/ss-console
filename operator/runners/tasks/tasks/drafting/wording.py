@@ -15,8 +15,8 @@ hope; these are the checks that make it a rule:
   request resting on what the file lacks is not a request); no marker is
   empty or of an unknown kind; no skeleton placeholder (``<NAME>``), guidance
   comment or system sentinel survives. The format check reports each as a
-  content finding: one repair pass, then the task fails (``format_check``).
-* ``vocabulary``: the system's words (the task, the auditor, the drafter, the
+  content finding: one repair pass, then the job fails (``format_check``).
+* ``vocabulary``: the system's words (the job, the auditor, the drafter, the
   final pass, the digest, code) in a document or the notes.
 * ``hedges``: the notes state what the record shows or say it is not in the
   record; they never hedge (``finish._notes`` asks once more, then fails).
@@ -26,8 +26,6 @@ hope; these are the checks that make it a rule:
 from __future__ import annotations
 
 import re
-
-from records_contract import both_names
 
 #: The served papers this module checks (a propounded set): a NOT IN RECORD
 #: slot in one is unfilled, not a marker. Responses and briefs are not checked
@@ -43,7 +41,7 @@ GUIDANCE = re.compile(r"(?i)<!--|\bGUIDANCE\s*(?:\(|:)")
 #: format check reads documents for these): an RFP asks for "the audit trail",
 #: a wage claim says "this job", a product case names "the pipeline".
 DOCUMENT_VOCABULARY = re.compile(
-    rf"(?i)\b({both_names.phrases('id')}|record digest|drafting system|drafting gate|language model|audit finding|final audit|"
+    r"(?i)\b(job id|record digest|drafting system|drafting gate|language model|audit finding|final audit|"
     r"appears in the record as|"
     r"compose stage|repair pass|final pass|=== attorney notes ===)"
 )
@@ -51,7 +49,7 @@ DOCUMENT_VOCABULARY = re.compile(
 #: Phrases, not bare nouns: "on the job" is an injury at work, "the gate" a
 #: premises fact, "the model" a vehicle's, "audit trail" a record.
 VOCABULARY = re.compile(
-    rf"(?i)\b({both_names.phrases('id', 'rule', 'under')}|pipeline stage|the auditor|final audit|audit finding|audit flagged|"
+    r"(?i)\b(job rule|under the job|job id|pipeline stage|the auditor|final audit|audit finding|audit flagged|"
     r"open items from the audit|the drafter|drafting system|drafting gate|final pass|compose stage|repair pass|"
     r"record digest|the digest|digest line|counted by code|code counts|by code(?!\W*(?:of|section|sec|civ|§|\d))|"
     r"language model|a rule of the system)"

@@ -1,5 +1,5 @@
 """The waiting hand-work tasks check in the hourly triage (bin/lib/work_health_workspace_tasks.py,
-work-health.py --machines): nothing a held task leaves for a person sits unseen (the Captain, 2026-12-14).
+work-health.py --machines): nothing a held job leaves for a person sits unseen (the Captain, 2026-12-14).
 `fly` is replaced by a fake runner; every name and time is invented."""
 
 from __future__ import annotations

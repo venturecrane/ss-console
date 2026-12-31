@@ -307,9 +307,7 @@
     "mutations.variants.pre_suit.valediction :: blank.problems",
     "mutations.variants.pre_suit.valediction :: missing.problems.0",
     "mutations.variants.pre_suit.valediction :: wrong_type.problems",
-    "validate.problems",
-    "load.variant.raises",
-    "load.variant_name.raises"
+    "validate.problems"
   ],
   "demand/boxed_by_attorney": [
     "cli.fixture.exit",
@@ -616,16 +614,12 @@
     "mutations.variants.pre_suit.skeleton :: blank.problems",
     "mutations.variants.pre_suit.skeleton :: missing.problems",
     "mutations.variants.pre_suit.skeleton :: wrong_type.problems",
-    "validate.problems",
-    "load.variant.raises",
-    "load.variant_name.raises"
+    "validate.problems"
   ],
-  "demand/kit": ["load.variant.raises", "load.variant_name.raises"],
+  "demand/kit": [],
   "demand/numbered": [
     "mutations.formats.numbered.pre_suit.layout :: blank.problems.1",
-    "mutations.formats.numbered.pre_suit.layout :: wrong_type.problems.1",
-    "load.variant.raises",
-    "load.variant_name.raises"
+    "mutations.formats.numbered.pre_suit.layout :: wrong_type.problems.1"
   ],
   "drafting/kit": [],
   "litigation/kit": [],
@@ -634,8 +628,7 @@
     "load.admin_pages",
     "load.visits",
     "load.visit_writer",
-    "load.per_job_cap_usd",
-    "mutations.budget.monthly_budget_usd :: blank.problems.1"
+    "load.per_job_cap_usd"
   ],
   "records/kit": ["<file>"]
 }

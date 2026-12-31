@@ -1,6 +1,6 @@
 """A seat whose product-guide entry authors ``audience: champion`` (``shared.champion_audience``).
 
-The first such seat is an Operator whose own skill captures and recalls
+The first such seat is a hosted agent whose own skill captures and recalls
 open-house visitors, and it also enables the product library. Nobody there is
 enrolled; the wall and the fence are keyed by PATH, for everyone:
 

@@ -1,18 +1,18 @@
-"""Every reply SMD sends for a task is recorded as that task's reply, whichever
+"""Every reply SMD sends for a job is recorded as that job's reply, whichever
 route sent it (2026-11-06).
 
-THE DEFECT (A&P). A drafting task's completion reply went out as an SMD hand
+THE DEFECT (A&P). A drafting job's completion reply went out as an SMD hand
 release (overlay ``shared.matter_file_review``): a plain ``msgraph_reply``,
-outside the bound-reply claim. The task's ``reply_sent_at`` stayed empty and
+outside the bound-reply claim. The job's ``reply_sent_at`` stayed empty and
 ``bound_replies`` held no claim for its key, so a ``jobs rewake`` would have
 sent the code-written completion a SECOND time.
 
 Two rules, each with a falsifier:
 
-* a plain reply that names ``for_job`` takes the task's claim and ledger mark
+* a plain reply that names ``for_job`` takes the job's claim and ledger mark
   AT the POST, exactly as the bound reply does;
-* a task's bind refuses (``thread_answered``) when its thread already holds a
-  reply this mailbox sent after the task finished, and ``delivery_reply_status``
+* a job's bind refuses (``thread_answered``) when its thread already holds a
+  reply this mailbox sent after the job finished, and ``delivery_reply_status``
   says so when the runner asks (``thread``).
 """
 
@@ -90,7 +90,7 @@ def _ledger_reply(tmp_path: Path, task: str) -> tuple[str | None, str | None]:
 
 def test_a_hand_reply_for_a_task_is_recorded_as_its_reply(tmp_path: Path) -> None:
     """FALSIFIER: on origin/main ``for_job`` is ignored, the hand reply goes
-    out plain, no claim is taken, and the task still binds for a second reply."""
+    out plain, no claim is taken, and the job still binds for a second reply."""
     task = _drafting_task(tmp_path, ["running", "delivered"])
     box = _box()
     out = _hand(_broker(tmp_path, box), task)
@@ -125,7 +125,7 @@ def test_a_second_hand_reply_for_the_same_task_is_refused(tmp_path: Path) -> Non
 def test_a_hand_reply_outside_the_tasks_thread_cannot_claim_it(tmp_path: Path) -> None:
     task = _drafting_task(tmp_path, ["running", "delivered"])
     box = _box(TwoThreadBox)
-    with pytest.raises(BindingRefused, match="not in drafting task"):
+    with pytest.raises(BindingRefused, match="not in drafting job"):
         _hand(_broker(tmp_path, box), task, OTHER_ID)
     assert box.replies() == []
     assert not bound_replies.claimed(str(tmp_path / "audit.db"), f"drafting_task:{task}:1:delivered")
@@ -140,7 +140,7 @@ def test_a_hand_reply_for_an_unfinished_task_is_refused(tmp_path: Path) -> None:
 
 
 def _unrecorded_reply_after_finish(box: FakeMailbox) -> None:
-    """A reply that left this mailbox in the thread after the task finished,
+    """A reply that left this mailbox in the thread after the job finished,
     outside every claim (the pre-fix hand release)."""
     box.sent.append(
         {
@@ -159,9 +159,9 @@ def test_a_task_whose_thread_was_answered_after_it_finished_does_not_bind(tmp_pa
     _unrecorded_reply_after_finish(box)
     out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "drafting_task", "task_id": task})
     assert out["bound"] is False and out["code"] == "thread_answered"
-    assert "after the task finished" in out["reason"]
+    assert "after the job finished" in out["reason"]
     (text,) = reply_text.texts_for(_broker(tmp_path, box), "drafting_task", task) or [""]
-    with pytest.raises(BindingRefused, match="after the task finished"):
+    with pytest.raises(BindingRefused, match="after the job finished"):
         _call(
             _broker(tmp_path, box),
             "msgraph_reply_bound",
@@ -173,7 +173,7 @@ def test_a_task_whose_thread_was_answered_after_it_finished_does_not_bind(tmp_pa
 
 
 def test_a_reply_before_the_task_finished_does_not_block_its_completion(tmp_path: Path) -> None:
-    """The "queued" acknowledgement is in the thread before the task ends; the
+    """The "queued" acknowledgement is in the thread before the job ends; the
     completion still binds (the rule is AFTER the finish, not "any reply")."""
     task = _drafting_task(tmp_path, ["running", "delivered"])
     out = _call(_broker(tmp_path, _box()), "msgraph_reply_bind", {"kind": "drafting_task", "task_id": task})
@@ -194,7 +194,7 @@ def test_reply_status_tells_the_runner_the_thread_is_answered(tmp_path: Path) ->
     assert _status(_broker(tmp_path, box), task)["thread"] == {"checked": True, "answered": ""}
     _unrecorded_reply_after_finish(box)
     thread = _status(_broker(tmp_path, box), task)["thread"]
-    assert thread["checked"] is True and "after the task finished" in thread["answered"]
+    assert thread["checked"] is True and "after the job finished" in thread["answered"]
 
 
 def test_reply_status_after_a_recorded_hand_reply_says_already_replied(tmp_path: Path) -> None:

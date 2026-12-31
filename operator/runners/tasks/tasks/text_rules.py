@@ -1,11 +1,11 @@
-"""Text rules written once: the patterns several kinds of work read text with, and the
+"""Text rules written once: the patterns several lanes read text with, and the
 document readers two of them shared as copies.
 
 Every rule here was a byte-identical copy in two to seven modules (wave 2,
 item 2.2a). Each of those modules now imports the rule under the name it
 always used, so a module's own code reads exactly as before and a change to a
-rule lands here once. Rules that differ between kinds of work, even slightly, are NOT
-here: folding two different rules into one changes what a kind of work finds, and
+rule lands here once. Rules that differ between lanes, even slightly, are NOT
+here: folding two different rules into one changes what a lane finds, and
 each such change is its own reviewed step (2.2b).
 ``tests/goldens/text_rules`` pins every checker's answers.
 
@@ -17,11 +17,11 @@ The system's own words
     :data:`SENTINEL_LINE`, a ``=== HEADING ===`` line a model was told to write
     and a deliverable must never carry.
 
-Document readers (the litigation status task and the negotiation watch)
+Document readers (the litigation status job and the negotiation watch)
     :class:`ExtractFailure`, :func:`paged`, :func:`docx_text`,
-    :func:`html_text`, :func:`part_text`, :func:`doc_text`, :func:`reading` and the constants they use. Each kind
+    :func:`html_text`, :func:`part_text`, :func:`doc_text`, :func:`reading` and the constants they use. Each lane
     keeps its own email walk; the PDF reading, the page rules, the prompt and
-    the Word form are each kind's row in ``matter/policy`` (wave 5), named here
+    the Word form are each lane's row in ``matter/policy`` (wave 5), named here
     under the names these readers always used.
 """
 

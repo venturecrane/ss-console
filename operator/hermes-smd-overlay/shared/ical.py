@@ -1,7 +1,7 @@
 """RFC 5545 / RFC 5546 calendar text: the invitations a seat sends, and the ones
 it receives.
 
-WHY THIS EXISTS (ss-console#3264, ADR 0092 pending). An Operator keeps a
+WHY THIS EXISTS (ss-console#3264, ADR 0092 pending). A hosted agent keeps a
 calendar for the people it serves by sending them invitations, the same
 ``text/calendar`` part every calendar client already understands: ``METHOD:
 REQUEST`` creates an event or moves it (same ``UID``, higher ``SEQUENCE``),

@@ -1,14 +1,14 @@
-"""A drafting task's reply is the broker's words on every seat, whatever its
+"""A drafting job's reply is the broker's words on every seat, whatever its
 ``logic_in_code.fixed_wording`` switch says (2026-11-05).
 
-THE INCIDENT. A&P, discovery_set: the task filed its documents, and the
+THE INCIDENT. A&P, discovery_set: the job filed its documents, and the
 completion turn wrote its own reply instead of the delivery wording the broker
 renders. The seat was in ``observe``, so the bind handed the model no words and
 the send would have taken any. The model's text was refused twice by the
 identifier check, then held three times as content_sensitive, and the attorney
 heard nothing until SMD sent a reply by hand.
 
-So for a drafting task the switch no longer decides: the bind always carries the
+So for a drafting job the switch no longer decides: the bind always carries the
 rendered text (the seat sends it in code, overlay ``task_reply``), and the send
 refuses any other words. A bind refusal carries a closed ``code``, so the seat
 can tell "already answered" and "failed on our side" from a fault.
@@ -38,7 +38,7 @@ def _box() -> FakeMailbox:
 
 def test_an_observe_seat_binds_a_drafting_task_with_its_words(tmp_path: Path) -> None:
     """FALSIFIER: on the parent commit an observe seat's bind carries no
-    ``fixed_wording`` for a drafting task, so nothing could send the words. (A
+    ``fixed_wording`` for a drafting job, so nothing could send the words. (A
     held one is refused its bind since 2026-11-06: stop_note.)"""
     task = _drafting_task(tmp_path, ["running", "delivered"])
     broker = _broker(tmp_path, _box())
@@ -64,7 +64,7 @@ def test_an_observe_seat_refuses_a_drafting_reply_in_other_words(tmp_path: Path)
 
 
 def test_other_work_kinds_on_an_observe_seat_are_unchanged(tmp_path: Path) -> None:
-    """Only the drafting kind is code-sent: a demand bind on observe carries no words."""
+    """Only the drafting lane is code-sent: a demand bind on observe carries no words."""
     from test_fixed_wording_switch import _demand
 
     task = _demand(tmp_path)
@@ -74,7 +74,7 @@ def test_other_work_kinds_on_an_observe_seat_are_unchanged(tmp_path: Path) -> No
 
 def test_a_refused_bind_names_its_code(tmp_path: Path) -> None:
     """The seat acts on the code, never on the sentence: already answered is
-    done, a failed or held task is SMD's already (2026-11-06: the firm is
+    done, a failed or held job is SMD's already (2026-11-06: the firm is
     told nothing), anything else is an alert."""
     (tmp_path / "f").mkdir()
     failed = _drafting_task(tmp_path / "f", ["failed"])

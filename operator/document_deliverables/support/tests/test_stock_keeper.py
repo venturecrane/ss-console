@@ -348,7 +348,7 @@ def test_a_staff_resave_of_operator_bytes_is_ours_and_the_firms_earlier_file_is_
         _write("r3", "2026-07-02T00:00:00Z", "POST", "/matters/M05/documents/files", "CP2"),
         _write("r4", "2026-07-02T00:00:01Z", "PUT", "/matters/M05/documents/files/CP2/content", "CP2", W.sha(theirs)),
     ])  # fmt: skip
-    # a kind of work that keeps only the sha256 of what it filed (no file id): its bytes are the Operator's too, under
+    # a lane that keeps only the sha256 of what it filed (no file id): its bytes are the Operator's too, under
     # either name the Record has for a delivery
     world.record([("m1", "2026-08-01T00:00:00Z", "", {"files": [{"name": "x", "sha256": W.sha(chron)}]})],
                  delivered)  # fmt: skip
@@ -805,7 +805,7 @@ def test_every_batch_of_wanted_files_is_judged_not_only_the_first(
 
 
 def test_a_seat_whose_verdict_takes_fewer_inputs_still_judges(world: W.World, monkeypatch: pytest.MonkeyPatch) -> None:
-    """FALSIFIER: the workspace's judge script passed a verdict input the seat's older tasks package did not
+    """FALSIFIER: the workspace's judge script passed a verdict input the seat's older jobs package did not
     take, so every batch crashed with no answer."""
     from tasks.firmbase import uploader
 

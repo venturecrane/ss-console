@@ -130,7 +130,7 @@ def people(roster_json: bytes) -> list[dict[str, Any]]:
     """Each attorney on the firm's roster: the full names they go by there, their own bar number and emails (``marks``),
     how their initials lines begin, and what their caption block prints, which is the firm's (``firm``). [] without a
     roster that can be read."""
-    from operator_connector_sdk.library import roster as roster_mod  # pyright: ignore[reportMissingImports] - the tasks venv's
+    from operator_connector_sdk.library import roster as roster_mod  # pyright: ignore[reportMissingImports] - the jobs venv's
 
     roster = roster_mod.parse(roster_json.decode("utf-8", "replace")) if roster_json.strip() else None
     out = []

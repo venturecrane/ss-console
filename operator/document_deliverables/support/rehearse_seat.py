@@ -8,7 +8,7 @@ of those missing refuses (:class:`Refused`); it never falls back to a live seat.
 under a case home, or names a case id, refuses too. A case id (:data:`CASE_ID`) is lowercase with a dash, a shape
 no live row id has (a ULID), so the live seat's own checks refuse it as well.
 
-WHAT IT ANSWERS. The case's row is the open handed request row, claimed at the case's ``as_of``. The request and its
+WHAT IT ANSWERS. The case's row is the open hand-over row, claimed at the case's ``as_of``. The request and its
 thread are the case's own mail file (a past email's saved copy, or an invented one), cut at ``as_of``; messages
 after it arrive only when :meth:`release` lets them. Reads of the firm's matter, Library and rules
 go to the live seat through an ALLOWLIST (:data:`LIVE_READS`), each cut at ``as_of``: a file updated after it is

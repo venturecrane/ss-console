@@ -62,7 +62,7 @@ ROWS: tuple[Scenario, ...] = (
     Scenario(
         id="g_second_rerun_finishes",
         title="The draft run fails; the second agent sends it back with a note, the rerun reads the note and the "
-        "task finishes with nobody asked",
+        "job finishes with nobody asked",
         kind="advised",
         inputs=_inputs(1, [_RERUN_A]),
         expect=_finished(
@@ -177,7 +177,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="g_second_no_room",
-        title="The task's room cannot cover the consult and the run it would set aside: no consult, no cost "
+        title="The job's room cannot cover the consult and the run it would set aside: no consult, no cost "
         "question, help opens",
         kind="advised",
         inputs=_inputs(_ALWAYS, [_RERUN_A]),
@@ -186,7 +186,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="g_second_room_just_enough",
-        title="The task's room covers the consult and the run it sets aside exactly: the consult is made",
+        title="The job's room covers the consult and the run it sets aside exactly: the consult is made",
         kind="advised",
         inputs=_inputs(_ALWAYS, [_CANNOT]),
         cost_cap_micros=_D + 100_000 + _D,
@@ -194,8 +194,8 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="g_second_usage_limit_waits",
-        title="The consult meets a usage limit: the task waits, nobody is asked, and after the wait the consult "
-        "is made again and its rerun finishes the task",
+        title="The consult meets a usage limit: the job waits, nobody is asked, and after the wait the consult "
+        "is made again and its rerun finishes the job",
         kind="advised",
         inputs=_inputs(1, [_RERUN_A], second_codes=["usage_limit"]),
         script=(AdvanceClock(seconds=DEFER_USAGE_LIMIT_S),),

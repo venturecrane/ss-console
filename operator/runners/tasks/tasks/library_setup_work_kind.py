@@ -1,17 +1,17 @@
-"""The drafting kind's second kind of task: "set up our ..." (``library_setup/``).
+"""The drafting lane's second kind of job: "set up our ..." (``library_setup/``).
 
 WHY INSIDE THE DRAFTING WORK_KIND. It already runs as the tasks uid with the case
 system's client and the library interface, has a queue, a heartbeat, request
-cards and a DELIVER wake. A kind of work of its own would need all of those again. A
+cards and a DELIVER wake. A lane of its own would need all of those again. A
 setup envelope says ``"kind": "library_setup"``; ``DraftingWorkKind.run_job`` hands
-it here before anything a drafting task needs (the drafting firm inputs, the
+it here before anything a drafting job needs (the drafting firm inputs, the
 demand child's wait, the allowance read).
 
 WHAT IS DIFFERENT FROM A DRAFT:
 
-* The child is ``tasks library-setup``: no model, no spend, no file filed. Its
+* The child is ``jobs library-setup``: no model, no spend, no file filed. Its
   row's cents stay 0.
-* Its verdict is recorded as the task's state directly. A draft's
+* Its verdict is recorded as the job's state directly. A draft's
   ``proof/watch.settle`` (the filed files' read-back) does not apply: nothing
   is filed.
 * ``observed`` (the switch is off): recorded, no wake, nothing sent. The
@@ -85,7 +85,7 @@ def is_setup(work_kind: Any, task_id: str) -> bool:
 
 
 def child_cmd(runner_cmd: list[str]) -> list[str]:
-    """The kind's runner command with ``draft`` swapped for ``library-setup``."""
+    """The lane's runner command with ``draft`` swapped for ``library-setup``."""
     return [*runner_cmd[:-1], CHILD] if runner_cmd and runner_cmd[-1] == "draft" else [*runner_cmd, CHILD]
 
 
@@ -110,7 +110,7 @@ def compose_wake(task_id: str, env: dict[str, Any]) -> str:
     cls = str(env.get("setup_kind") or "")
     return "\n".join(
         [
-            f"Run the {SKILL} skill's DELIVER mode for drafting task {task_id}.",
+            f"Run the {SKILL} skill's DELIVER mode for drafting job {task_id}.",
             load_line(SKILL),
             "Kind: drafting.",
             f"Document class: {cls if re.fullmatch(r'[a-z_]{1,40}', cls) else 'unknown'}.",
@@ -122,7 +122,7 @@ def compose_wake(task_id: str, env: dict[str, Any]) -> str:
             f"Requested by: {env.get('requester') or ''}.",
             "Caption discrepancies: 0.",
             "Caption corrections: 0.",
-            "Mode: library setup (nothing was filed; the reply is the task record's own words).",
+            "Mode: library setup (nothing was filed; the reply is the job record's own words).",
         ]
     )
 
@@ -150,7 +150,7 @@ def _child(work_kind: Any, task_id: str, jd: Path) -> tuple[int, str]:
 
 
 def run(work_kind: Any, task_id: str) -> str:
-    """One setup task to a recorded state. Returns the state, or ``deferred``."""
+    """One setup job to a recorded state. Returns the state, or ``deferred``."""
     from .broker_client import BrokerError
 
     try:
@@ -175,7 +175,7 @@ def run(work_kind: Any, task_id: str) -> str:
         logger.error("could not record %s for library setup %s: %s", state, task_id, exc)
     work_kind._write_state(task_id, state=state, finished_at=work_kind.clock(), reason=fields.get("reason"))
     if state in ("held", "failed"):
-        task_notes.tell(work_kind, task_id, why=f"the library setup task ended {state}")
+        task_notes.tell(work_kind, task_id, why=f"the library setup job ended {state}")
     elif state == "delivered":
         work_kind._write_state(
             task_id, wake={"pending": True, "attempts": 0, "task": compose_wake(task_id, envelope(work_kind, task_id))}

@@ -324,7 +324,7 @@ def test_a_refused_main_filing_files_no_per_case_copy(tmp_path):
 
 @pytest.mark.parametrize("last", ["book", "review"])
 def test_a_task_built_before_the_copy_existed_gets_it_on_resume(tmp_path, last):
-    """A task in flight across the release: its book (or review) stage ran on
+    """A job in flight across the release: its book (or review) stage ran on
     the old code, so the copy is not on disk when it resumes."""
     seat = LitSeat({M1: matter_docs()})
     r = _run(tmp_path, seat)

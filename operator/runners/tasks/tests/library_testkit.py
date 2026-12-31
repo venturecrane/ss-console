@@ -1,4 +1,4 @@
-"""An accepted-file ledger on a made-up seat, for the tasks' resolver tests."""
+"""An accepted-file ledger on a made-up seat, for the jobs' resolver tests."""
 
 from __future__ import annotations
 

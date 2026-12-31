@@ -1,4 +1,4 @@
-"""What a task is handed is laid out by one call (handed.py): the library, its rules and the signer's voice together,
+"""What a job is handed is laid out by one call (handed.py): the library, its rules and the signer's voice together,
 and the check refuses a new document drafted with no voice laid out for it. Every name and value here is invented."""
 
 from __future__ import annotations
@@ -152,7 +152,7 @@ def test_a_drafting_kind_is_laid_out_with_its_signers_voice_beside_the_examples(
 
 @pytest.mark.parametrize("error", ["seat_unreachable", "connection_refused_error"])
 def test_a_drafting_kinds_voice_that_did_not_reach_the_seat_is_a_wait(tmp_path: Path, error: str) -> None:
-    """FALSIFIER: treat the unread voice as laid out and the task drafts with none, as before this change."""
+    """FALSIFIER: treat the unread voice as laid out and the job drafts with none, as before this change."""
     base, examples = _dirs(tmp_path)
     got = handed.lay(_Seat(voice_error=error), "discovery_response", base, examples, handed.chosen(SIGNER))
     assert got["ok"] is False and got["error"] and handed.record(examples) is None

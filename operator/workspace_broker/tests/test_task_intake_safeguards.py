@@ -1,8 +1,8 @@
-"""A gateway's task request passed to the workspace runs only the kind's SAFEGUARDS (task_intake ``handing``):
-who may ask, the class switched on, the allowance. Its routing checks, the task already underway and the
+"""A gateway's job request passed to the workspace runs only the lane's SAFEGUARDS (task_intake ``handing``):
+who may ask, the class switched on, the allowance. Its routing checks, the job already underway and the
 duplicate, are the workspace agent's to judge (2026-12-15: a second memo on a matter with a memo open was
-refused underway, its words went to the running task, and the new request reached no one). With the switch off
-every check is today's. Real kinds of work, real ledgers; every value is invented."""
+refused underway, its words went to the running job, and the new request reached no one). With the switch off
+every check is today's. Real lanes, real ledgers; every value is invented."""
 
 from __future__ import annotations
 
@@ -48,7 +48,7 @@ SECOND = "<CAsecond-memo@mail.firm.example>"
 
 @pytest.fixture
 def switch(monkeypatch):
-    """The seat's ``request`` handed request switch: on(True) / on(False)."""
+    """The seat's ``request`` hand-over switch: on(True) / on(False)."""
     state = {"on": False}
     monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.REQUEST}) if state["on"] else frozenset())
     return lambda on: state.update(on=on)
@@ -82,7 +82,7 @@ def test_a_second_memo_on_a_matter_with_a_memo_open_is_handed_not_refused(seat, 
     assert got.get("handed_to_workspace") is True and not got.get("underway"), got
     (row,) = _rows(db)
     assert row["request_ref"] == SECOND and json.loads(row["envelope_json"])["work_kind"] == "drafting"
-    assert len(drafting_t.queued(queue)) == 1  # only the first memo's task is queued
+    assert len(drafting_t.queued(queue)) == 1  # only the first memo's job is queued
 
 
 def test_with_the_switch_off_the_second_memo_is_refused_underway_as_today(seat, switch) -> None:
@@ -96,7 +96,7 @@ def test_with_the_switch_off_the_second_memo_is_refused_underway_as_today(seat, 
 
 def test_a_safeguard_still_refuses_while_handing(seat, switch) -> None:
     """The variation: who may ask is a safeguard, never skipped. A person not named as an administrator is the
-    kind's own refusal, and nothing is handed."""
+    lane's own refusal, and nothing is handed over."""
     broker, db, _yaml, queue = seat
     switch(True)
     got = _memo(broker, SECOND, requested_by="stranger@firm.example")
@@ -114,7 +114,7 @@ def test_a_class_not_switched_on_still_refuses_while_handing(seat, switch) -> No
 
 @pytest.fixture
 def dseat(tmp_path):
-    """test_demand_verbs' broker, with the demand kind's real verbs and ledger."""
+    """test_demand_verbs' broker, with the demand lane's real verbs and ledger."""
     db = str(tmp_path / "audit.db")
     writer = LedgerWriter(db)
     yaml_path = tmp_path / "customer.yaml"
@@ -128,7 +128,7 @@ def dseat(tmp_path):
 
 
 def test_a_second_demand_on_a_matter_with_a_demand_open_is_handed(dseat, switch) -> None:
-    """The demand kind's own underway check (demand_ledger ``twin``) is routing too."""
+    """The demand lane's own underway check (demand_ledger ``twin``) is routing too."""
     broker, db, _yaml, queue = dseat
     switch(False)
     assert demand_t.submit(broker, request_ref=FIRST)["accepted"] is True
@@ -141,10 +141,10 @@ def test_a_second_demand_on_a_matter_with_a_demand_open_is_handed(dseat, switch)
     assert refused["accepted"] is False and "underway" in refused["reason"]
 
 
-# -- a request SMD was already told of: the handed request still opens (2026-12-21) ------------------------------
-# The kind's own accept closes the owed item a refused earlier submit of the same email recorded
-# (smd_owed.close_for_task). The handed path raised before that close, so the handed request saw "SMD has this email
-# by hand", did not open, and the submit fell through to the kind of work: a seat task the workspace's old recipe ran.
+# -- a request SMD was already told of: the hand-over still opens (2026-12-21) ------------------------------
+# The lane's own accept closes the owed item a refused earlier submit of the same email recorded
+# (smd_owed.close_for_job). The handed path raised before that close, so the hand-over saw "SMD has this email
+# by hand", did not open, and the submit fell through to the lane: a seat job the workspace's old recipe ran.
 
 
 def _owed(db: str, ref: str) -> list[dict]:
@@ -176,7 +176,7 @@ def test_a_corrected_resubmit_after_an_owed_refusal_is_handed_not_queued(seat, s
 
 
 def test_an_owed_addition_on_the_same_email_is_answered_by_the_hand_over_too(seat, switch) -> None:
-    """The variation the fix was not built from: the other kind the kind's accept answers, an addition."""
+    """The variation the fix was not built from: the other kind the lane's accept answers, an addition."""
     from workspace_broker import smd_owed
 
     broker, db, _yaml, queue = seat
@@ -206,7 +206,7 @@ def test_an_owed_item_of_another_class_stays_smds_and_the_memo_is_handed_on(seat
 
 
 def test_root_submit_still_queues_the_seat_task(seat, switch) -> None:
-    """SMD's own submit (root) is never passed on: it queues the kind's task, owed item or not."""
+    """SMD's own submit (root) is never passed on: it queues the lane's job, owed item or not."""
     broker, db, _yaml, queue = seat
     switch(True)
     got = drafting_t.call(broker, "drafting_task_submit", pid=1, uid=0,
@@ -267,7 +267,7 @@ def test_a_doubled_space_matter_number_still_matches_its_owed_item(seat, switch)
 
 
 def test_a_chronology_with_no_class_or_number_never_closes_a_drafting_item(tmp_path, switch) -> None:
-    """Another kind's ask: the drafting item stored '' / '' (a twice-malformed submit) is not its to answer."""
+    """Another lane's ask: the drafting item stored '' / '' (a twice-malformed submit) is not its to answer."""
     from workspace_broker import smd_owed
 
     db = str(tmp_path / "audit.db")
@@ -277,7 +277,7 @@ def test_a_chronology_with_no_class_or_number_never_closes_a_drafting_item(tmp_p
     for work_kind in ("medchron", "drafting"):
         smd_owed.record(db, None, handed.KIND_JOB_REQUEST, FIRST, "x", page=False, close_first=(work_kind, "", ""))
     assert [r["closed_at"] for r in _owed(db, FIRST) if r["kind"] == smd_owed.KIND_DRAFTING] == [None]
-    # The check can fail: with a class and number named, the drafting kind's row does close it.
+    # The check can fail: with a class and number named, the drafting lane's row does close it.
     assert smd_owed.owe_drafting(db, writer.append, drafting_t._envelope(request_ref=SECOND), "envelope_invalid")
     assert smd_owed.record(db, None, handed.KIND_JOB_REQUEST, SECOND, "x", page=False,
                            close_first=("drafting", "mediation_brief", "900201"))  # fmt: skip
@@ -285,7 +285,7 @@ def test_a_chronology_with_no_class_or_number_never_closes_a_drafting_item(tmp_p
 
 
 # -- a drafting ask naming none of the listed documents (2026-12-23) ----------------------------------------------
-# The document class was the gate to the handed request: an ask outside the listed documents was refused before it, and
+# The document class was the gate to the hand-over: an ask outside the listed documents was refused before it, and
 # the firm told a limit. On a seat that hands requests over it now opens the row with no class; elsewhere it is
 # refused as before (envelope_invalid: the model's to correct once, then owed).
 
@@ -302,7 +302,7 @@ def _unlisted(broker, ref: str, klass: str = "", **over):
 
 @pytest.mark.parametrize("klass", ["", "motion_in_limine", "Motion in limine", "other"])
 def test_an_ask_naming_no_listed_document_is_handed_with_no_class(seat, switch, klass) -> None:
-    """FALSIFIER: keep the class as the handed request's gate (validate_envelope's list) and no row opens. A class in
+    """FALSIFIER: keep the class as the hand-over's gate (validate_envelope's list) and no row opens. A class in
     other words ("Motion in limine", a stand-in "other") is carried as "", never as a library kind."""
     broker, db, _yaml, queue = seat
     switch(True)
@@ -336,7 +336,7 @@ def test_an_ask_naming_no_listed_document_never_reaches_the_class_label(seat, sw
 def test_off_the_switch_an_ask_naming_no_listed_document_is_refused_as_before(seat, switch) -> None:
     """A seat that does not hand requests over: the broker answers as it did before, envelope_invalid, the model's
     to correct once and owed the second time, for an administrator and for anyone else alike (the envelope is
-    read before who asked, as before). FALSIFIER: admit "" off the switch and a seat task is queued with no class."""
+    read before who asked, as before). FALSIFIER: admit "" off the switch and a seat job is queued with no class."""
     broker, db, yaml_path, queue = seat
     switch(False)
     off = _unlisted(broker, "<CAoff-memo@mail.firm.example>", "Memo")  # another spelling: as before too
@@ -361,7 +361,7 @@ def test_off_the_switch_an_ask_naming_no_listed_document_is_refused_as_before(se
 
 def test_a_listed_class_switched_off_is_still_refused_on_a_switched_seat_under_its_class(seat, switch) -> None:
     """The variation: a class that IS one of the listed documents, not switched on for the firm (here the Order to
-    Show Cause response), is never turned into a class-less handed request: the per-class switch still governs it."""
+    Show Cause response), is never turned into a class-less hand-over: the per-class switch still governs it."""
     broker, db, _yaml, queue = seat
     switch(True)
     got = drafting_t.submit(broker, request_ref=THIRD, document_class="osc_response")
@@ -370,8 +370,8 @@ def test_a_listed_class_switched_off_is_still_refused_on_a_switched_seat_under_i
 
 
 def test_a_class_less_ask_from_someone_not_an_administrator_is_still_refused(seat, switch) -> None:
-    """Who may ask is unchanged: a class-less ask from a person not named as an administrator is the kind's own
-    refusal, and nothing is handed."""
+    """Who may ask is unchanged: a class-less ask from a person not named as an administrator is the lane's own
+    refusal, and nothing is handed over."""
     broker, db, _yaml, queue = seat
     switch(True)
     got = _unlisted(broker, THIRD, "", requested_by="stranger@firm.example")
@@ -391,7 +391,7 @@ def test_a_class_less_ask_whose_row_cannot_open_is_owed_never_a_seat_task(seat, 
 
 @pytest.mark.parametrize("spelled", ["Memo", "memo ", "MEMO", "a memo", "deposition_outline", "Deposition-Outline"])
 def test_a_listed_class_in_another_spelling_is_judged_under_its_class(seat, switch, spelled) -> None:
-    """Review 1 of #4846: a near-miss spelling of a listed class was handed class-less, stepping round the
+    """Review 1 of #4846: a near-miss spelling of a listed class was handed over class-less, stepping round the
     firm's per-class switch. It is that class: refused while switched off, queued under it while on. The spellings
     are derived from the class names and their labels (drafting_unlisted ``listed_class``), none typed in."""
     from workspace_broker.drafting_unlisted import listed_class
@@ -415,7 +415,7 @@ def _envelope_of(db, ref: str) -> dict:
 
 def test_an_email_asking_for_a_switched_off_document_and_another_hands_the_other_over(seat, switch) -> None:
     """Re-review of #4846: one email asks for a memo (switched off) and a motion in limine. The memo is refused once,
-    under its class; the other document is handed, never refused for the memo, and its row names the memo as not
+    under its class; the other document is handed over, never refused for the memo, and its row names the memo as not
     to be drafted. FALSIFIER: judge the class-less ask under the email's refused class and it is refused twice."""
     broker, db, yaml_path, queue = seat
     yaml_path.write_text(drafting_t._yaml(classes="'mediation_brief'"))

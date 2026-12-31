@@ -1,7 +1,7 @@
 """The ``records_task_submit`` broker verb: a staff member asked by email for papers from one matter's file.
 
 It checks who may ask and hands the request to the firm's workspace, whose roles find the papers and send them in
-their one reply (``task_intake``, ADR 0102). There is no records task, queue or ledger on the seat (deleted
+their one reply (``task_intake``, ADR 0102). There is no records job, queue or ledger on the seat (deleted
 2026-12-25). Gateway only: the envelope is written by the overlay from the turn's verified inbound.
 
 THE CHECKS, in order: the envelope's exact keys; the skill LISTED, ENABLED and its initiation allowing a request;
@@ -9,7 +9,7 @@ THE RECIPIENTS RULE (not the Named Administrator list): the requester, lower-cas
 ``@domain`` in ``matter_file_delivery.recipients``, read live from the seat's customer.yaml, the same list a files
 reply may go to. Each refusal is a sentence the turn relays.
 
-NOT HANDED (the seat's switch is off, the email has no RFC id, or its row could not be opened): there is no
+NOT HANDED OVER (the seat's switch is off, the email has no RFC id, or its row could not be opened): there is no
 other route, so SMD owes the request. One item is recorded for it (``records_owed.owe``), once per email, and
 the turn says nothing.
 """

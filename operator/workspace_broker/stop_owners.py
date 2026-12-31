@@ -1,23 +1,22 @@
-"""Who finishes a task that ends on a stop: the ONE RULE for handed requests, for the seat and the firm's workspace
-(12-14).
+"""Who finishes a job that ends on a stop: the hand-over's ONE RULE, for the seat and the firm's workspace (12-14).
 
 Every ``[stops.<code>]`` of every kind of a pack declares its ``owner`` (``document_deliverables/runs/core/declaration.py``
-``STOP_OWNERS``). A stop is ``workspace`` ONLY when the handed request's own checks cover what the stop checks (a
+``STOP_OWNERS``). A stop is ``workspace`` ONLY when the hand-over's own checks cover what the stop checks (a
 draft's markup, placeholders, format, its own check; a revision code could not make), so the firm's workspace may
 redo the work through its general kind, the result going through that same check before filing. A stop the
-handed request cannot re-check stays ``smd``: an accuracy check of the kind's own (a chronology's bar, its entries,
+hand-over cannot re-check stays ``smd``: an accuracy check of the kind's own (a chronology's bar, its entries,
 citations, exhibits and layout; a value or date not on its cited page), a safeguard, an ask only SMD decides, a
 question for the firm (which document a revision means), or machinery. The tables below are those declarations,
 gathered here because the seat's broker ships without the packs;
 ``document_deliverables/support/tests/test_stop_owners.py`` fails the build whenever a kind's own file declares one they lack
 or hold under the other owner, and prints it. They keep the stops of the document and demand kinds removed on
-2026-12-27: a task that ended on one is still a row, and who finishes it does not change.
+2026-12-27: a job that ended on one is still a row, and who finishes it does not change.
 
 :func:`hands_over` is the rule both sides call (``workspace_broker/handed.py`` on the seat,
 ``document_deliverables/support/handed_stops.py`` on the workspace): only a declared stop whose owner is ``workspace``
-hands. Anything else is SMD's: a stop declared ``smd``, a code no kind declares (a seat reason such as
+hands over. Anything else is SMD's: a stop declared ``smd``, a code no kind declares (a seat reason such as
 ``held_for_smd`` or ``held_for_smd_discarded``, a runner or machinery code), and anything unreadable. Whether the
-task filed something is the caller's check, and fails closed there too. Stdlib only, no I/O.
+job filed something is the caller's check, and fails closed there too. Stdlib only, no I/O.
 """
 
 from __future__ import annotations
@@ -125,7 +124,7 @@ def owner(code: str) -> str:
 
 
 def hands_over(code: str) -> bool:
-    """THE ONE RULE: whether a task that ended on ``code`` goes to the firm's workspace (nothing filed being the
+    """THE ONE RULE: whether a job that ended on ``code`` goes to the firm's workspace (nothing filed being the
     caller's check)."""
     return owner(code) == "workspace"
 

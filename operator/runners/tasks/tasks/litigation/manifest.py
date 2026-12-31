@@ -1,4 +1,4 @@
-"""The kind's memory between runs, and the change detection that reads it.
+"""The lane's memory between runs, and the change detection that reads it.
 
 On the volume (``$TASKS_DATA_DIR/litigation/state/``, the runner's own)::
 
@@ -12,7 +12,7 @@ run leaves the next run's baseline exactly where the last good one put it.
 Two writers call ``commit``: the run's ``report`` stage, and
 ``python -m tasks.litigation.finalload final``, the last step of a list a person finished by hand.
 The second loads only field groups whose every value is cited, never over
-state that is newer (or the same day's, from another task), and runs as a dry
+state that is newer (or the same day's, from another job), and runs as a dry
 run first whose counts are read back before the live load.
 
 Change detection is CANDIDATE-FILTERED. A matter already on the list is

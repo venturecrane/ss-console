@@ -50,26 +50,26 @@ entries:
       - path: operator/runners/tasks/tasks/medchron/config.py
         why: a record SMD produces carries a product format in code (ADR 0083 amendment 2026-11-10, item 3)
       - path: operator/runners/tasks/tasks/drafting/pleading.py
-        why: drafting's one rule-derived layout module, pleading paper and line pitch under Cal. Rules of Court 2.108 and 2.110 (ADR 0083 amendment 2026-11-10, item 2)
+        why: the drafting lane's one rule-derived layout module, pleading paper and line pitch under Cal. Rules of Court 2.108 and 2.110 (ADR 0083 amendment 2026-11-10, item 2)
     known_violation:
       - path: operator/hermes-smd-overlay/shared/layout_rules.py
-        why: a firm's layout rule compiled to drafting's spacing keys, not into the firm's template
+        why: a firm's layout rule compiled to the drafting lane's spacing keys, not into the firm's template
       - path: operator/runners/tasks/tasks/drafting/briefpage.py
-        why: "drafting's own typography path (#3093 onward): yaml format and layout keys laid over the template, not the template alone"
+        why: "the drafting lane's own typography path (#3093 onward): yaml format and layout keys laid over the template, not the template alone"
       - path: operator/runners/tasks/tasks/drafting/firm.py
         why: declares format.font, format.size_pt and layout keys in drafting-firm.yaml; FORMAT_KEY_HOME names each key's home (template or firm_yaml, ADR 0083 amendment items 1 and 4) and the template-homed ones are the copies this row tracks
       - path: operator/runners/tasks/tasks/drafting/firm_format.py
         why: the same format and layout key declarations, moved out of firm.py unchanged (2026-11-23) to keep firm.py under the module-size ceiling; firm.py re-exports them
       - path: operator/runners/tasks/tasks/drafting/firm_rules.py
-        why: "drafting's own typography path (#3093 onward): yaml format and layout keys laid over the template, not the template alone"
+        why: "the drafting lane's own typography path (#3093 onward): yaml format and layout keys laid over the template, not the template alone"
       - path: operator/runners/tasks/tasks/drafting/house.py
         why: builds the renderer's HouseStyle from drafting-firm.yaml (#3093)
       - path: operator/runners/tasks/tasks/drafting/layout_keys.py
-        why: drafting's layout keys and their ranges (moved out of revise/checklist.py, 2026-12-14), which a firm's layout rule and the revise step set in code
+        why: the lane's layout keys and their ranges (moved out of revise/checklist.py, 2026-12-14), which a firm's layout rule and the revise step set in code
       - path: operator/runners/tasks/tasks/drafting/revise/filed.py
-        why: the drafting revise step sets spacing and size in code from drafting's layout keys
+        why: the drafting revise step sets spacing and size in code from the lane's layout keys
       - path: operator/runners/tasks/tasks/drafting/revise/inplace.py
-        why: the drafting revise step sets spacing and size in code from drafting's layout keys
+        why: the drafting revise step sets spacing and size in code from the lane's layout keys
     new_copy:
       path: operator/runners/tasks/tasks/newlane/house.py
       code: |

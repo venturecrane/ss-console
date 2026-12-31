@@ -1,6 +1,6 @@
 """The three passes as single-shot requests, so they can go through the Batch
 API at half price (2026-10-29). A tool loop cannot be batched: each request
-carries its papers' TEXT (from the task's extracted text and the text cache)
+carries its papers' TEXT (from the job's extracted text and the text cache)
 and is answered with one call of its pass's tool.
 
 The unit is one CHUNK of one case: a case's discovery papers, newest first,
@@ -30,7 +30,7 @@ from . import sections
 CHUNK_CHARS = 360_000
 #: Characters per input token for the cost projection: measured 2.17 on the
 #: real API (2026-10-29), taken low so the projection errs high. It was 4,
-#: which under-projected a batch's input by almost half against the task cap.
+#: which under-projected a batch's input by almost half against the job cap.
 CHARS_PER_TOKEN = 2.0
 STAGES = {"read": "litigation_d12_read", "verify": "litigation_d12_verify", "audit": "litigation_d12_audit"}
 PASSES = ("read", "verify", "audit")

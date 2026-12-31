@@ -1,7 +1,7 @@
-"""`finalload final`: a delivered task's values into the kind's state, per group.
+"""`finalload final`: a delivered job's values into the lane's state, per group.
 
 Every name, number and date is invented. The stored state carries a discovery
-group and a sent-out date the source task did not read; both must survive.
+group and a sent-out date the source job did not read; both must survive.
 """
 
 from __future__ import annotations
@@ -51,7 +51,7 @@ def _final() -> dict:
     m = copy.deepcopy(STORED)
     del m["provenance"]
     m["case_status"] = {"value": vocab.SETTLED_OWED, "detail": "notice of settlement — filed", "source": _src("f-s1")}
-    m["defendants"][0].pop("sent_for_service")  # this task did not read it
+    m["defendants"][0].pop("sent_for_service")  # this job did not read it
     m["defendants"][0]["status"] = vocab.ANSWERED
     m["defendants"][0]["answered"] = {"date": "2026-04-30", "source": _src("f-a1")}
     m["discovery_propounded"] = []  # not read on a court-only list
@@ -141,7 +141,7 @@ def test_a_same_day_delivery_by_another_task_is_never_overwritten(tmp_path):
     assert finalload.load_final(state, fj, files)["skipped_newer"] == 1 and _hash(state) == before
     same = {**STORED, "provenance": {"task_id": "01NEWJOB", "read_at": "2026-10-23"}}
     state2, fj2, files2 = _setup(tmp_path / "b", stored=same)
-    assert finalload.load_final(state2, fj2, files2)["loaded"] == 1  # the same task loads again
+    assert finalload.load_final(state2, fj2, files2)["loaded"] == 1  # the same job loads again
 
 
 def test_a_defendant_that_is_not_a_record_is_refused_not_a_crash(tmp_path):
@@ -184,7 +184,7 @@ def test_another_shape_is_refused_whole_and_the_cli_says_so(tmp_path, capsys):
     with pytest.raises(finalload.FinalShapeError):
         finalload.load_final(state, fj, files)
     assert finalload.main(["final", str(fj), str(files), str(state)]) == 2
-    assert "not a task's final.json" in json.loads(capsys.readouterr().out)["error"]
+    assert "not a job's final.json" in json.loads(capsys.readouterr().out)["error"]
 
 
 def test_the_cli_dry_run_prints_one_line(tmp_path, capsys):

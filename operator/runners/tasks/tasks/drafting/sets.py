@@ -3,7 +3,7 @@
 **One document per set.** An attorney's email often asks for several sets at
 once ("RFA Set One, RFP Set One and SROGs Set One"). Each set is its own paper,
 served on its own, with its own caption, signature block and proof of service
-(and, for special interrogatories, its own section 2030.050 decision). The task
+(and, for special interrogatories, its own section 2030.050 decision). The job
 therefore drafts each requested set as its own unit (``run.py``), and
 ``variants`` reads, from the request's own words, which sets those are. On
 2026-10-12 one compose wrote all three into one Word file with one proof of
@@ -128,7 +128,7 @@ def validate_defaults(body: object) -> list[str]:
 
 def default_variants(firm_data: dict | None) -> list[Unit] | None:
     """The firm's default sets, in its order; None when it authored none (or
-    authored them malformed: the schema refuses that before a task runs)."""
+    authored them malformed: the schema refuses that before a job runs)."""
     body = (firm_data or {}).get(DEFAULTS_KEY)
     if body is None or validate_defaults(body):
         return None
@@ -212,7 +212,7 @@ COMPOUND_HEADS = frozenset(
 #: "dangerous condition of public property"), and "a/an/another/other" point at
 #: something other than the defined one ("an incident" before or after his).
 #: 2026-11-05: the caps pass wrote "pavement CONDITION rating", "a dangerous
-#: CONDITION of the SUBJECT BIKE LANE" and "an INCIDENT", the last changing what
+#: CONDITION of the SUBJECT BIKE WORK_KIND" and "an INCIDENT", the last changing what
 #: a request asked for.
 _DETERMINERS = frozenset(
     "the this that these those such said its their his her your our my all any each every no same subject "
@@ -463,7 +463,7 @@ def head_lines(doc: str) -> tuple[int, int, list[str]]:
 def signature(doc: str) -> tuple[int, int]:
     """The signature block: from its ``Dated:`` line to the end of the set,
     stopping before any declaration or proof of service a model wrote (the
-    task's own are attached later; one must never travel to another set)."""
+    job's own are attached later; one must never travel to another set)."""
     m = _SIGNATURE.search(doc)
     if not m:
         return -1, -1

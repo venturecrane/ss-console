@@ -4,7 +4,7 @@
 # WHY THIS EXISTS (2026-07-24 incident): `fly ssh console` lands you as ROOT.
 # A probe `hermes cron run` executed as root on 2026-07-16 rewrote
 # profiles/operator/cron/jobs.json root-owned 0600 — the hermes-uid scheduler
-# could not read its own task DB and NOTHING fired for 8 days while the machine
+# could not read its own job DB and NOTHING fired for 8 days while the machine
 # stayed green. Two traps, both closed here:
 #
 #   1. NEVER run file-mutating commands as root in the container. This wrapper
@@ -28,7 +28,7 @@
 # here: each starts a SECOND hermes runtime beside the live gateway on a
 # 1 vCPU / 1GB Machine (operator/CLAUDE.md, the one-shot rule; the
 # 2026-09-01 crash-loop incident). `-p operator` is load-bearing on cron
-# commands: without it the task lands in a store the gateway never reads.
+# commands: without it the job lands in a store the gateway never reads.
 #
 # The command runs as the hermes user with the live gateway env. Read-only
 # inspection needs no env and also works fine through here — there is no
@@ -104,7 +104,7 @@ CMD_B64="$(printf '%s' "${CMD}" | base64 | tr -d '\n')"
 
 # A caller that waits stops its fly client when its wait ends, and the command
 # it started would go on running on the seat (2026-12-13: a negotiation plan
-# read past the workspace's 900 s wait, three tries, up to three processes
+# read past the work runner's 900 s wait, three tries, up to three processes
 # left on the seat). Such a caller names the seat's own bound in
 # SMD_SEAT_TIMEOUT, worked out by the one rule (runners/tasks/tasks/seat_bound.py
 # probe_env: "--kill-after=<s> <s>", 30 s before its wait ends), and the seat

@@ -1,9 +1,9 @@
-"""A firm's layout rule, compiled to a renderer key the drafting kind applies.
+"""A firm's layout rule, compiled to a renderer key the drafting lane applies.
 
 WHY (2026-11-05, the A&P audit). An attorney's rule about how the firm's
 documents are laid out ("two blank lines before the court name") was installed
 to ``specs/classes/work_product/format.md``, and nothing that renders those
-documents reads that file: the drafting kind takes its layout from
+documents reads that file: the drafting lane takes its layout from
 ``drafting-firm.yaml`` ``format.layout.<class>``, which only an SMD release
 changes. So the firm was told "recorded" and the next brief ignored the rule.
 
@@ -13,22 +13,22 @@ that carries it: an attorney's sentence commonly mixes a citation rule with a
 layout one, and "never cite X" says nothing about the first page. A clause whose
 words map to the renderer's layout keys, with values code can check, compiles to
 ``{key: value}``, or to ``{key: step}`` when it asks for more of something with
-no number (``relative``, one step, which the kind resolves against the document's
+no number (``relative``, one step, which the lane resolves against the document's
 effective value and pins so it applies once). The spec applier (root) writes
 every rule of the class to ``classes/work_product/layout.json`` beside
-``format.md``, and the drafting kind
+``format.md``, and the drafting lane
 (``operator/runners/tasks/tasks/drafting/firm_rules.py``) lays the compiled clauses
-over ``format.layout.<class>`` at task start, so the render and the format check
+over ``format.layout.<class>`` at job start, so the render and the format check
 read the same values. Any other clause stays prose: recorded and passed to SMD,
 never called in effect.
 
 CODE DECIDES, NO MODEL. The patterns below are the whole grammar, and
 :func:`compile_rule` either returns keys whose values passed :func:`problems`
-(the same ranges as the kind's ``drafting/layout_keys.LAYOUT_KEYS``, pinned by a
-parity test on the kind's side) or a reason it did not. A guess here would be a
+(the same ranges as the lane's ``drafting/layout_keys.LAYOUT_KEYS``, pinned by a
+parity test on the lane's side) or a reason it did not. A guess here would be a
 rule the firm never gave, applied to a filed document.
 
-STDLIB ONLY, deliberately: the kind's parity test loads this file by path.
+STDLIB ONLY, deliberately: the lane's parity test loads this file by path.
 """
 
 from __future__ import annotations
@@ -48,7 +48,7 @@ RELATIVE_STEP = 1
 #: A relative clause on a rule installed before this instant was answered by
 #: hand, in the firm's config and the file the attorney then accepted, because
 #: nothing could compile "more" yet. A step on top of that would give it twice.
-#: The two kinds of rule are told apart here, once, and the kind records the old
+#: The two kinds of rule are told apart here, once, and the lane records the old
 #: ones as carried. ISO strings of one format compare in time order.
 RELATIVE_FROM = "2026-11-05T15:00:00Z"
 
@@ -59,7 +59,7 @@ PITCH_PT = 24.0
 _MORE_VALUE = "__relative__"
 
 #: The output classes whose rules can compile to layout keys: the drafting
-#: kind's documents. Every class here has a reader in the runner.
+#: lane's documents. Every class here has a reader in the jobs runner.
 LAYOUT_RULE_CLASSES: frozenset[str] = frozenset({"work_product"})
 
 #: The property a layout rule is installed under.
@@ -68,10 +68,10 @@ LAYOUT_PROPERTY = "format"
 #: The file beside ``<class>/format.md``.
 LAYOUT_NAME = "layout.json"
 
-#: The drafting kind's document classes (``tasks.drafting.firm.CLASSES``).
+#: The drafting lane's document classes (``tasks.drafting.firm.CLASSES``).
 DOC_CLASSES = ("mediation_brief", "discovery_set", "discovery_response", "memo", "depo_outline")
 
-#: A copy of the kind's ``drafting/layout_keys.LAYOUT_KEYS``: key -> (type, lo, hi).
+#: A copy of the lane's ``drafting/layout_keys.LAYOUT_KEYS``: key -> (type, lo, hi).
 #: A copy rather than an import because the seat runs the two in different
 #: venvs; ``tests/test_drafting_firm_rules.py`` fails if they ever differ.
 LAYOUT_KEYS: dict[str, tuple[Any, Any, Any]] = {
@@ -99,15 +99,15 @@ _HEX = re.compile(r"^[0-9A-Fa-f]{6}$")
 
 #: The document classes a firm may have made in its own Word file
 #: (``tasks.drafting.firm.FIRM_BASE_CLASSES``), and the keys that file owns and
-#: the kind's in-place editor cannot move on it (``brief_base.BASE_OWNS``). A
-#: rule setting one of these keys for such a class is not compiled: the kind of work
+#: the lane's in-place editor cannot move on it (``brief_base.BASE_OWNS``). A
+#: rule setting one of these keys for such a class is not compiled: the lane
 #: could not apply it there, so the firm must not be told it is in effect.
 BASE_CLASSES = ("mediation_brief", "memo")
 BASE_OWNS = ("table_font_pt", "table_header_fill", "table_total_fill", "table_border_pt")
 
 
 def problems(key: str, value: Any) -> list[str]:
-    """Why ``value`` is not a valid ``key``, or ``[]``. The kind's ranges."""
+    """Why ``value`` is not a valid ``key``, or ``[]``. The lane's ranges."""
     spec = LAYOUT_KEYS.get(key)
     if spec is None:
         return [f"layout key {key!r} is not one of {sorted(LAYOUT_KEYS)}"]

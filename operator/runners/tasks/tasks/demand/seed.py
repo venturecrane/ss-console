@@ -1,10 +1,10 @@
-"""A re-run starts where the task it supersedes stopped.
+"""A re-run starts where the job it supersedes stopped.
 
-``demand_task_rerun`` (ss#3082) queues a NEW task, with its own id, for a finished
+``demand_task_rerun`` (ss#3082) queues a NEW job, with its own id, for a finished
 one, and the broker proves the envelope is the same one (its digest). Without
-this module the new task would start from an empty ``data/`` and pay again for
+this module the new job would start from an empty ``data/`` and pay again for
 the pull, the transcription, the digest and every finished drafting stage of a
-task that was held for one of OUR faults (a live demand task, 2026-10-07: held at
+job that was held for one of OUR faults (a live demand job, 2026-10-07: held at
 the section audit after $20.77 had been spent on stages that were all still
 good).
 
@@ -14,7 +14,7 @@ partials, the digest and its chunks, the gap-audit batches, the drafts and the
 per-section audit caches (each keyed by the draft's own hash, so a changed
 draft can never collect a stale audit).
 
-What does NOT carry over, so the new task decides it afresh:
+What does NOT carry over, so the new job decides it afresh:
 
 * the frozen dates (the re-run files under today's date),
 * the premise decision and its coverage report (free, and it decides whether a
@@ -27,11 +27,11 @@ What does NOT carry over, so the new task decides it afresh:
   either of which would let a fresh render reach the matter unreviewed, and
   the markdown the review's findings were written into (review 2026-10-17),
 * the rendered files, the upload manifest and any delivery record,
-* the spend ledger: the new task's spend is its own, and the old task's cents are
+* the spend ledger: the new job's spend is its own, and the old job's cents are
   already in the month's total.
 
 Absolute paths inside the copied records (each document's ``text_path``)
-are rewritten to the new task dir, so nothing reads the old dir, which is wiped
+are rewritten to the new job dir, so nothing reads the old dir, which is wiped
 on its own schedule.
 """
 

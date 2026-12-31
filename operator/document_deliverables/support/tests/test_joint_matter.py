@@ -1,7 +1,7 @@
-"""A joint matter: two clients, each one runner task, on a copy of the shared fictional matter.
+"""A joint matter: two clients, each one runner job, on a copy of the shared fictional matter.
 
 The second client's records are some of the first's (the stand-in kind plans only the orthopedic notes for
-a client named Lionel), so every page the second task plans is one the first plans too: the seat debits the
+a client named Lionel), so every page the second job plans is one the first plans too: the seat debits the
 DISTINCT pages, and the allowance check and the delivery record count them once.
 """
 

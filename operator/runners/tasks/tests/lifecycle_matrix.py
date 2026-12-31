@@ -1,10 +1,10 @@
-"""The chronology kind's seat for the workspace-route tests: the REAL chronology
-kind of work (built by its own ``build_work_kind``) against the REAL broker over its socket
+"""The chronology lane's seat for the workspace-route tests: the REAL chronology
+lane (built by its own ``build_work_kind``) against the REAL broker over its socket
 (the host matrix's seat, ``host_matrix_kit.py``), and the verbs a test drives on
 it (submit, resume, SMD's hand delivery, a resubmit).
 
 Until 2026-12-12 this module was also the chronology LIFECYCLE MATRIX: every
-task state x every event, graded on where the task ended, built around the
+job state x every event, graded on where the job ended, built around the
 seat's own chronology child. That child and its run are removed (the firm's
 workspace makes every chronology), so the matrix, its cells and its golden went
 with them; what stays is the seat the workspace-route tests stand on.
@@ -38,7 +38,7 @@ ALLOWANCE = 100_000
 
 @dataclass
 class Life:
-    """One seat, one chronology kind of work, and the cell's record."""
+    """One seat, one chronology lane, and the cell's record."""
 
     run: Run
     children: list[Callable[[Path], tuple[int, str]]] = field(default_factory=list)
@@ -46,7 +46,7 @@ class Life:
     acts: list[tuple[str, str]] = field(default_factory=list)
     #: Delivered messages the firm had before the broker came back (``broker_away_past_bound``).
     told_while_away: int = 0
-    #: Whether the task's ending came while the broker was away.
+    #: Whether the job's ending came while the broker was away.
     ended_while_away: bool = False
     #: Indexes of the gateway's posts it answered with an error (never delivered).
     refused_posts: set[int] = field(default_factory=set)
@@ -144,7 +144,7 @@ def stopped(life: Life, code: int) -> Callable[[Path], tuple[int, str]]:
 
 
 def build(tmp_path: Path, mp: Any) -> tuple[Life, Any]:
-    """The seat, the broker on its socket (a context to enter) and the kind of work."""
+    """The seat, the broker on its socket (a context to enter) and the lane."""
     r = Run(tmp_path, mp, "medchron", "delivered")
     r.setup()
     r.broker = build_broker(r.seat)
@@ -195,7 +195,7 @@ AUDIT_HOLD = "audit coverage: entry N2 was not read against its pages"
 
 
 def reach(life: Life, state: str) -> str:
-    """Submit one task and tick it into ``state``; returns its id. ``running``
+    """Submit one job and tick it into ``state``; returns its id. ``running``
     is reached by the event's own tick (the event runs during the child)."""
     jid = life.submit()
     if state in ("submitted", "running"):

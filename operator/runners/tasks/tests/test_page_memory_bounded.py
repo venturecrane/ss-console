@@ -1,6 +1,6 @@
 """Reading a scan holds a few page pictures at a time, never the whole file.
 
-WHY (2026-12-09): the firm's demand task was killed by its 3 GB memory cap
+WHY (2026-12-09): the firm's demand job was killed by its 3 GB memory cap
 while transcribing a pooled scan: every queued page was rendered to a base64
 picture before the first was read, and all were held to the last. The same
 shape was in the chronology's page reading. Each test
@@ -61,7 +61,7 @@ def _peak(fn) -> int:
         tracemalloc.stop()
 
 
-# ---- the demand kind's transcribe -------------------------------------------------
+# ---- the demand lane's transcribe -------------------------------------------------
 class _Live:
     """A doorway that reads every page live, a little slowly, so the workers fill."""
 

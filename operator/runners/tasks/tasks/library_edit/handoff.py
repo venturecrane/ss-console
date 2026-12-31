@@ -1,9 +1,9 @@
-"""A firm's edit, handed from the task to the root writer, in the root daemon,
+"""A firm's edit, handed from the job to the root writer, in the root daemon,
 after the child (design 2026-11-06, piece 4).
 
 The child made its draft in the firm's cleaned save and left the acceptance in
 its data folder (``library_edit.leave``), or left the code it refused the save
-for. This, after the child, for the drafting and demand kinds of work:
+for. This, after the child, for the drafting and demand lanes:
 
 * a REFUSED save pages SMD once (``library_edit_refused``, the code, the
   version; never a word of the file). The draft was made in the accepted copy.
@@ -19,11 +19,11 @@ for. This, after the child, for the drafting and demand kinds of work:
     firm's version, the case system's version id with the sha256 of the bytes
     kept, ``replaces`` the entry before it; nothing to say to anyone;
   - refused because the slot no longer holds the entry this one replaces:
-    another task found the same save first and its acceptance is the slot's
+    another job found the same save first and its acceptance is the slot's
     now (the intake's ``replaces`` check is the race's only arbiter; nothing
     is written twice). Logged, not paged;
   - anything else, or no answer: SMD is paged. The draft already filed was
-    made in the cleaned save, which passed the task's own check; the slot keeps
+    made in the cleaned save, which passed the job's own check; the slot keeps
     its entry, so the next draft considers the save again.
 
 Nothing here writes to the case system or sends a message to the firm.
@@ -127,7 +127,7 @@ def _submit(d: Any, task_id: str, acc: dict[str, Any], data: bytes) -> str:
 
 
 def _done(data_dir: Path, name: str = EDIT_JSON) -> None:
-    """Handled once: a resumed task's next child leaves its own, or none."""
+    """Handled once: a resumed job's next child leaves its own, or none."""
     try:
         (Path(data_dir) / name).replace(Path(data_dir) / f"{name}.handed")
     except OSError as exc:
@@ -143,9 +143,9 @@ def hand_over(
     what: str = "the firm's saved version",
 ) -> str:
     """After the child: page a refusal, hand a used save to the root writer.
-    Returns what happened, for the log; never raises: a kind of work must not lose its
-    task to this. A kind proof run's twin hands nothing over and pages nothing.
-    ``names``, ``code``, ``what``: the same handoff for a version code wrote
+    Returns what happened, for the log; never raises: a lane must not lose its
+    job to this. A lane proof run's twin hands nothing over and pages nothing.
+    ``names``, ``code``, ``what``: the same hand-over for a version code wrote
     with the firm's layout rules in it (``drafting/layout_into_library``)."""
     from ..proof import watch
 
@@ -158,8 +158,8 @@ def hand_over(
         return "proof_run"
     try:
         return _hand_over(d, task_id, data_dir, doc, (names[1], code, what))
-    except Exception:  # logged with its trace; the task's own record stands
-        logger.exception("library edit for %s could not be handed", task_id)
+    except Exception:  # logged with its trace; the job's own record stands
+        logger.exception("library edit for %s could not be handed over", task_id)
         return "error"
 
 

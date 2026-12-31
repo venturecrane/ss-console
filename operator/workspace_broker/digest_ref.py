@@ -136,7 +136,7 @@ def stamp_thread_ref(
     ``thread_ref``, or carrying none of the three.
 
     ``raising_events`` names the ledger's raise kinds: the escalation ledger's by
-    default, the casework ledger's (``casework_verbs``) for a proposal, handed request
+    default, the casework ledger's (``casework_verbs``) for a proposal, handover
     or brief. The join is the same for both; what differs is what a stripped
     number costs. An escalation raise is still written without it; a casework
     raise is then refused by ``casework_ledger.validate_append``, because a

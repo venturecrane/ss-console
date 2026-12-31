@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# stage-demand-inputs.sh: the demand task's firm-inputs staging block, sourced by
+# stage-demand-inputs.sh: the demand job's firm-inputs staging block, sourced by
 # provision-customer.sh in the same shell (it reads SLUG, REPO_ROOT, the R2_*
 # operator env, SS_ENGAGEMENTS_DIR, and calls die / log from there). Its own
 # file from the start because the provisioner sits at its shell size ratchet
 # (tests/operator-module-size.test.ts): the ratchet's instruction is to split.
 # shellcheck shell=bash
 
-# ---------- Step 2d: the demand task's firm inputs (2026-10-06) ----------
-# The demand task (docs/specs/operator/demand-drafting-routine.md) reads the
+# ---------- Step 2d: the demand job's firm inputs (2026-10-06) ----------
+# The demand job (docs/specs/operator/demand-drafting-routine.md) reads the
 # firm's voice profile, fixed strings, skeleton, prompts and house reference
 # .docx, all private, all in engagements operator/customers/<slug>/demand/, and
 # demand-firm.yaml pins every one by sha256. Validated against THIS checkout's
@@ -16,7 +16,7 @@
 # file main's too), and SYNCED with --delete to vaults/<slug>/demand/, so a file
 # removed from the firm inputs is removed from the vault (gone means gone). The
 # entrypoint pulls the prefix into a root-owned tree on every boot. A seat with
-# no demand inputs runs no demand tasks; the demand kind of work defers them.
+# no demand inputs runs no demand jobs; the demand lane defers them.
 # The write itself (validation, the key guard, the --delete sync, the read-back)
 # is lib/publish-firm-inputs.sh, the one writer, which the engagements repo's
 # merge workflow also runs (2026-11-05): provisioning and a merge publish the
@@ -35,6 +35,6 @@ if [ -f "${DEMAND_INPUTS_DIR}/demand-firm.yaml" ]; then
   log "R2 upload OK (demand firm inputs)"
 else
   assert_kind_not_on_main "operator/customers/${SLUG}/demand/demand-firm.yaml"
-  log "No demand firm inputs for ${SLUG} (${DEMAND_INPUTS_DIR}); the demand kind will defer demand tasks"
+  log "No demand firm inputs for ${SLUG} (${DEMAND_INPUTS_DIR}); the demand lane will defer demand jobs"
 fi
 # <<< demand-inputs-stage

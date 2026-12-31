@@ -1,6 +1,6 @@
 """Space memory: the per-peer lane on a seat several people share (ADR 0091).
 
-WHY (ss-console #3264). A couple shares one Operator. Hermes' native memory
+WHY (ss-console #3264). A couple shares one hosted agent. Hermes' native memory
 is one MEMORY.md per profile that every turn reads, so it is switched off on
 such a seat (``bootstrap.translate``). This module is what replaces it: every
 row carries the SPACE it was said in (``person:<id>`` or ``shared``, resolved by

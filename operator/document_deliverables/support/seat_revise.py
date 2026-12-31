@@ -1,19 +1,19 @@
 """A revision's delivered documents: which they are (the broker's revise block) and where they are laid out.
 
-A seat revise task's envelope carries ``revise`` from the broker's routing
+A seat revise job's envelope carries ``revise`` from the broker's routing
 (workspace_broker/drafting_route.py ``route``): ``prior_job_id``,
 ``folder_id``, and the delivered documents by file id, as ``units`` for a
 discovery response or a propounded set (one per filed set, deduplicated by file
 id across the thread's deliveries, drafting_revise_units.py) and as ``files``
 (role ``draft`` or ``attorney_notes``) for any other class, plus ``notes`` (the
 newest attorney notes) when a set delivery filed them. Each is fetched by id as
-the firm has it now, whoever filed it, so a revision of the old kind's draft is
+the firm has it now, whoever filed it, so a revision of the old lane's draft is
 the same as one of ours.
 
 A DOCUMENT IS ITS FILE ID. Each is kept by its file id from the envelope to
 the new version (``delivered-by-id.json``: id -> the name it is laid out under
 and the sha256 it was read at), and each is revised in place by that id, as
-the drafting kind revises each unit (tasks/drafting/revise/set_run.py, by unit,
+the drafting lane revises each unit (jobs/drafting/revise/set_run.py, by unit,
 never by name). The drafter sees only names, in the ``delivered`` folder, and
 names the one a document revises, so each laid-out name stands for one file
 id. Two filed documents may carry one name (one thread holding two deliveries
@@ -118,7 +118,7 @@ def forms_of(revise: dict[str, Any]) -> dict[str, dict[str, str]]:
 
 
 def deliveries_of(revise: dict[str, Any]) -> dict[str, dict[str, str]]:
-    """Each delivered file id's delivery (the task that filed it) and the folder it was filed in, as the
+    """Each delivered file id's delivery (the job that filed it) and the folder it was filed in, as the
     broker's revise block names them (drafting_revise_units.py: each unit and exhibit file carries its own)."""
     out: dict[str, dict[str, str]] = {}
     rows = [*(revise.get("units") or []), *(revise.get("files") or [])]

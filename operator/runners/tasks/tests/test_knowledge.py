@@ -1,7 +1,7 @@
 """What was kept of how a person wants their email reaches the turn that writes it, and changes nothing else.
 
 The Knowledge Base's own choosing (``workspace_broker.knowledge_for``) answers here, over invented rules and notes; the
-kind of work is the real one. Every person, sentence and number is invented."""
+lane is the real one. Every person, sentence and number is invented."""
 
 from __future__ import annotations
 
@@ -148,7 +148,7 @@ def _ran(monkeypatch, answer: Any) -> list[tuple[list[str], dict[str, Any]]]:
             raise answer
         return subprocess.CompletedProcess(argv, *answer)
 
-    # This module's own, so the kind's child still runs.
+    # This module's own, so the lane's child still runs.
     monkeypatch.setattr(knowledge, "subprocess", SimpleNamespace(run=run, SubprocessError=subprocess.SubprocessError))
     return calls
 

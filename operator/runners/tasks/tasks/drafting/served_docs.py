@@ -1,9 +1,9 @@
-"""The finder's view of the task's disk: one ``Doc`` per extracted document (``served_find.py``).
+"""The finder's view of the job's disk: one ``Doc`` per extracted document (``served_find.py``).
 
 Split from ``served_find`` (2026-11-21) when the form half's filing-mates and
 our-side forms took it past the module-size ceiling. What it reads: the pull's
 ``extracted.jsonl`` (each document's text, by page), ``manifest.json`` (its
-listed date), ``corpus.json`` (its sha256 and file on disk), and the task's
+listed date), ``corpus.json`` (its sha256 and file on disk), and the job's
 ``caption.json`` when one is there.
 """
 
@@ -104,7 +104,7 @@ def docs(data: Path) -> list[Doc]:
 
 
 def other_side(data: Path) -> list[str]:
-    """The other side's parties in the task's caption record, when one is on disk
+    """The other side's parties in the job's caption record, when one is on disk
     (a form set's asking party when its form fields carry no text)."""
     cap = load(Path(data) / "caption.json", {})
     rows = cap.get("parties") if isinstance(cap, dict) else None

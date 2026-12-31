@@ -1,6 +1,6 @@
 """An update carries the delivered rows' cited sources (2026-11-06).
 
-A delivered task's dir is wiped 72 hours after delivery, and an update read the
+A delivered job's dir is wiped 72 hours after delivery, and an update read the
 cited sources it must not file again from that dir. The delivered row's
 ``delivery.cited_sources`` outlives it: the broker puts every delivered row's
 record on the update's queued envelope. Synthetic names, ids and hashes."""
@@ -49,7 +49,7 @@ def test_an_update_is_queued_with_every_delivered_rows_cited_sources(verbs):
     assert third["accepted"], third
     queued = json.loads((queue / f"{third['task_id']}.json").read_text())
     assert queued["delivered_cited"] == {"sample": {"d-1": SHA_A, "d-2": SHA_B, "d-3": SHA_C}}
-    # Not part of the work: a resubmission is still the same task.
+    # Not part of the work: a resubmission is still the same job.
     assert work_digest(queued) == work_digest({k: v for k, v in queued.items() if k != "delivered_cited"})
 
 
@@ -65,7 +65,7 @@ def test_a_run_and_a_matter_with_no_record_carry_none(verbs):
 
 def test_an_update_is_queued_with_every_file_a_delivered_row_filed(verbs):
     """2026-11-17: the update retires a delivered worksheet or records review
-    only while it is still the file SMD filed; the hashes outlive the task dir."""
+    only while it is still the file SMD filed; the hashes outlive the job dir."""
     v, _db, queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
     call(v, "medchron_task_record", peer_uid=ROOT, task_id=first["task_id"], state="running", fields={})

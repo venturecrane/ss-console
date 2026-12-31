@@ -1,4 +1,4 @@
-"""The handed request switch reads the same in each spelling, in each file, by each program that reads it.
+"""The hand-over switch reads the same in each spelling, in each file, by each program that reads it.
 
 The firm's authored proofs are published twice until no seat runs a release that knows only the older name
 (``scripts/lib/kind-proofs-publish.sh``).

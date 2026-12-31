@@ -1,5 +1,5 @@
-"""The daemon's wipe runs a before-wipe step for each expired task; a step that
-raises stops neither that task's wipe nor the next one's."""
+"""The daemon's wipe runs a before-wipe step for each expired job; a step that
+raises stops neither that job's wipe nor the next one's."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from test_upload_daemon import _daemon, _submit
 
 
 def test_a_before_wipe_step_that_raises_stops_neither_this_wipe_nor_the_next(tmp_path, caplog):
-    """MUTATION: call the hook without its guard and the first task's exception
+    """MUTATION: call the hook without its guard and the first job's exception
     leaves both workdirs on the volume past their window."""
     d, broker = _daemon(tmp_path, wipe_hours=72)
     for jid in ("01A", "01B"):

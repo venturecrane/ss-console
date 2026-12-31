@@ -279,7 +279,7 @@ HAND_TASK = "01HANDJ0BAAAAAAAAAAAAAAAAA"
 
 
 def _drafting_columns(broker) -> None:
-    """The drafting task table's state, reason and created_at, which the test's bare table lacks."""
+    """The drafting job table's state, reason and created_at, which the test's bare table lacks."""
     conn = sqlite3.connect(broker.audit_db_path)
     try:
         for col in ("state TEXT", "reason TEXT", "created_at TEXT"):
@@ -352,7 +352,7 @@ _NOT_A_REPLY_TARGET = {
 
 
 def _odd_stopped_task(broker, box, thread: str, kind: str) -> None:
-    """A stopped task in ``thread`` whose request email no reply could be bound to (``kind``)."""
+    """A stopped job in ``thread`` whose request email no reply could be bound to (``kind``)."""
     _stopped_task(broker, thread=thread)
     if kind == "disagreeing_copies":
         box.requests[-1]["internetMessageId"] = "<req-odd@firm.example>"
@@ -369,9 +369,9 @@ def _odd_stopped_task(broker, box, thread: str, kind: str) -> None:
 
 @pytest.mark.parametrize("kind", [*_NOT_A_REPLY_TARGET, "disagreeing_copies"])
 def test_a_stopped_task_in_another_thread_holds_nothing_however_odd_its_request(tmp_path: Path, kind: str) -> None:
-    """FALSIFIER (review fix 2): read the stopped task's request as a reply target, and one task whose request
+    """FALSIFIER (review fix 2): read the stopped job's request as a reply target, and one job whose request
     has a replyTo elsewhere, was sent by this mailbox or has disagreeing Inbox copies refuses every reply
-    note on the seat as hand_filing_unreadable until that unrelated task is settled."""
+    note on the seat as hand_filing_unreadable until that unrelated job is settled."""
     broker, box = nv._seat(tmp_path)
     _odd_stopped_task(broker, box, "CONV-OTHER", kind)
     out = _send(broker)
@@ -426,7 +426,7 @@ def test_a_note_citing_documents_not_recorded_as_filed_here_records_nothing(tmp_
     out = _send(broker, text=nv.NOTE_FACTS, filed=nv.FILED)
     assert (out["outcome"], out["code"]) == ("refused", "filed_unrecorded") and nv._notes(broker) == []
     nv._prove(broker, nv.SHA_A)
-    _drafting_columns(broker)  # a delivered task, never one SMD stopped: no hand filing waits
+    _drafting_columns(broker)  # a delivered job, never one SMD stopped: no hand filing waits
     again = _send(broker, text=nv.NOTE_FACTS, filed=nv.FILED)
     assert again["outcome"] == "sent" and len(_posts(box)) == 1, again
 

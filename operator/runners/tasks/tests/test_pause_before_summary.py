@@ -108,7 +108,7 @@ def test_a_summary_the_client_system_refuses_is_still_told_to_the_firm(tab, caps
 
 
 def test_the_seats_own_finish_is_recorded_under_its_name_and_enters_the_offer(tab, capsys, monkeypatch) -> None:
-    """The tasks daemon names no writer. FALSIFIER: finish without a name, and the connector's own record refuses the
+    """The jobs daemon names no writer. FALSIFIER: finish without a name, and the connector's own record refuses the
     write, the offer is given up and the firm is emailed "Not entered"."""
     task, rec, dry = run_of(tab, capsys, "15,000", "18,500")
     tab.tab.pause_after = 2  # the first offer's row and summary

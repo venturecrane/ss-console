@@ -1,10 +1,10 @@
 """REVISE OR DRAFT: ``drafting_task_submit``'s routing step (``drafting_verbs``
-check 7), decided from the task store, never by the model.
+check 7), decided from the job store, never by the model.
 
 A request is a revision when a draft of its class was DELIVERED on its matter
 and the request email is in that delivery's email thread (the same Graph
 conversation as the email that asked for the draft). Root may name the
-delivered task (``revise_of``: the ops workspace's rehearsal). A thread that
+delivered job (``revise_of``: the ops workspace's rehearsal). A thread that
 could not be read refuses: queuing a fresh draft on a guess is the $56 re-read
 of 2026-11-04.
 
@@ -14,7 +14,7 @@ any other class revises its one filed draft, and a delivery of several drafts
 of another class drafts afresh, as before.
 
 A REPLY ON FILED PROPOUNDED SETS REVISES THEM (2026-11-26). A delivered
-propounded-discovery task (``discovery_set``), the Operator's own or one SMD
+propounded-discovery job (``discovery_set``), the Operator's own or one SMD
 recorded as delivered by hand (``tasks.drafting.deliver_by_smd``, its
 ``DELIVERY_PROVEN`` row), is revised whole like a response: every set the
 thread's deliveries filed, by file id, to the propounded runner
@@ -23,11 +23,11 @@ delivery of more sets than one revision takes.
 
 SMD'S HAND, NOT A FRESH DRAFT (2026-11-24). Two replies on one day in the thread
 of propounded special interrogatories SMD had filed by hand (the Operator's own
-task for them had failed, and the hand filing was never recorded as its delivery)
+job for them had failed, and the hand filing was never recorded as its delivery)
 found no delivered draft in the thread and went on as fresh requests: one pulled
 502 files to draft the sets again, the next had its words carried only into that
 running redraft, and the filed sets the attorney was reading were never touched.
-So a reply in the thread of a FAILED task of its class on the matter, with nothing
+So a reply in the thread of a FAILED job of its class on the matter, with nothing
 delivered there, is held for SMD (``prior_filed_by_smd``), and so was a reply to a
 propounded-discovery delivery of several sets (``prior_several_drafts``, until
 the propounded runner took them, above). Both are SMD's causes: recorded as owed in the same step, the
@@ -90,14 +90,14 @@ def _unanswered() -> RouteRefused:
 FILED_BY_SMD = "prior_filed_by_smd"
 SEVERAL_DRAFTS = "prior_several_drafts"
 #: A reply to a delivery that filed exhibit PDFs and their index: SMD makes the
-#: change until the kind that changes one applies ``tasks.drafting.exhibit_change``. WHY
+#: change until the change lane applies ``tasks.drafting.exhibit_change``. WHY
 #: (review 2026-12-02): revising the responses alone would leave the filed
 #: exhibits and their index as they were, silently.
 EXHIBITS_BY_SMD = "prior_exhibits_by_smd"
 #: A change asked outside every delivery's thread, on a matter with several
 #: requests' deliveries of the class, naming none of them alone: SMD makes it.
 WHICH_DELIVERY = "prior_which_delivery"
-#: The failed tasks of a class on a matter read for a thread match, newest first.
+#: The failed jobs of a class on a matter read for a thread match, newest first.
 _FAILED_SQL = (
     "SELECT * FROM drafting_tasks WHERE matter_id=? AND document_class=? AND state='failed' "
     "ORDER BY created_at DESC LIMIT 10"
@@ -113,7 +113,7 @@ def _failed_on_matter(db: Any, matter_id: str, klass: str) -> list[dict[str, Any
 
 
 def _smd_filed(db: Any, row: dict[str, Any]) -> bool:
-    """SMD filed this failed task's documents by hand: its delivery proof was
+    """SMD filed this failed job's documents by hand: its delivery proof was
     written (``tasks.drafting.deliver_by_smd``, the hand path), SMD stopped it to
     take it over (``stopped_by_smd:``), or an owed item names it. Otherwise a
     later email is a retry of an unfiled failure, and drafts afresh."""
@@ -189,7 +189,7 @@ def asked_delivery(
 
 
 def _exhibits_by_smd(db: Any, prior: dict[str, Any], got: Any) -> RouteRefused | None:
-    """A whole-set reply whose filed tasks include one that filed exhibit PDFs:
+    """A whole-set reply whose filed jobs include one that filed exhibit PDFs:
     SMD's (``EXHIBITS_BY_SMD``); None otherwise."""
     if not isinstance(got, dict):
         return None
@@ -223,7 +223,7 @@ def _asked_elsewhere(
 ) -> dict[str, Any] | RouteRefused | None:
     """An email in no delivery's thread (``asked_delivery``): the delivery it changes, None for a
     fresh draft, or a refusal. More documents asked for, on every delivery's terms, stay a new
-    task (``route``'s check after this) rather than SMD's change."""
+    job (``route``'s check after this) rather than SMD's change."""
     text = envelope["request_text"]
     try:
         asked = asked_delivery(delivered, thread_of, text, bool(envelope.get("attachments")))
@@ -273,8 +273,8 @@ def route(
         try:
             here = thread_of(envelope["request_ref"])
             prior = next((r for r in delivered if here and thread_of(r["request_ref"]) == here), None)
-            # The failed task's own email asked again is that request, as before
-            # (a failed task does not hold its email): only a LATER email is about it.
+            # The failed job's own email asked again is that request, as before
+            # (a failed job does not hold its email): only a LATER email is about it.
             later = [r for r in failed if r["request_ref"] != envelope["request_ref"]]
             hand = (
                 next((r for r in later if here and thread_of(r["request_ref"]) == here), None)
@@ -291,10 +291,10 @@ def route(
             prior = asked
         if drafting_new_ask.asks_new(text, [r for r in (prior, hand) if r is not None]):
             # More documents asked for in the same thread ("also prepare sets to
-            # the school district"): a new task, never a change to the filed ones.
+            # the school district"): a new job, never a change to the filed ones.
             return None
         if prior is None:
-            # A failed task's thread with nothing delivered in it: when SMD filed
+            # A failed job's thread with nothing delivered in it: when SMD filed
             # its documents by hand, the reply is about them, never a fresh
             # redraft; an unfiled failure asked again drafts afresh.
             return _filed_by_smd(str(hand["id"])) if hand is not None and _smd_filed(db, hand) else None
@@ -392,7 +392,7 @@ def _route_set(
     if block is None:
         return _unidentified(bad, prior)
     if holders:
-        # Only the named draft of a holder task: its other files were not this request's.
+        # Only the named draft of a holder job: its other files were not this request's.
         block["units"] = [
             u
             for u in block["units"]
@@ -417,7 +417,7 @@ def _stem(name: str) -> str:
 
 
 def _named_priors(rows: list[dict[str, Any]]) -> dict[str, set[str]]:
-    """The delivered task id each named prior draft came from -> those drafts' names."""
+    """The delivered job id each named prior draft came from -> those drafts' names."""
     out: dict[str, set[str]] = {}
     for row in rows:
         try:
@@ -433,10 +433,10 @@ def _named_priors(rows: list[dict[str, Any]]) -> dict[str, set[str]]:
 def _prior_holders(
     db: Any, delivered: list[dict[str, Any]], threaded: list[dict[str, Any]]
 ) -> dict[str, set[str]] | RouteRefused:
-    """Task id -> the named drafts it filed: each delivery the thread's
-    deliveries named, by its task id, as having filed a set's draft already on the
+    """Job id -> the named drafts it filed: each delivery the thread's
+    deliveries named, by its job id, as having filed a set's draft already on the
     matter (the runner names only an Operator delivery's draft, 2026-11-23). A
-    named task that is not a delivery of this class on the matter, or whose proof
+    named job that is not a delivery of this class on the matter, or whose proof
     does not hold that draft, refuses for SMD: revising the rest and dropping
     his change to it, silently, is not what was asked."""
     named = _named_priors(threaded)

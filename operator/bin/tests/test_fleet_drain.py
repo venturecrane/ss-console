@@ -1,9 +1,9 @@
-"""A release pauses a running task instead of waiting on it, the fleet side (drain.py).
+"""A release pauses a running job instead of waiting on it, the fleet side (drain.py).
 
-Each test names its falsifier. The rows: an idle seat; one drafting task whose
-kind code the release does not change (drain written, then idle once paused,
-deployed); the same task when the release names no fingerprint (no drain); a
-drafting task beside a chronology or a gateway turn (no drain); a paused task
+Each test names its falsifier. The rows: an idle seat; one drafting job whose
+lane code the release does not change (drain written, then idle once paused,
+deployed); the same job when the release names no fingerprint (no drain); a
+drafting job beside a chronology or a gateway turn (no drain); a paused job
 judged against the release's fingerprint (equal idle, different busy); an older
 seat that ignores the key (busy to the bound, skipped, marker cleared); and a
 rollback that keeps the marker until its verdict.
@@ -60,7 +60,7 @@ def _judge(target: dict[str, str] | None) -> Any:
 
 # -- the configuration ------------------------------------------------------------------
 def test_the_drain_list_is_valid_and_holds_no_work_kind_that_re_pays_work() -> None:
-    # FALSIFIER: list a kind of work the contract does not declare, or list records,
+    # FALSIFIER: list a lane the contract does not declare, or list records,
     # whose checkpoints do not save paid work yet, and this fails.
     listed = drain.load_work_kinds()
     assert listed == {"drafting", "medchron"}
@@ -71,7 +71,7 @@ def test_the_drain_list_is_valid_and_holds_no_work_kind_that_re_pays_work() -> N
 def test_a_drain_list_naming_an_unknown_work_kind_is_refused(tmp_path: Path) -> None:
     bad = tmp_path / "d.yaml"
     bad.write_text("lanes: [drafting, chronology]\n")
-    with pytest.raises(ToolingError, match="not queued kinds of work"):
+    with pytest.raises(ToolingError, match="not queued lanes"):
         drain.load_work_kinds(bad)
     assert drain.load_work_kinds(tmp_path / "absent.yaml") == frozenset()
 
@@ -91,7 +91,7 @@ def test_an_idle_seat_asks_for_no_drain() -> None:
 
 
 def test_a_drafting_task_whose_work_kind_code_is_unchanged_is_asked_to_pause() -> None:
-    # FALSIFIER: have drain_for ignore the heartbeat's `running` and the task's own
+    # FALSIFIER: have drain_for ignore the heartbeat's `running` and the job's own
     # beat is "other work": no drain is ever written.
     target = {"drafting": FP_A}
     assert busy.decide(DRAFTING, target=target).busy
@@ -112,11 +112,11 @@ def test_no_drain_when_the_release_names_no_fingerprint_for_the_work_kind() -> N
         {"crons": [{"name": "op-managed:slot", "next_in_s": 30}]},
         {"errors": ["state.db unreadable"]},
         {"lanes": [_beat(), _beat(running=None, wakes_pending=1)]},  # a notice not yet sent
-        {"children": [_child(), _child("litigation-child.pid", "8")]},  # an unlisted kind of work
+        {"children": [_child(), _child("litigation-child.pid", "8")]},  # an unlisted lane
     ],
 )
 def test_no_drain_while_anything_else_holds_the_release(other: dict[str, Any]) -> None:
-    # FALSIFIER: pause whenever a listed kind of work runs, and a drafting task is paused
+    # FALSIFIER: pause whenever a listed lane runs, and a drafting job is paused
     # under a chronology that will hold the release for hours anyway.
     facts = _facts(children=[_child()], lanes=[_beat()])
     facts.update(other)
@@ -125,14 +125,14 @@ def test_no_drain_while_anything_else_holds_the_release(other: dict[str, Any]) -
 
 
 def test_a_paused_task_is_idle_only_for_the_fingerprint_it_paused_under() -> None:
-    # FALSIFIER: count every paused task as idle, and a tick whose kind code differs
-    # deploys over a task that then resumes on code it never ran.
+    # FALSIFIER: count every paused job as idle, and a tick whose lane code differs
+    # deploys over a job that then resumes on code it never ran.
     assert not busy.decide(PAUSED_A, target={"drafting": FP_A}).busy
     changed = busy.decide(PAUSED_A, target={"drafting": FP_B})
-    assert changed.busy and "paused task job-1 would resume on changed kind code" in changed.reasons[0]
+    assert changed.busy and "paused job job-1 would resume on changed lane code" in changed.reasons[0]
     unknown = busy.decide(PAUSED_A)
     assert unknown.busy and "names no fingerprint" in unknown.reasons[0]
-    # A paused task on changed code is other work: a second drafting task is not paused under it.
+    # A paused job on changed code is other work: a second drafting job is not paused under it.
     both = dict(PAUSED_A, children=[_child()])
     assert drain.drain_for(both, WORK_KINDS, {"drafting": FP_B}, _judge({"drafting": FP_B})) == {}
 
@@ -149,7 +149,7 @@ def test_a_paused_task_record_that_cannot_be_read_is_busy() -> None:
     for record in ([{"task_id": "j", "work_kind": "drafting"}], {"task_id": "j"}):
         facts = _facts(lanes=[_beat(running=None, paused_for_release=record)])
         assert busy.decide(facts, target={"drafting": FP_A}).busy
-    # The rollback judgement is unchanged: a paused task is not work a restart cuts off.
+    # The rollback judgement is unchanged: a paused job is not work a restart cuts off.
     assert not busy.decide_rollback(PAUSED_A).busy
 
 
@@ -195,12 +195,12 @@ def test_the_gate_asks_for_a_pause_then_reads_the_paused_task_as_idle() -> None:
     assert all(d == {"drafting": FP_A} for _, d in sets[1:]), fly.events
     assert all(isinstance(fly.events[i - 1], tuple) for i, e in enumerate(fly.events) if e == "probe")
     assert any("asking drafting to pause" in line for line in log)
-    # The pause is said once, with kind, task id and seconds; a seat idle with no pause says nothing.
+    # The pause is said once, with lane, job id and seconds; a seat idle with no pause says nothing.
     assert gate.take_pause_note("seat-a") == (
         "paused for this release: drafting job job-1, idle 60s after the pause was asked"
     )
     assert gate.take_pause_note("seat-a") == ""
-    # The marker's end ends the drain: the task carries on if no release follows.
+    # The marker's end ends the drain: the job carries on if no release follows.
     gate.clear("seat-a")
     gate.renew("seat-a", log.append)
     assert fly.events[-2:] == ["clear", ("set", None)], fly.events
@@ -231,15 +231,15 @@ def test_the_rollback_gate_never_writes_a_drain() -> None:
 
 
 def test_an_older_seat_that_ignores_the_drain_is_skipped_at_the_bound() -> None:
-    # The seat keeps its task running (its image predates the key): the wait is the
-    # bound, nothing is killed, and the reason names the kind of work.
+    # The seat keeps its job running (its image predates the key): the wait is the
+    # bound, nothing is killed, and the reason names the lane.
     fly = _MarkerFly()
     fly.probe_facts["seat-a"] = [DRAFTING]
     gate = _gate(fly)
     gate.set_target("seat-a", {"drafting": FP_A})
     verdict = gate.wait_idle("seat-a", 120, lambda _: None)
     assert verdict.busy
-    # The gate cannot tell a seat that declined (changed kind code, a tasks bundle too
+    # The gate cannot tell a seat that declined (changed lane code, a jobs bundle too
     # old to pause) from one with no safe point yet, so the reason says what it knows.
     # FALSIFIER: blame "no safe point reached" alone and a seat that declined is misread.
     assert (
@@ -295,7 +295,7 @@ def test_a_bundle_release_pauses_the_task_deploys_and_clears_after_the_verdict()
     out = w.run("lane-a", V2)
     assert out.state == "done", out.detail
     # The pause is a line in the outcome the tick summary and `fleet status` print.
-    # FALSIFIER: drop take_pause_note from BundleRollout.run and no line says a task paused.
+    # FALSIFIER: drop take_pause_note from BundleRollout.run and no line says a job paused.
     assert out.detail.startswith("paused for this release: drafting job job-1, idle 30s after the pause was asked")
     assert w.store.rollouts and any("paused for this release" in str(r) for r in w.store.rollouts.values())
     assert ("set", {"drafting": FP_A}) in events
@@ -304,12 +304,12 @@ def test_a_bundle_release_pauses_the_task_deploys_and_clears_after_the_verdict()
 
 
 def test_a_bundle_release_with_changed_work_kind_code_waits_and_skips() -> None:
-    # Tick A paused task-1 under FP_A; this release carries FP_B for drafting.
+    # Tick A paused job-1 under FP_A; this release carries FP_B for drafting.
     w = _world({"drafting": FP_B})
     w.fly.probe_facts["lane-a"] = [PAUSED_A]
     events = _record(w)
     out = w.run("lane-a", V2)
-    assert out.state == "waiting_idle" and "would resume on changed kind code" in out.detail, out.detail
+    assert out.state == "waiting_idle" and "would resume on changed lane code" in out.detail, out.detail
     assert "restart" not in events and events[-1] == "clear"
     assert all(e == ("set", None) for e in events if isinstance(e, tuple)), events
 
@@ -326,7 +326,7 @@ def test_a_bundle_without_fingerprints_never_drains() -> None:
 
 def test_a_rolled_back_release_keeps_the_marker_and_its_drain_until_the_verdict() -> None:
     # FALSIFIER: clear the marker when the seat reads idle (before the restart) and
-    # a "clear" lands before the rollback restart; the paused task resumes into it.
+    # a "clear" lands before the rollback restart; the paused job resumes into it.
     w = _world({"drafting": FP_A})
     w.fly.probe_facts["lane-a"] = [DRAFTING, PAUSED_A]
     w.refuses.add("lane-a")
@@ -339,7 +339,7 @@ def test_a_rolled_back_release_keeps_the_marker_and_its_drain_until_the_verdict(
     assert events[-1] == "clear" and events.count("clear") == 1, events
 
 
-# -- an image release never pauses a task ---------------------------------------------------
+# -- an image release never pauses a job ---------------------------------------------------
 class _AlignWithFingerprints:
     """An aligner whose target bundle names the seat's own fingerprints: equal, yet the image changes."""
 
@@ -361,7 +361,7 @@ def test_an_image_release_never_writes_a_drain() -> None:
     verdict = gate.wait_idle("seat-a", 120, lambda _: None)
     assert verdict.busy
     assert all(e == ("set", None) for e in fly.events if isinstance(e, tuple)), fly.events
-    # A task a bundle release paused stays busy for an image release (it would resume on a new image).
+    # A job a bundle release paused stays busy for an image release (it would resume on a new image).
     fly2 = _MarkerFly()
     fly2.probe_facts["seat-a"] = [PAUSED_A]
     gate2 = _gate(fly2)

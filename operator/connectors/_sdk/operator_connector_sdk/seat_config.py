@@ -1,6 +1,6 @@
 """Which seat this is, and the seat's customer.yaml as parsed YAML: one reader.
 
-Every process on a seat (the gateway, the broker, the task runner, each
+Every process on a seat (the gateway, the broker, the job runner, each
 connector, each skill's pre_run.py, the operator tools) used to read the seat
 slug from the environment and parse customer.yaml with its own copy of the same
 two lines. This module is the one home for both; each process carries a
@@ -55,7 +55,7 @@ SLUG_ALTERNATE = ("none", "first", "after")
 #:   empty   {}
 FILE_MISSING = ("raise", "none", "empty")
 
-#: The version of the settings-name table below. An image and a tasks bundle each
+#: The version of the settings-name table below. An image and a jobs bundle each
 #: declare it, so a release that cannot read the new words is told apart.
 SETTINGS_NAMES = 2
 #: (where, new word, old word): the contract's ``keys``. Embedded because no seat

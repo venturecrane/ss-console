@@ -1,5 +1,5 @@
 """The 2026-11-05 request, as falsifiers: discovery to two defendants in one
-email drafted to one of them, and SMD submitted, seeded and fixed a second task
+email drafted to one of them, and SMD submitted, seeded and fixed a second job
 by hand.
 
 The design (``parties.py``): the request names the parties, the caption
@@ -186,7 +186,7 @@ def test_a_set_to_another_party_keeps_its_own_you_when_aligned():
 
 
 class PartyClient(Client):
-    """Composes keyed by (set label, party) as the task's instruction names them."""
+    """Composes keyed by (set label, party) as the job's instruction names them."""
 
     def __init__(self, *a, by_party: dict[tuple[str, str], str], **kw):
         super().__init__(*a, **kw)
@@ -275,7 +275,7 @@ def test_a_pure_jurisdiction_is_never_chased_as_a_near_miss():
 UNSERVED = "SOUTHBROOK VALLEY WATER AGENCY, a public entity"
 
 
-def test_the_signature_words_in_the_body_are_a_near_miss():  # the control: the strip is what saves the task
+def test_the_signature_words_in_the_body_are_a_near_miss():  # the control: the strip is what saves the job
     with pytest.raises(parties.PartyUnknown, match="may mean"):
         parties.resolve(N_TWO + " Southbrook Valley Water Counsel Group asked too.", [*N_VALUES, UNSERVED])
 
@@ -317,7 +317,7 @@ def test_smds_hand_line_after_a_signature_is_still_read():
 
 # ---- individuals the caption prints surname first (2026-11-23) ---------------------------------
 # A request named four individuals given name first; the caption printed each "SURNAME, GIVEN",
-# so no name matched, the task fell to the every-defendant path and stopped after it was paid.
+# so no name matched, the job fell to the every-defendant path and stopped after it was paid.
 # Invented names throughout.
 
 PEOPLE = "QUILLFEATHER, ORSON; MARROWDALE, PETRA; VANTREKKER, HOLLIS; ZEBULON-ASH, WREN"

@@ -1,4 +1,4 @@
-"""`pull`: every Open and Pending matter in the task's scope, read-only.
+"""`pull`: every Open and Pending matter in the job's scope, read-only.
 
 The hand kit's ``seat_pull.py`` call for call (so the counts match it on the
 same data): the matter list (leads excluded), then per matter the statute,
@@ -13,7 +13,7 @@ Two differences, both about failure, never about content:
   resume reads only what is missing;
 * a matter any of whose four reads raised is NOT written, and the stage fails
   ``read_incomplete`` naming the count once every other matter is read. The
-  kit recorded the error on the row and built anyway; a task must not file a
+  kit recorded the error on the row and built anyway; a job must not file a
   workbook missing a matter's dates because one call failed (a failed read
   never looks like an empty result).
 """
@@ -64,7 +64,7 @@ def view(row: dict[str, Any], tagged: Iterable[str] = ()) -> dict[str, Any]:
 def in_scope(
     row: dict[str, Any], scope: Any, people_ids: frozenset[str] = frozenset(), tagged: Iterable[str] = ()
 ) -> bool:
-    """The litigation kind's ONE scope rule (``people.in_scope``) on a raw matter row."""
+    """The litigation lane's ONE scope rule (``people.in_scope``) on a raw matter row."""
     return people.in_scope(view(row, tagged), scope, people_ids)
 
 

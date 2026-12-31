@@ -1,12 +1,12 @@
-"""The ``drafting_*`` broker verbs: the request edge of the drafting task (a
+"""The ``drafting_*`` broker verbs: the request edge of the drafting job (a
 mediation brief, propounded discovery, discovery responses, a memo or a
 deposition outline a firm administrator asks the Operator to draft).
 
 A parallel copy of ``demand_verbs`` minus the re-run, registered the same way:
 ``verbs.py`` declares each verb's peer classes and checks them before handing
 the request here, and asserts at import that its drafting rows and ``VERBS``
-below agree. Like the ledger, it imports nothing from the demand kind: the two
-intake helpers both kinds use are this kind's own copies in
+below agree. Like the ledger, it imports nothing from the demand lane: the two
+intake helpers both lanes use are this lane's own copies in
 ``drafting_intake.py``, pinned to demand's behavior by a parity test.
 
 Peer gating, per verb (identical to demand):
@@ -82,13 +82,13 @@ from .drafting_ledger import (
 from .drafting_unlisted import UNHANDED, switched_off, unhanded, unlisted
 from .medchron_ledger import admins_from_customer_yaml, cycle_from_customer_yaml, skill_settings
 
-#: A person asked the runner to re-run a failed task. NOT a transition.
+#: A person asked the runner to re-run a failed job. NOT a transition.
 RESUME_AUDIT_TYPE = "DRAFTING_TASK_RESUME_REQUESTED"
-#: A running task's progress note moved its stage or count. NOT a transition.
+#: A running job's progress note moved its stage or count. NOT a transition.
 PROGRESS_AUDIT_TYPE = drafting_progress.AUDIT_TYPE
 
 #: The skill setting naming the library matter's id (the same key and value
-#: the demand kind authors), the one matter a rehearsal may file on.
+#: the demand lane authors), the one matter a rehearsal may file on.
 REHEARSAL_MATTER_KEY = "rehearsal_matter_id"
 
 _PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -123,12 +123,12 @@ def enabled_classes_of(settings: dict[str, Any] | None) -> frozenset[str]:
 #: A change email that met a revision of the same filed documents still running
 #: (2026-11-26): owed to SMD. Since 2026-12-02 the broker no longer answers it:
 #: the change waits for that revision and runs after it (``drafting_waiting``).
-#: A change a running task could not take and that could not wait for it: SMD's.
+#: A change a running job could not take and that could not wait for it: SMD's.
 ADDITION_LEFT = "addition_not_kept"
 #: Kept so an owed item recorded under it still reads, and the overlay's list.
 REVISION_UNDERWAY = "revision_underway"
 #: The same email's revision failed after filing some new versions: SMD resumes
-#: it; a fresh task would make the same edits twice.
+#: it; a fresh job would make the same edits twice.
 PARTLY_FILED = "revision_partly_filed"
 #: The closed ``code`` each submit refusal carries beside its ``reason``, so the
 #: overlay answers the firm from a code, never from the reason's prose. The
@@ -160,11 +160,11 @@ REFUSAL_OUR_CODES = frozenset(
     }
 ) | {EXHIBITS_BY_SMD, WHICH_DELIVERY}
 #: SMD's hand work on filed documents (``drafting_route``): the refusal's sentence,
-#: which names task ids only, rides on the owed item so SMD sees which task.
+#: which names job ids only, rides on the owed item so SMD sees which job.
 REFUSAL_HAND_CODES = frozenset(
     {FILED_BY_SMD, SEVERAL_DRAFTS, EXHIBITS_BY_SMD, WHICH_DELIVERY, REVISION_UNDERWAY, PARTLY_FILED}
 )
-#: The same request email already queued a task: not a refusal of the request.
+#: The same request email already queued a job: not a refusal of the request.
 REFUSAL_DUPLICATE_CODE = "already_queued"
 REFUSAL_CODES = REFUSAL_FIRM_CODES | REFUSAL_OUR_CODES | {REFUSAL_DUPLICATE_CODE}
 
@@ -312,7 +312,7 @@ class DraftingVerbs:
 
     # -- submit ---------------------------------------------------------------
     def _filing_target_ok(self, envelope: dict[str, Any], settings: dict[str, Any]) -> bool:
-        """The task files on the matter it reads, or on the authored rehearsal
+        """The job files on the matter it reads, or on the authored rehearsal
         matter (its id in the skill's settings AND the firm's library number)."""
         file_to = envelope["file_to"]
         if file_to is None or file_to["id"] == envelope["matter"]["id"]:
@@ -331,7 +331,7 @@ class DraftingVerbs:
         return route(self._db, self._thread_lookup, envelope, revise_of, peer_uid)
 
     def _owe_addition(self, row: dict[str, Any], request_ref: str, state: str) -> bool:
-        """An addition to a draft whose task had ended: work SMD owes, recorded
+        """An addition to a draft whose job had ended: work SMD owes, recorded
         in the same step (``smd_owed``); the requester is never told of it."""
         return smd_owed.owe_addition(
             self._db._db_path,
@@ -390,9 +390,9 @@ class DraftingVerbs:
         except EnvelopeError as exc:
             return refused(str(exc), "envelope_invalid")
         revise_of = str(raw.get("revise_of") or "") if isinstance(raw, dict) else ""
-        # SMD's per-task cost cap is SMD's act: the overlay's envelope never
+        # SMD's per-job cost cap is SMD's act: the overlay's envelope never
         # carries it, and a caller that is not root may not set one (a cap set
-        # by the agent could stop a firm's task short).
+        # by the agent could stop a firm's job short).
         if CAP_KEY in envelope and peer_uid != 0:
             return refused(f"{CAP_KEY} is accepted from root only; nothing was queued", "cap_root_only")
         settings = skill_settings(self.customer_yaml, SKILL_NAME)
@@ -451,7 +451,7 @@ class DraftingVerbs:
             )
         except SubmitRefused as exc:
             return self._ledger_refused(refused, exc, asked if revise is not None else None)
-        # A task for the same email and class answers an owed item recorded for it.
+        # A job for the same email and class answers an owed item recorded for it.
         smd_owed.close_for_task(
             self._db._db_path, envelope["request_ref"], klass, envelope["matter"]["number"], task_id
         )
@@ -513,7 +513,7 @@ class DraftingVerbs:
             "state": "submitted",
             "document_class": klass,
             # The number the envelope validated, echoed so the overlay's
-            # acknowledgment names the matter the task was queued on.
+            # acknowledgment names the matter the job was queued on.
             "matter_number": envelope["matter"]["number"],
             "allowance_remaining": remaining,
             **mode,
@@ -528,18 +528,18 @@ class DraftingVerbs:
             raise ValueError("drafting_task_record requires task_id, a known state, and a fields object")
         fields = dict(fields)
         if drafting_progress.is_note(state, fields):
-            # Where a running task is (``drafting_progress``): an audit row only
+            # Where a running job is (``drafting_progress``): an audit row only
             # when the stage or the count moved, so a frozen count reads as a stall.
             row = self._db.record(task_id, state, fields)
             if row.get("moved"):
                 note = {"task_id": task_id, "stage": row.get("stage"), "progress": row.get("progress")}
                 self._audit(PROGRESS_AUDIT_TYPE, note, row["matter_id"])
             return {"ok": True, "job": DraftingLedger.project(row)}
-        store = page_store_meta.take(fields)  # audit-only: the task's page-store counts
+        store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         by = drafting_finish.take_finished_by(state, fields)  # audit-only (drafting_finish.py)
         row = self._db.record(task_id, state, dict(fields))
         if row.get("prev_state") == state:
-            drafting_work_kind_held.audit(self, task_id, state, row, fields)  # the kind gate's hold note
+            drafting_work_kind_held.audit(self, task_id, state, row, fields)  # the lane gate's hold note
             drafting_waiting.run_after(self, row)  # a retried record finishes a release a raise cut short
             return {"ok": True, "job": DraftingLedger.project(row)}
         meta: dict[str, Any] = {
@@ -566,7 +566,7 @@ class DraftingVerbs:
                     meta[f"{key}_count"] = len(delivery[key])
         self._audit(AUDIT_TYPE[state], page_store_meta.add({**meta, **by}, store), row["matter_id"])
         if state in ("held", "failed"):
-            handed.on_task_ended(self._db._db_path, row)  # an admitted stop, its reason on: a handed request row
+            handed.on_task_ended(self._db._db_path, row)  # an admitted stop, its reason on: a hand-over row
         drafting_waiting.run_after(self, row)
         return {"ok": True, "job": DraftingLedger.project(row)}
 
@@ -583,17 +583,17 @@ class DraftingVerbs:
             )
         row = self._db.read(task_id)
         if row is None:
-            raise ValueError(f"no such task {task_id}")
+            raise ValueError(f"no such job {task_id}")
         if row["state"] != "failed":
-            raise ValueError(f"task {task_id} is {row['state']}, not failed; only a failed task resumes")
+            raise ValueError(f"job {task_id} is {row['state']}, not failed; only a failed job resumes")
         drafting_finish.refuse_partial(task_id, row)  # a finisher version on the matter, unrecorded
         twin = self._db.active_on_matter(row["matter_id"], row["document_class"])
         if twin is not None and twin != task_id:
-            raise ValueError(f"task {twin} is already underway on this matter; resuming {task_id} would run it twice")
+            raise ValueError(f"job {twin} is already underway on this matter; resuming {task_id} would run it twice")
         again = self._db.live_for_ref(row["request_ref"], row["document_class"], task_id)
         if again is not None:
             raise ValueError(
-                f"task {again} was submitted since for the same request email; resuming {task_id} would answer it twice"
+                f"job {again} was submitted since for the same request email; resuming {task_id} would answer it twice"
             )
         by = drafting_finish.who(request, "drafting_task_resume")
         self._db.queue_dir.mkdir(parents=True, exist_ok=True)
@@ -619,11 +619,11 @@ def drafting_dispatch(
     if verbs is None:
         raise ValueError("drafting verbs not configured on this broker")
     if action in ("drafting_task_status", "drafting_task_record") and library_setup_verbs.owns(verbs, request):
-        # A "set up our ..." task: the drafting kind's second kind, its own table.
+        # A "set up our ..." job: the drafting lane's second kind, its own table.
         return library_setup_verbs.handle(verbs, action, request, peer_uid)
     envelope = request.get("envelope")
     if action == "drafting_task_submit" and isinstance(envelope, dict) and "request_graph_id" in envelope:
-        # Root only; the drafting kind's copy of the demand kind's resolution.
+        # Root only; the drafting lane's copy of the demand lane's resolution.
         resolved = resolve_request_graph_id(broker, envelope, peer_uid)
         if "refused" in resolved:
             return verbs._refused(envelope, resolved["refused"], "request_graph_unresolved")

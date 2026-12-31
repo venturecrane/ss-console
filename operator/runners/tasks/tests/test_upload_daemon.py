@@ -86,7 +86,7 @@ class FakeBroker:
 
     def _request(self, req):
         """The daemon's proven-delivery verbs (proof/watch.py) and the dead-hold
-        sweep's task list (retention.close_dead_holds) ride the raw client."""
+        sweep's job list (retention.close_dead_holds) ride the raw client."""
         assert req["action"].startswith("delivery_") or req["action"] == "medchron_task_list", req
         self.proof_requests.append(req)
         if req["action"] == "medchron_task_list":
@@ -162,7 +162,7 @@ def _envelope(task_id: str) -> dict:
 
 
 def _firm_yaml(tmp_path: Path) -> Path:
-    """The daemon refuses to start a task while the firm config does not
+    """The daemon refuses to start a job while the firm config does not
     validate, so every daemon test needs one on disk."""
     import yaml as _yaml
 
@@ -242,7 +242,7 @@ def test_daemon_resumes_a_task_after_a_crash(tmp_path):
     (jd / "crash-once").write_text("")
     assert d.tick() == "failed"  # exit 137, no verdict
     assert broker.records[-1][1] == "failed" and "exited 137" in broker.records[-1][2]["reason"]
-    # A kill mid-run leaves no terminal record at all: the daemon restarts and finds the claimed task.
+    # A kill mid-run leaves no terminal record at all: the daemon restarts and finds the claimed job.
     d2, broker2 = _daemon(tmp_path)
     broker2.rows["01A"] = {"state": "running"}
     d2._write_state("01A", claimed=True, state="running", attempts=1)
@@ -251,8 +251,8 @@ def test_daemon_resumes_a_task_after_a_crash(tmp_path):
 
 
 def _wake_sent(d: MedchronWorkKind, task_id: str) -> None:
-    """The task's DELIVER wake went out (the next tick sends it, minutes after
-    the task ends): a workdir whose wake is still owed is never wiped."""
+    """The job's DELIVER wake went out (the next tick sends it, minutes after
+    the job ends): a workdir whose wake is still owed is never wiped."""
     st = d._daemon_state(task_id)
     if st.get("wake"):
         d._write_state(task_id, wake={**st["wake"], "pending": False})
@@ -274,11 +274,11 @@ def test_daemon_wipes_terminal_tasks_after_the_hold_and_never_live_ones(tmp_path
     assert d.wipe_expired() == [] and (d.tasks / "01B").exists()
 
 
-# ---- retention: a task that stopped and waited is not kept forever (ss#2912) ----
+# ---- retention: a job that stopped and waited is not kept forever (ss#2912) ----
 
 
 def _parked(d: MedchronWorkKind, broker: FakeBroker, task_id: str, state: str = "held") -> None:
-    """A task that ran, stopped, and is waiting for a person: `finished_at` is
+    """A job that ran, stopped, and is waiting for a person: `finished_at` is
     stamped (it always was) but the state is not terminal."""
     _submit(d, broker, task_id)
     d.tick()
@@ -289,10 +289,10 @@ def _parked(d: MedchronWorkKind, broker: FakeBroker, task_id: str, state: str = 
 def test_a_parked_task_is_wiped_after_its_own_longer_window(tmp_path):
     """The live defect. `wipe_expired` tested `state in TERMINAL`, and `held`
     is deliberately not terminal, so a parked workdir was kept forever. Found
-    2026-09-24 on the firm's seat: four task dirs 15 to 24 days old holding
+    2026-09-24 on the firm's seat: four job dirs 15 to 24 days old holding
     1.77 GB of a matter's documents and the text extracted from them.
 
-    Falsifier: the first two assertions. If the window did not apply, the task
+    Falsifier: the first two assertions. If the window did not apply, the job
     would still be there at 30 days; if it applied at the TERMINAL window, it
     would be gone at 4 days and the second assertion fires.
     """
@@ -355,8 +355,8 @@ def test_a_hold_wiped_before_its_row_could_close_is_closed_by_the_sweep(tmp_path
 
 
 def test_wiping_a_parked_task_takes_its_queue_entry_too(tmp_path):
-    """A hard-stopped seat records a task `held` and leaves it QUEUED on purpose.
-    Removing the workdir alone would hand the daemon a task it can claim and
+    """A hard-stopped seat records a job `held` and leaves it QUEUED on purpose.
+    Removing the workdir alone would hand the daemon a job it can claim and
     cannot run."""
     d, broker = _daemon(tmp_path, held_wipe_hours=24)
     _parked(d, broker, "01A")
@@ -368,12 +368,12 @@ def test_wiping_a_parked_task_takes_its_queue_entry_too(tmp_path):
 
 
 def test_a_pending_wake_keeps_its_workdir_for_the_grace_then_pages_and_is_wiped(tmp_path):
-    """A delivered task whose one message is still pending at its 72-hour wipe is
+    """A delivered job whose one message is still pending at its 72-hour wipe is
     kept for ``WAKE_WIPE_GRACE_HOURS`` (a gateway restarting), never longer: past
     the grace SMD is paged ``wake_lost`` once and the workdir is wiped on
     schedule, because it holds a firm's records (the lifecycle matrix and its
     review, 2026-11-17). Falsifiers: inside the grace nothing is paged or wiped;
-    a task with its wake sent is wiped at its window, not at the grace."""
+    a job with its wake sent is wiped at its window, not at the grace."""
     from tasks import retention
 
     d, broker = _daemon(tmp_path, wipe_hours=72)
@@ -418,7 +418,7 @@ def test_a_live_task_is_never_wiped_however_old(tmp_path):
 
 
 def _fail_task(d: MedchronWorkKind, broker: FakeBroker, task_id: str = "01A") -> None:
-    """Run a task to a recorded failure, the state a resume acts on."""
+    """Run a job to a recorded failure, the state a resume acts on."""
     _submit(d, broker, task_id)
     d.tick()
     d._report(task_id, 4, "")  # no verdict -> failed, and finished_at is stamped
@@ -426,7 +426,7 @@ def _fail_task(d: MedchronWorkKind, broker: FakeBroker, task_id: str = "01A") ->
 
 
 def test_a_failed_task_is_not_picked_up_without_a_resume_request(tmp_path):
-    """The falsifier for every test below: if the daemon ran a failed task on its
+    """The falsifier for every test below: if the daemon ran a failed job on its
     own, none of them would be measuring the resume."""
     d, broker = _daemon(tmp_path)
     _fail_task(d, broker)
@@ -448,9 +448,9 @@ def test_a_resume_marker_re_queues_the_task_and_the_daemon_runs_it(tmp_path):
 
 
 def test_a_task_held_at_the_audit_gate_stays_parked_until_a_resume_then_runs(tmp_path):
-    """2026-10-07: the broker now accepts a resume for a task held at the final
+    """2026-10-07: the broker now accepts a resume for a job held at the final
     audit gate. The daemon half: the hold parks (no re-run every tick), and the
-    marker re-queues it exactly as it does a failed task, so the driver re-enters
+    marker re-queues it exactly as it does a failed job, so the driver re-enters
     at the audit stage, which state.json records as `held`, not `done`."""
     d, broker = _daemon(tmp_path)
     _submit(d, broker, "01A")
@@ -476,11 +476,11 @@ def test_a_task_held_at_the_audit_gate_stays_parked_until_a_resume_then_runs(tmp
 
 
 def test_a_resume_marker_is_never_mistaken_for_an_envelope(tmp_path):
-    """`_queued` skips dotfiles, so a marker must not be claimed as a task."""
+    """`_queued` skips dotfiles, so a marker must not be claimed as a job."""
     d, _broker = _daemon(tmp_path)
     (d.queue / ".resume-01Z.json").write_text(json.dumps({"task_id": "01Z", "reason": "x", "redo": []}))
     assert d._queued() == []
-    # 01Z has no task dir, so the marker is refused and cleared rather than left
+    # 01Z has no job dir, so the marker is refused and cleared rather than left
     # to be retried forever.
     assert resume_mod.take_requests(d) == []
     assert not (d.queue / ".resume-01Z.json").exists()
@@ -488,7 +488,7 @@ def test_a_resume_marker_is_never_mistaken_for_an_envelope(tmp_path):
 
 def test_a_resume_clears_finished_at_before_the_wipe_can_delete_the_work(tmp_path):
     """The money bug. `tick` wipes BEFORE it claims, and the marker leaves
-    daemon.json otherwise untouched, so a task that crossed the window between
+    daemon.json otherwise untouched, so a job that crossed the window between
     the request and the claim would lose its `data/` and silently restart from
     stage 1 at full price -- looking exactly like a successful resume."""
     d, broker = _daemon(tmp_path, wipe_hours=72)
@@ -501,7 +501,7 @@ def test_a_resume_clears_finished_at_before_the_wipe_can_delete_the_work(tmp_pat
 
 def test_a_resume_drops_the_stale_failure_wake(tmp_path):
     """`_report` left a wake describing the FAILURE. Dispatching it against a
-    task that is running again is the duplicate deliver turn the daemon calls
+    job that is running again is the duplicate deliver turn the daemon calls
     worse than a lost one."""
     d, broker = _daemon(tmp_path)
     _fail_task(d, broker)
@@ -530,7 +530,7 @@ print(json.dumps([{"unit": "alpha", "outcome": "delivered", "reason": None, "sta
     assert d.tick() == "delivered"
     argv = json.loads((d.tasks / "01A" / "argv.json").read_text())
     assert "--redo" in argv and "condense,audit" in argv
-    # One request buys ONE attempt: a task that fails again parks again.
+    # One request buys ONE attempt: a job that fails again parks again.
     assert d._daemon_state("01A")["resume_redo"] == []
 
 
@@ -587,8 +587,8 @@ def test_a_library_banner_on_stdout_no_longer_costs_the_run_its_verdict(tmp_path
 
 
 def test_a_stale_verdict_is_never_read_as_this_attempts_outcome(tmp_path):
-    """Since ss#2903 a failed task resumes IN PLACE, so the file the first
-    attempt wrote is sitting in the task dir when the second one starts. A second
+    """Since ss#2903 a failed job resumes IN PLACE, so the file the first
+    attempt wrote is sitting in the job dir when the second one starts. A second
     attempt that dies without writing must report ITS death, not repeat the
     first attempt's verdict."""
     d, broker = _daemon(tmp_path, script=VERDICT_THEN_DIE)
@@ -629,8 +629,8 @@ print(json.dumps([{"unit": "alpha", "outcome": "refused", "reason": "cap", "doll
     broker.down = False
     assert d.tick() == "held"
     assert broker.records[-1][1] == "held" and broker.records[-1][2]["reason"] == "refused: cap"
-    # A runner-held task is PARKED, not retried (live-caught 2026-08-31: a
-    # cap-refused task re-ran every tick, one RUNNING/HELD audit pair per
+    # A runner-held job is PARKED, not retried (live-caught 2026-08-31: a
+    # cap-refused job re-ran every tick, one RUNNING/HELD audit pair per
     # cycle). Only the sticky-stop pause hold resumes by itself.
     before = len(broker.records)
     assert d.tick() is None and d.tick() is None
@@ -835,7 +835,7 @@ print(json.dumps([{"unit": "alpha", "outcome": "held", "stage": "decide_orphans"
 
 def test_a_held_chronology_writes_no_wake_and_its_task_would_never_carry_the_reason(tmp_path):
     """2026-10-24: a held chronology gets no wake (the firm hears only on
-    delivery). The task the composer would write for a held task (the rerouted
+    delivery). The task the composer would write for a held job (the rerouted
     RUN still wakes) names WHERE the run stopped in the DAG's own vocabulary
     and nothing the tenant authored: no file name, no client name, no reason."""
     d, broker = _wake_daemon(tmp_path, "http://127.0.0.1:1", script=HELD_RUNNER)  # nothing listens
@@ -863,7 +863,7 @@ def test_a_runner_with_no_verdict_pages_smd_and_wakes_nothing(tmp_path):
 
 # ---- the month's state, read fresh per run (2026-09-09) -----------------------
 def test_a_task_defers_when_the_allowance_read_fails(tmp_path):
-    """Deferred, not failed: the task stays claimed, nothing is recorded, and
+    """Deferred, not failed: the job stays claimed, nothing is recorded, and
     the next tick tries again."""
     d, broker = _daemon(tmp_path)
     _submit(d, broker, "01A")

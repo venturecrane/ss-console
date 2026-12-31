@@ -25,10 +25,10 @@ D26 A kept-file reference is {"name", "sha256", "size"}. The request carries onl
     them through the reference outside the loop. So a reference whose bytes
     changed is a different request and is paid for again, and one whose bytes
     did not is replayed.
-D27 Kept files belong to the task: stored under the state directory as
-    kept/<task id>/<sha256>, written whole (temporary file, then rename) before
+D27 Kept files belong to the job: stored under the state directory as
+    kept/<job id>/<sha256>, written whole (temporary file, then rename) before
     ``keep`` returns. Keeping the same bytes twice stores one file; the two
-    references differ only by name. ``kept(ref)`` refuses a reference this task
+    references differ only by name. ``kept(ref)`` refuses a reference this job
     never kept, and one whose bytes no longer hash to its sha256. A kill after a
     keep and before the commit leaves a file that the resumed step keeps again
     to the same path: harmless, never a second copy.
@@ -60,7 +60,7 @@ D33 Moment "after_turn:<step>:<N>": the harness acts at the should_pause() the
     settled. It is the only new moment; KillAt keeps its own ordinal counting.
 D34 A cost limit at turn N stops the step as any paid call at a limit does (D9);
     after a yes, the step runs from t1 and turns 1 to N-1 replay free.
-D35 The lookup stand-in model does what the task's ``turns`` input says, turn
+D35 The lookup stand-in model does what the job's ``turns`` input says, turn
     by turn: "list_items", "open_item:<id>", any other name (a tool not
     offered), or "finish" (finish with the reference the most recent open_item
     returned). Past the end of ``turns`` it repeats the last entry. The brief

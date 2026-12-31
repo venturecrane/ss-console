@@ -2,7 +2,7 @@
 
 The runner lays out the inputs (kept files, and folders a named source in the
 Doorway gives as a path) in a fresh folder under the state directory, gives the
-worker an empty out folder and the task's whole remaining room under its cap,
+worker an empty out folder and the job's whole remaining room under its cap,
 then keeps every file the run left in the out folder, and removes the folder. A
 caller may give a ceiling for one run (one batch of a many-run step): the run
 reserves that and no more, and the worker's own budget for it is the ceiling.
@@ -24,17 +24,17 @@ clearance, 2026-12-07).
 
 A run that never got to work, because every account it could use was at its
 usage limit or no time was left to start one, is settled for what it cost but
-is not the key's answer: the call raises WorkDeferred, the task goes back to the
+is not the key's answer: the call raises WorkDeferred, the job goes back to the
 queue at the same step without counting an attempt (after a usage limit, not
 before DEFER_USAGE_LIMIT_S), and the next call with the same key runs again.
 Any other failed run is the key's answer as it always was.
 
 A run on no metered key (a worker that says ``metered = False``: an agent on a
 subscription rather than a key billed per use) reserves nothing and settles at 0
-metered micros, here and nowhere else: the task's cost cap and the month
+metered micros, here and nowhere else: the job's cost cap and the month
 allowance neither count it nor stop it. What it reported it would have cost is
 kept on its reply as ``NOTIONAL``, information only. Such a run is bounded by its wall clock, its turn cap and the
-subscription's own usage limit (a usage limit defers the task, as above). A run
+subscription's own usage limit (a usage limit defers the job, as above). A run
 that found no subscription login to run on did no work either, and defers the
 same way; the driver ends its sitting waiting on SMD.
 """
@@ -59,7 +59,7 @@ from document_deliverables.runs.ports.worker import NOTIONAL, WorkerReply, WorkL
 
 # The worker reply's error codes for a run that did no work for a reason outside the task: run again.
 NOT_AN_ANSWER = ("usage_limit", "no_time_left", "no_subscription", "worker_unavailable")
-# After a usage limit every account the worker could use was tried already: the task waits this long.
+# After a usage limit every account the worker could use was tried already: the job waits this long.
 DEFER_USAGE_LIMIT_S = 1_800
 # A step whose runs keep meeting the usage limit goes to help (stop code ``usage_limit``, one request to
 # the ops workspace) at the earlier of: its MAX_USAGE_LIMIT_DEFERRALS-th usage limit in a row, or the first
@@ -133,7 +133,7 @@ def ctx_work(
 
     if _limited_since(rt.store.conn, run, call_key, rt.now()) is not None and not _cleared_from_limit(rt, run):
         # This key's newest run met the usage limit too recently: running it again now only spends the
-        # wait, so the task waits again. Kept in the calls table, so it holds across a kill or a restart.
+        # wait, so the job waits again. Kept in the calls table, so it holds across a kill or a restart.
         # A person clearing the step from help over the limit is the one exception: they ask for a run.
         raise WorkDeferred("usage_limit")
     wire = spend.paid_call(rt, run, call_key, request, price=cost.price, call=call, keeps=keeps)
@@ -232,8 +232,8 @@ def _limit_streak(conn: sqlite3.Connection, run: StepRun, now: float) -> tuple[i
 def on_deferred(rt: Runtime, run: StepRun) -> Next:
     """After a step whose work run did no work (``run.deferred``, its error code): back to the queue.
 
-    Not an attempt: the attempt row is closed as ``deferred`` and the task's count given back, as a
-    pause is. After a usage limit the task is not claimed again before DEFER_USAGE_LIMIT_S; after no
+    Not an attempt: the attempt row is closed as ``deferred`` and the job's count given back, as a
+    pause is. After a usage limit the job is not claimed again before DEFER_USAGE_LIMIT_S; after no
     time left this runner process does not claim it again. Whatever the step staged is dropped with the
     attempt. A step whose usage limits keep coming (MAX_USAGE_LIMIT_DEFERRALS, USAGE_LIMIT_HELP_AFTER_S)
     goes to help with stop code ``usage_limit`` instead of back to the queue.
@@ -262,7 +262,7 @@ def _requeue(rt: Runtime, conn: sqlite3.Connection, run: StepRun, code: str, cou
     run_after = None
     if code in ("no_time_left", "no_space", "no_subscription", "worker_unavailable"):
         # This sitting has no time for a run, no room on the volume for what the step keeps, or no
-        # subscription login to run one on: the runner does not claim the task again in this process, so a
+        # subscription login to run one on: the runner does not claim the job again in this process, so a
         # driver ends the sitting rather than spin (see ``deferral``). The next sitting claims it at once
         # (after SMD frees the volume, for no_space).
         rt.out_of_time.add(run.task_id)
@@ -305,11 +305,11 @@ def _limit_to_help(rt: Runtime, conn: sqlite3.Connection, run: StepRun, count: i
 
 
 def deferral(conn: sqlite3.Connection, task_id: int) -> dict[str, Any] | None:
-    """Why a queued task is waiting on a deferred work run, for a driver to end its sitting on.
+    """Why a queued job is waiting on a deferred work run, for a driver to end its sitting on.
 
     ``{"code": "no_time_left" | "usage_limit" | "no_space" | "no_subscription", "step": ...,
-    "run_after": <time or None>}`` when the task is queued and its newest event is ``step_deferred``; else
-    None. After ``no_time_left`` or ``no_subscription`` this runner process never claims the task again
+    "run_after": <time or None>}`` when the job is queued and its newest event is ``step_deferred``; else
+    None. After ``no_time_left`` or ``no_subscription`` this runner process never claims the job again
     (``Runtime.out_of_time``); after ``usage_limit`` no runner claims it before
     ``run_after``. Either way a driver gains nothing by waiting in this sitting.
     """
@@ -484,11 +484,11 @@ class RunCost:
     so the two never disagree about a worker (a consult on a subscription booked its notional dollars as real
     spend, and a metered run that lost its cost report settled at nothing, 2026-12-13).
 
-    ``ceiling``: the most this one run may spend (a batch's, or the consult's), or None for the task's room.
+    ``ceiling``: the most this one run may spend (a batch's, or the consult's), or None for the job's room.
 
     - On no metered key (``metered = False``) the run reserves nothing and settles at 0; what it reported is
-      kept as ``NOTIONAL``, information only. Its budget is still the ceiling or the task's room: it is bounded.
-    - On a metered key it reserves its ceiling (or the task's whole room) and settles what it reported. A run
+      kept as ``NOTIONAL``, information only. Its budget is still the ceiling or the job's room: it is bounded.
+    - On a metered key it reserves its ceiling (or the job's whole room) and settles what it reported. A run
       that brought back no cost report (``usage_micros`` None: a timeout, a crash that printed nothing, a
       reply withheld for a credential) may have spent up to its budget: it settles at the budget as presumed
       spend (``spend.PRESUMED``), counted against the cap and the allowance exactly as a killed call's
@@ -513,7 +513,7 @@ class RunCost:
 
     def limits(self, reserved: int, timeout_s: int) -> WorkLimits:
         """The task's limits: the reservation, the wall clock, and the run's own spending bound for its
-        program's budget flag (the ceiling, else what was reserved, else the task's room). Never 0 for a run
+        program's budget flag (the ceiling, else what was reserved, else the job's room). Never 0 for a run
         that may work: an unmetered run is settled at 0, but it is still bounded."""
         if self.ceiling is not None:
             budget = self.ceiling

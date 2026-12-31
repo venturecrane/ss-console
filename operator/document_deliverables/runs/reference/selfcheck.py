@@ -4,11 +4,11 @@ Three subcommands, each taking ``--state DIR``:
 
 ``matrix``  runs every row of the answer key, and each row's kill matrix, with
             plain checks; one line per row; exits 1 if any row fails.
-``serve``   starts one task whose step runs for a while, prints ``mid-step``
+``serve``   starts one job whose step runs for a while, prints ``mid-step``
             when that step is under way, and keeps the runner going after the
-            task ends so a caller can ``docker exec`` into it. Started again on
-            the same directory (after a kill) it recovers the task and carries on.
-``verify``  checks that task: it was killed inside its long step, it then ended
+            job ends so a caller can ``docker exec`` into it. Started again on
+            the same directory (after a kill) it recovers the job and carries on.
+``verify``  checks that job: it was killed inside its long step, it then ended
             ``finished``, and each response and the one outside act happened once.
 
 The long-running kind is written into the state directory by ``serve``, a
@@ -164,7 +164,7 @@ def cmd_serve(state: Path) -> int:
         submit_key=SERVE_KEY,
     )
     runner = Runner(rt)
-    say(f"serving task {task_id}; recovered {runner.start()}")
+    say(f"serving job {task_id}; recovered {runner.start()}")
     ended = False
     try:
         while True:
@@ -190,9 +190,9 @@ def verify_problems(state: Path) -> list[str]:
     try:
         found = db.execute("SELECT id, state FROM jobs WHERE submit_key = ?", (SERVE_KEY,)).fetchone()
         if found is None:
-            return ["no served task in this state directory"]
+            return ["no served job in this state directory"]
         task_id, ending = int(found[0]), str(found[1])
-        out = [] if ending == "finished" else [f"the task is {ending}, not finished"]
+        out = [] if ending == "finished" else [f"the job is {ending}, not finished"]
         attempts = db.execute(
             "SELECT outcome FROM attempts WHERE job_id = ? AND step = ? ORDER BY id", (task_id, LONG_STEP)
         ).fetchall()
@@ -200,7 +200,7 @@ def verify_problems(state: Path) -> list[str]:
             out.append(f"the long step was not killed mid-way and then done: attempts {[a[0] for a in attempts]}")
         evs = [r[0] for r in db.execute("SELECT type FROM events WHERE job_id = ? ORDER BY id", (task_id,))]
         if "recovered" not in evs:
-            out.append("no restart recovered the task")
+            out.append("no restart recovered the job")
         prefix = f"{task_id}:%"
         sent = sdb.execute(
             "SELECT which, COUNT(*) FROM responder_sent WHERE idem_key LIKE ? GROUP BY idem_key ORDER BY MIN(seq)",
@@ -225,7 +225,7 @@ def cmd_verify(state: Path) -> int:
         say(f"FAIL {problem}")
     if problems:
         return 1
-    say("PASS the served task ended finished after a kill mid-step, each response and act once")
+    say("PASS the served job ended finished after a kill mid-step, each response and act once")
     return 0
 
 

@@ -17,7 +17,7 @@ FAIL CLOSED, NEVER A GUESS. An authored email the case system has no staff
 member for raises ``RosterUnusable(ROSTER_UNMATCHED)``; a staff listing that
 could not be read raises ``RosterUnusable(COULD_NOT_LOOK)``; drafting inputs
 that do not load raise ``RosterUnusable(ROSTER_INPUTS_MISSING)``. Each holds the
-task for SMD. A name the request gives is matched to exactly one attorney by full
+job for SMD. A name the request gives is matched to exactly one attorney by full
 name, or by a first or last name only one of them has; none is
 ``ATTORNEY_NOT_ROSTERED`` and more than one is ``ATTORNEY_AMBIGUOUS``, both told
 to the firm (an attorney not on the roster cannot be set up for: identity, not

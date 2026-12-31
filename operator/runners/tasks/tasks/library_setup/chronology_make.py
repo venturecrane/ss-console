@@ -1,7 +1,7 @@
 """A firm's medical chronology base: one of its finished chronologies, emptied of
 the case and kept as the firm's format. Pure: bytes in, bytes out. No model call.
 
-HOW THE CHRONOLOGY TASK READS ITS BASE (``packs/law_ca/chronology``). The form
+HOW THE CHRONOLOGY JOB READS ITS BASE (``packs/law_ca/chronology``). The form
 run lays the firm's base in ``inputs/base/`` and makes ``chronology.docx`` from
 it: the firm's styles, page setup, margins, headers and footers, its title and
 section headings, and its chronology table, whose header row names the columns
@@ -78,9 +78,9 @@ CHRONOLOGY_WORDS = frozenset(
     """.split()
 )
 #: The chronology kind's short-form section headings, in order: a copy of
-#: ``packs/law_ca/chronology/short_form.SECTIONS`` (the task runner does not import
+#: ``packs/law_ca/chronology/short_form.SECTIONS`` (the jobs runner does not import
 #: the pack; ``test_chronology_library_stock`` pins the two equal). A base that
-#: loses one fails ``short_form.problems`` and stops every task at ``base_not_short_form``.
+#: loses one fails ``short_form.problems`` and stops every job at ``base_not_short_form``.
 SHORT_FORM_SECTIONS = (
     "Records Reviewed and Limitations",
     "Treatment Timeline",

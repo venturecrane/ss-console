@@ -1,7 +1,7 @@
-"""The closed set of codes a task submit's refusal may carry into an audit row (2026-12-23).
+"""The closed set of codes a job submit's refusal may carry into an audit row (2026-12-23).
 
-A drafting submit that ends with no task answers with a ``code`` beside its ``reason``: the broker's refusal codes
-(ss-console ``workspace_broker/drafting_verbs.py`` ``REFUSAL_CODES``), the handed request's ``handed_to_workspace``,
+A drafting submit that ends with no job answers with a ``code`` beside its ``reason``: the broker's refusal codes
+(ss-console ``workspace_broker/drafting_verbs.py`` ``REFUSAL_CODES``), the hand-over's ``handed_to_workspace``,
 and the tool's own checks before the broker is asked (``hermes-smd-tasks/drafting.py``). The audit plugin records
 a code only when it is one of these (``emit._shortfall_code``); any other value is recorded as :data:`OTHER`, so a
 row never carries a filename, a matter number or a sentence that happened to look like a code.
@@ -34,7 +34,7 @@ SUBMIT_CODES = frozenset(
 def recorded(parsed: dict) -> str:
     """The code an audit row records for a refused submit ``parsed``: its ``code`` (or a ``reason`` that is one of
     the set) when it is one of :data:`SUBMIT_CODES`; :data:`OTHER` for a code that is not; ``not_accepted`` for an
-    answer carrying none (an older broker, another kind's sentence)."""
+    answer carrying none (an older broker, another lane's sentence)."""
     code, reason = parsed.get("code"), parsed.get("reason")
     if "code" not in parsed:
         return reason if isinstance(reason, str) and reason in SUBMIT_CODES else "not_accepted"

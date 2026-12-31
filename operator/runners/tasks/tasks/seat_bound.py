@@ -3,12 +3,12 @@ stops the command itself, ``MARGIN_S`` before the caller stops waiting.
 
 WHY: a local wait (``subprocess.run(timeout=...)``, a shell's ``with_timeout``) kills only the local fly
 client; the command it started goes on running on the Machine. A negotiation plan read that ran past the
-workspace's 900 s wait three times could leave three plan processes on the seat at once (2026-12-13).
+work runner's 900 s wait three times could leave three plan processes on the seat at once (2026-12-13).
 coreutils ``timeout`` (in /usr/bin on every Debian image we run) puts the command in its own process group
 and signals the whole group, so a child the command started goes too.
 
 STDLIB ONLY, and of this package only the generated seat layout, and only when it is there, so the rule has
-this one home: Python tools outside the task runner load this file by its path (bin/lib/seat_bound.py), and a
+this one home: Python tools outside the jobs runner load this file by its path (bin/lib/seat_bound.py), and a
 shell runs it (``python3 -I seat_bound.py prefix <wait>`` prints the ``timeout`` words); loaded that way it
 bounds commands and marks none.
 
@@ -23,18 +23,18 @@ bounds commands and marks none.
 
 A CLIENT WORKSPACE'S CALLS ARE MARKED AND DRAINED (2026-12-14). Every release restarts the seat, and a workspace
 call in flight at that moment was cut off: one scheduled slot failed three times that day (09:20, 10:21, 12:04
-MST) and a revision task was mid-read at the 12:04 restart. The release cannot see the workspace (its tokens reach
+MST) and a revision job was mid-read at the 12:04 restart. The release cannot see the workspace (its tokens reach
 seat apps only, ADR 0054), so the workspace's work shows itself on the seat. A call made with a ``mark``
 (``seat_calls.RealSeat`` passes ``WORKSPACE_MARK``; a child it starts inherits it through ``CALL_ENV``) runs on
 the seat under ``GUARD``, a ``/bin/sh`` whose own argument ``<CALL_TAG>:<mark>:<seconds>`` stays in the process
 table for as long as the call runs. The release's busy probe (bin/lib/fleet/remote_busy_probe.py
 ``workspace_calls``) reads that as a call in flight, and the release waits for it, at most the call's own bound
 (the seat's ``timeout`` ends it by then). The guard first reads the release's quiesce marker (the one the seat's
-own kinds honour), and refuses the call before anything runs (``DRAINING_RC``, ``DRAINING``) only while that marker
+own lanes honour), and refuses the call before anything runs (``DRAINING_RC``, ``DRAINING``) only while that marker
 also says ``"workspace": true``, which the release adds only once nothing but workspace calls stands between it
 and its restart (bin/lib/fleet/busy.py): no new seat work starts between the release's idle verdict and its
 restart, and a release waiting on the seat's own work never holds the workspace back. The refused call is waited
-out and run again where it was made (``run_call``), never the task's step around it: a later call of a filing
+out and run again where it was made (``run_call``), never the job's step around it: a later call of a filing
 step refused after its upload went through runs again alone, and the upload is never sent twice. The process is
 in the table before it reads the marker, and the release writes the marker before its last probe, so of the two,
 one always sees the other.
@@ -67,7 +67,7 @@ PROBE_ENV = "SMD_SEAT_TIMEOUT"
 #: The variable the seat's Smokeball client reads to name who makes a write (connectors/smokeball/
 #: smokeball_connector/write_record.py ``ACTOR_ENV``): a root process that names nobody has every write
 #: refused before anything is sent. A negotiation watch's offer was refused this way on 2026-12-15 and the firm
-#: was told "not entered" (task 01M9VGD1, the first workspace delivery with an offer to enter).
+#: was told "not entered" (job 01M9VGD1, the first workspace delivery with an offer to enter).
 ACTOR_ENV = "SMD_DIRECT_WRITE_ACTOR"
 
 
@@ -79,7 +79,7 @@ def actor() -> str:
 
 
 #: The environment variable that carries a workspace call's mark into a child process (one the caller starts,
-#: such as the litigation kind's task runner), and the mark a client workspace's calls carry.
+#: such as the litigation lane's jobs runner), and the mark a client workspace's calls carry.
 CALL_ENV = "SMD_SEAT_CALL_MARK"
 WORKSPACE_MARK = "workspace"
 MARK_RE = re.compile(r"^[a-z][a-z0-9-]{0,39}$")
@@ -94,8 +94,8 @@ DRAINING_RC = 75
 #: and its read-back of the seat, after which the marker is cleared.
 DRAIN_PAUSE_S = 30.0
 DRAIN_WAIT_S = 2700.0
-#: The task's own deadline (seconds since the epoch: its wall less its delivery margin), set by the task's driver
-#: (``set_call_deadline``) and inherited by a child it starts. A refused call never waits past it: the task ends
+#: The job's own deadline (seconds since the epoch: its wall less its delivery margin), set by the job's driver
+#: (``set_call_deadline``) and inherited by a child it starts. A refused call never waits past it: the job ends
 #: as an out-of-reach seat its claim runs again, never killed at its wall in the middle of a send.
 CALL_DEADLINE_ENV = "SMD_SEAT_CALL_DEADLINE"
 #: The variables seat-probe.sh reads for a marked call: the guard's argument and the guard itself (base64), which
@@ -105,7 +105,7 @@ PROBE_GUARD_ENV = "SMD_SEAT_GUARD_B64"
 
 
 try:
-    # The seat's tasks run dir, from the generated seat layout (operator/contracts/seat-layout.yaml).
+    # The seat's jobs run dir, from the generated seat layout (operator/contracts/seat-layout.yaml).
     from . import seat_layout as _layout
 
     _TASKS_RUN: str | None = _layout.TASKS_RUN
@@ -115,7 +115,7 @@ except ImportError:
     _TASKS_RUN = None
 
 
-#: Where the guard reads the release's marker: the run dir's ``quiesce``, as the seat's kinds do. A seat on an
+#: Where the guard reads the release's marker: the run dir's ``quiesce``, as the seat's lanes do. A seat on an
 #: image before ADR 0103 R2 has no such file: there the guard refuses nothing (the release still waits for every
 #: call in flight).
 QUIESCE_MARKER = f"{_TASKS_RUN}/quiesce" if _TASKS_RUN else ""
@@ -148,7 +148,7 @@ def guard_words(mark: str, wait_s: float) -> list[str]:
     """The words before ``timeout`` for a marked call: the guard and its argument, which names the mark and the
     most the call can run on the seat (its bound and its kill grace), so the release never waits past it."""
     if not QUIESCE_MARKER:
-        raise RuntimeError("the release guard needs the seat layout (the runner's package)")
+        raise RuntimeError("the release guard needs the seat layout (the jobs runner's package)")
     words = timeout_words(wait_s)
     most = int(words[2]) + int(words[1].split("=", 1)[1])
     return ["/bin/sh", "-c", GUARD, f"{CALL_TAG}:{mark}:{most}"]
@@ -218,7 +218,7 @@ def run_call(
 ) -> subprocess.CompletedProcess[Any]:
     """One bounded call: ``run(argv, timeout=wait_s, check=False, **kw)``. While the release guard refuses it
     (``drained``: it did nothing on the seat), it is asked again, itself only, DRAIN_PAUSE_S apart, for at most
-    DRAIN_WAIT_S, and never past the task's ``deadline`` (seconds since the epoch; else ``call_deadline()``,
+    DRAIN_WAIT_S, and never past the job's ``deadline`` (seconds since the epoch; else ``call_deadline()``,
     else none); past either it raises ``SeatDraining`` at once. A file it writes its output to is emptied before
     each new try. Then ``raise_if_timed_out``. Callers pass their own ``run``, ``sleep`` and ``clock``."""
     began = clock()
@@ -229,7 +229,7 @@ def run_call(
         if not drained(done) or clock() - began + DRAIN_PAUSE_S > DRAIN_WAIT_S:
             break
         if until is not None and wall() + DRAIN_PAUSE_S > until:
-            break  # the task's own time is up: it ends out of reach and runs again, never at its wall
+            break  # the job's own time is up: it ends out of reach and runs again, never at its wall
         sleep(DRAIN_PAUSE_S)
         out: Any = kw.get("stdout")
         if out is not None and hasattr(out, "truncate") and hasattr(out, "seek"):
@@ -240,7 +240,7 @@ def run_call(
 
 
 def call_deadline() -> float | None:
-    """The task's deadline its driver set (``CALL_DEADLINE_ENV``), or None (no task: the drain wait alone)."""
+    """The job's deadline its driver set (``CALL_DEADLINE_ENV``), or None (no job: the drain wait alone)."""
     try:
         return float(os.environ[CALL_DEADLINE_ENV])
     except (KeyError, ValueError):
@@ -248,8 +248,8 @@ def call_deadline() -> float | None:
 
 
 def set_call_deadline(monotonic_deadline: float) -> None:
-    """For a task's driver: its deadline (a ``time.monotonic`` time) as every seat call it and its children
-    make reads it. Once, at the start of the task."""
+    """For a job's driver: its deadline (a ``time.monotonic`` time) as every seat call it and its children
+    make reads it. Once, at the start of the job."""
     os.environ[CALL_DEADLINE_ENV] = repr(time.time() + monotonic_deadline - time.monotonic())
 
 

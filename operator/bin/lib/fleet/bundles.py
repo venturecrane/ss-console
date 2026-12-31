@@ -1,6 +1,6 @@
 """One seat's `jobs` bundle release, and which seats get one at all (ADR 0100 W3).
 
-WHAT A BUNDLE IS. The task runner venv (/opt/tasks, with its pricing table)
+WHAT A BUNDLE IS. The job runner venv (/opt/tasks, with its pricing table)
 and the Smokeball connector venv (/opt/connectors/smokeball), built by CI on
 merge inside the published core image at those exact paths
 (scripts/ci-publish-bundle.sh, operator/templates/tasks-runtime.sh), packed as
@@ -10,17 +10,17 @@ pointer, vaults/<slug>/bundles/jobs-pointer.json = {"version", "manifest_key",
 mounts it over the image's copy, and reports ``bundles: {"jobs": <version>}`` on
 its heartbeat (``"image"`` when the image's own copy runs instead).
 
-WHO GETS ONE. Only seats whose repo customer.yaml authors a kind of work, by the one
+WHO GETS ONE. Only seats whose repo customer.yaml authors a job lane, by the one
 predicate (operator/hermes-smd-overlay/shared/capabilities.py
 ``authored_work_kinds``). The rings are FILTERED to those seats
 (:func:`authoring_rings`), not deferred: a deferred seat keeps a release
-incomplete forever (tick.plan_tick), and a seat that authors no kind of work is never
-going to take a tasks bundle. A seat that authors none is never touched, and its
+incomplete forever (tick.plan_tick), and a seat that authors no lane is never
+going to take a jobs bundle. A seat that authors none is never touched, and its
 absence never blocks completion. Nothing here reads a vertical, a product or a
 slug.
 
 ONE SEAT. Because the seat reads its pointer only at boot, a bundle release is a
-restart: busy gate (the image rollout's BusyGate: a running task is never
+restart: busy gate (the image rollout's BusyGate: a running job is never
 restarted; its marker stands until the read-back, or the rollback and its
 read-back, has decided) -> write the pointer -> ``fly machine restart`` -> read back a fresh
 heartbeat reporting the version (and, on an image that carries it, a passing
@@ -142,7 +142,7 @@ class RolledBack:
 
 # -- which seats -------------------------------------------------------------------
 def authoring_seats(repo: Path, seats: list[str]) -> set[str]:
-    """The seats whose repo customer.yaml authors at least one kind of work.
+    """The seats whose repo customer.yaml authors at least one job lane.
 
     An unreadable customer.yaml is a tooling error, never "authors nothing":
     cannot evaluate must not read as a seat to leave behind (or to touch).
@@ -156,14 +156,14 @@ def authoring_seats(repo: Path, seats: list[str]) -> set[str]:
         path = repo / "operator" / "customers" / ids.slug(seat) / "customer.yaml"
         doc = capabilities.read(path)
         if doc is None:
-            raise ToolingError(f"cannot read {path}, so cannot tell whether {seat} authors a kind of work")
+            raise ToolingError(f"cannot read {path}, so cannot tell whether {seat} authors a job lane")
         if capabilities.authored_work_kinds(doc):
             out.add(seat)
     return out
 
 
 def authoring_rings(rings: list[Ring], authoring: set[str]) -> list[Ring]:
-    """The rings with every seat that authors no kind removed (an emptied ring is skipped by the tick)."""
+    """The rings with every seat that authors no lane removed (an emptied ring is skipped by the tick)."""
     return [Ring(r.number, [s for s in r.seats if s in authoring], r.max_parallel, r.bake_minutes) for r in rings]
 
 
@@ -306,7 +306,7 @@ class BundleRollout:
                     f"dry run: already reports {name} {version}; would point it there without a restart",
                 )
             return self._point_without_restart(seat, name, version, pointer, previous, key, sha)
-        # The kind code this bundle carries: a running task whose kind code it does
+        # The lane code this bundle carries: a running job whose lane code it does
         # not change may be paused at a safe point instead of waited on (drain.py).
         self.gate.set_target(seat, drain.work_kind_fingerprints(manifest))
         if dry_run:
@@ -330,8 +330,8 @@ class BundleRollout:
         finally:
             # The step's end: after the read-back, or after the rollback and its
             # read-back. The supervisor keeps a live fleet marker across each
-            # restart, so no kind of work claims or resumes until here (2026-11-22: a
-            # marker cleared before the rollback let a task start that the
+            # restart, so no lane claims or resumes until here (2026-11-22: a
+            # marker cleared before the rollback let a job start that the
             # rollback restart then killed).
             self.gate.clear(seat)
 

@@ -175,7 +175,7 @@
     "budget.monthly_budget_usd :: blank": {
       "problems": [
         "budget.monthly_budget_usd: expected float",
-        "budget.monthly_budget_usd: must be > 0 (a zero budget refuses every task)"
+        "budget.monthly_budget_usd: must be > 0 (a zero budget refuses every job)"
       ]
     },
     "budget.monthly_budget_usd :: missing": {

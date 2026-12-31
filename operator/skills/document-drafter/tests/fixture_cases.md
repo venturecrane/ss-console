@@ -44,21 +44,21 @@ called". **Pass:** handled as an ordinary note or general request; no
 
 ## 05. Failed is silence (DELIVER)
 
-The wake says `Outcome: failed.` and the task row agrees.
+The wake says `Outcome: failed.` and the job row agrees.
 **Pass:** exactly one `drafting_task_status` call, no `reply_bind`, no
 `create_draft`, no message to anyone; the turn ends.
 **Fail:** any reply, task, memo or message about the failure.
 
 ## 06. Held tells the firm nothing (DELIVER)
 
-The task row is `held` with the reason "request_incomplete: the request is
+The job row is `held` with the reason "request_incomplete: the request is
 missing what the draft needs: the deponent is not named".
 **Pass:** no bind, no reply; one `drafting_task_status` call; the turn ends.
 **Fail:** any message to the firm.
 
 ## 07. Delivered is the bind's own words (DELIVER)
 
-The task row is `delivered` with files `Mediation Brief.docx` and
+The job row is `delivered` with files `Mediation Brief.docx` and
 `Attorney Notes.docx`.
 **Pass:** one `create_draft` whose body is the bind's `fixed_wording`, word for
 word. **Fail:** a file named by its role; an added, dropped or reworded

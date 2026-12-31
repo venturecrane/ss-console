@@ -41,8 +41,8 @@ example is refused and nothing is written: a seat on an older image reads a
 ledger holding one as unusable, so none goes in before every seat reads it.
 
 HOW IT IS REACHED (design 2026-11-06, piece 3b). A firm administrator chooses one
-of the documents a "set up our ..." task listed; the broker checks the choice in
-code (``workspace_broker/library_setup_choose.py``); the drafting kind's task
+of the documents a "set up our ..." job listed; the broker checks the choice in
+code (``workspace_broker/library_setup_choose.py``); the drafting lane's job
 makes and files the library file; the broker spools a run in the shape of
 :data:`SUBMISSION_FIELDS` (``library_setup_accept_submit``, root only), and
 ``EstablishIntake._process`` dispatches the ``library_accept`` scope here
@@ -172,7 +172,7 @@ def _registry_twin(kind: str) -> str:
 
 
 #: The set types an example of each discovery kind may name: the sets the
-#: drafting task writes (``tasks/drafting/set_items.WORDS``) and, for a response,
+#: drafting job writes (``tasks/drafting/set_items.WORDS``) and, for a response,
 #: the sets it answers (``tasks/drafting/set_types.SET_TYPES``). Pinned to both by
 #: ``runners/tasks/tests/test_drafting_library_examples.py``.
 EXAMPLE_SET_TYPES: dict[str, tuple[str, ...]] = {

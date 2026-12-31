@@ -1,4 +1,4 @@
-"""The tasks the workspace may take, read from each enabled seat's ledger.
+"""The jobs the work runner may take, read from each enabled seat's ledger.
 
     python3 operator/document_deliverables/pickup/candidates.py [--workspaces F]
         [--rows-dir D] [--now ISO]
@@ -7,33 +7,34 @@ Runs on smd-ops under ss-env (bin/ops-coordinator-tick), with no model. For each
 client workspace in workspaces.json whose ``workrunner.enabled_kinds`` is not
 empty, it reads the seat's audit ledger through the runtime-read seam (the same
 read work-health uses, ``bin.lib.seam_pull``) and prints one tab-separated line
-per task the workspace may take. (The drafting finisher's branch, a task that
-ended held or failed on a stop SMD owns, was removed 2026-12-12 with it.)
+per job the work runner may take. (The drafting finisher's branch, a job that
+ended held or failed on a stop SMD owns, was removed 2026-12-12 with the finisher.)
 
-For the workspace (operator/document_deliverables/runs, run by bin/ops-coordinator-run),
-each drafting task that is still WAITING on the seat: its newest state row is
+For the work runner (operator/document_deliverables/runs, run by bin/ops-coordinator-run),
+And, for the work runner (operator/document_deliverables/runs, run by bin/ops-coordinator-run),
+each drafting job that is still WAITING on the seat: its newest state row is
 ``DRAFTING_JOB_SUBMITTED`` or ``DRAFTING_JOB_QUEUED``, written more than
-``QUEUED_MINUTES`` ago (a task of a kind whose kind proof is absent stays queued
+``QUEUED_MINUTES`` ago (a job of a kind whose lane proof is absent stays queued
 and unrun on the seat, work_kind_proof.py), of a kind in the workspace's
-``workrunner.enabled_kinds`` (empty or absent: off). A task's kind is its
+``workrunner.enabled_kinds`` (empty or absent: off). A job's kind is its
 ``document_class`` for a new draft, and ``revise_<document_class>`` for a
 revision (the SUBMITTED row's ``document_class`` and ``mode``). Its reason code
 is ``workrunner_queued``.
 
-And, for the workspace, each MEDICAL CHRONOLOGY waiting on the seat
+And, for the work runner, each MEDICAL CHRONOLOGY waiting on the seat
 (``lane_waiting`` with ``CHRON``), of ``medical_chronology`` (a new one) or
 ``revise_medical_chronology`` (an update to a delivered one) in the workspace's
-``workrunner.enabled_kinds``. The chronology kind writes its own rows
+``workrunner.enabled_kinds``. The chronology lane writes its own rows
 (``MEDCHRON_JOB_*``, workspace_broker/medchron_verbs.py) and has no QUEUED
-state: a task the seat's runner will not take because its kind proof is revoked
+state: a job the seat's runner will not take because its lane proof is revoked
 stays ``submitted``, and the runner writes one same-state SUBMITTED note whose
-reason is ``lane_unproven: <kind key>`` (runners/tasks/tasks/work_kind_proof.py
-``admits``). That note is what makes it the workspace's, and its kind key is
+reason is ``lane_unproven: <lane key>`` (runners/tasks/tasks/work_kind_proof.py
+``admits``). That note is what makes it the work runner's, and its lane key is
 what says new or update: ``medical-chronology-maintainer`` is a new chronology,
-``medical-chronology-maintainer.update_delivered`` an update. A task SMD ordered
+``medical-chronology-maintainer.update_delivered`` an update. A job SMD ordered
 redone (``redo_of`` on its SUBMITTED row, medchron_redo.py) is never offered: a
-redo stays a hand act. A task whose first SUBMITTED row is outside the read is
-never offered either, since nothing then says it is not a redo. A task the old
+redo stays a hand act. A job whose first SUBMITTED row is outside the read is
+never offered either, since nothing then says it is not a redo. A job the old
 route runs, holds, delivered or failed is never offered; one the workspace
 already holds shows on the seat as RUNNING with a reason that starts
 ``workrunner`` (WORKSPACE_RUNNING) and is offered again, so a run that stopped
@@ -41,49 +42,49 @@ at a safe point (``continue``), on a Machine restart, or waiting on SMD goes on
 at a later tick. Such an OPEN TAKE is found whatever its age: the seat's
 chronology ledger (the ``medchron_jobs`` read) lists it, and the audit read
 then starts at its submission (``read_since``), since a wait on SMD can last
-far longer than the usual window. Its kind comes from the take row's kind key,
-``workrunner: taken by the firm's workspace (<kind key>)``.
-Its reason code is ``workrunner_queued``, the same as a drafting task's. With
+far longer than the usual window. Its kind comes from the take row's lane key,
+``workrunner: taken by the firm's workspace (<lane key>)``.
+Its reason code is ``workrunner_queued``, the same as a drafting job's. With
 neither chronology kind listed, nothing here changes what is printed.
 
-And, for the workspace, each NEGOTIATION WATCH slot waiting on the seat
+And, for the work runner, each NEGOTIATION WATCH slot waiting on the seat
 (``lane_waiting`` with ``NEGOTIATION``), of ``negotiation_offers`` in the
-workspace's ``workrunner.enabled_kinds``, read the same way from the kind's own
+workspace's ``workrunner.enabled_kinds``, read the same way from the lane's own
 rows (``NEGOTIATION_JOB_*``, workspace_broker/negotiation_verbs.py; its queued
 state is written SUBMITTED): its first SUBMITTED row (the broker's submission,
-which carries ``trigger``) read, and a hold note ``lane_unproven:
+which carries ``trigger``) read, and a lane-hold note ``lane_unproven:
 negotiation-watch`` on it, or a take of it already the workspace's. With
-``negotiation_offers`` not listed, nothing is offered for the kind of work.
+``negotiation_offers`` not listed, nothing is offered for the lane.
 
-And, for handed requests (docs/plans/document-deliverables/map.md), each open HANDED REQUEST ROW on the seat:
+And, for the hand-over (docs/plans/document-deliverables/map.md), each open HAND-OVER ROW on the seat:
 an ``smd_owed`` row the broker marked for the workspace (``taker`` ``workspace``), of a reason the
 workspace's ``handover.reasons`` lists, read through the same seam's no-lookback ``smd_owed`` read the
-hourly triage uses. Off while the workspace is held (``workrunner.enabled_kinds`` empty): a handed request
+hourly triage uses. Off while the workspace runner is held (``workrunner.enabled_kinds`` empty): a hand-over
 is never a way round the hold (#4500). Its kind is the general kind ``as_asked`` and its reason code
-``handover``; its id is the row's (a ULID, as a task's), so the claim takes it once. Only the first open row
+``handover``; its id is the row's (a ULID, as a job's), so the claim takes it once. Only the first open row
 of a thread (``conversation_id``) is offered: a later email's row waits until the one ahead has ended. Its line
 carries a seventh column, the row's KEYS: ``m<16 hex>`` for its matter (``matter_number``) when it names one and
 ``t<16 hex>`` for its thread, each the first 16 hex of a sha256 (:func:`claim_keys`), so no matter number reaches
-a log. The claim waits only on another live handed request sharing a key (bin/ops-coordinator-take, ONE AT A TIME).
+a log. The claim waits only on another live hand-over sharing a key (bin/ops-coordinator-take, ONE AT A TIME).
 
-And, for the workspace, each DEMAND waiting on the seat (``lane_waiting`` with ``DEMAND``), of
-``demand_letter`` in the workspace's ``workrunner.enabled_kinds``, read from the kind's own rows
+And, for the work runner, each DEMAND waiting on the seat (``lane_waiting`` with ``DEMAND``), of
+``demand_letter`` in the workspace's ``workrunner.enabled_kinds``, read from the lane's own rows
 (``DEMAND_JOB_*``, workspace_broker/demand_verbs.py and demand_take.py): its first SUBMITTED row (the broker's
-submission, which carries ``deliverables``) read, and a hold note ``lane_unproven:
+submission, which carries ``deliverables``) read, and a lane-hold note ``lane_unproven:
 demand-letter-drafter`` on it, or a take of it already the workspace's. A demand with ANY row of the old
 route at work (running with no ``workrunner`` reason, held, delivered, failed: ``old_route``) is never
-offered, whatever follows: the workspace never claims or re-drives a demand the old route ran or SMD filed by
-hand. With ``demand_letter`` not listed, nothing is offered for the kind of work.
+offered, whatever follows: the workspace never claims or re-drives a demand the old lane ran or SMD filed by
+hand. With ``demand_letter`` not listed, nothing is offered for the lane.
 
-And, for the workspace, each LITIGATION TASK waiting on the seat (``lane_waiting`` with ``LITIGATION``), of
-``litigation_status`` in the workspace's ``workrunner.enabled_kinds``, read from the kind's own rows
+And, for the work runner, each LITIGATION JOB waiting on the seat (``lane_waiting`` with ``LITIGATION``), of
+``litigation_status`` in the workspace's ``workrunner.enabled_kinds``, read from the lane's own rows
 (``LITIGATION_JOB_*``, workspace_broker/litigation_verbs.py and litigation_take.py: its waiting state ``queued``
 is written SUBMITTED): its first SUBMITTED row (the broker's submission, which carries ``trigger``) read, and a
-hold note ``lane_unproven: litigation-status`` (or one of its reports' keys) on it, or a take of it
-already the workspace's. As for the demand, a task the old route ever touched is never offered. With
-``litigation_status`` not listed, nothing is offered for the kind of work.
+lane-hold note ``lane_unproven: litigation-status`` (or one of its reports' keys) on it, or a take of it
+already the workspace's. As for the demand, a job the old route ever touched is never offered. With
+``litigation_status`` not listed, nothing is offered for the lane.
 
-    CAND <workspace> <app> <task_id> <kind> <reason code> [<keys>]   (keys: a handed request's, comma-separated)
+    CAND <workspace> <app> <job_id> <kind> <reason code> [<keys>]   (keys: a hand-over's, comma-separated)
     UNREAD <workspace> <why>          (a seat this run could not read; never "none")
 
 Exit 0 unless workspaces.json itself cannot be read (2). Prints no request
@@ -112,58 +113,58 @@ if str(OPERATOR) not in sys.path:
 from bin.lib.seat_names import heard_reason, known_row  # noqa: E402 - the path is set just above
 from bin.lib.work_kinds import current_action  # noqa: E402 - the path is set just above
 
-#: A task still waiting this long after its last state row is the workspace's to take.
+#: A job still waiting this long after its last state row is the work runner's to take.
 QUEUED_MINUTES = 3
-#: How far back a workspace with the workspace on is read: a task the runner asked the firm about
+#: How far back a workspace with the work runner on is read: a job the runner asked the firm about
 #: waits on the seat up to the question's deadline (document_deliverables/runs/core/waits.py WAIT_S, 7 days), and
 #: is offered again only while its SUBMITTED row is inside the read. A day more covers the edge.
 QUEUED_WINDOW_HOURS = 8 * 24
 WORKRUNNER_REASON = "workrunner_queued"
-#: A handed request row's kind and reason code on a candidate line.
+#: A hand-over row's kind and reason code on a candidate line.
 HANDED_KIND = "as_asked"
 HANDED_REASON = "handover"
 STATE_ROW = re.compile(r"^DRAFTING_TASK_(SUBMITTED|QUEUED|RUNNING|DELIVERED|HELD|FAILED)$")
 REASON_HEAD = re.compile(r"^[a-z0-9_.-]+")
 ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
-#: The note the seat's runner writes on a task whose kind proof is absent (work_kind_proof.HOLD_PREFIX).
+#: The note the seat's runner writes on a job whose lane proof is absent (lane_proof.HOLD_PREFIX).
 WORK_KIND_HOLD = "lane_unproven: "
-#: The reason on a seat row the workspace's driver moved to RUNNING while it holds the task.
+#: The reason on a seat row the workspace's driver moved to RUNNING while it holds the job.
 WORKSPACE_RUNNING = "workrunner"
 
 
 @dataclass(frozen=True)
 class WaitingWorkKind:
-    """A kind of work with its own state rows whose waiting tasks the workspace takes (``lane_waiting``)."""
+    """A lane with its own state rows whose waiting jobs the work runner takes (``lane_waiting``)."""
 
-    #: Its state rows. Since 2026-12-07 each such kind of work has three rows of its own beside its states
-    #: (workspace_broker/medchron_take.py and its twins): LANE_HELD, the kind gate's note in the task's same
-    #: state; RELEASED, the workspace handing the task back to that wait (read as its waiting state);
+    #: Its state rows. Since 2026-12-07 each such lane has three rows of its own beside its states
+    #: (workspace_broker/medchron_take.py and its twins): LANE_HELD, the lane gate's note in the job's same
+    #: state; RELEASED, the workspace handing the job back to that wait (read as its waiting state);
     #: PROGRESS, a note while the workspace runs it and its take after a release (read as RUNNING).
     row: re.Pattern[str]
     #: The row its waiting state is written as.
     waiting: str
-    #: Its kind keys (work_kind_proof.work_kind_key) -> the workspace's kind for each.
+    #: Its lane keys (lane_proof.lane_key) -> the work runner's kind for each.
     kinds: dict[str, str]
-    #: The kind key a take row names in brackets (``workspace_take.TAKEN``).
+    #: The lane key a take row names in brackets (``workspace_take.TAKEN``).
     take_key: re.Pattern[str]
-    #: A metadata key only the task's FIRST waiting row carries (the broker's submission row).
+    #: A metadata key only the job's FIRST waiting row carries (the broker's submission row).
     first: str
-    #: A row read as the state it returns the task to.
+    #: A row read as the state it returns the job to.
     read_as: dict[str, str] = field(default_factory=dict)
-    #: Whether a task with any row of the seat's own route at work (``old_route``), anywhere in its history, is
+    #: Whether a job with any row of the seat's own route at work (``old_route``), anywhere in its history, is
     #: never offered again, whatever rows follow. The demand's rule (2026-12-11): the workspace never claims or
-    #: re-drives a demand the old route ran, held, ended, or that SMD recorded by hand.
+    #: re-drives a demand the old lane ran, held, ended, or that SMD recorded by hand.
     old_route_final: bool = False
 
 
 def _work_kind_row(prefix: str, states: str) -> re.Pattern[str]:
-    """``<prefix>_(<states>|KIND_HELD|RELEASED|PROGRESS)``: a kind's states and its three take rows, in today's names
+    """``<prefix>_(<states>|KIND_HELD|RELEASED|PROGRESS)``: a lane's states and its three take rows, in today's names
     (:func:`_action` reads an older entry's name as today's)."""
     return re.compile(rf"^{prefix}_({states}|KIND_HELD|RELEASED|PROGRESS)$")
 
 
-#: The chronology (no QUEUED: a waiting chronology stays SUBMITTED; a task noted before its LANE_HELD row
+#: The chronology (no QUEUED: a waiting chronology stays SUBMITTED; a job noted before its LANE_HELD row
 #: existed still carries a SUBMITTED note). Its first SUBMITTED row carries ``units``.
 CHRON = WaitingWorkKind(
     row=_work_kind_row("MEDCHRON_TASK", "SUBMITTED|RUNNING|DELIVERED|HELD|FAILED"),
@@ -187,9 +188,9 @@ NEGOTIATION = WaitingWorkKind(
     read_as={"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"},
 )
 #: The demand and its gap audit (workspace_broker/demand_ledger.py: no QUEUED, a waiting demand stays
-#: SUBMITTED; its kind gate note, progress and release have rows of their own since 2026-12-11,
+#: SUBMITTED; its lane-gate note, progress and release have rows of their own since 2026-12-11,
 #: workspace_broker/demand_take.py). Its first SUBMITTED row is the broker's submission, which carries
-#: ``deliverables``. A demand the old route ever touched is never offered (``old_route_final``).
+#: ``deliverables``. A demand the old lane ever touched is never offered (``old_route_final``).
 DEMAND = WaitingWorkKind(
     row=_work_kind_row("DEMAND_TASK", "SUBMITTED|RUNNING|HELD|DELIVERED|FAILED"),
     waiting="SUBMITTED",
@@ -200,10 +201,10 @@ DEMAND = WaitingWorkKind(
     old_route_final=True,
 )
 #: The litigation status list and its reports (workspace_broker/litigation_ledger.py: its waiting state ``queued``
-#: is written SUBMITTED; its kind gate note, progress and release have rows of their own since 2026-12-12,
+#: is written SUBMITTED; its lane-gate note, progress and release have rows of their own since 2026-12-12,
 #: workspace_broker/litigation_take.py). Its first SUBMITTED row is the broker's submission, which carries
-#: ``trigger`` (a request, or the weekday schedule). Every report's key is the one kind, run by the same task. A
-#: task the old route ever touched is never offered.
+#: ``trigger`` (a request, or the weekday schedule). Every report's key is the one kind, run by the same job. A
+#: job the old lane ever touched is never offered.
 LITIGATION = WaitingWorkKind(
     row=_work_kind_row("LITIGATION_TASK", "SUBMITTED|RUNNING|HELD|DELIVERED|FAILED"),
     waiting="SUBMITTED",
@@ -218,9 +219,9 @@ LITIGATION = WaitingWorkKind(
     read_as={"RELEASED": "SUBMITTED", "PROGRESS": "RUNNING"},
     old_route_final=True,
 )
-#: Every kind of work with its own state rows the workspace takes waiting tasks from, in the order they are read.
+#: Every lane with its own state rows the work runner takes waiting jobs from, in the order they are read.
 WAITING_WORK_KINDS = (CHRON, NEGOTIATION, DEMAND, LITIGATION)
-#: Every such kind's keys -> the workspace's kind for each (the two-switch check reads it).
+#: Every such lane's keys -> the work runner's kind for each (the two-switch check reads it).
 TASK_KINDS = {key: kind for work_kind in WAITING_WORK_KINDS for key, kind in work_kind.kinds.items()}
 DEFAULT_WORKSPACES = OPERATOR / "ops-machine" / "workspaces.json"
 
@@ -251,7 +252,7 @@ def _kinds(ws: dict[str, Any], key: str) -> frozenset[str]:
 
 
 def enabled(workspaces: dict[str, Any]) -> list[tuple[str, str, str, frozenset[str]]]:
-    """(workspace, app, seat slug, the kinds it takes) for each workspace with kinds on."""
+    """(workspace, app, seat slug, work runner kinds) for each workspace with kinds on."""
     out = []
     for name, ws in sorted((workspaces.get("workspaces") or {}).items()):
         workrunner = _kinds(ws, "workrunner")
@@ -291,7 +292,7 @@ def tasks(rows: Iterable[dict[str, Any]]) -> dict[str, dict[str, Any]]:
 
 
 def queued(rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime) -> list[tuple[str, str, str]]:
-    """(job_id, kind, ``workrunner_queued``) for each task still waiting on the seat, of a switched-on kind."""
+    """(job_id, kind, ``workrunner_queued``) for each job still waiting on the seat, of a switched-on kind."""
     out = []
     for task_id, task in tasks(rows).items():
         if task["state"] not in ("SUBMITTED", "QUEUED") or task["kind"] not in kinds:
@@ -303,9 +304,9 @@ def queued(rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime) -> 
 
 
 def work_kind_tasks(rows: Iterable[dict[str, Any]], work_kind: WaitingWorkKind) -> dict[str, dict[str, Any]]:
-    """job_id -> {kind, state, at, reason, submitted, redo} from a kind's state rows, in ledger order.
+    """job_id -> {kind, state, at, reason, submitted, redo} from a lane's state rows, in ledger order.
     ``submitted``: its first waiting row (the one carrying ``lane.first``) was read; ``redo``: any of its
-    rows names ``redo_of``; ``kind``: from its newest hold note's kind key (None for a key this file
+    rows names ``redo_of``; ``kind``: from its newest lane-hold note's lane key (None for a key this file
     does not know); ``reason``: the newest row's whole reason."""
     out: dict[str, dict[str, Any]] = {}
     for row in rows:
@@ -317,7 +318,7 @@ def work_kind_tasks(rows: Iterable[dict[str, Any]], work_kind: WaitingWorkKind) 
         if not isinstance(task_id, str) or not ULID.match(task_id):
             continue
         if m.group(1) == "KIND_HELD" and task_id not in out:
-            continue  # a note on a task whose state rows were not read notes nothing
+            continue  # a note on a job whose state rows were not read notes nothing
         task = out.setdefault(
             task_id,
             {
@@ -338,13 +339,13 @@ def work_kind_tasks(rows: Iterable[dict[str, Any]], work_kind: WaitingWorkKind) 
         if reason.startswith(WORK_KIND_HOLD):
             task["kind"] = work_kind.kinds.get(reason[len(WORK_KIND_HOLD) :].strip())
         elif reason.startswith(WORKSPACE_RUNNING) and (key := work_kind.take_key.search(reason)):
-            # The take row names the kind key: "workrunner: taken by the firm's workspace (<key>)".
+            # The take row names the lane key: "workrunner: taken by the firm's workspace (<key>)".
             task["kind"] = work_kind.kinds.get(key.group(1))
         if m.group(1) == "PROGRESS" and not reason.startswith(WORKSPACE_RUNNING):
-            continue  # a note on a task's own state that names no take: changes nothing
+            continue  # a note on a job's own state that names no take: changes nothing
         if work_kind.old_route_final and old_route(m.group(1), reason):
             task["old_route"] = True
-        if m.group(1) != "KIND_HELD":  # the note leaves the task in the state it is in
+        if m.group(1) != "KIND_HELD":  # the note leaves the job in the state it is in
             task["state"] = work_kind.read_as.get(m.group(1), m.group(1))
         task["at"] = _ts(row.get("ts"))
         task["reason"] = reason
@@ -352,8 +353,8 @@ def work_kind_tasks(rows: Iterable[dict[str, Any]], work_kind: WaitingWorkKind) 
 
 
 def old_route(row: str, reason: str) -> bool:
-    """Whether a kind row shows the seat's own route at the task, or the task ended: running with no
-    ``workrunner`` reason (the old route claimed it, a person resumed it, or SMD's hand delivery recorded it),
+    """Whether a lane row shows the seat's own route at the job, or the job ended: running with no
+    ``workrunner`` reason (the old lane claimed it, a person resumed it, or SMD's hand delivery recorded it),
     held, delivered or failed. The workspace's own take and
     progress carry a ``workrunner`` reason."""
     if row == "RUNNING":
@@ -364,9 +365,9 @@ def old_route(row: str, reason: str) -> bool:
 def work_kind_waiting(
     rows: list[dict[str, Any]], kinds: frozenset[str], now: datetime, work_kind: WaitingWorkKind
 ) -> list[tuple[str, str, str]]:
-    """(job_id, kind, ``workrunner_queued``) for each task of ``lane`` the workspace may take or go on with:
-    held unrun on the seat by its kind proof, or already the workspace's; never a redo, never one the old
-    route runs, holds or ended, never one whose first row was not read. Nothing for a kind of work none of whose
+    """(job_id, kind, ``workrunner_queued``) for each job of ``lane`` the work runner may take or go on with:
+    held unrun on the seat by its lane proof, or already the workspace's; never a redo, never one the old
+    route runs, holds or ended, never one whose first row was not read. Nothing for a lane none of whose
     kinds the workspace switched on."""
     if not kinds & frozenset(work_kind.kinds.values()):
         return []
@@ -390,10 +391,10 @@ def work_kind_waiting(
 
 
 def open_takes(entries: Iterable[dict[str, Any]]) -> list[str]:
-    """The task ids of chronologies the workspace holds now, of ANY age, from the seat's chronology ledger
+    """The job ids of chronologies the workspace holds now, of ANY age, from the seat's chronology ledger
     (the ``medchron_jobs`` read): running with a reason that starts ``workrunner``, and not a redo. A take can
     wait on SMD for weeks (a page-allowance approval held to the next cycle, or an answer only SMD gives),
-    far past the audit read's window; these ids move that window back so the task is still found."""
+    far past the audit read's window; these ids move that window back so the job is still found."""
     out = []
     for e in entries:
         task_id, reason = e.get("id"), e.get("reason")
@@ -405,7 +406,7 @@ def open_takes(entries: Iterable[dict[str, Any]]) -> list[str]:
 
 
 def handed_reasons(ws: dict[str, Any]) -> frozenset[str]:
-    """The reasons this workspace takes handed requests for; none while its runner is held."""
+    """The reasons this workspace takes hand-overs for; none while its runner is held."""
     if not _kinds(ws, "workrunner"):
         return frozenset()
     found = ((ws or {}).get("handover") or {}).get("reasons") or []
@@ -417,7 +418,7 @@ def _key(tag: str, value: str) -> str:
 
 
 def claim_keys(row: dict[str, Any]) -> str:
-    """What a handed request row's claim waits on, as the claim reads it: ``m<hex>`` for its matter (when the row
+    """What a hand-over row's claim waits on, as the claim reads it: ``m<hex>`` for its matter (when the row
     names one) and ``t<hex>`` for its thread, comma-separated. Hashes, never the number: candidate lines and
     the tick's log carry ids and codes only."""
     keys = []
@@ -431,8 +432,8 @@ def claim_keys(row: dict[str, Any]) -> str:
 
 
 def handed(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[tuple[str, ...]]:
-    """(row id, ``as_asked``, ``handover``, keys) for each open handed request row of a listed reason that is FIRST in
-    its thread, oldest first. A later email's row in the same thread (``conversation_id``) waits until every row
+    """(row id, ``as_asked``, ``handover``, keys) for each open hand-over row of a listed reason that is FIRST in its
+    thread, oldest first. A later email's row in the same thread (``conversation_id``) waits until every row
     ahead of it there has ended (delivered, or back with SMD): one thread is worked one row at a time, and a
     row whose thread the seat has not resolved yet is not offered (the seat's sweep fills it).
 

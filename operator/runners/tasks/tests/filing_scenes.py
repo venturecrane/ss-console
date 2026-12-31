@@ -1,7 +1,7 @@
-"""One scene per filing kind of work, for the filing goldens (``test_filing_goldens.py``).
+"""One scene per filing lane, for the filing goldens (``test_filing_goldens.py``).
 
-A scene is a matter on a ``filing_kit.RecordingSeat`` and the kind's own filing
-call, set up for one ENDING. Each kind's call is the entry point the kind of work
+A scene is a matter on a ``filing_kit.RecordingSeat`` and the lane's own filing
+call, set up for one ENDING. Each lane's call is the entry point the lane
 itself makes, with the arguments it makes it with:
 
 * ``litigation``: ``litigation.deliver.file_workbook``, the list and then its
@@ -12,8 +12,8 @@ itself makes, with the arguments it makes it with:
 were the seat's own runs; they were removed with the seat's closed routes,
 2026-12-14.)
 
-What a kind of work does with the result (hold, fail, the next stage) is the kind's,
-not the filing's, and is held by the kind endings set instead.
+What a lane does with the result (hold, fail, the next stage) is the lane's,
+not the filing's, and is held by the lane endings set instead.
 """
 
 from __future__ import annotations
@@ -38,10 +38,10 @@ class Scene:
     first: str
     root: Path
     #: Rebuilds the first file with other bytes (and its manifest row), as a
-    #: kind of work re-run between two attempts would; None where nothing is rebuilt.
+    #: lane re-run between two attempts would; None where nothing is rebuilt.
     rebuild: Callable[[], None] | None = None
     #: Renders the first file again on a later day (another dated name, other
-    #: bytes) and files that instead; None where no kind of work does.
+    #: bytes) and files that instead; None where no lane does.
     later: Callable[[], None] | None = None
 
 
@@ -76,7 +76,7 @@ def _firm_row(seat: RecordingSeat, fid: str, name: str, folder: str, data: bytes
 
 # ---- a standing folder ------------------------------------------------------------------
 def _standing(root: Path, ending: str, calls: list[tuple[str, str, str, bytes, str]]) -> Scene:
-    """``calls``: (matter, folder name, file name, bytes, record) in the kind's order."""
+    """``calls``: (matter, folder name, file name, bytes, record) in the lane's order."""
     from tasks.litigation import deliver
 
     data = root / "job-data"

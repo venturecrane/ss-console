@@ -1,29 +1,29 @@
-"""End a HELD litigation status task that SMD finished by hand, as `failed`, once.
+"""End a HELD litigation status job that SMD finished by hand, as `failed`, once.
 
-    python -m tasks.litigation_close <task_id> --reason "..." --source-ref <vfy_id|audit_id> [--dry-run]
+    python -m tasks.litigation_close <job_id> --reason "..." --source-ref <vfy_id|audit_id> [--dry-run]
 
-Root only, on the seat, with the tasks venv's python: the same uid and
+Root only, on the seat, with the jobs venv's python: the same uid and
 environment as the runner daemon (`SMD_WORKSPACE_BROKER_SOCKET`).
 
-WHY THIS EXISTS (2026-10-14). A litigation task the runner held stays `held`
+WHY THIS EXISTS (2026-10-14). A litigation job the runner held stays `held`
 forever when SMD then filed the deliverable itself and told the requester: no
 transition leaves `held` but `failed`, and nothing on the seat makes it. A held
-task is still replyable (`reply_binding.py`), so a late completion turn could
-answer the requester a second time, and the task reads as open work.
+job is still replyable (`reply_binding.py`), so a late completion turn could
+answer the requester a second time, and the job reads as open work.
 
 WHAT IT DOES. One call to the broker's root-only `litigation_task_close`:
 
   1. the ledger row moves `held -> failed` in one write transaction, its
      `reason` set to the token `closed`, SMD's sentence in `close_reason`, the
-     evidence id in `close_ref`; a closed task never moves again (no resume);
+     evidence id in `close_ref`; a closed job never moves again (no resume);
   2. one `LITIGATION_TASK_FAILED` audit row, ids and tokens only:
      job_id, state, prev_state, trigger, reason=`closed`, closed_by=`smd`,
      source_ref. Work-health reads the `closed` token as decided work.
 
 WHAT IT EMITS TO THE CLIENT: nothing. It writes no queue file, no resume marker
 and no daemon state, so no wake is composed and no completion turn exists. If
-anything later asks to answer the task, the reply binding refuses a `failed`
-task ("the requester is told nothing"), and the agent's status tool tells the
+anything later asks to answer the job, the reply binding refuses a `failed`
+job ("the requester is told nothing"), and the agent's status tool tells the
 turn to send the client nothing.
 
 What it refuses: any state but `held` (so a second run is a refusal, never a

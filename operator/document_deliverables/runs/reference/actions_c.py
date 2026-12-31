@@ -147,7 +147,7 @@ def new_version(raw: dict[str, Any], action: schema.RestartWithKindVersion) -> d
 
     A dropped step is also taken out of every other step's ``after``: a
     release that drops a step ships a declaration that loads, so what the row
-    tests is the task's resume, not a broken kind.
+    tests is the job's resume, not a broken kind.
     """
     out = dict(raw)
     out["version"] = action.version

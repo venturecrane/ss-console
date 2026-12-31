@@ -41,7 +41,7 @@
     "wake": {
       "attempts": 0,
       "pending": true,
-      "task": "Run the demand-letter-drafter skill's DELIVER mode for demand task 01DEMAND0000000000000000AA.\nLoad it first: your first call is read_file on demand-letter-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: demand.\nOutcome: delivered.\nSpend cents: 650.\nMatter number: 100001.\nFolder id: folder-7.\nFiles: demand (41000 bytes); gap_audit (9000 bytes).\nRequested by: admin@firm.example."
+      "task": "Run the demand-letter-drafter skill's DELIVER mode for demand job 01DEMAND0000000000000000AA.\nLoad it first: your first call is read_file on demand-letter-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: demand.\nOutcome: delivered.\nSpend cents: 650.\nMatter number: 100001.\nFolder id: folder-7.\nFiles: demand (41000 bytes); gap_audit (9000 bytes).\nRequested by: admin@firm.example."
     }
   }
 }

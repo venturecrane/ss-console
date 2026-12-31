@@ -1,15 +1,15 @@
-"""One email in a thread where a task is already open, end to end at $0 (the 2026-12-15 3:01 PM miss).
+"""One email in a thread where a job is already open, end to end at $0 (the 2026-12-15 3:01 PM miss).
 
-A matter's memo task is open. A second email in the same thread asks for a different memo and a letter. The
-Operator's turn calls the drafting submit (memo) and then the demand submit (the letter), through the kinds' REAL
+A matter's memo job is open. A second email in the same thread asks for a different memo and a letter. The
+Operator's turn calls the drafting submit (memo) and then the demand submit (the letter), through the lanes' REAL
 tools, against the broker's REAL drafting and demand verbs and ledgers over one audit database. Before the fix the
 memo submit was refused ``underway``, its words went to the running memo, and nothing reached the workspace.
 
-Only what code decides is tested here: one handed request row for the email, the running memo's words unchanged and
+Only what code decides is tested here: one hand-over row for the email, the running memo's words unchanged and
 nothing refused underway; a resend joining the open row; a request answered by no one (its replies held) handed to
 the workspace with no SMD card; and one email's second submit opening no second row. Each row the workspace
 takes goes through the four steps (the route ends ``to_monitor``, a stand-in worker's result passes code's check,
-the finish files once and replies once). What the runner's agent judges (what the email asks for, what is
+the finish files once and replies once). What the job runner's agent judges (what the email asks for, what is
 already done on the matter) is not tested at $0: no model runs. Every value is invented."""
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ self_initiation:
 
 
 class Client:
-    """The kinds' broker client, answered by the broker's own ``handle``; every action it sent is kept."""
+    """The lanes' broker client, answered by the broker's own ``handle``; every action it sent is kept."""
 
     def __init__(self, broker: Broker) -> None:
         self.broker, self.actions = broker, []
@@ -187,7 +187,7 @@ def world(tmp_path, monkeypatch):
         )
 
     def turn(ref: str, words: str, *calls: tuple[str, dict]) -> list[dict]:
-        """One email's turn: the kinds' real tools, called as the model would, in order."""
+        """One email's turn: the lanes' real tools, called as the model would, in order."""
         origin = inbound.InboundOrigin(sender_address=ASKER, message_id=f"AAMk{hashlib.sha256(ref.encode()).hexdigest()[:16]}=",
                                        internet_message_id=ref, reply_text=words, subject="Invented")  # fmt: skip
         for mod in (work_kinds, work_kinds.demand, work_kinds.drafting):
@@ -232,7 +232,7 @@ def _rows(db: str) -> list[dict]:
 
 
 def _open_memo(world) -> bytes:
-    """The memo task already open on the matter (the 2:59 task), submitted with the switch off; its queued
+    """The memo job already open on the matter (the 2:59 job), submitted with the switch off; its queued
     envelope's bytes."""
     world["switch"](False)
     (got,) = world["turn"](FIRST, FIRST_WORDS, MEMO)
@@ -296,7 +296,7 @@ def _finish(seat: Seat, home: Path, owed_id: str, tmp: Path, classes: list[str])
 
 def _handed(world, results: list[dict]) -> None:
     """Every submit of the turn was handed to the workspace: none refused (underway or otherwise), none turned
-    into words for a running task, and the turn's tools called nothing but the submits."""
+    into words for a running job, and the turn's tools called nothing but the submits."""
     assert [r.get("reason") or r.get("code") for r in results] == ["handed_to_workspace"] * len(
         results
     ), results
@@ -333,9 +333,9 @@ def test_a_resend_joins_the_open_row(world) -> None:
 
 
 def test_one_emails_second_submit_opens_no_second_row(world) -> None:
-    """The variation: no task was open. The first email's memo opened its row; a second email's memo joined that
-    row, and the second email's letter submit then comes, in another kind of work. FALSIFIER (origin/main): attach looks
-    only at rows of the submit's own kind of work and class, so the letter opens a second row whose agent works the
+    """The variation: no job was open. The first email's memo opened its row; a second email's memo joined that
+    row, and the second email's letter submit then comes, in another lane. FALSIFIER (origin/main): attach looks
+    only at rows of the submit's own lane and class, so the letter opens a second row whose agent works the
     second email again."""
     world["switch"](True)
     _handed(world, world["turn"](ASKED, WORDS, MEMO))
@@ -350,7 +350,7 @@ def test_one_emails_second_submit_opens_no_second_row(world) -> None:
 def test_the_same_email_answered_by_no_one_goes_to_the_workspace_not_to_smd(
     world, monkeypatch
 ) -> None:
-    """No submit at all, only a held reply past NO_REPLY_AFTER: the no-reply handed request opens one row, no SMD card
+    """No submit at all, only a held reply past NO_REPLY_AFTER: the no-reply hand-over opens one row, no SMD card
     is posted, and the row takes the four steps. FALSIFIER (origin/main): a held card is not offered, nothing
     opens, and SMD gets the card."""
     from shared import no_reply_handed

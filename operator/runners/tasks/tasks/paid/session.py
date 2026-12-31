@@ -11,7 +11,7 @@ from .. import budget as budget_mod, limits as limits_mod
 from ..ledger import Ledger
 from ..llm import Doorway
 
-#: The file a kind's doorway writes in the task's data folder, and the one its
+#: The file a lane's doorway writes in the job's data folder, and the one its
 #: budget prices.
 LEDGER_NAME = "usage-ledger.jsonl"
 
@@ -30,17 +30,17 @@ def load_pricing(explicit: str | Path | None = None) -> budget_mod.Pricing:
 def budget(
     pricing: budget_mod.Pricing, cap_usd: float, ledgers: list[Path], usd_per_million_chars: float = 1.0
 ) -> budget_mod.Budget:
-    """The task's live spend over ``ledgers`` against ``cap_usd``. The
-    characters rate prices a projection from text; a kind of work that never projects
+    """The job's live spend over ``ledgers`` against ``cap_usd``. The
+    characters rate prices a projection from text; a lane that never projects
     from text keeps 1.0."""
     return budget_mod.Budget(pricing, cap_usd, ledgers, usd_per_million_chars)
 
 
 @dataclass(frozen=True)
 class Caps:
-    """The figures a task's limits hold it to, as the kind of work computed them. The
+    """The figures a job's limits hold it to, as the lane computed them. The
     values are passed through unchanged (an int cap stays an int), so the
-    limits a kind of work builds here are the limits it built by hand."""
+    limits a lane builds here are the limits it built by hand."""
 
     cap_usd: float
     monthly_budget_usd: float
@@ -50,12 +50,12 @@ class Caps:
     allowance_remaining_pages: int | None = None
     allowance_month: str | None = None
     allowance_cycle_label: str | None = None
-    cap_label: str = "the task's cost cap"
+    cap_label: str = "the job's cost cap"
     #: None: as the daemon started this child (``limits.env_lifted``).
     lifted: bool | None = None
 
     def limits(self) -> limits_mod.Limits:
-        """The task's limits; a lifted task's are kept as they stood (``limits.keep``)."""
+        """The job's limits; a lifted job's are kept as they stood (``limits.keep``)."""
         made = limits_mod.Limits(
             cap_usd=self.cap_usd,
             monthly_budget_usd=self.monthly_budget_usd,
@@ -74,7 +74,7 @@ class Caps:
 
 @dataclass
 class PaidSession:
-    """What a kind's constructor keeps: it assigns each part to the attribute
+    """What a lane's constructor keeps: it assigns each part to the attribute
     it always used (``self.pricing``, ``self.budget``, ``self.limits``,
     ``self.doorway``, and records' ``self.ledger``)."""
 
@@ -86,8 +86,8 @@ class PaidSession:
 
 
 #: The child's variable naming where its model calls go: unset, the doorway's own client (the key in its
-#: environment, on the seat); ``wrapper``, the firm's workspace's root wrapper, which holds the key so the task
-#: never does (document_deliverables/support/wrapper_api.py; the litigation task on the workspace, 2026-12-12); ``stub``, a
+#: environment, on the seat); ``wrapper``, the firm's workspace's root wrapper, which holds the key so the job
+#: never does (document_deliverables/support/wrapper_api.py; the litigation job on the workspace, 2026-12-12); ``stub``, a
 #: $0 dry sitting's client, which calls nothing and shuts every other paid path in the process (stub_client.py).
 CLIENT_ENV = "TASKS_MODEL_CLIENT"
 
@@ -122,9 +122,9 @@ def open_session(
 ) -> PaidSession:
     """The rate card, the ledger in ``data``, the budget over that ledger, the
     limits and the doorway, in that order (the card is read first, so a
-    missing card refuses the task before anything else is built).
+    missing card refuses the job before anything else is built).
 
-    ``before_request`` and ``before_batch`` are the kind's own checks: the
+    ``before_request`` and ``before_batch`` are the lane's own checks: the
     doorway calls the first before every interactive call and the second
     before a batch is submitted, before any money moves."""
     card = load_pricing(pricing)

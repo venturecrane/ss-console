@@ -173,7 +173,7 @@ def test_a_seat_folder_made_after_the_monitor_looked_stops_its_finish_and_the_pe
     import argparse
 
     _checked(staged[0])
-    (staged[1] / finish_from.FINISH).write_text(json.dumps({"lane": "handover"}))  # a staged handed request's manifest
+    (staged[1] / finish_from.FINISH).write_text(json.dumps({"lane": "handover"}))  # a staged hand-over's manifest
     home = staged[0].parent  # ~/workrunner: the rows' homes
     monkeypatch.setenv("OPS_WORKSPACE_SLUG", "inv")
     (home.parent / "work" / "inv" / "seat" / OWED).mkdir(parents=True)

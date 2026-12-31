@@ -1,16 +1,16 @@
-"""The Doorway's ``form_sets`` read: a discovery-set task's form interrogatories, filled on the firm's own served
+"""The Doorway's ``form_sets`` read: a discovery-set job's form interrogatories, filled on the firm's own served
 copy of the court's form by the task runner's code (2026-12-13).
 
 THE STOCKED COPIES. The firm's served copies of DISC-001 kept in its Document Library are the library ledger's
 ``court_form`` entries; the seat lays each copy down by its digest (spec_applier/library.py). ``write_stocked``
-lays them out in the task's inputs as ``court_forms/<sha256>.pdf`` with an index
+lays them out in the job's inputs as ``court_forms/<sha256>.pdf`` with an index
 (``forms.json``) of what the ledger says of each: form, revision, kind of case, kind of party asked, attorney.
 A rehearsal is handed the same folder. ``counts`` is what the kind's library step reads: how many copies, and
 whether one is on the revision the filler fills (``forms_ready``).
 
 THE READ. ``serve`` takes the kind's query (each form line's party as printed and its
 kind, our client(s), the caption the planner quoted and code checked on the page, who also gets requests for
-admission) and the task's responsible attorney, which the Doorway knows (the lay-out's ``whose.json``), and calls
+admission) and the job's responsible attorney, which the Doorway knows (the lay-out's ``whose.json``), and calls
 ``tasks.drafting.forms.propound.fill_sets``: the boxes, the caption, the set number counted from the matter's
 own files, the fill and the gate. Each filled PDF is kept in ``out_dir``; each line answers its path, sha256,
 file name ("Form Interrogatories, Set <N> - <PARTY>.pdf"), set number, earlier sets found and the boxes, or a
@@ -27,7 +27,7 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
-#: The task's inputs folder key and the index beside the copies.
+#: The job's inputs folder key and the index beside the copies.
 FOLDER = "court_forms"
 INDEX = "forms.json"
 #: The court form and the revision the filler fills, as the ledger spells them.
@@ -226,7 +226,7 @@ def serve(query: dict[str, Any], folders: dict[str, Path], out_dir: Path, attorn
 
 
 def attorney_of(inputs: Path) -> str | None:
-    """The task's responsible attorney by name, as its lay-out chose it (seat_task ``WHOSE``); None when not known."""
+    """The job's responsible attorney by name, as its lay-out chose it (seat_task ``WHOSE``); None when not known."""
     try:
         whose = json.loads((inputs / "whose.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):

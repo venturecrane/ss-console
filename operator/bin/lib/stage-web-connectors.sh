@@ -16,7 +16,7 @@
 # shellcheck shell=bash
 
 # Brave Search (native:brave-free, ADR 0070). BRAVE_SEARCH_API_KEY is the env var
-# Hermes' native brave-free provider reads. The Operator bought online uses Brave's
+# Hermes' native brave-free provider reads. The Hosted-Agent tier uses Brave's
 # FREE tier (one shared, SMD-owned key; $0, no runaway spend; keeps "your only
 # bill is Anthropic" true). Staged ONLY for a customer whose customer.yaml binds a
 # native:brave-* backend. Missing at boot => the provider stays unavailable

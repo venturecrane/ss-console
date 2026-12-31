@@ -1,7 +1,7 @@
 """Which space a turn is in, on a seat that more than one person shares.
 
 WHY THIS EXISTS (ss-console #3264, ADR 0091 "privacy by space"). A couple shares
-one Operator. Each partner talks to it privately in their own Telegram DM
+one hosted agent. Each partner talks to it privately in their own Telegram DM
 and from their own approved email address, and together in one Telegram group.
 What partner A says in A's DM must never reach partner B: not through memory,
 not through a record, not through a group reply, not through a calendar invite.

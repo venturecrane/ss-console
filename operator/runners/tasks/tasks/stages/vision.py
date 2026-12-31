@@ -93,7 +93,7 @@ def load_partial(path: Path) -> dict[int, str]:
 
 
 def load_skips(slug_dir: Path) -> dict[str, set[int]]:
-    """{document id: pages} the update kind of work found already read by their
+    """{document id: pages} the update lane found already read by their
     picture (``stages/update_pages``); empty when no update wrote one."""
     p = slug_dir / "vision_skip.json"
     try:

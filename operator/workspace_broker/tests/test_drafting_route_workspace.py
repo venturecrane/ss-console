@@ -7,7 +7,7 @@ and one on a delivery of more sets than the old runner revises at once
 takes the revise kind (the seat closes ``document-drafter.revise_<class>`` with
 ``taken_by: workrunner``, ``work_kind_takers``), the workspace revises the documents itself,
 exhibits and index included, so the request is queued as a revision that waits for it.
-A third rule, on a failed task whose documents SMD filed by hand (``prior_filed_by_smd``),
+A third rule, on a failed job whose documents SMD filed by hand (``prior_filed_by_smd``),
 does not give way: SMD records that delivery first. With the kind not taken every rule
 is as before. Names, threads and ids are invented.
 """
@@ -53,7 +53,7 @@ def _taken(tmp_path, monkeypatch, key: str = KEY) -> None:
 
 
 def _with_exhibits(broker, writer) -> str:
-    """Propounded sets filed with an exhibit PDF and the old kind's index beside them."""
+    """Propounded sets filed with an exhibit PDF and the old lane's index beside them."""
     jid = call(broker, "drafting_task_submit", envelope=_sets(ASKED))["task_id"]
     call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="running", fields={})
     files = [{"name": n, "size": 3000 + i, "role": "draft"} for i, n in enumerate(NAMES)]
@@ -92,7 +92,7 @@ def test_with_the_kind_taken_a_reply_on_filed_exhibits_is_queued_for_the_workspa
 @pytest.mark.parametrize(
     "revoked,events",
     [
-        ([], None),  # no kind proofs at all: the seat's own route
+        ([], None),  # no lane-proofs at all: the seat's own route
         ([{"key": KEY}], None),  # closed, but nobody named to take it
         ([{"key": "document-drafter.discovery_set", "taken_by": "workrunner"}], None),  # the fresh kind only
         ([], [{"key": KEY, "event": "revoked", "taken_by": "workrunner"}, {"key": KEY, "event": "proven"}]),

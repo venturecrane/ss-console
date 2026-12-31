@@ -1,6 +1,6 @@
 """A medical chronology's inputs on the workspace volume: the disk floor, the pull, the records laid out.
 
-Laid out once (``inputs/.ready``) under the task's home: the matter's files, the records manifest
+Laid out once (``inputs/.ready``) under the job's home: the matter's files, the records manifest
 (chron_records.py), the firm's library and rules; for an update, every sitting, the covered set. Before the
 pull, the volume must hold twice the matter's bytes plus DISK_SPARE. A chronology's own delivery (any file
 named like an exhibit and its folder, on every run; an update's chronology folder) is listed in the

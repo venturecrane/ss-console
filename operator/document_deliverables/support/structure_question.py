@@ -4,7 +4,7 @@ the ones the firm's own papers of its kind have? Asked of a reader that did not 
 WHY (2026-12-22). result_structure.py and packs/law_ca/documents/structure.py decide that IN CODE, by rules made
 from the references (fixed headings, held tables, a share of a slot's kind), and those rules needed about ten fixes
 and two word lists before they stopped refusing papers of another kind. Which of the firm's papers a draft is of,
-and whether a difference matters, is judgment: a reader judges it, and code only hands the material, holds the
+and whether a difference matters, is judgment: a reader judges it, and code only hands over the material, holds the
 answer to a fixed shape, caps the cost (the runner's purse) and never lets a request end on it (the runner's bound).
 It is asked wherever the checking agent runs (``monitor.verify: "agent"``, check_questions ``questions()``),
 and there result_check no longer runs result_structure's code check; elsewhere that code check runs as before. The

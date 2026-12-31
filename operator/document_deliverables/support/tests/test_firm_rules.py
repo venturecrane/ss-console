@@ -407,7 +407,7 @@ def test_each_recipe_gets_the_matters_attorneys_own_rules_and_is_never_told_ther
 def test_an_attorney_that_could_not_be_read_leaves_the_firms_own_rules_and_says_so_and_the_task_goes_on(
     tmp_path: Path, caller: Any, kind: str
 ) -> None:
-    """FALSIFIER: end there, as a read that failed, and a chronology run as its own task is held for SMD."""
+    """FALSIFIER: end there, as a read that failed, and a chronology run as its own job is held for SMD."""
     (tmp_path / "inputs").mkdir()
     assert caller(_Seat(kind, "unread"), tmp_path, "Please draft it for Pat Asker.")
     text = (tmp_path / "inputs" / "rules.txt").read_text()

@@ -1,8 +1,8 @@
-"""Agent-facing tools for the litigation status task (the firm's litigation
+"""Agent-facing tools for the litigation status job (the firm's litigation
 status list, re-read from the matters and filed as a workbook; ss-console
 litigation_verbs.py).
 
-The drafting task's shape (drafting.py). WHO ASKED IS NEVER THE MODEL'S TO SAY:
+The drafting job's shape (drafting.py). WHO ASKED IS NEVER THE MODEL'S TO SAY:
 ``requester``, ``message_ref`` and ``request_text`` are filled HERE from the
 turn's verified inbound origin; the tool schema has no field for any of them.
 A turn no email opened submits nothing. The scheduled run is not submitted
@@ -17,8 +17,8 @@ files the list covers, by name (the broker resolves each against the firm's
 authored lists and refuses a name it cannot; one side named covers every
 matter they hold any staff role on), or the whole firm. Both sides named: only
 the matters where both hold. The broker checks the rest (the skill enabled,
-the requester on scope.admins, the filing target, no unfinished litigation task
-for that scope, the monthly cap) and answers with a task id or a reason to relay
+the requester on scope.admins, the filing target, no unfinished litigation job
+for that scope, the monthly cap) and answers with a job id or a reason to relay
 as it comes back.
 """
 
@@ -145,7 +145,7 @@ def litigation_task_submit(args: dict[str, Any], session_id: str = "", **_: Any)
             "state": resp.get("state"),
             # A factual ticket, no timing (the no-fabricated-content rule).
             "message": (
-                f"Litigation status task {resp.get('task_id')} is queued on this Machine. The "
+                f"Litigation status job {resp.get('task_id')} is queued on this Machine. The "
                 "workbook is filed when it finishes, and the reply goes to this thread."
             ),
         },
@@ -172,7 +172,7 @@ def litigation_task_status(args: dict[str, Any], **_: Any) -> str:
         task.setdefault("task_id", task_id)
     out: dict[str, Any] = {"job": task}
     if task is not None and task.get("state") == "failed":
-        # A failed litigation task is SMD's to resolve, never the client's. This
+        # A failed litigation job is SMD's to resolve, never the client's. This
         # shape is what the audit plugin records as a shortfall (code
         # litigation_job_failed), which raises SMD's shortfall alert; the
         # client is told nothing.
@@ -181,7 +181,7 @@ def litigation_task_status(args: dict[str, Any], **_: Any) -> str:
                 "status": "refused",
                 "reason": "litigation_job_failed",
                 "message": (
-                    "This litigation status task failed on SMD's side and SMD has been alerted. "
+                    "This litigation status job failed on SMD's side and SMD has been alerted. "
                     "Send the client nothing and end the turn."
                 ),
             }
@@ -194,7 +194,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "Queue one of the firm's litigation reports for the Named Administrator whose email opened "
         "this turn: the status list, the deadlines report or the discovery breakdown. Read the whole "
         "email and pass the report they want, never one they mention or say they do not want, with "
-        "their exact words for it. Never compile the list in the turn: this queues a task that re-reads the "
+        "their exact words for it. Never compile the list in the turn: this queues a job that re-reads the "
         "litigated matters on the Machine's runner and files the workbook. Moving a colleague's cases "
         "is staff_reassign, never this. Pass mine for the "
         'asker\'s own files ("my cases"). Name the attorneys or the paralegals whose files it '
@@ -202,7 +202,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "matters where both hold, e.g. a paralegal's files on two attorneys' cases), or leave "
         "them out (or pass all) for the whole firm. Who asked, "
         "the email's id and the request's words are taken from the email itself, never from you. "
-        "It answers with a task id, or a reason to relay as it comes back.",
+        "It answers with a job id, or a reason to relay as it comes back.",
         _schema(
             {
                 "report": {
@@ -280,7 +280,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         litigation_task_submit,
     ),
     "litigation_task_status": (
-        "A litigation status task by id: its state and stage, and counts (matters, matters re-read "
+        "A litigation status job by id: its state and stage, and counts (matters, matters re-read "
         "this run, new flags) and the filed workbook's name and size. Never matter facts.",
         _schema({"task_id": STRING}, ["task_id"]),
         litigation_task_status,

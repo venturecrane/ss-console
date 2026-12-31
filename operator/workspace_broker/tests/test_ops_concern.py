@@ -1,10 +1,10 @@
-"""An operations request about a task's document (ops_concern.py, 2026-12-13).
+"""An operations request about a job's document (ops_concern.py, 2026-12-13).
 
 Two shapes from one seat, rebuilt with invented values: an attorney's chronology
 ask that came back as an operations request about the page allowance on a seat
 whose limits proceed, and an older ask about a chronology that stayed open after
 the chronology was delivered by another route. The tests run on variations: the
-drafting and demand kinds, other matters, other kinds of work, a seat that does not
+drafting and demand lanes, other matters, other lanes, a seat that does not
 proceed. All values are synthetic.
 """
 
@@ -142,7 +142,7 @@ def test_a_chronology_allowance_ask_on_a_seat_that_proceeds_records_nothing(tmp_
     broker = _broker(tmp_path)
     got = _ask(broker, "Approve going past the chronology page allowance.", work_kind="medchron", limit=True)
     assert got["refused"] == "limit_proceeds" and got["recorded"] is False
-    assert "Submit the task" in got["message"]
+    assert "Submit the job" in got["message"]
     assert _ops_rows(broker) == 0 and _owed_open(broker) == []
 
 
@@ -221,7 +221,7 @@ def test_an_open_ask_stays_open_when_another_matters_document_is_delivered(tmp_p
     assert len(_owed_open(broker)) == 1
 
 
-# --- the ledger read takes only a kind of work the ledger itself holds ------------------------------------
+# --- the ledger read takes only a lane the ledger itself holds ------------------------------------
 
 
 class _Recording:

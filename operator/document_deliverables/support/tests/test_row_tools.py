@@ -99,7 +99,7 @@ def _msg(sender: str) -> dict[str, Any]:
 
 def test_every_received_email_counts_as_new_since_the_leads_last_read_but_one_the_seat_queued(tmp_path: Path) -> None:
     """FALSIFIER: count only the requester's domain and an email from the client's own address ("don't file it")
-    is missed; count a queued email and the seat's own task for it is answered twice."""
+    is missed; count a queued email and the seat's own job for it is answered twice."""
     home = _home(tmp_path)
     mail = [
         _msg("x@elsewhere-invented.com"),
@@ -366,7 +366,7 @@ def test_library_lays_out_the_signers_own_examples_and_rules_the_check_then_read
 
 
 def test_a_page_not_saved_is_read_once_and_paid_on_the_row_when_prepared(tmp_path: Path, monkeypatch, capsys) -> None:
-    """FALSIFIER: stop at the saved pages and a prepared file's unsaved page is never read by the runner."""
+    """FALSIFIER: stop at the saved pages and a prepared file's unsaved page is never read by the job runner."""
     from document_deliverables.support import prepare_ondemand
 
     home = _home(tmp_path)
@@ -605,7 +605,7 @@ def test_thread_says_which_email_each_of_ours_answered(tmp_path: Path, capsys) -
 def test_a_queued_email_whose_task_came_back_to_this_conversation_is_the_leads_to_answer(
     tmp_path: Path, capsys
 ) -> None:
-    """FALSIFIER: leave every queued email out and a request whose own task came back to the workspace, an open row
+    """FALSIFIER: leave every queued email out and a request whose own job came back to the workspace, an open row
     of this same conversation, is never answered by anyone."""
     home = _home(tmp_path)
     other = "01HQQQQQQQQQQQQQQQQQQQQQQQ"

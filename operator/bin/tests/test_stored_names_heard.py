@@ -118,7 +118,7 @@ def test_the_record_reads_the_same_in_either_spelling(reader: str, how: str) -> 
 
 def test_an_owed_change_names_its_ended_task_and_its_kind_in_either_spelling() -> None:
     (line,) = owed_wh.smd_owed_items("acme", spelled(RECORD, "NEW"), CFG, NOW)
-    assert A in line.todo and "added to a draft whose task had stopped" in line.what
+    assert A in line.todo and "added to a draft whose job had stopped" in line.what
 
 
 @pytest.mark.parametrize("kind", [k for k in WORDS if k != "job_stopped"])
@@ -248,7 +248,7 @@ def test_the_days_digest_finds_a_handed_requests_answer_under_either_table(moved
         db.execute("CREATE VIEW handover_deliveries AS SELECT * FROM handed_deliveries")
     said = digest.handed_for(db, {"internet_message_id": "<a@firm.example>", "vendor_message_id": "g"})
     if moved == "neither":  # said as it is today, never passed over
-        assert said == ["Reply:   could not look at the handed requests (no such table: handover_deliveries)"]
+        assert said == ["Reply:   could not look at the hand-overs (no such table: handover_deliveries)"]
     else:
         assert said == ["Reply 4:01 AM: Saved."]
 

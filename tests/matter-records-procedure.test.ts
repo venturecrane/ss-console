@@ -154,7 +154,7 @@ describe('records is delivery of documents, never a question about them (tie-bre
   it('the rubric carries tie-break 15 and the outside-party and caseload-review lines', () => {
     expect(rubric).toMatch(/^15\. \*\*Matter records versus general, drafting and the rest\.\*\*/m)
     expect(rubric).toMatch(
-      /A caseload review is not a queued task\.[^\n]*never the matter records class/
+      /A caseload review is not a queued job\.[^\n]*never the matter records class/
     )
     expect(rubric).toMatch(/REQUESTED or ORDERED from someone outside the firm[^\n]*is file work/)
   })

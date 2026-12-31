@@ -761,12 +761,12 @@ DELIVERY_PROOF_CODES = frozenset(
 #: ``INTERNAL_KINDS``.
 SMD_TASK_KINDS = frozenset(("rule_stated", "rule_needs_person"))
 
-#: The kinds of work that write a delivery-proof row (``delivery_proof.WORK_KINDS``):
-#: every kind of work in operator/contracts/work-kinds.yaml. An event's tool is
-#: ``<kind>_job``, the kind's own status tool's prefix.
+#: The job lanes that write a delivery-proof row (``delivery_proof.WORK_KINDS``):
+#: every lane in operator/contracts/work-kinds.yaml. An event's tool is
+#: ``<lane>_job``, the lane's own status tool's prefix.
 DELIVERY_PROOF_WORK_KINDS = frozenset(work_kinds.WORK_KINDS)
 
-#: The ``tool`` a delivery-proof event carries when its kind of work is not one above.
+#: The ``tool`` a delivery-proof event carries when its lane is not one above.
 PROOF_TOOL = "delivery_proof"
 
 _CODE_SAFE_RE = re.compile(r"[^A-Za-z0-9_:. -]")
@@ -912,8 +912,8 @@ def count_shortfalls(
       fault stopped its record before it finished. Code:
       ``reply_sent:trace_incomplete``, never ``reply_failed``: the person has the
       reply, and SMD must not send it again.
-    * ``failed`` (task delivery) — a ``DELIVERY_PROOF_FAILED`` row, written by
-      the broker when a kind of work (chronology, demand, drafting, litigation,
+    * ``failed`` (job delivery) — a ``DELIVERY_PROOF_FAILED`` row, written by
+      the broker when a job lane (chronology, demand, drafting, litigation,
       negotiation, an SMD note) could not prove its delivery reached the firm: the review
       held it, the far-end read-back failed, a dry run reached the ledger, the
       DELIVER wake was lost, or the requester's reply was not in Sent Items.
@@ -921,7 +921,7 @@ def count_shortfalls(
       delivery could not be proven is SMD's to read even if a later attempt
       proves. Code:
       ``proof:<code>`` from the closed ``DELIVERY_PROOF_CODES`` (else
-      ``proof:other``). Tool: ``<kind>_job`` for a known kind of work, else
+      ``proof:other``). Tool: ``<lane>_job`` for a known lane, else
       ``delivery_proof``. Routine: none. The row's ``detail`` and ``job_id``
       are never read, so neither reaches the wire.
     * ``partial`` — a mail-routine session (``MAIL_ROUTINE_SKILL``) that has
@@ -1204,7 +1204,7 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
     """One ``failed`` event per ``DELIVERY_PROOF_FAILED`` row in the window.
 
     The broker writes the row (ss-console ``workspace_broker/delivery_proof.py``)
-    when a kind's delivery could not be proven: its pre-delivery review held
+    when a job lane's delivery could not be proven: its pre-delivery review held
     it, the far-end read-back failed or disagreed, a dry run reached the ledger,
     the DELIVER wake was lost, or the requester's reply was never seen in Sent
     Items. It is the only alert path a root process can feed without the agent:
@@ -1255,7 +1255,7 @@ _ERROR_PHRASES: tuple[tuple[str, str], ...] = (
     ("connection refused", "connection_refused"),
     # 2026-10-27: an A&P page read "job_status ... error" for "no such job",
     # and SMD could not tell a lookup miss from a broken tool.
-    ("no such task", "no_such_job"),
+    ("no such job", "no_such_job"),
     ("not found", "not_found"),
     ("permission denied", "permission_denied"),
     ("forbidden", "forbidden"),
@@ -1333,8 +1333,8 @@ def _request_by_session(conn: sqlite3.Connection, horizon: str) -> dict[str, str
 
 
 def _request_by_task(conn: sqlite3.Connection, task_ids: set[str]) -> dict[str, str]:
-    """task id -> its ``request_ref``, across every kind of work this seat runs. A
-    kind table the seat does not have is not an error."""
+    """job id -> its ``request_ref``, across every job lane this seat runs. A
+    lane table the seat does not have is not an error."""
     from shared import request_cards
 
     out: dict[str, str] = {}
@@ -1518,7 +1518,7 @@ def _partial_events(conn: sqlite3.Connection, calls: list[_CallRow], cutoff: str
 
 def _shortfall_requests() -> list[dict] | None:
     """The indexed requests a shortfall can name (the window plus a day, so a
-    failure late in a long task still finds the request that started it). None
+    failure late in a long job still finds the request that started it). None
     when the index cannot be read: the events still go, without names."""
     try:
         from shared import request_index
@@ -1924,7 +1924,7 @@ def build_payload(
     if shortfalls_json is not None:
         payload["shortfalls_json"] = shortfalls_json
     # Seat fleet scaling: what the seat runs and how busy it is
-    # (shared/fleet_facts.py). Null is unknown, 0 is none: the task counts use
+    # (shared/fleet_facts.py). Null is unknown, 0 is none: the job counts use
     # is-not-None so an idle seat's 0 reaches the wire (it is what lets a
     # rollout restart the seat), and an unknown count stays absent so the
     # receiver stores NULL and the busy gate refuses rather than assuming idle.
@@ -1941,10 +1941,10 @@ def build_payload(
     if wakes_pending is not None:
         payload["wakes_pending"] = wakes_pending
     # ADR 0100 W3: which copy of each capability bundle runs ("image" or a
-    # version). Absent on a seat that authors no kind of work.
+    # version). Absent on a seat that authors no job lane.
     if bundles:
         payload["bundles"] = bundles
-    # Which version of each kind's firm inputs the seat runs, and any version
+    # Which version of each lane's firm inputs the seat runs, and any version
     # the validator refused (firm_inputs_applier). Absent on a seat with none.
     if firm_inputs:
         payload["firm_inputs"] = firm_inputs
@@ -2195,7 +2195,7 @@ class HeartbeatEmitter:
         """Run the work-liveness self-check with a consecutive-failure
         debounce. A transient crash (< debounce ticks) keeps reporting the
         last-known-good verdict; a persistent crash reports ``ok=False``
-        with the last-good task count — REPORTED, never omitted, because an
+        with the last-good job count — REPORTED, never omitted, because an
         omitted field on a crashed checker would recreate the exact
         "monitoring green while broken" class this exists to close. Returns
         None only before the first-ever success (console holds on absence)."""

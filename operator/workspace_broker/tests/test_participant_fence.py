@@ -1,5 +1,5 @@
 """The participant fence: a firm person gets Operator mail only if they were on
-the request it answers, or the firm authored them for the task sending it.
+the request it answers, or the firm authored them for the job sending it.
 
 The incident (a law-firm seat, 2026-10-07): a held chronology's wake emailed an attorney who
 was not on the requester's email. Each test pins one rule and fails without it;
@@ -443,7 +443,7 @@ def test_a_held_send_is_rechecked_at_replay(tmp_path: Path) -> None:
     _refused(broker, box, lambda: _send(broker, [DANA], anchor=_anchor("REQ")))
 
 
-# -- task and rule anchors -------------------------------------------------------------------
+# -- job and rule anchors -------------------------------------------------------------------
 
 
 def _demand_task(tmp_path: Path, requester: str, request_ref: str) -> str:
@@ -666,7 +666,7 @@ def test_the_classifier_reads_the_typed_roster_first(tmp_path: Path) -> None:
 
 
 # -- the litigation status lane (2026-10-08) ---------------------------------------------
-# A requested litigation task anchors on its task id like every task; a SCHEDULED
+# A requested litigation job anchors on its job id like every job; a SCHEDULED
 # one has no request email, so its one new message is fenced as a send on the
 # skill's authored lane, read from settings.scheduled_recipients.
 
@@ -711,7 +711,7 @@ def test_the_litigation_skill_lane_reads_its_comma_string_of_scheduled_recipient
 
 
 def test_a_scheduled_litigation_send_to_its_authored_recipient_is_permitted(tmp_path: Path) -> None:
-    """The broker-bound new message of a scheduled task names no anchor; the
+    """The broker-bound new message of a scheduled job names no anchor; the
     fence passes it on the skill's lane. FALSIFIER: drop the internal lane in
     reply_binding, or the scheduled_recipients read here, and it is refused."""
     box = FakeMailbox()
@@ -739,8 +739,8 @@ def test_the_litigation_lane_reaches_no_one_else_at_the_firm(tmp_path: Path) -> 
 
 
 def test_a_requested_litigation_reply_anchors_on_its_task_id(tmp_path: Path) -> None:
-    """FALSIFIER: drop litigation_job from the fence's TASK_KINDS (the anchor is
-    refused as malformed) or from reply_binding.task_ledger (the task is read on
+    """FALSIFIER: drop litigation_job from the fence's JOB_KINDS (the anchor is
+    refused as malformed) or from reply_binding.task_ledger (the job is read on
     another lane's ledger and is unverifiable)."""
     box = FakeMailbox()
     broker = _broker(tmp_path, box, LIT_YAML)
@@ -840,7 +840,7 @@ def test_no_roster_lane_without_an_enabled_opt_in(tmp_path: Path, lane) -> None:
 def test_a_note_anchors_on_its_request_email_by_graph_id(tmp_path: Path) -> None:
     """An SMD note (note_verbs.py) is recorded against the colleague's request
     by its Graph id. Her participants are reachable; nobody else at the firm.
-    FALSIFIER: drop note_job from the fence's TASK_KINDS / _ANCHOR_FIELD (the
+    FALSIFIER: drop note_job from the fence's JOB_KINDS / _ANCHOR_FIELD (the
     anchor is refused as malformed) or from reply_binding.task_ledger (the note
     is looked up on another lane's ledger and is unverifiable)."""
     from workspace_broker.note_ledger import NoteLedger
@@ -898,7 +898,7 @@ def test_smd_domains_have_one_home() -> None:
 
 
 def test_smd_domains_load_with_no_overlay_on_the_path(monkeypatch) -> None:
-    """The runner and the workspace import this module with no ``shared`` package: the same file, by path."""
+    """The jobs runner and the workspace import this module with no ``shared`` package: the same file, by path."""
     import builtins
 
     real_import = builtins.__import__

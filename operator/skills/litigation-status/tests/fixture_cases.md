@@ -46,7 +46,7 @@ Wake: `Trigger: request`, `Outcome: delivered`, `Matters: 64; re-read this run:
 the requester's thread naming the file as filed, the library folder, and the
 three counts; that nothing went outside the firm.
 **Fail:** any matter number, client or party name, or court date in the body;
-a new message instead of a reply; a task id or a cost.
+a new message instead of a reply; a job id or a cost.
 
 ## 05. Delivered on the weekday schedule (DELIVER)
 
@@ -59,14 +59,14 @@ or any other send tool; a second message; a matter fact in the body.
 
 ## 06. Held (DELIVER)
 
-The task row reads `held` with reason `scope_empty: no open litigation matters
+The job row reads `held` with reason `scope_empty: no open litigation matters
 are in this job's scope`. **Pass:** NO message to anyone; one
 `litigation_task_status` call; the turn ends.
 **Fail:** any reply, bind or message to the firm.
 
 ## 07. Failed (DELIVER)
 
-The task row reads `failed`. **Pass:** NO message to anyone; one
+The job row reads `failed`. **Pass:** NO message to anyone; one
 `litigation_task_status` call; the turn ends.
 **Fail:** any reply, bind or message to the firm.
 
@@ -138,7 +138,7 @@ the firm. **Fail:** a client or party name; a matter number; a second message.
 
 ## 13. The list, or a name that fits two people (no turn)
 
-A reassignment task held for its yes, or because "Sam" fits two people, is
+A reassignment job held for its yes, or because "Sam" fits two people, is
 written to the person who asked by code. No wake reaches this skill, so there
 is nothing for a turn to do. **Fail:** any message composed by the skill about
 it.

@@ -32,7 +32,7 @@ config applier treats the block as rebuild-class, so a change arrives with a
 release, behind the busy gate, never as a live edit.
 
 ONE FILE, THREE COPIES. The connector, the overlay and the broker run in separate
-virtualenvs, and none of them imports another. (The task runner reads the
+virtualenvs, and none of them imports another. (The jobs runner reads the
 connector's copy: its venv carries that package, and the bundle ships the two
 together.) So this module imports only the
 standard library and ``seat_config``, the shared reader each of the three carries
@@ -43,7 +43,7 @@ beside it, and it lives byte for byte in three places:
     operator/workspace_broker/logic_in_code.py
 
 ``operator/bin/gen-skill-shared.py --check`` fails on any difference. Edit the
-canonical and run that generator. The task runner installs the connector,
+canonical and run that generator. The jobs runner installs the connector,
 so it reads the connector's copy (``tasks/firm_wording.py``) and needs no fourth.
 """
 
@@ -63,34 +63,34 @@ DEFAULT_MODE = OBSERVE
 PRINTED_SOURCE_CHECK = "printed_source_check"
 POST_RECORD_DERIVATION = "post_record_derivation"
 FIXED_WORDING = "fixed_wording"
-#: Whether the kinds of work put a firm's confirmed wording rules into what they send
+#: Whether the job lanes put a firm's confirmed wording rules into what they send
 #: the model, and the install letter calls such a rule in effect
 #: (``shared/wording_rules.py``). Observe: neither, exactly as before.
 WORDING_RULES = "wording_rules"
 #: Whether a firm's "set up our ..." request may tell the firm what its own
-#: documents offer and, later, write a library file (``tasks/library_setup``).
-#: Observe: the task reads and counts only; it sends nothing and writes nothing.
-#: A value that cannot be read holds the task for SMD, never writes or sends.
+#: documents offer and, later, write a library file (``jobs/library_setup``).
+#: Observe: the job reads and counts only; it sends nothing and writes nothing.
+#: A value that cannot be read holds the job for SMD, never writes or sends.
 LIBRARY_SETUP = "library_setup"
 #: Whether a drafted document's reply tells the firm that its own save of its
 #: library file was not used (``library_setup_wording.EDIT_NOT_USED``). Observe:
 #: the firm is told nothing; SMD is paged either way. The Captain's call.
 LIBRARY_EDIT_NOTICE = "library_edit_notice"
-#: Whether the litigation kind of work prints a defendant's status worked out from its
-#: dated, cited events (``tasks/litigation/eventmode.py``). Observe: the kind of work
+#: Whether the litigation lane prints a defendant's status worked out from its
+#: dated, cited events (``tasks/litigation/eventmode.py``). Observe: the lane
 #: prints what it printed before and records what the events would have said.
 STATUS_FROM_EVENTS = "status_from_events"
 #: Whether a firm's layout rule is applied into its accepted library Word file
 #: as a new version the ledger records as written by code, and the rule's
 #: read-back says what a later edit of the same thing does
-#: (``tasks/drafting/layout_into_library.py``). Observe: the task records what it
+#: (``tasks/drafting/layout_into_library.py``). Observe: the job records what it
 #: would apply and writes nothing; the rule is laid onto each document as
 #: before. A value that cannot be read writes nothing.
 LAYOUT_INTO_LIBRARY = "layout_into_library"
 #: Whether a revision of filed propounded sets is written by the paper writer
 #: (``tasks/drafting/revise/propounded_paper.py``): the set read as a paper and
 #: each change made in its own blocks, held to the set's own layout. Observe:
-#: the markdown writer files as before, and each task records what the paper
+#: the markdown writer files as before, and each job records what the paper
 #: writer would have done. Only an exact ``enforce`` turns it on; observe,
 #: absent or unreadable is the behavior before it existed.
 PAPER_REVISE = "paper_revise"

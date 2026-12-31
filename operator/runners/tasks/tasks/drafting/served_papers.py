@@ -10,7 +10,7 @@ matters). Each rule answers a question the finder asked wrongly there:
   service that is still SMD's own unfilled template (:func:`our_blank_proof`)
   shows nothing was served (D8, 2026-11-26).
 * :func:`draft_name` and :func:`draft_of`: a file named as a draft never
-  answers, and a draft of a set still owed makes the task a revision.
+  answers, and a draft of a set still owed makes the job a revision.
 * :func:`form_signature`: two copies of one served FORM set (an emailed copy
   beside the filed one) carry no text that tells them apart from two different
   forms; the $0 pixel read's checked numbers and form revision do.
@@ -201,6 +201,6 @@ def draft_asks(request: str) -> str:
     """The request's sentences that ask for responses to be drafted, joined;
     a sentence naming numbered requests is about a paper and is left out
     (2026-11-21: "...on Requests 5 and 8 of the Response to Request for
-    Production" named kinds in passing and narrowed the task to one set)."""
+    Production" named kinds in passing and narrowed the job to one set)."""
     keep = [s for s in _SENTENCES.split(request or "") if _DRAFT_ASK.search(s) and not _NUMBERED.search(s)]
     return " ".join(keep)

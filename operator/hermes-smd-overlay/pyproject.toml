@@ -61,7 +61,7 @@ dev = [
 # against a pinned Hermes installed `-e "<checkout>[mcp,anthropic]"` (anthropic is
 # the SDK the seat adapter imports; Hermes ships it as an extra), which brings every
 # runtime dependency; this extra adds only the test runner and the per-test
-# timeout the task passes (--timeout=240), so a hung agent turn fails the task
+# timeout the job passes (--timeout=240), so a hung agent turn fails the job
 # instead of holding a runner. tests_e2e/ is deliberately outside `testpaths`.
 e2e = [
     "pytest>=8.0",
@@ -100,12 +100,12 @@ include = [
     # volume sync bootstrap.sh calls (`python -m skills_applier.sync`). An
     # absent module would leave a skills release with no way onto the seat.
     "skills_applier*",
-    # The root firm-inputs applier: a firm's kind configuration adopted live
+    # The root firm-inputs applier: a firm's lane configuration adopted live
     # from R2, validated before an atomic symlink swap (root_pollers runs it).
     "firm_inputs_applier*",
-    # ADR 0100 W3 — the root boot installer for capability bundles (the tasks
+    # ADR 0100 W3 — the root boot installer for capability bundles (the jobs
     # bundle). entrypoint-bundles.sh runs `python -I -m bundle_installer jobs`
-    # as root; an absent module means the image's runner copy runs.
+    # as root; an absent module means the image's job runner copy runs.
     "bundle_installer*",
     # ADR 0100 - the one root process that runs the four root poll loops above
     # (entrypoint.sh: `smd_root_poller root_pollers`).

@@ -17,7 +17,7 @@ A verdict saying ``delivered`` is the runner's claim. The block it must carry::
         "alert_details": {"review_held": "2 events left off; matter 1001"},  # optional: counts and references
     }
 
-EVERY delivered outcome is checked, not the worst-ranked one: a chronology task
+EVERY delivered outcome is checked, not the worst-ranked one: a chronology job
 carries one outcome per unit, and the daemon's rank puts every delivered unit
 level, so checking only the one it picks would let an unproven unit ride on a
 proven sibling (critique of the plan, 2026-10-13).
@@ -30,7 +30,7 @@ from typing import Any
 from . import PROOF_KEY, REVIEW_PASSED
 
 #: The closed vocabulary of proof-failure codes. Each is a wire token the
-#: overlay heartbeat carries as ``proof:<code>`` (nothing else of a task reaches
+#: overlay heartbeat carries as ``proof:<code>`` (nothing else of a job reaches
 #: the wire); the detail stays in the seat's own audit row.
 CODES = frozenset(
     {
@@ -38,14 +38,14 @@ CODES = frozenset(
         "readback_unproven",  # proof block present, read-back not confirmed
         "readback_mismatch",  # the far end's bytes / rows are not ours
         "review_missing",  # delivered with no review status
-        "review_held",  # the pre-delivery review held the task
+        "review_held",  # the pre-delivery review held the job
         "dry_run_reported",  # a dry run reached the daemon as a verdict
         "wake_lost",  # the DELIVER turn could not be started
         "reply_unproven",  # the requester's reply was not seen in Sent Items
         "reply_not_in_sent_items",  # the broker sent it and could not find it
-        # A HELD task whose hold is ours (proof/holds.py), 2026-10-13: the firm is
+        # A HELD job whose hold is ours (proof/holds.py), 2026-10-13: the firm is
         # told SMD is finishing it, so SMD must actually hear.
-        # A firm's layout rule the drafting kind of work could not trust or could not lay
+        # A firm's layout rule the drafting lane could not trust or could not lay
         # (drafting/firm_rules.py), 2026-11-05: the firm was told it is in effect.
         "rule_store_unusable",  # the compiled rules are present and not to be believed
         "rule_value_refused",  # a compiled value the format check would refuse
@@ -59,18 +59,18 @@ CODES = frozenset(
         # A served discovery set's repairs ran out and it filed with form
         # findings in the attorney notes (drafting/repair_budget.py), 2026-11-05.
         "repair_unconverged",
-        # 2026-11-06: a code-sent task held on our side, failed or waited on its
-        # kind's proof; SMD only, the requester is told nothing (tasks/task_notes.py).
+        # 2026-11-06: a code-sent job held on our side, failed or waited on its
+        # lane's proof; SMD only, the requester is told nothing (tasks/task_notes.py).
         "task_stopped",
         # 2026-11-07: a firm's own save of its accepted library file was not used
-        # or not accepted (tasks/library_edit); SMD only, the firm is told nothing.
+        # or not accepted (jobs/library_edit); SMD only, the firm is told nothing.
         "library_edit_refused",
         # 2026-11-07: a firm's layout rule the ledger could not place against the
         # firm's own later edit of its library file, so the rule stood, or a rule's
         # version in that file not accepted (tasks/drafting/layout_into_library);
         # SMD only, the firm is told nothing.
         "layout_rule_unplaced",
-        # 2026-11-10: an ended task whose usage shows spend while its row records
+        # 2026-11-10: an ended job whose usage shows spend while its row records
         # $0 (tasks/spend.py sweep, hourly); SMD only, the firm is told nothing.
         "spend_unrecorded",
         # 2026-11-17: a chronology ending the broker did not take within the
@@ -78,14 +78,14 @@ CODES = frozenset(
         # (tasks/medchron/unrecorded.py); the page says which ending, whether a
         # wake was owed and whether it went. SMD only; it is not a proof failure.
         "ending_unrecorded",
-        # 2026-11-19: a response task delivered its Operator-drafted sets while
+        # 2026-11-19: a response job delivered its Operator-drafted sets while
         # SMD still owes the others (drafting/served.py); open until SMD records
         # each with tasks.drafting.deliver_by_smd --set. SMD only.
         "served_owed",
         # 2026-11-19 (owner's ruling): work SMD owes a firm person, recorded by
         # the broker itself in the step it arose (workspace_broker/smd_owed.py):
         # an our-side drafting refusal or a help question.
-        # Never written by a task; listed here so the vocabularies stay one.
+        # Never written by a job; listed here so the vocabularies stay one.
         "smd_owed",
         # 2026-12-30: a firm's drafting cost limit cannot be read, or an email about it did not go or may not
         # have (workspace_broker/drafting_usage_seat.py). SMD only.
@@ -158,8 +158,8 @@ def check(outcomes: list[Any]) -> tuple[str, str] | None:
 
 
 def review_cents(outcomes: list[Any]) -> int:
-    """The review spend the outcomes carry, in cents (already inside the task's
-    total; recorded separately so the review's cost is visible per task)."""
+    """The review spend the outcomes carry, in cents (already inside the job's
+    total; recorded separately so the review's cost is visible per job)."""
     total = 0
     for o in outcomes:
         proof = o.get(PROOF_KEY) if isinstance(o, dict) else None

@@ -1,4 +1,4 @@
-"""The firm authors a drafting task's repair budget, and never a non-positive one.
+"""The firm authors a drafting job's repair budget, and never a non-positive one.
 
 Every name, number and sentence is invented (Example / Exampletown).
 """

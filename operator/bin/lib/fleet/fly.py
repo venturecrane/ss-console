@@ -383,7 +383,7 @@ class Fly:
 
     # -- build -------------------------------------------------------------------------
     def build_push(self, config_path: str, label: str, ss_sha: str, floor: tuple[str, int]) -> Result:
-        """``floor`` is the image's tasks bundle floor and its commit number (ordering.bundle_floor)."""
+        """``floor`` is the image's jobs bundle floor and its commit number (ordering.bundle_floor)."""
         return self._fly(
             "deploy", "--build-only", "--push", "--remote-only", "-a", ids.FLEET_REGISTRY_APP,
             "--config", config_path, "--image-label", label, "--build-arg", f"SS_CONSOLE_SHA={ss_sha}",

@@ -1,8 +1,8 @@
-# Drafting discipline (shared) — the work-product kind of work
+# Drafting discipline (shared) — the work-product lane
 
 Shared discipline for the PI work-product drafting skill (`demand-letter-drafter`;
 the three in-turn drafters it once served were removed 2026-11-10, their work
-now the queued `document-drafter` kind of work). Every drafting skill loads this file into its drafting context verbatim, and no
+now the queued `document-drafter` lane). Every drafting skill loads this file into its drafting context verbatim, and no
 draft surfaces to the attorney without passing the mechanical checker
 (`operator/templates/drafting/drafting_gate_check.py`).
 
@@ -64,7 +64,7 @@ instrument.
 **Lane boundary (who may invoke).** Drafting skills are **on-demand only,
 attorney-initiated**. They are never routine-initiated: no cron block, no watcher,
 no chained invocation from a connective skill may ORIGINATE work product. The
-routine kinds of work keep the `assembly-no-argument` compliance floor; this kind of work exists
+routine lanes keep the `assembly-no-argument` compliance floor; this lane exists
 because an attorney hands the Operator drafting work directly, and that is the
 attorney's call. Output is always a draft delivered to the requesting attorney
 for review. Never filed, never served, never sent outside the firm, by any path.
@@ -72,7 +72,7 @@ for review. Never filed, never served, never sent outside the firm, by any path.
 **Transport is not origination.** A rostered firm attorney's explicit drafting
 request normally arrives through the inbox spine (`matter-inbox-router`), which
 loads the matching drafting skill and runs it on the attorney's own words. That
-IS the manual initiation this kind of work requires — the spine carries the request, it
+IS the manual initiation this lane requires — the spine carries the request, it
 does not author one. The ban above is on a routine or connective skill
 manufacturing a drafting task with no human request behind it (a watcher
 noticing a deadline and drafting the response, a cron drafting a demand). The
@@ -239,7 +239,7 @@ Two rules that keep the table honest:
   under an unrecognised stage name is how a routing decision gets silently
   reversed. A new stage is fine; an unnamed one is not.
 
-**Two levers this kind of work should use that the chronology pipeline did not.** On the
+**Two levers this lane should use that the chronology pipeline did not.** On the
 measured chronology run, batch pricing (0.5x) was applied to nothing, and
 prompt caching covered 1.0% of composition's 1.13M input tokens. Both apply
 harder here. The non-interactive verification stages are batchable by nature.
@@ -248,7 +248,7 @@ own revision gauntlet grew its input 103k → 140k → 175k tokens across three
 rounds — which is the textbook case for caching the record prefix at 0.10x
 rather than re-paying for it each round.
 
-**Cost is recorded, not estimated.** Every model call in this kind of work records its
+**Cost is recorded, not estimated.** Every model call in this lane records its
 stage and usage through `operator/templates/drafting/ledger.py`; a completed run
 appends a row to the shared calibration corpus with its `artifact_class` and its
 extracted-character count. Project a run from the nearest calibration rows **of

@@ -247,7 +247,7 @@ document says:
    set `dueDateOnly` to a **near-term administrative "confirm-by" date** (1-2 business
    days out) - the date by which a human should confirm the captured input - and **state
    in the task body that this is an admin confirm-by date, explicitly distinct from the
-   responsive-pleading deadline** (which stays in the deadline tracker, presented for
+   responsive-pleading deadline** (which stays in the deadline lane, presented for
    attorney confirm, never silently calendared).
    - **Both `create_memo` and `create_task` are writes marked UNVERIFIED against a live
      tenant** (`_shared-write-posture.md`; `smokeball-surface.md`): report each as done

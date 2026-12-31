@@ -4,7 +4,7 @@ that cannot be its file.
 
 THE SAME PATH AS THE ACCEPT. ``fits`` runs the kind's own adopt
 (``drafting/brief_base.adopt``, ``drafting/memo_base.adopt``), the very read the
-accept task makes, on the candidate's bytes. It writes nothing. A refusal is
+accept job makes, on the candidate's bytes. It writes nothing. A refusal is
 named by a short code read from the plan's own reason (``reason_code``), so the
 hunt report counts candidates dropped by why, never by what they said.
 
@@ -73,7 +73,7 @@ def fits(kind: str, blob: bytes, source: Source) -> str:
 
 def styles_fits(kind: str, blob: bytes, pieces: list[str]) -> str:
     """The empty string when a styles base can be made from ``blob``
-    (``styles_make.make_styles``, the very make the accept task runs, with the
+    (``styles_make.make_styles``, the very make the accept job runs, with the
     firm's identity), else the refusal's code. Writes nothing."""
     from .make import Unusable
     from .styles_make import make_styles

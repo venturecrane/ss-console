@@ -1,4 +1,4 @@
-"""The hourly triage under a pause, beside what test_work_health_paused_triage.py reads: the seat's own queued task, a
+"""The hourly triage under a pause, beside what test_work_health_paused_triage.py reads: the seat's own queued job, a
 request two readings list, the Captain's reminder, and the first hour after the resume. Every value is invented."""
 
 from __future__ import annotations
@@ -71,8 +71,8 @@ def test_only_a_stop_is_a_pause(level: Any, held: bool) -> None:
     ("SUBMITTED", 10, False), ("SUBMITTED", 20, True), ("RUNNING", 20, False), ("RUNNING", 70, True),
 ])  # fmt: skip
 def test_a_tasks_clock_starts_again_at_the_resume(state: str, minutes: int, listed: bool) -> None:
-    """Its kind gives 15 minutes in the queue and an hour's run. FALSIFIER: count the held days, and every resume lists
-    each waiting task as stuck."""
+    """Its lane gives 15 minutes in the queue and an hour's run. FALSIFIER: count the held days, and every resume lists
+    each waiting job as stuck."""
     work_kind = CFG.work_kinds["negotiation"]
     assert (work_kind.queue_minutes, work_kind.run_minutes) == (15, 60)
     found = wh.task_items(SEAT, [_task(state, 50)], CFG, NOW)

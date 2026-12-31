@@ -48,7 +48,7 @@ describe('a spend limit raised (the planted violation)', () => {
     expect(r.blocking).toEqual([])
   })
 
-  it('HOLDS a cap raise in task code', () => {
+  it('HOLDS a cap raise in job code', () => {
     const files = [
       { filename: JOB, patch: swap(['REVISE_CAP_USD = 10.0'], ['REVISE_CAP_USD = 25.0']) },
     ]
@@ -89,7 +89,7 @@ describe('a limit moved to its other settings name', () => {
   const one = (before: string[], after: string[], filename = SEAT) =>
     scanSpendRaises([{ filename, patch: swap(before, after) }]).map((r) => r.what)
 
-  it('is silent at the same amount, in either direction and in task code', () => {
+  it('is silent at the same amount, in either direction and in job code', () => {
     expect(one(['  per_job_cap_usd: 25'], ['  per_task_cap_usd: 25'])).toEqual([])
     expect(one(['  per_task_cap_usd: 25'], ['  per_job_cap_usd: 25'])).toEqual([])
     expect(one(['  per_job_cap_usd: 25'], ['  per_task_cap_usd: 25.0'], JOB)).toEqual([])
@@ -124,7 +124,7 @@ describe('a limit moved to its other settings name', () => {
     }
   })
 
-  it('still HOLDS two raises that shipped (5ebee3aaf in task code, cedf8c3c7 in seat config)', () => {
+  it('still HOLDS two raises that shipped (5ebee3aaf in job code, cedf8c3c7 in seat config)', () => {
     const job = 'operator/document_deliverables/support/seat_task.py'
     expect(one(['DEFAULT_CAP_USD = 20.0'], ['DEFAULT_CAP_USD = 30.0'], job)).toEqual([
       'raises DEFAULT_CAP_USD from 20 to 30',

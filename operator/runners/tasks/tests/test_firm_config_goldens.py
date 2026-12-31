@@ -1,22 +1,22 @@
 """Every firm-settings loader's answers over its fixtures and a mutation set, against goldens.
 
-Four kinds of work read their firm's settings file with four loaders that share one
-skeleton (kinds of work review 2026-11-10, concept: firm-settings loaders): drafting,
+Four lanes read their firm's settings file with four loaders that share one
+skeleton (lanes review 2026-11-10, concept: firm-settings loaders): drafting,
 demand, litigation, and the chronology. Wave 2 folds them
 into one ``firm_config`` kit. This is the instrument that proves the fold
-changed no answer. For each kind of work, by calling the REAL loader:
+changed no answer. For each lane, by calling the REAL loader:
 
-* every existing fixture (each kind test kit's own inputs builder): the
+* every existing fixture (each lane test kit's own inputs builder): the
   ``validate()`` problem list, the typed values ``load()`` returns (the loaded
   object's fields and every property), and the provisioning CLI's exit code and
-  output (``python -m tasks.<kind>.firm <dir>``, the chronology's
+  output (``python -m tasks.<lane>.firm <dir>``, the chronology's
   ``python -m tasks validate-config <path>``), plus the CLI's usage and refusal;
 * a generated mutation set over the fixture: for every key the fixture
   declares (nested maps walked, list items not), the key missing, the key with
   a wrong type, the key blank, and, once per map, an unknown sibling key. Each
   mutation records ``validate()``'s problems, or the exception it raised.
 
-``goldens/firm_config/<kind>/<fixture>.json`` holds it; ``allowed-changes.json``
+``goldens/firm_config/<lane>/<fixture>.json`` holds it; ``allowed-changes.json``
 names the paths that may differ (none today). ``TASKS_WRITE_KIT_GOLDENS=1``
 rewrites the goldens.
 """
@@ -238,7 +238,7 @@ def mutations(validate: Callable[[Any], list[str]], data: dict[str, Any]) -> dic
 
 
 def _cli(argv: list[str], tmp: Path) -> dict[str, Any]:
-    p = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603 - this interpreter, a tasks module, a temp dir
+    p = subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603 - this interpreter, a jobs module, a temp dir
     return {"exit": p.returncode, "stdout": _scrub(p.stdout, tmp), "stderr": _scrub(p.stderr, tmp)}
 
 

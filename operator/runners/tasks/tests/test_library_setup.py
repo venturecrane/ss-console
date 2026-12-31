@@ -1,5 +1,5 @@
-"""'Set up our ...': the task that finds the firm's own files of a kind, both switch
-states, the roster, the holds, and the drafting kind's second kind of task. Every
+"""'Set up our ...': the job that finds the firm's own files of a kind, both switch
+states, the roster, the holds, and the drafting lane's second kind of job. Every
 fixture is made up; no document system is reached, and the client fake refuses
 every call that is not a read."""
 
@@ -225,7 +225,7 @@ def test_a_named_attorney_is_exactly_one_on_the_roster_or_not_at_all(named, want
     assert (found.folded_name if found else None, said) == (want, outcome)
 
 
-# ---- the task, both switch states ------------------------------------------------------
+# ---- the job, both switch states ------------------------------------------------------
 
 
 def _run(task=None, mode="enforce", **kw):
@@ -430,7 +430,7 @@ def test_an_unknown_kind_or_an_unreadable_task_file_holds(tmp_path):
     assert J.run_dir(tmp_path)["hold"] == J.BAD_TASK
 
 
-# ---- the drafting kind's second kind of task --------------------------------------------
+# ---- the drafting lane's second kind of job --------------------------------------------
 
 RUNNER = """
 import json, sys, pathlib
@@ -462,7 +462,7 @@ class Broker:
             return {"ok": True}
         if a.startswith("delivery_"):
             return {"ok": True, "replies": []}
-        raise AssertionError(f"a library setup task speaks only the drafting job's status and record, not {a}")
+        raise AssertionError(f"a library setup job speaks only the drafting job's status and record, not {a}")
 
 
 def _work_kind(tmp_path: Path, outcome: str) -> tuple[DraftingWorkKind, Broker]:
@@ -521,7 +521,7 @@ def test_live_the_work_kind_records_delivered_and_wakes_deliver_mode_with_ids_on
     jid = _queue(work_kind, broker, live=True)
     assert work_kind.tick() == "delivered"
     task = work_kind._daemon_state(jid)["wake"]["task"]
-    assert task.splitlines()[0] == f"Run the document-drafter skill's DELIVER mode for drafting task {jid}."
+    assert task.splitlines()[0] == f"Run the document-drafter skill's DELIVER mode for drafting job {jid}."
     assert "Mode: library setup" in task and "Document class: memo." in task and "Files: none." in task
 
 

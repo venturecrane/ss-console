@@ -548,7 +548,7 @@ def test_the_narrow_request_reader_returns_no_text(paths):
 #   any rolling 7 days, enforced in code;
 # * SMD's undo restores the newest snapshot; a firm person can neither change
 #   nor undo, and the review runs only on its schedule or for SMD with force;
-# * the review counts repeat asks, held/failed tasks and noted kinds, carries no
+# * the review counts repeat asks, held/failed jobs and noted kinds, carries no
 #   address, and a source it could not read makes the whole review unreadable,
 #   never an empty one.
 # =========================================================================== #
@@ -668,7 +668,7 @@ def test_a_question_not_in_the_guide_is_handed_to_smd_with_the_fixed_sentence(
     question as work SMD owes (owner's ruling, 2026-11-19); the hourly triage
     lists that record until SMD closes it, and no later reply or note clears it
     (``bin/tests/test_work_health_owed.py``). Not recorded: ``none``, nothing
-    sent, the request listed unanswered. FALSIFIER: hand the sentence
+    sent, the request listed unanswered. FALSIFIER: hand over the sentence
     without the record, and the person is promised an answer nobody owes."""
     from shared import smd_owed
 

@@ -1,5 +1,5 @@
-"""One litigation task as the runner reads it: the broker's envelope plus what
-the kind of work stamps before every run (the seat's slug, the month's litigation
+"""One litigation job as the runner reads it: the broker's envelope plus what
+the lane stamps before every run (the seat's slug, the month's litigation
 spend, read fresh, and the two caps from the firm config).
 
 The envelope (the broker's ``litigation_task_submit`` writes exactly this)::
@@ -26,7 +26,7 @@ they asked for is a value the broker checked, never read from the text here.
 
 Re-validated here (the broker's package is not on the runner's venv): the
 runner refuses an envelope it cannot read the same way the broker refused to
-queue one. A scheduled task carries the requester the broker filled in and a
+queue one. A scheduled job carries the requester the broker filled in and a
 ``scheduled:<YYYY-MM-DD>`` message ref; its request text may be empty.
 """
 
@@ -201,7 +201,7 @@ def _court_only(data: dict[str, Any], report: str) -> bool:
 
 def parse(data: Any, task_dir: Path) -> LitigationTask:
     if not isinstance(data, dict) or data.get("kind") != "litigation":
-        raise LitigationTaskError("not a litigation task (kind must be 'litigation')")
+        raise LitigationTaskError("not a litigation job (kind must be 'litigation')")
     task_id = _str(data, "task_id")
     if not _ULID.match(task_id):
         raise LitigationTaskError("task_id must be a ULID")
@@ -213,7 +213,7 @@ def parse(data: Any, task_dir: Path) -> LitigationTask:
         raise LitigationTaskError("requester must be an email address")
     ref = _str(data, "message_ref")
     if trigger == "scheduled" and not _SCHEDULED_REF.match(ref):
-        raise LitigationTaskError("a scheduled task's message_ref is scheduled:<YYYY-MM-DD>")
+        raise LitigationTaskError("a scheduled job's message_ref is scheduled:<YYYY-MM-DD>")
     text = _str(data, "request_text", empty_ok=(trigger == "scheduled"))
     ids, everything, paralegals, people = _scope(data.get("scope"))
     fid, fnum = data.get("file_to_matter_id"), data.get("file_to_matter_number")

@@ -27,7 +27,7 @@ def test_a_path_with_a_mark_in_it_is_still_that_file(name: str, tmp_path: Path) 
 
 
 def test_an_empty_path_is_no_file_and_never_the_seats_own(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A kind with no stop file set passes "": as before, that is nobody's pause, not the default file's."""
+    """A lane with no stop file set passes "": as before, that is nobody's pause, not the default file's."""
     monkeypatch.setenv(seat_stop.ENV, str(made(tmp_path / "s.db", "HARD_STOP")))
     assert (seat_stop.level(""), seat_stop.held("")) == (None, "")
 

@@ -65,7 +65,7 @@ def test_a_bad_example_is_an_item_and_stands_while_unread(tmp_path: Path) -> Non
     items, gaps = tasks.items(_repo(tmp_path), later, cache, _runner(None))
     assert [i.key for i in items] == [it.key]  # carried from the last reading
     assert gaps["example-firm"] == [
-        "library keeper not checked: its health reading did not finish (an older checkout, or no tasks venv)."
+        "library keeper not checked: its health reading did not finish (an older checkout, or no jobs venv)."
     ]
 
 

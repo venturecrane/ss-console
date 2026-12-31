@@ -1,7 +1,7 @@
 """The publisher's check of an authored proofs file runs with only what the publisher puts on its path.
 
 A module the runner gains and the publisher's path lacks refuses every file, so a revocation or a change of the
-switch that hands requests to the workspace never reaches a seat (found in review, 2026-12-30). ``uv`` is a stand-in that runs the same command
+hand-over switch never reaches a seat (found in review, 2026-12-30). ``uv`` is a stand-in that runs the same command
 on this Python with no installed package but yaml, so nothing installed here can hide a missing path."""
 
 from __future__ import annotations

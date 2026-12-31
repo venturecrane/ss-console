@@ -118,7 +118,7 @@ text = "The firm's request names a file that could not be opened, and its answer
 owner = "smd"
 
 [stops.brief_version_unknown]
-text = "The task was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run: run it on the release it was planned on, or start it again."
+text = "The job was planned on instructions from a later release than the one now running (it was taken back). Its instructions are not in this release, so nothing was run: run it on the release it was planned on, or start it again."
 owner = "smd"
 
 [stops.method_retired]
@@ -138,7 +138,7 @@ text = "The chronology's measure against the bar could not count: a reader left 
 owner = "smd"
 
 [stops.layout_refused]
-text = "The chronology written in the firm's short form did not pass code's check after one repair (a section missing or out of order, a timeline row not as code wrote it, an exhibit list that does not match the exhibits, a date or number no record of the task states, or placeholder text left in). Nothing was filed. The reason names what was refused."
+text = "The chronology written in the firm's short form did not pass code's check after one repair (a section missing or out of order, a timeline row not as code wrote it, an exhibit list that does not match the exhibits, a date or number no record of the job states, or placeholder text left in). Nothing was filed. The reason names what was refused."
 owner = "smd"
 
 [stops.exhibits_missing]

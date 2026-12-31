@@ -177,7 +177,7 @@ def test_a_second_run_asked_again_writes_nothing_more(tmp_path: Path) -> None:
     assert verdict(again(tmp_path, r, v))["verdict"] == "delivered" and len(v.writes) == sent
 
 
-# ---- a task and a runner of different ages ------------------------------------------------
+# ---- a job and a runner of different ages ------------------------------------------------
 
 
 def test_a_task_from_before_the_list_is_refused_not_run(tmp_path: Path) -> None:

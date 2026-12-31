@@ -1,16 +1,16 @@
-"""The calls a litigation task's sitting makes to the firm's seat (mixed into seat_calls ``RealSeat``).
+"""The calls a litigation job's sitting makes to the firm's seat (mixed into seat_calls ``RealSeat``).
 
-- ``litigation_envelope``: the waiting task's envelope, root (``<LITIGATION_QUEUE>/<task>.json``, written by the
-  broker's ``litigation_job_submit`` for a request or the weekday schedule; once taken, its task dir's copy);
+- ``litigation_envelope``: the waiting job's envelope, root (``<LITIGATION_QUEUE>/<job>.json``, written by the
+  broker's ``litigation_job_submit`` for a request or the weekday schedule; once taken, its job dir's copy);
 - ``litigation_take``, ``_progress``, ``_release``, ``_end``: ``python -m tasks.litigation.workspace_task <verb>
-  <task> ... --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for the litigation kind);
-- ``litigation_inputs``: the same command's ``inputs``, root, read only: the task file the seat's own route
+  <job> ... --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for the litigation lane);
+- ``litigation_inputs``: the same command's ``inputs``, root, read only: the job file the seat's own route
   would have written, the firm's litigation settings, whether the cycle's list allowance stops the list, and
-  with ``with_state`` the kind's state;
-- ``litigation_textcache``: the kind's store of paid text, once per workspace, streamed to a file here, so
+  with ``with_state`` the lane's state;
+- ``litigation_textcache``: the lane's store of paid text, once per workspace, streamed to a file here, so
   the first lists do not pay again to read what the firm already paid for;
 - ``litigation_allowance``: that stop recorded as the seat's route records it (held, SMD paged);
-- ``litigation_deliver``: the run's verdict handed to the kind's own report on the seat: the ending, SMD paged
+- ``litigation_deliver``: the run's verdict handed to the lane's own report on the seat: the ending, SMD paged
   on a hold or a failure, the DELIVER wake that replies to the firm;
 - ``litigation_row_state``: the row as the broker's ledger has it, read only (``litigation_job_status``).
 
@@ -58,7 +58,7 @@ LITIGATION_READS = frozenset(
 )
 #: A row's state (workspace_broker/litigation_ledger.py ``STATES``) -> the word ``state`` prints.
 ROW_WORDS = {**{s: s for s in ("queued", "running", "delivered", "failed")}, "held": "failed"}
-#: The ledger asked by root, in the tasks venv: argv is the row.
+#: The ledger asked by root, in the jobs venv: argv is the row.
 ROW_SCRIPT = f"""
 import json, os, sys
 from tasks.broker_client import BrokerClient
@@ -69,14 +69,14 @@ print({SENTINEL!r} + json.dumps({{"ok": True, "state": row.get("state")}}))
 """
 #: The prefix of every litigation seat op (``litigation_take``, ``litigation_inputs``, ...).
 LITIGATION_OPS = "litigation_"
-#: The reads a dry sitting makes of a task it never takes (``--dry``: any task, read only, the workspace's own).
+#: The reads a dry sitting makes of a job it never takes (``--dry``: any job, read only, the workspace's own).
 LITIGATION_DRY_READS = frozenset({"litigation_inputs", "litigation_textcache", "litigation_state"})
 #: The longest the store of paid text may take to come over (once per workspace).
 TEXTCACHE_TIMEOUT_S = 3600
 
 
 def litigation_argv(layout: dict[str, str], verb: str, task: str, *args: str) -> list[str]:
-    """The litigation kind's command lines (seat_take ``take_argv``), as a dry sitting logs them."""
+    """The litigation lane's command lines (seat_take ``take_argv``), as a dry sitting logs them."""
     return take_argv(layout, LITIGATION, verb, task, *args)
 
 
@@ -86,7 +86,7 @@ def inputs_known(got: dict[str, Any]) -> dict[str, Any]:
 
 
 class LitigationOps(TakeOps):
-    """The litigation kind's seat ops; mixed into RealSeat, which supplies ``_root``, ``_read_file``,
+    """The litigation lane's seat ops; mixed into RealSeat, which supplies ``_root``, ``_read_file``,
     ``_placed`` and ``layout``."""
 
     layout: dict[str, str]
@@ -95,7 +95,7 @@ class LitigationOps(TakeOps):
         return self.work_kind_envelope(LITIGATION, task)
 
     def op_litigation_take(self, task: str, wait: bool = True) -> dict[str, Any]:
-        """``wait``: False for a sitting, which waits a pause out itself, with the kind's lock let go."""
+        """``wait``: False for a sitting, which waits a pause out itself, with the lane's lock let go."""
         return self.work_kind_take(LITIGATION, task, wait)
 
     def op_litigation_progress(
@@ -117,7 +117,7 @@ class LitigationOps(TakeOps):
     def op_litigation_inputs(
         self, task: str, with_state: bool = False, dry: bool = False, envelope: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        """The task file the seat's route would write (``dry``: any task; with ``envelope``, the one the
+        """The job file the seat's route would write (``dry``: any job; with ``envelope``, the one the
         workspace holds for a list inside a request, on the command's stdin: nothing is written to the seat's disk)."""
         more = [*(["--with-state"] if with_state else []), *(["--dry"] if dry else [])]
         if dry and envelope is not None:
@@ -126,7 +126,7 @@ class LitigationOps(TakeOps):
         stdin = json.dumps(envelope).encode() if dry and envelope is not None else b""
         done = self._root(argv, stdin=stdin)  # type: ignore[attr-defined]
         if dry and (unknown := dry_unknown(done)) is not None:
-            return unknown  # a seat on a release before this read: said so, never a refusal of the task
+            return unknown  # a seat on a release before this read: said so, never a refusal of the job
         got = answer_of(done)
         if done.returncode != DONE or not got.get("ok"):
             return {"ok": False, "error": f"inputs_{got.get('error') or done.returncode}"}
@@ -140,7 +140,7 @@ class LitigationOps(TakeOps):
         return got
 
     def op_litigation_state(self, task: str = "seed", dry: bool = False) -> dict[str, Any]:
-        """The kind's state, every file and its count (read only; ``seed``: no task, the workspace's seed)."""
+        """The lane's state, every file and its count (read only; ``seed``: no job, the workspace's seed)."""
         argv = take_argv(self.layout, LITIGATION, "state", task, *(["--dry"] if dry else []))
         done = self._root(argv)  # type: ignore[attr-defined]
         got = answer_of(done)
@@ -158,7 +158,7 @@ class LitigationOps(TakeOps):
         return {"ok": True, "state": word} if word else {"ok": False, "error": "no_such_row"}
 
     def op_litigation_textcache(self, task: str, dest: str, dry: bool = False) -> dict[str, Any]:
-        """The kind's store of paid text, as one gzipped tar, written to ``dest`` here (read only on the seat).
+        """The lane's store of paid text, as one gzipped tar, written to ``dest`` here (read only on the seat).
         Streamed to the file, never held in memory: the store can run to hundreds of megabytes."""
         argv = take_argv(self.layout, LITIGATION, "textcache", task, *(["--dry"] if dry else []))
         # Its own bound: the store can take long to stream.

@@ -2,7 +2,7 @@
 
 WHAT IT IS FOR. A&P's staff make the 1st and 3rd party representation letters
 from Smokeball task forms. Christa (2026-10-05) asked the Operator to make them
-"in that exact formatting". The drafting kind of work cannot: ``render_docx_draft``
+"in that exact formatting". The drafting lane cannot: ``render_docx_draft``
 pours composed text into a template's page setup. This tool does not compose a
 word. It opens the FIRM'S form from its Document Library, replaces the form's
 ``{{field}}`` placeholders with facts read from the matter's own record, and

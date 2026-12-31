@@ -64,7 +64,7 @@
     "wake": {
       "attempts": 0,
       "pending": true,
-      "task": "Run the document-drafter skill's DELIVER mode for drafting task 01DRAFTJ0B000000000000000A.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: mediation_brief.\nOutcome: delivered.\nSpend cents: 1250.\nMatter number: 100001.\nFolder id: folder-9.\nFiles: draft (52000 bytes); attorney_notes (9000 bytes).\nRequested by: admin@firm.example.\nCaption discrepancies: 1.\nCaption corrections: 1."
+      "task": "Run the document-drafter skill's DELIVER mode for drafting job 01DRAFTJ0B000000000000000A.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: mediation_brief.\nOutcome: delivered.\nSpend cents: 1250.\nMatter number: 100001.\nFolder id: folder-9.\nFiles: draft (52000 bytes); attorney_notes (9000 bytes).\nRequested by: admin@firm.example.\nCaption discrepancies: 1.\nCaption corrections: 1."
     }
   }
 }

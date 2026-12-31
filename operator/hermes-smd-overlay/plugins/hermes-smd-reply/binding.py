@@ -2,13 +2,13 @@
 answer ONE earlier email, once, to the person who sent it.
 
 WHY. The relay is keyed on the inbound that opened the turn
-(``SESSION_INBOUND_ORIGIN``). A task's completion turn (a ``/webhooks/handoff``
+(``SESSION_INBOUND_ORIGIN``). A job's completion turn (a ``/webhooks/handoff``
 wake) and a one-shot cron turn have none, so before this the chronology
 runner's delivery reached the matter and never the requester's thread: every
 operator chronology thread was the request and "queued", and nothing after.
 
 THE SHAPE. The agent calls ``reply_bind`` naming WHICH email (a demand or drafting
-task id, or the email's Graph or RFC 5322 id). It never names a person. The broker
+job id, or the email's Graph or RFC 5322 id). It never names a person. The broker
 (ss-console ``workspace_broker/reply_binding.py``) resolves the email in the
 operator mailbox, refuses a draft, checks the sender against the live reply
 roster and that the email has not been answered, and answers with the sender.
@@ -57,26 +57,26 @@ BOUND_INBOX = "verified-binding"
 
 
 #: The wake vocabulary lives in ``shared.turn_sources`` (moved there so the
-#: trust plugin's send paths can read a wake's task as their participant-fence
+#: trust plugin's send paths can read a wake's job as their participant-fence
 #: anchor). The chronology wake was missing until 2026-10-07: a held
 #: chronology's wake was unfenced, and the Operator wrote a NEW email to the
 #: requester and the matter's attorney, who was not on the request.
 _WAKE_TASK = WAKE_TASK
 _TASK_KIND = TASK_KIND
 _WAKE_TRIGGER = WAKE_TRIGGER
-_LABEL = {kind: f"{word} task" for word, kind in _TASK_KIND.items()}
+_LABEL = {kind: f"{word} job" for word, kind in _TASK_KIND.items()}
 
 #: A SCHEDULED wake has no request email: a litigation list the calendar ran,
 #: a negotiation notice, or a new-message SMD note. The broker binds it as ONE
 #: new message (``mode: new_message``), and it alone sets the recipient (the
 #: firm's authored scheduled recipient, or the note's recorded recipient) and
-#: the subject. The overlay takes such a binding only in that task's own
+#: the subject. The overlay takes such a binding only in that job's own
 #: scheduled wake, and never takes a reply-to-an-email binding there.
 MODE_REPLY = "reply"
 MODE_NEW_MESSAGE = "new_message"
 #: The in-process once-only key of a new-message binding (there is no email id
 #: to key on; an empty key would collide across every scheduled run). It names
-#: the wake's own kind of work ("litigation-scheduled:<task>",
+#: the wake's own lane ("litigation-scheduled:<job>",
 #: "negotiation-scheduled:<notice>", "note-scheduled:<note>"), and it is what the REPLY_SENT audit row
 #: records as in_reply_to: a negotiation send must never read as a litigation
 #: one (2026-10-10, the first live negotiation notice did).
@@ -89,7 +89,7 @@ def _new_message_key(kind: str, task_id: str) -> str:
 
 def _label(kind: str) -> str:
     """ "demand job" / "drafting job" / "chronology job" / "litigation job"."""
-    return _LABEL.get(kind, "demand task")
+    return _LABEL.get(kind, "demand job")
 
 
 @dataclass(frozen=True)
@@ -151,7 +151,7 @@ def _request_from_args(args: dict[str, Any]) -> dict[str, str] | str:
     """The broker binding for the tool's arguments, or a refusal sentence.
 
     A ``job_id`` binds as the kind a gateway-delivered wake named it: a drafting
-    task when a drafting wake named that id, a demand task otherwise. Looked up
+    job when a drafting wake named that id, a demand job otherwise. Looked up
     by the id, not the session, because a tool handler has no reliable session
     id (overlay#141); ``record_from_result``, which does, refuses any kind or id
     the session's own wake does not name."""
@@ -203,19 +203,19 @@ def handle_tool(args: dict[str, Any], **_: Any) -> str:
     held = verdict.get("held_wording")
     fixed = verdict.get("fixed_wording")
     if isinstance(held, list) and held and all(isinstance(t, str) for t in held):
-        # A held task (ss-console 2026-10-24): the broker sends only its fixed
+        # A held job (ss-console 2026-10-24): the broker sends only its fixed
         # wording and refuses any other words, so the model is handed it here.
         out["held_wording"] = held
         if not fixed:
             out["message"] += (
-                " This task is held: the reply's whole body must be exactly "
+                " This job is held: the reply's whole body must be exactly "
                 + ("one of the held_wording texts" if len(held) > 1 else "the held_wording text")
                 + ", with nothing before or after it (fill <file name> with the file's name only). "
                 "Any other words are refused and nothing is sent."
             )
     if isinstance(fixed, list) and fixed and all(isinstance(t, str) for t in fixed):
-        # A seat in enforce: every task's reply, held or delivered, is rendered
-        # by the broker from the task's record, which refuses any other words, so
+        # A seat in enforce: every job's reply, held or delivered, is rendered
+        # by the broker from the job's record, which refuses any other words, so
         # the model composes nothing. A seat in observe sends no such key, and
         # the model hears nothing of the words.
         out["fixed_wording"] = fixed
@@ -240,7 +240,7 @@ def record_from_result(
     Returns a replacement tool result when the binding is NOT taken, so the
     agent reads why; ``None`` when the result stands as is. Not taken when:
     an email opened this turn (its replies are that email's); the turn is not a
-    task's completion wake or a scheduled turn; a task is not the one (of the
+    job's completion wake or a scheduled turn; a job is not the one (of the
     kind) the wake names; a held reply to that email is waiting for release; or
     the turn already holds a different binding.
     """
@@ -266,12 +266,12 @@ def record_from_result(
     source = TURN_SOURCES.source(session_id)
     if source is None:
         return _refused(
-            "only a task's completion wake or a scheduled turn may bind a reply; this turn is neither"
+            "only a job's completion wake or a scheduled turn may bind a reply; this turn is neither"
         )
     wake_kind = TURN_SOURCES.task_kind(session_id) if source[0] == "handoff" else ""
     if source[0] == "handoff" and source[1] and req.get("kind") not in TASK_KINDS:
-        # A task's wake answers through the task's own binding only: the request
-        # email already had its acknowledgment (2026-10-06 practice task).
+        # A job's wake answers through the job's own binding only: the request
+        # email already had its acknowledgment (2026-10-06 practice job).
         return _refused(
             f"this is {_label(wake_kind)} {source[1]}'s wake; bind with task_id={source[1]}, "
             "never the email's id"
@@ -279,19 +279,19 @@ def record_from_result(
     if req.get("kind") in TASK_KINDS:
         if source[0] != "handoff" or not source[1]:
             return _refused(
-                f"a {_label(str(req.get('kind')))}'s reply binds only from that task's own "
+                f"a {_label(str(req.get('kind')))}'s reply binds only from that job's own "
                 "completion wake"
             )
         if req.get("task_id") != source[1] or req.get("kind") != wake_kind:
             return _refused(
-                f"this wake is for {_label(wake_kind)} {source[1]}; it cannot answer another task"
+                f"this wake is for {_label(wake_kind)} {source[1]}; it cannot answer another job"
             )
     # A new message is a scheduled run's ONE channel (a litigation list, a
     # negotiation notice: one per new offer, or a new-message SMD note), and
     # that wake has no other: the broker's mode must agree with the wake's own
     # trigger. (Only a litigation, negotiation or note wake is ever marked
     # scheduled, and the checks above already pinned the binding to that
-    # wake's own kind and task.)
+    # wake's own kind and job.)
     scheduled = source[0] == "handoff" and TURN_SOURCES.scheduled(session_id)
     if mode == MODE_NEW_MESSAGE:
         if not scheduled:
@@ -325,7 +325,7 @@ TOOL_SCHEMA: dict[str, Any] = {
         "task_id": {
             "type": "string",
             "description": (
-                "A demand, drafting, chronology, litigation, negotiation or note task's id, "
+                "A demand, drafting, chronology, litigation, negotiation or note job's id, "
                 "from its completion "
                 "wake: binds to the email that requested it, or, in a scheduled wake, to ONE "
                 "new message the broker addresses."
@@ -345,7 +345,7 @@ TOOL_SCHEMA: dict[str, Any] = {
 }
 
 TOOL_DESCRIPTION = (
-    "Bind this turn's reply to ONE earlier email, for a turn no email opened (a task's completion "
+    "Bind this turn's reply to ONE earlier email, for a turn no email opened (a job's completion "
     "wake, a scheduled one-off). Name the email, never a person: the broker finds it in the "
     "operator mailbox, checks its sender may be replied to and that it has had no reply, and "
     "answers with that sender. Then draft one reply with create_draft to that sender; it goes out "
@@ -370,7 +370,7 @@ def register(ctx: Any) -> None:
     )
 
 
-#: Tools a demand or drafting task's completion wake may never call: every
+#: Tools a demand or drafting job's completion wake may never call: every
 #: send. The bound reply
 #: (create_draft after reply_bind) is the wake's ONLY channel (2026-10-06: a
 #: refused bind was followed by an email to the responsible attorney).
@@ -379,16 +379,16 @@ WAKE_FORBIDDEN_TOOLS = frozenset({"smd_send_message"})
 
 def wake_send_refusal(session_id: str, tool_name: str, args: Any = None) -> str | None:
     """The refusal for ``tool_name`` in a demand, drafting, chronology,
-    litigation, negotiation or note task's wake (request or scheduled), or None."""
+    litigation, negotiation or note job's wake (request or scheduled), or None."""
     source = TURN_SOURCES.source(session_id) if session_id else None
     if source is None or source[0] != "handoff" or not source[1]:
         return None
     label = _label(TURN_SOURCES.task_kind(session_id))
     if tool_name == TOOL_NAME:
-        # Refused BEFORE the broker is asked (a live demand task, 2026-10-06): a bind by
+        # Refused BEFORE the broker is asked (a live demand job, 2026-10-06): a bind by
         # the email's id reached the broker, which refused it as already
         # answered, and the model read that as "the reply was sent". The only
-        # binding this wake is owed is the task's own.
+        # binding this wake is owed is the job's own.
         a = args if isinstance(args, dict) else {}
         by_email = any(
             str(a.get(k) or "").strip() for k in ("graph_message_id", "internet_message_id")

@@ -79,7 +79,7 @@ seam.
 
 So a caller that GENUINELY KNOWS the class passes it. Today that is
 ``hermes-smd-drafting``'s ``smd_deliver_draft``, a mediated tool whose whole
-purpose is to be the drafting kind's declared exit: the class stops being
+purpose is to be the drafting lane's declared exit: the class stops being
 inferred from a generic write and becomes a property of which tool was called.
 
 The trust boundary does not move. An explicit class only ever selects WHICH

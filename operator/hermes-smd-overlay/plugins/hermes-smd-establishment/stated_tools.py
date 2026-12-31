@@ -169,7 +169,7 @@ def ask(payload: dict[str, Any]) -> dict[str, Any]:
 def start_sweeper(sweep: Callable[[], Any], interval_s: float) -> Any:
     """The establishment sweeper's thread, which writes to staff, and beside it one of its own for learning, whose
     model calls would keep a letter waiting: the rules held for a second reading (``stated_rules.keep_held``), which
-    the workspace handed to the seat or a turn could not have read, and one sent reply read for what its person said that
+    the workspace handed over or a turn could not have read, and one sent reply read for what its person said that
     should last (``own_reply.sweep``). It spends only its own share (``cost_breaker.learning``)."""
 
     def learn() -> Any:

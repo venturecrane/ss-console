@@ -1,6 +1,6 @@
-"""A running drafting task says where it is, on its ledger row (2026-11-24).
+"""A running drafting job says where it is, on its ledger row (2026-11-24).
 
-A drafting task pulling about 500 files showed cents 0 and an ``updated_at``
+A drafting job pulling about 500 files showed cents 0 and an ``updated_at``
 frozen for 26 minutes. The pull now writes its n of N, the child its stage, and
 the daemon's heartbeat sends them to the broker when they move and at least
 every two minutes; the stage timings and expected finish ride on the ending
@@ -135,7 +135,7 @@ print(json.dumps([{"unit": "drafting", "outcome": "failed", "stage": "gate", "re
 
 def test_the_ending_record_keeps_the_timings_and_the_heartbeat_sends_the_note(tmp_path: Path) -> None:
     """FALSIFIER: drop ``final_fields`` from ``_report`` and the timings go with
-    the run dir; drop the kind's ``heartbeat`` override and a running row never moves."""
+    the run dir; drop the lane's ``heartbeat`` override and a running row never moves."""
     from test_drafting_work_kind import _work_kind, _submit
 
     work_kind, client = _work_kind(tmp_path, TIMED_RUNNER)

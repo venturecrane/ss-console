@@ -20,7 +20,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-# stdlib ElementTree because the tasks venv carries no defusedxml: every part is parsed by word_parts.parse after
+# stdlib ElementTree because the jobs venv carries no defusedxml: every part is parsed by word_parts.parse after
 # word_parts.part, which refuses a DOCTYPE or an entity and caps each part's size.
 from xml.etree import ElementTree  # nosemgrep: python.lang.security.use-defused-xml.use-defused-xml
 

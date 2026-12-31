@@ -1,11 +1,11 @@
-"""Carry one handed request row from a client's seat to the workspace's lead, and keep what the lead reads.
+"""Carry one hand-over row from a client's seat to the workspace's lead, and keep what the lead reads.
 
     python -m document_deliverables.support.handed_task <owed id> --seat-app hermes-<slug> --repo <checkout> --home <dir>
     python -m document_deliverables.support.handed_task refresh <owed id> --seat-app ... --repo ... --home ...
 
-Run on the client's ops workspace by bin/ops-coordinator-run (the claim's kind ``as_asked``), under ops-job
-(docs/plans/document-deliverables/workspace-handoff.md). Every handed request row takes the four-step route since 2026-12-15:
-prepared, the runner's agent, code's check, the finish. This driver is the first step. It:
+Run on the client's ops workspace by bin/ops-workrunner-run (the claim's kind ``as_asked``), under ops-job
+(docs/plans/document-deliverables/workspace-handoff.md). Every hand-over row takes the four-step route since 2026-12-15:
+prepared, the job runner's agent, code's check, the finish. This driver is the first step. It:
 
 1. reads the open row from the seat (seat_handover ``handover_row``); a row closed meanwhile ends
    ``already_delivered`` (another route delivered it), one back with SMD ends ``handover_not_ours``
@@ -15,8 +15,8 @@ prepared, the runner's agent, code's check, the finish. This driver is the first
    the row's document class, its rules and the documents already delivered. The matter is not pulled: the lead
    lists, fetches and reads what it needs (row_tools). Every seat call here is a read, made through the staged
    seat (handed_staged ``hold``), so nothing is filed from the claim;
-3. writes the row's runaway stop and conversation, and ends ``to_monitor``: bin/ops-coordinator-run leaves its one
-   task for the conversation's lead (bin/ops-supervisor).
+3. writes the row's runaway stop and conversation, and ends ``to_monitor``: bin/ops-workrunner-run leaves its one
+   task for the conversation's lead (bin/ops-monitor).
 
 Prints one line, ``WORKRUNNER_END <id> <code>``, with the codes the tick already knows. ``refresh`` reads the row
 again before a worker starts (:func:`refresh`).
@@ -138,7 +138,7 @@ def lay_out(seat: SeatCall, row: dict[str, Any], inputs: Path) -> dict[str, Any]
 
 def library_slots(row: dict[str, Any]) -> list[tuple[str, str]]:
     """The firm's library slots a row lays out, each with the folder under base/ and examples/ it goes in ("" the
-    folder itself): the row's document class; with none, its kind's own, as that kind's recipe finds them (a
+    folder itself): the row's document class; with none, its lane's own, as that lane's recipe finds them (a
     chronology's ``medical_chronology``, chron_layout.py ``LIBRARY_KIND``; a demand's ``demand_letter.<variant>``,
     each variant). A row of neither names none."""
     klass = str(row.get("document_class") or "")
@@ -156,7 +156,7 @@ def library_slots(row: dict[str, Any]) -> list[tuple[str, str]]:
 
 def named_slots(name: str) -> tuple[list[tuple[str, str]], bool]:
     """The library slots a name the lead gives stands for, by the maps a row's own slots come from
-    (:func:`library_slots`): a kind's name or its kind every slot of it, one of those slots itself, a document class
+    (:func:`library_slots`): a lane's name or its kind every slot of it, one of those slots itself, a document class
     or its kind that class's; any other name as it is. And whether the name is one code knows."""
     wanted = "_".join(name.replace("-", " ").lower().split())
     for work_kind, kind in TASK_KINDS.items():
@@ -225,13 +225,13 @@ def write_seat_notes(row: dict[str, Any], request: Path) -> Path | None:
 
 
 def seat_turn(row: dict[str, Any], home: Path) -> str:
-    """Before code files the lead's READY TO FILE (``ops-supervisor`` ``act``, ``row_tools seat``): ``open`` while the
+    """Before code files the lead's READY TO FILE (``ops-monitor`` ``act``, ``row_tools seat``): ``open`` while the
     seat's own turn on one of the row's emails still runs (code waits: the lead is not resumed, nothing is paid);
     ``new <digest>`` while the row holds seat notes the lead has not read (the lead is resumed to read them; the
     digest names that set of notes); else ``ok`` (code files). Read means laid out by the lead's own ``row_tools
     thread`` after the notes arrived (it lays them out before it reads the mail, so a mail the seat cannot give
-    still counts): the ``seat-note.txt`` it writes is the evidence, never the Supervisor's decision to resume. The
-    Supervisor resumes once per digest (``ops-supervisor`` ``seat-resumed``): a second ``new`` for the same notes files
+    still counts): the ``seat-note.txt`` it writes is the evidence, never the monitor's decision to resume. The
+    monitor resumes once per digest (``ops-monitor`` ``seat-resumed``): a second ``new`` for the same notes files
     the lead's reply as it stands, so a lead that never reads them costs one resume, not one per tick."""
     if row.get("seat_turn_open") is True:
         return "open"
@@ -308,7 +308,7 @@ def lay_out_request_again(
 
 def read_request(seat: SeatCall, row: dict[str, Any]) -> tuple[str, str]:
     """(the request email, its thread up to the claim), read by id from the Operator's mailbox on the seat
-    (seat_handover ``handover_mail``); text kept in this task's home only. When the mailbox cannot give it,
+    (seat_handover ``handover_mail``); text kept in this job's home only. When the mailbox cannot give it,
     the words the seat recorded with the row (a refused drafting request's envelope), and no thread."""
     got = seat("handover_mail", {"owed_id": str(row["id"])})
     if got.get("ok") and isinstance(got.get("request"), dict):
@@ -334,7 +334,7 @@ def kind_cap_usd(row: dict[str, Any], pack: Path) -> float:
         return DEFAULT_CAP_USD
 
 
-#: The row's conversation, as the lead for it is keyed (bin/ops-supervisor): a safe name for the email conversation
+#: The row's conversation, as the lead for it is keyed (bin/ops-monitor): a safe name for the email conversation
 #: the row's request is in, or for the row itself when the seat has not bound one.
 CONVERSATION = "conversation"
 
@@ -347,7 +347,7 @@ def conversation_key(row: dict[str, Any]) -> str:
 
 
 def to_monitor(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
-    """A firm task request handed to the workspace's lead at once: its request, thread, firm rules, library and
+    """A firm job request handed to the workspace's lead at once: its request, thread, firm rules, library and
     delivered files laid out, nothing pulled and nothing prepared (the lead lists, fetches and reads what it needs,
     row_tools), its runaway stop and conversation written. The claim ends ``to_monitor``: a part of the lay-out the
     seat did not give is read by the lead itself (row_tools ``thread``)."""
@@ -386,7 +386,7 @@ def refresh_main(argv: list[str]) -> int:
 
 
 def run_task(owed_id: str, *, home_root: Path, seat: SeatCall) -> str:
-    """The claim's one pass over a handed request row: its ending code (module docstring)."""
+    """The claim's one pass over a hand-over row: its ending code (module docstring)."""
     from document_deliverables.support import handed_staged, still_ours
 
     home = home_root / owed_id
@@ -400,7 +400,7 @@ def run_task(owed_id: str, *, home_root: Path, seat: SeatCall) -> str:
     if not got.get("ok"):
         return still_ours.refused(str(got.get("error") or ""))
     row = got["row"]
-    # The matter's number, for the hand-work task bin/ops-coordinator-run leaves.
+    # The matter's number, for the hand-work task bin/ops-workrunner-run leaves.
     write_whole(home / "matter", str(row.get("matter_number") or row.get("matter_id") or ""))
     return to_monitor(seat, home, row)
 

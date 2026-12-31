@@ -10,7 +10,7 @@ settles that class before a review is paid for.
 4. Findings the audit flagged and nobody fixed, forwarded as "open items"
    (``compose.STRICT_CLASSES``, ``finish._draft``).
 5. A request whose premise the record does not bear out (the same: a served
-   paper's audit finding is repaired or the task fails, never marked in place).
+   paper's audit finding is repaired or the job fails, never marked in place).
 6. A defined term worded differently from the served response, and
 7. the attorney block and a shared term worded differently across the sets of
    one request (``sets.align``, ``sets.authored_head``).
@@ -50,7 +50,7 @@ def _checker(monkeypatch):
 # ---- 3. a note that says nothing never reaches the attorney -----------------------------------
 
 
-# ---- 4 and 5. a served paper's audit findings are applied, or the task fails -------------------
+# ---- 4 and 5. a served paper's audit findings are applied, or the job fails -------------------
 
 
 # ---- 6 and 7. one front matter across the sets of one request ----------------------------------
@@ -164,12 +164,6 @@ def test_the_systems_words_and_hedges_are_found_in_notes_but_the_codes_name_is_n
         == []
     )
     assert wording.vocabulary("He was injured on the job at the gate.") == []
-    # Today's words. FALSIFIER: leave them out of ``both_names.PHRASES``.
-    for line in ("Task ID 01J0", "task_id 01J0"):
-        assert wording.document_vocabulary(line) and wording.vocabulary(line), line
-    assert wording.vocabulary("cut by a task rule") and wording.vocabulary("made under the task")
-    ordinary = "DESCRIBE each task YOU performed for the task force under the task order, and the task's duration."
-    assert wording.document_vocabulary(ordinary) == wording.vocabulary(ordinary) == []
     assert wording.hedges("It is unclear whether Alpha Example is the handling attorney.")
     assert wording.hedges("Alpha Example is the responsible attorney (matter record).") == []
 

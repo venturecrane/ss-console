@@ -1,13 +1,13 @@
-"""A chronology kind of work WITH a child, for the shared daemon's tests only. Not product code.
+"""A chronology lane WITH a child, for the shared daemon's tests only. Not product code.
 
 The seat has had no chronology run of its own since 2026-12-12: ``MedchronWorkKind``
-never admits a task (``RUNS_ON_SEAT`` false) and starts no child; the firm's
-workspace makes every chronology. But the chronology kind of work was the vehicle of
+never admits a job (``RUNS_ON_SEAT`` false) and starts no child; the firm's
+workspace makes every chronology. But the chronology lane was the vehicle of
 the shared ``Daemon``'s tests (a tick, a wake and its retries, the reply watch,
 the proof gate, the infrastructure retry, an ending the broker did not take,
-``tasks rewake``), and those mechanisms still run on the seat for every kind of work and
-for a chronology the workspace delivers. This stand-in gives those tests a kind of work
-with a scripted child again: the task file and the verdict mapping the kind of work had
+``jobs rewake``), and those mechanisms still run on the seat for every lane and
+for a chronology the workspace delivers. This stand-in gives those tests a lane
+with a scripted child again: the job file and the verdict mapping the lane had
 before 2026-12-12, cut to what the shared mechanisms read (no redo, no update
 outcome, no coverage record, no unrecorded-ending store: that went with the
 run, 2026-12-14). A test of the chronology's own verdict wording
@@ -28,7 +28,7 @@ from tasks.proof import watch as proof_watch
 
 
 def _ledger_fields(outcomes: list[dict[str, Any]]) -> tuple[str, dict[str, Any], str | None]:
-    """(state, ledger fields, stage) from a non-empty verdict list, as the kind mapped them."""
+    """(state, ledger fields, stage) from a non-empty verdict list, as the lane mapped them."""
     rank = {"delivered": 0, "dry_run": 0, "held": 1, "refused": 2, "failed": 3}
     worst = max(outcomes, key=lambda o: rank.get(str(o.get("outcome")), 3))
     outcome = str(worst.get("outcome"))
@@ -93,11 +93,11 @@ class ScriptedChronologyWorkKind(MedchronWorkKind):
         try:
             self.broker.record(task_id, state, fields)
         except BrokerError:
-            pass  # the state file keeps it, as every kind's ending does
+            pass  # the state file keeps it, as every lane's ending does
         finished = self.clock() if state in TERMINAL or state == "held" else None
         self._write_state(task_id, state=state, finished_at=finished, reason=fields.get("reason"))
         if state == "failed" and (self._daemon_state(task_id).get("proof_alerts") or {}) == paged_before:
-            task_notes.tell(self, task_id, why=str(fields.get("reason") or "the task ended failed"))
+            task_notes.tell(self, task_id, why=str(fields.get("reason") or "the job ended failed"))
         if finished is not None and proof_watch.wake_owed(self, state, fields.get("reason")):
             task = self._compose_wake(task_id, state, fields, stage=stage)
             self._write_state(task_id, wake={"pending": True, "attempts": 0, "task": task})

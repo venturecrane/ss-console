@@ -2,7 +2,7 @@
 
 On a seat whose ``handed_reasons`` holds ``request``, a Named Administrator's drafting ask that names none of the
 seven documents (the model left the class out, or named another document) goes to the firm's workspace as a
-handed request row with class "", like any other request; every safeguard of the submit still runs first
+hand-over row with class "", like any other request; every safeguard of the submit still runs first
 (``drafting_verbs.DraftingVerbs._submit``). On a seat that does not, it is refused as it always was
 (``envelope_invalid``: the model's to correct once, then owed).
 
@@ -24,8 +24,8 @@ from .drafting_ledger import CLASS_LABEL, DOCUMENT_CLASSES
 
 logger = logging.getLogger(__name__)
 
-#: A drafting ask naming none of the listed documents on a seat that hands requests over, whose handed request row
-#: could not be opened: SMD's (no seat task runs without a class).
+#: A drafting ask naming none of the listed documents on a seat that hands requests over, whose hand-over row
+#: could not be opened: SMD's (no seat job runs without a class).
 UNHANDED = "class_unlisted_unhanded"
 
 
@@ -58,14 +58,14 @@ def unlisted(raw: Any) -> tuple[Any, bool]:
 
 
 def unhanded(klass: str) -> bool:
-    """Every safeguard passed for a class-less ask that is not being handed (a seat that hands requests
-    over whose row could not be opened, so task_intake runs the kind again; or a submit not the gateway's): no
-    seat task runs without a class, so SMD owes it."""
+    """Every safeguard passed for a class-less ask that is not being handed over (a seat that hands requests
+    over whose row could not be opened, so task_intake runs the lane again; or a submit not the gateway's): no
+    seat job runs without a class, so SMD owes it."""
     return klass == "" and not task_intake.handing()
 
 
 #: The listed classes each email's drafting submit was refused for being switched off (``class_not_enabled``), on a
-#: seat that hands requests over: a later class-less ask of the same email is handed carrying them, so the
+#: seat that hands requests over: a later class-less ask of the same email is handed over carrying them, so the
 #: workspace does not draft a kind the firm has not switched on (task_intake ``hand``). Ids, class names and times
 #: only, no client text; a mark older than :data:`KEEP_DAYS` is pruned at every write.
 CREATE_CLASS_REFUSED_SQL = (
@@ -118,7 +118,7 @@ def refused_classes(db_path: str | None, request_ref: str) -> list[str]:
 
 def switched_off(db_path: str | None, envelope: dict[str, Any], enabled: Any) -> tuple[str, str] | None:
     """Why a listed class the firm has not switched on is refused, and the class; else None. A class-less ask
-    ("", handed) names no class to switch on and is never refused here: it is handed carrying the
+    ("", handed over) names no class to switch on and is never refused here: it is handed over carrying the
     classes this email was refused (:func:`refused_classes`)."""
     klass = envelope["document_class"]
     if not klass or klass in enabled:

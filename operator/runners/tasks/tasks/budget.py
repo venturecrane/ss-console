@@ -23,17 +23,17 @@ from typing import Any
 from . import seat_layout
 
 # The console's table: operator/adapter/cost_telemetry/anthropic_pricing.json,
-# shipped in the tasks bundle beside the runner (templates/tasks-runtime.sh copies
+# shipped in the jobs bundle beside the runner (templates/tasks-runtime.sh copies
 # it to the seat path ``seat_layout.TASKS_PRICING``). Path resolution mirrors the
 # connector's config-as-data pattern: env override, then the seat's own path.
 # 2026-11-24: the default named /opt/smd/cost_telemetry/, a path no seat ever
 # had. Only the daemon, launched with TASKS_PRICING_JSON, found the table; a root
-# ``python -m tasks.stop`` on ashton-price could not price the task it stopped.
+# ``python -m tasks.stop`` on ashton-price could not price the job it stopped.
 PRICING_ENV = "TASKS_PRICING_JSON"
 PRICING_DEFAULT = seat_layout.TASKS_PRICING
 #: One page read from its picture, as the chronology route projects it (stages/billing_update.py RATE): about
 #: one page image plus a third of the prompt in, and a page's transcription out. An estimate, stated as one;
-#: the ledger records what was spent. The billing refresh and the task runner's prepared matter both price by it.
+#: the ledger records what was spent. The billing refresh and the job runner's prepared matter both price by it.
 IN_TOKENS_PER_PAGE = 1900
 OUT_TOKENS_PER_PAGE = 800
 
@@ -152,7 +152,7 @@ class _Cursor:
 
 @dataclass
 class Budget:
-    """Live spend for one task (all units) against one cap."""
+    """Live spend for one job (all units) against one cap."""
 
     pricing: Pricing
     cap_usd: float

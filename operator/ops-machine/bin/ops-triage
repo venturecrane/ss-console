@@ -14,7 +14,7 @@
 set -uo pipefail
 # `ops-triage --mail <subject> <body file>`: send one email through this
 # script's own sender (send_email, below) and do nothing else: no window, no
-# heartbeat, no agent. bin/ops-coordinator-tick mails a held task this way,
+# heartbeat, no agent. bin/ops-coordinator-tick mails a held finisher job this way,
 # so the Machine keeps one sender.
 if [ "${1:-}" = --mail ]; then
   [ $# -eq 3 ] && [ -f "$3" ] || { echo "usage: ops-triage --mail <subject> <body file>" >&2; exit 2; }
@@ -110,12 +110,12 @@ elif [ "$size_fail" != "$(cat "$STATE/workspace-size-reported" 2>/dev/null)" ]; 
   fi
 fi
 
-# The workspace's tick (bin/ops-coordinator-tick, every 2 minutes) stuck on its lock: no task waiting on a seat is
+# The work runner's tick (bin/ops-coordinator-tick, every 2 minutes) stuck on its lock: no job waiting on a seat is
 # started while it is, and until 2026-12-16 only its own log said so. Mailed once per stuck tick (its pid and when it
 # began); a send that fails is tried again next hour. Nothing is stopped from here (TRIAGE.md).
 if tick_stuck=$("$here/ops-coordinator-tick" --stuck); then
   tick_key=$(printf '%s' "$tick_stuck" | sed 's/ ([0-9]* minutes).*//')
-  echo "Coordinator tick stuck: $tick_stuck"
+  echo "finisher tick stuck: $tick_stuck"
   if [ "$tick_key" != "$(cat "$STATE/finisher-tick-stuck-reported" 2>/dev/null)" ]; then
     tick_mail="$STATE/finisher-tick-stuck-$now.txt"
     { echo "The step on smd-ops that starts waiting client requests on the workspaces is stuck, so no new request is being started."
@@ -136,9 +136,9 @@ fi
 # keeps ONE code-rendered report per miss signature in $STATE/fixes/
 # (<stamp>-<signature>.txt; NEW CAUSE and RECURRED head the /sos line), closing
 # it by code once its fix holds. What only the workspace can do (save a case, replay it at $0)
-# is queued in $STATE/miss-queue.jsonl and handed here when that
+# is queued in $STATE/miss-queue.jsonl and handed over here when that
 # workspace's Machine is already running: this never wakes one, and an item it
-# could not hand stays queued and is named in its report. A collector
+# could not hand over stays queued and is named in its report. A collector
 # that fails pings the heartbeat /fail at exit (miss_rc, the trap above) and
 # does not stop the triage below.
 (cd "$REPO/operator" && "$HOME/bin/ss-env" python3 bin/miss-collect.py) > "$STATE/miss-collect.out" 2> "$STATE/miss-collect.err"
@@ -158,7 +158,7 @@ miss_fly() {
 hand_misses() {
   local q="$STATE/miss-queue.jsonl" res="$STATE/miss-results.jsonl" reg="$REPO/operator/ops-machine/workspaces.json"
   [ -s "$q" ] || return 0
-  # The registry is read once, before anything is handed: when it cannot be
+  # The registry is read once, before anything is handed over: when it cannot be
   # read, the queue stays exactly as it is (review r30 L1).
   local list; list=$(jq -r '.workspaces | to_entries[] | select(.value.seat_app | startswith("hermes-")) | "\(.key)\t\(.value.app)\t\(.value.seat_app | ltrimstr("hermes-"))"' "$reg" 2>/dev/null) || { echo "MISS-QUEUE held: workspace registry unreadable ($reg)"; return 0; }
   [ -n "$list" ] || { echo "MISS-QUEUE held: workspace registry names no seat ($reg)"; return 0; }
@@ -189,7 +189,7 @@ hand_misses() {
       out=$(miss_fly 1080 "$ws" ssh console -a "$app" -u ops --pty=false -C "sh -c '$cmd'" 2>/dev/null | tr -d '\r' | grep -E '^(SAVED|REPLAY) ')
       if [ -z "$out" ]; then printf '%s\n' "$item" >> "$keep"; continue; fi
       printf '%s\n' "$out" | sed "s/^/$ws /"
-      # REPLAY <kind> <case> exit=<n> release=<r>: the result the collector folds in next hour.
+      # REPLAY <lane> <case> exit=<n> release=<r>: the result the collector folds in next hour.
       printf '%s\n' "$out" | sed -n -E 's/^REPLAY [^ ]+ ([^ ]+) exit=([0-9]+) release=([^ ]+).*/{"job":"\1","exit":\2,"release":"\3"}/p' >> "$res"
     done < <(jq -c --arg s "$seat" 'select(.seat == $s)' "$q")
   done <<<"$list"
@@ -208,7 +208,7 @@ start=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 (cd "$REPO/operator" && "$HOME/bin/ss-env" python3 bin/work-health.py "${args[@]}") > "$body" 2> "$body.err"
 status=$?
 echo "work-health exit=$status"
-# The miss queue is handed only after work-health has read the hour, so a
+# The miss queue is handed over only after work-health has read the hour, so a
 # replay never delays the evaluation (r38 P2).
 hand_misses
 # A failed evaluation (3 = HOLD, nothing could be read; anything else = crash)

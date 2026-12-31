@@ -1,15 +1,15 @@
-"""This seat's own fingerprint for each kind of work: ``<jobs bundle>/kind-fingerprints.json``.
+"""This seat's own fingerprint for each lane: ``<jobs bundle>/kind-fingerprints.json``.
 
-A JSON object ``{"<kind>": "<hex>"}`` keyed by the daemon's kind names
-(``medchron``, ``drafting`` ...), written into the tasks bundle when it is built.
-Two bundles whose fingerprints for a kind of work are equal run that kind's task the
-same way, so a task paused under one resumes correctly under the other.
+A JSON object ``{"<lane>": "<hex>"}`` keyed by the daemon's lane names
+(``medchron``, ``drafting`` ...), written into the jobs bundle when it is built.
+Two bundles whose fingerprints for a lane are equal run that lane's job the
+same way, so a job paused under one resumes correctly under the other.
 
 The release tool names, in the quiesce marker's ``drain`` key, the fingerprint
-each kind of work will have after the release (``release_drain.py``). A running task
+each lane will have after the release (``release_drain.py``). A running job
 pauses for the release only when that equals this seat's own. NONE NEVER
 MATCHES: a bundle built before fingerprints existed, an unreadable file, or a
-kind of work the file does not name answers None, and that seat's task runs on while the
+lane the file does not name answers None, and that seat's job runs on while the
 release waits, as every release did before.
 """
 

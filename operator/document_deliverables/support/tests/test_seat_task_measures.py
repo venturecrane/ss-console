@@ -1,7 +1,7 @@
-"""A task the workspace runs puts the cap it ran under on its seat row, and under the seat's ``limits.mode:
+"""A job the workspace runs puts the cap it ran under on its seat row, and under the seat's ``limits.mode:
 proceed`` (Captain, 2026-12-08: "we are lifting all of the limits for now. track them so we can price/charge
 for them") goes on past that cap to its delivery. A chronology reads the setting in its facts; without it the
-same task stops at the cap."""
+same job stops at the cap."""
 
 from __future__ import annotations
 

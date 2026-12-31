@@ -1,6 +1,6 @@
 """Extract's memory is bounded by ONE document, never by how many were read.
 
-2026-10-13, A&P litigation task 01M4V2G6 (228 matters, 4808 documents) was
+2026-10-13, A&P litigation job 01M4V2G6 (228 matters, 4808 documents) was
 OOM-killed in its 1 GiB cgroup at document 2525. MuPDF's process-wide store
 of decoded images outlived every ``doc.close()`` and pymupdf's warning list
 was never trimmed, so the footprint climbed with documents read. These tests

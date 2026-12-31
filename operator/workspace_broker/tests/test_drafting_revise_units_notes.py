@@ -47,8 +47,8 @@ def test_a_delivery_with_no_notes_names_none() -> None:
 
 
 def test_notes_come_only_from_the_threads_own_tasks() -> None:
-    """A task outside the thread that only holds a draft of the same set.
-    FALSIFIER: take notes from every task passing the unit filter and the
+    """A job outside the thread that only holds a draft of the same set.
+    FALSIFIER: take notes from every job passing the unit filter and the
     revision files a new version of another request's attorney notes."""
     db = _db({
         LATER: [_f("d-0002", "Responses to Special Interrogatories, Set One.docx"),

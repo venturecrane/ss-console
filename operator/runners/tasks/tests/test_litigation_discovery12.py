@@ -175,7 +175,7 @@ def test_a_batched_run_files_the_workbook_and_the_printout_billed_at_the_batch_r
     assert len(d12) == 3 and all(x["batch"] for x in d12)
     one = d12[0]
     assert r.pricing.price_row(one) == pytest.approx(0.5 * r.pricing.price_row({**one, "batch": False}))
-    assert manifest.load_prior(tmp_path / "state", M1) is None  # the kind's state untouched
+    assert manifest.load_prior(tmp_path / "state", M1) is None  # the lane's state untouched
 
 
 def test_the_interactive_path_gives_the_same_result(tmp_path):
@@ -509,7 +509,7 @@ def test_a_refused_chunk_is_asked_once_on_opus_and_read_when_opus_answers(tmp_pa
 
 
 def test_a_resume_asks_only_the_refused_cases_missing_chunks_and_keeps_every_other_result(tmp_path):
-    """The task of 2026-10-30 held on refusal markers written by the code before
+    """The job of 2026-10-30 held on refusal markers written by the code before
     this one. Resumed with --redo gates, it asks again ONLY the refused case's
     missing chunks, in a fresh batch dir, and touches no other kept result."""
     from litigation_testkit import M2

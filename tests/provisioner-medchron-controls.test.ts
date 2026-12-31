@@ -4,7 +4,7 @@
  *
  * On a seat the runner resolves its scanned-page controls and ICD tables under
  * install_root/controls/, which the entrypoint pulls from
- * vaults/<slug>/medchron-controls/ into a root-owned 0750 tree. The tasks uid
+ * vaults/<slug>/medchron-controls/ into a root-owned 0750 tree. The jobs uid
  * can read it and never write it, so the runner's own ICD fetch can NEVER run
  * on a seat: before this step, a seat worked only if someone uploaded icd/ to
  * the vault by hand. The provisioner now (a) refuses when a firm config is

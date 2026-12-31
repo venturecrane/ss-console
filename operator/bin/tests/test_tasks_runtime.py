@@ -1,6 +1,6 @@
-"""operator/templates/tasks-runtime.sh: the task runtime is built by one script, and it is the old build.
+"""operator/templates/tasks-runtime.sh: the job runtime is built by one script, and it is the old build.
 
-ADR 0100 W3 moved the connector-venv loop and the tasks venv out of the
+ADR 0100 W3 moved the connector-venv loop and the jobs venv out of the
 Dockerfile's RUN lines into one script, because a second build (CI's `jobs`
 bundle, scripts/ci-publish-bundle.sh) must produce the same trees at the same
 paths, and two copies of a build drift. This change reaches every seat image, so
@@ -31,9 +31,9 @@ SCRIPT = OPERATOR / "templates" / "tasks-runtime.sh"
 DOCKERFILE = OPERATOR / "templates" / "Dockerfile"
 
 # The build-time import smoke, from the replaced RUN line (Dockerfile:712 at 84f47cbc2), less the
-# case file kind's three modules (retired 2026-12-09), the old demand and records runs (2026-12-12), and the
-# note kind and its command (2026-12-12), and the seat's own upload stage, drafting run and negotiation run
-# (2026-12-14), and the records task (2026-12-25), less the papers modules the workspace's reply uses.
+# case file lane's three modules (retired 2026-12-09), the old demand and records runs (2026-12-12), and the
+# note lane and its command (2026-12-12), and the seat's own upload stage, drafting run and negotiation run
+# (2026-12-14), and the records job (2026-12-25), less the papers modules the workspace's reply uses.
 IMPORT_LIST = (
     "import tasks.daemon, tasks.demand_work_kind, "
     "tasks.drafting_work_kind, tasks.negotiation_work_kind, "
@@ -200,7 +200,7 @@ def test_image_connectors_skips_what_the_bundle_carries(box: dict[str, Path]) ->
 
 
 def test_the_dockerfile_runs_the_script_where_the_replaced_lines_ran() -> None:
-    """The image builds the connectors the bundle does not carry, and no task venv at all (ADR 0100 W5)."""
+    """The image builds the connectors the bundle does not carry, and no job venv at all (ADR 0100 W5)."""
     lines = [ln for ln in DOCKERFILE.read_text().splitlines() if ln.strip() and not ln.lstrip().startswith("#")]
     at = {ln: i for i, ln in enumerate(lines)}
     copy_script = at["COPY operator/templates/tasks-runtime.sh /app/tasks-runtime.sh"]

@@ -234,7 +234,7 @@ class ChronSeat:
     def op_measures(
         self, work_kind: str, task: str, limits: dict[str, Any], measures: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        """A task's limits and measurements on its seat row (seat_calls ``op_measures``), as recorded."""
+        """A job's limits and measurements on its seat row (seat_calls ``op_measures``), as recorded."""
         return {"ok": True, "written": True}
 
     def op_pull_matter(self, matter_id: str, dest: str, cache: str = "") -> dict[str, Any]:

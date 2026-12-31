@@ -3,7 +3,7 @@
 WHY (2026-12-29). ``layout_tools`` only ever fills empty fields, so an offer the
 Operator entered on the wrong matter could not be taken off again. This is the
 one way a row is cleared, and it is runner-only: it is registered as no tool, so
-the Operator's agent cannot reach it. ``tasks.negotiation.take_back`` (the task
+the Operator's agent cannot reach it. ``tasks.negotiation.take_back`` (the jobs
 runner) is its caller and says how SMD runs it.
 
 A PATCH with a field's value ``null`` clears that field and changes nothing else

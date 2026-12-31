@@ -3,7 +3,7 @@
 When a firm person emails an Operator seat, SMD gets one email card per request
 (who, subject, the opening of the Operator's reply, tools run, outcome, time to
 first reply), a NO REPLY alarm when nothing answers within 30 minutes, and a
-follow-up card when a task the request started finishes. The audit ledger can
+follow-up card when a job the request started finishes. The audit ledger can
 answer every one of those questions except three: who wrote, what the subject
 was, and what the reply said. The ledger deliberately holds none of them (an
 audit export is a file that leaves the Machine). This file holds exactly those
@@ -11,7 +11,7 @@ three, on the seat volume, for as long as a card can still need them.
 
 ss-console persists no client text (ADR 0052 s5): the subject, the sender and
 the reply opening live ONLY here and in the transient card email. So custody is
-this module's task, done on every write rather than by a sweeper that could
+this module's job, done on every write rather than by a sweeper that could
 stop:
 
 * the text columns (``sender``, ``subject``, the openings, and since
@@ -98,7 +98,7 @@ CREATE TABLE IF NOT EXISTS replies (
 """
 #: Columns added after the first seats wrote this file (2026-10-22: the thread a
 #: message belongs to, and the requester's own opening words, so a follow-up on a
-#: HELD task can be carded with what the person said). CREATE IF NOT EXISTS does
+#: HELD job can be carded with what the person said). CREATE IF NOT EXISTS does
 #: not add them to an existing table. Two halves keep an older file working, and
 #: a column added here needs both: the WRITER adds them (``_connect``, once, by
 #: name; ``converge`` runs it at agent boot so the file catches up seconds after
@@ -341,10 +341,10 @@ def record_inbound(
     written; never raises.
 
     ``thread_ref`` is the provider's conversation id, the same for every
-    message in one thread, so a follow-up can be tied to the request whose task
+    message in one thread, so a follow-up can be tied to the request whose job
     it is about. ``body`` is the person's own words (the reader's text, never
     the quoted history), kept as their opening the way a reply's is: when they
-    write again on a HELD task, that opening is what SMD is paged with."""
+    write again on a HELD job, that opening is what SMD is paged with."""
     if not isinstance(vendor_message_id, str) or not vendor_message_id:
         return False
     now = time.time()
@@ -449,7 +449,7 @@ def mark_turn_ended(
 
 def mark_turn_handed(vendor_message_id: str, note: str, *, path: str | None = None) -> int:
     """Record that this request's turn handed it to someone else, with its note (a later one after the first). Kept
-    here before the broker is asked, so a handed request it never took is made by the NO REPLY check."""
+    here before the broker is asked, so a hand-over it never took is made by the NO REPLY check."""
     return _mark(
         "UPDATE requests SET turn_note=substr(CASE WHEN handed_at IS NULL OR turn_note IS NULL THEN ?2"
         " ELSE turn_note || char(10, 10) || ?2 END, 1, ?3), handed_at=?1 WHERE vendor_message_id=?4",

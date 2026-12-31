@@ -12,7 +12,7 @@
 # #3977 removed the case-manager routines that carried the rest).
 #
 # THE CROSS-PROCESS COPIES (2026-11-12, wave 1 item 1.3). The broker, the
-# gateway (the overlay's `shared` package), the task runner and each connector
+# gateway (the overlay's `shared` package), the job runner and each connector
 # run in separate virtualenvs and import nothing from one another, so a helper
 # two of them need is a whole file in each tree. Those copies were held equal by
 # seven per-pair parity tests and three overlay-pairs.json pins, each a
@@ -148,20 +148,20 @@ modules:
     copies:
       - operator/connectors/msgraph-mail/msgraph_mail_connector/staff_mailbox_rule.py
 
-  # The wording-rule reader: the install letter (gateway) and the kinds of work read
+  # The wording-rule reader: the install letter (gateway) and the job lanes read
   # the installed wording.json the same way.
   wording_rules_store:
     source: operator/hermes-smd-overlay/shared/wording_rules_store.py
     copies:
       - operator/runners/tasks/tasks/wording_rules_store.py
 
-  # The firm layout rule reader, shared by the gateway and the drafting kind of work.
+  # The firm layout rule reader, shared by the gateway and the drafting lane.
   layout_store:
     source: operator/hermes-smd-overlay/shared/layout_store.py
     copies:
       - operator/runners/tasks/tasks/drafting/layout_store.py
 
-  # The firm's attorney roster reader: the connector toolkit and the task runner.
+  # The firm's attorney roster reader: the connector toolkit and the job runner.
   attorney_roster:
     source: operator/connectors/_sdk/operator_connector_sdk/library/roster.py
     copies:

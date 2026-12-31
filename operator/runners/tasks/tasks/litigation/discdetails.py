@@ -7,7 +7,7 @@ keys, ``Matter/DiscoveryDetails/<Tab>[n]/<Field>``, and only the fields entered.
 The firm's spec (2026-12-03) makes this screen the FIRST source of a response
 due date and of a deposition's transcript date (``discsets.py``, ``depos.py``).
 
-The read is the one the negotiation kind's connector tool makes
+The read is the one the negotiation lane's connector tool makes
 (``smokeball_connector.layout_tools.get_matter_layouts``): ``GET
 /matters/{id}/layouts``, then each item, parsed by the connector's own
 ``layout_shape.layout_values``. Nothing is ever written. It is resumable like

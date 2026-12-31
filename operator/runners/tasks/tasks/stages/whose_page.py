@@ -5,7 +5,7 @@ WHY (2026-11-22). Nine entries citing a household member's pages were delivered 
 one page per request, this prompt) caught 15 of 15 other-person pages and read 0 of 77 client pages as another
 person's, at about $0.0134 a look.
 
-The drafting kind's exhibit reads ask it (``drafting/exhibit_reads.py``, ``exhibit_stage.py``): the model reads,
+The drafting lane's exhibit reads ask it (``drafting/exhibit_reads.py``, ``exhibit_stage.py``): the model reads,
 code decides. The answer carries no name or date (the prompt forbids it, and only the codes are kept). The
 chronology review that first asked it went with the seat's chronology run (2026-12-12).
 """

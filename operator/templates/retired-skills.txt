@@ -22,7 +22,7 @@ proposal-drafter
 retainer-hours-reconciler
 scope-creep-flagger
 # Removed 2026-11-10 (Captain-approved, code audit of that day): skills no seat
-# enabled. The in-turn drafters, superseded by the queued document-drafter kind of work:
+# enabled. The in-turn drafters, superseded by the queued document-drafter lane:
 discovery-response-drafter
 follow-up-discovery-drafter
 mediation-brief-drafter

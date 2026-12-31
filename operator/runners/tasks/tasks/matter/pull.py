@@ -1,17 +1,17 @@
-"""One downloader for a firm's files: every kind of work mints, fetches, dedupes
+"""One downloader for a firm's files: every jobs lane mints, fetches, dedupes
 and resolves a matter's files here. $0, read-only.
 
 Before wave 5 the same four steps were written six times (the chronology's
 ``stages/download.py``, ``stages/msg.py`` and ``stages/update_base.py``, the
 demand pull that litigation and negotiation borrow by its private names, the
-revise base, and the far-end read-back), so a fix to one reached some kinds of work
+revise base, and the far-end read-back), so a fix to one reached some lanes
 and not others: the demand pull took a file edited since the listing
 (2026-10-23) and the chronology still failed on it. The steps, each once:
 
 * ``mint``: presigned URLs for a batch, with the caller's retry policy
   (``Mint``). The policies are declared, not merged: the chronology retries
-  once after five seconds and records the second failure's reason; the kinds of work
-  retry with a growing pause. A recorded call order is part of each kind's
+  once after five seconds and records the second failure's reason; the lanes
+  retry with a growing pause. A recorded call order is part of each lane's
   contract with the seat (the ``reader`` goldens' ``pulls`` cells).
 * ``fetch_one``: one file's bytes, taking a file edited since it was listed:
   a size the listing no longer matches is pulled again unchecked, and two
@@ -21,13 +21,13 @@ and not others: the demand pull took a file edited since the listing
   row names the original.
 * ``pull``: the batched loop (mint a batch, then each file in it), with the
   caller's row and the caller's pause between batches.
-* ``fetch_all``: the kinds' resumable pull (``pulled.jsonl``), retried after
+* ``fetch_all``: the lanes' resumable pull (``pulled.jsonl``), retried after
   a pause for a failure time fixes.
 * ``target`` and ``resolve``: a listing row as a pull target, and a file id's
   bytes through its duplicate chain.
 
 The connector's own downloader (``matter_files``) is not here: it serves
-pages to the agent's tools, not files to a task's disk.
+pages to the agent's tools, not files to a job's disk.
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ _MISMATCH = re.compile(r"size mismatch: got (\d+), expected (\d+)")
 
 @dataclass(frozen=True)
 class Mint:
-    """How a kind of work mints: ``attempts`` calls before the batch is recorded as
+    """How a lane mints: ``attempts`` calls before the batch is recorded as
     failed, the pause after each failed attempt (none past the tuple's end),
     the log line for a failure (``{msg}``, ``{n}``; after the last attempt only
     when ``say_last``), and the per-file error once every attempt failed."""
@@ -195,7 +195,7 @@ def pull(
             time.sleep(pause)
 
 
-# ---- the kinds' resumable pull (demand, litigation, negotiation) ----------------
+# ---- the lanes' resumable pull (demand, litigation, negotiation) ----------------
 def fetch_row(seat: Any, d: dict[str, Any], minted: dict[str, Any], raw: Path, seen: dict[str, str]) -> dict[str, Any]:
     """One target's ``pulled.jsonl`` row: ok with its sha256 and path, a byte
     duplicate naming its original, or the failure with its HTTP status."""
@@ -289,7 +289,7 @@ def fetch_all(
     """Resumable: a row already ``ok`` in ``pulled.jsonl`` is not fetched again.
     A row that failed for a reason time fixes is tried again, ``RETRY_PASSES``
     times after a pause, within this call. ``progress``: keep ``PROGRESS`` in
-    ``data`` (the drafting kind's progress note reads it; no other kind of work does)."""
+    ``data`` (the drafting lane's progress note reads it; no other lane does)."""
     raw = data / "raw"
     raw.mkdir(parents=True, exist_ok=True)
     log_path = data / "pulled.jsonl"

@@ -1,6 +1,6 @@
 """The one rule for a command sent over ``fly ssh console`` under a local wait (the Machine stops it before the
-caller gives up), for the tools under bin/: the task runner's ``seat_bound``, loaded from its file, since
-the task runner is not on these tools' import path. Nothing of the rule is copied here."""
+caller gives up), for the tools under bin/: the jobs runner's ``seat_bound``, loaded from its file, since
+the jobs runner is not on these tools' import path. Nothing of the rule is copied here."""
 
 from __future__ import annotations
 

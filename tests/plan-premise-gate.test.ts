@@ -110,7 +110,7 @@ describe('premise-gate: via tool_input.plan', () => {
   })
 })
 
-// Law 16 corollary (2026-11-03, the A&P matter-records kind of work): a client-work
+// Law 16 corollary (2026-11-03, the A&P matter-records lane): a client-work
 // plan whose premises are all mechanics is bounced until one row carries a
 // number measured on the real request or the real inputs.
 const MECHANICS_CLIENT_PLAN = [

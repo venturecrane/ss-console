@@ -1,5 +1,5 @@
 """The daily workspace sweep (bin/ops-sweep) fails its check when the volume is nearly full: under
-OPS_SWEEP_DISK_FLOOR_MB free (8192, twice the claim's floor), so the page comes before workspace tasks are
+OPS_SWEEP_DISK_FLOOR_MB free (8192, twice the claim's floor), so the page comes before work-runner jobs are
 skipped for space. Run under a fake HOME with nothing to delete and the selftest stood in for."""
 
 from __future__ import annotations

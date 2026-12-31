@@ -43,7 +43,7 @@ THE TEXT RULE is the root writer's (``establish_intake/blank_form.py``): a
 paragraph's whole text, or each piece of it between marked places, read with
 its whitespace folded. The root writer runs its own check again on the same
 bytes before anything is written to the seat's store; this one runs first, in
-the task, because the task makes its draft in the bytes before the root writer
+the job, because the job makes its draft in the bytes before the root writer
 answers.
 
 Problems are codes and counts, never the words found.

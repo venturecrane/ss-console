@@ -4,17 +4,17 @@ signature, the workspace queue, and closing a report by code
 
 STATE on smd-ops, codes and ids only:
 
-* ``~/state/miss-seen.json``: the miss keys already counted (task, event and
+* ``~/state/miss-seen.json``: the miss keys already counted (job, event and
   code: never the full signature, which a 7-day window can read differently
-  once a task's submission row ages out), the replays already asked for
-  (``<task>@<fix>``), and each task's kind, stage and request as first read, so a
-  later hour that no longer sees the task's submission signs the miss the same
+  once a job's submission row ages out), the replays already asked for
+  (``<job>@<fix>``), and each job's kind, stage and request as first read, so a
+  later hour that no longer sees the job's submission signs the miss the same
   way (review r30 M1). A repeat read counts nothing twice and asks nothing twice.
-  The release each miss was first read on is kept too: the same task stopping
-  the same way on a LATER release counts once more, so a resumed task that
+  The release each miss was first read on is kept too: the same job stopping
+  the same way on a LATER release counts once more, so a resumed job that
   fails on the release carrying the fix marks its report RECURRED (r38 P1).
 * ``~/state/miss-queue.jsonl``: work only the client's ops workspace can do:
-  ``save`` a missed task as a case (every case is kept, in the workspace), and
+  ``save`` a missed job as a case (every case is kept, in the workspace), and
   ``replay`` one. ``operator/ops-machine/bin/ops-triage`` hands each line over
   when that workspace's Machine is running; a line it could not hand over stays
   queued and the report names it ``waiting-on-workspace``.
@@ -22,18 +22,18 @@ STATE on smd-ops, codes and ids only:
   workspace ran.
 
 NEW OR KNOWN. A report whose signature the registry does not know (its code is
-listed for no kind of work, ``miss_signature.Registry.known``) is ``new`` and stays NEW
+listed for no lane, ``miss_signature.Registry.known``) is ``new`` and stays NEW
 CAUSE until the registry names the code or a fix names the signature: it is
 never folded into a known report. A known signature's first report is ``open``.
 The counts say ``opened`` (a report file begun this run) and ``new_cause``.
 
 REPLAYS are asked only for the cases of a signature whose fix has entered the
-seat's release, once per (task, fix): never every saved case on every release.
+seat's release, once per (job, fix): never every saved case on every release.
 
 CLOSING BY CODE. A report closes (its file is deleted) only when its fix (the
 newest main commit carrying ``Miss-fixed: <slug>``) is running on every seat
 the misses came from, AND either a saved case replayed exit 0 on a release that
-contains the fix with none replaying 1 there, or a real task of the same kind of work
+contains the fix with none replaying 1 there, or a real job of the same lane
 and kind was delivered on such a release with nobody stepping in. Exit 2 (the
 replay needed a model call or an input it lacked) never counts as clean.
 """
@@ -56,7 +56,7 @@ from bin.lib.miss_derive import Pass
 class State:
     seen: set[str] = field(default_factory=set)
     asked: set[str] = field(default_factory=set)
-    #: task id -> {"kind", "request", "at", "stage:<event>|<code>", "release:<event>|<code>"}:
+    #: job id -> {"kind", "request", "at", "stage:<event>|<code>", "release:<event>|<code>"}:
     #: codes and ids only.
     tasks: dict[str, dict[str, str]] = field(default_factory=dict)
 
@@ -78,8 +78,8 @@ class State:
         tmp.replace(path)
 
     def remember(self, m: ms.Miss, now: datetime) -> ms.Miss:
-        """The miss signed as the first hour that read it signed it. The task's
-        kind and request, and this miss's stage (per event and code: one task can
+        """The miss signed as the first hour that read it signed it. The job's
+        kind and request, and this miss's stage (per event and code: one job can
         stop at two stages), are kept from that first read: a later window only
         loses rows (the SUBMITTED that names the kind, the PROGRESS that names
         the stage), never gains them. Entries older than :data:`JOB_KEEP_DAYS`
@@ -102,7 +102,7 @@ class State:
         self.tasks = {j: e for j, e in self.tasks.items() if e.get("at", "") >= cut}
 
     def count(self, m: ms.Miss) -> bool:
-        """True once per (task, event, code), and once more per later release it
+        """True once per (job, event, code), and once more per later release it
         is read on: the release the miss was first read on counts nothing again,
         and an unknown release never counts twice."""
         key = miss_key(m)
@@ -122,8 +122,8 @@ class State:
 TASK_FIELDS = ("kind", "request", "at")
 STAGE_OF = "stage:"
 RELEASE_OF = "release:"
-#: Longer than any window the collector reads (7 days), so a task's first
-#: reading outlives every hour that can still see the task.
+#: Longer than any window the collector reads (7 days), so a job's first
+#: reading outlives every hour that can still see the job.
 TASK_KEEP_DAYS = 30
 
 
@@ -137,7 +137,7 @@ class Seat:
 
 
 def miss_key(m: ms.Miss) -> str:
-    """Counted once per task, event and code (review r30 M1): kind, stage and sub
+    """Counted once per job, event and code (review r30 M1): kind, stage and sub
     are read from rows a sliding window can lose, so they are not in the key."""
     return f"{m.task or m.request or m.at}|{m.event}|{kept_code(m.code)}"
 
@@ -248,7 +248,7 @@ class Run:
 
 
 def fold_results(reports: dict[str, mf.Report], results: list[dict[str, Any]]) -> None:
-    """Each replay the workspace ran, onto every report that carries its task."""
+    """Each replay the workspace ran, onto every report that carries its job."""
     for r in results:
         task, code, rel = str(r.get("job") or ""), r.get("exit"), str(r.get("release") or "unknown")
         if not task or not isinstance(code, int) or not mf.LINE["release"].match(rel):

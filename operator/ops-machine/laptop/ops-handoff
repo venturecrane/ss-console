@@ -151,7 +151,7 @@ if [ "$task" = "--say" ]; then
   esac
 fi
 OPS_WAKE_ONLY=1 "$(dirname "$0")/ops" "$client" || exit 1
-# Each handoff is its own file, so two handed at once become two sessions.
+# Each handoff is its own file, so two handed over at once become two sessions.
 # Until 2026-10-22 they appended to one pending.md and the next session took both.
 # The id names the workspace session too (ops-start: ops-<slug>-<id>), so the
 # laptop knows its address before it opens. ops-<slug> alone is ambiguous once
@@ -176,9 +176,9 @@ n=$(fly ssh console -a "$app" -u ops -C "sh -c 'wc -c < ~/inbox/$file'" </dev/nu
 start="/opt/ops/bin/ops-start \$HOME/inbox/$file"
 opened=$(fly ssh console -a "$app" -u ops --pty=false \
   -C "sh -c 'export TERM=xterm-256color; if tmux has-session -t main 2>/dev/null; then tmux new-window -t main -n task \"$start\"; else tmux new-session -d -s main -n task \"$start\"; fi && echo opened'" </dev/null 2>/dev/null | tr -d '\r' | tail -1)
-# "Handed" is a claim; a running session is the fact. Until 2026-11-10 this
+# "Handed over" is a claim; a running session is the fact. Until 2026-11-10 this
 # script exited 0 with "Tell the Captain: type `ops`" when nothing had started,
-# and a laptop session read "Handed" and waited 16 minutes on a task no one
+# and a laptop session read "Handed over" and waited 16 minutes on a task no one
 # was doing. So read the workspace's process list for the session by the name
 # ops-start gives it, and fail loudly when it is not there.
 running=0

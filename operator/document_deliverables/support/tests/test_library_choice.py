@@ -1,4 +1,4 @@
-"""Whose examples, base and rules a workspace drafting task takes: the matter's attorney's (library_choice.py).
+"""Whose examples, base and rules a workspace drafting job takes: the matter's attorney's (library_choice.py).
 
 The Captain's design (2026-12-10): the Document Library is a firm baseline with a variation for each attorney,
 and the first firm's documents differ by attorney in every kind of set. A paralegal asking about an attorney's

@@ -2,7 +2,7 @@
 its fetched text, never handed to the gates as-is (``seedcheck``), and a proof
 run starts from a copy of the real state (``proof_run.seed_state``).
 
-WHY (2026-10-13, A&P task 01M4VKNWGS33KFTWVNQZMMZ4V2). The live Irma list held
+WHY (2026-10-13, A&P job 01M4VKNWGS33KFTWVNQZMMZ4V2). The live Irma list held
 at the gates on the hand-run seed (save dates, dates without a source, case
 statuses without a source) while the proof run of the same scope, started
 from an EMPTY state, read everything fresh and passed."""
@@ -53,7 +53,7 @@ def _seed(tmp_path: Path, seat: LitSeat, answered: dict) -> None:
     (tmp_path / "state" / "matters" / f"{M1}.json").write_text(json.dumps(prior))
 
 
-# ---- (a) a seed value with no text this task holds is read again --------------------------
+# ---- (a) a seed value with no text this job holds is read again --------------------------
 def test_a_seed_save_date_with_no_text_is_read_again_and_the_list_passes_the_gates(tmp_path):
     seat = LitSeat({M1: matter_docs()})
     # "Answer Delta.pdf" was SAVED 2026-05-01; its text says April 30. The seed

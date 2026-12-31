@@ -68,7 +68,7 @@ NOT_RUN, UNUSABLE = "read_failed", "read_unusable"
 #: The kind's one effect: the record the lane's delivery sends to the seat writer.
 STAGE = "stage_record"
 ANSWER = "lists.json"
-OTHER_RELEASE = f"laid out for other instructions than {BRIEFS}: the seat or this task is on another release"
+OTHER_RELEASE = f"laid out for other instructions than {BRIEFS}: the seat or this job is on another release"
 
 
 def _task(ctx: Ctx) -> str:

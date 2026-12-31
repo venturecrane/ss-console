@@ -122,7 +122,7 @@ def test_each_cost_control_is_required_not_defaulted(tmp_path: Path, key: str) -
 
 @pytest.mark.parametrize("key", COST_KEYS)
 def test_a_zero_cost_control_is_refused(tmp_path: Path, key: str) -> None:
-    """Zero is not "no limit": a zero budget or threshold refuses every task,
+    """Zero is not "no limit": a zero budget or threshold refuses every job,
     and a zero rate projects every page and every claim at no cost, so the
     projection can never trip anything."""
     data = copy.deepcopy(FIRM_CONFIG)

@@ -146,12 +146,12 @@ def _open(db: str) -> dict:
 
 def test_the_broker_never_marks_a_work_kinds_handed_request_on_its_own(broker) -> None:  # noqa: F811
     _hand_request_row(broker["db"])
-    assert _open(broker["db"]) == {}  # the kind's handed answer marks nothing
+    assert _open(broker["db"]) == {}  # the lane's handed answer marks nothing
     assert not whole_email.note_handed(None)  # a second email in one session: no bound origin
     no_id = inbound.InboundOrigin(
         sender_address="a@firm.example", message_id=GRAPH, internet_message_id=""
     )
-    assert not whole_email.note_handed(no_id)  # the kind's plugin passed no id
+    assert not whole_email.note_handed(no_id)  # the lanes plugin passed no id
     assert _open(broker["db"]) == {} and not whole_email.with_workspace(GRAPH)
     assert whole_email.note_handed(_turn("s-mark"))  # the seat's own word, for its own email
     assert IMID in _open(broker["db"])
@@ -339,7 +339,7 @@ def hermes_registry(monkeypatch):
 
 
 def _own_writes_probe(mod, broker, session: str, own: list[str]) -> None:  # noqa: F811
-    """24 reads, then each own-state write 4 times between reads: still handed at the 25th read."""
+    """24 reads, then each own-state write 4 times between reads: still handed over at the 25th read."""
     _turn(session)
     _hand_request_row(broker["db"])
     assert _calls(mod, session, READ, N - 1) == [None] * (N - 1)

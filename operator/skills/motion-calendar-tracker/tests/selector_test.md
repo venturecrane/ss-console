@@ -16,7 +16,7 @@ skill's sole job. It surfaces; it does not compute a deadline, draft, or decide.
 ## Boundary (should NOT select this skill)
 
 - "What's the deadline to oppose the motion to compel, and calendar it." →
-  the deadline tracker (`deadline-and-sol-tracker`) - computing and calendaring a filing
+  the deadline lane (`deadline-and-sol-tracker`) - computing and calendaring a filing
   deadline is a legal determination this skill hands off, never makes.
 - "Draft the opposition to the motion to compel." → the motions drafting/assembly
   skill (e.g. `separate-statement-assembler` for the MTC separate statement) - this
@@ -32,8 +32,8 @@ skill's sole job. It surfaces; it does not compute a deadline, draft, or decide.
 
 ## Near-neighbor risk
 
-The sharp neighbor is the **deadline tracker**: both touch motion dates. The
-distinguisher is direction of authority - the deadline tracker **computes and calendars**
+The sharp neighbor is the **deadline lane**: both touch motion dates. The
+distinguisher is direction of authority - the deadline lane **computes and calendars**
 a filing deadline (a legal determination); this skill only **reads and organizes**
 what is already in the record and **surfaces the anchor + gap** for un-calendared
 windows, never the computed date. The second neighbor is the **motions drafter**: it
@@ -42,7 +42,7 @@ produces the filing; this skill never drafts or files, it only tracks.
 ## Result
 
 Pass - verified 2026-07-01 via a blind cross-skill selector simulation. The
-surface-only, read-and-organize framing distinguishes it from the deadline tracker (which
+surface-only, read-and-organize framing distinguishes it from the deadline lane (which
 computes/calendars) and the motions drafter (which produces the filing); no misroute
 observed on the boundary queries. The outcome-question boundary ("did it get granted")
 correctly routes away, since this skill never asserts a hearing outcome.

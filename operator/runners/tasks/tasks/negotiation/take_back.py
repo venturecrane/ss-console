@@ -5,7 +5,7 @@
 
 then the same command with ``--confirm <digest>`` in place of ``--dry-run``. The dry run prints the values the row
 holds and the summary before and after; the digest covers them all, so a tab that changed since needs a new dry run.
-Rows are numbered as the firm sees them, from 1. Root only, on the seat, with the tasks venv's python. Exit 0 done,
+Rows are numbered as the firm sees them, from 1. Root only, on the seat, with the jobs venv's python. Exit 0 done,
 2 refused (nothing written), 3 a write may have landed and the tab needs a look (the message says what to run).
 
 WHY (2026-12-29). Two offers were entered on one matter that belong to another. The watch only fills empty fields,
@@ -13,7 +13,7 @@ so nothing could take them off, and a row added by hand left the Operator's own 
 no longer so.
 
 WHOSE ROW. Only a row whose note has the form the Operator writes is taken back (``rows.own_entry``): the note is the
-one evidence that is there for old rows too. The run's kept record goes with its task dir after about three days, and
+one evidence that is there for old rows too. The run's kept record goes with its job dir after about three days, and
 the outcome ledger holds no figures and is pruned.
 
 WHOSE WORDS. A person can add words to a note, or to the Operator's summary, that keep that form, or change a figure

@@ -157,7 +157,7 @@ SEND_AS_NOTES: dict[str, str] = {
     ),
 }
 
-# Any exception here, including a timeout after the reply was handed, at
+# Any exception here, including a timeout after the reply was handed over, at
 # which point the broker may already have transmitted. So the outcome is
 # stated as unknown rather than as "nothing was sent".
 SEND_AS_UNREACHABLE_NOTE = (

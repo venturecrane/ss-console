@@ -203,9 +203,9 @@ describe('operator platform page states the real overlay plug-in count', () => {
 /**
  * The guide's product library states the counts a representative quotes to a
  * prospect (kinds of action, connection tools, industry packs, kinds of queued
- * task, seat configurations). PR #4020 rewrote the library by hand from the
+ * job, seat configurations). PR #4020 rewrote the library by hand from the
  * tree; nothing kept those numbers true afterwards. Each one is derived here
- * from the file it counts, so a new connector tool, pack, kind of work or action class
+ * from the file it counts, so a new connector tool, pack, lane or action class
  * turns the library red instead of leaving a rep quoting last month's number.
  */
 describe('product library: the counts it states equal the tree', () => {
@@ -248,7 +248,7 @@ describe('product library: the counts it states equal the tree', () => {
   for (const d of manifests)
     for (const [k, v] of Object.entries(toolClasses(d))) allTools[k] = (allTools[k] ?? 0) + v
 
-  // ---- kinds of work: operator/contracts/work-kinds.yaml, the one declaration
+  // ---- job lanes: operator/contracts/work-kinds.yaml, the one declaration
   const lanesBody = read('operator/contracts/work-kinds.yaml').split(/^work_kinds:\n/m)[1] ?? ''
   const laneBlocks = [
     ...(lanesBody.split(/^\S/m)[0] ?? '').matchAll(/^ {2}([a-z]+):\n((?: {4}.*\n)*)/gm),
@@ -366,7 +366,7 @@ describe('product library: the counts it states equal the tree', () => {
     expect(Number(m![1])).toBe(packs)
   })
 
-  it('kinds of queued task: jobs.md and the numbers table equal work-kinds.yaml', () => {
+  it('kinds of queued job: jobs.md and the numbers table equal work-kinds.yaml', () => {
     expect(numbersRow('Kinds of queued task')).toBe(
       `${queued.length} (${watched.length} covered by the hourly work-health check), ` +
         'plus a note SMD approves into a digest'
@@ -374,7 +374,7 @@ describe('product library: the counts it states equal the tree', () => {
     const m = lib('jobs.md').match(/There are (\d+) kinds of queued task\./)
     expect(m, 'jobs.md must keep the "There are N kinds of queued task" sentence').not.toBeNull()
     expect(Number(m![1])).toBe(queued.length)
-    // Two kinds of work have no queue: the note the digest carries, and a request for papers
+    // Two lanes have no queue: the note the digest carries, and a request for papers
     // from a matter's file, which the workspace answers.
     const unqueued = laneBlocks.map((b) => b[1]).filter((n) => !queued.some((q) => q[1] === n))
     expect(unqueued).toEqual(['note', 'records'])

@@ -1,6 +1,6 @@
-"""A task's open question answered through the runner's own signal, and this workspace's switches as read.
+"""A job's open question answered through the runner's own signal, and this workspace's switches as read.
 
-``signal`` records an answer to the question a waiting task has open (document_deliverables/runs/core/signals.py ``answer``), applied
+``signal`` records an answer to the question a waiting job has open (document_deliverables/runs/core/signals.py ``answer``), applied
 at the runner's next tick: the firm's library holding what was asked for (seat_task.py ``answer_wait``).
 ``workrunner_settings`` and ``workrunner_switch`` read this workspace's own
 ``workrunner`` entry in ops-machine/workspaces.json.

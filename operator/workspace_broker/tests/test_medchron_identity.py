@@ -1,8 +1,8 @@
-"""An UPDATE reuses the delivered task's date of birth (2026-10-29).
+"""An UPDATE reuses the delivered job's date of birth (2026-10-29).
 
 The firm was asked to confirm a client's date of birth on an update, after the
-delivered chronology had already run on it. The broker now keeps each task's
-units and fills an update's missing date from the newest delivered task for the
+delivered chronology had already run on it. The broker now keeps each job's
+units and fills an update's missing date from the newest delivered job for the
 same client. The status read says only whether a date is on record, never the
 date. Synthetic names, dates and ids throughout."""
 
@@ -183,7 +183,7 @@ def test_fill_leaves_a_run_envelope_alone():
     assert medchron_identity.fill_update_dobs(object(), env) is env
 
 
-# ---- the backfill: a task submitted before units were kept ---------------------
+# ---- the backfill: a job submitted before units were kept ---------------------
 def _forget_units(db):
     conn = sqlite3.connect(db)
     conn.execute("DELETE FROM medchron_task_units")
@@ -217,7 +217,7 @@ def test_a_backfilled_delivery_lends_its_date_to_the_next_update(verbs):
     second = call(v, "medchron_task_submit", envelope=update_envelope())
     assert second["accepted"], second
     assert json.loads((queue / f"{second['task_id']}.json").read_text())["units"][0]["dob"] == DOB
-    # The audit row names the task and counts the units; never a name or a date.
+    # The audit row names the job and counts the units; never a name or a date.
     (meta,) = _audit_rows(db, "MEDCHRON_UNITS_BACKFILLED")
     assert json.loads(meta) == {"task_id": first["task_id"], "units": 1}
     assert DOB not in meta and "Sample" not in meta
@@ -233,7 +233,7 @@ def test_a_backfill_is_idempotent_and_never_replaces_a_kept_row(verbs):
     assert backfill(v, first["task_id"], other)["outcome"] == "already_recorded"
     assert backfill(v, first["task_id"], run_envelope()["units"])["outcome"] == "already_recorded"
     assert len(_audit_rows(db, "MEDCHRON_UNITS_BACKFILLED")) == 1
-    # A task kept at submit is already recorded too.
+    # A job kept at submit is already recorded too.
     kept = call(v, "medchron_task_submit", envelope=run_envelope(matter={"id": "m-8", "number": "2026-PI-778"}))
     assert backfill(v, kept["task_id"], run_envelope()["units"])["outcome"] == "already_recorded"
 
@@ -280,7 +280,7 @@ def test_a_dry_run_backfill_decides_and_writes_nothing(verbs):
 
 @pytest.mark.parametrize("uid", [AGENT_UID, 1234, None])
 def test_a_backfill_is_root_only(verbs, uid):
-    """An update reuses the date this keeps, so it must come from the task's own
+    """An update reuses the date this keeps, so it must come from the job's own
     envelope on the seat, never from a conversation the agent could steer."""
     v, db, _queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())

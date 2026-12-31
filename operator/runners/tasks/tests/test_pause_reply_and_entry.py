@@ -1,5 +1,5 @@
-"""A pause that lands while the seat is already at work, over the real broker: a handed request's one reply (its row, spool,
-binding, claim and mailbox send) and the negotiation watch's entry (its kind, ledger and notices). Every value is
+"""A pause that lands while the seat is already at work, over the real broker: a hand-over's one reply (its row, spool,
+binding, claim and mailbox send) and the negotiation watch's entry (its lane, ledger and notices). Every value is
 invented."""
 
 from __future__ import annotations
@@ -138,7 +138,7 @@ def test_a_pause_as_the_row_closes_sends_nothing_until_resume_then_one_email(ask
 
 @pytest.fixture
 def seat(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Watch:
-    monkeypatch.setenv(ENV, str(tmp_path / "sticky.db"))  # the kit's kind reads the same file
+    monkeypatch.setenv(ENV, str(tmp_path / "sticky.db"))  # the kit's lane reads the same file
     return Watch(tmp_path, monkeypatch)
 
 

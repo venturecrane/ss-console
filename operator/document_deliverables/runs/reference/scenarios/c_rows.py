@@ -57,7 +57,7 @@ def _incompatible(row_id: str, title: str, restart: RestartWithKindVersion) -> S
 def _refused(defect: str) -> Scenario:
     return Scenario(
         id=f"c_declaration_refused_{defect}",
-        title=f"A declaration with this defect is refused at load ({defect}); a task for it opens help at claim",
+        title=f"A declaration with this defect is refused at load ({defect}); a job for it opens help at claim",
         kind="scripted",
         inputs={"label": "note-1"},
         plant_defect=defect,
@@ -100,7 +100,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="c_kind_removed_while_waiting",
-        title="The kind's declaration is removed while a task waits on the client; it keeps waiting and opens help at claim",
+        title="The kind's declaration is removed while a job waits on the client; it keeps waiting and opens help at claim",
         kind="paper",
         inputs={"topic": "quarterly summary", "length": "full"},
         world=World(library_examples=()),
@@ -115,7 +115,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="c_rerun_while_queued",
-        title="A re-run before the task is claimed merges its inputs into the same generation; one 'Got it.'",
+        title="A re-run before the job is claimed merges its inputs into the same generation; one 'Got it.'",
         kind="quick_answer",
         inputs={"question": "opening hours on a weekday"},
         script=(Rerun(inputs={"question": "opening hours on a holiday"}, when="before_claim"),),
@@ -158,7 +158,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="c_rerun_of_stopped",
-        title="A stopped task can be re-run: a new generation, a new 'Got it.', and it finishes",
+        title="A stopped job can be re-run: a new generation, a new 'Got it.', and it finishes",
         kind="scripted",
         inputs={"label": "note-1", "note": "first"},
         script=(Stop(when="during:work"), Rerun(inputs={"note": "again"})),

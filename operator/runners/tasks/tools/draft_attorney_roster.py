@@ -1,7 +1,7 @@
 """Draft a firm's attorney roster from its case system's staff list: READ ONLY.
 
 Run it where the case system's client can be built (the firm's ops workspace,
-in the task runner's venv). It reads, and writes nothing anywhere but stdout
+in the jobs runner's venv). It reads, and writes nothing anywhere but stdout
 (or ``--out``):
 
 1. every staff member of the firm's case system (``GET /staff``, paged): name,
@@ -38,7 +38,7 @@ review note for SMD, who decides. Review notes give positions, never names; the
 staff report and the draft itself name people because they run where names
 live and stay there. This file carries none.
 
-USAGE (from the repo root, in the task runner's venv, on the ops workspace):
+USAGE (from the repo root, in the jobs runner's venv, on the ops workspace):
 
     python operator/runners/tasks/tools/draft_attorney_roster.py \\
         [--drafting <drafting inputs dir>] [--demand <demand inputs dir>] \\

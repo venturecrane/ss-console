@@ -1,4 +1,4 @@
-"""The matter's structured fields the demand task reads before the documents: the
+"""The matter's structured fields the demand job reads before the documents: the
 client's address (the privilege wall's key), the other side's insurer, the date
 of loss, the responsible attorney (the default signer), and the Medicals tab's
 provider rows and charges (the bill reconciliation). $0.
@@ -63,7 +63,7 @@ def defense_counsel(roles: list[dict[str, Any]]) -> list[str]:
 
 def from_client(client: Any, matter_id: str, *, dob: bool = False) -> dict[str, Any]:
     """``dob``: add the first client's date of birth (``client_dob``), only for a
-    task that builds exhibits; every other task's facts are as before it existed."""
+    job that builds exhibits; every other job's facts are as before it existed."""
     from smokeball_connector import form_letter_facts as flf
 
     errors: list[str] = []
@@ -120,7 +120,7 @@ def birth_date(contact: Any) -> str:
     return _birth_date(contact) if isinstance(contact, dict) else ""
 
 
-#: The reads whose failure HOLDS the task (review of #3074): the privilege wall
+#: The reads whose failure HOLDS the job (review of #3074): the privilege wall
 #: keys on the client's address, and the file names and the cross-check key on
 #: the client's name and the matter's number. "Could not look" is not "none".
 REQUIRED_READS = ("matter", "client contact")
@@ -145,7 +145,7 @@ def matter_number(seat: Any, matter_id: str) -> str | None:
     client = getattr(seat, "client", None)
     try:
         m = client.get(f"/matters/{matter_id}") if client is not None else None
-    except Exception:  # noqa: BLE001 - an unreadable matter is None, and None holds the task
+    except Exception:  # noqa: BLE001 - an unreadable matter is None, and None holds the job
         return None
     return (str(m.get("number") or "") or None) if isinstance(m, dict) else None
 

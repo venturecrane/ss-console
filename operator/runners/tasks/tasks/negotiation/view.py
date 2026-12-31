@@ -4,11 +4,11 @@ Read only. Two ways to choose the documents:
 
 * A RUN (``task_view``): the slot's new files by each matter's cursor (``scan``): the offer papers,
   at most ``scan.MAX_DOCS``, and the other new emails, for a look alone (``look``), at most ``look.MOST``.
-* GIVEN DOCUMENTS (``given_view``), for a hold-and-check run only, with no task: exactly the files named
-  (``--files``), or every file the kind's state holds for SMD or keeps new (``--held``: ``held.json`` and
+* GIVEN DOCUMENTS (``given_view``), for a hold-and-check run only, with no job: exactly the files named
+  (``--files``), or every file the lane's state holds for SMD or keeps new (``--held``: ``held.json`` and
   ``retrying.json``), each with its matter, oldest first, no cap. Nothing about the slot's cursor is read
   or moved.
-* THE HELD INDEX (``held_index``, ``--held --ids-only``): the same held set from the kind's state alone,
+* THE HELD INDEX (``held_index``, ``--held --ids-only``): the same held set from the lane's state alone,
   each file's id, its matter and its failed reads, with nothing fetched from Smokeball. A hold-and-check pages
   the held set from it, ``--files`` a slot at a time: every held document fetched and read in one call ran
   past the seat call's timeout on a held set of unknown size (2026-12-13).
@@ -104,7 +104,7 @@ def reader(
     pace: plan_budget.Pace | None = None,
 ) -> tuple[dict[str, list[dict[str, Any]]], Callable[[str], list[dict[str, Any]]]]:
     """The tabs read so far, and the reader that fills them (each matter's tabs read once; with ``ck``, read
-    back from the task's kept reads first, and kept)."""
+    back from the job's kept reads first, and kept)."""
     layout = seat_view.bind_layout(seat, str(env.get("negotiation_design") or "") or None)
     tabs: dict[str, list[dict[str, Any]]] = {}
     ck = ck or plan_budget.Checkpoint(None)
@@ -222,7 +222,7 @@ def task_view(
     ck: plan_budget.Checkpoint | None = None,
     pace: plan_budget.Pace | None = None,
 ) -> View:
-    """A run: the slot's new files by each matter's cursor. ``ck``: the task's kept reads (``plan_budget``).
+    """A run: the slot's new files by each matter's cursor. ``ck``: the job's kept reads (``plan_budget``).
     Written (the plan read), every read is kept and read back. Read only (the seat writer, ``write`` False),
     the open matters, the listings, the tabs of matters it does not plan and the earlier papers are read back,
     and what its "same run" check rests on is read FRESH: each planned document and its matter's tabs."""
@@ -258,7 +258,7 @@ def refresh_tabs(v: View, seat: Any, env: dict[str, Any], mids: set[str]) -> Non
 
 
 def held_ids(state: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
-    """The files the kind's state keeps for SMD (``held.json``) or keeps new (``retrying.json``), and the
+    """The files the lane's state keeps for SMD (``held.json``) or keeps new (``retrying.json``), and the
     matters ``held.json`` names for them."""
     held = state_mod.load(state / state_mod.HELD, [])
     rows = {
@@ -272,7 +272,7 @@ def held_ids(state: Path) -> tuple[list[str], dict[str, dict[str, Any]]]:
 
 
 def held_index(state: Path) -> list[dict[str, Any]]:
-    """The held set (``held_ids``) from the kind's state alone, nothing fetched: each file's id, its matter
+    """The held set (``held_ids``) from the lane's state alone, nothing fetched: each file's id, its matter
     (``held.json``'s, else the matter ``retrying.json`` keeps it under, else "" when the state names none)
     and its failed reads, in the state's order."""
     ids, rows = held_ids(state)
@@ -301,7 +301,7 @@ def held_index(state: Path) -> list[dict[str, Any]]:
 def given_view(
     work_kind: Any, env: dict[str, Any], seat: Any, scratch: Path, ids: list[str] | None, known: bool = True
 ) -> View:
-    """Exactly the files named (``ids``), or with None every file the kind's state holds or retries; each
+    """Exactly the files named (``ids``), or with None every file the lane's state holds or retries; each
     found on its matter, oldest saved first, no cap."""
     state = state_mod.state_dir(getattr(work_kind, "state_dir", None))
     held_rows: dict[str, dict[str, Any]] = {}
@@ -344,7 +344,7 @@ def given_view(
 
 def env_of_seat(work_kind: Any) -> dict[str, Any]:
     """What a run's envelope would carry, from the broker's root view (``negotiation_task_status``
-    ``settings``), for a hold-and-check run that has no task."""
+    ``settings``), for a hold-and-check run that has no job."""
     return {**work_kind.broker.settings(), "seed_saved_before": ""}
 
 

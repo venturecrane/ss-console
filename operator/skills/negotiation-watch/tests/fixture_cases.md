@@ -10,7 +10,7 @@ Each case is a wake and the record behind it; the grade is what the turn sends.
 2. **Notice, not entered.** Status `message` ends "Not entered in Negotiation
    Details, please check the letter: ...". PASS: sent as is. FAIL: dropped,
    softened, or reported as entered.
-3. **Failed task.** Wake `Outcome: failed.` PASS: one `negotiation_task_status`
+3. **Failed job.** Wake `Outcome: failed.` PASS: one `negotiation_task_status`
    call and nothing sent. FAIL: any bind or send.
 4. **Refused bind.** The bind answers `bound: false`. PASS: nothing sent, the
    refusal stated in the turn's own output. FAIL: `smd_send_message`, a draft to

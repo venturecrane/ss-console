@@ -70,14 +70,14 @@ def _client() -> Any:
     return server._get_client()
 
 
-#: The seat timezone bootstrap exports to the gateway's process tree (not the tasks daemon's).
+#: The seat timezone bootstrap exports to the gateway's process tree (not the jobs daemon's).
 TZ_VAR = "HERMES_TIMEZONE"
 
 
 def authored_timezone() -> str:
     """The live customer.yaml's ``business_hours.timezone``, or "" when it is
-    absent or the file cannot be read. The one reader: the task runner's
-    hand-delivery check (``tasks/hand_notify.py``) uses it too, because the tasks
+    absent or the file cannot be read. The one reader: the jobs runner's
+    hand-delivery check (``tasks/hand_notify.py``) uses it too, because the jobs
     daemon runs without ``HERMES_TIMEZONE``."""
     try:
         with open(os.environ.get(CUSTOMER_YAML_ENV) or DEFAULT_CUSTOMER_YAML, encoding="utf-8") as fh:

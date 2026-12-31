@@ -260,7 +260,7 @@ def test_the_five_minutes_start_at_the_gateways_first_answer_after_a_boot(seat) 
 
 
 def test_the_alarm_is_posted_to_the_console_and_never_handed_over(seat, monkeypatch) -> None:
-    """Handed, the workspace would answer an email the poller may yet deliver."""
+    """Handed over, the workspace would answer an email the poller may yet deliver."""
     handed = []
     monkeypatch.setattr(
         "shared.smd_owed.hand_over_no_reply", lambda ref, **_kw: handed.append(ref) is None

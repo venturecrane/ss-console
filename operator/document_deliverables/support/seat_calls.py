@@ -1,17 +1,17 @@
-"""Every call the workspace's seat driver makes to a client's seat, through one function.
+"""Every call the work runner's seat driver makes to a client's seat, through one function.
 
     call = RealSeat(seat_app, repo)
-    call("envelope", {"task": ...})    and the six other ops below.
+    call("envelope", {"job": ...})    and the six other ops below.
 
 Each op is a command SMD's hand work already runs, or the task runner's own
 code, so no seat release is needed:
 
-- ``envelope``: the queued task file, root on the seat (``cat`` of
-  ``<run>/drafting-queue/<task>.json``; written by the broker,
-  workspace_broker/drafting_ledger.py ``task_file``).
+- ``envelope``: the queued job file, root on the seat (``cat`` of
+  ``<run>/drafting-queue/<job>.json``; written by the broker,
+  workspace_broker/drafting_ledger.py ``job_file``).
 - ``library``: the firm's accepted library (``accepted.json`` and its kept
   ``files/<sha256>.docx`` under /var/lib/smd-config/specs/library, connector
-  SDK library/ledger.py): the accepted base of the task's document class and its
+  SDK library/ledger.py): the accepted base of the job's document class and its
   accepted examples, root on the seat.
 - ``rules``: the firm's recorded wording and layout rules
   (``classes/work_product/wording.json`` and ``layout.json``), root, written
@@ -32,16 +32,16 @@ code, so no seat release is needed:
   the firm has them now: each read by its own id, never through a listing
   (seat_pull.py), with ``pull_matter``'s downloader, under the name given.
 - ``file_version``: a revision's document as a NEW VERSION of the delivered
-  file, in place, by id, the way the old kind of work revises
-  (tasks/drafting/revise/versions.py): the file's version and its current bytes
+  file, in place, by id, the way the old lane revises
+  (jobs/drafting/revise/versions.py): the file's version and its current bytes
   are read first, and nothing is sent unless the bytes are still the ones the
   revision read (``base_sha256``); the connector's own compare-and-stop
   (``add_file_version`` handed the version read) refuses a change made between;
   then the file is downloaded by id and its sha256 compared. A file already
   holding our bytes is the same filing, done: a resume never versions twice.
-- ``stop``: ``python -m tasks.stop drafting <task>``, root (tasks/stop.py): a
-  queued task's envelope moves into its task dir and it ends stopped by SMD.
-- ``deliver``: ``python -m tasks.drafting.deliver_by_smd <task> <record> --by
+- ``stop``: ``python -m tasks.stop drafting <job>``, root (tasks/stop.py): a
+  queued job's envelope moves into its job dir and it ends stopped by SMD.
+- ``deliver``: ``python -m tasks.drafting.deliver_by_smd <job> <record> --by
   workrunner --notify``, dry run, then ``--confirm <digest>``, root
   (docs/runbooks/operator/drafting-deliver-by-smd.md): the Operator's own
   mailbox sends the one bound reply.
@@ -49,15 +49,15 @@ code, so no seat release is needed:
   SMD note: the broker's ``note_preview`` for the digest, then ``note_send``
   with it, which records the note and sends its words itself, once (seat_notes.py,
   workspace_broker/note_send.py, docs/runbooks/operator/smd-note.md). The
-  request's Graph id is read from the seat's request index by the task's
+  request's Graph id is read from the seat's request index by the job's
   ``message_ref`` (its internetMessageId), read only.
 
 Every op answers ``{"ok": bool, ...}`` with an ``error`` code when not ok, and
 is logged as its op and that code only. A medical chronology's own are in seat_chron.py; an SMD
 note's (``note_preview``, ``note_send`` and the reads a hand note takes) in seat_notes.py; a
-handed request's in seat_handed.py; the firm's answer to a
-task's fixed question in seat_answers.py; a matter's listing, parties and page readings (``order_listing``,
-``matter_parties``, ``page_readings``) in seat_order.py.
+hand-over's in seat_handed.py; the firm's answer to a
+job's fixed question in seat_answers.py; a matter's listing, parties and page readings (``order_listing``, ``matter_parties``,
+``page_readings``) in seat_order.py.
 """
 
 from __future__ import annotations
@@ -159,7 +159,7 @@ TIMEOUT_S = 900
 SPECS = "/var/lib/smd-config/specs"
 CONNECTOR_PYTHON = "/opt/connectors/smokeball/.venv/bin/python3"
 BY = "workrunner"
-#: tasks.stop's exit when its stop is requested and not yet recorded by the kind of work.
+#: tasks.stop's exit when its stop is requested and not yet recorded by the lane.
 NOT_YET_RECORDED = 3
 
 
@@ -206,7 +206,7 @@ def layout(repo: Path) -> dict[str, str]:
 
 
 def library_name(key: str, n: int, entry: dict[str, Any]) -> str:
-    """A library file's name in a task's inputs: whose it is and, for an example, the kind of set.
+    """A library file's name in a job's inputs: whose it is and, for an example, the kind of set.
 
     The firm keeps a base and examples for the firm and for each attorney whose papers differ (two formats
     were found on the first firm, 2026-12-06), and an example for each kind of set; the name is how the
@@ -273,7 +273,7 @@ class RealSeat(
         if not seat_app.startswith("hermes-"):
             raise ValueError("the seat app is hermes-<slug>")
         self.app, self.slug, self.repo, self.log = seat_app, seat_app[len("hermes-") :], repo, log
-        #: Where read-backs download, emptied after each: the task's own (seat_task ``main``), so two tasks
+        #: Where read-backs download, emptied after each: the job's own (seat_task ``main``), so two jobs
         #: filing at once never remove each other's download.
         self.scratch = scratch or Path(tempfile.mkdtemp(prefix="workrunner-readback-"))
         self.layout = layout(repo)
@@ -354,10 +354,10 @@ class RealSeat(
         return {"ok": True, "task": known_fields(json.loads(data))}
 
     def op_kept_envelope(self, task: str, envelope_op: str = "envelope") -> dict[str, Any]:
-        """The copy a task's dir keeps once the seat claimed it, for the queue ``envelope_op`` reads (the
-        document queue's, or a kind's). A dry sitting's read (``DrySeat``, a past request replayed), or one a
-        real caller follows with the seat's own claim check (the kind's take: the workspace holds it). Never a
-        plain real read: a task the seat already ran is never run or filed again (review of #4608)."""
+        """The copy a job's dir keeps once the seat claimed it, for the queue ``envelope_op`` reads (the
+        document queue's, or a lane's). A dry sitting's read (``DrySeat``, a past request replayed), or one a
+        real caller follows with the seat's own claim check (the lane's take: the workspace holds it). Never a
+        plain real read: a job the seat already ran is never run or filed again (review of #4608)."""
         from document_deliverables.support.work_kind_queues import WORK_KIND_QUEUES
 
         if envelope_op in WORK_KIND_QUEUES:
@@ -368,8 +368,8 @@ class RealSeat(
         return {"ok": True, "task": known_fields(json.loads(data))}
 
     def op_matter_attorney(self, matter_id: str, request: str) -> dict[str, Any]:
-        """Whose examples, base and rules the task takes (library_choice.decide): the matter's responsible
-        attorney, read on the seat the drafting kind's way, checked against the seat's roster, unless the
+        """Whose examples, base and rules the job takes (library_choice.decide): the matter's responsible
+        attorney, read on the seat the drafting lane's way, checked against the seat's roster, unless the
         request names one of the firm's attorneys."""
         got = self._connector(ATTORNEY_SCRIPT, matter_id)
         if not got.get("ok"):
@@ -402,7 +402,7 @@ class RealSeat(
         others_dir: str | None = None,
     ) -> dict[str, Any]:
         """The accepted base and examples of ``kind``; with ``whose`` (op_matter_attorney's), only the files
-        that attorney's task takes, each kind of set's own or the firm's (library_choice.choose), recorded
+        that attorney's job takes, each kind of set's own or the firm's (library_choice.choose), recorded
         beside the examples. With nothing under ``kind``, ``kinds``: every kind name the library holds a base or an example under. ``others_dir``: the lead's own
         layout, each file once and the other attorneys' kept apart (library_lead.py). Where the firm names one
         person's papers for its standard (firm_standard.py), ``standard``: what the lead is told of it."""
@@ -431,7 +431,7 @@ class RealSeat(
                 (Path(folder) / name).write_bytes(base64.b64decode(entry["data"]))
                 kept[key].append({"name": name, "set_type": entry.get("set_type"), "tier": tier})
         if not kept["base"] and laid["examples"]:
-            # No accepted base: the newest of the task's own examples is its base. It is still the firm's own
+            # No accepted base: the newest of the job's own examples is its base. It is still the firm's own
             # document, so nobody is asked; only no base and no example asks (the lay-out's own rule). A paper
             # standing for the firm's (firm_standard.py) is one only where there is no other.
             newest = max(laid["examples"], key=lambda e: ("standard_of" not in e, str(e.get("accepted_at") or "")))
@@ -454,12 +454,12 @@ class RealSeat(
         every: bool = False,
         unread: bool = False,
     ) -> dict[str, Any]:
-        """The firm's wording and layout rules for this kind, the firm-wide ones and those of the task's attorney
+        """The firm's wording and layout rules for this kind, the firm-wide ones and those of the job's attorney
         (``whose``, op_matter_attorney's, never whoever sent the request: a paralegal asking about an
         attorney's matter gets that attorney's rules). Without it, the requester's, the roster's by their
         email, as before the attorney was read. One numbered rules.txt (firm_rules.py). ``kind`` may be a library
         slot's name: its kind's rules. ``every``: the lead's, the other kinds' after them (firm_rules ``for_lead``).
-        ``unread``: the task's attorney could not be read, and rules.txt says so. The lead's own Library folder takes
+        ``unread``: the job's attorney could not be read, and rules.txt says so. The lead's own Library folder takes
         SMD's working notes beside them (working_notes.py); a recipe's ``inputs/`` never does."""
         slot, folder = kind, Path(dest).parent
         kind, variant = firm_rules.kind_of(kind)
@@ -523,7 +523,7 @@ class RealSeat(
                 not_read.append({"name": shown_name(row), "why": why_not_read(row)})
         shutil.rmtree(folder.parent / ".pull", ignore_errors=True)
         # Every exact name laid out, beside the folder: the no-marks check holds these strings, and only these,
-        # in a document the task makes (records_contract.file_marks.read_layout).
+        # in a document the job makes (records_contract.file_marks.read_layout).
         file_marks.write_layout(folder, written)
         if any(f["why"] == "no_space" for f in not_read):
             return {"ok": False, "error": "no_space", "files": laid}
@@ -571,7 +571,7 @@ class RealSeat(
             "--by",
             BY,
             "--why",
-            "answered by the workspace",
+            "answered by the work runner",
         ]
         done = self._root(argv)
         if done.returncode == NOT_YET_RECORDED:
@@ -581,7 +581,7 @@ class RealSeat(
         if done.returncode != 0:
             return {"ok": False, "error": f"stop_exit_{done.returncode}"}
         # Exit 0 is also "already stopped by <someone>" and "already ended failed": only a stop read back
-        # as the workspace's own (tasks/stop.py prints who stopped it) lets this task be delivered.
+        # as the work runner's own (tasks/stop.py prints who stopped it) lets this job be delivered.
         lines = done.stdout.decode("utf-8", "replace").splitlines()
         ours = any(
             ln.startswith((f"after: state=stopped_by_smd by={BY} ", f"already stopped by {BY}:")) for ln in lines
@@ -615,7 +615,7 @@ class RealSeat(
     def op_measures(
         self, work_kind: str, task: str, limits: dict[str, Any], measures: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        """A task's limits as they stood (and measurements), on its seat row (task_measures.py)."""
+        """A job's limits as they stood (and measurements), on its seat row (task_measures.py)."""
         argv = [self.layout["TASKS_PYTHON"], "-m", "tasks.task_measures", work_kind, task]
         argv += ["--limits", json.dumps(limits, sort_keys=True)]
         done = self._root(argv + (["--measures", json.dumps(measures, sort_keys=True)] if measures else []))
@@ -628,7 +628,7 @@ class RealSeat(
         return {"ok": False, "error": f"measures_exit_{done.returncode}"}
 
     def op_deliver(self, task: str, record: dict[str, Any], confirm: str | None, notify: bool = True) -> dict[str, Any]:
-        """The task's delivery recorded (dry run, or confirm with its digest). ``notify`` (the default) arms the
+        """The job's delivery recorded (dry run, or confirm with its digest). ``notify`` (the default) arms the
         delivery email; off, the delivery is recorded and nothing is sent (the caller sends its own line)."""
         path = f"/tmp/workrunner-record-{task}.json"
         with self._placed(path, json.dumps(record).encode()) as placed:
@@ -666,7 +666,7 @@ class RealSeat(
         The confirm run is ``note_send``: the broker records the note and sends its words itself, once per
         email and words, with no wake and no model. ``sent``, ``already_sent`` and ``unknown`` are asked:
         ``unknown`` is a send that was attempted and may have reached the firm, never resent (the seat records
-        it ``unknown`` for a person, and the task's asked mark keeps ``unknown``), so it is never handed back
+        it ``unknown`` for a person, and the job's asked mark keeps ``unknown``), so it is never handed back
         as "not asked": someone asking again in other words would ask the firm twice. The old route counted a
         recorded note asked the same way. If it never went, the question's wait runs out. ``refused``, ``failed`` and
         a lost answer are not, and the caller may ask the same confirm again, which answers what the first
@@ -690,7 +690,7 @@ class RealSeat(
         return {"ok": False, "error": f"note_{outcome or 'no_outcome'}"}
 
 
-#: The take's own writes, for every kind of work whose take RealSeat answers (seat_take ``TakeOps``): a repeat of one
+#: The take's own writes, for every lane whose take RealSeat answers (seat_take ``TakeOps``): a repeat of one
 #: already made answers "already so" (workspace_take.py, exit 4) and writes nothing, so asking one again when it
 #: never reached the seat is safe, like a read (``again``).
 TAKE_WRITES = frozenset(

@@ -11,7 +11,7 @@ is the one that changed.
 
     python3 bin/goldens/golden_manifest.py <operator dir>
 
-Run with the task runner's interpreter (the harness imports the runner). A
+Run with the jobs runner's interpreter (the harness imports the runner). A
 module the tree does not have yet is left out (nothing to lose).
 """
 
@@ -59,7 +59,7 @@ NORMALISERS: dict[str, tuple[str, ...]] = {
 DECISIONS = "hermes-smd-overlay/tests/decisions"
 FROZEN = ("recorder.py", "census.py", "tables.py", "cases.py", "drive.py", "replay.py")
 #: The reader family's instrument (wave 5), under ``operator/``: frozen the same
-#: way for the PRs that move every kind of work onto one reader, one downloader and one
+#: way for the PRs that move every lane onto one reader, one downloader and one
 #: page store (``reader_frozen.<name>``). A changed fixture, recorder, entry
 #: point or census is a changed normaliser, named in
 #: ``allowed-instrument-changes.json``.

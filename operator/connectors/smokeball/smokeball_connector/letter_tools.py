@@ -11,7 +11,7 @@ trusted, and filed one page RANGE at a time against one resolved matter.
 WHY A SECOND READ TOOL RATHER THAN ``read_attachment_text``. That tool's
 ``_READABLE_METHODS`` deliberately excludes vision, so an invoice figure can
 never come from a machine transcription, and it is reachable from the money
-tools. Widening it to transcribe would widen those too. This tool is the
+lane. Widening it to transcribe would widen that lane too. This tool is the
 other shape: it transcribes, it reports no figures, and nothing it returns
 reaches an expense.
 
@@ -47,16 +47,16 @@ from .resolution_token import verify as verify_resolution
 #: Refusing with the page count keeps the failure loud.
 MAX_TEXT_CHARS = 300_000
 
-#: The ceiling this tool assumes for one TRANSCRIBED page when it estimates, before
+#: The ceiling this lane assumes for one TRANSCRIBED page when it estimates, before
 #: any spend, whether a bundle can fit under ``MAX_TEXT_CHARS``. A dense typed
 #: letter page is roughly 3,000 characters; 4,000 is generous, so the estimate
 #: only refuses a bundle that would almost certainly be refused after paying.
 SCANNED_PAGE_CHARS_CEILING = 4_000
 
-#: This tool's OWN page cap: how many pages one bundle may send to
+#: This lane's OWN page cap: how many pages one bundle may send to
 #: transcription. A day's post runs past the shared 40-page cap
-#: (``vision.DEFAULT_PAGE_CAP``, which fences the task runner and ``read_document``
-#: too), so the tool carries its own, and the shared one is left alone.
+#: (``vision.DEFAULT_PAGE_CAP``, which fences the jobs runner and ``read_document``
+#: too), so the lane carries its own, and the shared one is left alone.
 DEFAULT_POST_PAGE_CAP = 80
 
 #: The unreadable vocabulary. The first two are the same words

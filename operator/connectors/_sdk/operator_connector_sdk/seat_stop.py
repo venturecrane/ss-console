@@ -2,7 +2,7 @@
 
 A client's Pause, and SMD's own cost or fault stop, both leave ``HARD_STOP`` in the file the gateway's breaker keeps
 (``hermes-smd-overlay/shared/cost_breaker.py``). The gateway holds its own turns on it; everything outside the gateway
-(the kinds, a handed request, a write to the client's system by a named writer) asks here. Standard library only, and
+(the job lanes, the hand-over, a write to the client's system by a named writer) asks here. Standard library only, and
 read-only: asking never makes the file.
 
 No file is a seat nobody has paused (a fresh Machine). A file that is there and cannot be read is held like a pause,

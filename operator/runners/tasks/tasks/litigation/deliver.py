@@ -7,7 +7,7 @@ refusal. The filing is ``tasks/filing.file_into_standing_folder`` (wave 3, one
 way to file into a firm's Smokeball); what it keeps are the lessons the upload
 stage paid for:
 
-* the file's name is this task's own (date + task suffix), so a name already in
+* the file's name is this job's own (date + job suffix), so a name already in
   the folder that this run did not send is somebody else's: refused (held);
 * a send is recorded as an intent BEFORE ``add_file`` and as sent after it,
   and a name with either row is never sent again (a lost response must not
@@ -46,7 +46,7 @@ def file_workbook(
     record: str = "delivery.json",
 ) -> dict[str, Any]:
     """``{folder_id, file_id, name, size, sha256}`` once read back and equal.
-    ``record`` names this file's own send record: each workbook a task files
+    ``record`` names this file's own send record: each workbook a job files
     (the list, then its one-sheet-per-case copy) keeps its own, so a resume
     never resends either. Raises ``LitigationHold`` or ``LitigationFailed``."""
     try:

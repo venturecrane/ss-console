@@ -169,7 +169,7 @@ to SMD has already been rendered and is sent by the platform, so you compose
 and send nothing about it. In review mode you reply to nobody and send nothing.
 
 1. Call `operator_help_signals` with `scope: "review"`. It returns counts only:
-   requests and repeat asks, held and failed tasks by kind of work and hold class, the
+   requests and repeat asks, held and failed tasks by lane and hold class, the
    struggles noted, and per struggle kind its `occurrences`, `senders`, the
    `tips` that answer it and whether it is `actionable` (at least 3 times from
    at least 2 people in 7 days). It also returns `promotable` (actionable kinds

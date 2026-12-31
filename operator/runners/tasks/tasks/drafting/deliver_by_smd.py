@@ -1,18 +1,18 @@
-"""Record a document SMD drafted and filed by hand as the drafting task's delivery.
+"""Record a document SMD drafted and filed by hand as the drafting job's delivery.
 
-    python -m tasks.drafting.deliver_by_smd <task_id> <record.json> --by <you> [--notify] --dry-run
-    python -m tasks.drafting.deliver_by_smd <task_id> <record.json> --by <you> [--notify] --confirm <digest>
+    python -m tasks.drafting.deliver_by_smd <job_id> <record.json> --by <you> [--notify] --dry-run
+    python -m tasks.drafting.deliver_by_smd <job_id> <record.json> --by <you> [--notify] --confirm <digest>
 
 RECORDING SENDS NO EMAIL (2026-11-24). By default this records the delivery
-and arms NO wake: the attorney is not emailed. ``--notify`` arms the kind's
+and arms NO wake: the attorney is not emailed. ``--notify`` arms the lane's
 DELIVER wake, so the Operator emails him in his request thread naming the
 recorded files, and it is refused unless every file is on the matter in
 Smokeball now and was filed today (or the record carries ``filed_at`` within
 24 hours): ``tasks/hand_notify.py``. ``--quiet`` is still accepted and changes
 nothing. The dry run says in one line whether an email will be sent.
 
-Root only, on the seat, with the tasks venv's python. It talks to the broker and
-reads the task dirs exactly as the runner daemon does, from the same environment
+Root only, on the seat, with the jobs venv's python. It talks to the broker and
+reads the job dirs exactly as the runner daemon does, from the same environment
 names (`ENV` below, each taken from its home: `daemon`, `seat_config`,
 `drafting_work_kind`); any of those the shell does not set is read from the running
 daemon's own environment, by name only (`hand_delivery.daemon_env`), so a bare
@@ -20,28 +20,28 @@ root shell needs nothing exported.
 
 WHY THIS EXISTS (2026-11-19). Twice in one evening an attorney asked for a
 change to a document SMD had drafted and filed by hand for a request the
-Operator could not finish. The seat's own task for that request had been stopped
-by SMD, so the task store held no DELIVERED draft of that class on the matter.
+Operator could not finish. The seat's own job for that request had been stopped
+by SMD, so the job store held no DELIVERED draft of that class on the matter.
 The broker's revise routing (`drafting_verbs._route`) reads exactly that, so the
 change request queued a fresh full draft, and the reply told the attorney how
-the earlier draft was made. After this tool the task store says what happened:
+the earlier draft was made. After this tool the job store says what happened:
 the draft was delivered, as these files, and the next request in that thread
 revises them in place.
 
-What it writes, in the drafting kind's own order (`drafting_work_kind._report`:
+What it writes, in the drafting lane's own order (`drafting_work_kind._report`:
 the proof before the record), so the row is never delivered without its proof:
 
   1. one `DELIVERY_PROVEN` row with each file's id, size and sha256, in the same
      order as the files, which is what `DraftingLedger.proven_files` pairs by;
   2. the ledger row moves `failed` -> `running` -> `delivered`, with the folder
      and the files (name, size, role);
-  3. the task's daemon state goes terminal (`delivered`), with no wake; with
-     `--notify` (and its checks passed), the kind's own DELIVER wake pending
+  3. the job's daemon state goes terminal (`delivered`), with no wake; with
+     `--notify` (and its checks passed), the lane's own DELIVER wake pending
      (the daemon dispatches it and arms the reply watch).
 
 A run cut short is finished by running it again: a `running` row, or a
 `delivered` row carrying exactly this record's folder and files while the
-daemon state still says the task ended, is taken as this tool's own write. The
+daemon state still says the job ended, is taken as this tool's own write. The
 proof row is written again then (the ledger reads the last one).
 
 Without ``--notify`` it verifies nothing against Smokeball: the filing step
@@ -52,19 +52,19 @@ The wake says the delivery was SMD's, by hand, and that no firm-rules check
 ran unless the record carries ``"firm_rules_checked": true``; the DELIVER reply
 never says the document was checked against the firm's rules otherwise.
 
-What it refuses (nothing is written): a HELD task (withdraw it first with
+What it refuses (nothing is written): a HELD job (withdraw it first with
 `tasks.stop`: a held row may move only to failed, and a failed row that SMD did
 not write would show the firm's portal "Could not finish drafting a document"
-at the moment SMD records the delivery); a task still running or queued; a task
+at the moment SMD records the delivery); a job still running or queued; a job
 already delivered, with a wake still to go, or with a delivered reply already
-claimed; another live task for the same request email and class (the ledger's
-unique index would refuse the move part way); a task dir with no envelope; a
+claimed; another live job for the same request email and class (the ledger's
+unique index would refuse the move part way); a job dir with no envelope; a
 record missing its folder or any file's id, name, size or sha256. The live run
 must repeat the dry run's digest.
 
 THE ANSWERS MATCH THE SERVED SET (2026-12-02). Every record is checked
-against the task's served sets before anything is written, and what was not
-checked is stored and printed: ``filed_answers.py``. A stopped task that gets
+against the job's served sets before anything is written, and what was not
+checked is stored and printed: ``filed_answers.py``. A stopped job that gets
 no hand filing at all is recorded so with ``--no-hand-filing <reason>``:
 ``no_hand_filing.py``.
 """
@@ -100,26 +100,26 @@ from .forms import saved as form_saved
 from .filed_answers import NO_FILING_REASONS, _Answers, check_answers
 
 REPLY_KIND = "drafting_task"
-#: The ledger state a hand delivery is recorded from: a task that failed, or one
+#: The ledger state a hand delivery is recorded from: a job that failed, or one
 #: SMD stopped (`tasks.stop` records it `failed` with a `stopped_by_smd:` reason).
 RECORDABLE_FROM = frozenset({"failed"})
-#: Daemon states of a task that has ended (the stop's own is `stopped_by_smd`).
+#: Daemon states of a job that has ended (the stop's own is `stopped_by_smd`).
 ENDED_DAEMON = frozenset({"failed", "stopped_by_smd"})
-#: The roles the kind files under (`drafting/finish.py`); the revise path keys on them.
+#: The roles the lane files under (`drafting/finish.py`); the revise path keys on them.
 #: An exhibit PDF and an exhibit index filed beside the responses (2026-12-07: the work
-#: runner cuts them in code) keep their own roles, as the kind's own build files them
+#: runner cuts them in code) keep their own roles, as the lane's own build files them
 #: (``exhibit_stage``, ``exhibit_change``): a change request's units are its drafts only
 #: (``drafting_revise_units.collect``), and the broker holds a change to a delivery
 #: with exhibits for SMD (``drafting_route._exhibits_by_smd``).
 #: A court's form code filled on the firm's own copy (form interrogatories, 2026-12-13) keeps its own role
 #: ``form``: never a unit a change request revises (``drafting_revise_units.collect`` takes drafts only), and the
-#: task's document where it filed no Word draft (``DOCUMENT_ROLES``).
+#: job's document where it filed no Word draft (``DOCUMENT_ROLES``).
 ROLES = ("draft", "attorney_notes", "exhibit", "exhibit_index", "form")
 #: The roles a first draft's record must name one of: a Word draft, or a court form when that was all it made.
 DOCUMENT_ROLES = ("draft", "form")
 QUIET = hand_notify.NO_WAKE
 #: What the tool needs from the daemon's environment (`daemon.build`, `drafting_work_kind.build_work_kind`).
-#: The rate card is one of them: without it a task's spend is priced from a path the seat does not
+#: The rate card is one of them: without it a job's spend is priced from a path the seat does not
 #: have, and the record falls back to the row's own cents (seen on the firm seat, 2026-11-20).
 ENV = (
     daemon_mod.SOCKET_ENV,
@@ -165,7 +165,7 @@ def parse_record(rec: Any, *, revision: bool = False) -> dict[str, Any]:
 
 
 def _coverage(rec: dict[str, Any]) -> list[str]:
-    """A planned task's reply lines (who its sets cover, and who not and why), each one the request planner's
+    """A planned job's reply lines (who its sets cover, and who not and why), each one the request planner's
     fixed words can make (records_contract.order ``checked_reply_lines``); [] when the record carries none."""
     if rec.get("coverage") is None:
         return []
@@ -176,7 +176,7 @@ def _coverage(rec: dict[str, Any]) -> list[str]:
 
 
 def _twin(d: Any, row: dict[str, Any]) -> str | None:
-    """Another live task (not failed) for this task's request email and class:
+    """Another live job (not failed) for this job's request email and class:
     the ledger's unique index (request_ref, document_class) would refuse the
     failed -> running move after the proof had landed."""
     client = hand_delivery.client(d)
@@ -275,8 +275,8 @@ def plan(
 
 
 def _is_revision(d: Any, task_id: str) -> bool:
-    """Whether the task's envelope is a revision's (its ``revise`` block); unreadable is not one, and
-    ``_recordable_row`` refuses that task anyway."""
+    """Whether the job's envelope is a revision's (its ``revise`` block); unreadable is not one, and
+    ``_recordable_row`` refuses that job anyway."""
     try:
         env = both_names.read_json(Path(d.task_dir(task_id)) / "envelope.json")
     except (OSError, ValueError):
@@ -285,11 +285,11 @@ def _is_revision(d: Any, task_id: str) -> bool:
 
 
 def _recordable_row(d: Any, task_id: str, facts: dict[str, Any], files: list[dict[str, Any]]) -> dict[str, Any]:
-    """The task's ledger row, when this tool may record it. Raises Refused."""
+    """The job's ledger row, when this tool may record it. Raises Refused."""
     first = d.broker.status(task_id)
     if first is not None and first.get("state") == "held":
         raise Refused(
-            f"task {task_id} is held. Withdraw it first (operator/bin/work-kind-proof.sh <seat> withdraw drafting "
+            f"job {task_id} is held. Withdraw it first (operator/bin/work-kind-proof.sh <seat> withdraw drafting "
             f"{task_id} --by <you> --why '<reason>'), then record the delivery; nothing was written"
         )
 
@@ -302,7 +302,7 @@ def _recordable_row(d: Any, task_id: str, facts: dict[str, Any], files: list[dic
         noun="drafting",
         recordable=RECORDABLE_FROM,
         resumable_daemon=ENDED_DAEMON,
-        refused_why="only a failed or withdrawn task is recorded as delivered by SMD",
+        refused_why="only a failed or withdrawn job is recorded as delivered by SMD",
         requester_keys=("requester", "message_ref"),
         reply_kind=REPLY_KIND,
         finishable=ours,
@@ -310,21 +310,21 @@ def _recordable_row(d: Any, task_id: str, facts: dict[str, Any], files: list[dic
     twin = _twin(d, row)
     if twin is not None:
         raise Refused(
-            f"task {twin} is live for the same request email and document class; recording {task_id} "
+            f"job {twin} is live for the same request email and document class; recording {task_id} "
             "would collide with it. Nothing was written"
         )
     return row
 
 
 def apply(d: Any, p: dict[str, Any]) -> None:
-    """The served sets kept first, as the kind of work keeps a delivery's
+    """The served sets kept first, as the lane keeps a delivery's
     (``drafting_work_kind._report``): a later change pins each filed set to the
     request numbers served (``revise/set_run.py``), never renumbers unchecked."""
     form_saved.keep(d.run_dir, p["task_id"], d.task_dir(p["task_id"]) / "data", units=False)
     hand_delivery.apply(d, p)
 
 
-#: A served set SMD owed on a delivered response task (``served_deliver.py``).
+#: A served set SMD owed on a delivered response job (``served_deliver.py``).
 from .served_deliver import apply_set, apply_told, plan_set, plan_told  # noqa: E402 - served_deliver imports names defined above, so it loads after them
 
 
@@ -343,7 +343,7 @@ def _run_none(d: Any, a: Any) -> int:
 
 
 def _run_set(d: Any, a: Any) -> int:
-    """``--set``: the dry run and the confirmed live run, as for a whole task;
+    """``--set``: the dry run and the confirmed live run, as for a whole job;
     with ``--told``, the attorney was told and the set is marked so."""
     if a.told:
         return hand_delivery.run_cli(
@@ -398,8 +398,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--quiet", action="store_true", help="accepted for older commands; recording sends no email anyway")
     ap.add_argument("--dry-run", action="store_true", help="print what would be written and its digest; write nothing")
     ap.add_argument("--confirm", default=None, help="the digest the dry run printed")
-    ap.add_argument("--by", default="", help="who at SMD filed the documents (required to record a whole task)")
-    ap.add_argument("--set", dest="set_label", default=None, help="a served set SMD owed on a delivered response task")
+    ap.add_argument("--by", default="", help="who at SMD filed the documents (required to record a whole job)")
+    ap.add_argument("--set", dest="set_label", default=None, help="a served set SMD owed on a delivered response job")
     ap.add_argument("--told", action="store_true", help="with --set: the attorney was told the set is filed")
     ap.add_argument(
         "--unchecked-reason",
@@ -411,15 +411,15 @@ def main(argv: list[str] | None = None) -> int:
         "--no-hand-filing",
         choices=NO_FILING_REASONS,
         default=None,
-        help="record that this stopped task gets no hand filing, and why (no record file)",
+        help="record that this stopped job gets no hand filing, and why (no record file)",
     )
     a = ap.parse_args(argv)
     if a.no_hand_filing and (a.record or a.set_label or a.notify):
-        ap.error("--no-hand-filing takes the task id only")
+        ap.error("--no-hand-filing takes the job id only")
     if not a.record and not (a.set_label and a.told) and not a.no_hand_filing:
         ap.error("the record is required (only --set ... --told takes none)")
     if a.notify and (a.quiet or a.set_label):
-        ap.error("--notify is for a whole task's record, and never with --quiet")
+        ap.error("--notify is for a whole job's record, and never with --quiet")
     if a.record and not a.set_label and not a.by.strip():
         ap.error("--by is required: who at SMD filed the documents")
     names = (*ENV, *hand_notify.ENV_NAMES) if a.notify else ENV

@@ -14,11 +14,11 @@ other finding reaches the session that can act on it.
    `.claude/bin/requests`, `.claude/bin/register list`). Name the evidence for
    every claim (the command and what it returned).
 2. **Decide whose it is.**
-   - **Already resolved or not real** (the task later delivered, the item is our
+   - **Already resolved or not real** (the job later delivered, the item is our
      own test, the problem stopped and nobody is owed anything): say so with the
      evidence. That is "handled".
    - **Work for an agent** (a defect in code or config, a seat to rebuild, a free
-     resume, a task to read): describe it precisely under FIXES (file, change, why).
+     resume, a job to read): describe it precisely under FIXES (file, change, why).
      Do not change code, deploy, rebuild a seat, restart anything, or send any
      message to a client yourself. A session picks these up from `/sos`; the
      Captain is not asked to approve them, because they are agent calls.
@@ -35,10 +35,10 @@ other finding reaches the session that can act on it.
      sweep) has already cleared what is safe to clear. Under FIXES, name the
      workspace and its reading for a session to look at what is left. Never
      propose clearing `~/outbox`, `~/inbox`, `~/cases`, or the text and data
-     the tidy keeps in task and archive folders. If what is left is kept work, the
+     the tidy keeps in job and archive folders. If what is left is kept work, the
      volume must grow, and that is spend: NEEDS YOU.
 3. Never print a secret value, a client document's contents, or an email body.
-   Matter numbers, task refs and card ids are fine.
+   Matter numbers, job refs and card ids are fine.
 
 ## The report (stdout, exactly this shape, nothing before it)
 

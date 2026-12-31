@@ -4,7 +4,7 @@ Details tabs, the plaintiffs they belong to, and how a matter the watch has neve
 Lifted from ``run.py`` (2026-12-08) when the watch moved onto the firm's workspace: the old route
 (``run.NegotiationRun``) and the seat's commands for the workspace (``plan_by_workspace``,
 ``enter_by_workspace``) read the tabs and seed a matter through these, so there is one rule.
-Read only: nothing here writes the firm's records or the kind's state.
+Read only: nothing here writes the firm's records or the lane's state.
 """
 
 from __future__ import annotations

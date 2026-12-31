@@ -1,4 +1,4 @@
-"""What the negotiation kind's submit reads from the seat's customer.yaml, each
+"""What the negotiation lane's submit reads from the seat's customer.yaml, each
 reader one small, testable function. All authored, none from the model:
 
 * the skill entry ``negotiation-watch`` (listed, enabled, ``initiation``), its
@@ -118,7 +118,7 @@ def firm_domains(path: str | Path) -> list[str]:
     """The firm's own mail domains: the whole-domain grants of its organization roster
     (``scope.inbound_allow_from``, ADR 0055: ``@<the firm's domain>``), sorted. The seat decides by
     them whose message makes an offer (``tasks.negotiation.votes``: the firm's, or the other side's).
-    A person's address on the roster (a person at SMD) is not the firm's domain. Unreadable or
+    A person's address on the roster (an SMD operator's) is not the firm's domain. Unreadable or
     unauthored is empty, and the seat's writer then refuses to decide whose any message is."""
     from .recipient_policy import split_authored
 

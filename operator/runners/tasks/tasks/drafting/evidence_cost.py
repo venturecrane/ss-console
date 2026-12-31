@@ -7,7 +7,7 @@ index, checks every cited sentence against its pages, writes the notes and
 reviews: a flat tail cannot stand for that, and a 3,631-page file is not a
 30-page one. This projects each stage's tokens from the file's real page and
 character counts (``extracted.jsonl``) and prices them at the rate card the
-kind of work bills from (``budget.PRICING_DEFAULT`` on a seat; the tree's copy of the
+lane bills from (``budget.PRICING_DEFAULT`` on a seat; the tree's copy of the
 same file, ``operator/adapter/cost_telemetry/anthropic_pricing.json``, off
 one). It replaces the digest, condense and flat tail on this path;
 transcription stays priced per scanned page (``demand/preflight.py``). There
@@ -22,7 +22,7 @@ against, and ``over_cap`` says when it exceeds ``budget.per_job_cap_usd``;
 
 ``python -m tasks.drafting.evidence_cost <task_dir> [--inputs DIR]
 [--pricing FILE] [--class CLS] [--chars-per-token R]`` prints the projection
-over a task's ``data/extracted.jsonl``: the $0 step, no model call, no seat,
+over a job's ``data/extracted.jsonl``: the $0 step, no model call, no seat,
 and no exemplar files needed (only the config is read; pins are not checked).
 """
 
@@ -183,7 +183,7 @@ def load_pricing(path: Path) -> Any:
 
 
 def pricing_path(explicit: str | None) -> Path:
-    """The card the kind bills from: given, the seat's env or default, else the tree's copy."""
+    """The card the lane bills from: given, the seat's env or default, else the tree's copy."""
     from .. import budget as budget_mod
 
     if explicit:
@@ -197,7 +197,7 @@ def pricing_path(explicit: str | None) -> Path:
     if got is None:
         raise PricingNotFound(
             f"no rate card: not at ${budget_mod.PRICING_ENV}, {budget_mod.PRICING_DEFAULT}, or in a checkout's "
-            "operator/adapter/cost_telemetry/; pass --pricing <the anthropic_pricing.json the kind of work bills from>"
+            "operator/adapter/cost_telemetry/; pass --pricing <the anthropic_pricing.json the lane bills from>"
         )
     return got
 
@@ -222,7 +222,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m tasks.drafting.evidence_cost")
     ap.add_argument("task_dir")
     ap.add_argument("--inputs", default=None, help="the drafting inputs dir (default: the seat's)")
-    ap.add_argument("--pricing", default=None, help="the rate card (default: the one the kind of work bills from)")
+    ap.add_argument("--pricing", default=None, help="the rate card (default: the one the lane bills from)")
     ap.add_argument("--class", dest="cls", default="mediation_brief")
     ap.add_argument("--chars-per-token", type=float, default=CHARS_PER_TOKEN, help="a measured ratio, if any")
     a = ap.parse_args(argv)

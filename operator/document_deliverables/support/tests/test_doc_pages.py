@@ -1,4 +1,4 @@
-"""``cut_pages`` and ``pdf_facts`` on the document tasks' Doorways (the seat's and the rehearsal's): one cut."""
+"""``cut_pages`` and ``pdf_facts`` on the document jobs' Doorways (the seat's and the rehearsal's): one cut."""
 
 from __future__ import annotations
 
@@ -169,7 +169,7 @@ def test_the_same_pages_are_cut_once_and_a_full_volume_defers_the_step(
 
 
 def stored(root: Path, data: bytes, page: int, text: str, method: str = "0123456789ab") -> None:
-    """A page reading where a kind's transcription keeps it (tasks/matter/store: pages/<sha>/<method>/<page>.json)."""
+    """A page reading where a lane's transcription keeps it (jobs/matter/store: pages/<sha>/<method>/<page>.json)."""
     where = root / "pages" / hashlib.sha256(data).hexdigest() / method
     where.mkdir(parents=True, exist_ok=True)
     (where / f"{page}.json").write_text(json.dumps({"text": text, "matter_ids": ["m-1"]}))
@@ -236,7 +236,7 @@ def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """The page store is on the seat's volume (seat layout ``tasks_textcache``); a workspace has no page store
-    setting (tasks/matter/store ENV) and no copy of it. FALSIFIER: read the workspace's own environment and the
+    setting (jobs/matter/store ENV) and no copy of it. FALSIFIER: read the workspace's own environment and the
     scanned complaint is blank, so the request planner quotes no defendant from it."""
     import os
     import sys

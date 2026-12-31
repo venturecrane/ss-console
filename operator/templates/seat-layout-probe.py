@@ -16,10 +16,10 @@ THREE THINGS, against the image's /app/seat-layout.generated.json:
 1. Each declared path with an ``expect`` holds: ``present`` exists with its
    ``kind``; ``absent`` does not exist; ``lazy`` may be missing but has its kind
    when it exists. A ``when: work_kinds`` path is judged only on a seat that runs a
-   kind of work, decided the way the self-test decides it (shared.capabilities).
+   job lane, decided the way the self-test decides it (shared.capabilities).
 2. Each install tree whose interpreter is on the seat imports its own generated
    ``seat_layout`` and agrees with the image on every id both declare. A tree
-   with no interpreter here is skipped (a seat that runs no kind of work mounts no tasks
+   with no interpreter here is skipped (a seat that runs no lane mounts no jobs
    bundle); a tree whose interpreter cannot import its module fails.
 3. Every running process that carries a declared ``env`` variable carries the
    declared value. Values are read from /proc/<pid>/environ as root and only the
@@ -72,7 +72,7 @@ TIMEOUT_S = 30
 
 
 def _work_kinds_run(paths: dict) -> bool:
-    """True when the seat runs a kind of work; unknown counts as yes, as in selftest.sh."""
+    """True when the seat runs a job lane; unknown counts as yes, as in selftest.sh."""
     yaml_path = paths.get("customer_yaml", {}).get("path", "")
     try:
         done = subprocess.run(  # noqa: S603 - the seat's own interpreter and module
@@ -163,8 +163,8 @@ def _environs() -> list[tuple[str, dict[str, str]]]:
 
 
 def check_env(paths: dict) -> tuple[list[str], int]:
-    """An EMPTY value is an unset one: entrypoint-work-kinds.sh passes every kind's
-    queue var to the broker and sets it empty when the kind of work is off, so its verbs
+    """An EMPTY value is an unset one: entrypoint-work-kinds.sh passes every lane's
+    queue var to the broker and sets it empty when the lane is off, so its verbs
     fail closed. Only a non-empty value that differs is a mismatch."""
     wanted = {name: spec["path"] for spec in paths.values() for name in spec.get("env", [])}
     problems, scanned = [], 0

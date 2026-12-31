@@ -51,7 +51,7 @@ LEAD = re.compile(r"^\[\[frame\.(front|closing)\.(\d+)(\.head|\.hole)?\]\]")
 HOLE = ""
 FRONT_NAME = "opening (preliminary statement, objections, definitions)"
 #: A frame with no closing (every line held a case fact) is still a frame: the
-#: draft keeps its own closing, the signature block the task renders from the
+#: draft keeps its own closing, the signature block the job renders from the
 #: firm's attorney roster, and the record says ``closing_from: draft``.
 CLOSING_NAME = "closing (signature, verification)"
 SET_TYPE = re.compile(r"^\[\[frame\.set_type\.([a-z_]+)\]\]\s*$")
@@ -91,7 +91,7 @@ SERVED_LINE = re.compile(r"(?i)^\W*(?:date\s+(?:of\s+)?served|served\s+on|date\s
 #: service). "Date: December 2" too: no word boundary follows the colon.
 CLOSING_START = re.compile(r"^(?:DATED\b|DATE:|RESPECTFULLY\b|VERIFICATION\b)", re.I)
 #: Where it ends: the proof of service and a set's declaration for additional
-#: discovery are the task's own attachments (``render._declare`` fills the firm's
+#: discovery are the job's own attachments (``render._declare`` fills the firm's
 #: authored declaration form with this set's count), so neither is frame: the
 #: firm's filed declaration tells its own case (2026-11-25, real papers).
 SERVICE = re.compile(

@@ -1,5 +1,5 @@
 """What one paper of a reply may be (ADR 0102): one home for the kinds and the limits the seat holds it to and
-the workspace's agents are told. The numbers for a whole reply are :mod:`records_contract.batches`'.
+the roles are told. The numbers for a whole reply are :mod:`records_contract.batches`'.
 """
 
 from __future__ import annotations

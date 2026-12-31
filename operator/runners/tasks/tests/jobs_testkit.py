@@ -1,4 +1,4 @@
-"""Synthetic test data and helpers for the task runner tests.
+"""Synthetic test data and helpers for the jobs runner tests.
 
 Nothing here names a firm, a client, a provider, or a matter; every value is
 obviously invented (and shaped so gitleaks has nothing to see: no DOB-like or
@@ -125,7 +125,7 @@ def task_yaml(
         body["cap_usd"] = cap
     if install_root is not None:
         # The seat shape: controls and ICD tables live in an install-level tree
-        # the daemon names, never under the per-task data_root.
+        # the daemon names, never under the per-job data_root.
         body["install_root"] = str(install_root)
     import yaml
 
@@ -319,7 +319,7 @@ def make_locked_pdf(pages: list[str] | int = 1) -> bytes:
     """A real PDF locked with a user password (AES-256): pymupdf opens it and
     reports needs_pass, an empty password does not authenticate, and touching
     a page raises "document closed or encrypted"; pypdf raises "File has not
-    been decrypted". The one locked-file fixture every kind's test uses."""
+    been decrypted". The one locked-file fixture every lane's test uses."""
     import pymupdf
 
     texts = [""] * pages if isinstance(pages, int) else pages

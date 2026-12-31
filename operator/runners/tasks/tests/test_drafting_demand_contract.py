@@ -1,7 +1,7 @@
-"""The drafting task imports the demand task's kind-agnostic stages read-only.
-The demand files are owned and changed by the demand kind of work; this suite pins
+"""The drafting job imports the demand job's kind-agnostic stages read-only.
+The demand files are owned and changed by the demand lane; this suite pins
 every call drafting makes, in the exact shape drafting makes it, so a change
-there fails CI HERE instead of failing a drafting task on a seat.
+there fails CI HERE instead of failing a drafting job on a seat.
 
 Each entry binds the arguments drafting passes (positional and keyword, as in
 ``tasks/drafting/*.py``) against the live signature, and the behavioral

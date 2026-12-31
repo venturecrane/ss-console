@@ -5,7 +5,7 @@ Written BEFORE the feature, as its answer key: the builder makes these pass.
 The firm stated (one of the two rules promised for the first of December) that
 lettered subparts, "(a)", "(b)", "(c)", sit indented. One new layout key in the
 three ``LAYOUT_KEYS`` lists carries it; the form-response body goes through the
-kind's own Word renderer (``render.render`` -> ``house.house_for`` ->
+lane's own Word renderer (``render.render`` -> ``house.house_for`` ->
 ``smokeball_connector.docx_format``), so the key reaches the file there.
 
 A firm whose layout does not hold the key gets today's document, byte for byte.
@@ -49,7 +49,7 @@ def _fmt(layout_for: str | None) -> dict[str, Any]:
 
 def _body() -> str:
     """A real form-response body (6.4, three providers, four lettered subparts
-    each) laid out by the kind's own code, then a numbered line and a line
+    each) laid out by the lane's own code, then a numbered line and a line
     nested under a lettered subpart, as an attorney's added text can carry."""
     md = render_body.to_markdown(render_body.render(["6.4"], _six_four(), POLICY))
     return md + "\n(e) a further lettered line\n\n(1) a nested numbered line under it\n\n(2) another\n"

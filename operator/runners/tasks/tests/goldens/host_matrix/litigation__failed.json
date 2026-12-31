@@ -90,7 +90,7 @@
         "metadata": {
           "attempt": 1,
           "code": "task_stopped",
-          "detail": "failed (failed): unexpected: a stage failed; the requester was not told (by design: SMD only, while the kind of work is refined)",
+          "detail": "failed (failed): unexpected: a stage failed; the requester was not told (by design: SMD only, while the lane is refined)",
           "task_id": "<ULID1>",
           "work_kind": "litigation"
         },
@@ -165,7 +165,7 @@
         "wake": {
           "attempts": 0,
           "pending": true,
-          "task": "Run the litigation-status skill's DELIVER mode for litigation task <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at read."
+          "task": "Run the litigation-status skill's DELIVER mode for litigation job <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at read."
         }
       }
     },
@@ -173,7 +173,7 @@
       "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"task_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
     },
     "log": [
-      "WARNING tasks.daemon litigation task <ULID1>: proof alert task_stopped raised (failed (failed): unexpected: a stage failed; the requester was not told (by design: SMD only, while the kind of work is refined))"
+      "WARNING tasks.daemon litigation job <ULID1>: proof alert task_stopped raised (failed (failed): unexpected: a stage failed; the requester was not told (by design: SMD only, while the lane is refined))"
     ],
     "readers": {
       "busy_probe": {
@@ -196,7 +196,7 @@
           ],
           "turns": []
         },
-        "reasons": ["litigation-heartbeat.json: running task <ULID1>"]
+        "reasons": ["litigation-heartbeat.json: running job <ULID1>"]
       },
       "fleet_facts_lane_counts": {
         "queued": 0,
@@ -529,7 +529,7 @@
           "action": "delivery_proof_alert",
           "attempt": 1,
           "code": "task_stopped",
-          "detail": "failed (failed): unexpected: a stage failed; the requester was not told (by design: SMD only, while the kind of work is refined)",
+          "detail": "failed (failed): unexpected: a stage failed; the requester was not told (by design: SMD only, while the lane is refined)",
           "task_id": "<ULID1>",
           "work_kind": "litigation"
         }
@@ -562,7 +562,7 @@
           "pending": false,
           "sent_at": "<CLOCK+0.0>",
           "seq": 1,
-          "task": "Run the litigation-status skill's DELIVER mode for litigation task <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at read."
+          "task": "Run the litigation-status skill's DELIVER mode for litigation job <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at read."
         },
         "wake_seq": 1
       }
@@ -644,7 +644,7 @@
         "auth": true,
         "body": {
           "handoff_id": "litigation-<ULID1>",
-          "task": "Run the litigation-status skill's DELIVER mode for litigation task <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at read."
+          "task": "Run the litigation-status skill's DELIVER mode for litigation job <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at read."
         },
         "path": "/webhooks/handoff"
       }

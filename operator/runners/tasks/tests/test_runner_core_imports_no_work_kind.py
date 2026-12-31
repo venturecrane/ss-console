@@ -1,16 +1,16 @@
-"""The runner core imports no kind of work (ADR 0103).
+"""The runner core imports no lane (ADR 0103).
 
-Until 2026-11-04 the chronology kind of work WAS the daemon's base class, so the core
+Until 2026-11-04 the chronology lane WAS the daemon's base class, so the core
 imported the chronology's firm config, coverage, allowance and update modules,
-and every kind of work inherited them. The core is generic now: each module below is
+and every lane inherited them. The core is generic now: each module below is
 imported in a FRESH interpreter (nothing the test process already loaded can
-hide an import), and afterwards no kind package (``tasks.medchron``,
+hide an import), and afterwards no lane package (``tasks.medchron``,
 ``tasks.demand``, ``tasks.drafting``, ``tasks.litigation``, ``tasks.negotiation``,
-``tasks.records``) and no kind module (``jobs.*_lane``)
+``tasks.records``) and no lane module (``jobs.*_lane``)
 may be in ``sys.modules``.
 
-``tasks.work_kind_modules`` is in the list on purpose: it names every kind of work, but imports each
-one only inside ``_module`` when the kind of work is started, never at import.
+``tasks.work_kind_modules`` is in the list on purpose: it names every lane, but imports each
+one only inside ``_module`` when the lane is started, never at import.
 
 THE CHECK CAN FAIL: ``test_the_check_fails_on_a_core_module_that_imports_a_lane``
 copies the package, adds ``from .medchron import config`` to the copy's
@@ -60,7 +60,7 @@ print(json.dumps(sorted(
 
 
 def work_kind_modules_after_import(module: str, root: Path | None = None) -> list[str]:
-    """The kind modules in ``sys.modules`` after importing ``module`` alone, in
+    """The lane modules in ``sys.modules`` after importing ``module`` alone, in
     a fresh interpreter (``root``: a package copy to import from instead)."""
     r = subprocess.run(  # noqa: S603 - argv is this interpreter, a literal script and module names from CORE
         [sys.executable, "-c", _PROBE, module, str(root or ""), json.dumps(sorted(WORK_KIND_PACKAGES))],

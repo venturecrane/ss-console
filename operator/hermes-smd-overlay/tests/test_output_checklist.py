@@ -500,7 +500,7 @@ def test_a_matter_guid_after_the_word_matter_is_one_hit_with_the_matter_remedy()
 
 
 # ---------------------------------------------------------------------------
-# system_vocabulary: a task's delivery reply (2026-11-03)
+# system_vocabulary: a job's delivery reply (2026-11-03)
 # ---------------------------------------------------------------------------
 
 
@@ -525,19 +525,6 @@ def _vocab(body: str, surface: str = oc.STAFF_SEND) -> bool:
         "The language model drafted the summary.",
         "The model drafted section four.",
         "The drafting lane is not enabled.",
-        # The same in today's words. FALSIFIER: take the "task" half out of _SYSTEM_VOCAB.
-        "The task searched his reports.",
-        "The task's source for this is the complaint.",
-        "This task could not find a DME report in the file.",
-        "The drafting task filed both documents.",
-        "The chronology task is still running.",
-        "The task also flagged two caption discrepancies.",
-        "The task’s own search covered 14 files.",
-        "The litigation task is queued.",
-        "Task ID 01J0000000000000000000000Z.",
-        "task_id 01J0000000000000000000000Z is done.",
-        "It was filed under the task.",
-        "The drafting kind of work is not enabled.",
     ],
 )
 def test_a_task_reply_naming_our_work_is_refused(body: str) -> None:
@@ -553,14 +540,6 @@ def test_a_task_reply_naming_our_work_is_refused(body: str) -> None:
         "His job was full time, and the job site was in Mesa.",
         "She lost the job after the collision.",
         "The job held by the plaintiff paid hourly.",
-        # The same words of a person's work, and of a court's or an agency's.
-        "Each task listed in the job description requires lifting.",
-        "The task's physical demands are not in the record.",
-        "He could not finish the task or return to his usual tasks.",
-        "The task found in section 4 of the protocol was never assigned.",
-        "The deputy was assigned to the task force under the task order.",
-        "Counsel spent 4.2 hours on litigation tasks and drafting tasks.",
-        "What kind of work did he do before the collision?",
         "The job's physical demands are not in the record.",
         "He was injured on the job.",
         "The defendant entered the lane without signaling.",
@@ -568,7 +547,7 @@ def test_a_task_reply_naming_our_work_is_refused(body: str) -> None:
         "The model year of the vehicle is 2019.",
         "The railing was not required by code.",
         "In the long run the lien may be reduced.",
-        # The firm's own name for the seat, as a held task's fixed wording uses it.
+        # The firm's own name for the seat, as a held job's fixed wording uses it.
         "Nothing new has been put in the firm's Operator Library.",
         "The mediation brief is filed. His reports were searched, and the source for this is the complaint.",
     ],

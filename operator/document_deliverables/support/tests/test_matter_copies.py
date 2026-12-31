@@ -1,5 +1,5 @@
 """A lead cannot stage a copy of a file the matter holds, and a staging a filing cut short is not sent again unchanged
-(matter_copies.py, through handed_from_worker ``stage_result`` and finish_from ``finish``, as bin/ops-supervisor runs
+(matter_copies.py, through handed_from_worker ``stage_result`` and finish_from ``finish``, as bin/ops-monitor runs
 them). The seat is a fake that keeps the matter's files; every name, id and byte is invented."""
 
 from __future__ import annotations
@@ -197,7 +197,7 @@ def test_the_same_staging_after_a_cut_short_filing_is_refused_then_handed_to_smd
     assert (home / handed_staged.FINISH_HOME / finish_from.FINISH_FILED).is_file()  # the receipts stand
     assert _stage(seat, home, result) == handed_from_worker.CHECK_FAILED
     (again,) = _findings(home)
-    assert again["code"] == matter_copies.UNCHANGED and again["fixable"] is False  # bin/ops-supervisor: SMD's
+    assert again["code"] == matter_copies.UNCHANGED and again["fixable"] is False  # bin/ops-monitor: SMD's
     _nothing_held_or_sent(seat, home)
     assert [n for n, _d, _f in seat.files.values()] == ["Letter.txt"]  # nothing filed twice, nothing more filed
 
@@ -226,7 +226,7 @@ def test_a_changed_staging_after_a_cut_short_filing_files_only_what_did_not_land
 
 
 def test_the_finishs_cut_short_ending_tells_the_lead_what_to_do(tmp_path: Path, home: Path) -> None:
-    """bin/ops-supervisor resumes the lead with the finish's own words for its ending (lead_says ``--by-verb``)."""
+    """bin/ops-monitor resumes the lead with the finish's own words for its ending (lead_says ``--by-verb``)."""
     for end in matter_copies.CUT_ENDS:
         assert lead_says.BY_VERB["finish", end] == matter_copies.CUT_SAY
     _seat, _result_ = _cut_short(tmp_path, home)

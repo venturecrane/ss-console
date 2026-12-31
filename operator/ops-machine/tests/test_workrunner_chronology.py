@@ -1,4 +1,4 @@
-"""A medical chronology taken by the firm's workspace (2026-12-07): which seat rows make one the workspace's,
+"""A medical chronology taken by the firm's workspace (2026-12-07): which seat rows make one the work runner's,
 one chronology claim per workspace, a run that stops at a safe point goes on without counting an attempt, and
 a Machine restart before any filing resumes it (any kind) rather than ending it stale."""
 
@@ -18,8 +18,8 @@ BIN = Path(__file__).resolve().parents[1] / "bin"
 CANDIDATES = PICKUP / "candidates.py"
 NOW = "2031-03-04T12:00:00Z"
 
-NEW = "01HCNNNNNNNNNNNNNNNNNNNNNN"  # a new chronology, its kind proof revoked: waiting unrun
-UPD = "01HCVVVVVVVVVVVVVVVVVVVVVV"  # an update to a delivered one, its kind proof revoked
+NEW = "01HCNNNNNNNNNNNNNNNNNNNNNN"  # a new chronology, its lane proof revoked: waiting unrun
+UPD = "01HCVVVVVVVVVVVVVVVVVVVVVV"  # an update to a delivered one, its lane proof revoked
 REDO = "01HCRRRRRRRRRRRRRRRRRRRRRR"  # SMD's redo of a delivered one: stays a hand act
 OLD = "01HCKKKKKKKKKKKKKKKKKKKKKK"  # taken by the old route: running there
 HELD = "01HCHHHHHHHHHHHHHHHHHHHHHH"  # held on the old route
@@ -27,7 +27,7 @@ DONE = "01HCDDDDDDDDDDDDDDDDDDDDDD"  # delivered on the old route
 MINE = "01HCWWWWWWWWWWWWWWWWWWWWWW"  # already the workspace's: RUNNING with a workrunner reason
 CUT = "01HCXXXXXXXXXXXXXXXXXXXXXX"  # its first SUBMITTED row is outside the read
 FRESH = "01HCFFFFFFFFFFFFFFFFFFFFFF"  # noted a minute ago
-DRAFT = "01HQQQQQQQQQQQQQQQQQQQQQQQ"  # a drafting task waiting on the seat
+DRAFT = "01HQQQQQQQQQQQQQQQQQQQQQQQ"  # a drafting job waiting on the seat
 
 KEY_NEW = "lane_unproven: medical-chronology-maintainer"
 KEY_UPD = "lane_unproven: medical-chronology-maintainer.update_delivered"
@@ -104,8 +104,8 @@ def _line(task: str, kind: str) -> str:
 
 def test_a_waiting_chronology_is_offered_new_or_update_and_nothing_else(tmp_path: Path) -> None:
     out = _candidates(tmp_path, CHRON_ROWS, ["medical_chronology", "revise_medical_chronology"])
-    # New and update from the kind key; the workspace's own running task again; never the redo, the old
-    # route's running, held or delivered tasks, one whose first row was not read, or one noted a minute ago.
+    # New and update from the lane key; the workspace's own running job again; never the redo, the old
+    # route's running, held or delivered jobs, one whose first row was not read, or one noted a minute ago.
     assert out.splitlines() == sorted(
         [_line(NEW, "medical_chronology"), _line(UPD, "revise_medical_chronology"), _line(MINE, "medical_chronology")]
     )
@@ -129,7 +129,7 @@ def test_with_neither_chronology_kind_listed_the_output_is_what_it_was(tmp_path:
 
 
 def _new_shape(rows: list[dict[str, object]]) -> list[dict[str, object]]:
-    """The same tasks as the broker writes them since 2026-12-07: the kind gate's same-state note on a waiting
+    """The same jobs as the broker writes them since 2026-12-07: the lane gate's same-state note on a waiting
     chronology is MEDCHRON_TASK_KIND_HELD (workspace_broker/medchron_take.py WORK_KIND_HELD_AUDIT_TYPE)."""
     out = []
     for r in rows:
@@ -140,8 +140,8 @@ def _new_shape(rows: list[dict[str, object]]) -> list[dict[str, object]]:
 
 
 def test_the_work_kind_note_is_read_in_its_new_row_and_its_old(tmp_path: Path) -> None:
-    """A task already waiting on the firm's seat carries the old SUBMITTED note; a task noted after the release
-    carries MEDCHRON_TASK_KIND_HELD. FALSIFIER: read only one shape and those tasks are never offered (or a task
+    """A job already waiting on the firm's seat carries the old SUBMITTED note; a job noted after the release
+    carries MEDCHRON_TASK_KIND_HELD. FALSIFIER: read only one shape and those jobs are never offered (or a job
     proven again, its note cleared, is offered anyway)."""
     kinds = ["medical_chronology", "revise_medical_chronology"]
     assert any(r["action_type"] == "MEDCHRON_TASK_KIND_HELD" for r in _new_shape(CHRON_ROWS))
@@ -167,8 +167,8 @@ def _cycle(task: str, released_at: str, retake: bool) -> list[dict[str, object]]
 
 
 def test_a_task_handed_back_waits_like_any_noted_task(tmp_path: Path) -> None:
-    """FALSIFIER: skip RELEASED and the task's newest row is the take, so it is offered at once as an open
-    take; read it as SUBMITTED and it waits QUEUED_MINUTES like any noted task."""
+    """FALSIFIER: skip RELEASED and the job's newest row is the take, so it is offered at once as an open
+    take; read it as SUBMITTED and it waits QUEUED_MINUTES like any noted job."""
     old = _cycle(GIVEN, "2031-03-04T10:00:00Z", retake=False)
     fresh = _cycle(GIVEN, "2031-03-04T11:59:00Z", retake=False)
     assert _candidates(tmp_path, old, ["medical_chronology"]).splitlines() == [_line(GIVEN, "medical_chronology")]
@@ -416,7 +416,7 @@ def _exe(path: Path, text: str) -> None:
 
 
 def _checkout_on_main(repo: Path, fake: Path) -> None:
-    """A checkout the run can bring to main (its pull lands) and that holds the kind check."""
+    """A checkout the run can bring to main (its pull lands) and that holds the lane check."""
     _exe(
         fake / "git",
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
@@ -480,7 +480,7 @@ def test_a_chronology_held_for_no_progress_is_mailed_as_a_chronology(tmp_path: P
     subprocess.run([str(tick)], env=env, check=True, timeout=60)  # noqa: S603 - the script under test
     assert (
         tmp_path / "subject.txt"
-    ).read_text().strip() == f"[SMD Ops] Coordinator held: acme medical chronology {NEW[-8:]}"
+    ).read_text().strip() == f"[SMD Ops] Finisher held: acme medical chronology {NEW[-8:]}"
     assert "three runs in a row" in (tmp_path / "mail.txt").read_text()
 
 
@@ -617,17 +617,17 @@ def _tick(tmp_path: Path, report: str) -> tuple[str, str, str]:
 
 def test_a_wait_past_the_allowance_is_mailed_with_its_counts_and_what_clears_it(tmp_path: Path) -> None:
     subject, body, fly = _tick(tmp_path, f"WAITING {NEW} medical_chronology 1 {ALLOW}")
-    assert subject == f"[SMD Ops] Coordinator waiting on SMD: acme medical chronology {NEW[-8:]}"
+    assert subject == f"[SMD Ops] Finisher waiting on SMD: acme medical chronology {NEW[-8:]}"
     assert "Pages it needs: 2000" in body and "Pages left in the cycle: 300" in body
     assert "Pages already approved: 0" in body
     assert f"python -m tasks.medchron.allowance approve {NEW}" in body
-    assert "Nothing was sent to the firm" in body and "A task waiting on SMD" in body
+    assert "Nothing was sent to the firm" in body and "A job waiting on SMD" in body
     assert f"ops-coordinator-take ack {NEW}" in fly  # acknowledged, so it is not mailed again
 
 
 def test_a_reminder_carries_the_waits_age_in_its_subject(tmp_path: Path) -> None:
     subject, body, _ = _tick(tmp_path, f"WAITING {NEW} medical_chronology 1 {ALLOW} 6")
-    assert subject == f"[SMD Ops] Coordinator waiting on SMD: acme medical chronology {NEW[-8:]} (waiting 6 days)"
+    assert subject == f"[SMD Ops] Finisher waiting on SMD: acme medical chronology {NEW[-8:]} (waiting 6 days)"
     assert "Still waiting after 6 days." in body
 
 
@@ -753,7 +753,7 @@ def test_a_continue_claim_survives_hours_of_unread_ticks_and_a_full_disk_then_re
     for tick in range(1, 19):  # three hours of ten-minute ticks
         at = t + 10 + tick * 600
         assert _claim(tmp_path, "report", now=at) == ""
-        if tick % 2:  # every other tick the seat was read and the task offered, but the disk was full
+        if tick % 2:  # every other tick the seat was read and the job offered, but the disk was full
             assert (
                 _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=at, free="100").split()[0]
                 == "SKIP"
@@ -887,11 +887,11 @@ def test_the_run_reads_the_usage_wait_and_the_tick_mails_it_as_a_usage_limit(tmp
         "end", NEW, "1", "waiting", WAIT_USAGE
     ]  # fmt: skip
     subject, body, _ = _tick(tmp_path / "b", f"WAITING {NEW} medical_chronology 1 {WAIT_USAGE} 0")
-    assert subject == f"[SMD Ops] Coordinator waiting on SMD: acme medical chronology {NEW[-8:]} usage limit"
+    assert subject == f"[SMD Ops] Finisher waiting on SMD: acme medical chronology {NEW[-8:]} usage limit"
     assert "usage limit for 3 hours" in body and "sent once" in body
 
 
-# -- document tasks with the same endings -------------------------------------------------------------------------
+# -- document jobs with the same endings -------------------------------------------------------------------------
 
 DOC_KINDS = ["discovery_response", "mediation_brief", "memo", "revise_discovery_response", "revise_memo"]
 
@@ -959,11 +959,11 @@ def test_a_document_tasks_stale_continue_and_no_progress_are_held_the_same_way(t
 
 def test_a_document_tasks_usage_mail_names_a_drafting_task(tmp_path: Path) -> None:
     subject, _, _ = _tick(tmp_path, f"WAITING {DRAFT} memo 1 waiting_usage:draft_2 0")
-    assert subject == f"[SMD Ops] Coordinator waiting on SMD: acme drafting task {DRAFT[-8:]} usage limit"
+    assert subject == f"[SMD Ops] Finisher waiting on SMD: acme drafting job {DRAFT[-8:]} usage limit"
 
 
 def test_a_document_tasks_existing_endings_and_emails_are_unchanged(tmp_path: Path) -> None:
-    """The claim records, answers and emails a document task had before the chronology work, as they were."""
+    """The claim records, answers and emails a document job had before the chronology work, as they were."""
     t = 1_000_000
     home = tmp_path / "claims"
     _claim(home, "start", DRAFT, "discovery_response", "workrunner", now=t)
@@ -978,10 +978,10 @@ def test_a_document_tasks_existing_endings_and_emails_are_unchanged(tmp_path: Pa
         "ASKED", other, "asked_firm:example_needed", str(t + 1 + 3600)
     ]  # fmt: skip
     subject, body, _ = _tick(tmp_path / "tick", f"HELD {DRAFT} discovery_response 1 workrunner_could_not")
-    assert subject == f"[SMD Ops] Coordinator held: acme drafting task {DRAFT[-8:]}"
+    assert subject == f"[SMD Ops] Finisher held: acme drafting job {DRAFT[-8:]}"
     assert body == (
-        "The Coordinator could not finish a drafting task on the acme workspace, so it is SMD's to finish by hand.\n\n"
-        f"Task: {DRAFT} (ref {DRAFT[-8:]})\nKind: discovery_response\nAttempts: 1 of 2 (it is not tried again)\n"
+        "A finisher could not finish a drafting job on the acme workspace, so it is SMD's to finish by hand.\n\n"
+        f"Job: {DRAFT} (ref {DRAFT[-8:]})\nKind: discovery_response\nAttempts: 1 of 2 (it is not tried again)\n"
         "Why it held: workrunner_could_not\n\nRead the claim and its log on the workspace, then follow\n"
         'docs/runbooks/operator/finisher.md, "A held claim", for this reason.\n'
     )
@@ -989,5 +989,5 @@ def test_a_document_tasks_existing_endings_and_emails_are_unchanged(tmp_path: Pa
 
 def test_a_wait_for_an_answer_from_smd_names_its_code(tmp_path: Path) -> None:
     subject, body, _ = _tick(tmp_path, f"WAITING {NEW} medical_chronology 1 needs_smd:named_file_not_read")
-    assert subject.startswith("[SMD Ops] Coordinator waiting on SMD: acme medical chronology")
+    assert subject.startswith("[SMD Ops] Finisher waiting on SMD: acme medical chronology")
     assert "only SMD can give: named_file_not_read" in body

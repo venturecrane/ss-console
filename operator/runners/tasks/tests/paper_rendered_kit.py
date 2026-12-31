@@ -1,9 +1,9 @@
 """Discovery papers as the Operator itself renders them, for the paper reader.
 
-Each sample is markdown in the shapes the kind of work writes (the response shell's
+Each sample is markdown in the shapes the lane writes (the response shell's
 blocks, ``served.instruction``'s labels, the form-response body from
 ``forms.render_body``, the code-written index of exhibits and the 2030.050
-declaration), rendered to Word by the kind's own renderer (``render.render``:
+declaration), rendered to Word by the lane's own renderer (``render.render``:
 ``docx_format.render_document`` plus the first-page passes), with and without
 a firm's house style. Every name, party and fact is invented.
 """
@@ -28,7 +28,7 @@ FORM_NUMBERS = ("1.1", "2.1", "2.2", "6.4")
 
 @dataclass(frozen=True)
 class Layout:
-    """One way the kind of work may lay a paper out."""
+    """One way the lane may lay a paper out."""
 
     #: How an item label is marked: "bold" (**LABEL NO. 1:**), "heading"
     #: (### LABEL NO. 1:), "plain" (no markup), "inline" (bold label, then the

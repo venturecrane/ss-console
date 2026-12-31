@@ -8,7 +8,7 @@ litigation, deadlines and discovery12), a new version of a filed file
 (``library_setup/file.py``). Each re-coded the send record, the read-back
 retries and the full-filename rule, and two disagreed on what a send that
 raises means. Now a fix to how a file is sent, recorded, read back or named
-lands here once and reaches every task that files a new file. Revise and the
+lands here once and reaches every job that files a new file. Revise and the
 library write over a filed file by id, under their own compare-and-stop, and
 keep it; they share the read-back constants and ``remote_sha``.
 
@@ -31,7 +31,7 @@ THE ONE RULE FOR A SEND THAT RAISES (wave 3; before it the dated folder held
 and the standing folder read back). The intent row stays and THAT ONE NAME is
 read back by hash; any exception in that read-back counts as not proven. A
 proven name is marked sent and the next file is sent. A name not proven stops
-the sending: the task holds (exit 3, a person reads the folder), as before. An
+the sending: the job holds (exit 3, a person reads the folder), as before. An
 update never retires the delivered chronology in an attempt where a send
 raised; its resume does.
 """
@@ -677,7 +677,7 @@ def file_into_standing_folder(
 ) -> dict[str, Any]:
     """``local`` into the matter's standing folder ``folder_name`` (created
     when absent), read back and equal by hash: ``{folder_id, file_id, name,
-    size, sha256}``. ``record`` names this file's own send record, so a task
+    size, sha256}``. ``record`` names this file's own send record, so a job
     that files several keeps one each and a resume never resends either.
     Raises ``FilingHeld`` or ``FilingFailed``."""
     rec = SendRecord.load(data / record)

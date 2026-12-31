@@ -131,7 +131,7 @@
           ],
           "turns": []
         },
-        "reasons": ["litigation-heartbeat.json: running task <ULID1>"]
+        "reasons": ["litigation-heartbeat.json: running job <ULID1>"]
       },
       "fleet_facts_lane_counts": {
         "queued": 0,
@@ -282,7 +282,7 @@
         "metadata": {
           "attempt": 1,
           "code": "task_stopped",
-          "detail": "failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/); the requester was not told (by design: SMD only, while the kind o",
+          "detail": "failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/); the requester was not told (by design: SMD only, while the lane i",
           "task_id": "<ULID1>",
           "work_kind": "litigation"
         },
@@ -308,13 +308,13 @@
         "wake": {
           "attempts": 0,
           "pending": true,
-          "task": "Run the litigation-status skill's DELIVER mode for litigation task <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at config."
+          "task": "Run the litigation-status skill's DELIVER mode for litigation job <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at config."
         }
       }
     },
     "job_files": {},
     "log": [
-      "WARNING tasks.daemon litigation task <ULID1>: proof alert task_stopped raised (failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or d)"
+      "WARNING tasks.daemon litigation job <ULID1>: proof alert task_stopped raised (failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or d)"
     ],
     "readers": {
       "busy_probe": {
@@ -337,7 +337,7 @@
           ],
           "turns": []
         },
-        "reasons": ["litigation-heartbeat.json: running task <ULID1>"]
+        "reasons": ["litigation-heartbeat.json: running job <ULID1>"]
       },
       "fleet_facts_lane_counts": {
         "queued": 0,
@@ -516,7 +516,7 @@
           "action": "delivery_proof_alert",
           "attempt": 1,
           "code": "task_stopped",
-          "detail": "failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/); the requester was not told (by design: SMD only, while the kind o",
+          "detail": "failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/); the requester was not told (by design: SMD only, while the lane i",
           "task_id": "<ULID1>",
           "work_kind": "litigation"
         }
@@ -547,7 +547,7 @@
           "pending": false,
           "sent_at": "<CLOCK+3601.0>",
           "seq": 1,
-          "task": "Run the litigation-status skill's DELIVER mode for litigation task <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at config."
+          "task": "Run the litigation-status skill's DELIVER mode for litigation job <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at config."
         },
         "wake_seq": 1
       }
@@ -620,7 +620,7 @@
         "auth": true,
         "body": {
           "handoff_id": "litigation-<ULID1>",
-          "task": "Run the litigation-status skill's DELIVER mode for litigation task <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at config."
+          "task": "Run the litigation-status skill's DELIVER mode for litigation job <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at config."
         },
         "path": "/webhooks/handoff"
       }

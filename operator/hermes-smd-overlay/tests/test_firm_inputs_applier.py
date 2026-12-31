@@ -1,4 +1,4 @@
-"""firm_inputs_applier: a firm's kind configuration adopted live, never unvalidated.
+"""firm_inputs_applier: a firm's lane configuration adopted live, never unvalidated.
 
 Driven against a fake vault (HEAD/LIST/GET), a temp config dir and a stub
 validator, so every branch of a commit is exercised without R2 or the bundle.
@@ -135,8 +135,8 @@ def test_etag8_and_the_authored_set() -> None:
     assert etag8('"1A2B3C4D5E6F"') == "1a2b3c4d"
     assert etag8('"abcdef12-3"') == "abcdef12"
     assert etag8(None) is None and etag8('"xyz"') is None
-    # FALSIFIER: include a kind of work with no firm inputs (note, negotiation) and this fails.
-    # The attorney roster is not a kind of work: it is watched on any seat that authors one.
+    # FALSIFIER: include a lane with no firm inputs (note, negotiation) and this fails.
+    # The attorney roster is not a lane: it is watched on any seat that authors one.
     assert [
         work_kind.name for work_kind in authored_work_kinds("litigation, note,medchron,negotiation")
     ] == [
@@ -149,8 +149,8 @@ def test_etag8_and_the_authored_set() -> None:
 
 def test_the_attorney_roster_is_validated_by_its_module_and_readable_by_every_uid(world) -> None:
     """The case-system connector reads the roster in the gateway, so its copy
-    is root-owned and world-READABLE; every kind's stays root:tasks 0750/0640.
-    FALSIFIER: own the roster like a kind of work (0640) and the gateway cannot read it."""
+    is root-owned and world-READABLE; every lane's stays root:tasks 0750/0640.
+    FALSIFIER: own the roster like a lane (0640) and the gateway cannot read it."""
     applier, vault, validator, _ = world
     validator.code_override = 0
     vault.put(f"vaults/{SLUG}/attorneys/attorneys.json", b'{"schema_version": 1}\n', "abcdef120000")
@@ -243,7 +243,7 @@ def test_a_validator_that_cannot_run_never_replaces_a_live_copy(world) -> None:
     applier, vault, validator, _ = world
     validator.code_override = 127
     publish_litigation(vault, "1a2b3c4d0000")
-    # No live copy: adopted unchecked (the runner's gate re-validates every task).
+    # No live copy: adopted unchecked (the runner's gate re-validates every job).
     assert applier.tick()["litigation"] is Outcome.APPLIED
     publish_litigation(vault, "22222222aaaa")
     assert applier.tick()["litigation"] is Outcome.RETRY
@@ -308,7 +308,7 @@ def test_the_chronology_file_is_versioned_and_validated_by_its_loader(world) -> 
 
 
 def test_an_unauthored_or_absent_work_kind_is_never_touched(world) -> None:
-    """FALSIFIER: poll every kind of work in the table and demand gets a version dir."""
+    """FALSIFIER: poll every lane in the table and demand gets a version dir."""
     applier, vault, _, _ = world
     vault.put(f"vaults/{SLUG}/demand/demand-firm.yaml", b"x\n", "12345678")
     outcomes = applier.tick()
@@ -367,7 +367,7 @@ def test_main_once_ticks_and_always_exits_zero(world) -> None:
 
 
 def test_a_missing_validator_is_noticed_before_any_download(world) -> None:
-    """FALSIFIER: stage first and a seat without its bundle re-downloads the kind of work every tick."""
+    """FALSIFIER: stage first and a seat without its bundle re-downloads the lane every tick."""
     applier, vault, validator, _ = world
     publish_litigation(vault, "1a2b3c4d0000")
     applier.tick()

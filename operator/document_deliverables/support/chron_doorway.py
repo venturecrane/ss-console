@@ -1,7 +1,7 @@
-"""The firm's practice system as a medical chronology sees it, for one client of one seat task.
+"""The firm's practice system as a medical chronology sees it, for one client of one seat job.
 
 The reads the kind makes (packs/law_ca/kinds/medical_chronology), each for this
-task's matter only:
+job's matter only:
 
 - ``library``: how many accepted bases and examples were laid out (as the
   document kinds); ``firm_base``, ``examples``, ``rules``: their folders.
@@ -23,7 +23,7 @@ task's matter only:
 
 Filing is the drafting doorway's (seat_doorway.py), each filing written down
 before it is sent, with two differences: the receipts in ``filed.json`` are kept
-per client (a joint matter's clients are one runner task each, in a runner
+per client (a joint matter's clients are one runner job each, in a runner
 state of their own, so their filing keys would meet), and a new chronology's
 files go in the client's own folder, named as the firm names it.
 """
@@ -88,7 +88,7 @@ class ChronDoorway(SeatDoorway):
         if target == "model_route":
             return dict(self.route)  # about this workspace, not the matter
         if query.get("matter") != self.matter:
-            raise KeyError(f"no read {target!r} for this task's matter")
+            raise KeyError(f"no read {target!r} for this job's matter")
         if target == "library":
             return library_counts(self.folders)
         if target in FOLDER_TARGETS and target in self.folders:
@@ -120,12 +120,12 @@ class ChronDoorway(SeatDoorway):
         if target == "page_image":
             page = query.get("page")
             return chron_pages.made(lambda: chron_pages.page_image(records, self.home / "cuts", file, page, self.tools))
-        raise KeyError(f"no read {target!r} for this task's matter")
+        raise KeyError(f"no read {target!r} for this job's matter")
 
     def cuts_of_unit(self) -> Path:
-        """This client's own cuts, under the task's one cuts folder: the client's exhibits step removes a cut
+        """This client's own cuts, under the job's one cuts folder: the client's exhibits step removes a cut
         once its exhibit is kept, so a cut is never shared with another client's step that may still need it
-        (one task's clients share the task's home). Removed with the rest after delivery (chron_delivery)."""
+        (one job's clients share the job's home). Removed with the rest after delivery (chron_delivery)."""
         return self.home / "cuts" / ("unit-" + re.sub(r"[^A-Za-z0-9_-]", "_", self.unit)[:60])
 
     def _kept_delivered(self) -> dict[str, Any] | None:
@@ -190,6 +190,6 @@ class ChronDoorway(SeatDoorway):
 
 
 def receipts_of(home: Path) -> dict[str, dict[str, Any]]:
-    """Every client's filing receipts of a chronology task: unit -> {filing key: receipt}."""
+    """Every client's filing receipts of a chronology job: unit -> {filing key: receipt}."""
     path = home / "filed.json"
     return json.loads(path.read_text()) if path.exists() else {}

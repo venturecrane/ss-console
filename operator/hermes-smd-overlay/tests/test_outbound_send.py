@@ -87,7 +87,7 @@ def test_send_takes_no_credential_and_no_inbox():
         "anchor",
         "lane",
     }
-    # The control is what is ABSENT: no way to name the From or hand a key.
+    # The control is what is ABSENT: no way to name the From or hand over a key.
     assert not params & {"from", "sender_address", "inbox_id", "api_key", "token"}
 
 

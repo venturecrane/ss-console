@@ -1,7 +1,7 @@
 /**
  * .claude/bin/ops-fixes over a local directory (OPS_FIXES_DIR): both writers'
  * names are counted and listed; a miss-collector report is shown only while
- * every line keeps the collector's grammar; `causes <kind>` prints that kind's
+ * every line keeps the collector's grammar; `causes <lane>` prints that lane's
  * open causes with their replay; `done` clears triage files and refuses the
  * collector's, which close by code. Every id here is invented.
  */
@@ -74,7 +74,7 @@ describe('ops-fixes', () => {
     expect(out).not.toContain('Smithfield')
   })
 
-  it("causes <kind> prints that kind's causes with their replay", () => {
+  it("causes <lane> prints that lane's causes with their replay", () => {
     const dir = fixes({ [`20261202T1500-${SLUG}.txt`]: REPORT, '20261201T0900.txt': 'triage' })
     expect(run(dir, 'causes', 'drafting').out).toBe(
       `new ${SLUG} replay: ops-case-replay drafting ${JOB}\n`

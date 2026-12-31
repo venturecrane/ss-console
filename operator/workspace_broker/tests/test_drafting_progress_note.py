@@ -1,6 +1,6 @@
-"""A running drafting task's row says where it is (2026-11-24).
+"""A running drafting job's row says where it is (2026-11-24).
 
-A task pulling about 500 files showed cents 0 and an ``updated_at`` frozen for
+A job pulling about 500 files showed cents 0 and an ``updated_at`` frozen for
 26 minutes: ops-requests and the hourly triage could not tell a long pull from
 a hung one, and its expected finish and stage timings went with the run dir.
 Each test fails if the line it defends is removed.
@@ -64,7 +64,7 @@ def test_only_a_moved_count_writes_an_audit_row(seat) -> None:
 
 
 def test_a_note_never_moves_a_finished_row(seat) -> None:
-    """One in flight as the task ends must not bring it back to running."""
+    """One in flight as the job ends must not bring it back to running."""
     broker, _db, _yaml, _queue = seat
     jid = _running(broker)
     call(broker, "drafting_task_record", uid=0, task_id=jid, state="failed", fields={"cents": 0, "reason": "x"})

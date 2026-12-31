@@ -103,7 +103,7 @@ describe('matter-inbox-router: the demand class', () => {
   })
 
   it('DELIVER binds by task id, sends nothing else on a refusal, and names where files went', () => {
-    // 2026-10-06 practice task: DELIVER bound by the email's id (refused, the
+    // 2026-10-06 practice job: DELIVER bound by the email's id (refused, the
     // email had its acknowledgment), then emailed the responsible attorney and
     // said the files were "in the matter's demand folder" when they were filed
     // to the library matter. Each pin below is one of those three failures.
@@ -122,7 +122,7 @@ describe('matter-inbox-router: the demand class', () => {
     expect(deliver).toContain('Send the client NOTHING')
     expect(deliver).toContain("raises SMD's shortfall alert")
     expect(deliver).toContain('never ask the firm to narrow, split or change its request')
-    expect(deliver).toContain('a token, a limit, a cap, a cost, a dollar figure or a task id')
+    expect(deliver).toContain('a token, a limit, a cap, a cost, a dollar figure or a job id')
     expect(deliver).not.toContain('**held** or **failed**')
     // A delivered package names the next step its gap audit opens, so the firm learns
     // it from the Operator itself; nothing is ordered until she answers the order line.
@@ -259,10 +259,10 @@ describe('matter-inbox-router: the document drafting class', () => {
     // (hermes-smd-overlay/tests/test_drafting_tools.py), not on this page.
     const skill = flat(read(SKILL))
     expect(skill).toContain('**This skill never drafts in the turn.**')
-    expect(skill).toContain("Run the document-drafter skill's DELIVER mode for drafting task <id>.")
+    expect(skill).toContain("Run the document-drafter skill's DELIVER mode for drafting job <id>.")
     // 2026-11-06 (Captain): a stopped drafting task pages SMD and the firm is told
     // nothing, by the model or by code (workspace_broker/stop_note.py).
-    expect(skill).toContain('**A failed, held or waiting drafting task: the firm is')
+    expect(skill).toContain('**A failed, held or waiting drafting job: the firm is')
     expect(skill).toContain('told nothing, by you or by code.**')
     expect(skill).not.toContain('Send the client NOTHING')
     expect(skill).toContain('`reply_bind` and ONLY `job_id`')
@@ -320,7 +320,7 @@ describe('matter-inbox-router: the litigation status class', () => {
     const skill = flat(read(SKILL))
     expect(skill).toContain('**This skill never reads a matter in the turn.**')
     expect(skill).toContain(
-      "Run the litigation-status skill's DELIVER mode for litigation task <id>."
+      "Run the litigation-status skill's DELIVER mode for litigation job <id>."
     )
     expect(skill).toContain('Send the client NOTHING')
     expect(skill).toContain('Call `reply_bind` with ONLY `job_id`')
@@ -614,7 +614,7 @@ describe('matter-inbox-router: the chronology hold answer class', () => {
   })
 
   it('moves nothing, names the page that reaches SMD, and forbids the machinery', () => {
-    expect(bullet()).toContain('The task does not move on this turn.')
+    expect(bullet()).toContain('The job does not move on this turn.')
     expect(bullet()).toContain('`held_reply` request card')
     expect(bullet()).toContain('never say what you can or cannot do or from where')
     expect(bullet()).toContain('never ask the sender to open, find or read anything in the matter')
@@ -624,6 +624,6 @@ describe('matter-inbox-router: the chronology hold answer class', () => {
   it('is the requester or an administrator, and a task that is not held is another class', () => {
     expect(bullet()).toContain('INITIATION AUTHORITY')
     expect(bullet()).toContain('a delivered chronology makes the ask an UPDATE')
-    expect(bullet()).toContain('a thread with no task is General mail')
+    expect(bullet()).toContain('a thread with no job is General mail')
   })
 })

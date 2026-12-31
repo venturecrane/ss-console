@@ -1,6 +1,6 @@
-"""Whether a reply went out in a handed request row's thread after the workspace claimed the row.
+"""Whether a reply went out in a hand-over row's thread after the workspace claimed the row.
 
-Code never judges whether a request was answered: the runner's agent does, from the thread it reads at the
+Code never judges whether a request was answered: the job runner's agent does, from the thread it reads at the
 claim (handed_mail.py lays out the request and every message of its conversation up to the claim, the ones
 this mailbox sent included). What the agent could not have seen is a reply sent AFTER the claim, while it
 worked (a person at SMD answering by hand, 2026-12-15). The workspace's finish asks before it files or sends
@@ -20,7 +20,7 @@ Before the mailbox is read the audit log is (:func:`since_claim`): a reply the s
 the row's conversation answers at once, with no Graph call. A reply it does not find there is looked for in the
 mailbox all the same; a mailbox that cannot be read is no answer (the caller files and sends nothing).
 
-The emails of a row's conversation are its own and those of every handed request row the seat recorded in the same
+The emails of a row's conversation are its own and those of every hand-over row the seat recorded in the same
 conversation (``smd_owed.conversation_id``, handover_mail ``fill``).
 
 Stdlib only. Ids and codes only (Law 15).
@@ -38,7 +38,7 @@ from records_contract import both_names
 PROMISE = "looking_into"
 #: The broker's own bound-reply verb (``reply_binding.reply_verb``).
 BOUND_VERB = "msgraph_reply_bound"
-#: The reply-binding kind of a handed request row's own delivery reply (handover_return ``deliver``).
+#: The reply-binding kind of a hand-over row's own delivery reply (handover_return ``deliver``).
 OWN_KIND = "handed_task"
 
 
@@ -53,7 +53,7 @@ def _conversation(row: Any) -> str:
 
 
 def targets(conn: sqlite3.Connection, row: Any) -> frozenset[str]:
-    """The ids of every email of ``row``'s conversation the seat holds a handed request row for, its own included."""
+    """The ids of every email of ``row``'s conversation the seat holds a hand-over row for, its own included."""
     found = _ids(row)
     conversation = _conversation(row)
     if conversation:
@@ -82,7 +82,7 @@ def answer(action_type: str, meta: dict[str, Any], row: Any, emails: frozenset[s
 
 
 def since_claim(conn: sqlite3.Connection, row: Any) -> bool:
-    """Whether a reply went out in handed request ``row``'s thread after its claim (``claimed_at``). Raises
+    """Whether a reply went out in hand-over ``row``'s thread after its claim (``claimed_at``). Raises
     ``sqlite3.Error`` when the ledger cannot be read: the caller refuses, and nothing is filed or sent."""
     since = str(row["claimed_at"] or "")
     if not since:

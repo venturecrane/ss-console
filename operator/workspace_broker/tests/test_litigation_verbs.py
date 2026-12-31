@@ -1,4 +1,4 @@
-"""The litigation status task's broker verbs (litigation_verbs.py): both submit
+"""The litigation status job's broker verbs (litigation_verbs.py): both submit
 forms and their peer pins, each submit check in order, the runner's record and
 its counts-only audit, the monthly spend on root's status, and the resume
 marker. Each test fails if the line it defends is removed."""
@@ -548,7 +548,7 @@ def test_a_discovery_breakdowns_delivered_record_with_its_counts_lands(seat) -> 
 
 def test_a_lost_wake_on_a_delivered_task_is_audited_never_refused(seat) -> None:
     """2026-10-30: the runner daemon's lost-wake note on a delivered
-    litigation task was refused ("carries only ..."), so no record of it landed."""
+    litigation job was refused ("carries only ..."), so no record of it landed."""
     broker, db, _, _, _ = seat
     task = submit(broker)["task_id"]
     call(broker, "litigation_task_record", pid=1, uid=0, task_id=task, state="running", fields={})
@@ -620,7 +620,7 @@ def test_a_held_task_carries_its_firm_safe_hold_class(seat) -> None:
     assert got["state"] == "held" and got["hold_class"] == "smd_finishing"
 
 
-# -- SMD's close of a held task it finished by hand (2026-10-14) -----------------
+# -- SMD's close of a held job it finished by hand (2026-10-14) -----------------
 
 VFY = "vfy_01K7ABCDEFGHJKMNPQRSTVWXYZ"
 CLOSE_WHY = "SMD filed the status list by hand on 10-14 and told the requester in her thread"
@@ -640,7 +640,7 @@ def close(broker, task, **over):
 
 
 def test_close_moves_a_held_task_to_failed_once_with_an_ids_only_audit_row(seat) -> None:
-    """FALSIFIER: before this verb a held task SMD finished by hand stayed held
+    """FALSIFIER: before this verb a held job SMD finished by hand stayed held
     (replyable, open work) forever; nothing on the seat could end it."""
     broker, db, _, queue, _ = seat
     task = _held(broker)
@@ -663,13 +663,13 @@ def test_close_moves_a_held_task_to_failed_once_with_an_ids_only_audit_row(seat)
         "closed_by": "smd",
         "source_ref": VFY,
     }
-    # No prose in the audit row: SMD's sentence stays on the task row.
+    # No prose in the audit row: SMD's sentence stays on the job row.
     assert CLOSE_WHY not in json.dumps(meta)
     # Nothing for the daemon: no new queue file, no resume marker, so no wake.
     assert sorted(p.name for p in queue.iterdir()) == files_before
     assert not list(queue.glob(".resume-*"))
     # Exactly once: a second close is refused and writes nothing.
-    with pytest.raises(ValueError, match="only a held task"):
+    with pytest.raises(ValueError, match="only a held job"):
         close(broker, task)
     assert len(audit_rows(db)) == before + 1
 
@@ -686,7 +686,7 @@ def test_close_refuses_every_state_but_held(seat) -> None:
     call(broker, "litigation_task_record", **root, task_id=task, state="failed", fields={"reason": "unexpected: x"})
     with pytest.raises(ValueError, match="is failed"):
         close(broker, task)
-    with pytest.raises(ValueError, match="no such task"):
+    with pytest.raises(ValueError, match="no such job"):
         close(broker, "01K7ZZZZZZZZZZZZZZZZZZZZZZ")
     assert broker.litigation.ledger.read(task)["close_ref"] is None
 
@@ -722,7 +722,7 @@ def test_close_is_root_only(seat) -> None:
 
 
 def test_a_closed_task_never_resumes_or_moves(seat) -> None:
-    """FALSIFIER: a closed task is failed, and failed resumes; without the guard
+    """FALSIFIER: a closed job is failed, and failed resumes; without the guard
     a resume would re-run a spend and deliver a second answer."""
     broker, _, _, queue, _ = seat
     task = _held(broker)

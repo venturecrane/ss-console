@@ -5,7 +5,7 @@ stalled and its watchdog restarted it. A listing is the one read long enough to 
 takes a turn: a lock file held with ``flock`` while it runs, gone when its process is.
 
 A TURN IS NEVER A CONDITION. Only a command that says it can wait (``may_wait``) waits, at most ``WAIT_S`` in all, and
-then lists anyway, saying so. Every other listing (a filing's read-back, a finish, a claim, the Supervisor) takes a turn
+then lists anyway, saying so. Every other listing (a filing's read-back, a finish, a claim, the monitor) takes a turn
 when one is free, so a waiting one sees it, and goes at once when none is. No lock is ever waited on by the kernel, and
 one that cannot be made, for any reason, is gone without.
 """

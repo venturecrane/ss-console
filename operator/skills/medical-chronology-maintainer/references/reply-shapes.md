@@ -1,7 +1,7 @@
 # Reply shapes: medical-chronology-maintainer
 
 The replies this skill may send. All are plain email, no em dashes, no
-timing, no task id, and no figure other than the page count the UPDATE offer
+timing, no job id, and no figure other than the page count the UPDATE offer
 line names.
 
 ## DELIVER mode: delivered only
@@ -57,11 +57,11 @@ follows it. Any other reply leads with what was done.
   "These files aren't listed among the records the chronology reviewed, so
   the update will check them against it." Never "missed", never "left out".
   Add "There's no charge to your allowance for this." only when the new
-  task's `smd_page_credit_pages` is above 0; otherwise no billing sentence.
+  job's `smd_page_credit_pages` is above 0; otherwise no billing sentence.
 
 ## ANSWER mode, the requester writes again on a chronology not yet delivered
 
-The task does not move on this turn (no email talks a seat past a hold); the
+The job does not move on this turn (no email talks a seat past a hold); the
 seat has already paged SMD with the sender's own words. A stopped chronology
 is never explained. The reply is one of these, once, and nothing else.
 
@@ -78,7 +78,7 @@ is never explained. The reply is one of these, once, and nothing else.
 
 Never in an ANSWER reply: what the Operator can or cannot do, or from where;
 that the chronology stopped, or why; a mailbox, a tag, an id, a step, a hold,
-a release, a task, a setting, a gate or an allowance; who has access or who
+a release, a job, a setting, a gate or an allowance; who has access or who
 must act next; an ask to open, find or read anything in the matter; a time;
 SMD as a route.
 
@@ -89,5 +89,5 @@ SMD as a route.
 - A request to resubmit, repeat, narrow, split or change the request.
 - SMD offered as a route, or the firm told to take it to SMD.
 - A gate, a check, a stage, a setting, a code, a limit, a cap, a cost, a
-  dollar figure, or anything quoted from the task's reason.
+  dollar figure, or anything quoted from the job's reason.
 - A promise of a time.

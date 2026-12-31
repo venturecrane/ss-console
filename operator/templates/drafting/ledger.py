@@ -1,12 +1,12 @@
-"""Stage-attributed token/cost ledger for the work-product drafting kind of work.
+"""Stage-attributed token/cost ledger for the work-product drafting lane.
 
 WHY THIS EXISTS
 ---------------
-The drafting kind of work shipped with a cost figure and no instrument. The 2026-07-29
+The drafting lane shipped with a cost figure and no instrument. The 2026-07-29
 prove-out measured a demand at roughly $0.96 -- against a twelve-document
 fictional matter. The firm's real matters carry 192 to 304 documents
 (``vfy_01M1EXFJD5FNBQC3XJQBFV6SHE``), so that number describes a corpus nobody
-will ever draft against, and there was nothing in the kind of work that would have said
+will ever draft against, and there was nothing in the lane that would have said
 so. A first run without this module produces a bill; a first run with it
 produces a calibration row that prices every run after it.
 
@@ -303,7 +303,7 @@ def report(slug, unit):
 def append_calibration(slug, unit, artifact_class, chars, extra=None):
     """Append one completed run to the shared calibration corpus.
 
-    ``artifact_class`` is what makes the corpus usable across the kind of work: a
+    ``artifact_class`` is what makes the corpus usable across the lane: a
     demand, a discovery-response set and a chronology are different cost
     shapes, and a projection that anchors on the wrong class is worse than no
     anchor. Chronology rows carry ``artifact_class: "chronology"``.

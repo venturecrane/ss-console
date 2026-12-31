@@ -334,12 +334,12 @@ class SmokeballClient(UploadHalves):
         try:
             # ss#2614: the file's mode bits survive rotation. Two principals
             # share this token on a seat that runs the chronology runner (the
-            # connector as hermes, the runner as tasks, through a setgid
+            # connector as hermes, the runner as jobs, through a setgid
             # group dir), and ``os.replace`` creates a NEW inode owned by
             # whoever rotated. A fixed 0600 here would lock the other one out
             # at the first rotation; keeping the prior mode (0660 when it was
             # group-shared, 0600 as before otherwise) keeps both reading.
-            # The owner survives too: a root command that reads a matter (the workspace's check of a handed request,
+            # The owner survives too: a root command that reads a matter (the workspace's hand-over check,
             # tasks/handover_seat.py) must never leave the token root's, which would lock the connector out.
             mode, owner = 0o600, None
             try:

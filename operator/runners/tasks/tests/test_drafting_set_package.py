@@ -3,7 +3,7 @@
 The 2026-11-23 request (every value here invented): an attorney replied in a
 matter's thread "Please also prepare sets of discovery to the middle school
 and school district." No kind of set was named and the firm had authored no
-default sets, so the plan made one document of no kind; the task read the
+default sets, so the plan made one document of no kind; the job read the
 whole file for 42 minutes, then held ``request_incomplete`` with a question
 for the attorney. The falsifiers:
 
@@ -18,7 +18,7 @@ for the attorney. The falsifiers:
 3. Only a request to propound new discovery is a package: a redo, a response,
    "a set", a deposition is not, and goes to SMD as before.
 4. "Also" in the asking clause takes the kinds the same requester's newest
-   earlier set task on the matter planned, within 30 days.
+   earlier set job on the matter planned, within 30 days.
 5. The attorney notes say which, in one line, never a question.
 6. ``request_incomplete`` is SMD's: never relayed, and SMD's triage line
    never says to tell the requester.

@@ -7,7 +7,7 @@ line whose phase or any field is not listed below is dropped, so no other word o
 (a name, a title, a word of a document) can reach the workspace's log. WHY a closed list (review of #4645):
 a filter of "any lowercase word" passed ``progress smith jones=1``.
 
-Stdlib only: the seat's tasks venv and the workspace's walled worker both load it.
+Stdlib only: the seat's jobs venv and the workspace's walled worker both load it.
 """
 
 from __future__ import annotations

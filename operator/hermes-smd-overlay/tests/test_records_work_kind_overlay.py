@@ -157,7 +157,7 @@ def _broker_envelope(env: dict) -> dict:
 
 def test_the_broker_takes_the_envelope_the_submit_writes(records) -> None:
     """Through the real submit and the broker's own envelope rule. FALSIFIER: a key one side
-    does not know, or the RFC id the handed request keys on dropped."""
+    does not know, or the RFC id the hand-over keys on dropped."""
     mod, client = records
     _ask(text="Please send the police report", subject="Records, 24-0417")
     _submit(mod, {"matter_number": "24-0417"})
@@ -215,7 +215,7 @@ def test_a_request_nobody_was_told_of_is_refused_as_a_failed_submit_is(records, 
 
 
 def test_an_email_with_no_rfc_id_is_still_submitted(records) -> None:
-    """It cannot be handed; the broker records it for SMD under the transport's own id."""
+    """It cannot be handed over; the broker records it for SMD under the transport's own id."""
     mod, client = records
     _ask(internet_message_id="")
     _submit(mod)
@@ -309,7 +309,7 @@ def test_the_schema_has_no_requester_field_and_only_a_matter(records) -> None:
 
 #: The shape of the 2026-11-24 A&P ask (invented words): documents asked for
 #: by KIND, not by a file name, with "attached". The turn that took it called no
-#: task verb: eight file searches, eight document reads, and a reply listing
+#: job verb: eight file searches, eight document reads, and a reply listing
 #: email file names it could not open.
 EVERY_KIND_ASK = "Please send me every parent statement in the file, attached. Matter 900417."
 
@@ -443,7 +443,7 @@ def test_a_rejected_reply_sends_nothing(lane, monkeypatch) -> None:  # noqa: F81
 def test_every_part_of_a_released_records_reply_goes_to_the_asker_alone(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
     """Review item 3 (2026-12-09): a records reply goes to the person who asked
     and nobody else. Every part a review release sends asks the broker for that
-    (``asker_only``); the broker also forces it on the part that names the task.
+    (``asker_only``); the broker also forces it on the part that names the job.
     FALSIFIER: send the parts without it and the request's copied staff are copied."""
     mod, _d1, sent, _spool, _b = lane
     _held_reply(4)

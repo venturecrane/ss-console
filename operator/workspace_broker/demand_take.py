@@ -1,12 +1,12 @@
 """A demand the firm's workspace took, on the demand ledger's audit rows (2026-12-11).
 
-The demand moves onto the rebuilt runner in the firm's workspace the way the chronology, the records
+The demand moves onto the rebuilt job runner in the firm's workspace the way the chronology, the records
 kind and the negotiation watch did (``work_kind_take``): the seat's runner holds a waiting demand unrun under
-its revoked kind proof with a same-state note (``submitted``, reason ``task_for_workspace:
+its revoked lane proof with a same-state note (``submitted``, reason ``task_for_workspace:
 demand-letter-drafter``), the workspace takes it (``running``, a ``workrunner`` reason), notes its stage and
 cost while it runs it, and may give it back to wait (``demand_ledger.RELEASE_EDGE``).
 
-Before this the demand ledger audited transitions only, so the kind gate's note wrote no row at all and the
+Before this the demand ledger audited transitions only, so the lane gate's note wrote no row at all and the
 ops machine's pickup (``document_deliverables/pickup/candidates.py``, ``DEMAND``) could not see a demand waiting for
 the workspace. Each of those three acts now gets its own row: never a second DEMAND_TASK_SUBMITTED (the
 firm's portal would show a second start), and never a row for any other same-state note.
@@ -19,13 +19,13 @@ from typing import Any
 from .demand_ledger import RELEASE_EDGE
 from .work_kind_take import WORK_KIND_HELD, PROGRESS, note_kind
 
-#: The release edge's own row: the workspace handed a demand it took back to the kind gate's wait.
+#: The release edge's own row: the workspace handed a demand it took back to the lane gate's wait.
 RELEASED_AUDIT_TYPE = "DEMAND_TASK_RELEASED"
 #: Same-state notes with rows of their own (``work_kind_take.note_kind``).
 WORK_KIND_HELD_AUDIT_TYPE = "DEMAND_TASK_KIND_HELD"
 PROGRESS_AUDIT_TYPE = "DEMAND_TASK_PROGRESS"
 NOTE_AUDIT_TYPES = {WORK_KIND_HELD: WORK_KIND_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}
-#: The waiting state a release returns a demand to, and the kind gate notes it in.
+#: The waiting state a release returns a demand to, and the lane gate notes it in.
 WAITING = RELEASE_EDGE[1]
 
 

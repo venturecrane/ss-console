@@ -1,4 +1,4 @@
-"""The seat-layout migration changed no path the task runner resolves (W2-W4).
+"""The seat-layout migration changed no path the jobs runner resolves (W2-W4).
 
 Each default below was a string spelled in its module until it was pointed at
 the generated ``tasks.seat_layout``. ``fixtures/seat_layout_golden.json`` holds the

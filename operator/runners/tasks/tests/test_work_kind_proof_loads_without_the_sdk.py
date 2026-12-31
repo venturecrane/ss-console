@@ -1,4 +1,4 @@
-"""The kind-proofs validator runs where the connector SDK is not installed (Deploy's publish step:
+"""The lane-proofs validator runs where the connector SDK is not installed (Deploy's publish step:
 ``scripts/lib/kind-proofs-publish.sh``). 2026-12-26: ``seat_probes`` loaded the SDK's stop reader at import, the
 validator could not start, and no seat's settings were published until it was put right."""
 

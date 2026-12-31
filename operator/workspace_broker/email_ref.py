@@ -3,7 +3,7 @@
 An email has two ids: its RFC 5322 id, which every copy of it keeps, and the transport's own (Graph's). A row is keyed
 on :func:`email_ref` of them, applied at the insert (``smd_owed.record``), with the transport's beside it in
 ``request_graph_id`` where the caller had it. A reader asks by whichever it holds (:func:`of_email`, :func:`is_email`):
-two spellings of one email read by an exact compare is how a handed request was lost beside an item that was there."""
+two spellings of one email read by an exact compare is how a hand-over was lost beside an item that was there."""
 
 from __future__ import annotations
 

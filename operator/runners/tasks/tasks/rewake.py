@@ -1,16 +1,16 @@
-"""`tasks rewake <task_id> --by WHO --why WHY [--lane WORK_KIND] [--again]`: start
-one finished task's DELIVER turn again, so the email it owed goes out.
+"""`jobs rewake <job_id> --by WHO --why WHY [--lane WORK_KIND] [--again]`: start
+one finished job's DELIVER turn again, so the email it owed goes out.
 
 The case it exists for (A&P, 2026-10-20): a negotiation alert's turn
 ended with its reply held by the outgoing-email check, nothing was sent, and
 the reply watch paged twenty minutes later. Setting the stored wake back to
 pending did nothing: ``dispatch_wakes`` posted the same ``handoff_id``
-(``<kind>-<task>``) and the gateway answered 202 and dropped it as a duplicate
+(``<lane>-<job>``) and the gateway answered 202 and dropped it as a duplicate
 delivery. The re-send that worked was a hand POST under a new id.
 
 This makes that the supported path. It re-arms the stored, code-authored task
-under a re-send number, and the daemon posts it as ``<kind>-<task>-r<n>``
-(``<kind>-<task>-w<seq>-r<n>`` for a task's later wake; see ``handoff_id``) on
+under a re-send number, and the daemon posts it as ``<lane>-<job>-r<n>``
+(``<lane>-<job>-w<seq>-r<n>`` for a job's later wake; see ``handoff_id``) on
 its next tick, then watches for the reply exactly as it did the first time
 (``proof/watch.py``): a re-send that also goes unsent pages again.
 
@@ -18,7 +18,7 @@ It refuses where a re-send would be wrong: no stored task, a wake still
 pending, a reply watch still open, or a reply already proven sent (that one
 needs ``--again``, because it would email the requester a second time).
 
-Run as root on the seat: the task dirs are root-owned. The file is rewritten
+Run as root on the seat: the job dirs are root-owned. The file is rewritten
 in place, so its owner and mode are kept.
 """
 
@@ -42,15 +42,15 @@ def handoff_id(work_kind: str, task_id: str, wake: dict[str, Any]) -> str:
 
     The gateway's durable admission keys on this id: the same id with the
     same text is a duplicate (dropped), the same id with DIFFERENT text is an
-    ``admission_conflict`` (503, on every retry). So every distinct wake a task
+    ``admission_conflict`` (503, on every retry). So every distinct wake a job
     writes needs its own id, and every re-post of one wake the same id.
 
-    ``seq`` numbers the task's wakes (``stamp``): a resumed task's next attempt,
+    ``seq`` numbers the job's wakes (``stamp``): a resumed job's next attempt,
     or SMD's delivered record over a failed run, writes a new wake with new
     text, and reusing the first wake's id is what lost a drafting reply on
     2026-11-03 (five 503s, then ``wake_lost``, until a hand ``rewake``).
     ``resend`` numbers a ``rewake`` of the SAME wake, whose text is unchanged.
-    A task's first wake keeps the bare ``<kind>-<task>`` id it always had."""
+    A job's first wake keeps the bare ``<lane>-<job>`` id it always had."""
     seq = int(wake.get("seq") or 1)
     n = int(wake.get("resend") or 0)
     return f"{work_kind}-{task_id}" + (f"-w{seq}" if seq > 1 else "") + (f"-r{n}" if n > 0 else "")
@@ -60,10 +60,10 @@ def stamp(st: dict[str, Any], wake: dict[str, Any]) -> bool:
     """Number a wake the first time it is posted or re-armed; True when it was
     unnumbered (the caller persists ``wake`` and ``wake_seq``).
 
-    The running count lives in the task's ``wake_seq``, outside the wake,
-    because a resume clears the wake itself. A task whose earlier wakes predate
+    The running count lives in the job's ``wake_seq``, outside the wake,
+    because a resume clears the wake itself. A job whose earlier wakes predate
     the count (no ``wake_seq``) is seeded from what it has done: each resume,
-    and SMD's delivered record over a task that ran, followed a wake already
+    and SMD's delivered record over a job that ran, followed a wake already
     posted under the bare id. Over-counting only skips a number; under-counting
     is the conflict."""
     if wake.get("seq"):
@@ -77,7 +77,7 @@ def stamp(st: dict[str, Any], wake: dict[str, Any]) -> bool:
 
 def post_id(d: Any, task_id: str, wake: dict[str, Any]) -> str:
     """The id ``Daemon._dispatch_wakes`` posts ``wake`` under. A newly numbered
-    wake is written to the task's state BEFORE the post, so a crash after the
+    wake is written to the job's state BEFORE the post, so a crash after the
     gateway admitted it re-posts under the same id and is deduped."""
     if stamp(d._daemon_state(task_id), wake):
         d._write_state(task_id, wake=wake, wake_seq=wake["seq"])
@@ -97,7 +97,7 @@ ThreadCheck = Callable[[str, str], dict[str, Any]]
 
 
 def thread_check(client: Any) -> ThreadCheck:
-    """Ask the broker whether task ``job_id``'s thread already holds a reply sent
+    """Ask the broker whether job ``job_id``'s thread already holds a reply sent
     after it finished (2026-11-06): an SMD hand release counts, and a
     completion re-sent then is the requester's second email. A broker that
     could not answer is ``checked: False``, never "nothing in the thread"."""
@@ -118,8 +118,8 @@ def thread_check(client: Any) -> ThreadCheck:
 
 
 def reply_kind(work_kind: str) -> str:
-    """The bound-reply kind a kind's task replies under (``medchron`` is the
-    chronology kind's own name for its tasks)."""
+    """The bound-reply kind a lane's job replies under (``medchron`` is the
+    chronology lane's own name for its jobs)."""
     return f"{work_kind}_task"
 
 
@@ -135,7 +135,7 @@ def rewake(
 ) -> int:
     p = run_dir / TASKS[work_kind] / task_id / "daemon.json"
     if not p.is_file():
-        print(f"no {work_kind} task {task_id} on this seat (wiped at 72 h, or never here)")
+        print(f"no {work_kind} job {task_id} on this seat (wiped at 72 h, or never here)")
         return 2
     st = json.loads(p.read_text(encoding="utf-8"))
     wake = st.get("wake")
@@ -161,7 +161,7 @@ def rewake(
         return 1
     if thread is not None:
         # 2026-11-06 (A&P): the completion went out as an SMD hand release,
-        # outside the task's claim; a rewake here would have sent it twice.
+        # outside the job's claim; a rewake here would have sent it twice.
         seen = thread(reply_kind(work_kind), task_id)
         if not seen.get("checked"):
             print(
@@ -219,8 +219,8 @@ def _run(args: Any) -> int:
 
 
 def add(sub: Any) -> None:
-    rw = sub.add_parser("rewake", help="start one finished task's DELIVER turn again (a stopped alert or reply)")
-    rw.add_argument("task_id", help="the task id (for a negotiation alert, the notice id)")
+    rw = sub.add_parser("rewake", help="start one finished job's DELIVER turn again (a stopped alert or reply)")
+    rw.add_argument("task_id", help="the job id (for a negotiation alert, the notice id)")
     rw.add_argument("--work-kind", "--lane", choices=sorted(TASKS), default="negotiation")
     rw.add_argument("--run-dir", default=DEFAULT_RUN_DIR)
     rw.add_argument("--by", default="", help="who is re-sending")

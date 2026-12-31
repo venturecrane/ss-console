@@ -1,5 +1,5 @@
 """The firm's authored attorney block (drafting/attorneys.py): validated with the
-firm config, chosen per task (responsible attorney, then requester), and handed to
+firm config, chosen per job (responsible attorney, then requester), and handed to
 compose, audit and the drafting gate as a source. Fictional throughout."""
 
 from __future__ import annotations

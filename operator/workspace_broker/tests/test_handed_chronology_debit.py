@@ -1,4 +1,4 @@
-"""A chronology delivered through a handed request debits the firm's page allowance and records its covered set, as the
+"""A chronology delivered through a hand-over debits the firm's page allowance and records its covered set, as the
 chronology recipe's delivery does (handover_return ``_chron_debit``; the debit rule ``medchron_debits``). Every
 value is invented.
 """

@@ -38,7 +38,7 @@ SOURCE_SLUG = seat_purpose.release_twins()[0]
 # The smallest seat's shape (ring 2: brokery, captain-mark, smd-office run
 # shared-cpu-2x / 2048 MB, the floor after the 2026-09-01 and 2026-11-09
 # startup-watchdog crash loops). brokery carries no medchron or litigation
-# kind of work, so no kind-memory check applies, and it authors a cron routine, which
+# lane, so no lane-memory check applies, and it authors a cron routine, which
 # the keep_routines run needs (smd-office authors none). It took the role from
 # scott, decommissioned 2026-11-13; it was scott's open-house twin.
 SOURCE_SMALL = "brokery"

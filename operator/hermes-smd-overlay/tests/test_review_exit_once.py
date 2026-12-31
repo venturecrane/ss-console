@@ -68,7 +68,7 @@ def test_a_rejected_row_two_passes_read_writes_one_reply_held(lane, monkeypatch)
 
 def test_a_rejected_row_keeps_the_cause_smd_named(lane, monkeypatch) -> None:  # noqa: F811
     """FALSIFIER: the sweeper finished a rejected row with no cause, so the
-    records task it answered could not say which miss it was."""
+    records job it answered could not say which miss it was."""
     mod, d1, sent, _spool, _b = lane
     _held()
     monkeypatch.setattr(rev, "decision", lambda r, **k: "reject")

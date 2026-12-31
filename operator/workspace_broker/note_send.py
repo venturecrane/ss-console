@@ -2,7 +2,7 @@
 recorded words, once, with no model and no wake.
 
 WHY (2026-12-09). A note was recorded by a root command and then sent by a
-model turn the note kind woke (both removed 2026-12-12). Two faults
+model turn the note lane woke (both removed 2026-12-12). Two faults
 followed from that shape. On a seat whose ``fixed_wording`` switch is
 ``observe`` (A&P), the send records a model's other words as
 ``wording_differs`` and sends them: a model could change an approved note.
@@ -24,7 +24,7 @@ repeat waits behind the first call and reads what that call settled.
    also for a row recorded earlier and never sent (critique fix 4).
 3. A new row only: the documents cited as filed must be recorded as filed in
    this thread (``note_filed``; the dry run asks it too, ``filed_wait``), and a
-   reply in the thread of a drafting task SMD stopped must wait until its hand
+   reply in the thread of a drafting job SMD stopped must wait until its hand
    filing is recorded
    (``note_hand_filing``; a check it cannot make refuses). Then one row, with
    the caller's ``origin`` and the confirmed digest, and one
@@ -68,7 +68,7 @@ from .recipient_policy import normalize_address, sender_key
 VERBS: tuple[str, ...] = ("note_send",)
 KIND = "note_task"
 WHY_MAX = 300
-#: Who asked for the note: the workspace's question
+#: Who asked for the note: the work runner's question
 #: (``workrunner:<seat job>:<wait id>:<code>``). A hand note names none.
 ORIGIN = re.compile(r"^workrunner:[A-Za-z0-9._-]{1,80}:[A-Za-z0-9._-]{1,80}:[A-Za-z0-9._-]{1,80}$")
 

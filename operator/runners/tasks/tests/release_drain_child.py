@@ -1,19 +1,19 @@
-"""The task child the release-pause process test runs (``test_release_drain_process.py``).
+"""The job child the release-pause process test runs (``test_release_drain_process.py``).
 
 It is the host matrix child (``host_matrix_child.py``): the REAL ``tasks.__main__``
-with the kind's own subcommand arms the real stop checkpoints, maps the real
+with the lane's own subcommand arms the real stop checkpoints, maps the real
 ``StopRequested`` to exit 76 and writes the real verdict. Only the work before
 the verdict is this walk: four stages, two of them paid. A paid call is a line
 in ``calls.jsonl`` (no model is called, nothing costs); a stage done is saved
-in the task dir, and a later attempt skips it, the way the kinds' own state
+in the job dir, and a later attempt skips it, the way the lanes' own state
 files do. The real checkpoint (``stop_request.check``) runs before each stage,
 where the chronology driver and the drafting run check (medchron/driver.py,
 drafting/run.py ``_stage``).
 
 The test steers one pause through ``<run dir>/drain-control/mode.json``:
 ``{"at": "boundary"|"inflight", "stage": "<stage>"}``. At that point the child
-writes ``<at>-<stage>`` and waits for ``go`` (the test writes it once the kind of work
-has asked the task to pause). ``boundary`` waits after the stage is saved;
+writes ``<at>-<stage>`` and waits for ``go`` (the test writes it once the lane
+has asked the job to pause). ``boundary`` waits after the stage is saved;
 ``inflight`` waits inside the paid call, which then completes and is saved.
 Once ``go`` exists the walk never waits again (a resumed attempt runs through).
 """

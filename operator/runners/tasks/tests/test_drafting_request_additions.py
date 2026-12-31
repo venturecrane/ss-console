@@ -1,8 +1,8 @@
-"""An attorney's words added while his drafting task runs (2026-11-05, A&P).
+"""An attorney's words added while his drafting job runs (2026-11-05, A&P).
 
 The answer key: he asked for a discovery set, then widened it in the same
 thread two minutes later; the Operator said the direction was noted, and
-nothing carried it to the task. Each test fails if the line it defends goes.
+nothing carried it to the job. Each test fails if the line it defends goes.
 Synthetic names only."""
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def _work_kind(tmp_path: Path) -> DraftingWorkKind:
 
 
 def _claimed(work_kind: DraftingWorkKind) -> Path:
-    """A task past its claim, with the task file the kind of work stamps and paid stages done."""
+    """A job past its claim, with the job file the lane stamps and paid stages done."""
     jd = work_kind.task_dir(TASK)
     jd.mkdir(parents=True)
     (jd / "envelope.json").write_text(json.dumps(envelope(TASK, cls="discovery_set")))
@@ -125,8 +125,8 @@ def test_a_task_with_no_files_left_is_ended_and_an_unreadable_marker_is_dropped(
 
 
 def test_the_work_kind_takes_them_while_its_child_runs(tmp_path) -> None:
-    """FALSIFIER: the kind thread sits in ``run_child`` for the whole task, so
-    without the poll inside that wait the words wait for the task to end."""
+    """FALSIFIER: the lane thread sits in ``run_child`` for the whole job, so
+    without the poll inside that wait the words wait for the job to end."""
     work_kind = _work_kind(tmp_path)
     work_kind.runner_cmd = [
         os.environ.get("PYTHON", "python3"),
@@ -150,7 +150,7 @@ def test_the_work_kind_takes_them_while_its_child_runs(tmp_path) -> None:
 
 def test_the_daemons_lock_under_its_umask_stays_openable_by_the_child(tmp_path) -> None:
     """2026-11-24, A&P: root's ``umask 027`` made the lock 0640, which the
-    tasks-uid child (to that file, "other") cannot open, and a paid task died at
+    jobs-uid child (to that file, "other") cannot open, and a paid job died at
     compose. FALSIFIER: drop the ``fchmod`` in ``_shareable`` and this lock is 0640."""
     work_kind = _work_kind(tmp_path)
     jd = _claimed(work_kind)
@@ -174,7 +174,7 @@ def test_a_narrowed_lock_already_there_is_widened_by_its_owner(tmp_path) -> None
 
 
 def test_root_hands_a_lock_it_made_to_the_task_dirs_owner(tmp_path, monkeypatch) -> None:
-    """The chown half without root: the daemon is told it is root and the task
+    """The chown half without root: the daemon is told it is root and the job
     dir belongs to another uid, so the lock must go to that uid and group.
     FALSIFIER: drop the ``fchown`` and nothing is handed over."""
     jd = tmp_path / "job"

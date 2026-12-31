@@ -180,7 +180,7 @@ def test_every_firm_section_date_carries_its_source_under_sourced_dates(tmp_path
     assert "2026-11-30(Paper.pdf)" in flat and printout.check(out, [m], lay) == []
 
 
-# ---- not read, and the discovery task's own read ---------------------------------------------------
+# ---- not read, and the discovery job's own read ---------------------------------------------------
 def test_the_firms_sections_say_when_no_discovery_was_read(tmp_path: Path):
     lay = _lay(sections=["disc_responses_due", "depositions"])
     _out, text = _page(tmp_path, [_m1001()], lay)  # a list holding none of the values: no discovery read

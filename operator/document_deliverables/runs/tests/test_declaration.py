@@ -119,8 +119,8 @@ def test_retry_backoff_defaults_to_thirty_seconds() -> None:
 
 
 def test_a_kind_may_declare_its_own_wall_and_no_stop_declares_a_hand_over() -> None:
-    """The design for handed requests: a wall per kind ([limits] wall_s). A stop marked ``handover`` is refused: every
-    held ending hand by one rule (document_deliverables/support/handed_stops.py), never one declared stop at a time."""
+    """The hand-over design: a wall per kind ([limits] wall_s). A stop marked handover is refused: every held
+    ending hands over by one rule (document_deliverables/support/handed_stops.py), never one declared stop at a time."""
     raw = copy.deepcopy(_raw("scripted"))
     assert declaration.parse(copy.deepcopy(raw)).wall_s == 0
     raw["limits"] = {"wall_s": 3600}

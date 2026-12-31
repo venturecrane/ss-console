@@ -1,7 +1,7 @@
 """One email, one reply (``shared/whole_email.py``): the seat holds an email the firm's workspace has. Invented values.
 
 Driven through the reply plugin's real hooks (``on_pre_tool_call``, ``on_post_tool_call``, its end-of-turn text
-delivery), the kinds' real ``handed`` answer, and one real broker (its tables, ``task_intake``, ``smd_owed``),
+delivery), the lanes' real ``handed`` answer, and one real broker (its tables, ``task_intake``, ``smd_owed``),
 read back the way the workspace lead reads a row.
 """
 
@@ -97,7 +97,7 @@ def _proofs(tmp_path: Path, *, whole: bool) -> None:
 
 @pytest.fixture
 def broker(monkeypatch, tmp_path):
-    """One real broker the seat reaches, the handed request reasons on; ``whole_email`` set per test."""
+    """One real broker the seat reaches, the hand-over reasons on; ``whole_email`` set per test."""
     monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(tmp_path / "proofs"))
     _proofs(tmp_path, whole=True)
     found = broker_kit._broker(tmp_path / "broker")
@@ -131,7 +131,7 @@ def _rows(db: str) -> list[dict]:
 
 
 def _hand_request_row(db: str) -> None:
-    """The broker's intake opens the email's workspace row, as a kind's submit does."""
+    """The broker's intake opens the email's workspace row, as a lane's submit does."""
     envelope = {
         "internet_message_id": IMID,
         "sender": ASKER,
@@ -140,7 +140,7 @@ def _hand_request_row(db: str) -> None:
     }
 
     def work_kind(*_a):
-        task_intake.at_create()  # every check passed: where the kind's ledger would write its task
+        task_intake.at_create()  # every check passed: where the lane's ledger would write its job
         return {"ok": True, "accepted": True, "task_id": "JOB-NEVER"}
 
     host = type("B", (), {"audit_db_path": db, "gateway_pid": 7})()
@@ -250,7 +250,7 @@ def test_two_refusals_stop_reads_and_replies_never_acts(relay_mod, broker) -> No
     )
     stop = {"action": "block", "message": whole_email.ALL_REFUSAL}
     assert _calls(mod, "s-stop", READ) == [stop] and _calls(mod, "s-stop", SEND) == [stop]
-    # A move, a filing, a task, a kind of work submit, a delete: never refused here, at any count.
+    # A move, a filing, a task, a lane submit, a delete: never refused here, at any count.
     for act in (MOVE, FILE_EMAIL, TASK, SUBMIT, DELETE):
         assert _calls(mod, "s-stop", act, 3) == [None] * 3, act
     assert _calls(mod, "s-stop", LISTING) == [None]
@@ -269,7 +269,9 @@ def test_the_25th_read_hands_the_email_over_once_then_reads_are_refused(relay_mo
         _calls(mod, "s-reads", MEMOS, 5) == [None] * 5
     )  # a memo list is the firm's own: not counted
     assert _rows(broker["db"]) == []
-    assert _calls(mod, "s-reads", ATTACHMENT) == [None]  # the 25th: it ran, and the email is handed
+    assert _calls(mod, "s-reads", ATTACHMENT) == [
+        None
+    ]  # the 25th: it ran, and the email is handed over
     (row,) = _rows(broker["db"])
     assert (row["request_ref"], row["reason"], row["kind"]) == (
         IMID,
@@ -425,7 +427,7 @@ def test_every_write_class_starts_the_count_again(relay_mod, broker) -> None:  #
     assert _rows(broker["db"]) == [] and broker["calls"] == []
 
 
-# --- a send after the email is handed: only the sender's ----------------------------------------
+# --- a send after the hand-over: only the sender's ------------------------------------------------------------------
 
 
 def test_a_send_to_someone_else_runs_one_to_the_sender_does_not(relay_mod, broker) -> None:  # noqa: F811
@@ -480,7 +482,7 @@ def test_a_class_less_drafting_ask_handed_on_a_whole_email_seat_sends_nothing(
     broker,
     monkeypatch,
 ) -> None:
-    """Review 2 of #4846: a drafting ask naming none of the listed documents, handed on a seat whose option
+    """Review 2 of #4846: a drafting ask naming none of the listed documents, handed over on a seat whose option
     gives the workspace the whole email, is the workspace's to answer: the drafting tool's real answer (no class,
     through the real broker's intake) holds the seat's reply, and nothing is sent from the seat."""
     mod, _d1, sent = relay_mod
@@ -512,7 +514,7 @@ def test_a_class_less_drafting_ask_handed_on_a_whole_email_seat_sends_nothing(
 
 
 def test_a_plain_copy_request_is_done_and_answered_in_its_own_turn(relay_mod, broker) -> None:  # noqa: F811
-    """Nothing is handed: the copy and the reply both run, and no row opens."""
+    """Nothing is handed over: the copy and the reply both run, and no row opens."""
     mod = relay_mod[0]
     _turn("s-plain")
     copied = {"matter_id": "m-31", "file_ids": ["f-7"], "folder_id": "d-2"}

@@ -1,14 +1,14 @@
-"""A copy of ours in the tasks venv is found where the workspace keeps that venv: INSIDE the checkout.
+"""A copy of ours in the jobs venv is found where the workspace keeps that venv: INSIDE the checkout.
 
-On the firm's workspace (2026-12-08, after the copy check shipped) the tasks venv still held real
+On the firm's workspace (2026-12-08, after the copy check shipped) the jobs venv still held real
 `workrunner/` and `document_deliverables/support/` folders and an `smd_operator` dist-info, yet ops-tasks-venv said
-"jobs venv current" and the kind check passed. The venv is operator/runners/tasks/.venv, so everything
+"jobs venv current" and the lane check passed. The venv is operator/runners/tasks/.venv, so everything
 installed in it resolves inside the operator tree, and "inside the tree" was what the checks took for the
 checkout's own source. The earlier tests built their venv beside the checkout, never in it.
 
 A package's source is the folder its project builds it from (tasks_python.our_sources), never merely a path
 under the checkout. These build the real shape with real uv (a real wheel of a project that declares our packages, installed
-into a venv at runners/tasks/.venv), then run the real kind check and the real ops-tasks-venv on it."""
+into a venv at runners/tasks/.venv), then run the real lane check and the real ops-tasks-venv on it."""
 
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ def _uv(*args: str) -> None:
 
 
 def _venv_in_checkout(tmp: Path) -> tuple[Path, Path, Path]:
-    """The tasks venv where ops-tasks-venv makes it (operator/runners/tasks/.venv), made by real uv, and a
+    """The jobs venv where ops-tasks-venv makes it (operator/runners/tasks/.venv), made by real uv, and a
     checkout around it whose root project builds a real wheel of our packages."""
     op = tmp / "repo" / "operator"
     venv = op / "runners" / "tasks" / ".venv"
@@ -66,7 +66,7 @@ def test_a_copy_in_the_tasks_venv_inside_the_checkout_is_found_and_removed(tmp_p
     """``installed``: a plain (not editable) install of the operator project, its dist-info owning the folders.
     ``left-behind``: that install, then an editable one (the dist-info now says editable and lists no folder),
     with the old folders back in site-packages as the workspace has them, owned by nothing. Either way the
-    copies are listed, the kind check fails naming them, and ops-tasks-venv removes them; the checkout's own
+    copies are listed, the lane check fails naming them, and ops-tasks-venv removes them; the checkout's own
     source still passes."""
     op, venv, site = _venv_in_checkout(tmp_path)
     py = str(venv / "bin" / "python")
@@ -91,7 +91,7 @@ def test_a_copy_in_the_tasks_venv_inside_the_checkout_is_found_and_removed(tmp_p
     assert all(f"{name} (a copy installed at {site / name}" in check_all.stderr for name in OURS)
 
     done = tasks_venv_run(tmp_path, venv, op)
-    assert done.returncode == 0 and "tasks venv ready" in done.stdout, done.stdout + done.stderr
+    assert done.returncode == 0 and "jobs venv ready" in done.stdout, done.stdout + done.stderr
     assert "removed installed copy" in done.stdout
     assert not any((site / name).exists() for name in OURS)
     assert _check(venv, op, "--copies").stdout.strip() == ""

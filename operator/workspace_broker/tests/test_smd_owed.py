@@ -81,7 +81,7 @@ def test_a_record_that_cannot_be_written_says_smd_was_not_told(owed_seat) -> Non
 
 def test_a_malformed_call_is_the_models_to_correct_once_then_owed(owed_seat) -> None:
     """Review 2026-11-19: envelope_invalid was owed on the first try, so the
-    firm was acknowledged, the model corrected its call, a task ran, and the
+    firm was acknowledged, the model corrected its call, a job ran, and the
     owed item said to draft it by hand. FALSIFIER: owe the first attempt."""
     broker, db, _yaml, _q = owed_seat
     bad = {**_envelope(), "document_class": "sonnet"}
@@ -94,7 +94,7 @@ def test_a_malformed_call_is_the_models_to_correct_once_then_owed(owed_seat) -> 
 
 def test_a_task_accepted_later_for_the_same_request_closes_the_owed_item(owed_seat, tmp_path) -> None:
     """FALSIFIER: leave it open and the triage says "draft it by hand" while
-    the task drafts it: two drafts."""
+    the job drafts it: two drafts."""
     broker, db, _yaml, _q = owed_seat
     _refuse_on_our_side(broker)
     assert len(_open(db)) == 1
@@ -250,7 +250,7 @@ def test_the_open_read_has_no_lookback_and_lists_owed_served_sets(owed_seat) -> 
 
 def test_staff_open_a_refused_request_as_a_failed_task_and_a_rerun_finishes_it(owed_seat, tmp_path) -> None:
     """Nothing else could record a hand delivery for a request that never became
-    a task: deliver_by_smd needs a ledger row and a task dir."""
+    a job: deliver_by_smd needs a ledger row and a job dir."""
     broker, db, _yaml, _q = owed_seat
     _refuse_on_our_side(broker)
     (row,) = _open(db)
@@ -281,7 +281,7 @@ def test_staff_open_a_refused_request_as_a_failed_task_and_a_rerun_finishes_it(o
 def test_a_task_on_another_matter_from_the_same_email_leaves_the_owed_item_open(owed_seat) -> None:
     """Review 2026-11-19: one email asking for the same kind of document on two
     matters, the first refused on our side and the second accepted; the second
-    task closed the first's owed item and SMD never saw it. FALSIFIER: match on
+    job closed the first's owed item and SMD never saw it. FALSIFIER: match on
     the email and class alone."""
     from workspace_broker.tests.test_drafting_verbs import OTHER_MATTER
 

@@ -41,7 +41,7 @@ def _event_count(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def _move_queued(db_path: str, act_id: str) -> bool:
-    """A task was queued on this act's yes: a refused move (one already underway, say) leaves the act open."""
+    """A job was queued on this act's yes: a refused move (one already underway, say) leaves the act open."""
     from .litigation_asks import answered
 
     return answered(db_path, act_id)

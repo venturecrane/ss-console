@@ -1,10 +1,10 @@
-"""A task keeps the firm-inputs version it started on when the applier swaps the live one.
+"""A job keeps the firm-inputs version it started on when the applier swaps the live one.
 
 The seat's live inputs path is a symlink the root firm-inputs applier re-points
 when a firm's configuration is republished (overlay firm_inputs_applier).
-Demand and drafting read pinned files lazily, stage by stage, so every kind's
-``resolve_dir`` resolves the link ONCE and each kind of work hands its child the
-resolved path. FALSIFIER: drop ``pin`` from a kind's ``resolve_dir`` (or hand
+Demand and drafting read pinned files lazily, stage by stage, so every lane's
+``resolve_dir`` resolves the link ONCE and each lane hands its child the
+resolved path. FALSIFIER: drop ``pin`` from a lane's ``resolve_dir`` (or hand
 the child ``self.inputs_dir`` raw) and the read after the swap sees the new
 version.
 """
@@ -51,7 +51,7 @@ def test_each_work_kind_resolves_the_live_link_once(tmp_path: Path, work_kind: s
     root = WORK_KIND_MODULES[work_kind].resolve_dir(str(live))
     assert root == a.resolve()
     _swap(live, b)
-    # The task that resolved before the swap still reads its own version.
+    # The job that resolved before the swap still reads its own version.
     assert (root / "voice.md").read_text() == "old"
     assert WORK_KIND_MODULES[work_kind].resolve_dir(str(live)) == b.resolve()
 

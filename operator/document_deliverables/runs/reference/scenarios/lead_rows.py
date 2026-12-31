@@ -1,4 +1,4 @@
-"""Rows the lead builder makes pass: the quick request, the scheduled task, store
+"""Rows the lead builder makes pass: the quick request, the scheduled job, store
 faults, and the two rows that cross builders (examples 4 and 5)."""
 
 from __future__ import annotations
@@ -60,7 +60,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="lead_quick_answer_beside_long_step",
-        title="Example 1: the quick request is answered while another task's long step is still running",
+        title="Example 1: the quick request is answered while another job's long step is still running",
         kind="quick_answer",
         inputs={"question": "opening hours on a holiday"},
         companions=(
@@ -70,7 +70,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="lead_scheduled_no_reply",
-        title="A scheduled task with no one to reply to does its work and sends no response at all",
+        title="A scheduled job with no one to reply to does its work and sends no response at all",
         kind="scripted",
         inputs={"label": "weekly-1"},
         reply_to=None,
@@ -138,7 +138,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="lead_cost_limit_yes",
-        title="Example 5: the cap is reached, the client is asked with no figure, says yes, the task resumes at the same step",
+        title="Example 5: the cap is reached, the client is asked with no figure, says yes, the job resumes at the same step",
         kind="paper",
         inputs={"topic": "quarterly summary", "length": "full"},
         cost_cap_micros=150_000,

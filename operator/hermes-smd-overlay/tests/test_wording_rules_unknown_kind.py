@@ -1,6 +1,6 @@
 """A stored rule for a kind this release does not know is kept, said, and harms nothing (2026-12-23).
 
-The overlay's twin of the runner's ``test_wording_rules_unknown_kind.py``:
+The overlay's twin of the jobs runner's ``test_wording_rules_unknown_kind.py``:
 the same reader, plus the words a stored kind is said in. The kind used here,
 ``fee_addendum``, appears nowhere in production code. Names are made up.
 """

@@ -1,25 +1,25 @@
-"""Record a chronology filed on the matter as the task's delivery; with --notify, wake DELIVER.
+"""Record a chronology filed on the matter as the job's delivery; with --notify, wake DELIVER.
 
-    python -m tasks.medchron.deliver_by_smd <task_id> <record.json> [--update] [--notify] --dry-run
-    python -m tasks.medchron.deliver_by_smd <task_id> <record.json> [--update] [--notify] [--confirm <digest>]
+    python -m tasks.medchron.deliver_by_smd <job_id> <record.json> [--update] [--notify] --dry-run
+    python -m tasks.medchron.deliver_by_smd <job_id> <record.json> [--update] [--notify] [--confirm <digest>]
 
     # files SMD filed by hand on a chronology already delivered (its missing exhibits):
-    python -m tasks.medchron.deliver_by_smd <task_id> <addition.json> --addition --by <you> --dry-run
-    python -m tasks.medchron.deliver_by_smd <task_id> <addition.json> --addition --by <you> --confirm <digest>
+    python -m tasks.medchron.deliver_by_smd <job_id> <addition.json> --addition --by <you> --dry-run
+    python -m tasks.medchron.deliver_by_smd <job_id> <addition.json> --addition --by <you> --confirm <digest>
 
-    # from the firm's workspace (document_deliverables/support/seat_calls.py):
-    python -m tasks.medchron.deliver_by_smd <task_id> <record.json> --by workrunner --notify [--update] --dry-run
-    python -m tasks.medchron.deliver_by_smd <task_id> <record.json> --by workrunner --notify [--update] --confirm <digest>
+    # the work runner, from the firm's workspace (document_deliverables/support/seat_calls.py):
+    python -m tasks.medchron.deliver_by_smd <job_id> <record.json> --by workrunner --notify [--update] --dry-run
+    python -m tasks.medchron.deliver_by_smd <job_id> <record.json> --by workrunner --notify [--update] --confirm <digest>
 
-THE WORKSPACE'S DELIVERY (2026-12-07). The chronology moves onto the Document
-Deliverables System in the firm's workspace; its delivery is recorded here, by the same
+THE WORK RUNNER'S DELIVERY (2026-12-07). The chronology moves onto the rebuilt
+job runner in the firm's workspace; its delivery is recorded here, by the same
 writes as SMD's hand delivery, with four differences, each a gate of the move:
 
 * WHO: the run block is ``workrunner_delivery, by: code`` (``run_meta.py``), so
   the triage (``work_health_runs.py``) and the miss collector count it as the
   Operator's own; a hand delivery stays ``hand_delivery, by: smd``.
 * ONCE: ``--confirm`` with the dry run's digest is required. The digest is of
-  the record (task, folder, files with id/size/sha256, covered set, pages read
+  the record (job, folder, files with id/size/sha256, covered set, pages read
   per file, pages, cost), never the row's state, so a lost answer's repeat
   finishes a delivery cut short, or finds it already recorded (exit 0, nothing
   written, no second wake, no second reply).
@@ -27,10 +27,10 @@ writes as SMD's hand delivery, with four differences, each a gate of the move:
   unless ``covered_unread`` names it (no page of it could be rendered). The
   row's ``pages`` is their total, and THAT debits the cycle allowance
   (``medchron_ledger._DEBITS_SQL``: a delivery recorded with ``pages_debit``, at any cents, in its
-  task's cycle, once per piece of work). An update lists only what it read; a
+  job's cycle, once per piece of work). An update lists only what it read; a
   file an earlier delivery on the matter covers is refused (paid twice).
 * COST: ``cents``, the run's own METERED cost, is SET on the row once and counts
-  in the month budget; a task already carrying a cost is refused. ``metered`` says
+  in the month budget; a job already carrying a cost is refused. ``metered`` says
   whether the agent ran on the firm's key (true, the default) or on SMD's Claude
   subscription (false), and is kept on the delivery. A metered record with pages
   read at 0 cents is refused (its cost went unreported); a run on the
@@ -42,20 +42,20 @@ RECORDING SENDS NO EMAIL (2026-11-24). By default this records the delivery
 with NO wake, so the requester is not emailed. ``--notify`` arms the DELIVER
 wake described below, and it is refused unless every file is on the matter in
 Smokeball now and was filed today (or the record carries ``filed_at`` within
-24 hours): ``tasks/hand_notify.py``. A drafting task told an attorney his
+24 hours): ``tasks/hand_notify.py``. A drafting job told an attorney his
 documents were filed more than two hours before they were, because its
 recorder armed the wake by default. ``--quiet`` is accepted and changes nothing.
 
-Root only, on the seat, with the tasks venv's python: the same uid and
+Root only, on the seat, with the jobs venv's python: the same uid and
 environment as the runner daemon (`SMD_WORKSPACE_BROKER_SOCKET`,
 `CUSTOMER_SLUG`, `SMD_TASKS_RUN_DIR`); any the shell does not set is read from
 the running daemon's own environment, by name only (`hand_delivery.daemon_env`).
 
 WHY THIS EXISTS (2026-10-14). Two chronology updates on one seat were
 built on SMD's side and filed into the matter by hand, while the seat's own
-tasks for those requests had been stopped and recorded `failed`. The requester
+jobs for those requests had been stopped and recorded `failed`. The requester
 is still owed the notice a seat delivery gives: from the Operator, in her own
-request thread, copying the firm people on that request. Only a task's
+request thread, copying the firm people on that request. Only a job's
 completion wake may bind that reply (`reply_binding.py`, the overlay's
 `turn_sources`), and only the runner daemon composes and dispatches one. The
 ops-card answer is the wrong channel: a new thread, no CC, and SMD's template
@@ -66,29 +66,29 @@ verdict, with the delivery's facts supplied by the person who filed it:
      the counts, the folder, the files and the covered set (the set the NEXT
      update reads its delta from, so it is required);
   2. one `DELIVERY_PROVEN` row records the files as read back from the matter;
-  3. the task's daemon state goes terminal (`delivered`); with `--notify`, with a
+  3. the job's daemon state goes terminal (`delivered`); with `--notify`, with a
      pending wake composed by the daemon's own `_compose_wake`. The daemon's own
      loop then dispatches it and arms the reply watch, which pages SMD if the
      reply never reaches Sent Items. Without it, the wake is written consumed.
 
 What it refuses, each because the alternative is a second send or a paid run:
-  * a row already `delivered` (one delivery per task; files added to it later
+  * a row already `delivered` (one delivery per job; files added to it later
     are ``--addition``'s; a re-run of this is a no-op
-    refusal, never a second wake; the workspace's re-run of the same digest
+    refusal, never a second wake; the work runner's re-run of the same digest
     is found already recorded and writes nothing);
-  * a task dir that already carries a wake (a runner wake was sent or is
-    pending), or no task dir / envelope at all (the requester and request email
+  * a job dir that already carries a wake (a runner wake was sent or is
+    pending), or no job dir / envelope at all (the requester and request email
     live there and nowhere else on the seat);
-  * a queue file for the task (the daemon would claim and RUN it);
-  * any bound reply already claimed for the task;
+  * a queue file for the job (the daemon would claim and RUN it);
+  * any bound reply already claimed for the job;
   * a record without a folder, files, or a covered set.
 
-AN ADDITION TO A DELIVERED TASK (``--addition``, 2026-12-10). A chronology the
+AN ADDITION TO A DELIVERED JOB (``--addition``, 2026-12-10). A chronology the
 firm's workspace delivered reached the firm with no exhibits; SMD filed them by
-hand, and this tool refused the task as already delivered, so the hand fix had no
+hand, and this tool refused the job as already delivered, so the hand fix had no
 delivery record. With ``--addition`` the record is ``{files, exhibits?,
 folder_id?}`` (each file as read back: id, name, size, sha256; ``exhibits`` the
-ids among them that are exhibits) and only a ``delivered`` task takes it. The
+ids among them that are exhibits) and only a ``delivered`` job takes it. The
 broker keeps the delivery's original record whole and adds the files under its
 ``additions`` (``workspace_broker/medchron_addition.py``), with a
 ``MEDCHRON_DELIVERY_ADDED`` audit row and a ``DELIVERY_PROVEN`` row for the files,
@@ -96,20 +96,20 @@ never a second delivered row. It moves nothing else: no state, pages, cost,
 coverage or wake, and it sends no email. ``--confirm`` with the dry run's digest
 is required; the same addition recorded again changes nothing.
 
-The state written is terminal, so the daemon never runs the task: `_in_progress`
+The state written is terminal, so the daemon never runs the job: `_in_progress`
 skips terminal states and `claim_next` reads only the queue.
 
 `--update` adds the wake's update line (the request was an update INTO the
 delivered chronology), which the daemon writes itself only when the envelope
-carries an `update` block; these tasks were submitted before that block existed.
+carries an `update` block; these jobs were submitted before that block existed.
 `--dry-run` prints the ledger records, the proof row, the state entry, the
 wake and the digest, and writes nothing.
 
 No dollar figure is written anywhere a person reads: `cents` is the ledger's
 cost column (the console row), never text.
 
-The kind-neutral half (the task checks, the proof row, the write order, the CLI
-flow) is ``tasks/hand_delivery.py``, shared with the drafting kind's
+The lane-neutral half (the job checks, the proof row, the write order, the CLI
+flow) is ``tasks/hand_delivery.py``, shared with the drafting lane's
 ``tasks/drafting/deliver_by_smd.py``; this file keeps the chronology's record.
 """
 
@@ -138,17 +138,17 @@ from . import workspace_delivery
 
 logger = logging.getLogger("tasks.daemon")
 
-#: The kind's own wording (medchron/work_kind.py `_compose_wake`); the DELIVER skill reads
+#: The lane's own wording (medchron/work_kind.py `_compose_wake`); the DELIVER skill reads
 #: this line as "the reply says the chronology was updated".
 UPDATE_LINE = "Request: update into the delivered chronology."
 REPLY_KIND = "medchron_task"
 RECORDABLE_FROM = frozenset({"failed", "held"})
-#: ``--by`` for the workspace's own delivery (``document_deliverables/support/seat_calls.py`` ``BY``).
+#: ``--by`` for the work runner's own delivery (``document_deliverables/support/seat_calls.py`` ``BY``).
 DOCUMENT_DELIVERABLES = "workrunner"
-#: The run block of the workspace's delivery: the runner's own, nobody stepping in
+#: The run block of the work runner's delivery: the runner's own, nobody stepping in
 #: (``workspace_broker/run_meta.py`` ``EVENTS``).
 DOCUMENT_DELIVERABLES_EVENT = "workrunner_delivery"
-#: The review notes' counts a workspace record may carry, each optional: rows marked
+#: The review notes' counts a work-runner record may carry, each optional: rows marked
 #: not confirmed against their cited page, rows read from a page image, and files on
 #: the matter not read. The reply states each one present, pointing to the review notes.
 NOTE_COUNTS = ("rows_unconfirmed", "rows_from_images", "files_not_read")
@@ -231,7 +231,7 @@ PAGES_DEBIT = "pages_debit"
 def parse_record(rec: Any, *, workrunner: bool = False) -> dict[str, Any]:
     """The delivery's facts, checked: what `_report` would have been handed.
 
-    The workspace's record also lists the pages it read (``read``) and every
+    The work runner's record also lists the pages it read (``read``) and every
     file's sha256; its ``pages`` are their total (a ``pages`` it gives must
     agree), and its ``documents``, when absent, the number of files read."""
     if not isinstance(rec, dict):
@@ -287,7 +287,7 @@ def parse_record(rec: Any, *, workrunner: bool = False) -> dict[str, Any]:
 
 
 def _metered(rec: dict[str, Any], pages: int, cents: int) -> bool:
-    """Whether the task's agent ran metered (on the firm's key) or on SMD's subscription, as the workspace
+    """Whether the job's agent ran metered (on the firm's key) or on SMD's subscription, as the workspace
     recorded it. A record that does not say is taken as metered. A metered run that read pages at no cost
     reported none: refused, as before 2026-12-07. A run on the subscription costs the firm nothing."""
     metered = rec.get("metered", True)
@@ -298,7 +298,7 @@ def _metered(rec: dict[str, Any], pages: int, cents: int) -> bool:
     return metered
 
 
-#: The integer counts of the bar a workspace chronology met before it was filed, one set per client's chronology.
+#: The integer counts of the bar a work-runner chronology met before it was filed, one set per client's chronology.
 BAR_COUNTS = ("visits", "pages", "rows", "missing", "sentences", "wrong", "readings")
 BAR_BASES = ("rate", "whole", "void")
 
@@ -354,7 +354,7 @@ def record_digest(
     by: str,
     read: dict[str, list[int]] | None = None,
 ) -> str:
-    """What would be recorded, as one short digest: the task, the folder, each
+    """What would be recorded, as one short digest: the job, the folder, each
     file's id, name, size and sha256, the exhibits, the covered set, the pages
     read per file (``read``: the page numbers), the pages, the documents and the
     cost. Never the row's state,
@@ -413,9 +413,9 @@ def plan(
     by: str = "",
 ) -> dict[str, Any]:
     """Every check, and what would be written. Raises Refused. No wake unless
-    ``notify``. ``by``: ``workrunner`` for the workspace's own delivery; any
+    ``notify``. ``by``: ``workrunner`` for the work runner's own delivery; any
     other value (or none) is SMD's hand delivery. ``digest`` is what a live run
-    confirms; ``already_recorded`` means the workspace's delivery of this very
+    confirms; ``already_recorded`` means the work runner's delivery of this very
     record fully landed, and nothing is written."""
     who = by.strip()
     wr = who == DOCUMENT_DELIVERABLES
@@ -433,7 +433,7 @@ def plan(
             noun="chronology",
             recordable=RECORDABLE_FROM,
             resumable_daemon=RECORDABLE_FROM,
-            refused_why="only a failed or held task is recorded as delivered by SMD",
+            refused_why="only a failed or held job is recorded as delivered by SMD",
             requester_keys=("requested_by", "request_ref"),
             reply_kind=REPLY_KIND,
         )
@@ -469,7 +469,7 @@ def plan(
     if not wr or row.get("state") not in ("running", "delivered"):
         records.append(("running", {}))
     if not wr or row.get("state") != "delivered":
-        # The workspace's delivery is dated for its debit (``medchron_take.DEBIT_NOW``):
+        # The work runner's delivery is dated for its debit (``medchron_take.DEBIT_NOW``):
         # its pages and final cost land in the cycle it is delivered in.
         records.append(("delivered", {**fields, "run": run_block, **({"debit_now": True} if wr else {})}))
     return {
@@ -507,10 +507,10 @@ def plan_addition(d: Any, task_id: str, rec: Any, *, by: str) -> dict[str, Any]:
         raise Refused("the addition must be a JSON object: {files, exhibits, folder_id}")
     row = d.broker.status(task_id)
     if row is None:
-        raise Refused(f"there is no chronology task {task_id}")
+        raise Refused(f"there is no chronology job {task_id}")
     if row.get("state") != "delivered":
         raise Refused(
-            f"task {task_id} is {row.get('state')}; an addition is recorded only to a delivered task "
+            f"job {task_id} is {row.get('state')}; an addition is recorded only to a delivered job "
             "(record the delivery itself without --addition). Nothing was written"
         )
     raw = rec.get("files")
@@ -541,8 +541,8 @@ def plan_addition(d: Any, task_id: str, rec: Any, *, by: str) -> dict[str, Any]:
 
 def apply(d: Any, p: dict[str, Any]) -> None:
     """The plan's writes (``hand_delivery.apply``); none for a delivery already recorded. An addition writes
-    its record and its proof only. The workspace's delivery then sets the take's queued envelope aside:
-    the task has ended."""
+    its record and its proof only. The work runner's delivery then sets the take's queued envelope aside:
+    the job has ended."""
     if p.get("addition"):
         for state, fields in p["records"]:
             d.broker.record(p["task_id"], state, fields)
@@ -591,7 +591,7 @@ def run(d: Any, make_plan: Any, *, dry_run: bool, confirm: str | None, need_conf
     when ``need_confirm``) must carry the digest the dry run printed."""
     try:
         if d is None:
-            raise Refused("this seat has no such kind of work running; nothing was written")
+            raise Refused("this seat has no such lane running; nothing was written")
         p = make_plan(d)
     except (Refused, OSError, ValueError, BrokerError) as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
@@ -644,7 +644,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument(
         "--addition",
         action="store_true",
-        help="record files SMD filed by hand on a task already delivered, as an addition to its delivery",
+        help="record files SMD filed by hand on a job already delivered, as an addition to its delivery",
     )
     a = ap.parse_args(argv)
     if a.addition and (a.notify or a.update):

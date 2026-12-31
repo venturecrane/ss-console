@@ -176,7 +176,7 @@ describe('firm inputs per kind of work: one retrying fetch, a loud failure, a sm
     expect(f).not.toMatch(/aws s3 cp/)
     expect(f).toMatch(/elif \[ "\$\{_FETCH_INPUTS_STATE\}" = absent \]; then/)
     expect(f).toMatch(/ERROR: the marketing registers could not be fetched/)
-    // Both readers are the hermes uid; group tasks would lock the gate out.
+    // Both readers are the hermes uid; group jobs would lock the gate out.
     expect(f).toMatch(/chown -R root:hermes "\$\{SMD_MARKETING_INPUTS\}"/)
     expect(f).toMatch(/-type f -exec chmod 0640/)
     expect(f).not.toMatch(/root:tasks/)

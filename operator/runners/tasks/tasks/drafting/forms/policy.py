@@ -24,13 +24,13 @@ empty)::
 WHICH OF THE FIRM'S WORDING RULES A FORM SET FOLLOWS (:func:`placed`) is read
 from each rule's own record, not from this section (2026-11-23: a hand list per
 rule id meant every rule the firm stated after the policy was written stopped
-every form task ``rule_unplaced`` until SMD edited the vault). A frozen rule
+every form job ``rule_unplaced`` until SMD edited the vault). A frozen rule
 applies when its recorded ``doc_kinds`` name ``discovery_response``, the kind
-a response task freezes its rules for. ``rules`` stays as the firm's override in
+a response job freezes its rules for. ``rules`` stays as the firm's override in
 both directions: ``not_for_form_sets`` keeps out a rule written for another set
 (the "compilation" objection is for special interrogatories only), ``apply``
 takes in one whose kinds do not say so. Only a rule that records no document
-kind and that no list names stops the task ``rule_unplaced``. A misplaced rule
+kind and that no list names stops the job ``rule_unplaced``. A misplaced rule
 cannot write into a form answer either way: the answer call returns values
 with cites only, and every sentence and objection on the paper is this policy's.
 """
@@ -62,7 +62,7 @@ KEYS = (
 )
 #: Keys a policy may leave out.
 OPTIONAL = ("rules",)
-#: The document kind a response task's wording rules are frozen for (``firm_wording.freeze``).
+#: The document kind a response job's wording rules are frozen for (``firm_wording.freeze``).
 RESPONSE_KIND = "discovery_response"
 RULE_KEYS = ("apply", "not_for_form_sets")
 
@@ -85,7 +85,7 @@ class ResponsePolicy:
 
     @property
     def marker(self) -> str:
-        """The kind's client-confirm marker (``outcome.MARKERS``), in the firm's words."""
+        """The lane's client-confirm marker (``outcome.MARKERS``), in the firm's words."""
         return "{{CLIENT: " + self.client_marker + "}}"
 
 
@@ -198,7 +198,7 @@ def load_policy(firm_data: Mapping[str, Any], cat: Catalogue | None = None) -> R
 def authored(firm_data: Mapping[str, Any]) -> bool:
     """The firm wrote a form-response policy: its form sets are the Operator's
     (``lane_hook.by_operator``). A section present but broken still counts, so
-    the task stops ``policy_missing`` for SMD rather than passing quietly to SMD."""
+    the job stops ``policy_missing`` for SMD rather than passing quietly to SMD."""
     return isinstance(firm_data, Mapping) and KEY in firm_data
 
 

@@ -68,7 +68,7 @@ def reg() -> ms.Registry:
     return ms.load()
 
 
-#: A replay planted for the tests of the replay path: no kind of work registers one since the
+#: A replay planted for the tests of the replay path: no lane registers one since the
 #: drafting response replay went with the seat's drafting run (2026-12-14). The module
 #: name is invented; only its argv is built, never run.
 PLANTED_REPLAY = {
@@ -165,7 +165,7 @@ def test_the_fix_is_found_on_main_by_its_trailer_and_on_the_seat_by_ancestry(rep
     # on the image
     assert ms.contains(git, repo["fix"], _rel(repo["fix"])) is True
     assert ms.contains(git, repo["fix"], _rel(repo["base"])) is False
-    # a runner-only fix rides the tasks bundle ahead of the image; a broker fix never does
+    # a runner-only fix rides the jobs bundle ahead of the image; a broker fix never does
     assert ms.contains(git, repo["fix"], _rel(repo["base"], repo["broker"])) is True
     assert ms.contains(git, repo["broker"], _rel(repo["base"], repo["broker"])) is False
     # unknown is never read as older or newer
@@ -295,7 +295,7 @@ def test_a_fix_on_the_seat_asks_one_replay_and_exit_0_on_it_closes(tmp_path, rep
     assert [(i["op"], i["job"]) for i in q] == [("replay", J1)]
     assert reps[repo["slug"]].queued == [f"replay:{J1}(waiting-on-workspace)"]
     _, _, state, q2 = _hour(tmp_path, repo, {"seat-a": new}, state=state, queue=[], registry=_with_replay())
-    assert q2 == []  # asked once per (task, fix)
+    assert q2 == []  # asked once per (job, fix)
     exit2 = [{"job": J1, "exit": 2, "release": _rel(repo["broker"])}]
     out, reps, state, _ = _hour(tmp_path, repo, {"seat-a": new}, registry=_with_replay(), state=state, results=exit2)
     assert "closed" not in out and repo["slug"] in reps  # exit 2 is never clean
@@ -377,14 +377,14 @@ def test_history_keeps_apart_what_the_signature_separates_and_names_what_needs_a
     assert "SELFCHECK one code, two subs: with subs SEPARATED/SEPARATED, without SHARED/SHARED PASS" in out
     assert "SELFCHECK an unlisted code prints NEW PASS" in out
     assert "BAR diagnostic causes separated 3/23" in out
-    # r-5 (c11) has no task, only the census's first stop: the seat never has it, so the bar drops it
+    # r-5 (c11) has no job, only the census's first stop: the seat never has it, so the bar drops it
     assert "BAR live-equivalent causes separated 2/23 DESIGN COMES BACK" in out and rc == 1
     assert SECRET not in out and "sender" not in out
 
 
 def test_history_knows_the_census_own_stop_codes_the_live_registry_does_not(tmp_path, capsys):
     """r38 P3. FALSIFIER: judge history with the live registry alone and a
-    request the census says never became a task prints as a NEW cause."""
+    request the census says never became a job prints as a NEW cause."""
     _history_inputs(tmp_path)
     with (tmp_path / "rows.jsonl").open("a") as f:
         f.write(json.dumps({"row_id": "r-8", "job_ids": [], "kind": "discovery_set",
@@ -450,7 +450,7 @@ def test_replay_argv_names_the_registered_replay_or_the_gap(tmp_path, capsys):
 
 
 def test_a_task_whose_submission_aged_out_of_the_window_is_never_counted_again(tmp_path, repo, reg):
-    # review r30 M1: hour 1 sees the whole task; hour 2's 7-day window has lost its SUBMITTED and
+    # review r30 M1: hour 1 sees the whole job; hour 2's 7-day window has lost its SUBMITTED and
     # PROGRESS rows, so the deriver reads a worse kind and stage. The cache signs it the same, once.
     rows = _task(J1, "audit_unsettled: x", stage="draft")
     full = ch.Seat(md.misses_from_rows(rows, reg), [], "img:" + repo["base"][:12])

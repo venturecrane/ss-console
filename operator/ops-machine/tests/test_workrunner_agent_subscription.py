@@ -61,7 +61,7 @@ def wall(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     monkeypatch.setattr(agent.os, "geteuid", lambda: 0)
     monkeypatch.setattr(agent.os.path, "ismount", lambda path: True)
     ran: list[tuple[list[str], dict[str, Any]]] = []
-    #: What the agent stand-in does in its task dir (``cwd``) and prints; a test may replace it.
+    #: What the agent stand-in does in its job dir (``cwd``) and prints; a test may replace it.
     act: dict[str, Any] = {"files": {}, "said": '{"type": "result", "is_error": false, "result": "done"}\n'}
 
     def run(argv: list[str], **kw: Any) -> subprocess.CompletedProcess[str]:
@@ -197,7 +197,7 @@ def test_the_canary_is_a_real_run_and_passes_only_on_the_subscription_with_the_p
     assert ok and why == "ran the no-network python on account B", why
     argv, kw = wall["ran"][-1]
     task = kw["cwd"]
-    # The run's own command line and environment, on a scratch task dir under TASKS, asking for the runner.
+    # The run's own command line and environment, on a scratch job dir under JOBS, asking for the runner.
     expected = agent._argv(task)
     expected[expected.index("--output-format") + 1] = "stream-json"
     assert argv[3:] == [*expected, "--verbose"] and task.startswith(f"{agent.JOBS}/wr-canary-")
@@ -256,7 +256,7 @@ def test_the_canary_marks_this_image_and_only_a_full_pass_on_this_image_counts(
 def test_the_canary_fails_when_either_path_to_the_no_network_python_is_dead(
     wall: dict[str, Any], monkeypatch: Any, capsys: Any, dead: str
 ) -> None:
-    """The checkout still tells the agent the older path. FALSIFIER: prove one path, and a task gets a dead other."""
+    """The checkout still tells the agent the older path. FALSIFIER: prove one path, and a job gets a dead other."""
     agent, act = wall["agent"], wall["act"]
     act["said"] = _said("none")
 

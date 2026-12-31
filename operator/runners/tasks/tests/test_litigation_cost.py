@@ -1,4 +1,4 @@
-"""What the litigation kind's reads cost, and that every check stays (2026-12-11).
+"""What the litigation lane's reads cost, and that every check stays (2026-12-11).
 
 Measured before this change: $126 for one status-list run, $417 for five, single
 runs $42 to $191. Three causes: the three passes over a matter shared no cached

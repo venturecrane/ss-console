@@ -1,5 +1,5 @@
 """A made-up seat for the negotiation watch's workspace commands (``tasks.negotiation.workspace_task``,
-``plan_by_workspace``, ``enter_by_workspace``): the real kind and the real broker ledger (verbs,
+``plan_by_workspace``, ``enter_by_workspace``): the real lane and the real broker ledger (verbs,
 notices, release edge) over sqlite, and a fake Smokeball holding made-up matters, files and tabs.
 
 No client text: every name, address, amount and sentence here is invented.
@@ -189,7 +189,7 @@ class Smokeball:
 
 
 class Client:
-    """The broker as the kind of work reaches it: the real negotiation verbs over a real ledger."""
+    """The broker as the lane reaches it: the real negotiation verbs over a real ledger."""
 
     def __init__(self, ledger: NegotiationLedger, yaml_path: Path) -> None:
         self.audit: list[dict[str, Any]] = []
@@ -213,7 +213,7 @@ class Client:
 
 
 class Seat:
-    """The kind, the broker and Smokeball, wired as the seat runs them, with the commands' seams pointed here."""
+    """The lane, the broker and Smokeball, wired as the seat runs them, with the commands' seams pointed here."""
 
     def __init__(self, tmp: Path, monkeypatch: Any) -> None:
         self.tmp = tmp
@@ -296,7 +296,7 @@ class Seat:
         }
 
     def run(self, lists: Any, capsys: Any, failed: tuple[str, ...] = ()) -> tuple[str, dict[str, Any]]:
-        """One slot from its queueing to its delivery: (the task, what the dry run said it would do)."""
+        """One slot from its queueing to its delivery: (the job, what the dry run said it would do)."""
         task = self.submit()
         self.take(task)
         rec = self.record(task, self.plan(task, capsys), lists, failed)

@@ -30,7 +30,7 @@ Named style contract (a firm's template may define any subset):
   Signature Block
 
 One exception, and it is the firm's own: a caller holding a firm-AUTHORED
-house style (``docx_classes.HouseStyle``, built by the drafting task from the
+house style (``docx_classes.HouseStyle``, built by the drafting job from the
 firm's ``drafting-firm.yaml``) passes it as ``house``, and its stated font,
 paper, spacing, indents and heading emphasis are enforced in-class, over the
 base's styles: the firm's written instructions for a served document outrank
@@ -117,13 +117,13 @@ def render_document(
     See ``letterhead``.
 
     ``house`` is a FIRM-AUTHORED house style (``docx_classes.HouseStyle``),
-    passed only by a caller holding one (the drafting task, from the firm's
+    passed only by a caller holding one (the drafting job, from the firm's
     ``drafting-firm.yaml``). It is enforced in-class, over the base's styles.
     Without it the render is the product default, unchanged.
 
     ``role_styles``: define our role styles in a firm's file where it lacks
     them (``docx_base.ensure_role_styles``), so the body is laid by role as on
-    the starter; the drafting task asks, the chat tool does not."""
+    the starter; the drafting job asks, the chat tool does not."""
     if document_class not in CLASS_RULES:
         raise ValueError(f"unknown document_class {document_class!r}; known: {', '.join(DOCUMENT_CLASSES)}")
     rules = apply_house(CLASS_RULES[document_class], house)

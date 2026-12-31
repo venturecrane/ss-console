@@ -19,7 +19,7 @@ matter: a failed read (a 404 included), an answer that is not that object, no
 ``stage``, a stage marked ``isDeleted``, or one with no name. That matter is
 left off this list and named; the rest of the list goes out. When not one
 matter's stage could be read, the read is not answering the way this code
-expects (a renamed route, a grant missing, a new shape): the task is held by
+expects (a renamed route, a grant missing, a new shape): the job is held by
 name (``NoStageRead``), never sent as an empty list.
 
 A matter the last list carried that this one does not is named in the notes

@@ -3,7 +3,7 @@
 and every shared SKILL.md section declared in operator/contracts/skill-text-blocks.yaml.
 
 The copies are COMMITTED and byte-identical to their sources (each skill folder
-ships alone, and the broker, gateway, task runner and connectors each run in a
+ships alone, and the broker, gateway, job runner and connectors each run in a
 venv of their own), and CI asserts they are in sync
 (operator/bin/tests/test_skill_shared_generation.py).
 

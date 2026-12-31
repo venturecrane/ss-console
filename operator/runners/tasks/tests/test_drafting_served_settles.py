@@ -212,7 +212,7 @@ def test_a_paper_with_no_responding_line_code_can_read_is_never_a_copy():
 
 # ---- a read that leaves a number empty is not a failed read (2026-12-03) -----------------------
 #
-# The same task held our special set with "the read did not return its values in the closed shape",
+# The same job held our special set with "the read did not return its values in the closed shape",
 # twice: a read that left the set number or the count empty, or gave one as a word, failed whole,
 # though the paper prints its SET line and numbers its own requests.
 
@@ -221,7 +221,7 @@ def test_a_paper_with_no_responding_line_code_can_read_is_never_a_copy():
 #
 # The real miss (invented values here): the other side's production and special sets printed
 # "PROPOUNDING PARTIES" and the party with no colon, beside "RESPONDING PARTY:" with one. The asking
-# line was no line, so the paper classified as nothing, was held as a title only, and the task
+# line was no line, so the paper classified as nothing, was held as a title only, and the job
 # stopped with no set served. The production requests also sat under "DOCUMENT PRODUCTION", a
 # heading the title list does not know, after numbered definitions.
 

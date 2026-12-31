@@ -1,4 +1,4 @@
-"""A drafting class switched on for the workspace in workspaces.json has a kind in the pack to run it.
+"""A drafting class switched on for the work runner in workspaces.json has a kind in the pack to run it.
 
 Switching on a class the pack cannot do would hold every request of it; this fails before that merges.
 """
@@ -17,7 +17,7 @@ from document_deliverables.support.seat_task import unbuilt
 WORKSPACES = Path(__file__).resolve().parents[1] / "workspaces.json"
 CUSTOMERS = Path(__file__).resolve().parents[2] / "customers"
 CANDIDATES = Path(__file__).resolve().parents[2] / "document_deliverables" / "pickup" / "candidates.py"
-#: A drafting kind key's prefix (tasks/work_kind_proof.py ``work_kind_key``): the rest is the class, or revise_<class>.
+#: A drafting lane key's prefix (tasks/work_kind_proof.py ``lane_key``): the rest is the class, or revise_<class>.
 DRAFTER = "document-drafter."
 
 
@@ -46,9 +46,9 @@ def _task_kinds() -> dict[str, str]:
     return dict(module.TASK_KINDS)
 
 
-#: Kind keys a seat closed to the workspace on purpose BEFORE the workspace claims their kind: (seat, key) ->
-#: why. A request of such a kind is handed to the workspace, or waits and the hourly triage flags it. Remove the entry
-#: when the kind is switched on in workspaces.json; the test fails while both hold.
+#: Lane keys a seat closed to the workspace on purpose BEFORE the workspace claims their kind: (seat, key) ->
+#: why. A request of such a kind is handed to the workspace's roles, or waits and the hourly triage flags it. Remove the entry when the kind is
+#: switched on in workspaces.json; the test fails while both hold.
 CLOSED_BEFORE_CLAIMED: dict[tuple[str, str], str] = {
     **{
         ("ashton-price", key): (
@@ -89,8 +89,8 @@ CLOSED_BEFORE_CLAIMED: dict[tuple[str, str], str] = {
 
 
 def _taken_keys(seat: Path) -> dict[str, str]:
-    """The kind keys a seat's authored lane-proofs hand to the workspace (``taken_by: workrunner``), each
-    with the workspace's kind for it."""
+    """The lane keys a seat's authored lane-proofs hand to the work runner (``taken_by: workrunner``), each
+    with the work runner's kind for it."""
     doc = yaml.safe_load((seat / "kind-proofs.yaml").read_text(encoding="utf-8")) or {}
     work_kinds, out = _task_kinds(), {}
     for item in doc.get("revoked") or []:
@@ -102,7 +102,7 @@ def _taken_keys(seat: Path) -> dict[str, str]:
 
 
 def test_the_two_switches_agree_on_every_seat() -> None:
-    """The broker routes a kind to the workspace by the seat's kind proofs (``taken_by: workrunner``,
+    """The broker routes a kind to the workspace by the seat's lane-proofs (``taken_by: workrunner``,
     workspace_broker/work_kind_takers.py); the workspace claims only the kinds in workspaces.json
     ``workrunner.enabled_kinds`` (candidates.py). A kind closed on the seat and not claimed by the workspace
     waits with nobody to take it; one claimed and not closed is taken twice. The only difference allowed is
@@ -130,15 +130,15 @@ def test_the_two_switches_agree_on_every_seat() -> None:
     assert set(spaces) <= {s.name for s in seats}, "a workspace with no seat's lane-proofs"
 
 
-#: The handed request switch's key in a seat's kind-proofs.yaml (workspace_broker/handed.py ``SWITCH_KEY``).
+#: The hand-over switch's key in a seat's kind-proofs.yaml (workspace_broker/handed.py ``SWITCH_KEY``).
 HANDED_KEY = "handed_reasons"
 
 
 def handed_disagreements(seat: str, proofs: dict, workspace: dict) -> list[str]:
-    """Why a seat's handed request switch may not stand as authored. A reason is on for a seat only while
-    that firm's workspace is not held (``workrunner.enabled_kinds`` not empty), and only when
+    """Why a seat's hand-over switch may not stand as authored. A reason is on for a seat only while
+    that firm's workspace runner is not held (``workrunner.enabled_kinds`` not empty), and only when
     the workspace lists the same reasons (``handover.reasons`` in workspaces.json): a row the seat
-    opens that no workspace takes waits for its deadline, and a handed request is never a way round the
+    opens that no workspace takes waits for its deadline, and a hand-over is never a way round the
     runner's hold (the design's section 5, #4500)."""
     on = set(proofs.get(HANDED_KEY) or [])
     takes = set((workspace.get("handover") or {}).get("reasons") or [])

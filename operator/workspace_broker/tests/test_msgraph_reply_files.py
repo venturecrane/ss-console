@@ -445,7 +445,7 @@ def test_the_attachment_put_verb_is_gateway_or_root_and_answers_ok(tmp_path: Pat
     from workspace_broker import verbs
 
     verb = verbs.TABLE["attachment_put"]
-    # Root too since the records kind spools its cuts as root (records_verbs.py);
+    # Root too since the records lane spools its cuts as root (records_verbs.py);
     # never the agent uid.
     assert verb.auth == frozenset({verbs.GATEWAY, verbs.ROOT})
     broker = SimpleNamespace(audit_db_path=str(tmp_path / "audit.db"))

@@ -5,7 +5,7 @@
 #   ops-requests ap 2026-11-09
 #
 # It prints each request the seat received that day (who, subject, what was
-# asked, what the Operator replied), every task created or updated that day with
+# asked, what the Operator replied), every job created or updated that day with
 # its state, and a READ CHECK line (total rows, newest row of any date, the day
 # before's count) so an empty day cannot be confused with a read that failed.
 #

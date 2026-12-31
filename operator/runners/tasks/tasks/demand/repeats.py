@@ -23,7 +23,7 @@ back share nothing worth pointing at.
 
 Every location is kept. The pointer line names the first location in the
 text the summary is made from, and ``record`` lists each repeated page with
-where it was first read, written beside the task's other records. The extracted
+where it was first read, written beside the job's other records. The extracted
 text files are not changed: the quotation check and the review still read
 every page where it lies.
 """
@@ -105,7 +105,7 @@ class Repeats:
         return {"pages": len(self.rows), "characters": self.chars, "repeats": self.rows}
 
     def save(self, data: Path, key: str = "text") -> None:
-        """Merge this fold's record into the task's ``repeated-pages.json``
+        """Merge this fold's record into the job's ``repeated-pages.json``
         under ``key`` (``text`` or ``scanned``)."""
         save(data, key, self.record())
 

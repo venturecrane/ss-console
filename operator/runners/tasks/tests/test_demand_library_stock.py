@@ -3,7 +3,7 @@ its tagged house reference, a demand of its own with one prototype of each
 paragraph and table kind and sample words in each, becomes a prototypes file
 with every prototype's formatting, only its tag, the firm's letterhead and
 footer legend, and none of the matter's words; the root writer's check passes
-it; and the demand task writes a demand in it. Every name, date and figure is
+it; and the demand job writes a demand in it. Every name, date and figure is
 made up."""
 
 from __future__ import annotations

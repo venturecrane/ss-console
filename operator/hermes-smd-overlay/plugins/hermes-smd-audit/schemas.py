@@ -235,14 +235,14 @@ ACCEPTED_ACTION_TYPES: frozenset[str] = frozenset(
         "OPS_REQUEST_LAPSED",
         # ss-console#3152, proven delivery. Both BROKER-written (ss-console
         # operator/workspace_broker/delivery_proof.py), declared for the reason
-        # the OPS_REQUEST_* three are. DELIVERY_PROOF_FAILED is a kind's
+        # the OPS_REQUEST_* three are. DELIVERY_PROOF_FAILED is a job lane's
         # delivery that could not be proven (shared.heartbeat counts it as a
         # ``failed`` shortfall, which pages SMD); DELIVERY_PROVEN is the
-        # evidence a delivered task's claim rests on.
+        # evidence a delivered job's claim rests on.
         "DELIVERY_PROOF_FAILED",
         "DELIVERY_PROVEN",
         # ss-console 2026-12-02, BROKER-written (audit_verbs.hand_filing_none_append):
-        # SMD's record that a stopped drafting task gets no hand filing, and why.
+        # SMD's record that a stopped drafting job gets no hand filing, and why.
         "HAND_FILING_NONE",
     }
 )

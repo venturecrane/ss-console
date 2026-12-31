@@ -3,9 +3,9 @@
 
 Written BEFORE the feature, as its answer key: the builder makes these pass.
 A short list in the firm file names rules nothing can apply yet (today: the
-firm's "exhibits with every production response"). A response task whose served
+firm's "exhibits with every production response"). A response job whose served
 set carries one stops before anything is paid: failed, the firm told nothing
-new, SMD finishes it by hand, as those sets finish today. The WHOLE task stops,
+new, SMD finishes it by hand, as those sets finish today. The WHOLE job stops,
 never one set. A firm with no such list is untouched.
 
 Two names the builder may rename (each in ONE place below): ``REASON``, the
@@ -27,7 +27,7 @@ from tasks.drafting import endings, firm, outcome
 
 from bin.lib import work_health_drafting as triage
 
-#: The failed task's reason code. THE BUILDER MAY RENAME IT: change only this line.
+#: The failed job's reason code. THE BUILDER MAY RENAME IT: change only this line.
 REASON = "rule_uncoded"
 
 RULE = "r-exhibits-every-production"  # the rule no code applies (invented id)
@@ -91,7 +91,7 @@ def test_smds_page_says_what_to_do_next():
 
 
 def _validate(root: Path, **over: Any) -> list[str]:
-    """The problems ``firm.validate`` finds in the drafting-firm.yaml the kind would read."""
+    """The problems ``firm.validate`` finds in the drafting-firm.yaml the lane would read."""
     import yaml
 
     make_inputs(root, **over)
