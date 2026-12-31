@@ -25,6 +25,7 @@ import json
 import re
 from typing import Any
 
+from bin.lib.seat_names import known_answer
 from workrunner_adapters.seat_errors import BROKER_NOT_UP, SENTINEL, SeatUnreachable, unanswered_call
 
 #: The hand-over ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
@@ -54,7 +55,7 @@ class HandoverOps:
     def op_handover_row(self, owed_id: str) -> dict[str, Any]:
         if not _ID.match(owed_id):
             return {"ok": False, "error": "bad_id"}
-        return self._handover("row", owed_id)
+        return known_answer(self._handover("row", owed_id))
 
     def op_handover_mail(self, owed_id: str) -> dict[str, Any]:
         """The request email and its thread up to the claim, by id: text into this job's home only."""

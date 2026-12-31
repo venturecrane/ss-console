@@ -66,6 +66,9 @@ from bin.lib import work_health_workspace_stock as stock
 from bin.lib import work_health_workspace_structure as structure
 
 KIND = "hand_work_waiting"
+#: A request that has ended, by its row: SMD closing it with a reason ends its line. One still open is listed whatever
+#: the file says, because closing it here stops nothing on the workspace.
+_ENDED = frozenset({eight.GIVEN_KIND, prefs.KIND})
 RANK = 23
 PENDING_AFTER = timedelta(hours=2)
 TAKEN_AFTER = timedelta(hours=8)
@@ -256,7 +259,8 @@ def items(
         last = cache.get(ws["app"])
         if last is not None:
             out += task_items(ws, last, now, closed) + voice_items(ws, last, now) + structure.items(ws, last, now)
-            out += prefs.items(ws, last, now) + eight.items(ws, last, now, ws["seat"] in paused)
+            rows = prefs.items(ws, last, now) + eight.items(ws, last, now, ws["seat"] in paused)
+            out += [i for i in rows if i.kind not in _ENDED or (i.seat, i.job) not in closed]
         out += stock.items(ws, cache, now)  # this hour's reading, or the last one taken
     disk.save_cache(cache_path, cache)
     return out, gaps

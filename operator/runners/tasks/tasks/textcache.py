@@ -47,6 +47,8 @@ import threading
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from . import seat_layout
 from .litigation import extract as extract_mod
 from .matter import store as page_store
@@ -92,7 +94,7 @@ def _now() -> str:
 
 def _read(path: Path) -> Any:
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return both_names.read_json(path)
     except (OSError, ValueError):
         return None
 

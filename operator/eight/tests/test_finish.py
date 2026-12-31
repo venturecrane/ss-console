@@ -447,6 +447,7 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
     assert [m for m in run.stdout.split() if f"{m}.".startswith(old)] == []
     ours = {n.partition(".")[0] for p in code for n in imports(p)} - set(sys.stdlib_module_names)
     assert ours == {
+        "bin",  # bin/lib/seat_names.py alone: the names a seat says two ways
         "eight",
         "tasks",
         "workspace_broker",  # the Knowledge Base's one choice of what applies, for a seat with no verb for it yet

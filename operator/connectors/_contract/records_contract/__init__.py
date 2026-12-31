@@ -1,6 +1,7 @@
 """The matter-records contract (ADR 0102): one copy, imported by the overlay, the job runner and the roles.
 
 * :mod:`records_contract.review_row`: the SMD review row, its digest, the root decision file.
+* :mod:`records_contract.both_names`: a stored name said two ways, heard as one.
 * :mod:`records_contract.batches`: how staged files split into replies.
 * :mod:`records_contract.facts`: the facts block rendered from the page finder's results.
 * :mod:`records_contract.limits`: what one paper of a reply may be.
@@ -22,6 +23,7 @@ Stdlib only, by rule (see README.md).
 
 from records_contract import (
     batches,
+    both_names,
     exhibits,
     facts,
     file_marks,
@@ -37,6 +39,7 @@ from records_contract import (
 
 __all__ = [
     "batches",
+    "both_names",
     "exhibits",
     "facts",
     "file_marks",

@@ -78,6 +78,7 @@ from typing import Any
 
 from records_contract import file_marks
 
+from bin.lib.seat_names import known_fields
 from workrunner_adapters import (
     attorney_marks,
     firm_rules,
@@ -350,7 +351,7 @@ class RealSeat(
         data = self._read_file(f"{self.layout['DRAFTING_QUEUE']}/{job}.json")
         if data is None:
             return {"ok": False, "error": "not_queued"}  # proven absent: the queue file is not there
-        return {"ok": True, "job": json.loads(data)}
+        return {"ok": True, "job": known_fields(json.loads(data))}
 
     def op_kept_envelope(self, job: str, envelope_op: str = "envelope") -> dict[str, Any]:
         """The copy a job's dir keeps once the seat claimed it, for the queue ``envelope_op`` reads (the
@@ -361,10 +362,10 @@ class RealSeat(
 
         if envelope_op in LANE_QUEUES:
             return self.lane_kept_envelope(LANE_QUEUES[envelope_op], job)
-        data = self._read_file(f"{self.layout['TASKS_RUN']}/drafting-jobs/{job}/envelope.json")
+        data = self._read_task_file(f"{self.layout['TASKS_RUN']}/drafting-jobs/{job}/envelope.json")
         if data is None:
             return {"ok": False, "error": "not_queued"}
-        return {"ok": True, "job": json.loads(data)}
+        return {"ok": True, "job": known_fields(json.loads(data))}
 
     def op_matter_attorney(self, matter_id: str, request: str) -> dict[str, Any]:
         """Whose examples, base and rules the job takes (library_choice.decide): the matter's responsible

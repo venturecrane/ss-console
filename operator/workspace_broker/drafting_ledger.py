@@ -79,6 +79,8 @@ import re
 import sqlite3
 from typing import Any
 
+from records_contract import both_names
+
 from .audit_ledger import _iso_utc, _ulid
 from . import task_intake, task_measures
 from . import drafting_attachments, drafting_new_ask, drafting_progress, drafting_waiting
@@ -353,8 +355,8 @@ def merged_delivery(stored_json: str | None, fields: dict[str, Any]) -> dict[str
 #: The newest read-back by id of a drafting job's filed files (the daemon's ``DELIVERY_PROVEN`` audit row): read
 #: by ``proven_files``.
 PROVEN_SQL = (
-    "SELECT metadata FROM audit_log WHERE action_type='DELIVERY_PROVEN' "
-    "AND json_extract(metadata,'$.lane')='drafting' AND json_extract(metadata,'$.job_id')=? "
+    "SELECT metadata FROM audit_log WHERE action_type='DELIVERY_PROVEN' "  # noqa: S608 - the names are the contract's own
+    f"AND {both_names.sql('lane')}='drafting' AND {both_names.sql('job_id')}=? "
     "ORDER BY rowid DESC LIMIT 1"
 )
 

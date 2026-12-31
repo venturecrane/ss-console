@@ -382,6 +382,15 @@ describe('monthTotals with page credits', () => {
     expect(monthTotals(one, monthOf('2026-09'), [late]).pagesCredited).toBe(0)
   })
 
+  it("reads a credit's task by either name, and a name nobody knows as no task", () => {
+    const credit = { id: 'C1', created_at: 'x', applies_at: '2026-08-20T00:00:00Z', pages: 5 }
+    const today = parseCreditRow({ ...credit, job_id: 'T1' })
+    expect(today?.taskId).toBe('T1')
+    expect(parseCreditRow({ ...credit, task_id: 'T1' })).toEqual(today)
+    expect(parseCreditRow({ ...credit, task_id: 'T2', job_id: 'T1' })).toEqual(today)
+    expect(parseCreditRow({ ...credit, undertaking_id: 'T1' })?.taskId).toBeNull()
+  })
+
   it('drops a malformed credit rather than guessing', () => {
     expect(parseCreditRow({ id: 'x', applies_at: '2026-08-01', pages: 0 })).toBeNull()
     expect(parseCreditRow({ id: 'x', pages: 5 })).toBeNull()

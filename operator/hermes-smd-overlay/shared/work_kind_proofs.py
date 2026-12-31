@@ -29,6 +29,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from shared import seat_layout
 
 DEFAULT_DIR = seat_layout.TASKS_RUN
@@ -200,7 +202,7 @@ def hands_over_requests(directory: str | Path | None = None) -> bool:
         )
     except Exception:  # noqa: BLE001 - an unreadable file switches nothing on
         return False
-    found = doc.get("handover_reasons")
+    found = both_names.switch(doc, "handover_reasons")
     return isinstance(found, list) and "request" in found
 
 

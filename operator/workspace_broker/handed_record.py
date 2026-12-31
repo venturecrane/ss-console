@@ -23,6 +23,8 @@ import json
 import logging
 from typing import Any
 
+from records_contract import both_names
+
 from . import handover, smd_owed
 from .audit_ledger import LedgerWriter
 from .work_kinds import KIND_SKILL
@@ -47,7 +49,7 @@ def _one(values: list[str]) -> str:
 def _kind(row: Any, env: dict[str, Any], tasks: list[dict[str, Any]]) -> str:
     """The kind of work the tasks share: each one's own, else what the stopped task or the row's kind says; "" for
     several, or for one that is not the seat's."""
-    of_row = str(env.get("kind") or smd_owed._LANE.get(row["kind"], ""))
+    of_row = str(env.get("kind") or smd_owed._LANE.get(both_names.heard(row["kind"]), ""))
     kind = _one([str(t["lane"] or of_row) for t in tasks])
     return kind if kind in KIND_SKILL else ""
 

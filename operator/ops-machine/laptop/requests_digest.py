@@ -34,6 +34,7 @@ REQUESTS_DB = AUDIT_DB = ""
 TEXT_CHARS = 500
 JOB_FIELDS = (
     "job_id",
+    "task_id",
     "id",
     "kind",
     "state",
@@ -170,13 +171,21 @@ def notes_for(audit, row):
 #: The hand-over rows that hold an email, as its request or as one added to it (the envelope's ``also``). A
 #: row names an email by its RFC id or by its mailbox id, by what opened it, so both of the request's are tried
 #: (the seat matches the same way: shared/handed_cards.py ``holder_of``, workspace_broker/job_intake.py ``_holds``).
-HANDED_SQL = (
+#: The table of what each handed request was delivered with, by the name a renamed seat gives it, then the older one.
+#: Where a seat has both, one is a view of the other. operator/bin/lib/seat_names.py has the pair (this script runs
+#: alone on a seat and cannot import it); a test holds this to it.
+HANDED_TABLES = ("handed_deliveries", "handover_deliveries")
+_HANDED_SQL = (
     "select o.created_at, o.taker, o.closed_at, o.closed_why, d.delivered_at, d.reply_sent_at, d.text "
-    "from smd_owed o left join handover_deliveries d on d.owed_id = o.id "
+    "from smd_owed o left join %s d on d.owed_id = o.id "
     "where o.reason != '' and (o.request_ref in (:rfc, :mailbox) or o.request_graph_id in (:rfc, :mailbox) "
     "or exists (select 1 from json_each(o.envelope_json, '$.also') a "
     "where json_extract(a.value, '$.request_ref') in (:rfc, :mailbox))) order by o.created_at"
 )
+
+
+#: One whole query for each name: a table's name cannot be a bound parameter.
+HANDED_SQL = {name: _HANDED_SQL % name for name in HANDED_TABLES}
 
 
 def handed_for(audit, row):
@@ -190,7 +199,10 @@ def handed_for(audit, row):
     try:
         if "smd_owed" not in [r[0] for r in audit.execute("select name from sqlite_master where type='table'")]:
             return []  # this Operator has never handed anything over
-        found = audit.execute(HANDED_SQL, ids).fetchall()
+        held = [r[0] for r in audit.execute("select name from sqlite_master where type in ('table', 'view')")]
+        # With neither, the older name is asked for all the same: the answer then says what is missing.
+        table = next((t for t in HANDED_TABLES if t in held), HANDED_TABLES[-1])
+        found = audit.execute(HANDED_SQL[table], ids).fetchall()
     except sqlite3.Error as exc:
         return ["Reply:   could not look at the hand-overs (%s)" % exc]
     lines = []

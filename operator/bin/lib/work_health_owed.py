@@ -47,12 +47,11 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 import inspect
-import re
 from typing import Any, Callable, Optional
 
 from bin.lib import seam_pull
 from bin.lib import work_health_paused as paused_wh
-from bin.lib.seat_names import owed_tasks
+from bin.lib.seat_names import ENDED_TASK, known_row, owed_tasks
 from bin.lib.work_health import Config, Item, hhmm, item, meta, parse_ts, reason_token, stamped
 from workspace_broker.smd_owed import CHAT_REF, INTERNAL_KINDS  # the owed kinds that are SMD's own task
 
@@ -79,10 +78,6 @@ _PROMISED = {
         "path, then close it in work-health-closed.yaml (job: {owed}).",
     ),
 }
-#: The ended job a ``drafting_addition`` item's detail names
-#: (``workspace_broker.smd_owed.owe_addition``: "...; job <id> had ended failed").
-_ENDED_TASK = re.compile(r"\bjob (\S+) had ended\b")
-
 _WHAT = {
     "drafting_waiting": (
         "A change email kept waiting for a draft will not run on its own ({detail}, kept at {at}); the "
@@ -282,7 +277,7 @@ def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, Any]]:
         return None
     if not isinstance(page, dict) or page.get("unavailable"):
         return None
-    owed = [r for r in page.get("entries") or [] if isinstance(r, dict)]
+    owed = [known_row(r) for r in page.get("entries") or [] if isinstance(r, dict)]
     tasks = [r for r in owed_tasks(page) if isinstance(r, dict)]
     return {"owed": owed, "owed_jobs": tasks, "finished": page.get("finished") or {}}
 
@@ -325,7 +320,7 @@ def _line(
     promised = kind in INTERNAL_KINDS and kind in _PROMISED and NO_SEND not in detail
     if promised:  # opened before 2026-12-02: the person was promised a confirmation
         what, todo = _PROMISED[kind]
-    ended = _ENDED_TASK.search(detail)
+    ended = ENDED_TASK.search(detail)
     ref = str(md.get("request_ref") or "(none recorded)")
     fill = {
         "at": hhmm(ts),

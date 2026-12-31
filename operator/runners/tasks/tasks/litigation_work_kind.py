@@ -45,6 +45,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from . import knowledge, work_kinds, task_measures, task_notes, spend, verdict as verdict_mod
 from .broker_client import BrokerClient, BrokerError
 from .firm_inputs import pin_env
@@ -138,11 +140,7 @@ class LitigationWorkKind(DraftingWorkKind):
         the job's envelope as given (a dry read of a job never taken, whose job dir holds none yet)."""
         from .litigation import firm as lit_firm
 
-        env = (
-            envelope
-            if envelope is not None
-            else json.loads((self.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
-        )
+        env = envelope if envelope is not None else both_names.read_json(self.task_dir(job_id) / "envelope.json")
         firm = lit_firm.load(self.inputs_dir)
         return {
             **env,
@@ -203,11 +201,7 @@ class LitigationWorkKind(DraftingWorkKind):
         if proof_watch.in_proof_run(self):
             return None  # a proof run's twin files nothing and is never delivered
         try:
-            env = (
-                envelope
-                if envelope is not None
-                else json.loads((self.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
-            )
+            env = envelope if envelope is not None else both_names.read_json(self.task_dir(job_id) / "envelope.json")
         except (OSError, ValueError):
             env = {}
         if str(env.get("report") or "status") != "status":
@@ -331,7 +325,7 @@ class LitigationWorkKind(DraftingWorkKind):
 
     def _envelope(self, job_id: str) -> dict[str, Any]:
         try:
-            env = json.loads((self.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            env = both_names.read_json(self.task_dir(job_id) / "envelope.json")
         except (OSError, ValueError):
             return {}
         return env if isinstance(env, dict) else {}

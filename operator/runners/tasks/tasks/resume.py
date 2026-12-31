@@ -22,6 +22,8 @@ import signal
 import time
 from typing import Any
 
+from records_contract import both_names
+
 from . import run_record, smd_stop, stop_request, verdict as verdict_mod
 from .broker_client import BrokerError
 from .proof import review as _review
@@ -84,7 +86,7 @@ def take_requests(d: Any) -> list[str]:
     resumed: list[str] = []
     for marker in sorted(d.queue.glob(f"{MARKER_PREFIX}*.json")):
         try:
-            req = json.loads(marker.read_text(encoding="utf-8"))
+            req = both_names.read_json(marker)
             task_id = str(req.get("job_id") or "")
         except (OSError, ValueError) as exc:
             logger.error("unreadable resume marker %s: %s", marker.name, exc)

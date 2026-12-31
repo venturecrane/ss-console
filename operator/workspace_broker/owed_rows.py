@@ -8,28 +8,27 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from records_contract import both_names
+
 #: How long a finished hand-over is told to the hourly check: longer than it lists any request (``request_horizon_hours``).
 FINISHED_DAYS = 30
 #: A delivery with words is finished once its reply has gone; one with none (a quiet ending) when its row closed.
 _FINISHED_SQL = (
     "SELECT o.request_ref, MAX(o.closed_at) FROM smd_owed o JOIN handover_deliveries d ON d.owed_id = o.id "
     "WHERE o.closed_at >= ? AND o.request_ref != '' "
-    "AND (d.reply_sent_at IS NOT NULL OR (o.closed_why != 'handover_delivered' AND d.text = '')) GROUP BY o.request_ref"
+    "AND (d.reply_sent_at IS NOT NULL OR (o.closed_why NOT IN (?, ?) AND d.text = '')) GROUP BY o.request_ref"
 )
 
 
 def finished(conn: sqlite3.Connection) -> dict[str, str]:
     """Each email of the last :data:`FINISHED_DAYS` days whose hand-over the firm's workspace ended, and when."""
     since = (datetime.now(timezone.utc) - timedelta(days=FINISHED_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    return {r[0]: r[1] for r in conn.execute(_FINISHED_SQL, (since,))}
+    return {r[0]: r[1] for r in conn.execute(_FINISHED_SQL, (since, *both_names.spellings("handover_delivered")))}
 
 
 def ended_task(envelope_json: Any) -> str:
-    try:
-        found = json.loads(envelope_json or "{}")
-    except ValueError:
-        return ""  # unreadable: never taken as delivered, so it stays listed
-    return str(found.get("job_id") or "") if isinstance(found, dict) else ""
+    """The task a row stands for; "" when its envelope is unreadable, so it is never taken as delivered."""
+    return str(both_names.read_text(envelope_json).get("job_id") or "")
 
 
 def task(row: sqlite3.Row) -> dict[str, Any]:

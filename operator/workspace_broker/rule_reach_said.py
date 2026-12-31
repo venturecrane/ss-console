@@ -27,6 +27,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from . import (
     handover,
     delivered_record,
@@ -157,8 +159,8 @@ def _thread(broker: BrokerContext, internet_id: str) -> list[tuple[dict[str, Any
     try:
         rows = conn.execute(
             "SELECT id, request_ref, conversation_id, document_class, matter_number, envelope_json FROM smd_owed "
-            "WHERE reason != '' AND COALESCE(closed_why, '') != ?",
-            (handover_settle.closed_why(handover_settle.nothing_asked.FORM),),
+            "WHERE reason != '' AND COALESCE(closed_why, '') NOT IN (?, ?)",
+            both_names.spellings(handover_settle.closed_why(handover_settle.nothing_asked.FORM)),
         ).fetchall()
     finally:
         conn.close()
