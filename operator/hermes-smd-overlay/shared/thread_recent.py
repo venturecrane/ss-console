@@ -61,10 +61,6 @@ MANY_FILED = (
     "which, " + HAND_OVER
 )
 
-#: A delivery that recorded no file names (a records job, until 2026-12-25, sent the documents
-#: in its own message, which the lines above show).
-NO_FILE_NAMES = "the documents went out in the message listed above"
-
 
 def _when(at: str) -> str:
     text = str(at or "")
@@ -99,8 +95,11 @@ def render(answer: dict[str, Any] | None) -> str:
     if filed:
         lines.append("Delivered for a request in this thread:")
         for f in filed[-MAX_SHOWN:]:
-            names = ", ".join(str(n) for n in f.get("files") or [] if n) or NO_FILE_NAMES
-            lines.append(f"- {_when(f.get('at', ''))}: {', '.join(_target(f))}: {names}")
+            names = ", ".join(str(n) for n in f.get("files") or [] if n)
+            lines.append(
+                f"- {_when(f.get('at', ''))}: {', '.join(_target(f))}"
+                + (f": {names}" if names else "")
+            )
         lines.append(FOLLOW_UP if len({_target(f) for f in filed}) == 1 else MANY_FILED)
     if not lines:
         return ""
@@ -134,7 +133,6 @@ __all__ = [
     "HEADER",
     "MANY_FILED",
     "MAX_SHOWN",
-    "NO_FILE_NAMES",
     "context_for",
     "render",
 ]

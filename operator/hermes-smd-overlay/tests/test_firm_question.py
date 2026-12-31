@@ -586,21 +586,17 @@ def test_two_deliverables_in_the_thread_are_not_guessed_between() -> None:
     )
 
 
-def test_a_delivery_with_no_file_names_points_at_the_message_above() -> None:
-    """FALSIFIER: a records delivery (it records no file names) rendered "no
-    file names recorded", which reads as nothing sent. It points at the
-    message the documents went out in."""
+def test_a_delivery_with_no_file_names_says_nothing_of_where_they_went() -> None:
+    """FALSIFIER: it read "the documents went out in the message listed above", which no record said."""
     records = {
         "at": "2026-12-03T20:37:00Z",
         "document": "documents from the matter's file",
-        "matter": "",
+        "matter": "900417",
         "files": [],
     }
     block = thread_recent.render({**LIST_DELIVERED, "filed": [records]})
-    assert (
-        "documents from the matter's file: the documents went out in the message listed above"
-        in block
-    )
+    assert "- 2026-12-03 20:37 UTC: documents from the matter's file, matter 900417\n" in block
+    assert "went out" not in block
 
 
 def test_what_the_workspace_delivered_is_listed_one_line_each_and_no_more_than_five() -> None:

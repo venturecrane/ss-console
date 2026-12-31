@@ -5,15 +5,15 @@ and the firm's house style for each class, are never here.
 
 ## The seven classes
 
-| Class                | The firm asks for                                                                                           | Never this class                                                                   |
-| -------------------- | ----------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `mediation_brief`    | a mediation brief or mediation statement                                                                    | a demand to a carrier (a demand request); a settlement figure                      |
-| `discovery_set`      | discovery for us to serve: special or form interrogatories, requests for admission, requests for production | our answers to a set served on our client                                          |
-| `discovery_response` | our objections and answers to a set served on our client                                                    | a set we propound                                                                  |
-| `memo`               | a memo, by any name: a paper on the case, its law or the work done on it, filed as a Word document          | a short note on the matter that something happened ("note that the client called") |
-| `depo_outline`       | a deposition outline, questions for a named deponent                                                        | a deposition notice or subpoena                                                    |
-| `pleadings_chart`    | a chart of one matter's pleadings with its parties and their counsel                                        | the firm's litigation status list across its cases                                 |
-| `osc_response`       | a response to an Order to Show Cause the court issued on one matter                                         | a motion; a letter to the court                                                    |
+| Class                | The firm asks for                                                                                           | Never this class                                                                                  |
+| -------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `mediation_brief`    | a mediation brief or mediation statement                                                                    | a demand to a carrier (a demand request); a settlement figure                                     |
+| `discovery_set`      | discovery for us to serve: special or form interrogatories, requests for admission, requests for production | our answers to a set served on our client                                                         |
+| `discovery_response` | our objections and answers to a set served on our client                                                    | a set we propound                                                                                 |
+| `memo`               | a memo, by any name: a paper on the case, its law or the work done on it, filed as a Word document          | a short note of something that happened or a fact given to record ("note that the client called") |
+| `depo_outline`       | a deposition outline, questions for a named deponent                                                        | a deposition notice or subpoena                                                                   |
+| `pleadings_chart`    | a chart of one matter's pleadings with its parties and their counsel                                        | the firm's litigation status list across its cases                                                |
+| `osc_response`       | a response to an Order to Show Cause the court issued on one matter                                         | a motion; a letter to the court                                                                   |
 
 A request whose words fit two classes or none is asked about in one sentence,
 and nothing is submitted until the requester answers.

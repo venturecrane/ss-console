@@ -1796,9 +1796,9 @@ def get_memos_on_matter(matter_id: str, limit: int = 500, offset: int = 0) -> An
 
 @server.tool()
 def create_memo(matter_id: str, text: str) -> Any:
-    """Write a file note on a matter: a short record that something happened, or
-    a routine's own note. A paper a person asked to have is a document, never
-    written here, even when they call it a memo. INTERNAL_WRITE. The result
+    """Write a file note on a matter: something that happened, a fact a person
+    gave to record, or a routine's own note. A paper a person asked to have is a
+    document, never written here, even when they call it a memo. INTERNAL_WRITE. The result
     carries ``confirmed``: true when read back by id and matching, false on a
     proven mismatch, "unknown" when it could not be read back (do NOT write it
     again then; report the id as unconfirmed).

@@ -254,7 +254,7 @@ PAGE_ASKS = (
     "or on pleading paper",
     "our responses to their discovery: objections and answers to interrogatories, RFAs or RFPs served on our client",
     "a memo: a paper on the case, its law or the work done on it (work already delivered included) that they want to "
-    "have; not a short note that something happened",
+    "have; not a short note of something that happened or a fact they give you to record",
     "a deposition outline, depo outline, questions for a deposition",
     "a pleadings chart, a pleadings and parties chart: one matter's pleadings with its parties and their counsel",
     "a response to an Order to Show Cause (an OSC response) on one matter",
