@@ -158,16 +158,15 @@ class Coordinator:
                 self.rec.save(said={**self.rec.state["said"], again: ""})
         found = f"{said}\n{more}"
         broken = [f"WRONG: rule {r} was stated and is not followed" for r in changes.rules(self.rec, [found])[1]]
-        right = not (more and False in changes.says(self.rec, again)) or self.right(again)  # else as it was judged
-        return "\n".join([found, *broken]), right and self.right(step)
+        return "\n".join([found, *broken]), (not more or self.right(again)) and self.right(step)
 
     def right(self, step: str) -> bool:
-        """What the last message says, where it says and no other differs; else the Checker is asked once, over them all."""
-        says = changes.says(self.rec, step)
-        if says[-1] is None or len({*says} - {None}) > 1:
-            own, wrote = asks.DIFFER if False in says else asks.LINE, ("What you wrote", self.rec.state["said"][step])
+        """What its one message says; with no verdict there, or in several messages, the Checker is asked once for it."""
+        says, several = changes.says(self.rec, step), len(changes.parts(self.rec, step)) > 1
+        if several or says is None:
+            own, wrote = asks.SEVERAL if several else asks.LINE, ("What you wrote", self.rec.state["said"][step])
             return asks.verdict(self.step(f"verdict of {step}", "checker.md", own, wrote)) == asks.RIGHT
-        return says[-1]
+        return says
 
     def fix(self, plan: str, found: str, again: str) -> None:
         """What was found WRONG put right and checked: twice at most, as a fix can bring a slip of its own."""

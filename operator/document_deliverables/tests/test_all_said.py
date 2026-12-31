@@ -205,13 +205,66 @@ def test_a_careless_last_line_at_the_check_of_a_fix_hides_none_either(own: Stand
 
 
 @pytest.mark.parametrize("last", [CLOSING, "WRONG: the name too.\nVERDICT: WRONG"])
-def test_messages_that_agree_are_not_asked_about_and_the_worker_gets_them_all_in_order(own: Stand, last: str) -> None:
-    assert goes(own, checker=[REPORT, last]) == ["lead", "worker", "checker", "fix", "confirm"]
+def test_messages_that_all_find_it_wrong_are_asked_about_too_and_the_worker_gets_them_in_order(
+    own: Stand, last: str
+) -> None:
+    steps = goes(own, checker=[REPORT, last], verdict_of_checker="VERDICT: WRONG")
+    assert steps == ["lead", "worker", "checker", "verdict of checker", "fix", "confirm"]
     assert f"{REPORT}\n\n{last}" in own.given("fix")
 
 
-def test_a_message_that_judges_nothing_differs_from_none(own: Stand) -> None:
-    assert goes(own, checker=["Still waiting for the last page.", RIGHT]) == ["lead", "worker", "checker"]
+@pytest.mark.parametrize("first", ["Still waiting for the last page.", "All of it holds.\nVERDICT: RIGHT"])
+def test_several_messages_with_nothing_wrong_are_asked_about_once_and_filed(own: Stand, first: str) -> None:
+    assert goes(own, checker=[first, RIGHT]) == ["lead", "worker", "checker", "verdict of checker"]
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        "The date is still not the one in the file.\nVERDICT: WRONG\n\nOne page is still being read.",
+        "WRONG: the date is still not the one in the file. One page is still being read.",
+    ],
+)
+def test_a_finding_with_no_verdict_under_it_is_not_lost_at_the_check_of_a_fix(own: Stand, first: str) -> None:
+    steps = goes(own, checker=REPORT, confirm=[first, RIGHT], verdict_of_confirm="VERDICT: WRONG")
+    assert steps[3:] == ["fix", "confirm", "verdict of confirm", "fix 2", "confirm 2"]
+    assert first in own.given("verdict of confirm") and first in own.given("fix 2")
+
+
+@pytest.mark.parametrize(
+    "first",
+    [
+        "### Finding 1 (WRONG): the date is not in the file.\nVERDICT: WRONG\nOne page is still being read.",
+        "| WRONG | the date is not in the file |\nOne page is still being read.",
+        "The date in the note is nowhere in the file.",
+    ],
+)
+def test_a_finding_with_no_verdict_under_it_is_not_lost_at_the_first_check(own: Stand, first: str) -> None:
+    steps = goes(own, checker=[first, RIGHT], verdict_of_checker="VERDICT: WRONG")
+    assert steps == ["lead", "worker", "checker", "verdict of checker", "fix", "confirm"]
+    assert first in own.given("verdict of checker") and first in own.given("fix")
+
+
+def test_what_was_answered_before_a_kill_is_not_asked_again(own: Stand) -> None:
+    own.makes()
+    own.does["checker"] = lambda: [REPORT, RIGHT]
+    own.does["verdict of checker"] = lambda: "VERDICT: WRONG"
+
+    def killed() -> None:
+        raise agents.Stopped("killed")
+
+    own.does["fix"] = killed
+    assert own.go() == "stopped:killed"
+    del own.does["fix"]
+    assert own.go() == "filed" and own.steps().count("verdict of checker") == 1 and len(own.replies()) == 1
+
+
+def test_the_look_at_the_rules_alone_is_asked_about_when_it_comes_in_several_messages(own: Stand) -> None:
+    hands_back(own, FIRMS, papers=(("Note.docx", KIND),))
+    own.does["rules of checker"] = lambda: ["Note.docx has no such number.", f"{line(STATED, 'FOLLOWED', 1)}\n{RIGHT}"]
+    own.does["verdict of rules of checker"] = lambda: "VERDICT: WRONG"
+    assert own.go() == "filed" and "no such number" in own.given("fix")
+    assert own.steps() == ["lead", "worker", "checker", "rules of checker", "verdict of rules of checker", "fix", "confirm"]  # fmt: skip
 
 
 def test_a_stated_rule_marked_again_as_followed_is_asked_about_once(own: Stand) -> None:

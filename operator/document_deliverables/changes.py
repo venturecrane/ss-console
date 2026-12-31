@@ -26,12 +26,13 @@ def parts(rec: Record, step: str) -> list[str]:
     return rec.state.get("parts", {}).get(step) or [rec.state["said"][step]]
 
 
-def says(rec: Record, step: str) -> list[bool | None]:
-    """What each message says of the work: False where it lists a finding WRONG (at a check of a fix it may be quoting),
-    marks a stated rule NOT FOLLOWED or ends so; None where it says neither."""
-    found = re.compile(r"^(?:[\s>*`_#+•-]|\d+[.)])*WRONG\b" if not step.startswith("confirm") else r"(?!)", re.M)
-    ends = {"verdict: wrong": False, RIGHT: True}.get
-    return [False if found.search(p) or rules(rec, [p])[1] else ends(verdict(p)) for p in parts(rec, step)]
+def says(rec: Record, step: str) -> bool | None:
+    """Whether the step's one message passes the work: not where it lists a finding WRONG (at a check of a fix it may be
+    quoting), marks a stated rule NOT FOLLOWED or ends so. None: no verdict, which the look at rules alone may leave out."""
+    said, first = rec.state["said"][step], not step.startswith("confirm")
+    if (first and re.search(r"^(?:[\s>*`_#+•-]|\d+[.)])*WRONG\b", said, re.M)) or rules(rec, [said])[1]:
+        return False
+    return {"verdict: wrong": False, RIGHT: True}.get(verdict(said), step.startswith("rules") or None)
 
 
 def rules(rec: Record, said: list[str]) -> tuple[list[str], list[str]]:
