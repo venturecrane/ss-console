@@ -144,7 +144,7 @@ ALTERS = (
     "ALTER TABLE demand_tasks ADD COLUMN supersedes TEXT",
 )
 CREATE_SPEND_SQL = (
-    "CREATE TABLE IF NOT EXISTS demand_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
+    "CREATE TABLE IF NOT EXISTS demand_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
 )
 CREATE_SPEND_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_demand_spend_at ON demand_spend(at)"
 IN_FLIGHT = ("submitted", "running")

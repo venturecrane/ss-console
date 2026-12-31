@@ -123,7 +123,7 @@ def test_an_admin_request_is_queued_in_the_runners_shape_and_audited(seat) -> No
     task = json.loads((queue / f"{out['job_id']}.json").read_text())
     assert task == {
         "kind": "drafting",
-        "job_id": out["job_id"],
+        "task_id": out["job_id"],
         "matter_id": MATTER,
         "matter_number": "900201",
         "document_class": "mediation_brief",
@@ -350,7 +350,7 @@ def test_resume_writes_the_marker_for_a_failed_task_only(seat) -> None:
         call(broker, "drafting_task_resume", uid=0, job_id=task, reason="renderer fixed")
     assert call(broker, "drafting_task_resume", uid=0, job_id=task, reason="renderer fixed", by="pat")["queued"] is True
     marker = json.loads((queue / f".resume-{task}.json").read_text())
-    assert marker == {"job_id": task, "reason": "renderer fixed", "by": "pat"}
+    assert marker == {"task_id": task, "reason": "renderer fixed", "by": "pat"}
     assert audit_types(db)[-1] == "DRAFTING_TASK_RESUME_REQUESTED"
     held = submit(broker, document_class="memo")["job_id"]
     call(broker, "drafting_task_record", uid=0, job_id=held, state="held", fields={"reason": "no pleadings"})

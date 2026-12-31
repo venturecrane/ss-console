@@ -263,7 +263,7 @@ def test_a_delivery_stands_whole_when_its_entry_cannot_be_written(db, caplog) ->
     handover_return.read_row(db, owed)
     _break(db)
     assert _deliver(db, owed, _file(None), chron=CHRON)["delivered"] is True
-    assert _rows(db)[0]["closed_at"] and len(_rows(db, "handover_deliveries")) == 1
+    assert _rows(db)[0]["closed_at"] and len(_rows(db, "handed_deliveries")) == 1
     assert len(_rows(db, "medchron_tasks")) == 1 and "was not written" in caplog.text
     _mend(db)
     assert _deliver(db, owed, _file(None), chron=CHRON)["code"] == "already_delivered"
@@ -289,7 +289,7 @@ def test_a_damaged_record_leaves_the_claim_and_the_delivery_saved(db, harm) -> N
             f.write(b"\xff" * size)
     assert handover_return.read_row(db, owed)["claimed_at"]
     assert _deliver(db, owed, _file(None))["delivered"] is True
-    assert _rows(db)[0]["closed_at"] and len(_rows(db, "handover_deliveries")) == 1
+    assert _rows(db)[0]["closed_at"] and len(_rows(db, "handed_deliveries")) == 1
 
 
 def test_a_delivery_that_fails_is_never_said_filed(db, monkeypatch) -> None:

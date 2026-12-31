@@ -77,7 +77,7 @@ def keep(run_dir: Path, job_id: str, data: Path, *, units: bool = True) -> bool:
     d.mkdir(parents=True, exist_ok=True)
     tmp = d / f".{job_id}.json.tmp"
     doc = {"job_id": job_id, "matter_id": _matter_of(data), "units": recs, **served}
-    tmp.write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    tmp.write_text(json.dumps(both_names.stored(doc), indent=1), encoding="utf-8")
     tmp.replace(d / f"{job_id}.json")
     return True
 

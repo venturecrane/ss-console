@@ -91,7 +91,7 @@ def test_a_reply_in_the_delivery_thread_revises_the_filed_brief_by_id(tmp_path) 
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
     rev = _queued(queue, out["job_id"])["revise"]
     assert rev == {
-        "prior_job_id": prior,
+        "prior_task_id": prior,
         "folder_id": "folder-0001",
         "files": [
             {
@@ -258,10 +258,10 @@ def test_a_delivery_of_several_drafts_is_revised_in_every_document(tmp_path) -> 
     out = call(broker, "drafting_task_submit", envelope=reply)
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
     rev = _queued(queue, out["job_id"])["revise"]
-    assert set(rev) == {"prior_job_id", "folder_id", "units"} and rev["prior_job_id"] == prior
+    assert set(rev) == {"prior_task_id", "folder_id", "units"} and rev["prior_task_id"] == prior
     assert [u["file_id"] for u in rev["units"]] == ["d-0", "d-1", "d-2"]
     assert [u["set_type"] for u in rev["units"]] == list(KINDS)
-    assert all(u["prior_job_id"] == prior and u["folder_id"] == "folder-0001" for u in rev["units"])
+    assert all(u["prior_task_id"] == prior and u["folder_id"] == "folder-0001" for u in rev["units"])
 
 
 def test_the_threads_attorney_notes_ride_with_the_revision_and_another_threads_never(tmp_path) -> None:
@@ -296,9 +296,9 @@ def test_a_file_refiled_by_a_later_task_is_one_unit_from_the_newest_proof(tmp_pa
     reply = _envelope(request_ref="<third@mail.firm.example>", document_class=RESPONSE)
     broker.drafting.thread_of = {**THREADS, "<third@mail.firm.example>": "conv-1"}.__getitem__
     rev = _queued(queue, call(broker, "drafting_task_submit", envelope=reply)["job_id"])["revise"]
-    got = {u["file_id"]: (u["prior_job_id"], u["sha256"][0]) for u in rev["units"]}
+    got = {u["file_id"]: (u["prior_task_id"], u["sha256"][0]) for u in rev["units"]}
     assert got == {"d-1": (again, "2"), "d-2": (again, "2"), "d-0": (first, "1")}
-    assert rev["prior_job_id"] == again
+    assert rev["prior_task_id"] == again
 
 
 def test_a_task_in_another_thread_is_not_part_of_the_set(tmp_path) -> None:

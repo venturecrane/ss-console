@@ -35,7 +35,7 @@ def proofs(tmp_path, monkeypatch):
         body = "schema: 1\nlanes: {}\nrevoked: []\n"
         if reasons:
             body += "handover_reasons:\n" + "".join(f"  - {r}\n" for r in reasons)
-        (base / "lane-proofs.yaml").write_text(body, encoding="utf-8")
+        (base / "kind-proofs.yaml").write_text(body, encoding="utf-8")
 
     return switch
 
@@ -257,12 +257,12 @@ def test_an_admitted_task_stop_opens_a_hand_over_row(seat, proofs) -> None:
     task = _task_ends(broker, "held", "revise_no_such_number: the change names an item the document does not have")
     (row,) = smd_owed.open_items(db)["owed"]
     assert (row["kind"], row["taker"], row["reason"], row["refusal_code"]) == (
-        smd_owed.KIND_TASK_STOPPED,
+        "drafting_task_stopped",
         "workspace",
-        "job_stopped",
+        "task_stopped",
         "revise_no_such_number",
     )
-    assert json.loads(_rows(db)[0]["envelope_json"]) == {"job_id": task}
+    assert json.loads(_rows(db)[0]["envelope_json"]) == {"task_id": task}
 
 
 def test_a_task_stop_writes_nothing_with_the_switch_off_or_a_stop_not_admitted(seat, proofs) -> None:
@@ -472,7 +472,7 @@ def test_a_chronology_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, 
     )
     (row,) = smd_owed.open_items(db)["owed"]
     assert (row["kind"], row["taker"], row["refusal_code"]) == (
-        handover.KIND_MEDCHRON_STOPPED,
+        "medchron_task_stopped",
         "workspace",
         "records_unreadable",
     )
@@ -502,7 +502,7 @@ def test_a_demand_that_stopped_on_an_admitted_code_is_handed_over(tmp_path, proo
     )
     (row,) = smd_owed.open_items(db)["owed"]
     assert (row["kind"], row["taker"], row["refusal_code"]) == (
-        handover.KIND_DEMAND_STOPPED,
+        "demand_task_stopped",
         "workspace",
         "placeholder_in_paper",
     )

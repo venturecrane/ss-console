@@ -168,11 +168,11 @@ def test_a_persons_removal_takes_what_the_brokers_database_keeps_of_them_and_nob
     def held(by: str) -> list[tuple[str, int]]:
         return [(f.layer.rpartition("(")[2], f.count) for f in person_purge.probe(by, targets)]
 
-    theirs = [("pending_rules)", 1), ("handover_deliveries)", 1), ("smd_owed)", 1)]
+    theirs = [("pending_rules)", 1), ("handed_deliveries)", 1), ("smd_owed)", 1)]
     assert held(LEE) == held(DANA) == theirs
     assert person_purge.purge(LEE.upper(), targets).clean and held(LEE) == [] and held(DANA) == theirs
     with sqlite3.connect(copy) as conn:
-        files = [r[0] for r in conn.execute("SELECT files_json FROM handover_deliveries")]
+        files = [r[0] for r in conn.execute("SELECT files_json FROM handed_deliveries")]
         details = [r[0] for r in conn.execute("SELECT detail FROM smd_owed WHERE detail LIKE '%not kept%'")]
         kept = conn.execute("SELECT text FROM pending_rules").fetchall()
     assert any(MADE in f for f in files), "the delivery itself stays on the record"

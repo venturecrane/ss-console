@@ -331,7 +331,7 @@ function newKindLines(slug: string, card: RequestCard): string[] {
       head,
       'An in-turn ask: the Operator answered it in the turn (nothing is held). Read that answer',
       "on this request's first-reply card; once it is right, add the skill to the seat's",
-      'lane-proofs.yaml with its evidence.',
+      'kind-proofs.yaml with its evidence.',
     ]
   }
   return [

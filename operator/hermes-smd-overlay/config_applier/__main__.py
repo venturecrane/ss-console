@@ -136,7 +136,7 @@ class PollLoop:
     # image carries no verifier dependency).
     spec_verifier: Any = None
     # The seat's authored lane proofs (config_applier.work_kind_proofs): adopted from
-    # vaults/<slug>/lane-proofs.yaml on the same tick, isolated from the apply
+    # vaults/<slug>/kind-proofs.yaml on the same tick, isolated from the apply
     # below. None disables it (tests of the customer.yaml path alone).
     lane_proofs: Any = None
     _last_etag: str | None = None

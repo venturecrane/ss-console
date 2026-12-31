@@ -59,7 +59,7 @@ def deliver(seat: Path, rid: str, at: str, form: str = "new_document", files: st
     conn = store.connect(seat / "audit.db")
     with conn:
         conn.execute(
-            "INSERT INTO handover_deliveries (owed_id, delivered_at, form, files_json, text) VALUES (?,?,?,?,'')",
+            "INSERT INTO handed_deliveries (owed_id, delivered_at, form, files_json, text) VALUES (?,?,?,?,'')",
             (rid, at, form, files),
         )
         conn.execute("UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?", (at, store.DELIVERED_WHY, rid))

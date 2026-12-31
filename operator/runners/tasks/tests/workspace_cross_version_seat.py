@@ -198,6 +198,96 @@ def _seen(broker: Any, smokeball: Any, mailbox: Any, slot: str) -> dict[str, Any
     }
 
 
+class Stopped(BaseException):
+    """The Machine stopped there and then: no handler of its own runs."""
+
+
+def _stops_at_its_end(lane: Any, act: Any) -> None:
+    """``act``, with the Machine stopped at the write that closes the task."""
+    write = lane._write_state
+
+    def cut(task: str, **fields: Any) -> Any:
+        if "finished_at" in fields or fields.get("state") == "delivered":
+            raise Stopped
+        return write(task, **fields)
+
+    lane._write_state = cut
+    try:
+        act()
+    except Stopped:
+        return
+    raise AssertionError("nothing closed the task")
+
+
+def _lane(op: str) -> Any:
+    from tasks.litigation import workspace_task
+    from tasks.medchron import lane
+
+    return lane.build() if op == "chron" else workspace_task.build()
+
+
+def _plan(lane: Any, task: str) -> dict[str, Any]:
+    """The workspace's delivery of the chronology, as either release plans it."""
+    from tasks.medchron import deliver_by_smd
+    from test_medchron_deliver_workrunner import _rec
+
+    deliver_by_smd.workspace_delivery.gate = lambda *_a, **_k: {"email": "the Operator will email"}
+    deliver_by_smd.workspace_delivery._within_allowance = lambda *_a: None
+    record = _rec(covered={"covered": ["d1", "d2"], "uncovered": [], "pulled": 2})
+    plan: dict[str, Any] = deliver_by_smd.plan(lane, task, record, update=False, notify=True, by="workrunner")
+    return plan
+
+
+def _save(op: str, task: str) -> dict[str, Any]:
+    """What the workspace made is saved on the task's row, and the Machine stops before its task is closed."""
+    lane = _lane(op)
+    if op == "chron":
+        from tasks.medchron import deliver_by_smd
+
+        plan = _plan(lane, task)
+        _stops_at_its_end(lane, lambda: deliver_by_smd.apply(lane, plan))
+        return {"digest": plan["digest"]}
+    from tasks.litigation import workspace_task
+    from test_saved_is_answered import _saved
+
+    verdict = ROOT / "verdict.json"
+    verdict.write_text(json.dumps(_saved()))
+    _stops_at_its_end(lane, lambda: workspace_task.deliver(lane, task, str(verdict), by="workrunner"))
+    return {}
+
+
+def _look(broker: Any, op: str, *stopped: str) -> None:
+    """The seat's own next look; ``stopped``: a day too late to answer, and the Machine stops once SMD was told."""
+    from tasks import workspace_take
+
+    lane = _lane(op)
+    if stopped:
+        ledger = getattr(broker, KINDS[op])._db
+        with sqlite3.connect(broker.audit_db_path) as db:
+            db.execute(f"UPDATE {_table(type(ledger))} SET updated_at='2026-01-02T03:04:05Z'")  # noqa: S608 - the ledger's own name
+    finish = workspace_take.finish_ended
+    if stopped:
+        _stops_at_its_end(lane, lambda: finish(lane))
+    else:
+        finish(lane)
+
+
+def _answered(broker: Any, op: str, task: str) -> dict[str, Any]:
+    """How the task reads to its own release, and how often SMD was told of it and its proof written."""
+    lane = _lane(op)
+    state = lane._daemon_state(task)
+    with sqlite3.connect(broker.audit_db_path) as db:
+        said = [kind for (kind,) in db.execute("SELECT action_type FROM audit_log")]
+    return {
+        "state": {k: state.get(k) for k in ("state", "reason", "delivered_by", "delivery_to_finish")},
+        "wake": (state.get("wake") or {}).get("pending"),
+        "told": list(state.get("proof_alerts") or {}),
+        "pages": said.count("DELIVERY_PROOF_FAILED"),
+        "proofs": said.count("DELIVERY_PROVEN"),
+        "queued": (lane.queue / f"{task}.json").exists(),
+    }
+
+
 def python(argv: list[str]) -> int:
     from negotiation_ws_kit import Smokeball
     from workspace_broker.tests.test_reply_binding import FakeMailbox
@@ -220,6 +310,14 @@ def python(argv: list[str]) -> int:
             print(json.dumps(_seed_kinds(broker)))
         elif argv[0] == "states":
             print(json.dumps(_states(broker)))
+        elif argv[0] == "save":
+            print(json.dumps(_save(*argv[1:])))
+        elif argv[0] == "look":
+            _look(broker, *argv[1:])
+        elif argv[0] == "digest":
+            print(json.dumps(_plan(_lane("chron"), argv[1])["digest"]))
+        elif argv[0] == "answered":
+            print(json.dumps(_answered(broker, *argv[1:])))
         elif argv[0] == "seen":
             print(json.dumps(_seen(broker, smokeball.value, mailbox.value, argv[1])))
         elif (

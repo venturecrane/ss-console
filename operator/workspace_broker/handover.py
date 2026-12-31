@@ -12,8 +12,8 @@ refusal code (the kind itself when it carries none). A stop not listed takes
 today's path exactly. A job's stop is never listed here: who finishes it is
 declared where the stop is defined (``stop_owners.py``, below).
 
-THE SWITCH (:func:`switched_on`). ``handover_reasons`` in the seat's
-root-owned ``lane-proofs.yaml``, read beside ``work_kind_takers``. A reason not
+THE SWITCH (:func:`switched_on`). ``handed_reasons`` in the seat's
+root-owned ``kind-proofs.yaml``, read beside ``work_kind_takers``. A reason not
 listed there never opens a row. Absent or unreadable: off. A seat whose firm's
 workspace runner is held (``workrunner.enabled_kinds`` empty in
 ``ops-machine/workspaces.json``) may list none:
@@ -52,7 +52,7 @@ of what is left (``email_handed.hand_over_email``). The email's row is opened, o
 the reason off, or that row already ended, the email is SMD's own item with the note, and SMD is told once. While the
 item is open the broker refuses a reply of the seat's to that email (:func:`handed`, ``transmit_verbs.msgraph``).
 
-THE WHOLE EMAIL (:func:`whole_email_on`, 2026-12-22). ``whole_email`` in ``handover_options`` in the same
+THE WHOLE EMAIL (:func:`whole_email_on`, 2026-12-22). ``whole_email`` in ``handed_options`` in the same
 file: a handed job request's answer says so (``task_intake.hand``), and the seat then sends nothing of its own
 on that email, keeping its closing text as a note on the row (``seat_note``, ``seat_note.py``) for the lead's
 one reply; and a turn still reading the matter past the seat's bound (overlay ``shared/whole_email.py``) may
@@ -188,7 +188,7 @@ COULD_NOT = frozenset(
         "deadline",
     }
 )
-#: The switch's key in the seat's lane-proofs.yaml.
+#: The switch's key in the seat's kind-proofs.yaml, by its known name (``both_names.SWITCHES``; the file says ``handed_reasons``).
 SWITCH_KEY = "handover_reasons"
 #: How a hand-over is made, beside the reasons (``tasks.work_kind_proof.HANDED_OPTIONS``, kept in step by a test).
 OPTIONS_KEY = "handover_options"

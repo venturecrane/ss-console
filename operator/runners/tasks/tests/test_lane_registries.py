@@ -82,7 +82,7 @@ def test_every_queued_work_kind_has_its_queue_and_tasks_dirs(mod: ModuleType) ->
         # The seat entrypoints export the lane's queue under the run dir by the
         # same names the CLI looks in (``<lane>-queue``, ``<lane>-jobs``).
         assert work_kind_proof_cli.QUEUES[work_kind] == f"{work_kind}-queue"
-        assert work_kind_proof_cli.TASKS[work_kind] == f"{work_kind}-jobs"
+        assert work_kind_proof_cli.TASKS[work_kind] == f"{work_kind}-tasks"
 
 
 def test_queue_and_tasks_dirs_are_distinct() -> None:

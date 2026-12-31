@@ -262,7 +262,7 @@ def _seat_file(tmp_path, monkeypatch, revoked: str | None) -> None:
     seat = tmp_path / "seat-a"
     seat.mkdir()
     if revoked is not None:
-        (seat / "lane-proofs.yaml").write_text(
+        (seat / "kind-proofs.yaml").write_text(
             f"schema: 1\nlanes: {{}}\nrevoked:\n  - key: {revoked}\n    why: closed\n    taken_by: workrunner\n"
         )
     monkeypatch.setattr(rv, "CUSTOMERS", tmp_path)

@@ -86,7 +86,7 @@ def _closes(tmp_path: Path, box: FakeMailbox) -> str:
     got = _end(broker, owed)
     row = _row(broker.audit_db_path)
     if got["ok"]:
-        assert row["closed_why"] == "handover_nothing_asked" and row["closed_at"]
+        assert row["closed_why"] == "handed_nothing_asked" and row["closed_at"]
         return ""
     assert row["closed_at"] is None
     return str(got["error"])
@@ -98,7 +98,7 @@ def test_a_thank_you_closes_its_row_and_nobody_is_written_to_or_paged(tmp_path: 
     owed = _unanswered(broker)
     assert _end(broker, owed) == {"ok": True, "delivered": True}
     row = _row(broker.audit_db_path)
-    assert row["closed_why"] == "handover_nothing_asked" and row["taker"] == handover.TAKER_WORKSPACE
+    assert row["closed_why"] == "handed_nothing_asked" and row["taker"] == handover.TAKER_WORKSPACE
     sent = broker.handle({"action": "task_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
     assert sent["outcome"] == "refused" and box.replies() == [] and box.bodies == []
     later = datetime.now(timezone.utc) + timedelta(days=3)

@@ -62,7 +62,7 @@ HANDED = "handed_to_workspace"
 
 def whole_handed(resp: dict[str, Any], origin: Any) -> str | None:
     """On a seat whose broker hands over the WHOLE email (``whole_email`` on a handed answer, the seat's
-    ``handover_options``): the turn's own email (``origin``, :func:`_origin`'s, never a guess) is the workspace's
+    ``handed_options``): the turn's own email (``origin``, :func:`_origin`'s, never a guess) is the workspace's
     from here on (``shared.whole_email``), its sends are refused, the turn's closing text goes to the workspace as
     a note, and the model is told so. None for any other answer, and with no such origin (the email cannot be
     held): the lane answers as before."""

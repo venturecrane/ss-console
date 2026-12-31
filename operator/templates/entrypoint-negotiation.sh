@@ -11,10 +11,10 @@
 # shellcheck shell=bash
 
 # negotiation-queue/ is written by the broker (negotiation_task_submit,
-# negotiation_task_resume) and read by the root daemon; negotiation-jobs/ is
+# negotiation_task_resume) and read by the root daemon; negotiation-tasks/ is
 # root, group jobs execute-only (the drafting lane's modes, same reasons).
 install -d -o root -g workspace-broker -m 0770 "${TASKS_DATA_DIR}/negotiation-queue"
-install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/negotiation-jobs"
+install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/negotiation-tasks"
 export SMD_NEGOTIATION_QUEUE_DIR="${TASKS_RUN_DIR}/negotiation-queue"
 
 # The watch's state on the volume: each open matter's file cursor and the

@@ -1,7 +1,7 @@
 """``handed_correct``: SMD saved a corrected file over one a handed-over request delivered; the delivery says so.
 
 Root only, called by ``tasks.handover_seat correct`` once it has read every file back from its matter at the new
-sha256. The delivery's own record (``handover_deliveries.files_json``) is corrected in place: the file's entry takes the
+sha256. The delivery's own record (``handed_deliveries.files_json``) is corrected in place: the file's entry takes the
 new sha256 and size, and ``corrected`` keeps each earlier sha256 with when it was replaced. So the two readers of a
 delivery's files both see the bytes the firm has now: the note that cites the document (``note_filed``) and the
 documents the matter's next request starts from (``delivered_record.handed_on_matter``).
@@ -34,7 +34,7 @@ def _delivery(db_path: str, owed_id: Any) -> tuple[Any, list[dict[str, Any]]]:
     try:
         row = conn.execute(
             "SELECT o.id, o.envelope_json, o.closed_at, d.files_json FROM smd_owed o "
-            "LEFT JOIN handover_deliveries d ON d.owed_id = o.id WHERE o.id = ? AND o.reason != ''",
+            "LEFT JOIN handed_deliveries d ON d.owed_id = o.id WHERE o.id = ? AND o.reason != ''",
             (_owed_id(owed_id),),
         ).fetchone()
     finally:
@@ -100,7 +100,7 @@ def correct(db_path: str, append: Callable[[dict[str, Any]], Any] | None, owed_i
     try:
         with conn:
             done = conn.execute(
-                "UPDATE handover_deliveries SET files_json = ? WHERE owed_id = ? AND files_json = ?",
+                "UPDATE handed_deliveries SET files_json = ? WHERE owed_id = ? AND files_json = ?",
                 (json.dumps(after, sort_keys=True), row["id"], row["files_json"]),
             ).rowcount
     finally:

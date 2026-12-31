@@ -48,7 +48,7 @@ CREATE_CREDITS_SQL = (
     "pages INTEGER NOT NULL CHECK (pages > 0), "
     "by_name TEXT NOT NULL, "
     "why TEXT NOT NULL, "
-    "job_id TEXT"
+    "task_id TEXT"
     ")"
 )
 CREATE_CREDITS_INDEX_SQL = (
@@ -68,21 +68,19 @@ _IN_WINDOW_SQL = (
 # a resume or a relaunch of the credited work still gets its credit back.
 _GROUP_IN_WINDOW_SQL = (
     "SELECT COALESCE(SUM(c.pages), 0) AS pages FROM medchron_page_credits c "
-    "WHERE c.applies_at >= ? AND c.applies_at < ? AND c.job_id IS NOT NULL AND c.job_id IN ("
+    "WHERE c.applies_at >= ? AND c.applies_at < ? AND c.task_id IS NOT NULL AND c.task_id IN ("
     "SELECT g.id FROM medchron_tasks g WHERE COALESCE(g.work_digest, g.id) IN "
     "(SELECT COALESCE(j.work_digest, j.id) FROM medchron_tasks j WHERE j.id = ?))"
 )
 _GROUP_TOTAL_SQL = (
     "SELECT COALESCE(SUM(c.pages), 0) AS pages FROM medchron_page_credits c "
-    "WHERE c.job_id IS NOT NULL AND c.job_id IN ("
+    "WHERE c.task_id IS NOT NULL AND c.task_id IN ("
     "SELECT g.id FROM medchron_tasks g WHERE COALESCE(g.work_digest, g.id) IN "
     "(SELECT COALESCE(j.work_digest, j.id) FROM medchron_tasks j WHERE j.id = ?))"
 )
-_LIST_SQL = (
-    "SELECT id, created_at, applies_at, pages, job_id FROM medchron_page_credits ORDER BY created_at DESC LIMIT ?"
-)
+_LIST_SQL = "SELECT id, created_at, applies_at, pages, task_id AS job_id FROM medchron_page_credits ORDER BY created_at DESC LIMIT ?"
 _INSERT_SQL = (
-    "INSERT INTO medchron_page_credits (id, created_at, applies_at, pages, by_name, why, job_id) "
+    "INSERT INTO medchron_page_credits (id, created_at, applies_at, pages, by_name, why, task_id) "
     "VALUES (?, ?, ?, ?, ?, ?, ?)"
 )
 

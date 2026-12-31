@@ -71,9 +71,9 @@ def test_a_change_in_reply_reaches_the_named_prior_draft_filed_by_another_task(t
     out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY, document_class=RESPONSE))
     assert out["accepted"] and out["revise_of"] == named
     rev = _queued(queue, out["job_id"])["revise"]
-    got = {u["file_id"]: u["prior_job_id"] for u in rev["units"]}
+    got = {u["file_id"]: u["prior_task_id"] for u in rev["units"]}
     assert got == {"d-9": named, "d-1": older}  # the older job's other file (d-2) is not this request's
-    assert rev["prior_job_id"] == named and rev["folder_id"] == "folder-0002"
+    assert rev["prior_task_id"] == named and rev["folder_id"] == "folder-0002"
 
 
 def test_a_named_prior_draft_its_task_did_not_file_refuses_for_smd(tmp_path) -> None:

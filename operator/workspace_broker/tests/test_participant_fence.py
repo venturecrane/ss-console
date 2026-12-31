@@ -460,6 +460,17 @@ def _demand_task(tmp_path: Path, requester: str, request_ref: str) -> str:
     )
 
 
+@pytest.mark.parametrize("kind", pf.TASK_KINDS)
+def test_a_task_anchor_is_heard_by_either_name(kind: str) -> None:
+    """MUTATION: take the hearing out of ``parse_anchor`` and a send anchored by the new name is refused."""
+    task = "01MB4RE1XD68DKTHAHJ5X5RP7K"
+    known, new = {"kind": kind, "job_id": task}, {"kind": kind.replace("_job", "_task"), "task_id": task}
+    assert pf.parse_anchor(new) == pf.parse_anchor(known) == pf.Anchor(kind, task)
+    for bad in ({**new, "job_id": task}, {**new, "to": "x"}, {"kind": new["kind"], "task_id": "not one of ours"}):
+        with pytest.raises(pf.FenceRefused):
+            pf.parse_anchor(bad)
+
+
 def test_a_task_anchor_is_its_request_email_from_its_requester(tmp_path: Path) -> None:
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
@@ -718,7 +729,7 @@ def test_a_scheduled_litigation_send_to_its_authored_recipient_is_permitted(tmp_
     )
     assert out["ok"] is True
     assert [p for p in box.posts if p.endswith("/sendMail")]
-    assert _rows(broker, "CONFIRM_SEND_DISPATCHED")[-1]["lane"] == "skill:litigation-status"
+    assert _rows(broker, "CONFIRM_SEND_DISPATCHED")[-1]["route"] == "skill:litigation-status"
 
 
 def test_the_litigation_lane_reaches_no_one_else_at_the_firm(tmp_path: Path) -> None:

@@ -70,7 +70,7 @@
             [
               "table",
               "medchron_page_credits",
-              "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, job_id TEXT)"
+              "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, task_id TEXT)"
             ]
           ],
           "table_info": [
@@ -80,7 +80,7 @@
             [3, "pages", "INTEGER", 1, null, 0],
             [4, "by_name", "TEXT", 1, null, 0],
             [5, "why", "TEXT", 1, null, 0],
-            [6, "job_id", "TEXT", 0, null, 0]
+            [6, "task_id", "TEXT", 0, null, 0]
           ]
         }
       },
@@ -156,7 +156,7 @@
             [
               "table",
               "medchron_page_credits",
-              "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, job_id TEXT)"
+              "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, task_id TEXT)"
             ]
           ],
           "table_info": [
@@ -166,7 +166,7 @@
             [3, "pages", "INTEGER", 1, null, 0],
             [4, "by_name", "TEXT", 1, null, 0],
             [5, "why", "TEXT", 1, null, 0],
-            [6, "job_id", "TEXT", 0, null, 0]
+            [6, "task_id", "TEXT", 0, null, 0]
           ]
         }
       },
@@ -242,7 +242,7 @@
             [
               "table",
               "medchron_page_credits",
-              "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, job_id TEXT)"
+              "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, task_id TEXT)"
             ]
           ],
           "table_info": [
@@ -252,7 +252,7 @@
             [3, "pages", "INTEGER", 1, null, 0],
             [4, "by_name", "TEXT", 1, null, 0],
             [5, "why", "TEXT", 1, null, 0],
-            [6, "job_id", "TEXT", 0, null, 0]
+            [6, "task_id", "TEXT", 0, null, 0]
           ]
         }
       },
@@ -328,7 +328,7 @@
             [
               "table",
               "medchron_page_credits",
-              "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, job_id TEXT)"
+              "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, task_id TEXT)"
             ]
           ],
           "table_info": [
@@ -338,7 +338,7 @@
             [3, "pages", "INTEGER", 1, null, 0],
             [4, "by_name", "TEXT", 1, null, 0],
             [5, "why", "TEXT", 1, null, 0],
-            [6, "job_id", "TEXT", 0, null, 0]
+            [6, "task_id", "TEXT", 0, null, 0]
           ]
         }
       },
@@ -414,7 +414,7 @@
             [
               "table",
               "medchron_page_credits",
-              "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, job_id TEXT)"
+              "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, task_id TEXT)"
             ]
           ],
           "table_info": [
@@ -424,7 +424,7 @@
             [3, "pages", "INTEGER", 1, null, 0],
             [4, "by_name", "TEXT", 1, null, 0],
             [5, "why", "TEXT", 1, null, 0],
-            [6, "job_id", "TEXT", 0, null, 0]
+            [6, "task_id", "TEXT", 0, null, 0]
           ]
         }
       },
@@ -500,7 +500,7 @@
             [
               "table",
               "medchron_page_credits",
-              "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, job_id TEXT)"
+              "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, task_id TEXT)"
             ]
           ],
           "table_info": [
@@ -510,7 +510,7 @@
             [3, "pages", "INTEGER", 1, null, 0],
             [4, "by_name", "TEXT", 1, null, 0],
             [5, "why", "TEXT", 1, null, 0],
-            [6, "job_id", "TEXT", 0, null, 0]
+            [6, "task_id", "TEXT", 0, null, 0]
           ]
         }
       },
@@ -586,7 +586,7 @@
         [
           "table",
           "medchron_page_credits",
-          "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, job_id TEXT)"
+          "CREATE TABLE medchron_page_credits (id TEXT PRIMARY KEY, created_at TEXT NOT NULL, applies_at TEXT NOT NULL, pages INTEGER NOT NULL CHECK (pages > 0), by_name TEXT NOT NULL, why TEXT NOT NULL, task_id TEXT)"
         ]
       ],
       "table_info": [
@@ -596,7 +596,7 @@
         [3, "pages", "INTEGER", 1, null, 0],
         [4, "by_name", "TEXT", 1, null, 0],
         [5, "why", "TEXT", 1, null, 0],
-        [6, "job_id", "TEXT", 0, null, 0]
+        [6, "task_id", "TEXT", 0, null, 0]
       ]
     }
   }

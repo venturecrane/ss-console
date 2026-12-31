@@ -232,7 +232,7 @@ def enforce(
         check_send(facts, recipients, lane=lane, anchor=anchor, resolve=resolve)
     return {
         **({"anchor_kind": anchor.kind} if anchor else {}),
-        **({"lane": lane} if lane else {}),
+        **({"route": lane} if lane else {}),
     }
 
 

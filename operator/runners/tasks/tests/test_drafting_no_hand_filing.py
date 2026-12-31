@@ -58,7 +58,7 @@ def test_the_act_writes_one_row_and_the_gate_then_lets_the_thread_go_on(seat, mo
     assert _none_rows(db) == []  # the dry run writes nothing
     digest = json.loads(out[: out.rindex("}") + 1])["digest"]
     assert dbs.main([jid, "--no-hand-filing", "redone_by_operator", "--confirm", digest]) == 0
-    assert _none_rows(db) == [{"lane": "drafting", "job_id": jid, "reason": "redone_by_operator"}]
+    assert _none_rows(db) == [{"work_kind": "drafting", "task_id": jid, "reason": "redone_by_operator"}]
     assert _row(broker, jid)["state"] == "failed"  # nothing else is written
 
 

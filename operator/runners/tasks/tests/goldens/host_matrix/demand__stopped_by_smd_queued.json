@@ -37,7 +37,7 @@
       "run/demand-queue/",
       "run/demand-queue/<ULID1>.json",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/"
@@ -50,7 +50,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "demand-jobs/<ULID1>": {
+      "demand-tasks/<ULID1>": {
         "claimed": false,
         "state": "submitted",
         "stop_queued_at": "<CLOCK+0.0>"
@@ -86,14 +86,14 @@
       "inputs/",
       "pricing.json",
       "run/",
-      "run/demand-jobs/",
-      "run/demand-jobs/<ULID1>/",
-      "run/demand-jobs/<ULID1>/.smd-stop.json",
-      "run/demand-jobs/<ULID1>/daemon.json",
-      "run/demand-jobs/<ULID1>/envelope.json",
       "run/demand-queue/",
+      "run/demand-tasks/",
+      "run/demand-tasks/<ULID1>/",
+      "run/demand-tasks/<ULID1>/.smd-stop.json",
+      "run/demand-tasks/<ULID1>/daemon.json",
+      "run/demand-tasks/<ULID1>/envelope.json",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/"
@@ -110,9 +110,9 @@
         "metadata": {
           "cents": 0,
           "folder_id": null,
-          "job_id": "<ULID1>",
           "reason": "stopped_by_smd: by smd@example.test: matrix stop",
-          "state": "failed"
+          "state": "failed",
+          "task_id": "<ULID1>"
         },
         "skill": "demand-letter-drafter"
       }
@@ -120,7 +120,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "demand-jobs/<ULID1>": {
+      "demand-tasks/<ULID1>": {
         "claimed": false,
         "finished_at": "<CLOCK+0.0>",
         "reason": "stopped_by_smd: by smd@example.test: matrix stop",
@@ -180,16 +180,16 @@
       "pricing.json",
       "run/",
       "run/demand-heartbeat.json",
-      "run/demand-jobs/",
-      "run/demand-jobs/<ULID1>/",
-      "run/demand-jobs/<ULID1>/.job.lock",
-      "run/demand-jobs/<ULID1>/.smd-stop.json",
-      "run/demand-jobs/<ULID1>/daemon.json",
-      "run/demand-jobs/<ULID1>/envelope.json",
       "run/demand-queue/",
+      "run/demand-tasks/",
+      "run/demand-tasks/<ULID1>/",
+      "run/demand-tasks/<ULID1>/.job.lock",
+      "run/demand-tasks/<ULID1>/.smd-stop.json",
+      "run/demand-tasks/<ULID1>/daemon.json",
+      "run/demand-tasks/<ULID1>/envelope.json",
       "run/demand-tick",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/",
@@ -233,7 +233,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "demand-jobs/<ULID1>": {
+      "demand-tasks/<ULID1>": {
         "claimed": false,
         "finished_at": "<CLOCK+0.0>",
         "reason": "stopped_by_smd: by smd@example.test: matrix stop",
@@ -291,16 +291,16 @@
       "pricing.json",
       "run/",
       "run/demand-heartbeat.json",
-      "run/demand-jobs/",
-      "run/demand-jobs/<ULID1>/",
-      "run/demand-jobs/<ULID1>/.job.lock",
-      "run/demand-jobs/<ULID1>/.smd-stop.json",
-      "run/demand-jobs/<ULID1>/daemon.json",
-      "run/demand-jobs/<ULID1>/envelope.json",
       "run/demand-queue/",
+      "run/demand-tasks/",
+      "run/demand-tasks/<ULID1>/",
+      "run/demand-tasks/<ULID1>/.job.lock",
+      "run/demand-tasks/<ULID1>/.smd-stop.json",
+      "run/demand-tasks/<ULID1>/daemon.json",
+      "run/demand-tasks/<ULID1>/envelope.json",
       "run/demand-tick",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/",

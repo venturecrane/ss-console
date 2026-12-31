@@ -79,6 +79,8 @@ import json
 import re
 from typing import Any
 
+from records_contract import both_names
+
 from . import delivery_proof, handover, hold_class, task_intake, medchron_coverage, medchron_credits, medchron_identity
 from . import medchron_addition, medchron_progress, medchron_redo, page_store_meta, run_meta
 from .broker_context import BrokerContext
@@ -483,7 +485,7 @@ class MedchronVerbs:
             **(overage or {}),
             **(raised or {}),
         }
-        marker.write_text(json.dumps(payload, sort_keys=True), encoding="utf-8")
+        marker.write_text(json.dumps(both_names.stored(payload), sort_keys=True), encoding="utf-8")
         meta: dict[str, Any] = {"job_id": task_id, "resume_requested": True, "reason": reason[:500], "redo": len(redo)}
         if overage is not None:
             # The billable record of SMD's approved overage: pages, who, when

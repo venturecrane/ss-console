@@ -9,7 +9,7 @@ Run once at image build, LAST, after every COPY into /app and /opt. Writes
      "verbs": ["medchron_task_submit", ...],      # workspace-broker verbs
      "action_classes": ["read", ...],            # the closed action vocabulary
      "settings_names": 2,                        # which words for a client's settings it reads
-     "stored_names": {"writes": 1, "undoes": 2}} # which names it stores, and which its boot can move back
+     "stored_names": {"writes": 2, "undoes": 2}} # which names it stores, and which its boot can move back
 
 WHY. Skills now reach a seat separately from its image: `fleet release --skills
 <version>` repoints the seat at a new skill set without a restart. A skill that

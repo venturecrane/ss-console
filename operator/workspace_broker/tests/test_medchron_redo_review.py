@@ -196,7 +196,7 @@ def test_a_failed_redo_blocks_the_next_until_smd_marks_it_handled(verbs):
     second = _submit_redo(v, old, staging=f"{old}-0003", handled=[first])
     assert second["accepted"], second
     conn = v._db._connect()
-    row = conn.execute("SELECT redo_of, handled_by, why, for_job FROM medchron_redo_handled WHERE job_id=?", (first,))
+    row = conn.execute("SELECT redo_of, handled_by, why, for_task FROM medchron_redo_handled WHERE task_id=?", (first,))
     assert tuple(row.fetchone()) == (old, "Sam SMD", "the new form", second["job_id"])
     conn.close()
     _fail(v, second["job_id"])

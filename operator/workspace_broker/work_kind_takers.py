@@ -3,8 +3,8 @@
 THE SEAT'S SWITCH, READ HERE TOO. A kind the firm's own workspace finishes (the work
 runner, ``operator/document_deliverables/runs``) is switched on for a seat by closing the seat's
 own route for it: its lane-proof is revoked with ``taken_by: workrunner``, in the
-authored ``lane-proofs.yaml`` or as the last ``jobs lane-proof revoke --taken-by
-workrunner`` event in ``lane-proofs.runtime.json``. The runner's gate
+authored ``kind-proofs.yaml`` or as the last ``jobs lane-proof revoke --taken-by
+workrunner`` event in ``kind-proofs.runtime.json``. The runner's gate
 (``runners/tasks/tasks/work_kind_proof.py``, ``Proofs.revocation``) then holds a job of
 that kind unrun, and the request card says the workspace takes it
 (``hermes-smd-overlay/shared/work_kind_proofs.py``). The broker reads the same two
@@ -35,8 +35,8 @@ from . import seat_layout
 
 #: The directory both files are in, and the name that moves it (the overlay's and the runner's own).
 DIR_ENV = "SMD_KIND_PROOFS_DIR"
-AUTHORED_NAME = "lane-proofs.yaml"
-RUNTIME_NAME = "lane-proofs.runtime.json"
+AUTHORED_NAME = "kind-proofs.yaml"
+RUNTIME_NAME = "kind-proofs.runtime.json"
 #: The one taker a revocation may name (``work_kind_proof.TAKERS``).
 DOCUMENT_DELIVERABLES = "workrunner"
 
@@ -91,8 +91,8 @@ def taken_by_workspace(key: str) -> bool:
 
 
 def authored_list(key: str) -> list[str]:
-    """A top-level list in the seat's authored ``lane-proofs.yaml`` (the hand-over switch,
-    ``handover_reasons``, workspace_broker/handover.py), as strings; [] when absent or unreadable."""
+    """A top-level list in the seat's authored ``kind-proofs.yaml`` (the hand-over switch,
+    ``handed_reasons``, workspace_broker/handover.py), as strings; [] when absent or unreadable."""
     try:
         import yaml
 

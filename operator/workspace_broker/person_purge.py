@@ -39,7 +39,7 @@ person's address:
 * in the broker's own database, ``audit/audit.db`` on the volume: every row of
   ``pending_rules`` of kind ``rule_held`` they wrote or that is about their own
   work (up to 20,000 characters of their email), deleted; their address as the
-  ``person`` of a delivered document (``handover_deliveries.files_json``), taken
+  ``person`` of a delivered document (``handed_deliveries.files_json``), taken
   out of the row; and their address in what SMD was told (``smd_owed.detail``),
   replaced by ``(removed)``. A rule already installed is the client's and stays
   until ``preference_purge`` removes it.
@@ -440,7 +440,7 @@ KNOWN_TABLES: frozenset[str] = frozenset(
         "help_events",
         "sender_daily",
         "pending_rules",
-        "handover_deliveries",
+        "handed_deliveries",
         "smd_owed",
     }
 )
@@ -474,7 +474,7 @@ _SELECT = {
     "help_events": "SELECT rowid FROM help_events WHERE sender_hash = ?",
     "sender_daily": "SELECT rowid FROM sender_daily WHERE sender_hash = ?",
     "pending_rules": "SELECT rowid, instructed_by, subject_json FROM pending_rules WHERE kind = 'rule_held'",
-    "handover_deliveries": "SELECT rowid, files_json FROM handover_deliveries",
+    "handed_deliveries": "SELECT rowid, files_json FROM handed_deliveries",
     "smd_owed": "SELECT rowid, detail FROM smd_owed",
 }
 _DELETE = {
@@ -490,7 +490,7 @@ _DELETE = {
 }
 #: The rows that are not the person's and only name them: the name goes and the row stays.
 _REWRITE = {
-    "handover_deliveries": "UPDATE handover_deliveries SET files_json = ? WHERE rowid = ?",
+    "handed_deliveries": "UPDATE handed_deliveries SET files_json = ? WHERE rowid = ?",
     "smd_owed": "UPDATE smd_owed SET detail = ? WHERE rowid = ?",
 }
 
@@ -599,7 +599,7 @@ _LAYER_OF = {
     **{t: f"help state ({t})" for t in _HELP_TABLES},
     "sender_daily": "per-sender daily count (sender_daily)",
     "pending_rules": "rules held for a second reading (pending_rules)",
-    "handover_deliveries": "whose a delivered document was (handover_deliveries)",
+    "handed_deliveries": "whose a delivered document was (handed_deliveries)",
     "smd_owed": "what SMD was told (smd_owed)",
 }
 _RowsOf = Callable[[sqlite3.Connection, str], dict[str, list[Any]]]

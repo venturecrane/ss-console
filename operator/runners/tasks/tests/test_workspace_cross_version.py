@@ -233,3 +233,44 @@ def test_every_other_kind_is_held_given_back_and_ended(tmp_path: Path, case: str
         assert pair.ask(f"{op}_end", job=task, code="no_capacity", cents=60)["ok"]
         assert not pair.ask(f"{op}_take", job=task)["ok"]
     assert set(states().values()) == {"failed"}
+
+
+@pytest.mark.parametrize("late", [False, True], ids=["in_time", "too_late"])
+@pytest.mark.parametrize("case", list(CASES) if os.environ.get(OLD_ENV) else ["release_seat_first"])
+def test_a_task_saved_before_the_restart_is_finished_after_it(tmp_path: Path, case: str, late: bool) -> None:
+    """A chronology and a litigation list whose rows ended just before the Machine stopped, on one release, are closed
+    by the next one's own look: answered once, or, too late to answer, SMD told once, which the release before may have
+    done already. What the first left on the task's file is what the second needs, and the third asks for nothing more.
+    """
+    begun, finished, asked_again = CASES[case]
+    pair = Pair(tmp_path)
+    pair.now(*begun)
+    seeded = pair.on_seat("seed_kinds")
+    pair.now(*begun)
+    kinds = {op: seeded[op] for op in ("chron", "litigation")}
+    digest = ""
+    for op, task in kinds.items():
+        assert pair.ask(f"{op}_take", job=task)["ok"]
+        digest = pair.on_seat("save", op, task).get("digest") or digest
+        if late:
+            pair.on_seat("look", op, "stopped")
+        assert pair.on_seat("answered", op, task)["state"]["state"] == "workrunner"
+
+    pair.now(*finished)
+    assert digest and pair.on_seat("digest", kinds["chron"]) == digest  # so the workspace's own confirm still holds
+    for op in kinds:
+        pair.on_seat("look", op)
+    ended = {op: pair.on_seat("answered", op, task) for op, task in kinds.items()}
+    for op, got in ended.items():
+        assert got["state"]["state"] == "delivered" and got["queued"] is False, got
+        assert got["wake"] is (None if late else True), got
+        assert got["state"]["reason"] == ("ended_too_long_ago_to_answer" if late else None), got
+        assert got["told"] == (["wake_lost:ended_too_long_ago_to_answer"] if late else []), got
+        assert got["pages"] == (len(kinds) if late else 0), got
+        if op == "chron" and not late:
+            assert got["state"]["delivered_by"] == "workrunner" and not got["state"]["delivery_to_finish"], got
+
+    pair.now(*asked_again)
+    for op in kinds:
+        pair.on_seat("look", op)
+    assert {op: pair.on_seat("answered", op, task) for op, task in kinds.items()} == ended
