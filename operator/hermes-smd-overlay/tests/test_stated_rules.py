@@ -479,7 +479,7 @@ def test_a_save_and_an_undo_are_given_the_time_their_mailbox_reads_may_take(stat
     _say(mod, RULES[0])
     _undo(mod)
     for verb in (stated_rules.VERB, stated_rules.VERB_UNDO):
-        assert state["timeouts"][verb] >= 4 * 15.0
+        assert state["timeouts"][verb] >= 5 * 15.0
     assert state["timeouts"][stated_rules.VERB_LIST] is None  # made on every turn: never slowed
 
 
