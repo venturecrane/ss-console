@@ -141,7 +141,7 @@ def test_todays_door_takes_what_the_contract_says() -> None:
     held = {
         op: o
         for op, o in OPS.items()
-        if op not in RAW_READS | {"send_file", "send_version", "handover_attach", "handover_stage"}
+        if op not in RAW_READS | {"send_file", "send_version", "handover_attach", "handover_stage", "matter_listing"}
     }
     assert {op: _args(getattr(today.RealSeat, f"op_{op}")) for op in held} == {op: o.args for op, o in held.items()}
     assert {op for op, o in held.items() if o.read} <= today.READS | {"matter_folders"}

@@ -197,6 +197,24 @@ def test_a_read_waits_a_restart_out(op: str, wire: Wire, seat: real.RealSeat) ->
     assert len(wire.lines()) == 7 and wire.slept == [10, 20, 30, 60, 60, 60]
 
 
+def test_a_listing_with_a_limit_is_asked_once_and_no_call_of_it_waits_past_the_limit(
+    wire: Wire, seat: real.RealSeat, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: ask it as every other read, and a seat that is slow holds a finished reply for an hour."""
+    waits, run = list[float](), subprocess.run
+
+    def timed(argv: list[str], **kw: Any) -> Any:
+        waits.append(kw["timeout"])
+        return run(argv, **kw)
+
+    monkeypatch.setattr(subprocess, "run", timed)
+    wire.says = [done(code=255)]
+    got = seat.call("matter_listing", matter_id=M, within=40.0)
+    assert not got["ok"] and len(wire.calls) == 1 and not wire.slept and 0 < waits[0] <= 40
+    waits.clear()
+    assert not seat.call("matter_listing", matter_id=M)["ok"] and len(waits) > 1 and waits[0] > 40
+
+
 def test_a_read_gives_up_in_the_end_with_its_code(wire: Wire, seat: real.RealSeat) -> None:
     wire.says = [done(code=255)]
     assert seat.call("handover_row", owed_id=ROW)["error"] == "seat_unreachable:no_answer_from_the_seat"

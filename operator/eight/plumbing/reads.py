@@ -144,8 +144,8 @@ def library(seat: RealSeat, kind: str, dest: str) -> Answer:
     return {"ok": True, "files": files, "kinds": kinds, "attorneys": sorted({w for w in who if w})}
 
 
-def matter_listing(seat: RealSeat, matter_id: str) -> Answer:
-    ssh = seat.ssh()
+def matter_listing(seat: RealSeat, matter_id: str, within: float = 0) -> Answer:
+    ssh = seat.ssh(within)
     rows = [f for f in ssh.list_files(matter_id) if not f.get("deleted")]
     paths = {str(f.get("id")): str(f.get("path") or "").strip("/") for f in ssh.folder_tree(matter_id)}
     keep = ("id", "name", "ext", "size", "folderId", "modified", "created")

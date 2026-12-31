@@ -37,7 +37,7 @@ def live(case: dict[str, Any], repo: Path, log: Any) -> Any:
 
         def _payload(self, stdout: bytes) -> dict[str, Any]:  # type: ignore[override]
             got = RealSeat._payload(stdout)
-            for key in ("base", "examples", "forms") if self.cutting else ():
+            for key in ("base", "examples") if self.cutting else ():
                 got[key] = [e for e in got.get(key) or [] if not _after(e)]
             return got
 

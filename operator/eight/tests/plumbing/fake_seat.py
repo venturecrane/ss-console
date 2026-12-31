@@ -396,7 +396,7 @@ class FakeSeat:
         files = [{"folderId": f["folder"], "created": CLAIMED} for f in held["files"].values()]
         return {"ok": True, "folders": folders, "files": files}
 
-    def _op_matter_listing(self, matter_id: str) -> dict[str, Any]:
+    def _op_matter_listing(self, matter_id: str, within: float = 0) -> dict[str, Any]:
         """Never one begun and not sent, which has no bytes."""
         dated = dict.fromkeys(("updated", "modified", "created"), CLAIMED)
         held = [f for f in self.matters[matter_id]["files"].values() if f["data"] is not None]

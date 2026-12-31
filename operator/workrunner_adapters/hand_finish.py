@@ -26,6 +26,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
+from eight import reply
 from eight import save as saves
 from eight.finish import FOR_SMD, Route
 from eight.plumbing import Row, Seat, thread
@@ -61,6 +62,11 @@ class Hand(Route):
             raise saves.Stop("same_document_twice", f"The same bytes for one matter, where they are saved once and under "
                              f"one name: {', '.join(twice)}. Hand back one, and name it alone in the reply.")  # fmt: skip
         return plan
+
+    def _true_now(self, row: Row, record: dict[str, Any]) -> dict[str, Any]:
+        """As the person wrote it: nobody here goes over it again. A look the system had already is used."""
+        had = reply.LAST_LOOK in self.rec.state["said"] and (self.rec.home / reply.SINCE).exists()
+        return super()._true_now(row, record) if had else record
 
 
 @contextmanager
@@ -107,6 +113,8 @@ def save(rec: Record, door: Seat, result: dict[str, Any] | None) -> str:
         route = Hand(rec, door)
         if result is not None and (refused := _check(route, result)):
             return refused
+        if result is not None:  # theirs, not what the system was about to say
+            (rec.home / reply.SINCE).unlink(missing_ok=True)
         if begun:
             _say_unchecked(rec.home)
         code = route.finish()

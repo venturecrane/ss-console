@@ -114,7 +114,7 @@ class RealSeat:
                 longer = next(waits, None)
                 pause = longer if longer and time.monotonic() + longer - since < RESTART_S else pause
             self.log(f"seat {op}: {'ok' if out.get('ok') else out.get('error')}")
-            if not OPS[op].read or pause is None:
+            if not OPS[op].read or pause is None or args.get("within"):
                 return out
             time.sleep(pause)
 
@@ -172,12 +172,13 @@ class RealSeat:
                 raise SeatUnreachable("nothing placed") from exc
             yield done.returncode == 0
         finally:
-            if not (self._gone(path) or self._gone(path)):  # root's own, read by nobody else there
+            gone = ["rm", "-f", path]
+            if not (self._ran(gone) or self._ran(gone)):  # root's own, read by nobody else there
                 self.log("seat: a file placed for one command is left in its /tmp")
 
-    def _gone(self, path: str) -> bool:
+    def _ran(self, argv: list[str]) -> bool:
         with suppress(*CAUGHT):
-            return self.root(["rm", "-f", path]).returncode == 0
+            return self.root(argv).returncode == 0
         return False
 
     def _record(self, verb: str, record: Answer) -> Answer:
@@ -202,10 +203,7 @@ class RealSeat:
         data = Path(held["path"]).read_bytes()
         sha256 = hashlib.sha256(data).hexdigest()
         version = name == "send_version"
-        there = False
-        with suppress(*CAUGHT):  # asked first: a seat out of reach before the begin was sent nothing
-            there = self.root(["true"]).returncode == 0
-        if not there:
+        if not self._ran(["true"]):  # asked first: a seat out of reach before the begin was sent nothing
             raise SeatUnreachable("nothing placed")
         try:
             begun = writer.connector(PROGRAMS[f"begin_{name}"], *(v for k, v in held.items() if k != "path"), sha256)
@@ -240,7 +238,7 @@ class RealSeat:
             return f"put_{type(exc).__name__}", not isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout)
         return (f"put_http_{said.status_code}", False) if said.status_code >= 300 else (None, True)
 
-    def ssh(self) -> SshSeat:
+    def ssh(self, within: float = 0) -> SshSeat:
         seat = SshSeat(self.slug, probe=str(self.probe))
-        seat.mark = seat_bound.WORKSPACE_MARK
+        seat.mark, seat.deadline = seat_bound.WORKSPACE_MARK, time.time() + within if within else None
         return seat

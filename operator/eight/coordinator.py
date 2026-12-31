@@ -23,7 +23,7 @@ from records_contract import first_copy
 from eight import agents, changes, finish, reply, save
 from eight.asks import AGAIN, CHECKER, LEAD, LINE, SINCE, WORKER, ending
 from eight.finish import Route
-from eight.plumbing import PAUSED, Seat, files, ready_made, take
+from eight.plumbing import LISTING, PAUSED, WORKED_FROM, Seat, files, ready_made, take
 from eight.plumbing.seat import error_code
 from eight.record import Place, Record
 
@@ -92,6 +92,8 @@ class Coordinator:
                 raise ForSmd(code, "The Operator would not give the request to the workspace.")
             told = brief(self.rec, self.route.TOOLS, page, own, *given)
             words = agents.run(self.rec, name, told)
+            if name.startswith("worker") and (at := self.rec.home / LISTING).exists():  # before a later agent lists
+                save.keep(self.rec.home / WORKED_FROM, at.read_bytes())
             self.rec.save(said={**said, name: words})
         made = self.rec.result() if page == "worker.md" else {}
         if made and made.get("form") != "answer" and not made.get("files"):  # the Worker's own word that it could not
@@ -178,12 +180,26 @@ class Coordinator:
                 self.fix(plan, told, " refused")
             self.rec.save(step="finish", stopped="")
             if (code := self.settled(self.route.finish)) == reply.PAPERS_SINCE:
-                written = ("The reply, as it is to go", save.load(self.rec.home / save.PLAN)["message"])
-                self.step(reply.LAST_LOOK, "worker.md", SINCE, written)
+                self.look()
                 code = self.settled(self.route.finish)
             if told or not (back := self.route.sent_back()):
                 return code
             self.rec.save(refused=back)
+
+    def look(self) -> None:
+        """The Worker over the reply once more (reply.py ``true_now``), run once. However it breaks, the reply goes: only
+        its code is kept. Started, it has the one new start of the Supervisor's a step has, so a kill costs no reply."""
+        rec, name, words, why = self.rec, reply.LAST_LOOK, "", ""
+        if (rec.state.get("run") or {}).get("step") != name:
+            (rec.work / reply.CORRECTED).unlink(missing_ok=True)
+            rec.save(restarts=0)
+        rec.save(step=name, stopped="")
+        written = ("The reply, as it is to go", save.load(rec.home / save.PLAN)["message"])
+        try:
+            words = agents.run(rec, name, brief(rec, self.route.TOOLS, "worker.md", SINCE, written), once=True)
+        except Exception as exc:  # noqa: BLE001 - whatever stopped it, a cost limit too, the reply is written and checked already
+            why = f"not_taken:{exc if isinstance(exc, agents.Stopped) else error_code(exc)}"
+        rec.save(said={**rec.state["said"], name: words}, last_look=why)
 
     def filed(self, code: str) -> str:
         if code == "delivered":

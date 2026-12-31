@@ -126,7 +126,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         """The reply's record, every file it names saved and read back."""
         home, owed = self.rec.home, self.rec.row
         row = self._row()
-        if save.began(home) or (home / reply.SINCE).exists():
+        if again := save.began(home) or (home / reply.SINCE).exists():
             plan = save.load(home / save.PLAN)
         else:
             self._nothing_new(row)
@@ -141,7 +141,15 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             save.keep(home / save.PLAN, plan)
         done = save.save_all(home, self.seat, plan)
         record = {"owed_id": owed, "form": plan["form"], "files": done, "answer": [], "message": plan["message"]}
-        return reply.true_now(self.rec, self.seat, row, plan["accepted"] | record)
+        record = self._true_now(row, plan["accepted"] | record)
+        if (home / reply.SINCE).exists() and ops.handover_answered(self.seat, owed_id=owed).get("answered"):
+            raise Stop("answered_during_the_last_look")
+        if again:  # some of it was saved a while ago
+            save.as_they_are(self.seat, plan, done)
+        return record
+
+    def _true_now(self, row: Row, record: dict[str, Any]) -> dict[str, Any]:
+        return reply.true_now(self.rec, self.seat, row, record)
 
     def _nothing_new(self, row: Row) -> None:
         """No email, and no reply of ours, that the Lead has not read: one goes back to it. A reply it has read is no bar:
@@ -191,7 +199,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
                        "not read. Leave it out; step 17 of your page says how to tell what was not made.")  # fmt: skip
         accepted |= {k: v for k, v in (("attach", papers), ("left", {"tasks", "left"} & {*row.supports} and left)) if v}
         message = reply.with_acts(message, row, result.get("acts_done"))
-        return {"form": form, "message": message, "files": out, "accepted": accepted}
+        kept = {k: result.get(k) for k in ("acts_done", "preferences")}  # as checked: no later step changes them
+        return {"form": form, "message": message, "files": out, "accepted": accepted, **kept}
 
     def _file(self, n: int, f: dict[str, Any], held: Path, on: dict[str, str], wrong: list[str]) -> dict[str, Any]:
         """One document of the result, its bytes as they will be saved set aside in ``held``. Only from this request's
@@ -232,7 +241,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         shutil.rmtree(home / "inputs", ignore_errors=True)
         thread.whole(home / ".DELIVERED", time.strftime("%Y-%m-%d") + "\n")
         thread.whole(home / "delivered.json", json.dumps({"owed_id": self.rec.row, "at": time.time(), "from": "eight"}))
-        if given := self.rec.result().get("preferences"):
+        if given := reply.as_checked(self.rec, "preferences"):
             self._preferences(given if isinstance(given, list) else [given])
 
     def _preferences(self, given: list[Any]) -> None:

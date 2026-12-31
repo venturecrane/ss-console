@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
 import time
 import unicodedata
 from pathlib import Path
@@ -112,6 +113,17 @@ def save_all(home: Path, seat: Seat, plan: Answer) -> list[Answer]:
             | ({"revises": ids[n]} if f["file_id"] else {}) for n, f in enumerate(files)]  # fmt: skip
 
 
+def as_they_are(seat: Seat, plan: Answer, done: list[Answer]) -> None:
+    """Each saved file named by the bytes the client has now: somebody may have worked on it since it was seen, and the
+    seat ends a request whose reply names bytes that are not there."""
+    for f, said in zip(plan["files"], done, strict=True):
+        with tempfile.TemporaryDirectory() as came:
+            at = {"matter_id": f.get("matter_id") or plan.get("matter_id"), "files": {said["file_id"]: "now"}}
+            got = ops.pull_files(seat, **at, dest=came, partial=True)
+            if got["ok"] and said["file_id"] in got["sha256"]:
+                said |= {"sha256": got["sha256"][said["file_id"]], "bytes": (Path(came) / "now").stat().st_size}
+
+
 # -- a new version of the client's file --------------------------------------------------------------------------------
 
 
@@ -132,6 +144,8 @@ def _unchanged(home: Path, seat: Seat, matter: str, f: Answer, files: list[Answe
 
 def _new_version(home: Path, seat: Seat, matter: str, f: Answer, at: Path) -> str:
     fid, held = f["file_id"], load(at)
+    if held.get("seen"):  # proven once: what the client makes of it since is theirs
+        return fid
     where = {} if held else _unchanged(home, seat, matter, f, [f])  # a change after this look is refused by the seat
     if held.get("version") and time.time() - at.stat().st_mtime > LANDS_BY:
         got = ops.read_sha(seat, matter_id=matter, file_id=fid)
@@ -149,7 +163,7 @@ def _new_version(home: Path, seat: Seat, matter: str, f: Answer, at: Path) -> st
             time.sleep(READBACK_PAUSE_SECONDS)
         got = ops.read_sha(seat, matter_id=matter, file_id=fid)
         if got.get("error") != "not_readable" and asked(got)["sha256"] == f["sha256"]:
-            keep(at, {"file_id": fid})  # seen: never sent again, whatever the client makes of it
+            keep(at, {"file_id": fid, "seen": True})
             return fid
     raise Stop(NOT_SHOWN)
 

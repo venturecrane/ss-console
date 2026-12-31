@@ -10,12 +10,18 @@ from typing import Any
 
 from eight import strip
 from eight.asks import ending
-from eight.plumbing import LISTING, Row, Seat, files, ops, thread
+from eight.plumbing import LISTING, WORKED_FROM, Row, Seat, files, ops, thread
 from eight.record import Record
-from eight.save import SENT, Stop, asked, keep, load
+from eight.save import PLAN, SENT, Stop, asked, keep, load
 
-#: The papers the matter got after an agent last listed it; the code that asks for the step; the step.
+#: The papers the matter got after an agent last listed it; the code that asks for the step; the step; what it writes.
 SINCE, PAPERS_SINCE, LAST_LOOK = "saves/since.json", "papers_since_the_work", "last look"
+CORRECTED = "corrected-reply.txt"
+MOST_PAPERS = 10  # more at once is a whole set filed: to read that is the work again, and no last look
+#: Characters a correction may add. Saying that one saved document is now wrong took about 400 in practice, so this is
+#: room for five; what adds more is another reply, and nobody has checked it.
+MOST_ADDED = 2000
+LIST_S = 300.0  # for the one more listing, asked once: the longest measured took 214
 
 #: An act that waits, in the Operator's note: its tag, by which the go-ahead is matched, and what it is.
 ACT = re.compile(rf"^\s*(?:[-*•]|\d+[.)])?\s*{thread.NOT_DONE}(.*?)(\[act [^\]]+\])(.*)$", re.M)
@@ -30,29 +36,44 @@ def with_acts(message: str, row: Row, done: object = None) -> str:
     return message
 
 
+def as_checked(rec: Record, key: str) -> Any:
+    """What the Worker's result said as it was checked; a plan kept by a release before this one has not got it."""
+    plan = load(rec.home / PLAN)
+    return plan[key] if key in plan else rec.result().get(key)
+
+
+def _version(f: dict[str, Any]) -> tuple[Any, ...]:
+    """A paper and its bytes, as a listing tells them: its name and folder are none of it."""
+    return f["id"], f.get("size"), f.get("modified")
+
+
 def true_now(rec: Record, seat: Seat, row: Row, record: dict[str, Any]) -> dict[str, Any]:
     """The record, its reply true of the matter once the work is saved: listed once more, and where anyone else's paper is
-    new or changed since an agent last listed it, the Worker goes over the reply, once. A list that cannot be had never
-    holds a finished reply: ``last_look`` in the request's state says so."""
+    new or changed since the Worker's list, the Worker goes over the reply, once. A look that cannot be had or used
+    never holds the reply: it goes as written, and ``last_look`` in the request's state says why."""
     if not (rec.home / SINCE).exists():
         files._own(rec.home, row)  # the list of a matter the request was on before says nothing of this one
-        last = thread.read_json(rec.home / LISTING, None)  # none: no agent listed it, so nothing tells a new paper
-        got = ops.matter_listing(seat, matter_id=row.matter_id) if last is not None else {}
-        if got.get("error"):
-            rec.save(last_look=f"not_taken:{got['error']}")
-        was, ours = {f["id"]: f for f in last or []}, {f["file_id"] for f in record["files"]}
-        if not (new := [f for f in got.get("files", []) if f["id"] not in ours and f != was.get(f["id"])]):
+        last = thread.read_json(rec.home / WORKED_FROM, thread.read_json(rec.home / LISTING, None))
+        got = {} if last is None else ops.matter_listing(seat, matter_id=row.matter_id, within=LIST_S)
+        was, ours = {_version(f) for f in last or []}, {f["file_id"] for f in record["files"]}
+        new = [f for f in got.get("files", []) if f["id"] not in ours and _version(f) not in was]
+        why = got.get("error") or ("too_many_papers" if len(new) > MOST_PAPERS else "")
+        rec.save(last_look=why and f"not_taken:{why}")
+        if why or not new:
             return record
         keep(rec.home / SINCE, {"files": new})
         thread.whole(rec.home / LISTING, json.dumps(got["files"], indent=1))  # `fetch` names a file by it
     if LAST_LOOK not in rec.state["said"]:
         raise Stop(PAPERS_SINCE)
-    if (end := ending(rec.state["said"][LAST_LOOK], "REPLY:")).startswith("AS IT IS"):
+    end, text = ending(rec.state["said"][LAST_LOOK], "REPLY:"), thread.text_of(rec.work / CORRECTED).strip()
+    if end.startswith("AS IT IS"):
         return record
-    text = thread.text_of(rec.work / "corrected-reply.txt").strip()
-    if not end.startswith("CORRECTED") or not text or strip.has_ssn(text):
-        raise Stop("last_look_not_settled")
-    return record | {"message": with_acts(text, row, rec.result().get("acts_done"))}
+    unfit = {"no_ending": not end.startswith("CORRECTED"), "empty": not text, "ssn": strip.has_ssn(text),
+             "too_long": len(text) > len(record["message"]) + MOST_ADDED}  # fmt: skip
+    if why := rec.state["last_look"] or next((f"not_taken:{w}" for w, no in unfit.items() if no), ""):
+        rec.save(last_look=why)
+        return record
+    return record | {"message": with_acts(text, row, as_checked(rec, "acts_done"))}
 
 
 def deliver(home: Path, seat: Seat, record: dict[str, Any]) -> None:

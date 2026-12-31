@@ -40,7 +40,7 @@ def _ledger() -> object:
 def _named() -> dict[str, Any]:
     """The contracts the library script names, as it is sent."""
     said = {a.targets[0].id: a.value for a in ast.parse(seat_scripts.LIBRARY_SCRIPT).body if isinstance(a, ast.Assign)}  # type: ignore[attr-defined]
-    return {n: ast.literal_eval(said[n]) for n in ("BASES", "EXAMPLE", "COURT_FORM")}
+    return {n: ast.literal_eval(said[n]) for n in ("BASES", "EXAMPLE")}
 
 
 def _store(tmp: Path, entries: list[dict[str, str]]) -> Path:
@@ -98,22 +98,12 @@ def test_the_known_contracts_are_the_ledgers_own() -> None:
     """One home: the scripts know exactly the contracts the ledger writes (a new contract must be placed)."""
     ledger = _ledger()
     said = _named()
-    assert {*said["BASES"], said["EXAMPLE"], said["COURT_FORM"]} == set(ledger.CONTRACTS)  # type: ignore[attr-defined]
+    assert {*said["BASES"], said["EXAMPLE"]} == set(ledger.CONTRACTS) - {ledger.COURT_FORM}  # type: ignore[attr-defined]
     assert said["EXAMPLE"] == ledger.EXAMPLE  # type: ignore[attr-defined]
-    assert said["COURT_FORM"] == ledger.COURT_FORM  # type: ignore[attr-defined]
 
 
-def test_the_library_script_lists_court_forms_apart_and_skips_one_whose_copy_is_not_laid_down(tmp_path: Path) -> None:
-    """A court form is listed for the discovery set's form interrogatories only (form_sets.py), with its
-    description, never as a base or an example; one whose copy the seat has not laid down is left out."""
-    desc = {"form": "DISC-001", "revision": "2024-01-01", "case_class": "other", "answering_kind": None,
-            "source_file_id": "m-1"}  # fmt: skip
-    entries = [*ENTRIES, {"kind": KIND, "contract": "court_form", "sha256": "c2", "attorney": "lee park",
-                          "court_form": desc}]  # fmt: skip
-    store = _store(tmp_path, entries)
+def test_a_court_form_is_never_laid_out_as_a_base_or_an_example(tmp_path: Path) -> None:
+    store = _store(tmp_path, [*ENTRIES, {"kind": KIND, "contract": "court_form", "sha256": "c2"}])
     (store / "library" / "files" / "c2.docx").write_bytes(b"%PDF-1.7 a served form")
     got = _run(seat_scripts.LIBRARY_SCRIPT, store)
     assert _words(got["base"]) == ["word a1", "word a2"] and _words(got["examples"]) == ["word e1"]
-    assert [(base64.b64decode(str(f["data"])), f["court_form"], f["attorney"]) for f in got["forms"]] == [
-        (b"%PDF-1.7 a served form", desc, "lee park")
-    ]  # c1 names no copy on disk: left out, the script does not fail

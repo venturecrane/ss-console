@@ -107,7 +107,7 @@ class SavedSeat(FakeSeat):
             return ""  # the top, or one whose name was not saved
         return self.matters[matter_id]["folders"][folder].get("path") or super()._path(matter_id, folder)
 
-    def _op_matter_listing(self, matter_id: str) -> dict[str, Any]:
+    def _op_matter_listing(self, matter_id: str, within: float = 0) -> dict[str, Any]:
         known = {str(f["id"]) for f in self.listed}
         got = super()._op_matter_listing(matter_id)
         if matter_id != self.own:

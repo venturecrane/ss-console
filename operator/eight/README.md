@@ -32,12 +32,17 @@ client's system, a later draft as a new version of the file it came from, sends
 one reply in the same conversation, and never sends a second.
 
 Between the last save and the reply it lists the matter once more. When a paper
-of anyone else's has come in or changed since an agent last listed it, another
+of anyone else's has come in or changed since the Worker last listed it, another
 request's saved work included, the Worker reads those papers and puts right what
 they make untrue in the reply, once (`reply.py` `true_now`). A document already
 saved stays as it is: when a paper shows it is wrong, the reply says so. An email
-that comes during that look is the next request's. If the list cannot be had, the
-reply goes as it was written, and `last_look` in the request's record says why.
+that comes during that look is the next request's. A reply somebody sends during
+it is the only one: nothing of ours goes, and SMD is told. A look never costs the
+client the reply. When the list cannot be had, more than ten papers came, the
+Worker's run stops or reaches the cost limit, or its correction is empty, too
+long or has a Social Security number in it, the reply goes as it was written, and
+`last_look` in the request's record says why. A person who finishes a request
+(`workrunner_adapters/hand_finish.py`) has no look: theirs goes as they wrote it.
 
 The reply can carry papers that are already in the matter's file. The Worker
 names each one, with its pages, and before the reply is kept the seat says

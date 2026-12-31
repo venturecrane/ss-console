@@ -19,7 +19,7 @@ from tasks import case_turn  # pyright: ignore[reportMissingImports] - the task 
 from tasks.matter.store import PageStore  # pyright: ignore[reportMissingImports] - the task runner
 from records_contract import first_copy
 
-from eight.plumbing import CASE_FILES, CUT_OFF, LISTING, NOTHING_SENT, PAGES, UNREACHABLE, Row, Seat, ops
+from eight.plumbing import CASE_FILES, CUT_OFF, LISTING, NOTHING_SENT, PAGES, UNREACHABLE, WORKED_FROM, Row, Seat, ops
 from eight.plumbing.thread import Say, again, fitted, read_json, text_of, whole
 
 FOUND = "case-files/matters.txt"
@@ -95,7 +95,8 @@ def _own(home: Path, row: Row) -> None:
 def clear(home: Path, *more: str) -> None:
     for old in (CASE_FILES, AS_FETCHED, PAGES, *more):
         shutil.rmtree(home / old, ignore_errors=True)
-    (home / LISTING).unlink(missing_ok=True)
+    for old in (LISTING, WORKED_FROM):
+        (home / old).unlink(missing_ok=True)
 
 
 def listing(seat: Seat, home: Path, row: Row, say: Say) -> bool:

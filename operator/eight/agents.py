@@ -71,15 +71,16 @@ def words(got: dict[str, Any] | None) -> str:
     return str(got["result"])
 
 
-def run(rec: Record, step: str, message: str) -> str:
-    """The step's words. A run of this step that finished after its Coordinator died is taken, not paid for again."""
+def run(rec: Record, step: str, message: str, once: bool = False) -> str:
+    """The step's words. A run of this step that finished after its Coordinator died is taken, not paid for again.
+    ``once``: it is never run a second time, whatever became of the first."""
     last = rec.state.get("run") or {}
-    if last.get("step") == step and not last.get("taken"):
+    if last.get("step") == step and (once or not last.get("taken")):
         out = Path(last["out"])
         if (got := answer(out)) is None:
             cost.settle_agent(out, last["sid"])
         rec.save(run={**last, "taken": True})
-        with contextlib.suppress(Stopped):
+        with contextlib.suppress(*[] if once else [Stopped]):
             return words(got)
     if (money := cost.reserve(rec.home, "eight", 0.5, least=LEAST_USD)) is None:
         raise CostLimit

@@ -11,8 +11,7 @@ Each is an entry of ``eight.ready_made`` in workspaces.json:
                     passed, its last line, if any, a JSON object the reply's record takes as it is. 1: the Worker is to
                     fix what it printed. 3: it is SMD's, for what it printed. Anything else, and an exit 1 or 3 with
                     nothing printed, is no judgment: it is asked again later, and never passes
-  share_of_limit    the part of what is left of the request's cost limit that one run is given,
-                    and never more than cost.py ``beside``
+  share_of_limit    the part of what is left of the request's cost limit that one run is given
   work_waits        true when the work needs what it makes: the next agent is not started while it goes on
   limit_usd, limit_for, limit_not_for    optional: cost.py ``limit``
   routine           the kind of scheduled run it is for: the Coordinator alone starts it, never an agent, and no request
@@ -44,8 +43,6 @@ from eight.plumbing.thread import text_of, whole
 FOLDER, LOCK = "ready", "ready/lock"
 TRIES, ASK_S = 3, 900.0
 GOING, OVER = ("queued", "running"), ("delivered", "failed")  # what a routine's ``status`` may print
-#: The other paid run a lead's side runs share their half with (prepare_reads.py ``BESIDE``): its check's own read.
-CHECKED = "verify"
 RUN = '"$@"; echo $? > "$0"'  # the program, and its exit written down after it: nothing of ours stays to wait for it
 
 
@@ -122,8 +119,7 @@ def _start(home: Path, entry: dict[str, Any], words: list[str], settings: dict[s
             last = _said(home, entry, mine[-1], settings)
             if len(mine) >= TRIES:
                 return False, f"{name} did not finish in {TRIES} tries: do without it. {last}"
-        most = cost.beside(home, [*declared(settings), CHECKED])
-        if (money := cost.reserve(home, name, float(entry["share_of_limit"]), most=most)) is None:
+        if (money := cost.reserve(home, name, float(entry["share_of_limit"]))) is None:
             return False, f"{name} was not started: the request has reached its cost limit. Do without it."
         _launch(home, entry, money.result.stem, words, lock, settings)
         return True, f"{name} has started. {_GOING}"
