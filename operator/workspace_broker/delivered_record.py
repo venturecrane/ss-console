@@ -37,6 +37,22 @@ def people_of(db_path: str, owed_ids: list[str] | None = None) -> dict[str, str]
     return out
 
 
+def deliveries(db_path: str) -> list[dict[str, Any]]:
+    """Every delivery, oldest first, with the request it answered: ``{owed_id, envelope_json, document_class, files}``."""
+    from .handover_return import _connect  # at call time: it imports this file
+
+    conn = _connect(db_path)
+    try:
+        rows = conn.execute(
+            "SELECT d.owed_id, o.envelope_json, o.document_class, d.files_json FROM handed_deliveries d "
+            "JOIN smd_owed o ON o.id = d.owed_id ORDER BY d.delivered_at"
+        ).fetchall()
+    finally:
+        conn.close()
+    given = [(dict(r), json.loads(r["files_json"] or "[]")) for r in rows]
+    return [{**r, "files": [f for f in files if isinstance(f, dict) and f.get("file_id")]} for r, files in given]
+
+
 def attorney_of(db_path: str, file_id: str) -> str | None:
     """Whose document a file we delivered was; None when no delivery says."""
     return people_of(db_path).get(file_id) or None
@@ -77,4 +93,4 @@ def handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, ow
     return [f for _at, f in sorted(out, key=lambda x: x[0], reverse=True)]
 
 
-__all__ = ["attorney_of", "handed_on_matter", "people_of"]
+__all__ = ["attorney_of", "deliveries", "handed_on_matter", "people_of"]

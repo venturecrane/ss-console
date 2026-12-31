@@ -178,6 +178,13 @@ conversation and the rule behind each correction of our work, with the person's
 own words. The seat checks the words, reads them a second time, and keeps what
 holds up: a stated rule for whom it was stated, a learned one for the person whose
 document was corrected. The next work of that kind is laid out with it.
+Two things nobody states are noticed too, and are followed only once they show on
+a second request: how a person changed a paper we delivered, and something about
+how a paper is made that they ask for again. For the first, the Worker names the
+lines of the list made at the fetch, and code adds who the Word file says worked
+on it, its maker too unless our own copy names the same one: a file that names
+anybody but the client's own people, or nobody, teaches nothing. The first ten
+things learned on a request are given (`records_contract/changed_since.py`, `workspace_broker/rule_record_stated.py`).
 
 The system's agents also read Relationships for the person who asked: what that
 person has told or shown the Operator about how they like to be worked with

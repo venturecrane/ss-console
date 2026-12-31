@@ -16,7 +16,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from records_contract import first_copy
+from records_contract import changed_since, first_copy
 from tasks.wording_rules_store import ABOUT_EMAILS, learned
 from workspace_broker.knowledge_for import people_of, who_is
 
@@ -26,9 +26,8 @@ from document_deliverables.record import Record
 from document_deliverables.save import Stop, asked
 
 NEW_EMAIL, ANSWERED = "new_email_from_the_client", "finish_answered_since"  # back to the Lead: nothing is saved yet
-HELD = "finish_held_by_person"
 SAID, FOR_SMD = "saves/refused.txt", "saves/refused-for-smd.txt"  # why the last try saved nothing: the Worker's, SMD's
-FORMS = ("new_document", "revision", "answer")
+HELD, FORMS = "finish_held_by_person", ("new_document", "revision", "answer")
 
 
 def not_yet(code: str) -> bool:
@@ -208,8 +207,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         """One document of the result, its bytes as they will be saved set aside in ``held``. Only from this request's
         own folders: one named from another request's would put that client's words on this matter."""
         path, fid = Path(str(f.get("path") or "")).resolve(), str(f.get("file_id") or "")
-        roots = (self.rec.work.resolve(), self.rec.home.resolve())
-        if not path.is_file() or not any(path.is_relative_to(r) for r in roots):
+        if not path.is_file() or not any(path.is_relative_to(r.resolve()) for r in (self.rec.work, self.rec.home)):
             wrong.append(f"there is no document at {f.get('path')}.")
             return {}
         if path.is_relative_to((self.rec.home / files.CASE_FILES).resolve()):
@@ -240,29 +238,31 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         return at | {"base": str(base or ""), "base_sha256": first, "sha256": files._sha(kept), "bytes": len(data)}
 
     def _delivered(self) -> None:
-        """What the client's emails taught is given; then it is marked as delivered, for the daily sweep and the Coordinator."""
+        """What the request taught is given; then it is marked as delivered, for the daily sweep and the Coordinator."""
         home = self.rec.home
+        with changed_since.told_if_it_breaks(home):  # no trouble with a lesson changes how the request ended
+            self._teach()  # first: it reads what was changed in our papers
         shutil.rmtree(home / "inputs", ignore_errors=True)
-        self._teach()
         thread.whole(home / ".DELIVERED", time.strftime("%Y-%m-%d") + "\n")
         thread.whole(home / "delivered.json", json.dumps({"owed_id": self.rec.row, "at": time.time(), "from": "eight"}))
 
     def _teach(self) -> None:
-        """What the client's emails taught, each given to the seat to judge and keep (rule_record_stated.py), after the
+        """What the client's emails and changes taught, each given to the seat to judge (rule_record_stated.py), after the
         reply: nobody is written to about it. One not settled is asked for once more, then SMD's (result_preferences.py)."""
-        given, done = reply.as_checked(self.rec, "rules") or [], dict(self.rec.state.get("rules") or {})
-        for n, r in [*enumerate(given if isinstance(given, list) else [given], 1)] * 2:
-            if done.get(str(n)):
+        done = dict(self.rec.state.get("rules") or {})
+        for n, r in changed_since.given(reply.as_checked(self.rec, "rules") or []) * 2:
+            if done.setdefault(str(n), False):
                 continue
-            done[str(n)] = False
             with contextlib.suppress(Exception):  # one that is not as asked for, or got no answer, stops no other
+                if (r := changed_since.taught(self.rec.home, self.rec.row, r)) is False:
+                    done[str(n)] = True  # nothing shows it: no lesson, and nobody's to look at
+                    continue
                 named = {k: r[k] for a in OPS["handover_rule"].args.split()[1:] if (k := a.rstrip("?")) in r or k == a}
                 got = ops.handover_rule(self.seat, owed_id=self.rec.row, **named | {"after_reply": True})
                 done[str(n)] = got["ok"] and any((got["accepted"], got.get("to_smd"), got.get("technical"), learned(r)))
                 done[str(n)] |= got.get("error") == "usage" and (learned(r) or self._older(r))  # no such command
             self.rec.save(rules=done)
-        if lost := [{"answer": int(n), "code": "not_kept"} for n, settled in done.items() if not settled]:
-            thread.whole(self.rec.home / "preferences-dropped.json", json.dumps(lost))
+        changed_since.not_kept(self.rec.home, [int(n) for n, settled in done.items() if not settled])
 
     def _older(self, r: dict[str, Any]) -> bool:
         """Whether a seat not restarted since this release took the rule: one stated, by its writer, for a kind. SMD has

@@ -102,7 +102,7 @@ def test_a_correction_of_a_notice_teaches_the_person_it_was_made_for(office, by)
 
 
 def test_two_changes_nobody_spoke_of_are_learned_for_the_staff_member_too(office) -> None:
-    first = office.keep("", NOTICE, evidence=[{"kind": "edit", "file": MADE}], kinds=["notice"])
+    first = office.keep("", NOTICE, evidence=[office.change(MADE, "Lee Marsh")], kinds=["notice"])
     assert office.store() == {}
     said = office.mail(LEE, NOTICE_SAID)
     office.keep(said, NOTICE, NOTICE_SAID, answer=f"same_as {first}", evidence=[{"kind": "said", "file": MADE}],

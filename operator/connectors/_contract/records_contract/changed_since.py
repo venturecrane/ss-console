@@ -1,5 +1,6 @@
 """What was changed in a paper of ours since we delivered it, listed for the Worker when it fetches that paper, so that
-the person's own changes are kept (document_deliverables/pages/worker.md, step 12).
+the person's own changes are kept (document_deliverables/pages/worker.md, step 12), and what one shows of how they want
+such a paper is given to the seat as something learned (:func:`taught`, step 14).
 
 Code says that a paper changed and what differs, paragraph by paragraph. It is put beside the last copy we saved of it,
 which stands in the home of the request that saved it (bin/ops-sweep keeps that 30 days after delivery). A change of our
@@ -15,8 +16,12 @@ from __future__ import annotations
 import contextlib
 import glob
 import hashlib
+import html
+import io
 import json
-from collections.abc import Callable
+import re
+import zipfile
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -25,6 +30,10 @@ from records_contract.word_compare import compared
 
 #: In a request's home: the lists, which go with the rest of the request at delivery.
 FOLDER = "inputs/request/changed-since"
+#: Beside them, who worked on each since: ``<id>.json``, the names the file gives.
+BY = "inputs/request/changed-by"
+#: What of a request's teaching did not reach the seat, for SMD's hourly list (support/result_preferences.py).
+DROPPED = "preferences-dropped.json"
 #: Each Word file as it came, ``<id> <name>``: the Worker may have changed the copy it works from.
 AS_FETCHED = "case-files/as-fetched"
 #: In the home of the request that delivered a paper: the reply's record, which names it, and its bytes as saved.
@@ -32,6 +41,12 @@ SENT, FILED = "saves/record-sent.json", "staged/filed"
 #: Where a ready-made run leaves what it made (document_deliverables/changes.py), and a request's saves that have no
 #: reply yet: its plan, and the mark of each new version sent.
 MADE, PLAN, WENT = "*/*/filed", "saves/plan.json", "saves/receipt-file-{}.json"
+#: The most things learned that one request gives the seat, each of which it reads by itself.
+LESSONS_MAX = 10
+#: Who an Office file says made it and saved it last, and who made each tracked change and comment in it.
+_MADE_BY = re.compile(r"<(?:\w+:)?creator\b[^<>]*>([^<]*)<")
+_SAVED_BY = re.compile(r"<(?:\w+:)?lastModifiedBy\b[^<>]*>([^<]*)<")
+_CHANGED_BY = re.compile(r"""\bw(?:15)?:author\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 
 
 def path(home: Path, file_id: str) -> Path:
@@ -48,8 +63,109 @@ def note(fetched: bool, home: Path, ids: list[str], row: dict[str, Any], say: Ca
     return fetched
 
 
+def _is_learned(rule: Any) -> bool:
+    return isinstance(rule, dict) and rule.get("how") == "learned"
+
+
+def given(rules: Any) -> list[tuple[int, Any]]:
+    """What the Worker handed back as ``rules``, each with its place in it: every stated one, and the first
+    :data:`LESSONS_MAX` learned."""
+    every = [*enumerate(rules if isinstance(rules, list) else [rules], 1)]
+    over = {n for n, _ in [(n, r) for n, r in every if _is_learned(r)][LESSONS_MAX:]}
+    return [(n, r) for n, r in every if n not in over]
+
+
+def taught(home: Path, owed_id: str, rule: Any) -> Any:
+    """What the Worker learned (worker.md, step 14) as the seat is given it: the request it was noticed on, and with a
+    change to a paper of ours the lines of its list the Worker named, and who the file says worked on it. False when it
+    rests on nothing code can show: a change in no list, or lines the list does not hold. Anything else is as it was.
+    Raises when what shows it cannot be read."""
+    return _shown(home, owed_id, rule) if _is_learned(rule) and isinstance(rule.get("evidence"), list) else rule
+
+
+def not_kept(home: Path, places: list[int]) -> None:
+    """What the seat did not take, each by its place in the hand-back; 0: the teaching itself broke. Nothing is
+    written when all were taken. Never raises."""
+    said = json.dumps([{"answer": n, "code": "not_kept"} for n in places])
+    with contextlib.suppress(Exception):
+        if places:
+            first_copy._write(home / DROPPED, said)
+
+
+@contextlib.contextmanager
+def told_if_it_breaks(home: Path) -> Iterator[None]:
+    """What is done in here is SMD's to know of when it breaks, and stops nothing after it."""
+    try:
+        yield
+    except Exception:  # noqa: BLE001 - said on that list, whatever it was
+        not_kept(home, [0])
+
+
+def _shown(home: Path, owed_id: str, rule: dict[str, Any]) -> dict[str, Any] | bool:
+    seen = []
+    for e in rule["evidence"]:
+        kind, fid = " ".join(str(e.get("kind") or "").split()), str(e.get("file"))  # as the seat reads it
+        e = {**e, "kind": kind}
+        if kind == "asked":
+            e["request"] = owed_id
+        if kind == "edit":
+            if not (lines := _named(home, fid, e.get("changed"))):
+                continue
+            by = json.loads(_by(home, fid).read_text(encoding="utf-8"))
+            e |= {"request": owed_id, "changed": lines, "by": by}
+        seen.append(e)
+    if {e["kind"] for e in seen} == {"edit"}:
+        # the seat's own record says whose and of which kind; one of an earlier release, given a kind, would hold it
+        # and ask nobody who made the change
+        rule = {k: v for k, v in rule.items() if k not in ("kinds", "whose", "message_id")}
+    return {**rule, "proof": rule.get("proof") or [], "evidence": seen} if seen else False
+
+
+def _named(home: Path, fid: str, named: Any) -> list[str]:
+    """The changes of the file's list that the Worker's quotes are from, each whole: as it was, and as it is now."""
+    at = path(home, fid)
+    changes: list[str] = []
+    for line in at.read_text(encoding="utf-8").splitlines()[1:] if at.exists() else ():  # the first counts them
+        if line.startswith("  ") and changes:
+            changes[-1] += line  # what it says now, under what it said
+        else:
+            changes.append(line)
+    said = [" ".join(str(q).split()) for q in named] if isinstance(named, list) else []
+    said = [q for q in said if any(c.isalnum() for c in q)]
+    return [c for c in changes if any(q in " ".join(c.split()) for q in said)]
+
+
+def _by(home: Path, fid: str) -> Path:
+    return home / BY / f"{fid.replace('/', '_')}.json"
+
+
+def _parts(data: bytes) -> dict[str, str]:
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        return {n: z.read(n).decode("utf-8", "replace") for n in z.namelist() if n.endswith(".xml")}
+
+
+def _names(found: list[str]) -> set[str]:
+    return {html.unescape(n).strip() for n in found if n.strip()}
+
+
+def _worked_on_by(ours: bytes, now: bytes) -> list[str]:
+    """Everybody the file ``now`` names as having saved it, marked it, or made it when ``ours`` does not say the same;
+    [] when it does not say who saved it."""
+    parts, core = _parts(now), "docProps/core.xml"
+    said = parts.get(core, "")
+    made = _names(_MADE_BY.findall(said)) - _names(_MADE_BY.findall(_parts(ours).get(core, "")))
+    marked = {
+        html.unescape(n)
+        for name, xml in parts.items()
+        if name.startswith("word/")
+        for n in map("".join, _CHANGED_BY.findall(xml))
+    }
+    return sorted(saved | made | marked) if (saved := _names(_SAVED_BY.findall(said))) else []
+
+
 def _note(home: Path, fid: str, row: dict[str, Any], say: Callable[[str], None]) -> None:
-    path(home, fid).unlink(missing_ok=True)  # an earlier fetch's: it is of the copy before this one
+    for earlier in (path(home, fid), _by(home, fid)):
+        earlier.unlink(missing_ok=True)  # an earlier fetch's: it is of the copy before this one
     given = [f for f in row.get("delivered") or [] if str(f.get("file_id")) == fid]
     delivered = [str(f.get("sha256")) for f in given]  # the newest is first
     came = next((home / AS_FETCHED).glob(f"{glob.escape(fid)} *"), None)
@@ -60,6 +176,8 @@ def _note(home: Path, fid: str, row: dict[str, Any], say: Callable[[str], None])
     both = compared(ours, now)
     if both.was and both.now and both.lines():
         first_copy._write(path(home, fid), "\n".join(both.listed()) + "\n")
+        with contextlib.suppress(Exception):  # the list stands without it; then a lesson from it is not kept
+            first_copy._write(_by(home, fid), json.dumps(_worked_on_by(ours, now)))
         say(f"CHANGED SINCE WE DELIVERED IT: {fid}. What was changed, paragraph by paragraph: {path(home, fid)}")
 
 

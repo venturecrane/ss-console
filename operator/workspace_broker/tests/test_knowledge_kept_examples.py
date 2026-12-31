@@ -106,7 +106,11 @@ class Kept(Desk):
 
     def edited(self, file: str = DRAFT, **over) -> str:
         """The firm changed one of our drafts and said nothing."""
-        return self.keep("", CAPTION, evidence=[{"kind": "edit", "file": file}], **over)
+        return self.keep("", CAPTION, evidence=[self.change(file)], **over)
+
+    def change(self, file: str, by: str = AVERY) -> dict:
+        """What the workspace gives with a change it noticed: its lines, and who the file says made it."""
+        return {"kind": "edit", "file": file, "changed": ["ADDED, body 3: a party on its own line"], "by": [by]}
 
     def shown(self, attorney: str = AVERY, kind: str = "complaint") -> list[str]:
         """The ids the next document of ``kind`` made for ``attorney`` is given, as every reader asks for them."""
@@ -233,14 +237,14 @@ def test_a_second_instance_makes_the_candidate_visible_as_one_item(desk, seen) -
 
 def test_the_same_instance_handed_twice_is_still_one_instance(desk) -> None:
     kept = desk.edited()
-    again = desk.hold("", CAPTION, evidence=[{"kind": "edit", "file": DRAFT}])
+    again = desk.hold("", CAPTION, evidence=[desk.change(DRAFT)])
     if again.get("held") in desk.waiting():
         desk.read(again["held"], f"same_as {kept}" if again["held"] != kept else "right")
     assert desk.store() == {} and desk.shown() == []
 
 
 def test_an_edit_of_a_file_we_never_delivered_is_no_evidence(desk) -> None:
-    assert desk.hold("", CAPTION, evidence=[{"kind": "edit", "file": "F-999"}])["accepted"] is False
+    assert desk.hold("", CAPTION, evidence=[desk.change("F-999")])["accepted"] is False
     assert desk.waiting() == {} and desk.candidates() == []
 
 
