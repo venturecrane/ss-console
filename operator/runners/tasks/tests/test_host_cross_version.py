@@ -280,7 +280,11 @@ def _recorded(steps: Any) -> Any:
 def _said_today(x: Any) -> Any:
     """What was recorded, with the names a rename changed as they are said today, so only another difference shows."""
     if isinstance(x, dict):
-        return {":".join(map(both_names.heard, k.split(":"))): _said_today(v) for k, v in both_names.fields(x).items()}
+        asked = {was: now for now, was in both_names.ASKED.items()}
+        return {
+            ":".join(map(both_names.heard, asked.get(k, k).split(":"))): _said_today(v)
+            for k, v in both_names.fields(x).items()
+        }
     if isinstance(x, list):
         return [_said_today(v) for v in x]
     if not isinstance(x, str):

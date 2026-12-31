@@ -878,10 +878,7 @@
     "matrix.submitted.running.audit.0.metadata.job_id",
     "matrix.submitted.running.audit.0.metadata.task_id"
   ],
-  "library_setup/reply_once": [
-    "row.job_kind",
-    "row.task_kind"
-  ],
+  "library_setup/reply_once": ["row.job_kind", "row.task_kind"],
   "library_setup/transitions": [
     "matrix.delivered.delivered.project.job_kind",
     "matrix.delivered.delivered.project.task_kind",
