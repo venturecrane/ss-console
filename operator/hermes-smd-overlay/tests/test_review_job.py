@@ -155,7 +155,9 @@ def test_approve_with_task_records_it_on_the_row_and_its_digest(tmp_path) -> Non
     assert task == {"kind": "drafting_job", "job_id": JOB}
     path = rev.decide(row["id"], "approve", row["digest"], job=task)
     (held,) = rev.rows()
-    assert held["job"] == task and held["digest"] == rev.digest(held) != row["digest"]
+    # Held as the seat stores its names, and read as the program knows them.
+    assert held["job"] == {"kind": "drafting_task", "task_id": JOB} and rev.row_task(held) == task
+    assert held["digest"] == rev.digest(held) != row["digest"]
     assert path.name == f"{row['id']}.{held['digest']}.approve"
     # The job is digested: a row edited to name another job matches no decision.
     assert rev.digest({**held, "job": {"kind": "drafting_job", "job_id": OTHER}}) != held["digest"]
@@ -211,7 +213,7 @@ def test_the_cli_approve_takes_task_and_no_task(tmp_path, monkeypatch, capsys) -
     assert rev.main(["approve", row["id"], row["digest"]]) == 2
     assert "--job" in capsys.readouterr().err
     assert rev.main(["approve", row["id"], row["digest"], "--job", JOB]) == 0
-    assert rev.rows()[0]["job"] == {"kind": "drafting_job", "job_id": JOB}
+    assert rev.row_task(rev.rows()[0]) == {"kind": "drafting_job", "job_id": JOB}
 
 
 # -- the release carries the job to the broker --------------------------------
@@ -222,7 +224,8 @@ def test_the_release_of_a_task_reply_names_the_task_to_the_broker(lane, monkeypa
     never told which job it answers, so it records nothing."""
     mod, _d1, sent, _spool, _b = lane
     task = {"kind": "drafting_job", "job_id": JOB}
-    _row(author=rev.AUTHOR_SMD, job=task)
+    held = _row(author=rev.AUTHOR_SMD, job=task)
+    assert held["job"] == {"kind": "drafting_task", "task_id": JOB}  # as the seat stores its names
     plain = _row(message_id="AAMkPLAIN0000000004=")
     monkeypatch.setattr(rev, "decision", lambda r, **k: "approve")
     mod._review_once()

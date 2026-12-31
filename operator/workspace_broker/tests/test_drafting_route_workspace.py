@@ -85,7 +85,7 @@ def test_with_the_kind_taken_a_reply_on_filed_exhibits_is_queued_for_the_workspa
         ("file-0003", "exhibit", "Exhibit A.pdf"),
         ("file-0004", "exhibit_index", "Exhibit Index.pdf"),
     ]
-    assert all(f["prior_job_id"] == prior and f["folder_id"] == "folder-sets-0001" for f in revise["files"])
+    assert all(f["prior_task_id"] == prior and f["folder_id"] == "folder-sets-0001" for f in revise["files"])
     assert smd_owed.open_items(db)["owed"] == []
 
 

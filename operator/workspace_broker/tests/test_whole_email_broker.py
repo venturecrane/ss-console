@@ -1,6 +1,6 @@
 """The broker's half of the whole-email hand-over (``handover.whole_email_on``, ``seat_note.py``). Invented values.
 
-The seat's switch ``handover_options: [whole_email]`` beside ``handover_reasons`` in its lane-proofs.yaml: absent,
+The seat's switch ``handover_options: [whole_email]`` beside ``handover_reasons`` in its kind-proofs.yaml: absent,
 a handed request's answer, a read-bound ask and a seat note do exactly what they did before (nothing, for the two
 new asks).
 """
@@ -34,7 +34,7 @@ def switch(tmp_path, monkeypatch):
         body = "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons:\n" + "".join(f"  - {r}\n" for r in reasons)
         if options:
             body += "handover_options:\n" + "".join(f"  - {o}\n" for o in options)
-        (base / "lane-proofs.yaml").write_text(body, encoding="utf-8")
+        (base / "kind-proofs.yaml").write_text(body, encoding="utf-8")
 
     return write
 
@@ -226,7 +226,7 @@ def test_the_validator_refuses_the_whole_email_without_both_its_reasons(tmp_path
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "runners" / "tasks"))
     from tasks import work_kind_proof
 
-    path = tmp_path / "lane-proofs.yaml"
+    path = tmp_path / "kind-proofs.yaml"
     path.write_text(
         f"schema: 1\nlanes: {{}}\nrevoked: []\nhandover_reasons: {json.dumps(reasons)}\nhandover_options: [whole_email]\n",
         encoding="utf-8",

@@ -158,7 +158,7 @@ def delivered_before(
     """The documents the Operator had delivered in the request's thread before it began, for work of these ``kinds``.
     An answer or a records reply is none: what is asked after one is no change to a document."""
     earlier = conn.execute(
-        "SELECT o.envelope_json, d.files_json, d.delivered_at FROM smd_owed o JOIN handover_deliveries d "
+        "SELECT o.envelope_json, d.files_json, d.delivered_at FROM smd_owed o JOIN handed_deliveries d "
         "ON d.owed_id = o.id WHERE o.conversation_id = ? AND o.conversation_id != '' AND o.id != ? "
         "AND d.delivered_at < ? ORDER BY d.delivered_at",
         (conversation_id, request_id, before),

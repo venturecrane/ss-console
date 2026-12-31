@@ -376,8 +376,8 @@ def test_task_start_lays_the_rule_over_and_records_a_rule_read(tmp_path, spec_st
         **row,
         "action_type": "RULE_READ",
         "rule_id": "00000001",
-        "job_id": run.job.job_id,
-        "lane": "drafting",
+        "task_id": run.job.job_id,
+        "work_kind": "drafting",
         "key": "front_court_gap_lines",
         "applied": True,
     }

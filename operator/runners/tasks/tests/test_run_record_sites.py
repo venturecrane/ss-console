@@ -32,7 +32,7 @@ def _blocks(life: Life, jid: str) -> list[dict[str, Any]]:
     out = []
     for r in _rows(life):
         md = json.loads(r["metadata"] or "{}")
-        if r["action_type"].startswith("MEDCHRON_TASK_") and md.get("job_id") == jid and "run" in md:
+        if r["action_type"].startswith("MEDCHRON_TASK_") and md.get("task_id") == jid and "run" in md:
             out.append(md["run"])
     return out
 

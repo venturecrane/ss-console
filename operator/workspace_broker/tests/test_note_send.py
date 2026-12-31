@@ -76,7 +76,7 @@ def test_sent_but_not_found_in_sent_items_is_sent_and_smd_is_paged(tmp_path: Pat
     out = _send(broker)
     assert out["outcome"] == "sent" and out["located"] is False and len(_posts(box)) == 1
     [alert] = rb._rows(broker, "DELIVERY_PROOF_FAILED")
-    assert alert["code"] == "reply_not_in_sent_items" and alert["job_id"] == out["job_id"]
+    assert alert["code"] == "reply_not_in_sent_items" and alert["task_id"] == out["job_id"]
 
 
 def test_a_repeat_after_a_lost_answer_is_already_sent_and_sends_nothing(tmp_path: Path) -> None:

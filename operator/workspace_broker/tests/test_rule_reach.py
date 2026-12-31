@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -17,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from test_rule_proposals import _broker, _confirm, _propose, _submission
 
+from workspace_broker import msgraph_lookup, rule_reach_said, smd_owed
 from workspace_broker.establishment import EstablishmentValidationError
 
 KINDS = ["mediation_brief", "memo"]
@@ -61,3 +63,19 @@ def test_a_rule_with_no_reach_commits_as_it_always_did(tmp_path):
 def test_a_malformed_reach_is_refused(tmp_path, reach):
     with pytest.raises(EstablishmentValidationError, match="subject.(doc_kinds|attorney|reader)"):
         _propose(_broker(tmp_path), subject=_subject(**reach))
+
+
+def test_a_request_that_asked_for_nothing_is_no_work_of_the_thread(tmp_path, monkeypatch):
+    """However the seat said it when it closed the row. FALSIFIER: look for one spelling only, and a thread whose last
+    email said thanks has work of no known kind in it, so the rule a person states there goes to SMD."""
+    monkeypatch.setattr(msgraph_lookup, "conversation_ids", lambda _box, _ref: {"thread"})
+    broker = SimpleNamespace(msgraph=object(), audit_db_path=tmp_path / "audit.db")
+    conn = smd_owed._connect(str(broker.audit_db_path))
+    with conn:
+        for why in ("handed_nothing_asked", "handover_nothing_asked", "handed_delivered", "handover_delivered", None):
+            row = {"id": str(why), "created_at": "2027-01-01T00:00:00Z", "kind": "drafting_request", "reason": "a_reason", "conversation_id": "thread",
+                   "request_ref": f"<{why}@firm.example>", "envelope_json": "{}", "closed_why": why}  # fmt: skip
+            conn.execute(f"INSERT INTO smd_owed ({','.join(row)}) VALUES ({','.join('?' * len(row))})", [*row.values()])  # noqa: S608 - the columns are named above
+    conn.close()
+    found = {row["id"] for row, _ours in rule_reach_said._thread(broker, "<ask@firm.example>")}
+    assert found == {"handed_delivered", "handover_delivered", "None"}

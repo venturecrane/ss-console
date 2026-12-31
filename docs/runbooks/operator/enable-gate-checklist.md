@@ -54,7 +54,7 @@ One table per seat, kept next to that seat's `routine-grid.yaml`. A routine appe
 | ----------------- | ------------ | ---- | -------- | ----- |
 | _(none recorded)_ |              |      |          |       |
 
-No seat keeps this table today. Which kinds of task are proven on a seat is recorded separately, in `operator/customers/<slug>/lane-proofs.yaml`.
+No seat keeps this table today. Which kinds of task are proven on a seat is recorded separately, in `operator/customers/<slug>/kind-proofs.yaml`.
 
 ---
 

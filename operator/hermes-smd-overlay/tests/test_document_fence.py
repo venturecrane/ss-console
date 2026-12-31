@@ -41,7 +41,7 @@ def _seat(monkeypatch, tmp_path, *, switched: bool) -> None:
     body = "schema: 1\nlanes: {}\nrevoked: []\n" + (
         "handover_reasons:\n  - request\n" if switched else ""
     )
-    (tmp_path / "lane-proofs.yaml").write_text(body, encoding="utf-8")
+    (tmp_path / "kind-proofs.yaml").write_text(body, encoding="utf-8")
     monkeypatch.setenv(work_kind_proofs.DIR_ENV, str(tmp_path))
 
 
@@ -173,7 +173,7 @@ def test_a_seat_that_does_not_hand_over_is_unchanged(
 
 
 def test_an_unreadable_switch_is_not_switched(fence, monkeypatch, tmp_path) -> None:
-    (tmp_path / "lane-proofs.yaml").write_text(": : not yaml [", encoding="utf-8")
+    (tmp_path / "kind-proofs.yaml").write_text(": : not yaml [", encoding="utf-8")
     monkeypatch.setenv(work_kind_proofs.DIR_ENV, str(tmp_path))
     _email_turn()
     assert _call(fence, *REFUSED[0]) is None

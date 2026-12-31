@@ -1643,7 +1643,7 @@ def test_the_seats_authored_revocations_are_read_from_the_checkout(tmp_path):
     from bin.lib import work_health_revoked as rv
 
     (tmp_path / "seat-a").mkdir()
-    (tmp_path / "seat-a" / "lane-proofs.yaml").write_text(
+    (tmp_path / "seat-a" / "kind-proofs.yaml").write_text(
         "schema: 1\nlanes: {}\nrevoked:\n  - key: document-drafter.memo\n    why: closed\n    taken_by: workrunner\n"
         "  - key: demand-letter-drafter\n    why: a defect, fix first\n"
     )

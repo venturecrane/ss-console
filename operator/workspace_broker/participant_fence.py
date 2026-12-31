@@ -52,6 +52,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
 
 from .space_people import LANE_SPACE, people_emails
 from .recipient_policy import (
@@ -322,9 +323,12 @@ def seat_facts(customer_path: Path) -> SeatFacts:
 
 def parse_anchor(raw: Any, *, kinds: tuple[str, ...] = ANCHOR_KINDS) -> Anchor | None:
     """The anchor a request names, or None. A malformed one is refused, never
-    dropped: a caller that sent one meant something by it."""
+    dropped: a caller that sent one meant something by it. A task's is heard by
+    either name (``drafting_task`` with its ``task_id``), so a wake queued before
+    a restart is answered after it."""
     if raw is None:
         return None
+    raw = both_names.binding(raw)
     kind = raw.get("kind") if isinstance(raw, dict) else None
     if kind not in kinds:
         raise FenceRefused(FENCE_PARTICIPANTS, f"the anchor must be one of {list(kinds)}.")

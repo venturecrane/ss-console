@@ -1,12 +1,14 @@
 """A stored name said two ways, heard as one, by every program on the seat.
 
-A later release writes the Product Definition's names into the Record, the rows and the files (``task_id`` for
-``job_id``); this one writes the names it always has. Put back to this release, a seat holds what the later one wrote,
-so each reader here hears both and nothing past this file sees two. The broker, the runner and the overlay import this
-one file. Programs off the seat have their own (``operator/bin/lib/seat_names.py``).
+What a seat stores says the Product Definition's names (``task_id`` for ``job_id``) from this release on, and what it
+stored before stays as it was said, so each reader here hears both and nothing past this file sees two. The programs
+themselves still hold a field by its known name: it is turned into the new one here, where it is stored
+(:func:`stored`), and back where it is read. The broker, the runner and the overlay import this one file. Programs off
+the seat have their own (``operator/bin/lib/seat_names.py``).
 
-A name already there under its known spelling stands, so an entry that says it both ways is one entry. Nothing is
-written back: what a row or a file says stays as it was said.
+A name already there under its known spelling stands, so an entry that says it both ways is one entry. Whatever a
+writer here stores, the readers here give back as it was: the release before this one has the same readers, and is put
+back over what this one wrote.
 """
 
 from __future__ import annotations
@@ -19,7 +21,7 @@ from typing import Any
 #: The stored names an image writes, and the newest it hears and can move back at its boot: 1 is the known ones, 2 the
 #: new. An image's build records both (``templates/gen-image-capabilities.py``), and the release tool puts no seat back
 #: on an image that undoes less than one the seat has run wrote (``bin/lib/fleet/stored_names.py``).
-IMAGE = {"writes": 1, "undoes": 2}
+IMAGE = {"writes": 2, "undoes": 2}
 #: The key of a field in a Record entry, a queued request, an envelope or a saved row: the new name, and the known one.
 FIELDS = {
     "task_id": "job_id",
@@ -52,6 +54,12 @@ WORDS = {
     **{f"handed_{how}": f"handover_{how}" for how in ("delivered", "already_answered", "nothing_asked", "covered")},
 }
 _NEW = {old: new for new, old in WORDS.items()}
+_STORED = {known: new for new, known in FIELDS.items()}
+_STORED_FILE = _STORED | {known: new for new, known in FILE_FIELDS.items()}
+#: How the seat's programs write JSON out: close or spaced, plain or escaped.
+_WRITTEN: tuple[dict[str, Any], ...] = tuple(
+    {"separators": gaps, "ensure_ascii": plain} for gaps in ((",", ":"), (", ", ": ")) for plain in (True, False)
+)
 #: Where an entry or a row says one of :data:`WORDS`.
 _SAYS = ("kind", "reason", "code", "closed_why", "wake_kind", "reply_binding")
 
@@ -84,6 +92,66 @@ def fields(said: Any) -> Any:
 def file_fields(said: Any) -> Any:
     """:func:`fields` for a task's own saved file, whose keys are more (:data:`FILE_FIELDS`)."""
     return _known(said, FIELDS | FILE_FIELDS)
+
+
+def _said_anew(known: Any, names: dict[str, str]) -> Any:
+    if isinstance(known, list):
+        return [_said_anew(v, names) for v in known]
+    if not isinstance(known, dict):
+        return known
+    out: dict[str, Any] = {}
+    for key, value in known.items():
+        new = names.get(key)
+        # Another's ``task_id`` stands where it is, and an id a reader would not hear as ours keeps its known name.
+        if new is not None and known.get(new) is None and _ours(new, value, {new: key}):
+            out[new] = _said_anew(value, names)
+        elif value is None and key in out:
+            continue  # an empty field of the name just said
+        else:
+            out[key] = _said_anew(value, names)
+    return out
+
+
+def stored(known: Any) -> Any:
+    """What a program holds, as it is stored: every field under its new name, at any depth. :func:`fields` of it is
+    what the program held."""
+    return _said_anew(known, _STORED)
+
+
+def stored_json(known: Any, **how: Any) -> str:
+    """:func:`stored`, written out as text; :func:`read_json` reads it back from a file. ``how`` is ``json.dumps``'s."""
+    return json.dumps(stored(known), **how)
+
+
+def stored_file(known: Any) -> Any:
+    """:func:`stored` for a task's own saved file; :func:`file_fields` reads it back."""
+    return _said_anew(known, _STORED_FILE)
+
+
+def stored_word(word: str) -> str:
+    """A known word as it is stored: the whole of it, or what stands before its first colon. :func:`heard` reads it."""
+    return spellings(word)[1]
+
+
+def stored_row(known: dict[str, Any]) -> dict[str, Any]:
+    """A Record entry's metadata or an owed item as it is stored; :func:`row` reads it back."""
+    out: dict[str, Any] = stored(known)
+    return out | {k: stored_word(out[k]) for k in _SAYS if isinstance(out.get(k), str)}
+
+
+def stored_text(raw: Any) -> Any:
+    """A Record entry's metadata already written out as text, as it is stored. The spacing stays the writer's, since a
+    few readers look for ``"name":"value"`` in the text; what is not a JSON object, or says no name of ours, is given
+    back as it came."""
+    try:
+        known = json.loads(raw)
+    except (TypeError, ValueError):
+        return raw
+    said = stored_row(known) if isinstance(known, dict) else known
+    if said == known:
+        return raw
+    written = next((how for how in _WRITTEN if json.dumps(known, **how) == raw), _WRITTEN[0])
+    return json.dumps(said, **written)
 
 
 def switch(said: dict[str, Any], key: str) -> Any:
@@ -124,6 +192,17 @@ def row(said: dict[str, Any]) -> dict[str, Any]:
     return out | {k: heard(out[k]) for k in _SAYS if isinstance(out.get(k), str)}
 
 
+def binding(said: Any) -> Any:
+    """What ties a send to its task, ``{"kind": "drafting_task", "task_id": <ULID>}``, under its known names. Only
+    those two keys are heard: any other, or both names of the id, is left as it was said for its reader to refuse."""
+    if not (isinstance(said, dict) and isinstance(said.get("kind"), str)):
+        return said
+    known = said | {"kind": heard(said["kind"])}
+    if set(said) == {"kind", SHARED} and _ours(SHARED, said[SHARED], FIELDS):
+        known = {"kind": known["kind"], FIELDS[SHARED]: said[SHARED]}
+    return known
+
+
 def sql(name: str, column: str = "metadata") -> str:
     """The SQL that reads a field of a JSON column by either name; it agrees with :func:`fields`. ``name`` and
     ``column`` are the caller's own words, never a value."""
@@ -142,6 +221,7 @@ __all__ = [
     "SWITCHES",
     "TASK_KINDS",
     "WORDS",
+    "binding",
     "fields",
     "file_fields",
     "heard",
@@ -149,5 +229,11 @@ __all__ = [
     "row",
     "spellings",
     "sql",
+    "stored",
+    "stored_file",
+    "stored_json",
+    "stored_row",
+    "stored_text",
+    "stored_word",
     "switch",
 ]

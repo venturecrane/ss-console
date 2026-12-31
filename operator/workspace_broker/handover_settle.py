@@ -50,6 +50,8 @@ from typing import Any, Callable
 
 from records_contract import dashes
 
+from records_contract import both_names
+
 from . import answered_since, attachment_intake, handover, handover_reply, msgraph_reply_files, nothing_asked
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
@@ -412,7 +414,7 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
             "UPDATE smd_owed SET envelope_json = ?, matter_number = ? WHERE id = ? AND closed_at IS NULL "
             "AND taker = ? AND staged_at = '' AND ?",
             (
-                json.dumps(env, sort_keys=True),
+                json.dumps(both_names.stored(env), sort_keys=True),
                 row["matter_number"] if settled else number,
                 row["id"],
                 handover.TAKER_WORKSPACE,

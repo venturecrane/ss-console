@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 from collections.abc import Iterable
@@ -121,6 +122,35 @@ def _pythonpath(tree: Path) -> str:
     return os.pathsep.join(str(r) for r in roots)
 
 
+#: What a boot renames in the runner's folder to the name its own release uses, and leaves a link under the other
+#: (``templates/entrypoint-work-kinds.sh``): each release's word for a kind of work and for a task, and the names made
+#: of them. ``test_workspace_cross_version.py`` runs the real block.
+SAYS = dict(p.split("-") for p in ("lane-jobs", "kind-tasks"))
+PARTS = ("proofs", "holds", "proofs.yaml", "proofs.runtime.json")
+QUEUES = ("", "demand-", "drafting-", "litigation-", "negotiation-")
+
+
+def _names(word: str) -> list[str]:
+    return [f"{word}-{part}" for part in PARTS] + [queue + SAYS[word] for queue in QUEUES]
+
+
+def _boot(tree: Path, run_dir: Path) -> None:
+    """A version starts on the seat: the folders and files the other one named take the names it reads."""
+    said = (tree / "runners/tasks/tasks/work_kind_proof.py").read_text(encoding="utf-8")
+    found = re.search(r'^HOLDS_DIR = "(\w+)-holds"$', said, re.M)
+    assert found, f"{tree}: no name for its holds folder"
+    [other] = set(SAYS) - {found[1]}
+    for was, now in zip(_names(other), _names(found[1])):
+        here, there = run_dir / was, run_dir / now
+        if there.is_symlink():
+            there.unlink()
+        if here.exists() and not here.is_symlink():
+            assert not there.exists(), f"both {was} and {now} are there"
+            here.rename(there)
+            if there.is_dir() and there.name.endswith(SAYS[found[1]]):  # a task's saved files name its folder in full
+                here.symlink_to(now)
+
+
 class CrossRun(Run):
     """A host matrix cell whose lane ticks in a worker interpreter, one worker
     per entry of ``plan`` (a fresh worker is a restart)."""
@@ -150,6 +180,15 @@ class CrossRun(Run):
             assert self.proc.wait(timeout=120) == 0, "the worker failed"
             self.proc = None
 
+    def snap(self, *args: Any, **how: Any) -> None:
+        """The matrix's record of a step, less the links a boot left: each is a second name for a folder it lists."""
+        links = {p: p.readlink() for p in self.seat.run_dir.iterdir() if p.is_symlink()}
+        for p in links:
+            p.unlink()
+        super().snap(*args, **how)
+        for p, to in links.items():
+            p.symlink_to(to)
+
     def _send(self, doc: dict[str, Any]) -> None:
         assert self.proc is not None and self.proc.stdin is not None
         self.proc.stdin.write(json.dumps(doc) + "\n")
@@ -167,6 +206,8 @@ class CrossRun(Run):
         self.n += 1
         if worker != self.worker:
             self.stop()
+        _boot(worker[1], self.seat.run_dir)  # each tick: a cell writes its proofs file under this tree's name for it
+        if worker != self.worker:
             self._start(worker)
         # The Machine-stop cell sets ``stopping`` to its child-under-way test
         # (a function of the run dir), then back to a constant False.

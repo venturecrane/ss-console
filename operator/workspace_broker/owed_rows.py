@@ -14,7 +14,7 @@ from records_contract import both_names
 FINISHED_DAYS = 30
 #: A delivery with words is finished once its reply has gone; one with none (a quiet ending) when its row closed.
 _FINISHED_SQL = (
-    "SELECT o.request_ref, MAX(o.closed_at), MAX(o.request_graph_id) FROM smd_owed o JOIN handover_deliveries d ON d.owed_id = o.id "
+    "SELECT o.request_ref, MAX(o.closed_at), MAX(o.request_graph_id) FROM smd_owed o JOIN handed_deliveries d ON d.owed_id = o.id "
     "WHERE o.closed_at >= ? AND o.request_ref != '' "
     "AND (d.reply_sent_at IS NOT NULL OR (o.closed_why NOT IN (?, ?) AND d.text = '')) GROUP BY o.request_ref"
 )

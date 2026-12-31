@@ -337,15 +337,15 @@ def record(
                     (
                         owed_id,
                         handover.stamp(opened),
-                        kind,
+                        both_names.stored_word(kind),
                         request_ref,
                         _text(fields.get("document_class")),
                         _text(fields.get("matter_number")),
                         _text(fields.get("refusal_code")),
                         str(detail or "")[:DETAIL_MAX],
-                        json.dumps(envelope, sort_keys=True) if envelope is not None else None,
+                        both_names.stored_json(envelope, sort_keys=True) if envelope is not None else None,
                         graph_id,
-                        *handover.row_values(reason, opened),
+                        *map(both_names.stored_word, handover.row_values(reason, opened)),
                     ),
                 )
         finally:
@@ -410,7 +410,7 @@ def owe_addition(
     if db_path and ref and _open_addition(db_path, ref, job_id):
         return True
     detail = (
-        f"addition to the {klass or 'document'} for matter {number or '(none named)'}; job {job_id} had ended {state}"
+        f"addition to the {klass or 'document'} for matter {number or '(none named)'}; task {job_id} had ended {state}"
     )
     return record(
         db_path,
@@ -503,7 +503,7 @@ def close_for_task(db_path: str | None, request_ref: str, document_class: str, m
         conn = _connect(db_path)
         try:
             with conn:
-                why = f"job {job_id} accepted for the same request"
+                why = f"task {job_id} accepted for the same request"
                 return _close_answered(conn, None, email_ref(request_ref), document_class, matter_number, why)
         finally:
             conn.close()
@@ -527,7 +527,7 @@ def open_items(db_path: str) -> dict[str, Any]:
         from .drafting_waiting import stranded  # imports this module: read at call time
 
         waiting = stranded(conn)
-        ended = owed_rows.finished(conn) if "handover_deliveries" in tables else {}
+        ended = owed_rows.finished(conn) if "handed_deliveries" in tables else {}
         delivered = (
             conn.execute(
                 "SELECT id, state, matter_number, request_ref, delivery_json FROM drafting_tasks "
@@ -744,7 +744,7 @@ def open_task(db_path: str, tasks_dir: str, owed_id: str) -> str:
         )
         jd = Path(tasks_dir) / owed_id
         jd.mkdir(parents=True, mode=0o700, exist_ok=True)
-        _write(jd / "envelope.json", json.dumps(queue_record(env, owed_id), indent=1, sort_keys=True))
+        _write(jd / "envelope.json", both_names.stored_json(queue_record(env, owed_id), indent=1, sort_keys=True))
         _write(jd / "daemon.json", json.dumps({"state": "failed", "claimed": True}, indent=1))
         conn.commit()
     finally:

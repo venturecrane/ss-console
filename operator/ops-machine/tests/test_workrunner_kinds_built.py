@@ -91,7 +91,7 @@ CLOSED_BEFORE_CLAIMED: dict[tuple[str, str], str] = {
 def _taken_keys(seat: Path) -> dict[str, str]:
     """The lane keys a seat's authored lane-proofs hand to the work runner (``taken_by: workrunner``), each
     with the work runner's kind for it."""
-    doc = yaml.safe_load((seat / "lane-proofs.yaml").read_text(encoding="utf-8")) or {}
+    doc = yaml.safe_load((seat / "kind-proofs.yaml").read_text(encoding="utf-8")) or {}
     lanes, out = _lane_kinds(), {}
     for item in doc.get("revoked") or []:
         if str(item.get("taken_by") or "") != "workrunner":
@@ -108,7 +108,7 @@ def test_the_two_switches_agree_on_every_seat() -> None:
     waits with nobody to take it; one claimed and not closed is taken twice. The only difference allowed is
     one named in CLOSED_BEFORE_CLAIMED, with its reason. Review of #4446, 2026-12-08."""
     spaces = json.loads(WORKSPACES.read_text(encoding="utf-8"))["workspaces"]
-    seats = sorted(p.parent for p in CUSTOMERS.glob("*/lane-proofs.yaml") if not p.parent.name.startswith("_"))
+    seats = sorted(p.parent for p in CUSTOMERS.glob("*/kind-proofs.yaml") if not p.parent.name.startswith("_"))
     assert seats, "no seat's lane-proofs found"
     for seat in seats:
         enabled = set(((spaces.get(seat.name) or {}).get("workrunner") or {}).get("enabled_kinds") or [])
@@ -130,8 +130,8 @@ def test_the_two_switches_agree_on_every_seat() -> None:
     assert set(spaces) <= {s.name for s in seats}, "a workspace with no seat's lane-proofs"
 
 
-#: The hand-over switch's key in a seat's lane-proofs.yaml (workspace_broker/handover.py ``SWITCH_KEY``).
-HANDOVER_KEY = "handover_reasons"
+#: The hand-over switch's key in a seat's kind-proofs.yaml (workspace_broker/handover.py ``SWITCH_KEY``).
+HANDOVER_KEY = "handed_reasons"
 
 
 def handover_disagreements(seat: str, proofs: dict, workspace: dict) -> list[str]:
@@ -152,10 +152,10 @@ def handover_disagreements(seat: str, proofs: dict, workspace: dict) -> list[str
 
 def test_no_hand_over_is_on_while_a_runner_is_held_and_the_two_lists_agree() -> None:
     spaces = json.loads(WORKSPACES.read_text(encoding="utf-8"))["workspaces"]
-    seats = sorted(p.parent for p in CUSTOMERS.glob("*/lane-proofs.yaml") if not p.parent.name.startswith("_"))
+    seats = sorted(p.parent for p in CUSTOMERS.glob("*/kind-proofs.yaml") if not p.parent.name.startswith("_"))
     found = []
     for seat in seats:
-        proofs = yaml.safe_load((seat / "lane-proofs.yaml").read_text(encoding="utf-8")) or {}
+        proofs = yaml.safe_load((seat / "kind-proofs.yaml").read_text(encoding="utf-8")) or {}
         found += handover_disagreements(seat.name, proofs, spaces.get(seat.name) or {})
     assert found == []
     # The check can fail: a reason on for a held runner, and lists that differ.

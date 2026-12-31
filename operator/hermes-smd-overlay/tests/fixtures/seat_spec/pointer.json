@@ -1,9 +1,9 @@
 {
  "schema_version": 1,
  "slug": "seat-alpha",
- "spec_sha256": "3f566519139953e12d6e3b29a52c62c2f5e43cca9dfbe05fbcc578fc41acbb88",
- "spec_key": "fleet/specs/seat-alpha/3f566519139953e12d6e3b29a52c62c2f5e43cca9dfbe05fbcc578fc41acbb88.json",
+ "spec_sha256": "a6079a8252f4e11723e1614e85378465eb1843431137736f164fe7676fac8a0b",
+ "spec_key": "fleet/specs/seat-alpha/a6079a8252f4e11723e1614e85378465eb1843431137736f164fe7676fac8a0b.json",
  "compiled_from": "1111111111111111111111111111111111111111",
- "key_id": "6fbb8e9f8148ac04",
- "signature": "5mqH7QtjlRhBlN4QGyM/+ui3VZ8vWU3SsF4NOJOA1YMVdCwaTC1TzETuwZW0vxyNqlUvxlCRbUjFes5bXrzNBg=="
+ "key_id": "aaf4ede5774ad852",
+ "signature": "bs51VxaOMZklvERNJtw7IR0vQfNVMVUcDtz/el+aGLtJqU44G9w1DhZEwxoWNK+J1lLce6VeSKJtFyXAoUJXDg=="
 }

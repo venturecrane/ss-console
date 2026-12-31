@@ -53,9 +53,9 @@ def test_an_email_with_a_part_smd_owes_is_handed_over_and_says_so(ledger, proofs
     proofs(handover.NO_REPLY)
     smd_owed.record(db, append, smd_owed.KIND_HELP, OTHER, "a question")  # unfamiliar_request is off: by hand
     assert smd_owed.hand_over_no_reply(db, OTHER) is True
-    _question, handed = _rows(db)
-    assert handed["kind"] == handover.KIND_NO_REPLY
-    (note,) = json.loads(handed["envelope_json"])["seat_notes"]
+    _question, row = _rows(db)
+    assert row["kind"] == handover.KIND_NO_REPLY
+    (note,) = json.loads(row["envelope_json"])["seat_notes"]
     assert note["text"] == f"SMD answers: {smd_owed.KIND_HELP}"
 
 
@@ -97,7 +97,7 @@ def test_any_reply_since_the_request_arrived_refuses_the_workspaces_answer(ledge
         conn.execute(handover_return.CREATE_SQL)
         for ref in (REQUEST, OTHER):
             conn.execute(
-                "INSERT INTO handover_deliveries (owed_id, delivered_at, form, files_json, text) VALUES (?,?,?,?,?)",
+                "INSERT INTO handed_deliveries (owed_id, delivered_at, form, files_json, text) VALUES (?,?,?,?,?)",
                 (rows[ref]["id"], "2999-01-01T00:00:00.000Z", "answer", "[]", "An invented answer."),
             )
     conn.close()

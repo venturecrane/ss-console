@@ -137,8 +137,8 @@ describe('nothing on the demo seat spends money unasked', () => {
     ])
   })
 
-  it('needs no proof of a kind of work (an empty lane-proofs.yaml pages SMD for nothing it does)', () => {
-    const proofs = raw(join(DEMO_DIR, 'lane-proofs.yaml'))
+  it('needs no proof of a kind of work (an empty kind-proofs.yaml pages SMD for nothing it does)', () => {
+    const proofs = raw(join(DEMO_DIR, 'kind-proofs.yaml'))
     expect(proofs['lanes']).toEqual({})
   })
 })

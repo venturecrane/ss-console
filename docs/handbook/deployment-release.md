@@ -933,6 +933,13 @@ at 3. The release tool reads that from the image itself
 that can do this is never put on one that cannot, forward or back. The recovery from there is
 the volume snapshot.
 
+The rest of what a seat stores (columns, `/run/smd-tasks/tasks` and the other
+kinds' folders, `kind-proofs.yaml`) takes its new names the same way, one
+release later (built 2026-12-30, not released). Which names an image writes and
+which it can undo is in its capabilities file as `stored_names`, and the tool
+compares that with every image the seat was ever on. The old folder names
+stay as links, because a task's saved files name their own folder in full.
+
 **Putting a seat back by hand on an image from before 2026-12-31.** Put the
 skills back first, then the image: the older image does not have the tools the
 newer skills name, and the release refuses that order the other way round. Then
@@ -1020,9 +1027,11 @@ A seat's config reaches R2 by one writer, the deploy job's publisher
 (`scripts/ci-publish-customer-configs.sh`, job `publish-customer-configs`). On
 every push to main it compiles each seat's config into a **signed seat spec**
 (`scripts/compile-seat-spec.ts`): one canonical description of what the seat is
-configured to run (the `customer.yaml` digest, the proofs seed in `lane-proofs.yaml`, each kind of work's
+configured to run (the `customer.yaml` digest, the proofs seed in `kind-proofs.yaml`, each kind of work's
 firm-input manifest digest, the skills release) and what that requires of the
-seat's image. It writes `vaults/<slug>/lane-proofs.yaml` (validated first by
+seat's image. It writes `vaults/<slug>/kind-proofs.yaml`, and beside it `lane-proofs.yaml`,
+the same file with each hand-over switch under its older key too, for a seat on
+an older release (validated first by
 `python -m tasks.work_kind_proof`; a refused file holds the whole seat and fails the
 job), `vaults/<slug>/customer.yaml`, the spec at
 `fleet/specs/<slug>/<sha256>.json`, and last the pointer
@@ -1033,7 +1042,7 @@ environment and of nothing else, read only when the repository variable
 `customer.yaml` and skips the spec with a warning. Seats whose `customer.yaml`
 did not change in the push are converged too, so a push range that was never
 processed is healed by the next one. The seat's root config applier adopts a
-changed `lane-proofs.yaml` within a poll interval
+changed `kind-proofs.yaml` within a poll interval
 (`config_applier/work_kind_proofs.py`), so a merged revocation or proof reaches the
 proof gate with no restart or release; before 2026-12-09 only the
 provisioner wrote that object, and PR #4475's revocations reached no seat. One
@@ -1340,13 +1349,13 @@ the new name and deletes.
    Probe: the next hourly `connector-auth-check` verdict on the seat is
    connected (SMD's work-health email), and a read-only matter list through the
    twin returns the staging tenant's matters, including `OPS-OPERATOR-LIBRARY`.
-9. **Proofs on the twin.** `ap-staging/lane-proofs.yaml` starts empty
+9. **Proofs on the twin.** `ap-staging/kind-proofs.yaml` starts empty
    (a proof is evidence from its own seat), so each kind's first task waits and
    pages SMD. Prove and accept each kind A&P runs, on the twin, with
    `operator/bin/work-kind-proof.sh ap-staging dry-run|accept <task id>`, and record
-   them in `lane-proofs.yaml` by PR. Prove negotiation-watch first: its cron
+   them in `kind-proofs.yaml` by PR. Prove negotiation-watch first: its cron
    submits a task three times each weekday.
-   Probe: `lane-proofs.yaml` names every kind A&P's does.
+   Probe: `kind-proofs.yaml` names every kind A&P's does.
 10. **The lab mailbox overlap.** Until step 12, `smd-staging` and `ap-staging`
     both poll `operator@smdopslab.onmicrosoft.com`, so a lab message is
     answered by both seats. Keep lab mail to the probes above in that window.

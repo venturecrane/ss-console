@@ -5,7 +5,7 @@ back-off and the cgroup join) with the negotiation swaps:
 
 * its own queue (``SMD_NEGOTIATION_QUEUE_DIR``, written by the broker's
   ``negotiation_task_submit`` as ``<queue>/<job_id>.json``), job dirs
-  ``<run_dir>/negotiation-jobs``, tick ``<run_dir>/negotiation-tick``, child pid
+  ``<run_dir>/negotiation-tasks``, tick ``<run_dir>/negotiation-tick``, child pid
   ``<run_dir>/negotiation-child.pid``;
 * the broker's NEGOTIATION verbs: ``negotiation_task_status`` (with no job id,
   the root view's ``month_cents``) and ``negotiation_task_record``;

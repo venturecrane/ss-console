@@ -50,7 +50,7 @@ def test_an_alert_writes_one_row_with_its_detail_clipped(tmp_path):
     rows = rb._rows(broker, "DELIVERY_PROOF_FAILED")
     assert rows == [
         {
-            "lane": "demand",
+            "work_kind": "demand",
             "job_id": "01J",
             "attempt": 2,
             "code": "review_held",
@@ -269,7 +269,7 @@ def test_a_task_reply_settles_located_and_an_unlocated_one_pages(tmp_path, monke
     failed = rb._rows(broker, "DELIVERY_PROOF_FAILED")
     assert [f["code"] for f in failed] == alerts
     if alerts:
-        assert failed[0]["lane"] == "demand" and failed[0]["job_id"] == task and failed[0]["attempt"] == 1
+        assert failed[0]["work_kind"] == "demand" and failed[0]["task_id"] == task and failed[0]["attempt"] == 1
 
 
 def test_a_bare_message_reply_that_is_not_located_pages_nothing(tmp_path, monkeypatch):

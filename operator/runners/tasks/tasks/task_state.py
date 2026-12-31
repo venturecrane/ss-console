@@ -7,7 +7,6 @@ written whole or not at all, so a Machine stopped mid-write leaves the state bef
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 from pathlib import Path
@@ -54,7 +53,7 @@ def write(task_dir: Path, st: dict[str, Any]) -> None:
     part.unlink(missing_ok=True)
     fd = os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o666)
     with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(json.dumps(st, indent=1))
+        f.write(both_names.stored_json(st, indent=1))
         if path.is_file():
             was = path.stat()
             if (was.st_uid, was.st_gid) != (os.fstat(fd).st_uid, os.fstat(fd).st_gid):

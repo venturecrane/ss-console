@@ -195,7 +195,7 @@ class Daemon(BackOff):
 
     @property
     def jobs(self) -> Path:
-        return self.run_dir / work_kinds.KIND_TASKS_DIR.get(self.WORK_KIND, f"{self.WORK_KIND}-jobs")
+        return self.run_dir / work_kinds.KIND_TASKS_DIR.get(self.WORK_KIND, f"{self.WORK_KIND}-tasks")
 
     @property
     def _log(self) -> logging.Logger:

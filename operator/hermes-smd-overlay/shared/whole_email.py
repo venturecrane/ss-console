@@ -10,8 +10,8 @@ with no job, kept the seat's turn reading the matter's documents for 26 minutes;
 WHAT THIS HOLDS, in code, per email turn, keyed by the email that opened the turn (``shared.inbound``
 ``turn_prompt_id``: turns of different emails interleave on a seat, so never by order):
 
-* **Handed.** Set when a lane's submit answers handed with ``whole_email`` (the seat's switch,
-  ``handover_options: [whole_email]`` in its lane-proofs.yaml, read by the broker), when the bound below
+* **With the workspace.** Set when a lane's submit answers handed with ``whole_email`` (the seat's switch,
+  ``handed_options: [whole_email]`` in its kind-proofs.yaml, read by the broker), when the bound below
   hands the email over, or when the turn itself does (:func:`hand_over`, on any seat). From then on a send to the email's own sender (a reply into its thread, or a message
   naming the sender) and every code-running tool is refused, and the turn's closing text is not sent to the
   person: it goes on the email's hand-over row as the seat's note (``seat_note``), which the workspace lead reads

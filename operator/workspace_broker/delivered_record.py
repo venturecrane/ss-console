@@ -1,4 +1,4 @@
-"""What the record of our own deliveries says (``handover_deliveries.files_json``): which documents an earlier request
+"""What the record of our own deliveries says (``handed_deliveries.files_json``): which documents an earlier request
 on a matter was given, and whose each one was.
 
 WHOSE: the person it was made for, sent by the workspace with each file it delivers (``person``, their address;
@@ -23,7 +23,7 @@ def people_of(db_path: str, owed_ids: list[str] | None = None) -> dict[str, str]
 
     conn = _connect(db_path)
     try:
-        rows = conn.execute("SELECT owed_id, files_json FROM handover_deliveries ORDER BY delivered_at").fetchall()
+        rows = conn.execute("SELECT owed_id, files_json FROM handed_deliveries ORDER BY delivered_at").fetchall()
     finally:
         conn.close()
     files = (
@@ -52,7 +52,7 @@ def handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, ow
     conn = _connect(db_path)
     try:
         rows = conn.execute(
-            "SELECT o.envelope_json, o.document_class, d.files_json, d.delivered_at FROM handover_deliveries d "
+            "SELECT o.envelope_json, o.document_class, d.files_json, d.delivered_at FROM handed_deliveries d "
             "JOIN smd_owed o ON o.id = d.owed_id WHERE d.owed_id != ?",
             (owed_id,),
         ).fetchall()

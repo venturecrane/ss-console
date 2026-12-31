@@ -180,10 +180,11 @@ class Run:
     def _jobs(self) -> tuple[dict[str, Any], dict[str, str]]:
         daemon: dict[str, Any] = {}
         files: dict[str, str] = {}
-        for p in sorted(self.seat.run_dir.glob("*jobs/*/daemon.json")):
+        # A folder of tasks under either of its names (jobs, tasks): the release before this one is measured too.
+        for p in sorted(self.seat.run_dir.glob("*[bk]s/*/daemon.json")):
             daemon[f"{p.parent.parent.name}/{p.parent.name}"] = json.loads(p.read_text(encoding="utf-8"))
         for name in ("job.json", "job.yaml"):
-            for p in sorted(self.seat.run_dir.glob(f"*jobs/*/{name}")):
+            for p in sorted(self.seat.run_dir.glob(f"*[bk]s/*/{name}")):
                 files[f"{p.parent.parent.name}/{p.parent.name}/{name}"] = p.read_text(encoding="utf-8")
         return daemon, files
 

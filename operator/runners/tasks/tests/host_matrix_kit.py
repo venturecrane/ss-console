@@ -404,7 +404,7 @@ def machine_stopping(lane: Any) -> Any:
     at the first look, as before."""
 
     def stopping() -> bool:
-        marks = [m.read_text(encoding="utf-8") for m in lane.run_dir.glob("*jobs/*/.host-matrix-running")]
+        marks = [m.read_text(encoding="utf-8") for m in lane.run_dir.glob("*[bk]s/*/.host-matrix-running")]
         if not marks:
             return False
         lane.drain_seconds = ARMED_DRAIN_SECONDS if "armed" in marks else 0.0

@@ -431,7 +431,7 @@ def test_a_state_that_does_not_read_is_never_written_over(cut, monkeypatch, page
         assert path.read_bytes() == before and len(pages) == 1
     if fails == "the read":
         cut.lane._write_state(cut.id, beat=1)
-        assert cut.state() == {**json.loads(before), "beat": 1}
+        assert cut.state() == {**task_state.both_names.fields(json.loads(before)), "beat": 1}
 
 
 @pytest.mark.parametrize("name", ["status list", "held", "failed"])

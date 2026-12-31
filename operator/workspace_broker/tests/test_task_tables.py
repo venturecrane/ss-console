@@ -201,7 +201,7 @@ def test_a_task_opened_before_the_rename_is_claimed_and_finished_after_it(tmp_pa
     assert conn.execute("SELECT id, state FROM medchron_jobs").fetchall() == [("01OPEN", "failed")]
 
 
-#: What each table of the second list holds one row of, in this release's names.
+#: What each table of the second list holds one row of, by its old name.
 _LATER_TABLES = {*task_tables.LATER_COLUMNS, *task_tables.LATER_TABLES}
 
 
@@ -219,43 +219,49 @@ def _later_rows(conn: sqlite3.Connection, side: int) -> dict[str, tuple[list[str
 
 
 @pytest.fixture
-def later_db(db, tmp_path) -> sqlite3.Connection:
-    """The same database with a row in each table the next release renames, or renames a column of."""
+def later_db(db) -> sqlite3.Connection:
+    """The database as the release before leaves it at rest, with a row in each table this one renames, or renames a
+    column of."""
     db.execute(handover_return.CREATE_SQL)
     db.execute(medchron_redo_handled.CREATE_SQL)
     drafting_waiting.ensure(db)
     for table in _LATER_TABLES:
-        columns = db.execute(f"PRAGMA table_info({table})").fetchall()
-        assert columns, f"{table} is on the list and no program makes it"
+        name = task_tables.LATER_TABLES.get(table, table)
+        columns = db.execute(f"PRAGMA table_info({name})").fetchall()
+        assert columns, f"{name} is on the list and no program makes it"
         values = [1 if "INT" in kind else f"{column}-1" for _, column, kind, *_ in columns]
-        db.execute(f"INSERT INTO {table} VALUES ({', '.join('?' * len(columns))})", values)  # noqa: S608 - table names come only from the lists
+        db.execute(f"INSERT INTO {name} VALUES ({', '.join('?' * len(columns))})", values)  # noqa: S608 - table names come only from the lists
     db.commit()
-    task_tables.settle(db)
+    task_tables.settle(db, later=OLD)
     return db
 
 
-def test_this_release_puts_back_what_the_next_one_renames(later_db, tmp_path) -> None:
-    """Forward to the next release's names and back by this one's boot, on a copy.
+def test_the_second_list_moves_and_the_release_before_puts_it_back(later_db) -> None:
+    """MUTATION: take a table or a column off the list and its name stays as it was."""
+    before, resting, held = _later_rows(later_db, OLD), shape(later_db), task_tables.rows(later_db)
+    for _ in range(2):
+        moved = set(task_tables.settle(later_db))
+        assert moved == {*task_tables.LATER_COLUMNS, *task_tables.LATER_TABLES.values()}
+        assert (_later_rows(later_db, NEW), task_tables.rows(later_db)) == (before, held)
+        assert task_tables.settle(later_db) == []
+        task_tables.settle(later_db, later=OLD)
+        assert (_later_rows(later_db, OLD), shape(later_db)) == (before, resting)
+        assert later_db.execute("PRAGMA integrity_check").fetchone() == ("ok",)
 
-    MUTATION: take a table or a column off the list and its name stays as the next release left it.
-    """
-    copy = sqlite3.connect(tmp_path / "copy.db")
-    later_db.backup(copy)
-    before, resting = _later_rows(copy, OLD), shape(copy)
 
-    assert set(task_tables.settle(copy, later=NEW)) == {*task_tables.LATER_COLUMNS, *task_tables.LATER_TABLES.values()}
-    assert _later_rows(copy, NEW) == before
-    copy.execute("CREATE VIEW handover_deliveries AS SELECT rowid AS rowid, * FROM handed_deliveries")
-    copy.commit()
-
-    task_tables.settle(copy)
-    assert (_later_rows(copy, OLD), shape(copy)) == (before, resting)
-    assert copy.execute("PRAGMA integrity_check").fetchone() == ("ok",)
-    assert task_tables.settle(copy) == []
+def test_the_broker_opens_the_moved_tables_and_makes_no_second_one(later_db, tmp_path) -> None:
+    """MUTATION: leave one writer's CREATE on the old name and a second, empty table stands beside the moved one."""
+    task_tables.settle(later_db)
+    moved = shape(later_db)
+    open_ledgers(tmp_path / "audit.db")
+    later_db.execute(handover_return.CREATE_SQL)
+    later_db.execute(medchron_redo_handled.CREATE_SQL)
+    drafting_waiting.ensure(later_db)
+    assert shape(later_db) == moved
 
 
 def test_every_column_that_names_a_task_is_on_one_of_the_lists(later_db) -> None:
-    """MUTATION: add a table with a ``job_id`` and no entry, and the next release leaves it behind."""
+    """MUTATION: add a table with a ``job_id`` and no entry, and it is left behind."""
     listed = {(t, c) for t, pairs in task_tables.LATER_COLUMNS.items() for c in pairs}
     found = {
         (table, row[1])
@@ -270,10 +276,33 @@ def test_both_names_of_a_later_table_holding_rows_stop_the_boot(later_db) -> Non
     later_db.execute("CREATE TABLE handed_deliveries (owed_id TEXT)")
     later_db.commit()
     task_tables.settle(later_db)  # an empty one gives way
-    later_db.execute("CREATE TABLE handed_deliveries (owed_id TEXT)")
-    later_db.execute("INSERT INTO handed_deliveries VALUES ('x')")
+    assert later_db.execute("SELECT owed_id FROM handed_deliveries").fetchall() == [("owed_id-1",)]
+    later_db.execute("CREATE TABLE handover_deliveries (owed_id TEXT)")
+    later_db.execute("INSERT INTO handover_deliveries VALUES ('x')")
     later_db.commit()
     before = shape(later_db)
     with pytest.raises(RuntimeError, match="both hold rows"):
         task_tables.settle(later_db)
     assert shape(later_db) == before
+
+
+def test_a_row_lost_on_the_way_undoes_the_move(later_db, monkeypatch) -> None:
+    """MUTATION: drop the count's comparison and the boot goes on without the row."""
+    real = task_tables._settle_later
+
+    def loses(conn, in_use):
+        out = real(conn, in_use)
+        conn.execute("DELETE FROM demand_spend")
+        return out
+
+    monkeypatch.setattr(task_tables, "_settle_later", loses)
+    before, resting = _later_rows(later_db, OLD), shape(later_db)
+    with pytest.raises(RuntimeError, match="the rows changed"):
+        task_tables.settle(later_db)
+    assert (_later_rows(later_db, OLD), shape(later_db)) == (before, resting)
+
+
+def test_the_boot_says_what_it_moved_and_how_many_rows_it_holds(later_db, tmp_path, capsys) -> None:
+    assert task_tables.main([str(tmp_path / "audit.db")]) == 0
+    said = capsys.readouterr().out
+    assert "handed_deliveries" in said.split("renamed;")[0] and "handed_deliveries 1" in said.split("renamed;")[1]

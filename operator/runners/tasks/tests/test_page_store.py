@@ -120,7 +120,7 @@ def test_off_and_read_only_stores_write_nothing_but_count(tmp_path: Path, store_
     assert off.get(SHA, 1, _mv(), M1) is None and not off.put(SHA, 1, _mv(), "x", M1, stop_reason=END)
     off.flush()
     assert json.loads((tmp_path / "j" / "page_store.json").read_text()) == {
-        "hits": 0, "lane": "demand", "misses": 1, "repeats": 0, "store": "off",
+        "hits": 0, "misses": 1, "repeats": 0, "store": "off", "work_kind": "demand",
     }  # fmt: skip
     ro = store_mod.PageStore(store_dir, lane="litigation", read_only=True, log=lambda m: None)
     assert not ro.put(SHA, 1, _mv(), "x", M1, stop_reason=END) and not store_dir.exists()
@@ -144,7 +144,7 @@ def test_flush_adds_to_the_task_record_and_the_work_kind_stats(tmp_path: Path, s
     assert store_mod.task_fields(tmp_path / "job") == {
         "page_store": {"store": "on", "hits": 1, "misses": 1, "repeats": 0}
     }
-    assert textcache.stats(store_dir)["by_lane"] == {"medchron": {"hits": 1, "misses": 1}}
+    assert textcache.stats(store_dir)["by_work_kind"] == {"medchron": {"hits": 1, "misses": 1}}
 
 
 def test_the_cap_evicts_the_oldest_touched_pages_down_to_low_water(store_dir: Path) -> None:

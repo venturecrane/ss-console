@@ -50,7 +50,7 @@ def test_root_records_a_task_that_gets_no_hand_filing(tmp_path: Path) -> None:
     assert broker.handle(_ask(), peer_pid=777, peer_uid=0)["ok"] is True
     [(kind, actor, role, meta)] = _rows(tmp_path)
     assert (kind, actor, role) == ("HAND_FILING_NONE", "smd", "root")
-    assert json.loads(meta) == {"lane": "drafting", "job_id": JOB, "reason": "withdrawn"}
+    assert json.loads(meta) == {"work_kind": "drafting", "job_id": JOB, "reason": "withdrawn"}
 
 
 def test_the_row_is_rebuilt_never_forwarded(tmp_path: Path) -> None:

@@ -11,7 +11,7 @@ proven only by ``accept``, which is root, on the seat, with SMD's verify id.
 HOW IT RUNS. Inside the lane's own thread, from ``claim_next``, only when that
 lane is idle, so it never competes with a live job for the lane's memory cap.
 The twin is the held job's envelope in a separate tree
-(``<run_dir>/lane-proofs/<lane>/<attempt>/<job_id>``) driven by a copy of the
+(``<run_dir>/kind-proofs/<lane>/<attempt>/<job_id>``) driven by a copy of the
 lane object whose broker READS through (allowance, month spend) and whose
 ``record`` writes nothing: the firm's job row never moves, no wake is queued
 where the deliver loop looks, and no notice reaches a broker. A lane with a
@@ -54,7 +54,7 @@ from .seat_probes import sticky_level
 logger = logging.getLogger("tasks.daemon")
 
 MARKER_PREFIX = ".prove-"
-PROOFS_DIR = "lane-proofs"
+PROOFS_DIR = "kind-proofs"
 RESULT = "proof.json"
 KEEP_HOURS = 72.0
 #: Envelopes SMD keeps for a lane still being proven (``keep``), under the run
@@ -129,7 +129,8 @@ def request(queue: Path, job_id: str) -> Path:
     if not _ULID.match(job_id):
         raise ValueError(f"{job_id!r} is not a job id")
     marker = Path(queue) / f"{MARKER_PREFIX}{job_id}.json"
-    marker.write_text(json.dumps({"job_id": job_id, "attempt": time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())}))
+    asked = {"job_id": job_id, "attempt": time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())}
+    marker.write_text(json.dumps(both_names.stored(asked)))
     return marker
 
 
@@ -349,7 +350,7 @@ def _finish(root: Path, job_id: str, d: Any, body: dict[str, Any]) -> None:
         "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(d.clock())),
         **body,
     }
-    (root / RESULT).write_text(json.dumps(doc, indent=1), encoding="utf-8")
+    (root / RESULT).write_text(json.dumps(both_names.stored(doc), indent=1), encoding="utf-8")
     logger.warning("%s proof run of %s: %s", d.WORK_KIND, job_id, body.get("status"))
 
 

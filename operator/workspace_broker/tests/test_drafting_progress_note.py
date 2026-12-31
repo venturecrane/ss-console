@@ -60,7 +60,7 @@ def test_only_a_moved_count_writes_an_audit_row(seat) -> None:
     _note(broker, jid, stage="pull", progress="8/502")
     _note(broker, jid, stage="pull", progress="16/502")
     assert [r["progress"] for r in _progress_rows(db)] == ["8/502", "16/502"]
-    assert all(set(r) == {"job_id", "stage", "progress"} for r in _progress_rows(db))
+    assert all(set(r) == {"task_id", "stage", "progress"} for r in _progress_rows(db))
 
 
 def test_a_note_never_moves_a_finished_row(seat) -> None:

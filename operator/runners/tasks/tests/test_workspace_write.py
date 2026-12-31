@@ -51,7 +51,7 @@ class Lane:
         self.states.setdefault(job_id, {}).update(kw)
 
     def task_dir(self, job_id: str) -> Path:
-        return self.run_dir / "jobs" / job_id
+        return self.run_dir / "tasks" / job_id
 
 
 def _parse(rec: Any, job_id: str, env: dict[str, Any]) -> dict[str, Any]:

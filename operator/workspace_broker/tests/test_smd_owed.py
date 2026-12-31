@@ -57,7 +57,7 @@ def test_an_our_side_refusal_is_recorded_in_the_same_step_and_says_so(owed_seat)
     assert out["code"] == "filing_target" and out["smd_told"] is True
     (alert,) = _alerts(db)
     (row,) = _open(db)
-    assert alert["job_id"] == row["id"] and alert["kind"] == row["kind"] == smd_owed.KIND_DRAFTING
+    assert alert["task_id"] == row["id"] and alert["kind"] == row["kind"] == smd_owed.KIND_DRAFTING
     assert row["request_ref"] == REQUEST and row["refusal_code"] == "filing_target"
     assert "envelope_json" not in row  # the open read carries no request text
 
@@ -107,7 +107,7 @@ def test_the_agent_records_a_help_question_keyed_on_its_email(owed_seat) -> None
     out = call(broker, "smd_owed_record", pid=1, uid=AGENT_UID, kind="help_question", request_ref=ASKING)
     assert out["ok"] and out["smd_told"] is True
     (alert,) = _alerts(db)
-    assert (alert["kind"], alert["request_ref"], alert["lane"]) == ("help_question", ASKING, "operator")
+    assert (alert["kind"], alert["request_ref"], alert["work_kind"]) == ("help_question", ASKING, "operator")
     assert [r["kind"] for r in _open(db)] == ["help_question"]
     with pytest.raises(Exception):
         smd_owed.record_verb(broker, "smd_owed_record", {"kind": "drafting_refused", "request_ref": ASKING}, 1, 0)
@@ -137,7 +137,7 @@ def test_a_reply_that_left_the_person_waiting_is_owed_once_per_email(owed_seat) 
     (row,) = _open(db)
     assert (row["kind"], row["request_ref"], row["refusal_code"]) == ("reply_not_fulfilled", REQUEST, "looking_into")
     (alert,) = _alerts(db)
-    assert alert["kind"] == "reply_not_fulfilled" and alert["job_id"] == row["id"]
+    assert alert["kind"] == "reply_not_fulfilled" and alert["task_id"] == row["id"]
     again = call(
         broker,
         "smd_owed_record",
@@ -259,7 +259,7 @@ def test_staff_open_a_refused_request_as_a_failed_task_and_a_rerun_finishes_it(o
     status = broker.drafting.ledger.read(owed_id)
     assert status["state"] == "failed" and status["request_ref"] == REQUEST
     env = json.loads((tasks / owed_id / "envelope.json").read_text())
-    assert (env["job_id"], env["requester"], env["message_ref"]) == (owed_id, "admin@firm.example", REQUEST)
+    assert (env["task_id"], env["requester"], env["message_ref"]) == (owed_id, "admin@firm.example", REQUEST)
     # A part-way failure (the daemon state lost) is finished by running again.
     (tasks / owed_id / "daemon.json").unlink()
     assert smd_owed.open_task(db, str(tasks), owed_id) == owed_id

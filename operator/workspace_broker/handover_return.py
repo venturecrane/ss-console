@@ -15,10 +15,10 @@ driver calls over the seat's own ssh (``document_deliverables/support/seat_calls
   so the thread the work is read again with holds that reply. Nothing is closed: the agent judges what is left.
 * ``handed_mail``: the request email and its thread, read by id from the Operator's mailbox up to the
   claim (``handover_mail.py``), for the workspace only;
-* ``handed_deliver``: the row delivered (recorded in ``handover_deliveries``, with the Record's entry for the
+* ``handed_deliver``: the row delivered (recorded in ``handed_deliveries``, with the Record's entry for the
   documents it filed, ``handed_record``; the reply writes its own). The filed documents (each read back by id on the matter,
   with its sha256) and the workspace's own ``message``, or with none an answer's checked sentences in code's
-  fixed words (``handover_settle.reply_text``), are recorded in ``handover_deliveries`` and the row is closed. The
+  fixed words (``handover_settle.reply_text``), are recorded in ``handed_deliveries`` and the row is closed. The
   reply then goes out once, in code, through the broker's own ``task_note_send`` (no model, no gateway
   turn) under the bound-reply claim as kind ``handover_job`` (``reply_binding.py``; this module's
   :class:`HandedLedger` marks it). A row another route
@@ -68,11 +68,11 @@ from .delivered_record import attorney_of as attorney_of
 from .delivered_record import handed_on_matter
 
 CREATE_SQL = (
-    "CREATE TABLE IF NOT EXISTS handover_deliveries ("
+    "CREATE TABLE IF NOT EXISTS handed_deliveries ("
     "owed_id TEXT PRIMARY KEY, delivered_at TEXT NOT NULL, form TEXT NOT NULL, files_json TEXT NOT NULL, "
     "text TEXT NOT NULL, reply_sent_at TEXT, reply_key TEXT, attach_json TEXT NOT NULL DEFAULT '[]')"
 )
-ADD_ATTACH = "ALTER TABLE handover_deliveries ADD COLUMN attach_json TEXT NOT NULL DEFAULT '[]'"
+ADD_ATTACH = "ALTER TABLE handed_deliveries ADD COLUMN attach_json TEXT NOT NULL DEFAULT '[]'"
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _KIND = re.compile(r"^[a-z][a-z0-9_]{0,63}$")
 VERBS: tuple[str, ...] = (
@@ -97,7 +97,7 @@ class Refused(ValueError):
 def _connect(db_path: str) -> sqlite3.Connection:
     conn = smd_owed._connect(db_path)
     conn.execute(CREATE_SQL)
-    if "attach_json" not in {r["name"] for r in conn.execute("PRAGMA table_info(handover_deliveries)")}:
+    if "attach_json" not in {r["name"] for r in conn.execute("PRAGMA table_info(handed_deliveries)")}:
         try:
             conn.execute(ADD_ATTACH)
         except sqlite3.OperationalError as exc:  # another of the broker's threads added it since
@@ -123,7 +123,7 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
     task_intake): every document delivered on its matter, of its class when it names one (a drafting request that
     names none, an ask outside the listed documents: of every class, since the email may be about any of them),
     whichever route filed it: a seat job (``drafting_tasks``, by its read-back), or an earlier hand-over
-    (``handover_deliveries``, newest first). One file id once: a hand-over's newest version of a file stands for
+    (``handed_deliveries``, newest first). One file id once: a hand-over's newest version of a file stands for
     it (a revision files a new version under the same id)."""
     task = str(env.get("revise_of") or env.get("job_id") or "")
     from .drafting_ledger import DraftingLedger
@@ -245,8 +245,8 @@ def read_row(db_path: str, owed_id: str, claim: bool = True) -> dict[str, Any]:
     tasks = _tasks(db_path, env)
     return {
         "id": row["id"],
-        "kind": row["kind"],
-        "reason": row["reason"],
+        "kind": both_names.heard(row["kind"]),
+        "reason": both_names.heard(row["reason"]),
         "refusal_code": row["refusal_code"],
         "request_ref": row["request_ref"],
         "document_class": row["document_class"],
@@ -379,12 +379,15 @@ def deliver(
         ruled = rule_said.add(conn, row, text, to)
         text = ruled if form in handover_settle.QUIETS else "\n\n".join(filter(None, (text, counted, said, ruled)))
         conn.execute(
-            "INSERT INTO handover_deliveries (owed_id, delivered_at, form, files_json, text, attach_json) "
+            "INSERT INTO handed_deliveries (owed_id, delivered_at, form, files_json, text, attach_json) "
             "VALUES (?,?,?,?,?,?)",
             (owed_id, now, form, json.dumps(proven, sort_keys=True), *handover_settle.kept_reply(text, papers)),
         )
         why = handover_settle.closed_why(form)
-        conn.execute("UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?", (now, why, owed_id))
+        conn.execute(
+            "UPDATE smd_owed SET closed_at = ?, closed_why = ? WHERE id = ?",
+            (now, both_names.stored_word(why), owed_id),
+        )
         if charged:
             on = {**dict(row), "matter_number": charged.get("matter_number") or row["matter_number"]}
             _chron(handover_chron.debit, conn, db_path, on, owed_id, now, chronology, charged["matter_id"] or "")
@@ -399,7 +402,7 @@ def deliver(
 def _rule_reply_unsent(conn: sqlite3.Connection, owed_id: str) -> dict[str, bool]:
     """``reply_owed`` for a quiet ending that still has to say one sentence about a standing rule (:mod:`rule_said`)."""
     row = conn.execute(
-        "SELECT form, text, reply_sent_at FROM handover_deliveries WHERE owed_id = ?", (owed_id,)
+        "SELECT form, text, reply_sent_at FROM handed_deliveries WHERE owed_id = ?", (owed_id,)
     ).fetchone()
     owed = row is not None and row["form"] in handover_settle.QUIETS and row["text"] and not row["reply_sent_at"]
     return {"reply_owed": True} if owed else {}
@@ -501,7 +504,7 @@ class HandedLedger:
             row = conn.execute(
                 "SELECT o.id, o.request_ref, o.matter_number, o.taker, o.closed_at, o.reason, o.created_at, "
                 "d.form, d.text, d.files_json, d.attach_json, "
-                "d.delivered_at, d.reply_sent_at, d.reply_key FROM smd_owed o LEFT JOIN handover_deliveries d ON d.owed_id = o.id "
+                "d.delivered_at, d.reply_sent_at, d.reply_key FROM smd_owed o LEFT JOIN handed_deliveries d ON d.owed_id = o.id "
                 "WHERE o.id = ? AND o.reason != ''",
                 (owed_id,),
             ).fetchone()
@@ -538,7 +541,7 @@ class HandedLedger:
         conn = _connect(self.db_path)
         try:
             cur = conn.execute(
-                "UPDATE handover_deliveries SET reply_sent_at = ?, reply_key = ? WHERE owed_id = ? AND "
+                "UPDATE handed_deliveries SET reply_sent_at = ?, reply_key = ? WHERE owed_id = ? AND "
                 "(reply_key IS NULL OR reply_key != ?)",
                 (_iso_utc(), key, owed_id, key),
             )
@@ -551,7 +554,7 @@ class HandedLedger:
         conn = _connect(self.db_path)
         try:
             conn.execute(
-                "UPDATE handover_deliveries SET reply_sent_at = NULL, reply_key = NULL WHERE owed_id = ? AND reply_key = ?",
+                "UPDATE handed_deliveries SET reply_sent_at = NULL, reply_key = NULL WHERE owed_id = ? AND reply_key = ?",
                 (owed_id, key),
             )
             conn.commit()

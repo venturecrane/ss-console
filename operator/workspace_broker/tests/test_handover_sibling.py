@@ -87,7 +87,7 @@ def test_a_sibling_the_delivery_does_not_name_stays_open_and_is_offered_next(tmp
     broker, box, path, first, (second,) = _conversation(tmp_path, 1)
     assert _offered(candidates, path) == [first]  # one row of a conversation at a time: the second waits
     _reply(broker, box, first)
-    assert _row(path, first)["closed_why"] == "handover_delivered"
+    assert _row(path, first)["closed_why"] == "handed_delivered"
     assert _row(path, second)["closed_at"] is None
     assert _offered(candidates, path) == [second]
     assert broker.handle({"action": "handed_row", "owed_id": second}, **ROOT)["row"]["id"] == second
@@ -101,7 +101,7 @@ def test_a_sibling_whose_own_ending_names_the_reply_is_closed_by_it(tmp_path, ca
     reply = _reply(broker, box, first)
     broker.handle({"action": "handed_row", "owed_id": second}, **ROOT)  # offered, and its lead given it
     assert _quiet(broker, second, reply["id"]) == {"ok": True, "delivered": True}
-    assert _row(path, second)["closed_why"] == "handover_already_answered"
+    assert _row(path, second)["closed_why"] == "handed_already_answered"
     assert _offered(candidates, path) == []
 
 

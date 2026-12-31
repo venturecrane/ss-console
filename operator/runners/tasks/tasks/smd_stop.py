@@ -219,9 +219,9 @@ def _write_stopped(
 #: The envelope's name in a job dir (``Daemon.claim_next``).
 ENVELOPE = "envelope.json"
 #: Where a lane hold is kept, in the job dir, once its job ended without running.
-HOLD_KEPT = "lane-hold.json"
+HOLD_KEPT = "kind-hold.json"
 #: Where ``claim_next`` sets aside an envelope it refuses, inside the queue
-#: (and inside ``lane-holds/`` for its hold).
+#: (and inside ``kind-holds/`` for its hold).
 ENDED_DIR = "ended"
 #: The ledger's terminal states (every ``*_ledger.TERMINAL``).
 LEDGER_ENDED = frozenset({"delivered", "failed", "observed"})

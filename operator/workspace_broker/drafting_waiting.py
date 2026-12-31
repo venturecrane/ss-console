@@ -44,7 +44,7 @@ logger = logging.getLogger(__name__)
 
 CREATE_SQL = (
     "CREATE TABLE IF NOT EXISTS drafting_waiting ("
-    "id TEXT PRIMARY KEY, created_at TEXT NOT NULL, after_job_id TEXT NOT NULL, "
+    "id TEXT PRIMARY KEY, created_at TEXT NOT NULL, after_task_id TEXT NOT NULL, "
     "request_ref TEXT NOT NULL, document_class TEXT NOT NULL, envelope_json TEXT NOT NULL, "
     "owed INTEGER NOT NULL DEFAULT 0, UNIQUE (request_ref, document_class))"
 )
@@ -75,16 +75,16 @@ def add(db: Any, envelope: dict[str, Any], after_job_id: str) -> tuple[str, str]
         conn.execute("BEGIN IMMEDIATE")
         ensure(conn)
         conn.execute(
-            "INSERT INTO drafting_waiting (id, created_at, after_job_id, request_ref, document_class, envelope_json) "
+            "INSERT INTO drafting_waiting (id, created_at, after_task_id, request_ref, document_class, envelope_json) "
             "VALUES (?,?,?,?,?,?) ON CONFLICT (request_ref, document_class) DO UPDATE SET "
-            "after_job_id=excluded.after_job_id, envelope_json=excluded.envelope_json",
+            "after_task_id=excluded.after_task_id, envelope_json=excluded.envelope_json",
             (
                 _ulid(),
                 _iso_utc(),
                 after_job_id,
                 envelope["request_ref"],
                 envelope["document_class"],
-                json.dumps(envelope, sort_keys=True),
+                json.dumps(both_names.stored(envelope), sort_keys=True),
             ),
         )
         row = conn.execute(
@@ -104,7 +104,7 @@ def waiting_on(db: Any, job_id: str) -> list[dict[str, Any]]:
     try:
         ensure(conn)
         rows = conn.execute(
-            "SELECT * FROM drafting_waiting WHERE after_job_id=? ORDER BY created_at, id", (job_id,)
+            "SELECT * FROM drafting_waiting WHERE after_task_id=? ORDER BY created_at, id", (job_id,)
         ).fetchall()
         return [dict(r) for r in rows]
     finally:
@@ -126,7 +126,7 @@ def _drop(db: Any, wid: str) -> None:
 
 def _repoint(db: Any, rows: list[dict[str, Any]], job_id: str) -> None:
     for r in rows:
-        _set(db, "UPDATE drafting_waiting SET after_job_id=? WHERE id=?", (job_id, r["id"]))
+        _set(db, "UPDATE drafting_waiting SET after_task_id=? WHERE id=?", (job_id, r["id"]))
 
 
 def resumed(db: Any, job_id: str) -> None:
@@ -136,7 +136,7 @@ def resumed(db: Any, job_id: str) -> None:
     try:
         ensure(conn)
         with conn:
-            conn.execute("UPDATE drafting_waiting SET owed=0 WHERE after_job_id=?", (job_id,))
+            conn.execute("UPDATE drafting_waiting SET owed=0 WHERE after_task_id=?", (job_id,))
     finally:
         conn.close()
 
@@ -249,8 +249,8 @@ def keep(verbs: Any, envelope: dict[str, Any], after_job_id: str) -> str:
 
 
 _STRANDED_SQL = (
-    "SELECT w.id, w.created_at, w.request_ref, w.document_class, w.envelope_json, w.after_job_id, j.state "
-    "FROM drafting_waiting w LEFT JOIN drafting_tasks j ON j.id = w.after_job_id WHERE w.owed = 0 "
+    "SELECT w.id, w.created_at, w.request_ref, w.document_class, w.envelope_json, w.after_task_id, j.state "
+    "FROM drafting_waiting w LEFT JOIN drafting_tasks j ON j.id = w.after_task_id WHERE w.owed = 0 "
     "AND (j.state IS NULL OR j.state IN ('delivered', 'failed', 'held') OR w.created_at < ?) "
     "ORDER BY w.created_at"
 )
@@ -275,7 +275,7 @@ def stranded(conn: sqlite3.Connection, now: datetime | None = None) -> list[dict
                 "document_class": r["document_class"],
                 "matter_number": str(matter.get("number") or ""),
                 "refusal_code": None,
-                "detail": f"a change waiting for job {r['after_job_id']} ({r['state'] or 'no such job'}) "
+                "detail": f"a change waiting for job {r['after_task_id']} ({r['state'] or 'no such job'}) "
                 "that nothing will run",
             }
         )

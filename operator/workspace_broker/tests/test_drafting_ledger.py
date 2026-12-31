@@ -84,7 +84,7 @@ def test_submit_writes_the_row_then_the_runners_task_file(ledger, tmp_path) -> N
     queued = json.loads((tmp_path / "queue" / f"{task}.json").read_text())
     assert set(queued) == {
         "kind",
-        "job_id",
+        "task_id",
         "matter_id",
         "matter_number",
         "document_class",
@@ -94,7 +94,7 @@ def test_submit_writes_the_row_then_the_runners_task_file(ledger, tmp_path) -> N
         "file_to_matter_id",
         "file_to_matter_number",
     }
-    assert queued["kind"] == "drafting" and queued["job_id"] == task
+    assert queued["kind"] == "drafting" and queued["task_id"] == task
     assert queued["file_to_matter_id"] == LIBRARY and queued["file_to_matter_number"] == "OPS-OPERATOR-LIBRARY"
     assert queued["requester"] == "admin@firm.example"
     assert "request_text" not in json.dumps(ledger.project(row))

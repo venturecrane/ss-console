@@ -70,7 +70,7 @@ KEY = "document-drafter.discovery_response_exhibits"
 
 def proven(run_dir: Path | None = None) -> bool:
     """The exhibit build may run on this seat: a proof run, or its key proven
-    (``lane-proofs.yaml``). Until then a firm with the switch on gets what it
+    (``kind-proofs.yaml``). Until then a firm with the switch on gets what it
     gets today, and its ``rules_without_code`` entry still stops the job."""
     from .. import work_kind_proof, proof_mode, seat_layout
 
@@ -217,7 +217,7 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
     )
     run.log(f"  exhibits priced: {len(rows)} page(s), {priced['pages']['reads']} picture read(s) and "
             f"{priced['pages']['looks']} look(s), {priced['usd']:.2f} USD")  # fmt: skip
-    X._atomic(data / PRICE, priced)
+    X._atomic(data / PRICE, both_names.stored_file(priced))
     spent = run.budget.refresh()
     cap = xp.task_cap(run.firm.data)
     try:
@@ -234,7 +234,7 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
     raised = cap if cap is not None and _capped(run, cap) is not run.limits else None
     if raised is not None:
         priced = {**priced, CAP_FIELD: raised}
-        X._atomic(data / PRICE, priced)
+        X._atomic(data / PRICE, both_names.stored_file(priced))
         use_cap(run, raised)
     response_cost.add_exhibits(data, priced, run.log, cap=raised)
     return priced

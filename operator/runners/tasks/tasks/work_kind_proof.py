@@ -17,10 +17,10 @@ discovery set, 2026-10-12, failed in ways the mediation brief never had):
 THE PROVEN SET is two files in the medchron tree, both root-owned on the
 volume, so neither the agent uid nor the broker can prove a lane:
 
-* ``lane-proofs.yaml``: the AUTHORED seed and revocations, reviewed in git
-  (``operator/customers/<slug>/lane-proofs.yaml``), staged to the vault by the
+* ``kind-proofs.yaml``: the AUTHORED seed and revocations, reviewed in git
+  (``operator/customers/<slug>/kind-proofs.yaml``), staged to the vault by the
   provisioner and fetched by the entrypoint every boot;
-* ``lane-proofs.runtime.json``: events appended on the seat by
+* ``kind-proofs.runtime.json``: events appended on the seat by
   ``jobs lane-proof accept`` (a passed proof run plus SMD's verify id) and
   ``revoke``, so a proof takes effect without a reprovision, which would kill
   a running job.
@@ -58,9 +58,9 @@ from .seat_probes import sticky_level
 
 logger = logging.getLogger("tasks.daemon")
 
-AUTHORED_NAME = "lane-proofs.yaml"
-RUNTIME_NAME = "lane-proofs.runtime.json"
-HOLDS_DIR = "lane-holds"
+AUTHORED_NAME = "kind-proofs.yaml"
+RUNTIME_NAME = "kind-proofs.runtime.json"
+HOLDS_DIR = "kind-holds"
 HOLD_PREFIX = "task_for_workspace: "
 #: Both words of it: the one above, and the one on rows noted before 2026-12-30.
 HOLD_PREFIXES = (HOLD_PREFIX, "lane_unproven: ")
@@ -271,7 +271,7 @@ def holds(run_dir: Path) -> list[dict[str, Any]]:
 
 
 def set_aside_hold(d: Any, job_id: str, dest: Path) -> Path | None:
-    """Move a job's hold marker out of ``lane-holds/`` to ``dest`` (a file
+    """Move a job's hold marker out of ``kind-holds/`` to ``dest`` (a file
     path), for a job that ended without running: ``holds`` then no longer
     lists it as waiting on a proof, and the marker is kept beside the job for
     whoever reads it later. None when the job had no hold."""
@@ -334,7 +334,7 @@ def _page_hand_finish(d: Any, job_id: str, key: str, proofs: Proofs, marker: Pat
     if not isinstance(hold, dict) or hold.get("hand_finish"):
         return
     why = hand_finish_note(key, proofs)
-    marker.write_text(json.dumps({**hold, "why": why, "hand_finish": True}), encoding="utf-8")
+    marker.write_text(json.dumps(both_names.stored({**hold, "why": why, "hand_finish": True})), encoding="utf-8")
     task_notes.tell(d, job_id, why=why, hand_finish=True)
 
 
@@ -405,7 +405,9 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
             return False
         marker.parent.mkdir(mode=0o700, exist_ok=True)
         marker.write_text(
-            json.dumps({"lane": d.WORK_KIND, "job_id": job_id, "key": key, "why": why, "held_at": d.clock()}),
+            json.dumps(
+                both_names.stored({"lane": d.WORK_KIND, "job_id": job_id, "key": key, "why": why, "held_at": d.clock()})
+            ),
             encoding="utf-8",
         )
         logger.warning("%s job %s HELD: lane %s is not proven on this seat (%s)", d.WORK_KIND, job_id, key, why)
@@ -472,7 +474,7 @@ def closed_note(closed: dict[str, str]) -> str:
 
 
 def validate(path: Path) -> list[str]:
-    """Problems with an authored ``lane-proofs.yaml``; empty when it is good.
+    """Problems with an authored ``kind-proofs.yaml``; empty when it is good.
     The provisioner refuses to stage a file with any: a typo in a key would
     otherwise hold a lane the author meant to prove, silently."""
     import yaml
@@ -520,6 +522,16 @@ def validate(path: Path) -> list[str]:
     return problems
 
 
+def older_copy(text: str) -> str:
+    """An authored file as the vault holds it under its older name: each hand-over switch under both its keys, for a
+    seat on a release that knows only the older one. The vault's copy under the new name is the file as reviewed."""
+    import yaml
+
+    doc = yaml.safe_load(text)
+    also = {was: doc[new] for new, was in both_names.SWITCHES.items() if new in doc and was not in doc}
+    return text if not also else text.rstrip("\n") + "\n" + yaml.safe_dump(also)
+
+
 __all__ = [
     "AUTHORED_NAME",
     "HANDED_KEY",
@@ -547,14 +559,17 @@ __all__ = [
     "read_events",
     "seat_paused",
     "set_aside_hold",
+    "older_copy",
     "validate",
 ]
 
 
-if __name__ == "__main__":  # the provisioner's check: python -m tasks.work_kind_proof <file>
+if __name__ == "__main__":  # the publisher's check: python -m tasks.work_kind_proof <file> [copy]
     import sys
 
     found = validate(Path(sys.argv[1]))
     for p in found:
         print(f"{sys.argv[1]}: {p}", file=sys.stderr)
+    if not found and len(sys.argv) > 2:  # the publisher's: and write the copy it keeps under the older name
+        Path(sys.argv[2]).write_text(older_copy(Path(sys.argv[1]).read_text(encoding="utf-8")), encoding="utf-8")
     sys.exit(1 if found else 0)

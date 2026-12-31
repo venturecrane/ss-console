@@ -110,7 +110,14 @@ def claim(db_path: str, key: str, graph_message_id: str, internet_message_id: st
             "INSERT OR IGNORE INTO bound_replies "
             "(binding_key, graph_message_id, internet_message_id, claimed_at, session_id) "
             "SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM bound_replies WHERE binding_key IN (?, ?))",
-            (key, graph_message_id, internet_message_id, _iso_utc(), session_id or None, *both_names.spellings(key)),
+            (
+                both_names.stored_word(key),
+                graph_message_id,
+                internet_message_id,
+                _iso_utc(),
+                session_id or None,
+                *both_names.spellings(key),
+            ),
         )
         conn.commit()
         return cur.rowcount == 1
