@@ -76,8 +76,9 @@ case "${ACTION}" in
       echo "refused: ${DEST} is inside a git checkout; proof artifacts are client material" >&2
       exit 2
     fi
-    # The newest twin of that job, whichever lane ran it.
-    TWIN="$(on_seat sh -c "ls -1d ${RUN_DIR}/lane-proofs/*/*/${TASK} 2>/dev/null | sort | tail -1")"
+    # The newest twin of that job, whichever lane ran it, in the first of the folder's names the seat has it under.
+    FOLDERS="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && python3 -c 'from bin.lib.seat_names import folder_names; print(*folder_names("lane-proofs"))')"
+    TWIN="$(on_seat sh -c "for f in ${FOLDERS}; do ls -1d ${RUN_DIR}/\$f/*/*/${TASK} 2>/dev/null | sort | tail -1; done | head -1")"
     [ -n "${TWIN}" ] || { echo "no proof run of ${TASK} on ${SLUG}" >&2; exit 1; }
     on_seat tar -C "$(dirname "${TWIN}")" -czf - --exclude "${TASK}/data/raw" --exclude "${TASK}/data/*/raw" \
       "${TASK}" proof.json 2>/dev/null >"${DEST}/twin.tgz" || true
