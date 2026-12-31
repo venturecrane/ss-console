@@ -5,16 +5,16 @@ Operator had not, and ended quietly when someone had already answered. The works
 through the seat, each in one place here:
 
 * the reply's words (:func:`reply_text`): the workspace's own ``message``, recorded as the row's reply text and
-  sent by the broker's ``job_note_send`` exactly as recorded, the sign-off added
+  sent by the broker's ``task_note_send`` exactly as recorded, the sign-off added
   (``delivered_matter.stored``). Code refuses only an empty message and one that carries a full Social Security
   number. With no ``message`` the reply is code's fixed sentence, as before (``handover_reply.compose``). An
   answer files nothing and needs no matter;
-* the matter (:func:`set_matter`, verb ``handover_matter``): the workspace sets the matter on a row that has
+* the matter (:func:`set_matter`, verb ``handed_matter``): the workspace sets the matter on a row that has
   none. Root's ``tasks.handover_seat`` resolves the number through the seat's own connector first and refuses
   an id that is not that number's, so the broker is only ever handed the connector's own pair. Until the row is
   staged the workspace may replace a matter it set or one the seat inferred (``smd_owed.INFERRED``); a matter a
   job or intake settled, or a number the row already named, is never replaced;
-* the quiet ending (:data:`QUIET`, a ``handover_deliver`` form): nothing filed, nothing sent. The workspace names
+* the quiet ending (:data:`QUIET`, a ``handed_deliver`` form): nothing filed, nothing sent. The workspace names
   the message that answered (``answered_by``); the seat confirms only the fact, that the Operator's mailbox sent
   it in this row's conversation after the row's own request email (``answered_since.sent_in_thread``). Whether it answers is the workspace's judgment;
 * the other quiet ending (``nothing_asked``, the same verb): the email asked for nothing (a thank-you), so nothing
@@ -34,7 +34,7 @@ through the seat, each in one place here:
   then ``end_upload``, ``smokeball_connector/uploads.py``), so a workspace may PUT bytes it holds to the URL the
   seat minted, for a file too large to go through the seat.
 
-:data:`SUPPORTS` is on every ``handover_row`` answer, so a workspace asks the seat before it relies on any of
+:data:`SUPPORTS` is on every ``handed_row`` answer, so a workspace asks the seat before it relies on any of
 these, and an older seat (no such key) is waited for.
 
 Ids and codes only in every audit row (Law 15).
@@ -60,12 +60,22 @@ from .recipient_policy import authored_policy
 QUIET = "already_answered"
 #: Every form that files and sends nothing.
 QUIETS = (QUIET, nothing_asked.FORM)
-#: What this seat takes from the workspace beyond the fixed sentences (read from ``handover_row``'s answer).
-SUPPORTS = ("message", "handover_matter", QUIET, "sent", "direct_upload", nothing_asked.FORM, "attach", "left")
+#: What this seat takes from the workspace beyond the fixed sentences (read from ``handed_row``'s answer).
+SUPPORTS = (
+    "message",
+    "handed_matter",
+    "handover_matter",
+    QUIET,
+    "sent",
+    "direct_upload",
+    nothing_asked.FORM,
+    "attach",
+    "left",
+)
 #: Who set a row's matter, kept in its envelope beside the matter (``smd_owed.SET_BY``): the workspace's and the
 #: seat's inferred one may be replaced.
 WORKSPACE = "workspace"
-VERBS: tuple[str, ...] = ("handover_matter",)
+VERBS: tuple[str, ...] = ("handed_matter",)
 _SHA = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -324,8 +334,8 @@ def claim(db_path: str, owed_id: str) -> None:
     moves to :data:`handover.REQUEST_DEADLINE` from now. Every read after it is the work still going, whatever its kind
     (the agents' tool reads the row at every command, asking after a run that takes hours included): the deadline is
     never nearer than :data:`handover.DEADLINE` from the last. One already passed is never moved. The first claim
-    says so in the Record (``handover_record``), which never stops it."""
-    from . import handover_record, smd_owed
+    says so in the Record (``handed_record``), which never stops it."""
+    from . import handed_record, smd_owed
 
     now = datetime.now(timezone.utc)
     first, later = (handover.stamp(now + d) for d in (handover.REQUEST_DEADLINE, handover.DEADLINE))
@@ -342,7 +352,7 @@ def claim(db_path: str, owed_id: str) -> None:
             )
     finally:
         conn.close()
-    handover_record.started(db_path, row)
+    handed_record.started(db_path, row)
 
 
 def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[str, Any]:
@@ -420,11 +430,11 @@ def set_matter(db_path: str, owed_id: str, matter_id: Any, number: Any) -> dict[
 
 
 def verb(broker: BrokerContext, action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
-    """``handover_matter`` (root only): ``{owed_id, id, number}``, the pair root's ``tasks.handover_seat`` read
+    """``handed_matter`` (root only): ``{owed_id, id, number}``, the pair root's ``tasks.handover_seat`` read
     from the seat's connector."""
     from .handover_return import _answer, _db, _owed_id
 
-    if action != "handover_matter":
+    if action != "handed_matter":
         raise ValueError(f"unknown hand-over verb {action}")
     db = _db(broker)
     return _answer(

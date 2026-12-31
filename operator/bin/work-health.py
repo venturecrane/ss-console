@@ -105,13 +105,6 @@ def customer_yaml(slug: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def seat_product(config: dict) -> Optional[str]:
-    """``seat.product`` from the seat's customer.yaml: operator or hosted-agent."""
-    seat = config.get("seat") if isinstance(config, dict) else None
-    product = seat.get("product") if isinstance(seat, dict) else None
-    return str(product) if product else None
-
-
 def seat_kind(config: dict) -> Optional[str]:
     """``seat.kind`` from the seat's customer.yaml (customer, proving, preprod,
     internal, sandbox)."""
@@ -382,8 +375,7 @@ def evaluate_seat(
     # ADR 0100 W6: one product. Every seat gets the same checks; each check
     # grades only what the seat authors (Smokeball sign-in only with that
     # connector, the mailbox probe only with an msgraph mailbox, missed slots
-    # only for authored schedules, jobs only where jobs ran). Until 2026-10-31
-    # a seat.product of hosted-agent got machine checks only.
+    # only for authored schedules, tasks only where tasks ran).
     if console.error:
         items.append(
             wh.item(

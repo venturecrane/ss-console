@@ -97,13 +97,13 @@ class Client:
         return self.broker.handle(json.loads(json.dumps(payload)), peer_pid=GATEWAY, peer_uid=AGENT)
 
     def drafting_submit(self, envelope: dict) -> dict:
-        return self._request({"action": "drafting_job_submit", "envelope": envelope})
+        return self._request({"action": "drafting_task_submit", "envelope": envelope})
 
     def demand_submit(self, envelope: dict) -> dict:
-        return self._request({"action": "demand_job_submit", "envelope": envelope})
+        return self._request({"action": "demand_task_submit", "envelope": envelope})
 
     def drafting_add_to_request(self, **fields) -> dict:
-        return self._request({"action": "drafting_job_add_to_request", **fields})
+        return self._request({"action": "drafting_task_add_to_request", **fields})
 
     def __getattr__(self, name: str):  # any other call the tools make: kept, and nothing to say
         def call(*_a, **_k) -> dict:
@@ -169,16 +169,16 @@ def world(tmp_path, monkeypatch):
     )
     proofs = tmp_path / "proofs"
     proofs.mkdir()
-    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(proofs))
+    monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(proofs))
     monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
     # Every email here is in one thread (the mailbox's "which thread", msgraph_lookup).
     monkeypatch.setattr(
         task_intake, "_threads", lambda _b: lambda _ref: frozenset({"conv-invented"})
     )
     client = Client(broker)
-    work_kinds = load_plugin("hermes-smd-lanes")
+    work_kinds = load_plugin("hermes-smd-tasks")
     for mod in (work_kinds, work_kinds.demand, work_kinds.drafting):
-        monkeypatch.setattr(mod, "JobsBrokerClient", lambda *a, **k: client, raising=False)
+        monkeypatch.setattr(mod, "TasksBrokerClient", lambda *a, **k: client, raising=False)
 
     def switch(on: bool) -> None:
         reasons = f"\n  - {handover.REQUEST}\n  - {handover.NO_REPLY}\n" if on else " []\n"
@@ -194,27 +194,29 @@ def world(tmp_path, monkeypatch):
             monkeypatch.setattr(mod, "_origin", lambda *a, **k: origin, raising=False)
         out = []
         for tool, args in calls:
-            module = work_kinds.drafting if tool.startswith("drafting") else work_kinds.demand
-            out.append(
-                json.loads(getattr(module, tool)(dict(args), session_id="mail-turn-invented"))
-            )
+            called = getattr(module_of(tool), tool)
+            out.append(json.loads(called(dict(args), session_id="mail-turn-invented")))
         return out
+
+    def module_of(tool: str):
+        return work_kinds.drafting if tool.startswith("drafting") else work_kinds.demand
 
     return {
         "db": db,
         "client": client,
         "switch": switch,
         "turn": turn,
+        "module": module_of,
         "dq": tmp_path / "dq",
         "tmp": tmp_path,
     }
 
 
 MEMO = (
-    "drafting_job_submit",
+    "drafting_task_submit",
     {"document_class": "memo", "matter_number": NUMBER, "matter_id": MATTER_ID},
 )
-LETTER = ("demand_job_submit", {"matter_number": NUMBER, "matter_id": MATTER_ID})
+LETTER = ("demand_task_submit", {"matter_number": NUMBER, "matter_id": MATTER_ID})
 
 
 def _rows(db: str) -> list[dict]:
@@ -298,7 +300,7 @@ def _handed(world, results: list[dict]) -> None:
     assert [r.get("reason") or r.get("code") for r in results] == ["handed_to_workspace"] * len(
         results
     ), results
-    assert set(world["client"].actions) <= {"drafting_job_submit", "demand_job_submit"}, world[
+    assert set(world["client"].actions) <= {"drafting_task_submit", "demand_task_submit"}, world[
         "client"
     ].actions
 
@@ -310,7 +312,7 @@ def test_the_301_email_is_one_row_and_the_running_memo_is_untouched(world) -> No
     _handed(world, world["turn"](ASKED, WORDS, MEMO, LETTER))
     (row,) = _rows(world["db"])
     assert row["request_ref"] == ASKED and row["reason"] == handover.REQUEST
-    assert "drafting_job_add_to_request" not in world["client"].actions
+    assert "drafting_task_add_to_request" not in world["client"].actions
     (queued,) = sorted(world["dq"].glob("*.json"))
     assert queued.read_bytes() == before  # the running memo's envelope and words untouched
     seat, homes = Seat(world["db"], {ASKED: WORDS}), world["tmp"] / "workrunner"

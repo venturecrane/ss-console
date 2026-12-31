@@ -80,7 +80,7 @@ So the skill has two modes, and both are short.
 
 ## The document classes
 
-The classes, and which asks each one takes, are in `drafting_job_submit`'s
+The classes, and which asks each one takes, are in `drafting_task_submit`'s
 `document_class` description. One email may ask for two documents (a memo and a depo
 outline): submit one request per class, each on its own call. An ask that fits none of
 them (a demand is never this skill; a motion, a letter to opposing counsel; a note or
@@ -116,11 +116,11 @@ that adds to or changes what it asks for ("all appropriate topics, including tho
 listed", "also cover the second defendant") must reach the draft, or the requester must
 hear that it did not. Submit it exactly as any request, with the SAME class. The tool sees
 the draft underway, carries the email's own words to it, and answers with `result` and
-`say`; or call `drafting_job_add_to_request` with the `job_id` when you already hold it.
+`say`; or call `drafting_task_add_to_request` with the `job_id` when you already hold it.
 **Reply with `say`, as given, and nothing else about it.** Only `applied` means the words
 reached the draft: never write that the direction is noted, taken, passed along or has been
 given to anyone unless the result is `applied`. When the answer instead carries
-`next: "drafting_job_submit"`, the draft is already filed: treat the email as a change to a
+`next: "drafting_task_submit"`, the draft is already filed: treat the email as a change to a
 filed draft, below. A reply that asks for nothing ("thanks") submits nothing.
 
 ## Who may ask
@@ -144,10 +144,10 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
    Never ask which matter, and never guess it.
 2. **Resolve the class** from that description. When the email's words fit two classes
    or none ("draft the discovery" with nothing saying whether it is ours to serve or
-   theirs to answer), never ask which: where `drafting_job_submit` accepts an ask with
+   theirs to answer), never ask which: where `drafting_task_submit` accepts an ask with
    `document_class` left out (its schema does not require the class), submit it with no
    class; where it does not, submit nothing and reply as in step 1.
-3. **Submit** with `drafting_job_submit` (`matter_id`, `matter_number`,
+3. **Submit** with `drafting_task_submit` (`matter_id`, `matter_number`,
    `document_class`). Pass `file_to_matter_id` / `file_to_matter_number` only when the
    email itself names a different matter to file on. You do not pass who asked, the
    email's id, or the request's words: the tool takes all three from the email that
@@ -162,7 +162,7 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
    "shortly". When `say` is `none`, say nothing about that request; answer the rest of the email.
    A spent allowance is never passed to `operations_request`: on a seat whose
    `drafting_allowance` answers `overage: proceed` the broker queues past it. Before
-   saying a draft is not started or missing, read `drafting_job_status`'s recent list for a job on that matter.
+   saying a draft is not started or missing, read `drafting_task_status`'s recent list for a job on that matter.
 5. **Stop.** Do not read the matter's documents, summarize the records, outline the
    document, or start drafting anything in this turn. That work is done outside it,
    under checks this turn does not have.
@@ -183,7 +183,7 @@ not delivered, `Reason:`. The wake is a pointer; the job's own record is the fac
 **First, the outcome decides who hears.** **A failed, held or waiting drafting job: the
 firm is told nothing, by you or by code.** The stop is SMD's: SMD is paged (the
 `job_stopped` alert), and the broker refuses the bind for those states. Do not bind, do
-not draft. Call `drafting_job_status` with the `job_id` once (for a failed job that call is what raises
+not draft. Call `drafting_task_status` with the `job_id` once (for a failed job that call is what raises
 SMD's shortfall alert to SMD's team, naming the job and its reason) and end the turn.
 Only a `delivered` job is replied on.
 
@@ -196,7 +196,7 @@ Only a `delivered` job is replied on.
    the matter's staff, not a new message by `smd_send_message` or any other tool, not a
    task or a memo about it. End the turn stating the refusal sentence in your own
    output; never look for another way to reach anyone.
-2. **Read the record** with `drafting_job_status` (`job_id`): its state, its class, its
+2. **Read the record** with `drafting_task_status` (`job_id`): its state, its class, its
    `files` (each a `name` exactly as it was read back), and where it was filed:
    `file_to_matter_id` against `matter_id`. Report what the record shows, not what the
    wake says.

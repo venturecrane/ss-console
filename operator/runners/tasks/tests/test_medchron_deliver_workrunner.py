@@ -32,7 +32,7 @@ import test_deliver_by_smd as base
 
 from tasks.broker_client import BrokerError
 from tasks.medchron import deliver_by_smd as dbs
-from tasks.medchron import lane as lane_mod
+from tasks.medchron import lane as kind_mod
 
 JOB = base.JOB
 SHA = "b" * 64
@@ -44,7 +44,7 @@ RECORD: dict[str, Any] = {
     "covered": {"covered": ["d1", "d2"], "uncovered": ["d3"], "pulled": 3},
     "read": [{"file_id": "d1", "pages": [1, 2, 3]}, {"file_id": "d2", "pages": [4, 7]}],
 }
-TAKEN = {"claimed": False, "state": dbs.WORKRUNNER}
+TAKEN = {"claimed": False, "state": dbs.DOCUMENT_DELIVERABLES}
 #: The ledger row of a job the firm's workspace took (``workspace_task take``).
 TAKEN_ROW = {
     "state": "running",
@@ -73,7 +73,7 @@ class _Broker(base._Broker):
         return out
 
     def _request(self, req):
-        if req["action"] == "medchron_job_status" and "matter_id" in req:
+        if req["action"] == "medchron_task_status" and "matter_id" in req:
             return {"ok": True, "matter": {"covered_document_ids": list(self.matter_covered)}}
         if req["action"] == "delivery_proof_record" and self.fail_proof:
             self.fail_proof = False
@@ -96,8 +96,8 @@ def _rec(**over: Any) -> dict[str, Any]:
 def _main(d, monkeypatch, tmp_path, *args: str, record: dict | None = None) -> int:
     path = tmp_path / "record.json"
     path.write_text(json.dumps(record or RECORD))
-    monkeypatch.setattr(lane_mod, "build", lambda: d)
-    return dbs.main([JOB, str(path), "--by", dbs.WORKRUNNER, *args])
+    monkeypatch.setattr(kind_mod, "build", lambda: d)
+    return dbs.main([JOB, str(path), "--by", dbs.DOCUMENT_DELIVERABLES, *args])
 
 
 def _digest(capsys) -> str:
@@ -123,7 +123,7 @@ def test_a_live_run_without_the_digest_or_with_another_is_refused(tmp_path, monk
     assert _main(d, monkeypatch, tmp_path) == 2
     assert _main(d, monkeypatch, tmp_path, "--confirm", "0" * 16) == 2
     assert "needs --confirm" in capsys.readouterr().err
-    assert broker.records == [] and d._daemon_state(JOB)["state"] == dbs.WORKRUNNER
+    assert broker.records == [] and d._daemon_state(JOB)["state"] == dbs.DOCUMENT_DELIVERABLES
 
 
 def test_the_digest_covers_every_fact_recorded():
@@ -158,13 +158,13 @@ def test_a_repeated_confirm_after_a_lost_answer_records_nothing_and_exits_zero(t
     _main(d, monkeypatch, tmp_path, "--dry-run")
     dig = _digest(capsys)
     assert _main(d, monkeypatch, tmp_path, "--confirm", dig) == 0
-    state = (d.job_dir(JOB) / "daemon.json").read_text()
+    state = (d.task_dir(JOB) / "daemon.json").read_text()
     proofs = len(broker.proof_requests)
     capsys.readouterr()
     assert _main(d, monkeypatch, tmp_path, "--confirm", dig) == 0
     assert "already recorded" in capsys.readouterr().out
     assert len(broker.records) == 1 and len(broker.proof_requests) == proofs
-    assert (d.job_dir(JOB) / "daemon.json").read_text() == state
+    assert (d.task_dir(JOB) / "daemon.json").read_text() == state
     # A fresh dry run says the same, with the same digest, so the caller's
     # dry-run-then-confirm also lands on "already recorded".
     assert _main(d, monkeypatch, tmp_path, "--dry-run") == 0
@@ -180,7 +180,7 @@ def test_a_confirm_cut_short_is_finished_by_the_same_confirm(tmp_path, monkeypat
     broker.fail_proof = True
     assert _main(d, monkeypatch, tmp_path, "--confirm", dig) == 3
     assert [s for _, s, _f in broker.records] == ["delivered"]
-    assert d._daemon_state(JOB)["state"] == dbs.WORKRUNNER
+    assert d._daemon_state(JOB)["state"] == dbs.DOCUMENT_DELIVERABLES
     assert _main(d, monkeypatch, tmp_path, "--confirm", dig) == 0
     assert [s for _, s, _f in broker.records] == ["delivered"]  # no second delivered record
     assert [r for r in broker.proof_requests if r["action"] == "delivery_proof_record"]
@@ -201,12 +201,12 @@ def test_another_record_on_a_delivered_task_is_refused(tmp_path, monkeypatch, ca
 
 def test_the_work_runners_delivery_is_the_operators_own(tmp_path):
     d, broker = _seat(tmp_path)
-    p = dbs.plan(d, JOB, _rec(), update=False, by=dbs.WORKRUNNER)
+    p = dbs.plan(d, JOB, _rec(), update=False, by=dbs.DOCUMENT_DELIVERABLES)
     dbs.apply(d, p)
     run = broker.records[-1][2]["run"]
-    assert run["event"] == dbs.WORKRUNNER_EVENT and run["by"] == "code"
-    assert broker.records[-1][2]["delivery"]["by"] == dbs.WORKRUNNER
-    assert d._daemon_state(JOB)["delivered_by"] == dbs.WORKRUNNER
+    assert run["event"] == dbs.DOCUMENT_DELIVERABLES_EVENT and run["by"] == "code"
+    assert broker.records[-1][2]["delivery"]["by"] == dbs.DOCUMENT_DELIVERABLES
+    assert d._daemon_state(JOB)["delivered_by"] == dbs.DOCUMENT_DELIVERABLES
 
 
 def test_smds_hand_delivery_is_still_stamped_smd(tmp_path):
@@ -219,7 +219,7 @@ def test_smds_hand_delivery_is_still_stamped_smd(tmp_path):
 
 def test_it_records_a_task_the_workspace_took_and_only_that(tmp_path):
     d, broker = _seat(tmp_path)
-    dbs.apply(d, dbs.plan(d, JOB, _rec(), update=False, by=dbs.WORKRUNNER))
+    dbs.apply(d, dbs.plan(d, JOB, _rec(), update=False, by=dbs.DOCUMENT_DELIVERABLES))
     assert [s for _, s, _f in broker.records] == ["delivered"]
 
 
@@ -237,14 +237,14 @@ def test_it_records_a_task_the_workspace_took_and_only_that(tmp_path):
 def test_anything_but_an_open_take_is_refused(tmp_path, row, state, match):
     d, broker = _seat(tmp_path, row=row, state=state)
     with pytest.raises(dbs.Refused, match=match):
-        dbs.plan(d, JOB, _rec(), update=False, by=dbs.WORKRUNNER)
+        dbs.plan(d, JOB, _rec(), update=False, by=dbs.DOCUMENT_DELIVERABLES)
     assert broker.records == []
 
 
 def test_the_takes_envelope_left_readable_in_the_queue_is_set_aside_at_delivery(tmp_path):
     d, broker = _seat(tmp_path)
-    (d.queue / f"{JOB}.json").write_text((d.job_dir(JOB) / "envelope.json").read_text())
-    dbs.apply(d, dbs.plan(d, JOB, _rec(), update=False, by=dbs.WORKRUNNER))
+    (d.queue / f"{JOB}.json").write_text((d.task_dir(JOB) / "envelope.json").read_text())
+    dbs.apply(d, dbs.plan(d, JOB, _rec(), update=False, by=dbs.DOCUMENT_DELIVERABLES))
     assert not (d.queue / f"{JOB}.json").exists() and (d.queue / "ended" / f"{JOB}.json").exists()
 
 
@@ -276,7 +276,7 @@ def test_what_the_work_runners_record_refuses(tmp_path, over, match):
     d, broker = _seat(tmp_path)
     rec = {k: v for k, v in _rec(**over).items() if v is not None}
     with pytest.raises(dbs.Refused, match=match):
-        dbs.plan(d, JOB, rec, update=False, by=dbs.WORKRUNNER)
+        dbs.plan(d, JOB, rec, update=False, by=dbs.DOCUMENT_DELIVERABLES)
     assert broker.records == []
 
 
@@ -287,7 +287,7 @@ def test_a_covered_file_no_page_of_which_could_be_read_is_recorded_when_named_an
     # refused (above, "covered with no pages read").
     d, broker = _seat(tmp_path)
     rec = _rec(covered={"covered": ["d1", "d2", "d4"], "uncovered": ["d3"], "pulled": 4}, covered_unread=["d4"])
-    dbs.apply(d, dbs.plan(d, JOB, rec, update=False, by=dbs.WORKRUNNER))
+    dbs.apply(d, dbs.plan(d, JOB, rec, update=False, by=dbs.DOCUMENT_DELIVERABLES))
     fields = broker.records[-1][2]
     assert fields["pages"] == 5 and fields["delivery"]["pages_read"] == {"d1": 3, "d2": 2}
     assert fields["delivery"]["covered_unread"] == ["d4"]
@@ -296,7 +296,7 @@ def test_a_covered_file_no_page_of_which_could_be_read_is_recorded_when_named_an
 
 def test_the_row_carries_the_pages_read_and_the_runs_cost(tmp_path):
     d, broker = _seat(tmp_path)
-    dbs.apply(d, dbs.plan(d, JOB, _rec(), update=False, by=dbs.WORKRUNNER))
+    dbs.apply(d, dbs.plan(d, JOB, _rec(), update=False, by=dbs.DOCUMENT_DELIVERABLES))
     fields = broker.records[-1][2]
     assert fields["pages"] == 5 and fields["cents"] == 2750 and fields["documents"] == 2
     assert fields["delivery"]["pages_read"] == {"d1": 3, "d2": 2}
@@ -307,7 +307,7 @@ def test_a_run_on_the_subscription_is_recorded_at_no_cost_with_its_pages(tmp_pat
     # The workspace's agent runs on SMD's subscription: no metered cost, and the pages read are recorded
     # all the same (the recorder flags the delivery ``pages_debit``: medchron_ledger._DEBITS_SQL).
     d, broker = _seat(tmp_path)
-    dbs.apply(d, dbs.plan(d, JOB, _rec(cents=0, metered=False), update=False, by=dbs.WORKRUNNER))
+    dbs.apply(d, dbs.plan(d, JOB, _rec(cents=0, metered=False), update=False, by=dbs.DOCUMENT_DELIVERABLES))
     fields = broker.records[-1][2]
     assert fields["pages"] == 5 and fields["cents"] == 0
     assert fields["delivery"]["pages_read"] == {"d1": 3, "d2": 2}
@@ -328,7 +328,7 @@ def test_how_the_task_ran_is_part_of_what_the_confirm_confirms():
 def test_the_review_notes_counts_ride_the_delivery_for_the_reply(tmp_path):
     d, broker = _seat(tmp_path)
     rec = _rec(rows_unconfirmed=3, rows_from_images=11, files_not_read=0)
-    dbs.apply(d, dbs.plan(d, JOB, rec, update=False, by=dbs.WORKRUNNER))
+    dbs.apply(d, dbs.plan(d, JOB, rec, update=False, by=dbs.DOCUMENT_DELIVERABLES))
     assert broker.records[-1][2]["delivery"]["counts"] == {
         "rows_unconfirmed": 3,
         "rows_from_images": 11,
@@ -349,7 +349,7 @@ CHECKED = {**BAR, "missing": 9, "met": False, "checked_by_smd": True, "readings"
 
 def test_the_bar_the_chronology_met_rides_the_delivery_and_the_confirm(tmp_path):
     d, broker = _seat(tmp_path)
-    dbs.apply(d, dbs.plan(d, JOB, _rec(bar=[BAR, CHECKED]), update=False, by=dbs.WORKRUNNER))
+    dbs.apply(d, dbs.plan(d, JOB, _rec(bar=[BAR, CHECKED]), update=False, by=dbs.DOCUMENT_DELIVERABLES))
     assert broker.records[-1][2]["delivery"]["bar"] == [BAR, CHECKED]
     plain = dbs.parse_record(_rec(), workrunner=True)
     barred = dbs.parse_record(_rec(bar=[BAR]), workrunner=True)
@@ -375,7 +375,7 @@ def test_a_chronology_that_did_not_meet_the_bar_is_never_recorded_delivered(tmp_
     """FALSIFIER: a NOT MET or void measure carried on the record would be recorded as a delivery."""
     d, broker = _seat(tmp_path)
     with pytest.raises(dbs.Refused, match="bar"):
-        dbs.plan(d, JOB, _rec(bar=[bar] if isinstance(bar, dict) else bar), update=False, by=dbs.WORKRUNNER)
+        dbs.plan(d, JOB, _rec(bar=[bar] if isinstance(bar, dict) else bar), update=False, by=dbs.DOCUMENT_DELIVERABLES)
     assert broker.records == []
 
 
@@ -383,7 +383,7 @@ def test_a_chronology_that_did_not_meet_the_bar_is_never_recorded_delivered(tmp_
 def test_a_count_that_is_not_a_whole_number_is_refused(tmp_path, bad):
     d, broker = _seat(tmp_path)
     with pytest.raises(dbs.Refused, match="rows_unconfirmed"):
-        dbs.plan(d, JOB, _rec(rows_unconfirmed=bad), update=False, by=dbs.WORKRUNNER)
+        dbs.plan(d, JOB, _rec(rows_unconfirmed=bad), update=False, by=dbs.DOCUMENT_DELIVERABLES)
     assert broker.records == []
 
 
@@ -391,14 +391,14 @@ def test_a_cost_the_work_runner_did_not_record_is_refused(tmp_path):
     """The row's cost is SET at delivery: a cost the old route wrote would vanish."""
     d, broker = _seat(tmp_path, row={**TAKEN_ROW, "cents": 1200})
     with pytest.raises(dbs.Refused, match="did not record"):
-        dbs.plan(d, JOB, _rec(), update=False, by=dbs.WORKRUNNER)
+        dbs.plan(d, JOB, _rec(), update=False, by=dbs.DOCUMENT_DELIVERABLES)
 
 
 def test_the_work_runners_own_running_cost_is_replaced_by_the_final_cost(tmp_path):
     """``progress --cents`` kept 1,200 on the row and in the daemon state: the delivery's
     2,750 replaces it (a set, never an add), dated for its debit now."""
     d, broker = _seat(tmp_path, row={**TAKEN_ROW, "cents": 1200}, state={**TAKEN, "cents": 1200})
-    dbs.apply(d, dbs.plan(d, JOB, _rec(), update=False, by=dbs.WORKRUNNER))
+    dbs.apply(d, dbs.plan(d, JOB, _rec(), update=False, by=dbs.DOCUMENT_DELIVERABLES))
     fields = broker.records[-1][2]
     assert fields["cents"] == 2750 and fields["debit_now"] is True
 
@@ -410,13 +410,13 @@ def test_pages_past_the_cycles_left_plus_approved_are_refused(tmp_path, left, ap
     d, broker = _seat(tmp_path)
     broker.month.update(remaining=left, pages_remaining=left)
     if approved:
-        allowance.write_approval(d.job_dir(JOB), pages=approved, by="Scott", attempt=1)
+        allowance.write_approval(d.task_dir(JOB), pages=approved, by="Scott", attempt=1)
     if ok:
-        dbs.apply(d, dbs.plan(d, JOB, _rec(), update=False, by=dbs.WORKRUNNER))
+        dbs.apply(d, dbs.plan(d, JOB, _rec(), update=False, by=dbs.DOCUMENT_DELIVERABLES))
         assert broker.records[-1][1] == "delivered"
         return
     with pytest.raises(dbs.Refused, match="^over_allowance_unapproved: "):
-        dbs.plan(d, JOB, _rec(), update=False, by=dbs.WORKRUNNER)
+        dbs.plan(d, JOB, _rec(), update=False, by=dbs.DOCUMENT_DELIVERABLES)
     assert broker.records == [] and broker.allowance_calls[-1] == JOB  # this job's own work left out
 
 
@@ -447,7 +447,9 @@ def test_notify_reads_each_file_back_by_sha_however_long_ago_it_was_filed(tmp_pa
     monkeypatch.setattr(
         workspace_delivery.readback, "remote_sha", lambda _s, _m, fid, _scratch: asked.append(fid) or SHA
     )
-    p = dbs.plan(d, JOB, _rec(), update=False, by=dbs.WORKRUNNER, notify=True, seat_factory=lambda: seat, now=base.NOW)
+    p = dbs.plan(
+        d, JOB, _rec(), update=False, by=dbs.DOCUMENT_DELIVERABLES, notify=True, seat_factory=lambda: seat, now=base.NOW
+    )
     assert p["email"].startswith("the Operator WILL email") and asked == ["file-new"]
     assert p["checked"] == [{"file_id": "file-new", "on_matter": True, "sha256": SHA}]
     dbs.apply(d, p)
@@ -471,7 +473,7 @@ def test_notify_refuses_a_file_that_does_not_read_back(tmp_path, monkeypatch, ro
     monkeypatch.setattr(workspace_delivery.readback, "READBACK_PAUSE_SECONDS", 0)
     seat = base._MatterSeat(rows)
     with pytest.raises(dbs.Refused, match=match):
-        dbs.plan(d, JOB, _rec(), update=False, by=dbs.WORKRUNNER, notify=True, seat_factory=lambda: seat)
+        dbs.plan(d, JOB, _rec(), update=False, by=dbs.DOCUMENT_DELIVERABLES, notify=True, seat_factory=lambda: seat)
     assert broker.records == []
 
 
@@ -488,9 +490,9 @@ def test_an_update_that_reads_a_covered_file_again_is_refused(tmp_path):
     d, broker = _seat(tmp_path)
     broker.matter_covered = ["d0", "d2"]
     with pytest.raises(dbs.Refused, match="debited twice"):
-        dbs.plan(d, JOB, _rec(), update=True, by=dbs.WORKRUNNER)
+        dbs.plan(d, JOB, _rec(), update=True, by=dbs.DOCUMENT_DELIVERABLES)
     broker.matter_covered = ["d0"]
-    dbs.apply(d, dbs.plan(d, JOB, _rec(), update=True, by=dbs.WORKRUNNER))
+    dbs.apply(d, dbs.plan(d, JOB, _rec(), update=True, by=dbs.DOCUMENT_DELIVERABLES))
     assert broker.records[-1][1] == "delivered"
 
 
@@ -501,7 +503,7 @@ def _take(life: Any, jid: str) -> None:
     """The workspace takes the queued job (``workspace_task take``)."""
     from tasks.medchron import workspace_task
 
-    workspace_task.take(life.lane, jid, by=dbs.WORKRUNNER)
+    workspace_task.take(life.lane, jid, by=dbs.DOCUMENT_DELIVERABLES)
 
 
 def _rows(life: Any) -> list[dict[str, Any]]:
@@ -514,7 +516,7 @@ def _rows(life: Any) -> list[dict[str, Any]]:
 
 
 def test_on_the_real_ledger_the_cycle_moves_by_the_pages_read_and_the_cost_lands_once(
-    tmp_path, monkeypatch, real_lane_gate
+    tmp_path, monkeypatch, real_work_kind_gate
 ):
     from lifecycle_matrix import _envelope, build, teardown
 
@@ -526,9 +528,11 @@ def test_on_the_real_ledger_the_cycle_moves_by_the_pages_read_and_the_cost_lands
         first = life.submit()
         _take(life, first)
         new = _rec(covered={"covered": ["d1", "d2"], "uncovered": [], "pulled": 2})
-        dbs.apply(life.lane, dbs.plan(life.lane, first, dict(new, cents=2750), update=False, by=dbs.WORKRUNNER))
+        dbs.apply(
+            life.lane, dbs.plan(life.lane, first, dict(new, cents=2750), update=False, by=dbs.DOCUMENT_DELIVERABLES)
+        )
         after_new = client.allowance()
-        again = dbs.plan(life.lane, first, dict(new, cents=2750), update=False, by=dbs.WORKRUNNER)
+        again = dbs.plan(life.lane, first, dict(new, cents=2750), update=False, by=dbs.DOCUMENT_DELIVERABLES)
         dbs.apply(life.lane, again)
         after_repeat = client.allowance()
         # An update on the same matter: one new file, 4 pages; d1 is covered already.
@@ -540,13 +544,13 @@ def test_on_the_real_ledger_the_cycle_moves_by_the_pages_read_and_the_cost_lands
         _take(life, upd)
         twice = _rec(covered={"covered": ["d1"], "uncovered": [], "pulled": 1}, read=[{"file_id": "d1", "pages": [1]}])
         with pytest.raises(dbs.Refused, match="debited twice"):
-            dbs.plan(life.lane, upd, twice, update=True, by=dbs.WORKRUNNER)
+            dbs.plan(life.lane, upd, twice, update=True, by=dbs.DOCUMENT_DELIVERABLES)
         added = _rec(
             cents=400,
             covered={"covered": ["d9"], "uncovered": [], "pulled": 1},
             read=[{"file_id": "d9", "pages": [1, 2, 3, 4]}],
         )
-        dbs.apply(life.lane, dbs.plan(life.lane, upd, added, update=True, by=dbs.WORKRUNNER))
+        dbs.apply(life.lane, dbs.plan(life.lane, upd, added, update=True, by=dbs.DOCUMENT_DELIVERABLES))
         return {
             "before": before,
             "new": after_new,

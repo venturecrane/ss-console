@@ -87,7 +87,7 @@ def _set(path: str, owed: str, **cols: str) -> None:
 
 
 def _deliver(broker, owed: str, **body) -> dict:
-    return broker.handle({"action": "handover_deliver", "owed_id": owed, **body}, **ROOT)
+    return broker.handle({"action": "handed_deliver", "owed_id": owed, **body}, **ROOT)
 
 
 def _iso(dt: datetime) -> str:
@@ -113,13 +113,13 @@ def test_the_workspaces_message_is_the_reply_sent_word_for_word(tmp_path) -> Non
     broker = _broker(tmp_path, box)
     owed = _open(broker.audit_db_path)
     assert _deliver(broker, owed, form="answer", files=[], message=LEGAL) == {"ok": True, "delivered": True}
-    sent = broker.handle({"action": "job_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
+    sent = broker.handle({"action": "task_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
     assert sent["outcome"] == "sent"
     (body,) = box.bodies
     assert body["message"]["body"]["content"] == plain_html(f"{LEGAL}\n\n{delivered_matter.SIGN_OFF}")
     # A retry after a failed send re-renders from the record: the same words, whatever the second call says.
     assert _deliver(broker, owed, form="answer", files=[], message="Other words.")["delivered"] is False
-    row = handover_return.HandoverLedger(broker.audit_db_path).read(owed)
+    row = handover_return.HandedLedger(broker.audit_db_path).read(owed)
     assert fixed_wording.render("handover_job", row) == [f"{LEGAL}\n\n{delivered_matter.SIGN_OFF}"]
 
 
@@ -128,7 +128,7 @@ def test_a_document_delivery_carries_the_message_in_place_of_the_fixed_sentence(
     owed = _open(path)
     words = 'The memo is filed as "Memo on venue.docx".\n\nSection 2 now covers the 2031 amendment.'
     assert handover_return.deliver(path, None, owed, "new_document", FILED, None, message=words)["delivered"]
-    assert handover_return.HandoverLedger(path).read(owed)["text"] == words
+    assert handover_return.HandedLedger(path).read(owed)["text"] == words
 
 
 @pytest.mark.parametrize(
@@ -156,7 +156,7 @@ def test_with_no_message_todays_sentence_goes_out(tmp_path) -> None:
     owed = _open(path)
     assert handover_return.deliver(path, None, owed, "new_document", FILED, [])["delivered"]
     assert (
-        handover_return.HandoverLedger(path).read(owed)["text"]
+        handover_return.HandedLedger(path).read(owed)["text"]
         == 'The document is filed on the matter: "Memo on venue.docx".'
     )
 
@@ -164,10 +164,11 @@ def test_with_no_message_todays_sentence_goes_out(tmp_path) -> None:
 def test_the_row_read_says_what_this_seat_supports(tmp_path) -> None:
     broker = _broker(tmp_path, FakeMailbox())
     owed = _open(broker.audit_db_path)
-    got = broker.handle({"action": "handover_row", "owed_id": owed}, **ROOT)
+    got = broker.handle({"action": "handed_row", "owed_id": owed}, **ROOT)
     assert got["supports"] == [
         "message",
-        "handover_matter",
+        "handed_matter",
+        "handover_matter",  # the word the workspace looks for until its programs change
         "already_answered",
         "sent",
         "direct_upload",
@@ -188,7 +189,7 @@ def test_the_seat_says_direct_upload_only_because_its_connector_has_the_halves()
 
 
 def _matter(broker, owed: str, mid: str, number: str = "31-0042") -> dict:
-    return broker.handle({"action": "handover_matter", "owed_id": owed, "id": mid, "number": number}, **ROOT)
+    return broker.handle({"action": "handed_matter", "owed_id": owed, "id": mid, "number": number}, **ROOT)
 
 
 def _owed_for(path: str, ref: str) -> str:
@@ -210,7 +211,7 @@ def test_the_workspace_sets_a_matter_on_a_row_with_none_and_may_replace_its_own_
     assert handover_return.read_row(path, owed)["matter_id"] == M_TWO
     handover_settle.stage(path, owed)
     assert _matter(broker, owed, M_ONE) == {"ok": False, "error": "staged"}
-    assert broker.handle({"action": "handover_matter", "owed_id": owed}, **ROOT) == {"ok": False, "error": "bad_matter"}
+    assert broker.handle({"action": "handed_matter", "owed_id": owed}, **ROOT) == {"ok": False, "error": "bad_matter"}
 
 
 def _inferred_row(broker, ref: str = "<CAinferred1@mail.firm.example>") -> str:
@@ -427,7 +428,7 @@ def test_a_hand_reply_with_no_audit_row_ends_the_row_quietly_and_sends_nothing(t
     reply = _mail(box, 1, MAILBOX, _received() + timedelta(minutes=30))  # sent by hand: no audit row anywhere
     assert _quiet(broker, owed, reply["id"]) == {"ok": True, "delivered": True}
     assert _row(broker.audit_db_path, owed)["closed_why"] == "handover_already_answered"
-    sent = broker.handle({"action": "job_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
+    sent = broker.handle({"action": "task_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
     assert sent["outcome"] == "refused" and box.replies() == []
 
 

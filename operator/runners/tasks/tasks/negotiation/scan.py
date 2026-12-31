@@ -26,7 +26,7 @@ from .. import arrivals
 from . import look, plan_budget, seat_view, state as state_mod
 from .select import EMAILS, EXTENSIONS, extension, full_name, select
 
-LANE = "negotiation"
+WORK_KIND = "negotiation"
 #: The most papers one run reads: more than arrive between two runs, so none waits long. One run marked 27 emails as
 #: moving money, and runs name up to 20 papers beside them (2026-12-30). What a run may spend bounds it first
 #: (packs/law_ca/negotiation/batches.py ``fit``), and a paper takes 2 to 3 seconds to fetch.
@@ -182,7 +182,7 @@ def _matter(
     """One matter's files (``files``, else listed now), cursor, seed and new files. Raises when any of them
     cannot be read."""
     files = arrivals.list_files(seat, mid) if files is None else files
-    prior = arrivals.cursor(LANE, mid, data=state)
+    prior = arrivals.cursor(WORK_KIND, mid, data=state)
     m = Matter(row, files, prior, moved=set(state_mod.moves(state).get(mid) or []))
     if prior is None:
         m.seeded, early = seat_view.seed_split(
@@ -202,7 +202,7 @@ def _matter(
 
 
 __all__ = [
-    "LANE",
+    "WORK_KIND",
     "MAX_ATTEMPTS",
     "MAX_DOCS",
     "Matter",

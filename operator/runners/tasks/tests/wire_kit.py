@@ -60,13 +60,13 @@ def traffic(steps: list[dict[str, Any]]) -> dict[str, dict[str, list[Any]]]:
 
 
 def target() -> Path | None:
-    """Where a write goes: ``$JOBS_GOLDENS_OUT/wire.json`` (the integrity job),
-    the committed file (``JOBS_WRITE_WIRE`` or ``JOBS_WRITE_HOST_GOLDENS``), or
+    """Where a write goes: ``$TASKS_GOLDENS_OUT/wire.json`` (the integrity job),
+    the committed file (``TASKS_WRITE_WIRE`` or ``TASKS_WRITE_HOST_GOLDENS``), or
     nowhere (compare)."""
-    out = os.environ.get("JOBS_GOLDENS_OUT")
+    out = os.environ.get("TASKS_GOLDENS_OUT")
     if out:
         return Path(out) / "wire.json"
-    return WIRE if os.environ.get("JOBS_WRITE_WIRE") or os.environ.get("JOBS_WRITE_HOST_GOLDENS") else None
+    return WIRE if os.environ.get("TASKS_WRITE_WIRE") or os.environ.get("TASKS_WRITE_HOST_GOLDENS") else None
 
 
 def read(path: Path = WIRE) -> dict[str, Any]:

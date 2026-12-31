@@ -1,6 +1,6 @@
 """What a firm's email asks for, per listed drafting class: the one home of the ask-to-class table.
 
-The model reads it in ``drafting_job_submit``'s ``document_class`` description, the one surface every seat with the
+The model reads it in ``drafting_task_submit``'s ``document_class`` description, the one surface every seat with the
 drafting lane puts in front of it. Until 2026-12-23 the same table was typed on the routing page (its class row and
 bullet) and in document-drafter's own page, and a seat that hands requests to its workspace reads neither before it
 submits. The classes are the lane's own list (``drafting.DOCUMENT_CLASSES``); :func:`described` refuses a list this

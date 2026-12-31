@@ -44,7 +44,7 @@ _smd_bundle_unmount() {
 
 # The uids that run the jobs bundle must exec it from the mount points.
 _smd_bundle_reachable() {
-  setpriv --reuid=jobs --regid=jobs --init-groups \
+  setpriv --reuid=tasks --regid=tasks --init-groups \
     env -i PATH=/usr/bin:/bin PYTHONDONTWRITEBYTECODE=1 \
     ${SMD_LAYOUT_TASKS_PYTHON} -I -c 'import tasks.daemon, smokeball_connector' \
   && setpriv --reuid=hermes --regid=hermes --init-groups \
@@ -54,7 +54,7 @@ _smd_bundle_reachable() {
 
 # Mount <version dir>'s two trees over the image's; 0 only when both are
 # mounted and reachable. Any failure unmounts both: never half a bundle.
-_smd_bundle_mount_jobs() {
+_smd_bundle_mount_tasks() {
   local _dir="$1" _src _dst _pair
   for _pair in "tasks:${SMD_LAYOUT_TASKS_BUNDLE}" "connectors/smokeball:/opt/connectors/smokeball"; do
     _src="${_dir}/${_pair%%:*}" _dst="${_SMD_BT}${_pair#*:}"
@@ -69,11 +69,11 @@ _smd_bundle_mount_jobs() {
 }
 
 rm -rf "${SMD_BUNDLE_STATE_DIR}"
-if [ -z "${SMD_AUTHORED_LANES// /}" ]; then
+if [ -z "${SMD_AUTHORED_KINDS// /}" ]; then
   log "jobs bundle: this seat authors no job lane; nothing installed or mounted"
 else
   install -d -o root -g root -m 0755 "${SMD_BUNDLE_STATE_DIR}"
-  _smd_bundle_jobs="image"
+  _smd_bundle_tasks="image"
   _smd_bundle_out="$("${SMD_BUNDLE_PYTHON}" -I -m bundle_installer jobs)" || _smd_bundle_out=""
   if [ -n "${_smd_bundle_out}" ]; then
     # <version> TAB <version dir> [TAB <layout N, via WHAT>] (bundle_installer.__main__).
@@ -82,16 +82,16 @@ else
     _smd_bundle_dir="${_smd_bundle_rest%%$'\t'*}"
     _smd_bundle_how=""
     [ "${_smd_bundle_rest}" = "${_smd_bundle_dir}" ] || _smd_bundle_how=" (${_smd_bundle_rest#*$'\t'})"
-    if _smd_bundle_mount_jobs "${_smd_bundle_dir}"; then
-      _smd_bundle_jobs="${_smd_bundle_version}"
+    if _smd_bundle_mount_tasks "${_smd_bundle_dir}"; then
+      _smd_bundle_tasks="${_smd_bundle_version}"
       log "jobs bundle ${_smd_bundle_version}${_smd_bundle_how} mounted over ${SMD_LAYOUT_TASKS_BUNDLE} and /opt/connectors/smokeball"
     fi
   fi
-  if [ "${_smd_bundle_jobs}" = "image" ]; then
+  if [ "${_smd_bundle_tasks}" = "image" ]; then
     # Since ADR 0100 W5 the image carries no runner and no Smokeball connector:
     # an unmounted bundle on a seat that authors a lane means its lanes cannot run.
-    log "JOBS BUNDLE NOT MOUNTED: this seat authors job lanes (${SMD_AUTHORED_LANES}) and has NO job runner or Smokeball connector (reasons above); its lane self-test checks fail; heartbeat bundles.jobs=image"
+    log "JOBS BUNDLE NOT MOUNTED: this seat authors job lanes (${SMD_AUTHORED_KINDS}) and has NO job runner or Smokeball connector (reasons above); its lane self-test checks fail; heartbeat bundles.jobs=image"
   fi
-  printf '%s\n' "${_smd_bundle_jobs}" > "${SMD_BUNDLE_STATE_DIR}/jobs"
+  printf '%s\n' "${_smd_bundle_tasks}" > "${SMD_BUNDLE_STATE_DIR}/jobs"
   chmod 0644 "${SMD_BUNDLE_STATE_DIR}/jobs"
 fi

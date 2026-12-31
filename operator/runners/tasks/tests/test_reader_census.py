@@ -27,7 +27,7 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
-JOBS = Path(__file__).resolve().parents[1] / "tasks"
+TASKS = Path(__file__).resolve().parents[1] / "tasks"
 #: The one reader and downloader wave 5 builds; nothing inside it is a site.
 HOME = "matter"
 PDF_LIBS = frozenset({"pymupdf", "fitz", "pypdf"})
@@ -61,7 +61,7 @@ def _imports_pdf(tree: ast.AST) -> bool:
     return False
 
 
-def census(root: Path = JOBS) -> set[str]:
+def census(root: Path = TASKS) -> set[str]:
     """Every site in the bundle outside ``tasks/matter/``."""
     found: set[str] = set()
     for path in sorted(root.rglob("*.py")):

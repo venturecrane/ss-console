@@ -73,7 +73,7 @@ class Outcome:
     why: str = ""
 
 
-class JobReplies:
+class TaskReplies:
     """In-process once-only per turn: the relay's inline send and both
     end-of-turn hooks may all arrive for one job's wake. The caller keys it on
     the turn (session and job), so a job's later wake still sends. The broker's
@@ -101,7 +101,7 @@ class JobReplies:
 
 
 def turn_key(session_id: str, wake: tuple[str, str] | None) -> str:
-    """The :class:`JobReplies` key for one turn's wake: session and job.
+    """The :class:`TaskReplies` key for one turn's wake: session and job.
 
     Never the job alone: a job's later wake (its delivery after a failed run,
     A&P 299003, 2026-11-30) is a new session and owes its own reply. Keyed on
@@ -147,7 +147,7 @@ def owed_for(sources: Any, session_id: str) -> tuple[str, str] | None:
     (``shared/turn_sources.TurnSources``): its wake, whether it is scheduled,
     and whether the wake said the job is a redo."""
     return owed(
-        sources.wake_job(session_id),
+        sources.wake_task(session_id),
         sources.scheduled(session_id),
         redo_row,
         sources.redo(session_id),
@@ -186,7 +186,7 @@ def redo_row(wake: tuple[str, str]) -> bool:
     Raises when the broker cannot be read (:func:`owed` counts that owed)."""
     from shared.workspace_broker import request
 
-    task = request({"action": "medchron_job_status", "job_id": wake[1]}).get("job")
+    task = request({"action": "medchron_task_status", "job_id": wake[1]}).get("job")
     return isinstance(task, dict) and bool(task.get("redo_of") or task.get("reply_in_code") is True)
 
 
@@ -271,7 +271,7 @@ __all__ = [
     "ROW_CHECKED_KINDS",
     "ROW_UNREAD",
     "UNDELIVERED",
-    "JobReplies",
+    "TaskReplies",
     "Outcome",
     "code_sent",
     "deliver",

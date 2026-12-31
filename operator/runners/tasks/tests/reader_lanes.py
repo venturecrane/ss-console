@@ -211,10 +211,10 @@ def _fake_msg(mp: Any) -> None:
     mp.setattr(extract_msg, "Message", FakeMsg)
 
 
-LANES = {
+WORK_KINDS = {
     "litigation": litigation,
     "negotiation_workspace": negotiation_workspace,
     "demand": demand,
 }
 
-__all__ = ["LANES", "MODELS", "FakeMsg"]
+__all__ = ["WORK_KINDS", "MODELS", "FakeMsg"]

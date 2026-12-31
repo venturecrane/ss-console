@@ -1,7 +1,7 @@
 [
   {
-    "card_key": "1e9cc6ff1eed494a1608921889e8837f4211cea357af43878667ff6c248bcd18:job_done:delivered-1",
-    "kind": "job_done",
+    "card_key": "1e9cc6ff1eed494a1608921889e8837f4211cea357af43878667ff6c248bcd18:task_done:delivered-1",
+    "kind": "task_done",
     "received_at": "2026-11-30T10:00:00+00:00",
     "who": "paralegal@firm.example",
     "subject": "Invented subject",
@@ -14,8 +14,8 @@
     "replies": 0,
     "refused": 0,
     "failed": 0,
-    "job": {
-      "lane": "demand",
+    "task": {
+      "work_kind": "demand",
       "state": "delivered",
       "reason": null,
       "kind": null
@@ -23,8 +23,8 @@
     "who_name": null
   },
   {
-    "card_key": "4724a550166a087b8c4d95e1743c9f8c861aa491f51b5fbc10799a9cb09c5383:job_done:delivered-1",
-    "kind": "job_done",
+    "card_key": "4724a550166a087b8c4d95e1743c9f8c861aa491f51b5fbc10799a9cb09c5383:task_done:delivered-1",
+    "kind": "task_done",
     "received_at": "2026-11-30T10:00:00+00:00",
     "who": "paralegal@firm.example",
     "subject": "Invented subject",
@@ -37,8 +37,8 @@
     "replies": 0,
     "refused": 0,
     "failed": 0,
-    "job": {
-      "lane": "litigation",
+    "task": {
+      "work_kind": "litigation",
       "state": "delivered",
       "reason": null,
       "kind": "litigation-status"
@@ -46,8 +46,8 @@
     "who_name": null
   },
   {
-    "card_key": "4c5184b9f658efa3d1dda2af29bebf1391f0098fe38aeb1678920058d871ed9d:job_done:delivered-1",
-    "kind": "job_done",
+    "card_key": "4c5184b9f658efa3d1dda2af29bebf1391f0098fe38aeb1678920058d871ed9d:task_done:delivered-1",
+    "kind": "task_done",
     "received_at": "2026-11-30T10:00:00+00:00",
     "who": "paralegal@firm.example",
     "subject": "Invented subject",
@@ -60,8 +60,8 @@
     "replies": 0,
     "refused": 0,
     "failed": 0,
-    "job": {
-      "lane": "drafting",
+    "task": {
+      "work_kind": "drafting",
       "state": "delivered",
       "reason": null,
       "kind": "document-drafter.discovery_response"
@@ -69,8 +69,8 @@
     "who_name": null
   },
   {
-    "card_key": "e1fd184b6124373d03d0382b1b0fb2a9e390c56f7b1d3049e6517b7b7f0fa8d8:job_done:delivered-1",
-    "kind": "job_done",
+    "card_key": "e1fd184b6124373d03d0382b1b0fb2a9e390c56f7b1d3049e6517b7b7f0fa8d8:task_done:delivered-1",
+    "kind": "task_done",
     "received_at": "2026-11-30T10:00:00+00:00",
     "who": "paralegal@firm.example",
     "subject": "Invented subject",
@@ -83,8 +83,8 @@
     "replies": 0,
     "refused": 0,
     "failed": 0,
-    "job": {
-      "lane": "medchron",
+    "task": {
+      "work_kind": "medchron",
       "state": "delivered",
       "reason": null,
       "kind": null
@@ -92,8 +92,8 @@
     "who_name": null
   },
   {
-    "card_key": "e4f7adb28b97473579a3d8e0994b753af234d785f20a0d51ab4eaec51e0fc337:job_done:delivered-1",
-    "kind": "job_done",
+    "card_key": "e4f7adb28b97473579a3d8e0994b753af234d785f20a0d51ab4eaec51e0fc337:task_done:delivered-1",
+    "kind": "task_done",
     "received_at": "2026-11-30T10:00:00+00:00",
     "who": "paralegal@firm.example",
     "subject": "Invented subject",
@@ -106,8 +106,8 @@
     "replies": 0,
     "refused": 0,
     "failed": 0,
-    "job": {
-      "lane": "litigation",
+    "task": {
+      "work_kind": "litigation",
       "state": "delivered",
       "reason": null,
       "kind": "litigation-status.deadlines"
@@ -115,8 +115,8 @@
     "who_name": null
   },
   {
-    "card_key": "f6590761453108210e68a526457e5555496a4290aee14e4737b83bd33e9c7c5e:job_done:delivered-1",
-    "kind": "job_done",
+    "card_key": "f6590761453108210e68a526457e5555496a4290aee14e4737b83bd33e9c7c5e:task_done:delivered-1",
+    "kind": "task_done",
     "received_at": "2026-11-30T10:00:00+00:00",
     "who": "paralegal@firm.example",
     "subject": "Invented subject",
@@ -129,8 +129,8 @@
     "replies": 0,
     "refused": 0,
     "failed": 0,
-    "job": {
-      "lane": "drafting",
+    "task": {
+      "work_kind": "drafting",
       "state": "delivered",
       "reason": null,
       "kind": "document-drafter.revise_mediation_brief"
@@ -138,8 +138,8 @@
     "who_name": null
   },
   {
-    "card_key": "f908ba1d338c5bac0a5ff2fffc0b3a134377ae95f7ee6a34b3400427a1bfdf91:job_done:delivered-1",
-    "kind": "job_done",
+    "card_key": "f908ba1d338c5bac0a5ff2fffc0b3a134377ae95f7ee6a34b3400427a1bfdf91:task_done:delivered-1",
+    "kind": "task_done",
     "received_at": "2026-11-30T10:00:00+00:00",
     "who": "paralegal@firm.example",
     "subject": "Invented subject",
@@ -152,8 +152,8 @@
     "replies": 0,
     "refused": 0,
     "failed": 0,
-    "job": {
-      "lane": "litigation",
+    "task": {
+      "work_kind": "litigation",
       "state": "delivered",
       "reason": null,
       "kind": "litigation-status.discovery12"

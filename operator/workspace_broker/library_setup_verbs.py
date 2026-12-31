@@ -155,7 +155,7 @@ def record(verbs: Any, request: dict[str, Any]) -> dict[str, Any]:
     db = ledger_of(verbs)
     task_id, state, fields = str(request.get("job_id") or ""), str(request.get("state") or ""), request.get("fields")
     if db is None or not task_id or state not in STATES or not isinstance(fields, dict):
-        raise ValueError("drafting_job_record requires job_id, a known state, and a fields object")
+        raise ValueError("drafting_task_record requires job_id, a known state, and a fields object")
     row = db.record(task_id, state, dict(fields))
     kind = _audit_kind(row, state)
     if kind and row.get("prev_state") != state and row.get("live"):
@@ -209,9 +209,9 @@ def audit(verbs: Any) -> Callable[[str, dict[str, Any]], None]:
 
 def handle(verbs: Any, action: str, request: dict[str, Any], peer_uid: int | None) -> dict[str, Any]:
     """A setup job's status or record through the drafting verbs."""
-    if action == "drafting_job_status":
+    if action == "drafting_task_status":
         return status(verbs, request, full=peer_uid == 0)
-    if action == "drafting_job_record":
+    if action == "drafting_task_record":
         return record(verbs, request)
     raise ValueError(f"unsupported action for a library setup job: {action}")
 

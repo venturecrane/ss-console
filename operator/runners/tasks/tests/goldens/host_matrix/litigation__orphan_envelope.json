@@ -112,7 +112,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_status",
+          "action": "litigation_task_status",
           "job_id": "<ULID1>"
         }
       }

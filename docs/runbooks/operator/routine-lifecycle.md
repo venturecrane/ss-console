@@ -101,7 +101,7 @@ The seat's own chronology run, its update into a delivered chronology and the
 `medchron-backfill-covered.py` tool that rebuilt a covered set went with that run
 (2026-12-12, 2026-12-14): the firm's workspace makes every chronology and every update
 (`operator/packs/law_ca/chronology`), and reads what a delivered chronology covered from
-the matter's ledger rows (`medchron_job_status(matter_id=...)`).
+the matter's ledger rows (`medchron_task_status(matter_id=...)`).
 
 ## Preconditions for a reprovision
 

@@ -11,7 +11,7 @@ ORDER OF A COMMIT, and why it is this order:
    ETag, so the staged mix of old and new objects is thrown away and the next
    tick starts over.
 2. Stage every object under the lane's prefix into a hidden staging path.
-3. Own it root:jobs, dirs 0750 and files 0640 (the boot fragments' modes).
+3. Own it root:tasks, dirs 0750 and files 0640 (the boot fragments' modes).
 4. Validate it with the bundle venv. Exit 0 adopts; exit 1 is a refusal (the
    version is removed and the live copy kept); anything else means the
    validator could not run, which keeps the live copy and retries next tick
@@ -126,7 +126,7 @@ class Lane:
 #: Every lane whose inputs the vault holds, with its broker copy. negotiation
 #: and note have no firm inputs; marketing's registers are read by the gateway
 #: and stay a boot-time fetch.
-LANES: tuple[Lane, ...] = (
+WORK_KINDS: tuple[Lane, ...] = (
     Lane("demand", "demand-firm.yaml"),
     Lane("drafting", "drafting-firm.yaml"),
     Lane("litigation", "litigation-firm.yaml", broker_copy="litigation-broker-firm.yaml"),
@@ -136,19 +136,19 @@ LANES: tuple[Lane, ...] = (
     # library/roster.py, validated by ``python -m tasks.attorneys.firm``).
     Lane("attorneys", "attorneys.json", public=True),
 )
-LANES_BY_NAME = {lane.name: lane for lane in LANES}
+LANES_BY_NAME = {lane.name: lane for lane in WORK_KINDS}
 #: Firm inputs that are not a lane: watched on every seat that authors any lane
 #: (the only seats with a jobs runner to validate them and a reader to use them).
 SHARED_INPUTS = ("attorneys",)
 
 
 def authored_lanes(raw: str | None) -> tuple[Lane, ...]:
-    """The lanes of ``SMD_AUTHORED_LANES`` (a comma list) that have firm inputs,
+    """The lanes of ``SMD_AUTHORED_KINDS`` (a comma list) that have firm inputs,
     and the shared inputs when any lane is authored."""
     names = {part.strip() for part in (raw or "").split(",") if part.strip()}
     if names:
         names |= set(SHARED_INPUTS)
-    return tuple(lane for lane in LANES if lane.name in names)
+    return tuple(lane for lane in WORK_KINDS if lane.name in names)
 
 
 def etag8(etag: object) -> str | None:
@@ -349,7 +349,7 @@ class FirmInputsApplier:
             return
         for root, _dirs, files in os.walk(path):
             self.chown(root, 0, gid)
-            # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions - root:jobs 0750 is the lane inputs' boot mode (entrypoint lane fragments): the jobs child must traverse it and nobody else may; 0755 only for the attorney roster, which the gateway reads and only root writes
+            # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions - root:tasks 0750 is the lane inputs' boot mode (entrypoint lane fragments): the jobs child must traverse it and nobody else may; 0755 only for the attorney roster, which the gateway reads and only root writes
             os.chmod(root, dmode)
             for name in files:
                 p = os.path.join(root, name)
@@ -522,7 +522,7 @@ class FirmInputsApplier:
             _remove(stage)
             return Outcome.RETRY
         try:
-            self._own(stage, "jobs", lane.public)
+            self._own(stage, "tasks", lane.public)
         except (OSError, KeyError) as exc:
             logger.error(
                 "firm_inputs_applier: %s could not own the staged copy (%s); retrying",
@@ -652,7 +652,7 @@ __all__ = [
     "DEFAULT_CONFIG_DIR",
     "DEFAULT_STATE_DIR",
     "KEEP_VERSIONS",
-    "LANES",
+    "WORK_KINDS",
     "LANES_BY_NAME",
     "SHARED_INPUTS",
     "LEGACY_LABEL",

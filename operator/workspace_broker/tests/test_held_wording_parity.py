@@ -2,7 +2,7 @@
 works with the switch on or off.
 
 No skill carries held wording since 2026-12-27: the broker refuses every held
-reply of the kinds that had any (``work_kinds.SILENT_STOP_JOB_KINDS``).
+reply of the kinds that had any (``work_kinds.SILENT_STOP_TASK_KINDS``).
 """
 
 from __future__ import annotations
@@ -61,7 +61,7 @@ PENDING_SKILLS = {
     "demand": SKILLS / "demand-letter-drafter",
     "drafting": SKILLS / "document-drafter",
 }
-#: Lanes no skill sends: the broker sends their one reply in code (job_note_send), so no DELIVER section
+#: Lanes no skill sends: the broker sends their one reply in code (task_note_send), so no DELIVER section
 #: carries their words. The hand-over (handover_return.py, reply_binding CODE_ONLY_KINDS).
 CODE_ONLY_WORK_KINDS = {"handover", "note"}  # the note: note_send sends its recorded words (2026-12-12)
 #: sha256 of each DELIVER section with the block taken out: main's composing rules
@@ -72,9 +72,10 @@ COMPOSE_BRANCH_SHA256 = {
     # 2026-12-27: re-pinned, both: words for a hold or an ending no seat can reach are gone, and the
     # Product Definition's words are used. What is sent on a delivery, and to whom, did not change.
     # 2026-12-28, litigation: re-pinned for a move of cases, whose list the broker now writes and sends itself.
-    "litigation": "8a7ab5b9d06c256ee83ee4e41f302612cc13648e3a314b8db10aea8c9ab015e9",
-    "medchron": "713138e018a23ce2654129223ae50c11132b2801521f626aa34d592d4ad7adf6",
-    "negotiation": "fcd27092664680450b0e6a76b3ac4ee238a88d8153194050a2eab98c0e64c72f",
+    # 2026-12-30, all three: re-pinned for the tools' names alone (``medchron_task_status``, its old name before).
+    "litigation": "bde5244c1431958f3fcac4b0d2fac49040435c9ff253b8ce214199071704d286",
+    "medchron": "7e2804387c52e492657dff30c0438f99805eff312873f9f50edf97afc75b1c79",
+    "negotiation": "8aef04c202e4d9234a81eb445fc4382bbd7ce7db0f8afbb5f47c903a6eeda7d0",
 }
 
 

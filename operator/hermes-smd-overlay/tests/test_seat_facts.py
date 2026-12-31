@@ -1423,7 +1423,7 @@ _REGISTERS = _DRAFTING / "fixtures" / "marketing-registers.example.yaml"
 
 def _marketing_raw() -> dict:
     raw = _raw_config()
-    raw["seat"] = {"kind": "customer", "product": "operator", "role": "marketing"}
+    raw["seat"] = {"kind": "customer", "role": "marketing"}
     raw["scope"] = {
         "inbound_allow_from": ["a@example-firm.test", "b@example-firm.test"],
         "admins": ["a@example-firm.test", "@example-firm.test", 7],

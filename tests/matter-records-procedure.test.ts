@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
  * On 11-02/03 a records request ran inside the Operator's chat turn: the model
  * chose which files to search, how often and with what words, retyped the
  * finder's page ranges and got them wrong, and nothing in a turn can stop spend.
- * The turn now makes one submit (`records_job_submit`) and says nothing about
+ * The turn now makes one submit (`records_task_submit`) and says nothing about
  * the request; the workspace's one reply carries the papers. This pins that text,
  * and pins that the in-turn procedure (the page finder, the stage tool and the
  * facts marker) is gone from every skill the model reads.
@@ -17,7 +17,7 @@ import { describe, expect, it } from 'vitest'
 
 const ROUTER = 'operator/skills/matter-inbox-router/SKILL.md'
 const RECORDS = 'operator/skills/matter-records/SKILL.md'
-const TOOL = 'operator/hermes-smd-overlay/plugins/hermes-smd-lanes/records.py'
+const TOOL = 'operator/hermes-smd-overlay/plugins/hermes-smd-tasks/records.py'
 const HEADING = '## Requests for matter records'
 const WITHDRAWN = ['find_pages_in_file', 'stage_matter_files', '[[FILE FACTS]]']
 
@@ -47,7 +47,7 @@ describe('matter records procedure (router)', () => {
   })
 
   it('submits when the submit tool is present, and says nothing of a `none` request', () => {
-    expect(body).toMatch(/\*\*If `records_job_submit` is among your tools\*\*/)
+    expect(body).toMatch(/\*\*If `records_task_submit` is among your tools\*\*/)
     expect(body).toMatch(/pass(?:ing)? the matter number exactly as the email writes it/)
     expect(body).toMatch(
       /When it says `none`, never tell the colleague the request was received, queued or refused, and then follow the answer's `instruction`/
@@ -86,12 +86,21 @@ describe('matter records procedure (router)', () => {
     )
   })
 
-  it('on a seat without the kind of work, replies in one fixed line and attaches nothing', () => {
-    expect(body).toMatch(/\*\*If it is not\*\*, reply in one line, and only this line:/)
-    expect(body).toContain(
-      '"We have your request for these records, and they will be sent to you in this thread."'
+  // 2026-12-30: this branch promised the papers with no tool called, and nothing held
+  // the promise. The look-into sentence opens a row in the broker for the workspace
+  // (operator/workspace_broker/tests/test_promise_owed.py).
+  it('without the submit tool, says only the sentence the broker holds a row for', () => {
+    const rubric = readFileSync(
+      'operator/skills/matter-inbox-router/references/routing-rubric.md',
+      'utf8'
     )
-    expect(body).toMatch(/Search no file and attach nothing/)
+    for (const text of [body, rubric]) {
+      expect(text).toMatch(
+        /If it is not(?:\*\*)?, search no file, attach nothing, and reply in one line, and only this line: "Let me look into that\. I'll reply in this thread\."/
+      )
+      expect(text).not.toMatch(/they will be sent to you/)
+    }
+    expect(body).not.toMatch(/SMD reads every request/)
   })
 
   it('carries its absolute guards', () => {

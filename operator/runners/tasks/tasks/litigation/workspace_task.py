@@ -25,20 +25,20 @@ route ran held on one item; this route runs the code that prints "Not in file" i
 The take, progress, release and end are every lane's (``tasks.workspace_take``); this module binds them to
 the litigation lane:
 
-* the WAITING ROW is ``queued`` (the broker's ``litigation_job_submit`` queues a request or the weekday
+* the WAITING ROW is ``queued`` (the broker's ``litigation_task_submit`` queues a request or the weekday
   schedule's run), and the release edge ``running -> queued`` is the ledger's ``RELEASE_EDGE``
   (``workspace_broker/litigation_ledger.py``), admitted only off a ``workrunner`` reason;
 * a stage note keeps 40 characters (the ledger's ``stage`` column).
 
 ``inputs`` is what the workspace runs the job from, read on the seat and never written: the job file the
-seat's own route would have written (``LitigationLane.job_doc``: the envelope, the slug, the month's spend
+seat's own route would have written (``LitigationWorkKind.job_doc``: the envelope, the slug, the month's spend
 and the firm's two caps), the firm's litigation settings (sent whole so the workspace loads them with the
 lane's own loader), whether the cycle's list allowance stops this list (``_allowance_reason``), and with
 ``--with-state`` the lane's state (each matter's last delivered values), which the workspace keeps from its
 first job on. ``--dry`` (a $0 dry sitting of the workspace, workrunner_adapters/dry_sitting.py, which never
 takes a job) reads any job the ledger holds without the take, still read only and still the workspace's own.
 ``allowance`` records that stop exactly as the seat's route did (held, SMD paged, the firm told
-nothing). ``deliver`` hands the run's verdict to the lane's own report (``LitigationLane._report``): the
+nothing). ``deliver`` hands the run's verdict to the lane's own report (``LitigationWorkKind._report``): the
 ledger's ending, SMD paged on a hold or a failure, and the DELIVER wake that replies to the firm.
 """
 
@@ -84,7 +84,6 @@ BINDING = wt.Binding(
         litigation_work_kind.QUEUE_ENV,
         litigation_work_kind.INPUTS_ENV,
         litigation_work_kind.STATE_ENV,
-        litigation_work_kind.TEXTCACHE_ENV,
         page_store.ENV,
     ),
 )
@@ -92,7 +91,7 @@ BINDING = wt.Binding(
 
 def build() -> Any:
     """The litigation lane as the seat runs it, or None when the seat runs none."""
-    return litigation_work_kind.build_lane(daemon_mod.build())
+    return litigation_work_kind.build_work_kind(daemon_mod.build())
 
 
 def take(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
@@ -169,7 +168,7 @@ def _readable(d: Any, job_id: str, by: str, dry: bool) -> None:
 def _dry_envelope(d: Any, job_id: str) -> dict[str, Any]:
     """A job's envelope for a dry read: its job dir's copy once taken, else the queue's (never taken). Raises
     OSError or ValueError when neither can be read."""
-    for path in (Path(d.job_dir(job_id)) / "envelope.json", Path(d.queue) / f"{job_id}.json"):
+    for path in (Path(d.task_dir(job_id)) / "envelope.json", Path(d.queue) / f"{job_id}.json"):
         if path.is_file():
             got = json.loads(path.read_text(encoding="utf-8"))
             if not isinstance(got, dict):
@@ -217,7 +216,7 @@ def _work_kind_read(d: Any, job_id: str, by: str, dry: bool = False) -> None:
     Read only either way. Raises Refused."""
     if job_id == SEED:
         if by != wt.PREFIX:
-            raise Refused(f"the no-job read is the firm's workspace's ({wt.PREFIX}) only")
+            raise Refused(f"the no-task read is the firm's workspace's ({wt.PREFIX}) only")
         return
     _readable(d, job_id, by, dry)
 
@@ -280,7 +279,7 @@ def deliver(d: Any, job_id: str, verdict_path: str, *, by: str) -> dict[str, Any
         raise Refused(f"the verdict could not be read: {exc}") from exc
     if not isinstance(v, dict) or v.get("verdict") not in EXIT:
         raise Refused("the verdict names no ending (delivered, held or failed)")
-    verdict_mod.write(d.job_dir(job_id), json.dumps(v))
+    verdict_mod.write(d.task_dir(job_id), json.dumps(v))
     state = d._report(job_id, EXIT[str(v["verdict"])], "")
     if state == "delivered":
         # The take's own reason is not the delivered row's: a reason left on a delivered row once told a

@@ -28,7 +28,7 @@ import json
 import re
 from typing import Any
 
-from shared.tasks_client import JobsBrokerClient, JobsBrokerError
+from shared.tasks_client import TasksBrokerClient, TasksBrokerError
 
 from .demand import STRING, _origin, _schema, handed
 
@@ -44,7 +44,7 @@ def _refuse(reason: str) -> str:
     return json.dumps({"accepted": False, "reason": reason}, ensure_ascii=False)
 
 
-def records_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
+def records_task_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> str:
     origin = _origin(session_id)
     if origin is None or not origin.sender_address:
         return _refuse(
@@ -88,8 +88,8 @@ def records_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> 
         # The broker's key is matter_id; it takes a number as written.
         envelope["matter_id"] = " ".join(matter.split())
     try:
-        resp = JobsBrokerClient().records_submit(envelope)
-    except JobsBrokerError as exc:
+        resp = TasksBrokerClient().records_submit(envelope)
+    except TasksBrokerError as exc:
         return _refuse(f"the request could not be submitted: {exc}")
     passed = handed(resp, origin)
     if passed is not None:
@@ -100,7 +100,7 @@ def records_job_submit(args: dict[str, Any], session_id: str = "", **_: Any) -> 
 
 
 TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
-    "records_job_submit": (
+    "records_task_submit": (
         "Submit a matter-records request for the person whose email opened this turn: any ask for "
         "documents from one matter's file, named or by kind (every parent statement, all the "
         "adjuster's emails), PDFs or saved emails. Never search, list, read or name the matter's "
@@ -119,9 +119,9 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
                 },
             }
         ),
-        records_job_submit,
+        records_task_submit,
     ),
 }
 
 
-__all__ = ["TOOLS", "records_job_submit"]
+__all__ = ["TOOLS", "records_task_submit"]

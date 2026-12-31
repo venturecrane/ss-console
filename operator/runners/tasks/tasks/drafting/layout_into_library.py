@@ -170,7 +170,7 @@ def settle(run: Any, made_in: Any, prec: LP.Precedence, store: Any) -> dict[str,
 # ---- the daemon's half ---------------------------------------------------------------------
 def _record(d: Any, job_id: str) -> dict[str, Any]:
     try:
-        doc = json.loads((d.job_dir(job_id) / "data" / RECORD_NAME).read_text("utf-8"))
+        doc = json.loads((d.task_dir(job_id) / "data" / RECORD_NAME).read_text("utf-8"))
     except (OSError, ValueError):
         return {}
     return doc if isinstance(doc, dict) else {}

@@ -2,7 +2,7 @@
 
 WHY A MODULE OF ITS OWN (2026-11-20). The seat reads a Graph email's HTML body
 as text with :func:`html_to_text` (``shared/msgraph_client``), and the broker reads
-the same mailbox in ``firm_answer``, ``handover_mail`` and ``nothing_asked``. A
+the same mailbox in ``firm_answer``, ``handed_mail`` and ``nothing_asked``. A
 second converter there gave different lines for the same HTML (an unclosed
 ``<p>``, a ``<style>`` block), so one email read two ways. The broker runs in its own virtualenv and imports
 nothing from the overlay, so it carries a byte-identical copy written by

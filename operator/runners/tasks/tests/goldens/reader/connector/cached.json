@@ -352,9 +352,6 @@
     }
   },
   "env_stores": {
-    "JOBS_DATA_DIR": {},
-    "JOBS_LITIGATION_TEXTCACHE_DIR": {},
-    "JOBS_TEXTCACHE_DIR": {},
     "SMD_POST_JOURNAL_DIR": {},
     "SMOKEBALL_EXTRACT_CACHE_DIR": {
       "<sha:cover_scans>.p2.6036f2d4c7146aa5.json": {
@@ -417,6 +414,8 @@
         "pages": 8,
         "text": "[p.1]\nTRANSCRIPT OF scan8 PAGE 1\n\n[p.2]\nTRANSCRIPT OF scan8 PAGE 2\n\n[p.3]\nTRANSCRIPT OF scan8 PAGE 3\n\n[p.4]\nTRANSCRIPT OF scan8 PAGE 4\n\n[p.5]\nTRANSCRIPT OF scan8 PAGE 5\n\n[p.6]\nTRANSCRIPT OF scan8 PAGE 6\n\n[p.7]\nTRANSCRIPT OF scan8 PAGE 7\n\n[p.8]\nTRANSCRIPT OF scan8 PAGE 8"
       }
-    }
+    },
+    "TASKS_DATA_DIR": {},
+    "TASKS_TEXTCACHE_DIR": {}
   }
 }

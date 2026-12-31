@@ -8,7 +8,7 @@ reached the firm. So a kind of job that has not passed a full run on this
 seat's own data waits (``work_kind_proof.py``) until SMD runs it this way
 (``proof_run.py``).
 
-The daemon sets ``JOBS_PROOF_RUN=1`` in the child's environment and
+The daemon sets ``TASKS_PROOF_RUN=1`` in the child's environment and
 nothing else does: the broker's envelope cannot, so a firm request can never
 turn itself into a proof run, nor a proof run into a delivery. Each runner
 reads :func:`active` at its write stage and returns a ``dry_run`` verdict
@@ -22,7 +22,7 @@ from __future__ import annotations
 import os
 from typing import Any
 
-PROOF_ENV = "JOBS_PROOF_RUN"
+PROOF_ENV = "TASKS_PROOF_RUN"
 #: The outcome a proof run ends with when it reached the write stage clean.
 OUTCOME = "dry_run"
 #: The chronology's stop: everything before the upload ran for real.

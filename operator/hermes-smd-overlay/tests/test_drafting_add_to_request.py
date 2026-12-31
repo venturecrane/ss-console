@@ -118,9 +118,9 @@ def seat(monkeypatch, tmp_path):
         thread_ref=THREAD,
         body="Please draft the special interrogatories.",
     )
-    mod = load_plugin("hermes-smd-lanes").drafting
+    mod = load_plugin("hermes-smd-tasks").drafting
     client = _Client()
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda **_: client)
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda **_: client)
     _clear()
     yield mod, client
     _clear()
@@ -138,7 +138,7 @@ def _indexed(sender: str = ADMIN, body: str = WORDS, thread: str = THREAD) -> No
 
 
 def _ask(mod, **args) -> dict:
-    return json.loads(mod.drafting_job_add_to_request({"job_id": JOB, **args}, session_id=SESSION))
+    return json.loads(mod.drafting_task_add_to_request({"job_id": JOB, **args}, session_id=SESSION))
 
 
 def test_the_words_and_the_thread_are_the_index_rows_never_the_models(seat) -> None:
@@ -156,10 +156,10 @@ def test_the_words_and_the_thread_are_the_index_rows_never_the_models(seat) -> N
 
 def test_the_tool_schema_takes_only_the_task(seat) -> None:
     mod, _client = seat
-    schema = mod.TOOLS["drafting_job_add_to_request"][1]
+    schema = mod.TOOLS["drafting_task_add_to_request"][1]
     assert set(json.dumps(schema).split('"properties": {"')[1].split('"')[:1]) == {"job_id"}
     assert "words" not in json.dumps(schema)
-    assert classify_tool("drafting_job_add_to_request").action_class is ActionClass.INTERNAL_WRITE
+    assert classify_tool("drafting_task_add_to_request").action_class is ActionClass.INTERNAL_WRITE
 
 
 def test_a_turn_no_email_opened_adds_nothing(seat) -> None:
@@ -337,13 +337,13 @@ def test_a_delivered_draft_that_cannot_be_read_falls_back_to_the_models_submit(
     client.answer.update({"result": "job_ended", "state": "delivered", "job_id": JOB})
 
     def down(_task_id=None):
-        raise mod.JobsBrokerError("down")
+        raise mod.TasksBrokerError("down")
 
     monkeypatch.setattr(client, "drafting_status", down)
     _indexed()
     _email()
     out = _ask(mod)
-    assert out["next"] == "drafting_job_submit" and "say" not in out and client.submitted == []
+    assert out["next"] == "drafting_task_submit" and "say" not in out and client.submitted == []
 
 
 def test_a_thank_you_about_a_delivered_draft_is_no_change_and_no_reply(seat) -> None:
@@ -372,7 +372,7 @@ def test_an_email_naming_no_response_is_the_models_to_submit(seat) -> None:
     _indexed()
     _email()
     out = _ask(mod)
-    assert client.submitted == [] and out["next"] == "drafting_job_submit" and "say" not in out
+    assert client.submitted == [] and out["next"] == "drafting_task_submit" and "say" not in out
 
 
 def test_new_documents_asked_past_a_drafts_read_are_their_own_request(seat) -> None:
@@ -383,7 +383,7 @@ def test_new_documents_asked_past_a_drafts_read_are_their_own_request(seat) -> N
     _indexed()
     _email()
     out = _ask(mod)
-    assert out["next"] == "drafting_job_submit" and "say" not in out
+    assert out["next"] == "drafting_task_submit" and "say" not in out
     assert out["instruction"] == mod.NEW_ASK_INSTRUCTION
 
 
@@ -394,7 +394,7 @@ def test_a_closed_door_addition_the_broker_queued_gets_the_revise_acknowledgment
     client.answer.update(
         {
             "result": "compose_started",
-            "queued_job_id": "01J2",
+            "queued_task_id": "01J2",
             "document_class": "discovery_response",
         }
     )
@@ -406,7 +406,7 @@ def test_a_closed_door_addition_the_broker_queued_gets_the_revise_acknowledgment
 
 
 @pytest.mark.parametrize(
-    "answer", [{}, {"smd_told": False}, {"queued_job_id": "  "}, {"smd_noted": True}]
+    "answer", [{}, {"smd_told": False}, {"queued_task_id": "  "}, {"smd_noted": True}]
 )
 def test_a_closed_door_addition_never_tells_the_firm_to_ask_again(seat, answer) -> None:
     """A closed-door addition neither queued nor owed (an older broker, a failed
@@ -431,7 +431,7 @@ def test_a_submit_that_collides_with_a_running_draft_carries_the_words_there(sea
     mod, client = seat
     _indexed()
     _email()
-    out = json.loads(mod.drafting_job_submit(MATTER, session_id=SESSION))
+    out = json.loads(mod.drafting_task_submit(MATTER, session_id=SESSION))
     assert out["accepted"] is False and out["applied"] is True and "job_id" not in out
     assert client.calls[0]["words"] == WORDS and "We added" in out["say"]
 
@@ -443,9 +443,9 @@ def test_a_broker_that_does_not_answer_says_not_added(seat, monkeypatch) -> None
 
     class _Down:
         def drafting_add_to_request(self, **_):
-            raise mod.JobsBrokerError("down")
+            raise mod.TasksBrokerError("down")
 
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda **_: _Down())
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda **_: _Down())
     out = _ask(mod)
     assert out["result"] == "not_confirmed" and out["say"] == LOOK_INTO
 
@@ -458,5 +458,5 @@ def test_a_submit_handed_to_the_workspace_carries_nothing_to_the_running_draft(s
                             "handed_to_workspace": True, "smd_told": False}  # fmt: skip
     _indexed()
     _email()
-    out = json.loads(mod.drafting_job_submit(MATTER, session_id=SESSION))
+    out = json.loads(mod.drafting_task_submit(MATTER, session_id=SESSION))
     assert client.calls == [] and out["say"] == mod.SAY_NONE and out["accepted"] is False

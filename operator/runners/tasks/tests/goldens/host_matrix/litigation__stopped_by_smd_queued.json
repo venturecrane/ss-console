@@ -227,7 +227,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_record",
+          "action": "litigation_task_record",
           "fields": {
             "cents": 0,
             "reason": "stopped_by_smd: by smd@example.test: matrix stop"

@@ -146,12 +146,12 @@ def test_a_wake_is_numbered_past_every_wake_the_task_already_posted(state, seq):
 def test_every_waking_work_kind_posts_through_the_numbered_dispatch():
     """drafting, demand, negotiation, litigation and the
     chronology lane all wake through ``Daemon._dispatch_wakes``."""
-    from tasks.demand_work_kind import DemandLane
-    from tasks.drafting_work_kind import DraftingLane
-    from tasks.litigation_work_kind import LitigationLane
-    from tasks.negotiation_work_kind import NegotiationLane
-    from tasks.medchron.lane import MedchronLane
+    from tasks.demand_work_kind import DemandWorkKind
+    from tasks.drafting_work_kind import DraftingWorkKind
+    from tasks.litigation_work_kind import LitigationWorkKind
+    from tasks.negotiation_work_kind import NegotiationWorkKind
+    from tasks.medchron.lane import MedchronWorkKind
 
-    for cls in (DraftingLane, DemandLane, NegotiationLane, LitigationLane, MedchronLane):
+    for cls in (DraftingWorkKind, DemandWorkKind, NegotiationWorkKind, LitigationWorkKind, MedchronWorkKind):
         assert cls._dispatch_wakes is Daemon._dispatch_wakes, cls.__name__
         assert cls.dispatch_wakes is Daemon.dispatch_wakes, cls.__name__

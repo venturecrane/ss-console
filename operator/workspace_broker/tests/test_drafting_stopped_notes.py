@@ -13,7 +13,7 @@ THE RULES, each with the mutation that breaks it:
    DELIVER turn has no binding to send on. Mutation: drop the
    ``stop_note.held_silent`` branch in ``reply_binding._verify_job`` and a held
    job binds to its old held words.
-2. ``job_note_send`` sends nothing for a stopped job and answers ``not_owed``
+2. ``task_note_send`` sends nothing for a stopped job and answers ``not_owed``
    with the state, the class, the key and the reason SMD's page names.
    Mutation: drop its early ``stop_class`` return and an older broker path
    could reach the send.
@@ -55,7 +55,9 @@ def _job(tmp_path: Path, path: list[tuple[str, str]]) -> str:
 
 
 def _note(broker, job: str, uid: int = 0, pid: int = ROOT_PID) -> dict:
-    return broker.handle({"action": "job_note_send", "kind": "drafting_job", "job_id": job}, peer_pid=pid, peer_uid=uid)
+    return broker.handle(
+        {"action": "task_note_send", "kind": "drafting_job", "job_id": job}, peer_pid=pid, peer_uid=uid
+    )
 
 
 #: (name, ledger path, the class SMD's page names, the bind's refusal code)
@@ -88,7 +90,18 @@ CASES = [
         "failed",
         "job_failed",
     ),
-    ("lane_unproven", [("submitted", "lane_unproven: document-drafter.discovery_set")], "waiting", "not_ended"),
+    (
+        "task_for_workspace",
+        [("submitted", "task_for_workspace: document-drafter.discovery_set")],
+        "waiting",
+        "not_ended",
+    ),
+    (
+        "noted before 2026-12-30",
+        [("submitted", "lane_unproven: document-drafter.discovery_set")],
+        "waiting",
+        "not_ended",
+    ),
 ]
 IDS = [c[0] for c in CASES]
 
@@ -172,7 +185,7 @@ def test_no_stopped_wording_is_left_to_send() -> None:
     """Rule 4: the broker renders nothing for a failed or waiting drafting job,
     and no "not ready yet" note survives anywhere in the wording tables."""
     assert fixed_wording.render("drafting_job", {"state": "failed", "matter_number": "900201"}) == []
-    assert fixed_wording.render("drafting_job", {"state": "submitted", "reason": "lane_unproven: x"}) == []
+    assert fixed_wording.render("drafting_job", {"state": "submitted", "reason": "task_for_workspace: x"}) == []
     assert not hasattr(fixed_wording, "STOPPED") and not hasattr(fixed_wording, "stopped_class")
     assert not any("not ready yet" in t for _work_kind, _key, t in fixed_wording.delivered_templates())
 
@@ -189,18 +202,18 @@ def test_other_work_kinds_are_untouched() -> None:
 def test_task_note_send_is_root_only_and_drafting_only(tmp_path: Path) -> None:
     task = _job(tmp_path, [("running", ""), ("delivered", "")])
     box = _box()
-    with pytest.raises(PermissionError, match="job_note_send is not permitted"):
+    with pytest.raises(PermissionError, match="task_note_send is not permitted"):
         _note(_broker(tmp_path, box), task, uid=AGENT_UID, pid=GATEWAY_PID)
     assert box.replies() == []
     with pytest.raises(Exception, match="sends only"):
         from workspace_broker import task_notes
 
-        task_notes.send_verb(_broker(tmp_path, box), "job_note_send", {"kind": "demand_job", "job_id": task}, 1, 0)
+        task_notes.send_verb(_broker(tmp_path, box), "task_note_send", {"kind": "demand_job", "job_id": task}, 1, 0)
 
 
 def test_the_broker_and_the_runner_read_one_silent_list() -> None:
     """One list (2026-12-11): ``SILENT_KINDS`` is the generated
-    ``SILENT_STOP_JOB_KINDS``, and the runner's copy of that generated module
+    ``SILENT_STOP_TASK_KINDS``, and the runner's copy of that generated module
     holds the same kinds, so the runner's reply watch skips exactly the held
     jobs this broker refuses a reply (tasks/proof/watch.py ``arm_reply_watch``).
     FALSIFIER: give stop_note its own literal set again, or edit one generated
@@ -211,13 +224,13 @@ def test_the_broker_and_the_runner_read_one_silent_list() -> None:
     (value,) = [
         n.value
         for n in tree.body
-        if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == "SILENT_STOP_JOB_KINDS"
+        if isinstance(n, ast.AnnAssign) and getattr(n.target, "id", "") == "SILENT_STOP_TASK_KINDS"
     ]
-    assert stop_note.SILENT_KINDS == frozenset(work_kinds.SILENT_STOP_JOB_KINDS) == frozenset(ast.literal_eval(value))
+    assert stop_note.SILENT_KINDS == frozenset(work_kinds.SILENT_STOP_TASK_KINDS) == frozenset(ast.literal_eval(value))
     note = ast.parse((root / "workspace_broker" / "stop_note.py").read_text(encoding="utf-8"))
     (assigned,) = [
         n.value
         for n in note.body
         if isinstance(n, ast.Assign) and [getattr(t, "id", "") for t in n.targets] == ["SILENT_KINDS"]
     ]
-    assert ast.unparse(assigned) == "frozenset(SILENT_STOP_JOB_KINDS)"
+    assert ast.unparse(assigned) == "frozenset(SILENT_STOP_TASK_KINDS)"

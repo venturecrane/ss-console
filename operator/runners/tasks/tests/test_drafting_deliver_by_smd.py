@@ -29,7 +29,7 @@ from workspace_broker.server import Broker
 from tasks import daemon as daemon_mod, drafting_work_kind
 from tasks.broker_client import BrokerError
 from tasks.drafting import deliver_by_smd as dbs
-from tasks.drafting_work_kind import DraftingBroker, DraftingLane
+from tasks.drafting_work_kind import DraftingBroker, DraftingWorkKind
 
 GATEWAY_PID = 4242
 AGENT_UID = 10000
@@ -125,7 +125,7 @@ def seat(tmp_path):
     client = _Client(broker)
     run_dir = tmp_path / "run"
     (run_dir / "drafting-queue").mkdir(parents=True)
-    work_kind = DraftingLane(
+    work_kind = DraftingWorkKind(
         run_dir=run_dir,
         broker=DraftingBroker(client),
         runner_cmd=[os.environ.get("PYTHON", "python3"), "-c", "raise SystemExit(9)"],
@@ -145,16 +145,16 @@ def _ended(seat, how: str) -> str:
     ended ``how``: held, failed, or stopped by SMD (``tasks.stop``)."""
     broker, _client, work_kind, _db, queue = seat
     out = broker.handle(
-        {"action": "drafting_job_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
+        {"action": "drafting_task_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
     jid = out["job_id"]
-    jd = work_kind.job_dir(jid)
+    jd = work_kind.task_dir(jid)
     jd.mkdir(parents=True)
     (queue / f"{jid}.json").replace(jd / "envelope.json")  # the claim moves it into the job dir
 
     def record(state, fields):
         broker.handle(
-            {"action": "drafting_job_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
+            {"action": "drafting_task_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
         )
 
     if how == "running":
@@ -312,7 +312,7 @@ def test_another_live_task_for_the_same_request_is_refused_before_any_write(seat
     broker, client, work_kind, db, _q = seat
     jid = _ended(seat, "stopped")
     again = broker.handle(
-        {"action": "drafting_job_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
+        {"action": "drafting_task_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
     assert again["accepted"]
     with pytest.raises(dbs.Refused, match=f"job {again['job_id']} is live for the same request email"):
@@ -326,12 +326,12 @@ def test_a_write_that_fails_part_way_exits_3_not_a_traceback(seat, monkeypatch, 
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(drafting_work_kind, "build_lane", lambda _d: work_kind)
+    monkeypatch.setattr(drafting_work_kind, "build_work_kind", lambda _d: work_kind)
     monkeypatch.setattr(dbs.hand_delivery, "daemon_env", lambda _names: {})
     assert dbs.main([jid, str(rec), "--by", "pat", "--dry-run"]) == 0
     out = capsys.readouterr().out
     digest = json.loads(out[: out.rindex("}") + 1])["digest"]
-    client.fail_once.add("drafting_job_record")
+    client.fail_once.add("drafting_task_record")
     assert dbs.main([jid, str(rec), "--by", "pat", "--confirm", digest]) == 3
     assert "FAILED PARTWAY" in capsys.readouterr().err
 
@@ -344,9 +344,9 @@ def test_the_daemon_env_is_read_by_name_only(tmp_path, daemon):
     (proc / "7" / "environ").write_bytes(b"CUSTOMER_SLUG=wrong\0")
     (proc / "42").mkdir()
     (proc / "42" / "cmdline").write_bytes(b"/opt/tasks/.venv/bin/python\0-m\0" + daemon + b"\0")
-    (proc / "42" / "environ").write_bytes(b"CUSTOMER_SLUG=example\0SECRET_KEY=s3cr3t\0SMD_JOBS_RUN_DIR=/run/x\0")
-    got = dbs.hand_delivery.daemon_env(["CUSTOMER_SLUG", "SMD_JOBS_RUN_DIR"], proc=proc)
-    assert got == {"CUSTOMER_SLUG": "example", "SMD_JOBS_RUN_DIR": "/run/x"}
+    (proc / "42" / "environ").write_bytes(b"CUSTOMER_SLUG=example\0SECRET_KEY=s3cr3t\0SMD_TASKS_RUN_DIR=/run/x\0")
+    got = dbs.hand_delivery.daemon_env(["CUSTOMER_SLUG", "SMD_TASKS_RUN_DIR"], proc=proc)
+    assert got == {"CUSTOMER_SLUG": "example", "SMD_TASKS_RUN_DIR": "/run/x"}
     assert dbs.hand_delivery.daemon_env(["CUSTOMER_SLUG"], proc=tmp_path / "none") == {}
 
 
@@ -355,8 +355,8 @@ def test_the_chronology_keeps_its_own_order(seat):
     the ledger before its proof; only the drafting plan sets proof_first."""
     calls: list[str] = []
 
-    class _Lane:
-        LANE = "medchron"
+    class _WorkKind:
+        WORK_KIND = "medchron"
 
         class broker:
             @staticmethod
@@ -374,10 +374,10 @@ def test_the_chronology_keeps_its_own_order(seat):
             calls.append("state")
 
     plan = {"job_id": "J", "records": [("running", {}), ("delivered", {})], "proof": {"action": "proof"}, "state": {}}
-    dbs.hand_delivery.apply(_Lane(), plan)
+    dbs.hand_delivery.apply(_WorkKind(), plan)
     assert calls == ["record:running", "record:delivered", "proof", "state"]
     calls.clear()
-    dbs.hand_delivery.apply(_Lane(), {**plan, "proof_first": True})
+    dbs.hand_delivery.apply(_WorkKind(), {**plan, "proof_first": True})
     assert calls == ["proof", "record:running", "record:delivered", "state"]
 
 
@@ -398,7 +398,7 @@ def test_a_second_run_is_refused_and_writes_nothing_twice(seat):
     before = len(client.requests)
     with pytest.raises(dbs.Refused, match="only a failed or withdrawn job"):
         dbs.plan(work_kind, jid, _rec(), quiet=False)
-    assert all(r["action"] == "drafting_job_status" for r in client.requests[before:])
+    assert all(r["action"] == "drafting_task_status" for r in client.requests[before:])
 
     conn = sqlite3.connect(db)
     proofs = conn.execute("SELECT COUNT(*) FROM audit_log WHERE action_type='DELIVERY_PROVEN'").fetchone()[0]
@@ -516,7 +516,10 @@ def test_after_it_a_two_draft_hand_delivery_is_revised_in_every_document(seat):
     # "Interrogatories" alone names no set type: the file's own headings decide in the runner.
     assert [u["set_type"] for u in rev["units"]] == ["", "requests_for_production"]
     out = broker.handle(
-        {"action": "drafting_job_submit", "envelope": _envelope(REPLY, "Please apply the new rules to the responses.")},
+        {
+            "action": "drafting_task_submit",
+            "envelope": _envelope(REPLY, "Please apply the new rules to the responses."),
+        },
         peer_pid=GATEWAY_PID,
         peer_uid=AGENT_UID,
     )
@@ -529,7 +532,7 @@ def test_dry_run_prints_the_digest_and_the_live_run_must_repeat_it(seat, monkeyp
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(drafting_work_kind, "build_lane", lambda _d: work_kind)
+    monkeypatch.setattr(drafting_work_kind, "build_work_kind", lambda _d: work_kind)
     assert dbs.main([jid, str(rec), "--by", "pat", "--dry-run"]) == 0
     out = capsys.readouterr().out
     plan = json.loads(out[: out.rindex("}") + 1])
@@ -591,7 +594,7 @@ def test_quiet_is_still_accepted_and_still_no_wake(seat, monkeypatch, capsys, tm
     rec = tmp_path / "record.json"
     rec.write_text(json.dumps(RECORD))
     monkeypatch.setattr(daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(drafting_work_kind, "build_lane", lambda _d: work_kind)
+    monkeypatch.setattr(drafting_work_kind, "build_work_kind", lambda _d: work_kind)
     monkeypatch.setattr(dbs.hand_delivery, "daemon_env", lambda _names: {})
     assert dbs.main([jid, str(rec), "--by", "pat", "--quiet", "--dry-run"]) == 0
     out = capsys.readouterr().out
@@ -629,7 +632,7 @@ def test_notify_refuses_a_missing_or_old_file_and_writes_nothing(seat, rows, mat
         dbs.plan(work_kind, jid, _rec(), **_notify(rows()))
     assert _row(broker, jid)["state"] == "failed" and _wakes(work_kind) == []
     assert _audits(db, "DELIVERY_PROVEN") == 0
-    assert all(r["action"] in ("drafting_job_status", "delivery_reply_status") for r in client.requests[before:])
+    assert all(r["action"] in ("drafting_task_status", "delivery_reply_status") for r in client.requests[before:])
 
 
 def test_notify_takes_an_old_file_only_with_a_recent_filed_at(seat):

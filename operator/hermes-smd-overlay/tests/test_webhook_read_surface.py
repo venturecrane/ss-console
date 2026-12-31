@@ -296,7 +296,7 @@ def test_expected_tier_is_exactly_the_four_email_channel_tools():
     assert WEBHOOK_EXPECTED_TOOLS == (
         "operator_seat_facts",
         "medchron_allowance",
-        "medchron_job_submit",
+        "medchron_task_submit",
         "operator_help_signals",
     )
     assert set(WEBHOOK_EXPECTED_TOOLS).isdisjoint(WEBHOOK_READ_TOOLS)

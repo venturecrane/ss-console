@@ -11,7 +11,7 @@ asked, had to be closed by hand to stop the same letter.
 
 WHAT THIS DOES, on every establishment sweep (the broker runs one on each
 establishment verb, and the seat's outcome sweeper calls one every 30 seconds)
-and on each lane daemon's ``handover_sweep`` tick (which can read the mailbox),
+and on each lane daemon's ``handed_sweep`` tick (which can read the mailbox),
 so a request already open when this shipped is covered at its next check:
 
 1. SMD'S NOTE CLOSES IT. An open request is closed quietly, as answered,
@@ -150,7 +150,7 @@ def delivered_since(conn: sqlite3.Connection, payload_json: Any, since_epoch: fl
     except ValueError:
         return ""
     concern = ops_concern.parse(payload) if isinstance(payload, dict) else {}
-    work_kind, matter = concern.get(ops_concern.LANE), concern.get(ops_concern.MATTER)
+    work_kind, matter = concern.get(ops_concern.WORK_KIND), concern.get(ops_concern.MATTER)
     if not (work_kind and matter):
         return ""
     tasks = ops_concern.delivered_tasks(conn, work_kind, matter, since=_iso(since_epoch))

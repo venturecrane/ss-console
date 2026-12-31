@@ -92,7 +92,6 @@ def _seat_yaml(
         customer_id: guide-test
         seat:
           kind: internal
-          product: operator
           role: guide
         sender_enrollment:
           enabled: true

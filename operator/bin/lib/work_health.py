@@ -42,7 +42,7 @@ CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "work-health
 #: The audit action_type prefix of each job lane, as the broker writes it
 #: (``operator/workspace_broker/<lane>_ledger.py`` AUDIT_TYPE); the
 #: ``audit_prefix`` column of operator/contracts/work-kinds.yaml.
-WORK_KIND_PREFIXES = dict(work_kinds.AUDIT_PREFIX_LANE)
+WORK_KIND_PREFIXES = dict(work_kinds.AUDIT_PREFIX_KIND)
 #: Leading reason tokens a person writes when ending a job on purpose.
 #: ``stopped_by_smd`` is written only by SMD's stop command
 #: (``operator/runners/tasks/tasks/smd_stop.py``), which records who stopped the
@@ -74,7 +74,7 @@ class Config:
     no_reply_minutes: int
     request_horizon_hours: int
     ledger_lookback_hours: int
-    ended_job_hours: int
+    ended_task_hours: int
     reconcile_window_hours: int
     event_window_hours: int
     heartbeat_stale_minutes: int
@@ -88,7 +88,7 @@ class Config:
     seat_purposes: dict[str, str] = field(default_factory=dict)
     #: How many of a lane's latest page-reading jobs the page store's repeat
     #: misses are read over (``work_health_page_store``).
-    page_store_cold_jobs: int = 3
+    page_store_cold_tasks: int = 3
 
     def no_reply_for(self, seat: str) -> int:
         purpose = self.seat_purposes.get(seat)
@@ -104,7 +104,7 @@ def load_config(path: Path = CONTRACT_PATH, seats: Optional[dict[str, dict[str, 
         lanes[name] = Lane(name, str(spec["label"]), int(spec["queue_minutes"]), int(spec["run_minutes"]))
     if set(lanes) != set(WORK_KIND_PREFIXES.values()):
         raise ValueError(f"{path}: lanes must be exactly {sorted(WORK_KIND_PREFIXES.values())}")
-    skip = ("lanes", "no_reply_minutes_by_purpose", "seat_purposes", "page_store_cold_jobs")
+    skip = ("lanes", "no_reply_minutes_by_purpose", "seat_purposes", "page_store_cold_tasks")
     keys = [k for k in Config.__dataclass_fields__ if k not in skip]
     by_purpose = {str(k): int(v) for k, v in (raw.get("no_reply_minutes_by_purpose") or {}).items()}
     unknown = set(by_purpose) - set(seat_purpose.PURPOSES)
@@ -116,7 +116,7 @@ def load_config(path: Path = CONTRACT_PATH, seats: Optional[dict[str, dict[str, 
         lanes=lanes,
         no_reply_minutes_by_purpose=by_purpose,
         seat_purposes=purposes,
-        page_store_cold_jobs=int(raw.get("page_store_cold_jobs", 3)),
+        page_store_cold_tasks=int(raw.get("page_store_cold_tasks", 3)),
     )
 
 
@@ -476,7 +476,7 @@ def _queue_clock(job: Job, jobs: list[Job], cfg: Config, now: datetime) -> Optio
     few thousand pages, and was listed stuck after 30 minutes while the lane
     was doing exactly what it should."""
     since = job.last[0]
-    waits = (job.lane, *work_kinds.LANE_WAITS_FOR.get(job.lane, ()))
+    waits = (job.lane, *work_kinds.KIND_WAITS_FOR.get(job.lane, ()))
     for other in jobs:
         if other is job or other.lane not in waits:
             continue
@@ -550,7 +550,7 @@ def job_items(
                 )
             )
         elif state in ENDED_BAD:
-            if now - ts > timedelta(hours=cfg.ended_job_hours) or _superseded(job, tasks):
+            if now - ts > timedelta(hours=cfg.ended_task_hours) or _superseded(job, tasks):
                 continue
             if reason in _CLOSED_REASONS:
                 # Ended on purpose by a person ("superseded": a relaunch replaced
@@ -587,7 +587,7 @@ def _noted_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> O
     as an exhibit hold): the requester has the rest; SMD finishes that part."""
     ts, _state, reason = job.last
     step = work_health_drafting.noted(job.lane, reason)
-    if not step or now - ts > timedelta(hours=cfg.ended_job_hours):
+    if not step or now - ts > timedelta(hours=cfg.ended_task_hours):
         return None
     return item(seat, "job_held", f"{job.lane}:{job.job_id}:DELIVERED:noted", ts,
                 f"The {name} delivered at {hhmm(ts)} with a part left for SMD ({reason}).", step,
@@ -609,7 +609,7 @@ def _hand_step_item(
     work, and the cause of the hand step is still in the code. Every manual fix
     becomes code, so this is work too, not a success."""
     ts = job.last[0]
-    if now - ts > timedelta(hours=cfg.ended_job_hours):
+    if now - ts > timedelta(hours=cfg.ended_task_hours):
         return None
     steps = hand_steps(job, closed)
     if not steps:

@@ -35,7 +35,7 @@ ledger_lookback_hours: 192
 
 # A job that ended held or failed stays on the email this long after it ended,
 # unless a later job in the same lane on the same matter delivered.
-ended_job_hours: 72
+ended_task_hours: 72
 
 # Silent runs and missed scheduled slots are graded over this trailing window
 # (the daily reconcilers grade the whole ledger; the email shows what is fresh).
@@ -67,7 +67,7 @@ all_clear_hour_utc: 15
 # a page of a file the store already held read the same way, is an item
 # (bin/lib/work_health_page_store.py), as is a lane whose newest such job ran
 # with the store off. A run of jobs with no hit is not: most pages are new.
-page_store_cold_jobs: 3
+page_store_cold_tasks: 3
 
 # Per lane: how long a job may wait to start, and how long it may run, before
 # it is "stuck". Measured from the A&P ledger 2026-08-31..2026-10-13: drafting

@@ -67,17 +67,17 @@ class _Armed:
     smd: Path | None = None
 
 
-def arm(job_dir: Path | str | None) -> None:
-    """Watch ``<job_dir>/.stop-request`` (and SMD's stop) for the rest of this process."""
-    _Armed.path = Path(job_dir) / NAME if job_dir else None
-    arm_smd(job_dir)
+def arm(task_dir: Path | str | None) -> None:
+    """Watch ``<task_dir>/.stop-request`` (and SMD's stop) for the rest of this process."""
+    _Armed.path = Path(task_dir) / NAME if task_dir else None
+    arm_smd(task_dir)
 
 
-def arm_smd(job_dir: Path | str | None) -> None:
+def arm_smd(task_dir: Path | str | None) -> None:
     """Watch only SMD's stop: for a lane whose runner keeps no Machine-stop
     checkpoint (demand, negotiation, litigation), so arming it changes nothing
     about how a seat restart drains that lane."""
-    _Armed.smd = Path(job_dir) / SMD_NAME if job_dir else None
+    _Armed.smd = Path(task_dir) / SMD_NAME if task_dir else None
 
 
 def smd_requested() -> bool:

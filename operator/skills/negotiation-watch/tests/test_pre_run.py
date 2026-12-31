@@ -55,7 +55,7 @@ class FakeBroker:
                     raw += chunk
                 req = json.loads(raw.decode())
                 self.requests.append(req)
-                answer = self.submit_answer if req["action"] == "negotiation_job_submit" else {"ok": True}
+                answer = self.submit_answer if req["action"] == "negotiation_task_submit" else {"ok": True}
                 conn.sendall(json.dumps(answer).encode() + b"\n")
 
 
@@ -72,11 +72,11 @@ def _run(monkeypatch, capsys, broker: FakeBroker | None) -> dict:
 def test_a_queued_run_submits_the_scheduled_form_and_wakes_nothing(monkeypatch, capsys) -> None:
     broker = FakeBroker({"ok": True, "accepted": True, "job_id": "01JOB"})
     out = _run(monkeypatch, capsys, broker)
-    assert out == {"wakeAgent": False, "status": "negotiation_job_queued", "job_id": "01JOB"}
+    assert out == {"wakeAgent": False, "status": "negotiation_task_queued", "job_id": "01JOB"}
     submit, row = broker.requests
-    assert submit == {"action": "negotiation_job_submit", "envelope": {"trigger": "scheduled"}}
+    assert submit == {"action": "negotiation_task_submit", "envelope": {"trigger": "scheduled"}}
     assert row["action"] == "suppressed_wake_append"
-    assert json.loads(row["row"]["metadata"])["decision_basis"] == "negotiation_job_queued"
+    assert json.loads(row["row"]["metadata"])["decision_basis"] == "negotiation_task_queued"
 
 
 @pytest.mark.parametrize(

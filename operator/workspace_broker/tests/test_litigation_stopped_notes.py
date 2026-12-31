@@ -76,7 +76,7 @@ def test_the_gateway_bind_refuses_every_stopped_state(tmp_path: Path, name, last
 
 
 def test_a_waiting_list_is_refused_and_named_waiting(tmp_path: Path) -> None:
-    row = {"state": "submitted", "reason": "lane_unproven: litigation-status.status"}
+    row = {"state": "submitted", "reason": "task_for_workspace: litigation-status.status"}
     assert stop_note.stop_class("litigation_job", row) == "waiting"
     assert not stop_note.held_silent("litigation_job", row)
 

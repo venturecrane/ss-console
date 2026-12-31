@@ -46,7 +46,9 @@ def _ask(db: str, ref: str, *, matter: str = MATTER, klass: str = "memo", found:
         return {"ok": True, "accepted": True, "job_id": "JOB-INVENTED"}
 
     broker = type("B", (), {"audit_db_path": db, "gateway_pid": GATEWAY})()
-    return task_intake.straight_to_workspace(lane)(broker, "drafting_job_submit", {"envelope": envelope}, GATEWAY, 1000)
+    return task_intake.straight_to_workspace(lane)(
+        broker, "drafting_task_submit", {"envelope": envelope}, GATEWAY, 1000
+    )
 
 
 def _rows(db: str) -> list[dict]:
@@ -139,7 +141,7 @@ def _ask_papers(db: str, ref: str, who: str, words: str) -> dict:
         return {"ok": True, "accepted": True, "job_id": "JOB-INVENTED"}
 
     broker = type("B", (), {"audit_db_path": db, "gateway_pid": GATEWAY})()
-    return task_intake.straight_to_workspace(lane)(broker, "records_job_submit", {"envelope": envelope}, GATEWAY, 1000)
+    return task_intake.straight_to_workspace(lane)(broker, "records_task_submit", {"envelope": envelope}, GATEWAY, 1000)
 
 
 def test_two_people_asking_for_papers_in_one_thread_each_get_their_own_row(db) -> None:
@@ -158,8 +160,8 @@ def test_two_people_asking_for_papers_in_one_thread_each_get_their_own_row(db) -
 
 
 def test_each_email_is_its_own_request_by_the_work_kinds_declared_property_not_its_name(db, monkeypatch) -> None:
-    assert "drafting" not in work_kinds.REPLY_TO_ASKER_ONLY_LANES and "records" in work_kinds.REPLY_TO_ASKER_ONLY_LANES
-    monkeypatch.setattr(work_kinds, "REPLY_TO_ASKER_ONLY_LANES", ("drafting",))
+    assert "drafting" not in work_kinds.REPLY_TO_ASKER_ONLY_KINDS and "records" in work_kinds.REPLY_TO_ASKER_ONLY_KINDS
+    monkeypatch.setattr(work_kinds, "REPLY_TO_ASKER_ONLY_KINDS", ("drafting",))
     _ask(db, "<req-Q1@firm.example>")
     _ask(db, "<req-Q2@firm.example>")
     assert len(_rows(db)) == 2
@@ -209,7 +211,7 @@ def test_the_matter_id_the_work_kinds_check_took_is_kept_when_the_turn_gave_only
         return {"ok": True}
 
     broker = type("B", (), {"audit_db_path": db, "gateway_pid": GATEWAY})()
-    task_intake.straight_to_workspace(lane)(broker, "medchron_job_submit", {"envelope": envelope}, GATEWAY, 1000)
+    task_intake.straight_to_workspace(lane)(broker, "medchron_task_submit", {"envelope": envelope}, GATEWAY, 1000)
     (row,) = _rows(db)
     assert json.loads(row["envelope_json"])["matter"] == {"id": MATTER, "number": "2026-0099"}
     assert handover_return.read_row(db, row["id"])["matter_id"] == MATTER

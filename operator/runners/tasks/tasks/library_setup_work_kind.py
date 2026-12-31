@@ -1,9 +1,9 @@
 """The drafting lane's second kind of job: "set up our ..." (``library_setup/``).
 
-WHY INSIDE THE DRAFTING LANE. It already runs as the jobs uid with the case
+WHY INSIDE THE DRAFTING WORK_KIND. It already runs as the tasks uid with the case
 system's client and the library interface, has a queue, a heartbeat, request
 cards and a DELIVER wake. A lane of its own would need all of those again. A
-setup envelope says ``"kind": "library_setup"``; ``DraftingLane.run_job`` hands
+setup envelope says ``"kind": "library_setup"``; ``DraftingWorkKind.run_job`` hands
 it here before anything a drafting job needs (the drafting firm inputs, the
 demand child's wait, the allowance read).
 
@@ -47,7 +47,7 @@ logger = logging.getLogger("tasks.drafting")
 KIND = "library_setup"
 SKILL = "document-drafter"
 CHILD = "library-setup"
-INPUTS_ENV = "JOBS_DRAFTING_INPUTS"
+INPUTS_ENV = "TASKS_DRAFTING_INPUTS"
 #: What a verdict may record, and the ledger state each is.
 STATES = {"observed": "observed", "delivered": "delivered", "held": "held"}
 _FIELDS = (
@@ -72,7 +72,7 @@ _FIELDS = (
 
 def envelope(lane: Any, job_id: str) -> dict[str, Any]:
     try:
-        env = json.loads((lane.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        env = json.loads((lane.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return env if isinstance(env, dict) else {}
@@ -88,7 +88,7 @@ def child_cmd(runner_cmd: list[str]) -> list[str]:
 
 
 def _write_job(lane: Any, job_id: str) -> Path:
-    jd = lane.job_dir(job_id)
+    jd = lane.task_dir(job_id)
     doc = {**envelope(lane, job_id), "job_id": job_id, "slug": lane.customer_slug}
     (jd / "job.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
     lane._chown_child(jd)
@@ -127,10 +127,10 @@ def compose_wake(job_id: str, env: dict[str, Any]) -> str:
 
 def _child(lane: Any, job_id: str, jd: Path) -> tuple[int, str]:
     env = {k: v for k, v in os.environ.items() if k in CHILD_ENV_PASS}
-    env.update(lane.child_env, JOBS_DAEMON_JOB_ID=str(job_id))
+    env.update(lane.child_env, TASKS_DAEMON_TASK_ID=str(job_id))
     if lane.inputs_dir:
         env[INPUTS_ENV] = str(pin_env(lane.inputs_dir))
-    env.setdefault("JOBS_SEAT", "client")
+    env.setdefault("TASKS_SEAT", "client")
     env.setdefault("PATH", "/usr/bin:/bin")
     env.setdefault("HOME", str(jd))
     verdict_mod.clear(jd)
@@ -158,7 +158,7 @@ def run(lane: Any, job_id: str) -> str:
         logger.warning("broker not ready for library setup %s, deferring: %s", job_id, exc)
         return "deferred"
     code, out = _child(lane, job_id, jd)
-    lane.jobs_run += 1
+    lane.tasks_run += 1
     outcomes = verdict_mod.read(jd, out)
     v = outcomes[0] if outcomes and isinstance(outcomes[0], dict) else None
     if v is not None and v.get("outcome") == "filed":

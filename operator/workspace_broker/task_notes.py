@@ -1,4 +1,4 @@
-"""``job_note_send``: the runner daemon has the broker send a job's reply in the
+"""``task_note_send``: the runner daemon has the broker send a job's reply in the
 broker's own words, with no model and no gateway turn.
 
 WHY. A lost DELIVER wake leaves no turn to send a delivered job's reply, so the
@@ -40,7 +40,7 @@ from .msgraph_ops import MsGraphRefused, MsGraphTransportError
 
 logger = logging.getLogger(__name__)
 
-VERBS: tuple[str, ...] = ("job_note_send",)
+VERBS: tuple[str, ...] = ("task_note_send",)
 REASON_MAX = 300
 
 
@@ -48,7 +48,7 @@ def _row(broker: BrokerContext, kind: str, job_id: str) -> dict[str, Any] | None
     if not broker.audit_db_path:
         return None
     try:
-        return reply_binding.job_ledger(broker, kind).read(job_id)
+        return reply_binding.task_ledger(broker, kind).read(job_id)
     except Exception:  # an unreadable row answers "refused", never raises
         logger.exception("the %s %s row could not be read for its note", kind, job_id)
         return None
@@ -60,7 +60,7 @@ def send_verb(
     kind = str(request.get("kind") or "")
     task_id = str(request.get("job_id") or "").strip()
     if kind not in reply_text.CODE_SENT_KINDS and kind != "litigation_job":
-        raise ValueError(f"job_note_send sends only {sorted(reply_text.CODE_SENT_KINDS)} and litigation_job replies")
+        raise ValueError(f"task_note_send sends only {sorted(reply_text.CODE_SENT_KINDS)} and litigation_job replies")
     binding = {"kind": kind, "job_id": task_id}
     row = _row(broker, kind, task_id)
     about = {

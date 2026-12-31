@@ -1,4 +1,4 @@
-"""``handover_correct``: SMD saved a corrected file over one a handed-over request delivered; the delivery says so.
+"""``handed_correct``: SMD saved a corrected file over one a handed-over request delivered; the delivery says so.
 
 Root only, called by ``tasks.handover_seat correct`` once it has read every file back from its matter at the new
 sha256. The delivery's own record (``handover_deliveries.files_json``) is corrected in place: the file's entry takes the
@@ -22,7 +22,7 @@ from . import handover, handover_settle
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 
-VERBS: tuple[str, ...] = ("handover_correct",)
+VERBS: tuple[str, ...] = ("handed_correct",)
 AUDIT_TYPE = "DELIVERY_CORRECTED"
 
 

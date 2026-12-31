@@ -70,10 +70,10 @@ def live(seat):
 
 
 def _deliver(broker, jid: str, report: dict) -> None:
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     call(
         broker,
-        "drafting_job_record",
+        "drafting_task_record",
         pid=1,
         uid=0,
         job_id=jid,
@@ -98,7 +98,7 @@ def _queued(queue: Path) -> list[dict]:
 
 
 def _rendered(broker, jid: str) -> str:
-    (text,) = fixed_wording.render("drafting_job", reply_binding.job_ledger(broker, "drafting_job").read(jid))
+    (text,) = fixed_wording.render("drafting_job", reply_binding.task_ledger(broker, "drafting_job").read(jid))
     return text
 
 
@@ -330,7 +330,7 @@ def test_a_styles_file_is_spooled_with_contract_styles_and_anything_else_is_refu
     broker.establishment = _store(tmp_path, broker)
     _library(broker)
     jid = _reply(broker, discovery_response="1")["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     data = b"made styles base"
     filed = {"file_id": "lib-2", "version": "v1", "sha256": hashlib.sha256(data).hexdigest()}
     req = {

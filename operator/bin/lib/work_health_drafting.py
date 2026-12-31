@@ -14,7 +14,7 @@ from __future__ import annotations
 import re
 from typing import Optional
 
-LANE = "drafting"
+WORK_KIND = "drafting"
 
 #: Triage class -> the line the triage email prints as the next step.
 STEPS: dict[str, str] = {
@@ -190,7 +190,7 @@ def noted(lane: str, reason: Optional[str]) -> Optional[str]:
     """The triage line for a DELIVERED drafting job that left a part for SMD
     (a code its reason carries is ``smd_noted``): each such code's line; None
     for every other delivery."""
-    if lane != LANE:
+    if lane != WORK_KIND:
         return None
     # Every SMD code the reason carries, not only its first: a firm-rule defect
     # follows the lane's own reason (an exhibit hold), and both are named
@@ -210,7 +210,7 @@ def carried(lane: str, reason: object) -> Optional[str]:
     """The drafting codes a delivered reason carries, space-separated, in order:
     only words this table knows, never the free text around them. None for
     another lane or a reason with no code (the caller keeps its leading word)."""
-    if lane != LANE or not isinstance(reason, str):
+    if lane != WORK_KIND or not isinstance(reason, str):
         return None
     codes = [c for c in dict.fromkeys(_CODE.findall(reason.strip().lower())) if c in TRIAGE]
     return " ".join(codes)[:200] or None
@@ -219,7 +219,7 @@ def carried(lane: str, reason: object) -> Optional[str]:
 def next_step(lane: str, code: Optional[str]) -> Optional[str]:
     """The triage line for a drafting job's reason code; None for another lane
     or a code with no row (the caller prints its generic line)."""
-    if lane != LANE or not code:
+    if lane != WORK_KIND or not code:
         return None
     cls = TRIAGE.get(code)
     return CODE_STEPS.get(code, STEPS[cls]) if cls else None

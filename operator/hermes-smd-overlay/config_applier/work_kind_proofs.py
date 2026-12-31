@@ -50,7 +50,7 @@ logger = logging.getLogger("config_applier.work_kind_proofs")
 
 #: A lane-proofs file is a short list of keys, dates and evidence ids. The
 #: publisher refuses a file over the same cap (LANE_PROOFS_MAX_BYTES in
-#: scripts/lib/lane-proofs-publish.sh), so the vault never holds one the seat
+#: scripts/lib/kind-proofs-publish.sh), so the vault never holds one the seat
 #: would refuse.
 MAX_BYTES = 256 * 1024
 

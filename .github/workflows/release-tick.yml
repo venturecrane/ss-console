@@ -39,8 +39,8 @@
 # rolled skills, and five published candidates reached no seat. A run with an
 # explicit image release id steps that image only.
 #
-# WHAT IT NEVER DOES. --force-mid-job (a running client task always wins) and
-# --accept-lane-inputs (a kind of work's schema change is a person's call: the seat is
+# WHAT IT NEVER DOES. --force-mid-task (a running client task always wins) and
+# --accept-kind-inputs (a kind of work's schema change is a person's call: the seat is
 # refused at preflight, the run halts, and someone re-stages, or merges the
 # call once in operator/fleet/work-kind-inputs-accepted.yaml, which the preflight
 # reads from this checkout). The conformance test pins both

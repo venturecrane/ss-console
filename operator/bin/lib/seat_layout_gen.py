@@ -47,7 +47,7 @@ _PATH_CHARS = re.compile(r"\A[A-Za-z0-9/._-]+\Z")
 _FIELDS = {"path", "env", "expect", "kind", "when", "volume", "bundle_mount"}
 _EXPECT = {"present", "absent", "lazy"}
 _KIND = {"dir", "file"}
-_WHEN = {"always", "lanes"}
+_WHEN = {"always", "work_kinds"}
 
 
 @dataclass(frozen=True)

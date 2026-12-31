@@ -58,7 +58,7 @@ from .layout_keys import LAYOUT_KEYS, layout_problems as _layout_problems
 
 logger = logging.getLogger(__name__)
 
-ENV_DIR = "JOBS_SPEC_DIR"
+ENV_DIR = "TASKS_SPEC_DIR"
 #: The spec applier's install dir (``spec_applier/__main__.py``).
 DEFAULT_DIR = seat_layout.SPECS
 #: The output class whose rules this lane reads (the overlay's
@@ -70,7 +70,7 @@ RELATIVE_STEP = 1
 LEDGER = "rule-reads.jsonl"
 STATE_KEY = "firm_rules"
 #: Where a resolved "more space" stays on the seat's volume (entrypoint-drafting.sh).
-PINS_ENV = "JOBS_DRAFTING_RULE_PINS"
+PINS_ENV = "TASKS_DRAFTING_RULE_PINS"
 PINS_NAME = "pins.json"
 #: The two proof alerts that put a rule fault on SMD's desk (``proof/gate.py``).
 UNUSABLE_CODE = "rule_store_unusable"
@@ -449,7 +449,7 @@ def alert_refused(d: Any, job_id: str) -> None:
     from ..proof import watch
 
     try:
-        lines = (d.job_dir(job_id) / "data" / LEDGER).read_text("utf-8").splitlines()
+        lines = (d.task_dir(job_id) / "data" / LEDGER).read_text("utf-8").splitlines()
     except (OSError, ValueError):
         return
     refused = []

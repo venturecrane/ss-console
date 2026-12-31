@@ -1,6 +1,6 @@
 """A chronology lane WITH a child, for the shared daemon's tests only. Not product code.
 
-The seat has had no chronology run of its own since 2026-12-12: ``MedchronLane``
+The seat has had no chronology run of its own since 2026-12-12: ``MedchronWorkKind``
 never admits a job (``RUNS_ON_SEAT`` false) and starts no child; the firm's
 workspace makes every chronology. But the chronology lane was the vehicle of
 the shared ``Daemon``'s tests (a tick, a wake and its retries, the reply watch,
@@ -23,7 +23,7 @@ from typing import Any
 from tasks import task_notes, requeue, run_record, spend, verdict as verdict_mod
 from tasks.broker_client import BrokerError
 from tasks.daemon import TERMINAL
-from tasks.medchron.lane import MedchronLane
+from tasks.medchron.lane import MedchronWorkKind
 from tasks.proof import watch as proof_watch
 
 
@@ -51,13 +51,13 @@ def _ledger_fields(outcomes: list[dict[str, Any]]) -> tuple[str, dict[str, Any],
     return state, fields, stage
 
 
-class ScriptedChronologyWorkKind(MedchronLane):
-    """``MedchronLane`` with the child it no longer has: runs, maps the verdict, wakes."""
+class ScriptedChronologyWorkKind(MedchronWorkKind):
+    """``MedchronWorkKind`` with the child it no longer has: runs, maps the verdict, wakes."""
 
     RUNS_ON_SEAT = True
 
     def _write_job(self, job_id: str) -> Path:
-        jd = self.job_dir(job_id)
+        jd = self.task_dir(job_id)
         env = json.loads((jd / "envelope.json").read_text(encoding="utf-8"))
         (jd / "data").mkdir(exist_ok=True)
         doc = {"slug": self.customer_slug, "matter": env.get("matter"), "units": env.get("units")}
@@ -66,14 +66,16 @@ class ScriptedChronologyWorkKind(MedchronLane):
         return jd
 
     def _report(self, job_id: str, code: int, out: str) -> str:
-        outcomes = verdict_mod.read(self.job_dir(job_id), out)
+        outcomes = verdict_mod.read(self.task_dir(job_id), out)
         stage: str | None = None
         if not outcomes:
             state, fields = "failed", {"reason": verdict_mod.lost(code)[:500]}
         else:
             state, fields, stage = _ledger_fields(outcomes)
         reported = fields.get("cents")
-        cents = spend.recorded_cents(self.job_dir(job_id), self.LANE, reported if isinstance(reported, int) else None)
+        cents = spend.recorded_cents(
+            self.task_dir(job_id), self.WORK_KIND, reported if isinstance(reported, int) else None
+        )
         if cents or "cents" in fields:
             fields["cents"] = cents
         if not proof_watch.in_proof_run(self) and requeue.maybe_requeue(self, job_id, outcomes, state, fields, stage):

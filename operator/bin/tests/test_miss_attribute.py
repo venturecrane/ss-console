@@ -132,7 +132,7 @@ def test_a_work_kind_hold_is_read_from_the_brokers_audit_row_with_its_kind_of_ta
                  reason="lane_unproven: document-drafter.discovery_set")]  # fmt: skip
     (m,) = md.Deriver(reg).feed(rows).misses()  # a reason on any other row is not a hold
     assert (m.job, m.kind, m.event, m.stage, m.code, m.sub) == (
-        J[1], "discovery_response.revise", "held", "lane_gate", "lane_unproven", "revise")  # fmt: skip
+        J[1], "discovery_response.revise", "held", "work_kind_gate", "lane_unproven", "revise")  # fmt: skip
     for key, sub in (("document-drafter.discovery_set", "fresh"), ("document-drafter.amended_discovery_response",
                      "amended"), ("unknown-lane.x", "unknown"), ("document-drafter.library_setup", "library_setup")):  # fmt: skip
         assert mx.derive(reg, "lane_unproven", f"lane_unproven: {key}") == sub
@@ -170,7 +170,7 @@ def test_the_live_bar_drops_every_input_the_seat_never_has(reg):
     rows = _job(1, "audit_unrepaired: x") + _job(2, "audit_unrepaired: y")
     misses = md.Deriver(reg).feed(rows).misses()
     reqs = [mh.Request("r1", [J[1]], hand={"c01"}), mh.Request("r2", [J[2]], hand={"c02"}),
-            mh.Request("r3", [], "k", "intake/no_job_created", hand={"c03"}, hand_done=True)]  # fmt: skip
+            mh.Request("r3", [], "k", "intake/no_task_created", hand={"c03"}, hand_done=True)]  # fmt: skip
     for m in misses:  # what a classifier pick would do to the shared stop
         m.sub = "guard_any" if m.job == J[1] else ""
     full, _ = mh.report(reqs, misses, reg)

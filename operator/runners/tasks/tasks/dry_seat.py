@@ -1,4 +1,4 @@
-"""The seat backend ``dry`` (``JOBS_SEAT=dry``): a job run in a child of a $0 dry sitting reads the real seat and
+"""The seat backend ``dry`` (``TASKS_SEAT=dry``): a job run in a child of a $0 dry sitting reads the real seat and
 writes nothing to it.
 
 A job that runs in its own process (the litigation status list on the firm's workspace,
@@ -16,7 +16,7 @@ What was written is then read back as the seat would serve it: a folder made her
 file filed here is in the matter's listing at its size, and its mint and fetch serve the copied bytes, so the
 job's own read-back by hash runs and passes on exactly what it filed, never on a guess.
 
-``JOBS_DRY_OUT`` names the out folder; without it the backend refuses to open (a dry child with nowhere to
+``TASKS_DRY_OUT`` names the out folder; without it the backend refuses to open (a dry child with nowhere to
 log its writes would have to send them). Nothing here names a firm, a matter or a kind of job.
 """
 
@@ -33,7 +33,7 @@ from typing import Any
 from .seat import SEAT_PROBE_ENV, SEAT_PYTHON, Seat, SeatError
 
 #: The out folder of the dry sitting this child runs in.
-DRY_OUT_ENV = "JOBS_DRY_OUT"
+DRY_OUT_ENV = "TASKS_DRY_OUT"
 #: The log both the parent's DrySeat and this backend append to, one line per write never sent.
 WRITES_LOG = "seat-writes.log"
 #: What this backend filed, in order: name, folder, dry id, bytes, sha256, the copy kept.
@@ -181,7 +181,7 @@ class DryRunSeat:
 
 
 def open_dry(customer_slug: str, inner: Seat | None = None) -> DryRunSeat:
-    """The ``dry`` backend over the workspace backend (``inner`` for a test), its out folder from ``JOBS_DRY_OUT``."""
+    """The ``dry`` backend over the workspace backend (``inner`` for a test), its out folder from ``TASKS_DRY_OUT``."""
     out = (os.environ.get(DRY_OUT_ENV) or "").strip()
     if not out:
         raise SeatError(f"{DRY_OUT_ENV} must name the dry sitting's out folder for the dry seat backend")

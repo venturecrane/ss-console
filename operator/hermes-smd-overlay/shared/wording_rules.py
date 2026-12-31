@@ -13,7 +13,7 @@ bound to nothing the firm got. Three halves, all code:
   as ``layout.json`` is; the jobs runner reads it through its twin of
   :mod:`shared.wording_rules_store`.
 
-A RULE WITH NO RECORDED REACH IS NOT READ BY A LANE. Rules confirmed before the
+A RULE WITH NO RECORDED REACH IS NOT READ BY A WORK_KIND. Rules confirmed before the
 reach was recorded say nothing a job could select on except their words, and
 reading a reach out of words is how a tone rule for briefs reached memos
 (2026-11-05). Those rules keep the letter they were sent ("recorded") until the

@@ -43,9 +43,9 @@ check_broken() { _p check_broken "$@"; }
 check_file() { _p check_file "$@"; }
 check_report() { _p check_report "$@"; }
 check_lever() { _p check_lever "$@"; }
-lane_authored() { return 0; }
-lane_runs() { return 0; }
-any_lane_runs() { return 0; }
+kind_authored() { return 0; }
+kind_runs() { return 0; }
+any_kind_runs() { return 0; }
 SEAT_ROOT=""
 EXPECTED_HERMES_SHA="0000000000000000000000000000000000000000"
 APP_NAME="hermes-golden"

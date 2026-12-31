@@ -362,7 +362,6 @@ fails closed. The shape:
 ```yaml
 seat:
   kind: customer
-  product: hosted-agent
   role: couples # optional
 
 people: # one entry per person

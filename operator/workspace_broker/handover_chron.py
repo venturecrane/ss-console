@@ -18,10 +18,10 @@ class Bad(ValueError):
         self.code = code
 
 
-#: The lane of a firm job request whose delivery debits the chronology page allowance (task_intake ``LANES``).
-LANE = "medchron"
+#: The lane of a firm job request whose delivery debits the chronology page allowance (task_intake ``WORK_KINDS``).
+WORK_KIND = "medchron"
 #: Who wrote the debit row in ``medchron_tasks``: a chronology delivered through a hand-over.
-HANDOVER_REQUESTER = "workspace-handover"
+HANDED_REQUESTER = "workspace-handover"
 
 
 def pages(chron: Any) -> tuple[dict[str, Any], dict[str, list[int]], list[str]]:
@@ -52,7 +52,7 @@ def pages(chron: Any) -> tuple[dict[str, Any], dict[str, list[int]], list[str]]:
 
 def task(tasks: list[dict[str, Any]], filed: Collection[str]) -> dict[str, Any] | None:
     """The chronology this delivery filed, whatever else its request asked for; one record debits one of them."""
-    found = [t for t in tasks if t["lane"] == LANE and t["id"] in filed]
+    found = [t for t in tasks if t["lane"] == WORK_KIND and t["id"] in filed]
     if len({t["matter_id"] for t in found}) > 1:
         raise Bad("chronology_one_only", "one delivery records one matter's chronology")
     return found[0] if found else None
@@ -97,7 +97,7 @@ def debit(
             "delivered",
             matter,
             str(row["matter_number"] or ""),
-            HANDOVER_REQUESTER,
+            HANDED_REQUESTER,
             str(row["request_ref"] or ""),
             descriptor,
             descriptor,
@@ -118,4 +118,4 @@ def _ulid_new() -> str:
     return _ulid()
 
 
-__all__ = ["HANDOVER_REQUESTER", "LANE", "Bad", "debit", "pages", "task"]
+__all__ = ["HANDED_REQUESTER", "WORK_KIND", "Bad", "debit", "pages", "task"]

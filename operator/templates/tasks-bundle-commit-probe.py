@@ -3,8 +3,8 @@
 
 Run with the hermes venv python (stdlib only). The boot smoke sends this file's
 text to the Machine over ssh; the in-image self-test runs the image's copy at
-/app/jobs-bundle-commit-probe.py. One program, two transports
-(operator/templates/seat-checks.sh, check id ``jobs-bundle-built-for-image``).
+/app/tasks-bundle-commit-probe.py. One program, two transports
+(operator/templates/seat-checks.sh, check id ``tasks-bundle-built-for-image``).
 
 WHY. A seat reads its jobs bundle pointer only at boot, and until 2026-11-07 the
 release tick rebooted a seat onto a new image before it pointed the seat at the
@@ -29,7 +29,7 @@ builds a bundle and no image). A manifest with no number predates the number,
 so it predates every image that bakes a floor: it fails unless it is the floor.
 
 NOTHING TO COMPARE, A PASS THAT SAYS SO: the image's own copy runs (it was
-built from the image's own commit; jobs-bundle-state-matches-mounts and the
+built from the image's own commit; tasks-bundle-state-matches-mounts and the
 lane checks judge whether that is right), or the image bakes no floor (an image
 from before this check, which a rollback re-smoke can boot).
 

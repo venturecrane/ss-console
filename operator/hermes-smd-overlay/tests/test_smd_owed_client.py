@@ -26,7 +26,7 @@ def test_the_runtime_read_serves_the_brokers_open_items(monkeypatch) -> None:
         return {
             "ok": True,
             "owed": [{"id": "o-1"}],
-            "owed_jobs": [{"id": "j-1"}],
+            "owed_tasks": [{"id": "j-1"}],
             "finished": {"r-1": "2026-12-30T23:00:00.000Z"},
         }
 
@@ -36,7 +36,7 @@ def test_the_runtime_read_serves_the_brokers_open_items(monkeypatch) -> None:
     assert sent == [{"action": "smd_owed_open"}]
     assert page == {
         "entries": [{"id": "o-1"}],
-        "owed_jobs": [{"id": "j-1"}],
+        "owed_tasks": [{"id": "j-1"}],
         "finished": {"r-1": "2026-12-30T23:00:00.000Z"},
         "cursor": None,
     }

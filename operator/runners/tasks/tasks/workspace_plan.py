@@ -90,8 +90,11 @@ class Reader:
 def gate(lane: Any, job_id: str, r: Reader, by: str, dry: bool = False) -> dict[str, Any]:
     """The job's envelope, when the job is waiting or the work runner holds it; ``dry`` (the workspace's $0 dry
     sitting, which never takes a job and writes nothing): any job of this lane's ledger. Refused otherwise."""
-    if by != workspace_write.WORKRUNNER:
-        raise PlanRefused("bad_by", f"only the work runner reads this way (--by {workspace_write.WORKRUNNER})")
+    if by != workspace_write.DOCUMENT_DELIVERABLES:
+        raise PlanRefused(
+            "bad_by",
+            f"only the Document Deliverables System reads this way (--by {workspace_write.DOCUMENT_DELIVERABLES})",
+        )
     try:
         workspace_take.row_of(lane, job_id, r.binding)
     except Refused as exc:

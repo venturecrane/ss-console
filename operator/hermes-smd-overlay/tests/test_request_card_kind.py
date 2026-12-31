@@ -1,10 +1,10 @@
-"""The ``job_done`` card names the kind of job that ended (``job.kind``).
+"""The ``task_done`` card names the kind of job that ended (``task.kind``).
 
 The kind is the job's lane-proof key, the same name the lane-proof gate gives
-the job (``operator/runners/tasks/tasks/work_kind_proof.py`` ``lane_key``), read from
+the job (``operator/runners/tasks/tasks/work_kind_proof.py`` ``work_kind_key``), read from
 the lane's own ledger row. These tests run the real decider over job tables
 created by each lane's REAL ledger class (``operator/workspace_broker``), and
-check each kind against ``lane_key`` itself. Nothing else on the card changes:
+check each kind against ``work_kind_key`` itself. Nothing else on the card changes:
 same keys, same count, same reasons.
 
 The wire fixture ``tests/fixtures/request-card-job-kind.json`` (repo root) is
@@ -190,11 +190,11 @@ def _decide(db: Path, requests: list[dict], done=()) -> list[dict]:
 
 
 def _task_done(cards: list[dict]) -> list[dict]:
-    return [c for c in cards if c["kind"] == "job_done"]
+    return [c for c in cards if c["kind"] == "task_done"]
 
 
 #: The fixed set of rows the wire fixture is made from: (n, lane, row values,
-#: the envelope work_kind_proof.lane_key reads for the same job, expected kind).
+#: the envelope work_kind_proof.work_kind_key reads for the same job, expected kind).
 CASES = [
     (1, "drafting", {"document_class": "discovery_response"}, {"document_class": "discovery_response"},
      "document-drafter.discovery_response"),
@@ -223,27 +223,27 @@ def test_each_task_done_card_names_its_work_kind_proof_key(tmp_path):
     db, requests = _all_cases(tmp_path)
     cards = {c["card_key"]: c for c in _task_done(_decide(db, requests))}
     for n, work_kind, _values, envelope, kind in CASES:
-        card = cards[rc.job_done_key(f"graph-msg-{n}", "delivered", 1)]
-        assert card["job"]["lane"] == work_kind
-        assert card["job"]["kind"] == kind, (n, work_kind)
+        card = cards[rc.task_done_key(f"graph-msg-{n}", "delivered", 1)]
+        assert card["task"]["work_kind"] == work_kind
+        assert card["task"]["kind"] == kind, (n, work_kind)
         if envelope is not None:
             # The kind IS the key the lane-proof gate gives the same job.
-            assert kind == _M.work_kind_proof.lane_key(work_kind, envelope)
+            assert kind == _M.work_kind_proof.work_kind_key(work_kind, envelope)
 
 
 def test_nothing_else_on_the_card_changes(tmp_path):
     """Same number of cards, same keys, same states and reasons: the kind is
-    the only new field, and only on job_done cards."""
+    the only new field, and only on task_done cards."""
     db, requests = _all_cases(tmp_path)
     cards = _decide(db, requests)
     assert len(cards) == len(CASES)
     assert sorted(c["card_key"] for c in cards) == sorted(
-        rc.job_done_key(f"graph-msg-{n}", "delivered", 1) for n, *_ in CASES
+        rc.task_done_key(f"graph-msg-{n}", "delivered", 1) for n, *_ in CASES
     )
     for card in cards:
-        assert set(card["job"]) == {"lane", "state", "reason", "kind"}
-        assert card["job"]["state"] == "delivered"
-        assert card["job"]["reason"] is None
+        assert set(card["task"]) == {"work_kind", "state", "reason", "kind"}
+        assert card["task"]["state"] == "delivered"
+        assert card["task"]["reason"] is None
 
 
 def test_a_null_or_malformed_class_is_no_kind_never_the_bare_skill():
@@ -272,8 +272,8 @@ def test_an_old_drafting_table_without_revise_of_still_cards_once(tmp_path):
 
     cards = _decide(db, [_request(1)], done=store.load())
     assert len(cards) == 1
-    assert cards[0]["card_key"] == rc.job_done_key("graph-msg-1", "delivered", 1)
-    assert cards[0]["job"]["kind"] is None
+    assert cards[0]["card_key"] == rc.task_done_key("graph-msg-1", "delivered", 1)
+    assert cards[0]["task"]["kind"] is None
 
     store.mark_done(cards[0]["card_key"], NOW.timestamp())
     assert _decide(db, [_request(1)], done=set(store.load())) == []
@@ -292,7 +292,12 @@ def test_a_ledger_older_than_attempt_still_reads(tmp_path):
     conn.close()
     _insert(db, "litigation_old", 1)
     [card] = _decide(db, [_request(1)])
-    assert card["job"] == {"lane": "litigation", "state": "delivered", "reason": None, "kind": None}
+    assert card["task"] == {
+        "work_kind": "litigation",
+        "state": "delivered",
+        "reason": None,
+        "kind": None,
+    }
 
 
 def test_a_text_withholding_seat_keeps_the_kind(tmp_path):
@@ -300,12 +305,12 @@ def test_a_text_withholding_seat_keeps_the_kind(tmp_path):
     card = next(
         c
         for c in _decide(db, requests)
-        if c["job"]["kind"] == "document-drafter.discovery_response"
+        if c["task"]["kind"] == "document-drafter.discovery_response"
     )
     withheld = rc.withhold_text(card)
     assert withheld["text_withheld"] is True
     assert withheld["request_text"] is None
-    assert withheld["job"]["kind"] == "document-drafter.discovery_response"
+    assert withheld["task"]["kind"] == "document-drafter.discovery_response"
     assert "kind" not in rc.TEXT_FIELDS
 
 
@@ -325,7 +330,7 @@ def test_a_seat_without_a_work_kind_table_reads_the_rest(tmp_path):
     db = _seat(tmp_path, ledgers=(_M.drafting_ledger.DraftingLedger,))
     _insert(db, "drafting", 1, document_class="memo")
     [card] = _decide(db, [_request(1)])
-    assert card["job"]["kind"] == "document-drafter.memo"
+    assert card["task"]["kind"] == "document-drafter.memo"
 
 
 def test_the_wire_fixture_is_what_the_seat_posts(tmp_path):
@@ -339,7 +344,7 @@ def test_the_wire_fixture_is_what_the_seat_posts(tmp_path):
     # The fixture's card keys are the real key shape: a sha256 of the
     # request's vendor id, then the ending.
     keys = {c["card_key"] for c in cards}
-    assert hashlib.sha256(b"graph-msg-1").hexdigest() + ":job_done:delivered-1" in keys
+    assert hashlib.sha256(b"graph-msg-1").hexdigest() + ":task_done:delivered-1" in keys
 
 
 @pytest.mark.parametrize("lane", sorted(rk.KIND_SQL))

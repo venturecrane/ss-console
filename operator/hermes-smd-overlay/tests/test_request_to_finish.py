@@ -55,7 +55,7 @@ DRAFT = docs.docx(docs.para(docs.run("DRAFT")) + docs.para(docs.run("Seen on Mar
 EXAMPLE = docs.docx(docs.para(docs.run("EXAMPLE")) + docs.para(docs.run("The firm's own example.")))
 CLAIMS = [{"text": "March 3, 2025", "file": RECORDS, "page": 1, "quote": PAGE}]
 #: What a seat released with the lead's own reply reports on every row read (#4722); an older seat reports none.
-SUPPORTS = ["message", "handover_matter", "already_answered"]
+SUPPORTS = ["message", "handed_matter", "already_answered"]
 FIRM = "attorney@firm.example"
 
 
@@ -142,7 +142,7 @@ def seat(tmp_path, monkeypatch):
         f"schema: 1\nlanes: {{}}\nrevoked: []\nhandover_reasons:\n  - {handover.REQUEST}\n",
         encoding="utf-8",
     )
-    monkeypatch.setenv("SMD_LANE_PROOFS_DIR", str(proofs))
+    monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(proofs))
     monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
     # The Operator's mailbox sent nothing in the thread after the claim (answered_since.in_mailbox).
     monkeypatch.setattr(answered_since, "in_mailbox", lambda _conn, _row, ops: ops is not MAILBOX)
@@ -153,7 +153,7 @@ def _intake(lane: str, seat: Seat, monkeypatch, extra: dict) -> str:
     """The lane's real tool's envelope through the broker's intake: the row's id."""
     from tests import test_job_intake_envelopes as t
 
-    real = t._lanes
+    real = t._work_kinds
 
     def with_matter(lanes):
         out = real(lanes)
@@ -161,7 +161,7 @@ def _intake(lane: str, seat: Seat, monkeypatch, extra: dict) -> str:
         out[lane] = (module, tool, {**args, "matter_id": MATTER_ID, **extra})
         return out
 
-    monkeypatch.setattr(t, "_lanes", with_matter)
+    monkeypatch.setattr(t, "_work_kinds", with_matter)
     envelope = _envelope(lane, monkeypatch)
 
     def work_kind_handler(_b, _a, _r, _p, _u):
@@ -170,7 +170,7 @@ def _intake(lane: str, seat: Seat, monkeypatch, extra: dict) -> str:
 
     broker = type("B", (), {"audit_db_path": seat.db, "gateway_pid": GATEWAY})()
     got = task_intake.straight_to_workspace(work_kind_handler)(
-        broker, f"{lane}_job_submit", {"envelope": envelope}, GATEWAY, 1
+        broker, f"{lane}_task_submit", {"envelope": envelope}, GATEWAY, 1
     )
     assert got["handed_to_workspace"] is True
     conn = sqlite3.connect(seat.db)

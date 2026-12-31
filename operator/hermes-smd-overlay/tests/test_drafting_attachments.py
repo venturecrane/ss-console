@@ -1,5 +1,5 @@
 """A discovery-set request carries the request email's own Word documents
-(hermes-smd-lanes/drafting.py ``_request_attachments``): an attorney's own
+(hermes-smd-tasks/drafting.py ``_request_attachments``): an attorney's own
 sets, for the job to place in the court's caption on the firm's paper
 (ss-console drafting/place.py). Read by the turn's VERIFIED origin message id,
 never an id or a file the model names. Each test fails if its guard is removed."""
@@ -59,7 +59,7 @@ def test_a_discovery_set_request_carries_its_own_word_documents(drafting, monkey
     )
     _graph(monkeypatch, mod, graph)
     _email(graph_id="AAMkREQ=")
-    out = json.loads(mod.drafting_job_submit({**MATTER, "document_class": "discovery_set"}))
+    out = json.loads(mod.drafting_task_submit({**MATTER, "document_class": "discovery_set"}))
     assert out["accepted"] is True
     env = client.envelopes[0]
     assert graph.listed == ["AAMkREQ="]
@@ -72,7 +72,7 @@ def test_other_classes_carry_no_attachments(drafting, monkeypatch) -> None:  # n
     graph = _Graph([_entry("set1", "set1.docx")], {"set1": b"x"})
     _graph(monkeypatch, mod, graph)
     _email()
-    mod.drafting_job_submit(MATTER)
+    mod.drafting_task_submit(MATTER)
     assert "attachments" not in client.envelopes[0] and graph.listed == []
 
 
@@ -81,7 +81,7 @@ def test_attachments_that_cannot_be_read_queue_nothing(drafting, monkeypatch) ->
     graph = _Graph([], {}, fail=mod.msgraph_attachments.MsGraphAttachmentError("timed out"))
     _graph(monkeypatch, mod, graph)
     _email()
-    out = json.loads(mod.drafting_job_submit({**MATTER, "document_class": "discovery_set"}))
+    out = json.loads(mod.drafting_task_submit({**MATTER, "document_class": "discovery_set"}))
     # SMD's side, and the overlay's own refusal: nothing reached the broker, so
     # nothing records it as owed, and nothing is said (owner's ruling, 2026-11-19).
     assert out["accepted"] is False and out["code"] == "attachment_unreadable"
@@ -96,7 +96,7 @@ def test_too_many_word_documents_queue_nothing(drafting, monkeypatch) -> None:  
     )
     _graph(monkeypatch, mod, graph)
     _email()
-    out = json.loads(mod.drafting_job_submit({**MATTER, "document_class": "discovery_set"}))
+    out = json.loads(mod.drafting_task_submit({**MATTER, "document_class": "discovery_set"}))
     assert out["accepted"] is False and out["code"] == "too_many_attachments"
     # Nothing was queued, and the firm is never asked to send it again
     # (2026-12-03): the Operator owns the follow-up, and the reply's
@@ -109,5 +109,5 @@ def test_a_request_with_no_word_documents_queues_as_before(drafting, monkeypatch
     mod, client = drafting
     _graph(monkeypatch, mod, _Graph([], {}))
     _email()
-    out = json.loads(mod.drafting_job_submit({**MATTER, "document_class": "discovery_set"}))
+    out = json.loads(mod.drafting_task_submit({**MATTER, "document_class": "discovery_set"}))
     assert out["accepted"] is True and "attachments" not in client.envelopes[0]

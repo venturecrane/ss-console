@@ -38,7 +38,6 @@ customer_name: 'SMD Services'
 # SMD's own seat, on SMD's key.
 seat:
   kind: internal
-  product: hosted-agent
 
 vertical: mixed
 addons: []

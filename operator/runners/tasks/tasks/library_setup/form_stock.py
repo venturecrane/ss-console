@@ -199,7 +199,7 @@ def parser() -> argparse.ArgumentParser:
         "--filed-records",
         action="append",
         required=True,
-        help="a filing record, or a folder of them (the work runner's job homes, seat job folders, an export of "
+        help="a filing record, or a folder of them (the Document Deliverables System's job homes, seat job folders, an export of "
         "the broker's delivered jobs); repeat for each; every one must read",
     )
     p.add_argument("--source-folder", required=True, help="the matter folder the served copy is filed in")

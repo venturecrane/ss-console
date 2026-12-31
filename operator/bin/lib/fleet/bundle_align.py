@@ -30,7 +30,7 @@ bundle for floor(X) is still being published: the image tick defers that seat
 deploy. A commit that changed no bundle path builds no bundle; its floor is the
 earlier commit whose bundle already qualifies, so a bundle that lags the image
 is not a mismatch. The seat's self-test checks the same rule from the other side
-(operator/templates/jobs-bundle-commit-probe.py, jobs-bundle-built-for-image).
+(operator/templates/tasks-bundle-commit-probe.py, tasks-bundle-built-for-image).
 
 WHO. Only seats that author a job lane (bundles.authoring_seats), and only while
 BUNDLE_RELEASE_ENABLED is 'true' (artifact_tick.BUNDLE_SWITCH): off, the tick
@@ -81,7 +81,7 @@ class BundleAlign:
         floor_of: Callable[[str], str | None],
         at_or_after: Callable[[str, str], bool],
         base_of: Callable[[str], str | None],
-        name: str = bundles.JOBS,
+        name: str = bundles.TASKS,
     ) -> None:
         """``releases()``: the bundle releases published from main, newest first."""
         self.r2, self.releases, self.authoring, self.name = r2, releases, authoring, name

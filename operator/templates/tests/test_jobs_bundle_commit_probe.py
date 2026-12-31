@@ -1,4 +1,4 @@
-"""jobs-bundle-built-for-image: the mounted jobs bundle is not older than the image.
+"""tasks-bundle-built-for-image: the mounted jobs bundle is not older than the image.
 
 The probe runs against a fixture seat root (SMD_SEAT_ROOT). The two cases the
 check exists for are both driven: a bundle built before the image's bundle floor
@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-PROBE = Path(__file__).resolve().parents[1] / "jobs-bundle-commit-probe.py"
+PROBE = Path(__file__).resolve().parents[1] / "tasks-bundle-commit-probe.py"
 IMAGE = "c" * 40
 FLOOR = "b" * 40
 OLDER = "a" * 40

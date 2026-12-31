@@ -3,8 +3,8 @@
 On ashton-price, ``python -m tasks.stop`` could not price the job it stopped:
 "[Errno 2] No such file or directory: '/opt/smd/cost_telemetry/anthropic_pricing.json'".
 The jobs bundle ships the card at ``/opt/tasks/anthropic_pricing.json``
-(``templates/jobs-runtime.sh``, ``seat_layout.TASKS_PRICING``); only the daemon,
-launched with ``JOBS_PRICING_JSON``, found it. A root command run from a shell
+(``templates/tasks-runtime.sh``, ``seat_layout.TASKS_PRICING``); only the daemon,
+launched with ``TASKS_PRICING_JSON``, found it. A root command run from a shell
 has no such env and fell back to a default no seat has ever had. And the stop
 then dropped the figure silently: the ledger row carried no cents and no word
 of why.
@@ -36,7 +36,7 @@ def test_the_default_rate_card_is_the_one_the_tasks_bundle_ships():
 
 def test_the_seat_probe_checks_the_rate_card_is_on_every_work_kind_seat():
     entry = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))["paths"]["tasks_pricing"]
-    assert entry["expect"] == "present" and entry["kind"] == "file" and entry["when"] == "lanes"
+    assert entry["expect"] == "present" and entry["kind"] == "file" and entry["when"] == "work_kinds"
     assert entry["env"] == [budget.PRICING_ENV]  # the daemon's env must name the same file
 
 
@@ -70,8 +70,8 @@ def test_a_card_that_loads_prices_the_tasks_ledger(tmp_path, monkeypatch):
     assert spend.priced(_job(tmp_path), "drafting") == (500, None)
 
 
-class _Lane:
-    LANE = "drafting"
+class _WorkKind:
+    WORK_KIND = "drafting"
 
     def __init__(self, jd: Path) -> None:
         self.jd = jd
@@ -80,7 +80,7 @@ class _Lane:
         self.broker = self
         self.clock = lambda: 100.0
 
-    def job_dir(self, _task_id: str) -> Path:
+    def task_dir(self, _task_id: str) -> Path:
         return self.jd
 
     def record(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
@@ -95,7 +95,7 @@ def test_a_stop_whose_spend_cannot_be_priced_says_so_in_the_ledger_and_the_state
     monkeypatch.setenv(budget.PRICING_ENV, str(tmp_path / "absent.json"))
     jd = _job(tmp_path)
     smd_stop.request(jd, by="scott", why="over the cap SMD set", at=1.0)
-    work_kind = _Lane(jd)
+    work_kind = _WorkKind(jd)
     monkeypatch.setattr(smd_stop.run_record, "fields_for", lambda *_a, **_k: {})
     assert smd_stop.finish(work_kind, "01JOB", -15, "") is True
     ((_jid, state, fields),) = work_kind.records
@@ -112,7 +112,7 @@ def test_a_priced_stop_reads_as_it_always_did(tmp_path, monkeypatch):
     monkeypatch.setenv(budget.PRICING_ENV, str(card))
     jd = _job(tmp_path)
     smd_stop.request(jd, by="scott", why="duplicate job", at=1.0)
-    work_kind = _Lane(jd)
+    work_kind = _WorkKind(jd)
     monkeypatch.setattr(smd_stop.run_record, "fields_for", lambda *_a, **_k: {})
     assert smd_stop.finish(work_kind, "01JOB", -15, "") is True
     ((_jid, _state, fields),) = work_kind.records
@@ -122,7 +122,7 @@ def test_a_priced_stop_reads_as_it_always_did(tmp_path, monkeypatch):
 
 def test_the_cli_prints_why_the_spend_is_unknown(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv(budget.PRICING_ENV, str(tmp_path / "absent.json"))
-    tasks_name, _pid = stop.LANES["drafting"]
+    tasks_name, _pid = stop.WORK_KINDS["drafting"]
     jd = tmp_path / "run" / tasks_name / "01JOB"
     (jd / "data").mkdir(parents=True)
     (jd / "data" / spend.LEDGER_NAME).write_text(json.dumps(ROW) + "\n", encoding="utf-8")

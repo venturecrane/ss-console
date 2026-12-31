@@ -128,12 +128,12 @@ def _seat(tmp_path: Path, box: FakeMailbox, yaml_text: str = FILES_YAML):
 
 
 def _deliver(broker, owed: str, attach, **over) -> dict:
-    ask = {"action": "handover_deliver", "owed_id": owed, "form": "answer", "files": [], "answer": [], "message": WORDS}
+    ask = {"action": "handed_deliver", "owed_id": owed, "form": "answer", "files": [], "answer": [], "message": WORDS}
     return broker.handle({**ask, "attach": attach, **over}, **ROOT)
 
 
 def _reply(broker, owed: str) -> dict:
-    return broker.handle({"action": "job_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
+    return broker.handle({"action": "task_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
 
 
 def _open(broker) -> int:
@@ -257,7 +257,7 @@ def test_a_set_with_a_paper_never_wholly_spooled_is_refused_and_drops_the_rest(t
 def test_the_row_says_whether_the_person_who_asked_may_be_sent_papers(tmp_path, spool) -> None:
     box = DraftBox()
     broker, owed = _seat(tmp_path, box)
-    ask = {"action": "handover_row", "owed_id": owed}
+    ask = {"action": "handed_row", "owed_id": owed}
     assert "attach" in broker.handle(ask, **ROOT)["supports"]
     box.inbox_status = 503  # could not look is never "may not"
     assert "attach" in broker.handle(ask, **ROOT)["supports"]
@@ -326,7 +326,7 @@ def test_an_older_seats_delivery_table_gains_the_papers_column(tmp_path, spool) 
     assert _reply(broker, owed)["outcome"] == "sent" and len(box.went) == 1
 
 
-#: The delivery's reply as the code before papers read it (its ``HandoverLedger.read``): these columns and no others.
+#: The delivery's reply as the code before papers read it (its ``HandedLedger.read``): these columns and no others.
 OLD_READ = (
     "SELECT form, text, files_json, delivered_at, reply_sent_at, reply_key FROM handover_deliveries WHERE owed_id = ?"
 )
@@ -342,10 +342,10 @@ def test_a_seat_gone_back_to_code_without_papers_has_no_words_to_send(tmp_path, 
     old = dict(conn.execute(OLD_READ, (owed,)).fetchone())
     conn.close()
     assert old["text"] == ""
-    now = handover_return.HandoverLedger.read
+    now = handover_return.HandedLedger.read
     with monkeypatch.context() as back:
         back.setattr(
-            handover_return.HandoverLedger,
+            handover_return.HandedLedger,
             "read",
             lambda self, oid: {k: v for k, v in {**now(self, oid), **old}.items() if k != "attach"},
         )

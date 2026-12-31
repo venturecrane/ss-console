@@ -60,4 +60,4 @@ def test_the_seats_script_reads_the_row_through_the_brokers_status(monkeypatch, 
         monkeypatch.setattr("sys.argv", ["-c", job])
         exec(compile(sn.STATE_SCRIPT, "state", "exec"), {})  # noqa: S102 - the module's own constant, as the seat runs it
         assert capsys.readouterr().out == '@@SEAT@@{"ok": true, "state": %s}\n' % want
-    assert asked[0] == {"action": "negotiation_job_status", "job_id": ROW}
+    assert asked[0] == {"action": "negotiation_task_status", "job_id": ROW}

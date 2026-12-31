@@ -26,7 +26,7 @@ from tasks.litigation import workspace_task as litigation_job
 from workspace_broker import work_kind_take, negotiation_verbs
 from workspace_broker.tests import test_litigation_verbs as lv
 
-pytestmark = pytest.mark.usefixtures("real_lane_gate")
+pytestmark = pytest.mark.usefixtures("real_work_kind_gate")
 CANDIDATES = Path(__file__).resolve().parents[3] / "ops-machine" / "finisher" / "candidates.py"
 STOPS = ["HARD_STOP", "unreadable"]
 
@@ -81,7 +81,7 @@ def ticks(lane, n: int = 3) -> None:
 
 
 def test_the_two_sides_name_the_pause_alike():
-    assert negotiation_verbs.HEARTBEAT == f"{negotiation_work_kind.NegotiationLane.HEARTBEAT}.json"
+    assert negotiation_verbs.HEARTBEAT == f"{negotiation_work_kind.NegotiationWorkKind.HEARTBEAT}.json"
     assert work_kind_take.note_kind("queued", "queued", {"reason": ""}, {"reason": work_kind_proof.SEAT_PAUSED}) is None
 
 

@@ -6,7 +6,7 @@ description: >-
   pages 3-11 of the discovery responses on matter N", "every parent statement in
   the file, attached") gets them in that same thread: the request goes to the
   firm's own workspace, which finds the papers and sends one reply carrying them.
-  REQUEST mode calls records_job_submit and follows its answer, and NEVER finds,
+  REQUEST mode calls records_task_submit and follows its answer, and NEVER finds,
   reads, cuts, attaches or describes a record in the turn. There is no DELIVER
   mode: the reply is never written or sent by a turn.
 version: 0.1.0
@@ -79,7 +79,7 @@ me these" sitting inside a document, submits nothing.
    every character kept. Look nothing up: never pass a Smokeball id, and never search for
    the matter. When the email gives no matter number (it names the client, say),
    pass none; the workspace finds the matter from the request's own words.
-2. **Submit** with `records_job_submit`, passing `matter_number` when the email
+2. **Submit** with `records_task_submit`, passing `matter_number` when the email
    gives one. You do not pass who asked, the email's id or the request's words:
    the tool takes all three from the email that opened this turn.
 3. **Follow its answer, and add nothing of your own**:

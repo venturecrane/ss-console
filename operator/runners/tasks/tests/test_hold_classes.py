@@ -195,7 +195,7 @@ print(json.dumps({"verdict": "held", "stage": "gates", "cents": 900, "matters_to
 
 
 def _lit(tmp_path: Path, script: str) -> tuple[str, _PagingClient, str]:
-    work_kind, _ = lit_t._lane(tmp_path, script=script)
+    work_kind, _ = lit_t._work_kind(tmp_path, script=script)
     client = _PagingClient()
     work_kind.broker.client = client
     lit_t._submit(work_kind, client)

@@ -40,7 +40,7 @@ TEMPLATES = (
 
 
 def _work_kind_says() -> list[str]:
-    drafting = load_plugin("hermes-smd-lanes").drafting
+    drafting = load_plugin("hermes-smd-tasks").drafting
     says = _fixed_sentences()
     for klass in drafting.DOCUMENT_CLASSES:
         for code in drafting.LOOK_INTO_CODES:

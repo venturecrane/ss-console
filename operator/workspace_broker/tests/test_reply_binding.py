@@ -225,7 +225,7 @@ def _body_for(broker: Broker, binding: dict) -> str:
         return (reply_text.texts_for(broker, kind, binding["job_id"]) or ["Received."])[0]
     if fixed_wording.KIND_WORK_KIND.get(kind) not in fixed_wording.HELD_CLASS_WORK_KINDS:
         return "Received."
-    row = reply_binding.job_ledger(broker, kind).read(binding["job_id"])
+    row = reply_binding.task_ledger(broker, kind).read(binding["job_id"])
     if not row or row.get("state") != "held":
         return "Received."
     return next(t for t in fixed_wording.allowed(kind, row) if "<" not in t)
@@ -997,7 +997,7 @@ def test_a_failed_litigation_task_is_never_told(tmp_path: Path, trigger: str) ->
 
 def test_a_held_litigation_task_smd_closed_is_never_told(tmp_path: Path) -> None:
     """2026-10-14. FALSIFIER: a held job is replyable, so before
-    litigation_job_close a job SMD finished by hand could still be answered by
+    litigation_task_close a job SMD finished by hand could still be answered by
     a late completion turn. Closed, it binds nothing and sends nothing."""
     from workspace_broker.litigation_ledger import LitigationLedger
 
@@ -1179,8 +1179,8 @@ def test_a_note_id_resolves_to_the_note_ledger(tmp_path: Path) -> None:
 
     note = _note(tmp_path)
     broker = _broker(tmp_path, _note_box())
-    assert isinstance(reply_binding.job_ledger(broker, "note_job"), NoteLedger)
-    assert reply_binding.job_ledger(broker, "note_job").read(note)["id"] == note
+    assert isinstance(reply_binding.task_ledger(broker, "note_job"), NoteLedger)
+    assert reply_binding.task_ledger(broker, "note_job").read(note)["id"] == note
 
 
 def test_a_demand_id_is_not_a_note(tmp_path: Path) -> None:

@@ -144,7 +144,7 @@ def _open(db: str) -> dict:
     return json.loads(row["envelope_json"]).get(seat_note.OPEN_KEY) or {}
 
 
-def test_the_broker_never_marks_a_work_kinds_handover_on_its_own(broker) -> None:  # noqa: F811
+def test_the_broker_never_marks_a_work_kinds_handed_request_on_its_own(broker) -> None:  # noqa: F811
     _hand_request_row(broker["db"])
     assert _open(broker["db"]) == {}  # the lane's handed answer marks nothing
     assert not whole_email.note_handed(None)  # a second email in one session: no bound origin
@@ -380,7 +380,7 @@ def test_every_write_tool_is_decided(hermes_registry) -> None:
 
 def test_a_connector_or_plugin_write_still_starts_the_count_again(hermes_registry) -> None:
     assert own_state_writes.acts_for_the_firm(MOVE)  # a connector's (toolset mcp-*)
-    assert own_state_writes.acts_for_the_firm("drafting_job_submit")  # an SMD plugin's
+    assert own_state_writes.acts_for_the_firm("drafting_task_submit")  # an SMD plugin's
     assert not own_state_writes.acts_for_the_firm(READ) and not own_state_writes.acts_for_the_firm(
         ""
     )

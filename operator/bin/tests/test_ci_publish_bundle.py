@@ -46,7 +46,7 @@ def test_the_published_layout_is_the_one_the_seat_installer_mounts() -> None:
     assert published and spec and published.group(1) == spec.group(1)
     # The guaranteed paths are the layout's: each one is a path the installer requires.
     source = INSTALLER_MANIFEST.read_text(encoding="utf-8")
-    listed = (SCRIPT.parents[1] / "operator" / "templates" / "jobs-bundle-paths.txt").read_text(encoding="utf-8")
+    listed = (SCRIPT.parents[1] / "operator" / "templates" / "tasks-bundle-paths.txt").read_text(encoding="utf-8")
     for entry in (ln.strip() for ln in listed.splitlines()):
         if entry and not entry.startswith("#"):
             assert f'"{entry}"' in source, entry
@@ -73,8 +73,8 @@ echo 3.13.9 > "$out/python"
 # The build's own line that asks the runner, run against $RUNNER (a tree holding the `jobs` package).
 ask="$(printf '%s\\n' "$prev" | grep ' > /out/settings-names$' | sed "s#/out/#$out/#")"
 SMD_LAYOUT_TASKS_PYTHON="$PYTHON" PYTHONPATH="$RUNNER" sh -c "$ask"
-cp "$out/lane-fingerprints.json" "$tree/tasks/lane-fingerprints.json"
-[ -z "$TAMPER_PRINTS" ] || echo '{}' > "$tree/tasks/lane-fingerprints.json"
+cp "$out/kind-fingerprints.json" "$tree/tasks/kind-fingerprints.json"
+[ -z "$TAMPER_PRINTS" ] || echo '{}' > "$tree/tasks/kind-fingerprints.json"
 [ -z "$SKIP_ENTRY" ] || rm "$tree/$SKIP_ENTRY"
 tar -C "$tree" -cf "$out/bundle.tar" tasks connectors/smokeball
 """
@@ -117,12 +117,14 @@ def _publish(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess[st
     (repo / "operator" / "templates").mkdir(parents=True)
     fakes.mkdir()
     shutil.copy(SCRIPT, repo / "scripts" / SCRIPT.name)
-    shutil.copy(SCRIPT.parents[1] / "operator" / "templates" / "jobs-bundle-paths.txt", repo / "operator" / "templates")
+    shutil.copy(
+        SCRIPT.parents[1] / "operator" / "templates" / "tasks-bundle-paths.txt", repo / "operator" / "templates"
+    )
     # What the fingerprint step reads, linked from the real tree (read only).
     real = SCRIPT.parents[1]
     (repo / "operator" / "bin" / "lib").mkdir()
     shutil.copy(real / "operator/bin/lib/work_kind_fingerprints.py", repo / "operator/bin/lib")
-    (repo / "operator" / "templates" / "jobs-runtime.sh").symlink_to(real / "operator/templates/jobs-runtime.sh")
+    (repo / "operator" / "templates" / "tasks-runtime.sh").symlink_to(real / "operator/templates/tasks-runtime.sh")
     for part in ("runners", "connectors", "requirements", "contracts", "adapter"):
         (repo / "operator" / part).symlink_to(real / "operator" / part)
     # The real home (r2, r2_uri), with only the credential derivation stubbed,
@@ -159,7 +161,7 @@ def _publish(tmp_path: Path, **env: str) -> tuple[subprocess.CompletedProcess[st
 
 
 def test_a_publish_writes_the_layout_and_then_the_layout_latest_pointer(tmp_path: Path) -> None:
-    """FALSIFIER: no layout-3/latest.json and a new-layout image on an old pointer
+    """FALSIFIER: no layout-4/latest.json and a new-layout image on an old pointer
     boots with no runner; write it before the D1 record and a seat can boot a
     version the controller never recorded."""
     proc, prefix, events = _publish(tmp_path)
@@ -167,13 +169,13 @@ def test_a_publish_writes_the_layout_and_then_the_layout_latest_pointer(tmp_path
     (manifest_path,) = prefix.glob("*.json")
     manifest_raw = manifest_path.read_bytes()
     manifest = json.loads(manifest_raw)
-    assert manifest["layout"] == 3 and manifest["name"] == "jobs" and manifest["ss_console_sha"] == AFTER
-    # The seat orders its bundle against its image by this number (jobs-bundle-commit-probe.py).
+    assert manifest["layout"] == 4 and manifest["name"] == "jobs" and manifest["ss_console_sha"] == AFTER
+    # The seat orders its bundle against its image by this number (tasks-bundle-commit-probe.py).
     assert manifest["ss_console_seq"] == 2680
     # The words of customer.yaml this bundle's programs read; the config publisher
     # and `fleet release` ask it. FALSIFIER: drop the key and both refuse forever.
     assert manifest["settings_names"] == seat_config.SETTINGS_NAMES
-    latest = json.loads((prefix / "layout-3" / "latest.json").read_bytes())
+    latest = json.loads((prefix / "layout-4" / "latest.json").read_bytes())
     assert latest == {
         "version": manifest["version"],
         "manifest_key": f"fleet/bundles/jobs/{manifest['version']}.json",
@@ -185,7 +187,7 @@ def test_a_publish_writes_the_layout_and_then_the_layout_latest_pointer(tmp_path
         f"fleet/bundles/jobs/{v}.tar.zst",
         f"fleet/bundles/jobs/{v}.json",
         "record",
-        "fleet/bundles/jobs/layout-3/latest.json",
+        "fleet/bundles/jobs/layout-4/latest.json",
     ], events
 
 
@@ -216,7 +218,7 @@ def test_a_failed_record_writes_no_layout_latest(tmp_path: Path) -> None:
     proc, prefix, _events = _publish(tmp_path, FAIL_RECORD="1")
     assert proc.returncode != 0
     assert list(prefix.glob("*.json")), "the manifest went up before the record"
-    assert not (prefix / "layout-3" / "latest.json").exists()
+    assert not (prefix / "layout-4" / "latest.json").exists()
 
 
 @pytest.mark.parametrize("entry", ["tasks/.venv/bin/tasks", "connectors/smokeball/.venv/bin/smokeball-mcp"])
@@ -246,9 +248,9 @@ def test_the_manifest_and_the_bundle_carry_the_same_work_kind_fingerprints(tmp_p
     assert proc.returncode == 0, proc.stdout + proc.stderr
     (manifest_path,) = prefix.glob("*.json")
     manifest = json.loads(manifest_path.read_bytes())
-    in_bundle = json.loads(_tarball_member(prefix, "tasks/lane-fingerprints.json"))
-    assert manifest["lane_fingerprints"] == in_bundle
-    assert set(in_bundle) == set(work_kinds.LANE_CHILD_PID)
+    in_bundle = json.loads(_tarball_member(prefix, "tasks/kind-fingerprints.json"))
+    assert manifest["work_kind_fingerprints"] == in_bundle
+    assert set(in_bundle) == set(work_kinds.KIND_CHILD_PID)
     assert in_bundle == work_kind_fingerprints.compute(SCRIPT.parents[1])[0]
 
 

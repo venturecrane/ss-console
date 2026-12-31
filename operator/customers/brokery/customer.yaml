@@ -26,13 +26,12 @@ customer_id: 'brokery'
 customer_name: 'The Brokery'
 
 # ---- SEAT DESCRIPTOR ----
-# What this seat IS. Kind and product only; lifecycle state is DERIVED from
+# What this seat IS. Kind only; lifecycle state is DERIVED from
 # probes of the running system and is deliberately absent here — a state field
 # is a claim an agent can write, and a claim an agent can write is one that rots.
 # `customer`: the records on this seat are a real brokerage's visitor data.
 seat:
   kind: customer
-  product: hosted-agent
 
 vertical: real-estate
 # The market preset (operator/verticals/real-estate, ADR 0100). A vertical names

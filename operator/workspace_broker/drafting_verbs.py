@@ -11,15 +11,15 @@ intake helpers both lanes use are this lane's own copies in
 
 Peer gating, per verb (identical to demand):
 
-    drafting_job_submit    gateway PID (the agent's tool call; the overlay sets
+    drafting_task_submit    gateway PID (the agent's tool call; the overlay sets
                            requested_by / request_ref from the turn's verified
                            inbound, never from the model) OR uid 0
-    drafting_job_status    gateway PID, agent uid, or uid 0. Root gets the full
+    drafting_task_status    gateway PID, agent uid, or uid 0. Root gets the full
                            row; everyone else the projection.
     drafting_allowance     gateway PID, agent uid, or uid 0.
-    drafting_job_record    uid 0 only (the runner daemon)
-    drafting_job_resume    uid 0 only, with NO agent tool.
-    drafting_job_add_to_request  gateway PID (the words are read from the seat's
+    drafting_task_record    uid 0 only (the runner daemon)
+    drafting_task_resume    uid 0 only, with NO agent tool.
+    drafting_task_add_to_request  gateway PID (the words are read from the seat's
                            request index for the turn's verified email, never
                            from the model) OR uid 0; see drafting_additions.py.
 
@@ -92,12 +92,12 @@ REHEARSAL_MATTER_KEY = "rehearsal_matter_id"
 _PACIFIC = ZoneInfo("America/Los_Angeles")
 
 VERBS = (
-    "drafting_job_submit",
-    "drafting_job_status",
+    "drafting_task_submit",
+    "drafting_task_status",
     "drafting_allowance",
-    "drafting_job_record",
-    "drafting_job_resume",
-    "drafting_job_add_to_request",
+    "drafting_task_record",
+    "drafting_task_resume",
+    "drafting_task_add_to_request",
 )
 
 
@@ -188,7 +188,7 @@ class DraftingVerbs:
         #: for the broker's whole life: from 11-05 to 11-21 no request on the
         #: A&P seat was ever routed as a revision.
         self._thread_source = thread_source
-        #: How long ``drafting_job_add_to_request`` waits for the runner's daemon.
+        #: How long ``drafting_task_add_to_request`` waits for the runner's daemon.
         self.add_wait_seconds = drafting_additions.WAIT_SECONDS
 
     @classmethod
@@ -242,16 +242,16 @@ class DraftingVerbs:
             raise ValueError("drafting ledger not configured on this broker")
         if action == "drafting_allowance":
             return self._allowance(request)
-        if action == "drafting_job_status":
+        if action == "drafting_task_status":
             return self._status(request, full=peer_uid == 0)
-        if action == "drafting_job_submit":
+        if action == "drafting_task_submit":
             raw, admit = unlisted(request.get("envelope") or {})
             return self._submit({**request, "envelope": raw}, peer_uid, admit_unlisted=admit)
-        if action == "drafting_job_record":
+        if action == "drafting_task_record":
             return self._record(request)
-        if action == "drafting_job_resume":
+        if action == "drafting_task_resume":
             return self._resume(request)
-        if action == "drafting_job_add_to_request":
+        if action == "drafting_task_add_to_request":
             return drafting_additions.add_to_request(
                 self._db, self._audit, request, wait=self.add_wait_seconds, now=_iso_utc, owe=self._owe_addition,
                 owe_left=lambda env: smd_owed.owe_drafting(self._db._db_path, self._audit_append, env, ADDITION_LEFT),
@@ -424,8 +424,8 @@ class DraftingVerbs:
             )
         # A draft of this class still running on the matter: an email about the
         # filed documents reaches it too (the overlay carries the words there,
-        # ``underway_job_id``), whether the filed ones are revised or SMD's.
-        also = {"underway_job_id": r} if (r := self._db.active_on_matter(envelope["matter"]["id"], klass)) else {}
+        # ``underway_task_id``), whether the filed ones are revised or SMD's.
+        also = {"underway_task_id": r} if (r := self._db.active_on_matter(envelope["matter"]["id"], klass)) else {}
         revise = task_intake.routing(self._route(envelope, revise_of, peer_uid), RouteRefused)
         if isinstance(revise, RouteRefused):
             return refused(str(revise), revise.code, **(also if revise.code in REFUSAL_HAND_CODES else {}))
@@ -523,7 +523,7 @@ class DraftingVerbs:
         state = str(request.get("state") or "")
         fields = request.get("fields")
         if not task_id or state not in STATES or not isinstance(fields, dict):
-            raise ValueError("drafting_job_record requires job_id, a known state, and a fields object")
+            raise ValueError("drafting_task_record requires job_id, a known state, and a fields object")
         fields = dict(fields)
         if drafting_progress.is_note(state, fields):
             # Where a running job is (``drafting_progress``): an audit row only
@@ -574,10 +574,10 @@ class DraftingVerbs:
         task_id = str(request.get("job_id") or "")
         reason = str(request.get("reason") or "").strip()
         if not task_id:
-            raise ValueError("drafting_job_resume requires job_id")
+            raise ValueError("drafting_task_resume requires job_id")
         if not reason:
             raise ValueError(
-                "drafting_job_resume requires a reason: what was fixed, and why the done stages still hold"
+                "drafting_task_resume requires a reason: what was fixed, and why the done stages still hold"
             )
         row = self._db.read(task_id)
         if row is None:
@@ -593,7 +593,7 @@ class DraftingVerbs:
             raise ValueError(
                 f"job {again} was submitted since for the same request email; resuming {task_id} would answer it twice"
             )
-        by = drafting_finish.who(request, "drafting_job_resume")
+        by = drafting_finish.who(request, "drafting_task_resume")
         self._db.queue_dir.mkdir(parents=True, exist_ok=True)
         marker = self._db.queue_dir / f".resume-{task_id}.json"
         marker.write_text(
@@ -614,11 +614,11 @@ def drafting_dispatch(
     verbs = broker.drafting
     if verbs is None:
         raise ValueError("drafting verbs not configured on this broker")
-    if action in ("drafting_job_status", "drafting_job_record") and library_setup_verbs.owns(verbs, request):
+    if action in ("drafting_task_status", "drafting_task_record") and library_setup_verbs.owns(verbs, request):
         # A "set up our ..." job: the drafting lane's second kind, its own table.
         return library_setup_verbs.handle(verbs, action, request, peer_uid)
     envelope = request.get("envelope")
-    if action == "drafting_job_submit" and isinstance(envelope, dict) and "request_graph_id" in envelope:
+    if action == "drafting_task_submit" and isinstance(envelope, dict) and "request_graph_id" in envelope:
         # Root only; the drafting lane's copy of the demand lane's resolution.
         resolved = resolve_request_graph_id(broker, envelope, peer_uid)
         if "refused" in resolved:

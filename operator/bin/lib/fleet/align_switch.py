@@ -8,7 +8,7 @@ switch from its environment, where release-tick.yml puts the repository
 variable. A release run from a laptop had no such environment, so for it the
 switch was silently off: on 2026-11-17 an image went to a client lane seat with
 its pointer untouched, the seat's self-test refused the older bundle
-(jobs-bundle-built-for-image), and the seat was rolled back and sat un-updated
+(tasks-bundle-built-for-image), and the seat was rolled back and sat un-updated
 for about an hour and forty minutes.
 
 THE RULE. A release run by hand (``fleet release <id> [--only SEAT]``, never

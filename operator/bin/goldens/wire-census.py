@@ -48,7 +48,7 @@ def main() -> int:
     for verb, where in missing.items():
         print(f"  NOT FROZEN: {verb} ({', '.join(where)})")
     if missing:
-        print("Add the verb to test_wire_snapshot.py (a lane cell or DIRECT) and regenerate with JOBS_WRITE_WIRE=1.")
+        print("Add the verb to test_wire_snapshot.py (a lane cell or DIRECT) and regenerate with TASKS_WRITE_WIRE=1.")
         return 1
     return 0
 
