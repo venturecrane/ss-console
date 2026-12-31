@@ -10,6 +10,9 @@ job reads is named in ``inputs`` with its sha256, so a transport-mangled or
 hand-edited copy refuses instead of drafting from something nobody reviewed
 (the laptop's ``SMD_VOICE_SHA256`` pin, applied to every input). Closed key set,
 as the chronology config: a misspelled key is an error, not a default.
+
+A file with no ``inputs`` section holds settings alone (``SETTINGS``): the firm's
+own papers are in its Document Library, never pinned here.
 """
 
 from __future__ import annotations
@@ -222,6 +225,11 @@ OPTIONAL_ATTORNEY_KEYS = ("format", "bar_number", "script")
 OPTIONAL_SECTIONS = ("formats",)
 
 
+#: What a file with no ``inputs`` may hold: section -> required. Every other
+#: section describes papers, and is refused without them.
+SETTINGS = {"firm": True, "privilege": True, "attorneys": True, "budget": False}
+
+
 class DemandConfigError(FirmConfigError):
     """The demand inputs are missing, malformed, or do not match their pins."""
 
@@ -247,10 +255,13 @@ def _type_ok(value: Any, kind: str) -> bool:
 def _shape(data: Any) -> list[str]:
     if not isinstance(data, dict):
         return ["top level must be a map"]
-    out = [f"{s}: unknown section (closed key set)" for s in data if s not in SCHEMA]
-    for section, keys in SCHEMA.items():
-        body = data.get(section)
-        if section in OPTIONAL_SECTIONS and section not in data:
+    alone = "inputs" not in data
+    known = SETTINGS if alone else SCHEMA
+    out = [f"{s}: unknown section (closed key set)" for s in data if s not in known]
+    optional = [s for s, required in SETTINGS.items() if not required] if alone else OPTIONAL_SECTIONS
+    for section in known:
+        keys, body = SCHEMA[section], data.get(section)
+        if section in optional and section not in data:
             continue
         if not isinstance(body, dict):
             out.append(f"{section}: required section missing or not a map")
@@ -282,13 +293,23 @@ def _batch_levers(levers: dict[str, Any]) -> list[str]:
     return out
 
 
-def _semantics(data: dict[str, Any]) -> list[str]:
+def _budget(data: dict[str, Any]) -> list[str]:
     out: list[str] = []
     for key in ("per_job_cap_usd", "monthly_budget_usd", "usd_per_million_chars", "usd_per_scanned_page"):
         if float(data["budget"][key]) <= 0:
             out.append(f"budget.{key}: must be > 0")
     if float(data["budget"]["usd_drafting_fixed"]) < 0:
         out.append("budget.usd_drafting_fixed: must be >= 0")
+    return out
+
+
+def _semantics(data: dict[str, Any]) -> list[str]:
+    if "inputs" not in data:
+        out = _budget(data) if "budget" in data else []
+        for who, a in data["attorneys"].items():
+            out += _attorney_problems(who, a, {})
+        return out
+    out = _budget(data)
     levers = data["levers"]
     if not 20_000 <= levers["chunk_chars"] <= 200_000:
         out.append("levers.chunk_chars: expected 20000..200000 (dense records truncate above about 120K)")
@@ -471,7 +492,7 @@ class DemandFirm:
 
 def check_pins(root: Path, data: dict[str, Any]) -> list[str]:
     out: list[str] = []
-    for key, entry in data["inputs"].items():
+    for key, entry in (data.get("inputs") or {}).items():
         p = root / str(entry["path"])
         if not p.is_file():
             out.append(f"inputs.{key}: {entry['path']} is not in {root}")
@@ -502,7 +523,7 @@ def main(argv: list[str] | None = None) -> int:
         argv,
         usage="usage: python -m tasks.demand.firm <demand inputs dir>",
         ok=lambda firm: (
-            f"{firm.root / CONFIG_NAME}: OK ({firm.get('firm', 'slug')}, {len(firm.data['inputs'])} inputs pinned, {len(firm.data['variants'])} variant(s), {len(firm.data.get('formats') or {})} attorney format(s), {len(firm.data['attorneys'])} attorney(s) mapped)"
+            f"{firm.root / CONFIG_NAME}: OK ({firm.get('firm', 'slug')}, {len(firm.data.get('inputs') or {})} inputs pinned, {len(firm.data.get('variants') or {})} variant(s), {len(firm.data.get('formats') or {})} attorney format(s), {len(firm.data['attorneys'])} attorney(s) mapped)"
         ),
     )
 

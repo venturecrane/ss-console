@@ -25,7 +25,8 @@ def office(body: str, part: str = "word/document.xml", **more: str) -> bytes:
 
 
 def word(text: str, **more: str) -> bytes:
-    return office(f"<w:document><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>", **more)
+    ns = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"'
+    return office(f"<w:document {ns}><w:body><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:body></w:document>", **more)
 
 
 def test_the_same_words_are_the_same_bytes_at_any_hour(monkeypatch: pytest.MonkeyPatch) -> None:

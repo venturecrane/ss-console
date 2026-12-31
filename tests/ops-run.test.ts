@@ -193,6 +193,30 @@ describe('the launcher', () => {
     expect([r.rc, r.out]).toEqual([7, 'ENDED'])
   })
 
+  it('no program under it writes one file without end: it fails by itself, and its caller carries on', () => {
+    const d = mkdtempSync(join(tmpdir(), 'ops-run-limit-'))
+    dirs.push(d)
+    const py = join(d, 'python')
+    // The program starts a shell of its own, as an agent does, and that shell starts the one that never stops.
+    const inner = `sh -c 'dd if=/dev/zero of="$OUT" bs=1024 count=64' 2>/dev/null; echo "child $?"`
+    writeFileSync(
+      py,
+      `#!/bin/bash\nulimit -f\nbash -c '${inner.replaceAll("'", `'\\''`)}'\necho CARRIED ON\n`
+    )
+    chmodSync(py, 0o755)
+    const out = join(d, 'big')
+    const go = (env: Record<string, string>) =>
+      run(['supervisor'], { OPS_PY: py, OUT: out, ...env })
+
+    const [limit, child, last] = go({ OPS_FILE_LIMIT_KB: '8' }).out.split('\n')
+    expect([limit, last]).toEqual(['8', 'CARRIED ON'])
+    expect(child).toMatch(/^child [1-9]/)
+    expect(statSync(out).size).toBeLessThanOrEqual(8 * 1024)
+    // As it is set for real: over every file our own code makes, and an ordinary one is untouched.
+    expect(go({}).out.split('\n')).toEqual([String(1024 * 1024), 'child 0', 'CARRIED ON'])
+    expect(statSync(out).size).toBe(64 * 1024)
+  })
+
   it('says where the venv is, in the checkout it is asked about', () => {
     const d = mkdtempSync(join(tmpdir(), 'ops-run-repo-'))
     dirs.push(d)

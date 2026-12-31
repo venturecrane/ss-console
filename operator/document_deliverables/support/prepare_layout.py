@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from records_contract import wall as contract_wall
+from records_contract import case_words, wall as contract_wall
 
 from packs.law_ca.documents.prepared import page_block
 from document_deliverables.support import chron_records as CR
@@ -121,7 +121,7 @@ def _read_word(path: Path) -> str | None:
     try:
         from tasks.matter.word import record_docx_text  # pyright: ignore[reportMissingImports] - the task runner
 
-        return record_docx_text(path) if path.suffix.lower() == CR.WORD else None
+        return record_docx_text(path) if path.suffix.lower() == CR.WORD or case_words.is_docx(path) else None
     except Exception:  # noqa: BLE001 - a Word file no reader opens is still copied, its text not read
         return None
 
@@ -206,6 +206,7 @@ def read_record(seat: Any, matter: str, work: Path) -> dict[str, Any]:
         parties = json.loads((work / "parties.json").read_text(encoding="utf-8")).get("parties") or []
     record = {k: (got.get("record") or {}).get(k) for k in FIELDS}
     return {"matter": matter, "read": bool(got), **record, "parties": parties, "_privilege": got.get("privilege"),
+            "_privilege_error": got.get("privilege_error"),
             "_timezone": firm_timezone(got.get("timezone")),
             "_errors": [str(x) for x in got.get("errors") or []]}  # fmt: skip
 

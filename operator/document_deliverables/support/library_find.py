@@ -284,8 +284,9 @@ def candidates(
     return out[:limit], ""
 
 
-#: The pull's codes for a file the seat will not give (seat_errors.why_not_read of a 403 or 404).
-GONE = frozenset({"refused", "not_held"})
+#: The pull's codes for a file the seat will not give (seat_errors.why_not_read of a 403 or 404), and for one
+#: too large for this machine: no retry changes either.
+GONE = frozenset({"refused", "not_held", "too_large"})
 
 
 def pull(
