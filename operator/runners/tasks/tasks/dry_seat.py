@@ -1,7 +1,7 @@
-"""The seat backend ``dry`` (``TASKS_SEAT=dry``): a job run in a child of a $0 dry sitting reads the real seat and
+"""The seat backend ``dry`` (``TASKS_SEAT=dry``): a task run in a child of a $0 dry sitting reads the real seat and
 writes nothing to it.
 
-A job that runs in its own process (the litigation status list on the firm's workspace,
+A task that runs in its own process (the litigation status list on the firm's workspace,
 document_deliverables/support/litigation_sitting.py) opens its own seat (seat.py ``open_seat``), so the parent's DrySeat
 (document_deliverables/support/dry_sitting.py) never sees its writes. In a dry sitting the parent names this backend:
 
@@ -14,10 +14,10 @@ document_deliverables/support/litigation_sitting.py) opens its own seat (seat.py
 
 What was written is then read back as the seat would serve it: a folder made here is in the folder tree, a
 file filed here is in the matter's listing at its size, and its mint and fetch serve the copied bytes, so the
-job's own read-back by hash runs and passes on exactly what it filed, never on a guess.
+task's own read-back by hash runs and passes on exactly what it filed, never on a guess.
 
 ``TASKS_DRY_OUT`` names the out folder; without it the backend refuses to open (a dry child with nowhere to
-log its writes would have to send them). Nothing here names a firm, a matter or a kind of job.
+log its writes would have to send them). Nothing here names a firm, a matter or a kind of task.
 """
 
 from __future__ import annotations

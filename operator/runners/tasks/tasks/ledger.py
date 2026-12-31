@@ -107,7 +107,7 @@ class Ledger:
         except Exception as exc:  # noqa: BLE001 - never kill a paid call over its receipt
             # The receipt is how spend is reconciled against the budget; a
             # lost one is an undercount, so it is never lost silently.
-            sys.stderr.write(f"jobs: usage receipt not written to {self.path} ({type(exc).__name__}: {exc})\n")
+            sys.stderr.write(f"tasks: usage receipt not written to {self.path} ({type(exc).__name__}: {exc})\n")
 
 
 #: The ``error`` of a row for a request that was never sent, or was refused by

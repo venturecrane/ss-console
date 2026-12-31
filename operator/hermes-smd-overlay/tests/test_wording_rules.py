@@ -229,7 +229,7 @@ def test_the_reader_is_recorded_and_round_trips_through_the_installed_file(tmp_p
 
 
 def test_a_reader_scoped_rule_never_reaches_a_document_whose_reader_is_unknown():
-    """No lane knows its document's reader yet: callers pass none, and a rule
+    """No kind of work knows its document's reader yet: callers pass none, and a rule
     limited to one reader must then never be selected."""
     rules = [
         {"rule_id": "a", "wording": ["x"], "doc_kinds": ["mediation_brief"], "attorney": None},
@@ -266,7 +266,7 @@ def test_a_rule_is_selected_only_for_its_kind_and_its_attorney():
 def test_a_discovery_response_rule_is_recorded_for_the_kind_the_work_kind_reads(
     tmp_path, monkeypatch
 ):
-    """The applier writes it to wording.json, and the store the drafting lane
+    """The applier writes it to wording.json, and the store the drafting kind
     reads selects it for a discovery response."""
     words = "In our responses to the requests for production, object to the definitions first."
     _, spec_dir = _install(
@@ -279,7 +279,7 @@ def test_a_discovery_response_rule_is_recorded_for_the_kind_the_work_kind_reads(
 
 
 def test_the_ap_seats_switch_puts_wording_rules_into_its_drafts():
-    """The A&P seat's own customer.yaml: the lanes read wording.json only with
+    """The A&P seat's own customer.yaml: the kinds read wording.json only with
     ``wording_rules`` enforced. FALSIFIER: remove the line and this fails."""
     from pathlib import Path
 

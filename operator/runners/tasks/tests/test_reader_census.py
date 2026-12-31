@@ -1,6 +1,6 @@
-"""Every place the jobs bundle reads a PDF's text layer or downloads a firm's file.
+"""Every place the tasks bundle reads a PDF's text layer or downloads a firm's file.
 
-Wave 5 moves every jobs lane onto one reader and one downloader under
+Wave 5 moves every kind of work onto one reader and one downloader under
 ``tasks/matter/``. This census fails when a module OUTSIDE that package reads a
 PDF text layer, or calls the seat's ``fetch``, at a site that is not listed
 here: each listed site is either recorded by a ``reader`` golden cell
@@ -16,7 +16,7 @@ What counts as a site, by the source's own syntax (``ast``):
 * a download: a ``.fetch(...)`` call on an expression that names a seat
   (``seat.fetch``, ``sr.seat.fetch``, ``self.seat.fetch``).
 
-A site is ``<module path under jobs/>::<enclosing function>``. A listed site
+A site is ``<module path under tasks/>::<enclosing function>``. A listed site
 that no longer exists (moved into ``tasks/matter/``) fails nothing: the census
 holds new sites out; the concept ratchet (``scripts/sprawl/concepts.ts``)
 holds the counts down.

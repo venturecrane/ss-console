@@ -10,16 +10,16 @@ ORDER OF A COMMIT, and why it is this order:
    copy, and checked again AFTER it: a publish that lands mid-copy changes the
    ETag, so the staged mix of old and new objects is thrown away and the next
    tick starts over.
-2. Stage every object under the lane's prefix into a hidden staging path.
+2. Stage every object under the kind's prefix into a hidden staging path.
 3. Own it root:tasks, dirs 0750 and files 0640 (the boot fragments' modes).
 4. Validate it with the bundle venv. Exit 0 adopts; exit 1 is a refusal (the
    version is removed and the live copy kept); anything else means the
    validator could not run, which keeps the live copy and retries next tick
-   (only a lane with NO live copy adopts unchecked, since the runner's own gate
-   re-validates every job and nothing better is on the seat to keep).
+   (only a kind with NO live copy adopts unchecked, since the runner's own gate
+   re-validates every task and nothing better is on the seat to keep).
 5. Rename the staging path to its version name, refresh the broker copy, then
    swap the symlink with one ``os.replace`` (the commit point).
-6. Write the lane's verdict word, the state file, prune to three versions, and
+6. Write the kind's verdict word, the state file, prune to three versions, and
    one CONFIG_WRITE audit row.
 """
 
@@ -49,11 +49,11 @@ DEFAULT_STATE_DIR = "/run/smd-firm-inputs"
 DEFAULT_LANE_STATE_DIR = "/run/smd-kinds"
 DEFAULT_VALIDATOR_PYTHON = seat_layout.TASKS_PYTHON
 STATE_FILE = "state.json"
-#: The validator's first line for a lane's refused version, root-only, beside the state file:
-#: ``<lane>.rejected``. The state file itself is world-readable (the heartbeat runs as hermes and
+#: The validator's first line for a kind's refused version, root-only, beside the state file:
+#: ``<kind>.rejected``. The state file itself is world-readable (the heartbeat runs as hermes and
 #: reads it), so the words that can name a firm's own values never go in it.
 REJECTED_DETAIL_SUFFIX = ".rejected"
-#: Versions kept on disk per lane (the live one is always among them).
+#: Versions kept on disk per kind (the live one is always among them).
 KEEP_VERSIONS = 3
 #: The label of a copy that predates versioning (a real dir found at boot).
 LEGACY_LABEL = "00000000"
@@ -74,7 +74,7 @@ class Outcome(enum.Enum):
 
 @dataclass(frozen=True)
 class Lane:
-    """One lane's inputs: where they live in the vault and on the seat."""
+    """One kind's inputs: where they live in the vault and on the seat."""
 
     name: str
     marker: str
@@ -83,7 +83,7 @@ class Lane:
     single_file: bool = False
     #: Readable by every uid (dirs 0755, files 0644), still root-owned and written
     #: only here: the attorney roster, which the case-system connector reads in
-    #: the gateway as well as the jobs child (no lane's prompts or voice in it).
+    #: the gateway as well as the tasks child (no kind's prompts or voice in it).
     public: bool = False
 
     def marker_key(self, slug: str) -> str:
@@ -123,7 +123,7 @@ class Lane:
         return [python, "-m", f"tasks.{self.name}.firm", str(path)]
 
 
-#: Every lane whose inputs the vault holds, with its broker copy. negotiation
+#: Every kind whose inputs the vault holds, with its broker copy. negotiation
 #: and note have no firm inputs; marketing's registers are read by the gateway
 #: and stay a boot-time fetch.
 WORK_KINDS: tuple[Lane, ...] = (
@@ -132,19 +132,19 @@ WORK_KINDS: tuple[Lane, ...] = (
     Lane("litigation", "litigation-firm.yaml", broker_copy="litigation-broker-firm.yaml"),
     Lane("medchron", "medchron-firm.yaml", single_file=True),
     # The firm's attorney roster (design 2026-11-06, "who an attorney is"): not a
-    # job lane, one file every document path reads (operator_connector_sdk
+    # task kind, one file every document path reads (operator_connector_sdk
     # library/roster.py, validated by ``python -m tasks.attorneys.firm``).
     Lane("attorneys", "attorneys.json", public=True),
 )
 LANES_BY_NAME = {lane.name: lane for lane in WORK_KINDS}
-#: Firm inputs that are not a lane: watched on every seat that authors any lane
-#: (the only seats with a jobs runner to validate them and a reader to use them).
+#: Firm inputs that are not a kind: watched on every seat that authors any kind
+#: (the only seats with a runner to validate them and a reader to use them).
 SHARED_INPUTS = ("attorneys",)
 
 
 def authored_work_kinds(raw: str | None) -> tuple[Lane, ...]:
-    """The lanes of ``SMD_AUTHORED_KINDS`` (a comma list) that have firm inputs,
-    and the shared inputs when any lane is authored."""
+    """The kinds of ``SMD_AUTHORED_KINDS`` (a comma list) that have firm inputs,
+    and the shared inputs when any kind is authored."""
     names = {part.strip() for part in (raw or "").split(",") if part.strip()}
     if names:
         names |= set(SHARED_INPUTS)
@@ -280,7 +280,7 @@ class FirmInputsApplier:
     audit_client: Any = None
     now: Callable[[], str] = utc_now
     #: Whether the validator can start at all. Checked BEFORE staging, so a seat
-    #: whose bundle is missing does not re-download a lane every tick.
+    #: whose bundle is missing does not re-download a kind every tick.
     validator_ready: Callable[[str], bool] = lambda path: os.access(path, os.X_OK)
     _logged_head: dict[str, str] = field(default_factory=dict)
     _logged_unready: set[str] = field(default_factory=set)
@@ -440,7 +440,7 @@ class FirmInputsApplier:
 
     def _write_rejected_detail(self, lane: Lane, first_line: str | None) -> None:
         """The validator's first line for ``lane``'s refused version, root-only (0640), beside the
-        state file; removed when the lane has no refused version. Never in state.json: that file is
+        state file; removed when the kind has no refused version. Never in state.json: that file is
         read by the hermes-run heartbeat, and a validator's words can quote a firm's own values."""
         dest = self.state_dir / f"{lane.name}{REJECTED_DETAIL_SUFFIX}"
         try:
@@ -462,7 +462,7 @@ class FirmInputsApplier:
             return self.now()
         return _dt.datetime.fromtimestamp(mtime, _dt.UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    # ---------- one lane, one tick ----------
+    # ---------- one kind, one tick ----------
 
     def tick_lane(self, lane: Lane, state: dict[str, dict[str, Any]]) -> Outcome:
         label = self.head_label(lane)
@@ -605,7 +605,7 @@ class FirmInputsApplier:
         for lane in self.lanes:
             try:
                 outcomes[lane.name] = self.tick_lane(lane, state)
-            except Exception:  # noqa: BLE001 - one lane's fault must not stop the others
+            except Exception:  # noqa: BLE001 - one kind's fault must not stop the others
                 logger.exception("firm_inputs_applier: %s tick failed", lane.name)
                 outcomes[lane.name] = Outcome.RETRY
         for name in list(state):

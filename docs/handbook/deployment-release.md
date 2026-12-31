@@ -453,7 +453,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   idle and deploys, and the task resumes from that point once the marker is cleared after the
   verdict (and after any rollback). A paused task counts as idle only for a release whose
   fingerprint for its kind equals the one it paused under; for any other release it is busy
-  ("paused job ... would resume on changed lane code") and that release waits and skips the seat.
+  ("paused job ... would resume on changed kind code") and that release waits and skips the seat.
   There is no new clock and nothing is ever killed: a task the seat does not pause within the usual
   idle wait is left running and the seat is skipped as `waiting_idle`, with the reason "<kind>: the
   seat did not pause it in <n>s (no safe point reached, its code changes in this release, or the
@@ -502,7 +502,7 @@ For each seat, in order, every step recorded in D1 `fleet_rollouts`:
   `bundle alignment: on (...)`, and the pointer moves as in the tick. Off: the
   switch is a decision someone made, so every path (the tick, the urgent run, a
   laptop) deploys the image with the pointer untouched, logs
-  `bundle alignment: OFF (switch off): image released without moving the jobs bundle`,
+  `bundle alignment: OFF (switch off): image released without moving the tasks bundle`,
   and each such seat's `fleet_rollouts` detail begins with the same words,
   which `fleet status` and the pager show. Cannot be read, with such a seat in
   the run: it refuses (exit 4) and names the command to run instead;

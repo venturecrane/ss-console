@@ -1,11 +1,11 @@
 """The drafting firm inputs: ``drafting-firm.yaml`` and the files it pins.
 
 A config of its own, beside ``demand-firm.yaml`` and the chronology's
-``medchron-firm.yaml``: a schema miss here DEFERS drafting jobs only, and a
+``medchron-firm.yaml``: a schema miss here DEFERS drafting tasks only, and a
 seat whose drafting inputs are absent keeps running chronologies and demands.
 
 Delivered whole from the firm's vault (``vaults/<slug>/drafting/``) by the
-entrypoint, root-owned and read-only to the job's uid. Every file a job reads
+entrypoint, root-owned and read-only to the task's uid. Every file a task reads
 is named in ``inputs`` (relative path -> sha256), so a transport-mangled or
 hand-edited copy refuses instead of drafting from something nobody reviewed.
 Closed key set: a misspelled key is an error, never a default.
@@ -65,13 +65,13 @@ The schema (the engagements author writes to exactly this)::
                  discovery request that names no kind of set drafts (sets.py);
                  or asks for "the usual"; absent, it drafts as it always did
     response_scope: {patterns: {<category>: [regex, ...]}}   OPTIONAL, how a
-                 response job sorts the file's folders and names into categories
+                 response task sorts the file's folders and names into categories
                  (response_scope.py); absent, its generic default list
     phrase_book: {path, stages: [revise | first_draft, ...]}   OPTIONAL, the firm's
                  standard wording and the modes the rules stage runs in
                  (rulebook/book.py); absent, no rules stage runs
     rules_without_code: [{rule_id, set_types: [<set type>, ...]}]   OPTIONAL, the
-                 recorded rules no code applies yet; a response job drafting a
+                 recorded rules no code applies yet; a response task drafting a
                  set one rides on stops before spend (rules_uncoded.py)
     discovery_counts: {<variant>: {min?, max?}}   OPTIONAL, a propounded set's
                  request count targets (counts.py); absent, counts as before
@@ -81,9 +81,9 @@ The schema (the engagements author writes to exactly this)::
                  set's revision and a first draft of a set or a response
                  are written to (paper_profiles.py)
 
-``delivery`` is the one optional section: the matter numbers a job may file to
+``delivery`` is the one optional section: the matter numbers a task may file to
 when they are not the matter it read (the firm's Operator library matter, for
-a rehearsal). Absent, a job files only to the matter it read.
+a rehearsal). Absent, a task files only to the matter it read.
 """
 
 from __future__ import annotations
@@ -355,7 +355,7 @@ def _firm_bases(bases: dict[str, Any]) -> list[str]:
 
 
 def _budget(data: dict[str, Any]) -> list[str]:
-    """The budget's numbers, and the exhibits' job cap against them."""
+    """The budget's numbers, and the exhibits' task cap against them."""
     out: list[str] = []
     for key in ("per_job_cap_usd", "monthly_budget_usd", "usd_per_million_chars", "usd_per_scanned_page"):
         if float(data["budget"][key]) <= 0:

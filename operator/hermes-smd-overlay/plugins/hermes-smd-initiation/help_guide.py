@@ -86,7 +86,7 @@ ANSWER_RULES: tuple[str, ...] = (
 def not_in_guide_answer(origin: Any) -> dict[str, str]:
     """A question about working with the Operator that the guide does not answer: nothing is said about it. Recorded
     by the broker as owed (``shared.smd_owed``; the hourly triage lists it until SMD closes it), the rest of the
-    email is answered; not recorded, the whole email is handed over, so nobody has to notice it was left out."""
+    email is answered; not recorded, the whole email is handed, so nobody has to notice it was left out."""
     ref = getattr(origin, "internet_message_id", "") or getattr(origin, "message_id", "")
     told = smd_owed.record(smd_owed.KIND_HELP, ref, "a question the help guide does not answer")
     return {

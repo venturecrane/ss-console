@@ -53,16 +53,16 @@ DELIVER_SKILLS = {
     "medchron": SKILLS / "medical-chronology-maintainer",
     "negotiation": SKILLS / "negotiation-watch",
 }
-#: Lanes whose DELIVER section does not carry the block yet. The drafting and demand
+#: Kinds of work whose DELIVER section does not carry the block yet. The drafting and demand
 #: skills belong to the document-library work and join when it finishes; until then
-#: no seat may run fixed_wording enforce for these lanes. Each must still have a
+#: no seat may run fixed_wording enforce for these kinds of work. Each must still have a
 #: DELIVER section, and must not carry the block half-added.
 PENDING_SKILLS = {
     "demand": SKILLS / "demand-letter-drafter",
     "drafting": SKILLS / "document-drafter",
 }
-#: Lanes no skill sends: the broker sends their one reply in code (task_note_send), so no DELIVER section
-#: carries their words. The hand-over (handed_return.py, reply_binding CODE_ONLY_KINDS).
+#: Kinds of work no skill sends: the broker sends their one reply in code (task_note_send), so no DELIVER section
+#: carries their words. The handed request (handed_return.py, reply_binding CODE_ONLY_KINDS).
 CODE_ONLY_WORK_KINDS = {"handover", "note"}  # the note: note_send sends its recorded words (2026-12-12)
 #: sha256 of each DELIVER section with the block taken out: main's composing rules
 #: as they stood when the block went in. A failure here means a composing rule
@@ -73,9 +73,9 @@ COMPOSE_BRANCH_SHA256 = {
     # Product Definition's words are used. What is sent on a delivery, and to whom, did not change.
     # 2026-12-28, litigation: re-pinned for a move of cases, whose list the broker now writes and sends itself.
     # 2026-12-30, all three: re-pinned for the tools' names alone (``medchron_task_status``, its old name before).
-    "litigation": "bde5244c1431958f3fcac4b0d2fac49040435c9ff253b8ce214199071704d286",
-    "medchron": "7e2804387c52e492657dff30c0438f99805eff312873f9f50edf97afc75b1c79",
-    "negotiation": "8aef04c202e4d9234a81eb445fc4382bbd7ce7db0f8afbb5f47c903a6eeda7d0",
+    "litigation": "1bff3d164547ceccde72af8260ae224c64f7c884e6a1db5ce83a43c769ab6484",
+    "medchron": "4395fe1b9f7264aecaaa2567bcb9cfec8bb37fc632ff600011c453a910840832",
+    "negotiation": "f5d082411be2c89e65b50585c8c8f0107deba818781af0e84bac45f36c8f1379",
 }
 
 

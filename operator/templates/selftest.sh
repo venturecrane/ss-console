@@ -17,8 +17,8 @@
 # from that, and the fleet-alerts worker pages `selftest_failing` from it.
 #
 # BOOT vs HOURLY. Two classes of check are judged differently by run kind:
-# a lane-is-idle check FAILS at boot (nothing may be running on a fresh boot)
-# and WARNS hourly (a job may legitimately be running), and a check that asks a
+# a kind-is-idle check FAILS at boot (nothing may be running on a fresh boot)
+# and WARNS hourly (a task may legitimately be running), and a check that asks a
 # vendor FAILS at boot and WARNS hourly (vendor weather must not page every seat
 # every hour). A vendor check whose vendor did not answer at all (its probe
 # exits VENDOR_INCONCLUSIVE_RC) WARNS at boot and hourly, and FAILS on an hourly
@@ -216,7 +216,7 @@ run_prog() { local out rc=0; out="$(cd / && printf '%s' "$3" | with_budget sh 2>
 # ---------- the verbs seat-checks.sh calls ----------
 check() { run_cmd "$1" strict "$2"; }
 check_script() { run_prog "$1" strict "$2"; }
-# A lane-is-idle check that passes may say why (kind_idle_cmd: a job resumed
+# A kind-is-idle check that passes may say why (kind_idle_cmd: a task resumed
 # after a restart, no release marker standing): that note is its detail.
 check_idle() {
   local out rc=0
@@ -268,15 +268,15 @@ check_lever() {
 }
 
 # The in-image expectation source: the live customer.yaml, narrowed by what the
-# boot's fetch found in the vault. A lane is authored when the skill that
+# boot's fetch found in the vault. A kind of work is authored when the skill that
 # drives it is enabled for any persona, UNLESS (demand, drafting and
-# litigation: every lane whose inputs come from the vault)
+# litigation: every kind of work whose inputs come from the vault)
 # this boot's fetch recorded a clean `absent`: the vault was listed and holds no
-# inputs for the lane, which is how a seat that enables a lane's skill but
-# authors no inputs for it looks (pilot-smokeball's demand lane: the skill is
+# inputs for the kind of work, which is how a seat that enables a kind's skill but
+# authors no inputs for it looks (pilot-smokeball's demand kind of work: the skill is
 # enabled, vaults/pilot-smokeball/demand/ has been empty since 2026-07-28 by
 # design). That is the same verdict the laptop smoke reaches from the
-# engagements checkout (no <lane>-firm.yaml there means none staged into the
+# engagements checkout (no <kind>-firm.yaml there means none staged into the
 # vault), so the two bindings agree on it. Before 2026-10-23 the self-test
 # asked the skill alone, and pilot failed demand-firm-inputs-present on every
 # boot with "stat: cannot statx '/var/lib/smd-config/demand/demand-firm.yaml'".
@@ -287,7 +287,7 @@ check_lever() {
 # fails the presence check: the 2026-10-14 A&P v141 falsifier, where the
 # litigation inputs were in the vault and the boot's fetch failed silently.
 # A customer.yaml that cannot be read is "cannot evaluate", which must not read
-# as "not authored", so every lane then counts as authored and its presence
+# as "not authored", so every kind of work then counts as authored and its presence
 # checks run and say why. The bindings still differ where the engagements
 # checkout and the vault differ (inputs authored but never staged, or staged
 # then deleted from the checkout); the release that records both verdicts
@@ -316,10 +316,10 @@ work_kind_skill() {
     *) return 1 ;;
   esac
 }
-# kind_inputs_absent <lane>: this boot's fetch recorded a clean `absent` in a
+# kind_inputs_absent <kind>: this boot's fetch recorded a clean `absent` in a
 # regular file root owns, inside a directory root owns that nobody else can
 # write. Anything else (no file, a symlink, another owner, any other word) is
-# false, which keeps the lane authored.
+# false, which keeps the kind of work authored.
 kind_inputs_absent() {
   "${PY}" -I -B - "${SEAT_ROOT}/run/smd-kinds" "$1.inputs" "${ROOT_UID}" <<'PY' 2>/dev/null
 import os, stat, sys
@@ -336,7 +336,7 @@ ok = (stat.S_ISDIR(ds.st_mode) and ds.st_uid == uid and not stat.S_IMODE(ds.st_m
 sys.exit(0 if ok else 1)
 PY
 }
-# kind_runs <lane> (ADR 0100): the seat authors the lane, so the boot started its
+# kind_runs <kind> (ADR 0100): the seat authors the kind of work, so the boot started its
 # thread and made its dirs. The same predicate the entrypoint used
 # (shared/capabilities.py). Cannot evaluate reads as runs: its checks then run and
 # say why, never pass-skipped.

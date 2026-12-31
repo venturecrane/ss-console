@@ -3,8 +3,8 @@
     python -m document_deliverables.record --seat-app A       every request, one line each (:func:`listed`)
 
 ``state.json`` holds each finished step's words, written before the next step starts, so a killed run goes on from there.
-``lock`` is held while a run of the request, or the agent it started, lives: it is not started again, and bin/ops-monitor
-does not change the checkout. SMD is told and a task closed here.
+``lock`` is held while a run of the request, or the agent it started, lives: it is not started again, and
+bin/ops-supervisor does not change the checkout. SMD is told and a task closed here.
 """
 
 from __future__ import annotations
@@ -29,7 +29,7 @@ SLUG_FILE = Path("/etc/smd-ops-workspace")
 
 
 def slug() -> str:
-    """The workspace's name, as bin/ops-monitor reads it."""
+    """The workspace's name, as bin/ops-supervisor reads it."""
     return os.environ.get("OPS_WORKSPACE_SLUG", "") or text_of(SLUG_FILE).strip()
 
 
@@ -119,7 +119,7 @@ class Record:
         os.close(self.lock)
 
     def tell_smd(self, code: str, line: str) -> None:
-        """A task for SMD (bin/ops-monitor ``to_smd``), and a page of the code alone: the line may hold client words."""
+        """A task for SMD (bin/ops-supervisor ``to_smd``), a page of the code alone: the line may hold client words."""
         held = self.home / "staged" / "filed"
         names = "; ".join(sorted(p.name + self._sent(p) for p in held.iterdir())) if held.is_dir() else ""
         stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
@@ -135,7 +135,7 @@ class Record:
         return " (already saved or sent: look on the matter before saving it again)" if sent else ""
 
     def close(self, how: str) -> None:
-        """The request's task closed with its outcome, as bin/ops-monitor ``close`` does."""
+        """The request's task closed with its outcome, as bin/ops-supervisor ``close`` does."""
         self.save(ended=how)
         for task in (self.place.home / "inbox").glob(f"task-monitor-*-{self.row}.md"):
             stamp = time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())

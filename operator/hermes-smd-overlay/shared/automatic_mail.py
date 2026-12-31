@@ -1,7 +1,7 @@
 """Whether an inbound email is a machine's answer to the Operator's own email.
 
 THE RULE. The webhook router drops an inbound email before any turn (no model
-turn, no request card, no hand-over row, no NO REPLY alarm; recorded under
+turn, no request card, no handed request row, no NO REPLY alarm; recorded under
 ``REASON``) only when ALL of these hold (:func:`drops`):
 
 1. A machine sent it, by what the sending system declares about itself

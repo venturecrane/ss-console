@@ -1,4 +1,4 @@
-"""Root's half of a hand-over on the seat (``tasks/handover_seat.py``): each subcommand is one broker verb,
+"""Root's half of a handed request on the seat (``tasks/handover_seat.py``): each subcommand is one broker verb,
 and a delivery always asks the broker to send its one reply in code. Every value is invented."""
 
 from __future__ import annotations
@@ -46,7 +46,7 @@ def test_a_refused_delivery_sends_nothing(tmp_path) -> None:
 
 
 def test_a_delivery_of_a_row_already_delivered_asks_for_its_reply_again(tmp_path) -> None:
-    """A staged hand-over's finish run again after its reply did not go (document_deliverables/support/handed_finish.py):
+    """A staged handed request's finish run again after its reply did not go (document_deliverables/support/handed_finish.py):
     the row is closed, and the same delivery still asks the broker for the row's one reply, sent once per row."""
     path = tmp_path / "d.json"
     path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [{"x": 1}]}))
@@ -230,7 +230,7 @@ def test_only_root_runs_it(capsys) -> None:
 
 
 def test_the_firms_answer_is_read_by_two_verbs() -> None:
-    """The workspace reads the thread after a job's question, and one attached file (workspace_broker/firm_answer.py)."""
+    """The workspace reads the thread after a task's question, and one attached file (workspace_broker/firm_answer.py)."""
     request, calls = _broker({})
     handed_seat.run(["answers", "<req-1@firm.example>", "2026-01-01T00:00:00Z"], request)
     handed_seat.run(["answer-file", "AAMkREPLY1=", "ATT-1"], request)

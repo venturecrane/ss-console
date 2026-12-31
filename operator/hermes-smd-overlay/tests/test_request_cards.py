@@ -2,7 +2,7 @@
 
 The feature (ss-console plan "Operator request cards + no-reply alarm"): one
 email card to SMD per request a person sends a seat, a NO REPLY alarm at 30
-minutes, and a follow-up card when a queued job the request started finishes.
+minutes, and a follow-up card when a queued task the request started finishes.
 These tests pin the seat half: what the index keeps and for how long, when a
 card is due and when it must stay quiet, that every send path records the reply
 opening, and that the leg marks a card done only on a 200 inside its budget.
@@ -56,7 +56,7 @@ def _epoch(minutes_ago: float) -> float:
 
 
 class _Ledger:
-    """An audit db with the real audit_log DDL, plus optional job tables."""
+    """An audit db with the real audit_log DDL, plus optional task tables."""
 
     def __init__(self, path: Path, *, task_tables: bool = True) -> None:
         self.path = path
@@ -135,7 +135,7 @@ def _request(minutes_ago: float = 60, **overrides) -> dict:
 
 
 def _ended(minutes_ago: float = 60) -> dict:
-    """The request, its turn over by itself soon after: a job it started is then what the turn left the email to."""
+    """The request, its turn over by itself soon after: a task it started is then what the turn left the email to."""
     return _request(minutes_ago, turn_ended_at=_epoch(minutes_ago - 1))
 
 
@@ -330,7 +330,7 @@ def test_no_reply_alarm_once_after_thirty_minutes(ledger) -> None:
 
 def test_a_hold_marks_the_alarm_held_but_a_hold_queued_for_release_does_not(ledger) -> None:
     """A held reply already told SMD through the shortfall alert, a person: its
-    request's card is still made, marked held, so the hand-over reads it
+    request's card is still made, marked held, so the handed request reads it
     (2026-12-15). A hold queued for automatic release leaves the card as before."""
     ledger.row("REPLY_HELD", 40, message_id=VID, held_for_release=True)
     [card] = _decide(ledger, [_request(45)])
@@ -385,7 +385,7 @@ def test_medchron_task_joins_on_request_ref(ledger) -> None:
 
 
 def test_a_drafting_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:
-    """FALSIFIER: drop "drafting" from WORK_KINDS and a queued drafting job
+    """FALSIFIER: drop "drafting" from WORK_KINDS and a queued drafting task
     neither suppresses the no-reply alarm nor cards when it ends."""
     ledger.task("drafting_tasks", "running", 10)
     assert _decide(ledger, [_ended(60)]) == []
@@ -403,8 +403,8 @@ def test_a_drafting_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> 
 
 
 def _litigation_table(ledger: _Ledger) -> None:
-    """The litigation ledger's columns this lane reads; no matter_number (a
-    status job spans the firm's matters), so the lane must select NULL for it."""
+    """The litigation ledger's columns this kind reads; no matter_number (a
+    status task spans the firm's matters), so the kind of work must select NULL for it."""
     ledger.conn.execute(
         "CREATE TABLE litigation_tasks (id TEXT PRIMARY KEY, created_at TEXT, "
         "updated_at TEXT, state TEXT, request_ref TEXT, reason TEXT)"
@@ -422,7 +422,7 @@ def _litigation_task(ledger: _Ledger, state: str, minutes_ago: float, ref: str =
 
 
 def test_a_litigation_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:
-    """FALSIFIER: drop "litigation" from WORK_KINDS and a queued status job
+    """FALSIFIER: drop "litigation" from WORK_KINDS and a queued status task
     neither suppresses the no-reply alarm nor cards when it ends."""
     _litigation_table(ledger)
     _litigation_task(ledger, "running", 10)
@@ -450,7 +450,7 @@ def test_a_scheduled_litigation_task_cards_no_request(ledger) -> None:
 def test_a_records_task_suppresses_the_alarm_and_cards_with_its_matter(ledger) -> None:
     """ADR 0102 amendment 4. The records ledger keys its id as task_id and its
     matter as matter_id. FALSIFIER: drop "records" from WORK_KINDS and a queued
-    records job neither suppresses the no-reply alarm nor cards when it ends."""
+    records task neither suppresses the no-reply alarm nor cards when it ends."""
     ledger.conn.execute(
         "CREATE TABLE records_tasks (task_id TEXT PRIMARY KEY, request_ref TEXT, message_ref TEXT, "
         "matter_id TEXT, created_at TEXT, updated_at TEXT, state TEXT, reason TEXT, attempt INTEGER)"
@@ -498,7 +498,7 @@ def test_a_records_task_suppresses_the_alarm_and_cards_with_its_matter(ledger) -
 
 
 #: The console's reason contract (ss-console src/lib/operator/request-card.ts
-#: TOKEN_RE): a card whose job reason fails it is refused outright.
+#: TOKEN_RE): a card whose task reason fails it is refused outright.
 _CONSOLE_TOKEN_RE = re.compile(r"^[a-z0-9_:.-]{1,64}$")
 
 #: The shapes of reason the drafting runner records through drafting_task_record
@@ -523,8 +523,8 @@ _DRAFTING_RUNNER_REASONS = [
 
 @pytest.mark.parametrize("reason", _DRAFTING_RUNNER_REASONS)
 def test_every_drafting_reason_leaves_as_a_console_valid_token_or_nothing(ledger, reason) -> None:
-    """The overlay tokenises every lane's reason to its leading word; the free
-    text after it never leaves the seat. FALSIFIER: send job["reason"] raw and
+    """The overlay tokenises every kind's reason to its leading word; the free
+    text after it never leaves the seat. FALSIFIER: send task["reason"] raw and
     the console refuses the card (and the tail can name a document)."""
     ledger.task("drafting_tasks", "held", 3, reason=reason)
     cards = _decide(ledger, [_ended(60)])
@@ -551,7 +551,7 @@ def test_a_limit_hold_leaves_as_its_setting(ledger) -> None:
 
 
 def test_a_seat_with_only_the_older_task_tables_still_decides(tmp_path) -> None:
-    """A seat whose ledger predates the drafting lane has no drafting_tasks table."""
+    """A seat whose ledger predates the drafting kind has no drafting_tasks table."""
     led = _Ledger(tmp_path / "audit.db", task_tables=False)
     for table in ("demand_tasks", "medchron_tasks"):
         led.conn.execute(
@@ -890,7 +890,7 @@ def test_tick_runs_the_card_leg_after_the_beat_and_survives_it() -> None:
 
 
 # ---------------------------------------------------------------------------
-# task_done is one card per job ENDING (a resumed job reports how it ended)
+# task_done is one card per task ENDING (a resumed task reports how it ended)
 # ---------------------------------------------------------------------------
 
 
@@ -909,7 +909,7 @@ def _end(ledger: _Ledger, state: str, minutes_ago: float, attempt: int) -> None:
 
 def test_a_resumed_task_cards_its_new_ending(ledger) -> None:
     """FALSIFIER: key task_done on the request alone (the old card_key(vid,
-    "task_done")) and the resumed job's delivered ending is never carded: its
+    "task_done")) and the resumed task's delivered ending is never carded: its
     first ending's key is already done."""
     _attempt_column(ledger)
     ledger.task("demand_tasks", "failed", 30)
@@ -1010,7 +1010,7 @@ def test_the_leg_sends_a_resumed_ending_once_after_a_legacy_card(ledger) -> None
 
 
 # ---------------------------------------------------------------------------
-# held_reply: a person writes again in the thread of a request whose job is HELD
+# held_reply: a person writes again in the thread of a request whose task is HELD
 # (2026-10-22: an attorney answered the Operator's hold question in the thread
 # and SMD learned it an hour later from his forward to the Captain)
 # ---------------------------------------------------------------------------
@@ -1200,7 +1200,7 @@ def test_custody_nulls_the_requesters_opening_with_the_other_text(tmp_path) -> N
 def test_a_follow_up_on_a_held_task_is_carded_at_once_with_the_persons_words(ledger) -> None:
     # FALSIFIER: before 2026-10-22 the follow-up produced only a `replied` card
     # (the Operator's words), minutes after the Operator answered it; nothing
-    # carried what the person said and nothing said the job was held.
+    # carried what the person said and nothing said the task was held.
     _hold_medchron(ledger, 30)
     first = _thread(120, VID, IMID, "I would like a med chron run on client Dana Example.")
     first["turn_ended_at"] = _epoch(119)
@@ -1208,14 +1208,14 @@ def test_a_follow_up_on_a_held_task_is_carded_at_once_with_the_persons_words(led
         10, "graph-msg-2", "<def@firm.example>", "Just leave it out of the chronology."
     )
     cards = _decide(ledger, [first, follow])
-    # The job's own hold cards once under the first request (task_done); the
+    # The task's own hold cards once under the first request (task_done); the
     # follow-up cards separately, with the person's words.
     assert _kinds(cards) == ["task_done", "held_reply"]
     card = cards[1]
     assert card["card_key"] == rc.card_key("graph-msg-2", "held_reply")
     assert card["request_opening"] == "Just leave it out of the chronology."
     assert card["reply_opening"] is None
-    assert card["minutes"] == 110  # from the request that queued the job
+    assert card["minutes"] == 110  # from the request that queued the task
     assert card["matter"] == "299007"
     assert card["task"] == {
         "work_kind": "medchron",
@@ -1235,7 +1235,7 @@ def test_a_follow_up_on_a_held_task_is_carded_at_once_with_the_persons_words(led
 def test_the_message_that_queued_the_task_and_a_delivered_task_card_no_follow_up(ledger) -> None:
     _hold_medchron(ledger, 30)
     first = _thread(120, VID, IMID, "Run it.")
-    assert "held_reply" not in _kinds(_decide(ledger, [first]))  # the job's own ending cards it
+    assert "held_reply" not in _kinds(_decide(ledger, [first]))  # the task's own ending cards it
     ledger.conn.execute("UPDATE medchron_tasks SET state='delivered'")
     ledger.conn.commit()
     follow = _thread(10, "graph-msg-2", "<def@firm.example>", "Thanks!")

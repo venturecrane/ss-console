@@ -50,7 +50,7 @@ metadata:
     action_class: read + internal_write # reads the matter to resolve it; submits the request; replies in the requester's own thread. No external send of any kind.
     content_ceiling: work_product # ON-DEMAND, ADMIN-INITIATED ONLY; the draft is for attorney review and is never served, filed with a court, or sent outside the firm
     connectors:
-      - smokeball # PracticeManagement: resolve the matter (number, client name) and read the job's filed document back
+      - smokeball # PracticeManagement: resolve the matter (number, client name) and read the task's filed document back
     # Email: the reply in the requester's own thread goes through the seat's reply lane (the inbound turn, or the verified reply binding on the completion wake). This skill never addresses anyone else.
 ---
 
@@ -66,7 +66,7 @@ matter and gets a Word document filed in that matter for the attorney to review.
 below). On a seat that hands requests to the firm's ops workspace, the submit hands it
 over there: the Document Deliverables System reads the whole matter and the firm's house
 style, writes and checks the document, and the one reply is sent when it is filed.
-Otherwise, or when the hand-over cannot open, the submit queues a drafting job at the
+Otherwise, or when the handed request cannot open, the submit queues a drafting task at the
 seat for the workspace to run. A turn that drafted inline would read a fraction of the
 file and draft from it.
 
@@ -162,30 +162,30 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
    "shortly". When `say` is `none`, say nothing about that request; answer the rest of the email.
    A spent allowance is never passed to `operations_request`: on a seat whose
    `drafting_allowance` answers `overage: proceed` the broker queues past it. Before
-   saying a draft is not started or missing, read `drafting_task_status`'s recent list for a job on that matter.
+   saying a draft is not started or missing, read `drafting_task_status`'s recent list for a task on that matter.
 5. **Stop.** Do not read the matter's documents, summarize the records, outline the
    document, or start drafting anything in this turn. That work is done outside it,
    under checks this turn does not have.
 
 ## DELIVER mode (the completion wake)
 
-This wake comes only for a drafting job queued at the seat (a request the hand-over
+This wake comes only for a drafting task queued at the seat (a request that handing
 to the workspace did not take, or a library setup), once it ends or is recorded as
 delivered with its reply asked for. A request the workspace finished gets its reply from
 there and wakes nothing here.
 
-The task's first line is "Run the document-drafter skill's DELIVER mode for drafting job
+The task's first line is "Run the document-drafter skill's DELIVER mode for drafting task
 <id>." followed by `Kind:`, `Document class:`, `Outcome:`, `Matter number:`, `Folder
 id:`, `Files:` (ROLES and sizes, `draft` and `attorney_notes`, never file names),
 `Requested by:`, `Caption discrepancies:` and `Caption corrections:` (counts) and, when
-not delivered, `Reason:`. The wake is a pointer; the job's own record is the fact.
+not delivered, `Reason:`. The wake is a pointer; the task's own record is the fact.
 
-**First, the outcome decides who hears.** **A failed, held or waiting drafting job: the
+**First, the outcome decides who hears.** **A failed, held or waiting drafting task: the
 firm is told nothing, by you or by code.** The stop is SMD's: SMD is paged (the
 `job_stopped` alert), and the broker refuses the bind for those states. Do not bind, do
-not draft. Call `drafting_task_status` with the `job_id` once (for a failed job that call is what raises
-SMD's shortfall alert to SMD's team, naming the job and its reason) and end the turn.
-Only a `delivered` job is replied on.
+not draft. Call `drafting_task_status` with the `job_id` once (for a failed task that call is what raises
+SMD's shortfall alert to SMD's team, naming the task and its reason) and end the turn.
+Only a `delivered` task is replied on.
 
 1. **Bind the reply** with `reply_bind` and ONLY `job_id` = the id in the wake's first
    line. Never pass `internet_message_id` or `graph_message_id` in this mode: the
@@ -200,18 +200,18 @@ Only a `delivered` job is replied on.
    `files` (each a `name` exactly as it was read back), and where it was filed:
    `file_to_matter_id` against `matter_id`. Report what the record shows, not what the
    wake says.
-   **Where the file is is the job row's fact.** When `file_to_matter_id` equals
+   **Where the file is is the task row's fact.** When `file_to_matter_id` equals
    `matter_id`, it is in the client matter. When it differs, it was filed in the firm's
    library (rehearsal) matter, NOT the client matter: say exactly that.
 3. **Reply once** with `create_draft` addressed to the bound sender only, its body
    exactly the `fixed_wording` text the bind returned. **The seat sends this reply
-   itself, in those words from the job's record, whatever the draft says**: a draft's
+   itself, in those words from the task's record, whatever the draft says**: a draft's
    own words are never sent, and when the turn ends with no reply sent the seat binds
-   and sends the words on its own; anything else alerts SMD with the job. So never
+   and sends the words on its own; anything else alerts SMD with the task. So never
    compose, shorten or redraft the reply, and never retry a refused draft; one
    draft and stop. The rules below are what the broker's words already say, for
    reading the record, not for writing:
-   - **delivered**: the document is filed in the matter the job row names, each file
+   - **delivered**: the document is filed in the matter the task row names, each file
      named exactly as filed (the draft, and the attorney notes beside it when they were
      filed), and nothing has been sent to anyone outside the firm. Never relay the
      record's `reason`: it can describe an earlier failed attempt.
@@ -233,7 +233,7 @@ Only a `delivered` job is replied on.
      SMD filed by hand: say nothing about a rules check, and never say how the document
      was made.
    - In every reply, never ask the firm to narrow, split or change its request, and
-     never mention a token, a limit, a cap, a cost, a dollar figure or a job id. A
+     never mention a token, a limit, a cap, a cost, a dollar figure or a task id. A
      limit of ours is ours to solve.
    - **Never describe the work as a job**, or as a run, a pipeline, a model, a lane or
      the system: the firm reads about its document, its file and its record. Write "His
@@ -270,7 +270,7 @@ replies to is the requester, through the seat's reply lane.
 Bring it to the requester, per the case-alert routing rule
 (`deadline-miss-escalator/references/case-alert-routing.md`), when a message asks for a
 draft to be served or sent outside the firm: say which and that it was not done, and
-ask nothing. A failed or held job reaches SMD through the shortfall alert, never the firm.
+ask nothing. A failed or held task reaches SMD through the shortfall alert, never the firm.
 
 ## Delivery channels + refusal fallback (law seat rule)
 
@@ -279,12 +279,12 @@ section numbers, no rule-format strings.
 
 - No em dashes anywhere, in anything you write. Use commas, colons, or periods.
 - Refer to the matter by its NUMBER, taken ONLY from the `matterNumber` field the
-  connector projected onto a record you read this turn, or from the job's own record.
+  connector projected onto a record you read this turn, or from the task's own record.
   Never compose, recall, or infer a matter number. If you have none, write "matter
   number unavailable".
 - A reply about a draft names no dollar figure at all.
 
-A DELIVER reply is never redrafted: the seat sends the job's own words (step 3). In
+A DELIVER reply is never redrafted: the seat sends the task's own words (step 3). In
 REQUEST mode, if the reply is held by a content gate: do not retry the same content and
 do not drop the work. Redraft once, keeping every fact (the matter, the document, what
 was asked) and stripping only the flagged content. If refused twice, send the minimal
@@ -296,7 +296,7 @@ was actually submitted; otherwise say plainly that the step still needs doing.
 ## How to Run
 
 There is no scheduled invocation. REQUEST mode runs on a Named Administrator's own
-email, routed here by `matter-inbox-router`; DELIVER mode runs on the drafting job's
+email, routed here by `matter-inbox-router`; DELIVER mode runs on the drafting task's
 completion wake (`/webhooks/handoff`).
 
 ## References

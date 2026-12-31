@@ -1,6 +1,6 @@
 """The turn's fixed sentence is the reply (relay_checks step 5a, 2026-11-19).
 
-A tool whose ``say`` is the whole reply (the records and drafting lanes'
+A tool whose ``say`` is the whole reply (the records and drafting kinds'
 acknowledgments, the help guide's hand-off) has written the reply; the relay
 holds any other body, with the sentence quoted back so the redraft goes in one
 step. The first test runs the drafting acknowledgment end to end: the real

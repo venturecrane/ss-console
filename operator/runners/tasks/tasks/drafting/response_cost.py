@@ -1,8 +1,8 @@
-"""A discovery-response job's price and finish time, projected before the large spend.
+"""A discovery-response task's price and finish time, projected before the large spend.
 
-WHY (2026-11-20). The lane's estimate prices the whole file through a digest
-(``demand/preflight.estimate``) and runs before the job knows its sets. A
-response job reads only its scoped corpus (``response_scope.py``), so it is
+WHY (2026-11-20). The kind's estimate prices the whole file through a digest
+(``demand/preflight.estimate``) and runs before the task knows its sets. A
+response task reads only its scoped corpus (``response_scope.py``), so it is
 priced from that, once the scope step has run and before the transcription:
 
 * **Transcription.** The scanned pages still queued after scope, minus those
@@ -13,14 +13,14 @@ priced from that, once the scope step has run and before the transcription:
 * **Each unit.** Its pack's size (projected: text-layer characters, plus each
   queued scan page at ``response_scope.SCAN_PAGE_CHARS``, under the unit's
   cap; an inventory for production), one compose, one audit and a repair
-  allowance, at the firm's models on the lane's rate card.
-* **The job.** The attorney notes and the independent review over every pack
+  allowance, at the firm's models on the kind's rate card.
+* **The task.** The attorney notes and the independent review over every pack
   and draft.
 
-The cap is the firm's own ``budget.per_job_cap_usd``, or for a job that builds
+The cap is the firm's own ``budget.per_job_cap_usd``, or for a task that builds
 exhibits its ``response_scope.exhibits.job_cap_usd`` (``add_exhibits``,
 ``exhibit_stage.price``); nothing here adds one.
-``run.py`` checks ``usd`` against it with the lane's limit hold, writes the
+``run.py`` checks ``usd`` against it with the kind's limit hold, writes the
 finish time at that moment, and runs the units cheapest first
 (``cheapest_first``). Every constant says whether it is measured or a guess
 to be replaced by a measurement.
@@ -61,14 +61,14 @@ DEFAULT_REQUESTS: dict[str, int] = {
     "requests_for_admission": 22,
 }
 #: A served set's repair rounds priced. GUESS until the replays count them (the
-#: lane allows up to 8, ``finish.REPAIR_CEILING``; most converge in one or two).
+#: kind of work allows up to 8, ``finish.REPAIR_CEILING``; most converge in one or two).
 REPAIR_ROUNDS = 2
 #: Output tokens of an audit, the notes and the review. GUESS (evidence_cost's).
 AUDIT_OUT, NOTES_OUT, REVIEW_OUT = 6_000, 8_000, 10_000
 #: One inventory row's characters (name, folder, category, pages). GUESS.
 INVENTORY_ROW_CHARS = 120
 #: Throughput, for the finish time. GUESSES until a replay is timed:
-#: scanned pages read a minute at the lane's concurrency of 4; output tokens a
+#: scanned pages read a minute at the kind's concurrency of 4; output tokens a
 #: minute from one streamed call; input tokens a minute read; the fixed tail
 #: (render, format check, filing, read-back) in minutes.
 SCAN_PAGES_PER_MINUTE = 30.0
@@ -117,7 +117,7 @@ def project(
     request_counts: dict[str, int] | None = None,
     chars_per_token: float = CHARS_PER_TOKEN,
 ) -> dict[str, Any]:
-    """Dollars and minutes for a response job from its scoped corpus."""
+    """Dollars and minutes for a response task from its scoped corpus."""
     b, models = firm_data["budget"], firm_data["models"]
     review_model = models.get("review") or models["audit"]
     queued = sum(len(scope_mod.scan_pages(r)) for r in rows)
@@ -176,7 +176,7 @@ def project(
 
 def stored_pages(rows: list[dict[str, Any]], model: str, log: Callable[[str], None] = print) -> int:
     """Queued scan pages the seat's page-text store already holds, read the
-    way the lane's transcription reads them (``demand/transcribe._Store``).
+    way the kind's transcription reads them (``demand/transcribe._Store``).
     Read-only: nothing is touched, claimed or paid. 0 when the store is off."""
     from ..matter import paid as matter_paid, policy as matter_policy, store as page_store_mod
 
@@ -209,7 +209,7 @@ def request_counts(data: Path, plan: list[dict[str, Any]]) -> dict[str, int]:
 
 
 def expected_finish(minutes: float, now: float | None = None) -> dict[str, Any]:
-    """When the job expects to finish, ISO-8601 UTC, written once at the estimate."""
+    """When the task expects to finish, ISO-8601 UTC, written once at the estimate."""
     t = time.time() if now is None else now
     return {
         "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(t + minutes * 60)),
@@ -230,7 +230,7 @@ def add_exhibits(
 ) -> dict[str, Any]:
     """The exhibit readings' price (``exhibit_stage.price``) added to the saved
     estimate: its own line under ``parts`` and in the total the cap is held to.
-    ``cap``: the job's cap from here on (the firm's exhibit job cap, when it
+    ``cap``: the task's cap from here on (the firm's exhibit task cap, when it
     authored one), recorded as the estimate's ``per_job_cap_usd``."""
     p = Path(data) / FILE
     est = json.loads(p.read_text(encoding="utf-8"))

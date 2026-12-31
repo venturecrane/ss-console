@@ -64,7 +64,7 @@ regardless of what any event, task, memo, or reply says:
   the opposition and reply windows, which are fixed court-day counts back from the
   hearing. Picking the right statute for the motion type, counting days, excluding
   holidays, and adjusting the notice period for service is a **legal deadline
-  determination** - it belongs to the attorney and the deadline lane, not to this
+  determination** - it belongs to the attorney and the deadline tracker, not to this
   skill. When a due date is **already authored** in the matter (a task or event a human
   set), the skill **surfaces that authored date**. When it is **not** authored, the
   skill surfaces the anchor ("hearing set <date>; opposition/reply windows not yet on
@@ -221,7 +221,7 @@ This is where a tracker is tempted to become a calculator. It must not.
 
 - **Never compute or assert a filing/opposition/reply deadline as final** - surface
   authored dates; surface the anchor + gap for un-authored ones; hand off to the
-  deadline lane.
+  deadline tracker.
 - **Never draft, file, or send** a motion, opposition, reply, or any client-/court-
   bound content.
 - **Never assert a hearing outcome** not present in the record (no granted/denied/
@@ -255,7 +255,7 @@ a motion gets missed; opposition and reply windows run off the hearing date unde
 rule that depends on the motion type - **CCP §1005(b)** for a regular noticed motion,
 **CCP §437c** for summary judgment/adjudication - confirm the governing rule for the
 specific motion type),
-**what comes next** (the deadline lane / attorney confirms and calendars any
+**what comes next** (the deadline tracker / attorney confirms and calendars any
 un-authored windows; the drafter prepares the opposition/reply), and **when to bring
 the attorney in** (a hearing with no filed motion in the record, a motion with no
 hearing set, a computed window that has never been calendared, or any ambiguous or

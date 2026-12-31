@@ -1,6 +1,6 @@
 # The scenario table
 
-Each row is one made-up job and the ending it must reach. The rows were written
+Each row is one made-up task and the ending it must reach. The rows were written
 before the runner, so the runner is built to them, not the other way round.
 Nothing in a row is real: the kinds of work, the inputs, the people and the
 systems are all invented.
@@ -11,24 +11,24 @@ systems are all invented.
 - `kind`: one of four made-up kinds of work (`REFERENCE_KINDS` in `schema.py`).
   `KIND_SKETCHES` says what each kind's declaration must hold: its steps, which
   are paid, which ask a question, which file or send something.
-- `inputs`, `level`, `reply_to`: what the job was asked, the level its routine
+- `inputs`, `level`, `reply_to`: what the task was asked, the level its routine
   runs at (surfaces, prepares, handles), and who hears back. `reply_to` empty
-  means a scheduled job: nobody hears anything.
+  means a scheduled task: nobody hears anything.
 - `cost_cap_micros`, `allowance_micros`: the limits, in millionths of a dollar,
   when the row cares about cost. Every made-up model call costs
   `STANDIN_CALL_MICROS`.
 - `world`: how the stand-ins start: the library's examples, the records in the
   client's system, and whether the outside receiver can look a send up, raises
   after applying, or reads back wrong.
-- `companions`: other jobs running at the same time.
+- `companions`: other tasks running at the same time.
 - `script`: what the harness does to the world, in order: the client answers,
   the approver approves or refuses, the helper clears or steps in, the clock
   moves, the runner is killed, stopped, drained or restarted on a new version,
-  the kind is removed, the job is re-run, a record appears, a raw signal
+  the kind is removed, the task is re-run, a record appears, a raw signal
   arrives, or a store write fails once. Each happens when the runner is quiet
   unless its `when` says otherwise (see D19 in `schema.py`).
 - `expect`: the ending. The state and its reason code, the exact list of
-  events the job records, the responses sent (which one, and the question or
+  events the task records, the responses sent (which one, and the question or
   reason code, never the words), each outside act with how many times it was
   applied and its final state, paid calls per step, the obstacles (step and
   stop code), whether a helper stepped in, the spend range, and where a row

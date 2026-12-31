@@ -1,21 +1,21 @@
-"""One job child, run so that a Machine stop drains it instead of killing it.
+"""One task child, run so that a Machine stop drains it instead of killing it.
 
-Every lane that spawns a runner (chronology, demand, drafting, litigation,
+Every kind of work that spawns a runner (chronology, demand, drafting, litigation,
 negotiation) runs it through :func:`run_child`. Three things it holds:
 
 * **Its own session.** ``start_new_session=True``: the child leads its own
   process group, so the Machine's stop signal (tini ``-g`` signals the
   entrypoint's process group) never reaches it. Before this, the child shared
   the daemon's group and died the instant the Machine stopped, mid-stage.
-* **A drain, not a kill.** When the daemon's stop flag rises, the child's job
+* **A drain, not a kill.** When the daemon's stop flag rises, the child's task
   dir gets ``.stop-request`` (``stop_request.py``); a chronology or drafting
   child checkpoints at its next safe point and exits 76. A child still running
   :func:`drain_seconds` after the request is terminated (SIGTERM to its group,
   then SIGKILL after :data:`TERM_GRACE_SECONDS`); its stages' own state files
   make the next boot resume it (``resume.cut_short_by_stop`` keeps it claimed).
-* **A heartbeat while it runs.** The lane's ``_beat`` thread rewrites the lane
+* **A heartbeat while it runs.** The kind's ``_beat`` thread rewrites the kind of work
   heartbeat every ``heartbeat_seconds`` (30 s), so a chronology that runs for
-  hours never reads as a stale lane to the boot smoke or the fleet busy gate.
+  hours never reads as a stale kind of work to the boot smoke or the fleet busy gate.
 
 The drain deadline is one budget for the whole Machine stop: the entrypoint's
 supervisor waits 240 s for the daemon, which leaves 220 s for children plus the
@@ -53,7 +53,7 @@ def as_the_child(verb: str) -> list[str]:
 
 
 def live(pidfile: Path) -> bool:
-    """True while the pid a lane's child pid file names is a live process (a
+    """True while the pid a kind's child pid file names is a live process (a
     pid owned by another uid counts); no file, or a pid gone, is False."""
     try:
         pid = int(pidfile.read_text().strip())
@@ -70,7 +70,7 @@ def live(pidfile: Path) -> bool:
 
 DEFAULT_DRAIN_SECONDS = 220.0
 TERM_GRACE_SECONDS = 10.0
-#: Past the terminate grace, the time a lane gets to record what its child left.
+#: Past the terminate grace, the time a kind of work gets to record what its child left.
 JOIN_SLACK_SECONDS = 5.0
 #: How often the wait wakes to look at the stop flag.
 POLL_SECONDS = 1.0
@@ -84,7 +84,7 @@ def drain_seconds() -> float:
 
 
 def request_stop(task_dir: Path, chown: Callable[[Path], None] | None = None) -> None:
-    """Drop the checkpoint request into a running job's dir (root writes it,
+    """Drop the checkpoint request into a running task's dir (root writes it,
     the child reads it: 0644 in the child's own 0700 dir)."""
     p = task_dir / stop_request.NAME
     try:
@@ -118,18 +118,18 @@ def run_child(
     pidfile: Path,
     preexec: Callable[[], None] | None,
 ) -> tuple[int, str]:
-    """Run one job child to its end (or the drain's) and return (returncode, stdout).
+    """Run one task child to its end (or the drain's) and return (returncode, stdout).
 
-    SMD's job stop (``smd_stop.py``) is watched here too, apart from the
-    Machine's: a job whose dir carries it is never started (a seat restart
-    before the lane recorded the stop must not run it again), and a child
+    SMD's task stop (``smd_stop.py``) is watched here too, apart from the
+    Machine's: a task whose dir carries it is never started (a seat restart
+    before the kind of work recorded the stop must not run it again), and a child
     still running ``smd_stop.grace_seconds()`` after it appeared is
-    terminated. Either way the lane's ``resume.cut_short_by_stop`` records it."""
+    terminated. Either way the kind's ``resume.cut_short_by_stop`` records it."""
     kind = work_kind.WORK_KIND
     if smd_stop.read(cwd) is not None:
-        logger.warning("%s job %s: stopped by SMD; not started", kind, task_id)
+        logger.warning("%s task %s: stopped by SMD; not started", kind, task_id)
         return stop_request.STOP_EXIT, ""
-    proc = subprocess.Popen(  # noqa: S603 - argv is the lane's configured runner command plus the job dir, no shell; env filtered
+    proc = subprocess.Popen(  # noqa: S603 - argv is the kind's configured runner command plus the task dir, no shell; env filtered
         argv,
         cwd=str(cwd),
         env=env,
@@ -160,10 +160,10 @@ def run_child(
             smd_stop.take_unclaimed(work_kind, running=task_id)
             if smd_at is None and smd_stop.read(cwd) is not None:
                 smd_at = time.monotonic()
-                logger.warning("%s job %s: stopped by SMD; the child stops at its next model call", kind, task_id)
+                logger.warning("%s task %s: stopped by SMD; the child stops at its next model call", kind, task_id)
             if smd_at is not None and time.monotonic() - smd_at >= smd_stop.grace_seconds():
                 logger.error(
-                    "%s job %s still running %.0fs after SMD's stop; terminating it",
+                    "%s task %s still running %.0fs after SMD's stop; terminating it",
                     kind,
                     task_id,
                     time.monotonic() - smd_at,
@@ -176,11 +176,11 @@ def run_child(
             now = time.monotonic()
             if requested_at is None:
                 requested_at = now
-                logger.warning("%s job %s: Machine stopping; asked it to checkpoint", kind, task_id)
+                logger.warning("%s task %s: Machine stopping; asked it to checkpoint", kind, task_id)
                 request_stop(cwd)
             elif now - requested_at >= work_kind.drain_seconds:
                 logger.error(
-                    "%s job %s still running %.0fs after the stop request; terminating it (resume covers it)",
+                    "%s task %s still running %.0fs after the stop request; terminating it (resume covers it)",
                     kind,
                     task_id,
                     now - requested_at,
@@ -202,7 +202,7 @@ def watch_release(work_kind: Any, task_id: str, cwd: Path, asked: bool, *, machi
         if not asked:
             release_drain.note(work_kind, task_id, fp)
             logger.warning(
-                "%s job %s: a release is waiting; asked it to pause at its next checkpoint",
+                "%s task %s: a release is waiting; asked it to pause at its next checkpoint",
                 work_kind.WORK_KIND,
                 task_id,
             )
@@ -216,26 +216,28 @@ def watch_release(work_kind: Any, task_id: str, cwd: Path, asked: bool, *, machi
         try:
             (cwd / stop_request.NAME).unlink(missing_ok=True)
         except OSError as exc:  # never let it orphan the running child
-            logger.warning("%s job %s: the pause request could not be withdrawn: %s", work_kind.WORK_KIND, task_id, exc)
+            logger.warning(
+                "%s task %s: the pause request could not be withdrawn: %s", work_kind.WORK_KIND, task_id, exc
+            )
         else:
             logger.warning(
-                "%s job %s: the release no longer waits; the pause request is withdrawn", work_kind.WORK_KIND, task_id
+                "%s task %s: the release no longer waits; the pause request is withdrawn", work_kind.WORK_KIND, task_id
             )
     return False
 
 
 def join_work_kinds(threads: list[threading.Thread], *, since: float | None, budget: float) -> list[str]:
-    """Wait for every lane thread to wind down, measured from the stop itself
+    """Wait for every kind thread to wind down, measured from the stop itself
     (``since``, a monotonic stamp), so the whole Machine stop fits the
     supervisor's window however long the chronology's own drain took. Returns
-    the names of lanes still running at the deadline (logged; the process then
-    exits and the next boot resumes their claimed jobs)."""
+    the names of kinds of work still running at the deadline (logged; the process then
+    exits and the next boot resumes their claimed tasks)."""
     end = (since if since is not None else time.monotonic()) + budget + TERM_GRACE_SECONDS + JOIN_SLACK_SECONDS
     for t in threads:
         t.join(timeout=max(0.0, end - time.monotonic()))
     late = [t.name for t in threads if t.is_alive()]
     if late:
-        logger.error("lanes still running at the drain deadline: %s", ", ".join(late))
+        logger.error("kinds of work still running at the drain deadline: %s", ", ".join(late))
     return late
 
 

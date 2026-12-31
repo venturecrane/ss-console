@@ -1,12 +1,12 @@
 """The demand firm inputs: ``demand-firm.yaml`` and the files it pins.
 
 A separate config from the chronology's ``medchron-firm.yaml`` (review of the
-plan, 2026-10-06): a schema miss here defers DEMAND jobs only, and a chronology
+plan, 2026-10-06): a schema miss here defers DEMAND tasks only, and a chronology
 seat whose demand inputs are absent keeps running chronologies.
 
 The directory is delivered whole from the firm's vault (``vaults/<slug>/demand/``)
-by the entrypoint, root-owned and read-only to the job's uid. Every file the
-job reads is named in ``inputs`` with its sha256, so a transport-mangled or
+by the entrypoint, root-owned and read-only to the task's uid. Every file the
+task reads is named in ``inputs`` with its sha256, so a transport-mangled or
 hand-edited copy refuses instead of drafting from something nobody reviewed
 (the laptop's ``SMD_VOICE_SHA256`` pin, applied to every input). Closed key set,
 as the chronology config: a misspelled key is an error, not a default.
@@ -27,11 +27,11 @@ ENV_DIR = "TASKS_DEMAND_INPUTS"
 DEFAULT_DIR = seat_layout.DEMAND_INPUTS
 CONFIG_NAME = "demand-firm.yaml"
 
-#: The files every demand job reads. Every one is required; a firm without a
+#: The files every demand task reads. Every one is required; a firm without a
 #: voice profile does not get a plain-register demand (the 2026-09-24 lesson).
 #: The skeleton and the house reference are NOT here: they belong to the
 #: demand VARIANT (``variants``: pre-suit to a carrier, or litigation to
-#: defense counsel), which the job reads off the file, never guesses.
+#: defense counsel), which the task reads off the file, never guesses.
 INPUT_KEYS = (
     "voice_profile",
     "voice_fixed_strings",
@@ -113,13 +113,13 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]] | None] = {
     # name: {signer, title, initials}}: how the responsible attorney signs a
     # demand ("Jane Q. Attorney", "Attorney at Law", "JQA/dm"). Keyed by the
     # attorney's staff name as Smokeball holds it. An attorney with no row gets
-    # no demand: the job holds and names them, rather than signing for them.
+    # no demand: the task holds and names them, rather than signing for them.
     "attorneys": None,
     "delivery": {
         "folder_template": ("str", True),
         "gap_audit_name_template": ("str", True),
         "coverage_report_name_template": ("str", True),
-        # The ONLY matter numbers a job may file to when they are not the
+        # The ONLY matter numbers a task may file to when they are not the
         # matter it read (a rehearsal files a real file's work into the firm's
         # Operator library matter). Anything else is refused: a demand filed
         # on the wrong client's matter is the costliest misfiling there is.
@@ -141,9 +141,9 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]] | None] = {
         # and each round takes as long as the queue takes (usually under an
         # hour, at most a day). From BATCHABLE_STAGES.
         "batch_stages": ("list[str]", False),
-        # The queue is used only for a job whose pre-paid estimate is at least
+        # The queue is used only for a task whose pre-paid estimate is at least
         # this many dollars, so an ordinary demand stays as fast as it was and
-        # a very large file costs half. Absent: every job of the firm's.
+        # a very large file costs half. Absent: every task of the firm's.
         "batch_over_usd": ("float", False),
     },
     "inputs": None,  # {key: {path, sha256}}: INPUT_KEYS plus each variant's files
@@ -427,7 +427,7 @@ class DemandFirm:
     @property
     def variant_name(self) -> str:
         if "_variant" not in self.data:
-            raise DemandConfigError("no demand variant selected for this job")
+            raise DemandConfigError("no demand variant selected for this task")
         return str(self.data["_variant"])
 
     @property

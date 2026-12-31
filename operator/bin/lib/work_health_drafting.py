@@ -1,4 +1,4 @@
-"""The hourly triage's next step for a drafting job that ended held or failed,
+"""The hourly triage's next step for a drafting task that ended held or failed,
 by the leading code of its reason (``runners/tasks/tasks/drafting/outcome.py``
 REASON_CODES; who owns each and how it ends is ``drafting/endings.py``).
 
@@ -19,10 +19,10 @@ WORK_KIND = "drafting"
 #: Triage class -> the line the triage email prints as the next step.
 STEPS: dict[str, str] = {
     "smd_resume": (
-        "SMD resolves what the job names (smd-needs.json or its reason), then resumes it; "
+        "SMD resolves what the task names (smd-needs.json or its reason), then resumes it; "
         "nothing reaches the requester until then."
     ),
-    "smd_fix": "Our machinery failed and does not resume: find the cause, fix it in code, then run the job again.",
+    "smd_fix": "Our machinery failed and does not resume: find the cause, fix it in code, then run the task again.",
     "smd_hand": "Outside what the Operator drafts today: SMD drafts it by hand, or tells the requester.",
     "smd_check": (
         "It held or failed on our side: read the reason on the seat, fix the cause, then rerun or tell the requester."
@@ -34,12 +34,12 @@ STEPS: dict[str, str] = {
         "Held: code could not tell what to draft from the request. Read the request and the reason on the seat, "
         "then queue it again with what it needs, or draft it by hand; the firm hears only the delivery."
     ),
-    # The finisher (removed 2026-12-12; a past row may still carry these): its accepted rows were not
+    # The seat's finish step (removed 2026-12-12; a past row may still carry these): its accepted rows were not
     # filed and nothing was sent; the requester was told nothing.
     "finisher_unfiled": "Nothing was filed. Finish it by hand.",
     # A new version is on the matter and the delivery is not recorded: running anything again files twice.
     "finisher_partial": (
-        "A new version IS on the matter; the delivery is not recorded. Do not run the lane again. "
+        "A new version IS on the matter; the delivery is not recorded. Do not run the kind of work again. "
         "Read the matter and record the delivery by hand."
     ),
     # A firm rule the Operator could not confirm, named in the attorney notes (rule keeper R1): nothing for
@@ -60,23 +60,23 @@ CODE_STEPS: dict[str, str] = {
     ),
     # Not a fault to fix in code: a filing whose state only the matter's folder can tell (stages/upload.EXITS).
     "filing_send_unknown": (
-        "A file's send failed and whether it reached the matter is unknown; running the job again sends nothing. "
-        "Read the job's folder on the matter, then finish the filing by hand and record it."
+        "A file's send failed and whether it reached the matter is unknown; running the task again sends nothing. "
+        "Read the task's folder on the matter, then finish the filing by hand and record it."
     ),
     "internal_mark_in_file": (
-        "A Word file the job made carries a mark of ours (our name, domain, tools or an internal id) in a part "
-        "code cannot clean, and nothing was filed. The job's log names the file and where the mark sits: fix the "
-        "code that wrote it, then run the job again."
+        "A Word file the task made carries a mark of ours (our name, domain, tools or an internal id) in a part "
+        "code cannot clean, and nothing was filed. The task's log names the file and where the mark sits: fix the "
+        "code that wrote it, then run the task again."
     ),
     "filing_record_predates": (
-        "The job's filing record is older than the sent flag, so what was sent cannot be told from it; running the "
-        "job again sends nothing. Read the job's folder on the matter, then finish the filing by hand and record it."
+        "The task's filing record is older than the sent flag, so what was sent cannot be told from it; running the "
+        "task again sends nothing. Read the task's folder on the matter, then finish the filing by hand and record it."
     ),
     # Not "outside what the Operator drafts": a firm rule code could not meet on this document, and
     # running it again stops the same way (endings.py: not resumable).
     "rule_unmet": (
         "A firm rule could not be met by code on this document, and running it again stops the same way. Read "
-        "the problem list saved beside the job (rulebook/refused-<document>-conflict.json or -recheck.json), then "
+        "the problem list saved beside the task (rulebook/refused-<document>-conflict.json or -recheck.json), then "
         "finish the document by hand."
     ),
     "exhibit_hold": (
@@ -88,20 +88,20 @@ CODE_STEPS: dict[str, str] = {
     # stored rules; the delivered document is never finished by hand (no person in the loop, 2026-12-04).
     "rule_unmet_conflict": (
         "Delivered: a firm rule would contradict a response or another firm rule, so it was left there and the "
-        "notes name it. Read rulebook/refused-<document>-conflict.json beside the job; settle the conflict in the "
+        "notes name it. Read rulebook/refused-<document>-conflict.json beside the task; settle the conflict in the "
         "stored rules."
     ),
     "rule_unmet_recheck": (
         "Delivered with the document as given: a change a firm rule asked could not be found again after it was "
-        "made. Read rulebook/refused-<document>-recheck.json beside the job; fix the cause in code."
+        "made. Read rulebook/refused-<document>-recheck.json beside the task; fix the cause in code."
     ),
     "rule_unchecked_read": (
         "Delivered with the firm's rules not checked: the rule read was refused. Read "
-        "rulebook/refused-rules.json beside the job; fix the cause in code."
+        "rulebook/refused-rules.json beside the task; fix the cause in code."
     ),
     "rule_unchecked_grid": (
         "Delivered with a firm rule not checked: the rule grid was refused. Read rulebook/refused-<document>.json "
-        "beside the job; fix the cause in code."
+        "beside the task; fix the cause in code."
     ),
 }
 
@@ -187,13 +187,13 @@ TRIAGE: dict[str, str] = {
 
 
 def noted(work_kind: str, reason: Optional[str]) -> Optional[str]:
-    """The triage line for a DELIVERED drafting job that left a part for SMD
+    """The triage line for a DELIVERED drafting task that left a part for SMD
     (a code its reason carries is ``smd_noted``): each such code's line; None
     for every other delivery."""
     if work_kind != WORK_KIND:
         return None
     # Every SMD code the reason carries, not only its first: a firm-rule defect
-    # follows the lane's own reason (an exhibit hold), and both are named
+    # follows the kind's own reason (an exhibit hold), and both are named
     # (rule keeper R1, review R1-3). ``reason`` is the codes ``carried`` kept, or
     # the reason as written.
     text = str(reason or "").strip()
@@ -209,7 +209,7 @@ _CODE = re.compile(r"(?:^|; )([a-z_]+):")
 def carried(work_kind: str, reason: object) -> Optional[str]:
     """The drafting codes a delivered reason carries, space-separated, in order:
     only words this table knows, never the free text around them. None for
-    another lane or a reason with no code (the caller keeps its leading word)."""
+    another kind of work or a reason with no code (the caller keeps its leading word)."""
     if work_kind != WORK_KIND or not isinstance(reason, str):
         return None
     codes = [c for c in dict.fromkeys(_CODE.findall(reason.strip().lower())) if c in TRIAGE]
@@ -217,7 +217,7 @@ def carried(work_kind: str, reason: object) -> Optional[str]:
 
 
 def next_step(work_kind: str, code: Optional[str]) -> Optional[str]:
-    """The triage line for a drafting job's reason code; None for another lane
+    """The triage line for a drafting task's reason code; None for another kind of work
     or a code with no row (the caller prints its generic line)."""
     if work_kind != WORK_KIND or not code:
         return None

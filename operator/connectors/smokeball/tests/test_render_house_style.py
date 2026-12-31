@@ -2,7 +2,7 @@
 in-class.
 
 The renderer carries no firm's values: these tests pass a fictional firm's
-``HouseStyle`` (the shape the drafting job builds from a firm's
+``HouseStyle`` (the shape the drafting task builds from a firm's
 drafting-firm.yaml) and assert it is honored: the font and size on every run,
 plain Letter paper with line numbering removed, a brief's heading levels,
 exact-point justified body and court lines, a discovery set's spacing, and a
@@ -31,7 +31,7 @@ import dataclasses
 from smokeball_connector.docx_classes import HouseStyle
 from smokeball_connector.docx_format import render_document
 
-# A FICTIONAL firm's authored house style, the shape the drafting job builds
+# A FICTIONAL firm's authored house style, the shape the drafting task builds
 # from a firm's drafting-firm.yaml. The renderer holds no firm's values; every
 # assertion below is about honoring an authored override.
 _COMMON = dict(font="Times New Roman", size_pt=12, plain_letter_paper=True)

@@ -160,7 +160,7 @@ _GUID_BODY = r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a
 #: * ``fileId <GUID> recorded``: served-watch and service-confirmation captures,
 #:   read back by ss-console ``pre_run_gate._captured_file_ids``;
 #: * ``op-mmou:<matter GUID>:<ticks>``: matter-memo-on-update's change key;
-#: * ``Package job: <job id>; covered document ids: <GUID, ...>``: the medical
+#: * ``Package job: <task id>; covered document ids: <GUID, ...>``: the medical
 #:   chronology delivery ledger's covered set (or "covered set unrecorded");
 #: * ``facts <12 hex>``: the facts digest ss-console ``pre_run`` puts on the last
 #:   line of a fact tracker's note, so the connector can tell "unchanged" apart
@@ -230,7 +230,7 @@ KNOWN_CAPS: frozenset[str] = _CONTRACT_KNOWN_CAPS
 
 _FRAGMENT_LEN = 40
 
-#: The system's own vocabulary, in a job's delivery reply (2026-11-03, a
+#: The system's own vocabulary, in a task's delivery reply (2026-11-03, a
 #: mediation brief's DELIVER reply to the requesting attorney said "The job
 #: searched his reports" and "The job's source for this is the complaint"). The
 #: firm asked for a brief and reads about the brief, the file and the record,
@@ -245,7 +245,7 @@ _FRAGMENT_LEN = 40
 #: job's possession of a record or a source ("the job's source"), a lane's name
 #: on it ("drafting job"), or a job id. Bare "lane", "run", "system" and
 #: "Operator" are never refused (the Operator is the firm's own name for the
-#: seat; a held job's fixed wording names the firm's Operator Library).
+#: seat; a held task's fixed wording names the firm's Operator Library).
 _SYSTEM_VOCAB = re.compile(
     r"(?i)"
     r"\b(?:the|this|that|our|each|every|a|one)\s+"
@@ -495,9 +495,9 @@ def check(
 ) -> list[Violation]:
     """Every checklist rule ``body`` breaks on ``surface``. Empty means it complies.
 
-    ``task_reply`` adds ``system_vocabulary``: the body is a job's delivery reply
-    to the firm (a bound reply on a job's completion wake), where the work is
-    the brief, the file and the record, never "the job" (``_SYSTEM_VOCAB``).
+    ``task_reply`` adds ``system_vocabulary``: the body is a task's delivery reply
+    to the firm (a bound reply on a task's completion wake), where the work is
+    the brief, the file and the record, never "the task" (``_SYSTEM_VOCAB``).
 
     Returns every violation, one per rule, each quoting the first offending
     fragment, for the reason :func:`shared.format_check.check` gives: a writer
@@ -671,7 +671,7 @@ def surface_rules(
     surface: str, profile: str = PROFILE_PARALEGAL
 ) -> tuple[tuple[str, ...], int | None]:
     """``(rules, line ceiling)`` that :func:`check` applies on ``surface`` for
-    ``profile`` (no job-reply rule), for guidance that must state the same set."""
+    ``profile`` (no task-reply rule), for guidance that must state the same set."""
     rules, ceiling, _on_wire = _SURFACES[surface]
     dropped = _PROFILE_DROPS.get(profile, frozenset())
     return tuple(rule for rule in rules if rule not in dropped), ceiling

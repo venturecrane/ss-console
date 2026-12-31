@@ -27,7 +27,7 @@ skill's sole job.
   `opposing-response-deficiency-review` (a legal-judgment assist; this skill packages, it
   never judges).
 - "What's the deadline to file the moving papers before the hearing?" →
-  `discovery-response-tracker` / the deadline lane (the filing clock under rule 3.1300, not
+  `discovery-response-tracker` / the deadline tracker (the filing clock under rule 3.1300, not
   the package; this skill records the hearing date, it does not compute the deadline).
 - "Start the client verification on the Vega responses." →
   `client-verification-tracker` (a verification-signature chase, not an assembly).
@@ -35,7 +35,7 @@ skill's sole job.
 ## The distinguisher
 
 The near-neighbor risk is `separate-statement-assembler` (both are assemblers in the
-motions lane) and the drafting tool (both touch motion papers). The line: this skill
+motions skills) and the drafting tool (both touch motion papers). The line: this skill
 **packages the whole motion** - gathers the notice, points and authorities, declarations,
 the separate statement, the proposed order, and the proof of service into the filing
 order, stages the attorney-reserved hearing, and schedules the tentative-ruling check. It

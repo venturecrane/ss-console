@@ -9,7 +9,7 @@ date. The write list (a reassignment's ``writes``) carries methods, paths of
 the form ``/matters/<uuid>`` or ``/tasks/<uuid>``, HTTP statuses, and the staff
 ids each write replaced (``before``), so a move can be put back from the audit
 row; it
-rides the job's audit row and is never stored on the row the agent reads.
+rides the task's audit row and is never stored on the row the agent reads.
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ from .litigation_reassign import validate as _reassign
 
 #: The report kinds, and the deadlines report's workbooks in filing order.
 REPORTS = ("status", "deadlines", "reassign", "discovery12")
-#: The reports that act on the firm's records instead of making a document: always the seat's own job, never handed
+#: The reports that act on the firm's records instead of making a document: always the seat's own task, never handed
 #: to the firm's workspace.
 ACTS = ("reassign",)
 WORKBOOKS = ("deadlines", "statute")
@@ -66,7 +66,7 @@ REASSIGN_COUNTS = (
 )
 #: The discovery breakdown's named counts (``discovery12/run.py``): chunk
 #: results kept per pass, and cases the reading service declined. Missing
-#: here, the broker refused the run's delivered record and the job row stayed
+#: here, the broker refused the run's delivered record and the task row stayed
 #: ``running`` with its files already filed (2026-10-30).
 DISCOVERY12_COUNTS = (
     "d12_read_chunks",
@@ -119,7 +119,7 @@ def report_keys(req: dict[str, Any]) -> dict[str, Any]:
 
 
 def asked_for(env: dict[str, Any]) -> dict[str, Any]:
-    """What the row keeps of the report's own values, so the job can be rebuilt from it."""
+    """What the row keeps of the report's own values, so the task can be rebuilt from it."""
     return {k: env[k] for k in ("workbooks", "columns") if env.get(k)}
 
 

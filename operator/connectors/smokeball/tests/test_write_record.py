@@ -172,7 +172,7 @@ def test_the_operators_mcp_server_is_recorded_with_no_smd_environment(monkeypatc
 
 
 def test_the_tasks_user_is_exempt_only_on_a_daemon_launched_task(monkeypatch):
-    """A person running as jobs by hand has no marker and is refused like
+    """A person running as tasks by hand has no marker and is refused like
     anyone unnamed. Falsifier: exempt on the uid alone and the hand-run write
     goes out with no row."""
     broker = _Broker()

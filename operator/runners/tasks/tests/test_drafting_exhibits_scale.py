@@ -113,7 +113,7 @@ def _steps(fn: Any, *args: Any) -> tuple[int, Any]:
 
 
 def _whole(m: K.Matter) -> tuple[int, list[dict[str, Any]]]:
-    """The $0 path a job runs, counted: the code read, the price's counts, the
+    """The $0 path a task runs, counted: the code read, the price's counts, the
     decision, and the summary and the reply's words."""
     X._LAYERS.clear()
     X._LAYERS_PAGES[0] = 0

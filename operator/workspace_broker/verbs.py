@@ -6,7 +6,7 @@ WHY A TABLE (code review 2026-09-10, Architecture 1, carried three reviews).
 authorization was POSITIONAL: a gateway-PID gate sat two thirds of the way
 down, five hand-rolled agent-uid checks sat above it, and whether a verb was
 gated at all depended on where in the chain someone had typed it. A verb
-added above the gate was ungated by accident; the jobs group already
+added above the gate was ungated by accident; the tasks group already
 showed the alternative (a table with ``_gate`` as its first statement).
 
 THE CONTRACT. Each ``Verb`` declares an ``auth`` set. ``dispatch`` resolves
@@ -32,7 +32,7 @@ THE FOUR CLASSES.
 ``ROOT``       uid 0: the runner daemon, the rehearsal, a Captain-side skill.
 ``ANY``        no gate. Only ``health``, which is read-only.
 
-A verb may declare several classes (any-of); the jobs group does, and its
+A verb may declare several classes (any-of); the tasks group does, and its
 own ``_gate`` still runs behind this one with the same answer.
 
 Unknown actions are gateway-gated and then refused by name, in the order and
@@ -117,7 +117,7 @@ def _only(cls: str) -> frozenset[str]:
     return frozenset({cls})
 
 
-# The jobs group's compound gates, as documented in medchron_verbs.py.
+# The tasks group's compound gates, as documented in medchron_verbs.py.
 GATEWAY_OR_ROOT = frozenset({GATEWAY, ROOT})
 GATEWAY_ROOT_OR_AGENT = frozenset({GATEWAY, ROOT, AGENT})
 ROOT_OR_AGENT = frozenset({ROOT, AGENT})
@@ -136,8 +136,8 @@ def _medchron(broker: BrokerContext, action: str, request: dict[str, Any], pid: 
     return out
 
 
-# Each lane's single-job status read, with the reply the bind will enforce
-# (reply_text.with_reply_text, mechanism 4): the lane's own dispatch underneath.
+# Each kind's single-task status read, with the reply the bind will enforce
+# (reply_text.with_reply_text, mechanism 4): the kind's own dispatch underneath.
 _medchron_status = with_reply_text("medchron_task", _medchron)
 _demand_status = with_reply_text("demand_task", demand_verbs.demand_dispatch)
 _drafting_status = with_reply_text("drafting_task", drafting_verbs.drafting_dispatch)
@@ -190,9 +190,9 @@ VERBS: tuple[Verb, ...] = (
     # CONFIG_WRITE from the root config and skills appliers, which are not the
     # gateway and so had every generic append refused (2026-10-20).
     Verb("config_write_append", _only(ROOT), audit_verbs.config_write_append),
-    # SMD records that a stopped drafting job gets no hand filing, and why (2026-12-02).
+    # SMD records that a stopped drafting task gets no hand filing, and why (2026-12-02).
     Verb("hand_filing_none_append", _only(ROOT), audit_verbs.hand_filing_none_append),
-    # Every job's measurements and the limits it ran under (task_measures.py).
+    # Every task's measurements and the limits it ran under (task_measures.py).
     Verb("task_measures_record", _only(ROOT), task_measures.record_verb),
     Verb("escalation_event_append", _only(AGENT), _escalation),
     # Case-manager casework ledger (proposals, verdicts, task writes).
@@ -242,9 +242,9 @@ VERBS: tuple[Verb, ...] = (
     Verb("smd_owed_record", _only(AGENT), rule_owed_close.record_verb),
     # The open owed items, no lookback: the seat's smd_owed runtime read (triage).
     Verb("smd_owed_open", ROOT_OR_AGENT, smd_owed.open_verb),
-    # The hand-over's clock on the seat: each lane daemon's tick ends rows past their deadline (handed.py).
+    # The handed request's clock on the seat: each kind daemon's tick ends rows past their deadline (handed.py).
     Verb("handed_sweep", _only(ROOT), handed.sweep_verb),
-    # The hand-over's return from the firm's workspace (handed_return.py): root's tasks.handover_seat.
+    # The handed request's return from the firm's workspace (handed_return.py): root's tasks.handover_seat.
     Verb("handed_row", _only(ROOT), handed_return.verb),
     Verb("handed_mail", _only(ROOT), handed_return.verb),
     Verb("handed_deliver", _only(ROOT), handed_return.verb),
@@ -258,7 +258,7 @@ VERBS: tuple[Verb, ...] = (
     Verb("handed_correct", _only(ROOT), handed_correct.verb),
     # What each request's drafting cost, from the firm's workspace (drafting_usage_verbs.py).
     Verb("usage_report", _only(ROOT), drafting_usage_verbs.report_verb),
-    # The firm's reply to a job's one fixed question, read for the firm's workspace (firm_answer.py).
+    # The firm's reply to a task's one fixed question, read for the firm's workspace (firm_answer.py).
     Verb("firm_answer_thread", _only(ROOT), firm_answer.verb),
     Verb("firm_answer_file", _only(ROOT), firm_answer.verb),
     # ss#2614 routine 11; compound gates per medchron_verbs.py.
@@ -269,8 +269,8 @@ VERBS: tuple[Verb, ...] = (
     # An update's new documents, computed from the listing and the coverage
     # record (medchron_progress.update_files). Read-only.
     Verb("medchron_update_files", GATEWAY_ROOT_OR_AGENT, _medchron),
-    # The help review's job outcomes (ss-console#3423 increment 3): lane, state,
-    # hold class and request ref per held/failed job, read-only, no matter content.
+    # The help review's task outcomes (ss-console#3423 increment 3): kind of work, state,
+    # hold class and request ref per held/failed task, read-only, no matter content.
     # The agent uid (the initiation plugin's review tool) and root may read it.
     Verb("help_task_signals", GATEWAY_ROOT_OR_AGENT, help_signals.help_task_signals),
     # The weekly records chase (letter 416 #10): the records orders the Operator
@@ -278,13 +278,13 @@ VERBS: tuple[Verb, ...] = (
     Verb("records_orders_placed", ROOT_OR_AGENT, records_order_acts.records_orders_placed),
     Verb("medchron_task_record", _only(ROOT), _medchron),
     Verb("medchron_backfill_covered", _only(ROOT), _medchron),
-    # Keeps a pre-2026-10-29 job's units from its job dir. Root only, no agent tool.
+    # Keeps a pre-2026-10-29 task's units from its task dir. Root only, no agent tool.
     Verb("medchron_units_backfill", _only(ROOT), _medchron),
     Verb("medchron_covered_recompute", _only(ROOT), _medchron),
     Verb("medchron_task_resume", _only(ROOT), _medchron),
     # SMD's page credit against the allowance (2026-10-29). Root only.
     Verb("medchron_allowance_credit", _only(ROOT), _medchron),
-    # The demand job's request edge (demand_verbs.py); same compound gates as
+    # The demand task's request edge (demand_verbs.py); same compound gates as
     # the chronology. Submit's requester and message ref come from the turn's
     # verified inbound (the overlay), never the model. Resume has no agent tool.
     Verb("demand_task_submit", GATEWAY_OR_ROOT, task_intake.straight_to_workspace(demand_verbs.demand_dispatch)),
@@ -292,9 +292,9 @@ VERBS: tuple[Verb, ...] = (
     Verb("demand_allowance", GATEWAY_ROOT_OR_AGENT, demand_verbs.demand_dispatch),
     Verb("demand_task_record", _only(ROOT), demand_verbs.demand_dispatch),
     Verb("demand_task_resume", _only(ROOT), demand_verbs.demand_dispatch),
-    # A NEW job for a finished one, same envelope (digest-checked). Root only.
+    # A NEW task for a finished one, same envelope (digest-checked). Root only.
     Verb("demand_task_rerun", _only(ROOT), demand_verbs.demand_dispatch),
-    # The drafting job's request edge (drafting_verbs.py): the demand lane's
+    # The drafting task's request edge (drafting_verbs.py): the demand kind's
     # gates exactly, minus the re-run. Resume has no agent tool.
     Verb("drafting_task_submit", GATEWAY_OR_ROOT, task_intake.straight_to_workspace(drafting_verbs.drafting_dispatch)),
     Verb("drafting_task_status", GATEWAY_ROOT_OR_AGENT, _drafting_status),
@@ -302,8 +302,8 @@ VERBS: tuple[Verb, ...] = (
     Verb("drafting_task_record", _only(ROOT), drafting_verbs.drafting_dispatch),
     Verb("drafting_task_resume", _only(ROOT), drafting_verbs.drafting_dispatch),
     Verb("drafting_task_add_to_request", GATEWAY_OR_ROOT, drafting_verbs.drafting_dispatch),
-    # "Set up our ..." (library_setup_verbs.py): the drafting lane's second kind
-    # of job. Its status and record ride the drafting verbs above.
+    # "Set up our ..." (library_setup_verbs.py): the drafting kind's second kind
+    # of task. Its status and record ride the drafting verbs above.
     Verb("library_setup_submit", GATEWAY_OR_ROOT, library_setup_verbs.dispatch),
     # The administrator's choice from the list (library_setup_choose.py): the
     # gateway's tool call or root. The made file's hand-off to the root writer
@@ -312,24 +312,24 @@ VERBS: tuple[Verb, ...] = (
     Verb("library_setup_accept_submit", _only(ROOT), library_setup_verbs.dispatch),
     Verb("library_setup_accept_status", _only(ROOT), library_setup_verbs.dispatch),
     # A firm's own save of its accepted library file (library_edit_verbs.py),
-    # handed to the root writer by the runner daemon after a job: root only.
+    # handed to the root writer by the runner daemon after a task: root only.
     Verb("library_edit_submit", _only(ROOT), library_edit_verbs.dispatch),
     Verb("library_edit_status", _only(ROOT), library_edit_verbs.dispatch),
     # SMD's stocking of one example (library_stock_verbs.py), sent by the seat
     # command tasks.library_stock_seat as root: no gateway, no agent.
     Verb("library_stock_submit", _only(ROOT), library_stock_verbs.dispatch),
     Verb("library_stock_status", _only(ROOT), library_stock_verbs.dispatch),
-    # The litigation status job's request edge (litigation_verbs.py). Submit's
+    # The litigation status task's request edge (litigation_verbs.py). Submit's
     # table gate admits all three classes because it has two forms; the handler
     # pins each form to its peers (a request from the gateway or root, a
     # scheduled run from the cron pre_run's agent uid or root, never the
-    # gateway). No allowance verb: the lane is metered by the firm's monthly
+    # gateway). No allowance verb: the kind of work is metered by the firm's monthly
     # budget, read on root's status. Resume and close have no agent tool.
     Verb("litigation_task_submit", GATEWAY_ROOT_OR_AGENT, _litigation_submit),
     Verb("litigation_task_status", GATEWAY_ROOT_OR_AGENT, _litigation_status),
     Verb("litigation_task_record", _only(ROOT), litigation_verbs.litigation_dispatch),
     Verb("litigation_task_resume", _only(ROOT), litigation_verbs.litigation_dispatch),
-    # SMD's close of a held job it finished by hand: root only, no agent tool.
+    # SMD's close of a held task it finished by hand: root only, no agent tool.
     Verb("litigation_task_close", _only(ROOT), litigation_verbs.litigation_dispatch),
     # Moving a colleague's cases (litigation_moves.py): what a person asked for, and the yes to the list. The
     # gateway's tool calls or root.
@@ -344,7 +344,7 @@ VERBS: tuple[Verb, ...] = (
     Verb("negotiation_task_resume", _only(ROOT), negotiation_verbs.negotiation_dispatch),
     # Papers from a matter's file by email (records_verbs.py, ADR 0102): a staff
     # member's request, from the turn of the email that asked alone. It goes to
-    # the firm's workspace; the seat has no records job.
+    # the firm's workspace; the seat has no records task.
     Verb("records_task_submit", _only(GATEWAY), task_intake.straight_to_workspace(records_verbs.records_dispatch)),
     # SMD notes (note_verbs.py, 2026-10-15): SMD has the Operator tell a firm
     # colleague something in her own thread. The dry run, root only.
@@ -353,12 +353,12 @@ VERBS: tuple[Verb, ...] = (
     # once, with no model and no wake (note_send.py, 2026-12-09).
     Verb("note_send", _only(ROOT), note_send.send_verb),
     # Proven delivery (2026-10-13): the runner daemon's alert row and its read
-    # of a job's bound replies. Root only: no turn raises or reads them.
+    # of a task's bound replies. Root only: no turn raises or reads them.
     Verb("delivery_proof_alert", _only(ROOT), delivery_proof.alert_verb),
     Verb("delivery_proof_record", _only(ROOT), delivery_proof.record_verb),
     Verb("delivery_reply_status", _only(ROOT), delivery_proof.reply_status_verb),
-    # A code-sent job's reply sent by the broker itself (task_notes.py,
-    # 2026-11-06): a held, failed or waiting drafting job's note, or any reply
+    # A code-sent task's reply sent by the broker itself (task_notes.py,
+    # 2026-11-06): a held, failed or waiting drafting task's note, or any reply
     # whose DELIVER wake was lost. Root only: the runner daemon, never a turn.
     Verb("task_note_send", _only(ROOT), task_notes.send_verb),
     # The mailbox keeper (mailbox_keeper_verbs.py, Class N, 2026-11-13): trash
@@ -422,9 +422,9 @@ VERBS: tuple[Verb, ...] = (
 
 
 def _base(handler: Handler) -> Handler:
-    """The lane dispatch under a status read's reply-text wrapper
+    """The kind dispatch under a status read's reply-text wrapper
     (``reply_text.with_reply_text`` keeps it as ``__wrapped__``), so the
-    parity checks below still see which lane each row belongs to."""
+    parity checks below still see which kind of work each row belongs to."""
     return getattr(handler, "__wrapped__", handler)
 
 

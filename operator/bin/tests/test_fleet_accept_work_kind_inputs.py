@@ -1,6 +1,6 @@
 """A person's call that the seats' staged firm inputs fit a release's schema is merged once in
 operator/fleet/work-kind-inputs-accepted.yaml, and the tick's preflight reads it from the checkout
-(2026-11-04: ADR 0103 renamed the runner's package, every lane's digest changed in name only, and the
+(2026-11-04: ADR 0103 renamed the runner's package, every kind's digest changed in name only, and the
 tick halted at staging)."""
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ REFUSED = (
 
 
 def test_refused_work_kinds_reads_a_pure_work_kind_refusal_and_nothing_else() -> None:
-    """FALSIFIER: a detail mixing an env problem with a lane refusal, or a rollback, returning lanes
+    """FALSIFIER: a detail mixing an env problem with a kind refusal, or a rollback, returning kinds
     would let the tick retry a seat whose failure a declaration cannot answer."""
     assert refused_work_kinds(REFUSED) == {"litigation", "drafting"}
     assert refused_work_kinds(REFUSED + " | verify ledger vfy_01ABC") == {"litigation", "drafting"}
@@ -157,7 +157,7 @@ def test_the_repo_declaration_for_3739_covers_the_drafting_work_kind_only() -> N
 def test_a_declaration_merged_after_the_refusal_makes_the_halted_row_retriable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """2026-11-05: #3774 moved every lane's digest by one import line; a hand release marked A&P failed;
+    """2026-11-05: #3774 moved every kind's digest by one import line; a hand release marked A&P failed;
     #3775 declared it minutes later and the tick still said "a person must act". The tick now asks this.
     FALSIFIER: dropping the ancestry test would retry a seat already past the declaration (current == T)."""
     repo, a, s, t = _repo(tmp_path, monkeypatch)
@@ -165,7 +165,7 @@ def test_a_declaration_merged_after_the_refusal_makes_the_halted_row_retriable(
     rel = {**release(), "ss_console_sha": t}
     refused = "preflight refused: lane litigation: the lane's firm-input schema changed; re-stage with operator/bin/reprovision.sh s"
     assert checker.refusal_now_declared("s", rel, refused, a) is True
-    # a lane the declaration does not name stays a person's halt (the fixture's entry says '*'; narrow it)
+    # a kind the declaration does not name stays a person's halt (the fixture's entry says '*'; narrow it)
     (repo / ACCEPTED_WORK_KIND_INPUTS_PATH).write_text(
         f"- since: {s}\n  lanes: [litigation]\n  by: scott\n  date: '2026-11-05'\n  why: x\n"
     )

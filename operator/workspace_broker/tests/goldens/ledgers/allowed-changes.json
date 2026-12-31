@@ -658,7 +658,9 @@
     "demand_job_submit | root | known job",
     "demand_task_record | root | empty.message",
     "demand_task_record | root | known job.message",
-    "demand_task_resume | root | empty.message"
+    "demand_task_resume | root | empty.message",
+    "demand_task_rerun | root | empty.message",
+    "demand_task_rerun | root | known job.reason"
   ],
   "drafting/verbs": [
     "drafting_job_add_to_request | gateway | empty",
@@ -1245,5 +1247,11 @@
     "reads.10.reply.jobs.1.job_id",
     "reads.11.reply.jobs.0.job_id",
     "reads.11.reply.jobs.1.job_id"
+  ],
+  "library_setup/verbs": [
+    "library_setup_accept_status | root | empty.message",
+    "library_setup_accept_status | root | known job.message",
+    "library_setup_accept_submit | root | empty.message",
+    "library_setup_accept_submit | root | known job.message"
   ]
 }

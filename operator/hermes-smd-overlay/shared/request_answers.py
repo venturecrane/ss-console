@@ -75,7 +75,7 @@ def broker_answered(conn: sqlite3.Connection, horizon: str) -> set[str]:
     """The requests a reply the BROKER put on the wire answered, whoever wrote it.
     It writes ``CONFIRM_SEND_DISPATCHED`` naming the email answered
     (``in_reply_to``) for its own bound reply (``workspace_broker/reply_binding.py``:
-    a job's reply, an SMD note sent by hand; a hand answer read as no reply on
+    a task's reply, an SMD note sent by hand; a hand answer read as no reply on
     2026-12-15) and for the Operator's (``msgraph_reply``), whose ``REPLY_SENT``
     the seat writes a moment later, and never if it dies in between."""
     rows = conn.execute(

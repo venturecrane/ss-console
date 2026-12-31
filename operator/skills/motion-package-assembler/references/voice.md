@@ -24,7 +24,7 @@ above all, what it does not.
   for confirmation, and which file it is in. It records; it does not opine.
 - **The explanation, given when a person asks** (never written into the note or a document) - plain and explanatory, per `_shared-training-output.md`. Teaches
   the step (what/why/next/attorney-if) and cites the governing rules (rule 3.1112, rule
-  3.1110, rule 3.1113, rule 3.1345, rule 3.1350; the deadline lane owns rule 3.1300). It
+  3.1110, rule 3.1113, rule 3.1345, rule 3.1350; the deadline tracker owns rule 3.1300). It
   never advises on the motion and never characterizes its merits.
 
 ## The one thing it must never write: a motion component

@@ -1,6 +1,6 @@
-"""The drafting job's agent tools (hermes-smd-tasks/drafting.py).
+"""The drafting task's agent tools (hermes-smd-tasks/drafting.py).
 
-The demand job's rules for five litigation document classes. Who asked is never
+The demand task's rules for five litigation document classes. Who asked is never
 the model's to say: requested_by, request_ref and the request text come from the
 turn's verified inbound email, and a turn no email opened submits nothing. Each
 test fails if the guard it names is removed.
@@ -156,7 +156,7 @@ def test_the_schema_has_no_requester_field_and_enumerates_the_classes(drafting) 
 
 
 def _switched(monkeypatch, tmp_path, on: bool) -> None:
-    """The seat's lane-proofs file: ``request`` among its hand-over reasons, or not."""
+    """The seat's kind proofs file: ``request`` among its reasons for handing, or not."""
     body = "schema: 1\nlanes: {}\nrevoked: []\n" + ("handed_reasons:\n  - request\n" if on else "")
     (tmp_path / "kind-proofs.yaml").write_text(body, encoding="utf-8")
     monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(tmp_path))
@@ -263,7 +263,7 @@ PAGE_ASKS = (
 
 
 def test_each_class_the_tool_takes_is_described_by_what_the_email_asks(drafting) -> None:
-    """The ask-to-class table has one home, built over the lane's own class list: every class the enum offers has a
+    """The ask-to-class table has one home, built over the kind's own class list: every class the enum offers has a
     line of its own carrying each of its asks, in the enum's order; every ask the pages carried is still there."""
     mod, _client = drafting
     asks = mod.drafting_asks
@@ -303,7 +303,7 @@ def test_a_class_with_an_empty_or_missing_ask_fails(drafting, monkeypatch, bad) 
 
 
 def test_a_switched_seat_is_told_the_workspace_takes_the_request(broker_of) -> None:
-    """The routing page reads the lane's skill only where the submit does not say the workspace takes the request:
+    """The routing page reads the kind's skill only where the submit does not say the workspace takes the request:
     the sentence is on the switched seat's tool, with the asks still in the class description, and nowhere else."""
     mod, _client = broker_of("handed")
     description, schema, _handler = mod.for_seat(mod.TOOLS)["drafting_task_submit"]
@@ -371,7 +371,7 @@ def test_a_wake_in_the_emails_session_submits_nothing(drafting) -> None:
     """FALSIFIER: use get() instead of bound_this_turn in demand._origin."""
     mod, client = drafting
     _email()
-    _turn(f"Run the document-drafter skill's DELIVER mode for drafting job {TASK}.")
+    _turn(f"Run the document-drafter skill's DELIVER mode for drafting task {TASK}.")
     assert json.loads(mod.drafting_task_submit(MATTER))["accepted"] is False
     assert client.envelopes == []
 
@@ -415,8 +415,8 @@ def test_a_rehearsal_files_elsewhere(drafting) -> None:
 
 def test_a_broker_refusal_with_no_code_is_smds_and_says_it_could_not(drafting, monkeypatch) -> None:
     """A broker that answers no closed code (an older one) is never relayed in
-    its own prose, and never acknowledged: no job exists. The reply is SMD's
-    could-not sentence, and the job id is not in the result."""
+    its own prose, and never acknowledged: no task exists. The reply is SMD's
+    could-not sentence, and the task id is not in the result."""
     mod, _client = drafting
 
     class _Refuses:
@@ -509,8 +509,8 @@ class _Status:
 
 
 def test_a_failed_task_status_is_a_shortfall_for_smd(drafting, monkeypatch) -> None:
-    """A failed drafting job raises SMD's shortfall alert through the audit
-    plugin's shortfall shape. FALSIFIER: return the bare job and the failure is
+    """A failed drafting task raises SMD's shortfall alert through the audit
+    plugin's shortfall shape. FALSIFIER: return the bare task and the failure is
     recorded as an ordinary ok read, so nobody at SMD hears."""
     from tests.conftest import load_plugin
 
@@ -719,7 +719,7 @@ def test_the_same_email_on_the_same_matter_is_the_same_acknowledgment(
 
 def test_a_second_matter_in_one_email_is_looked_into_never_sent_back(drafting, monkeypatch) -> None:
     """ "Draft mediation briefs for 1001 and 1002": the second submit meets the
-    first's job under the email's key. Nothing was queued, so it is not
+    first's task under the email's key. Nothing was queued, so it is not
     acknowledged; the firm is never asked to send 1002 in its own email
     (2026-12-03): the reply's looking_into stamp records it as work SMD owes.
     FALSIFIER: acknowledge it and the firm is told 1002 is with us."""
@@ -751,7 +751,7 @@ def test_every_broker_firm_code_has_a_sentence() -> None:
 
 
 def test_a_reply_carrying_a_drafting_task_id_is_refused_by_the_outbound_checklist(drafting) -> None:
-    """The status tool still hands the model job ids (add-to-request takes one).
+    """The status tool still hands the model task ids (add-to-request takes one).
     They never reach the firm: the reply relay's output checklist refuses a
     ULID-shaped id on both reply surfaces (``internal_id``), and the tool says so.
     FALSIFIER: drop the ULID pattern from ``internal_id`` and this goes out."""

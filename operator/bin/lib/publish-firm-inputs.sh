@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# publish-firm-inputs.sh: the ONE writer of a firm's lane inputs to R2.
+# publish-firm-inputs.sh: the ONE writer of a firm's kind inputs to R2.
 #
 #   publish-firm-inputs.sh <slug> <kind> <src-dir> [--runner-checkout <path>] [--validator-log <file>]
 #
@@ -11,38 +11,38 @@
 #     configuration reaches its seat without a reprovision. The seat's live
 #     applier adopts what lands here.
 #
-# <kind> is a firm-input lane of operator/contracts/work-kinds.yaml (read here
+# <kind> is a firm-input kind of work of operator/contracts/work-kinds.yaml (read here
 # from its generated shell form, operator/templates/_work-kinds.generated.sh):
-# medchron, the one-file lane, or a directory lane; or attorneys (the firm's
-# attorney roster, one attorneys.json; a firm input that is not a job lane).
+# medchron, the one-file kind of work, or a directory kind of work; or attorneys (the firm's
+# attorney roster, one attorneys.json; a firm input that is not a kind of work).
 # <src-dir> is engagements operator/customers/<slug>/<kind>/ (for medchron, the
 # directory holding firm.yaml). Nothing here reads git: whoever calls this
 # decides that <src-dir> is reviewed (engagements origin/main).
 #
 # WHAT IT DOES, in order; any refusal writes nothing:
 #   1. validates <src-dir> against the runner at --runner-checkout (default: this
-#      checkout). The caller names the runner the SEAT runs (its jobs bundle's
+#      checkout). The caller names the runner the SEAT runs (its tasks bundle's
 #      ss_console_sha), so inputs are never ahead of the schema that reads them.
 #      Both runner layouts are understood: operator/runners/tasks (package tasks)
-#      and operator/runners/jobs (package jobs, a runner built before 2026-12-29).
+#      and operator/runners/jobs (package tasks, a runner built before 2026-12-29).
 #      drafting first takes any pinned input the checkout lacks out of R2 into a
 #      private temp copy (client documents are not in the repo, Law 15), so the
 #      pin check proves the exact bytes and the --delete sync below keeps them.
 #      A publisher that skipped this step would DELETE the firm's exemplars.
-#   2. lists every key it will write, through the lane's own filters, and
+#   2. lists every key it will write, through the kind's own filters, and
 #      refuses the whole publish if any key falls outside
 #      vaults/<slug>/<kind>/[A-Za-z0-9._/-]+ (medchron: exactly
 #      vaults/<slug>/medchron-firm.yaml) or carries a ".." segment;
 #   3. syncs to vaults/<slug>/<kind>/ with --delete (gone means gone; medchron
 #      is one object, copied);
-#   4. reads the lane's marker yaml back and compares it byte for byte.
+#   4. reads the kind's marker yaml back and compares it byte for byte.
 #
 # Exit: 0 published (last line "published <slug>/<kind> etag=<8hex>");
 #       1 refused by the validator (its lines are printed, or written to
 #         --validator-log, whose first line is echoed: the validator may quote
 #         config, so a public log takes the file form);
 #       2 usage; 3 R2 unreachable, sync failed, or the read-back differs;
-#       4 the validator could not run (no module for this lane in that runner,
+#       4 the validator could not run (no module for this kind of work in that runner,
 #         or no interpreter): nothing was judged, nothing was written.
 #
 # Env: R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_ENDPOINT_URL (required);
@@ -58,7 +58,7 @@ _DEFAULT_RUNNER="$(cd "${_HERE}/../../.." && pwd)"
 # shellcheck source=../../../scripts/lib/r2-creds.sh
 source "${_HERE}/../../../scripts/lib/r2-creds.sh"
 
-# The lane lists come from the one declaration, never a hand copy here.
+# The kind lists come from the one declaration, never a hand copy here.
 # shellcheck source=../../templates/_work-kinds.generated.sh
 . "${_HERE}/../../templates/_work-kinds.generated.sh"
 
@@ -84,7 +84,7 @@ elif [ "${KIND}" = "attorneys" ] && _listed "${KIND}" "${SMD_FIRM_INPUT_EXTRAS}"
 elif [ "${KIND}" = "medchron" ] && _listed "${KIND}" "${SMD_FIRM_INPUT_FILE_KINDS}"; then MARKER="firm.yaml"
 else _usage "not a kind of work: ${KIND}"
 fi
-# The directory key spaces a publish may write: every directory lane, and the extras.
+# The directory key spaces a publish may write: every directory kind of work, and the extras.
 KEY_KINDS="$(printf '%s' "${SMD_FIRM_INPUT_DIR_KINDS} ${SMD_FIRM_INPUT_EXTRAS}" | tr ' ' '|')"
 [ -d "${SRC}" ] || _usage "no such directory: ${SRC}"
 [ -f "${SRC}/${MARKER}" ] || _usage "no ${MARKER} in ${SRC}"
@@ -96,12 +96,12 @@ if [ "${KIND}" = "medchron" ]; then PREFIX="vaults/${SLUG}/medchron-firm.yaml"; 
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 
-# ---------- the lane's filters (aws s3 sync semantics: last match wins) ----------
+# ---------- the kind's filters (aws s3 sync semantics: last match wins) ----------
 # One table, used twice: passed to aws, and applied here to list the keys the
 # sync will write, so the key guard judges exactly what is uploaded. It is
-# per-lane behaviour keyed by lane id, not a lane list: its arms are checked
+# per-kind behaviour keyed by kind id, not a kind list: its arms are checked
 # against the declaration (tests/publish-firm-inputs.test.ts), so a directory
-# lane added there cannot publish with no filter arm unnoticed.
+# kind of work added there cannot publish with no filter arm unnoticed.
 FILTERS=()
 case "${KIND}" in
   demand|drafting) FILTERS=(--exclude "eval/*" --exclude "request-brief-*") ;;
@@ -129,11 +129,11 @@ for name in tasks jobs; do
   if [ -d "${RUNNER}/operator/runners/${name}/${name}" ]; then PKG="${name}"; break; fi
 done
 if [ -z "${PKG}" ]; then
-  _say "the runner checkout at ${RUNNER} carries no jobs runner; nothing was judged or written"
+  _say "the runner checkout at ${RUNNER} carries no runner; nothing was judged or written"
   exit 4
 fi
 PYPATH="${RUNNER}/operator/runners/${PKG}"
-# Every other root the seat's jobs venv installs (its import-roots file): a lane
+# Every other root the seat's tasks venv installs (its import-roots file): a kind of work
 # module that imports one must import here too, or a valid input is refused as
 # "does not validate" (after #4508 imported records_contract).
 if [ -f "${PYPATH}/import-roots" ]; then
@@ -174,7 +174,7 @@ PY
   while IFS= read -r rel_in; do
     [ -n "${rel_in}" ] || continue
     if [[ ! "${rel_in}" =~ ^[A-Za-z0-9._/-]+$ || "/${rel_in}/" == */../* ]]; then
-      _say "refusing a pinned drafting input outside the lane's key space: ${rel_in}"
+      _say "refusing a pinned drafting input outside the kind's key space: ${rel_in}"
       exit 1
     fi
     mkdir -p "$(dirname "${STAGE}/${rel_in}")"
@@ -241,7 +241,7 @@ else
   done < <(find "${STAGE}" \( -type f -o -type l \) -print0)
   [ "${keys_ok}" -eq 1 ] || { _say "nothing was written"; exit 1; }
 fi
-_included "${MARKER}" || [ "${KIND}" = "medchron" ] || { _say "the lane filters drop ${MARKER}; refusing"; exit 2; }
+_included "${MARKER}" || [ "${KIND}" = "medchron" ] || { _say "the kind of work filters drop ${MARKER}; refusing"; exit 2; }
 
 # ---------- 3. the write ----------
 _say "publishing ${nkeys} file(s) to s3://${BUCKET}/${PREFIX}"

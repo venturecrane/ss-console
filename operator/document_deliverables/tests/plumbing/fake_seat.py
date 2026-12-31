@@ -95,7 +95,7 @@ def no(code: str) -> dict[str, Any]:
     return {"ok": False, "error": code}
 
 
-#: What the seat passes on of a delivery record, with the one lane's block.
+#: What the seat passes on of a delivery record, with the one kind's block.
 RECORD = ("owed_id", "form", "files", "answer", "message", "answered_by", "attach", "left")
 
 
@@ -566,8 +566,8 @@ class FakeSeat:
         return "seat_turn_open" if row["seat_turn_open"] else self._unfit_block(row, record)
 
     def _unfit_block(self, row: dict[str, Any], record: dict[str, Any]) -> str:
-        """One lane's documents need a block of their own in the record, and the seat says so only here: AFTER the
-        files were saved. The seat's own check, lane and name for it, so that none is written twice."""
+        """One kind's documents need a block of their own in the record, and the seat says so only here: AFTER the
+        files were saved. The seat's own check, kind and name for it, so that none is written twice."""
         from workspace_broker import handed_chron as own
 
         tasks = self._tasks(row)

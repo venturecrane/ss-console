@@ -129,7 +129,7 @@ def lay_out_case(case: Path, out: Path, tools: Any) -> tuple[dict[str, Path], di
 
 
 def laid_out_before(case: Path, records: Path) -> dict[str, Any]:
-    """A case whose records were laid out before (``records/manifest.json`` beside its page files, as a job's
+    """A case whose records were laid out before (``records/manifest.json`` beside its page files, as a task's
     inputs/records are kept, or as the fictional fixture is): the manifest is used as it is, its folders
     linked in, and a page's picture is made from where the lay-out put its file (its kept ``.index.json``: a
     pulled ``<file id> <name>``, an email's attachment) while it is there, else ``matter/<file>``, or the

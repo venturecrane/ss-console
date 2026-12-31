@@ -1,13 +1,13 @@
 """The calls a demand's sitting makes to the firm's seat (mixed into seat_calls ``RealSeat``).
 
-- ``demand_envelope``: the waiting demand's envelope, root (``<DEMAND_QUEUE>/<job>.json``, written by the
-  broker's ``demand_job_submit``; once taken, the copy its job dir keeps);
-- ``demand_take``, ``_progress``, ``_release``, ``_end``: ``python -m tasks.demand.workspace_task <verb> <job> ...
-  --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for the demand lane);
-- ``demand_inputs``: ``python -m tasks.demand.workspace_task inputs <job> --by workrunner``, root, read only: the
-  matter record as the lane reads it, the firm's demand settings and the files they pin, the attorney roster,
-  and the job's limits (the cap is the firm's own ``budget.per_job_cap_usd``, never a figure here);
-- ``demand_pull``: the matter's files pulled into the workspace by the demand lane's own pull
+- ``demand_envelope``: the waiting demand's envelope, root (``<DEMAND_QUEUE>/<task>.json``, written by the
+  broker's ``demand_job_submit``; once taken, the copy its task dir keeps);
+- ``demand_take``, ``_progress``, ``_release``, ``_end``: ``python -m tasks.demand.workspace_task <verb> <task> ...
+  --by workrunner`` (runners/tasks/tasks/workspace_take.py, bound for the demand kind);
+- ``demand_inputs``: ``python -m tasks.demand.workspace_task inputs <task> --by workrunner``, root, read only: the
+  matter record as the kind reads it, the firm's demand settings and the files they pin, the attorney roster,
+  and the task's limits (the cap is the firm's own ``budget.per_job_cap_usd``, never a figure here);
+- ``demand_pull``: the matter's files pulled into the workspace by the demand kind's own pull
   (tasks/demand/pull.py ``run``, its selection, its fetch and its email wall), through the seat's Smokeball
   client over ssh (tasks/seat.py ``SshSeat``): it reads the seat and writes nothing there.
 """
@@ -44,7 +44,7 @@ DEMAND_READS = frozenset({"demand_envelope", "demand_inputs", "demand_pull"})
 
 
 def demand_argv(layout: dict[str, str], verb: str, task: str, *args: str) -> list[str]:
-    """The demand lane's take lines (seat_take ``take_argv``)."""
+    """The demand kind's take lines (seat_take ``take_argv``)."""
     return take_argv(layout, DEMAND, verb, task, *args)
 
 
@@ -70,7 +70,7 @@ class DemandOps(TakeOps):
         return self.work_kind_end(DEMAND, task, code, cents)
 
     def op_demand_inputs(self, task: str, dry: bool = False) -> dict[str, Any]:
-        """The demand's inputs (``dry``: any job the ledger holds, for a dry sitting: read only)."""
+        """The demand's inputs (``dry``: any task the ledger holds, for a dry sitting: read only)."""
         done = self._root(demand_argv(self.layout, "inputs", task, *(["--dry"] if dry else [])))  # type: ignore[attr-defined]
         got = answer_of(done)
         if dry and (unknown := dry_unknown(done)) is not None:
@@ -83,7 +83,7 @@ class DemandOps(TakeOps):
         return got
 
     def op_demand_pull(self, matter_id: str, firm_dir: str, client_emails: list[str], dest: str) -> dict[str, Any]:
-        """The demand lane's own pull of the matter into ``dest`` (corpus.json, walled.json, pull-report.json)."""
+        """The demand kind's own pull of the matter into ``dest`` (corpus.json, walled.json, pull-report.json)."""
         from tasks.demand import firm as firm_mod, pull  # pyright: ignore[reportMissingImports] - the task runner
 
         firm = firm_mod.load(firm_dir)

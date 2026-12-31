@@ -4,20 +4,20 @@ The falsifiers, each from the 2026-11-19 requests (every value invented):
 
 1. "Draft discovery to send to the defense" ran 32 minutes, paid, then failed
    ``party_unknown``. Now "the defense" is every defendant on the caption, the
-   plan is made just after preflight, and its stops end the job before the
+   plan is made just after preflight, and its stops end the task before the
    estimate and the transcription.
 2. "The defense's expert" and "defense counsel" never mean every defendant.
 3. A request naming no kind of set takes the firm's default sets (a firm
    input, never a constant), else fails ``request_incomplete`` before spend.
-4. A response job reads only SMD's ``served.json``: none yet is
+4. A response task reads only SMD's ``served.json``: none yet is
    ``served_unknown`` before spend, with the frozen rules for SMD's page; a set
    type outside the closed list is ``served_other_set``; anything malformed is
    ``served_invalid``.
 5. One document per set the Operator drafts, each composed with that set's
-   verbatim requests; the delivered job lists every served set as filed or
+   verbatim requests; the delivered task lists every served set as filed or
    being prepared by us.
 6. The responses' numbering is checked in code before filing: a gap, a double
-   response or a count off the served set's holds the job.
+   response or a count off the served set's holds the task.
 7. What worked still works: a set request naming its parties and sets plans as
    before, and a frozen plan resumes without planning again.
 """
@@ -224,7 +224,7 @@ def test_a_request_text_path_is_read_from_inside_the_task_dir_only(tmp_path):
     _write_served(tmp_path, [{**one, "request_text_path": "srog.txt"}])
     assert "IDENTIFY the driver" in served.read(tmp_path)[0].request_text
     _write_served(tmp_path, [{**one, "request_text_path": "../srog.txt"}])
-    with pytest.raises(outcome.DraftingFailed, match="^served_invalid: .*inside the job directory"):
+    with pytest.raises(outcome.DraftingFailed, match="^served_invalid: .*inside the task directory"):
         served.read(tmp_path)
 
 
@@ -410,7 +410,7 @@ def test_the_work_kind_records_the_served_sets_in_the_delivery(tmp_path):
     assert [a["detail"] for a in owed] == ["1 owed by SMD: Responses to Form Interrogatories, Set One"]
 
 
-# ---- 4b. SMD records a set it owed on a delivered response job ---------------------------------
+# ---- 4b. SMD records a set it owed on a delivered response task ---------------------------------
 
 from test_drafting_deliver_by_smd import _ended, _rec, _row, seat  # noqa: E402,F401 - the real broker fixture
 
@@ -419,7 +419,7 @@ SROG_SET = "Responses to Special Interrogatories, Set One"
 
 
 def _delivered_with_owed(seat, owed: list[str]) -> str:
-    """A response job delivered by its runner with two files and ``owed`` sets SMD still owes."""
+    """A response task delivered by its runner with two files and ``owed`` sets SMD still owes."""
     from tasks.drafting import deliver_by_smd as dbs
 
     _broker, _client, work_kind, _db, _q = seat
@@ -502,12 +502,12 @@ def test_a_file_id_already_on_the_task_is_refused(seat):
     jid = _delivered_with_owed(seat, [FORM])
     dup = json.loads(json.dumps(HAND))
     dup["files"][0]["file_id"] = _rec()["files"][0]["file_id"]
-    with pytest.raises(dbs.Refused, match="is already filed on job"):
+    with pytest.raises(dbs.Refused, match="is already filed on task"):
         dbs.plan_set(work_kind, jid, dup, FORM, quiet=True)
 
 
 def test_a_rerun_finishes_a_set_whose_local_copy_did_not_land(seat, monkeypatch):
-    """FALSIFIER: the ledger took the set and the job's own copy failed; a
+    """FALSIFIER: the ledger took the set and the task's own copy failed; a
     rerun refused "already filed" and the local outcomes stayed wrong."""
     from tasks.drafting import deliver_by_smd as dbs
     from tasks.drafting import served_deliver
@@ -537,7 +537,7 @@ def test_a_set_on_a_task_not_delivered_or_not_owed_is_refused(seat):
 
     _broker, _client, work_kind, _db, _q = seat
     jid = _ended(seat, "failed")
-    with pytest.raises(dbs.Refused, match="records a set owed on a delivered job"):
+    with pytest.raises(dbs.Refused, match="records a set owed on a delivered task"):
         dbs.plan_set(work_kind, jid, json.loads(json.dumps(HAND)), FORM, quiet=True)
     jid2 = _delivered_with_owed(seat, [FORM])
     with pytest.raises(dbs.Refused, match="has no served set"):
@@ -614,13 +614,13 @@ def test_the_cli_writes_a_validated_served_file_and_names_the_resume(tmp_path, m
     said = capsys.readouterr().out
     assert "Responses to Special Interrogatories, Set One: 1 requests, the Operator drafts it" in said
     assert f"python -m tasks.drafting.served resume {JID}" in said
-    assert "IDENTIFY the driver" in served.read(jd)[0].request_text  # inlined: the job dir needs nothing else
+    assert "IDENTIFY the driver" in served.read(jd)[0].request_text  # inlined: the task dir needs nothing else
     assert oct((jd / served.FILE).stat().st_mode & 0o777) == "0o644"
     (src / "bad.json").write_text(json.dumps({"sets": [{**one, "set_type": "requests_for_inspection_of_land"}]}))
     with pytest.raises(SystemExit, match="served_other_set"):
         served.main(["write", JID, "--from", str(src / "bad.json")], client=_Broker())
     assert served.main(["show", JID]) == 0 and "1 requests" in capsys.readouterr().out
-    with pytest.raises(SystemExit, match="not a job id"):
+    with pytest.raises(SystemExit, match="not a task id"):
         served.main(["show", "../../etc"])
 
 
@@ -711,7 +711,7 @@ def test_the_cli_replan_refuses_a_data_dir_that_is_a_link(tmp_path, monkeypatch)
     (jd / "data").rename(real)
     (jd / "data").symlink_to(real)
     args = ["replan", JID, "--from", str(src / "served.json"), "--by", "smd", "--why", "x"]
-    with pytest.raises(SystemExit, match="not the job's own data directory"):
+    with pytest.raises(SystemExit, match="not the task's own data directory"):
         served.main(args, client=_Broker())
 
 

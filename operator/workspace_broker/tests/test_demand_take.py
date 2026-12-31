@@ -1,4 +1,4 @@
-"""A demand the firm's workspace takes, on the broker's demand ledger (workspace_broker/demand_take.py): the lane
+"""A demand the firm's workspace takes, on the broker's demand ledger (workspace_broker/demand_take.py): the kind
 gate's wait note and the workspace's progress each get a row of their own, the release edge is admitted only off
 the workspace's own take, and every other same-state note still writes no row. Made-up values only."""
 
@@ -30,11 +30,11 @@ def _last_meta(db: str) -> dict:
 def test_the_wait_the_take_its_progress_and_its_release_each_have_their_own_row(seat) -> None:
     broker, db, *_ = seat
     task = submit(broker)["task_id"]
-    _record(broker, task, "submitted", reason=HOLD)  # the lane gate's note (tasks/work_kind_proof.py admits)
+    _record(broker, task, "submitted", reason=HOLD)  # the kind gate's note (tasks/work_kind_proof.py admits)
     _record(broker, task, "running", reason=TAKEN)  # the take
     _record(broker, task, "running", stage="bills", cents=120)  # a progress note with the cost so far
     assert _last_meta(db)["stage"] == "bills" and _last_meta(db)["cents"] == 120
-    out = _record(broker, task, "submitted", reason=HOLD)  # the release: back to the lane gate's wait
+    out = _record(broker, task, "submitted", reason=HOLD)  # the release: back to the kind gate's wait
     assert out["job"]["state"] == "submitted"
     assert audit_types(db) == [
         "DEMAND_TASK_SUBMITTED",

@@ -1,13 +1,13 @@
 """Text from one fetched document, by kind: the negotiation watch's reader.
 
-Moved here from the litigation status job's ``litigation/extract.py`` (only
-the readers this lane uses), so the watch depends on nothing in that package:
+Moved here from the litigation status task's ``litigation/extract.py`` (only
+the readers this kind of work uses), so the watch depends on nothing in that package:
 
 * PDF: the text layer per page; a page with no text layer is a scan and is
   transcribed by the doorway's vision call (``ocr``). On a long document only
   the first ``HEAD`` and last ``TAIL`` scanned pages are transcribed (an offer
   letter's figure and date sit on its first or last page).
-* ``.msg``: the demand lane's reader (which retries a body in cp1252); the
+* ``.msg``: the demand kind's reader (which retries a body in cp1252); the
   headers, the body, and the text of PDF/DOCX attachments; one with no text
   is still named, so the readers are told of it (``messages.NO_TEXT``).
 * ``.eml``: the stdlib MIME parser; plain or HTML body; attachments as above.
@@ -46,7 +46,7 @@ from ..text_rules import (
     reading,
 )
 
-#: This lane's reading rules (``matter/policy``): the floor alone, the 3 + 2
+#: This kind's reading rules (``matter/policy``): the floor alone, the 3 + 2
 #: scanned pages transcribed, and its own marker for one left unread.
 POLICY = matter_policy.NEGOTIATION
 HEAD, TAIL = int(POLICY.head or 0), int(POLICY.tail or 0)

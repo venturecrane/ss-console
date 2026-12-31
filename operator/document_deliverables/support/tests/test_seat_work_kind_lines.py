@@ -1,9 +1,10 @@
-"""Every command line the workspace writes for a lane's job, read by the seat's own command for that lane.
+"""Every command line the workspace writes for a kind's task, read by the seat's own command for that kind of work.
 
-The lanes are the ones the code binds (each ``Lane`` beside a mixin of ``RealSeat``), held against the seat's
-``tasks/<kind>/workspace_task.py`` files. Each of a lane's ops is called with what it must have, with each choice it offers,
-and with all of them; the line it would send goes to the real ``main`` of the module it names, as far as its parser. A
-verb, a count of words, an option or an order of words the two sides do not share is red. Every value is made up.
+The kinds of work are the ones the code binds (each ``Lane`` beside a mixin of ``RealSeat``), held against the seat's
+``tasks/<kind>/workspace_task.py`` files. Each of a kind's ops is called with what it must have, with each choice it
+offers, and with all of them; the line it would send goes to the real ``main`` of the module it names, as far as its
+parser. A verb, a count of words, an option or an order of words the two sides do not share is red. Every value is made
+up.
 """
 
 from __future__ import annotations
@@ -32,7 +33,7 @@ TASKS = REPO / "operator" / "runners" / "tasks" / "tasks"
 _CONNECTOR = str(REPO / "operator" / "connectors" / "smokeball")  # the seat's commands import it
 if _CONNECTOR not in sys.path:
     sys.path.append(_CONNECTOR)
-#: Each lane the workspace binds, and the class whose ops use it.
+#: Each kind of work the workspace binds, and the class whose ops use it.
 WORK_KINDS: dict[str, tuple[WorkKind, type]] = {
     work_kind.module: (work_kind, cls)
     for cls in RealSeat.__mro__
@@ -94,7 +95,7 @@ def _calls(op: Callable[..., Any]) -> Iterator[dict[str, Any]]:
 
 
 def _lines(cls: type) -> list[Line]:
-    """Every line for a module of the seat's jobs that the class's own ops send first."""
+    """Every line for a module of the seat's tasks that the class's own ops send first."""
     seat, out = Seat("hermes-example", REPO, log=lambda _line: None), []
     for name in (n for n in vars(cls) if n.startswith("op_")):
         for args in _calls(getattr(seat, name)):
@@ -134,7 +135,7 @@ def _read(module: str, words: list[str], monkeypatch: pytest.MonkeyPatch) -> arg
 
 
 def _answered(module: str, monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """The verbs a lane's own ``main`` makes its command line with (``workspace_take.parser``)."""
+    """The verbs a kind's own ``main`` makes its command line with (``workspace_take.parser``)."""
     whole, made = workspace_take.parser, list[str]()
 
     def parser(prog: str, description: str, extra: tuple[str, ...] = ()) -> Any:
@@ -159,12 +160,12 @@ def _taken(line: Line, monkeypatch: pytest.MonkeyPatch) -> None:
     except SystemExit:
         pytest.fail(f"{module} does not take: {words}")
     read["task"] = read.pop("task_id")
-    # What a line leaves out reads None: a dry run names no plan, a plan of named files no job.
+    # What a line leaves out reads None: a dry run names no plan, a plan of named files no task.
     named = {k: v for k, v in given.items() if type(v) in (int, str) and read.get(k) is not None}
     assert {k: read[k] for k in named} == named, words
 
 
-# -- every lane --------------------------------------------------------------------------------------------------------
+# -- every kind of work ----------------------------------------
 
 
 def test_the_workspace_binds_every_work_kind_the_seat_gives_it() -> None:

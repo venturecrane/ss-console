@@ -2,7 +2,7 @@
 structure no Word-saved fixture shows fails closed (firmbase/markers.py, merge.py).
 
 Each of the 21 fixtures in ``fixtures/word_saved_markers/`` is put in a document of
-its own beside a marker in one run, and the document is filled the way a lane fills
+its own beside a marker in one run, and the document is filled the way a kind of work fills
 it. ``VERDICTS`` holds what each must do, all 21 in one place.
 """
 

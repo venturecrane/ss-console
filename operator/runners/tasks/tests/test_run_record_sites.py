@@ -1,6 +1,6 @@
-"""Every site that ends, stops, restarts or hands over a chronology job leaves
+"""Every site that ends, stops, restarts or hands over a chronology task leaves
 a run block on its audit row (``tasks/run_record.py``), driven through the REAL
-chronology lane and the REAL broker on the host matrix's seat
+chronology kind of work and the REAL broker on the host matrix's seat
 (``lifecycle_matrix.py``), and the rows grade as ``bin/work-health.py --runs``
 grades them (``bin/lib/work_health_runs.py``).
 
@@ -52,7 +52,7 @@ def _failed(life: Life) -> str:
 
 
 def _drive(life: Life, kind: str) -> str:
-    """One intervention of ``kind`` on one job, then the lane settles."""
+    """One intervention of ``kind`` on one task, then the kind of work settles."""
     if kind == "resume":
         jid = _failed(life)
         _resume(life, jid)

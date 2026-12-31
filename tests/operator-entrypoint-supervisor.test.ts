@@ -297,7 +297,7 @@ describe.skipIf(!bashOk)('entrypoint supervisor: the Machine stop drains before 
     const q = JSON.parse(readFileSync(`${r.dir}/run/quiesce`, 'utf8'))
     expect(q.by).toBe('machine-stop')
     expect(q.until).toBeGreaterThan(Date.now() / 1000 + 500)
-    expect(r.log).toMatch(/jobs daemon drained/)
+    expect(r.log).toMatch(/tasks daemon drained/)
   }, 30000)
 
   it('a stop during a fleet release keeps the release marker and still drains', async () => {
@@ -312,7 +312,7 @@ describe.skipIf(!bashOk)('entrypoint supervisor: the Machine stop drains before 
     expect(q.by).toBe('fleet:ops@laptop')
     expect(q.until).toBe(until)
     expect(r.log).toMatch(/live quiesce stands/)
-    expect(r.log).toMatch(/jobs daemon drained/)
+    expect(r.log).toMatch(/tasks daemon drained/)
     const taskPid = Number(readFileSync(`${r.dir}/job.pid`, 'utf8'))
     if (alive(taskPid)) process.kill(taskPid, 'SIGKILL')
   }, 30000)

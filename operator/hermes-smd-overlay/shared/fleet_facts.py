@@ -12,29 +12,29 @@ Eight heartbeat fields, read fresh on every beat by :func:`read_fleet_facts`:
 * ``bundles`` — which copy of each capability bundle runs (ADR 0100 W3):
   ``{"jobs": "<version>"}`` when the boot mounted a published bundle,
   ``{"jobs": "image"}`` when the image's own copy runs, and absent on a seat
-  that authors no job lane. Written by ``entrypoint-bundles.sh`` into
+  that authors no kind of work. Written by ``entrypoint-bundles.sh`` into
   ``/run/smd-bundles/<name>`` (a fresh tmpfs every boot, so it can only describe
   this boot). The release controller reads it back after a bundle restart.
   ``build_payload`` puts it on the wire together with the ingest column that
   stores it (ss-console#3661), so the field and its reader land in one change.
-* ``firm_inputs`` — which version of each lane's firm inputs the seat runs:
+* ``firm_inputs`` — which version of each kind's firm inputs the seat runs:
   ``{"litigation": {"etag8": "1a2b3c4d", "verdict": "fetched", "applied_at":
   "<ISO>"}}``, with ``"verdict": "rejected"`` and ``rejected_etag8`` when the
   vault holds a version the validator refused (the live copy stays). Read from
   the root firm-inputs applier's ``/run/smd-firm-inputs/state.json``; absent on
-  a seat that authors no lane with firm inputs. The validator's detail line
+  a seat that authors no kind of work with firm inputs. The validator's detail line
   stays on the seat (it can name a firm's own values).
-* ``tasks_running`` / ``tasks_queued`` / ``wakes_pending`` — sums over every lane's
+* ``tasks_running`` / ``tasks_queued`` / ``wakes_pending`` — sums over every kind's
   heartbeat file. The rollout's busy gate reads these before it restarts a seat.
 
 NULL IS UNKNOWN, ZERO IS NONE. Every reader returns ``None`` when it cannot
 look, and the heartbeat omits a ``None`` field (the receiver stores absence as
-NULL). For the job counts this is the whole design: a lane whose heartbeat file
-is present but stale (its daemon is wedged, or a long job has stopped its
+NULL). For the task counts this is the whole design: a kind of work whose heartbeat file
+is present but stale (its daemon is wedged, or a long task has stopped its
 beats) makes all three sums unknown, never 0, because a 0 is what tells a
-rollout it may restart the seat. A lane file that is ABSENT contributes 0: the
-lane is not installed on this seat, and a lane that is not installed has no
-jobs. A file that is present but unreadable or malformed is unknown, the same
+rollout it may restart the seat. A kind file that is ABSENT contributes 0: the
+kind of work is not installed on this seat, and a kind of work that is not installed has no
+tasks. A file that is present but unreadable or malformed is unknown, the same
 as stale.
 """
 
@@ -74,10 +74,10 @@ _ISO_Z = re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z\Z
 _BUNDLE_NAME = re.compile(r"\A[a-z][a-z0-9-]{0,31}\Z")
 _BUNDLE_VALUE = re.compile(r"\A(?:image|[0-9]{12}-[0-9a-f]{8})\Z")
 MAX_BUNDLES = 8
-#: Same env var the lanes read, so a seat that moves its run dir moves both.
+#: Same env var the kinds read, so a seat that moves its run dir moves both.
 WORK_KIND_RUN_DIR_ENV = "SMD_TASKS_RUN_DIR"
 
-#: Every lane heartbeat file the jobs runners write (ss-console
+#: Every kind's heartbeat file the tasks runners write (ss-console
 #: operator/runners/tasks/tasks/*_work_kind.py ``HEARTBEAT``), without ``.json``.
 WORK_KIND_HEARTBEATS = (
     "heartbeat",
@@ -88,8 +88,8 @@ WORK_KIND_HEARTBEATS = (
     "note-heartbeat",
 )
 
-#: A lane file older than this is stale. Lanes beat every poll (seconds) and the
-#: negotiation/litigation lanes every 30 s while a job runs.
+#: A kind file older than this is stale. Kinds beat every poll (seconds) and the
+#: negotiation/litigation kinds every 30 s while a task runs.
 WORK_KIND_STALE_SECONDS = 180.0
 
 #: Cap on any single string field, matching the receiver's own cap.
@@ -165,7 +165,7 @@ def read_bundles(path: str | Path = DEFAULT_BUNDLE_STATE_DIR) -> dict[str, str] 
 def read_firm_inputs(
     path: str | Path = DEFAULT_FIRM_INPUTS_STATE,
 ) -> dict[str, dict[str, str | None]] | None:
-    """Each lane's firm-inputs version from the applier's state file; None when absent.
+    """Each kind's firm-inputs version from the applier's state file; None when absent.
 
     Only the fields the ingest stores, each checked against its shape: an entry
     the ingest would refuse is left out rather than sent.
@@ -196,7 +196,7 @@ def read_firm_inputs(
 
 
 def _count(value: object) -> int | None:
-    """A non-negative count from a lane field; ``None`` when it is not one."""
+    """A non-negative count from a kind's field; ``None`` when it is not one."""
     if isinstance(value, bool):
         return None
     if isinstance(value, int):
@@ -205,7 +205,7 @@ def _count(value: object) -> int | None:
 
 
 def _running(value: object) -> int | None:
-    """``running`` is a job id (str), ``None`` when idle, or a list of ids."""
+    """``running`` is a task id (str), ``None`` when idle, or a list of ids."""
     if value is None or value == "":
         return 0
     if isinstance(value, str):
@@ -216,7 +216,7 @@ def _running(value: object) -> int | None:
 
 
 def _work_kind_counts(path: Path, now: float) -> WorkKindCounts:
-    """One lane's counts; absent file = (0, 0, 0), stale or malformed = unknown."""
+    """One kind's counts; absent file = (0, 0, 0), stale or malformed = unknown."""
     try:
         st = path.stat()
     except FileNotFoundError:
@@ -256,7 +256,7 @@ def read_work_kind_counts(
     names: Iterable[str] = WORK_KIND_HEARTBEATS,
     clock: Callable[[], float] = time.time,
 ) -> WorkKindCounts:
-    """Sum running/queued/wakes_pending across every lane heartbeat file."""
+    """Sum running/queued/wakes_pending across every kind's heartbeat file."""
     root = Path(run_dir or os.environ.get(WORK_KIND_RUN_DIR_ENV) or DEFAULT_WORK_KIND_RUN_DIR)
     now = clock()
     per_work_kind = [_work_kind_counts(root / f"{name}.json", now) for name in names]

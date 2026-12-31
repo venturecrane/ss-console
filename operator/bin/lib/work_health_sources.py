@@ -30,11 +30,11 @@ from bin.lib.work_health_proof import task_holds
 
 _BIN = Path(__file__).resolve().parents[1]
 
-#: Shortfall codes that only echo a job ending, a held reply or a failed
-#: delivery proof; the job, reply and proof items already name that work, so
+#: Shortfall codes that only echo a task ending, a held reply or a failed
+#: delivery proof; the task, reply and proof items already name that work, so
 #: listing them twice is noise. ``proof:<code>`` is the heartbeat's copy of a
 #: DELIVERY_PROOF_FAILED row (overlay ``shared/heartbeat.py`` count_shortfalls),
-#: which ``delivery_proof_items`` reads from the ledger itself, with its job:
+#: which ``delivery_proof_items`` reads from the ledger itself, with its task:
 #: one SMD-rejected reply was a proof line AND a "drafting job call failed"
 #: line (triage, 2026-11-04). ``reply_could_not:`` is a reply that told the
 #: person the Operator could not do it, which ``work_health_could_not`` reads from
@@ -139,9 +139,9 @@ def silent_run_items(
     (reconcile-outcomes' finding), opened inside the reconcile window. Inbound
     runs are left to the request items, which name the request.
 
-    ``listed_jobs`` are the jobs another line already names. A hold of a job's
-    reply (its wake turn's, or SMD rejecting it in review) is that job's
-    problem, said on the job's own line with its cause; a second "held and
+    ``listed_jobs`` are the tasks another line already names. A hold of a task's
+    reply (its wake turn's, or SMD rejecting it in review) is that task's
+    problem, said on the task's own line with its cause; a second "held and
     nobody was told" line about it pointed away from the cause (triage,
     2026-11-04)."""
     outcomes = load_module("reconcile_outcomes", "reconcile-outcomes.py")
@@ -526,7 +526,7 @@ def _is_echo(code: str) -> bool:
 
 
 def answered_after(ledger: Optional[list[dict]], ts: datetime) -> bool:
-    """Did the seat deliver anything after ``ts`` (a reply sent, a job
+    """Did the seat deliver anything after ``ts`` (a reply sent, a task
     delivered)? A refusal or failure followed by delivered work is history,
     not open work (review 2026-10-13: the email lists only OPEN work)."""
     for row in ledger or []:

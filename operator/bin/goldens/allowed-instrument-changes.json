@@ -452,12 +452,12 @@
     "ledger_golden_kit.normal",
     "decisions_frozen.recorder.py",
     "decisions_frozen.drive.py",
-    "reader_frozen.reader_fixtures.py",
-    "ledger_golden_kit.fix_clock",
     "test_lane_goldens._RANDOM_ID",
     "test_lane_goldens._normal",
-    "reader_frozen.reader_lanes.py",
-    "reader_frozen.test_reader_census.py",
-    "reader_frozen.test_reader_goldens.py"
+    "decisions_frozen.cases.py",
+    "host_matrix_kit.freeze_broker_clock",
+    "host_matrix_normal.fixed_root",
+    "reader_frozen.reader_kit.py",
+    "reader_frozen.reader_pulls.py"
   ]
 }

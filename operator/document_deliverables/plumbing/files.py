@@ -182,7 +182,7 @@ def _layers(path: Path) -> list[str] | None:
         if b"%PDF-" not in f.read(1024):
             return None
     try:
-        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
+        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the tasks venv has it; CI may not
 
         return [(page.extract_text() or "").strip() for page in PdfReader(str(path)).pages]
     except Exception:  # noqa: BLE001 - a damaged PDF, or no PDF library here: no text is read, and that is said

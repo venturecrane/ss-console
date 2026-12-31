@@ -1,25 +1,25 @@
-"""One loader for every lane's firm settings file.
+"""One loader for every kind's firm settings file.
 
-Six paid lanes (the lane list is ``operator/contracts/work-kinds.yaml``) read
+Six paid kinds of work (the kind list is ``operator/contracts/work-kinds.yaml``) read
 their firm's settings with six loaders that shared one skeleton: resolve the
 inputs directory once (``firm_inputs.pin``), refuse a missing file, refuse
-text that is not YAML, run the lane's own ``validate`` (and, for demand and
-drafting, the pinned files' hashes), and build the lane's typed object; plus
-the ``python -m tasks.<lane>.firm <dir>`` provisioning check. The skeleton lives
-here once. What stays in each lane is what is genuinely its own: the declared
+text that is not YAML, run the kind's own ``validate`` (and, for demand and
+drafting, the pinned files' hashes), and build the kind's typed object; plus
+the ``python -m tasks.<kind>.firm <dir>`` provisioning check. The skeleton lives
+here once. What stays in each kind of work is what is genuinely its own: the declared
 keys and their rules (``validate``), the typed object, its error class, and the
 words its messages use.
 
-A lane declares a :class:`FirmFile` and binds its public names to it::
+A kind of work declares a :class:`FirmFile` and binds its public names to it::
 
     FIRM_FILE = FirmFile(env=ENV_DIR, default=DEFAULT_DIR, name=CONFIG_NAME, ...)
     resolve_dir = FIRM_FILE.resolve
     load = FIRM_FILE.load
 
-Every message, exit code and value is the one the lane's own loader gave
+Every message, exit code and value is the one the kind's own loader gave
 (``tests/goldens/firm_config`` holds the answers).
 
-Four lanes use it: demand, drafting, litigation and records. The chronology (``medchron/config.py``) still reads its file itself,
+Four kinds of work use it: demand, drafting, litigation and records. The chronology (``medchron/config.py``) still reads its file itself,
 for one reason outside its behaviour: its ``yaml.safe_load`` is a row of the
 seat-config caller table (``operator/contracts/seat-config-callers.json``; a
 false positive, since its docstring names the seat settings file), and that
@@ -45,7 +45,7 @@ T = TypeVar("T")
 
 class FirmConfigError(ValueError):
     """A firm settings file is missing, is not YAML, or breaks a declared rule.
-    Each lane raises its own subclass, so a caller catches its lane's error
+    Each kind of work raises its own subclass, so a caller catches its kind's error
     and nothing else."""
 
 
@@ -55,7 +55,7 @@ class FirmFile(Generic[T]):
     env: str
     #: Where the seat delivers them when the env var is unset.
     default: str | Path
-    #: The lane's error class.
+    #: The kind's error class.
     error: type[FirmConfigError]
     #: ``(data, path)``: every problem, empty when valid. The path is the file's,
     #: for a validator whose messages name it.
@@ -98,7 +98,7 @@ class FirmFile(Generic[T]):
 
 
 def load(spec: FirmFile[T], explicit: str | Path | None = None) -> T:
-    """The lane's typed settings from ``explicit``, else the env var, else the
+    """The kind's typed settings from ``explicit``, else the env var, else the
     seat's path; ``spec.error`` naming the file and every problem otherwise."""
     root = spec.resolve(explicit)
     path = root / spec.name if spec.name else root

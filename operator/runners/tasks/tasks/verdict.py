@@ -20,7 +20,7 @@ daemon prefers the file, and stdout stays the fallback so a runner that predates
 this module still reports normally through an updated daemon.
 
 WHY IT IS CLEARED BEFORE THE CHILD STARTS. A stale verdict is worse than no
-verdict: since ss#2903 a failed job is resumed IN PLACE, in the same job dir, so
+verdict: since ss#2903 a failed task is resumed IN PLACE, in the same task dir, so
 a second attempt that dies without writing would otherwise read the FIRST
 attempt's file and report whatever that said -- `delivered`, possibly, for a run
 that shipped nothing. `clear()` runs immediately before the launch, so a file
@@ -43,13 +43,13 @@ NAME = "verdict.json"
 
 
 def clear(task_dir: Path) -> None:
-    """Remove any verdict left by an earlier attempt at this job."""
+    """Remove any verdict left by an earlier attempt at this task."""
     (Path(task_dir) / NAME).unlink(missing_ok=True)
 
 
 def write(task_dir: Path, payload: str) -> None:
     """Write this run's verdict JSON, atomically. Never raises: the verdict on
-    stdout is still going out, and a runner that cannot write its own job dir
+    stdout is still going out, and a runner that cannot write its own task dir
     must not turn a finished run into a crash."""
     path = Path(task_dir) / NAME
     tmp = path.with_suffix(".json.tmp")
@@ -105,7 +105,7 @@ def one(task_dir: Path, out: str, verdicts: tuple[str, ...]) -> dict[str, Any] |
 
 
 def every(task_dir: Path) -> list[Any]:
-    """Every verdict a run wrote, in either shape a lane's runner emits.
+    """Every verdict a run wrote, in either shape a kind's runner emits.
 
     WHY (2026-10-13, the A&P litigation proof). The chronology, demand and
     drafting runners write a JSON LIST to ``verdict.json``; the litigation and
@@ -129,7 +129,7 @@ def finished(v: Any) -> bool:
     """For a runner that writes ONE verdict object (``one``): True when it is a
     real ending that must be recorded even mid-stop, never re-run.
     ``resume.cut_short_by_stop`` reads list-shaped outcomes and cannot see this
-    shape, so these lanes ask here first. A ``failed`` that carries a paged
+    shape, so these kinds of work ask here first. A ``failed`` that carries a paged
     reason (``review_held:``, ``readback_mismatch:``, ``update_held:``) is the
     work's own ending and pages SMD; any other ``failed`` written as the stop
     landed is the stop."""

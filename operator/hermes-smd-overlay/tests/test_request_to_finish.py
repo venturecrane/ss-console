@@ -1,9 +1,9 @@
-"""A firm's job request, end to end, at $0: the lane's REAL tool builds the envelope, the broker's intake opens the
-workspace's row, the work runner leaves it for its conversation's lead with no model run, a saved document is laid
-out as the staged result (document_deliverables/support/handed_from_worker.py), and the one finish (finish_from.py, lane
-handover) files it once and has the Operator reply once, against a seat whose hand-over verbs are the broker's
-own (workspace_broker/handed_return.py) over a real audit database. Drafting (a new draft and a revision),
-demand and chronology. Every value is invented."""
+"""A firm's task request, end to end, at $0: the kind's REAL tool builds the envelope, the broker's intake opens the
+workspace's row, the workspace leaves it for its conversation's lead with no model run, a saved document is laid
+out as the staged result (document_deliverables/support/handed_from_worker.py), and the one finish (finish_from.py) files it
+once and has the Operator reply once, against a seat whose handed request verbs are the broker's own
+(workspace_broker/handed_return.py) over a real audit database. Drafting (a new draft and a revision), demand and
+chronology. Every value is invented."""
 
 from __future__ import annotations
 
@@ -60,7 +60,7 @@ FIRM = "attorney@firm.example"
 
 
 class Seat:
-    """The seat as the workspace calls it: the hand-over verbs run the broker's own code on the audit database;
+    """The seat as the workspace calls it: the handed request verbs run the broker's own code on the audit database;
     the matter is a dict of file id -> bytes; every filing and every reply is counted."""
 
     def __init__(self, db: str) -> None:
@@ -150,7 +150,7 @@ def seat(tmp_path, monkeypatch):
 
 
 def _intake(work_kind: str, seat: Seat, monkeypatch, extra: dict) -> str:
-    """The lane's real tool's envelope through the broker's intake: the row's id."""
+    """The kind's real tool's envelope through the broker's intake: the row's id."""
     from tests import test_task_intake_envelopes as t
 
     real = t._work_kinds
@@ -165,7 +165,7 @@ def _intake(work_kind: str, seat: Seat, monkeypatch, extra: dict) -> str:
     envelope = _envelope(work_kind, monkeypatch)
 
     def work_kind_handler(_b, _a, _r, _p, _u):
-        task_intake.at_create()  # every lane check passed: where its ledger would write the job
+        task_intake.at_create()  # every kind check passed: where its ledger would write the task
         raise AssertionError("the lane wrote its job")
 
     broker = type("B", (), {"audit_db_path": seat.db, "gateway_pid": GATEWAY})()

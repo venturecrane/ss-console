@@ -213,7 +213,7 @@ vars:
     stage: agent
     requirement: optional
     consumed_by: [webhook-gate, mailbox-keeper-pre-run]
-    note: "test/dev override for the Machine-local sticky_stop state file; defaults to /opt/data/smd/sticky_stop.db (shared/cost_breaker.py). The gateway writes it (record_cost_cents ladder, agent uid); the gate and heartbeat read it read-only (HARD_STOP park + sticky_stop_level field). Read through one reader, operator_connector_sdk/seat_stop.py: the jobs bundle (seat_probes.sticky_level, the hand-over verbs, the lane gate) and the Smokeball connector's write record hold workspace-caused saves and replies while it reads HARD_STOP or cannot be read."
+    note: "test/dev override for the Machine-local sticky_stop state file; defaults to /opt/data/smd/sticky_stop.db (shared/cost_breaker.py). The gateway writes it (record_cost_cents ladder, agent uid); the gate and heartbeat read it read-only (HARD_STOP park + sticky_stop_level field). Read through one reader, operator_connector_sdk/seat_stop.py: the tasks bundle (seat_probes.sticky_level, the handed request verbs, the kind gate) and the Smokeball connector's write record hold workspace-caused saves and replies while it reads HARD_STOP or cannot be read."
   # ---- ss-console #2003 Q7: the entitlement dial (runtime exposure overrides) ----
   SMD_EXPOSURE_OVERRIDE_DB_PATH:
     discovery: static

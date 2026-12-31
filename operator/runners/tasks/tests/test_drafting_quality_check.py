@@ -9,7 +9,7 @@ changes, each with a falsifier here:
    the served request only in case, spacing or punctuation is set back to it
    (never one with a word changed), a NOT_VERBATIM or MISSING_ITEM row code
    finds untrue is settled (a heading with nothing under it is no response). Before, both went to the
-   model and, unrepaired, held the job.
+   model and, unrepaired, held the task.
 2. A model repair is handed only the requests its findings sit on and can
    change only those (``repair_items``). Before, a set's whole section went
    and came back, and a request the model reworded unasked was read again.
@@ -101,7 +101,7 @@ def _audit(*rows: str) -> str:
 # ---- 2. a repair changes only the requests its findings sit on ------------------------------------
 
 
-# ---- end to end, through the real response lane ---------------------------------------------------
+# ---- end to end, through the real response kind ---------------------------------------------------
 
 
 # ---- the repair guard's two misreads (newfacts.py, 2026-12-01) ------------------------------------

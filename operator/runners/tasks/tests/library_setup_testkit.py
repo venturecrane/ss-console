@@ -8,7 +8,7 @@ workspace's $0 rehearsal. So nothing here is shaped like the real thing: each
 helper returns the real thing.
 
 * ``drafting_inputs``: a drafting inputs directory written to disk and loaded by
-  ``drafting.firm.load``, the loader the job calls, with authored attorneys.
+  ``drafting.firm.load``, the loader the task calls, with authored attorneys.
 * ``switch``: ``logic_in_code.Switch``, the dataclass ``load_switch`` returns.
 * ``customer_yaml``: a seat config the real ``load_library_config`` and
   ``load_firm_identity`` read (via ``SMD_CUSTOMER_YAML_PATH``).
@@ -79,7 +79,7 @@ class LibraryTenant:
 
     ``files``: file id -> (matter id, name without extension, bytes). Library
     files sit in ``FOLDER`` on ``LIB_MATTER``; any other matter is a client
-    matter whose files the accept job downloads."""
+    matter whose files the accept task downloads."""
 
     def __init__(self, files: dict[str, tuple[str, str, bytes]] | None = None) -> None:
         self.files = dict(files or {})

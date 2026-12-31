@@ -214,8 +214,8 @@ def test_the_request_read_names_the_conversation_only_and_keeps_the_window_here(
     """FALSIFIER: the read joined a receivedDateTime clause and an $orderby to
     the conversation filter, which Graph can refuse on a whole-mailbox read,
     and then no delivery reached the turn. The read names the conversation
-    only. A request received before the window whose job was delivered inside
-    it is listed: the job's own ``updated_at`` keeps the window."""
+    only. A request received before the window whose task was delivered inside
+    it is listed: the task's own ``updated_at`` keeps the window."""
     broker, box = _seat(tmp_path, drafting=True)
     old = {**box.message, "internetMessageId": "<old@x>", "receivedDateTime": "2020-01-01T00:00:00Z"}
     box.received = [old, box.message]
@@ -245,7 +245,7 @@ def test_a_request_received_before_the_window_still_yields_its_ref(monkeypatch: 
 
 
 def test_a_delivery_before_the_window_is_not_listed(tmp_path: Path) -> None:
-    """The window is the job's: a delivery older than it stays out."""
+    """The window is the task's: a delivery older than it stays out."""
     broker, _box = _seat(tmp_path, drafting=True)
     _drafting_rows(broker, [(rb.IMID, "delivered", "special_interrogatories")])
     conn = sqlite3.connect(broker.audit_db_path)
@@ -301,7 +301,7 @@ def _litigation_row(broker, ref: str, state: str, scope: dict, report: str | Non
 def test_a_litigation_list_delivered_in_the_thread_reaches_the_turn_with_whose_cases(tmp_path: Path) -> None:
     """FALSIFIER (A&P 2026-12-03, invented names): a staff member's follow-up
     to the litigation status list filed in her thread was answered with a
-    question asking whose cases she wanted. ``filed`` read the drafting lane
+    question asking whose cases she wanted. ``filed`` read the drafting kind
     alone, so the turn never saw the list, nor whose cases it held."""
     broker, _box = _seat(tmp_path)
     now = _litigation_row(broker, rb.IMID, "delivered", {"people": {"names": ["Dana Example"], "requester": None}})
@@ -342,7 +342,7 @@ def test_a_list_tasks_scope_reads_as_whose_cases(scope: dict, words: str) -> Non
 def test_a_requesters_own_cases_name_the_requester(tmp_path: Path) -> None:
     """FALSIFIER: the line read "cases of the requester's own", which a
     different sender in the thread reads as their own cases. It names the
-    requester: the scope's address, else the job's requester."""
+    requester: the scope's address, else the task's requester."""
     assert "requester" not in thread_recent.scope_words(json.dumps({"people": {"requester": True}}))
     assert thread_recent.scope_words(json.dumps({"people": {"requester": True}}), "sam@firm.example") == (
         "cases of sam@firm.example"
@@ -353,7 +353,7 @@ def test_a_requesters_own_cases_name_the_requester(tmp_path: Path) -> None:
 
 
 def _records_row(db: str, ref: str, matter: str, delivery: dict) -> None:
-    """A row of the records job deleted on 2026-12-25; a seat that ran it keeps the table as history."""
+    """A row of the records task deleted on 2026-12-25; a seat that ran it keeps the table as history."""
     conn = sqlite3.connect(db)
     try:
         conn.execute(
@@ -372,7 +372,7 @@ def _records_row(db: str, ref: str, matter: str, delivery: dict) -> None:
 
 
 def test_a_records_delivery_never_names_a_uuid_as_the_matter(tmp_path: Path) -> None:
-    """FALSIFIER: a records job holding the matter's Smokeball uuid put the
+    """FALSIFIER: a records task holding the matter's Smokeball uuid put the
     uuid on the line as "matter <uuid>", a name the firm never uses."""
     broker, _box = _seat(tmp_path)
     _records_row(broker.audit_db_path, rb.IMID, "3f2a1b4c-0000-4000-8000-000000000001", {"status": "sent"})
@@ -381,7 +381,7 @@ def test_a_records_delivery_never_names_a_uuid_as_the_matter(tmp_path: Path) -> 
 
 
 def test_the_newest_deliveries_of_a_busy_work_kind_are_kept(tmp_path: Path) -> None:
-    """FALSIFIER: each lane read its oldest 20, so a lane with more than 20
+    """FALSIFIER: each kind read its oldest 20, so a kind of work with more than 20
     deliveries in the window dropped the newest, the one a follow-up is about."""
     broker, _box = _seat(tmp_path, drafting=True)
     _drafting_rows(broker, [(rb.IMID, "delivered", "special_interrogatories")])
@@ -416,8 +416,8 @@ def test_the_newest_deliveries_of_a_busy_work_kind_are_kept(tmp_path: Path) -> N
 
 
 def test_one_work_kinds_failed_read_never_costs_the_others(tmp_path: Path) -> None:
-    """FALSIFIER: one lane's table lacking a column the read names (an older
-    seat's litigation_tasks) raised, and every lane's deliveries were lost."""
+    """FALSIFIER: one kind's table lacking a column the read names (an older
+    seat's litigation_tasks) raised, and every kind's deliveries were lost."""
     broker, _box = _seat(tmp_path, drafting=True)
     _drafting_rows(broker, [(rb.IMID, "delivered", "special_interrogatories")])
     conn = sqlite3.connect(broker.audit_db_path)
@@ -440,7 +440,7 @@ def test_every_delivering_work_kind_is_read_and_a_missing_table_is_skipped(tmp_p
     out = _ask(broker)
     assert [f["document"] for f in out["filed"]] == ["special_interrogatories", "deadlines report"]
     assert "scope" not in out["filed"][0] and out["filed"][1]["scope"] == "every open litigated matter"
-    # Each lane's own table: one the seat never made reads as no jobs.
+    # Each kind's own table: one the seat never made reads as no tasks.
     assert {t for t, _l, _s in thread_recent._DELIVERING} >= {"demand_tasks", "medchron_tasks", "records_tasks"}
 
 

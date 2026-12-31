@@ -1,4 +1,4 @@
-"""The Worker port over an agent program run once per task in print mode: a whole job, tools on, fenced.
+"""The Worker port over an agent program run once per task in print mode: a whole task, tools on, fenced.
 
 Default command (each flag read from ``claude --help``; no prompt is run on a
 machine that holds no client papers):
@@ -27,7 +27,7 @@ runs on is the installed wrapper's, read from ``--accounts``
 
 - a client workspace (the Captain, 2026-12-11: "yes, move the workspace to API
   billing"): the wrapper answers with its metered usage line, so the run is
-  ``metered``: the runner reserves from the job's cap, passes the run's own
+  ``metered``: the runner reserves from the task's cap, passes the run's own
   spending bound as a dollar budget (``metered_walled_command``, at most
   ``WALLED_MAX_USD``), the wrapper runs the agent on the client's own key under
   ``--max-budget-usd`` and the run's reported cost is counted;
@@ -97,7 +97,7 @@ TOOLS = "Read,Glob,Grep,Write,Edit,Bash"
 #: What the agent program answers when its account has no usage left.
 USAGE_LIMIT = re.compile(r"hit your [a-z0-9 -]*limit|usage limit|limit reached", re.IGNORECASE)
 #: What the agent program answers when the account's own credential does not work (a token revoked, expired
-#: or mistyped): that account is passed over, never marked used up, and never the job's answer.
+#: or mistyped): that account is passed over, never marked used up, and never the task's answer.
 ACCOUNT_REFUSED = re.compile(
     r"authentication_error|invalid (api |x-api-)?key|invalid bearer|oauth|/login|token (has )?expired"
     r"|unauthori[sz]ed|\b401\b",
@@ -369,7 +369,7 @@ class CliWorker:
             error: str | None = "no_subscription"
             usage = 0  # the wrapper found no login and started nothing: nothing was spent
         elif code == 4 and stdout.strip().startswith(CREDENTIAL_IN_OUTPUT):
-            error = "credential_in_output"  # nothing came back; the job is held for SMD
+            error = "credential_in_output"  # nothing came back; the task is held for SMD
         else:
             error = _error(code, report, files)
         result = {k: report[k] for k in ("subtype", "num_turns", "duration_ms") if k in report}
@@ -386,7 +386,7 @@ def refusals(report: dict[str, Any], out_dir: str) -> list[str]:
     """Each tool call the fence refused, as a code: the tool, a command's program and what it was made of,
     and for a Write or Edit whether its path was inside the out folder (``Write:in_out``, ``Write:outside``).
 
-    Never a path or an argument: a job that ended with nothing made must say what it was refused (three
+    Never a path or an argument: a task that ended with nothing made must say what it was refused (three
     real matters ended in under a minute and nothing recorded why, 2026-12-06), in codes a report may carry.
     A ``;`` or ``>`` inside quotes counts as a shape too: an over-count, kept for its simplicity.
     """
@@ -429,12 +429,12 @@ class WalledWorker(CliWorker):
     made (``WallAccounts.probe_wall``):
 
     - the metered wrapper: a client workspace's (since 2026-12-11), or an image's from before 2026-12-07.
-      The agent runs on the client's own key, metered: the runner reserves from the job's cap and the run
+      The agent runs on the client's own key, metered: the runner reserves from the task's cap and the run
       is given a dollar budget and its cost counted, with one line in the run's log saying so;
     - the subscription wrapper (a Machine with no client key): the agent runs on the Machine's
       subscription accounts and on nothing else. Its runs bill no metered key (``metered`` is False: the
       runner reserves nothing and settles each at 0). With no account it holds a token for, nothing is
-      started and the reply is ``no_subscription``: the job waits on SMD, never a fall-back to a key;
+      started and the reply is ``no_subscription``: the task waits on SMD, never a fall-back to a key;
     - neither answered, twice: nothing is started (``worker_unavailable``); the sitting ends to be taken
       again, and the next run asks again.
 
@@ -484,7 +484,7 @@ class WalledWorker(CliWorker):
         if wall == METERED:
             print(
                 "workrunner-agent: the metered wrapper: the agent runs on the firm's own key, under a dollar budget from "
-                "the job's cap",
+                "the task's cap",
                 file=sys.stderr,
             )
         return wall
@@ -512,7 +512,7 @@ class WalledWorker(CliWorker):
             # be taken again, not held for SMD (``worker_unavailable``).
             return WorkerReply(ok=False, files=[], result={}, usage_micros=0, error_code="worker_unavailable")
         if self.accounts is None:
-            # No account the wrapper holds a token for: nothing is started, nothing is spent, and the job
+            # No account the wrapper holds a token for: nothing is started, nothing is spent, and the task
             # waits on SMD. Never a fall-back to the client's metered key.
             return WorkerReply(ok=False, files=[], result={}, usage_micros=0, error_code="no_subscription")
         return super().run(idem_key, task)
@@ -531,7 +531,7 @@ def _error(code: int | None, report: dict[str, Any], files: list[dict[str, Any]]
     if "budget" in str(report.get("subtype", "")):
         return "budget"
     if code != 0 or report.get("is_error"):
-        # The account the agent runs on is out of usage: not a fault of the job (all three real matters
+        # The account the agent runs on is out of usage: not a fault of the task (all three real matters
         # ended this way at once, 2026-12-06), so it has its own code.
         return "usage_limit" if USAGE_LIMIT.search(str(report.get("result") or "")) else "bad_exit"
     return None if files else "no_output"

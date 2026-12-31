@@ -395,7 +395,7 @@ def test_a_route_that_takes_nothing_never_stops_or_changes_the_reply(own: Stand,
     makes(own, rules=[TAUGHT[how]])
     taken = route(own, answer)
     assert own.go() == "filed" and own.replies() == ["It is there."] and len(own.seat.files()) == 1
-    assert taken, "it was handed over"
+    assert taken, "it was handed to the seat"
 
 
 # -- example 9: nothing said, nothing kept ----------------------------------------------------------------------------------

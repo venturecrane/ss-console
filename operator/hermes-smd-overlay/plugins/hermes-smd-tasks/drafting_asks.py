@@ -1,9 +1,9 @@
 """What a firm's email asks for, per listed drafting class: the one home of the ask-to-class table.
 
 The model reads it in ``drafting_task_submit``'s ``document_class`` description, the one surface every seat with the
-drafting lane puts in front of it. Until 2026-12-23 the same table was typed on the routing page (its class row and
+drafting kind puts in front of it. Until 2026-12-23 the same table was typed on the routing page (its class row and
 bullet) and in document-drafter's own page, and a seat that hands requests to its workspace reads neither before it
-submits. The classes are the lane's own list (``drafting.DOCUMENT_CLASSES``); :func:`described` refuses a list this
+submits. The classes are the kind's own list (``drafting.DOCUMENT_CLASSES``); :func:`described` refuses a list this
 table does not cover, so a class added there without its ask fails at import.
 """
 
@@ -48,7 +48,7 @@ def described(classes: tuple[str, ...]) -> str:
         raise ValueError(f"drafting classes with no ask or an empty one: {empty}")
     table = "".join(f"\n- {klass}: {' | '.join(ASKS[klass])}" for klass in classes)
     return (
-        f"Which document was asked for, by what the email asks, in the firm's own words:{table}\nOne job per "
+        f"Which document was asked for, by what the email asks, in the firm's own words:{table}\nOne task per "
         "document: an email asking for two is two calls."
     )
 

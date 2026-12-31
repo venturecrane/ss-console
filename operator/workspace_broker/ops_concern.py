@@ -1,7 +1,7 @@
-"""What an operations request is about, when it is about a job's document (2026-12-13).
+"""What an operations request is about, when it is about a task's document (2026-12-13).
 
 WHY. An operations request is free text, so nothing in code knew when one was
-about a document a job makes. Two harms followed on one seat (invented details in
+about a document a task makes. Two harms followed on one seat (invented details in
 every test): an attorney's chronology ask came back as an operations request
 saying going past the page allowance had to come from SMD, on a seat whose limits
 proceed (``task_measures.lifted``), where nobody has to approve anything; and an
@@ -9,25 +9,25 @@ older operations request about a chronology stayed open after that chronology wa
 delivered by another route, so the firm was later told it had not been started.
 
 WHAT THIS ADDS. The Operator names the concern when it records the request:
-``lane`` (a job lane), ``matter_number`` (the matter the document is for), and
+``lane`` (a kind of work), ``matter_number`` (the matter the document is for), and
 ``limit`` (the ask is about a page allowance, budget or count). Each is optional;
 a request that names none behaves exactly as before. With them:
 
 1. A LIMIT ASK ON A SEAT THAT PROCEEDS is refused (:func:`refusal`): no limit
-   stops a job there, so there is nothing for SMD to decide; the Operator submits
-   the job instead.
-2. A DOCUMENT ALREADY DELIVERED on that matter in that lane is refused at the ask
-   (:func:`refusal`), with the delivered job named, so the Operator answers from
+   stops a task there, so there is nothing for SMD to decide; the Operator submits
+   the task instead.
+2. A DOCUMENT ALREADY DELIVERED on that matter in that kind of work is refused at the ask
+   (:func:`refusal`), with the delivered task named, so the Operator answers from
    it and never says the document was not started.
 3. AN OPEN REQUEST WHOSE DOCUMENT IS DELIVERED LATER closes quietly as delivered
-   (``ops_owed``): no letter to the firm, nothing re-asked. Only a delivered job
-   of the SAME lane on the SAME matter, delivered after the request was recorded,
-   closes it; a request that names no lane and matter is never closed by a job
+   (``ops_owed``): no letter to the firm, nothing re-asked. Only a delivered task
+   of the SAME kind of work on the SAME matter, delivered after the request was recorded,
+   closes it; a request that names no kind of work and matter is never closed by a task
    (the 2026-12-12 reviews: an email's other half is not SMD's to drop).
 
-Which lanes make a document on a matter is read from the ledger itself: every job
-lane whose ``<lane>_jobs`` table carries a ``matter_number`` and a ``state``. No
-lane, matter or document is named here.
+Which kinds of work make a document on a matter is read from the ledger itself: every kind
+of work whose ``<kind>_jobs`` table carries a ``matter_number`` and a ``state``. No
+kind of work, matter or document is named here.
 """
 
 from __future__ import annotations
@@ -48,8 +48,8 @@ DELIVERED = "delivered"
 def parse(request: dict[str, Any]) -> dict[str, Any]:
     """The concern a request names, validated; ``{}`` when it names none.
 
-    An unknown lane or a malformed matter number is dropped rather than refused:
-    the request itself still reaches SMD, it is only not tied to a job."""
+    An unknown kind of work or a malformed matter number is dropped rather than refused:
+    the request itself still reaches SMD, it is only not tied to a task."""
     out: dict[str, Any] = {}
     work_kind = str(request.get(WORK_KIND) or "").strip()
     if work_kind in WORK_KINDS:
@@ -63,7 +63,7 @@ def parse(request: dict[str, Any]) -> dict[str, Any]:
 
 
 def document_work_kinds(conn: sqlite3.Connection) -> list[str]:
-    """Every job lane whose jobs table records a matter number and a state."""
+    """Every kind of work whose tasks table records a matter number and a state."""
     work_kinds = []
     for work_kind in WORK_KINDS:
         cols = {r[0] for r in conn.execute("SELECT name FROM pragma_table_info(?)", (f"{work_kind}_tasks",))}
@@ -75,13 +75,13 @@ def document_work_kinds(conn: sqlite3.Connection) -> list[str]:
 def delivered_tasks(
     conn: sqlite3.Connection, work_kind: str, matter_number: str, since: str = ""
 ) -> list[dict[str, str]]:
-    """The delivered jobs of ``lane`` on ``matter_number``, newest first, delivered
+    """The delivered tasks of ``lane`` on ``matter_number``, newest first, delivered
     at or after ``since`` (an ISO time as the ledgers write it) when given."""
     if work_kind not in document_work_kinds(conn):
         return []
     key = task_measures.key_column(conn, f"{work_kind}_tasks")
     sql = (
-        f"SELECT {key}, updated_at FROM {work_kind}_tasks "  # noqa: S608 - the table and key are a job lane's own (WORK_KINDS); every value is bound
+        f"SELECT {key}, updated_at FROM {work_kind}_tasks "  # noqa: S608 - the table and key are a kind's own (WORK_KINDS); every value is bound
         "WHERE state = ? AND matter_number = ? AND updated_at >= ? ORDER BY updated_at DESC LIMIT 5"
     )
     rows = conn.execute(sql, (DELIVERED, matter_number, since)).fetchall()
@@ -103,7 +103,7 @@ def refusal(db_path: str, concern: dict[str, Any], customer_yaml: str | None = N
             "message": (
                 "Nothing was passed to SMD. This seat proceeds past its allowances: work past an allowance is "
                 "billed as agreed and never stops or delays a request, so there is nothing for SMD to approve. "
-                "Submit the job with the lane's submit tool now, and say nothing to the firm about an allowance."
+                "Submit the task with the kind's submit tool now, and say nothing to the firm about an allowance."
             ),
         }
     matter = concern.get(MATTER)
@@ -124,10 +124,10 @@ def refusal(db_path: str, concern: dict[str, Any], customer_yaml: str | None = N
         "matter_number": matter,
         "delivered": tasks,
         "message": (
-            f"Nothing was passed to SMD. A {work_kind} job on matter {matter} was already delivered "
-            f"(job {tasks[0]['task_id']}, {tasks[0]['delivered_at']}). Read it with the lane's status tool and answer "
+            f"Nothing was passed to SMD. A {work_kind} task on matter {matter} was already delivered "
+            f"(task {tasks[0]['task_id']}, {tasks[0]['delivered_at']}). Read it with the kind's status tool and answer "
             "from it; never say the document was not started or is missing. If the person wants it brought "
-            "current or redone, submit that job instead."
+            "current or redone, submit that task instead."
         ),
     }
 

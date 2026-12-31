@@ -1,5 +1,5 @@
-"""Proven delivery's shared instruments: the read-back every lane files through
-(``proof/readback.py``) and the code checks every lane's review runs
+"""Proven delivery's shared instruments: the read-back every kind files through
+(``proof/readback.py``) and the code checks every kind's review runs
 (``proof/checks.py``).
 
 Each test is a falsifier: a planted defect is caught (a file never listed, a

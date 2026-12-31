@@ -1,5 +1,5 @@
 """SMD stocks one of a firm's own served form-interrogatory sets (the court's
-DISC-001, a fillable PDF) for its document library (2026-12-13): the jobs half
+DISC-001, a fillable PDF) for its document library (2026-12-13): the tasks half
 of the root writer ``establish_intake/library_form.py``.
 
 Run in the client's ops workspace by SMD, with a set the firm served
@@ -199,8 +199,8 @@ def parser() -> argparse.ArgumentParser:
         "--filed-records",
         action="append",
         required=True,
-        help="a filing record, or a folder of them (the Document Deliverables System's job homes, seat job folders, an export of "
-        "the broker's delivered jobs); repeat for each; every one must read",
+        help="a filing record, or a folder of them (the Document Deliverables System's task homes, seat task folders, an export of "
+        "the broker's delivered tasks); repeat for each; every one must read",
     )
     p.add_argument("--source-folder", required=True, help="the matter folder the served copy is filed in")
     p.add_argument("--source-name", default=None, help="the matter file's name (default: the --form file's name)")

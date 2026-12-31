@@ -1,17 +1,17 @@
 """A DRY SITTING: the real seat driver's own sitting against the real seat, with no seat write of any kind.
 
-    python -m document_deliverables.support.seat_task <job_id> --dry --seat-app hermes-<slug> --repo <checkout>
-        --out <dir> [--worker stub|subscription|walled] [--answers-from <job home>] [--cap-usd N]
+    python -m document_deliverables.support.seat_task <task_id> --dry --seat-app hermes-<slug> --repo <checkout>
+        --out <dir> [--worker stub|subscription|walled] [--answers-from <task home>] [--cap-usd N]
     python -m document_deliverables.support.seat_task --dry --matter <matter id> --matter-number <number>
         --client "<First Last>" --birth-date <YYYY-MM-DD> --ask-file <path> [--revise --chronology-file-id <id>]
         --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
-    python -m document_deliverables.support.seat_task --dry --negotiation --held [<job_id>]
+    python -m document_deliverables.support.seat_task --dry --negotiation --held [<task_id>]
         --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
     python -m document_deliverables.support.seat_task --dry --negotiation --files <id,id,...>
         --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
 
 The same code a real sitting runs (seat_task ``run_task``, seat_chron_task ``run_chron``): the envelope read
-from the seat (a job's queue file, or the envelope its job dir still keeps), or built from the matter and
+from the seat (a task's queue file, or the envelope its task dir still keeps), or built from the matter and
 the request words given; the client record and its other names, the limits and the allowance, the matter
 pulled into the workspace and its records laid out, the real kind through the real runner with the worker
 chosen. Practice and the real path meet here: the only difference is ``DrySeat``.
@@ -24,7 +24,7 @@ with the id, size and sha256 a read-back would give; the delivery record is writ
 ``record_digest``): a record it would refuse ends the sitting ``deliver_refused_locally`` with the reason in
 ``<out>/record-refused.txt``. ``<out>/score.json`` is rehearse_job's score (case_folder.py ``score``).
 
-``--approved-pages N`` gives the job's approved overage pages in place of the seat's read of them (a seat
+``--approved-pages N`` gives the task's approved overage pages in place of the seat's read of them (a seat
 released before ``workspace_task approved`` cannot answer it): passed to the kind as the seat's would be, and
 recorded as ``approved_pages_supplied`` in ``dry-sitting.json`` and ``dry-manifest.json``. Without it, a
 seat that cannot answer is read through the approval file itself. Each such fallback is a line of
@@ -35,21 +35,21 @@ seat that cannot answer is read through the approval file itself. Each such fall
 a time, each slot planning only its own documents, the seat writer deciding in its own dry run
 (``enter_by_workspace --dry-run`` writes nothing, so it is passed through as a read), nothing entered or
 emailed. ``--negotiation --files <id,...>`` is the capped rehearsal: exactly those documents (at most one
-slot's worth), with no held set and no job home, through the same slot.
+slot's worth), with no held set and no task home, through the same slot.
 
-A LITIGATION job the seat still keeps (the status list and its reports) is driven by its own sitting
-(litigation_sitting.py), whose job runs in a CHILD process with its own seat and model client: the child is given
+A LITIGATION task the seat still keeps (the status list and its reports) is driven by its own sitting
+(litigation_sitting.py), whose task runs in a CHILD process with its own seat and model client: the child is given
 the dry seat backend (``TASKS_SEAT=dry``: reads to the real seat, every write logged here and each workbook kept in
 ``<out>/filed/`` and read back from there) and, on the stub worker, the stub model client
-(``TASKS_MODEL_CLIENT=stub``: nothing called), and it runs in this sitting's scratch only: the lane's data copied
+(``TASKS_MODEL_CLIENT=stub``: nothing called), and it runs in this sitting's scratch only: the kind's data copied
 from ``--litigation-data-from`` (default ``~/workrunner/litigation-data``, read, never written) and the saved reads
-of ``--answers-from`` laid in its job dir (litigation_dry.py). The seat's reads of a job never taken are ``--dry``
+of ``--answers-from`` laid in its task dir (litigation_dry.py). The seat's reads of a task never taken are ``--dry``
 reads (tasks/litigation/workspace_task.py). Its verdict is kept as ``<out>/litigation-verdict.json``; the take, the
 progress notes and the delivery are logged, never sent.
 
 ``--worker stub`` (the default) makes no paid call of any kind (stub_worker.py): every agent session, direct
-model call and batch round is answered from the job's own saved answers (``--answers-from <job home>``, default
-``~/workrunner/<job>`` when it exists), else with a reply that says nothing, which the step's own checks accept or
+model call and batch round is answered from the task's own saved answers (``--answers-from <task home>``, default
+``~/workrunner/<task>`` when it exists), else with a reply that says nothing, which the step's own checks accept or
 reject on their own; every path to a real model raises for the length of the sitting. What it served and stubbed
 is ``stub`` in ``dry-sitting.json``. ``subscription`` runs the agent as a rehearsal does (worker_cli
 ``CliWorker``); ``walled`` is the real sitting's walled agent. Both are refused wherever a model run would
@@ -93,16 +93,16 @@ READ_OPS = frozenset(
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice",
      "lead_attorney", "kept_envelope"}
 ) | frozenset(WORK_KIND_QUEUES) | NEGOTIATION_READS | DEMAND_READS | ORDER_READS | LITIGATION_READS | MATTER_RECORD_READS  # fmt: skip
-#: The envelope reads of every queue: a job-dir copy is read in their place only in a dry sitting.
+#: The envelope reads of every queue: a task-dir copy is read in their place only in a dry sitting.
 ENVELOPE_OPS = frozenset({"envelope", *WORK_KIND_QUEUES})
-#: The reads of a job this sitting never takes, made as the dry sitting's (``--dry`` on the seat: any job the
-#: lane's ledger holds, whatever its state, read only): a past request replayed is never a waiting one.
+#: The reads of a task this sitting never takes, made as the dry sitting's (``--dry`` on the seat: any task the
+#: kind's ledger holds, whatever its state, read only): a past request replayed is never a waiting one.
 DRY_READS = LITIGATION_DRY_READS | frozenset({"demand_inputs", "negotiation_plan"})
 #: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []
-#: A synthetic job (built from --matter): no row on the seat to read an approval of.
+#: A synthetic task (built from --matter): no row on the seat to read an approval of.
 SYNTHETIC = "dry-sitting"
-#: A litigation job's verdict as its dry sitting would have handed it to the lane's report on the seat.
+#: A litigation task's verdict as its dry sitting would have handed it to the kind's report on the seat.
 LITIGATION_VERDICT = "litigation-verdict.json"
 
 
@@ -128,20 +128,20 @@ class DrySeat:
         self.last_listing: list[dict[str, Any]] = []
         self.listing_at_pull: list[dict[str, Any]] | None = None
         self.read_shas: dict[str, str] = {}
-        #: A document job's envelope as the seat answered it (a chronology keeps its own in the job home).
+        #: A document task's envelope as the seat answered it (a chronology keeps its own in the task home).
         self.envelope_seen: dict[str, Any] | None = None
         #: The pages a standing approval would have covered (``chron_approve_standing``, answered as done).
         self.standing = 0
         #: Called with the record when the delivery would be confirmed (the score is taken then).
         self.on_record: Callable[[dict[str, Any]], None] | None = None
-        #: A litigation job's child (litigation_dry.py): its model door (``stub`` on the stub worker, else the
-        #: root wrapper's), the past run whose saved reads it is served, the lane's data it copies, and what its
+        #: A litigation task's child (litigation_dry.py): its model door (``stub`` on the stub worker, else the
+        #: root wrapper's), the past run whose saved reads it is served, the kind's data it copies, and what its
         #: scratch was laid with.
         self.child_model = "stub"
         self.answers_from: Path | None = None
         self.litigation_data_from: Path | None = None
         self.litigation_scratch: dict[str, Any] | None = None
-        #: Whether an envelope came from a job dir's copy (a job not waiting when this ran: never finishable).
+        #: Whether an envelope came from a task dir's copy (a task not waiting when this ran: never finishable).
         self.read_kept = False
         #: Each seat read that did not answer ok: its op and its fixed code.
         self.refusals: list[dict[str, str]] = []
@@ -149,17 +149,17 @@ class DrySeat:
 
     @property
     def probe(self) -> str:
-        """The seat probe of the real seat underneath (a child job reads the seat through it)."""
+        """The seat probe of the real seat underneath (a child task reads the seat through it)."""
         return str(getattr(self.inner, "probe", "") or "")
 
     def child_doors(self) -> dict[str, str]:
-        """A child job's seat and model doors: the dry seat backend, and no model on the stub worker."""
+        """A child task's seat and model doors: the dry seat backend, and no model on the stub worker."""
         from document_deliverables.support import litigation_dry
 
         return litigation_dry.child_doors(self.out, self.child_model)
 
     def prepare_litigation(self, home: Path) -> None:
-        """A litigation job's scratch, under this sitting's out folder only (litigation_dry.py)."""
+        """A litigation task's scratch, under this sitting's out folder only (litigation_dry.py)."""
         from document_deliverables.support import litigation_dry
 
         self.litigation_scratch = litigation_dry.lay_scratch(
@@ -176,14 +176,14 @@ class DrySeat:
                 return {"ok": True, "approved_pages": self.standing}
             if op == "chron_approved":
                 return self._approved(args)
-            # A job this sitting never takes: read as the dry sitting's (--dry). A hold-and-check's plan reads no job.
+            # A task this sitting never takes: read as the dry sitting's (--dry). A hold-and-check's plan reads no task.
             if op in DRY_READS and args.get("files") is None and not args.get("held"):
                 args = {**args, "dry": True}
             got = self.inner(op, args)
             if op in ENVELOPE_OPS and got.get("error") == "not_queued":
-                # A dry read only: the copy a job's dir keeps once the seat claimed it (a past request replayed).
+                # A dry read only: the copy a task's dir keeps once the seat claimed it (a past request replayed).
                 # A real sitting's and a finish's envelope stay the queue's alone (review of #4608), and the
-                # manifest says the job was not waiting when this ran (``waiting_at_dry``): never finished.
+                # manifest says the task was not waiting when this ran (``waiting_at_dry``): never finished.
                 kept = self.inner("kept_envelope", {"task": args.get("task"), "envelope_op": op})
                 if kept.get("ok") and isinstance(kept.get("task"), dict):
                     got, self.read_kept = kept, True
@@ -218,7 +218,7 @@ class DrySeat:
         return got
 
     def _approved_read(self, args: dict[str, Any]) -> dict[str, Any]:
-        """The job's approved pages: as supplied (``--approved-pages``, no seat call); else the seat's
+        """The task's approved pages: as supplied (``--approved-pages``, no seat call); else the seat's
         ``workspace_task approved``; else, on a seat released before that command, the approval file itself."""
         if self.approved_supplied is not None:
             self.fallback(
@@ -270,7 +270,7 @@ class DrySeat:
             ]
             argv += ["--by", "workrunner", "--notify", *(["--update"] if args.get("update") else [])]
             return shlex.join(argv + (["--confirm", str(args["confirm"])] if args.get("confirm") else ["--dry-run"]))
-        if op == "measures":  # a job's limits and measurements on its seat row (seat_calls ``op_measures``)
+        if op == "measures":  # a task's limits and measurements on its seat row (seat_calls ``op_measures``)
             argv = [self.layout["TASKS_PYTHON"], "-m", "tasks.task_measures", str(args["work_kind"]), task]
             argv += ["--limits", json.dumps(args["limits"], sort_keys=True)]
             if args.get("measures"):
@@ -313,7 +313,7 @@ class DrySeat:
     def dry_deliver(
         self, task: str, record: dict[str, Any], confirm: str | None, notify: bool = True
     ) -> dict[str, Any]:
-        """A document job's delivery (tasks.drafting.deliver_by_smd): its record kept, answered as recorded. Whether
+        """A document task's delivery (tasks.drafting.deliver_by_smd): its record kept, answered as recorded. Whether
         it would arm the delivery email (``notify``) is in the logged write (``would_send``)."""
         (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
         return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True}
@@ -339,14 +339,14 @@ class DrySeat:
         return {"ok": True, "task_id": task, "held": "held", "dry": True}
 
     def dry_litigation_deliver(self, task: str, verdict: dict[str, Any]) -> dict[str, Any]:
-        """The child's verdict handed to the lane's own report on the seat: kept as ``<out>/litigation-verdict.json``
+        """The child's verdict handed to the kind's own report on the seat: kept as ``<out>/litigation-verdict.json``
         and answered as the report records it (tasks/litigation/workspace_task.py ``deliver``), never sent."""
         (self.out / LITIGATION_VERDICT).write_text(json.dumps(verdict, indent=1, sort_keys=True), encoding="utf-8")
         return {"ok": True, "task_id": task, "state": str(verdict.get("verdict") or ""), "dry": True}
 
     def _negotiation_dry_run(self, args: dict[str, Any]) -> dict[str, Any]:
         """The seat writer's dry run, passed through (it writes nothing on the seat): the staged record kept
-        (``negotiation/<job>.json``) and the outcomes it decided kept for the hold-and-check."""
+        (``negotiation/<task>.json``) and the outcomes it decided kept for the hold-and-check."""
         folder = self.out / "negotiation"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"{args['task']}.json").write_text(
@@ -363,7 +363,7 @@ def cents(args: dict[str, Any]) -> list[str]:
 
 
 def take_verbs(args: dict[str, Any]) -> dict[str, list[str]]:
-    """Every lane's take ops (``<lane>_<op>``) as the words of its command line (seat_take ``take_argv``)."""
+    """Every kind's take ops (``<kind>_<op>``) as the words of its command line (seat_take ``take_argv``)."""
     return {
         "take": ["take"],
         "progress": ["progress", str(args.get("marker")), *cents(args)],
@@ -375,7 +375,7 @@ def take_verbs(args: dict[str, Any]) -> dict[str, list[str]]:
 def recorder_check(task: str, record: dict[str, Any], update: bool) -> tuple[str, str]:
     """(why the seat's recorder would refuse the record, or "", its digest) by the recorder's own code.
 
-    The workspace runs the driver in the jobs venv, which holds it. Where it cannot be loaded (a test run
+    The workspace runs the driver in the tasks venv, which holds it. Where it cannot be loaded (a test run
     without the task runner's dependencies) the record is not checked, a digest of it stands in, and
     ``record-check.txt`` in the out folder says so: never a refusal made up here."""
     try:
@@ -444,16 +444,16 @@ def synthetic_envelope(a: argparse.Namespace) -> dict[str, Any]:
 
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.seat_task --dry")
-    ap.add_argument("task_id", nargs="?", default=None, help="a chronology job the seat still keeps an envelope of")
+    ap.add_argument("task_id", nargs="?", default=None, help="a chronology task the seat still keeps an envelope of")
     ap.add_argument("--dry", action="store_true", required=True)
     ap.add_argument("--seat-app", required=True)
     ap.add_argument("--repo", required=True, help="this workspace's checkout")
     ap.add_argument("--out", required=True, help="an empty folder: the sitting's home, what would be filed, the score")
     ap.add_argument("--worker", choices=("stub", "subscription", "walled"), default="stub")
-    ap.add_argument("--answers-from", default=None, help="stub: the job home whose saved answers are served")
+    ap.add_argument("--answers-from", default=None, help="stub: the task home whose saved answers are served")
     ap.add_argument(
         "--litigation-data-from", default=None,
-        help="a litigation job: the lane's data copied into the sitting's scratch (default ~/workrunner/litigation-data)",
+        help="a litigation task: the kind's data copied into the sitting's scratch (default ~/workrunner/litigation-data)",
     )  # fmt: skip
     ap.add_argument(
         "--batch-window-elapsed", default=None, metavar="all|STAGE,...",
@@ -471,7 +471,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     ap.add_argument(
         "--approved-pages", type=int, default=None,
-        help="a job's approved overage pages, given in place of the seat's read (a dry sitting only)",
+        help="a task's approved overage pages, given in place of the seat's read (a dry sitting only)",
     )  # fmt: skip
     return ap
 
@@ -495,7 +495,7 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
         given_words(dry, Path(a.ask_file).read_text(encoding="utf-8"))
     if a.task_id is None:
         if not all((a.matter, a.matter_number, a.client, a.birth_date, a.ask_file)):
-            raise SystemExit("without a job id: --matter, --matter-number, --client, --birth-date and --ask-file")
+            raise SystemExit("without a task id: --matter, --matter-number, --client, --birth-date and --ask-file")
         env = synthetic_envelope(a)
         ending = seat_chron_task.run_chron(
             task_id, home=home, seat=dry, make_worker=make_worker, envelope=env, tools=tools
@@ -550,9 +550,9 @@ def given_words(dry: DrySeat, ask: str) -> None:
 
 
 def write_manifest(out: Path, task_id: str, home: Path, dry: DrySeat) -> None:
-    """The finish's manifest of a delivered dry run, marked: every dry manifest says it is one and whether its job
+    """The finish's manifest of a delivered dry run, marked: every dry manifest says it is one and whether its task
     was waiting when it ran (its envelope the queue's). finish_from files only a waiting
-    job's checked dry run (review of #4608)."""
+    task's checked dry run (review of #4608)."""
     if (home / "envelope.json").is_file():
         write_finish_manifest(out, task_id, home, dry)
     elif dry.envelope_seen is not None:
@@ -568,8 +568,8 @@ def write_manifest(out: Path, task_id: str, home: Path, dry: DrySeat) -> None:
 
 
 def litigation_doors(a: argparse.Namespace, dry: DrySeat) -> None:
-    """What a litigation job's child is given in this sitting (litigation_dry.py): no model on the stub worker,
-    the saved reads of the past run its answers come from, and the lane's data to copy into its scratch."""
+    """What a litigation task's child is given in this sitting (litigation_dry.py): no model on the stub worker,
+    the saved reads of the past run its answers come from, and the kind's data to copy into its scratch."""
     from document_deliverables.support import litigation_dry
 
     dry.child_model = "stub" if getattr(a, "worker", "stub") == "stub" else "wrapper"
@@ -579,7 +579,7 @@ def litigation_doors(a: argparse.Namespace, dry: DrySeat) -> None:
 
 
 def litigation_line(out: Path, dry: DrySeat) -> dict[str, Any]:
-    """A litigation job's sitting in counts: its scratch, the child's writes and filings, its verdict."""
+    """A litigation task's sitting in counts: its scratch, the child's writes and filings, its verdict."""
     from tasks.dry_seat import FILINGS  # pyright: ignore[reportMissingImports] - the task runner
 
     filings = json.loads((out / FILINGS).read_text(encoding="utf-8")) if (out / FILINGS).is_file() else []
@@ -596,7 +596,7 @@ FINISH = "dry-manifest.json"
 
 def write_finish_manifest(out: Path, task_id: str, home: Path, dry: DrySeat) -> None:
     """What ``--finish-from`` needs to file this dry run for real (finish_from.py), written only for a dry run of
-    a real waiting job that reached its delivery: the job, its matter and request, every filing in order with
+    a real waiting task that reached its delivery: the task, its matter and request, every filing in order with
     its size and sha256, the record's sha256, and the matter's listing just before the pull."""
     env = json.loads((home / "envelope.json").read_text())
     keep = ("id", "name", "ext", "size", "folderId", "updated")
@@ -618,7 +618,7 @@ def write_finish_manifest(out: Path, task_id: str, home: Path, dry: DrySeat) -> 
 
 
 def write_document_manifest(out: Path, task_id: str, dry: DrySeat) -> None:
-    """The finish's manifest for a document job (a first draft or a revision, ``lane: drafting``): the job,
+    """The finish's manifest for a document task (a first draft or a revision, ``lane: drafting``): the task,
     its matter, request and class, its revision's delivered folder, every filing in order (a revision's new
     version with the bytes it was read at), and the record's sha256."""
     env = dry.envelope_seen or {}
@@ -656,7 +656,7 @@ def main(argv: list[str]) -> int:
 
 
 def answers_home(a: argparse.Namespace) -> Path | None:
-    """The job home whose saved answers a stub sitting serves: given, else the work runner's own for this job."""
+    """The task home whose saved answers a stub sitting serves: given, else the workspace's own for this task."""
     if getattr(a, "answers_from", None):
         return Path(a.answers_from)
     home = Path.home() / "workrunner" / str(a.task_id) if a.task_id else None

@@ -1,14 +1,14 @@
-"""A job meets new code: its kind's declaration changed between its claims. Builder C owns this file.
+"""A task meets new code: its kind's declaration changed between its claims. Builder C owns this file.
 
-A job continues when its saved version is the current one, or is in the new
+A task continues when its saved version is the current one, or is in the new
 declaration's ``resumes_from`` and every step with a saved result in this
 generation still exists, and its inputs still pass the declaration
 (``kind_version_moved``). Otherwise help opens with
-``kind_version_incompatible``: a job is never run blind on code it was not
+``kind_version_incompatible``: a task is never run blind on code it was not
 written for. A kind with no loadable declaration at claim opens help with
 ``kind_missing`` (D16).
 
-A job submitted while its kind could not be loaded carries version 0 and has
+A task submitted while its kind could not be loaded carries version 0 and has
 run nothing, so the first declaration that loads adopts it, provided its
 inputs pass.
 """
@@ -55,7 +55,7 @@ def check_at_claim(rt: Runtime, claim: Claim) -> bool:
 
 
 def incompatibility(conn: sqlite3.Connection, task_id: int, generation: int, saved: int, decl: KindDecl) -> str | None:
-    """Why a job saved on version ``saved`` cannot go on under ``decl``; None when it can."""
+    """Why a task saved on version ``saved`` cannot go on under ``decl``; None when it can."""
     if saved != NEVER_BOUND and saved not in decl.resumes_from:
         return f"version {decl.version} does not resume from version {saved}"
     declared = {s.id for s in decl.steps}
@@ -72,7 +72,7 @@ def incompatibility(conn: sqlite3.Connection, task_id: int, generation: int, sav
     try:
         decl.validate_inputs(json.loads(store.task(conn, task_id)["inputs_json"]))
     except ValueError as exc:
-        return f"version {decl.version} refuses the job's inputs: {exc}"
+        return f"version {decl.version} refuses the task's inputs: {exc}"
     return None
 
 
@@ -81,31 +81,31 @@ def _unrun_before_cursor(
 ) -> str | None:
     """Resuming at the cursor skips every step ordered before it, so each must already hold a result.
 
-    A new version that adds a step before the job's cursor would otherwise
-    never run that step for this job, and the steps after it would read
+    A new version that adds a step before the task's cursor would otherwise
+    never run that step for this task, and the steps after it would read
     nothing where the declaration promises its result. A step the declaration
-    says was added after the job's saved version (``since``) is the exception:
-    the kind declares that a job saved before it goes on without it, and its
+    says was added after the task's saved version (``since``) is the exception:
+    the kind declares that a task saved before it goes on without it, and its
     later steps read no result of it (2026-12-13).
     """
     cursor = store.task(conn, task_id)["cursor_step"]
     if cursor is None:
         return None  # the walk starts from the first step and runs whatever has no result
     if cursor and cursor not in decl.order:
-        return f"version {decl.version} no longer has the step {cursor!r} the job stands at"
+        return f"version {decl.version} no longer has the step {cursor!r} the task stands at"
     before = decl.order if not cursor else decl.order[: decl.order.index(cursor)]
     held = {str(r[0]) for r in conn.execute("SELECT DISTINCT step FROM step_results WHERE job_id = ?", (task_id,))}
     since = {s.id: s.since for s in decl.steps}
     added = {s for s in before if saved != NEVER_BOUND and since.get(s, 1) > saved}
     missing = [s for s in before if s not in held and s not in added]
     if missing:
-        return f"version {decl.version} has steps {missing} before the job's place that it never ran"
+        return f"version {decl.version} has steps {missing} before the task's place that it never ran"
     return None
 
 
 def on_kind_missing(rt: Runtime, task_id: int, epoch: int) -> None:
-    """At claim, the job's kind has no loadable declaration: help with ``kind_missing`` at the job's
-    cursor step (None when it never reached one). The job keeps its state until claimed (risk 6).
+    """At claim, the task's kind has no loadable declaration: help with ``kind_missing`` at the task's
+    cursor step (None when it never reached one). The task keeps its state until claimed (risk 6).
     """
     now = rt.now()
     with rt.store.tx() as conn:
@@ -124,6 +124,6 @@ def on_kind_missing(rt: Runtime, task_id: int, epoch: int) -> None:
 
 
 def _cursor_step(conn: sqlite3.Connection, task_id: int) -> str | None:
-    """The step the job stands at; None before its first step and after its last."""
+    """The step the task stands at; None before its first step and after its last."""
     cursor = store.task(conn, task_id)["cursor_step"]
     return str(cursor) if cursor else None

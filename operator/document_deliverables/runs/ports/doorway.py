@@ -1,7 +1,7 @@
 """The doorway to the client's systems: one adapter per system, so a second system is an adapter.
 
 Anything filed or sent goes through ``perform`` exactly once, keyed by the
-effect's idem key, and is read back before the job reports it.
+effect's idem key, and is read back before the task reports it.
 """
 
 from __future__ import annotations

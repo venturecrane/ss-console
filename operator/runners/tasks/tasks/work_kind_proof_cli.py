@@ -1,32 +1,32 @@
-"""`jobs lane-proof ...`: SMD's hands on the lane-proof gate, run as root
+"""`tasks lane-proof ...`: SMD's hands on the kind-proof gate, run as root
 on the seat (``operator/bin/work-kind-proof.sh`` wraps it from a laptop).
 
-* ``status``     the proven set, the jobs waiting on a proof, recent proof runs.
-* ``dry-run ID`` ask the job's lane for a proof run of it: a held job, or a
-                 FINISHED one whose job dir still keeps its envelope (prove a
-                 lane on a real past request before the firm next asks);
+* ``status``     the proven set, the tasks waiting on a proof, recent proof runs.
+* ``dry-run ID`` ask the task's kind of work for a proof run of it: a held task, or a
+                 FINISHED one whose task dir still keeps its envelope (prove a
+                 kind of work on a real past request before the firm next asks);
                  ``--wait`` polls for its result and prints it.
 * ``accept ID --evidence vfy_... --by NAME``
-                 record the lane proven, from that job's latest PASSED proof
+                 record the kind of work proven, from that task's latest PASSED proof
                  run, naming the verify id of SMD reading its artifacts. The
-                 daemon releases every job waiting on the lane on its next tick.
-* ``keep ID``     keep a finished job's envelope past its job dir's 72 h, for
-                 14 days, so a lane still being fixed can be proved on it
+                 daemon releases every task waiting on the kind of work on its next tick.
+* ``keep ID``     keep a finished task's envelope past its task dir's 72 h, for
+                 14 days, so a kind of work still being fixed can be proved on it
                  again (``proof_run.keep``); the request only, never records.
 * ``revoke KEY --why ... --by NAME [--taken-by workrunner]``
-                 un-prove a lane (new jobs of that kind wait again).
+                 un-prove a kind of work (new tasks of that kind wait again).
 
-A lane is opened in one of two ways. This command opens it from a passed proof
+A kind of work is opened in one of two ways. This command opens it from a passed proof
 run (``accept``); there is deliberately no command that opens one without.
 The other way is an authored entry in the seat's ``kind-proofs.yaml``, reviewed
-in git and staged by the provisioner, which opens the lane on its own say-so,
-with no job run on the seat, while the seat holds no runtime ``accept`` or
+in git and staged by the provisioner, which opens the kind of work on its own say-so,
+with no task run on the seat, while the seat holds no runtime ``accept`` or
 ``revoke`` for that key (``work_kind_proof.load``): SMD's decision recorded in review, for example
-for a lane whose work SMD reads by hand or whose live record already proves it.
-``status`` names each proven lane's source (``authored`` or the runtime event).
+for a kind of work whose work SMD reads by hand or whose live record already proves it.
+``status`` names each proven kind's source (``authored`` or the runtime event).
 
 Every output line is plain text for a person reading a terminal. File names
-and matter text stay on the seat; only lane keys, job ids, counts and paths
+and matter text stay on the seat; only kind keys, task ids, counts and paths
 are printed.
 """
 
@@ -42,16 +42,16 @@ from typing import Any
 from . import work_kinds, work_kind_proof, proof_run, seat_layout
 
 DEFAULT_RUN_DIR = seat_layout.TASKS_RUN
-#: Each daemon lane's queue under the run dir (the entrypoints' exports).
+#: Each daemon kind's queue under the run dir (the entrypoints' exports).
 QUEUES = dict(work_kinds.KIND_QUEUE_DIR)
 
 
-#: Each daemon lane's job dirs (a finished job's envelope, kept 72 h).
+#: Each daemon kind's task dirs (a finished task's envelope, kept 72 h).
 TASKS = dict(work_kinds.KIND_TASKS_DIR)
 
 
 def _work_kind_of(run_dir: Path, task_id: str, *, finished: bool = False) -> str | None:
-    """The lane holding the job: queued (waiting), or with ``finished`` a job
+    """The kind of work holding the task: queued (waiting), or with ``finished`` a task
     dir that still keeps its envelope (a proactive proof of a real request)."""
     for work_kind, q in QUEUES.items():
         if (run_dir / q / f"{task_id}.json").is_file():
@@ -94,10 +94,10 @@ def _status(run_dir: Path) -> int:
 def _dry_run(run_dir: Path, task_id: str, wait: float) -> int:
     work_kind = _work_kind_of(run_dir, task_id, finished=True)
     if work_kind is None:
-        print(f"no envelope for {task_id}: not queued, not in a job dir (wiped at 72 h), not kept (lane-proof keep)")
+        print(f"no envelope for {task_id}: not queued, not in a task dir (wiped at 72 h), not kept (lane-proof keep)")
         return 2
     marker = proof_run.request(run_dir / QUEUES[work_kind], task_id)
-    print(f"proof run requested: {work_kind} job {task_id} ({marker.name}); the lane runs it when it is idle")
+    print(f"proof run requested: {work_kind} task {task_id} ({marker.name}); the kind of work runs it when it is idle")
     deadline = time.time() + wait
     while wait and time.time() < deadline:
         if not marker.exists():
@@ -113,9 +113,9 @@ def _keep(run_dir: Path, task_id: str) -> int:
     for work_kind, j in TASKS.items():
         if (run_dir / j / task_id / "envelope.json").is_file():
             dest = proof_run.keep(run_dir, work_kind, run_dir / j, task_id)
-            print(f"{task_id}'s envelope kept for {proof_run.KEPT_DAYS:.0f} days at {dest} ({work_kind} lane)")
+            print(f"{task_id}'s envelope kept for {proof_run.KEPT_DAYS:.0f} days at {dest} ({work_kind} kind of work)")
             return 0
-    print(f"no job dir with an envelope for {task_id} (wiped at 72 h, or never finished on this seat)")
+    print(f"no task dir with an envelope for {task_id} (wiped at 72 h, or never finished on this seat)")
     return 2
 
 
@@ -127,7 +127,7 @@ def _accept(run_dir: Path, task_id: str, evidence: str, by: str) -> int:
     if not mine:
         print(
             f"no proof run of {task_id} on the volume; run `lane-proof dry-run {task_id}` first "
-            "(or open the lane by an authored entry in the seat's kind-proofs.yaml)"
+            "(or open the kind of work by an authored entry in the seat's kind-proofs.yaml)"
         )
         return 2
     last = mine[-1]
@@ -146,29 +146,29 @@ def _accept(run_dir: Path, task_id: str, evidence: str, by: str) -> int:
             "cents": last.get("cents"),
         },
     )
-    print(f"{row['key']} PROVEN at {row['at']}; every job waiting on it is released on the lane's next tick")
+    print(f"{row['key']} PROVEN at {row['at']}; every task waiting on it is released on the kind's next tick")
     return 0
 
 
 def _revoke(run_dir: Path, key: str, why: str, by: str, taken_by: str = "") -> int:
     if not work_kind_proof.KEY_RE.match(key) or not why.strip():
-        print("revoke needs a lane key and a reason")
+        print("revoke needs a kind key and a reason")
         return 2
     if taken_by and taken_by not in work_kind_proof.TAKERS:
         print(f"--taken-by must be one of {sorted(work_kind_proof.TAKERS)}")
         return 2
     event = {"event": "revoked", "key": key, "why": why.strip()[:300], "by": by}
-    # ``--taken-by workrunner``: the work runner in the firm's workspace takes this kind,
-    # so a waiting job's page and card say so (``work_kind_proof.closed_note``).
+    # ``--taken-by workrunner``: the workspace in the firm's workspace takes this kind,
+    # so a waiting task's page and card say so (``work_kind_proof.closed_note``).
     row = work_kind_proof.append_event(run_dir, {**event, **({"taken_by": taken_by} if taken_by else {})})
-    print(f"{key} revoked at {row['at']}; new jobs of that kind wait for a proof again")
+    print(f"{key} revoked at {row['at']}; new tasks of that kind wait for a proof again")
     return 0
 
 
 def run(args: argparse.Namespace) -> int:
     run_dir = Path(args.run_dir)
     if args.action != "status" and not args.target:
-        print(f"{args.action} needs a job id or a lane key")
+        print(f"{args.action} needs a task id or a kind key")
         return 2
     if args.action == "status":
         return _status(run_dir)
@@ -185,9 +185,9 @@ def run(args: argparse.Namespace) -> int:
 
 
 def add(sub: Any) -> None:
-    lp = sub.add_parser("lane-proof", help="the lane-proof gate: status, dry-run a held job, accept, revoke")
+    lp = sub.add_parser("lane-proof", help="the lane-proof gate: status, dry-run a held task, accept, revoke")
     lp.add_argument("action", choices=["status", "dry-run", "keep", "accept", "revoke"])
-    lp.add_argument("target", nargs="?", default="", help="a job id (dry-run, accept) or a lane key (revoke)")
+    lp.add_argument("target", nargs="?", default="", help="a task id (dry-run, accept) or a kind key (revoke)")
     lp.add_argument("--run-dir", default=DEFAULT_RUN_DIR)
     lp.add_argument("--wait", type=float, default=0.0, help="dry-run: seconds to wait for the result")
     lp.add_argument("--evidence", default="", help="accept: the crane_verify id of reading the artifacts")

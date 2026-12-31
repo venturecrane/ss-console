@@ -19,14 +19,14 @@ from collections.abc import Iterable
 from typing import Any
 
 # Nurse, therapy and allied credentials are credentials too: "Jane Roe, MSN,
-# RN" once read "MSN" as a name and the lane lost both.
+# RN" once read "MSN" as a name and the provider lost both.
 CRED = (
     r"M\.?D|D\.?O|D\.?C|P\.?T|N\.?P|PA-?C|LCSW|Au\.?D|R\.?N|M\.?A|D\.?P\.?M|O\.?D|Ph\.?D|"
     r"MSN|BSN|L\.?V\.?N|L\.?P\.?N|C\.?N\.?A|APRN|FNP(?:-C)?|CRNA|DNP|RD|MSW|LMFT|OTR(?:/L)?|DPT"
 )
 CLINICIAN = re.compile(rf"\s*\([^()]*?\b(?:{CRED})\b[^()]*\)", re.I)
 # The name atom takes a star, not a plus: a middle initial otherwise fails the
-# whole pattern and every clinician-bearing variant survives as its own lane.
+# whole pattern and every clinician-bearing variant survives as its own provider.
 NAME = r"[A-Z][A-Za-z.'-]*(?:\s+[A-Z][A-Za-z.'-]*){0,3}"
 CRED_SEG = re.compile(rf"^\s*(?:{CRED})\.?\s*$", re.I)
 NAME_CRED = re.compile(rf"^\s*{NAME},?\s*(?:{CRED})\.?\s*$", re.I)
@@ -77,7 +77,7 @@ class Canon:
         while i < len(segs):
             s = segs[i]
             # A credential trailing a removed clinician goes with them: "Jane A.
-            # Roe, M.D., Ph.D." once kept "Ph.D." as the lane's whole label. A
+            # Roe, M.D., Ph.D." once kept "Ph.D." as the provider's whole label. A
             # credential after a kept segment stays: "..., RD and Aaron T.
             # Young, MD, ..." lost its "MD" when every credential went.
             if CRED_SEG.match(s) and dropped:

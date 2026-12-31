@@ -2,7 +2,7 @@
 
 WHY. ``render_docx_draft`` re-extracts EVERY document on the matter on every
 render (``_collect_matter_sources``). Without a cache, a matter with 24 scans
-would bill 24 vision reads per draft attempt, and the drafting lane's whole
+would bill 24 vision reads per draft attempt, and the drafting kind's whole
 value is that you can iterate on a draft. With one, the transcription is paid
 for once, by the deliberate ``read_document`` call that produced it.
 

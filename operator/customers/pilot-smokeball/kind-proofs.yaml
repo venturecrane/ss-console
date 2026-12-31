@@ -1,17 +1,17 @@
-# The kinds of job PROVEN on this seat (the lane-proof gate,
-# operator/runners/jobs/jobs/lane_proof.py; runbook
-# docs/runbooks/operator/lane-proof.md).
+# The kinds of task PROVEN on this seat (the kind proof gate,
+# operator/runners/tasks/tasks/work_kind_proof.py; runbook
+# docs/runbooks/operator/work-kind-proof.md).
 #
-# None, by design: the demo seat binds no skill that queues a job
+# None, by design: the demo seat binds no skill that queues a task
 # (tests/demo-seat.test.ts), so nothing here waits on a proof. Were one bound,
-# every job this seat is asked for would wait (queued, never failed) and
-# SMD is paged with the request and its lane, until SMD proves the lane with a
+# every task this seat is asked for would wait (queued, never failed) and
+# SMD is paged with the request and its kind, until SMD proves that kind with a
 # proof run on that request's own matter and accepts it on the seat
-# (`operator/bin/lane-proof.sh <slug> dry-run|accept <job id>`). An in-turn
+# (`operator/bin/work-kind-proof.sh <slug> dry-run|accept <task id>`). An in-turn
 # skill not listed here pages SMD once, on its first live use, and is never
 # held.
 #
-# Add a lane here only with evidence from THIS seat (job ids, PR numbers, a
+# Add a kind here only with evidence from THIS seat (task ids, PR numbers, a
 # vfy_ id), never a client, matter or file name: this repo is public.
 schema: 1
 lanes: {}

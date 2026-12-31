@@ -21,7 +21,7 @@ CUSTOMERS_DIR = Path(__file__).resolve().parents[2] / "customers"
 # WHO a silent reply-lane run is about (ss#2581). A finding on the paying
 # client's seat reads as a client incident until somebody proves otherwise, and
 # on 2026-09-02 proving otherwise took an hour of a person's time for two runs
-# the SMD operator had triggered himself. The row has carried `sender_key`
+# a person at SMD had triggered. The row has carried `sender_key`
 # since ss#2497; the report just never said so. Classes are decided at roster
 # load time, where the plaintext address is authored, and compared as hashes
 # only -- a raw address never enters this report.

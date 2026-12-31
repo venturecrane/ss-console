@@ -28,7 +28,7 @@ from shared.silence import HAND_OVER
 #: with whatever else it answers, and a turn that drafts nothing sends nothing.
 SAY_NONE = "none"
 #: The prefix of a noted entry that is not a block but a phrase the reply must
-#: not carry: a "none" point's own subject (the drafting lane's "mediation brief
+#: not carry: a "none" point's own subject (the drafting kind's "mediation brief
 #: for matter 4410"), so the model cannot claim the point anyway.
 FORBID = "\x00not:"
 
@@ -42,7 +42,7 @@ class TurnSays:
     unchecked, as every reply was before this.
 
     SEVERAL IN ONE TURN (review, 2026-11-19). An email asking for five documents
-    submits five jobs, each with its own sentence; a draft and a records request,
+    submits five tasks, each with its own sentence; a draft and a records request,
     or one class accepted and one refused, are two. Keeping only the last made a
     reply carrying all of them a refusal whose retry quoted one, so the firm
     heard about one document. Now every sentence is kept, de-duplicated, and the

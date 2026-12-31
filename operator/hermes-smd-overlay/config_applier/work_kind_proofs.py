@@ -1,9 +1,9 @@
-"""The seat's authored lane proofs, adopted live from the vault (2026-12-09).
+"""The seat's authored kind proofs, adopted live from the vault (2026-12-09).
 
-WHAT IT IS FOR. ``kind-proofs.yaml`` says which kinds of job this seat's own
+WHAT IT IS FOR. ``kind-proofs.yaml`` says which kinds of task this seat's own
 route runs and which it hands to the firm's workspace (a ``revoked`` entry with
-``taken_by: workrunner``). The lane-proof gate (``tasks/work_kind_proof.py``) reads
-it from the seat's jobs tree on every claim. Until this module the file reached a
+``taken_by: workrunner``). The kind proof gate (``tasks/work_kind_proof.py``) reads
+it from the seat's tasks tree on every claim. Until this module the file reached a
 seat only when someone ran the provisioner AND the seat booted, so a merged
 revocation could sit in git while the seat kept running that kind on its old
 route (PR #4475, six revocations, 2026-12-09). Now it travels the way
@@ -14,15 +14,15 @@ seat spec names its sha256, and this step, run on every tick of the root
 config applier's poll loop (``config_applier.__main__.PollLoop``), adopts a
 changed object within a poll interval.
 
-WHAT IT WRITES. ``kind-proofs.yaml`` in the jobs tree only, root-owned 0644 by
+WHAT IT WRITES. ``kind-proofs.yaml`` in the tasks tree only, root-owned 0644 by
 an atomic rename in the same directory, so the gate never reads a half-written
 file and no other uid can write it (an agent that could would prove its own
-lanes). It never touches ``kind-proofs.runtime.json``: those events are the
+kinds of work). It never touches ``kind-proofs.runtime.json``: those events are the
 seat's own record (``jobs lane-proof accept|revoke``) and survive by design.
 
 FAIL-STATIC. A missing object, an R2 fault, or bytes the gate could not read
 (``shared.work_kind_proofs.authored_problems``) leave the installed copy exactly as
-it was. A lane is un-proven by a revocation, never by a deleted or torn file.
+it was. A kind of work is un-proven by a revocation, never by a deleted or torn file.
 A refused object (unreadable, or over ``MAX_BYTES``) is not retried until its
 ETag changes; a fault is retried next tick.
 
@@ -48,7 +48,7 @@ from skills_applier.manifest import ManifestError
 
 logger = logging.getLogger("config_applier.work_kind_proofs")
 
-#: A lane-proofs file is a short list of keys, dates and evidence ids. The
+#: A kind proofs file is a short list of keys, dates and evidence ids. The
 #: publisher refuses a file over the same cap (LANE_PROOFS_MAX_BYTES in
 #: scripts/lib/kind-proofs-publish.sh), so the vault never holds one the seat
 #: would refuse.
@@ -72,8 +72,8 @@ def object_key(slug: str) -> str:
 
 def target_path(directory: str | None = None) -> Path:
     """Where the gate reads the authored file (``shared.work_kind_proofs.proofs_dir``):
-    the jobs run dir, a bind mount of the jobs tree, so writing here is
-    writing the seat's jobs tree."""
+    the tasks run dir, a bind mount of the tasks tree, so writing here is
+    writing the seat's tasks tree."""
     return work_kind_proofs.proofs_dir(directory) / work_kind_proofs.AUTHORED_NAME
 
 
@@ -214,7 +214,7 @@ def main(argv: list[str] | None = None) -> int:
         outcome = build_adopter(
             _build_s3_client(), os.environ[_ENV_R2_BUCKET], os.environ[_ENV_SLUG]
         ).step()
-    except Exception:  # noqa: BLE001 - a boot must never fail on the lane proofs fetch
+    except Exception:  # noqa: BLE001 - a boot must never fail on the kind proofs fetch
         logger.exception("lane_proofs: boot fetch failed; keeping the installed copy")
         return 0
     logger.info("lane_proofs: boot fetch %s", outcome.value)

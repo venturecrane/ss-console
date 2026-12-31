@@ -5,7 +5,7 @@ Claude Code auto-mode rules (the `autoMode` key) into SETTINGS.
 Why (2026-11-24): a client workspace's ~/.claude/settings.json had no autoMode
 block, so Claude's default classifier treated every write to the client's seat
 app (hermes-*) as production and refused the hand answers the workspace exists
-to make: stop or record a job, submit a lane job, file to the matter, reply in
+to make: stop or record a task, submit a task, file to the matter, reply in
 the thread. The fix was installed by hand; this makes the repo its source.
 
 Run by the entrypoint on every boot of a client workspace (OPS_WORKSPACE set).

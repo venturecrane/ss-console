@@ -18,7 +18,7 @@ from records_contract import filing_check
 #: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_task``'s ``<home>/matter`` (a file).
 CASE_FILES = "case-files"
 #: The seat's document class -> the pack's kind that does it. A class whose kind the pack does not
-#: hold ends the job ``kind_not_built:<class>``, which the claim holds and the tick mails: never a skip.
+#: hold ends the task ``kind_not_built:<class>``, which the claim holds and the tick mails: never a skip.
 KIND_OF = {
     "discovery_response": "discovery_responses",
     "discovery_set": "discovery_set",
@@ -30,9 +30,9 @@ KIND_OF = {
     "pleadings_chart": "pleadings_chart",
     "osc_response": "osc_response",
 }
-#: The lane's kind a row of a lane and no document class is (its library slots and runaway stop).
+#: The pack's kind for a row with a kind of work and no document class (its library slots and runaway stop).
 TASK_KINDS = {"medchron": "medical_chronology", "demand": "demand_letter"}
-#: The firm's library slot of each demand variant: its base, examples and rules (jobs/library_setup).
+#: The firm's library slot of each demand variant: its base, examples and rules (tasks/library_setup).
 DEMAND_SLOT = "demand_letter.{variant}"
 DEMAND_VARIANTS = ("pre_suit", "litigation")
 
@@ -55,8 +55,8 @@ class File:
 
 
 def row_kind(row: dict[str, Any]) -> str:
-    """The pack's kind (packs/law_ca/kinds/<kind>) of a row's document: its document class's, else its lane's, ""
-    for neither. What its format check (result_check) reads, and its runaway stop after the lane's own
+    """The pack's kind (packs/law_ca/kinds/<kind>) of a row's document: its document class's, else its kind's, ""
+    for neither. What its format check (result_check) reads, and its runaway stop after the kind's own
     (handed_task ``kind_cap_usd``)."""
     klass = str(row.get("document_class") or "")
     work_kind = str((row.get("envelope") or {}).get("work_kind") or "")
@@ -76,7 +76,7 @@ def matter_records(home: Path) -> Path:
 
 
 def chronology_record(home: Path, row: dict[str, Any], *, filed: bool = True) -> dict[str, Any] | str:
-    """The chronology's debit for a hand-over delivery that files a chronology document: the covered set and the
+    """The chronology's debit for a handed request delivery that files a chronology document: the covered set and the
     pages read of each covered matter file, as the seat records it (handover_return). ``{}`` for a row that is not
     a chronology, or a delivery that files nothing (an answer); ``{"chronology": {...}}`` for one; a code the lead
     can act on when nothing was read.

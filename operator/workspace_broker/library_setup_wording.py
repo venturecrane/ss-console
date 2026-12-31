@@ -13,11 +13,11 @@ WHERE EACH IS SAID:
   switched on, relayed by the turn that took the request.
 * ``refused_kind`` to ``refused_attorney``: the submit's refusal, relayed by that turn.
 * ``lead_*``, ``item*``, ``question``, ``none_*``, ``not_rostered``,
-  ``ambiguous``, ``outside``: the job's reply, rendered from its ledger row by
+  ``ambiguous``, ``outside``: the task's reply, rendered from its ledger row by
   ``render`` when the reply is bound and sent in code (``delivered_matter``).
 * ``chosen*``, ``kept_part`` and the choice's refusals (``refused_unclear`` on): the
   choose tool's answer to the administrator's reply, what was set and what was not.
-* ``done_*``, ``changed``, ``unusable``, ``not_a_form``: the reply of the job that made the
+* ``done_*``, ``changed``, ``unusable``, ``not_a_form``: the reply of the task that made the
   file from the chosen document, rendered like the list's.
 * ``library_*``, ``kind_*``, ``now_*``, ``demand_not_listed``: the reply to "set up the
   document library" (or "refresh" it), one section per kind, rendered by ``render``.
@@ -27,7 +27,7 @@ WHERE EACH IS SAID:
   the firm's own save of its library file was not used (piece 4), and ONLY
   with ``logic_in_code.library_edit_notice: enforce``, off on every seat.
 * ``ACTIVITY``: the firm's portal activity line for each audit row a
-  switched-on seat's setup job writes.
+  switched-on seat's setup task writes.
 
 A value the row does not carry leaves its sentence out (an item with no matter
 number uses ``item_no_matter``); nothing is guessed. No timeframes, no
@@ -72,7 +72,7 @@ SENTENCES: dict[str, str] = {
     "refused_underway_library": "Setting up the document library is already underway.",
     "refused_seat": "Setting up a file this way is not available on the firm's account.",
     "refused_attorney": "The attorney's name could not be read from the request. Please write the attorney's full name.",
-    # The job's reply.
+    # The task's reply.
     "lead_firm": "These are the firm's own {many} that the firm's {one} file could be made from, best first:",
     "lead_attorney": "These are {attorney}'s own {many} that {attorney}'s {one} file could be made from, best first:",
     "item": "{n}. Matter {matter}, saved {saved}, file {file_id}",
@@ -137,7 +137,7 @@ SENTENCES: dict[str, str] = {
     "already_chosen": "Number {n} is already set for {many}, so nothing was changed.",
     "refused_stale": "This list cannot be chosen from any more. Please ask again to set up these {many}.",
     "refused_unreadable": "We could not read this thread just now, so nothing was made. Please send your answer again.",
-    # The choice's job, told when it ends.
+    # The choice's task, told when it ends.
     "done_firm": (
         "The firm's {one} file is now made from the document saved {saved} in matter {matter}, file {file_id}. "
         "Every word of that case was taken out and its look kept. The firm's {many} are made in it from the "
@@ -171,7 +171,7 @@ SENTENCES: dict[str, str] = {
 }
 
 #: What the firm's portal activity says for each audit row a switched-on seat's
-#: setup job writes (``src/lib/portal/operator/activity-language.ts`` carries
+#: setup task writes (``src/lib/portal/operator/activity-language.ts`` carries
 #: these exactly, pinned by ``tests/library-setup-activity.test.ts``). A seat
 #: with the switch off writes none.
 ACTIVITY: dict[str, str] = {
@@ -195,7 +195,7 @@ def names(kind: str) -> dict[str, str]:
 
 def ack(kind: str, attorney: str | None = None) -> str:
     """The submit tool's answer on a switched-on seat. ``attorney``: the name as
-    the request gave it (the job checks it against the roster)."""
+    the request gave it (the task checks it against the roster)."""
     if attorney:
         return say("ack_attorney", attorney=attorney, **names(kind))
     return say("ack", **names(kind))
@@ -303,7 +303,7 @@ def _accept_body(row: dict[str, Any], outcome: str, attorney: str, kind_names: d
 
 
 def _now(current: Any) -> str:
-    """Which file the kind uses now, from the job's ``current``."""
+    """Which file the kind uses now, from the task's ``current``."""
     if isinstance(current, dict) and current.get("file_id"):
         return say("now_accepted")
     if isinstance(current, dict) and current.get("pinned"):
@@ -367,7 +367,7 @@ def _library_body(report: dict[str, Any], attorney: str) -> str:
 
 
 def render(row: dict[str, Any]) -> str:
-    """The reply for a delivered setup job, from its row; "" when the row holds
+    """The reply for a delivered setup task, from its row; "" when the row holds
     nothing this file can say (the bind then refuses: no words, no send)."""
     report = _json_field(row, "report_json")
     kind_names = names(str(row.get("document_class") or ""))
@@ -398,7 +398,7 @@ def render(row: dict[str, Any]) -> str:
 
 
 def edit_not_used(row: dict[str, Any], *, notice: bool, kind: str = "") -> str:
-    """The ``edit_not_used`` sentence for a delivered document whose job did not
+    """The ``edit_not_used`` sentence for a delivered document whose task did not
     use the firm's own save of its library file (``delivery_json.library_edit``,
     from ``jobs/library_edit``), or "". ``notice``: the
     ``logic_in_code.library_edit_notice`` switch is ``enforce``; off, the firm is

@@ -1,4 +1,4 @@
-"""Pages of a document job's files served on request: a PDF of some of their pages, and a PDF's size.
+"""Pages of a document task's files served on request: a PDF of some of their pages, and a PDF's size.
 
 An exhibit is cut by code, never built by an agent:
 
@@ -6,21 +6,21 @@ An exhibit is cut by code, never built by an agent:
   before any cut.
 - ``cut_pages`` ``{matter, file, pages}``, or ``{matter, pieces: [{file, pages}, ...]}`` (a delivered
   exhibit with pages added after it) -> ``{"path"}``: the pages copied as they are, through the one cut
-  (chron_pages.py ``cut_pieces``), kept under the job's home.
+  (chron_pages.py ``cut_pieces``), kept under the task's home.
 - ``file_text`` ``{matter, file}`` -> ``{"path"}``: a matter file's text (a PDF's text layer, pages split by
   a form feed; a Word file's; a saved email's head and body; a text file as it is), so code can confirm a
   value the revision copies occurs in the file it cites. A page with no usable text layer is the reading the
-  seat's page store already holds for it (``transcribed``: a scanned pleading a litigation or drafting job
+  seat's page store already holds for it (``transcribed``: a scanned pleading a litigation or drafting task
   transcribed), and blank when it holds none; nothing is transcribed here. A first page whose layer names
   neither side is read the same way, its text the layer and the reading. The answer also names the pages with
   no text layer (``no_layer``), so a scan is never dropped as a copy of a text file.
 
 - ``exhibit_cover`` ``{matter, exhibit, title}`` -> ``{"path"}``: a one-page PDF that opens each exhibit, made
-  by the drafting lane's own cover maker (tasks/drafting/exhibits.py ``_cover``: "EXHIBIT B", as the firm
+  by the drafting kind's own cover maker (tasks/drafting/exhibits.py ``_cover``: "EXHIBIT B", as the firm
   receives its exhibits today; the title is the index's, not the cover's). Made once per letter. A
   ``cut_pages`` piece ``{"cover": "<letter>"}`` puts that cover in the cut, so code never passes a path.
 
-``file`` is a name as the job's inputs show it: a file of the matter (``matter_files``, laid out as
+``file`` is a name as the task's inputs show it: a file of the matter (``matter_files``, laid out as
 "<id> <name>" on the seat) or a delivered document (``delivered``, a revision's). Any other is refused.
 """
 
@@ -42,7 +42,7 @@ from document_deliverables.support import chron_pages, chron_records
 TARGETS = ("cut_pages", "pdf_facts", "file_text", "exhibit_cover")
 #: An exhibit's letter or number, as a cover may print it and a file name may carry it.
 _EXHIBIT = re.compile(r"^[A-Z0-9]{1,4}$")
-#: The folders a document job's pages may come from.
+#: The folders a document task's pages may come from.
 SOURCES = ("matter_files", "delivered")
 #: A saved email: its text is its head and body (``email_text``), one page.
 EMAILS = (".msg", ".eml")
@@ -53,7 +53,7 @@ def find(folders: dict[str, Path], name: str) -> Path:
     inside one of them, or its name after the "<id> " prefix); KeyError for any other, or two."""
     want = Path(str(name))
     if not str(name) or want.is_absolute() or ".." in want.parts:
-        raise KeyError("a file of the job's inputs, by its name")
+        raise KeyError("a file of the task's inputs, by its name")
     found: list[Path] = []
     for key in SOURCES:
         root = folders.get(key)
@@ -64,16 +64,16 @@ def find(folders: dict[str, Path], name: str) -> Path:
             return exact
         found += [p for p in Path(root).rglob("*") if p.is_file() and want.name in (p.name, p.name.partition(" ")[2])]
     if len(found) != 1:
-        raise KeyError(f"no one file named {want.name} in the job's inputs")
+        raise KeyError(f"no one file named {want.name} in the task's inputs")
     return found[0]
 
 
 def transcribed(path: Path, texts: list[str], store: Any = None, filled: list[int] | None = None) -> list[str]:
-    """Each page with no usable text layer (the court lanes' rule, jobs/matter/readable ``litigation_no_text``)
-    as the task runner's page store already read it: any lane's finished reading of this page of these bytes
-    (jobs/matter/store ``any_reading``), cleaned as the drafting lane's transcription is (the handwriting field
+    """Each page with no usable text layer (the court kinds' rule, tasks/matter/readable ``litigation_no_text``)
+    as the task runner's page store already read it: any kind's finished reading of this page of these bytes
+    (tasks/matter/store ``any_reading``), cleaned as the drafting kind's transcription is (the handwriting field
     and a pleading's margin numbers removed, demand/transcribe ``_merge``). Every other page, and a page the
-    store holds nothing for, is its layer. ``store``: a page store (jobs/matter/store ``PageStore``), else the
+    store holds nothing for, is its layer. ``store``: a page store (tasks/matter/store ``PageStore``), else the
     seat's own (``TASKS_TEXTCACHE_DIR``); off, or no task runner here, the layers as they are. Nothing is paid.
     ``filled``: a list the pages a store filled are added to."""
     try:
@@ -206,7 +206,7 @@ def file_text(path: Path, dest: Path, tools: Any, store: Any = None) -> Path:
 
 
 def exhibit_cover(letter: str, dest: Path) -> Path:
-    """The one-page cover that opens an exhibit, by the drafting lane's own maker; KeyError for a bad letter."""
+    """The one-page cover that opens an exhibit, by the drafting kind's own maker; KeyError for a bad letter."""
     if not _EXHIBIT.match(letter):
         raise KeyError("an exhibit's letter or number")
     dest.mkdir(parents=True, exist_ok=True)
@@ -235,7 +235,7 @@ def serve(
             return file_answer(file_text(find(folders, str(query.get("file") or "")), dest, tools, store))
         except chron_records.ToolFailed as exc:
             # A file the readers cannot open (a damaged PDF): the step is told there is no text, as for a kind
-            # of file code reads none from. Every drafting job reads every matter file's text (the prepared set,
+            # of file code reads none from. Every drafting task reads every matter file's text (the prepared set,
             # packs/law_ca/documents/prepared.py), so one bad file must never stop the runner.
             raise KeyError(f"no text could be read from {query.get('file')!r}") from exc
     if target == "pdf_facts":

@@ -1,8 +1,8 @@
-"""Submitting a job: every request gets one, including one the Operator cannot do.
+"""Submitting a task: every request gets one, including one the Operator cannot do.
 
-The job row, its first run and "Got it." are one transaction, so a kill right
-after submit (crash point ``after_submit``) leaves either nothing or a job that
-will be answered. A ``submit_key`` makes a repeated submit return the same job,
+The task row, its first run and "Got it." are one transaction, so a kill right
+after submit (crash point ``after_submit``) leaves either nothing or a task that
+will be answered. A ``submit_key`` makes a repeated submit return the same task,
 which is what lets the caller retry after a kill. A kind with no loadable
 declaration is still recorded (version 0) and opens help when claimed (D16).
 """

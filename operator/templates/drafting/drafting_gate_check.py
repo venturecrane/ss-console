@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Mechanical quality gate for the drafting lane (drafting-discipline.md Part II).
+"""Mechanical quality gate for the drafting kind of work (drafting-discipline.md Part II).
 
 CANONICAL SOURCE: ``operator/templates/drafting/drafting_gate_check.py``. Every
 drafting skill runs this checker against its draft before surfacing the draft to

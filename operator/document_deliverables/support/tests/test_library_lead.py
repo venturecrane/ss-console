@@ -155,7 +155,7 @@ def test_a_signer_with_no_example_gets_the_firms_once_and_every_other_attorneys_
 
 
 def test_the_drafting_tasks_own_layout_is_as_it_was(tmp_path: Path) -> None:
-    """FALSIFIER: change op_library for every caller and a seat job's inputs move under it."""
+    """FALSIFIER: change op_library for every caller and a seat task's inputs move under it."""
     for d in ("b", "e"):
         (tmp_path / d).mkdir()
     got = _Seat(ANN, SHAPE).op_library("discovery_response", str(tmp_path / "b"), str(tmp_path / "e"), ANN)

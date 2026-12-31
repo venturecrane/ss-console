@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Tests for the drafting lane's cost ledger.
+"""Tests for the drafting kind's cost ledger.
 
 Runnable either way:
 
     python3 -m unittest discover operator/templates/drafting/tests
     python3 -m pytest operator/templates/drafting/tests
 
-The bar these hold: every dollar the lane reports is derived from recorded
+The bar these hold: every dollar the kind reports is derived from recorded
 tokens at the shipped rate card, an unknown model is never silently priced at
 zero, and a stage that loses its environment still writes somewhere visible.
 Each of those is a defect the medical-chronology pipeline actually shipped

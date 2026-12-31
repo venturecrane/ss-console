@@ -8,8 +8,8 @@ it can simply stop. Nothing noticed until the half-hour check.
 So the end of EVERY email turn is put on the request index, and the same NO REPLY
 check (``shared.no_reply_handed.due``) takes the email
 :data:`shared.no_reply_handed.TURN_SETTLES` later, by the same rule as at half
-an hour: a reply or a hand-over on record means there is nothing to do, and so does a
-job or an item of SMD's when the turn finished by itself (``no_reply_handover.unanswered``).
+an hour: a reply or a handed request on record means there is nothing to do, and so does a
+task or an item of SMD's when the turn finished by itself (``no_reply_handover.unanswered``).
 This module judges nothing. Whether the turn was right to say nothing is left to
 whoever the check hands the email to, as it always was.
 
@@ -18,9 +18,9 @@ from the turn's last tool call (:func:`acted`), so a long turn still at work is
 left to finish, and one that hangs is taken half an hour after it went quiet.
 
 A TURN THAT LEAVES ITS EMAIL TO SOMEONE ELSE calls one tool, :data:`TOOL_NAME`, with a note (2026-12-30,
-``shared.silence.HAND_OVER``). The call is the hand-over: the email's one row is opened then, with the note on it,
-whatever else SMD or a job has of the email, and ``shared.whole_email`` holds the email as it holds one a lane handed
-over: nothing more of the turn is a reply to it, on any seat, and its closing text is a further note. A mark in that
+``shared.silence.HAND_OVER``). The call hands the email: the email's one row is opened then, with the note on it,
+whatever else SMD or a task has of the email, and ``shared.whole_email`` holds the email as it holds one a kind handed:
+nothing more of the turn is a reply to it, on any seat, and its closing text is a further note. A mark in that
 text was tried first, and a mark one character off emailed the note to the person. Any other turn's closing text is kept with its end, for whoever the check hands the email to.
 
 A turn that says "Let me look into that" hands its email to the workspace and may go on

@@ -1,6 +1,6 @@
 """The verified reply binding: each guard has a test that fails without it.
 
-A turn no inbound opened (a job's completion handoff, a one-shot cron turn) may
+A turn no inbound opened (a task's completion handoff, a one-shot cron turn) may
 answer one earlier email. The broker decides everything the agent could abuse:
 the email must be a received message in this mailbox's Inbox (never a draft,
 junk, sent, or this mailbox's own), its replyTo may not point anywhere else, its
@@ -215,7 +215,7 @@ def _call(broker: Broker, action: str, binding: dict, **extra) -> dict:
 
 
 def _body_for(broker: Broker, binding: dict) -> str:
-    """ "Received.", or for a HELD litigation/chronology job its fixed wording
+    """ "Received.", or for a HELD litigation/chronology task its fixed wording
     (held_wording refuses any other words there; test_held_wording)."""
     from workspace_broker import fixed_wording, reply_binding, reply_text
 
@@ -522,7 +522,7 @@ def test_a_mailbox_that_cannot_be_read_at_bind_time_is_audited(tmp_path: Path) -
     assert "bind_error" in [r["outcome"] for r in _rows(broker, "REPLY_BINDING")]
 
 
-# -- demand jobs
+# -- demand tasks
 
 
 def test_a_finished_demand_task_replies_to_its_requester_once(tmp_path: Path) -> None:
@@ -559,7 +559,7 @@ def test_a_binding_that_says_more_than_its_task_is_refused(tmp_path: Path, extra
 
 
 def test_a_failed_task_never_replies_to_the_client(tmp_path: Path) -> None:
-    """A failed job is resumable and SMD's to resolve; the requester is told
+    """A failed task is resumable and SMD's to resolve; the requester is told
     nothing. FALSIFIER: put failed back in REPLYABLE_DEMAND_STATES."""
     task = _task(tmp_path, ["failed"])
     box = FakeMailbox()
@@ -583,7 +583,7 @@ def test_failed_then_resumed_then_delivered_replies_once(tmp_path: Path) -> None
 
 
 def test_the_ledgers_reply_mark_is_honored(tmp_path: Path) -> None:
-    """The job record already shows this outcome replied to (a reply sent by an
+    """The task record already shows this outcome replied to (a reply sent by an
     earlier broker, say): nothing is sent and the binding claim is given back.
     FALSIFIER: ignore mark_replied's return value."""
     task = _task(tmp_path, ["running", "delivered"])
@@ -637,7 +637,7 @@ def test_an_unfinished_demand_task_cannot_reply(tmp_path: Path, path: list[str])
 def test_a_demand_reply_only_reaches_the_requester(tmp_path: Path) -> None:
     task = _task(tmp_path, ["running", "delivered"], requester="other@firm.example")
     out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "demand_task", "task_id": task})
-    assert out["bound"] is False and "requested the job" in out["reason"]
+    assert out["bound"] is False and "requested the task" in out["reason"]
 
 
 def test_an_unknown_task_is_refused(tmp_path: Path) -> None:
@@ -649,7 +649,7 @@ def test_an_unknown_task_is_refused(tmp_path: Path) -> None:
     assert out["bound"] is False
 
 
-# -- drafting jobs (the demand job's rules exactly, on the drafting ledger)
+# -- drafting tasks (the demand task's rules exactly, on the drafting ledger)
 
 
 def _drafting_task(tmp_path: Path, path: list[str], requester: str = ADMIN) -> str:
@@ -710,18 +710,18 @@ def test_an_unfinished_drafting_task_cannot_reply(tmp_path: Path, path: list[str
 def test_a_drafting_reply_only_reaches_the_requester(tmp_path: Path) -> None:
     task = _drafting_task(tmp_path, ["running", "delivered"], requester="other@firm.example")
     out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "drafting_task", "task_id": task})
-    assert out["bound"] is False and "requested the job" in out["reason"]
+    assert out["bound"] is False and "requested the task" in out["reason"]
 
 
 def test_a_drafting_task_id_is_not_read_from_the_demand_ledger(tmp_path: Path) -> None:
-    """The two lanes' ids never cross. FALSIFIER: read drafting_job from the
-    demand ledger and a delivered demand job could answer as a drafting job."""
+    """The two kinds' ids never cross. FALSIFIER: read drafting_job from the
+    demand ledger and a delivered demand task could answer as a drafting task."""
     demand = _task(tmp_path, ["running", "delivered"])
     out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "drafting_task", "task_id": demand})
-    assert out["bound"] is False and "no drafting job" in out["reason"]
+    assert out["bound"] is False and "no drafting task" in out["reason"]
 
 
-# -- chronology jobs (2026-10-07: a held chronology's wake had no binding, and the
+# -- chronology tasks (2026-10-07: a held chronology's wake had no binding, and the
 # Operator wrote a new email to the requester AND the matter's attorney)
 
 
@@ -755,14 +755,14 @@ def test_a_delivered_chronology_task_replies_to_its_requester_once(tmp_path: Pat
 
 
 def test_a_task_with_no_requester_on_record_is_refused(tmp_path: Path) -> None:
-    """A delivered job whose requester is NULL binds no reply
+    """A delivered task whose requester is NULL binds no reply
     (``recipient_policy.reply_refusal``'s explicit ``job`` flag): "no
-    requester" never reads as "not a job"."""
+    requester" never reads as "not a task"."""
     task = _chronology_task(tmp_path, ["running", "delivered"], requester=None)  # type: ignore[arg-type]
     box = FakeMailbox()
     _ack_in_thread(box)
     out = _call(_broker(tmp_path, box), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
-    assert out["bound"] is False and "requested the job" in out["reason"]
+    assert out["bound"] is False and "requested the task" in out["reason"]
     assert box.replies() == []
 
 
@@ -771,7 +771,7 @@ def test_a_task_with_no_requester_on_record_is_refused(tmp_path: Path) -> None:
     [
         "identity: an attachment names another person",
         "review_held: the pre-delivery review found 2 must-fix finding(s)",
-        "per_job_cap_usd: this run's projected cost would exceed the job's cost cap",
+        "per_job_cap_usd: this run's projected cost would exceed the task's cost cap",
         "refused: list_matter: this matter already holds a delivered chronology, so the request is an update",
         "",
     ],
@@ -781,7 +781,7 @@ def test_a_held_chronology_is_refused_its_reply_whatever_the_reason(tmp_path: Pa
     is delivered. A held chronology is refused a reply the way a failed one
     is, with a reason that tells the Operator to send nothing, and nothing is
     claimed, so its delivery can still reply.
-    FALSIFIER: drop the held-chronology refusal in ``_verify_job`` and the
+    FALSIFIER: drop the held-chronology refusal in ``_verify_task`` and the
     bind answers the requester."""
     from workspace_broker.medchron_ledger import MedchronLedger
 
@@ -812,7 +812,7 @@ def test_a_held_then_resumed_then_delivered_chronology_replies_once_on_delivery(
 
 
 def test_the_delivered_only_rule_is_the_chronology_work_kinds_alone() -> None:
-    """The delivered-only rule is the chronology lane's; every other lane is
+    """The delivered-only rule is the chronology kind's; every other kind of work is
     unchanged."""
     from workspace_broker import reply_binding as rb_mod
 
@@ -830,14 +830,14 @@ def test_a_failed_chronology_task_never_replies_to_the_client(tmp_path: Path) ->
 
 def test_a_chronology_reply_only_reaches_the_requester(tmp_path: Path) -> None:
     """FALSIFIER: drop the requester check and the bind answers whoever sent the
-    request email, even when the job names someone else."""
+    request email, even when the task names someone else."""
     task = _chronology_task(tmp_path, ["running", "delivered"], requester="attorney@firm.example")
     out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
-    assert out["bound"] is False and "requested the job" in out["reason"]
+    assert out["bound"] is False and "requested the task" in out["reason"]
 
 
 def test_a_chronology_task_recorded_by_graph_id_replies_in_the_requesters_thread(tmp_path: Path) -> None:
-    """FALSIFIER (job 01M4VJK2, 2026-10-13): the Operator recorded the request by
+    """FALSIFIER (task 01M4VJK2, 2026-10-13): the Operator recorded the request by
     the mailbox's Graph id. On the old code the RFC lookup of that id matched
     nothing and the bind refused, so the requester could never be answered."""
     task = _chronology_task(tmp_path, ["running", "delivered"], request_ref=GRAPH_ID)
@@ -851,8 +851,8 @@ def test_a_chronology_task_recorded_by_graph_id_replies_in_the_requesters_thread
 
 
 def test_a_failed_chronology_wake_claims_nothing_so_its_delivery_still_replies(tmp_path: Path) -> None:
-    """A failed job's DELIVER turn is refused before any claim, and the key is
-    per outcome anyway, so recording the job delivered later (deliver_by_smd)
+    """A failed task's DELIVER turn is refused before any claim, and the key is
+    per outcome anyway, so recording the task delivered later (deliver_by_smd)
     still gets its one reply."""
     from workspace_broker.medchron_ledger import MedchronLedger
 
@@ -872,7 +872,7 @@ def test_a_failed_chronology_wake_claims_nothing_so_its_delivery_still_replies(t
 def test_a_graph_id_request_from_someone_else_is_refused(tmp_path: Path) -> None:
     task = _chronology_task(tmp_path, ["running", "delivered"], requester="attorney@firm.example", request_ref=GRAPH_ID)
     out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
-    assert out["bound"] is False and "requested the job" in out["reason"]
+    assert out["bound"] is False and "requested the task" in out["reason"]
 
 
 def test_a_graph_id_request_outside_the_inbox_is_refused(tmp_path: Path) -> None:
@@ -894,10 +894,10 @@ def test_an_rfc_request_ref_that_matches_nothing_is_refused(tmp_path: Path) -> N
 def test_a_chronology_task_id_is_not_read_from_another_ledger(tmp_path: Path) -> None:
     demand = _task(tmp_path, ["running", "delivered"])
     out = _call(_broker(tmp_path, FakeMailbox()), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": demand})
-    assert out["bound"] is False and "no chronology job" in out["reason"]
+    assert out["bound"] is False and "no chronology task" in out["reason"]
 
 
-# -- litigation status jobs (2026-10-07). A requested job takes the drafting
+# -- litigation status tasks (2026-10-07). A requested task takes the drafting
 # rules on the litigation ledger; a scheduled one has no request email, so its
 # one message is a NEW email, permitted for exactly that kind and trigger.
 
@@ -945,7 +945,7 @@ def _sendmails(box: FakeMailbox) -> list[str]:
 def test_a_requested_litigation_task_replies_in_thread_only(
     tmp_path: Path, ending: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """FALSIFIER: let a requested job take the new-message path and the message
+    """FALSIFIER: let a requested task take the new-message path and the message
     leaves the requester's thread. (A held list is silent since 2026-11-06,
     ``stop_note.SILENT_KINDS``; the held case runs with its replies reopened.)"""
     from workspace_broker import stop_note
@@ -997,7 +997,7 @@ def test_a_scheduled_task_whose_recipient_is_no_longer_authored_sends_nothing(tm
 
 
 def test_the_new_message_path_belongs_to_scheduled_litigation_tasks_only(tmp_path: Path) -> None:
-    """A drafting job never binds a new email, whatever the seat authors."""
+    """A drafting task never binds a new email, whatever the seat authors."""
     task = _drafting_task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
     _ack_in_thread(box)
@@ -1017,8 +1017,8 @@ def test_a_failed_litigation_task_is_never_told(tmp_path: Path, trigger: str) ->
 
 
 def test_a_held_litigation_task_smd_closed_is_never_told(tmp_path: Path) -> None:
-    """2026-10-14. FALSIFIER: a held job is replyable, so before
-    litigation_task_close a job SMD finished by hand could still be answered by
+    """2026-10-14. FALSIFIER: a held task is replyable, so before
+    litigation_task_close a task SMD finished by hand could still be answered by
     a late completion turn. Closed, it binds nothing and sends nothing."""
     from workspace_broker.litigation_ledger import LitigationLedger
 
@@ -1037,7 +1037,7 @@ def test_a_held_litigation_task_smd_closed_is_never_told(tmp_path: Path) -> None
 
 # -- negotiation notices (2026-10-09). The negotiation watch emails the firm once
 # per new offer: each notice binds as ONE new email to the authored scheduled
-# recipient under the broker's subject; the job itself never binds.
+# recipient under the broker's subject; the task itself never binds.
 
 NEG_YAML = YAML + (
     "personas:\n"
@@ -1194,7 +1194,7 @@ def test_a_note_graph_4xx_gives_the_reply_back(tmp_path: Path) -> None:
 
 def test_a_note_id_resolves_to_the_note_ledger(tmp_path: Path) -> None:
     """FALSIFIER: drop the note_job branch in _marking_ledger and the id is
-    looked up on another lane's ledger, where it does not exist."""
+    looked up on another kind's ledger, where it does not exist."""
     from workspace_broker import reply_binding
     from workspace_broker.note_ledger import NoteLedger
 
@@ -1207,7 +1207,7 @@ def test_a_note_id_resolves_to_the_note_ledger(tmp_path: Path) -> None:
 def test_a_demand_id_is_not_a_note(tmp_path: Path) -> None:
     task = _task(tmp_path, ["running", "delivered"])
     out = _call(_broker(tmp_path, _note_box()), "msgraph_reply_bind", {"kind": "note_task", "task_id": task})
-    assert out["bound"] is False and "no SMD note job" in out["reason"]
+    assert out["bound"] is False and "no SMD note task" in out["reason"]
 
 
 # -- new-message SMD notes (2026-10-16). A note with no request email of hers

@@ -73,8 +73,8 @@ def _seat_line(kind: str, task: str) -> wh.Item:
 def test_a_scheduled_run_both_the_seat_and_the_workspace_list_is_one_line(
     tmp_path: Path, line: str, seat_kind: str
 ) -> None:
-    """A routine's row is the seat's own job. FALSIFIER: return what was found, and a stuck one is told twice an hour.
-    Another job's line, and the seat's line on the same job that is not about where it stands, stay."""
+    """A routine's row is the seat's own task. FALSIFIER: return what was found, and a stuck one is told twice an hour.
+    Another task's line, and the seat's line on the same task that is not about where it stands, stay."""
     (role,), _ = _look(tmp_path, f"EIGHT {ROW} routine {line}\n")
     others = [_seat_line(seat_kind, OTHER), _seat_line("reply_missing", ROW)]
     assert eight.once([_seat_line(seat_kind, ROW), *others, role]) == [*others, role]
