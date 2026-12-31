@@ -66,3 +66,9 @@ def test_a_row_hears_its_fields_and_the_words_they_say() -> None:
         "reason": "job_stopped",
         "detail": "task_stopped",
     }
+
+
+def test_the_hand_over_switch_is_heard_by_either_key() -> None:
+    assert bn.switch({"handed_reasons": ["request"]}, "handover_reasons") == ["request"]
+    assert bn.switch({"handover_options": [], "handed_options": ["tasks"]}, "handover_options") == []
+    assert bn.switch({}, "handover_options") is None

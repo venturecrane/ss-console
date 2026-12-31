@@ -1027,6 +1027,7 @@ echo "LANES=\${SMD_AUTHORED_KINDS}" >> "${calls}"
     ['kind-proofs/drafting/a1/result.json', 'lane-proofs/drafting/a1/result.json'],
     ['kind-holds/t1.json', 'lane-holds/t1.json'],
     ['kind-proofs.runtime.json', 'lane-proofs.runtime.json'],
+    ['kind-proofs.yaml', 'lane-proofs.yaml'],
   ]
   const TREE = 'opt/data/tasks'
 
@@ -1037,10 +1038,27 @@ echo "LANES=\${SMD_AUTHORED_KINDS}" >> "${calls}"
     const log = boot(root)
     expect(log).toContain('LANES=medchron,records\n')
     for (const [was, now] of LATER) {
-      expect(existsSync(join(root, TREE, was.split('/')[0])), was).toBe(false)
+      // A task's saved files name its folder in full: under the other name it is still there.
+      const reads = /^(\w+-)?tasks\//.test(was)
+      expect(existsSync(join(root, TREE, was)), was).toBe(reads)
       expect(readFileSync(join(root, TREE, now), 'utf8'), now).toBe('x')
     }
     expect(boot(root)).not.toMatch(/ again/)
+  })
+
+  it('keeps the authored proofs file it reads when the later one stands beside it', () => {
+    const root = volume([`${TREE}/kind-proofs.yaml`])
+    writeFileSync(join(root, TREE, 'lane-proofs.yaml'), 'mine')
+    expect(boot(root)).toContain('LANES=medchron,records\n')
+    expect(readFileSync(join(root, TREE, 'lane-proofs.yaml'), 'utf8')).toBe('mine')
+    expect(existsSync(join(root, TREE, 'kind-proofs.yaml'))).toBe(false)
+  })
+
+  it('leaves the words the agent uses itself alone where no lane is authored', () => {
+    const root = volume([`${TREE}/tasks/list.md`, `${TREE}/demand-tasks/list.md`])
+    boot(root, '')
+    expect(existsSync(join(root, TREE, 'tasks/list.md'))).toBe(true)
+    expect(existsSync(join(root, TREE, 'jobs'))).toBe(false)
   })
 
   it('moves neither of two folders that both hold something, and boots no lane', () => {

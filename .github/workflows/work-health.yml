@@ -36,6 +36,8 @@ on:
       - 'operator/bin/lib/work_health*.py'
       - 'operator/bin/tests/test_work_health.py'
       - 'operator/contracts/work-health.yaml'
+      - 'operator/workspace_broker/smd_owed.py'
+      - 'operator/connectors/_contract/records_contract/**'
       - 'operator/contracts/work-health-closed.yaml'
       - 'operator/skills/connector-auth-check/**'
       - '.github/workflows/work-health.yml'
@@ -60,7 +62,7 @@ jobs:
           python-version: '>=3.11'
 
       - name: Install
-        run: python3 -m pip install --quiet pytest pyyaml -e ./operator
+        run: python3 -m pip install --quiet pytest pyyaml -e ./operator -e ./operator/connectors/_contract
 
       # The falsifiers gate the scheduled run: an evaluator whose item logic is
       # broken reports nothing or everything, and both are worse than no email.
