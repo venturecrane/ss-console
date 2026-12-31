@@ -328,7 +328,7 @@ def holds_for(db_path: str, kind: str, ident: str, since: str) -> int:
 
     WHY. A held reply claims no bound-reply row, so until now the daemon's reply
     watch saw a hold only as an absence, and paged twenty minutes after the turn
-    had already ended unsent (A&P 201167, 2026-10-20). 0 on an unreadable
+    had already ended unsent (A&P 964966, 2026-10-20). 0 on an unreadable
     ledger or a missing ``since``: the deadline page still stands behind it."""
     if not since:
         return 0

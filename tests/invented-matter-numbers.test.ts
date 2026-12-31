@@ -25,11 +25,6 @@ const EXEMPT: { path: RegExp; why: string }[] = [
   { path: /(^|\/)locks?\/|requirements[^/]*\.txt$|_reference\.txt$/, why: 'package hashes' },
   { path: /drafting-answer-key-2026-11-05\.md$/, why: 'clock times of runs (HHMMSS)' },
   { path: /\/goldens\/text_rules\//, why: 'dollar amounts the rules read' },
-  // Changed by open PRs #5071 and #5067: delete each line once its number is replaced.
-  { path: /^operator\/skills\/matter-inbox-router\/SKILL\.md$/, why: 'waits for #5071' },
-  { path: /^operator\/workspace_broker\/delivery_proof\.py$/, why: 'waits for #5071' },
-  { path: /^tests\/client-data-guard\.test\.ts$/, why: 'waits for #5067' },
-  { path: /^tests\/medchron-skill-dob-from-documents\.test\.ts$/, why: 'waits for #5067' },
 ]
 
 function looksReal(text: string): number[] {
