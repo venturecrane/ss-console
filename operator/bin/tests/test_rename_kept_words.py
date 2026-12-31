@@ -36,7 +36,7 @@ def tool(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
 
 
 @pytest.mark.parametrize("name", sorted(KEPT))
-def test_a_kept_word_is_there_and_the_rename_leaves_it(tool: ModuleType, name: str) -> None:
-    text = (REPO / name).read_text(encoding="utf-8")
-    assert [word for word in KEPT[name] if word not in text] == []
-    assert tool.follow(text, name) == text
+def test_the_rename_leaves_a_kept_word_and_its_file(tool: ModuleType, name: str) -> None:
+    assert [tool.follow(word, name) for word in KEPT[name]] == KEPT[name]
+    source = (REPO / name).read_text(encoding="utf-8")
+    assert tool.follow(source, name) == source
