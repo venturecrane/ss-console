@@ -11,7 +11,7 @@ audit section 3.4), and a document read is what a drafting skill quotes from.
 
 WHERE THESE FIXTURES COME FROM. Not from imagination. The audit's section 3.6
 lesson is that an AUTHORED fixture taught a `source_tag` field that does not
-exist in the Smokeball API, so a skill gated a whole path on a branch that could
+exist in the Smokeball API, so a skill gated a whole lane on a branch that could
 never fire on any tenant. Every field below is copied from a shape this repo
 already asserts against the real API:
 

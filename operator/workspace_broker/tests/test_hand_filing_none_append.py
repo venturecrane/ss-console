@@ -1,6 +1,6 @@
-"""hand_filing_none_append: SMD's record that a stopped drafting task gets no hand
+"""hand_filing_none_append: SMD's record that a stopped drafting job gets no hand
 filing, and why (2026-12-02). Root may write it, nobody else may; the row is
-rebuilt from the task id and a reason from the closed list, nothing else.
+rebuilt from the job id and a reason from the closed list, nothing else.
 Every id is invented."""
 
 from __future__ import annotations

@@ -34,7 +34,7 @@ NAMED_STYLES = (
     "Signature Block",
 )
 #: The names the contract carried before 2026-12-09, each with its name now: one
-#: home, the shared check that renames them in any file a kind files
+#: home, the shared check that renames them in any file a lane files
 #: (records_contract.file_marks.RENAMED_STYLES).
 LEGACY_STYLE_NAMES: dict[str, str] = RENAMED_STYLES
 

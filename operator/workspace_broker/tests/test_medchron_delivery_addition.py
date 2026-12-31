@@ -1,6 +1,6 @@
 """Files SMD added by hand to a delivered chronology are an addition to its delivery (2026-12-10).
 
-A chronology reached the firm with no exhibits and SMD filed them by hand; the recorder refused the task as
+A chronology reached the firm with no exhibits and SMD filed them by hand; the recorder refused the job as
 already delivered, so the hand fix had no record. ``medchron_task_record`` with ``delivery_addition`` on a
 delivered row keeps the original record whole and adds the files under ``additions``, with its own audit row,
 never a second delivered one. Synthetic values only.

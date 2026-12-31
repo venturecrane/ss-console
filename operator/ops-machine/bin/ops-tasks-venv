@@ -2,7 +2,7 @@
 # ops-tasks-venv [<repo>]: create, or bring up to date, the venv the Document Deliverables System's programs run in
 # (repo default OPS_REPO, else ~/dev/ss-console), run as ops on a client workspace by bin/ops-bootstrap, by
 # bin/ops-supervisor when the checkout's pins changed, and by bin/ops-coordinator-run, under the venv's lock, when a
-# task's kind check fails. A healthy venv is never touched. Exit nonzero when the install fails.
+# task's lane check fails. A healthy venv is never touched. Exit nonzero when the install fails.
 #
 # Where the venv is, what goes in it and how a healthy one is told is the checkout's own to say, and the checkout's
 # launcher does it (ops-machine/run tasks-venv): what is installed changes with the checkout, never with this image.

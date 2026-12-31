@@ -3,7 +3,7 @@
 
 * **Introduced by the PR.** The base commit has no text-rule goldens or kit;
   the PR adds them. Nothing is regenerated against the base. With a golden that
-  disagrees with the PR's own code, the task exits 1 (the set's own tests fail on
+  disagrees with the PR's own code, the job exits 1 (the set's own tests fail on
   the PR's tree); with the goldens as captured, it exits 0 and prints a NOTICE.
 * **Present in the base.** With the base holding the set, a control PR commit
   that touches nothing the goldens measure exits 0, and a PR that changes how

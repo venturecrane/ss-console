@@ -1,6 +1,6 @@
 """A work run on no metered key (a worker that says ``metered = False``: the walled agent on SMD's Claude
 subscription) reserves nothing, settles at 0 metered micros and keeps what it reported as information only,
-so the task's cost cap neither counts it nor stops it. A metered worker is held to the cap as before.
+so the job's cost cap neither counts it nor stops it. A metered worker is held to the cap as before.
 
 Each case runs the real runner on a made-up kind in tmp_path, in a child process (as test_work_batches does).
 """
@@ -125,7 +125,7 @@ def _settled(tmp: Path) -> dict[str, Any]:
 
 
 def test_a_subscription_run_over_the_tasks_whole_cap_finishes_and_costs_nothing_metered(tmp_path: Path) -> None:
-    # A $1 cap and a run that reports $5: on the subscription the task finishes, nothing is reserved or spent
+    # A $1 cap and a run that reports $5: on the subscription the job finishes, nothing is reserved or spent
     # against the cap or the month allowance, and the $5 is kept beside the run as information.
     out = _run(tmp_path, {"metered": False, "reported": 5_000_000, "allowance": 2_000_000})
     assert out["state"] == "finished", out
@@ -139,7 +139,7 @@ def test_a_subscription_run_over_the_tasks_whole_cap_finishes_and_costs_nothing_
 
 
 def test_a_metered_run_is_still_settled_at_what_it_reported_and_held_to_the_cap(tmp_path: Path) -> None:
-    # The same task on a metered worker: the run reserves the task's whole room and settles what it reported,
+    # The same job on a metered worker: the run reserves the job's whole room and settles what it reported,
     # which is over the cap: the cost is counted as before, and nothing is kept as notional.
     out = _run(tmp_path, {"metered": True, "reported": 5_000_000})
     assert out["spent"] == 5_000_000, out

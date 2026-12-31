@@ -1,5 +1,5 @@
-"""Each kind's python is checked for what that kind imports, and only that (2026-12-07, the records review):
-a chronology is never held because the records contract is missing, a task never starts in a python whose
+"""Each lane's python is checked for what that lane imports, and only that (2026-12-07, the records review):
+a chronology is never held because the records contract is missing, a job never starts in a python whose
 contract is older than its pack, and our own packages are read from the checkout, never a copy installed
 beside it (document_deliverables/support/tasks_python.py)."""
 
@@ -29,8 +29,8 @@ def _only_the_stood_in_imports(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(tasks_python, "_sites", lambda: [Path("/venv/lib/python3.13/site-packages")])
 
 
-#: Each kind's own code in the pack; every other file of the pack (shared modules, the document kinds) is
-#: the drafting kind's, and a shared top-level module is every kind's.
+#: Each lane's own code in the pack; every other file of the pack (shared modules, the document kinds) is
+#: the drafting lane's, and a shared top-level module is every lane's.
 OWN = {
     "chron": [PACK / "chronology", PACK / "kinds" / "medical_chronology"],
     "negotiation": [PACK / "negotiation", PACK / "kinds" / "negotiation_offers"],
@@ -53,7 +53,7 @@ def contract_modules(paths: list[Path]) -> set[str]:
 
 def work_kind_code(work_kind: str) -> list[Path]:
     """The pack's code a run of ``lane`` loads: its own directories, plus every shared top-level module; the
-    drafting kind's is the rest of the pack. Never a test."""
+    drafting lane's is the rest of the pack. Never a test."""
     every = [p for p in PACK.rglob("*.py") if "tests" not in p.parts]
     shared = list(PACK.glob("*.py"))
     if work_kind == "drafting":
@@ -64,7 +64,7 @@ def work_kind_code(work_kind: str) -> list[Path]:
 
 
 def test_each_work_kinds_own_code_is_there() -> None:
-    """A kind of work whose folders are missing would scan nothing and prove nothing."""
+    """A lane whose folders are missing would scan nothing and prove nothing."""
     assert all(d.is_dir() for dirs in OWN.values() for d in dirs)
 
 
@@ -85,10 +85,10 @@ def test_a_module_missing_for_one_work_kind_holds_only_that_work_kind(monkeypatc
     monkeypatch.setattr(importlib, "import_module", no_email_reader)
     monkeypatch.setattr(tasks_python, "pins_current", lambda: True)
     assert tasks_python.missing("chron") == ["extract_msg"]
-    assert tasks_python.missing("drafting") == []  # a document task is never held for the chronology's reader
+    assert tasks_python.missing("drafting") == []  # a document job is never held for the chronology's reader
     assert tasks_python.work_kind_of("revise_medical_chronology") == "chron"
     assert tasks_python.work_kind_of("discovery_response") == "drafting"
-    assert tasks_python.work_kind_of("demand_letter") == "drafting"  # the demand drafts on the document task
+    assert tasks_python.work_kind_of("demand_letter") == "drafting"  # the demand drafts on the document job
     assert tasks_python.work_kind_of("negotiation_offers") == "negotiation"
     assert tasks_python.missing("negotiation") == []  # nor the negotiation watch
     assert tasks_python.main(["--check-kind", "medical_chronology"]) == 1
@@ -98,7 +98,7 @@ def test_a_module_missing_for_one_work_kind_holds_only_that_work_kind(monkeypatc
 def test_our_own_package_installed_as_a_copy_beside_the_checkout_is_stale(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The firm's workspace, 2026-12-07: a tasks venv built with COPIES of the connector and the contract, which
+    """The firm's workspace, 2026-12-07: a jobs venv built with COPIES of the connector and the contract, which
     went stale at the next pull while the checkout moved on. A copy is reported like a missing module, so the
     run refreshes the venv (editable) once; a module of this checkout, or a third-party one, is never."""
     import importlib
@@ -119,7 +119,7 @@ def test_our_own_package_installed_as_a_copy_beside_the_checkout_is_stale(
 
 
 def test_a_venv_installed_from_other_pins_is_stale(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A new pinned dependency in requirements/jobs.txt is installed before a task needs it: ops-tasks-venv writes
+    """A new pinned dependency in requirements/jobs.txt is installed before a job needs it: ops-jobs-venv writes
     the sha256 of the pins it installed beside the venv, and a venv whose stamp is not this checkout's pins is
     stale like a missing module (and so is one with no stamp)."""
     import hashlib
@@ -163,7 +163,7 @@ def test_a_stale_copy_of_the_tasks_runner_beside_an_editable_connector_and_contr
 def test_the_check_of_every_work_kind_reports_a_pinned_module_any_work_kind_imports(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """ops-tasks-venv decides a venv is current only when every kind's modules import (``--check-all``): a
+    """ops-jobs-venv decides a venv is current only when every lane's modules import (``--check-all``): a
     pinned third-party module only the chronology reads is reported, and the pins are not its question."""
     import importlib
 
@@ -181,7 +181,7 @@ def test_the_check_of_every_work_kind_reports_a_pinned_module_any_work_kind_impo
 
 
 def test_a_module_imported_from_the_tasks_venv_inside_the_checkout_is_a_copy(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The workspace's tasks venv is operator/runners/tasks/.venv, inside the checkout: a module read from its
+    """The workspace's jobs venv is operator/runners/tasks/.venv, inside the checkout: a module read from its
     site-packages resolves under the checkout and is still an installed copy. Only the folder a project builds
     the package from (runners/tasks/tasks) is the checkout's own source (2026-12-08)."""
     import importlib
@@ -193,7 +193,7 @@ def test_a_module_imported_from_the_tasks_venv_inside_the_checkout_is_a_copy(mon
             return types.SimpleNamespace(__file__=str(site / "tasks" / "__init__.py"))
         if name.split(".")[0] == "smokeball_connector":
             return types.SimpleNamespace(__file__=str(OPERATOR / "connectors/smokeball/smokeball_connector/x.py"))
-        if name.split(".")[0] == "records_contract":  # the drafting kind's contract, as a workspace installs it
+        if name.split(".")[0] == "records_contract":  # the drafting lane's contract, as a workspace installs it
             return types.SimpleNamespace(__file__=str(OPERATOR / "connectors/_contract/records_contract/x.py"))
         return types.SimpleNamespace(__file__=str(site / "docx" / "__init__.py"))
 

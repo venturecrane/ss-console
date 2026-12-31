@@ -19,8 +19,8 @@ WHAT COUNTS AS A DOLLAR AMOUNT: one written with its $ or in words, and a bare f
 cell holds. A measurement or a rate in a sentence ("2.50 cm") is no amount, and a figure a scale word multiplies
 ("$1.2 million", "$5k") is left unread: it is not the number its digits spell.
 
-A medical chronology is not held to this (its kind of work, or a file the chronology bar matched): it restates charges
-and doses row by row from the record, and is measured against its own bar (result_bar) by sample. No name, value,
+A medical chronology is not held to this (its lane, or a file the chronology bar matched): it restates charges and
+doses row by row from the record, and is measured against its own bar (result_bar) by sample. No name, value,
 heading or matter is typed in.
 """
 
@@ -43,7 +43,7 @@ SAY = (
     "other worked total or balance goes in `sums`. A figure the law fixes that no case document prints is a claim "
     "with the official government page's url and quote."
 )
-#: The kind of work whose documents are measured by their own bar instead.
+#: The lane whose documents are measured by their own bar instead.
 CHRONOLOGY_WORK_KIND = "medchron"
 #: An amount with its $, whole as written: never one cut short of its digits, nor one a scale word multiplies.
 _MARKED = re.compile(

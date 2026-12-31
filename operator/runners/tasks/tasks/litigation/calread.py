@@ -11,8 +11,8 @@ the court papers (``courtdates.py``) and who a deponent is (``depos.py``).
   with an allowed value; one that did not is asked once more. A deponent's
   name is looked up in the entry whatever its capitals, quotes and spaces; one
   not found there is left out, and the entry's own words name the deposition.
-* A reading is kept in ``calendar-readings.json`` in the kind's state
-  directory, which outlives the task, under a hash of the entry's words, its
+* A reading is kept in ``calendar-readings.json`` in the lane's state
+  directory, which outlives the job, under a hash of the entry's words, its
   all-day flag, its LawToolBox mark, the instructions and the model: the same
   words are paid for again only when one of those changes. The file holds no
   words: a deponent's name, and the day an entry says it moved to, are kept as

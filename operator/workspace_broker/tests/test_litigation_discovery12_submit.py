@@ -1,4 +1,4 @@
-"""The 12-section discovery breakdown on the litigation kind's broker edge
+"""The 12-section discovery breakdown on the litigation lane's broker edge
 (2026-10-29). It is the report the agent named with the person's words, queues only when the
 seat's skill settings switch it on (unauthored is off: the firm agrees the price
 first), spends from the month's budget like the status list, and never blocks a

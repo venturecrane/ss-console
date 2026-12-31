@@ -389,7 +389,7 @@ def _closed_note(result, skill: str, who: str) -> str | None:
         # is what SMD's reconciler settles it from.
         return (
             f"Your {skill} alert to {who} may or may not have gone out: "
-            "the connection to the mail service failed after it was handed. "
+            "the connection to the mail service failed after it was handed over. "
             "Do not compose, resend, or record anything for it; SMD is checking. "
             "Report that in one plain line and send nothing else."
         )

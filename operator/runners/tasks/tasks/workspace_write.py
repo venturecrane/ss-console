@@ -1,34 +1,34 @@
-"""The seat writes what the firm's workspace decided, for any kind: one record, dry run then confirm.
+"""The seat writes what the firm's workspace decided, for any lane: one record, dry run then confirm.
 
-Each kind of work binds this once (a ``Writer``), and its command line is the same everywhere:
+Each lane binds this once (a ``Writer``), and its command line is the same everywhere:
 
-    python -m tasks.<kind>.<verb>_by_workspace <task_id> <record.json> --by workrunner --dry-run
-    python -m tasks.<kind>.<verb>_by_workspace <task_id> <record.json> --by workrunner --confirm <digest> --plan <plan>
+    python -m tasks.<lane>.<verb>_by_workspace <job_id> <record.json> --by workrunner --dry-run
+    python -m tasks.<lane>.<verb>_by_workspace <job_id> <record.json> --by workrunner --confirm <digest> --plan <plan>
 
 The dry run prints both digests: ``digest`` covers the record (what the workspace decided: values only,
 never bytes it supplies to be written) and ``plan`` covers what the seat made of it (every write it would
 make, read fresh from the seat). A confirm repeats both; a plan that differs now is ``changed`` and nothing
 is written: the workspace reads again.
 
-WHY (2026-12-07). Kinds move onto the Document Deliverables System in the firm's workspace one at a time. The
-workspace decides; only the seat writes, through one root command per kind in the tasks venv. The records
-kind wrote the first such command; this is what every kind's shares, lifted so there is one rule and no
+WHY (2026-12-07). Lanes move onto the rebuilt job runner in the firm's workspace one at a time. The
+workspace decides; only the seat writes, through one root command per lane in the jobs venv. The records
+kind wrote the first such command; this is what every lane's shares, lifted so there is one rule and no
 copies: the gates, the digests, the saved plan, the exit codes.
 
 ONCE. A live run starts writing only for an open take (``workspace_take.mine``, the row ``running`` with a
 ``workrunner`` reason); a write that record began is finished by its own confirm whatever the take reads
-then (a kind's apply may end the task itself before ``written`` is saved). The record's digest and the plan are saved in the task's daemon state
+then (a lane's apply may end the job itself before ``written`` is saved). The record's digest and the plan are saved in the job's daemon state
 (``writing``) BEFORE the first write, so a repeat of that confirm after a lost answer reuses the saved plan
-and never re-plans: the kind's ``apply`` finishes what was cut short and writes nothing twice. When the
-kind's ``apply`` returns, ``written`` holds the digest; asked again, with any record, the task writes nothing and says so. Once a
-write began, its saved plan is finished keyed by the task alone (review item 8, 2026-12-09): the record handed
+and never re-plans: the lane's ``apply`` finishes what was cut short and writes nothing twice. When the
+lane's ``apply`` returns, ``written`` holds the digest; asked again, with any record, the job writes nothing and says so. Once a
+write began, its saved plan is finished keyed by the job alone (review item 8, 2026-12-09): the record handed
 in is not read again, a dry run prints the saved digests (``"finishing": true``), and only a confirm that
-repeats them writes, so a crash never strands the task until the identical record is sent and one record per
-task holds. While ``writing`` is set and ``written`` is not, the take refuses a release or an end (``busy``):
+repeats them writes, so a crash never strands the job until the identical record is sent and one record per
+job holds. While ``writing`` is set and ``written`` is not, the take refuses a release or an end (``busy``):
 only that confirm finishes it.
 
-ONE AT A TIME (review item 7, 2026-12-09). A confirm holds the task's lock (``task_lock``) from its plan to its
-last write; a second confirm of the task meanwhile writes nothing and exits 3, and the daemon's state writes
+ONE AT A TIME (review item 7, 2026-12-09). A confirm holds the job's lock (``task_lock``) from its plan to its
+last write; a second confirm of the job meanwhile writes nothing and exits 3, and the daemon's state writes
 (``Daemon._write_state``) wait for it.
 
 WHILE THE SEAT HOLDS (:func:`held`: the client has the Operator paused, or the seat's limit does not allow a save or
@@ -36,8 +36,8 @@ cannot be read) no confirm starts writing: exit 3 with ``"retry": true`` and the
 (``seat_paused``, ``seat_not_permitted``, ``seat_limit_unread``), the one retry that names a code. A write that had
 begun stays begun, and the same confirm goes on when the seat no longer holds.
 
-A dry run writes nothing, so it needs no take: it runs for a task still waiting (a hold-and-check run reads
-one before anything is taken) or one the workspace holds.
+A dry run writes nothing, so it needs no take: it runs for a job still waiting (a hold-and-check run reads
+one before anything is taken) or one the work runner holds.
 
 EXIT: 0 done, a dry run printed, or already written (``"already": true``); 2 refused (nothing written:
 SMD looks); 3 a write failed partway, or a read failed for now (``"retry": true``), and the same command
@@ -88,7 +88,7 @@ class Paused(Transient):
 
 
 def held(work_kind: Any) -> str:
-    """Why this kind may start no write on its seat now, or "": the client's pause, else the seat's limit for saves. The
+    """Why this lane may start no write on its seat now, or "": the client's pause, else the seat's limit for saves. The
     SDK is loaded when asked, as ``seat_probes.sticky_level`` loads it."""
     if work_kind_proof.seat_paused(work_kind):
         return work_kind_proof.SEAT_PAUSED
@@ -99,22 +99,22 @@ def held(work_kind: Any) -> str:
 
 @dataclass(frozen=True)
 class Writer:
-    """One kind's seat writer: its take binding and the four things only the kind of work knows."""
+    """One lane's seat writer: its take binding and the four things only the lane knows."""
 
-    #: The kind's take (``tasks.<kind>.workspace_task`` ``BINDING``).
+    #: The lane's take (``tasks.<lane>.workspace_task`` ``BINDING``).
     binding: workspace_take.Binding
     #: The record's values, checked (``Refused`` or ``ValueError`` when it is not one).
     parse: Callable[[Any, str, dict[str, Any]], dict[str, Any]]
-    #: What the workspace decided, by whom, for which task: the digest a confirm repeats. Never the row's state.
+    #: What the workspace decided, by whom, for which job: the digest a confirm repeats. Never the row's state.
     digest: Callable[[dict[str, Any], dict[str, Any]], str]
     #: Every read and check on the seat, and every write it would make (JSON, no bytes). Called as
     #: ``plan(lane, job_id, env, fields, scratch)``; raises ``Refused``, ``Changed`` or ``Transient``.
     plan: Callable[[Any, str, dict[str, Any], dict[str, Any], Path], dict[str, Any]]
-    #: The writes, each idempotent against what the kind saved before it (a repeat finishes, never doubles).
+    #: The writes, each idempotent against what the lane saved before it (a repeat finishes, never doubles).
     apply: Callable[[Any, str, dict[str, Any]], None]
     #: The one JSON object printed for a plan (what would be written, never bytes).
     shown: Callable[[dict[str, Any]], dict[str, Any]]
-    #: The kind's verb, for a refusal's words ("enter", "send").
+    #: The lane's verb, for a refusal's words ("enter", "send").
     verb: str = "write"
 
     def plan_digest(self, p: dict[str, Any]) -> str:
@@ -123,7 +123,7 @@ class Writer:
 
 
 def busy(st: dict[str, Any]) -> str:
-    """Why a taken task may be neither released nor ended (a ``Binding.busy``): a write begun and not
+    """Why a taken job may be neither released nor ended (a ``Binding.busy``): a write begun and not
     finished is finished by its own confirm."""
     if st.get(WRITING) and not st.get(WRITTEN):
         return "a write from the firm's workspace began and is not finished; run its confirm again"
@@ -134,17 +134,17 @@ def _gate(work_kind: Any, task_id: str, w: Writer, dig: str) -> None:
     """The open take, and no other record begun on it. Refused otherwise.
 
     A write this very record began is finished by its own confirm whatever the take now reads: it began
-    under an open take (checked then), and a kind's apply may end the task itself (its delivered record and
+    under an open take (checked then), and a lane's apply may end the job itself (its delivered record and
     daemon state) before ``written`` is saved, so a crash between the two must not refuse the repeat."""
     st = work_kind._daemon_state(task_id)
     saved = st.get(WRITING) or {}
     if saved and saved.get("digest") == dig:
         return
     if saved:
-        raise Refused(f"task {task_id} is already being written with another record; one record per task")
+        raise Refused(f"job {task_id} is already being written with another record; one record per job")
     row, _ = workspace_take.mine(work_kind, task_id, DOCUMENT_DELIVERABLES, w.binding)
     if not workspace_take.ours(row):
-        raise Refused(f"task {task_id} is {row.get('state')}; only a task the workspace runs is written")
+        raise Refused(f"job {task_id} is {row.get('state')}; only a job the workspace runs is written")
 
 
 def _begun(st: dict[str, Any]) -> dict[str, Any] | None:
@@ -173,8 +173,8 @@ def drop_finished_plan(work_kind: Any, task_id: str, st: dict[str, Any]) -> bool
 
 
 def waiting_or_taken(work_kind: Any, task_id: str, b: workspace_take.Binding) -> None:
-    """A read or a dry run writes nothing, so it needs no take: a task of this kind that is waiting (its row
-    in the kind's waiting state, never claimed by the seat's own route) or that the workspace has taken.
+    """A read or a dry run writes nothing, so it needs no take: a job of this lane that is waiting (its row
+    in the lane's waiting state, never claimed by the seat's own route) or that the work runner has taken.
     Refused for any other (one the seat's own route runs, or one already ended)."""
     row, st = workspace_take.row_of(work_kind, task_id, b), work_kind._daemon_state(task_id)
     taken = (
@@ -184,7 +184,7 @@ def waiting_or_taken(work_kind: Any, task_id: str, b: workspace_take.Binding) ->
     )
     waiting = row.get("state") == b.waiting and not st.get("claimed") and st.get("state") != DOCUMENT_DELIVERABLES
     if not (taken or waiting):
-        raise Refused(f"task {task_id} is {row.get('state')}; only a waiting task or one the workspace runs is checked")
+        raise Refused(f"job {task_id} is {row.get('state')}; only a waiting job or one the workspace runs is checked")
 
 
 def plan(work_kind: Any, task_id: str, rec: Any, w: Writer, *, by: str, scratch: Path, dry_run: bool) -> dict[str, Any]:
@@ -194,18 +194,18 @@ def plan(work_kind: Any, task_id: str, rec: Any, w: Writer, *, by: str, scratch:
         raise Refused(f"only the Document Deliverables System writes this way (--by {DOCUMENT_DELIVERABLES})")
     begun = _begun(work_kind._daemon_state(task_id))
     if begun is not None:
-        # A write began and did not finish: the saved, fully vetted plan is finished, keyed by the task alone
-        # (review item 8, 2026-12-09). The record handed in now is not read: a crash must not strand the task
-        # until the identical record is sent again, and one record per task still holds, since only the saved
+        # A write began and did not finish: the saved, fully vetted plan is finished, keyed by the job alone
+        # (review item 8, 2026-12-09). The record handed in now is not read: a crash must not strand the job
+        # until the identical record is sent again, and one record per job still holds, since only the saved
         # plan is ever written.
         return {"task_id": task_id, "digest": begun["digest"], "plan": begun["plan"], "finishing": True}
     if done := work_kind._daemon_state(task_id).get(WRITTEN):
-        # Finished: keyed by the task alone too. The record may be in a form this version does not read (the workspace
+        # Finished: keyed by the job alone too. The record may be in a form this version does not read (the workspace
         # and the seat are released apart), and whatever it says nothing is written from it.
         return {"task_id": task_id, "digest": done, "already": True}
     env = workspace_take.envelope(work_kind, task_id)
     if not env:
-        raise Refused(f"task {task_id} has no envelope on this seat; nothing is written")
+        raise Refused(f"job {task_id} has no envelope on this seat; nothing is written")
     fields = w.parse(rec, task_id, env)
     dig = w.digest(env, fields)
     st = work_kind._daemon_state(task_id)
@@ -220,7 +220,7 @@ def plan(work_kind: Any, task_id: str, rec: Any, w: Writer, *, by: str, scratch:
 
 
 def apply(work_kind: Any, task_id: str, p: dict[str, Any], w: Writer) -> None:
-    """The plan saved, then the kind's writes, then ``written``: a crash between any two is finished by
+    """The plan saved, then the lane's writes, then ``written``: a crash between any two is finished by
     the same confirm."""
     if (work_kind._daemon_state(task_id).get(WRITING) or {}).get("digest") != p["digest"]:
         work_kind._write_state(task_id, **{WRITING: {"digest": p["digest"], "plan": p["plan"]}})
@@ -249,7 +249,7 @@ def _named() -> Iterator[None]:
 
 def finish(work_kind: Any, task_id: str, w: Writer) -> bool:
     """The write a confirm began and never finished, finished on the seat from its saved plan, as that confirm
-    run again would (:func:`plan` ``finishing``): the task's lock, SMD's stop, the same writes. True once every
+    run again would (:func:`plan` ``finishing``): the job's lock, SMD's stop, the same writes. True once every
     one landed. ``Busy`` while a confirm of it runs."""
     with task_lock.held(work_kind.task_dir(task_id), wait=False):
         begun = _begun(work_kind._daemon_state(task_id))
@@ -261,7 +261,7 @@ def finish(work_kind: Any, task_id: str, w: Writer) -> bool:
                 apply(work_kind, task_id, begun, w)
         except Exception as exc:  # noqa: BLE001 - whatever stopped it, the write stays begun and is asked for again
             why = type(exc).__name__
-            logger.warning("%s task %s: its begun write could not be finished now (%s)", w.binding.noun, task_id, why)
+            logger.warning("%s job %s: its begun write could not be finished now (%s)", w.binding.noun, task_id, why)
             return False
     return True
 
@@ -289,9 +289,9 @@ def run(
     """Plan, print one JSON object, and (not a dry run) apply. See the module's EXIT."""
     try:
         if work_kind is None:
-            raise Refused(f"this seat runs no {w.binding.noun} kind of work; nothing was written")
+            raise Refused(f"this seat runs no {w.binding.noun} lane; nothing was written")
         if dry_run:
-            # In the seat's run dir, root's own: a waiting task has no task dir yet, and the folder goes either way.
+            # In the seat's run dir, root's own: a waiting job has no job dir yet, and the folder goes either way.
             with retention.workspace_scratch(work_kind, f"{w.verb}-{task_id}") as tmp:
                 p = plan(work_kind, task_id, rec, w, by=by, scratch=Path(tmp), dry_run=True)
         else:
@@ -299,8 +299,8 @@ def run(
                 raise Refused("a live run needs --confirm <digest> and --plan <plan> from a dry run of the same record")
             scratch = work_kind.task_dir(task_id) / "data"
             scratch.mkdir(parents=True, exist_ok=True)
-            # One confirm of a task at a time, and the daemon's state writes wait for it (review item 7,
-            # 2026-12-09): the task's lock, held from the plan to the last write.
+            # One confirm of a job at a time, and the daemon's state writes wait for it (review item 7,
+            # 2026-12-09): the job's lock, held from the plan to the last write.
             with task_lock.held(work_kind.task_dir(task_id), wait=False):
                 p = plan(work_kind, task_id, rec, w, by=by, scratch=scratch, dry_run=False)
                 _confirm_ok(task_id, p, w, confirm, plan_seen)
@@ -324,13 +324,13 @@ def run(
 
 
 def _not_stopped(work_kind: Any, task_id: str) -> None:
-    """SMD's stop of the task (``smd_stop.MARKER``) refuses the writes, read under the task's lock right before
+    """SMD's stop of the job (``smd_stop.MARKER``) refuses the writes, read under the job's lock right before
     them: a stop that landed while the confirm planned is never sent past (review of #4493, 2026-12-09). What
     the seat holds for only holds them."""
     if smd_stop.read(work_kind.task_dir(task_id)) is not None:
-        raise Refused(f"SMD stopped task {task_id}; nothing was written")
+        raise Refused(f"SMD stopped job {task_id}; nothing was written")
     if why := held(work_kind):
-        raise Paused(f"this seat starts no write now ({why}); task {task_id} goes on from here once it may", why)
+        raise Paused(f"this seat starts no write now ({why}); job {task_id} goes on from here once it may", why)
 
 
 def _pause_code(work_kind: Any, exc: Transient) -> dict[str, str]:
@@ -346,7 +346,7 @@ def _confirm_ok(task_id: str, p: dict[str, Any], w: Writer, confirm: str, plan_s
         return
     if p.get("finishing") and (confirm != p["digest"] or plan_seen != w.plan_digest(p["plan"])):
         raise Refused(
-            f"task {task_id} is already being written with another record; one record per task: only its own "
+            f"job {task_id} is already being written with another record; one record per job: only its own "
             "confirm finishes it, with the digests a dry run now prints"
         )
     if confirm != p["digest"]:
@@ -356,7 +356,7 @@ def _confirm_ok(task_id: str, p: dict[str, Any], w: Writer, confirm: str, plan_s
 
 
 def _write(work_kind: Any, task_id: str, p: dict[str, Any], w: Writer) -> int:
-    """The writes, under the task's lock; a failure partway is finished by the same confirm (exit 3)."""
+    """The writes, under the job's lock; a failure partway is finished by the same confirm (exit 3)."""
     try:
         apply(work_kind, task_id, p, w)
     except Transient as exc:
@@ -387,7 +387,7 @@ def parser(prog: str, description: str) -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None, w: Writer, build_work_kind: Callable[[], Any], prog: str, description: str) -> int:
-    """A kind's command line: its daemon environment read, its kind built, one record planned or written."""
+    """A lane's command line: its daemon environment read, its lane built, one record planned or written."""
     ap = parser(prog, description)
     a = ap.parse_args(argv)
     if a.plan and a.dry_run:
@@ -443,5 +443,5 @@ __all__ = [
 ]
 
 
-if __name__ == "__main__":  # pragma: no cover - each kind of work runs its own module
+if __name__ == "__main__":  # pragma: no cover - each lane runs its own module
     sys.exit(2)

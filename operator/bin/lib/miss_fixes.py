@@ -18,7 +18,7 @@ ops triage hands these files to a model.
 HEADLINE (the first ``- `` line), from :data:`HEADS`:
 
 * ``NEW CAUSE``: a signature the registry does not know (its code is listed
-  for no kind of work, or the classifier said ``new``); it stays so until the
+  for no lane, or the classifier said ``new``); it stays so until the
   registry names it.
 * ``RECURRED``: a miss of this signature on a release that contains its fix.
 * ``FIX PENDING``: a fix names this signature; it is not proven on the seat yet.
@@ -77,7 +77,7 @@ class Report:
     fixed_in: str = ""
     replay: str = "none"
     queued: list[str] = field(default_factory=list)
-    replayed: dict[str, str] = field(default_factory=dict)  # task -> "<exit>@<release>"
+    replayed: dict[str, str] = field(default_factory=dict)  # job -> "<exit>@<release>"
     name: str = ""
 
     @classmethod

@@ -55,7 +55,7 @@ def test_an_unknown_connector_capability_is_an_error_not_a_quiet_no() -> None:
 
 
 def test_the_registry_agrees_with_the_runner_work_kind_skills() -> None:
-    """Each runner kind module's own SKILL constant is the skill the registry keys on."""
+    """Each runner lane module's own SKILL constant is the skill the registry keys on."""
     modules = {
         "demand": "demand_work_kind.py",
         "drafting": "drafting_work_kind.py",
@@ -72,8 +72,8 @@ def test_the_registry_agrees_with_the_runner_work_kind_skills() -> None:
             and isinstance(node.value, ast.Constant)
         )
         assert cap.WORK_KINDS[work_kind] == skill, work_kind
-    # The note keeps its skill entry (who a new-message note may reach) and its task kind (note_send binds
-    # note_job); its daemon kind of work is removed (2026-12-12), so no runner module carries its SKILL.
+    # The note keeps its skill entry (who a new-message note may reach) and its job kind (note_send binds
+    # note_job); its daemon lane is removed (2026-12-12), so no runner module carries its SKILL.
     # A records request is made in the firm's workspace, so it has a skill and no runner module either.
     assert set(cap.WORK_KINDS) == {"medchron", "note", "records", *modules}
 
@@ -107,23 +107,23 @@ def test_the_cli_is_what_boot_reads(tmp_path: Path) -> None:
 
 
 def test_an_unreadable_config_is_cannot_evaluate_never_no_work_kinds(tmp_path: Path) -> None:
-    """Exit 3, nothing on stdout: boot then starts every kind of work and the self-test runs every check."""
+    """Exit 3, nothing on stdout: boot then starts every lane and the self-test runs every check."""
     out = _cli("work-kinds", str(tmp_path / "missing.yaml"))
     assert out.returncode == 3 and out.stdout == "" and "cannot read" in out.stderr
 
 
 def test_the_real_seats_author_what_their_configs_say() -> None:
-    """Pins today's fleet so a config edit that drops a client's kind of work is a visible diff here."""
+    """Pins today's fleet so a config edit that drops a client's lane is a visible diff here."""
 
     def seat(slug: str) -> dict:
         return cap.read(OPERATOR / "customers" / slug / "customer.yaml") or {}
 
-    # Every kind of work, records requests included.
+    # Every job lane, records requests included.
     every_work_kind = list(cap.WORK_KINDS)
     assert cap.authored_work_kinds(seat("ashton-price")) == every_work_kind
     assert cap.authors_connector(seat("ashton-price"), "smokeball")
     assert cap.authors_connector(seat("pilot-smokeball"), "smokeball")
-    # ap-staging is ring 0, ashton-price's exact twin (ADR 0107): every kind of work A&P
+    # ap-staging is ring 0, ashton-price's exact twin (ADR 0107): every lane A&P
     # runs, and the Smokeball connector, bound to SMD's staging tenant.
     assert cap.authored_work_kinds(seat("ap-staging")) == every_work_kind
     assert cap.authors_connector(seat("ap-staging"), "smokeball")

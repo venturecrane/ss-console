@@ -1,4 +1,4 @@
-"""Whether a handed request row may close because its email asked nothing: the facts the seat checks (2026-12-16).
+"""Whether a hand-over row may close because its email asked nothing: the facts the seat checks (2026-12-16).
 
 A thank-you the Operator rightly left unanswered reached the firm's workspace as a request nothing answered, whose
 lead could only write back or end it as a failure that pages SMD. The lead may now end it ``nothing_asked``. Whether

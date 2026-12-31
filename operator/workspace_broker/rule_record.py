@@ -21,7 +21,7 @@ prints what will be recorded and a digest; the live run repeats it with
 
 ``--probe`` prints the rule's state, its install run, ``installed_at``, and
 whether ``classes/work_product/wording.json`` (the store the drafting and
-demand kinds read) carries it under a manifest that vouches for the file. A
+demand lanes read) carries it under a manifest that vouches for the file. A
 rule the store carries is installed, and the item SMD owed for it is closed
 (``owed_closed``, ``rule_owed_close``).
 

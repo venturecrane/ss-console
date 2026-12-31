@@ -58,7 +58,7 @@ interleave their page calls. A second document waits at most
 queueing past the caller's own tool timeout.
 
 WITHIN one document the pages go out ``workers()`` at a time (default 4). A
-2026-09-25 read-only replay of the combined-post reader measured ~9.8 s a page serially:
+2026-09-25 read-only replay of the post lane measured ~9.8 s a page serially:
 24 image pages took 240 s and 44 took 431 s, against a 300 s MCP tool timeout,
 so a one-page-at-a-time read of a normal day's post could not finish inside
 the call that asked for it. The work per page is a network wait, not CPU, so a
@@ -72,7 +72,7 @@ aborted at their next stream line, and the result is the same closed reason,
 with the same empty text, as before.
 
 The caps are the spend fence: at most ``page_cap`` calls per document
-(default 40), each bounded by ``PAGE_MAX_TOKENS``. A caller with its own page
+(default 40), each bounded by ``PAGE_MAX_TOKENS``. A caller with its own lane
 cap (the combined-post reader) passes ``page_cap=`` explicitly; the shared
 cap, and every other caller, is unchanged. The credential is
 the seat's OWN ``ANTHROPIC_API_KEY``, delivered to this subprocess by the
@@ -269,7 +269,7 @@ def gate(blob: bytes, *, pages: int, page_cap: int | None = None) -> str | None:
     """The reason NOT to transcribe, or None. Every gate is checked before any
     money is spent and before any bytes are base64'd.
 
-    ``page_cap`` is a caller's OWN cap; None means the shared one."""
+    ``page_cap`` is a caller's OWN lane cap; None means the shared one."""
     if disabled():
         return REASON_DISABLED
     if not (os.environ.get("ANTHROPIC_API_KEY") or "").strip():

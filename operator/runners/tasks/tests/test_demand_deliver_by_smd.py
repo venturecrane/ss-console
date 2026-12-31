@@ -1,5 +1,5 @@
 """`tasks.demand.deliver_by_smd`: a demand SMD finished and filed by hand becomes the
-demand task's delivery, its files read back from the matter by id (2026-12-09).
+demand job's delivery, its files read back from the matter by id (2026-12-09).
 
 Driven against the REAL broker: the demand verbs and ledger, and the real
 ``delivery_proof_record`` verb writing the ``DELIVERY_PROVEN`` row. Smokeball is a
@@ -161,7 +161,7 @@ def seat(tmp_path):
 
 
 def _ended(seat, how: str = "stopped") -> str:
-    """A demand task submitted as the gateway submits one, claimed, and ended
+    """A demand job submitted as the gateway submits one, claimed, and ended
     ``how``: failed, stopped by SMD (``tasks.stop``), or held."""
     broker, _client, work_kind, _db, queue = seat
     out = broker.handle(
@@ -303,7 +303,7 @@ def test_a_second_record_is_refused(seat):
     assert _audits(db, "DELIVERY_PROVEN") == 1 and _audits(db, "DEMAND_TASK_DELIVERED") == 1
 
 
-# -- the rest of drafting's checks, on the demand kind of work --------------------------------
+# -- the rest of drafting's checks, on the demand lane --------------------------------
 
 
 def test_with_notify_the_bound_reply_is_armed_once(seat):
@@ -314,7 +314,7 @@ def test_with_notify_the_bound_reply_is_armed_once(seat):
     dbs.hand_delivery.apply(work_kind, p)
     assert work_kind._wakes_pending() == [jid]
     task = work_kind._daemon_state(jid)["wake"]["task"]
-    assert task.startswith(f"Run the demand-letter-drafter skill's DELIVER mode for demand task {jid}.")
+    assert task.startswith(f"Run the demand-letter-drafter skill's DELIVER mode for demand job {jid}.")
     assert "Outcome: delivered." in task and f"Folder id: {FOLDER}." in task
     assert "Files: demand (25 bytes); gap_audit (32 bytes)." in task
     assert "Demand.Example" not in task  # never a file name on the unfenced wake
@@ -360,7 +360,7 @@ def test_another_live_demand_on_the_matter_is_refused(seat):
     env = {**_envelope(), "request_ref": "<demand-two@mail.firm.example>"}
     again = broker.handle({"action": "demand_task_submit", "envelope": env}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID)
     assert again["accepted"], again
-    with pytest.raises(dbs.Refused, match=f"task {again['task_id']} is live"):
+    with pytest.raises(dbs.Refused, match=f"job {again['task_id']} is live"):
         _plan(work_kind, jid)
     assert _audits(db, "DELIVERY_PROVEN") == 0
 

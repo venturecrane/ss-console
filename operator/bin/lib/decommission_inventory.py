@@ -197,13 +197,13 @@ def remaining_by_design(slug: str) -> list[dict]:
 #: that survive a REPROVISION by design, so they are gone only with the volume
 #: (step 06 destroys the app and its volume). Each names the command that purges
 #: one matter while the seat still runs, and the probe that shows it absent.
-#: ``python -m jobs.textcache probe --matter <id>`` exits nonzero while the task
-#: kinds' store (the litigation kind's whole-file entries and every kind's paid
+#: ``python -m jobs.textcache probe --matter <id>`` exits nonzero while the job
+#: lanes' store (the litigation lane's whole-file entries and every lane's paid
 #: page text, wave 5) still names the matter.
 VOLUME_TEXT_STORES: tuple[dict[str, str], ...] = (
     {
         "path": f"{seat_layout.TASKS_DATA}/litigation/textcache/",
-        "what": "the document work's store of paid text: whole-file entries and pages/<sha256>/<method>/<page>.json",
+        "what": "the job lanes' store of paid text: whole-file entries and pages/<sha256>/<method>/<page>.json",
         "purge": "python -m jobs.textcache purge --matter <id>",
         "probe": "python -m jobs.textcache probe --matter <id>",
     },

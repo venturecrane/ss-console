@@ -9,7 +9,7 @@ and pages SMD.
 
 Two kinds of test. The order itself is decided by a pure function over
 :class:`layout_precedence.Facts`, so each branch is pinned on Facts built by
-hand. Then whole drafting tasks run on made-up inputs: the firm's accepted
+hand. Then whole drafting jobs run on made-up inputs: the firm's accepted
 marked file is the brief the brief-plan tests adopt, the firm's saves are
 constructed (``test_library_edit.word_save`` and :func:`court_gap_save`), the
 rules are compiled by the seat's own compiler and installed the way the spec
@@ -148,7 +148,7 @@ def test_apply_takes_what_the_edit_won_out_of_the_layout_the_check_reads_and_the
     assert LP.apply(fmt, CLS, {"a": 1}, None) == (fmt, {"a": 1})
 
 
-# ---- whole tasks ------------------------------------------------------------------------------
+# ---- whole jobs ------------------------------------------------------------------------------
 def _install_rule(spec: Path, text: str, at: str = SAID) -> None:
     """One confirmed rule, as the seat's spec applier installs it: ``layout.json``,
     the spec file it is compiled from, both in the manifest beside the ledger."""

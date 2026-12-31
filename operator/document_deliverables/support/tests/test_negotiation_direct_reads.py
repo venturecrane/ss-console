@@ -68,7 +68,7 @@ class NoSessions(ns.Readers):
 
 @pytest.fixture
 def direct(monkeypatch: pytest.MonkeyPatch) -> Any:
-    """A workspace whose wrapper can make direct calls: the kind's runner gets ``model`` as its port."""
+    """A workspace whose wrapper can make direct calls: the lane's runner gets ``model`` as its port."""
 
     def use(model: Model) -> Model:
         monkeypatch.setattr(direct_model, "for_workspace", lambda state, batch: (model, direct_model.route(True, [])))
@@ -129,7 +129,7 @@ def test_a_reader_with_no_usable_answer_is_asked_once_more_and_a_second_miss_cou
 
 def test_the_run_shape_old_and_new_on_the_same_slot(tmp_path: Path, direct: Any, capsys: Any) -> None:
     """The measure the PR reports: the same invented slot read as agent sessions (a workspace that cannot make
-    direct calls, as every task before this change) and as direct calls."""
+    direct calls, as every job before this change) and as direct calls."""
     readers = ns.Readers(ns.GOOD)
     assert ns._run(tmp_path / "old", ns.Seat(), readers) == "delivered"
     model = direct(Model(ns.GOOD))

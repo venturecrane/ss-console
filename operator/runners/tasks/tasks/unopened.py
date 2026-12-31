@@ -60,7 +60,7 @@ def refuse_locked(doc: Any) -> None:
 
 def password_protected(slug_dir: Path) -> dict[str, str]:
     """``{id: name}`` for every extracted row whose error is the password class."""
-    # Imported here so the kinds of work that only call ``locked`` (litigation,
+    # Imported here so the lanes that only call ``locked`` (litigation,
     # negotiation, demand) do not load the stage machinery to do it.
     from .stages.base import read_jsonl
 

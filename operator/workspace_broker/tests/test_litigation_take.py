@@ -1,5 +1,5 @@
-"""A litigation task the firm's workspace takes, on the broker's litigation ledger (workspace_broker/
-litigation_take.py): the kind gate's wait note and the workspace's progress each get a row of their own, the
+"""A litigation job the firm's workspace takes, on the broker's litigation ledger (workspace_broker/
+litigation_take.py): the lane gate's wait note and the workspace's progress each get a row of their own, the
 release edge is admitted only off the workspace's own take, the take's run record rides its row, and every
 other same-state note still writes no row (the lost-wake note keeps its own). Made-up values only."""
 
@@ -24,12 +24,12 @@ def _types(db: str) -> list[str]:
 def test_the_wait_the_take_its_progress_and_its_release_each_have_their_own_row(seat) -> None:
     broker, db, *_ = seat
     task = submit(broker)["task_id"]
-    _record(broker, task, "queued", reason=HOLD)  # the kind gate's note (tasks/work_kind_proof.py admits)
+    _record(broker, task, "queued", reason=HOLD)  # the lane gate's note (tasks/work_kind_proof.py admits)
     run = {"v": 1, "event": "start", "by": "code"}
     _record(broker, task, "running", reason=TAKEN, run=run)  # the take, with its run record
     _record(broker, task, "running", stage="running_3")  # a progress note
     assert audit_rows(db)[-1][1]["stage"] == "running_3"
-    out = _record(broker, task, "queued", reason=HOLD)  # the release: back to the kind gate's wait
+    out = _record(broker, task, "queued", reason=HOLD)  # the release: back to the lane gate's wait
     assert out["job"]["state"] == "queued"
     assert _types(db) == [
         "LITIGATION_TASK_SUBMITTED",

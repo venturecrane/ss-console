@@ -1,10 +1,10 @@
-"""`tasks litigate --rehearse <report.json> --read-matters <numbers> <task_dir>`
-on a discovery12 task: the breakdown's PROOF on named cases (2026-10-29).
+"""`jobs litigate --rehearse <report.json> --read-matters <numbers> <task_dir>`
+on a discovery12 job: the breakdown's PROOF on named cases (2026-10-29).
 
 The real reads, at the real (batch) price, on the named matters only, then the
 gates, the workbook, the print-out and the review, and nothing filed: the seat
 is wrapped read-only (a write raises before it is made) and the walk stops
-before ``file``. The kind's state is read (the print-out's court values) and
+before ``file``. The lane's state is read (the print-out's court values) and
 never written. The report JSON carries what the full run is projected from:
 the cents by stage and by model, each stage's wall-clock, the batch ids, each
 case's chunks and entries, the gate findings, and the files built.
@@ -55,7 +55,7 @@ class Discovery12Proof(Discovery12Run):
             raise LitigationFailed("unexpected: a discovery proof names its matters (--read-matters)")
         self.report_path = Path(report_path)
         # A proof runs by hand (as root): what it extracts is not written into
-        # the kind's text cache, whose files the kind's own user must own.
+        # the lane's text cache, whose files the lane's own user must own.
         self.cache.read_only = True
 
     def _stage(self, name: str, fn: Any) -> None:

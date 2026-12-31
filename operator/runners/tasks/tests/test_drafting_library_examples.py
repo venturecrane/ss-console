@@ -4,7 +4,7 @@ from the firm's Document Library (``drafting/library_examples.py``).
 An example is accepted into the library whole (ledger contract ``example``),
 for a class and a set type. A unit reads its own type's examples, never
 another type's; one used wins over the firm file's exemplar paths and the
-record names the paths it replaced; with no example of the class the task is
+record names the paths it replaced; with no example of the class the job is
 exactly as before. The library is a fake (``MemoryLibrary``); every name and
 every word of every example is invented.
 """
@@ -87,7 +87,7 @@ def test_a_discovery_example_that_names_no_set_type_is_never_accepted(spec, lib,
 # ---- the record and the notes ------------------------------------------------------------------
 
 
-# ---- a whole task ---------------------------------------------------------------------------------
+# ---- a whole job ---------------------------------------------------------------------------------
 
 
 def test_an_example_of_the_same_file_is_not_in_the_bases_acceptance_chain(spec, lib):
@@ -106,7 +106,7 @@ def test_an_example_of_the_same_file_is_not_in_the_bases_acceptance_chain(spec, 
     assert layout_facts._chain(spec, "f-base") == ((base.accepted_by, base.accepted_at),)
 
 
-# ---- the set types the root writer accepts are the ones the task drafts -------------------------
+# ---- the set types the root writer accepts are the ones the job drafts -------------------------
 def test_the_root_writers_example_set_types_are_the_tasks():
     src = Path(__file__).resolve().parents[3] / "hermes-smd-overlay" / "establish_intake" / "library_accept.py"
     tree = ast.parse(src.read_text(encoding="utf-8"))

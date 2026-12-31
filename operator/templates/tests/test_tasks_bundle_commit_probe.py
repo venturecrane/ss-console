@@ -1,4 +1,4 @@
-"""tasks-bundle-built-for-image: the mounted tasks bundle is not older than the image.
+"""tasks-bundle-built-for-image: the mounted jobs bundle is not older than the image.
 
 The probe runs against a fixture seat root (SMD_SEAT_ROOT). The two cases the
 check exists for are both driven: a bundle built before the image's bundle floor

@@ -1,7 +1,7 @@
 """The client's own Document Library.
 
 "Could not look" raises LibraryUnavailable; it is never returned as an empty
-list, because an empty library makes the task ask the client for an example and
+list, because an empty library makes the job ask the client for an example and
 a library that could not be read must not.
 """
 

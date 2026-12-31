@@ -1,7 +1,7 @@
 """The caption corrects the matter record where the court's own paper settles
 it: the misspelling and case-number rules, the two proven write paths (a
 contact PUT and a layout PATCH that re-sends set dates), the restore when
-anything else moves, and the task never blocked by any of it.
+anything else moves, and the job never blocked by any of it.
 
 Every name and number here is invented."""
 
@@ -193,4 +193,4 @@ def test_the_record_reader_reads_each_court_key_alone():
 # ---- the read ------------------------------------------------------------------------------------
 
 
-# ---- the task ---------------------------------------------------------------------------------------
+# ---- the job ---------------------------------------------------------------------------------------

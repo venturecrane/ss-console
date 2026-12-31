@@ -66,7 +66,7 @@
         "metadata": {
           "attempt": 1,
           "code": "task_stopped",
-          "detail": "failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the kind of work is refined)",
+          "detail": "failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the lane is refined)",
           "task_id": "<ULID1>",
           "work_kind": "drafting"
         },
@@ -137,9 +137,9 @@
       "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [
-      "WARNING tasks.daemon drafting task <ULID1>: stopped by SMD; the child stops at its next model call",
-      "ERROR tasks.daemon drafting task <ULID1> still running <N>s after SMD's stop; terminating it",
-      "WARNING tasks.daemon drafting task <ULID1>: proof alert task_stopped raised (failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the kind of work is refined))"
+      "WARNING tasks.daemon drafting job <ULID1>: stopped by SMD; the child stops at its next model call",
+      "ERROR tasks.daemon drafting job <ULID1> still running <N>s after SMD's stop; terminating it",
+      "WARNING tasks.daemon drafting job <ULID1>: proof alert task_stopped raised (failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the lane is refined))"
     ],
     "readers": {
       "busy_probe": {
@@ -162,7 +162,7 @@
           ],
           "turns": []
         },
-        "reasons": ["drafting-heartbeat.json: running task <ULID1>"]
+        "reasons": ["drafting-heartbeat.json: running job <ULID1>"]
       },
       "fleet_facts_lane_counts": {
         "queued": 0,
@@ -361,7 +361,7 @@
           "action": "delivery_proof_alert",
           "attempt": 1,
           "code": "task_stopped",
-          "detail": "failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the kind of work is refined)",
+          "detail": "failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the lane is refined)",
           "task_id": "<ULID1>",
           "work_kind": "drafting"
         }

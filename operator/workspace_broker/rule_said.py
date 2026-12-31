@@ -209,7 +209,7 @@ def undone(db_path: str, sender: str = "") -> list[dict[str, Any]]:
 
 
 def _refs(row: Any) -> list[str]:
-    """Every email the handed request ``row`` answers: its request, and each one added to it."""
+    """Every email the hand-over ``row`` answers: its request, and each one added to it."""
     also = task_intake._json(row["envelope_json"]).get(task_intake.ALSO)
     more = [str(a.get("request_ref") or "") for a in also if isinstance(a, dict)] if isinstance(also, list) else []
     return [str(row["request_ref"] or ""), *more]

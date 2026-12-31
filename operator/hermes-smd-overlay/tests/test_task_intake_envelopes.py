@@ -1,6 +1,6 @@
-"""Each kind's REAL submit envelope reaches the firm's workspace at intake (workspace_broker/task_intake.py).
+"""Each lane's REAL submit envelope reaches the firm's workspace at intake (workspace_broker/task_intake.py).
 
-The envelopes here are not written by the test: each one is the dict the kind's own tool builds and hands the
+The envelopes here are not written by the test: each one is the dict the lane's own tool builds and hands the
 broker client (medchron, demand, drafting, records), captured and passed to the broker's intake as the gateway's
 submit would be. The 12-15 miss: the records tool writes the email's id as ``internet_message_id`` and the
 matter number as ``matter_id``, the intake read only ``request_ref``, and every records request took the seat's
@@ -42,7 +42,7 @@ ORIGIN = inbound.InboundOrigin(
 
 
 class _Capture:
-    """The broker client each tool calls: keeps the envelope and answers that the request was handed."""
+    """The broker client each tool calls: keeps the envelope and answers that the request was handed over."""
 
     def __init__(self) -> None:
         self.envelopes: list[dict] = []
@@ -60,7 +60,7 @@ class _Capture:
 
 
 def _work_kinds(work_kinds) -> dict[str, tuple[object, str, dict]]:
-    """Kind of work -> (the module the tool calls its client from, the tool's name, the model's own arguments)."""
+    """Lane -> (the module the tool calls its client from, the tool's name, the model's own arguments)."""
     return {
         "medchron": (
             work_kinds,
@@ -79,7 +79,7 @@ def _work_kinds(work_kinds) -> dict[str, tuple[object, str, dict]]:
 
 
 def _envelope(work_kind: str, monkeypatch: pytest.MonkeyPatch) -> dict:
-    """The envelope the kind's real tool builds for this invented email."""
+    """The envelope the lane's real tool builds for this invented email."""
     work_kinds = load_plugin("hermes-smd-tasks")
     module, tool, args = _work_kinds(work_kinds)[work_kind]
     client = _Capture()
@@ -114,13 +114,13 @@ def seat(tmp_path, monkeypatch):
 def test_each_work_kinds_real_envelope_opens_the_workspace_row(
     work_kind, seat, monkeypatch
 ) -> None:
-    """FALSIFIER: drop the kind of work from task_intake.WORK_KINDS and its handler writes its task; no row opens."""
+    """FALSIFIER: drop the lane from task_intake.WORK_KINDS and its handler writes its job; no row opens."""
     envelope = _envelope(work_kind, monkeypatch)
     action = f"{work_kind}_task_submit"
     calls: list[str] = []
 
     def work_kind_handler(_broker, act, _request, _pid, _uid):
-        task_intake.at_create()  # every check passed: where the kind's ledger would write its task
+        task_intake.at_create()  # every check passed: where the lane's ledger would write its job
         calls.append(act)
         return {"ok": True, "accepted": True, "task_id": "JOB-INVENTED"}
 
@@ -142,12 +142,12 @@ def test_each_work_kinds_real_envelope_opens_the_workspace_row(
     )  # a list names no matter: the broker's own checks say it
     assert row["matter_number"] == number and kept["work_kind"] == work_kind
     assert (kept.get("matter") or {}).get("number", "") == number
-    # The request's words, where the kind's tool sends them (the chronology tool sends none).
+    # The request's words, where the lane's tool sends them (the chronology tool sends none).
     assert kept.get("request_text", WORDS) == WORDS
 
 
 def test_the_one_reader_reads_the_same_request_from_every_work_kinds_envelope(monkeypatch) -> None:
-    """Who asked, the email and the matter number come out the same from every kind's own envelope."""
+    """Who asked, the email and the matter number come out the same from every lane's own envelope."""
     for work_kind in WORK_KINDS:
         got = task_intake.asked(_envelope(work_kind, monkeypatch))
         number = "" if work_kind == "litigation" else NUMBER
@@ -155,8 +155,7 @@ def test_the_one_reader_reads_the_same_request_from_every_work_kinds_envelope(mo
 
 
 def test_every_work_kind_a_firm_email_asks_through_is_driven_here_with_its_own_envelope() -> None:
-    """The 12-15 miss, held for the next kind of work too: a kind of work added to the declaration and not driven here
-    fails."""
+    """The 12-15 miss, held for the next lane too: a lane added to the declaration and not driven here fails."""
     assert set(WORK_KINDS) == set(task_intake.WORK_KINDS.values())
 
 
@@ -175,7 +174,7 @@ def _rows(seat: str) -> int:
 
 
 def test_a_request_the_work_kind_refuses_opens_no_row(seat, monkeypatch) -> None:
-    """A kind check that refuses before its task's write is the kind's own answer, and nothing is handed."""
+    """A lane check that refuses before its job's write is the lane's own answer, and nothing is handed over."""
     envelope = _envelope("drafting", monkeypatch)
     refused = {"ok": True, "accepted": False, "reason": "not enabled"}
     got = task_intake.straight_to_workspace(lambda *_a: dict(refused))(
@@ -185,7 +184,7 @@ def test_a_request_the_work_kind_refuses_opens_no_row(seat, monkeypatch) -> None
 
 
 def test_with_the_switch_off_every_work_kind_takes_todays_path(seat, monkeypatch, tmp_path) -> None:
-    """With ``request`` off, the kind's handler writes its task as today, records included."""
+    """With ``request`` off, the lane's handler writes its job as today, records included."""
     written: list[str] = []
 
     def work_kind_handler(_b, act, _r, _p, _u):
@@ -206,7 +205,7 @@ def test_with_the_switch_off_every_work_kind_takes_todays_path(seat, monkeypatch
 
 
 def test_a_records_request_with_no_rfc_id_takes_todays_path(seat, monkeypatch) -> None:
-    """The workspace's row is keyed on the email's RFC id: without one the seat's own records task is written."""
+    """The workspace's row is keyed on the email's RFC id: without one the seat's own records job is written."""
     envelope = {**_envelope("records", monkeypatch), "internet_message_id": ""}
     queued = {"ok": True, "accepted": True, "task_id": "JOB-INVENTED"}
 

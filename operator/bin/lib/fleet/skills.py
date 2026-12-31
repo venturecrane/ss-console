@@ -57,7 +57,7 @@ def directories(paths: set[str]) -> set[str]:
 def unmet_needs(manifest: dict[str, Any], caps: dict[str, Any]) -> list[str]:
     """Every need of every skill the image does not provide, as 'skill: kind name'."""
     provided = {k: set(caps.get(k) or []) for k in NEED_KINDS}
-    # ADR 0100 W5: the runner and the Smokeball connector ship in the tasks
+    # ADR 0100 W5: the runner and the Smokeball connector ship in the jobs
     # bundle, not the image; the image records the bundle's guaranteed paths.
     provided["paths"] |= set(caps.get("bundle_paths") or [])
     dirs = directories(provided["paths"])
@@ -81,7 +81,7 @@ def deferrals(
 ) -> dict[str, str]:
     """The seats that may not take this skills release on this tick, with why.
 
-    ORDERING RULE: ordering.deferrals, shared with the tasks bundle. A skills
+    ORDERING RULE: ordering.deferrals, shared with the jobs bundle. A skills
     release published at S goes to a seat only once the seat's image commit is
     base(S) or descends from it (``base_of``; the CLI binds ordering.base_commit,
     the last commit at or before S touching an image path). Skills are written

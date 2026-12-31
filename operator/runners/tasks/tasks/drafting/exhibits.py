@@ -1,7 +1,7 @@
 """The exhibit PDFs for a production response: every page read and decided, then built. $0 here.
 
 WHY (2026-12-01). The firm asked for the exhibits with every response to
-requests for production. The kind of work wrote only the Index of Exhibits, placed by
+requests for production. The lane wrote only the Index of Exhibits, placed by
 file and folder name (``exhibit_plan``) without reading a page, and the hand
 work that day found what that produces: an index listing another person's
 466-page chart, the firm's own request letters and authorizations, and 752 of
@@ -11,7 +11,7 @@ exhibit as a cover page and the kept pages in Index order.
 
 DARK: nothing runs unless the firm sets ``response_scope.exhibits.build: true``
 (:func:`run`). No model is called in this module; a page whose text layer
-cannot be trusted is ``needs_read``. In a task, ``exhibit_stage`` has each such
+cannot be trusted is ``needs_read``. In a job, ``exhibit_stage`` has each such
 page read from its picture (``exhibit_reads``) and passes the text back into
 :func:`read_pages`; without those reads (this module's CLI, :func:`run`) the
 exhibit is not built.
@@ -50,7 +50,7 @@ correspondence, firm paper and request letters are kept and named for review
 (:data:`REVIEW`). A page a reading leaves out is named, and counts toward the
 stage's hold (review 2026-12-02).
 
-Run on a saved task's data directory (the workspace's comparison with a
+Run on a saved job's data directory (the workspace's comparison with a
 hand-corrected set; writes only under ``--work``)::
 
     python -m tasks.drafting.exhibits <data dir> --firm <drafting-firm.yaml> [--work <dir>]
@@ -153,7 +153,7 @@ def sources(data: Path) -> dict[str, Path]:
 
 #: Each file's code read (:func:`_layers`), kept for this process by the file's
 #: identity (path, size, change time, inode), so a later :func:`read_pages` of
-#: the same task (the price reads twice, the stage twice, the replay twice) opens
+#: the same job (the price reads twice, the stage twice, the replay twice) opens
 #: and renders nothing again. WHY (6,102-page matter, 2026-12-02): every call
 #: re-read every file, and the price step ran past 23 minutes with no log.
 #: Bounded by :data:`LAYERS_KEPT_PAGES`; the oldest file goes first.
@@ -340,7 +340,7 @@ def _unopened(base: dict[str, Any], name: str, path: Path | None, ext: str) -> l
     """The rows of a file code cannot read: a missing file or a Word file is
     one row; a PDF or picture that would not open is one row per page it
     reports (:func:`_page_count`), each for a person to read and never left
-    out, or one ``uncounted`` row that holds the task when no count is read."""
+    out, or one ``uncounted`` row that holds the job when no count is read."""
     word = ext not in IMAGES and ext != ".pdf"
     broken = path is not None and not word
     count = _page_count(path) if broken and path is not None else None
@@ -369,7 +369,7 @@ def cannot_read(rows: list[dict[str, Any]]) -> str | None:
     """Why the exhibits cannot be read at all, before anything is paid: a
     placed file that was not pulled, or a PDF or picture that does not open.
     WHY (review 2026-12-02): such a file was priced, the other pages were paid
-    for, and then the task failed or held."""
+    for, and then the job failed or held."""
     missing = sorted({str(r.get("name") or r["id"]) for r in rows if r.get("missing")})
     broken = sorted({str(r.get("name") or r["id"]) for r in rows if r.get("unopenable")})
     if missing:
@@ -691,7 +691,7 @@ def enabled(firm_data: dict[str, Any] | None) -> bool:
 
 def run(data: Path, firm_data: dict[str, Any] | None, facts: dict[str, Any]) -> dict[str, Any] | None:
     """Read, decide, build and check, when the firm switched the build on and
-    the task has an exhibit plan; None, and nothing written, otherwise."""
+    the job has an exhibit plan; None, and nothing written, otherwise."""
     if not enabled(firm_data) or xp.load(data) is None:
         return None
     rows = decide(data, read_pages(data, firm_data, facts), firm_data)
@@ -753,7 +753,7 @@ def main(argv: list[str] | None = None) -> int:
     import yaml
 
     ap = argparse.ArgumentParser(prog="python -m tasks.drafting.exhibits", description=(__doc__ or "").split("\n")[0])
-    ap.add_argument("data", type=Path, help="a saved task's data directory (scope.json, corpus.json, raw/)")
+    ap.add_argument("data", type=Path, help="a saved job's data directory (scope.json, corpus.json, raw/)")
     ap.add_argument("--firm", type=Path, required=True, help="the firm's drafting-firm.yaml")
     ap.add_argument("--work", type=Path, help="where to write (default: <data>/../exhibits.replay)")
     a = ap.parse_args(argv)

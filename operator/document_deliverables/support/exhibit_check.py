@@ -82,8 +82,8 @@ _TASKS = Path(__file__).resolve().parents[2] / "runners" / "tasks" / "tasks"
 
 @functools.cache
 def tasks_module(rel: str) -> Any:
-    """A runner module that imports only the standard library, read from this checkout by its path: the runner
-    is never put on the path here (an overlay test that puts it there hides Hermes' own ``tools``)."""
+    """A jobs-runner module that imports only the standard library, read from this checkout by its path: the jobs
+    runner is never put on the path here (an overlay test that puts it there hides Hermes' own ``tools``)."""
     path = _TASKS / rel
     spec = importlib.util.spec_from_file_location(f"_jobs_by_path_{path.stem}", path)
     if spec is None or spec.loader is None:
@@ -174,7 +174,7 @@ def foreign(text: str, people: list[dict[str, Any]], today: date | None = None) 
 
 
 def page_texts(data: bytes) -> list[str] | None:
-    """Each page's text layer, read by MuPDF (the tasks venv's ``pymupdf``; pypdf, read page by page in Python, took
+    """Each page's text layer, read by MuPDF (the jobs venv's ``pymupdf``; pypdf, read page by page in Python, took
     ten times as long on a long exhibit and stalled a check); by pypdf when MuPDF is not installed or does not open
     the file; None when it is no PDF code can open."""
     got = _mupdf_texts(data)
@@ -183,7 +183,7 @@ def page_texts(data: bytes) -> list[str] | None:
 
 def _mupdf_texts(data: bytes) -> list[str] | None:
     try:
-        import pymupdf  # pyright: ignore[reportMissingImports] - the tasks venv has it; CI may not
+        import pymupdf  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
 
         pymupdf.TOOLS.mupdf_display_errors(False)  # a damaged file is a fallback here, never stderr noise
         with pymupdf.open(stream=data, filetype="pdf") as doc:
@@ -219,7 +219,7 @@ def _lines(layout: dict[str, Any]) -> str:
 
 def _pypdf_texts(data: bytes) -> list[str] | None:
     try:
-        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the tasks venv has it; CI may not
+        from pypdf import PdfReader  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
 
         return [p.extract_text() or "" for p in PdfReader(io.BytesIO(data)).pages]
     except Exception:  # noqa: BLE001 - a file that does not open has no page to read
@@ -241,7 +241,7 @@ class Texts:
 
 
 def bill(row: dict[str, Any], home: Path | None = None) -> bool:
-    """A bill by the drafting kind's own rule: its name and folder, under the seat's own patterns when read."""
+    """A bill by the drafting lane's own rule: its name and folder, under the seat's own patterns when read."""
     rs = tasks_module("drafting/response_scope.py")
     body = load(home / CASE_FILES / SCOPE) if home is not None else None
     # Its patterns alone: the module is read by path here, so its exhibit table (a package import) is never read.

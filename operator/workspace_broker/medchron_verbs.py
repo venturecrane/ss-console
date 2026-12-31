@@ -22,29 +22,29 @@ Peer gating, per verb:
                            could use to make a chronology omit medical records.
     medchron_units_backfill
                            uid 0 only, with NO agent tool (2026-10-29). Keeps the
-                           units of a task submitted before the broker kept them
+                           units of a job submitted before the broker kept them
                            (``medchron_identity.backfill``), read by
-                           ``tasks.medchron.units_backfill`` from the runner's task dir.
+                           ``tasks.medchron.units_backfill`` from the runner's job dir.
                            An update reuses the date of birth it keeps, so the
-                           date must come from the task's own envelope on the
+                           date must come from the job's own envelope on the
                            seat, never from a conversation.
     medchron_covered_recompute
                            uid 0 only, with NO agent tool (2026-10-29). Replaces
-                           a DELIVERED task's coverage record with one recomputed
-                           from its task dir by ``tasks.medchron.covered_backfill``
+                           a DELIVERED job's coverage record with one recomputed
+                           from its job dir by ``tasks.medchron.covered_backfill``
                            (``medchron_coverage.recompute``): a joint matter's
                            record had every cited exhibit uncovered. An update
                            skips what the record covers, so a conversation
                            must never reach it.
                            A ``redo`` (``medchron_redo``) is uid 0 only.
     medchron_task_resume    uid 0 only, and with NO agent tool (ss#2903). Asks the
-                           runner daemon to re-run a FAILED task from the stages
+                           runner daemon to re-run a FAILED job from the stages
                            its state file has not finished, instead of paying for
                            a fresh one. Requires a reason and the stages the fix
                            touched; only a person knows a defect is fixed. Also
-                           takes a task HELD at the final audit gate (reason
+                           takes a job HELD at the final audit gate (reason
                            `audit coverage: ...`), which re-enters at the audit
-                           stage on its cached verdicts; and a task HELD on the
+                           stage on its cached verdicts; and a job HELD on the
                            cycle page allowance when the request carries SMD's
                            approved overage (``allowance_approved_pages`` +
                            ``allowance_approved_by``, from ``tasks.medchron.allowance
@@ -52,10 +52,10 @@ Peer gating, per verb:
                            HELD by its independent review (``update_held: the
                            independent review ...``), after SMD records the
                            correction with ``tasks.medchron.update_decide``; and a
-                           task HELD on ``monthly_budget_usd`` or
+                           job HELD on ``monthly_budget_usd`` or
                            ``per_job_cap_usd`` when the request carries
                            ``limit_raised_by`` (``tasks.medchron.allowance
-                           resume-limit``, after SMD raised it); and a task HELD
+                           resume-limit``, after SMD raised it); and a job HELD
                            at the visit check (``visit_check held: ...``), which
                            re-runs that check in full. Every other hold stays
                            refused.
@@ -134,9 +134,9 @@ VERBS = (
 #: several hundred document ids, and `project()` returns them three times over
 #: (the raw `covered_json` plus both parsed keys), so twenty rows of them is
 #: hundreds of kilobytes landing in a client-facing turn on a 1 vCPU / 1GB seat.
-#: The arrays are what an update needs, and an update asks by matter or by task.
+#: The arrays are what an update needs, and an update asks by matter or by job.
 def _with_hold_class(task: dict[str, Any], work_kind: str) -> dict[str, Any]:
-    """A held task carries its firm-safe ``hold_class`` beside the reason
+    """A held job carries its firm-safe ``hold_class`` beside the reason
     (2026-10-13): the token is what the DELIVER turn may word for the firm; the
     reason is SMD's technical record and is never relayed. Additive: a caller
     that does not read the key is unchanged."""
@@ -145,7 +145,7 @@ def _with_hold_class(task: dict[str, Any], work_kind: str) -> dict[str, Any]:
     return task
 
 
-#: `uncovered_reasons` leaves list views too (counts only); the single-task
+#: `uncovered_reasons` leaves list views too (counts only); the single-job
 #: read keeps it, which is where a follow-up about an unread file looks.
 _COVERAGE_KEYS = ("covered_json", "covered_document_ids", "uncovered_document_ids", "uncovered_reasons")
 
@@ -198,7 +198,7 @@ class MedchronVerbs:
     @classmethod
     def build(cls, broker: BrokerContext, *, audit_db_path: str | None, queue_dir: str | None) -> MedchronVerbs:
         """From a live Broker. The ledger is enabled only when the audit ledger
-        is (a task that cannot be recorded must not be queued) and the entrypoint
+        is (a job that cannot be recorded must not be queued) and the entrypoint
         exported the queue dir; otherwise the verbs answer fail-closed."""
         ledger = None
         audit_writer = broker.ledger
@@ -206,9 +206,9 @@ class MedchronVerbs:
             ledger = MedchronLedger(audit_db_path, queue_dir)
 
         def audit_append(row: dict[str, Any]) -> Any:
-            # Unreachable without a ledger: the task ledger above exists only
+            # Unreachable without a ledger: the job ledger above exists only
             # when the audit ledger does, and every verb refuses first when
-            # the task ledger is absent. Refuse rather than AttributeError.
+            # the job ledger is absent. Refuse rather than AttributeError.
             if audit_writer is None:
                 raise ValueError("medchron verbs have no audit ledger on this broker")
             return audit_writer.append(row)
@@ -227,7 +227,7 @@ class MedchronVerbs:
         """The ledger, narrowed.
 
         ``handle`` refuses before any of these methods run when the ledger is
-        absent (a task that cannot be recorded must not be queued), but that
+        absent (a job that cannot be recorded must not be queued), but that
         guard does not narrow ``self.ledger`` for a type checker across a method
         call, so every use read as an attribute on ``None``. Raising here keeps
         the fail-closed behaviour identical if one is ever reached another way.
@@ -258,7 +258,7 @@ class MedchronVerbs:
             # adjacent reason.
             "medchron_backfill_covered": is_root,
             # ROOT only, no agent tool: an update reuses the date of birth this
-            # keeps, so it comes from the task's own envelope on the seat.
+            # keeps, so it comes from the job's own envelope on the seat.
             "medchron_units_backfill": is_root,
             # ROOT only, no agent tool: rewrites what a delivered chronology
             # covered, which an update skips (same reason as the backfill above).
@@ -354,9 +354,9 @@ class MedchronVerbs:
         pages, by, why, task_id = medchron_credits.validate(request)
         row = self._db.read(task_id) if task_id else None
         if task_id and row is None:
-            raise ValueError(f"no such task {task_id}; nothing was credited")
+            raise ValueError(f"no such job {task_id}; nothing was credited")
         credit = self._db.add_credit(pages=pages, by=by, why=why, task_id=task_id)
-        # The billing record: pages, who, the task, the credit's id. `why` stays
+        # The billing record: pages, who, the job, the credit's id. `why` stays
         # in the ledger row (free text a person typed); billing reads it there
         # by `credit_id`.
         self._audit(
@@ -374,7 +374,7 @@ class MedchronVerbs:
         return {"ok": True, "credit": credit, "allowance": state}
 
     def _status(self, request: dict[str, Any], peer_uid: int | None = None) -> dict[str, Any]:
-        """``medchron_task_status``: one task, one matter's coverage, or the recent list."""
+        """``medchron_task_status``: one job, one matter's coverage, or the recent list."""
         task_id = str(request.get("task_id") or "")
         matter_id = str(request.get("matter_id") or "")
         if task_id and matter_id:
@@ -388,7 +388,7 @@ class MedchronVerbs:
             if row is None:
                 return {"ok": True, "job": None}
             task = _with_hold_class(medchron_progress.with_clients(self._db, [self._db.project(row)])[0], "medchron")
-            # 2026-10-29: the pages SMD waived on this task's work
+            # 2026-10-29: the pages SMD waived on this job's work
             # (`tasks.medchron.allowance credit --job`), 0 when none. The
             # Operator says the waiver sentence only when this is > 0.
             task["smd_page_credit_pages"] = self._db.task_credited_pages(task_id)
@@ -396,7 +396,7 @@ class MedchronVerbs:
                 # A redo: the seat sends its reply, and the runner holds it
                 # when the firm has had a newer chronology since (``medchron_redo``).
                 task.update({"redo_of": row["redo_of"], "redo_newer": medchron_redo.newer_delivery(self._db, task_id)})
-            if reply_in_code(row):  # the workspace's delivery: the seat sends the broker's words
+            if reply_in_code(row):  # the work runner's delivery: the seat sends the broker's words
                 task["reply_in_code"] = True
             if row.get("reply_sent_at"):  # the seat closes a late one with no page (``workspace_take._reply_went``)
                 task["reply_sent_at"] = row["reply_sent_at"]
@@ -413,7 +413,7 @@ class MedchronVerbs:
         return {"ok": True, "jobs": medchron_progress.with_clients(self._db, tasks)}
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
-        """Ask the runner daemon to re-run a FAILED task, one HELD at the final
+        """Ask the runner daemon to re-run a FAILED job, one HELD at the final
         audit gate or the visit check (`medchron_resumable.audit_gate_hold`), one HELD on the cycle
         page allowance when the request carries SMD's approved overage
         (`allowance_overage`), or one HELD on a dollar limit SMD raised
@@ -422,14 +422,14 @@ class MedchronVerbs:
         This writes a MARKER into the queue dir and nothing else. It cannot do
         the re-queue itself: `jobs/` is root:tasks 0710 and this process is
         workspace-broker (uid 10001, groups workspace-connectors and
-        audit-readers), so it can neither read a task's envelope nor tell a wiped
-        task dir from a present one. The daemon is root, owns `jobs/`, and is the
+        audit-readers), so it can neither read a job's envelope nor tell a wiped
+        job dir from a present one. The daemon is root, owns `jobs/`, and is the
         only writer of daemon state -- the same division the sticky-stop release
         already uses. `.resume-` leads with a dot so the daemon's queue scan,
         which skips dotfiles, can never mistake one for an envelope.
 
         The ledger row is NOT moved here. The daemon records `running` when it
-        actually starts, so a marker that never gets resolved (the task dir was
+        actually starts, so a marker that never gets resolved (the job dir was
         wiped) leaves the row saying exactly what is true: still failed (or
         still held).
         """
@@ -448,15 +448,15 @@ class MedchronVerbs:
             raise ValueError("medchron_task_resume requires redo: a list of stage names, [] when the fix reopens none")
         row = self._db.read(task_id)
         if row is None:
-            raise ValueError(f"no such task {task_id}")
+            raise ValueError(f"no such job {task_id}")
         overage = allowance_overage(request, row)
         raised = limit_raised(request, row)
         if overage is None and raised is None and row["state"] != "failed" and not audit_gate_hold(row):
             raise ValueError(
-                f"task {task_id} is {row['state']}, not failed; only a failed task or one held at the audit gate "
+                f"job {task_id} is {row['state']}, not failed; only a failed job or one held at the audit gate "
                 "or the visit check resumes"
             )
-        # The refusal a person cannot reasonably work out alone: a LATER task for
+        # The refusal a person cannot reasonably work out alone: a LATER job for
         # the same work may already have delivered it. `active_duplicate` does
         # not cover this -- it exempts terminal rows and is only called on
         # submit -- and resuming the stale one re-uploads onto a matter that
@@ -464,7 +464,7 @@ class MedchronVerbs:
         twin = self._db.work_twin(task_id)
         if twin is not None:
             raise ValueError(
-                f"task {twin['id']} carries the same work and is {twin['state']}; "
+                f"job {twin['id']} carries the same work and is {twin['state']}; "
                 f"resuming {task_id} would deliver it twice"
             )
         self._db.queue_dir.mkdir(parents=True, exist_ok=True)
@@ -475,7 +475,7 @@ class MedchronVerbs:
         ):
             # A release files the work past the pre-delivery review's findings
             # (or past a dry run); a stage refusal has nothing to release past.
-            raise ValueError(f"task {task_id} is not held by the pre-delivery review; release_review does not apply")
+            raise ValueError(f"job {task_id} is not held by the pre-delivery review; release_review does not apply")
         stages = [s.strip() for s in redo] + [s for s in extras.pop("redo", []) if s not in redo]
         payload = {
             "task_id": task_id,
@@ -504,11 +504,11 @@ class MedchronVerbs:
         if refused is not None:
             return {"ok": True, "accepted": False, "reason": refused}
         try:
-            # A redo (root only, 2026-12-02) rebuilds the delivered task's
+            # A redo (root only, 2026-12-02) rebuilds the delivered job's
             # envelope from the ledger; ``redo_of`` rides it after validation.
             redo = medchron_redo.parse(request)
             # An update names the client and takes the date of birth from the
-            # delivered task's own units (medchron_identity, 2026-10-29).
+            # delivered job's own units (medchron_identity, 2026-10-29).
             raw = medchron_redo.raw_envelope(self._db, redo, request.get("envelope") or {})
             valid = validate_envelope(medchron_identity.fill_update_dobs(self._db, raw))
             envelope = medchron_redo.mark(valid, redo)
@@ -550,7 +550,7 @@ class MedchronVerbs:
         # chronology is an UPDATE the agent mis-routed (2026-10-13: a $150 full
         # run queued on a client matter). Refused with the update shape so the
         # agent resubmits in the same turn. After the duplicate check, so a live
-        # twin is still named by its task id.
+        # twin is still named by its job id.
         routed = delivered_refusal(
             envelope,
             lambda mid, clients: delivered_count(self._db, mid, clients),
@@ -561,14 +561,14 @@ class MedchronVerbs:
         if (routed is not None and not handing) or (redo is not None and redo["check_only"]):
             return medchron_redo.not_queued(routed, envelope)
         # A spent allowance does not refuse (the Captain, 2026-12-05: going over
-        # a cost limit is the client's choice, never a refusal). The task is
+        # a cost limit is the client's choice, never a refusal). The job is
         # queued with what remains, possibly 0 pages, and holds on the page
         # allowance before its first paid stage, exactly as an over-allowance
-        # task always has (``limits.check_before_first_paid``); SMD's
+        # job always has (``limits.check_before_first_paid``); SMD's
         # ``tasks.medchron.allowance approve`` releases it with the overage the
         # firm agreed to, and ``decline`` ends it. The dollar limits bind as ever.
         # An update carries the delivered rows' cited sources: the delivered
-        # task dirs it would otherwise read them from are wiped after 72 hours.
+        # job dirs it would otherwise read them from are wiped after 72 hours.
         envelope = {**envelope, **cited_block(self._db, envelope)}
         earlier = self._earlier_attempt(envelope)
         task_id = self._db.submit(envelope, remaining=state["remaining"])
@@ -591,7 +591,7 @@ class MedchronVerbs:
         self, task_id: str, envelope: dict[str, Any], remaining: int, earlier: str | None, dob_sources: list[str]
     ) -> None:
         """The SUBMITTED row. A resubmission of the same work replaces the earlier
-        task: its run record says so, so neither task is counted as needing nobody.
+        job: its run record says so, so neither job is counted as needing nobody.
         ``dob_sources``: the document ids a date of birth was read from, when the
         Operator submitted on two documents that agree (never the date)."""
         replaces = run_meta.check({"event": "replaces", "by": "firm", "replaces": earlier}) if earlier else None
@@ -609,7 +609,7 @@ class MedchronVerbs:
         self._audit(AUDIT_TYPE["submitted"], run_meta.add(meta, replaces), envelope["matter"]["id"])
 
     def _earlier_attempt(self, envelope: dict[str, Any]) -> str | None:
-        """The newest earlier task carrying this envelope's work, in any state."""
+        """The newest earlier job carrying this envelope's work, in any state."""
         conn = self._db._connect()
         try:
             row = conn.execute(
@@ -634,8 +634,8 @@ class MedchronVerbs:
 
         ``requested_by`` is the verified sender of the request email, which the
         overlay fills and the agent has no field for, so it is one address and
-        is compared whole. A redo is root's own act on a task already asked for,
-        and carries that task's requester as it was recorded; it is not asked.
+        is compared whole. A redo is root's own act on a job already asked for,
+        and carries that job's requester as it was recorded; it is not asked.
         """
         claimed = str(envelope.get("requested_by") or "").strip().lower()
         admins = admins_from_customer_yaml(self.customer_yaml)
@@ -664,12 +664,12 @@ class MedchronVerbs:
         if not task_id or state not in STATES or not isinstance(fields, dict):
             raise ValueError("medchron_task_record requires task_id, a known state, and a fields object")
         wake = fields.pop("wake", None)  # audit-only metadata (a lost deliver wake), never a column
-        store = page_store_meta.take(fields)  # audit-only: the task's page-store counts
+        store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py)
-        # A workspace task's own record: its debit date, SMD's approved overage (``medchron_resumable``).
+        # A work-runner job's own record: its debit date, SMD's approved overage (``medchron_resumable``).
         overage = workspace_record(fields, state, self._db.read, task_id)
         medchron_redo.mark_hand(state, fields, run)
-        before = self._db.read(task_id) or {}  # this kind's row carries no prev_state
+        before = self._db.read(task_id) or {}  # this lane's row carries no prev_state
         addition = fields.get(medchron_addition.FIELD)  # files SMD added by hand to a delivered chronology
         row = self._db.record(task_id, state, fields)
         # A redo's delivery supersedes the chronology it rebuilt (once) and
@@ -700,7 +700,7 @@ class MedchronVerbs:
             }
         if state == "delivered" and isinstance(fields.get("delivery"), dict):
             meta.update(medchron_redo.delivered_meta(fields["delivery"]))
-        # The kind gate's note, the workspace's release, its notes on a running task and its take after a
+        # The lane gate's note, the workspace's release, its notes on a running job and its take after a
         # release: rows of their own, never a second "Started" or "Is building" line (``medchron_take``).
         action = record_audit_type(before, state, lambda: self._db.was_released(task_id)) or AUDIT_TYPE[state]
         if isinstance(addition, dict):  # never a second "delivered" row (medchron_addition.py)
@@ -765,10 +765,10 @@ class MedchronVerbs:
         return {"ok": True, "job": projected}
 
     def _units_backfill(self, request: dict[str, Any]) -> dict[str, Any]:
-        """Keep a pre-2026-10-29 task's units, read from its task dir on the seat.
+        """Keep a pre-2026-10-29 job's units, read from its job dir on the seat.
 
         Returns the closed outcome only. The audit row (on a write) carries the
-        task id and the unit count, never a name or a date: the audit log is not
+        job id and the unit count, never a name or a date: the audit log is not
         a copy of the units.
         """
         task_id = str(request.get("task_id") or "")
@@ -787,8 +787,8 @@ class MedchronVerbs:
         return {"ok": True, "task_id": task_id, "outcome": outcome, "dry_run": dry_run}
 
     def _covered_recompute(self, request: dict[str, Any]) -> dict[str, Any]:
-        """Replace a delivered task's coverage record (``medchron_coverage.recompute``).
-        The audit row carries the task id and the set sizes before and after,
+        """Replace a delivered job's coverage record (``medchron_coverage.recompute``).
+        The audit row carries the job id and the set sizes before and after,
         never the ids: the audit log is not a copy of the record."""
         task_id = str(request.get("task_id") or "")
         if not task_id:

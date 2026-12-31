@@ -3,12 +3,12 @@ on a seat's installed layout rules and an accepted library file: READ ONLY.
 
 Given the seat's compiled layout rules file (as the spec applier installed it), the slot's
 accepted file (the seat-kept copy) and the firm's drafting inputs, it lays the
-rules the way a task lays them (``firm_rules.for_class``), decides each layout
+rules the way a job lays them (``firm_rules.for_class``), decides each layout
 property's winner (``layout_precedence.decide``), and asks the real format check
 whether each holds on a fictional brief laid into the file
-(``firm_rules.probe_new_fails``, the probe a task runs before any paid draft).
+(``firm_rules.probe_new_fails``, the probe a job runs before any paid draft).
 With ``edited``, a firm's later save of the file: it is taken as the firm's own
-edit, later than every installed rule, met by the task that holds the copy it
+edit, later than every installed rule, met by the job that holds the copy it
 replaces, which is the case the order is built for.
 
 It prints counts, rule ids, key names and winners only; never a word of any

@@ -5,7 +5,7 @@ The model reads the email and passes what it asks for as values, each with the
 person's exact words. Code decides everything else: who asked, the email's id
 and its text are filled HERE from the turn's verified inbound origin; the
 broker checks every quote is in that text, that the sender may ask, and that
-the seat has the work switched on; and the first task moves nothing. It makes
+the seat has the work switched on; and the first job moves nothing. It makes
 the list of what would move, which the broker emails with one question. The
 yes to that question is the only thing that calls ``staff_reassign_move``, and
 the list it moves is the one the broker holds, never one passed here.
@@ -115,7 +115,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         'but leave 2291 with her"), pass list and the whole request as it now stands: everything the '
         "earlier emails asked for that still holds, with this change in it, each value with its words "
         "from whichever of those emails says it. A new list takes the old one's place. It answers "
-        "with a task id, or a reason to relay as it comes back.",
+        "with a job id, or a reason to relay as it comes back.",
         _schema(
             {
                 "from": _named("name", "Whose cases move, as the email names them.", 6),

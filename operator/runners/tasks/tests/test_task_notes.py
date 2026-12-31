@@ -1,21 +1,21 @@
-"""A stopped drafting task pages SMD once and its requester is told nothing
+"""A stopped drafting job pages SMD once and its requester is told nothing
 (Captain, 2026-11-06, tasks/task_notes.py).
 
 THE RULES, each with the mutation that breaks it:
 
-1. A held or failed drafting task raises ONE ``job_stopped`` alert, naming the
-   task, its state, its class and its reason, and saying the requester was not
+1. A held or failed drafting job raises ONE ``job_stopped`` alert, naming the
+   job, its state, its class and its reason, and saying the requester was not
    told; the daemon never asks the broker to send (no ``task_note_send``).
-   Mutation: route stopped tasks through ``_send_delivered`` and the send is
+   Mutation: route stopped jobs through ``_send_delivered`` and the send is
    asked for.
-2. A delivered task is not paged: its wake turn sends it.
-3. One ``job_stopped`` alert per task state (the broker's reply key). Mutation:
+2. A delivered job is not paged: its wake turn sends it.
+3. One ``job_stopped`` alert per job state (the broker's reply key). Mutation:
    drop ``unit=`` in ``_page_stopped`` and a second state in one attempt is
    never paged.
-4. A lost wake on a delivered task has the broker send its reply in code and
-   says so; on a stopped task it sends nothing and says nobody was told.
-5. A task waiting on its kind's proof run is paged once, nothing sent.
-6. Only code-sent kinds of work; a broker that cannot be reached still pages.
+4. A lost wake on a delivered job has the broker send its reply in code and
+   says so; on a stopped job it sends nothing and says nobody was told.
+5. A job waiting on its lane's proof run is paged once, nothing sent.
+6. Only code-sent lanes; a broker that cannot be reached still pages.
 """
 
 from __future__ import annotations
@@ -30,8 +30,8 @@ TASK = "01DRAFTJ0B000000000000000A"
 
 
 class NoteClient(dl.FakeClient):
-    """The drafting kind's fake broker; ``task_note_send`` answers like the real
-    one for a delivered task (it is never asked for a stopped one)."""
+    """The drafting lane's fake broker; ``task_note_send`` answers like the real
+    one for a delivered job (it is never asked for a stopped one)."""
 
     def __init__(self, outcome: str = "sent") -> None:
         super().__init__()
@@ -117,7 +117,7 @@ def test_an_unreachable_broker_still_pages(tmp_path):
     """Rule 6."""
     work_kind, client = _work_kind(tmp_path)
     client.down = True
-    assert task_notes.tell(work_kind, TASK, why="the task ended failed") == "failed"
+    assert task_notes.tell(work_kind, TASK, why="the job ended failed") == "failed"
     assert "could not be read; nothing was sent" in _alerts(client)[-1]["detail"]
 
 
@@ -148,7 +148,7 @@ def test_a_lost_wake_on_a_stopped_task_sends_nothing(tmp_path):
 
 
 def test_other_work_kinds_are_not_paged(tmp_path):
-    """Rule 6: only the code-sent kinds of work."""
+    """Rule 6: only the code-sent lanes."""
     work_kind, client = _work_kind(tmp_path)
     work_kind.WORK_KIND = "demand"
     assert task_notes.tell(work_kind, TASK, why="t") == task_notes.NOT_OWED
@@ -171,7 +171,7 @@ def test_the_page_names_the_stop_class(row, cls):
 
 @pytest.mark.usefixtures("real_work_kind_gate")
 def test_a_task_waiting_on_its_work_kinds_proof_is_paged_once_and_told_nothing(tmp_path):
-    """Rule 5. FALSIFIER: on the parent commit the waiting task's requester is
+    """Rule 5. FALSIFIER: on the parent commit the waiting job's requester is
     sent a "we are checking it" note (``task_note_send``)."""
     work_kind, client = _work_kind(tmp_path)
     (work_kind.run_dir / work_kind_proof.AUTHORED_NAME).write_text("schema: 1\nlanes: {}\nrevoked: []\n")

@@ -93,7 +93,7 @@ def test_cron_is_implemented() -> None:
 
 
 def _authors(doc: dict, owner: str) -> bool:
-    """The same predicate boot asks (shared/capabilities.py): a kind key is
+    """The same predicate boot asks (shared/capabilities.py): a lane key is
     authored when a persona enables its skill, a connector key when an
     enabled connector binds one of its backends."""
     if owner in capabilities.WORK_KINDS:

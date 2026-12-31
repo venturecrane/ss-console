@@ -2,7 +2,7 @@
 binding's new-message mode (a scheduled litigation list, a negotiation notice,
 a new-message SMD note), held apart from ``reply_binding`` (its size ceiling).
 
-The recipient is never named by a caller: it is the task's requester, who must
+The recipient is never named by a caller: it is the job's requester, who must
 still be a Named Administrator AND an authored ``scheduled_recipients`` entry of
 that kind's skill, re-read from the live customer.yaml at bind and at send time.
 """

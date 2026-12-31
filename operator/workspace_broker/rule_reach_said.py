@@ -150,7 +150,7 @@ def administrator(broker: BrokerContext, sender: str) -> bool:
 
 
 def _thread(broker: BrokerContext, internet_id: str) -> list[tuple[dict[str, Any], bool]]:
-    """The handed request rows of this email's thread, each with whether it holds the email itself. A row that ended
+    """The hand-over rows of this email's thread, each with whether it holds the email itself. A row that ended
     because its email asked for nothing held no work."""
     if broker.msgraph is None:
         raise ForSmd("there is no mailbox to read the email's thread in")
@@ -169,7 +169,7 @@ def _thread(broker: BrokerContext, internet_id: str) -> list[tuple[dict[str, Any
 
 
 def _of_row(row: dict[str, Any], own_email: bool) -> set[str]:
-    """What each piece of work on a handed request row makes: a document kind, else ``?`` and its work kind, else ``""``
+    """What each piece of work on a hand-over row makes: a document kind, else ``?`` and its work kind, else ``""``
     (not known). The row an email of its own opened says nothing until a piece of work is on it."""
     tasks, found = handed.tasks_of(task_intake._json(row["envelope_json"])), set()
     for task in tasks:

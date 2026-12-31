@@ -15,7 +15,7 @@ The gate asks the one rule the file is chosen by at render
 here first: no pin and nothing accepted, a pin or an accepted file that is SMD's
 starter or made from it (by the marks the starter writes into its properties,
 never by the role styles every render adds), an accepted file
-the seat holds no copy of or whose contract the task cannot read, a ledger that
+the seat holds no copy of or whose contract the job cannot read, a ledger that
 cannot be read (``firm_base_unfit``, the code the render stops with). A class
 listed in ``EXEMPLARS_REQUIRED`` also needs the firm's finished documents
 pinned (``classes.<class>.exemplars``); it stops with the detail ``voice``
@@ -42,7 +42,7 @@ BASE, VOICE = "base", "voice"
 #: (``classes.<class>.exemplars``). Closed and in code; empty until the firm's
 #: finals are pinned, because a listed class with none stops every request of it.
 EXEMPLARS_REQUIRED: tuple[str, ...] = ()
-#: What was done before the gate stops a task: on its first attempt nothing was
+#: What was done before the gate stops a job: on its first attempt nothing was
 #: paid or filed; on a resume, what was paid before stays paid and nothing more is.
 BEFORE_SPEND = "nothing was started"
 ON_RESUME = "nothing more was started and nothing was filed"

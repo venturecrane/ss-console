@@ -2,7 +2,7 @@
 closes quietly (2026-12-10, ``shared.review_answered``).
 
 THE FAILURE (fields only). A staff records request's reply was held for SMD's
-review. SMD answered the request by hand within the hour (a note task delivered
+review. SMD answered the request by hand within the hour (a note job delivered
 in the same thread); a day later
 the review ran out and SMD was paged "a reply did not go out". Every value
 here is invented."""

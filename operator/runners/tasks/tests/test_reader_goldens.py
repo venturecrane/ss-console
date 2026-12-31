@@ -1,6 +1,6 @@
-"""How every kind reads a firm's file, downloads it, and names it, recorded from today's code.
+"""How every lane reads a firm's file, downloads it, and names it, recorded from today's code.
 
-Wave 5 puts every kind of work on one reader (``tasks/matter/``), one downloader and
+Wave 5 puts every jobs lane on one reader (``tasks/matter/``), one downloader and
 one store of paid page text, moves the connector to reading page by page, and
 de-doubles the file names a firm and a model are shown. This family is the
 instrument that proves each of those moves changed only what it names. It
@@ -8,10 +8,10 @@ records at the process edges only (``reader_kit``: the model client, the seat,
 sleep, the file tree), so a PR that moves code between modules changes no cell
 and needs no instrument entry. The cells:
 
-* ``lanes/<kind>``: every fixture (``reader_fixtures``) through the kind's own
+* ``lanes/<lane>``: every fixture (``reader_fixtures``) through the lane's own
   entry point (``reader_lanes``): its text page by page, its record, the pages
   sent to paid reading (page, render size, request shape), the deferred pages
-  and failure records as the kind of work writes them, and the store the run leaves;
+  and failure records as the lane writes them, and the store the run leaves;
   litigation also pins ``textcache.method_version`` for three model ids.
 * ``pulls/<site>/<scenario>``: each download site (``reader_pulls``) through
   each scenario: the seat's mint and fetch calls in order, every sleep, and the

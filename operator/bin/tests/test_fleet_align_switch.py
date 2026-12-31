@@ -1,7 +1,7 @@
-"""A release run by hand moves a task seat's tasks bundle with its image, or refuses (2026-11-17).
+"""A release run by hand moves a lane seat's jobs bundle with its image, or refuses (2026-11-17).
 
 On 2026-11-17 a laptop ran `fleet release <img> --only <client seat>`. The
-tick reads the tasks bundle switch from its environment, where release-tick.yml
+tick reads the jobs bundle switch from its environment, where release-tick.yml
 puts the repository variable; the laptop had no such environment, so the
 aligner (bundle_align.py) was silently off, the image booted on the older
 bundle, the seat's self-test refused it, and the seat was rolled back and sat
@@ -11,12 +11,12 @@ cli.main and the real ImageRollout on the repo's fakes, each test naming its
 falsifier:
 
   switch absent from the environment, the repository variable true: aligned
-  the switch cannot be read, a task seat: refused before any deploy
+  the switch cannot be read, a lane seat: refused before any deploy
   the switch readably off, on all three paths (laptop, CI's urgent run with the
     variable unset, the tick): deployed as the tick deploys, pointer untouched,
     the run and the row say "bundle alignment: OFF (switch off)"
   --no-bundle-align on an unreadable switch: deployed, marked the same way
-  a seat that authors no kind of work: released whatever the switch says
+  a seat that authors no lane: released whatever the switch says
   the switch in the environment: no GitHub read
   the tick: the environment alone decides
   a rollback the re-smoke could not verify by any route: UNVERIFIED, exit 1
@@ -45,7 +45,7 @@ from bin.tests.fleet_fakes import DIGEST, FakeFly, FakeR2, FakeStore
 from bin.tests.test_fleet_bundle_align import FLOOR, OLD, SEAT, VERSIONS, _world
 from bin.tests.test_fleet_bundles import WORK_KIND_YAML, NO_WORK_KIND_YAML, _repo_with
 
-CORE = "scott"  # authors no kind of work
+CORE = "scott"  # authors no job lane
 DEPLOY = "deploy rel-11111111-202610190000"
 
 
@@ -72,7 +72,7 @@ RINGS = [Ring(0, [SEAT]), Ring(1, [CORE])]
 
 
 def _hand_world(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, gh: Result | Exception, *checks: Check):
-    """cli.main on a repo where ap-staging authors a kind of work and scott does not, with the
+    """cli.main on a repo where ap-staging authors a lane and scott does not, with the
     real ImageRollout of test_fleet_bundle_align (its deploy and pointer writes logged)."""
     monkeypatch.delenv(BUNDLE_SWITCH, raising=False)
     w, ev, r2 = _world(*checks)
@@ -163,7 +163,7 @@ def test_the_urgent_ci_release_with_the_variable_unset_behaves_as_main_did(tmp_p
     """release-tick.yml's urgent one-seat image run, args as the workflow passes them,
     with BUNDLE_RELEASE_ENABLED arriving as "" (the repository variable unset): the image
     deploys with the pointer untouched, as on main, and GitHub is not asked. FALSIFIER:
-    treat "" as unreadable and the urgent release to a task seat becomes impossible."""
+    treat "" as unreadable and the urgent release to a lane seat becomes impossible."""
     w, ev, r2, ctx, runner, _asked = _hand_world(tmp_path, monkeypatch, Result(1, "", "unused"))
     r2.put_json(image_key(DIGEST, "image-capabilities.json"), {"schema_version": 1, "selftest": True})
     monkeypatch.setenv(BUNDLE_SWITCH, "")
@@ -184,12 +184,12 @@ def test_no_bundle_align_deploys_an_unreadable_switch_anyway_and_says_so(tmp_pat
 
 
 def test_a_seat_that_authors_no_work_kind_still_releases_with_the_switch_unreadable(tmp_path, monkeypatch) -> None:
-    """FALSIFIER: refuse whenever the switch cannot be read, kind or not, and scott is refused."""
+    """FALSIFIER: refuse whenever the switch cannot be read, lane or not, and scott is refused."""
     w, ev, _r2, ctx, _runner, _asked = _hand_world(tmp_path, monkeypatch, Result(1, "", "HTTP 401"))
     assert _release(ctx, w, "--only", CORE) == 0
     assert ev.log == [DEPLOY] and w.store.states() == {CORE: "done"}
     assert not w.store.rollouts[next(iter(w.store.rollouts))]["detail"].startswith(OFF_MARK)
-    assert any("no seat in this run authors a kind of work" in m for m in w.logs)
+    assert any("no seat in this run authors a job lane" in m for m in w.logs)
 
 
 def test_a_full_hand_release_with_the_switch_unreadable_is_refused_for_its_work_kind_seat(

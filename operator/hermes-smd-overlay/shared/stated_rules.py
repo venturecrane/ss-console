@@ -256,8 +256,8 @@ def keep(
 ) -> tuple[rule_reading.Reading, dict[str, Any]]:
     """The one way anything is kept: ``item`` read a second time, then handed to the broker with the answer.
 
-    ``(the reading, the broker's answer)``. Unread, a new item is handed without one, and the broker holds it for
-    the sweeper; one the broker already holds is left there. ``may_go_back``: read as wrong, it is not handed at
+    ``(the reading, the broker's answer)``. Unread, a new item is handed over without one, and the broker holds it for
+    the sweeper; one the broker already holds is left there. ``may_go_back``: read as wrong, it is not handed over at
     all, since its writer has another try. Raises :class:`Refused` or :class:`Failed`.
     """
     reading = rule_reading.read(own_text, item, theirs)

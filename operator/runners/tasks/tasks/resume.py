@@ -1,9 +1,9 @@
 """Resume requests: a marker the broker drops, resolved by the root daemon.
 
-WHY THE WORK IS SPLIT THIS WAY (ss#2903). The broker cannot re-queue a task
+WHY THE WORK IS SPLIT THIS WAY (ss#2903). The broker cannot re-queue a job
 itself. `jobs/` is root:tasks 0710 and the broker runs as workspace-broker
 (uid 10001, groups workspace-connectors and audit-readers), so it can neither
-read a task's envelope nor tell a wiped task dir from a present one -- it would
+read a job's envelope nor tell a wiped job dir from a present one -- it would
 get EACCES, which is a third state indistinguishable from both "gone" and
 "fine". It writes `queue/.resume-<id>.json`, a directory it owns, and the
 daemon -- root, the only process that traverses `jobs/`, and the only writer of
@@ -11,7 +11,7 @@ daemon -- root, the only process that traverses `jobs/`, and the only writer of
 external condition the daemon polls, never a flag pushed into its state.
 
 The marker leads with a dot because `Daemon._queued()` skips dotfiles, so it
-can never be claimed as an envelope and run as a task named `.resume-...`.
+can never be claimed as an envelope and run as a job named `.resume-...`.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from . import run_record, smd_stop, stop_request, verdict as verdict_mod
 from .broker_client import BrokerError
 from .proof import review as _review
 
-#: The task-dir markers ``proof/review.gate`` reads: review.py's own constants,
+#: The job-dir markers ``proof/review.gate`` reads: review.py's own constants,
 #: so the daemon that writes them and the child that reads them cannot drift.
 RELEASE_MARKER: str = _review.RELEASE_MARKER
 REDO_MARKER: str = _review.REDO_MARKER
@@ -42,42 +42,42 @@ STOP_SIGNALS = frozenset({-signal.SIGTERM, -signal.SIGINT})
 #: A child that found ``.stop-request`` at a checkpoint and exited there
 #: (``stop_request.py``): stopped by the Machine, never by its own defect.
 CHECKPOINT_EXIT = stop_request.STOP_EXIT
-#: How long a kind of work waits for the daemon's own stop flag after its child died of
+#: How long a lane waits for the daemon's own stop flag after its child died of
 #: a stop signal: the same signal reaches the daemon's main thread, which sets
 #: the flag between bytecodes, so this is a race window and not a timeout.
 STOP_FLAG_GRACE_SECONDS = 5.0
-#: The outcomes that are a task's real ending. Recorded even during a stop:
+#: The outcomes that are a job's real ending. Recorded even during a stop:
 #: the work happened, and a re-run would only repeat it.
 FINISHED_OUTCOMES = verdict_mod.FINISHED_OUTCOMES
 
 
 def take_requests(d: Any) -> list[str]:
-    """Re-queue every task a marker asks for. Returns the ids actually re-queued.
+    """Re-queue every job a marker asks for. Returns the ids actually re-queued.
 
     Three fields are cleared or carried on the way through, each closing a hole
     that is real rather than hypothetical:
 
     * `finished_at` is cleared BEFORE `wipe_expired` runs in the same tick.
       `tick` wipes before it claims and the marker leaves `daemon.json`
-      otherwise untouched, so a task that crossed the 72 h window between the
+      otherwise untouched, so a job that crossed the 72 h window between the
       request and the claim would have its `data/` deleted and then silently
       restart from stage 1 at full price -- indistinguishable, from outside,
       from a successful resume.
     * `wake` is cleared. `_report` left one pending that describes the FAILURE,
-      and `dispatch_wakes` runs before the claim; firing it against a task that
+      and `dispatch_wakes` runs before the claim; firing it against a job that
       is running again is the duplicate deliver turn the daemon holds to be
       worse than a lost one.
     * `attempts` is left alone and `resumes` counted separately, so the
       per-attempt number stays usable for a future "resumed six times" guard.
 
-    A marker whose task dir or envelope is gone is refused and REMOVED, not left
+    A marker whose job dir or envelope is gone is refused and REMOVED, not left
     to be retried every tick: the artifacts a resume needs are gone, and the
     honest answer is the one the ledger already gives -- still failed. On a
-    kind of work that keeps run records the refusal is recorded on the row
+    lane that keeps run records the refusal is recorded on the row
     (``resume_refused``), so the person who asked can see their step did not
     take and resubmit (2026-11-17: before, it left only a log line).
 
-    On such a kind of work the marker's step (``run_record.marker_event``: a resume,
+    On such a lane the marker's step (``run_record.marker_event``: a resume,
     redo, release, or the ``*_decide`` / ``redo_doc`` tool that names itself)
     is kept as ``run_pending`` and rides the attempt's ``running`` record.
     """
@@ -94,18 +94,18 @@ def take_requests(d: Any) -> list[str]:
             continue
         env = d.task_dir(task_id) / "envelope.json"
         if not task_id or not env.is_file():
-            logger.error("resume %s refused: the task dir or its envelope is gone (wiped?)", task_id or marker.name)
+            logger.error("resume %s refused: the job dir or its envelope is gone (wiped?)", task_id or marker.name)
             marker.unlink(missing_ok=True)
             if task_id and run_record.on(d):
                 _record_refused(d, task_id, req)
             continue
         st = d._daemon_state(task_id)
         if st.get("state") == "delivered":
-            # A marker written for a task that has since DELIVERED (a decide tool
-            # run while the task ran on): resuming it would clear the delivery's
+            # A marker written for a job that has since DELIVERED (a decide tool
+            # run while the job ran on): resuming it would clear the delivery's
             # pending wake, so the firm would never hear, and re-queue an envelope
             # the claim then sets aside (the lifecycle matrix, 2026-11-17).
-            logger.error("resume %s refused: the task is delivered", task_id)
+            logger.error("resume %s refused: the job is delivered", task_id)
             marker.unlink(missing_ok=True)
             if run_record.on(d):
                 _record_refused(d, task_id, req)
@@ -116,10 +116,10 @@ def take_requests(d: Any) -> list[str]:
 
 
 def _requeue(d: Any, task_id: str, env: Any, st: dict[str, Any], req: dict[str, Any], marker: Any) -> None:
-    # SMD chose to run a task it once stopped: the old stop is spent. Its
+    # SMD chose to run a job it once stopped: the old stop is spent. Its
     # state goes back to the ledger's own word for it, ``failed``, which a
     # resume revives; left at ``stopped_by_smd``, ``smd_stop.stale_envelope``
-    # sets the re-queued envelope aside and the task never runs (A&P update
+    # sets the re-queued envelope aside and the job never runs (A&P update
     # 01M7WYTT, 2026-11-21: resume accepted, envelope moved to ended).
     smd_stop.clear(d.task_dir(task_id))
     (d.queue / f"{task_id}.json").write_text(env.read_text(encoding="utf-8"), encoding="utf-8")
@@ -163,10 +163,10 @@ def _record_refused(d: Any, task_id: str, req: dict[str, Any]) -> None:
 
 
 def start_run(d: Any, task_id: str, base: list[str]) -> list[str]:
-    """Mark the task running and return the runner argv for this attempt.
+    """Mark the job running and return the runner argv for this attempt.
 
     One call because the two are the same decision: `resume_redo` is CONSUMED
-    as the child is launched, so one request buys exactly one attempt and a task
+    as the child is launched, so one request buys exactly one attempt and a job
     that fails again parks again -- which is what stops a deterministic defect
     re-running every tick the way a cap-refused hold once did.
 
@@ -183,7 +183,7 @@ def start_run(d: Any, task_id: str, base: list[str]) -> list[str]:
     (d.task_dir(task_id) / stop_request.NAME).unlink(missing_ok=True)
     marker = d.task_dir(task_id) / RELEASE_MARKER
     if st.get("resume_release"):
-        # The child reads this file, never argv: one marker every kind's runner
+        # The child reads this file, never argv: one marker every lane's runner
         # reads the same way (proof/review.release_requested), and a release
         # is for exactly this attempt.
         marker.write_text(json.dumps({"reason": st.get("resume_reason") or "released by SMD"}), encoding="utf-8")
@@ -204,7 +204,7 @@ def start_run(d: Any, task_id: str, base: list[str]) -> list[str]:
         held_paused=False,
         resume_redo=[],
         resume_release=False,
-        # A task paused for a release runs again: no longer paused (release_drain.py).
+        # A job paused for a release runs again: no longer paused (release_drain.py).
         **({"paused_for_release": None} if st.get("paused_for_release") else {}),
     )
     # ``review`` travels as the marker above, never as argv: it is no DAG stage
@@ -219,7 +219,7 @@ def start_run(d: Any, task_id: str, base: list[str]) -> list[str]:
 
 
 def cut_short_by_stop(d: Any, task_id: str, code: int, out: str) -> bool:
-    """True when the Machine's stop ended this attempt, so the task must be
+    """True when the Machine's stop ended this attempt, so the job must be
     left claimed for the next boot to resume rather than recorded failed.
 
     A deploy stops the Machine: the stop signal reaches the child and the
@@ -228,14 +228,14 @@ def cut_short_by_stop(d: Any, task_id: str, code: int, out: str) -> bool:
     resume can revive, while the requester holds a reply saying the work
     is underway (a demand queued seconds before a release restarted the
     seat, 2026-10-08). Left claimed and
-    non-terminal, the task is picked up by ``_in_progress`` on the next boot
+    non-terminal, the job is picked up by ``_in_progress`` on the next boot
     and the driver's state file skips the stages that finished, which is
     the daemon's stated contract for a crash mid-task (daemon.py header).
 
     Only a stop counts here. A child killed by a signal with the daemon
     running (the cgroup's OOM SIGKILL, or a SIGTERM no stop explains) is not a
-    stop: it returns False and goes to the kind's report. On the chronology
-    kind of work that report retries it after a delay, a bounded number of times, as
+    stop: it returns False and goes to the lane's report. On the chronology
+    lane that report retries it after a delay, a bounded number of times, as
     an infrastructure ending (``requeue.py``, stop audit row 20, 2026-10-24),
     and records it failed only after the last retry. A real ending
     (delivered, held, refused) is recorded even mid-stop: the work happened.
@@ -244,15 +244,13 @@ def cut_short_by_stop(d: Any, task_id: str, code: int, out: str) -> bool:
     daemon's own request and wrote no verdict: kept claimed whatever the flag
     reads, because only a stop writes that request.
 
-    SMD's task stop (``smd_stop.py``) is asked first and wins over all of this:
-    a task SMD stopped is recorded ``stopped_by_smd`` and never resumed, Machine
+    SMD's job stop (``smd_stop.py``) is asked first and wins over all of this:
+    a job SMD stopped is recorded ``stopped_by_smd`` and never resumed, Machine
     stop or not."""
     if smd_stop.finish(d, task_id, code, out):
         return True
     if code == CHECKPOINT_EXIT:
-        logger.warning(
-            "%s task %s checkpointed on the stop request (exit %s); left claimed", d.WORK_KIND, task_id, code
-        )
+        logger.warning("%s job %s checkpointed on the stop request (exit %s); left claimed", d.WORK_KIND, task_id, code)
         return True
     if code in STOP_SIGNALS:
         waited = 0.0
@@ -265,7 +263,7 @@ def cut_short_by_stop(d: Any, task_id: str, code: int, out: str) -> bool:
     if any(isinstance(o, dict) and str(o.get("outcome")) in FINISHED_OUTCOMES for o in outcomes):
         return False
     logger.warning(
-        "%s task %s cut short by the Machine's stop (exit %s); left claimed for the next boot",
+        "%s job %s cut short by the Machine's stop (exit %s); left claimed for the next boot",
         d.WORK_KIND,
         task_id,
         code,

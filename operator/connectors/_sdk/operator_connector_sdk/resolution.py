@@ -6,7 +6,7 @@ without a resolution token, each in its own body (``stage_vendor_invoice`` and
 ``file_attachment_pages_to_matter``). Every other create or render tool took a
 bare ``matter_id``, so a model that settled on a matter in its own head could
 write onto it, which is the 2026-09-18 defect (an invoice staged on one of the
-two matters a client had open) on every other tool. A rule that each tool body
+two matters a client had open) on every other lane. A rule that each tool body
 must remember is a rule the next tool forgets. Declared ONCE, at registration
 (``ConnectorServer.tool(requires_resolution=...)``), it cannot be forgotten by a
 body, and the tool modules stay unchanged.
@@ -30,8 +30,8 @@ TWO MODES, read per call from the connector (``ResolutionGate.mode``):
 
 * ``observe`` -- a call the gate would refuse is RECORDED (tool, matter, reason
   code; never an argument's text) and dispatched anyway. This is how the gate
-  ships: one daily cycle of rows shows every tool that would have been refused,
-  before any tool is.
+  ships: one daily cycle of rows shows every lane that would have been refused,
+  before any lane is.
 * ``enforce`` -- the call is refused with the token's own sentence, and the body
   never runs.
 

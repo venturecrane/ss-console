@@ -12,7 +12,7 @@ by running it, not by a fixture that would only re-assert its own mock.
 
 The bar: the tally must never let one outcome masquerade as another. A failed
 download reading as an empty document, or a scanned page reading as a document
-with no content, is how a corpus measurement under-reports the task and a quote
+with no content, is how a corpus measurement under-reports the job and a quote
 comes in low.
 """
 

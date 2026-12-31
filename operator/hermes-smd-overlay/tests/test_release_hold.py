@@ -67,7 +67,7 @@ def test_a_machine_stop_holds_mail_whoever_holds_the_quiesce(tmp_path, other_wri
 
 def test_the_stop_says_so_before_it_waits_for_anything(tmp_path) -> None:
     """The supervisor's real stop, with the signals and waits stubbed: by its
-    first wait (up to 240 s for the tasks daemon) mail must already be waiting."""
+    first wait (up to 240 s for the jobs daemon) mail must already be waiting."""
     stubs = (
         "kill() { :; }; pkill() { :; }; wait() { :; }; "
         '_smd_wait_for() { cp "$TASKS_RUN_DIR"/gateway-stopping "$TASKS_RUN_DIR"/at-first-wait; }; '

@@ -3,7 +3,7 @@ fallback-to-direct path.
 
 The law pack's real chronology kind is first run for real on the shared fictional matter, on the direct route with
 every batchable stage named in the firm's batch setting, its direct calls answered by the kind builder's stand-in
-agents: that leaves the task home a workspace keeps, with its recorded answers. A stub dry sitting then replays it
+agents: that leaves the job home a workspace keeps, with its recorded answers. A stub dry sitting then replays it
 with every round's window run out: each round's items come back ``window_elapsed``, each step asks them directly,
 every answer is served from the recording, and the sitting files the same documents the real one did. A stage name
 the firm's setting cannot hold is refused. Every name, date and value is invented; no model is called.

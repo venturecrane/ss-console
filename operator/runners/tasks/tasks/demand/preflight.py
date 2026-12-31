@@ -141,7 +141,7 @@ def reconcile(medicals: list[dict[str, Any]], rows: list[dict[str, Any]]) -> dic
 
 # ---- the estimate ----------------------------------------------------------------
 #: A caller's own projection of everything after transcription (the drafting
-#: kind's ledger path, ``drafting/evidence_cost.py``): ``{"usd": ...}``. It
+#: lane's ledger path, ``drafting/evidence_cost.py``): ``{"usd": ...}``. It
 #: replaces the summary, condense and fixed drafting tail.
 Tail = Callable[[list[dict[str, Any]]], dict[str, Any]]
 

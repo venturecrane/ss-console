@@ -21,7 +21,7 @@ Captain: a chronology reaches the firm only when it is delivered) a hit is
 WITHHELD BY RULE (``withhold_by_rule``): the document joins no unit, the run
 goes on, and the delivered package says it was left out and why, without a
 word about the other person. The decision is written where a person's would be
-(``identity_release.json`` in the task's matter directory,
+(``identity_release.json`` in the job's matter directory,
 ``{"release": [...], "withhold": [<id or sha12>, ...], "decisions": [...]}``),
 recorded ``by: "rule"``, so a later run never reads it again. A co-plaintiff's
 records inside a client's chronology is the defect class (ss#2893), and a
@@ -139,7 +139,7 @@ def findings(
     text: str, surnames: set[str], dobs: set[str], firsts: set[str] | None = None, context: str | None = None
 ) -> list[str]:
     """What in `text` names someone other than the client (surnames, first
-    names and MM/DD/YYYY dobs of every unit on the task); [] when nothing
+    names and MM/DD/YYYY dobs of every unit on the job); [] when nothing
     does. `context`: the whole document `text` is a page of, where the
     client's surname is looked for (default `text`)."""
     out: list[str] = []
@@ -236,7 +236,7 @@ def tests_of(found: list[str]) -> list[str]:
 
 
 def runnable(surnames: set[str], dobs: set[str]) -> set[str]:
-    """The tests this task can run: the date-of-birth test needs a date of
+    """The tests this job can run: the date-of-birth test needs a date of
     birth (``findings`` makes no such finding without one), the name test a
     surname (``_conflicts`` finds none without one)."""
     return ({TEST_DOB} if any(dobs) else set()) | ({TEST_NAME} if any(surnames) else set())
@@ -290,7 +290,7 @@ def clear_by_rule(
     longer find (2026-11-17): (cleared, kept). A WITHHOLD FAILS TOWARD
     WITHHOLDING: it is cleared only when this run could run every test that
     withheld it (`can_run`, ``runnable``) and so its finding nothing means
-    something. A task with no date of birth makes no date-of-birth finding at
+    something. A job with no date of birth makes no date-of-birth finding at
     all, so a withhold that rested on one (a same-surname relative's record)
     is KEPT, ``KEPT_CANNOT_RETEST``. A withhold that recorded no test is kept
     unless every test can run. Only ids the rule itself withheld on `ground`
@@ -335,7 +335,7 @@ def withheld_reason(slug_dir: Path, rid: str) -> str:
 
 
 def identities(units: list[Any]) -> tuple[set[str], set[str]]:
-    """(surnames, dobs) of the task's units."""
+    """(surnames, dobs) of the job's units."""
     return {u.surname for u in units if u.surname}, {u.dob for u in units if u.dob}
 
 

@@ -31,9 +31,9 @@ def caption_thin(page: Any) -> bool:
 
 
 #: A page whose text layer holds fewer words than this has no usable layer: it is read like a scan, its text
-#: the layer and the reading. The court kinds' floor (tasks/matter/readable ``litigation_no_text``) is 25
+#: the layer and the reading. The court lanes' floor (tasks/matter/readable ``litigation_no_text``) is 25
 #: characters, so a layer of 4 to 10 words (a scanned pleading's printed court header and footer over an
-#: image body) passed as text and was never asked of a page store or a reader. The task runner's own page
+#: image body) passed as text and was never asked of a page store or a reader. The jobs runner's own page
 #: figures set the line: a full typed page carries 2,000 non-space characters or more (readable
 #: ``DRAWN_TEXT_CHARS``), about 330 words; its THIN line is 200 characters, about 33 words. Twenty words is 6% of a
 #: full page, above the header-and-footer band of a scan and under the chronology's thin line. A real short page

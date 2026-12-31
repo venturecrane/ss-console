@@ -1,11 +1,11 @@
-"""A demand taken by the firm's workspace: which seat rows make one the workspace's (candidates.py, ``DEMAND``).
+"""A demand taken by the firm's workspace: which seat rows make one the work runner's (candidates.py, ``DEMAND``).
 
-The hard rule (2026-12-11): the workspace never claims or re-drives a demand the old route ran, held, delivered
-or failed, or one SMD recorded by hand. It takes only a demand waiting under the kind gate's
-``lane_unproven: demand-letter-drafter`` note that the old route never touched, or its own take of one.
+The hard rule (2026-12-11): the workspace never claims or re-drives a demand the old lane ran, held, delivered
+or failed, or one SMD recorded by hand. It takes only a demand waiting under the lane gate's
+``lane_unproven: demand-letter-drafter`` note that the old lane never touched, or its own take of one.
 
 The switch stays off: no workspace lists ``demand_letter``, and a workspace that does not list it is offered
-nothing for the kind of work, whatever its seat's rows say. Every row here is made up."""
+nothing for the lane, whatever its seat's rows say. Every row here is made up."""
 
 from __future__ import annotations
 
@@ -24,14 +24,14 @@ KIND = "demand_letter"
 HOLD = "lane_unproven: demand-letter-drafter"
 TAKEN = "workrunner: taken by the firm's workspace (demand-letter-drafter)"
 
-WAIT = "01HDWWWWWWWWWWWWWWWWWWWWWW"  # held unrun on the seat: its kind proof revoked for the workspace
+WAIT = "01HDWWWWWWWWWWWWWWWWWWWWWW"  # held unrun on the seat: its lane proof revoked for the workspace
 MINE = "01HDMMMMMMMMMMMMMMMMMMMMMM"  # already the workspace's: RUNNING with a workrunner reason
 BACK = "01HDBBBBBBBBBBBBBBBBBBBBBB"  # taken, then given back to wait
-OLD_RUN = "01HDRRRRRRRRRRRRRRRRRRRRRR"  # the old route claimed and runs it
-OLD_HELD = "01HDHHHHHHHHHHHHHHHHHHHHHH"  # the old route held it
-DONE = "01HDDDDDDDDDDDDDDDDDDDDDDD"  # the old route delivered it
-HAND = "01HDKKKKKKKKKKKKKKKKKKKKKK"  # failed on the old route, then SMD recorded it delivered by hand
-HELD_THEN_NOTED = "01HDNNNNNNNNNNNNNNNNNNNNNN"  # a run on the old route, then (the switch turned on) a hold note
+OLD_RUN = "01HDRRRRRRRRRRRRRRRRRRRRRR"  # the old lane claimed and runs it
+OLD_HELD = "01HDHHHHHHHHHHHHHHHHHHHHHH"  # the old lane held it
+DONE = "01HDDDDDDDDDDDDDDDDDDDDDDD"  # the old lane delivered it
+HAND = "01HDKKKKKKKKKKKKKKKKKKKKKK"  # failed on the old lane, then SMD recorded it delivered by hand
+HELD_THEN_NOTED = "01HDNNNNNNNNNNNNNNNNNNNNNN"  # an old-lane run, then (the switch turned on) a lane-hold note
 CUT = "01HDXXXXXXXXXXXXXXXXXXXXXX"  # its first SUBMITTED row is outside the read
 FRESH = "01HDFFFFFFFFFFFFFFFFFFFFFF"  # noted a minute ago
 
@@ -47,7 +47,7 @@ def _submitted(ts: str, task: str) -> dict[str, object]:
 
 
 def _state(ts: str, row: str, task: str, reason: str | None) -> dict[str, object]:
-    """A record of the task's state (demand_verbs ``_record``): it carries ``state`` and ``reason``."""
+    """A record of the job's state (demand_verbs ``_record``): it carries ``state`` and ``reason``."""
     return _d(ts, row, task, state=row.lower(), reason=reason, cents=0, folder_id=None)
 
 
@@ -116,13 +116,13 @@ def test_a_waiting_demand_is_offered_and_the_workspaces_own_again_and_nothing_el
 
 
 def test_a_demand_the_old_work_kind_ran_held_delivered_or_smd_filed_by_hand_is_never_offered(tmp_path: Path) -> None:
-    """Each alone, so no other row of the read can hide one: an old-route RUNNING or HELD row, a delivered one,
-    and a hand delivery after a failure are never the workspace's, and neither is a demand the old route ran that
-    later carries a hold note."""
+    """Each alone, so no other row of the read can hide one: an old-lane RUNNING or HELD row, a delivered one,
+    and a hand delivery after a failure are never the workspace's, and neither is a demand the old lane ran that
+    later carries a lane-hold note."""
     for task in (OLD_RUN, OLD_HELD, DONE, HAND, HELD_THEN_NOTED):
         rows = [r for r in ROWS if json.loads(str(r["metadata"]))["job_id"] == task]
         assert _candidates(tmp_path, rows, [KIND]) == [], task
-    # The check can fail: the same waiting demand with no old-route row is offered.
+    # The check can fail: the same waiting demand with no old-lane row is offered.
     waiting = [r for r in ROWS if json.loads(str(r["metadata"]))["job_id"] == WAIT]
     assert _candidates(tmp_path, waiting, [KIND]) == [_line(WAIT)]
 

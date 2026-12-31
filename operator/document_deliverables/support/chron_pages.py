@@ -2,7 +2,7 @@
 
 The kind asks for each picture it needs (the ``page_image`` read) and for the pages an exhibit is cut from
 (``cut_pages``); both are made from the laid-out file (chron_records.py, its ``.index.json``), once, and kept
-under the task's home. Each first checks the volume keeps its spare (chron_records ``ensure_room``): a full
+under the job's home. Each first checks the volume keeps its spare (chron_records ``ensure_room``): a full
 volume raises NoSpace before anything is written.
 
 A cut is weighed twice. Before: the room it needs is its pages' share of the source times CUT_FACTOR plus
@@ -65,7 +65,7 @@ def _key(row: dict[str, Any]) -> str:
 
 
 def index_laid_out(records: Path, sources: Path, saved: dict[str, Any] | None = None) -> None:
-    """The index of a records folder laid out before (a saved case, or a task's own inputs/records): each
+    """The index of a records folder laid out before (a saved case, or a job's own inputs/records): each
     file's key -> where its own lay-out put it (``saved``, the folder's ``.index.json``) while that file is
     still there, else the file in ``sources`` under its name, else ``sources``/<its name's stem> (a folder of
     page files, as the fictional fixture keeps them).
@@ -88,7 +88,7 @@ def index_laid_out(records: Path, sources: Path, saved: dict[str, Any] | None = 
 
 def photo_pdf(image: Path, dest: Path) -> None:
     """A one-page PDF of a photo, the page the size of the picture. Raises ToolFailed when the picture
-    cannot be read, or when the PDF library is not installed (the tasks environment has it)."""
+    cannot be read, or when the PDF library is not installed (the jobs environment has it)."""
     try:
         import pymupdf  # only a photo needs it: the adapters import without the PDF library
     except ImportError as exc:
@@ -96,7 +96,7 @@ def photo_pdf(image: Path, dest: Path) -> None:
     try:
         with pymupdf.open(str(image)) as picture:
             data = picture.convert_to_pdf()
-    except Exception as exc:  # the PDF library raises many types: every one is this photo's, never the task's
+    except Exception as exc:  # the PDF library raises many types: every one is this photo's, never the job's
         raise ToolFailed("the photo could not be read") from exc
     dest.write_bytes(data)
 
@@ -206,7 +206,7 @@ def _cut(
     except CutRefused:
         partial.unlink(missing_ok=True)
         raise
-    except ToolFailed as exc:  # a tool's own failure: the pages', never the task's
+    except ToolFailed as exc:  # a tool's own failure: the pages', never the job's
         partial.unlink(missing_ok=True)
         raise CutRefused(UNREADABLE, f"{named(pieces)}: {exc}") from exc
     made = partial.stat().st_size
@@ -349,7 +349,7 @@ RENDER_TRIES = 2
 
 def _render(tools: PdfTools, path: Path, page: int, partial: Path) -> None:
     """One page rendered into ``partial``, tried RENDER_TRIES times; ReadRefused (``page_unrenderable``) with every
-    try's reason when none rendered it: the page's own failure, never the task's (the step leaves it out, named)."""
+    try's reason when none rendered it: the page's own failure, never the job's (the step leaves it out, named)."""
     why: list[str] = []
     for _ in range(RENDER_TRIES):
         try:

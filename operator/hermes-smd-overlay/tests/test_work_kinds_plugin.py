@@ -138,8 +138,8 @@ def broker(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _seat_authors_every_work_kind(authors_everything):
-    """These tests exercise every kind's tools, so the seat authors every kind of work
-    (ADR 0100). What a seat that authors fewer kinds of work gets is pinned below."""
+    """These tests exercise every lane's tools, so the seat authors every lane
+    (ADR 0100). What a seat that authors fewer lanes gets is pinned below."""
     return authors_everything
 
 
@@ -173,19 +173,19 @@ def test_the_three_tools_register_function_shaped_and_require_the_socket():
             "medchron_allowance",
             # An update's new documents, computed by the broker (2026-11-19).
             "medchron_update_files",
-            # The demand task's three ride the same plugin (demand.py).
+            # The demand job's three ride the same plugin (demand.py).
             "demand_task_submit",
             "demand_task_status",
             "demand_allowance",
-            # The drafting task's four (drafting.py).
+            # The drafting job's four (drafting.py).
             "drafting_task_submit",
             "drafting_task_add_to_request",
             "drafting_task_status",
             "drafting_allowance",
-            # "Set up our ...", the drafting kind's second kind of task (library_setup.py).
+            # "Set up our ...", the drafting lane's second kind of job (library_setup.py).
             "library_setup_submit",
             "library_setup_choose",
-            # The litigation status task's two (litigation.py).
+            # The litigation status job's two (litigation.py).
             "litigation_task_submit",
             "litigation_task_status",
             # Moving a colleague's cases: the ask, and the act a yes runs (staff_reassign.py).
@@ -303,9 +303,9 @@ def test_status_and_allowance_are_thin(broker):
 
 
 def test_a_failed_task_status_is_a_shortfall_for_smd(broker):
-    """A failed chronology task raises SMD's shortfall alert through the audit
-    plugin's shortfall shape, as the four sibling kinds of work do. FALSIFIER: return
-    the bare task and the failure is recorded as an ordinary ok read."""
+    """A failed chronology job raises SMD's shortfall alert through the audit
+    plugin's shortfall shape, as the four sibling lanes do. FALSIFIER: return
+    the bare job and the failure is recorded as an ordinary ok read."""
     broker.answers["medchron_task_status"] = {"ok": True, "job": {"id": "01J", "state": "failed"}}
     result = _tools()["medchron_task_status"]["handler"]({"task_id": "01J"})
     out = json.loads(result)
@@ -329,7 +329,7 @@ def test_status_by_matter_asks_for_the_matter_and_never_smuggles_a_task_id(broke
     it was supplied, because a key added unconditionally would change the wire
     shape of every existing status call (the assertion above pins it), and
     `job_id` must be absent, because the broker refuses both at once and a
-    smuggled empty string would make every matter lookup fail as a bad task id.
+    smuggled empty string would make every matter lookup fail as a bad job id.
     """
     tools = _tools()
     out = json.loads(
@@ -463,7 +463,7 @@ def test_update_files_sends_the_listing_and_relays_the_broker_computed_set(broke
 
 def test_a_refused_submit_relays_which_client_matched_and_which_did_not(broker):
     """A two-client request with one client in flight: the model sees which
-    client matched which task and which client to submit alone."""
+    client matched which job and which client to submit alone."""
     cover = [
         {"client_name": "Alpha Example", "task_id": "01J", "job_state": "running"},
         {"client_name": "Beta Sample", "task_id": None, "job_state": None},
@@ -547,7 +547,7 @@ def test_the_submit_description_carries_the_ask_and_the_reservation():
 
 
 # ---------------------------------------------------------------------------
-# ADR 0100: a seat registers only the tools of the kinds of work it authors
+# ADR 0100: a seat registers only the tools of the lanes it authors
 # ---------------------------------------------------------------------------
 
 
@@ -559,7 +559,7 @@ def _tools_for_seat(monkeypatch, tmp_path, **seat) -> dict:
 
 def test_every_tool_has_exactly_one_work_kind_owner_and_every_work_kind_is_a_task_work_kind():
     """FALSIFIER: merge a new module's TOOLS into register() without adding it to
-    WORK_KIND_TOOLS and that tool has no owner, so no seat can author it."""
+    LANE_TOOLS and that tool has no owner, so no seat can author it."""
     plugin = load_plugin("hermes-smd-tasks")
     assert set(plugin.WORK_KIND_TOOLS) == set(capabilities.WORK_KINDS)
     owners: dict[str, list[str]] = {}
@@ -619,7 +619,7 @@ def test_every_allowance_read_says_when_the_seat_proceeds_past_it(broker, tool, 
     """2026-12-13: medchron_allowance dropped the broker's ``overage``, so a
     remainder of 0 on a seat that proceeds read as a stop only SMD could lift,
     and an attorney's chronology ask became an operations request. Every
-    allowance read now carries it, and says plainly to submit the task."""
+    allowance read now carries it, and says plainly to submit the job."""
     broker.answers[action] = {
         "ok": True,
         "allowance": 5,
@@ -633,7 +633,7 @@ def test_every_allowance_read_says_when_the_seat_proceeds_past_it(broker, tool, 
     assert out["overage"] == overage
     if overage:
         assert (
-            "submit the task" in out["past_allowance"]
+            "submit the job" in out["past_allowance"]
             and "never an operations request" in out["past_allowance"]
         )
     else:

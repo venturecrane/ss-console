@@ -49,7 +49,7 @@ fly_region: lax # Phoenix-adjacent; Fly has no phx region
 # The main model SMD's current seats run (smd-guide).
 model: claude-sonnet-5-5
 
-# One gateway, no kinds of work: the fleet floor (#3917), as scott ran.
+# One gateway, no lanes: the fleet floor (#3917), as scott ran.
 machine:
   size: shared-cpu-2x
   memory_mb: 2048

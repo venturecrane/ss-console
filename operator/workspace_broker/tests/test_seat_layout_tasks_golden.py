@@ -1,4 +1,4 @@
-"""The broker's task-family path defaults resolve to the values they always had.
+"""The broker's jobs-family path defaults resolve to the values they always had.
 
 The broker reads its queue defaults from the generated
 ``workspace_broker.seat_layout`` (operator/contracts/seat-layout.yaml). Each row

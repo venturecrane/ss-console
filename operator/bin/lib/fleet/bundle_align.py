@@ -1,12 +1,12 @@
-"""The tasks bundle an image needs, pointed at BEFORE the image boots (2026-11-07).
+"""The jobs bundle an image needs, pointed at BEFORE the image boots (2026-11-07).
 
-THE WINDOW THIS CLOSES. A seat reads its tasks bundle pointer only at boot
+THE WINDOW THIS CLOSES. A seat reads its jobs bundle pointer only at boot
 (bundles.py). The release tick rolled the image first and the bundle after, so
-every image release rebooted each task seat onto the new image with the bundle
+every image release rebooted each lane seat onto the new image with the bundle
 its pointer still named, and the bundle step later restarted it a second time
 onto the bundle built for that image. On 2026-11-07 a client seat ran
-rel-b4d97f03 with the previous tasks bundle from 08:33Z to 08:43Z: a request in
-that window would have run kind code from before the merge on the image from
+rel-b4d97f03 with the previous jobs bundle from 08:33Z to 08:43Z: a request in
+that window would have run lane code from before the merge on the image from
 after it.
 
 THE ORDER NOW. Inside one seat's image rollout (rollout.ImageRollout), after the
@@ -32,12 +32,12 @@ earlier commit whose bundle already qualifies, so a bundle that lags the image
 is not a mismatch. The seat's self-test checks the same rule from the other side
 (operator/templates/tasks-bundle-commit-probe.py, tasks-bundle-built-for-image).
 
-WHO. Only seats that author a kind of work (bundles.authoring_seats), and only while
+WHO. Only seats that author a job lane (bundles.authoring_seats), and only while
 BUNDLE_RELEASE_ENABLED is 'true' (artifact_tick.BUNDLE_SWITCH): off, the tick
 rolls no bundle, and an image whose floor moved past a seat's bundle is then
 refused by that seat's self-test and rolled back. A release run by hand reads
 the same switch from the same repository variable; off, every path says so on
-the run and the seat's row, and a switch that cannot be read refuses a kind of work
+the run and the seat's row, and a switch that cannot be read refuses a lane
 seat (align_switch.py, 2026-11-17).
 
 NOT SKILLS. A seat applies a skills pointer live, without a restart, so writing
@@ -115,7 +115,7 @@ class BundleAlign:
         )
 
     def deferrals(self, release: dict[str, Any], seats: list[str]) -> dict[str, str]:
-        """The image tick's ``defer``: task seats whose bundle for this image is not published yet."""
+        """The image tick's ``defer``: lane seats whose bundle for this image is not published yet."""
         rel, why = self.choose(release.get("ss_console_sha") or "")
         if rel is not None:
             return {}
@@ -123,7 +123,7 @@ class BundleAlign:
 
     # -- one seat ----------------------------------------------------------------------
     def prepare(self, seat: str, release: dict[str, Any]) -> Alignment | None:
-        """What the seat's image step will do to its pointer; None for a seat that authors no kind."""
+        """What the seat's image step will do to its pointer; None for a seat that authors no lane."""
         if seat not in self.authoring:
             return None
         pointer = bundle_pointer_key(seat, self.name)

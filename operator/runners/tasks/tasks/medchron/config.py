@@ -58,7 +58,7 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
     },
     "folders": {
         # The firm's records-chase vocabulary carried in subfolder names
-        # ("- received", "- need bill"); stripped from provider names.
+        # ("- received", "- need bill"); stripped from provider lane names.
         "status_suffix_regex": ("str", True),
     },
     "providers": {
@@ -106,7 +106,7 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         "dos_check": ("str", False),
         # The firm's workspace chronology route (document_deliverables/support/direct_model.py ``route``): `direct`, one
         # model call per single-file step, or `sessions`, an agent session each, as before 2026-12-11. Read when
-        # a task is planned; a planned task keeps its route. Absent means direct.
+        # a job is planned; a planned job keeps its route. Absent means direct.
         "chron_route": ("str", False),
         # Seconds the doorway keeps retrying a model call through connection
         # errors, 429s and 5xx (llm.Doorway.retry_budget_s). Absent means
@@ -118,19 +118,19 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # (2026-10-22) had 4,902 claims and a client waiting.
         "audit_workers": ("int", False),
         # Kept-page values (a number, a drug, a negated finding) a visit's one
-        # entry may leave out after visit_check's repair before the task holds
+        # entry may leave out after visit_check's repair before the job holds
         # (stages/visit_check.py). Absent means 0.
         "visit_check_max_misses": ("int", False),
-        # Which visit_check classes hold the task (stages/visit_check.py
+        # Which visit_check classes hold the job (stages/visit_check.py
         # HOLD_CLASSES); every other class is reported in visit_check.json and
-        # the task goes on. Absent means citation, number, repeats.
+        # the job goes on. Absent means citation, number, repeats.
         "visit_check_hold": ("list[str]", False),
         # Which visit_check flags ask the model for a paid repair (stages/
         # visit_check.py REPAIR_CLASSES); the rest are recorded, never asked.
         # Absent means citation, number, length.
         "visit_repair_on": ("list[str]", False),
         # New paid requests a resume of a held map may make (stages/
-        # map_resume.py); over it the task holds before paying. Absent means 5.
+        # map_resume.py); over it the job holds before paying. Absent means 5.
         "resume_new_paid_max": ("int", False),
         # Each visit's word ceiling (medchron/visits/words.py): the lesser of
         # kept pages x visit_words_per_page and visit_words_cap by the visit's
@@ -189,7 +189,7 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # writes the entry once from the list (``stages/compose_facts``);
         # `prose` writes it from the pages, the form before 2026-12-04.
         # Absent means `fact_list`. Recorded per unit at its first map
-        # (``medchron/form.visit_writer``), so a resumed task keeps its writer.
+        # (``medchron/form.visit_writer``), so a resumed job keeps its writer.
         "visit_writer": ("str", False),
     },
     "budget": {
@@ -434,7 +434,7 @@ def _model_tier_checks(data: dict[str, Any]) -> list[str]:
     # The audit forces its verdict tool (audit/verify.py TOOL_CHOICE); these
     # models answer a forced tool_choice with HTTP 400, so the audit - the gate
     # every chronology passes - would fail on every claim.
-    # `verify` is OPTIONAL: the grader of the update finish step's own sentences
+    # `verify` is OPTIONAL: the grader of the update finisher's own sentences
     # (stages/update_review.py); absent, the audit tier. It is an audit verdict
     # call, so it carries the audit tier's forced-tool rule.
     for tier in ("audit", "verify"):
@@ -495,7 +495,7 @@ def _semantic_checks(data: dict[str, Any]) -> list[str]:
         out.append(f"levers.dos_check: expected one of {sorted(DOS_CHECK_MODES)}")
     retry = levers.get("network_retry_s")
     if isinstance(retry, (int, float)) and not isinstance(retry, bool) and retry < NETWORK_RETRY_S:
-        out.append(f"levers.network_retry_s: at least {NETWORK_RETRY_S:.0f} (a network blip must not end a task)")
+        out.append(f"levers.network_retry_s: at least {NETWORK_RETRY_S:.0f} (a network blip must not end a job)")
     out += _chronology_checks(data.get("chronology") or {})
     out.extend(_model_tier_checks(data))
     for section, key in (("providers", "aliases"), ("coverage", "exclusions")):
@@ -510,11 +510,11 @@ def _semantic_checks(data: dict[str, Any]) -> list[str]:
     budget = data.get("budget") or {}
     if budget and float(budget.get("per_job_cap_usd", 0)) <= 0:
         out.append("budget.per_job_cap_usd: must be > 0 (a zero cap refuses every paid stage)")
-    # A zero or negative control is not a control: it either refuses every task
+    # A zero or negative control is not a control: it either refuses every job
     # or meters nothing. Each is named separately so the validator's message
     # points at the key the firm has to fix.
     for key, what in (
-        ("monthly_budget_usd", "a zero budget refuses every task"),
+        ("monthly_budget_usd", "a zero budget refuses every job"),
         ("usd_per_scanned_page", "a zero rate projects every page at no cost"),
         ("usd_per_audit_claim", "a zero rate projects every claim at no cost"),
     ):

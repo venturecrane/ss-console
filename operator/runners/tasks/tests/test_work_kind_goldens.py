@@ -1,10 +1,10 @@
-"""Each kind's record of an ORDINARY completed task, compared with goldens.
+"""Each lane's record of an ORDINARY completed job, compared with goldens.
 
-``goldens/lane_endings/<case>.json`` holds what each kind of work sent its broker and
-wrote to its state file (the wake text included) for one ordinary task, captured
-before the 2026-11-10 money fixes. A change to how a kind of work runs or records a task
+``goldens/lane_endings/<case>.json`` holds what each lane sent its broker and
+wrote to its state file (the wake text included) for one ordinary job, captured
+before the 2026-11-10 money fixes. A change to how a lane runs or records a job
 must leave these equal, except the paths ``allowed-changes.json`` names for
-that case. Each case runs the kind's real class through the same test kit its
+that case. Each case runs the lane's real class through the same test kit its
 own suite uses. Set ``TASKS_WRITE_ENDING_GOLDENS=1`` to rewrite them (and then
 read the diff).
 """
@@ -94,7 +94,7 @@ def test_every_golden_has_a_case_and_an_allowed_list():
 
 @pytest.mark.parametrize("case", sorted(CASES))
 def test_an_ordinary_task_records_what_the_golden_holds(tmp_path, monkeypatch, case):
-    """MUTATION: change what any kind records for an ordinary task and its case fails."""
+    """MUTATION: change what any lane records for an ordinary job and its case fails."""
     records, state = CASES[case](tmp_path, monkeypatch)
     got = _normal(tmp_path, {"records": records, "state": state})
     path = GOLDENS / f"{case}.json"

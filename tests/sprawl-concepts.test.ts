@@ -38,7 +38,7 @@ describe('kind-of-work-lists', () => {
     ])
   })
 
-  it('ignores three kinds of work, comments, skill names that contain a kind word, tests and docs', () => {
+  it('ignores three lanes, comments, skill names that contain a lane word, tests and docs', () => {
     const files = [
       { path: 'b/three.py', text: 'X = ("medchron", "demand", "drafting")' },
       { path: 'b/comment.py', text: '# medchron demand drafting litigation records' },
@@ -52,19 +52,19 @@ describe('kind-of-work-lists', () => {
     expect(found('kind-of-work-lists', files)).toEqual([])
   })
 
-  it('takes its kinds from the declaration: every declared kind counts, ids that are not kinds do not', () => {
-    // A list of the declared kinds counts whatever the declaration holds, so a kind added to
+  it('takes its lanes from the declaration: every declared lane counts, ids that are not lanes do not', () => {
+    // A list of the declared lanes counts whatever the declaration holds, so a lane added to
     // operator/contracts/work-kinds.yaml is counted with no edit to the census.
     const declared = Object.keys(KIND_SKILL)
     const files = [
       { path: 'e/declared.py', text: `L = (${declared.map((l) => `"${l}"`).join(', ')})` },
-      // library_setup is a drafting task kind and marketing a firm-input-only skill, not kinds.
+      // library_setup is a drafting job kind and marketing a firm-input-only skill, not lanes.
       { path: 'e/kinds.py', text: 'K = ("medchron", "demand", "library_setup", "marketing")' },
     ]
     expect(found('kind-of-work-lists', files)).toEqual(['e/declared.py'])
   })
 
-  it('ignores kinds a Python docstring names in prose, and still counts a triple-quoted string in code', () => {
+  it('ignores lanes a Python docstring names in prose, and still counts a triple-quoted string in code', () => {
     const files = [
       {
         path: 'f/module_doc.py',
@@ -88,7 +88,7 @@ describe('kind-of-work-lists', () => {
 })
 
 describe('kind-skill-tables', () => {
-  it('counts four kind-to-skill pairs, one per line or all on one line', () => {
+  it('counts four lane-to-skill pairs, one per line or all on one line', () => {
     const files = [
       {
         path: 'c/table.py',
@@ -107,7 +107,7 @@ describe('kind-skill-tables', () => {
     expect(found('kind-skill-tables', files)).toEqual(['c/oneline.sh', 'c/table.py'])
   })
 
-  it('ignores three pairs, and kinds of work and skills on different lines', () => {
+  it('ignores three pairs, and lanes and skills on different lines', () => {
     const files = [
       {
         path: 'd/three.py',

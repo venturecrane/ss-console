@@ -27,7 +27,7 @@ assertion reads the rendered .docx:
 Two kinds of finding, because they are fixed in different places: CONTENT
 (the model's document lacks a section, the court lines, the item labels, the
 Definitions: one bounded repair pass can fix them) and everything else, OUR
-render (code), which fails the task at once.
+render (code), which fails the job at once.
 """
 
 from __future__ import annotations
@@ -507,7 +507,7 @@ def wording_served() -> tuple[str, ...]:
 def check_wording(doc: Any, cls: str, res: Result) -> None:
     """No unfilled slot and none of the system's words in what the attorney
     receives (``wording.py``): content findings, so one repair pass, then the
-    task fails rather than delivering them."""
+    job fails rather than delivering them."""
     from . import wording
 
     text = doc_text(doc)

@@ -1,4 +1,4 @@
-"""A chronology delivered through a handed request (workspace_broker/handed_return.py ``deliver``): its page debit
+"""A chronology delivered through a hand-over (workspace_broker/handed_return.py ``deliver``): its page debit
 and covered set, recorded as the chronology recipe's delivery records them, in the delivery's own transaction.
 """
 
@@ -20,15 +20,14 @@ class Bad(ValueError):
         self.code = code
 
 
-#: The kind of work of a firm task request whose delivery debits the chronology page allowance (task_intake
-#: ``WORK_KINDS``).
+#: The lane of a firm job request whose delivery debits the chronology page allowance (task_intake ``WORK_KINDS``).
 WORK_KIND = "medchron"
-#: Who wrote the debit row in ``medchron_tasks``: a chronology delivered through a handed request.
+#: Who wrote the debit row in ``medchron_tasks``: a chronology delivered through a hand-over.
 HANDED_REQUESTER = "workspace-handed"
 
 
 def pages(chron: Any) -> tuple[dict[str, Any], dict[str, list[int]], list[str]]:
-    """(covered sets, pages read per covered file, covered files none of whose pages was read) of a handed request's
+    """(covered sets, pages read per covered file, covered files none of whose pages was read) of a hand-over's
     chronology record, checked as the recipe's delivery checks them (tasks/medchron/deliver_by_smd.py
     ``_read_pages``): every covered file read on a page or named unread, every file read covered."""
     if not isinstance(chron, dict) or not isinstance(chron.get("covered"), dict):
@@ -68,7 +67,7 @@ def debit(
     in ``medchron_tasks`` with ``pages_debit`` (``medchron_debits._DEBITS_SQL``: its pages use the cycle it is
     delivered in) and this delivery's covered set (``covered_json``, which the next update reads its delta
     from). What an earlier delivery on the matter already covered is dropped, so it is never paid twice. Once
-    per handed request row: its digest names the row."""
+    per hand-over row: its digest names the row."""
     from .medchron_coverage import validate_covered
     from .medchron_ledger import MedchronLedger, digest
 

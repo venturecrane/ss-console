@@ -199,7 +199,7 @@ def _paused_hard() -> bool:
     Fail-open by design HERE ONLY: this wall is an additional chokepoint on
     top of the ADR 0062 stop surface, and the breaker's own read fails toward
     "unknown". A read failure must not brick every tool call on a healthy
-    Machine — the primary stop enforcement (gate 503s, wake guard, task
+    Machine — the primary stop enforcement (gate 503s, wake guard, job
     assert) stands regardless.
     """
     import time as _time
@@ -759,7 +759,7 @@ def _smd_send_message(args: dict[str, Any], **kwargs: Any) -> str:
     )
     # The participant fence (shared.send_anchor). The model never names either
     # value: an approved held send replays under the anchor it was held with,
-    # and anything else sends under THIS turn's own email or task wake. This
+    # and anything else sends under THIS turn's own email or job wake. This
     # tool never takes a lane; lanes belong to the code paths that own them.
     fence_anchor, fence_lane = _tool_send_fence(kwargs, payload)
     try:

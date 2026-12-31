@@ -1,7 +1,7 @@
 """SMD's decision on a chronology held at the cycle page allowance (2026-10-28).
 
 The hold pages SMD with the figures and the two commands; ``approve`` resumes
-the task with an approved overage through the broker's resume; ``decline`` ends
+the job with an approved overage through the broker's resume; ``decline`` ends
 it and tells SMD the requester has not been told (the chronology skill has no
 authored wording for a stopped chronology, so no wake is written). Every other
 hold pages exactly as it did.
@@ -23,7 +23,7 @@ HOLD = (
     "chronology_package_page_allowance_per_month: the matter's file is 4,210 pages and 3,000 pages "
     "remain in the cycle ending Nov 14's allowance; the package was not started"
 )
-FIG = {"pages": 4210, "remaining": 3000, "over": 1210, "projected_cents": 1834}  # under the test task's 25 USD cap
+FIG = {"pages": 4210, "remaining": 3000, "over": 1210, "projected_cents": 1834}  # under the test job's 25 USD cap
 
 
 class _Broker(ud.FakeBroker):
@@ -33,8 +33,8 @@ class _Broker(ud.FakeBroker):
         super().__init__()
         self.resumes: list[dict] = []
         self.refuse_resume = False
-        #: Set to the kind's queue to write the resume marker there, as the real broker does
-        #: (``workspace_broker/medchron_verbs.py``, ``.resume-<task>.json``).
+        #: Set to the lane's queue to write the resume marker there, as the real broker does
+        #: (``workspace_broker/medchron_verbs.py``, ``.resume-<job>.json``).
         self.queue_dir: Path | None = None
 
     def _request(self, req):
@@ -50,7 +50,7 @@ class _Broker(ud.FakeBroker):
 
 
 def _held(tmp_path: Path, *outcomes: dict):
-    """A task the daemon ran to an allowance hold, through the real settle."""
+    """A job the daemon ran to an allowance hold, through the real settle."""
     outs = outcomes or (pd._unit(outcome="held", reason=HOLD, stage="vision", allowance=FIG),)
     d, broker = ud._daemon(tmp_path, pd._runner(*outs))
     real = _Broker()
@@ -78,12 +78,12 @@ def test_the_allowance_hold_pages_smd_with_the_figures_and_both_commands(tmp_pat
     assert a["code"] == "limit_held"
     detail = a["detail"]
     assert detail == (
-        "allowance hold: matter 2026-PI-102; the task reads 4,210 pages, 3,000 remain, over by 1,210; "
+        "allowance hold: matter 2026-PI-102; the job reads 4,210 pages, 3,000 remain, over by 1,210; "
         "projected_cents 1,834. Approve: python -m tasks.medchron.allowance approve 01A --by NAME | "
         "Decline: python -m tasks.medchron.allowance decline 01A --by NAME"
     )
     # Nothing a client reads: no name, no DOB, no dollar text, and within the
-    # broker's 300-character detail even for a real 26-character task id.
+    # broker's 300-character detail even for a real 26-character job id.
     assert "Example" not in detail and "1980" not in detail and "$" not in detail and "USD" not in detail
     assert len(allowance.alert_detail("0" * 26, "2026-PI-102", {**FIG, "pages": 99_999})) <= 300
     # No wake: a held chronology sends the firm nothing.
@@ -95,7 +95,7 @@ def test_the_allowance_hold_pages_smd_with_the_figures_and_both_commands(tmp_pat
 
 
 def test_a_non_allowance_hold_pages_exactly_as_it_did(tmp_path):
-    reason = "per_job_cap_usd: the run's spend reached the task's cost cap during vision; the run stopped"
+    reason = "per_job_cap_usd: the run's spend reached the job's cost cap during vision; the run stopped"
     d, broker, _state = _held(tmp_path, pd._unit(outcome="held", reason=reason, stage="vision"))
     (a,) = _alerts(broker)
     assert a["code"] == "limit_held" and a["detail"] == reason
@@ -184,8 +184,8 @@ def test_approve_on_a_spent_allowance_releases_the_whole_read(tmp_path):
 
 
 def test_an_approval_the_monthly_budget_cannot_pay_for_is_refused_until_the_budget_is_raised(tmp_path):
-    """Approved anyway, the task would hold on monthly_budget_usd, which nothing
-    can release (2026-12-05). So the approval is refused and the task stays in
+    """Approved anyway, the job would hold on monthly_budget_usd, which nothing
+    can release (2026-12-05). So the approval is refused and the job stays in
     the page-allowance hold; with the budget raised the same approval goes."""
     import yaml
 
@@ -208,7 +208,7 @@ BUDGET_HOLD = (
     "monthly_budget_usd: this run's projected cost added to the month's spend to date would exceed "
     "the monthly cost budget; the package was not started before compose"
 )
-# The synthetic firm's 500 USD budget, the test task's own 25 USD cap; it spent 5, its next step projects 10.
+# The synthetic firm's 500 USD budget, the test job's own 25 USD cap; it spent 5, its next step projects 10.
 COST = {"projected_cents": 1000, "spent_cents": 500, "budget_cents": 50000, "cap_cents": 2500}
 
 
@@ -238,9 +238,9 @@ def test_resume_limit_refuses_while_the_held_step_still_does_not_fit(tmp_path):
 @pytest.mark.parametrize("decide", ["approve", "resume-limit"])
 def test_a_held_chronology_runs_again_once_smd_decides(tmp_path, decide):
     """The live path past a hold (2026-12-13): the hold ended the attempt (``held`` with
-    ``finished_at``), which the claim refuses as an ended task. SMD's approve, or resume-limit
+    ``finished_at``), which the claim refuses as an ended job. SMD's approve, or resume-limit
     once the limit is raised, goes through the broker's resume marker, whose re-queue clears
-    ``finished_at``: the same task is claimed again, not set aside."""
+    ``finished_at``: the same job is claimed again, not set aside."""
     from tasks import resume as resume_mod, smd_stop
 
     if decide == "approve":
@@ -262,22 +262,22 @@ def test_a_held_chronology_runs_again_once_smd_decides(tmp_path, decide):
 
 
 def test_a_refusal_names_the_one_limit_that_binds(tmp_path):
-    """A budget hold is lifted by the budget alone; a cap hold on a task whose own
+    """A budget hold is lifted by the budget alone; a cap hold on a job whose own
     cap_usd (a redo's) is below the firm's is lifted only by that cap_usd, since
     the envelope can only lower the firm's cap. Before, every refusal said
-    "raise <setting> in medchron-firm.yaml (or the task's own cap_usd)": wrong
-    for a budget hold, and for this task raising per_job_cap_usd does nothing."""
+    "raise <setting> in medchron-firm.yaml (or the job's own cap_usd)": wrong
+    for a budget hold, and for this job raising per_job_cap_usd does nothing."""
     d, _broker, _ = _budget_held(tmp_path, 49_000)
     with pytest.raises(allowance.Refused) as budget:
         allowance.plan_resume_limit(d, TASK, by="Scott")
     assert "monthly_budget_usd in the firm's medchron-firm.yaml" in str(budget.value)
     assert "cap_usd" not in str(budget.value)
-    cap_hold = "per_job_cap_usd: the run's spend reached the task's cost cap during compose; the run stopped"
+    cap_hold = "per_job_cap_usd: the run's spend reached the job's cost cap during compose; the run stopped"
     spent_all = {"projected_cents": 0, "spent_cents": 2500, "budget_cents": 50000, "cap_cents": 2500}
     d2, _b, _ = _held(tmp_path / "cap", pd._unit(outcome="held", reason=cap_hold, stage="compose", cost=spent_all))
     with pytest.raises(allowance.Refused) as cap:
         allowance.plan_resume_limit(d2, TASK, by="Scott")
-    assert "per_job_cap_usd" in str(cap.value) and "the task's own cap_usd (in its envelope.json" in str(cap.value)
+    assert "per_job_cap_usd" in str(cap.value) and "the job's own cap_usd (in its envelope.json" in str(cap.value)
     assert "Raise per_job_cap_usd in" not in str(cap.value)
 
 
@@ -324,11 +324,11 @@ def test_the_decline_reason_classifies_as_a_limit_hold_for_smd():
     assert holds.classify("medchron", allowance.DECLINED_REASON) == (holds.SMD_FINISHING, "limit_held")
 
 
-# ---- the task's metering: a shared file counts once ----------------------------
+# ---- the job's metering: a shared file counts once ----------------------------
 def test_a_joint_task_records_its_shared_file_once(tmp_path):
     """Two clients' chronologies built from one 2,048-page file read 2,048
-    pages. Each unit reports the task's whole read and the task's whole spend
-    (driver.Budget reads every unit's ledger), so the task's figures are the
+    pages. Each unit reports the job's whole read and the job's whole spend
+    (driver.Budget reads every unit's ledger), so the job's figures are the
     largest any unit saw, never the sum. FALSIFIER: the summing ``_report``
     recorded 4,096 pages and the first unit's spend twice."""
     alpha = pd._unit(unit="alpha", outcome="delivered", pages=2048, dollars=40.0, proof=pd.PROOF)
@@ -385,7 +385,7 @@ def _credit_daemon(tmp_path: Path):
         ({"pages": True, "by": "S", "why": "w", "task_id": None}, "--pages"),
         ({"pages": 856, "by": " ", "why": "w", "task_id": None}, "--by"),
         ({"pages": 856, "by": "S", "why": " ", "task_id": None}, "--why"),
-        ({"pages": 856, "by": "S", "why": "w", "task_id": "NOPE"}, "no chronology task NOPE"),
+        ({"pages": 856, "by": "S", "why": "w", "task_id": "NOPE"}, "no chronology job NOPE"),
     ],
 )
 def test_credit_refusals_send_nothing(tmp_path, kw, says):

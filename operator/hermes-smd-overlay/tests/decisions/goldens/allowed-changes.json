@@ -224,9 +224,7 @@
     "code_sent_job.0.values",
     "code_sent_job.1.returned",
     "code_sent_job.0.events.8.result.job_id",
-    "code_sent_job.0.events.8.result.kind",
-    "fixed_wording.1.returned.$str",
-    "fixed_wording.1.returned.sha"
+    "code_sent_job.0.events.8.result.kind"
   ],
   "existing/test_reply_binding": [
     "tests/test_reply_binding.py::test_a_bound_delivery_discards_its_working_draft.timeline.2.registers._JOB_REPLIES._settled.ulid#1",
@@ -411,6 +409,8 @@
     "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.2.events.45.kwargs._detail",
     "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.2.events.49.kwargs.detail",
     "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.2.registers._HOLD_NOTICES._pending.c1.new.detail",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.4.returned.$str",
+    "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.4.returned.sha",
     "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.20.result",
     "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.21.result.0",
     "tests/test_reply_binding.py::test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes.timeline.5.events.21.result.1",
@@ -1579,8 +1579,7 @@
     "tests/test_reply_binding.py::test_two_scheduled_runs_each_send.timeline.6.values.1.request.0.1",
     "tests/test_reply_binding.py::test_two_scheduled_runs_each_send.timeline.6.values.1.request.1.0",
     "tests/test_reply_binding.py::test_two_scheduled_runs_each_send.timeline.6.values.1.request.1.1",
-    "tests/test_reply_binding.py::test_two_scheduled_runs_each_send.timeline.6.values.6.0",
-    "tests/test_reply_binding.py::test_a_turn_that_is_neither_wake_nor_schedule_cannot_bind.timeline.0.returned"
+    "tests/test_reply_binding.py::test_two_scheduled_runs_each_send.timeline.6.values.6.0"
   ],
   "synthetic/relay.pair": [
     "champion_wall+limit_named.0.steps",

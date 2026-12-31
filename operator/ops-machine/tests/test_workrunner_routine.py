@@ -1,6 +1,6 @@
 """A scheduled run whose kind the workspace's settings name a routine for (``eight.ready_made[].routine``): the
-Document Deliverables System takes it, and the task is over for the claim. Every other kind runs as before. The kinds
-and names here are invented: the script knows none of them."""
+workspace's roles take it, and the job is over for the claim. Every other kind runs as before. The kinds and names
+here are invented: the script knows none of them."""
 
 from __future__ import annotations
 
@@ -85,7 +85,7 @@ def test_a_request_is_still_taken_with_no_routine(tmp_path: Path) -> None:
     _settings(tmp_path, _firms(x=MINE))
     driver, _ = _run(tmp_path, "as_asked", "to_monitor")
     assert driver.startswith(f"-m document_deliverables.plumbing.take {ROW} ") and "--routine" not in driver
-    assert "Handed request row" in _tasks(tmp_path)[0].read_text()
+    assert "Hand-over row" in _tasks(tmp_path)[0].read_text()
 
 
 def test_a_checkout_whose_take_knows_no_routine_ends_in_a_retry_then_with_smd(tmp_path: Path) -> None:

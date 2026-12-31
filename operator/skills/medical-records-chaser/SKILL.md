@@ -243,7 +243,7 @@ logged and closed, reachable only on a confident match), or **C** (surface to a 
      above - and state in any email that ledger state was unavailable this run
      rather than asserting counts or dates from recall.
 6. **Escalate** - if records are still outstanding as a demand-prep or
-   statute-of-limitations date the deadline tracker surfaced approaches, or the
+   statute-of-limitations date the deadline lane surfaced approaches, or the
    provider/vendor is non-responsive past the cadence, raise it to the
    responsible attorney. The skill **reads** the deadline; it never computes it.
    A stall raise is recorded on its own sentinel - identity
@@ -326,7 +326,7 @@ item, so the scheduled chase does not take it over.
 
 The chase's history lives in the shared **escalation ledger** (vendored
 byte-identical as `escalation_ledger.py`; the same broker-owned state the
-verification tracker and deadline trackers use). Item identity is the roster
+verification tracker and deadline lanes use). Item identity is the roster
 task's stable Smokeball id via
 `item_key(matter_id, task_id, "records-chase", null)` - derive with the
 `escalation_append` tool (`derive_only: true`), then write with the returned
@@ -406,7 +406,7 @@ permission, which silently defeats the graduation.
   recipient resolved from an authored source plus a clean-trust turn (see
   "Permissions" above). Absent any of those, the chase is drafted for a human to
   send by the firm's method. (ADR 0035/0037/0073.)
-- **Never move or compute a deadline** - it reads the date the deadline tracker
+- **Never move or compute a deadline** - it reads the date the deadline lane
   surfaced.
 - **Never state chase history from recall** - "chase N", the last-chase date,
   and the overdue figure come from the wake plan's ledger state, copied

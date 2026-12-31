@@ -55,7 +55,7 @@ def seat(tmp_path, monkeypatch):
     delivered: list[str] = []
 
     def route(envelope, revise_of, _uid):
-        # A change email in the thread revises the newest delivered task (the
+        # A change email in the thread revises the newest delivered job (the
         # route's own rule, ``drafting_route``); the broker names it when it
         # submits a waiting change.
         if envelope["request_ref"] == "<draft@mail.firm.example>":
@@ -175,7 +175,7 @@ def test_a_waiting_change_the_submit_refuses_is_owed_never_dropped(seat, monkeyp
 
 def test_a_change_owed_beside_a_task_smd_delivered_by_hand_is_never_made_twice(seat, monkeypatch) -> None:
     """Review 2026-12-02, finding 4: SMD's owed item says make the change by hand
-    and record the task delivered. FALSIFIER: submit it again on that delivery and
+    and record the job delivered. FALSIFIER: submit it again on that delivery and
     the same change is made twice."""
     broker, db, queue, delivered = seat
     first = first_revision_running(broker, delivered)
@@ -190,8 +190,8 @@ def test_a_change_owed_beside_a_task_smd_delivered_by_hand_is_never_made_twice(s
 
 
 def test_a_change_kept_after_its_task_ended_is_released_at_once(seat, monkeypatch) -> None:
-    """Review 2026-12-02, finding 1: the task ended between the broker reading it
-    and keeping the change. FALSIFIER: keep it without reading the task's state in
+    """Review 2026-12-02, finding 1: the job ended between the broker reading it
+    and keeping the change. FALSIFIER: keep it without reading the job's state in
     the same step and it waits for a release that already ran, forever."""
     broker, _db, queue, delivered = seat
     first = first_revision_running(broker, delivered)
@@ -208,7 +208,7 @@ def test_a_change_kept_after_its_task_ended_is_released_at_once(seat, monkeypatc
 
 
 def test_a_waiting_change_nothing_will_run_is_on_smds_list(seat, monkeypatch) -> None:
-    """Finding 1, the other half: a row whose task ended unreleased, or one past
+    """Finding 1, the other half: a row whose job ended unreleased, or one past
     ``STALE``, is listed with SMD's owed items. FALSIFIER: read only smd_owed and
     the change the firm was told would be made is invisible."""
     from datetime import datetime, timezone
@@ -221,7 +221,7 @@ def test_a_waiting_change_nothing_will_run_is_on_smds_list(seat, monkeypatch) ->
     late = datetime(2026, 12, 2, 6, 0, tzinfo=timezone.utc)  # 12 h 15 m after it was kept
     conn = broker.drafting.ledger._connect()
     try:
-        assert drafting_waiting.stranded(conn, soon) == []  # waiting on a running task, inside STALE
+        assert drafting_waiting.stranded(conn, soon) == []  # waiting on a running job, inside STALE
         (row,) = drafting_waiting.stranded(conn, late)
     finally:
         conn.close()
@@ -232,8 +232,8 @@ def test_a_waiting_change_nothing_will_run_is_on_smds_list(seat, monkeypatch) ->
 
 
 def test_a_waiting_change_whose_email_queued_its_own_task_is_done_not_owed(seat, monkeypatch) -> None:
-    """Review finding 3: the same email was also submitted as its own task. FALSIFIER:
-    owe the ``already_queued`` refusal and SMD is told of a change a task makes."""
+    """Review finding 3: the same email was also submitted as its own job. FALSIFIER:
+    owe the ``already_queued`` refusal and SMD is told of a change a job makes."""
     broker, db, _queue, delivered = seat
     first = first_revision_running(broker, delivered)
     at(monkeypatch, SECOND)
@@ -256,7 +256,7 @@ def test_a_waiting_change_refused_when_it_runs_is_owed_by_name(seat, monkeypatch
     monkeypatch.setattr(broker.drafting, "_submit", lambda *_a, **_k: refused)
     record(broker, first, "delivered")
     (owed,) = smd_owed.open_items(db)["owed"]
-    assert "allowance_spent" in owed["detail"] and f"waiting for task {first}" in owed["detail"]
+    assert "allowance_spent" in owed["detail"] and f"waiting for job {first}" in owed["detail"]
 
 
 def test_a_release_that_raises_after_the_record_is_finished_by_a_retried_record(seat, monkeypatch) -> None:

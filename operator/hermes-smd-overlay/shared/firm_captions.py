@@ -16,7 +16,7 @@ reply or a draft to that person (the trust plugin's draft and send gates,
 ``hermes-smd-reply/relay_checks.py``):
 
 * the email the session answers: the one that opened it
-  (``inbound.SESSION_INBOUND_ORIGIN``), or the one a task's wake bound the reply
+  (``inbound.SESSION_INBOUND_ORIGIN``), or the one a job's wake bound the reply
   to (:func:`note_answered`, called by the reply plugin's binding);
 * only when that email is a FIRM request: the request index
   (``shared.request_index``) holds a row only for an internal, rostered,

@@ -5,7 +5,7 @@ the model; three passes over a list past 200 matters, one matter at a time, is
 hours of waiting. ``read_workers`` matters run at once instead (default 4,
 ``firm.MAX_READ_WORKERS`` at most); width 1 never enters this module.
 
-THE STOP. A limit (the task's cap, the month's budget) is not one matter's
+THE STOP. A limit (the job's cap, the month's budget) is not one matter's
 failure: it stops the whole stage, exactly as it does one matter at a time.
 
 * The first worker to hit it TRIPS the :class:`Halt` from inside the per-call

@@ -1,7 +1,7 @@
-"""Every drafting reason code, and what it means for the people around the task.
+"""Every drafting reason code, and what it means for the people around the job.
 
 One row per code in ``outcome.REASON_CODES``: who owns what happens next
-(``smd`` or ``firm``), how the task ends (``held``: final, the firm is told;
+(``smd`` or ``firm``), how the job ends (``held``: final, the firm is told;
 ``failed``: our machinery, SMD alerted; ``delivered``: filed with a part left
 and named in the notes), whether SMD can resume it, and the key of what the
 firm is told (``FIRM_MESSAGES``). The hourly triage's line for each code is
@@ -119,12 +119,12 @@ ENDINGS: dict[str, Ending] = {
     "form_unconfirmed": _f(),
     "policy_missing": _f(),
     "rule_unplaced": _f(),
-    # A served set carrying a firm rule no code applies yet (rules_uncoded.py): the whole task, by hand.
+    # A served set carrying a firm rule no code applies yet (rules_uncoded.py): the whole job, by hand.
     "rule_uncoded": _f(),
     "request_too_large": _f(),
     "request_door_unopenable": _f(),
     # The firm-rules stage (rulebook/): its item grid refused after a retry; a clause
-    # code can make still unmet; the rule store moved twice during the task.
+    # code can make still unmet; the rule store moved twice during the job.
     "rule_unchecked": _f(),
     # Deterministic: the same document, rule read and grid stop the same way again
     # (a removed entry's words still there, two rules at odds, a written phrase not
@@ -154,9 +154,9 @@ ENDINGS: dict[str, Ending] = {
     "challenge_unread": _f(),
     # A set with a hand-filed draft goes to revision; the reply names the draft.
     "prior_draft_routed": Ending("firm", ("delivered",), False, "prior_draft_routed"),
-    # The old finish step's rows were accepted and nothing was sent: SMD's, run again.
+    # The finisher's rows were accepted and nothing was sent (finisher/flight.py): SMD's, run again.
     "finisher_unfiled": _f(),
-    # A version IS on the matter, the delivery is not recorded: never resumed by the kind of work
+    # A version IS on the matter, the delivery is not recorded: never resumed by the lane
     # (drafting_task_resume refuses it), finished only by drafting_job_finish_resume.
     "finisher_partial": _f(False),
     # SMD's, before anything is paid; the firm hears nothing of a store of ours (firm_wording.hold_reason).

@@ -486,7 +486,7 @@ _CODE_TOKEN_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.:-]{0,79}$")
 _MEDCHRON_REASON_CODES: tuple[tuple[str, str], ...] = (
     ("allowance is spent", "allowance_spent"),
     ("no page allowance is authored", "allowance_unauthored"),
-    ("document_class must be one of", "class_unlisted"),  # tasks/drafting.py ``UNLISTED_REFUSAL``
+    ("document_class must be one of", "class_unlisted"),  # lanes drafting.py ``UNLISTED_REFUSAL``
 )
 
 
@@ -927,7 +927,7 @@ def emit_tool_event(
             session_id,
         )
     if routine is not None:
-        # The durable routine identity + the ephemeral task id it resolved
+        # The durable routine identity + the ephemeral job id it resolved
         # from. The name survives id rotation; the id lets an auditor tie the
         # row to a specific materialization epoch while it lived.
         metadata["routine"] = routine.job_name
@@ -951,7 +951,7 @@ def emit_tool_event(
     if digest is not None:
         metadata["object_digest"] = digest
     # Search egress (ADR 0099): the query's LENGTH and the screen's VERDICT,
-    # handed by the trust gate under this call's id. Never the text and
+    # handed over by the trust gate under this call's id. Never the text and
     # never a hash of it (a short query's hash is a dictionary lookup away).
     metadata.update(search_egress.audit_fields(tool_name, tool_call_id or ""))
     procedure = skill_procedure(tool_name, args)

@@ -1,6 +1,6 @@
-"""The hourly triage lists a task whose usage shows spend while its row shows $0.
+"""The hourly triage lists a job whose usage shows spend while its row shows $0.
 
-The seat's tasks daemon finds such a task (``runners/tasks/tasks/spend.py``) and
+The seat's jobs daemon finds such a job (``runners/tasks/tasks/spend.py``) and
 raises one ``spend_unrecorded`` proof alert; the broker writes it to the seat's
 audit ledger as a DELIVERY_PROOF_FAILED row, which work-health reads. Here the
 row is written by the REAL broker (``delivery_proof.append_alert`` into a real
@@ -46,7 +46,7 @@ def _alert(broker: Broker, code: str, detail: str) -> None:
 def test_a_planted_spend_alert_is_listed_as_money_not_delivery(tmp_path):
     """MUTATION: drop the code's own wording and the line says NOT proven delivered."""
     broker = _seat(tmp_path)
-    _alert(broker, "spend_unrecorded", f"litigation task {TASK}: usage 500 cents, recorded 0 cents")
+    _alert(broker, "spend_unrecorded", f"litigation job {TASK}: usage 500 cents, recorded 0 cents")
     now = datetime.now(timezone.utc) + timedelta(minutes=1)
     items = proof.delivery_proof_items(SEAT, _rows(tmp_path), CFG, now)
     assert len(items) == 1

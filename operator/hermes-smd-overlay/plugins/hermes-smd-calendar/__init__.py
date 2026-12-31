@@ -1,7 +1,7 @@
 """The seat's own calendar: invitations it sends, and ones it is sent.
 
-WHY THIS PLUGIN EXISTS (ss-console#3264, ADR 0092 pending). An Operator
-that serves people (the couples role first; any after it) keeps
+WHY THIS PLUGIN EXISTS (ss-console#3264, ADR 0092 pending). A hosted agent
+that serves people (the couples role first; any hosted agent after) keeps
 their calendar by sending them invitations, an iMIP ``text/calendar`` part
 their own calendar client files: ``METHOD:REQUEST`` to add or move an event,
 ``METHOD:CANCEL`` to remove it. Proven in Google and Apple calendars on

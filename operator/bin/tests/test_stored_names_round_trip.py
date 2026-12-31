@@ -38,7 +38,7 @@ REASONS = ["document_too_long", "gate_refused"]
 
 
 def _switch(at: Path) -> dict[str, object]:
-    """The handed request switch as its readers take it, from either name of each key."""
+    """The hand-over switch as its readers take it, from either name of each key."""
     said = yaml.safe_load(at.read_text(encoding="utf-8"))
     return {name: both_names.switch(said, name) for name in both_names.SWITCHES}
 

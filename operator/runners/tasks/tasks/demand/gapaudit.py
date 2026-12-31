@@ -1,6 +1,6 @@
 """Deliverable 1, the gap audit, built so a large file's audit always finishes.
 
-A live demand task, 2026-10-06, stopped here: the audit hit its 64,000-token
+A live demand job, 2026-10-06, stopped here: the audit hit its 64,000-token
 ceiling and nothing downstream ran. The visible text was about 37,000
 characters; the rest of the budget went to thinking over a whole 400K-character
 file in one call. Three changes, each closing a different way to run out:
@@ -20,7 +20,7 @@ file in one call. Three changes, each closing a different way to run out:
   (the treatment timeline, preflight-only lines, held-out candidates). A batch
   that still reaches the ceiling is split in two and rerun, down to a single
   document; the rows are merged and numbered here. Only one document whose own
-  rows overflow 128K tokens can still stop the task, and it stops resumably.
+  rows overflow 128K tokens can still stop the job, and it stops resumably.
 
 Every batch's answer is kept under ``data/gap/``, keyed by its scope and the
 prompt it was asked under, so a resume pays only for the batches not yet done.
@@ -117,7 +117,7 @@ def firm_words(text: str) -> str:
 
 
 class GapAuditError(RuntimeError):
-    """A batch that could not finish. The task fails resumably; done batches are kept."""
+    """A batch that could not finish. The job fails resumably; done batches are kept."""
 
 
 def output_max(model: str, fallback: int) -> int:

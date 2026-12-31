@@ -20,7 +20,7 @@ Ids and codes only; no paper's words are printed. Each row is an item once it ha
 "still open" after, until its check passes or it is delivered. The first hour a row was seen held is kept in the
 triage's cache beside the listing, so a stopped Machine's last listing keeps it flagged.
 
-A listing without ``STRUCTURELISTED`` (an older checkout, no tasks venv, a cut-off call) is the gap "rows held on
+A listing without ``STRUCTURELISTED`` (an older checkout, no jobs venv, a cut-off call) is the gap "rows held on
 the firm's structure not checked", never clean.
 """
 
@@ -41,7 +41,7 @@ GAP_KIND = "firm_library_has_no_example_of_kind"
 RANK = 23
 HELD_AFTER = timedelta(hours=2)
 GAP = "rows held on the firm's structure not checked: the listing did not run."
-#: The listing, from the workspace's checkout and tasks venv, as the voice listing runs. ``held`` prints its own
+#: The listing, from the workspace's checkout and jobs venv, as the voice listing runs. ``held`` prints its own
 #: ``STRUCTURELISTED`` last: a run that stops early prints none.
 COMMAND = run_in_checkout("support.result_structure", 'held "$HOME/workrunner"')
 _LINE = re.compile(r"^STRUCTURE ([0-9A-Za-z_.-]{1,80}) ([a-z0-9_]{1,80})$")
@@ -108,7 +108,7 @@ def items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh
             'form"), then run the check again.'
         )
         held = wh.item(ws["seat"], KIND, f"{ws['app']}:{row}", since, what, todo)
-        held.rank = RANK  # beside a held task: a document nobody has filed
+        held.rank = RANK  # beside a held job: a document nobody has filed
         out.append(held)
     return out
 

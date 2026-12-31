@@ -4,8 +4,8 @@
     python tools/forms/build_catalog.py --check    # exit 1 on drift
 
 A build tool, not seat code: it and the official PDF live under ``tools/``, so
-neither ships in the tasks wheel and the PDF reading here is not a reader inside
-``tasks/`` (the one reader of a firm's file is ``tasks/matter/pdf.py``). The JSON
+neither ships in the jobs wheel and the PDF reading here is not a reader inside
+``jobs/`` (the one reader of a firm's file is ``tasks/matter/pdf.py``). The JSON
 it writes is the package data ``tasks/drafting/forms/`` loads.
 
 Everything in the catalogue is READ from the PDF, never typed: the text of
@@ -63,7 +63,7 @@ REVISIONS = {
     "2008": (SOURCE_2008, SOURCE_2008_SHA256, OUTPUT_2008, True),
 }
 if str(RUNNER) not in sys.path:
-    sys.path.insert(0, str(RUNNER))  # the tasks package, from this tree if not installed
+    sys.path.insert(0, str(RUNNER))  # the jobs package, from this tree if not installed
 
 from tasks.drafting.forms import blank_layout  # noqa: E402 - the path insert above must run first
 

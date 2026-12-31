@@ -316,7 +316,7 @@ describe('retired seats', () => {
   })
 
   /**
-   * `scott` -- the founding seat of the Operator bought online (ADR 0067) -- was decommissioned
+   * `scott` -- the hosted-agent founding seat (ADR 0067) -- was decommissioned
    * 2026-11-13 by `operator/bin/decommission-customer.sh --live`: Fly app
    * hermes-scott destroyed, its AgentMail inbox and webhook removed, R2
    * emptied, console D1 rows deleted, healthchecks cancelled. `smd-office`

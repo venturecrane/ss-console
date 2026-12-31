@@ -449,7 +449,7 @@ def test_an_unclear_line_does_not_stop_the_clear_one(tmp_path, rows, says):
 
 
 def test_the_reader_is_told_what_a_yes_to_each_line_does(tmp_path, rows, says, reader):
-    """FALSIFIER: ask about the line alone and a yes to a hand-off reads as a yes to a close."""
+    """FALSIFIER: ask about the line alone and a yes to a hand-over reads as a yes to a close."""
     sent_lines.record(REF, {1: "matter 2026-PI-104: Memo to file", 3: "2026-PI-104: Call"})
     says({})
     _answer(_three(tmp_path), [])

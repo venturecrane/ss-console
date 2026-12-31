@@ -45,7 +45,7 @@ function readAllSrcFiles(): string[] {
 //
 // DELIBERATE EXEMPTION (do not "fix"): src/pages/agent.astro and
 // src/pages/agent/thanks.astro are OMITTED from this list on purpose. The
-// Operator bought online sells self-serve with published pricing per ADR 0067
+// Hosted Agent SKU sells self-serve with published pricing per ADR 0067
 // (decision-stack #51) and the positioning-spine decision log entry dated
 // 2026-07-06. The exemption is scoped to those two pages only; every other
 // marketing surface stays price-free, and the agent pages remain enrolled
@@ -121,7 +121,7 @@ describe('voice standard', () => {
     'src/pages/index.astro',
     'src/pages/operator.astro',
     'src/pages/case-studies/personal-injury-law-firm.astro',
-    // The Operator's online storefront is price-exempt (see readMarketingFiles)
+    // The Hosted Agent storefront is price-exempt (see readMarketingFiles)
     // but holds firm "we" voice like every other marketing page.
     'src/pages/agent.astro',
   ]

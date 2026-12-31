@@ -529,7 +529,7 @@ def _check_raise(kind: str, event: dict, state: ItemState | None) -> None:
             "to a message it sent in this session, so a reply could never find it. Write nothing."
         )
     if kind == "named" and state is not None and state.named:
-        raise ValueError("this item was already handed once; a handed request is never repeated")
+        raise ValueError("this item was already handed over once; a handover is never repeated")
 
 
 def _check_answer(kind: str, event: dict, state: ItemState | None) -> None:

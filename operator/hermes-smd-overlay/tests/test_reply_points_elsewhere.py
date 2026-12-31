@@ -125,7 +125,7 @@ def _table_strings(path: Path, name: str) -> list[str]:
 
 def test_every_held_wording_the_broker_requires_names_no_one_else() -> None:
     """The broker's fixed wordings are sent word for word; one of them told the
-    firm "SMD is finishing it" (the litigation kind's own-side hold)."""
+    firm "SMD is finishing it" (the litigation lane's own-side hold)."""
     texts = [t for t in _table_strings(BROKER / "fixed_wording.py", "WORDING") if len(t) > 30]
     assert texts, "the table was not read"
     assert [t for t in texts if names_smd(t)] == []

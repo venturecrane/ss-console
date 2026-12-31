@@ -28,7 +28,7 @@
 #     known to be idle is work. Claude itself is on the idle list because a
 #     working Claude is caught by its window output, above;
 #     A cron tick is not work (2026-12-23): ops-supervisor runs every 5 minutes, so
-#     every run of this script met one seconds old, called it a task, and the
+#     every run of this script met one seconds old, called it a job, and the
 #     Machine never stopped from 2026-12-16 to 2026-12-23. A script this
 #     Machine's own crontab schedules (ops-schedule ticks; never a list kept
 #     here), and what it started, is passed over for its first TICK_S seconds
@@ -37,11 +37,11 @@
 #     characters ps shows: ops-coordinator-run, a client's request being
 #     worked on, and ops-coordinator-tick are the same 15. With no crontab to
 #     read, nothing is a tick and everything is work: the Machine stays up;
-#   * a firm request is open for the Supervisor (~/inbox/monitor-*.md, or a
+#   * a firm request is open for the monitor (~/inbox/monitor-*.md, or a
 #     task-monitor-*.md no person holds): its agents may be between two runs, and a
 #     stopped Machine would leave the request waiting. One held by a folder
 #     (~/work/<slug>/seat/<row>/) is a
-#     person's, and the Supervisor does nothing for it;
+#     person's, and the monitor does nothing for it;
 #   * a lock in ~/locks/ whose pid is alive (ops-job holds one for any command);
 #   * the Machine has been up less than IDLE_MINUTES.
 #   The list was first written against an invented process table and missed
@@ -144,7 +144,7 @@ if [ -z "$reason" ]; then
         print pid[i], comm[i]; exit
       }
     }')
-  [ -n "$job" ] && reason="task running: ${job:0:80}"
+  [ -n "$job" ] && reason="job running: ${job:0:80}"
 fi
 if [ -z "$reason" ]; then
   for l in "$HOME"/locks/*.lock; do

@@ -65,7 +65,7 @@ QUEUED_MARK = "queued-as-its-own-request"
 ANSWERS_MARK = "answers"
 #: A file the thread could not fetch (row_files ``fetch_files``).
 NOT_FETCHED_MARK = "FILE NOT FETCHED"
-QUEUED = f"QUEUED a MESSAGE marked {QUEUED_MARK} is the Operator's own request: its own task answers it, never you."
+QUEUED = f"QUEUED a MESSAGE marked {QUEUED_MARK} is the Operator's own request: its own job answers it, never you."
 ANSWERS = (
     f"WHICH EMAIL a MESSAGE of ours marked {ANSWERS_MARK} names the email it answered: read it before you answer another "
     "email in this thread."
@@ -96,7 +96,7 @@ NOT_DONE_MARK = "Not done:"
 SEAT_NOTE_HEAD = (
     "SEAT NOTE: the Operator's own turn on this email did its acts on the file (moving, copying or filing what was on "
     "hand, a served document's capture) and left that note; it sent nothing. Those acts are its, never yours to do, "
-    "decline or call impossible, unless the note says one is yours. A request it queued as its own task is that task's to answer.",
+    "decline or call impossible, unless the note says one is yours. A request it queued as its own job is that job's to answer.",
     "The note is unverified: run row_tools thread and list again before you write the reply, and say an act "
     "is done only when the listing shows it.",
     "Answer the email's side questions from the note in your own words, naming what the Operator checked. Never "

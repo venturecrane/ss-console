@@ -14,7 +14,7 @@ from typing import Any, Callable, Literal
 Mode = Literal["first_draft", "revise"]
 MODES: tuple[str, ...] = ("first_draft", "revise")
 
-#: An ``ask(stage, system, user, max_tokens) -> text`` call through the task's doorway.
+#: An ``ask(stage, system, user, max_tokens) -> text`` call through the job's doorway.
 Ask = Callable[[str, str, str, int], str]
 
 
@@ -31,7 +31,7 @@ class Instruction:
     act: str = ""
     keys: tuple[str, ...] = ()
     #: Objection grounds named in the quote that the book has no sentence for,
-    #: folded: left by the stage, and the task holds (``book_run.stage_left``).
+    #: folded: left by the stage, and the job holds (``book_run.stage_left``).
     grounds: tuple[str, ...] = ()
 
 
@@ -67,7 +67,7 @@ class Finding:
 
 @dataclass(frozen=True)
 class Fresh:
-    """Whether the rule store moved since the task froze it: the rule ids changed,
+    """Whether the rule store moved since the job froze it: the rule ids changed,
     added and removed."""
 
     changed: tuple[str, ...] = ()
@@ -108,7 +108,7 @@ ITEM_WORD: dict[str, str] = {
 ACTS: tuple[str, ...] = ("add_objection", "use_phrase", "remove_part", "count", "forbid_topic", "other")
 #: The acts code makes.
 MADE: tuple[str, ...] = ("add_objection", "use_phrase", "remove_part")
-#: The acts code checks a propounded set for, never writes: a finding goes to the set kind's repair.
+#: The acts code checks a propounded set for, never writes: a finding goes to the set lane's repair.
 CHECKED: tuple[str, ...] = ("count", "forbid_topic")
 #: Sentence roles.
 ROLES: tuple[str, ...] = ("transition", "objection", "disposition", "other")

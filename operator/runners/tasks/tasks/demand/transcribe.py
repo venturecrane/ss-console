@@ -12,7 +12,7 @@ set of rules for an illegible token.
 Two pages whose image is byte for byte the same are read once and the reading
 is written to both (``repeats.ImageTwins``). A doorway whose ``batch_stages``
 names ``vision`` sends the pages through the provider's batch queue at half
-the price; a page still in the queue when the wait ends stops the task
+the price; a page still in the queue when the wait ends stops the job
 resumably, and the resume collects it from the queue unpaid.
 
 Memory is bounded by a page count, never by the file (2026-12-09: rendering
@@ -274,7 +274,7 @@ def run(
     when a limit stops it, leaving every finished page checkpointed. A page
     the store holds (``matter/store``, on when the seat names it) is written
     from it; ``matter_id`` is what a fresh reading is kept for (none: nothing
-    is kept), ``record_to`` the task's ``page_store.json``. ``only``: just these
+    is kept), ``record_to`` the job's ``page_store.json``. ``only``: just these
     documents, early (the drafting finder's scans, ``served_plan``); their pages
     are checkpointed as any page is, so the full run later pays nothing for
     them, and ``transcribed.json`` is left for that run to write."""

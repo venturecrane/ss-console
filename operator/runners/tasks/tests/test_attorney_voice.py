@@ -1,5 +1,5 @@
 """Every drafted document is written in the firm's baseline voice, varied for the attorney it is for, and the
-seat's drafting kind and the client workspace's route choose that voice the same way (2026-12-10).
+seat's drafting lane and the client workspace's route choose that voice the same way (2026-12-10).
 
 The attorney is the matter's responsible attorney unless the request names another of the firm's
 attorneys; who sent the request never decides it. The voice is the SDK's one selection

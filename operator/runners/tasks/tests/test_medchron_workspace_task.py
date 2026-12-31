@@ -3,9 +3,9 @@ chronology, shows its progress, waits on SMD's approval of pages past the
 allowance, gives it back or ends it, and the seat's own route never runs it
 meanwhile (2026-12-07, plan gate G9b).
 
-Every test runs on the lifecycle matrix's real seat: the real chronology kind of work,
+Every test runs on the lifecycle matrix's real seat: the real chronology lane,
 the real broker on its socket, the real ledger and audit log, through the real
-kind-proof gate (``real_work_kind_gate``). ``_waiting`` revokes the chronology's
+lane-proof gate (``real_work_kind_gate``). ``_waiting`` revokes the chronology's
 proof, as the switch does; ``_rollback`` proves it again.
 """
 
@@ -54,7 +54,7 @@ def _authored(life: Life, work_kinds: str) -> None:
 
 
 def _waiting(life: Life, **kw: Any) -> str:
-    """A task waiting on its revoked kind of work: submitted, then one tick notes the hold."""
+    """A job waiting on its revoked lane: submitted, then one tick notes the hold."""
     _authored(life, " {}")
     jid = life.submit(**kw)
     life.tick()
@@ -127,7 +127,7 @@ def _envelope() -> dict[str, Any]:
 
 def test_a_rollback_that_proves_the_work_kind_again_never_runs_a_taken_task(tmp_path, monkeypatch, real_work_kind_gate):
     """FALSIFIER for ``work_kind_proof.admits``' guard: the envelope is still in the queue
-    (the workspace reads it there), the kind of work is proven again, and the seat never
+    (the workspace reads it there), the lane is proven again, and the seat never
     claims it, nor any other chronology: the seat has no chronology run since
     2026-12-12 (``MedchronWorkKind.RUNS_ON_SEAT``)."""
 
@@ -214,7 +214,7 @@ def test_an_allowance_wait_stays_running_pages_nobody_and_approve_keeps_it_in_th
         }
 
     got = _scene(tmp_path, monkeypatch, body)
-    # Notes on the running task, not new starts: kept off the firm's feed (medchron_take.PROGRESS_AUDIT_TYPE).
+    # Notes on the running job, not new starts: kept off the firm's feed (medchron_take.PROGRESS_AUDIT_TYPE).
     assert got["waiting"][0] == "MEDCHRON_TASK_PROGRESS"
     assert got["waiting"][1]["reason"].startswith("workrunner: waiting on page allowance approval")
     assert "over by 1,700" in got["waiting"][1]["reason"] and got["new_alerts"] == 0
@@ -376,7 +376,7 @@ def _billed(life: Life, jid: str) -> list[dict[str, Any]]:
 def test_running_spend_is_seen_by_the_month_and_the_final_cost_lands_exactly_once(
     tmp_path, monkeypatch, real_work_kind_gate
 ):
-    """take, progress with cents three times, deliver: another task's budget check sees the
+    """take, progress with cents three times, deliver: another job's budget check sees the
     running cost, and the month ends at the final cost exactly once (a set, never an add)."""
 
     def body(life: Life) -> dict[str, Any]:
@@ -388,7 +388,7 @@ def test_running_spend_is_seen_by_the_month_and_the_final_cost_lands_exactly_onc
         seen = []
         for marker, cents in (("batches_1_of_3", 10_000), ("batches_2_of_3", 20_000), ("batches_3_of_3", 30_000)):
             wj.progress(life.work_kind, jid, by=BY, marker=marker, cents=cents)
-            seen.append(client.allowance(exclude_task_id=other)["cents_used"] - start)  # the other task's check
+            seen.append(client.allowance(exclude_task_id=other)["cents_used"] - start)  # the other job's check
         with pytest.raises(wj.Already):
             wj.progress(life.work_kind, jid, by=BY, marker="batches_3_of_3", cents=30_000)
         dbs.apply(life.work_kind, dbs.plan(life.work_kind, jid, dict(REC), update=False, by=dbs.DOCUMENT_DELIVERABLES))
@@ -433,7 +433,7 @@ def test_a_released_task_keeps_its_last_cost(tmp_path, monkeypatch, real_work_ki
 
 
 def _fill(life: Life, pages: int) -> None:
-    """Another delivered task that leaves ``pages`` of the cycle's allowance."""
+    """Another delivered job that leaves ``pages`` of the cycle's allowance."""
     from lifecycle_matrix import ALLOWANCE
 
     db = life.run.broker.medchron._db

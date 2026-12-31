@@ -1,7 +1,7 @@
-"""The seat's own writer for a task the firm's workspace decided, while the client has the Operator paused: exit 3 and
+"""The seat's own writer for a job the firm's workspace decided, while the client has the Operator paused: exit 3 and
 ``retry``, nothing written, and the same command after resume writes once.
 
-The kind, writer and record are those of test_workspace_write.py, a made-up tally. The stop file is named both ways a
+The lane, writer and record are those of test_workspace_write.py, a made-up tally. The stop file is named both ways a
 builder may read it: the daemon's ``sticky_db`` and ``SMD_STICKY_STOP_DB_PATH``. Every value is invented."""
 
 from __future__ import annotations
@@ -42,7 +42,7 @@ def stop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Stop:
 
 @pytest.mark.parametrize("level", ["HARD_STOP", "unreadable"])
 def test_a_confirm_while_paused_writes_nothing_and_is_asked_again(tmp_path, capsys, stop: Stop, level: str) -> None:
-    """FALSIFIER: refuse it (exit 2), and the workspace gives the task up for good."""
+    """FALSIFIER: refuse it (exit 2), and the workspace gives the job up for good."""
     work_kind = tally._taken(tmp_path)
     dry = tally._dry(work_kind, capsys)
     stop(work_kind, level)

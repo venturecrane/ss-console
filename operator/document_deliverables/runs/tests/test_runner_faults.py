@@ -52,7 +52,7 @@ def _drive(runner: Runner, rt: Runtime, task_id: int, until: tuple[str, ...], ti
 
 
 def _tick_until(runner: Runner, rt: Runtime, task_id: int, state: str, *, deadline_s: float) -> int:
-    """Tick, waiting on the step children between ticks, until the task is in ``state``; the loops it took.
+    """Tick, waiting on the step children between ticks, until the job is in ``state``; the loops it took.
 
     Bounded by time, not a tick count: how many ticks a child needs depends on the machine's load.
     """
@@ -166,16 +166,16 @@ def test_an_sqlite_error_on_one_task_neither_crashes_the_runner_nor_stops_the_ot
     runner.start()
     try:
         assert _drive(runner, rt, fine, ("finished",)) == "finished"
-        # The broken task's child runs in its own process and may return after the fine task ends (it
+        # The broken job's child runs in its own process and may return after the fine job ends (it
         # did, under load), so tick until its outcome is handled: nothing escapes a tick meanwhile.
         loops = _tick_until(runner, rt, broken, "waiting_help", deadline_s=60.0)
         assert loops >= 1
     finally:
         runner.close()
-    # The runner's own failure is an obstacle like any other: the task waits on help.
+    # The runner's own failure is an obstacle like any other: the job waits on help.
     assert broken not in rt.set_aside
     assert store.task(rt.store.conn, broken)["state"] == "waiting_help"
-    assert (rt.state_dir / "defects.log").read_text().count(f"task {broken}") == 1
+    assert (rt.state_dir / "defects.log").read_text().count(f"job {broken}") == 1
 
 
 _QUICK_PLUGIN = """

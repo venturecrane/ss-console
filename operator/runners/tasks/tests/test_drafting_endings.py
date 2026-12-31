@@ -35,7 +35,7 @@ def test_every_reason_code_has_a_triage_row_that_agrees_with_its_ending(code):
     if e.ends == ("failed",):
         # By hand needs no resume: a stop that would only stop again is finished by hand too.
         allowed = {"smd_resume", "smd_hand"} if e.resumable else {"smd_fix", "smd_hand"}
-        if code.startswith("finisher_"):  # the old finish step's, each its own line
+        if code.startswith("finisher_"):  # the finisher's own, each its own line (finisher/flight.py)
             allowed = {code}
     else:
         allowed = _ALLOWED[(e.owner, e.ends)]

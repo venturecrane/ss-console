@@ -1,11 +1,11 @@
 """A matter's assisting staff: the MAIN person and the ADDITIONAL list.
 
-Proven live on the first client, 2026-10-15 (the reassignment's dry run, task
+Proven live on the first client, 2026-10-15 (the reassignment's dry run, job
 01M5131A03YE5TPFG6GVM7J02W): a matter carries a main assisting staff member,
 ``personAssistingStaffId``, and a separate list of additional ones, read back
 as ``personAssistingStaffs`` (``[{id, href, rel}]``). The list does NOT include
 the main. On four matters the main was already the new paralegal and the old
-one sat only in the list; the first version of this task wrote and read back
+one sat only in the list; the first version of this job wrote and read back
 only the main, so it would have reported those four "moved" with the old
 paralegal still on them.
 

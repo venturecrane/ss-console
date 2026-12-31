@@ -15,13 +15,13 @@ will be done, or left unanswered for whoever finishes the email (always, when th
 matter is unclear, and past its cap; ``shared.silence.HAND_OVER``). A hold left
 unsent pages SMD as ``reply_held:firm_question``.
 
-Not checked: a bound reply (a task's delivery, an SMD note, a chronology hold's
-one question: words the broker or a task wrote), a reply to SMD's own address,
+Not checked: a bound reply (a job's delivery, an SMD note, a chronology hold's
+one question: words the broker or a job wrote), a reply to SMD's own address,
 a seat of any other vertical, and every line of the turn's required blocks
 (code's words).
 
 The rule has no exception. A matter is never guessed: "which matter" becomes the
-email handed (``shared.silence.HAND_OVER``).
+email handed over (``shared.silence.HAND_OVER``).
 """
 
 from __future__ import annotations

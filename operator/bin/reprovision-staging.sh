@@ -133,15 +133,15 @@ ISOLATE_NAMES="$(isolate_set)" \
 [ -n "${ISOLATE_NAMES}" ] \
   || { echo "reprovision-staging: empty isolate set — refusing to run without isolation" >&2; exit 1; }
 
-# Never restart a seat in the middle of a task (fleet release, 2026-10-19). The
-# same live busy gate `fleet release` uses: a running task, pending wakes,
+# Never restart a seat in the middle of a job (fleet release, 2026-10-19). The
+# same live busy gate `fleet release` uses: a running lane job, pending wakes,
 # a managed cron firing within 10 minutes or a stale heartbeat all mean busy;
 # busy sets the quiesce marker (no new claims) and waits up to 30 minutes for
 # idle. Still busy, or the probe could not tell, refuses. A seat with no app yet
 # or with an app but no Machine yet is idle by definition (a failed Machine
 # listing still refuses). FLEET_FORCE_MID_TASK=1 overrides, loudly, on purpose.
 if [ "${FLEET_FORCE_MID_TASK:-}" = "1" ]; then
-  echo "reprovision: WARNING FLEET_FORCE_MID_TASK=1: skipping the busy gate; a running task will be stopped" >&2
+  echo "reprovision: WARNING FLEET_FORCE_MID_TASK=1: skipping the busy gate; a running job will be stopped" >&2
 elif ! "${HERE}/fleet" busy "${SLUG}" --wait; then
   echo "reprovision: ${SLUG} is busy (or the busy probe could not tell); refusing to restart it mid-task. Re-run when idle, or set FLEET_FORCE_MID_TASK=1." >&2
   exit 1

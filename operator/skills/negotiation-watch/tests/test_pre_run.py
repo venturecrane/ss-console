@@ -83,7 +83,7 @@ def test_a_queued_run_submits_the_scheduled_form_and_wakes_nothing(monkeypatch, 
     ("reason", "status"),
     [
         (
-            "this slot's scheduled run already queued negotiation task 01X; nothing new was queued",
+            "this slot's scheduled run already queued negotiation job 01X; nothing new was queued",
             "already_queued_this_slot",
         ),
         ("the weekday negotiation watch is not enabled on this seat; nothing was queued", "not_enabled"),

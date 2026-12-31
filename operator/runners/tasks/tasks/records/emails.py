@@ -6,7 +6,7 @@ matter's file, and the statements were in saved emails), so one the reply names 
 THE PDF, in code, nothing a model wrote: the email's From, To, Date and Subject as the message carries them,
 its body text, then each PDF attached to the email (its pages, as sent) and each attached photo (a page each).
 Any other attachment (a Word file, a spreadsheet, another email) is named at the end of the first part by its
-file name, so the reader knows it was there and is not in this copy. The email is read with the demand kind's
+file name, so the reader knows it was there and is not in this copy. The email is read with the demand lane's
 reader (``demand.pull._open_msg``: the cp1252 retry included), so an email is read one way.
 """
 
@@ -30,7 +30,7 @@ MAX_BODY_PAGES = 60
 
 
 class EmailUnreadable(ValueError):
-    """The file is not an email this task can read; the message says why."""
+    """The file is not an email this job can read; the message says why."""
 
 
 def read(path: Path) -> dict[str, Any]:

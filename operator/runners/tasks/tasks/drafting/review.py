@@ -31,9 +31,9 @@ record, the record digest and the served discovery papers in the file, the
 documents and the notes, and grades the rest with a citation for every
 finding; a MUST-FIX without a citation is graded SHOULD-FIX.
 
-Any MUST-FIX ends the task ``failed`` with ``review_held``: nothing is filed,
-the firm hears nothing (the broker refuses a failed task's reply), and SMD's
-shortfall alert carries the task. ``review.json`` is the record; a resume reads
+Any MUST-FIX ends the job ``failed`` with ``review_held``: nothing is filed,
+the firm hears nothing (the broker refuses a failed job's reply), and SMD's
+shortfall alert carries the job. ``review.json`` is the record; a resume reads
 it and holds again without paying twice. SHOULD-FIX and NOTE findings ride
 into the attorney notes.
 
@@ -53,8 +53,6 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping
-
-from records_contract import both_names
 
 from ..proof import review as R
 from . import pleading, render, sets
@@ -80,7 +78,7 @@ Finding = R.Finding
 class Paper:
     """One document as it would be delivered."""
 
-    key: str  # the unit key ("" for a one-document task)
+    key: str  # the unit key ("" for a one-document job)
     label: str  # what the document is ("Special Interrogatories", or the class title)
     text: str  # the rendered Word file's text
     paper: str  # "plain" or "pleading"
@@ -163,10 +161,9 @@ def complete(text: str) -> bool:
 _LABEL_ALONE = re.compile(
     r"(?m)^\W*(SPECIAL INTERROGATORY|REQUEST FOR ADMISSION|REQUEST FOR PRODUCTION)\s+NO\.?\s*\d+\s*:?\s*$"
 )
-#: The system's own vocabulary, which never belongs in what an attorney reads. "the job's" is ours in these notes
-#: whatever follows; "the task's" can be a duty's own, so only before what a program keeps (``both_names.PHRASES``).
+#: The system's own vocabulary, which never belongs in what an attorney reads.
 _INTERNAL = re.compile(
-    rf"(?i)\b({both_names.phrases('rule', 'under', 'own')}|the job's|code counts|counted by code|by code|the pipeline|the auditor|"
+    r"(?i)\b(job rule|under the job|the job's|code counts|counted by code|by code|the pipeline|the auditor|"
     r"the drafter|the gate|drafting gate|compose stage|the model)\b"
 )
 _MARKER_ONLY = re.compile(r"^\s*`?\{\{[^{}]*\}\}`?\s*\.?\s*$")
@@ -399,7 +396,7 @@ def response_findings(papers: list[Paper], served: Mapping[str, Mapping[str, Any
     restated 1..N with no gap and in order (when the document restates them),
     each restated word for word as served (whitespace aside), exactly one
     response to each, and N the served set's request count (``served.py``).
-    Each failure is a MUST-FIX: the task holds for SMD. (One document per
+    Each failure is a MUST-FIX: the job holds for SMD. (One document per
     served set is the plan's own shape, ``served.plan_units``: no check here.)"""
     out: list[Finding] = []
     for p in papers:
@@ -437,8 +434,8 @@ def code_findings(
 ) -> list[Finding]:
     """What code can settle, graded. ``theirs``: the documents are the
     attorney's own (place.py): what they SAY (a declaration, a defined term) is
-    his and is reported as a NOTE; what the task did to them is graded as ever.
-    ``served``: a response task's served sets by unit key (``served.review_map``),
+    his and is reported as a NOTE; what the job did to them is graded as ever.
+    ``served``: a response job's served sets by unit key (``served.review_map``),
     whose numbering is checked (``response_findings``)."""
     wants = pleading.wants_pleading(request)
     out: list[Finding] = []

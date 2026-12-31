@@ -85,8 +85,8 @@ def claimed_for_graph_id(db_path: str, graph_message_id: str) -> bool:
 
 def no_reply_handed_answered(db_path: str, internet_message_id: str) -> bool:
     """Whether the workspace has answered this email as a request NOTHING had answered. Then the whole
-    email was its to answer. A handed request for another reason (one ask of the email, passed on at intake) says
-    nothing about the email's other asks, so a task's own reply still goes. Keyed on the RFC id, which a
+    email was its to answer. A hand-over for another reason (one ask of the email, passed on at intake) says
+    nothing about the email's other asks, so a job's own reply still goes. Keyed on the RFC id, which a
     message keeps when it is moved between folders."""
     conn = _connect(db_path)
     try:

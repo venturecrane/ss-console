@@ -1,7 +1,7 @@
-"""The request email's own Word attachments, carried with a drafting task.
+"""The request email's own Word attachments, carried with a drafting job.
 
 An attorney who drafted his own sets of discovery attaches them to the request
-("put these in the caption on pleading paper"); the drafting task places each
+("put these in the caption on pleading paper"); the drafting job places each
 one in the court's caption on the firm's paper (ss-console
 ``runners/tasks/tasks/drafting/place.py``). The overlay's
 ``drafting_task_submit`` reads the attachments of the request email itself

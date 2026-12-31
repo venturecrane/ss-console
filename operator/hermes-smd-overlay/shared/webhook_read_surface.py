@@ -108,7 +108,7 @@ WEBHOOK_READ_TOOLS: tuple[str, ...] = ("read_file",)
 #: ``quiet_mode=True``. A silently absent pair is indistinguishable, from the
 #: outside, from a model that read the mail and chose not to act: the
 #: administrator gets a fluent reply about pre-flighting an allowance that was
-#: never pre-flighted, and no task. The entries are what make that state say so.
+#: never pre-flighted, and no job. The entries are what make that state say so.
 #: The seat is not expected to reach it — ``bootstrap.sh`` dies when that socket
 #: is unset or is not a socket — which is the argument for the warn tier rather
 #: than the fatal one.

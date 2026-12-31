@@ -3,7 +3,7 @@
 A seat takes its image first and its skills after. The release before's router skill asks whether
 ``records_job_submit`` is among the tools and, when it is not, promises the papers and submits nothing (found in
 review, 2026-12-30). Here: every renamed tool is offered under both names, one door turns the older name into
-today's before any gate reads it, and one email that calls both names opens one request, through the kinds' real
+today's before any gate reads it, and one email that calls both names opens one request, through the lanes' real
 tools and the broker's real verbs and ledger. The same on the pinned Hermes: tests_e2e/test_dispatch_contract.py.
 Every value is invented."""
 

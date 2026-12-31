@@ -1,8 +1,8 @@
 """The rate card a stop prices with is the one the seat has (2026-11-24).
 
-On ashton-price, ``python -m tasks.stop`` could not price the task it stopped:
+On ashton-price, ``python -m tasks.stop`` could not price the job it stopped:
 "[Errno 2] No such file or directory: '/opt/smd/cost_telemetry/anthropic_pricing.json'".
-The tasks bundle ships the card at ``/opt/tasks/anthropic_pricing.json``
+The jobs bundle ships the card at ``/opt/tasks/anthropic_pricing.json``
 (``templates/tasks-runtime.sh``, ``seat_layout.TASKS_PRICING``); only the daemon,
 launched with ``TASKS_PRICING_JSON``, found it. A root command run from a shell
 has no such env and fell back to a default no seat has ever had. And the stop

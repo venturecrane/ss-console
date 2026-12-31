@@ -58,7 +58,7 @@ routine:
 - an unsigned verification points to `client-verification-tracker` (which owns the
   chase),
 - a near response/compel deadline points to `discovery-response-tracker` and the
-  deadline tracker (which own the tracking and the confirm),
+  deadline lane (which own the tracking and the confirm),
 - a near motion/hearing date points to `motion-calendar-tracker`,
 - a stalled records item points to `medical-records-chaser`,
 - an open lien payoff points to `lien-ledger-tracker`.
@@ -122,7 +122,7 @@ failure, and so is a wake that manufactures an item to justify itself.
 
 ## The bands (what counts as "needs a person now")
 
-The windows are the firm's, authored like the deadline tracker's windows (ADR 0035, no
+The windows are the firm's, authored like the deadline lane's windows (ADR 0035, no
 imposed defaults). Until authored, the skill treats the windows as unset and asks
 rather than guessing. Once authored, an item is surfaced only if it is **in band** AND
 **not legitimately waiting**:
@@ -131,7 +131,7 @@ rather than guessing. Once authored, an item is surfaced only if it is **in band
 - **Unsigned** - a tracked verification (or other signature) item still open past
   preparation, owned by its chase skill.
 - **Deadline near** - a response, compel, motion, hearing, or SOL date within the
-  firm's near window (read from the task/event the deadline tracker wrote; never computed
+  firm's near window (read from the task/event the deadline lane wrote; never computed
   here).
 - **Stalled** - an open item past its expected cadence with no movement (last-activity
   older than the firm's stalled threshold), and not waiting on a future due date.
@@ -241,7 +241,7 @@ precise.
 Padding a quiet day to look useful; promoting a legitimately-waiting item (future due
 date) into "needs a person now"; surfacing an item AND acting on it (chasing,
 closing) instead of pointing to the owning skill; recomputing a deadline instead of
-reading the date the deadline tracker wrote; inventing an "age" or "urgency" a record
+reading the date the deadline lane wrote; inventing an "age" or "urgency" a record
 does not support; a silent quiet tick that leaves no heartbeat.
 
 ## Verification

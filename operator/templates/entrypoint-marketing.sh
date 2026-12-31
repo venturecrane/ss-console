@@ -16,7 +16,7 @@
 # OWNERSHIP. Root-owned, group hermes, files 0640 and dirs 0750. Both readers
 # run as the hermes uid: the gateway's outbound gate (a plugin in the gateway
 # process) and the WordPress connector, a stdio MCP server the gateway spawns.
-# Group tasks would be wrong here: no tasks process reads them, and the
+# Group jobs would be wrong here: no jobs process reads them, and the
 # hermes uid is not in that group. The agent can read the registers and can
 # never rewrite them (a gate that can edit its own registers checks nothing).
 #
@@ -27,7 +27,7 @@
 # means gone); anything else, including a config that cannot be read or a
 # Python error (exit 1), fetches (cannot-evaluate never reads as "not
 # expected"). A skipped seat writes no state file, and selftest.sh treats the
-# kind of work as unauthored because the marketing router skill is not enabled there.
+# lane as unauthored because the marketing router skill is not enabled there.
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # CUSTOMER_SLUG, LIVE_CUSTOMER_YAML and the R2_* names are set by entrypoint.sh, which sources this file
 # The seat's folder layout (operator/contracts/seat-layout.yaml, generated beside

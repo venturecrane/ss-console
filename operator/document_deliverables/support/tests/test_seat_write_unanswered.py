@@ -1,5 +1,5 @@
 """A seat write whose answer never came back is the seat out of reach, never the seat saying no (2026-12-22: a quiet
-close met a seat restarting, read ``record_not_placed`` and then ``no_payload``, and the Supervisor resumed its lead
+close met a seat restarting, read ``record_not_placed`` and then ``no_payload``, and the monitor resumed its lead
 twice). The seat's own refusals and a crash on the seat stay refusals. Every value is invented."""
 
 from __future__ import annotations

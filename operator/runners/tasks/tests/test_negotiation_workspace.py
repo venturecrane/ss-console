@@ -87,7 +87,7 @@ def test_the_plan_names_the_offer_files_the_others_and_the_tabs_and_writes_nothi
     seat.sb.add_file("f2", "Medical records", b"records", "2026-10-06T00:00:00Z", ext=".pdf")
     task = seat.submit()
     before = arrivals.cursor("negotiation", M1, data=seat.state)
-    plan = seat.plan(task, capsys)  # a waiting task: a hold-and-check run reads it before any take
+    plan = seat.plan(task, capsys)  # a waiting job: a hold-and-check run reads it before any take
     m = plan["matters"][0]
     assert plan["planned"] == ["f1"] and [d["file_id"] for d in plan["documents"]] == ["f1"]
     doc = plan["documents"][0]
@@ -449,7 +449,7 @@ def test_the_held_index_names_each_held_files_matter_and_failed_reads_and_fetche
     tmp_path, monkeypatch, capsys
 ):
     # A hold-and-check pages the held set from this (2026-12-13: the held set fetched and read whole ran past the
-    # workspace's 900 s seat call three times): it reads the kind's state alone, never the firm's files.
+    # workspace's 900 s seat call three times): it reads the lane's state alone, never the firm's files.
     m2 = "22222222-2222-4222-8222-222222222222"
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat, "f1", "Offer 10-05", 5, OFFER)
@@ -599,7 +599,7 @@ def test_a_seat_released_before_refusal_codes_still_gives_the_fixed_code(monkeyp
 
 def test_a_taken_slot_keeps_its_envelope_for_the_plan(tmp_path, monkeypatch, capsys):
     """Monday's slot is taken before its plan is read (lane_sitting ``run_lane_job``: take, then lay_out); the
-    take keeps the envelope in the task's own folder and a copy in the queue, so the plan read finds it."""
+    take keeps the envelope in the job's own folder and a copy in the queue, so the plan read finds it."""
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
     task = seat.submit()
@@ -644,7 +644,7 @@ def test_a_scans_text_is_each_kept_transcription_of_every_scanned_page(tmp_path,
 
 
 def test_a_dry_read_plans_an_ended_task_and_a_plain_read_refuses_it_with_its_reason(tmp_path, monkeypatch, capsys):
-    """A past request replayed at $0 (a dry sitting) is no waiting task: ``--dry`` reads its
+    """A past request replayed at $0 (a dry sitting) is no waiting job: ``--dry`` reads its
     plan whatever its state, read only; without it the reader refuses and says why, never only an exit code."""
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)

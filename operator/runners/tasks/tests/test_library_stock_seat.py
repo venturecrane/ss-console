@@ -225,7 +225,7 @@ def test_a_file_over_the_copy_ceiling_is_refused(tmp_path, monkeypatch) -> None:
 
 
 def test_the_ceiling_is_the_appliers_own() -> None:
-    """The tasks venv cannot import the overlay; the applier's constant is read from its source."""
+    """The jobs venv cannot import the overlay; the applier's constant is read from its source."""
     import ast
 
     tree = ast.parse(APPLIER.read_text("utf-8"))

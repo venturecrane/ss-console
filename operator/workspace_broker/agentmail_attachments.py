@@ -2,7 +2,7 @@
 
 WHY THIS EXISTS. Until now an AgentMail seat carried no file (``agentmail_ops``
 refused every ``attachments`` list), so the one way to get SMD-made files to a
-bought-online seat's client was to send them from outside the seat, with no gate
+hosted-agent seat's client was to send them from outside the seat, with no gate
 and no row. The overlay now hands the broker the same pinned descriptors it
 hands the Graph verb (``hermes-smd-overlay`` ``shared/outbound_attachment.py``,
 the SMD-staged send in ``shared/staged_send.py``)::

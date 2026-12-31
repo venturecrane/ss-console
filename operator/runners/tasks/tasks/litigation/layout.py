@@ -18,7 +18,7 @@ and ``discovery12/run.py``) and by the read-back check that follows them::
 
 Absent, empty, or any key left out, prints exactly what the PDF printed before
 the key existed (``DEFAULT``). Every list is a closed set. A recipe with a
-problem never stops a task: the PDF prints with ``DEFAULT``, and the task records
+problem never stops a job: the PDF prints with ``DEFAULT``, and the job records
 the problems and raises SMD's ``stage_refused`` alert (``refused``; the firm
 file is still valid, ``firm.validate``), because a typo in the print-out's look
 must not cost the firm its status list.
@@ -44,8 +44,8 @@ newer kind never vanishes from an older recipe.
 
 A date whose table has no Source column for it carries its paper inline,
 "<date> (<source>)". ``sourced_dates: true``: one naming no paper says "(source
-not recorded)" (in a Source column, "source not recorded"); a date the task does
-not hold is "Not in file". A date the task holds always prints; none is hidden
+not recorded)" (in a Source column, "source not recorded"); a date the job does
+not hold is "Not in file". A date the job holds always prints; none is hidden
 for lack of a source. ``FILED`` is the complaint's filing date. ``no_suit``: the
 line a Not filed case prints when it records a settlement; any other Not filed
 case with no complaint prints "No complaint filed".

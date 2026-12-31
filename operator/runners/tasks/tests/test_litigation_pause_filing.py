@@ -1,7 +1,7 @@
 """The client pauses the Operator while a litigation run the seat queued is under way: the save the seat refuses is made
 once after the resume, by the same run, and the firm is told once.
 
-The real sitting, its real ``tasks litigate`` child, filing and seat commands; the practice system and the model are the
+The real sitting, its real ``jobs litigate`` child, filing and seat commands; the practice system and the model are the
 testkits' stand-ins. Every name and value is made up."""
 
 from __future__ import annotations
@@ -80,7 +80,7 @@ def test_a_list_paused_as_it_is_saved_is_saved_once_after_and_never_ends_failed(
     monkeypatch.setattr(seat_take, "time", type("T", (), {"sleep": staticmethod(nap), "monotonic": time.monotonic}))
     monkeypatch.setenv(seat_take.OWN_PROGRAM, f"{jid} litigation-1")
     ops = PausedOps(work_kind)
-    children: list[int] = []  # the paid calls made before each start of the task
+    children: list[int] = []  # the paid calls made before each start of the job
     inner = _in_process(tenant, model, pricing_path, monkeypatch)
 
     def run(argv, **kw):

@@ -2,7 +2,7 @@
 pages they rest on by models that did not write it. result_check.run calls :func:`check` last, only when it found
 nothing else (nothing is paid to read a document already going back).
 
-WHY. The runner trusted the lead's own judgment of its work: a delivered letter stated an amount the page prints
+WHY. The job runner trusted the lead's own judgment of its work: a delivered letter stated an amount the page prints
 as PAID as the amount BILLED. The number is in the sources, so the sweep's "amount no source gives" passed it.
 
 WHAT IS READ. The sweep's paragraphs of each Word file (a new document's all, a revision's changed ones, a

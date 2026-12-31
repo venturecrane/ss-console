@@ -126,7 +126,7 @@ def _refused(exc: BaseException | None) -> bool:
     return False
 
 
-#: One call's bounds, so a read under the Supervisor's lock cannot hold a tick for long: one attempt, this long at
+#: One call's bounds, so a read under the monitor's lock cannot hold a tick for long: one attempt, this long at
 #: most, and this much retrying of a network failure. What it does not finish is read on the next check.
 CALL_S, RETRY_S = 240.0, 60.0
 
@@ -231,7 +231,7 @@ def content(page: str, statements: list[str], before: list[str], picture: str | 
 
 def read(page: str, statements: list[str], before: list[str], *, model: str, home: Path,
          client: Any = None, picture: str | None = None, layer: str = "") -> list[Verdict]:  # fmt: skip
-    """One fresh call. len(result) == len(statements). Raises Unavailable. Spend goes through the tasks
+    """One fresh call. len(result) == len(statements). Raises Unavailable. Spend goes through the jobs
     Doorway/ledger under home/worker-runs as the other paid side routes do; `client=` is the test seam (as
     prepare_ondemand.read_pages). ``picture``: the page as base64 PNG, read under :data:`PICTURE_BRIEF`, with ``layer`` its file's own text."""
     if not statements:

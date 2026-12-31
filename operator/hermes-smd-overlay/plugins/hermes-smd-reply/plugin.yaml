@@ -12,10 +12,10 @@ requires_env:
   - SMD_CUSTOMER_SLUG
   - SMD_D1_AUDIT_BINDING
 provides_hooks:
-  # The verified reply binding (binding.py): notes a task's completion wake so
+  # The verified reply binding (binding.py): notes a job's completion wake so
   # only it, or a scheduled turn, may bind a reply. Observes; injects nothing.
   - pre_llm_call
-  # A demand task's wake may call no send tool: the bound reply is its only channel.
+  # A demand job's wake may call no send tool: the bound reply is its only channel.
   - pre_tool_call
   - post_tool_call
   # ss-console#2367: a held reply is reported to the agent on the draft tool's

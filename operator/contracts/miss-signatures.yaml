@@ -1,7 +1,7 @@
 # The closed vocabulary of a miss signature, read by operator/bin/miss-collect.py
 # (operator/bin/lib/miss_signature.py). Learning from misses, 2026-12-02.
 #
-# A miss's cause IS its signature: (kind of work, kind, event, stage, code, sub). There
+# A miss's cause IS its signature: (lane, kind, event, stage, code, sub). There
 # is no list of hand-named causes and no model. Where one stop code covers more
 # than one cause, the site that stops emits a SUB-CODE, and only a sub listed
 # here for that code is kept: anything else reads `x`, never a free word.
@@ -17,18 +17,18 @@
 # repair_budget.py, demand/run.py, demand/draft.py, demand/task.py, the
 # chronology's dag.py, dag_update.py, decisions.py and medchron/redo_hold.py,
 # negotiation/run.py and stages/merge.py. Those runs were removed (#4576,
-# #4586, #4659); their codes stay listed so a past task's row still reads as a known
+# #4586, #4659); their codes stay listed so a past job's row still reads as a known
 # cause, and a comment naming one of those files describes where the code was
 # written then, not a live site.
 #
-# KNOWN OR NEW. A miss is a KNOWN cause when its code is listed for its kind of work
-# under `codes`, or is a key of `sub_codes` (any kind of work); anything else is a NEW
+# KNOWN OR NEW. A miss is a KNOWN cause when its code is listed for its lane
+# under `codes`, or is a key of `sub_codes` (any lane); anything else is a NEW
 # CAUSE and gets its own report headed so, never folded into another. A sub of
 # `new` (the classifier's answer when no listed sub fits) is a NEW CAUSE too.
 #
-# `codes.any` lists the codes every kind of work may end with (the shared plumbing
-# each kind of work runs on); `codes.<kind>` the kind's own. A test recomputes each
-# kind's codes from its sources (dag exit maps, outcome REASON_CODES tuples,
+# `codes.any` lists the codes every lane may end with (the shared plumbing
+# each lane runs on); `codes.<lane>` the lane's own. A test recomputes each
+# lane's codes from its sources (dag exit maps, outcome REASON_CODES tuples,
 # proof/holds.py tables), so a new ending without a line here fails CI.
 #
 # `words` maps a sub to the fixed words its reason is built from, and
@@ -42,17 +42,17 @@
 # classified.
 #
 # A fix names the signature it fixes with the commit-message line
-#   Miss-fixed: <work-kind>--<kind>--<event>--<stage>--<code>--<sub>
+#   Miss-fixed: <lane>--<kind>--<event>--<stage>--<code>--<sub>
 # (empty fields read `x`); the collector finds that commit on main by code.
 
 version: 1
 
 codes:
-  # The drafting kind's own endings (tasks/drafting/endings.py ENDINGS), less the
+  # The drafting lane's own endings (tasks/drafting/endings.py ENDINGS), less the
   # ones keyed under sub_codes below; the broker's request-level refusals
   # (workspace_broker/drafting_verbs.py REFUSAL_OUR_CODES, ADDITION_LEFT); the
-  # collector's own (compose_started: an added ask a task dropped;
-  # addition_job_ended: an added ask that reached an ended task).
+  # collector's own (compose_started: an added ask a job dropped;
+  # addition_job_ended: an added ask that reached an ended job).
   drafting:
     [
       attorney_not_rostered,
@@ -152,11 +152,11 @@ codes:
       compose_started,
       addition_job_ended,
     ]
-  # Codes ANY kind of work may end with: the shared daemon (sticky stop "seat paused",
+  # Codes ANY lane may end with: the shared daemon (sticky stop "seat paused",
   # retention's "expired"), the limits (limits.py settings), the proof watch
   # (proof/watch.py, proof/holds.py PROOF_PREFIXES), the verdict plumbing
   # (no_verdict, a runner's exit with no mapped reason), and the envelope and
-  # config checks every queued kind of work runs. A test pins these to their sources.
+  # config checks every queued lane runs. A test pins these to their sources.
   any: [
       seat,
       expired,
@@ -177,18 +177,18 @@ codes:
       dry_run_reported,
       # A Word file about to be filed still carries a mark of ours (our name,
       # domain, tools or an internal id) code cannot scrub: tasks/filing.py
-      # EXIT_MARKED and every kind of work that files through it, and the workspace
+      # EXIT_MARKED and every lane that files through it, and the workspace
       # route's own check (records_contract.file_marks).
       internal_mark_in_file,
-      # A request ended without its kind's own ending: a code-sent task stopped on our
+      # A request ended without a lane ending: a code-sent job stopped on our
       # side (proof/gate.py CODES task_stopped), a second reply held by the
-      # reply relay (hermes-smd-reply duplicate_reply), a task closed on purpose
+      # reply relay (hermes-smd-reply duplicate_reply), a job closed on purpose
       # because a later one replaced it (work_health._CLOSED_REASONS superseded).
       task_stopped,
       duplicate_reply,
       superseded,
     ]
-  # The chronology kind of work: every stage name (a stage that raises ends
+  # The chronology lane: every stage name (a stage that raises ends
   # "<stage>: the stage stopped on an unexpected ...", unit_proof.crash_reason),
   # every exit_map reason's leading token (dag.py, dag_update.py), the hold
   # heads proof/holds.py classifies (identity, upload, update_held, refused
@@ -306,7 +306,7 @@ codes:
       merge_lost_entry,
       merge_lost_fact,
     ]
-  # The demand kind of work, whose workspace task was removed on 2026-12-27: its rows'
+  # The demand lane, whose workspace job was removed on 2026-12-27: its rows'
   # codes (every reason opened with one from 2026-12-02; the catch-all is "crashed: <ExceptionClass>: ...",
   # sub-coded below) and `filing`, the head of "filing refused: ..." rows
   # written before then.
@@ -338,7 +338,7 @@ codes:
       demand_allowance_per_cycle,
       filing,
     ]
-  # The negotiation kind of work: negotiation/run.py inventory_unreadable; its other
+  # The negotiation lane: negotiation/run.py inventory_unreadable; its other
   # endings deliver with per-offer statuses, never a stop code.
   negotiation: [inventory_unreadable]
   # litigation/outcome.py REASON_CODES and proof/holds.py _LITIGATION.
@@ -363,7 +363,7 @@ codes:
       awaiting_go,
       case_unresolved,
     ]
-  # The note kind of work writes no task rows (no audit_prefix in work-kinds.yaml): it
+  # The note lane writes no job rows (no audit_prefix in work-kinds.yaml): it
   # has no ending of its own to list.
 
 sub_codes:
@@ -412,8 +412,8 @@ sub_codes:
       ]
     emitted_by: {}
     derived_by:
-      duplicate: 'the ledger: an earlier task of the same request and kind was still live (not failed, held or delivered) when this one was submitted'
-      add_to_request: 'the ledger: an added ask reached this task (REQUEST_ADDED) before the stop'
+      duplicate: 'the ledger: an earlier job of the same request and kind was still live (not failed, held or delivered) when this one was submitted'
+      add_to_request: 'the ledger: an added ask reached this job (REQUEST_ADDED) before the stop'
       queued: 'the ledger: no RUNNING or PROGRESS row before the stop, when neither the structure above nor the words name a sub'
       hand_finish: "SMD's words at the stop (words: below)"
       wrong_input: "SMD's words at the stop (words: below)"
@@ -423,9 +423,9 @@ sub_codes:
     means:
       add_to_request: stopped to fold a follow-up or added ask into the work
       hand_finish: stopped so a person could draft or finish it by hand
-      wrong_input: stopped because the task was working from the wrong matter, file, set or request
+      wrong_input: stopped because the job was working from the wrong matter, file, set or request
       rule_missing: stopped because a firm rule or preference was not applied
-      duplicate: stopped because another task was already doing the same request
+      duplicate: stopped because another job was already doing the same request
       proof_or_test: stopped a proof run, test or rehearsal
       queued: stopped while still waiting in the queue, before it ever ran
       other: stopped for a reason none of the others names
@@ -442,7 +442,7 @@ sub_codes:
       proof_or_test: '\b(?:proof run|rehears\w*|test run|dry run)\b'
   crashed:
     # demand/run.py's catch-all: "crashed: <ExceptionClass>: <message>". The
-    # sub is the kind's own error class the words name; a builtin or any
+    # sub is the lane's own error class the words name; a builtin or any
     # other class leaves it split.
     subs:
       [
@@ -478,11 +478,11 @@ sub_codes:
     emitted_by: {}
     derived_by:
       not_root: "the redo was a submission, not SMD's act on the seat"
-      not_delivered: 'the task named is not a delivered chronology, or the document measured is not its filing'
-      superseded: 'the task named was already redone'
-      update_row: 'the task named was an update or a run on named files'
+      not_delivered: 'the job named is not a delivered chronology, or the document measured is not its filing'
+      superseded: 'the job named was already redone'
+      update_row: 'the job named was an update or a run on named files'
       not_newest: 'a newer chronology was delivered for these clients'
-      other_client: 'the task named is on another matter or for other clients'
+      other_client: 'the job named is on another matter or for other clients'
       bad_request: 'the redo block is malformed'
     words:
       not_root: '\bredo_refused:not_root\b'
@@ -493,8 +493,8 @@ sub_codes:
       other_client: '\bredo_refused:other_client\b'
       bad_request: '\bredo_refused:bad_request\b'
   lane_unproven:
-    # runners/tasks/tasks/work_kind_proof.py: "lane_unproven: <key>", the kind of task
-    # that waited for its kind's proof (work_kind_key). The gate notes it on the task
+    # runners/tasks/tasks/work_kind_proof.py: "lane_unproven: <key>", the kind of job
+    # that waited for its lane's proof (work_kind_key). The gate notes it on the job
     # in the same state; the broker writes that note as DRAFTING_TASK_KIND_HELD
     # (workspace_broker/drafting_verbs.py _record), the only row the deriver
     # reads it from, stage work_kind_gate (review r30 H2). The sub is the key's shape.
@@ -505,7 +505,7 @@ sub_codes:
       revise: "the key names a revision (<skill>.revise_<class>, or a chronology's <skill>.update_delivered)"
       amended: 'the key names amended responses (<skill>.amended_discovery_response)'
       library_setup: 'the key names a library setup or its accept'
-      unknown: 'the key names no readable class or kind of work'
+      unknown: 'the key names no readable class or lane'
     words:
       revise: '\blane_unproven: [a-z0-9-]+\.(?:revise_|update_delivered\b)'
       amended: '\blane_unproven: [a-z0-9-]+\.amended_'
@@ -558,7 +558,7 @@ sub_codes:
     emitted_by:
       all: "endings.py:81, the runner's catch-all that records unexpected"
     # "unexpected: <ExceptionClass> at <stage>: ..." (drafting/run.py, removed;
-    # the tasks command's own catch-all, __main__.py, still writes "unexpected: <class>: ..."):
+    # the jobs command's own catch-all, __main__.py, still writes "unexpected: <class>: ..."):
     # the class the reason names, mapped to the closed list (2026-12-02).
     words:
       permission_error: '\Aunexpected: permissionerror\b'
@@ -575,10 +575,10 @@ sub_codes:
     emitted_by:
       no_token: run_record.py:82-89
 
-# The $0 replay for a saved case: `ops-case-replay <kind> <task>` in the client's
+# The $0 replay for a saved case: `ops-case-replay <lane> <job>` in the client's
 # ops workspace runs `python -m <module> <case>/job [--key <case>/key.json]
 # [--stage <stage>]`. A stage no entry covers is the signature's own line
 # `replay: none` in its report: the close then rests on the next real request.
 # (The drafting response replay, tasks.drafting.response_replay, was removed with the
-# seat's drafting run, 2026-12-14; no kind of work has a replay now.)
+# seat's drafting run, 2026-12-14; no lane has a replay now.)
 replays: []

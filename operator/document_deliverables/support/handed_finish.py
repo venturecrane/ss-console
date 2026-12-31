@@ -1,14 +1,14 @@
-"""THE FINISH of a staged handed request (handed_staged.py): reached only through finish_from.py ``finish``, kind of
-work ``handover``, after a person has checked the staged result.
+"""THE FINISH of a staged hand-over (handed_staged.py): reached only through finish_from.py ``finish``, lane
+``handover``, after a person has checked the staged result.
 
-1. Refused, touching nothing, while the workspace's claim on the row is open, or when the staged outputs are
-   not the bytes the run left (finish_from ``check_outputs``), or, for a firm's task request, code's check
+1. Refused, touching nothing, while the work runner's claim on the row is open, or when the staged outputs are
+   not the bytes the run left (finish_from ``check_outputs``), or, for a firm's job request, code's check
    (``check.json``) did not pass exactly those files, or the row is no longer open and the workspace's, or names another matter, or a
    delivered file a new version replaces changed since (``before_filing``: no finish is begun, so the worker
    can be sent back).
 2. NOTHING IS FILED BESIDE A REPLY THE WORK NEVER SAW. Before anything is filed or sent the seat is asked whether a
    reply went out in the row's thread after its claim (``handover_answered``: a person answering by hand while
-   the runner's agent worked). When one did, nothing is filed or sent: the claim moves to now, the request
+   the job runner's agent worked). When one did, nothing is filed or sent: the claim moves to now, the request
    and its thread are laid out again with that reply in it, and the finish ends ``finish_answered_since``, the
    agent's to read again and say what is left. A second such reply ends the row could-not
    (``work_not_finished``), paged. A seat that cannot answer, or does not know the verb (an Operator not yet
@@ -65,9 +65,9 @@ def finish_handed(
     owed_id: str, *, out: Path, home: Path, seat: SeatCall, claims: Path | None = None,
     held: Callable[[], bool] | None = None,
 ) -> str:  # fmt: skip
-    """A checked staged handed request filed and replied to for real, once; the ending code. ``held``
-    (bin/ops-supervisor's finish, ``--unless-held``) is asked right before the first filing and right before the reply;
-    a person's own finish, run from their task, passes none."""
+    """A checked staged hand-over filed and replied to for real, once; the ending code. ``held`` (bin/ops-monitor's
+    finish, ``--unless-held``) is asked right before the first filing and right before the reply; a person's own
+    finish, run from their task, passes none."""
     if claim_state := finish_from.claim_open(owed_id, claims):
         return f"finish_claim_open:{claim_state}"
     sent = home / FINISH_HOME / SENT
@@ -230,7 +230,7 @@ def with_restaged_message(home: Path, record: dict[str, Any]) -> dict[str, Any]:
 
 def new_email_since(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     """ "" when no new email arrived in the row's conversation since the lead last read the thread (row_tools
-    ``read_since``, bin/ops-supervisor's own time); else the ending, with ``finish/awaiting-message`` written. A thread
+    ``read_since``, bin/ops-monitor's own time); else the ending, with ``finish/awaiting-message`` written. A thread
     that cannot be read waits (a seat error)."""
     from document_deliverables.support.row_tools import new_mail, read_since
 

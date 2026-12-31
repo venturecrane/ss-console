@@ -66,7 +66,7 @@ def test_the_estimator_reads_every_rate_card_the_tree_keeps():
     ]
     for card in cards[:2]:
         with pytest.raises(budget.BudgetError):
-            budget.Pricing.load(card)  # the kind's own loader refuses these two shapes
+            budget.Pricing.load(card)  # the lane's own loader refuses these two shapes
     for card in cards:
         p = evidence_cost.load_pricing(card)
         assert p.rate_for("claude-opus-5-5").input_per_million_cents > 0, card

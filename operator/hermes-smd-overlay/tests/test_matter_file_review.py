@@ -30,8 +30,8 @@ from tests.test_matter_file_reply import (  # noqa: F401 - the fixtures and help
 def _dirs(tmp_path, monkeypatch):
     monkeypatch.setenv(rev.REVIEW_DIR_ENV, str(tmp_path / "review"))
     monkeypatch.setenv(rev.DECISIONS_DIR_ENV, str(tmp_path / "decisions"))
-    # An approve checks the reply's thread for a finished task with no reply
-    # recorded (shared.review_task); a seat with no task ledger has none.
+    # An approve checks the reply's thread for a finished job with no reply
+    # recorded (shared.review_task); a seat with no job ledger has none.
     import sqlite3
 
     sqlite3.connect(tmp_path / "audit.db").close()

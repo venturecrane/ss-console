@@ -6,7 +6,7 @@ the portal; if it is missing from ``adapter.audit_log.ACCEPTED_ACTION_TYPES``
 (which ``src/lib/portal/operator/audit.ts`` mirrors, and the portal's
 client-language decision and the producer manifest key off) and from the
 vocabulary contract, the row renders as nothing and reads as no event at all. The
-old records task wrote nine types none of which was declared anywhere, and the
+old records job wrote nine types none of which was declared anywhere, and the
 chronology three (its backfills and recompute), before this test.
 
 The types are read from the broker's source by its shape, not from a list kept

@@ -332,7 +332,7 @@ def _stage(request: Callable[[dict[str, Any]], dict[str, Any]], owed: str, tasks
     return request({"action": "handed_stage", "owed_id": owed, "tasks": tasks})
 
 
-#: What a rule is handed with; code reads who wrote the email, and whose a lesson is, on the seat.
+#: What a rule is handed over with; code reads who wrote the email, and whose a lesson is, on the seat.
 RULE_KEYS = (
     "message_id",
     "rule",

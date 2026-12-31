@@ -1,7 +1,7 @@
-"""A drafting task's completion reply is sent by the seat, in the broker's words
+"""A drafting job's completion reply is sent by the seat, in the broker's words
 (hermes-smd-reply/task_reply.py), and anything short of a sent reply alerts SMD.
 
-THE INCIDENT (A&P, 2026-11-05, discovery_set). The task filed its documents. The
+THE INCIDENT (A&P, 2026-11-05, discovery_set). The job filed its documents. The
 completion turn wrote its own reply instead of the broker's delivery wording;
 the identifier check refused it twice, the content check held three drafts,
 none reached the attorney's thread, and no alert fired. The attorney heard
@@ -141,15 +141,15 @@ def test_both_end_of_turn_hooks_send_it_once(seat) -> None:
 
 
 def test_a_tasks_later_wake_sends_its_own_reply(seat) -> None:
-    """A&P 299003 (November): the task's failure wake settled the in-process
-    guard on the task id, so its delivery wake an hour later (a new session, in
+    """A&P 299003 (November): the job's failure wake settled the in-process
+    guard on the job id, so its delivery wake an hour later (a new session, in
     the same gateway process) sent nothing until a restart. The guard is per
     turn; the broker's durable claim is the once-only rule across wakes."""
     mod, _d1, broker = seat
     _drafting_wake(mod)
     mod.on_turn_end(session_id=WAKE)
     assert len(broker.sends) == 1
-    # The broker owes this task a new reply (its next outcome).
+    # The broker owes this job a new reply (its next outcome).
     broker.verdict = {**broker.verdict, "bound": True, "fixed_wording": [WORDS], "code": None}
     broker.verdict.pop("reason", None)
     _drafting_wake(mod, session="wake-2")
@@ -207,7 +207,7 @@ def test_a_broker_that_cannot_be_reached_alerts_smd(seat, monkeypatch) -> None:
 
 @pytest.mark.parametrize("code", ["already_replied", "job_failed", "job_held"])
 def test_a_reply_already_sent_or_a_failed_task_is_not_a_new_alert(seat, code) -> None:
-    """Already sent is the success; a failed or held task is SMD's through its
+    """Already sent is the success; a failed or held job is SMD's through its
     own ``job_stopped`` alert, and the firm is told nothing (2026-11-06).
     FALSIFIER for ``job_held``: on the parent commit it writes a REPLY_FAILED row."""
     mod, d1, broker = seat
@@ -243,7 +243,7 @@ def test_the_alert_row_carries_no_body(seat) -> None:
 def test_a_chronology_redo_is_sent_by_the_seat_and_an_ordinary_chronology_is_not() -> None:
     """A chronology REDO's reply is one fixed sentence the seat
     sends in code (ss-console ``reply_text.code_sent``); any other chronology
-    task's reply stays the model's. A row read that fails counts as owed only
+    job's reply stays the model's. A row read that fails counts as owed only
     for a wake that said it is a redo.
     FALSIFIER: without the row check ``owed`` returns None for every medchron wake."""
     mod = load_plugin("hermes-smd-reply")
@@ -304,9 +304,9 @@ def test_a_chronology_wake_says_whether_it_is_a_redo() -> None:
     src.note(
         "s1",
         HANDOFF_SENDER,
-        f"Run the skill's DELIVER mode for chronology task {jid}.\nRedo: yes.\n",
+        f"Run the skill's DELIVER mode for chronology job {jid}.\nRedo: yes.\n",
     )
-    src.note("s2", HANDOFF_SENDER, f"Run the skill's DELIVER mode for chronology task {jid}.\n")
+    src.note("s2", HANDOFF_SENDER, f"Run the skill's DELIVER mode for chronology job {jid}.\n")
     assert src.redo("s1") is True
     assert src.redo("s2") is False
 
@@ -329,7 +329,7 @@ def test_the_seat_reads_whether_a_chronology_task_is_a_redo(monkeypatch) -> None
 
 
 def test_a_chronology_the_work_runner_delivered_is_code_sent(monkeypatch) -> None:
-    """The broker marks the workspace's delivery ``reply_in_code``
+    """The broker marks the work runner's delivery ``reply_in_code``
     (ss-console ``medchron_take.reply_in_code``); its reply is the broker's
     words, new or update. FALSIFIER: reading ``redo_of`` alone sends the
     model's words for it. A truthy non-True value is not the broker's mark."""
@@ -352,7 +352,7 @@ def _redo_wake(mod, redo_line: bool = True) -> None:
         session_id=WAKE,
         sender_id="webhook:handoff",
         user_message=(
-            f"Run the medical-chronology skill's DELIVER mode for chronology task {TASK}.\n"
+            f"Run the medical-chronology skill's DELIVER mode for chronology job {TASK}.\n"
             + ("Redo: yes.\n" if redo_line else "")
         ),
     )

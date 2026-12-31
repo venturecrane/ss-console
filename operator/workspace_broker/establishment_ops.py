@@ -30,7 +30,7 @@ from .establishment_validation import (
 )
 
 
-#: How long the ask's own step waits for a running reconcile pass (a kind tick
+#: How long the ask's own step waits for a running reconcile pass (a lane tick
 #: reading the mailbox) so its owed row is written before the reply is audited.
 OWED_WAIT_S = 15.0
 
@@ -66,7 +66,7 @@ class OpsRequests(ProposalLifecycle):
         instructed_by = require_address(request.get("instructed_by"), "instructed_by")
         source_ref = _require_text(request.get("source_ref"), "source_ref", _MAX_SHORT_TEXT)
         text = normalize_rule_text(request.get("text"))
-        # What the request is about when it is about a task's document
+        # What the request is about when it is about a job's document
         # (``ops_concern``): a limit ask on a seat that proceeds, and a document
         # already delivered on the matter, are not SMD's to decide and record nothing.
         from . import ops_concern  # task_measures reads the seat config at call time

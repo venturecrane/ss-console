@@ -1,8 +1,8 @@
 """The seat ops an SMD note takes, from a workspace: the broker's ``note_preview`` and ``note_send``
 (workspace_broker/note_send.py), the seat's recent requests, and its matter numbers.
 
-``note_preview`` and ``note_send`` are one program (``BROKER_SCRIPT``) run as root on the seat by the runner's
-python, speaking one JSON line to the broker's socket through the runner's own socket client
+``note_preview`` and ``note_send`` are one program (``BROKER_SCRIPT``) run as root on the seat by the jobs
+runner's python, speaking one JSON line to the broker's socket through the runner's own socket client
 (``tasks.broker_socket``, the one client every process carries) at the runner's own socket path
 (``tasks.seat_layout``). Root because both verbs are root only.
 The request travels in a root-only file in the seat's /tmp, removed when the call ends, never in argv (a

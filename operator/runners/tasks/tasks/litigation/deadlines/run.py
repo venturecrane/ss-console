@@ -1,4 +1,4 @@
-"""`tasks litigate <task_dir>` for a deadlines report: one task, resumable.
+"""`jobs litigate <task_dir>` for a deadlines report: one job, resumable.
 
     pull -> book -> check -> file -> report
 
@@ -13,7 +13,7 @@ from the practice system, not prose): each built file re-read from its BYTES
 must hold exactly the rows the build counted, sheet by sheet, and no cell may
 carry an internal id; and the kit's falsifier must find no matter outside the
 litigation test carrying a future LawToolBox date (a rule date the workbook
-would leave out). Either failure holds the task before anything is filed.
+would leave out). Either failure holds the job before anything is filed.
 """
 
 from __future__ import annotations
@@ -75,7 +75,7 @@ class DeadlinesRun(RunPlumbing):
     ) -> None:
         self.task = task_mod.load(task_dir)
         if self.task.report != "deadlines":
-            raise task_mod.LitigationTaskError("not a deadlines report task")
+            raise task_mod.LitigationTaskError("not a deadlines report job")
         self.firm = firm_mod.load(inputs_dir)
         self.data = self.task.data
         self.data.mkdir(parents=True, exist_ok=True)
@@ -102,7 +102,7 @@ class DeadlinesRun(RunPlumbing):
     def _book(self) -> None:
         d = self._pulled()
         if not d["matters"]:
-            raise LitigationHold("scope_empty: no Open or Pending matters are in this task's scope")
+            raise LitigationHold("scope_empty: no Open or Pending matters are in this job's scope")
         built = book.build(d, self.rules(d), self.data / "out", self.names(), self.task.workbooks)
         dump(self.data / "book.json", {"sheets": built["sheets"], "counts": built["counts"],
                                         "files": {k: p.name for k, p in built["files"].items()}})  # fmt: skip

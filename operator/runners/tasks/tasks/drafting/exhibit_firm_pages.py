@@ -128,7 +128,7 @@ def _pattern(w: str, v: object, k: object, n: object) -> list[str]:
 
 def rules(firm_data: dict[str, Any] | None) -> tuple[PageRule, ...]:
     """The firm's page rules; () when it named none or they do not validate
-    (``response_scope`` refuses such a firm file before any task runs)."""
+    (``response_scope`` refuses such a firm file before any job runs)."""
     from .exhibit_plan import KEY
     from .response_scope import KEY as SCOPE
 

@@ -1,9 +1,9 @@
-"""Every paid kind's model requests, receipts and limit decisions, against goldens.
+"""Every paid lane's model requests, receipts and limit decisions, against goldens.
 
-Wave 2 (task kit, Phase A, A3) moves seven kinds' paid-session setup into one
+Wave 2 (job kit, Phase A, A3) moves seven lanes' paid-session setup into one
 kit. This is the instrument that proves the move changed nothing a model is
 asked or a firm is billed. Each case runs one EXISTING scripted-client test of
-a kind of work, unchanged, with a recorder wrapped around the model client:
+a lane, unchanged, with a recorder wrapped around the model client:
 
 * every request the doorway sends (``llm.bounded_call`` and the Batch API's
   ``batches.create``): the stage, model id, max tokens, stream or batch, tool
@@ -301,7 +301,7 @@ def _ledgers(tape: Tape, root: Path) -> list[dict[str, Any]]:
 
 
 def _events(tape: Tape, root: Path, ordered: bool) -> list[dict[str, Any]]:
-    """The run's events. A kind of work whose reads run on worker threads interleaves
+    """The run's events. A lane whose reads run on worker threads interleaves
     them differently each run, so its requests and decisions are compared as a
     sorted multiset (``ordered`` False); the others in the order they happened."""
 
@@ -325,7 +325,7 @@ def _events(tape: Tape, root: Path, ordered: bool) -> list[dict[str, Any]]:
     return keyed(tape.requests) + keyed(tape.limits) + ledgers + [money]
 
 
-# ---- the cases: each kind's existing scripted-client test, unchanged ---------------
+# ---- the cases: each lane's existing scripted-client test, unchanged ---------------
 def _litigation(tmp: Path, mp: pytest.MonkeyPatch, rq: Any) -> None:
     import test_litigation_run as t
 
@@ -346,7 +346,7 @@ def _run_classes() -> dict[str, list[type]]:
     return {"litigation": [LitigationRun]}
 
 
-#: case -> (kind of work, the case, whether its events are compared in order)
+#: case -> (lane, the case, whether its events are compared in order)
 CASES: dict[str, tuple[str, Callable[..., Any], bool]] = {
     "litigation": ("litigation", _litigation, False),
     "litigation_cap": ("litigation", _litigation_cap, False),
@@ -372,7 +372,7 @@ def test_a_work_kinds_paid_calls_match_the_golden(
 ):
     """MUTATION: change a model id, max_tokens, effort, tool choice, a cache
     breakpoint, a prompt byte, a ledger row, a limit sentence or a cents figure
-    in any of these kinds of work and its case fails, naming the path."""
+    in any of these lanes and its case fails, naming the path."""
     got = record_case(case, tmp_path, monkeypatch, request)
     assert any(e["event"] == "final" and e["runs"] for e in got), "the lane's run never returned"
     bad = gk.write_or_compare_jsonl(DIR / f"{case}.jsonl", got, ALLOWED[case])
@@ -385,7 +385,7 @@ def _pricing(path: Path) -> budget_mod.Pricing:
 
 
 def cost_grid(card: Path) -> dict[str, Any]:
-    """``budget.Pricing.price_row`` (what every kind's cap and receipt is
+    """``budget.Pricing.price_row`` (what every lane's cap and receipt is
     priced with) over a usage grid, for every model the shipped card prices,
     plus one unknown id (its refusal text)."""
     p = _pricing(card)
@@ -512,7 +512,7 @@ def test_a_planted_max_tokens_change_fails_the_litigation_case(
 def test_a_planted_limit_sentence_change_fails_the_limits_grid(monkeypatch: pytest.MonkeyPatch) -> None:
     """FALSIFIER: the monthly budget's setting name changed, and the limit
     sentences no longer match their golden. (In the held litigation case the
-    kind's own test already refuses this change before the recorder compares.)"""
+    lane's own test already refuses this change before the recorder compares.)"""
     monkeypatch.setattr(limits_mod, "BUDGET_SETTING", "monthly_budget")
     bad = gk.compare(DIR / "limits-grid.json", limits_grid())
     assert any(p.endswith((".text", ".setting")) for p in bad), bad[:5]

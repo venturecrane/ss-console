@@ -1,11 +1,11 @@
 """A failed redo blocks another redo of the same chronology until SMD marks it handled.
 
 WHY (2026-12-03, the bug review of the redo). A failed redo freed its delivered
-task for another at once, so a redo that failed for a reason nobody had looked at
+job for another at once, so a redo that failed for a reason nobody had looked at
 could be followed by a second paying the same way. Now a failed redo counts as in
 flight (``medchron_redo.in_flight``) until SMD names it handled: root's redo
-submit carries ``redo.handled`` (``redo_form --handled <task id>``), each id a
-failed redo of the same delivered task, and the queued redo records the mark here
+submit carries ``redo.handled`` (``redo_form --handled <job id>``), each id a
+failed redo of the same delivered job, and the queued redo records the mark here
 with who asked and why. A check-only submit (``redo.check_only``) excuses the
 named ids without recording anything.
 """
@@ -41,7 +41,7 @@ def refusal(ledger: Any, old: str, named: list[str]) -> str | None:
         row = ledger.read(task_id) or {}
         if row.get("redo_of") != old or row.get("state") != "failed":
             return (
-                f"redo_refused:bad_handled: task {task_id} is not a failed redo of task {old}; only a failed redo of "
+                f"redo_refused:bad_handled: job {task_id} is not a failed redo of job {old}; only a failed redo of "
                 "the same chronology is marked handled; nothing was queued"
             )
     return None

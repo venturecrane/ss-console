@@ -1,18 +1,18 @@
-"""One cell per kind of work: every fixture read through the kind's own entry
+"""One cell per jobs lane: every fixture read through the lane's own entry
 point, on its real run object, with the model client, the seat, sleep and the
 file tree as the only things faked (``reader_kit``).
 
-What each records, per fixture: the text the kind of work wrote (page by page, as the
-kind of work marks pages), its record (a failure record included), and, for the run,
+What each records, per fixture: the text the lane wrote (page by page, as the
+lane marks pages), its record (a failure record included), and, for the run,
 every request sent to paid reading (``Model.record``: the page, its render
 size, the request's shape) and the store the run left behind. Litigation runs
-a SECOND task over the same files and store: what it downloads and pays for
+a SECOND job over the same files and store: what it downloads and pays for
 again is the store's reuse.
 
 The entry points are the contract a refactor keeps (the docstring of
 ``test_reader_goldens.py``): ``LitigationRun`` + ``_fetch`` / ``_extract``,
 ``negotiation.doc_text.read`` (the workspace route's reader), and the demand
-kind's ``preflight.extract_one`` / ``transcribe.run``. (The seat's negotiation
+lane's ``preflight.extract_one`` / ``transcribe.run``. (The seat's negotiation
 run and chronology run, and their own readers, were removed with the seat's
 closed routes, 2026-12-14.)
 """
@@ -28,7 +28,7 @@ import reader_kit as rk
 from reader_fixtures import FIXTURES
 
 MID = "11111111-1111-4111-8111-111111111111"
-#: The fixtures each kind of work is handed: what its readers are written for, and
+#: The fixtures each lane is handed: what its readers are written for, and
 #: the kinds it must refuse by name.
 ALL = list(FIXTURES)
 NO_MSG = [k for k in ALL if k != "outlook_msg"]
@@ -160,7 +160,7 @@ def demand(tmp: Path, mp: Any) -> dict[str, Any]:
     data = tmp / "demand"
     (data / "raw").mkdir(parents=True)
     (data / "text").mkdir()
-    # Paths relative to the task's dir: a reader's error message carries the
+    # Paths relative to the job's dir: a reader's error message carries the
     # path, cut at a fixed length, so an absolute temp path would move it.
     mp.chdir(data)
     rows = []

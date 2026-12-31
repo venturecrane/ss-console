@@ -1,6 +1,6 @@
-"""What a drafting task ends with: the coded reason, the two exceptions that
+"""What a drafting job ends with: the coded reason, the two exceptions that
 carry it (a hold for the file or the request, a failure for our machinery),
-the verdict the kind of work reads, and the markers the reply lists."""
+the verdict the lane reads, and the markers the reply lists."""
 
 from __future__ import annotations
 
@@ -12,10 +12,10 @@ WALL_SENTENCE = (
     "some documents in the file are held back from drafting by the privilege wall and reached the draft; "
     "the attorney should check them before this is drafted again"
 )
-#: The kind's markers, left for a person on purpose and listed in the reply.
+#: The lane's markers, left for a person on purpose and listed in the reply.
 MARKER_WORDS = ("ATTORNEY", "NOT IN RECORD", "CLIENT")
 MARKERS = re.compile(r"\{\{\s*(" + "|".join(MARKER_WORDS) + r")\s*(?::\s*([^{}]*))?\}\}")
-#: Every marker a delivered draft carries on purpose: the kind's, and the
+#: Every marker a delivered draft carries on purpose: the lane's, and the
 #: renderer's ``{{FILL: what | source}}`` (smokeball_connector.docgrammar). A
 #: ``{{...}}`` that is none of these is a template field never filled in.
 DRAFT_MARKER_WORDS = (*MARKER_WORDS, "FILL")
@@ -23,7 +23,7 @@ DRAFT_MARKER_WORDS = (*MARKER_WORDS, "FILL")
 
 #: Every reason the runner records starts with a short code and ": " (SMD's
 #: request card shows the leading code; DELIVER relays the sentence after it
-#: for a held task). Never an exception's own text first: it can start with a
+#: for a held job). Never an exception's own text first: it can start with a
 #: document name.
 REASON_CODES = (
     "request_incomplete",
@@ -93,7 +93,7 @@ REASON_CODES = (
     "attorney_not_rostered",
     # The firm's attorney roster is installed and cannot be read: failed, SMD alerted.
     "roster_unreadable",
-    # A response task's served sets (served.py), each before anything is paid, failed and
+    # A response job's served sets (served.py), each before anything is paid, failed and
     # resumable, SMD paged with smd-needs.json: no served.json yet, a set type outside the
     # closed list, or a file outside the closed shape.
     "served_unknown",
@@ -122,7 +122,7 @@ REASON_CODES = (
     "policy_missing",
     "rule_unplaced",
     # A served set carrying a firm rule no code applies yet (rules_uncoded.py, the firm file's
-    # rules_without_code): before anything is paid, the WHOLE task failed, SMD finishes it by hand,
+    # rules_without_code): before anything is paid, the WHOLE job failed, SMD finishes it by hand,
     # smd-needs.json with the frozen rules, the firm told nothing new.
     "rule_uncoded",
     # A model request too large for its model, never sent and never billed (request_size.py):
@@ -160,10 +160,10 @@ REASON_CODES = (
     "index_unpaired",
     "challenge_unread",
     "prior_draft_routed",
-    # The seat's old finish step (removed 2026-12-12). ``finisher_unfiled``: its accepted rows were not
+    # The finisher (drafting/finisher/flight.py). ``finisher_unfiled``: its accepted rows were not
     # filed and NOTHING was sent (the file moved, or the filing stopped before a send); run it again
     # or finish by hand. ``finisher_partial``: a new version IS on the matter and the delivery is not
-    # recorded; only drafting_job_finish_resume finishes it, never the kind again.
+    # recorded; only drafting_job_finish_resume finishes it, never the finisher or the lane again.
     "finisher_unfiled",
     "finisher_partial",
     # The firm's installed wording rules cannot be trusted (``firm_wording.hold_reason``): held before
@@ -217,7 +217,7 @@ class Verdict:
     folder_id: str | None = None
     files: list[dict[str, Any]] = field(default_factory=list)
     caption_discrepancies: list[dict[str, str]] = field(default_factory=list)
-    #: Matter-record fields the task corrected from the court's own paper.
+    #: Matter-record fields the job corrected from the court's own paper.
     caption_corrections: list[dict[str, str]] = field(default_factory=list)
     #: A correction that could not be fully put back: SMD's alarm.
     caption_restore_incomplete: list[str] = field(default_factory=list)
@@ -225,11 +225,11 @@ class Verdict:
     #: The daemon's proof block (``proof.gate``), on a delivered verdict only.
     proof: dict[str, Any] | None = None
     #: This filing is a held ledger brief SMD released (``evidence_lane``):
-    #: the kind of work counts it toward ``evidence.review_first``.
+    #: the lane counts it toward ``evidence.review_first``.
     smd_released: bool = False
     #: The class the release counts toward: "" for a ledger brief, else the set type (``forms/lane_hook``).
     smd_released_class: str = ""
-    #: A response task's served sets, each filed (with its document's name) or
+    #: A response job's served sets, each filed (with its document's name) or
     #: being prepared by us (``served.outcomes``); on a delivered verdict only.
     served_sets: list[dict[str, Any]] = field(default_factory=list)
 

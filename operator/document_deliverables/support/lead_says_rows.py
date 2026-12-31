@@ -3,7 +3,7 @@ module-size ceiling. What each end means and what the lead does next, at the mom
 
 from __future__ import annotations
 
-#: How a lead that cannot go on yet ends: with no OUTCOME line it is resumed (bin/ops-supervisor), to try it again.
+#: How a lead that cannot go on yet ends: with no OUTCOME line it is resumed (bin/ops-monitor), to try it again.
 AGAIN = "name the code in your final message, never in the reply, and end with no OUTCOME line, so you are resumed"
 #: A refused keep's last words, whatever its reason (row_examples ``keep``).
 NEVER_DRAFTED = "A refused candidate is never drafted from."

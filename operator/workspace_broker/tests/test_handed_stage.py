@@ -1,4 +1,4 @@
-"""A handed request row the firm's workspace STAGED for SMD's check (handed_settle.py ``stage``): the row stays open
+"""A hand-over row the firm's workspace STAGED for SMD's check (handed_settle.py ``stage``): the row stays open
 and the workspace's, and its deadline moves to the staged one, so the seat's 3-hour clock never ends a finished
 result that only waits on the check. Every value is invented."""
 

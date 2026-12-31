@@ -646,7 +646,7 @@ def test_absent_seats_are_named_in_the_report_not_filtered_away():
 #
 # On 2026-09-02 two silent inbounds on the paying client's seat were reported
 # as client silence and took an hour of a person's time to attribute to the
-# person at SMD's own test emails. The row had carried `sender_key` since
+# SMD operator's own test emails. The row had carried `sender_key` since
 # ss#2497; the report never said so. These pin that it does, in both
 # directions: the firm's people are named as such, and nothing else is ever
 # mistaken for them.

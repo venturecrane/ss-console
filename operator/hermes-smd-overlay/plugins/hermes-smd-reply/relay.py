@@ -519,15 +519,15 @@ class RelaySendError(RuntimeError):
 
 
 class FixedWordingRefused(RelaySendError):
-    """The broker refused a task's bound reply because its words were not the
-    task's fixed wording, held or delivered (ss-console
+    """The broker refused a job's bound reply because its words were not the
+    job's fixed wording, held or delivered (ss-console
     ``workspace_broker/fixed_wording``, 2026-10-24 held, 2026-11-04 delivered).
     Nothing was sent and the one reply is unspent. The message is the broker's
     sentence quoting the exact text, which the model is told so its retry
     succeeds: a hold to redraft, never a transport failure to escalate."""
 
 
-#: The name this refusal had while only a held task's reply was fixed.
+#: The name this refusal had while only a held job's reply was fixed.
 HeldWordingRefused = FixedWordingRefused
 
 #: The broker's error codes for that refusal (the exception's class name, and
@@ -538,7 +538,7 @@ FIXED_WORDING_CODES = frozenset({"FixedWordingRefused", "HeldWordingRefused"})
 class PromiseUnrecorded(RelaySendError):
     """The broker refused a reply that says the Operator will follow up, because the follow-up's owed row could
     not be written (``workspace_broker/promise_owed.py``, 2026-12-23). Nothing was sent: the turn is told to end
-    with no reply, and the email is left for the no-reply check to hand."""
+    with no reply, and the email is left for the no-reply hand-over."""
 
 
 #: The broker's error code for that refusal (the exception's class name).

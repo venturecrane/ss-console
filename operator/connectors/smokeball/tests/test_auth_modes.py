@@ -246,7 +246,7 @@ def test_rotation_keeps_a_group_shared_mode(tmp_path) -> None:
 
 
 def test_a_rotation_by_root_gives_the_token_back_to_its_owner(tmp_path, monkeypatch) -> None:
-    # A root command that reads a matter (the workspace's check of a handed request) rotates the token too: the file it
+    # A root command that reads a matter (the workspace's hand-over check) rotates the token too: the file it
     # writes must stay the connector's, or the gateway is locked out of Smokeball. FALSIFIER: drop the fchown.
     import os
 

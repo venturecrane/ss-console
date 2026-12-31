@@ -1,15 +1,15 @@
-"""A reply may say work is underway only when the task store holds that work.
+"""A reply may say work is underway only when the job store holds that work.
 
 THE LIVE FAILURE (A&P, 2026-11-04, 15:30 MST). Answering the attorney's "Yes"
 on a formatting rule, the Operator wrote "The revised brief for matter 299004
-is still being prepared with your corrections". No drafting task was running:
+is still being prepared with your corrections". No drafting job was running:
 the last one had failed at 14:48. The sentence was the model's memory of the
 conversation, not a fact about the seat, and the attorney waited on a brief
 nobody was writing.
 
 So the claim is checked against the record, not the model (Law 18): a sentence
-asserting present work in progress ships only when a live task exists in one of
-the kind ledgers, and, when the sentence names a matter, a live task on THAT
+asserting present work in progress ships only when a live job exists in one of
+the lane ledgers, and, when the sentence names a matter, a live job on THAT
 matter. "Live" is a state the ledger wrote: submitted, running or held.
 
 FAIL CLOSED ON A READ THAT CANNOT ANSWER. "Could not look" must not read as
@@ -24,7 +24,7 @@ import re
 from collections.abc import Callable, Iterable
 from typing import Any
 
-#: States of a kind's ledger that mean somebody's work is still in hand.
+#: Lane ledger states that mean somebody's work is still in hand.
 LIVE_WORK_KIND_STATES = frozenset({"submitted", "running", "held"})
 
 #: Present-tense, in-progress assertions. Each is a claim about the seat's
@@ -91,7 +91,7 @@ def named_matters(sentences: Iterable[str]) -> set[str]:
 def live_work(
     work_kind_reads: Iterable[Callable[[], list[dict[str, Any]]]],
 ) -> list[dict[str, Any]]:
-    """Every live task, as ``{"lane", "matter_number", "id"}``. Raises when any
+    """Every live job, as ``{"lane", "matter_number", "id"}``. Raises when any
     read cannot answer: the caller then refuses the claim."""
     live: list[dict[str, Any]] = []
     for read in work_kind_reads:
@@ -110,7 +110,7 @@ def live_work(
 
 
 def unsupported_claim(text: Any, read_live: Callable[[], list[dict[str, Any]]]) -> str | None:
-    """The first in-progress claim the task store does not back, or ``None``.
+    """The first in-progress claim the job store does not back, or ``None``.
 
     ``read_live`` is only called when there is a claim to check, so an ordinary
     reply costs no broker round trip. A read that raises refuses the claim.

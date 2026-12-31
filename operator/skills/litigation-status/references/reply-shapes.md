@@ -1,7 +1,7 @@
 # Reply shapes: litigation-status
 
 Each message the skill may send, and the ones it never sends. All are plain
-email, no em dashes, no timing, no figure, no task id, and **no matter fact**:
+email, no em dashes, no timing, no figure, no job id, and **no matter fact**:
 no matter number, no client or party name, no court date, no flag's content.
 The counts and the workbook's file name are the whole of the facts. The list of
 cases a staff reassignment would move is written and sent by code, never here.
@@ -61,12 +61,12 @@ cases a staff reassignment would move is written and sent by code, never here.
   since it was made and were left alone. 9 upcoming calendar events not on these
   cases were left as they were. Nothing has been sent to anyone outside the
   firm." Each part only when its line applies.
-- **delivered, scheduled.** `reply_bind` with the task id answers mode
+- **delivered, scheduled.** `reply_bind` with the job id answers mode
   `new_message` with the recipient and the subject set by the broker; one
   `create_draft` to that person with the same counts-only body. The subject
   is the broker's, never written by the skill.
 - **failed, held or waiting.** NO message. One `litigation_task_status` call
-  (for a failed task it raises SMD's shortfall alert) and the turn ends. The firm hears
+  (for a failed job it raises SMD's shortfall alert) and the turn ends. The firm hears
   nothing about our own machinery.
 - **bind refused.** Nothing to anyone, by any tool. The refusal sentence goes
   in the turn's own output only.

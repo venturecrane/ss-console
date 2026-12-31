@@ -3,9 +3,9 @@ route first, its output judged and corrected by the lead against the sources.
 
     row_tools recipe <row> chronology [-- <client name words>]   started detached; ``running`` while it runs
     row_tools recipe <row> status                                each client's running, done <output>, or failed:<code>
-    python -m document_deliverables.support.row_recipe news <row home>...    (bin/ops-supervisor: an ending the lead has not read)
+    python -m document_deliverables.support.row_recipe news <row home>...    (bin/ops-monitor: an ending the lead has not read)
 
-WHY (2026-12-16). A handed chronology was written by a whole agent reading the case. The seat chronology's
+WHY (2026-12-16). A handed-over chronology was written by a whole agent reading the case. The seat chronology's
 own route (seat_chron_task ``run_chron``) does it for what the recipe costs; the lead now starts it and checks it.
 
 THE CHRONOLOGY. The seat's route exactly, with its envelope built from the row: the matter, the request's email
@@ -23,18 +23,18 @@ runner's state are kept outside the row's home (prepare_reads ``matter_side``), 
 
 A RUN THAT DID NOT FINISH KEEPS ITS WORK (2026-12-21: a run paid $1.49, failed in its read step's first model call,
 and its state was deleted, so starting again began from nothing). Its pulled matter and runner state stay under
-``.matter/<row>/recipe/<run>/``, and ``recipe <row> chronology`` for the same client resumes it: the same task home and
-the same runner task, so every model call that was answered replays free. The resume clears one stop only, an open
+``.matter/<row>/recipe/<run>/``, and ``recipe <row> chronology`` for the same client resumes it: the same job home and
+the same runner job, so every model call that was answered replays free. The resume clears one stop only, an open
 ``work_failed`` help request (a call that failed; signals ``help_clear``; a step-in too, so paid reading is never thrown
 away for how many stops came before), so the step runs again from
 where it failed, each of its calls that came back an error asked anew. Any other stop (the bar not met, a measure
 void, an allowance wait) is never cleared here, since a clearance there files the chronology as it stood: the run reports its code again and stays kept. Its reservation
-must cover the task's first cap less what the task has paid (the cap was fixed at its first submit), else
+must cover the job's first cap less what the job has paid (the cap was fixed at its first submit), else
 ``refused:over_cap`` with nothing started. A kept run whose matter now lists other files than it
-pulled is dropped and the chronology begun afresh, never built from a stale copy; it is settled at what the task paid
-since the resume, so the row is never charged twice for a sitting. The kept state is deleted when a run ends ``done``,
-when the task cannot be resumed (a step-in of any other stop, ``failed:step_in:<code>``, or ended for good), and with
-the row (seat_home ``keep_as_delivered``, hand_closed ``close``).
+pulled is dropped and the chronology begun afresh, never built from a stale copy; it is settled at what the job paid since the resume, so the row is
+never charged twice for a sitting. The kept state is deleted when a run ends ``done``, when the job cannot be
+resumed (a step-in of any other stop, ``failed:step_in:<code>``, or ended for good), and with the row (seat_home
+``keep_as_delivered``, hand_closed ``close``).
 
 ONE PAID RUN BESIDE THE LEAD. side_run.py: the row is held by one prepare or recipe at a time, and the run's
 ceiling (half of what the conversation has left) is reserved as ``worker-runs/recipe-<n>.given`` before it starts.
@@ -44,7 +44,7 @@ spend (``recipe-<n>.json``, ``{"total_cost_usd": x}``), as prepare is. A run tha
 restart: settled by the next ``status`` or ``news``), is settled as a killed prepare is: at its whole limit, or what
 its runner state shows paid or reserved since it began when more, and is kept to resume as any unfinished run is.
 The lead's run may end while it runs:
-bin/ops-supervisor resumes the lead with its ending (:func:`news`).
+bin/ops-monitor resumes the lead with its ending (:func:`news`).
 
 NEVER IN A REHEARSAL. The worker is the walled agent, which on a client workspace runs on the firm's own key, as
 everything there does (bin/claude). So with
@@ -80,8 +80,8 @@ CHRONOLOGY, KIND = "chronology", "recipe"
 OUT, FOLDER, UNIT, ENDING, TOLD = "recipe.out", "recipe", "unit", "ending", "told"
 #: Beside a run's ending: what its runner state said of how it ended (kept or not, the record of the step that failed).
 WHY = "why.json"
-#: Beside a run: the task it drives (``origin``, the run that first submitted it), the cap fixed at that submit, and
-#: what the task had paid when this run began (``paid_before``), so it is settled at what it paid since. ``resumed``:
+#: Beside a run: the job it drives (``origin``, the run that first submitted it), the cap fixed at that submit, and
+#: what the job had paid when this run began (``paid_before``), so it is settled at what it paid since. ``resumed``:
 #: a kept run taken over by a later one, which names it.
 RESUME, RESUMED = "resume.json", "resumed"
 REHEARSAL = "recipe refused: a rehearsal never runs the recipe's paid worker; do the work without it"
@@ -89,7 +89,7 @@ REHEARSAL = "recipe refused: a rehearsal never runs the recipe's paid worker; do
 
 def recipe_seat(seat: Any, out: Path) -> Any:
     """The dry seat, with the firm's page allowance kept: a standing approval past it is refused. Built only by a
-    run: ``news`` and ``status`` import nothing of the records code, so ops-supervisor's own read of whether a recipe
+    run: ``news`` and ``status`` import nothing of the records code, so ops-monitor's own read of whether a recipe
     runs never fails on it (a failed read is read as "not running", and the lead is started again beside it)."""
     from document_deliverables.support.dry_sitting import DrySeat
 
@@ -133,7 +133,7 @@ def start(seat: Any, home: Path, row: dict[str, Any], rest: list[str], argv: lis
         if changed != CHANGED:
             return f"failed:{changed}"  # the matter not listed: neither resumed nor dropped
         kept = _drop(home, kept)
-    need = _need(home, kept) if kept else None  # a resume's reservation covers the task's first cap less its spend
+    need = _need(home, kept) if kept else None  # a resume's reservation covers the job's first cap less its spend
     got = side_run.start(home, KIND, [*argv, "recipe-run", home.name, "--", *rest], home / OUT, need=need)
     if got == "started" and (held := side_run.holder(home)):
         (home / FOLDER / held[1]).mkdir(parents=True, exist_ok=True)
@@ -183,7 +183,7 @@ def _num(path: Path) -> int:
 
 
 def _kept(home: Path, unit: str, mine: str = "") -> str | None:
-    """The client's newest run that ended unfinished and kept its task home, not yet taken over; else None."""
+    """The client's newest run that ended unfinished and kept its job home, not yet taken over; else None."""
     from document_deliverables.support.prepare_reads import matter_side
 
     for folder in sorted((home / FOLDER).glob(f"{KIND}-*"), key=_num, reverse=True):
@@ -197,7 +197,7 @@ def _kept(home: Path, unit: str, mine: str = "") -> str | None:
 
 
 def _resume_of(home: Path, stem: str) -> dict[str, Any]:
-    """A run's task, the cap fixed when it was first submitted and what it had paid when this run began."""
+    """A run's job, the cap fixed when it was first submitted and what it had paid when this run began."""
     from document_deliverables.support import side_run
     from document_deliverables.support.prepare_reads import RUNS
 
@@ -224,7 +224,7 @@ def _changed(seat: Any, row: dict[str, Any], home: Path, kept: str) -> str:
     """Whether the kept run's pulled copy is stale: "" when the matter lists exactly the files it listed just before
     the run pulled (chron_waits ``listed.json``, ids), :data:`CHANGED` when a file was added or removed since, or
     ``matter_listing_<error>`` when the matter cannot be listed. A resume never builds from a stale copy: the
-    route lists the matter again only for a task waiting on a file question (chron_waits ``refresh_if_new_files``)."""
+    route lists the matter again only for a job waiting on a file question (chron_waits ``refresh_if_new_files``)."""
     from document_deliverables.support.chron_waits import known_ids
     from document_deliverables.support.prepare_reads import matter_side
 
@@ -236,7 +236,7 @@ def _changed(seat: Any, row: dict[str, Any], home: Path, kept: str) -> str:
 
 
 def _drop(home: Path, kept: str) -> None:
-    """A kept run that will not be resumed: its task home deleted, the run marked so no later one takes it over."""
+    """A kept run that will not be resumed: its job home deleted, the run marked so no later one takes it over."""
     from document_deliverables.support.prepare_reads import matter_side
 
     shutil.rmtree(matter_side(home) / FOLDER / kept, ignore_errors=True)
@@ -244,7 +244,7 @@ def _drop(home: Path, kept: str) -> None:
 
 
 def _need(home: Path, kept: str) -> float:
-    """What a resume of the kept run may still pay: the task's first cap less everything the task has paid."""
+    """What a resume of the kept run may still pay: the job's first cap less everything the job has paid."""
     from document_deliverables.support.prepare_reads import matter_side
 
     return max(0.0, _resume_of(home, kept)["cap_usd"] - spent_usd(matter_side(home) / FOLDER / kept, reserved=True))
@@ -314,8 +314,8 @@ def spent_usd(task_home: Path, *, reserved: bool = False) -> float:
 
 def _close(home: Path, given: Path, end: str, *, died: bool) -> str:
     """The run (its reservation's ``.json``) settled and its ending kept; a run that did not finish keeps what its
-    runner state said of its ending (``why.json``, :func:`why`) and, while the task can be resumed (:func:`resumable`),
-    its pulled copy and runner state too; else they are deleted. Ended by its route: what the task paid since this
+    runner state said of its ending (``why.json``, :func:`why`) and, while the job can be resumed (:func:`resumable`),
+    its pulled copy and runner state too; else they are deleted. Ended by its route: what the job paid since this
     run began. ``died`` (it raised, or nothing of it runs and it left no ending): what its runner state shows paid or
     reserved since it began when that state is kept (it is the truth, and a resume is measured from it, so the row is
     never charged a sitting's gap twice); when the state goes, as a killed prepare is, its whole limit when that is
@@ -338,7 +338,7 @@ def _close(home: Path, given: Path, end: str, *, died: bool) -> str:
             end = f"failed:step_in:{end.removeprefix('failed:')}"
         keep = resumable(home, task_home)
     whole = side_run.limit(given) if died and not keep else 0.0
-    split = by_model(sorted(task_home.rglob("usage-ledger.jsonl")))  # read before the task home may go
+    split = by_model(sorted(task_home.rglob("usage-ledger.jsonl")))  # read before the job home may go
     settle(given, max(paid, whole, spent_on_file(given) or 0.0), split)
     (home / FOLDER / given.stem / ENDING).write_text(end, encoding="utf-8")
     if not keep:
@@ -388,7 +388,7 @@ def _drive(seat: Any, home: Path, row: dict[str, Any], rest: list[str], given: P
         if changed != CHANGED:
             return f"failed:{changed}"
         kept = _drop(home, kept)  # new files on the matter: begun afresh, never from the stale copy
-    if kept:  # the client's unfinished run resumed: its task home and task, the cap its first submit fixed
+    if kept:  # the client's unfinished run resumed: its job home and job, the cap its first submit fixed
         was = _resume_of(home, kept)
         paid = spent_usd(side / kept, reserved=True)  # as a killed kept run is settled: never counted twice
         if side_run.limit(given) + 0.01 < was["cap_usd"] - paid:

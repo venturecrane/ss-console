@@ -367,7 +367,7 @@ def test_an_operations_request_reaches_smd_and_returns_the_fixed_sentence(plugin
         "Raise the monthly drafting cap for the firm",
         "Approve a second pass on the deposition summary beyond its allowance",
         "Turn off the Friday deadline list for the paralegals",
-        # A document already delivered: the tool reads no task, so nothing it hands
+        # A document already delivered: the tool reads no job, so nothing it hands
         # the model may carry or invite a status ("has not been started").
         "Go past the page allowance on the summary that was delivered last week",
     ],
@@ -389,7 +389,7 @@ def test_whatever_the_ask_the_operator_is_told_only_the_owners_sentence(plugin, 
     # No status: the old "do not say that you have started doing it" became "it
     # has not been started" about a document delivered five days before.
     assert "started doing" not in reply and "not been started" not in reply
-    assert "Say nothing about whether any document or task has started" in reply
+    assert "Say nothing about whether any document or job has started" in reply
     for words in (
         ops_request.REFUSED_REPLY,
         ops_request.UNKNOWN_REPLY,
@@ -1991,13 +1991,13 @@ def test_a_letter_with_no_proposal_id_still_asks_no_broker(plugin):
 )
 def test_an_ask_smd_has_nothing_to_decide_is_never_emailed(plugin, work_kind, refused):
     """2026-12-13: a chronology ask became an operations request about the page
-    allowance on a seat whose limits proceed. The tool now names the task the ask
+    allowance on a seat whose limits proceed. The tool now names the job the ask
     is about; when the broker says SMD has nothing to decide, nothing is sent and
     the model gets the broker's instruction, never the passed-on sentence."""
     mod, state = plugin
     state["ops_refused"] = {
         "refused": refused,
-        "message": "Nothing was passed to SMD. Submit the task.",
+        "message": "Nothing was passed to SMD. Submit the job.",
     }
     mod._ADMIN_STASH["sess-1"] = {"sender": PARALEGAL, "is_admin": False}
     reply = mod._operations_request(
@@ -2009,7 +2009,7 @@ def test_an_ask_smd_has_nothing_to_decide_is_never_emailed(plugin, work_kind, re
         },
         session_id="sess-1",
     )
-    assert reply == "Nothing was passed to SMD. Submit the task."
+    assert reply == "Nothing was passed to SMD. Submit the job."
     assert state["sends"] == []
     sent_req = [r for r in state["requests"] if r.get("action") == "ops_propose"][-1]
     assert (sent_req["work_kind"], sent_req["matter_number"], sent_req["limit"]) == (
@@ -2036,6 +2036,6 @@ def test_the_operations_tool_offers_the_task_work_kinds_and_steers_allowances_to
     assert set(props["work_kind"]["enum"]) == set(capabilities.WORK_KINDS)
     assert (
         "allowance" in mod._OPERATIONS_TOOL_DESCRIPTION
-        and "submit the task" in mod._OPERATIONS_TOOL_DESCRIPTION
+        and "submit the job" in mod._OPERATIONS_TOOL_DESCRIPTION
     )
     assert "not started" in mod._OPERATIONS_TOOL_DESCRIPTION

@@ -8,7 +8,7 @@ row per page of every file placed in an exhibit (``id``, ``page`` 1-based,
 ``sha256`` of the source file, ``whose`` in ``WHOSE``, ``kind`` in ``KINDS``);
 ``decide(data, rows, firm_data)`` returns the rows each with ``decision`` in
 ``DECISIONS`` and writes the page map ``exhibit_plan.load`` reads. The client's
-date of birth reaches the task's facts as ``client_dob`` (ISO date). Every
+date of birth reaches the job's facts as ``client_dob`` (ISO date). Every
 value is invented (``exhibits_build_kit``).
 """
 
@@ -59,7 +59,7 @@ def test_the_clients_date_of_birth_reaches_the_facts_from_the_contact():
 
     got = facts.from_client(Client(), "m1", dob=True)
     assert got["client_dob"] == K.CLIENT_DOB_ISO and got["client_name"] == "Avery Testerman"
-    # A task that builds no exhibits writes exactly the facts it wrote before (lead's ruling, 2026-12-02).
+    # A job that builds no exhibits writes exactly the facts it wrote before (lead's ruling, 2026-12-02).
     plain = facts.from_client(Client(), "m1")
     assert "client_dob" not in plain and plain == {k: v for k, v in got.items() if k != "client_dob"}
 
@@ -92,7 +92,7 @@ def test_a_page_with_only_another_persons_record_number_is_left_out(main):
 
 def test_another_persons_page_inside_a_document_the_clients_pages_dominate_goes_to_the_look(tmp_path):
     """Code never leaves such a page out (4 hand-kept pages, 2026-12-02): with
-    no look it is unconfirmed and kept and named; the look decides it in a task
+    no look it is unconfirmed and kept and named; the look decides it in a job
     (``main`` applies ``K.look``). A chart wholly another person's stays
     another person's by code."""
     m = K.make(tmp_path, K.main_files())

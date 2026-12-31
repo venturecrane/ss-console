@@ -30,7 +30,7 @@ class Seat:
 
 def test_every_code_the_runner_declares_is_classified_and_none_hands_over() -> None:
     """FALSIFIER: add a code to states.REASON_CODES or RUNNER_STOP_CODES and this fails until it has a class, so a
-    new runner code can never be handed unclassified."""
+    new runner code can never slip into the hand-over unclassified."""
     declared = set(states.REASON_CODES) | set(states.RUNNER_STOP_CODES)
     assert declared == set(handed_stops.RUNNER_CLASSES)
     assert handed_stops.KIND_STOP not in set(handed_stops.RUNNER_CLASSES.values())
@@ -41,7 +41,7 @@ def test_every_code_the_runner_declares_is_classified_and_none_hands_over() -> N
     ("kind", "ending", "code"),
     [
         ("revise_mediation_brief", "help_revise_no_such_number", "revise_no_such_number"),
-        ("demand_letter", "help_placeholder_in_paper", "placeholder_in_paper"),  # another kind's content failure
+        ("demand_letter", "help_placeholder_in_paper", "placeholder_in_paper"),  # another lane's content failure
         ("revise_memo", "help_revise_not_pinned", "revise_not_pinned"),
         ("medical_chronology", "help_records_unreadable", "records_unreadable"),
     ],

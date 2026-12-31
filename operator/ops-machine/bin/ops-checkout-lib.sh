@@ -1,8 +1,8 @@
 # shellcheck shell=bash
 # ops-checkout-lib.sh (sourced, not run): bring an ss-console checkout to origin's main, the one safe way.
 # Two scripts run code from a checkout and must run main's newest: bin/ops-coordinator-run (the workspace's
-# checkout, before a task) and bin/ops-coordinator-tick (smd-ops's checkout, before it reads which kinds each
-# workspace takes and lists the tasks). Both source this file, so they move a checkout the same way.
+# checkout, before a job) and bin/ops-coordinator-tick (smd-ops's checkout, before it reads which kinds each
+# workspace takes and lists the jobs). Both source this file, so they move a checkout the same way.
 #
 # The caller sets, before calling checkout_to_main:
 #   CHECKOUT_REPO     the checkout
@@ -18,7 +18,7 @@
 # bounded, and fast-forwards to it. With CHECKOUT_DETACHED_OK=1 a detached HEAD passes the same checks and
 # is moved with `checkout --detach origin/main`: smd-ops's checkout is kept detached at origin/main by
 # bin/ops-triage, so a detached HEAD on main's history there is triage's, with nothing of its own to lose.
-# The runner does not set it: a workspace's checkout runs a task only from main. When the fetch fails (the network, GitHub) it answers 0 on the commit the
+# The runner does not set it: a workspace's checkout runs a job only from main. When the fetch fails (the network, GitHub) it answers 0 on the commit the
 # checkout has, noting "fetch failed, running on <commit>", but only while the last fetch that worked is
 # under a day old. It records that itself (smd-workrunner-fetched in the git directory, touched
 # when a good fetch has left the checkout at main, so not while it is held for a running request; the name is kept from when only the runner had it): git rewrites FETCH_HEAD on a fetch that
@@ -29,7 +29,7 @@
 # the commit both can use (noted in CHECKOUT_LOG), answer 0, and the next move comes when none runs. Looked at
 # after the fetch, which can take minutes, right before the move. Never for more than a day: a run that holds its
 # lock that long is hung, and the checkout moves, so a hung run cannot keep a workspace on old code.
-# What a caller does then is its own: the runner makes the task wait for SMD, the tick runs on it as it is.
+# What a caller does then is its own: the runner makes the job wait for SMD, the tick runs on it as it is.
 
 checkout_stamp() { date -u +%FT%TZ; }
 # shellcheck disable=SC2034 # read by the caller that sourced this file

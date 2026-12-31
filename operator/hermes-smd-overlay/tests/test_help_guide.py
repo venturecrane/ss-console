@@ -366,7 +366,7 @@ def test_a_seat_that_does_not_offer_drafting_never_sees_the_draft_section(sf, hg
 
 
 def test_a_question_the_guide_does_not_answer_is_noted_and_nothing_is_said_of_it(hg, monkeypatch):
-    """Recorded for SMD, the rest of the email is answered; not recorded, the whole email is handed, so
+    """Recorded for SMD, the rest of the email is answered; not recorded, the whole email is handed over, so
     nobody has to notice what the reply left out."""
     from shared import silence
 

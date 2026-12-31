@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 MARK = "verify-waiting"
-#: Under the hour at which the Supervisor pages SMD about a row still pending, so a good document files first.
+#: Under the hour at which the monitor pages SMD about a row still pending, so a good document files first.
 WAIT_S = 40 * 60.0
 
 

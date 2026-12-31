@@ -58,7 +58,7 @@ def stamp(day: dt.date) -> str:
 
 
 def file_names(today: dt.date, suffix: str) -> dict[str, str]:
-    """The two files' names: the kit's, plus this task's suffix so a second run
+    """The two files' names: the kit's, plus this job's suffix so a second run
     the same day is a different file (the filing stage refuses a name it did
     not send)."""
     return {

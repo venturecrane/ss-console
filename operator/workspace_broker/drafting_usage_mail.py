@@ -64,8 +64,7 @@ def send_due(broker: BrokerContext) -> None:
 
 
 def send(broker: BrokerContext, to: list[str], cc: list[str], subject: str, text: str) -> str:
-    """A new email about drafting cost, to the firm's administrators alone (the fence's kind of work); the thread it is
-    in."""
+    """A new email about drafting cost, to the firm's administrators alone (the fence's lane); the thread it is in."""
     if broker.msgraph is None:
         raise MsGraphRefused("no mailbox on this seat")
     text = words.signed(text)

@@ -484,7 +484,7 @@ def test_tick_carries_scheduler_check_result():
 
 def test_scheduler_check_crash_debounces_then_reports_not_omits():
     """Two failed ticks keep last-known-good; the third reports ok=0 with
-    the last-good task count. REPORTED, never omitted — an omitted field on
+    the last-good job count. REPORTED, never omitted — an omitted field on
     a crashed checker recreates 'monitoring green while broken'."""
     state = {"good": True}
 
@@ -2017,7 +2017,7 @@ def test_no_index_or_no_match_links_nothing_and_leaves_no_hint(tmp_path):
 
 def test_a_status_miss_pages_as_no_such_task(tmp_path):
     def build(led):
-        _call(led, _ts(2), "demand_task_status", "error", error_type="no such task")
+        _call(led, _ts(2), "demand_task_status", "error", error_type="no such job")
 
     facts = _shortfalls(tmp_path, build)
     assert facts.count == 1 and facts.events[0]["code"] == "no_such_job"
@@ -2721,7 +2721,7 @@ def test_lookup_and_access_errors_get_their_own_codes(tmp_path):
     could not say the call was a lookup miss rather than a broken tool."""
     assert _error_codes(
         tmp_path,
-        "no such task",
+        "no such job",
         "matter Testclient not found",
         "permission denied for this mailbox",
         "the API answered Forbidden",

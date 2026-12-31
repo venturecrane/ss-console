@@ -1,6 +1,6 @@
 """A discovery-set request carries the request email's own Word documents
 (hermes-smd-tasks/drafting.py ``_request_attachments``): an attorney's own
-sets, for the task to place in the court's caption on the firm's paper
+sets, for the job to place in the court's caption on the firm's paper
 (ss-console drafting/place.py). Read by the turn's VERIFIED origin message id,
 never an id or a file the model names. Each test fails if its guard is removed."""
 
@@ -99,7 +99,7 @@ def test_too_many_word_documents_queue_nothing(drafting, monkeypatch) -> None:  
     out = json.loads(mod.drafting_task_submit({**MATTER, "document_class": "discovery_set"}))
     assert out["accepted"] is False and out["code"] == "too_many_attachments"
     # Nothing was queued, and the firm is never asked to send it again
-    # (2026-12-03): the email is handed unanswered.
+    # (2026-12-03): the email is handed over unanswered.
     assert out["say"] == "none" and out["instruction"] == mod.HAND_OVER_INSTRUCTION
     assert client.envelopes == []
 

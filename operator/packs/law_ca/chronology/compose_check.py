@@ -295,7 +295,7 @@ def _diagnostic(blocks: list[tuple[str, Any]], exp: Expected) -> list[str]:
     if not exp.icd and (codes or dated):
         return [f'"{DIAGNOSTIC}" states a code or date though the records state no ICD code']
     stray = sorted(c for c in codes if c not in exp.icd) + sorted(v for v in dated if v not in exp.pool)
-    return [f'"{DIAGNOSTIC}" states {", ".join(stray[:6])}, which no row of the task states'] if stray else []
+    return [f'"{DIAGNOSTIC}" states {", ".join(stray[:6])}, which no row of the job states'] if stray else []
 
 
 def _values(name: str, blocks: list[tuple[str, Any]], pool: set[str]) -> list[str]:

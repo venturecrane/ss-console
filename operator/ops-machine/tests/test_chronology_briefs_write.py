@@ -8,7 +8,7 @@ walled wrapper's (ops-machine/bin/walled-agent) and the runner's own command (wo
 copy of their words.
 
 Each brief is checked at its own newest version, as a run planned at that version is sent it: a brief newer
-than the code's ``BRIEFS`` is served to no task yet (``common.BriefTooNew``), but its words are already the
+than the code's ``BRIEFS`` is served to no job yet (``common.BriefTooNew``), but its words are already the
 ones the release that raises ``BRIEFS`` will send, so they are held to the same wall now. The gap brief is
 sent joined to the facts brief and writes the facts run's file (``facts.briefs.gap``), so it is checked as
 joined."""
@@ -95,7 +95,7 @@ def _method(text: str, at: int) -> str:
 def test_each_brief_names_a_write_the_wall_allows_at_its_exact_path(name: str, monkeypatch: pytest.MonkeyPatch) -> None:
     version = _newest(name)
     if int(version[1:]) > int(common.BRIEFS[1:]):
-        monkeypatch.setattr(common, "BRIEFS", version)  # as the release that serves it will plan tasks
+        monkeypatch.setattr(common, "BRIEFS", version)  # as the release that serves it will plan jobs
     text = _sent(name, version)
     assert re.search(r"(?<![\w}/])out/", text) is None  # no folder named only by a relative "out/"
     asked = list(re.finditer(re.escape(worker_cli.OUT_DIR) + r"/([\w.-]+)", text))
@@ -120,5 +120,5 @@ def test_each_brief_names_a_write_the_wall_allows_at_its_exact_path(name: str, m
 
 
 def test_a_brief_from_before_the_paths_is_left_as_it_was() -> None:
-    """A task planned with an earlier brief version reads it unchanged, so its settled runs still replay."""
+    """A job planned with an earlier brief version reads it unchanged, so its settled runs still replay."""
     assert worker_cli.OUT_DIR not in common.brief("sort", "v2")

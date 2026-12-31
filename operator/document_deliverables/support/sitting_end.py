@@ -1,6 +1,6 @@
-"""How a seat driver's sitting ends when its task waits on a deferred work run (document_deliverables/runs/core/work.py
+"""How a seat driver's sitting ends when its job waits on a deferred work run (document_deliverables/runs/core/work.py
 ``deferral``), for the document kinds (seat_task.py) and the chronology (seat_chron_task.py) alike: never by
-spinning to the wall on a task the runner will not claim again in this sitting.
+spinning to the wall on a job the runner will not claim again in this sitting.
 """
 
 from __future__ import annotations
@@ -13,28 +13,28 @@ from document_deliverables.support.seat_errors import unreachable
 
 
 def marker(conn: Any, task_id: int) -> str:
-    """How far the task has got, for the pickup's ``continue:`` line: its step and its settled runs."""
+    """How far the job has got, for the pickup's ``continue:`` line: its step and its settled runs."""
     row = store.task(conn, task_id)
     runs = conn.execute("SELECT COUNT(*) FROM calls WHERE job_id = ? AND reply_json IS NOT NULL", (task_id,))
     text = f"{row['cursor_step'] or 'start'}_{int(runs.fetchone()[0])}".lower()
     return re.sub(r"[^a-z0-9_]+", "_", text)[:60]
 
 
-#: The ending of a sitting with no Claude subscription login for the walled agent to run on: the task waits on
-#: SMD (bin/ops-coordinator-run ``needs_smd:*``), never runs on the client's metered key instead.
+#: The ending of a sitting with no Claude subscription login for the walled agent to run on: the job waits on
+#: SMD (bin/ops-workrunner-run ``needs_smd:*``), never runs on the client's metered key instead.
 NO_SUBSCRIPTION = "needs_smd:workrunner_no_subscription"
 
 
 #: The code a seat read ends with when it ran past its wait (seat_errors ``error_code`` of ``TimeoutExpired``).
 READ_TIMED_OUT = "timeout_expired"
-#: The ending of a scheduled kind's slot whose read timed out (lane_sitting ``slot_not_laid_out``): its seat row is
-#: ended failed and the next slot reads again; bin/ops-coordinator-take holds it only on the third in a row.
+#: The ending of a scheduled lane's slot whose read timed out (lane_sitting ``slot_not_laid_out``): its seat row is
+#: ended failed and the next slot reads again; bin/ops-finisher-claim holds it only on the third in a row.
 NEXT_SLOT = "next_slot:"
 
 
-# THE RULE for an ending that gives a task back to wait or ends its seat row (sitting.py ``not_laid_out`` and
+# THE RULE for an ending that gives a job back to wait or ends its seat row (sitting.py ``not_laid_out`` and
 # ``after``, lane_sitting ``slot_not_laid_out``): a quiet ending (``continue:``, ``next_slot:``: nothing
-# mailed) only when that write answered ok. Otherwise the task is held and mailed (``could_not_release:``,
+# mailed) only when that write answered ok. Otherwise the job is held and mailed (``could_not_release:``,
 # ``could_not_end:``), because a row the seat still shows as running is never offered or ended again.
 
 
@@ -42,9 +42,9 @@ def read_ending(name: str, error: object) -> str:
     """How a sitting ends when its read ``name`` of the seat failed with ``error``.
 
     A read that only timed out changed nothing on the seat or the firm's records, so it is a wait, not a
-    fault for SMD: ``continue:<name>_timeout_expired``. The claim offers the task again with nothing mailed,
-    and holds it only when the same read times out three times running (bin/ops-coordinator-take, the
-    ``continue`` marker's STALLS); a scheduled kind's slot is ended failed instead, and the next slot reads
+    fault for SMD: ``continue:<name>_timeout_expired``. The claim offers the job again with nothing mailed,
+    and holds it only when the same read times out three times running (bin/ops-finisher-claim, the
+    ``continue`` marker's STALLS); a scheduled lane's slot is ended failed instead, and the next slot reads
     again (lane_sitting ``run_lane_job``, ``NEXT_SLOT``). Any other failure is ``<name>_<error>``, as
     before. WHY: a negotiation plan read past the 900 s seat-call wait ended the slot held for SMD
     (``workrunner_plan_timeout_expired``) with nothing done, a person in the loop for a wait (2026-12-13).
@@ -57,8 +57,8 @@ def read_ending(name: str, error: object) -> str:
 
 
 def unreached(*answers: dict[str, Any]) -> str | None:
-    """A document task's inputs not laid out because a read could not reach the seat: the first such read's
-    ending (``read_ending``, a wait: ``continue:inputs_<code>``), else None (the cause is the task's own)."""
+    """A document job's inputs not laid out because a read could not reach the seat: the first such read's
+    ending (``read_ending``, a wait: ``continue:inputs_<code>``), else None (the cause is the job's own)."""
     codes = [a.get("error") for a in answers if not a.get("ok")]
     return next((read_ending("inputs", c) for c in codes if unreachable(c)), None)
 

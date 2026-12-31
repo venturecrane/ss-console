@@ -1,6 +1,6 @@
-"""The tasks bundle step of the release controller (ADR 0100 W3).
+"""The jobs bundle step of the release controller (ADR 0100 W3).
 
-A tasks bundle reaches only the seats whose customer.yaml authors a kind of work,
+A jobs bundle reaches only the seats whose customer.yaml authors a job lane,
 ring by ring, and only once a seat's image descends from base(S). On a seat the
 pointer is written, the Machine restarts behind the busy gate, and the heartbeat
 must report the version; anything else puts the previous pointer back and
@@ -135,7 +135,7 @@ def test_an_unreadable_customer_yaml_is_a_tooling_error_not_a_seat_left_out(tmp_
 
 
 def test_the_real_fleet_splits_by_authored_work_kinds() -> None:
-    """The repo's own seats: the law-firm kinds are authored where the persona enables them."""
+    """The repo's own seats: the law-firm lanes are authored where the persona enables them."""
     got = authoring_seats(REPO, ["ap-staging", "ashton-price", "brokery", "captain-mark"])
     assert {"ap-staging", "ashton-price"} <= got
     assert not {"brokery", "captain-mark"} & got
@@ -194,7 +194,7 @@ def test_a_seat_that_never_reports_the_version_is_rolled_back_to_its_previous_po
 
 def test_a_bundle_rollback_keeps_the_marker_until_its_read_back_decides() -> None:
     """2026-11-22: the marker was cleared in a `finally` before the rollback, so a
-    kind of work claimed a task the rollback restart then killed. FALSIFIER: put
+    lane claimed a job the rollback restart then killed. FALSIFIER: put
     gate.clear back in that `finally` and a clear lands between the two restarts."""
     w = World(["lane-a"])
     w.publish(V1)
@@ -292,7 +292,7 @@ def test_a_seat_that_already_reports_the_version_gets_its_pointer_without_a_rest
     """ADR 0103: a new-layout image adopted layout-<n>/latest.json at boot, so the
     seat already runs the release. FALSIFIER: restart anyway and every seat that
     took a new layout restarts once more for nothing (behind the busy gate, so a
-    client's running task waits for it)."""
+    client's running job waits for it)."""
     w = World(["lane-a"])
     w.publish(V1)
     w.publish(V2)
@@ -519,7 +519,7 @@ class _MainGit:
 
 
 class _CliWorld:
-    """cli.main against fakes, on a repo whose seats are lane-a, lane-b (both author a kind) and core-c."""
+    """cli.main against fakes, on a repo whose seats are lane-a, lane-b (both author a lane) and core-c."""
 
     def __init__(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         self.repo = _repo_with(

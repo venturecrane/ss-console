@@ -12,7 +12,7 @@
  *     person-initiated, and the refusal-to-send act is real (an outside send is
  *     a draft for a person);
  *  3. nothing on the seat can spend money unasked: no skill that queues a task
- *     (the kind-proof gate's skills of a kind of work), and the one schedule calls no model;
+ *     (the lane-proof gate's skills of a kind of work), and the one schedule calls no model;
  *  4. who the seat answers is SMD's administrators plus enrolled
  *     representatives, never a prospect, and never an administrator by code;
  *  5. it runs the production model pair and the firm's approved voice spec

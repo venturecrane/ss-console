@@ -1,5 +1,5 @@
 """A row worked from fetched files alone: the pages its claims cite are laid out for the checking agent to read
-(fetched_pages.py), and never become grounds for a code refusal. Invented values only. Needs the tasks venv's PDF
+(fetched_pages.py), and never become grounds for a code refusal. Invented values only. Needs the jobs venv's PDF
 libraries: runs in `runner half 1`."""
 
 from __future__ import annotations

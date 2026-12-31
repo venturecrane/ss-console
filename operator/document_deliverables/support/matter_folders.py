@@ -19,7 +19,7 @@ one space, ends and trailing punctuation trimmed, case ignored, so "pleadings." 
 - No match: the missing folders are made, each under the deepest one that exists.
 - The folders cannot be read (filing time): nothing is filed by name. The filing waits (``WAIT``, next tick) for
   verify_wait ``WAIT_S`` from the first failed read, then ends ``file_folders_unread``, the row SMD's with its
-  documents staged (bin/ops-supervisor).
+  documents staged (bin/ops-monitor).
 No folder id is ever taken from the lead: every id filed into is one this read gave.
 """
 

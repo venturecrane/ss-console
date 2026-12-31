@@ -1,5 +1,5 @@
 """One host matrix cell: build a seat, run the cell's steps through the real
-kind of work, and record what every step left behind (``host_matrix_kit.py`` says
+lane, and record what every step left behind (``host_matrix_kit.py`` says
 what is recorded and why)."""
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ from host_matrix_kit import (
 from host_matrix_work_kinds import KITS, WorkKindKit, break_settings, remove
 from host_matrix_normal import Normal, fixed_root, readers
 
-#: Every cell the matrix runs: kind of work x ending, less the declared not-applicable.
+#: Every cell the matrix runs: lane x ending, less the declared not-applicable.
 CELLS = tuple(
     f"{work_kind}/{ending}"
     for work_kind in WORK_KINDS
@@ -68,7 +68,7 @@ class _Lines(logging.Handler):
 
 
 class Run:
-    """The seat, the kind of work and the recorder for one cell."""
+    """The seat, the lane and the recorder for one cell."""
 
     def __init__(self, tmp_path: Path, mp: Any, work_kind_name: str, ending: str) -> None:
         self.work_kind_name, self.ending = work_kind_name, ending
@@ -383,7 +383,7 @@ def _work_kind_unproven(r: Run) -> None:
 
 def _wake_run(r: Run) -> None:
     """A run that leaves a DELIVER wake pending: delivered, or for the
-    negotiation kind of work (whose delivered task wakes per notice) failed."""
+    negotiation lane (whose delivered job wakes per notice) failed."""
     r.launches.ending = "failed" if r.work_kind_name == "negotiation" else "delivered"
     r.submit()
     r.tick("run")
@@ -438,7 +438,7 @@ def _another(ref: str) -> str:
 
 def _another_task(env: dict[str, Any]) -> dict[str, Any]:
     """Another request for other work (another matter, another caseload), so
-    no kind's duplicate rule refuses it as the first task again."""
+    no lane's duplicate rule refuses it as the first job again."""
     out = dict(env)
     for key in ("request_ref", "message_ref"):
         if key in out:
@@ -459,16 +459,16 @@ def _another_task(env: dict[str, Any]) -> dict[str, Any]:
 
 
 def _queued_behind_same_work_kind(r: Run) -> None:
-    """A second task of the same kind of work, submitted before the first has run: it
-    waits in the kind's queue, is claimed once the first has finished, and
-    each task gets its one wake (the ending ``medchron/busy`` does not cover:
-    that is a wait behind another kind's child)."""
+    """A second job of the same lane, submitted before the first has run: it
+    waits in the lane's queue, is claimed once the first has finished, and
+    each job gets its one wake (the ending ``medchron/busy`` does not cover:
+    that is a wait behind another lane's child)."""
     r.submit()
     db = getattr(r.broker, r.kit.queue_work_kind)._db
     real = db.submit
 
     def second(env: dict[str, Any], *a: Any, **k: Any) -> str:
-        # Another request: its own message, so the kind's duplicate rule admits it.
+        # Another request: its own message, so the lane's duplicate rule admits it.
         return real(_another_task(env), *a, **k)
 
     r.mp.setattr(db, "submit", second)

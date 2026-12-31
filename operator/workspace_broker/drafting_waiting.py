@@ -1,25 +1,25 @@
 """A change email that met a draft still running waits for it (2026-12-02).
 
 Two emails were lost on 2026-12-01 the same way: the attorney's second change
-reached the kind of work while the first was still being made. One met the running
-task's closed door (``compose_started``: the task had already read its request),
+reached the lane while the first was still being made. One met the running
+job's closed door (``compose_started``: the job had already read its request),
 the other met the ledger's rule that one revision of the same filed documents
 runs at a time (``revision_underway``). Both went to SMD with nothing queued.
 
-Now each is kept here, a WAITING change, beside the task it waits for. When that
-task ends delivered the broker submits the email as a revision of that task
-(``run_after``, through ``drafting_verbs._submit``: every check a submit makes, with the task
-to revise named by the broker), so it revises the documents that task filed. The oldest waits
+Now each is kept here, a WAITING change, beside the job it waits for. When that
+job ends delivered the broker submits the email as a revision of that job
+(``run_after``, through ``drafting_verbs._submit``: every check a submit makes, with the job
+to revise named by the broker), so it revises the documents that job filed. The oldest waits
 first; the rest then wait for it, so his changes run in the order he sent them.
 
-When the task it waits for ends failed or held, the change cannot run on top of
-documents nobody filed: it is recorded as work SMD owes beside that task
-(``smd_owed.owe_addition``) and keeps waiting. A task the kind resumes
-(``resumed``) runs it again when it delivers; a task SMD delivers by hand made
+When the job it waits for ends failed or held, the change cannot run on top of
+documents nobody filed: it is recorded as work SMD owes beside that job
+(``smd_owed.owe_addition``) and keeps waiting. A job the lane resumes
+(``resumed``) runs it again when it delivers; a job SMD delivers by hand made
 it by hand (the owed item's own instruction), so it is dropped, never made twice.
 
-NEVER INVISIBLE (review 2026-12-02). A change kept for a task that had already
-ended is released at once (``keep``). One nothing will run (its task ended and it
+NEVER INVISIBLE (review 2026-12-02). A change kept for a job that had already
+ended is released at once (``keep``). One nothing will run (its job ended and it
 is not owed, or it has waited longer than ``STALE``) is listed with SMD's open
 owed items (``stranded``, read by ``smd_owed.open_items``), so the hourly check
 names it. A change the release's submit refuses is owed by name.
@@ -48,14 +48,14 @@ CREATE_SQL = (
     "request_ref TEXT NOT NULL, document_class TEXT NOT NULL, envelope_json TEXT NOT NULL, "
     "owed INTEGER NOT NULL DEFAULT 0, UNIQUE (request_ref, document_class))"
 )
-#: The states a task ends in, as far as a waiting change is concerned.
+#: The states a job ends in, as far as a waiting change is concerned.
 ENDED = frozenset({"delivered", "failed", "held"})
-#: A change waiting longer than this is listed for SMD even while its task runs.
+#: A change waiting longer than this is listed for SMD even while its job runs.
 STALE = timedelta(hours=12)
 #: The owed-item kind a stranded waiting change is listed under (``stranded``).
 KIND = "drafting_waiting"
 #: The submit's code for the same email already queued (``drafting_verbs.REFUSAL_DUPLICATE_CODE``):
-#: the change is that task's, so the waiting row is done.
+#: the change is that job's, so the waiting row is done.
 ALREADY_QUEUED = "already_queued"
 
 
@@ -66,7 +66,7 @@ def ensure(conn: sqlite3.Connection) -> None:
 def add(db: Any, envelope: dict[str, Any], after_task_id: str) -> tuple[str, str]:
     """Keep ``envelope`` (validated, as the requester sent it) waiting for
     ``after_job_id``. The same email for the same class is one waiting change:
-    asked again, it is pointed at the task named now. Returns its id, and the
+    asked again, it is pointed at the job named now. Returns its id, and the
     state ``after_job_id`` had already ended in, read in the same transaction
     ("" while it runs): its release ran before this row existed, so the caller
     releases it (``keep``)."""
@@ -130,7 +130,7 @@ def _repoint(db: Any, rows: list[dict[str, Any]], task_id: str) -> None:
 
 
 def resumed(db: Any, task_id: str) -> None:
-    """The kind resumes ``job_id``: the changes owed beside it run again when
+    """The lane resumes ``job_id``: the changes owed beside it run again when
     it delivers (``release``), owed again if it does not."""
     conn = db._connect()
     try:
@@ -150,12 +150,12 @@ def release(
 ) -> list[str]:
     """What happens to the changes waiting for ``ended`` (its row, after the
     transition). Returns one word per change: ``started``, ``waiting``,
-    ``owed``, ``kept``, ``covered`` (the email already queued its own task) or
-    ``by_hand`` (owed, and the task SMD delivered by hand made it). A change
-    that cannot be submitted is owed to SMD, never dropped. ``owe(task_row,
-    request_ref, state)`` owes a change beside a task that did not deliver;
+    ``owed``, ``kept``, ``covered`` (the email already queued its own job) or
+    ``by_hand`` (owed, and the job SMD delivered by hand made it). A change
+    that cannot be submitted is owed to SMD, never dropped. ``owe(job_row,
+    request_ref, state)`` owes a change beside a job that did not deliver;
     ``owe_refused(envelope, code, job_id)`` one the submit refused without
-    owing it itself (an addition owed beside a DELIVERED task reads as
+    owing it itself (an addition owed beside a DELIVERED job reads as
     answered, ``smd_owed._without_delivered_additions``)."""
     state = str(ended.get("state") or "")
     rows = waiting_on(db, str(ended["id"])) if state in ENDED else []
@@ -166,7 +166,7 @@ def release(
         return ["kept"] * len(rows)
     out: list[str] = []
     for i, r in enumerate(rows):
-        if r["owed"]:  # owed, and not resumed since (``resumed``): SMD delivered the task by hand, with it
+        if r["owed"]:  # owed, and not resumed since (``resumed``): SMD delivered the job by hand, with it
             _drop(db, r["id"])
             out.append("by_hand")
             continue
@@ -185,7 +185,7 @@ def release(
             after, word = str(got["task_id"]), "waiting"  # a fresh draft of the class runs on the matter
             add(db, env, after)  # one that ends before this row exists is listed by ``stranded``
         elif got.get("code") == ALREADY_QUEUED:
-            _drop(db, r["id"])  # the same email queued its own task, which makes the change
+            _drop(db, r["id"])  # the same email queued its own job, which makes the change
             out.append("covered")
             continue
         else:
@@ -200,8 +200,8 @@ def release(
 
 
 def accepted(wid: str, envelope: dict[str, Any], after: str | None) -> dict[str, Any]:
-    """The broker's answer for a change kept waiting for task ``after``:
-    accepted, as a revision. Its audit row is the task's own, written when it
+    """The broker's answer for a change kept waiting for job ``after``:
+    accepted, as a revision. Its audit row is the job's own, written when it
     runs (``run_after``)."""
     return {
         "ok": True,
@@ -216,10 +216,10 @@ def accepted(wid: str, envelope: dict[str, Any], after: str | None) -> dict[str,
 
 
 def run_after(verbs: Any, row: dict[str, Any]) -> None:
-    """Task ``row`` ended: the changes waiting for it run now, or are owed to SMD.
-    Each is submitted as a revision of the task it waited for, named by the
+    """Job ``row`` ended: the changes waiting for it run now, or are owed to SMD.
+    Each is submitted as a revision of the job it waited for, named by the
     broker itself (root's ``revise_of``), never read off the thread again, so
-    words meant for that draft never start a new one. Never raises: the task's
+    words meant for that draft never start a new one. Never raises: the job's
     state is already recorded; a change a raise left is listed (``stranded``)
     and a retried record releases it again."""
 
@@ -228,20 +228,20 @@ def run_after(verbs: Any, row: dict[str, Any]) -> None:
         return verbs._submit({"envelope": {**envelope, "revise_of": prior}}, peer_uid=0, waited=True)
 
     def owe_refused(envelope: dict[str, Any], code: str, task_id: str) -> bool:
-        note = f"a change waiting for task {task_id} was refused when it ran; the firm was told it would be made"
+        note = f"a change waiting for job {task_id} was refused when it ran; the firm was told it would be made"
         return smd_owed.owe_drafting(verbs._db._db_path, verbs._audit_append, envelope, code, note=note)
 
     try:
         got = release(verbs._db, row, submit, verbs._owe_addition, owe_refused)
     except Exception:  # the record stands; ``stranded`` lists what was left
-        logger.exception("drafting_waiting: the changes waiting for task %s were not all released", row.get("id"))
+        logger.exception("drafting_waiting: the changes waiting for job %s were not all released", row.get("id"))
         return
     if got:
-        logger.info("drafting: task %s ended %s; its waiting changes: %s", row["id"], row["state"], got)
+        logger.info("drafting: job %s ended %s; its waiting changes: %s", row["id"], row["state"], got)
 
 
 def keep(verbs: Any, envelope: dict[str, Any], after_task_id: str) -> str:
-    """``add``, and the release at once when that task had already ended."""
+    """``add``, and the release at once when that job had already ended."""
     wid, ended = add(verbs._db, envelope, after_task_id)
     if ended:
         run_after(verbs, verbs._db.read(after_task_id) or {"id": after_task_id, "state": ended})
@@ -258,7 +258,7 @@ _STRANDED_SQL = (
 
 def stranded(conn: sqlite3.Connection, now: datetime | None = None) -> list[dict[str, Any]]:
     """Waiting changes nothing will run, as open owed items (``KIND``): not
-    owed, and their task ended, is gone, or they have waited past ``STALE``."""
+    owed, and their job ended, is gone, or they have waited past ``STALE``."""
     tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     if not {"drafting_waiting", "drafting_tasks"} <= tables:
         return []
@@ -275,7 +275,7 @@ def stranded(conn: sqlite3.Connection, now: datetime | None = None) -> list[dict
                 "document_class": r["document_class"],
                 "matter_number": str(matter.get("number") or ""),
                 "refusal_code": None,
-                "detail": f"a change waiting for task {r['after_task_id']} ({r['state'] or 'no such task'}) "
+                "detail": f"a change waiting for job {r['after_task_id']} ({r['state'] or 'no such job'}) "
                 "that nothing will run",
             }
         )
@@ -283,9 +283,9 @@ def stranded(conn: sqlite3.Connection, now: datetime | None = None) -> list[dict
 
 
 def queued_facts(db: Any, task_id: str) -> dict[str, str]:
-    """The task an email already queued, as the overlay words its reply from:
+    """The job an email already queued, as the overlay words its reply from:
     its matter, where it stands, and whether it revises a filed draft (review
-    2026-11-19: the sentence must be true for that task). Never its id."""
+    2026-11-19: the sentence must be true for that job). Never its id."""
     queued = db.read(task_id) or {}
     conn = db._connect()
     try:

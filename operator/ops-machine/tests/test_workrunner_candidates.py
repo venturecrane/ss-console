@@ -1,4 +1,4 @@
-"""The workspace's candidates: a drafting task still waiting on the seat, of a kind switched on, and nothing else."""
+"""The work runner's candidates: a drafting job still waiting on the seat, of a kind switched on, and nothing else."""
 
 from __future__ import annotations
 
@@ -49,8 +49,7 @@ def _candidates(tmp: Path, workrunner_kinds: list[str]) -> str:
 
 def test_a_task_waiting_on_the_seat_of_an_enabled_kind_is_the_work_runners(tmp_path: Path) -> None:
     out = _candidates(tmp_path, ["discovery_response"])
-    # The task queued an hour ago; the one submitted a minute ago is not yet waiting long enough; the delivered one is
-    # done.
+    # The job queued an hour ago; the one submitted a minute ago is not yet waiting long enough; the delivered one is done.
     assert out.splitlines() == [f"CAND\tacme-law\tops-acme-law\t{TASK_Q}\tdiscovery_response\tworkrunner_queued"]
 
 
@@ -58,7 +57,7 @@ def test_nothing_when_no_kind_is_switched_on(tmp_path: Path) -> None:
     assert _candidates(tmp_path, []) == ""
 
 
-# -- the handed request (docs/plans/document-deliverables/map.md) ---------------------------------------------
+# -- the hand-over (docs/plans/document-deliverables/map.md) ---------------------------------------------
 
 ROW_A = "01HAAAAAAAAAAAAAAAAAAAAAAA"
 ROW_B = "01HBBBBBBBBBBBBBBBBBBBBBBB"
@@ -114,9 +113,9 @@ def test_a_reason_the_workspace_does_not_list_or_a_row_back_with_smd_is_not_offe
 
 
 def test_no_hand_over_is_offered_while_the_firms_runner_is_held(tmp_path: Path) -> None:
-    """FALSIFIER: drop the held-runner check in handover_reasons and a handed request routes round #4500's hold."""
+    """FALSIFIER: drop the held-runner check in handover_reasons and a hand-over routes round #4500's hold."""
     assert _handed(tmp_path, [], ["change_to_filed", "could_not_reply"]) == []
-    # The workspace still read for its other kinds: the hold alone keeps every handed request off.
+    # The workspace still read for the finisher's kinds: the hold alone keeps every hand-over off.
     assert _handed(tmp_path, [], ["change_to_filed"], finisher=["revise_discovery_response"]) == []
 
 

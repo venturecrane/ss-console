@@ -7,7 +7,7 @@ from typing import Any, Protocol
 
 class Helper(Protocol):
     def request(self, idem_key: str, obstacle: dict[str, Any]) -> None:
-        """Ask for the obstacle to be cleared; the task is handed back at the same step."""
+        """Ask for the obstacle to be cleared; the job is handed back at the same step."""
         ...
 
     def step_in(self, idem_key: str, obstacle: dict[str, Any]) -> None:

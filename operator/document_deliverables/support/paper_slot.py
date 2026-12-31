@@ -11,7 +11,7 @@ compared only with references of its own slot.
 
 The paper's slot comes from the row and the lead's own pulls, never from what the paper looks like:
 
-* the row's own slots (handover_job ``library_slots``: its document class, else its kind's), with each library folder
+* the row's own slots (handover_job ``library_slots``: its document class, else its lane's), with each library folder
   the lead pulled under another name for the same slot (handover_job ``same_slot``);
 * a row that names none: the one slot the lead pulled (its choice records, ``library/<slot>/examples/choice.json``,
   and asked.json); with none pulled, what the claim laid out at ``inputs/examples`` and ``inputs/base``;

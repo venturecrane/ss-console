@@ -1,10 +1,10 @@
-"""The brief as it is filed now, as markdown the task can edit, proven.
+"""The brief as it is filed now, as markdown the job can edit, proven.
 
 THE FILED VERSION WINS. The files are downloaded from the matter by id (the
 broker named the ids from the delivery proof, never the model), and their
-sha256 decides the base: a brief edited and versioned in place since the task
+sha256 decides the base: a brief edited and versioned in place since the job
 delivered it (the 2026-11-04 hand revision of 299004 at 04:53) is a newer
-document than any working file the task kept.
+document than any working file the job kept.
 
 The markdown is never trusted on its say-so. A candidate is a base only when
 the seat's own renderer, given it, prints the filed document back: the same
@@ -15,11 +15,11 @@ first page (``layout.compare``). A base that prints the words but loses the
 headings or the pleading paper is not a proof (``prove``). Candidates, in
 order:
 
-1. the prior task's own ``draft-final.md`` with its render-time settlements
-   applied (``render.reserve_judgment``), when the task dir still holds it;
+1. the prior job's own ``draft-final.md`` with its render-time settlements
+   applied (``render.reserve_judgment``), when the job dir still holds it;
 2. the filed Word file read back into markdown (``docx_to_md``).
 
-Neither proving is ``revise_base_unproven``: the task stops for SMD (failed,
+Neither proving is ``revise_base_unproven``: the job stops for SMD (failed,
 no client message), because reshaping a filed litigation document from text
 that does not print it is the failure this module exists to prevent.
 """

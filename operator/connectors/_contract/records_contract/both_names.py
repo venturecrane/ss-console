@@ -33,7 +33,7 @@ FIELDS = {
 FILE_FIELDS = {"task": "job", "by_work_kind": "by_lane", "task_cap_usd": "job_cap_usd"}
 #: What a request to the broker calls these, and nothing stored does.
 ASKED = {"exclude_task_id": "exclude_job_id", "for_task": "for_job"}
-#: The keys of the switch that hands requests to the workspace, in the seat's authored proofs file, the one file SMD writes rather than the seat.
+#: The hand-over switch's keys in the seat's authored proofs file, the one file SMD writes rather than the seat.
 SWITCHES = {"handed_reasons": "handover_reasons", "handed_options": "handover_options"}
 #: ``task_id`` is also the runtime's own id on every tool call's entry, and the client's system's id of a calendar
 #: task. Ours is a ULID and neither of those is, so only a ULID is heard as ours, or what an alert says beside
@@ -56,17 +56,6 @@ WORDS = {
     **{k: k.replace("_task", "_job") for k in (*TASK_KINDS, "records_task")},
     "handed_task": "handover_job",
     **{f"handed_{how}": f"handover_{how}" for how in ("delivered", "already_answered", "nothing_asked", "covered")},
-}
-#: What our prose calls our own work, today's words and then those before: the checks that keep the system's words out
-#: of what a firm reads look for both. Each is a pattern only we say, never "task" alone: a firm's own document says
-#: a worker's tasks, the task's physical demands, a task force and a task order.
-_KEPT = r"(?=\s+(?:stage|run|rule|budget|ledger|verdict|folder|cap)\b)"
-PHRASES = {
-    "id": ("task id", "task_id", "job id", "job_id"),
-    "rule": ("task rule", "job rule"),
-    "drafting": ("drafting task", "drafting job"),
-    "under": (r"under the task(?!\s+(?:order|force)\b)", "under the job"),
-    "own": (r"the task['’]s" + _KEPT, r"the job['’]s" + _KEPT),
 }
 _NOW = {was: name for name, was in WORDS.items()}
 _FIELD = {was: name for name, was in FIELDS.items()}
@@ -180,7 +169,7 @@ def stored_text(raw: Any) -> Any:
 
 
 def switch(said: dict[str, Any], key: str) -> Any:
-    """What the authored proofs file says of a handed request switch (:data:`SWITCHES`), by its name or the one before,
+    """What the authored proofs file says of a hand-over switch (:data:`SWITCHES`), by its name or the one before,
     and each reason in it as it is said today: a client's file is not rewritten to say it."""
     found = said.get(key, said.get(SWITCHES[key]))
     return [heard(v) if isinstance(v, str) else v for v in found] if isinstance(found, list) else found
@@ -210,11 +199,6 @@ def heard(word: str) -> str:
     (``drafting_job:<id>:1:delivered``). Any other comes back as it is."""
     head, colon, rest = word.partition(":")
     return _NOW.get(head, head) + colon + rest
-
-
-def phrases(*which: str) -> str:
-    """The pattern that finds any of the :data:`PHRASES` asked for, said either way."""
-    return "|".join(one for name in which for one in PHRASES[name])
 
 
 def spellings(word: str) -> tuple[str, str]:
@@ -270,7 +254,6 @@ __all__ = [
     "FIELDS",
     "FILE_FIELDS",
     "IMAGE",
-    "PHRASES",
     "SHARED",
     "SWITCHES",
     "TASK_KINDS",
@@ -281,7 +264,6 @@ __all__ = [
     "fields",
     "file_fields",
     "heard",
-    "phrases",
     "read_json",
     "row",
     "spellings",

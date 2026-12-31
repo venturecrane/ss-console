@@ -6,7 +6,7 @@
 2. A revision asking for the indent on a document with no lettered subpart
    passes its check (nothing to indent), not ``revise_unchecked``.
 3. The stand-alone Index of Exhibits goes through the format check before it
-   is filed, and a refusal ends the task as a refused response does.
+   is filed, and a refusal ends the job as a refused response does.
 
 Every value here is invented.
 """

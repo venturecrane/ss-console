@@ -3,7 +3,7 @@ takes them.
 
 ``_relay_draft`` (this plugin's ``__init__``) is the decision's spine: it calls
 these steps one after another, and each one either lets the reply go on or
-decides the call (a hold, a duplicate, a task reply, a send). The order of the
+decides the call (a hold, a duplicate, a job reply, a send). The order of the
 steps, every call they make and every record they write are the ones the single
 function made before it was split (wave 4, PR B); the decision corpus under
 ``tests/decisions/`` holds them to it.
@@ -164,7 +164,7 @@ def duplicate_and_code_sent(
     kwargs: dict[str, Any], cfg: Any, session_id: str, origin: Any, bound: Any
 ) -> tuple[str, str] | None:
     """Step 3: ``(reply_key, draft_id)``, or None when this email already has its
-    reply or a drafting task's reply is the seat's to send."""
+    reply or a drafting job's reply is the seat's to send."""
     # (0b) One inbound message, at most one reply out. The hook fires per
     # tool CALL, so an agent that drafts twice in a turn arrives here twice
     # for the SAME email. The (0) outcome check catches the retry-after-error
@@ -174,12 +174,12 @@ def duplicate_and_code_sent(
     # deliverable by the release path.
     #
     # A BOUND reply is keyed on its binding in THIS session, never on the
-    # email's id (2026-10-12, A&P drafting task 01M4RXQV...): the request
-    # email's earlier failure reply had committed its id, so the task's
+    # email's id (2026-10-12, A&P drafting job 01M4RXQV...): the request
+    # email's earlier failure reply had committed its id, so the job's
     # delivery, bound correctly hours later, was held as a duplicate and
     # dropped until a gateway restart cleared the guard. The broker's
     # durable claim is the once-only rule across turns for a bound reply
-    # (one per task, attempt and outcome); this guard only collapses two
+    # (one per job, attempt and outcome); this guard only collapses two
     # drafts in one bound turn.
     reply_key = _plugin._reply_guard_key(session_id, bound, origin)
     # The Graph draft this call made: the agent's working copy of the reply
@@ -202,7 +202,7 @@ def duplicate_and_code_sent(
         _plugin._discard_drafts([draft_id])
         return None
     if bound is not None and task_reply.code_sent(session_id, bound.as_request()):
-        # (0c) A drafting task's reply, or a chronology redo's, is the broker's
+        # (0c) A drafting job's reply, or a chronology redo's, is the broker's
         # words, never this draft's (task_reply, A&P 2026-11-05): sent now.
         _plugin._WORKING_DRAFTS.track(session_id, reply_key, draft_id)
         _plugin._deliver_job_reply(session_id)
@@ -406,10 +406,10 @@ def body_and_facts(
 # --------------------------------------------------------------------------
 #
 # A tool that answers with ``say`` has written a required block: the records
-# kind's acknowledgment, the drafting kind's acknowledgment and refusals, the
+# lane's acknowledgment, the drafting lane's acknowledgment and refusals, the
 # help guide's hand-off. Until this check the skill text asked the model to
 # relay it "exactly", and nothing compared: a drafting acknowledgment could
-# leave with "shortly" added, or with the task's mechanics. Now every sentence the
+# leave with "shortly" added, or with the job's mechanics. Now every sentence the
 # turn noted must appear in the reply exactly, each as its own paragraph, once,
 # in any order; other paragraphs may answer the rest of the email, and on such a
 # turn may not describe how the work is done (``shared.turn_says``). Otherwise
@@ -418,7 +418,7 @@ def body_and_facts(
 # gets no reply.
 #
 # Only the tools listed here: other tools' ``say`` (training, calendar, the
-# library-setup kind of work) is a sentence for the reply to include, not the reply.
+# library-setup lane) is a sentence for the reply to include, not the reply.
 # The send path appends nothing to a body (no signature: ``relay.draft_body``
 # and the Graph ``/reply`` body are the model's words exactly), so the body is
 # compared as drafted.

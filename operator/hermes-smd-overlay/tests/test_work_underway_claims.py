@@ -1,9 +1,9 @@
-"""A reply's "still being prepared" comes from the task store, not the model.
+"""A reply's "still being prepared" comes from the job store, not the model.
 
 A&P, 2026-11-04 15:30 MST: answering a "Yes" on a rule, the Operator wrote
 "The revised brief for matter 299004 is still being prepared with your
-corrections" while no drafting task was running (the last failed at 14:48).
-The send gate now refuses that sentence unless a live task backs it.
+corrections" while no drafting job was running (the last failed at 14:48).
+The send gate now refuses that sentence unless a live job backs it.
 """
 
 from __future__ import annotations
@@ -108,7 +108,7 @@ def _send(mod, body):
 
 
 def test_the_live_ap_sentence_is_blocked_with_no_task_running(plugin, monkeypatch):
-    """Fails on the old code: nothing read the task store before a send."""
+    """Fails on the old code: nothing read the job store before a send."""
     monkeypatch.setattr(
         plugin,
         "_LIVE_WORK_READER",

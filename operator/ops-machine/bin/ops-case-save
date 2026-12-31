@@ -1,21 +1,21 @@
 #!/bin/bash
-# ops-case-save: keep a missed task as a case, in the client's ops workspace
+# ops-case-save: keep a missed job as a case, in the client's ops workspace
 # (learning from misses, operator/bin/miss-collect.py).
 #
-#   ops-case-save save <kind> <task> kind=<k> event=<e> stage=<s> code=<c> sub=<s> release=<r>
+#   ops-case-save save <lane> <job> kind=<k> event=<e> stage=<s> code=<c> sub=<s> release=<r>
 #                 [--job <dir>] [--final <file>] [--key <key.json>]
-#   ops-case-save lay <kind> <case> --class <class>   a case laid by hand (no failed task made it)
-#   ops-case-save class <kind> <case> <class>         stamp an existing case folder's class
-#   ops-case-save drop <kind> <task>   a case whose fix report closed
+#   ops-case-save lay <lane> <case> --class <class>   a case laid by hand (no failed job made it)
+#   ops-case-save class <lane> <case> <class>         stamp an existing case folder's class
+#   ops-case-save drop <lane> <job>   a case whose fix report closed
 #
 # A case's document class is kept in one place, whatever made it: miss.json's
 # `kind`. `save` takes it from the seat (kind=, as ops-triage passes it); `lay`
 # requires it (--class) and `class` stamps it on a folder already there. Both
 # refuse a class no pack kind does (the checkout's launcher, ops-machine/run
-# case-class: the seat task's own table and the pack's kind folders, a revision's mark allowed).
+# case-class: the seat job's own table and the pack's kind folders, a revision's mark allowed).
 #
-# A case is ~/cases/<kind>/<task>/: miss.json (the signature and release:
-# codes only), and, when given, job/ (a copy of the task dir with its recorded
+# A case is ~/cases/<lane>/<job>/: miss.json (the signature and release:
+# codes only), and, when given, job/ (a copy of the job dir with its recorded
 # model answers), final.* (the hand-filed final, the answer key) and key.json
 # (a replay key). Every case is kept until `drop`: the workspace already holds
 # this client's files, on its own encrypted volume, and nothing here leaves it.

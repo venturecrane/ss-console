@@ -1,4 +1,4 @@
-"""A waiting task's question answered through the runner's own signal, a workspace's switches as read, and the
+"""A waiting job's question answered through the runner's own signal, a workspace's switches as read, and the
 declared answer of a question. Invented ids only."""
 
 from __future__ import annotations

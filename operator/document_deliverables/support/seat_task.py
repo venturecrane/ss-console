@@ -1,25 +1,24 @@
-"""Carry one task that waits on a client's seat through its kind's driver, and back.
+"""Carry one job that waits on a client's seat through its lane's driver, and back.
 
-    python -m document_deliverables.support.seat_task <task_id> --seat-app hermes-<slug> --repo <checkout>
+    python -m document_deliverables.support.seat_task <job_id> --seat-app hermes-<slug> --repo <checkout>
         --home <dir> [--cap-usd N]
 
-Run on the client's ops workspace by bin/ops-coordinator-run, under ops-job. A task of a kind of work with its own queue
+Run on the client's ops workspace by bin/ops-workrunner-run, under ops-job. A job of a lane with its own queue
 (a medical chronology, a negotiation slot, the litigation list) is sitting_work_kinds.py's: its driver reads the
 envelope, does the work and records the delivery. On any ending but a delivery nothing more is filed or sent,
-the seat task is left waiting, and the ending is returned as a code for the claim (bin/ops-coordinator-take end),
+the seat job is left waiting, and the ending is returned as a code for the claim (bin/ops-finisher-claim end),
 which the tick mails to team@ and the hourly check shows.
 
-A DOCUMENT task (a drafting class, a demand) has no kind here: the firm's workspace roles make and answer those
+A DOCUMENT job (a drafting class, a demand) has no kind here: the firm's workspace roles make and answer those
 requests (document_deliverables/README.md). One offered all the same, from whichever of the seat's queues holds it, ends
-``kind_not_built:<class>`` (a kind's own queue has no class: the pack's name for it, ``demand_letter``), held and
-mailed.
+``kind_not_built:<class>`` (a lane's own queue has no class: its kind, ``demand_letter``), held and mailed.
 
 ``--finish-from`` files a hand-finished document from a dry-run folder that already exists (finish_from.py
-``finish_document``: no new one can be made), and its delivery is recorded by :func:`deliver`: the seat's queued task
-ended (``tasks.stop``) and the filed documents recorded with the Operator's own bound reply in the requester's thread
-(``deliver_by_smd --notify``, dry run, then confirm). ``--dry`` is dry_sitting.py.
+``finish_document``: no new one can be made), and its delivery is recorded by :func:`deliver`: the seat's queued job ended (``tasks.stop``) and the filed
+documents recorded with the Operator's own bound reply in the requester's thread (``deliver_by_smd --notify``,
+dry run, then confirm). ``--dry`` is dry_sitting.py.
 
-A task already delivered is left alone. Prints one line of codes only.
+A job already delivered is left alone. Prints one line of codes only.
 """
 
 from __future__ import annotations
@@ -49,27 +48,27 @@ from document_deliverables.support.seat_home import second_rounds
 from document_deliverables.support.sitting_end import read_ending
 from document_deliverables.support.seat_take import paused_s
 
-#: The paid route (the real task a firm's request starts):
+#: The paid route (the real job a firm's request starts):
 #: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
 #: (paid_guard.py, tests/test_paid_guard.py).
 PAID_ROUTE = True
 
 PACK_KINDS = Path(__file__).resolve().parents[2] / "packs" / "law_ca" / "kinds"
-#: Not a drafting class: the chronology kind's own task (seat_chron_task.py), checked against the pack like the rest.
+#: Not a drafting class: the chronology lane's own job (seat_chron_task.py), checked against the pack like the rest.
 CHRONOLOGY = "medical_chronology"
-#: The pack's kind for a demand, as its rows and its library slots are named (row_home.py). No kind of it runs here.
+#: The demand lane's kind, as its rows and its library slots are named (row_home.py). No kind of it runs here.
 DEMAND = "demand_letter"
 #: Nor the negotiation watch's weekday slot (negotiation_sitting.py), its kind the pack's of the same name.
 NEGOTIATION = "negotiation_offers"
-#: Nor the litigation kind's (litigation_sitting.py), which runs the task runner's own litigation task unchanged
+#: Nor the litigation lane's (litigation_sitting.py), which runs the task runner's own litigation job unchanged
 #: and so has no kind in the pack: built when its driver is.
 LITIGATION = "litigation_status"
-#: Beside a task's inputs: the attorney its files and rules were chosen for (library_choice.Whose).
+#: Beside a job's inputs: the attorney its files and rules were chosen for (library_choice.Whose).
 WHOSE = "whose.json"
 DEFAULT_CAP_USD = 30.0
 SHA256 = re.compile(r"[0-9a-f]{64}")
-#: The claim's wall clock (bin/ops-coordinator-take ``WR_WALL``, the same setting), at which
-#: bin/ops-coordinator-run stops this process; the runner stops taking steps this long before it, so the
+#: The claim's wall clock (bin/ops-finisher-claim ``WR_WALL``, the same setting), at which
+#: bin/ops-workrunner-run stops this process; the runner stops taking steps this long before it, so the
 #: filings it has made are delivered inside the wall.
 WALL_S = int(os.environ.get("OPS_WORKRUNNER_WALL_SECONDS") or 25200)
 DELIVER_MARGIN_S = 1800
@@ -80,10 +79,10 @@ LIBRARY_QUESTION = "example_needed"
 
 
 def unbuilt(enabled: list[str]) -> list[str]:
-    """The switched-on task kinds (``<class>`` or ``revise_<class>``) with no kind in the pack to run them.
+    """The switched-on job kinds (``<class>`` or ``revise_<class>``) with no kind in the pack to run them.
 
-    Read at every task, and by a test over workspaces.json, so switching on a class the pack cannot do
-    fails before merge and, if it ever reaches a workspace, holds each of its tasks loudly.
+    Read at every job, and by a test over workspaces.json, so switching on a class the pack cannot do
+    fails before merge and, if it ever reaches a workspace, holds each of its jobs loudly.
     """
     registry = Registry([PACK_KINDS])
     out = []
@@ -102,9 +101,9 @@ def unbuilt(enabled: list[str]) -> list[str]:
 
 
 def folder_name(document_class: str, task_id: str, day: time.struct_time) -> str:
-    """The folder a new draft is filed in, named by the drafting kind's own code (tasks/drafting/folder.py),
-    so a draft is found where the firm finds the old kind's. The task runner is on the path wherever this
-    runs: the workspace's PYTHONPATH (bin/ops-coordinator-run) and the tests' conftest."""
+    """The folder a new draft is filed in, named by the drafting lane's own code (tasks/drafting/folder.py),
+    so a draft is found where the firm finds the old lane's. The task runner is on the path wherever this
+    runs: the workspace's PYTHONPATH (bin/ops-workrunner-run) and the tests' conftest."""
     from tasks.drafting import folder  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
     return folder.folder_name(folder.TITLES[document_class], folder.date_stamp(day), task_id)
@@ -123,7 +122,7 @@ def _drive(runner: Runner, st: store.Store, task_id: int, deadline: float) -> No
             time.sleep(1.0)
 
 
-#: The worker's error code for a run whose output held a credential (worker_cli): the task is held for SMD.
+#: The worker's error code for a run whose output held a credential (worker_cli): the job is held for SMD.
 CREDENTIAL_IN_OUTPUT = "credential_in_output"
 
 
@@ -156,7 +155,7 @@ def example_arrived(seat: SeatCall, task: dict[str, Any], inputs: Path) -> bool:
     shutil.rmtree(fresh, ignore_errors=True)
     (fresh / "base").mkdir(parents=True)
     (fresh / "examples").mkdir()
-    try:  # the attorney the task was laid out for, so the refreshed files are the same attorney's
+    try:  # the attorney the job was laid out for, so the refreshed files are the same attorney's
         whose = json.loads((inputs / WHOSE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         whose = None
@@ -193,13 +192,13 @@ DOCUMENT_ROLES = ("draft", "form")
 
 
 def record_problem(files: list[dict[str, Any]], *, revision: bool = False) -> str | None:
-    """Why the delivery record could not be recorded, before the seat task is stopped for it: every file
+    """Why the delivery record could not be recorded, before the seat job is stopped for it: every file
     read back (a file id, its sha256), and a draft among them (deliver_by_smd ``parse_record``). A
     revision that changed only exhibits files no draft: there every filing is a new version of a delivered
     file (``revises``), and the recorder accepts that for a revision alone."""
     if any(not f.get("file_id") or not SHA256.fullmatch(str(f.get("sha256") or "")) for f in files):
         return "deliver_unproven_filing"
-    # A filed court form (role ``form``) is the task's document where nothing else is: a
+    # A filed court form (role ``form``) is the job's document where nothing else is: a
     # request for form interrogatories alone files the form and its note, and no Word draft.
     if any(f["role"] in DOCUMENT_ROLES for f in files) or (revision and all(f.get("revises") for f in files)):
         return None
@@ -215,10 +214,10 @@ def _with_revises(receipt: dict[str, Any]) -> dict[str, Any]:
 def deliver(
     seat: SeatCall, task_id: str, receipts: dict[str, Any], folder_id: str = "", coverage: list[str] | None = None
 ) -> str:
-    """End the seat's task and record the filed documents as its delivery, with the Operator's one reply.
+    """End the seat's job and record the filed documents as its delivery, with the Operator's one reply.
 
     ``folder_id``: a revision's delivered folder, recorded as before so its next revision routes the same;
-    a fresh draft's is the folder its filings made. ``coverage``: a planned task's fixed reply lines (who the
+    a fresh draft's is the folder its filings made. ``coverage``: a planned job's fixed reply lines (who the
     sets cover and who not, and why), which the seat checks and says in the reply.
     """
     files = [
@@ -236,7 +235,7 @@ def deliver(
         return "nothing_filed"
     unproven = record_problem(files, revision=bool(folder_id))
     if unproven:
-        return unproven  # the seat task is left waiting, nothing stopped: a filing may be on the matter
+        return unproven  # the seat job is left waiting, nothing stopped: a filing may be on the matter
     stopped = seat("stop", {"task": task_id})
     if not stopped.get("ok"):
         return f"stop_{stopped.get('error')}"
@@ -255,14 +254,14 @@ def deliver(
 def run_task(
     task_id: str, *, home_root: Path, seat: SeatCall, make_worker: Callable[[], Worker], cap_usd: float
 ) -> str:
-    """One seat task, start to finish or to the ending a person must see. Returns the ending code."""
+    """One seat job, start to finish or to the ending a person must see. Returns the ending code."""
     home = home_root / task_id
     home.mkdir(parents=True, exist_ok=True)
     marker = home / "delivered.json"
     if marker.exists():
         return "already_delivered"
     if (home / "finish-filed.json").exists():
-        return "finish_in_progress"  # a finish from a dry run is filing this task: a sitting never files beside it
+        return "finish_in_progress"  # a finish from a dry run is filing this job: a sitting never files beside it
     from document_deliverables.support.sitting_work_kinds import (
         run_work_kind,
     )  # a chronology's and a records request's drivers
@@ -275,7 +274,7 @@ def run_task(
     task = got["task"]
     if task.get("task_id") != task_id:
         return "envelope_mismatch"
-    # A document task's requests go to the firm's workspace roles, which make and answer them (document_deliverables/plumbing/take.py):
+    # A document job's requests go to the firm's workspace roles, which make and answer them (document_deliverables/plumbing/take.py):
     # no kind here makes a document, so one offered to this driver all the same ends named, held and mailed.
     return f"kind_not_built:{got.get('not_built') or task.get('document_class')}"
 
@@ -285,7 +284,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("task_id")
     ap.add_argument("--seat-app", required=True)
     ap.add_argument("--repo", required=True, help="this workspace's checkout")
-    ap.add_argument("--home", required=True, help="where each task's inputs and runner state are kept")
+    ap.add_argument("--home", required=True, help="where each job's inputs and runner state are kept")
     ap.add_argument("--cap-usd", type=float, default=DEFAULT_CAP_USD)
     return ap
 
@@ -300,8 +299,8 @@ def main(argv: list[str] | None = None) -> int:
 
         return dry_sitting.main(argv)
     args = build_parser().parse_args(argv)
-    # One task past its share of the machine's memory ends held workrunner_memory_ceiling, named, never a
-    # kernel kill that takes the other tasks on the box with it (memory_ceiling.py, 2026-12-09).
+    # One job past its share of the machine's memory ends held workrunner_memory_ceiling, named, never a
+    # kernel kill that takes the other jobs on the box with it (memory_ceiling.py, 2026-12-09).
     from document_deliverables.support import memory_ceiling
 
     memory_ceiling.guard(args.task_id)
@@ -315,7 +314,7 @@ def main(argv: list[str] | None = None) -> int:
         args.task_id,
         home_root=Path(args.home),
         seat=seat,
-        make_worker=lambda: walled(deadline=deadline + paused_s()),  # asked once the task is taken
+        make_worker=lambda: walled(deadline=deadline + paused_s()),  # asked once the job is taken
         cap_usd=args.cap_usd,
     )
     pulled = Path(args.home) / args.task_id / "pull.json"

@@ -16,8 +16,8 @@ THE ORDER, per layout property:
 NEVER SILENT. When a later firm edit changes a property a rule set, the rule is
 ``replaced`` by that edit, with the version and the date, in the record beside
 the document. Whether the edit changed it is told in one of two ways only: the
-task that first met the save holds the copy it replaces and reads both; a later
-task finds the rule's own version in the ledger (``layout_rule:<id>``, written
+job that first met the save holds the copy it replaces and reads both; a later
+job finds the rule's own version in the ledger (``layout_rule:<id>``, written
 by ``layout_into_library``) before the firm's. When neither can tell, the
 ledger cannot place the edit against the rule: the rule STANDS, the record
 says ``unplaced``, and the daemon pages SMD (``layout_into_library.UNPLACED``).
@@ -58,7 +58,7 @@ class Facts:
 
     cls: str
     paper: str
-    #: key -> (rule id, value): the rules this task lays, later winning.
+    #: key -> (rule id, value): the rules this job lays, later winning.
     rules: dict[str, tuple[str, Any]]
     #: rule id -> when it was said; None when the installed spec cannot be read.
     rule_at: dict[str, str] | None
@@ -71,7 +71,7 @@ class Facts:
     version: str
     #: what the file says now (``layout_props.read``).
     after: dict[str, Any]
-    #: what the copy the firm's save replaces said; only for the task that met the save.
+    #: what the copy the firm's save replaces said; only for the job that met the save.
     before: dict[str, Any] | None = None
     #: (accepted_by, accepted_at) of the slot's earlier versions, from the ledger.
     chain: tuple[tuple[str, str], ...] = ()

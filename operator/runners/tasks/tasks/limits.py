@@ -9,7 +9,7 @@ Three settings, checked at two moments:
   paid call in LIVE mode, through the doorway's ``before_request`` hook, and
   before every BATCH submission with the batch's projected cost, through
   ``before_batch``. So an overshoot is bounded to one call or one batch.
-  Between-stage checking was the old shape and it let a task run far past its
+  Between-stage checking was the old shape and it let a job run far past its
   cap inside one long stage. Batch mode needs the other hook because a batch is
   one commitment: nothing checks between its items and the whole thing is
   billed, so the only place a limit can bind is before the submission.
@@ -20,18 +20,18 @@ not the budget's, not the projection's. Two reasons:
 
 1. The seat's content gates refuse an agent-drafted dollar amount on sight, so
    a reason carrying one cannot be relayed to the requester (proven live
-   2026-08-31: a held-task report was refused four times and never landed).
+   2026-08-31: a held-job report was refused four times and never landed).
 2. ss-console is a PUBLIC repo and these strings are fixtures in it.
 
 Page counts are fine: they are the metered unit and the firm authored the
 allowance. The figures themselves live where a person can read them: the run's
-state file, ``log-<stage>.txt``, and the task's console row.
+state file, ``log-<stage>.txt``, and the job's console row.
 
 KEPT AND LIFTED (Captain, 2026-12-08: "we are lifting all of the limits for
-now. track them so we can price/charge for them"). Every task keeps its limits as
+now. track them so we can price/charge for them"). Every job keeps its limits as
 they stood, and the pages its page check counted, in the file the daemon names
-in ``TASKS_LIMITS_FILE`` (:func:`keep`); the daemon puts them on the task's row
-(``task_measures``), where the seat's read derives what a task went past. A task
+in ``TASKS_LIMITS_FILE`` (:func:`keep`); the daemon puts them on the job's row
+(``task_measures``), where the seat's read derives what a job went past. A job
 queued under the seat's ``limits.mode: proceed`` also runs with ``TASKS_LIMITS``
 set to ``proceed``: its limits are ``lifted`` and none of the three raises.
 Without that variable every limit binds exactly as before.
@@ -89,7 +89,7 @@ def _cents(usd: float) -> int:
 
 @dataclass(frozen=True)
 class Limits:
-    """One task's copy of the firm's controls plus the month's state as the
+    """One job's copy of the firm's controls plus the month's state as the
     broker read it. A laptop run leaves the month fields None and is metered by
     the threshold and the cap alone; a seat run without them is a refusal (the
     driver's fail-closed check), because unmetered is not a state a client seat
@@ -103,15 +103,15 @@ class Limits:
     allowance_remaining_pages: int | None = None
     allowance_month: str | None = None
     allowance_cycle_label: str | None = None
-    #: What a cap hold calls the cap. A task SMD capped below the firm's
+    #: What a cap hold calls the cap. A job SMD capped below the firm's
     #: ``per_job_cap_usd`` says so; the setting name still leads the reason, so
     #: every reader that keys on it (hold_class, work-health) reads it unchanged.
-    cap_label: str = "the task's cost cap"
+    cap_label: str = "the job's cost cap"
     #: Under the seat's ``limits.mode: proceed``: no check raises (module docstring).
     lifted: bool = False
 
     def stood(self) -> dict[str, Any]:
-        """The limits as they stood for this task, in cents and pages (``task_measures``)."""
+        """The limits as they stood for this job, in cents and pages (``task_measures``)."""
         out: dict[str, Any] = {
             "cap_cents": _cents(self.cap_usd),
             "budget_cents": _cents(self.monthly_budget_usd),
@@ -122,7 +122,7 @@ class Limits:
         return out
 
     def with_cap(self, cap_usd: float) -> Limits:
-        """These limits with another per-task cap (a task that builds exhibits,
+        """These limits with another per-job cap (a job that builds exhibits,
         ``drafting/exhibit_stage.use_cap``); every other figure unchanged."""
         return replace(self, cap_usd=cap_usd)
 
@@ -155,7 +155,7 @@ class Limits:
         There is deliberately NO per-matter page gate here (removed 2026-09-10,
         Captain). The firm buys a CYCLE allowance; how it spends it is its own
         business, so one matter that consumes the whole cycle is a legitimate
-        use of it and not a refusal. A per-matter page line was the per-task cost
+        use of it and not a refusal. A per-matter page line was the per-job cost
         cap wearing client-facing clothes: both were sized off the same measured
         rate, so it refused matters the cycle allowance could plainly afford --
         one matter measured 3,098+ pages against a 3,000-page line while the
@@ -165,12 +165,12 @@ class Limits:
         track cost (a scanned page measured ~4x a text page).
 
         Asked once per UNIT (2026-10-28); asked once per process, a two-client
-        task's second unit was never checked at all. ``pages`` is the TASK's
+        job's second unit was never checked at all. ``pages`` is the JOB's
         whole read (the matter's one extracted file, which every unit shares),
-        and the task is debited it once (``daemon._report``), so each check is
-        the task's total against what remained at submission: a shared file is
+        and the job is debited it once (``daemon._report``), so each check is
+        the job's total against what remained at submission: a shared file is
         never counted twice, and pages a later unit adds are counted with it.
-        ``approved_pages`` is SMD's approved overage for this task
+        ``approved_pages`` is SMD's approved overage for this job
         (``tasks.medchron.allowance approve``): it widens the PAGE check alone, and
         the two cost limits below bind exactly as they always did."""
         if self.allowance_remaining_pages is not None:
@@ -187,7 +187,7 @@ class Limits:
 
     # ---- before every paid stage -------------------------------------------
     def check_before_paid(self, *, projected_usd: float, spent_usd: float, stage: str, batch: bool = False) -> None:
-        """The month's budget and the task's cap against what this stage -- or,
+        """The month's budget and the job's cap against what this stage -- or,
         with `batch`, this one batch submission -- is projected to add. A
         projection of zero still catches a run that has already reached either
         line."""
@@ -215,7 +215,7 @@ class Limits:
 
     def _cost(self, projected_usd: float, spent_usd: float) -> dict[str, int]:
         """A dollar hold's figures, in cents: what the next step was projected to
-        add, what the task had spent, and the two limits as they stood."""
+        add, what the job had spent, and the two limits as they stood."""
         return {
             "projected_cents": _cents(projected_usd),
             "spent_cents": _cents(spent_usd),
@@ -244,13 +244,13 @@ class Limits:
 
 
 def check_count(limits: Limits, remaining: int | None, setting: str, what: str) -> None:
-    """A kind's per-cycle document count (drafting, demand), read once before the first paid stage: none
-    left (``remaining``, this task excluded) holds the task before anything is spent; None is no count.
+    """A lane's per-cycle document count (drafting, demand), read once before the first paid stage: none
+    left (``remaining``, this job excluded) holds the job before anything is spent; None is no count.
 
-    Under the seat's ``limits.mode: proceed`` it never holds (a task past the count ran on 2026-12-09 only
-    after this check stopped one at 12:14 PM MST). The count as it stood is already on the task's row: the
+    Under the seat's ``limits.mode: proceed`` it never holds (a job past the count ran on 2026-12-09 only
+    after this check stopped one at 12:14 PM MST). The count as it stood is already on the job's row: the
     broker's ledger wrote it in the queue's own transaction (``workspace_broker/task_measures.write``), and
-    the seat's read derives the crossing from it. Nothing here writes a second figure: a task queued inside
+    the seat's read derives the crossing from it. Nothing here writes a second figure: a job queued inside
     the count and run after later ones finds none left, and recording that would bill it as well."""
     if remaining is None or remaining > 0 or limits.lifted:
         return
@@ -258,7 +258,7 @@ def check_count(limits: Limits, remaining: int | None, setting: str, what: str) 
 
 
 def keep(limits: Limits, *, pages: int | None = None) -> None:
-    """Write the task's limits as they stood (and the pages its page check
+    """Write the job's limits as they stood (and the pages its page check
     counted, the largest seen) to ``TASKS_LIMITS_FILE``; nothing without it."""
     path = os.environ.get(FILE_ENV)
     if not path:

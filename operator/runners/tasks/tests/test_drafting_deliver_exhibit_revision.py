@@ -3,7 +3,7 @@
 
 "Add pages 1 to 2 of 101 Scene Photos to Exhibit 1" changes no Word file: the revision files only a new
 version of the firm's Exhibit 1. The recorder refused any record without a draft, so the exhibit was changed
-on the matter, the task was never delivered, no reply went out, and it ended held. A revision's record may now
+on the matter, the job was never delivered, no reply went out, and it ended held. A revision's record may now
 name only new versions of delivered files (each with ``revises``); a first draft's still needs a draft.
 
 Driven against the real broker and ledger (test_drafting_deliver_by_smd.py's seat). Every name is invented.
@@ -50,7 +50,7 @@ def _seat_zone(monkeypatch, tmp_path):
 
 
 def _revision(seat) -> str:
-    """A reply in the first task's thread, queued as its revision, claimed and stopped as the workspace's
+    """A reply in the first job's thread, queued as its revision, claimed and stopped as the workspace's
     delivery stops it before recording."""
     broker, _client, work_kind, _db, queue = seat
     first = _ended(seat, "stopped")

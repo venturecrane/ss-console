@@ -4,7 +4,7 @@ stop only the sets it covers (item 2, runner half).
 
 The store writes ``set_types`` (optional; absent = every set) and, for a rule
 that replaced another, ``aliases`` on each rule (``shared/wording_rules.py``).
-The task freezes its rules once (``firm_wording.freeze``); every reader that
+The job freezes its rules once (``firm_wording.freeze``); every reader that
 applies a rule to a document asks for that document's set type's rules
 (``firm_wording.rules_for``). The examples are the spec's, invented: no id,
 name or sentence here is a client's.
@@ -44,21 +44,21 @@ def _rule(rule_id: str, text: str, *, set_types: list[str] | None = None, **more
 
 
 def _freeze(data: Path, rules: list[dict[str, Any]], kind: str = RESPONSE) -> Path:
-    """The task's frozen record, as ``firm_wording.freeze`` writes it."""
+    """The job's frozen record, as ``firm_wording.freeze`` writes it."""
     data.mkdir(parents=True, exist_ok=True)
     body = {"kind": kind, "attorney": None, "reader": None, "rules": rules}
     (data / firm_wording.FILE).write_text(json.dumps(body, indent=1, sort_keys=True), encoding="utf-8")
     return data
 
 
-# ---- Example 7 and the resumed task: no set types, the bytes of today ------------------------------
+# ---- Example 7 and the resumed job: no set types, the bytes of today ------------------------------
 
 
 def test_example_7_no_rules_and_unscoped_rules_send_exactly_todays_block(tmp_path):
     """A firm with no rules sends nothing; a firm whose rules name no set types
-    sends, for every set type and for none, the byte-identical block the task
+    sends, for every set type and for none, the byte-identical block the job
     sent before set types existed (``wording_rules_store.block`` of every
-    frozen rule). This is also the task resumed after a release whose frozen
+    frozen rule). This is also the job resumed after a release whose frozen
     file was written before set types existed. FALSIFIER: filter an unscoped
     rule, or reorder the block."""
     assert firm_wording.block_for(tmp_path / "never-frozen", PROD) == ""
@@ -74,7 +74,7 @@ def test_example_7_no_rules_and_unscoped_rules_send_exactly_todays_block(tmp_pat
 
 def test_mixed_kinds_the_scope_binds_only_the_set_kinds(tmp_path):
     """A rule recorded for responses and memos with a set-type scope binds the
-    scope on responses only: a memo task carries it. FALSIFIER: apply the scope
+    scope on responses only: a memo job carries it. FALSIFIER: apply the scope
     to every kind and the memo loses the rule."""
     rule = _rule("a9a9a9a9", "Keep it short.", set_types=[FORM], doc_kinds=[RESPONSE, "memo"])
     memo = _freeze(tmp_path / "memo", [rule], kind="memo")
@@ -117,7 +117,7 @@ def test_the_fold_unions_the_aliases_each_row_carries_and_dates_by_the_newest_ro
 
 
 def test_a_hand_listed_id_whose_rule_was_replaced_stops_only_the_sets_the_new_rule_covers():
-    """The hand list names the wide id on production and form sets; the task
+    """The hand list names the wide id on production and form sets; the job
     froze the narrow rule (form only) carrying that id as an alias. Only the
     form set is carried. FALSIFIER: match the id alone and the production set stops."""
     narrow = _rule(NARROW, "Index every exhibit.", set_types=[FORM], aliases=[WIDE])
@@ -176,7 +176,7 @@ def _reads_unfiltered(tree: ast.Module) -> bool:
 
 
 def test_no_reader_of_the_frozen_file_bypasses_the_filtered_helpers():
-    """FALSIFIER: a kind of work reading ``wording-rules.json`` itself (the pattern
+    """FALSIFIER: a lane reading ``wording-rules.json`` itself (the pattern
     every reader used before this step) hands a set a rule scoped elsewhere."""
     named = {path for path, tree in _sources() if _names_file(tree)}
     assert named <= set(NAMES_FILE), sorted(named - set(NAMES_FILE))

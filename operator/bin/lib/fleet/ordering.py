@@ -1,7 +1,7 @@
 """Which seats may take an artifact release yet: the ordering rule, once, for skills and bundles.
 
 THE RULE (ADR 0100 W3). An artifact published at commit S (a skills manifest, a
-tasks bundle) is written against the code a seat runs, and the only code an
+jobs bundle) is written against the code a seat runs, and the only code an
 artifact does not carry itself is the seat IMAGE's. So it goes to a seat only
 once that seat's image commit is base(S) or descends from it, where
 
@@ -131,7 +131,7 @@ def deferrals(
 
 
 # -- the bundle floor (2026-11-07) ----------------------------------------------------------
-# What an IMAGE needs of a tasks bundle, the mirror of base(S) above: floor(X) is
+# What an IMAGE needs of a jobs bundle, the mirror of base(S) above: floor(X) is
 # the last commit at or before X that changed a bundle path. A bundle built at S
 # carries everything X's bundle paths say once S is floor(X) or descends from it.
 # The seat image bakes floor(X) and its commit number (Dockerfile
@@ -143,7 +143,7 @@ BUNDLE_PATHS = ".github/operator-bundle-paths.txt"
 
 
 def bundle_pathspecs(repo: Path) -> list[str]:
-    """The tasks bundle's path list as git pathspecs, read from ``repo``'s own list."""
+    """The jobs bundle's path list as git pathspecs, read from ``repo``'s own list."""
     detect = _detect(str(repo))
     return detect.git_pathspecs(detect.load_patterns(repo / BUNDLE_PATHS))
 

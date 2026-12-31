@@ -1,8 +1,8 @@
-"""tasks-firm-inputs-current: the kind's symlink and the applier's state agree.
+"""tasks-firm-inputs-current: the lane's symlink and the applier's state agree.
 
 The probe runs against a fixture seat root (SMD_SEAT_ROOT). Each falsifier the
 probe's docstring names is driven here: a re-pointed symlink, a missing
-version, a deleted state file, and a versioned kind of work the state never recorded.
+version, a deleted state file, and a versioned lane the state never recorded.
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ GOOD = {
 
 
 def test_agreement_passes(tmp_path: Path) -> None:
-    assert _run(_seat(tmp_path, GOOD)) == (0, "2 kind(s) on the version the state records\n")
+    assert _run(_seat(tmp_path, GOOD)) == (0, "2 lane(s) on the version the state records\n")
 
 
 def test_a_repointed_link_fails(tmp_path: Path) -> None:

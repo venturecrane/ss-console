@@ -1,4 +1,4 @@
-"""The daemon starts only the kinds of work the seat authors (ADR 0100)."""
+"""The daemon starts only the lanes the seat authors (ADR 0100)."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ def test_only_the_authored_work_kinds_start(monkeypatch) -> None:
     started = _record_starts(monkeypatch)
     monkeypatch.setenv(work_kind_modules.AUTHORED_ENV, "medchron,litigation")  # the entrypoint passes a comma list
     work_kind_modules.start_work_kinds(object(), stop=lambda: True, poll_seconds=1.0)
-    # The chronology and demand kinds of work start whatever the seat authors, as they
+    # The chronology and demand lanes start whatever the seat authors, as they
     # did when main started them itself (lanes.UNGATED); demand gates on its queue env.
     assert started == ["demand", "litigation", "medchron"]
 
@@ -39,7 +39,7 @@ def test_a_seat_that_authors_no_work_kind_starts_none(monkeypatch) -> None:
 
 
 def test_an_entrypoint_from_before_the_list_starts_every_work_kind(monkeypatch) -> None:
-    """Unset (an older image's entrypoint) keeps the old behaviour: a client kind never drops on an upgrade."""
+    """Unset (an older image's entrypoint) keeps the old behaviour: a client lane never drops on an upgrade."""
     started = _record_starts(monkeypatch)
     monkeypatch.delenv(work_kind_modules.AUTHORED_ENV, raising=False)
     work_kind_modules.start_work_kinds(object(), stop=lambda: True, poll_seconds=1.0)
@@ -47,7 +47,7 @@ def test_an_entrypoint_from_before_the_list_starts_every_work_kind(monkeypatch) 
 
 
 def test_a_work_kind_not_started_leaves_no_beat_behind(monkeypatch, tmp_path: Path) -> None:
-    """An earlier boot's beat would read as a live kind of work to the release busy gate.
+    """An earlier boot's beat would read as a live lane to the release busy gate.
 
     FALSIFIER: drop _forget and drafting-heartbeat.json is still there.
     """

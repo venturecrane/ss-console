@@ -6,14 +6,14 @@ ran first there, then migrated forward by every later one. A refactor of the
 ledgers must open each of those aged files exactly as today's code does. The
 schemas a seat can hold are the schemas each historical version created on an
 empty file; this script recreates them and writes them to
-``workspace_broker/tests/goldens/ledgers/<kind>/aged.json``, which
+``workspace_broker/tests/goldens/ledgers/<lane>/aged.json``, which
 ``workspace_broker/tests/test_ledger_goldens.py`` opens with today's ledger
 class and compares (``PRAGMA table_info``, ``sqlite_master``) with its golden.
 
-HOW. For each commit that changed a kind's schema-owning files
-(``git log``; a copy from another kind's file is not its history, so renames are not followed), the whole ``workspace_broker`` package is copied to a
+HOW. For each commit that changed a lane's schema-owning files
+(``git log``; a copy from another lane's file is not its history, so renames are not followed), the whole ``workspace_broker`` package is copied to a
 temp dir with those files replaced by their content at that commit, imported
-under a fresh name, and the kind's ledger class is built on an empty file: its
+under a fresh name, and the lane's ledger class is built on an empty file: its
 own ``ensure_schema`` of that day runs. A version that cannot be imported any
 more (a sibling it named is gone) falls back to executing, in source order,
 every ``CREATE``/``ALTER`` string constant that version declares. Consecutive
@@ -43,14 +43,14 @@ REPO = OPERATOR.parent
 BROKER = OPERATOR / "workspace_broker"
 OUT = BROKER / "tests" / "goldens" / "ledgers"
 # A copied sibling that imports ``workspace_broker.<x>`` absolutely (audit_ledger
-# does, for chain) gets today's module: only the kind's own files are aged.
+# does, for chain) gets today's module: only the lane's own files are aged.
 if str(OPERATOR) not in sys.path:
     sys.path.insert(0, str(OPERATOR))
 
 #: Each ledger: (the files whose history is its schema, the module and class
-#: built on an empty file). Its kind of work, the golden dir's name, is its first
-#: file's name without ``_ledger.py`` (``lane_of``): the kind list has one
-#: home, ``contracts/work-kinds.yaml``, and this table names files, not kinds of work.
+#: built on an empty file). Its lane, the golden dir's name, is its first
+#: file's name without ``_ledger.py`` (``lane_of``): the lane list has one
+#: home, ``contracts/work-kinds.yaml``, and this table names files, not lanes.
 LEDGERS: tuple[tuple[tuple[str, ...], str, str], ...] = (
     (("medchron_ledger.py", "medchron_credits.py"), "medchron_ledger", "MedchronLedger"),
     (("demand_ledger.py",), "demand_ledger", "DemandLedger"),
@@ -137,7 +137,7 @@ def _load(pkg: Path, name: str, module: str) -> Any:
 
 
 def build(files: dict[str, str], module: str, cls: str, db: Path, queue: Path) -> str:
-    """Build the kind's ledger of that commit on ``db``. Returns the method."""
+    """Build the lane's ledger of that commit on ``db``. Returns the method."""
     _N[0] += 1
     name = f"wbaged{_N[0]}"
     tmp = Path(tempfile.mkdtemp(prefix="wbaged"))

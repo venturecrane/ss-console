@@ -3,7 +3,7 @@
 Each test here is one fix the ops triage agent wrote against work-health
 between 2026-11-03 and 2026-11-12, as a fixture where the old code listed a
 line it should not have (or missed one) beside the nearest fixture where the
-line is still right. Every fixture is invented: the seat, the tasks, the people
+line is still right. Every fixture is invented: the seat, the jobs, the people
 and the times name nothing real.
 """
 
@@ -206,7 +206,7 @@ def _released(at: datetime, session: str = "s-1", to: str = PERSON) -> dict:
 
 
 def test_a_reply_released_from_review_is_the_reply_of_the_task_its_hold_named():
-    """FALSIFIER: the release's REPLY_SENT names no task, so reply_unproven stayed
+    """FALSIFIER: the release's REPLY_SENT names no job, so reply_unproven stayed
     listed 72 hours after the requester had the reply (triage, 2026-11-05)."""
     rows = [_held_for_review(NOW - timedelta(hours=3)), _proof(NOW - timedelta(hours=2, minutes=40), "reply_unproven")]
     assert _kinds(proof_wh.delivery_proof_items(SEAT, rows, CFG, NOW)) == ["job_failed"]
@@ -219,7 +219,7 @@ def test_a_reply_released_from_review_is_the_reply_of_the_task_its_hold_named():
 
 
 # ---------------------------------------------------------------------------
-# C: one task, one line, naming the real cause
+# C: one job, one line, naming the real cause
 # ---------------------------------------------------------------------------
 
 
@@ -234,8 +234,8 @@ def test_a_proof_notice_written_with_the_tasks_failure_is_one_line():
 
 
 def test_the_heartbeats_copy_of_a_proof_failure_is_not_a_call_failure_line():
-    """FALSIFIER: ``proof:<code>`` shortfalls became "A drafting task call
-    failed", a second line for the task its proof line already names."""
+    """FALSIFIER: ``proof:<code>`` shortfalls became "A drafting job call
+    failed", a second line for the job its proof line already names."""
     proof = {
         "ts": (NOW - timedelta(hours=1)).isoformat(),
         "class": "failed",
@@ -272,13 +272,13 @@ def test_smd_rejecting_a_tasks_reply_is_one_line_that_says_so():
     assert proof[0].task == TASK
     folded, _ = src.silent_run_items(SEAT, rows, CFG, NOW, frozenset({TASK}))
     assert folded == []
-    # Without the task's line, the holds still stand on their own.
+    # Without the job's line, the holds still stand on their own.
     alone, _ = src.silent_run_items(SEAT, rows, CFG, NOW)
     assert _kinds(alone) == ["silent_run"]
 
 
 # ---------------------------------------------------------------------------
-# D: a task queued behind a kind of work it waits for is waiting, not stuck
+# D: a job queued behind a lane it waits for is waiting, not stuck
 # ---------------------------------------------------------------------------
 
 
@@ -292,7 +292,7 @@ def test_a_negotiation_task_queued_behind_a_running_demand_task_is_not_stuck():
     ]
     assert wh.task_items(SEAT, [queued, *demand], CFG, NOW) == []
     assert _kinds(wh.task_items(SEAT, [queued], CFG, NOW)) == ["job_stuck"]
-    # The blocker past its own limit is caught, and the queued task is stuck too.
+    # The blocker past its own limit is caught, and the queued job is stuck too.
     hung = [
         _task("DEMAND", "SUBMITTED", NOW - timedelta(hours=8), task_id="DEM1"),
         _task("DEMAND", "RUNNING", NOW - timedelta(hours=7), task_id="DEM1"),
@@ -307,7 +307,7 @@ def test_a_negotiation_task_queued_behind_a_running_demand_task_is_not_stuck():
 
 def test_a_chronology_queued_behind_a_running_chronology_is_not_stuck():
     """FALSIFIER: one request queued two chronologies; the second waited behind
-    the first in its own kind of work (one task at a time) and the 30 minute queue limit
+    the first in its own lane (one job at a time) and the 30 minute queue limit
     listed it stuck while the first was well inside its run limit (2026-11-17)."""
     first = [
         _task("MEDCHRON", "SUBMITTED", NOW - timedelta(minutes=80), task_id="MED1"),
@@ -328,7 +328,7 @@ def test_a_chronology_queued_behind_a_running_chronology_is_not_stuck():
     held_long_ago = [*first, _task("MEDCHRON", "HELD", NOW - timedelta(minutes=45), task_id="MED1")]
     late = [i for i in wh.task_items(SEAT, [*held_long_ago, second], CFG, NOW) if i.task == "MED2"]
     assert _kinds(late) == ["job_stuck"]
-    # A sibling that ran and ended before this task was queued does not excuse it.
+    # A sibling that ran and ended before this job was queued does not excuse it.
     before = [
         _task("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=3), task_id="MED0"),
         _task("MEDCHRON", "RUNNING", NOW - timedelta(hours=3), task_id="MED0"),
@@ -471,7 +471,7 @@ def test_a_call_failure_line_is_new_again_only_for_a_newer_hit():
 
 
 # ---------------------------------------------------------------------------
-# L, M: decided work is not open work, and an old task's start is not today
+# L, M: decided work is not open work, and an old job's start is not today
 # ---------------------------------------------------------------------------
 
 
@@ -490,8 +490,8 @@ def test_a_closed_tasks_proof_failure_is_not_listed():
 
 
 def test_an_old_task_closed_today_is_not_said_to_have_started_today():
-    """FALSIFIER: "started Nov 6" for tasks created in August: the window's
-    first row of an old task is its close."""
+    """FALSIFIER: "started Nov 6" for jobs created in August: the window's
+    first row of an old job is its close."""
     closed_today = [_task("DRAFTING", "FAILED", NOW - timedelta(hours=1), reason="review_held: x")]
     (line,) = wh.task_items(SEAT, closed_today, CFG, NOW)
     assert "ended" in line.what and "started" not in line.what

@@ -3,7 +3,7 @@
 A form interrogatory response lists its subparts "(a)", "(b)", "(c)" as
 paragraphs of their own (``forms/render_body``). A firm that stated they sit
 indented sets the key. This module chooses WHICH paragraphs; ``briefpage.apply``,
-the kind's layout path (ADR 0083, ``docs/adr/single-owner-registry.yaml``),
+the lane's layout path (ADR 0083, ``docs/adr/single-owner-registry.yaml``),
 sets their indent in the same open and save of the rendered file as the first
 page and signature rules. This module sets no property and writes no file. Each body paragraph that starts with one of the form's
 subpart letters AND sits under a form interrogatory label (``FORM INTERROGATORY NO.`` or its

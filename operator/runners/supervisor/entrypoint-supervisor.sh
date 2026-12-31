@@ -7,18 +7,18 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # log, TASKS_RUN_DIR and the R2_* names are set by entrypoint.sh, which sources this file
 #
-# WHY THE ENTRYPOINT NO LONGER EXECS INTO THE GATEWAY (fleet task-safe restarts).
+# WHY THE ENTRYPOINT NO LONGER EXECS INTO THE GATEWAY (fleet job-safe restarts).
 # It used to end in `exec setpriv ... /app/bootstrap.sh`, and bootstrap execs
 # the gateway, so the gateway was tini's only direct child. A Machine stop then
 # had nowhere to drain: tini (`-g`) signalled the whole process group at once,
 # every chronology child died mid-stage, and when the gateway exited, tini
 # exited and the container went with it. Now the entrypoint stays tini's child,
 # runs the gateway as ITS child in a session of its own, and on SIGTERM:
-#   1. writes the quiesce file (until now+600 s, by "machine-stop") so no kind of work
+#   1. writes the quiesce file (until now+600 s, by "machine-stop") so no lane
 #      starts new work, unless another writer's live one stands (a fleet
 #      release's, which must outlive this stop and the next boot);
-#   2. signals the tasks daemon and waits up to 240 s for it to exit (it
-#      asks each running task to checkpoint, waits up to 220 s, terminates what
+#   2. signals the jobs daemon and waits up to 240 s for it to exit (it
+#      asks each running job to checkpoint, waits up to 220 s, terminates what
 #      is left, and exits 130);
 #   3. sends SIGTERM to the gateway and waits up to 45 s (Hermes' own stop:
 #      chat turns are interrupted and marked for resume, cron work gets its
@@ -50,7 +50,7 @@ _SMD_RELEASE_SENTINEL="__SMD_GATEWAY_RELEASE__"
 # smd_quiesce_held_by_other: the quiesce file is someone else's (not a Machine
 # stop's) and has not expired. A fleet release writes its marker before it
 # restarts the seat and needs it to stand at the new boot; overwriting it with
-# machine-stop let the boot delete it (smd_quiesce_clear_stale), and the kinds of work
+# machine-stop let the boot delete it (smd_quiesce_clear_stale), and the lanes
 # claimed mid-release (2026-11-19, 11-22). An unreadable expiry is not live.
 smd_quiesce_held_by_other() {
   local _f="${TASKS_RUN_DIR:-}/quiesce" _until
@@ -60,7 +60,7 @@ smd_quiesce_held_by_other() {
   [ -n "${_until}" ] && [ "${_until}" -gt "$(date +%s)" ]
 }
 
-# The quiesce file the daemon and every kind of work read (tasks/quiesce.py). A live
+# The quiesce file the daemon and every lane read (tasks/quiesce.py). A live
 # marker another writer holds is left standing: it already stops new work.
 smd_quiesce_write() { # by reason seconds
   local _f="${TASKS_RUN_DIR:-}/quiesce" _until
@@ -103,7 +103,7 @@ smd_quiesce_clear_stale() {
   if grep -q '"by": "machine-stop"' "${_f}"; then
     rm -f "${_f}" && log "Cleared the previous Machine stop's quiesce (${_f})"
   else
-    log "A quiesce is in place (${_f}); the kinds of work honour it until it expires: $(head -c 300 "${_f}")"
+    log "A quiesce is in place (${_f}); the job lanes honour it until it expires: $(head -c 300 "${_f}")"
   fi
 }
 
@@ -155,7 +155,7 @@ smd_supervisor_boot() {
 
 # A root respawn loop for an overlay poller (config_applier, spec_applier,
 # skills_applier). Exit 130 is the poller's own "stopped by the Machine stop":
-# final, like the tasks daemon's, so nothing respawns inside a dying Machine.
+# final, like the jobs daemon's, so nothing respawns inside a dying Machine.
 smd_root_poller() { # module label
   ( _smd_stop=""
     trap '_smd_stop=1' TERM INT
@@ -186,8 +186,8 @@ smd_skills_applier() {
   # The poll loop runs in the one root poller process (entrypoint.sh, root_pollers).
 }
 
-# A firm's kind configuration adopted live (firm_inputs_applier): one tick at
-# boot, AFTER the kind fragments adopted what the vault held, so the state file
+# A firm's lane configuration adopted live (firm_inputs_applier): one tick at
+# boot, AFTER the lane fragments adopted what the vault held, so the state file
 # the heartbeat reads exists from the first beat and a publish that landed during
 # the boot is taken now. Never fatal; the poll loop runs in root_pollers.
 smd_firm_inputs_applier() {
@@ -197,7 +197,7 @@ smd_firm_inputs_applier() {
     return 0
   fi
   /opt/hermes/.venv/bin/python -m firm_inputs_applier --once \
-    || log "WARN: firm-inputs boot tick exited non-zero; the kinds of work keep what the boot adopted"
+    || log "WARN: firm-inputs boot tick exited non-zero; the lanes keep what the boot adopted"
 }
 
 _smd_alive() {
@@ -231,16 +231,16 @@ _smd_stop_broker() {
 _smd_supervisor_stop() {
   trap '' TERM INT
   local _rc=0
-  log "Supervisor: ${1} received; quiescing the kinds of work, draining the tasks daemon (<=${SMD_SUPERVISOR_DAEMON_WAIT_SECONDS}s), then the gateway (<=${SMD_SUPERVISOR_GATEWAY_WAIT_SECONDS}s)"
+  log "Supervisor: ${1} received; quiescing the lanes, draining the jobs daemon (<=${SMD_SUPERVISOR_DAEMON_WAIT_SECONDS}s), then the gateway (<=${SMD_SUPERVISOR_GATEWAY_WAIT_SECONDS}s)"
   smd_gateway_stopping_write "${SMD_SUPERVISOR_QUIESCE_SECONDS}"
   smd_quiesce_write machine-stop "Machine stop (${1})" "${SMD_SUPERVISOR_QUIESCE_SECONDS}"
   if [ -n "${SMD_TASKS_LOOP_PID:-}" ]; then
     kill -TERM "${SMD_TASKS_LOOP_PID}" 2>/dev/null || true
     pkill -TERM -P "${SMD_TASKS_LOOP_PID}" 2>/dev/null || true
     if _smd_wait_for "${SMD_TASKS_LOOP_PID}" "${SMD_SUPERVISOR_DAEMON_WAIT_SECONDS}"; then
-      log "Supervisor: tasks daemon drained"
+      log "Supervisor: jobs daemon drained"
     else
-      log "WARN: tasks daemon still running after ${SMD_SUPERVISOR_DAEMON_WAIT_SECONDS}s; stopping the gateway anyway (claimed tasks resume on the next boot)"
+      log "WARN: jobs daemon still running after ${SMD_SUPERVISOR_DAEMON_WAIT_SECONDS}s; stopping the gateway anyway (claimed jobs resume on the next boot)"
     fi
   fi
   kill -TERM "${SMD_GATEWAY_PID}" 2>/dev/null || true

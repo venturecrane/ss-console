@@ -279,7 +279,7 @@ skill_bindings:
     outbound: derived # citation-free pointer to the requesting attorney
   document-drafter:
     internal:
-      # The queued drafting task files the Word document (and its attorney notes)
+      # The queued drafting job files the Word document (and its attorney notes)
       # in the matter; the turn itself writes nothing to the matter.
       - { artifact: draft, seam: smokeball_file, class: work_product }
     outbound: derived # one bound reply in the requester's thread naming the filed file
@@ -449,11 +449,11 @@ skill_bindings:
     outbound: derived # the report to the authored recipient; a firm address, so the send resolves internal
   litigation-status:
     internal:
-      # The queued litigation task files the status workbook in the firm's own
+      # The queued litigation job files the status workbook in the firm's own
       # library matter; the turn itself writes nothing to any matter.
       - { artifact: status_workbook, seam: smokeball_file, class: staff }
     outbound: derived # one bound reply (or, scheduled, one new email) to a firm administrator, counts only
-  # The negotiation watch: the queued task enters each new offer on the matter's
+  # The negotiation watch: the queued job enters each new offer on the matter's
   # Negotiation Details tab (a record: figures and dates as the document states
   # them, add-only, read back); each notice's wake sends one email, composed in
   # code, to the firm's authored scheduled recipient.
@@ -615,7 +615,7 @@ skill_bindings:
     internal: []
     outbound: none
 
-  # ---- Operator role packages (ADR 0090): couples ----
+  # ---- hosted-agent roles (ADR 0090): couples ----
   calendar:
     internal: []
     outbound: derived # calendar invites to rostered people only (people[].email)
@@ -631,7 +631,7 @@ skill_bindings:
   # (2026-10-19). One routine kind sends: a `written-message` routine is a
   # partner's own words, delivered word for word at the minute they chose, by
   # code with no model (shared/written_messages.py), to that space's Telegram
-  # chat or, failing that, on the space's route to people[].email. Each send is a
+  # chat or, failing that, on the space lane to people[].email. Each send is a
   # line in the written-messages ledger on the volume.
   couples-settings:
     internal:
@@ -641,8 +641,8 @@ skill_bindings:
     outbound: derived # a written message, the partner's own words, to the seat's people only (people[]), never a third address
   # A partner's own words reach the other partner's chat (ADR 0097). The
   # delivered text is the sender's, under an attribution line composed in code;
-  # the agent authors nothing. Telegram DM when bound, else email on the space's
-  # route to people[].email.
+  # the agent authors nothing. Telegram DM when bound, else email on the space
+  # lane to people[].email.
   partner-messages:
     internal:
       - { artifact: delivery_confirmation, seam: session_output, class: staff }
@@ -755,7 +755,7 @@ skill_bindings:
     outbound: derived # reactive how-to reply to the requester, no one else
   # The guide role (ADR 0105): both write nothing on the seat; their only output
   # is the reply in the asker's own thread or chat.
-  # product-guide also runs a daily scheduled task: the library-change email,
+  # product-guide also runs a daily scheduled job: the library-change email,
   # rendered by code from changes.yaml, one to each listed person alone. Its
   # per-person mark is a code-written file in the walled progress store, not
   # an artifact the model composes, so it is no output class.

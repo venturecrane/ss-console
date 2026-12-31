@@ -1,25 +1,25 @@
-"""A firm person's task request goes straight to the firm's workspace (the Captain, 2026-12-15).
+"""A firm person's job request goes straight to the firm's workspace (the Captain, 2026-12-15).
 
-When a firm email asks for a task (a draft, a demand, a chronology, papers from a file), the Operator does not start its
-own task. The model turn picks the kind of work as it does today and calls that kind's submit, and the kind's handler
+When a firm email asks for a job (a draft, a demand, a chronology, papers from a file), the Operator does not start its
+own job. The model turn picks the lane as it does today and calls that lane's submit, and the lane's handler
 runs its SAFEGUARDS (the Named Administrator, the skill and class enabled, the allowance, the filing
-target). Its routing checks (the duplicate, the task already underway, the revision routing, a revision that
+target). Its routing checks (the duplicate, the job already underway, the revision routing, a revision that
 filed part) do not run while handing (:func:`handing`): a request they refused reached no one (2026-12-15),
-and the runner's agent judges what is new, a repeat, or already being done. Only where it would write its
-task, its ledger calls :func:`at_create`, which stops the write (rolled back, no queue file) and the broker opens
-the email's handed request row for the firm's workspace instead (kind :data:`handover.KIND_JOB_REQUEST`, reason
-:data:`handover.REQUEST`). A safeguard's refusal is the kind's own answer, unchanged, and opens no row (bug
+and the job runner's agent judges what is new, a repeat, or already being done. Only where it would write its
+job, its ledger calls :func:`at_create`, which stops the write (rolled back, no queue file) and the broker opens
+the email's hand-over row for the firm's workspace instead (kind :data:`handover.KIND_JOB_REQUEST`, reason
+:data:`handover.REQUEST`). A safeguard's refusal is the lane's own answer, unchanged, and opens no row (bug
 review of PR #4664, 2026-12-15: the row had opened before those checks). The workspace
-takes the row from there: the workspace's Coordinator claims it and leaves one task for the workspace
-(ops-machine/bin/ops-supervisor), which does the work by judgment. A second email asking for the same work (the
-same kind of work, matter and class, in the same thread) while that row is open and not yet claimed is added to it
-(:func:`attach`); otherwise it opens its own row, as every email does on a kind of work that answers the asker alone.
+takes the row from there: the work runner claims it and leaves one task for the workspace's monitor agent
+(ops-machine/bin/ops-monitor), which does the work by judgment. A second email asking for the same work (the
+same lane, matter and class, in the same thread) while that row is open and not yet claimed is added to it
+(:func:`attach`); otherwise it opens its own row, as every email does on a lane that answers the asker alone.
 A litigation submit also leaves the envelope its checks accepted, on the row it opens, on the Operator's own matter.
 AN EMAIL IS ONE REQUEST: with ``tasks`` in the seat's ``handed_options`` its row keeps every ask its checks accepted as
 a task, whatever its kind or matter (:func:`_add_task`). Off, a row holds one kind of work (:func:`_join`).
 
 ONE SWITCH, per seat: ``request`` in ``handed_reasons`` in the seat's root-owned kind-proofs.yaml
-(:func:`handover.switched_on`, the switch every handed request reason has). Off, absent or unreadable: today's
+(:func:`handover.switched_on`, the switch every hand-over reason has). Off, absent or unreadable: today's
 path exactly.
 
 Only a submit from the GATEWAY (the model turn of the email that asked) is passed on. Root's submits (SMD on
@@ -27,12 +27,12 @@ the seat, the firm's workspace) and scheduled submits (never the gateway's) are 
 request that acts on the firm's records (``litigation_report.ACTS``), whose ledger never calls :func:`at_create`.
 A plain question the Operator answers itself never calls a submit, so it never reaches here.
 
-The answer the kind's tool reads: ``accepted`` false, ``code`` :data:`CODE`, ``handed_to_workspace`` true,
+The answer the lane's tool reads: ``accepted`` false, ``code`` :data:`CODE`, ``handed_to_workspace`` true,
 ``smd_told`` false, and ``whole_email`` true where the seat's ``handed_options`` holds it
-(:func:`handed_answer`). Each kind's tool says nothing to the firm about the request on that answer (``say:
+(:func:`handed_answer`). Each lane's tool says nothing to the firm about the request on that answer (``say:
 "none"``): the first thing the firm receives is the result (silence reads as working). A request that can neither
 open its email's row nor join it (:func:`_join`) is SMD's, once (:func:`_smds`), whatever it asks for. With the
-switch off, the kind's own handler writes its task as before. Ids and codes only (Law 15).
+switch off, the lane's own handler writes its job as before. Ids and codes only (Law 15).
 """
 
 from __future__ import annotations
@@ -53,23 +53,23 @@ from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
 
-#: The kinds of work whose submit a firm email makes, by their submit verb: each kind of work that writes a request card
-#: (operator/contracts/work-kinds.yaml ``request_card``). A kind of work that also runs on a schedule is one of them:
-#: its scheduled submit is never the gateway's.
+#: The lanes whose submit a firm email makes, by their submit verb: each lane that writes a request card
+#: (operator/contracts/work-kinds.yaml ``request_card``). A lane that also runs on a schedule is one of them: its
+#: scheduled submit is never the gateway's.
 WORK_KINDS: dict[str, str] = {f"{work_kind}_task_submit": work_kind for work_kind in work_kinds.REQUEST_CARD_KINDS}
 CODE = "handed_to_workspace"
 
 Handler = Callable[[BrokerContext, str, dict[str, Any], int, "int | None"], dict[str, Any]]
 
-#: Set only while a gateway's task submit runs with ``request`` on (:func:`straight_to_workspace`).
+#: Set only while a gateway's job submit runs with ``request`` on (:func:`straight_to_workspace`).
 _HANDING: contextvars.ContextVar[bool] = contextvars.ContextVar("task_intake_handing", default=False)
 
 
 class Handed(Exception):
-    """A kind's ledger reached its task's write with every check passed: the request goes to the workspace.
-    ``found``: what the kind's own request parsing settled that the row keeps (a revision's ``revise_of``, the
-    delivered task its routing found), ids only. ``submitted``: the whole envelope the kind's checks accepted, for a
-    kind of work whose program the workspace runs from it."""
+    """A lane's ledger reached its job's write with every check passed: the request goes to the workspace.
+    ``found``: what the lane's own request parsing settled that the row keeps (a revision's ``revise_of``, the
+    delivered job its routing found), ids only. ``submitted``: the whole envelope the lane's checks accepted, for a
+    lane whose program the workspace runs from it."""
 
     def __init__(self, found: dict[str, str] | None = None, submitted: dict[str, Any] | None = None) -> None:
         super().__init__("handed")
@@ -78,12 +78,12 @@ class Handed(Exception):
 
 
 #: Where a row's envelope keeps every ``Handed.submitted`` of its email, in the order accepted: ``{"id", "envelope"}``
-#: each, the id its own row's in the kind's ledger, the envelope as the kind's check returned it.
+#: each, the id its own row's in the lane's ledger, the envelope as the lane's check returned it.
 SUBMITTED = "submitted"
 
 
-#: What a kind of work may hand on with :class:`Handed`, each with the shape it must have: a revision's ``revise_of``
-#: (a task id), and ``matter_id``, the matter id the kind's own envelope check accepted (the row keeps it as its
+#: What a lane may hand on with :class:`Handed`, each with the shape it must have: a revision's ``revise_of``
+#: (a job id), and ``matter_id``, the matter id the lane's own envelope check accepted (the row keeps it as its
 #: matter's id, so the workspace never reads a checked request as having no matter).
 FOUND_KEYS = {
     "revise_of": re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$"),
@@ -92,17 +92,17 @@ FOUND_KEYS = {
 
 
 def handing() -> bool:
-    """Whether a gateway's task request is being passed to the workspace (:func:`straight_to_workspace`). While it
-    is, a kind of work runs only its safeguards (who may ask, the kind of work and class switched on, the allowance, the
-    filing target) and skips its routing checks: the duplicate, the task already underway, the revision routing, the
-    revision that filed part. The runner's agent reads the thread and the matter and judges what is new, a
+    """Whether a gateway's job request is being passed to the workspace (:func:`straight_to_workspace`). While it
+    is, a lane runs only its safeguards (who may ask, the lane and class switched on, the allowance, the filing
+    target) and skips its routing checks: the duplicate, the job already underway, the revision routing, the
+    revision that filed part. The job runner's agent reads the thread and the matter and judges what is new, a
     repeat, or already being done (2026-12-15: a second memo on a matter with a memo open was refused underway
     and reached no one)."""
     return _HANDING.get()
 
 
 def routing(answer: Any, refusal: type) -> Any:
-    """A kind's routing answer (a revision's routing), except that a routing refusal of a request being passed to
+    """A lane's routing answer (a revision's routing), except that a routing refusal of a request being passed to
     the firm's workspace (:func:`handing`) is no answer: routing is not a safeguard, and the workspace's agent
     reads the thread and what was filed."""
     return None if handing() and isinstance(answer, refusal) else answer
@@ -113,7 +113,7 @@ def at_create(
     found: dict[str, Any] | None = None,
     submitted: dict[str, Any] | None = None,
 ) -> None:
-    """Called by each request kind's ledger at the one point it writes its task. Under a gateway's submit with
+    """Called by each request lane's ledger at the one point it writes its job. Under a gateway's submit with
     ``request`` on, the write is rolled back and :class:`Handed` raised, carrying ``found`` (a revision's
     ``revise_of``) and ``submitted``; anywhere else, nothing."""
     if not _HANDING.get():
@@ -124,11 +124,11 @@ def at_create(
     raise Handed(kept, submitted)
 
 
-#: Where each kind's tool writes the request email's RFC id, who asked, and the matter, in the order read. The
+#: Where each lane's tool writes the request email's RFC id, who asked, and the matter, in the order read. The
 #: tools write the same facts under two spellings: the records tool (hermes-smd-tasks/records.py) as
 #: ``internet_message_id``, ``requester`` and ``matter_id`` (a number as written, or an id), the litigation tool
-#: as ``message_ref`` (read last: the records tool's own ``message_ref`` is the mailbox's id), every other kind's
-#: as ``request_ref``, ``requested_by`` and ``matter`` ``{id, number}``. Read here, once, for every kind of work (the
+#: as ``message_ref`` (read last: the records tool's own ``message_ref`` is the mailbox's id), every other lane's
+#: as ``request_ref``, ``requested_by`` and ``matter`` ``{id, number}``. Read here, once, for every lane (the
 #: 12-15 miss: a records request was read as having no email id, so it took the seat's own route).
 REF_KEYS = ("request_ref", "internet_message_id", "message_ref")
 SENDER_KEYS = ("requested_by", "requester")
@@ -137,7 +137,7 @@ _UUID = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 
 @dataclass(frozen=True)
 class Asked:
-    """A submit envelope's request, whatever kind of work wrote it: the email's RFC id, who asked, the request's own
+    """A lane envelope's request, whatever lane wrote it: the email's RFC id, who asked, the request's own
     words, the matter (its id and number, each "" when the envelope does not say) and the document class."""
 
     ref: str
@@ -153,7 +153,7 @@ def _first(envelope: dict[str, Any], keys: tuple[str, ...]) -> str:
 
 
 def asked(envelope: dict[str, Any]) -> Asked:
-    """The one reader of a kind's submit envelope (see :data:`REF_KEYS`)."""
+    """The one reader of a lane's submit envelope (see :data:`REF_KEYS`)."""
     matter = envelope.get("matter")
     if isinstance(matter, dict):
         mid, number = str(matter.get("id") or "").strip(), " ".join(str(matter.get("number") or "").split())
@@ -185,7 +185,7 @@ def _listed(value: Any) -> str:
 
 
 def _passes(broker: BrokerContext, action: str, request: dict[str, Any], peer_pid: int) -> bool:
-    """Whether this submit is a gateway's task request that may be passed on (the switch on, a message id)."""
+    """Whether this submit is a gateway's job request that may be passed on (the switch on, a message id)."""
     envelope = request.get("envelope")
     if action not in WORK_KINDS or peer_pid != broker.gateway_pid or not isinstance(envelope, dict):
         return False
@@ -199,12 +199,12 @@ def hand(
     found: dict[str, str] | None = None,
     submitted: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """The answer to a submit :func:`_passes` let through, its kind of work having passed every check: on its email's
-    handed request row, opened or joined, or SMD's. ``found``: what the kind's routing settled (``Handed.found``);
+    """The answer to a submit :func:`_passes` let through, its lane having passed every check: on its email's
+    hand-over row, opened or joined, or SMD's. ``found``: what the lane's routing settled (``Handed.found``);
     ``submitted``: ``Handed.submitted``."""
     work_kind, got = WORK_KINDS[action], asked(request["envelope"])
     ref = got.ref
-    # What the workspace reads back with the row (handover_return.row): the kind of work (its kind and cap there), the
+    # What the workspace reads back with the row (handover_return.row): the lane (its kind and cap there), the
     # matter the turn named (its id and number, or only its number, as the records tool gives it), and
     # the request's words should the mailbox not give them.
     found = dict(found or {})
@@ -230,7 +230,7 @@ def hand(
         on = True
 
     # An owed item a refused earlier submit of this email recorded reads as "SMD has this email by hand". The
-    # kind's own accept closes the items its task answers (smd_owed.close_for_task): the row closes the same ones,
+    # lane's own accept closes the items its job answers (smd_owed.close_for_job): the row closes the same ones,
     # in its own transaction, and only if it is written (``close_first``).
     envelope = request["envelope"]
     matter = envelope.get("matter") if isinstance(envelope.get("matter"), dict) else {}
@@ -321,7 +321,7 @@ def _join(
     task: dict[str, Any] | None = None,
     kept: dict[str, Any] | None = None,
 ) -> bool | None:
-    """Whether the email's handed request row holds this submit; None when the email has no row. A row's agent reads its
+    """Whether the email's hand-over row holds this submit; None when the email has no row. A row's agent reads its
     whole email, so other work is on it already (one email lives in exactly one row, 2026-12-15), except on a row of
     lists, which is on the Operator's own matter and made from its accepted envelopes alone. A list (``submitted``)
     is put on such a row while the workspace has yet to claim it; the same ask twice is there once.
@@ -372,10 +372,10 @@ def _write(conn: sqlite3.Connection, owed_id: str, env: dict[str, Any]) -> None:
 
 
 def handed_answer() -> dict[str, Any]:
-    """The answer a handed request's kind reads; with the seat's ``whole_email`` option on
+    """The answer a handed request's lane reads; with the seat's ``whole_email`` option on
     (:func:`handover.whole_email_on`) it says so, and the seat holds the whole email for the workspace. The row's
     seat-turn mark is the seat's to set, by its own call naming the email it holds (``seat_note.verb``): the
-    kind's request is not always the turn's email, so the broker never marks it here."""
+    lane's request is not always the turn's email, so the broker never marks it here."""
     whole = {"whole_email": True} if handed.whole_email_on() else {}
     return {"ok": True, "accepted": False, "code": CODE, "handed_to_workspace": True, "smd_told": False, **whole}
 
@@ -398,15 +398,14 @@ def _threads(broker: BrokerContext) -> Threads | None:
 
 
 def attach(db_path: str | None, work_kind: str, got: Asked, kept: dict[str, Any], threads: Threads | None) -> bool:
-    """A second email asking for the same work, added to the first's row (its envelope's :data:`ALSO`) so one task
+    """A second email asking for the same work, added to the first's row (its envelope's :data:`ALSO`) so one job
     does the request and one reply answers it. Only while that row is open, the workspace's and NOT YET CLAIMED
     (a claimed row's work has begun from what it read, and an email added since would never be read), only for
-    the same kind of work, matter and document class, and only in the same email thread (``threads``: the row's
+    the same lane, matter and document class, and only in the same email thread (``threads``: the row's
     ``conversation_id``, else its email's, against this email's). True when added; False opens its own row as
-    before (no such row, no thread to compare, or the mailbox could not say). A kind of work whose reply goes to the
-    person who asked alone (``REPLY_TO_ASKER_ONLY_KINDS``) adds no other email: the papers one person asked for would go
-    to another, and the one who asked would get nothing. An email already on a row never reaches here
-    (:func:`_join`)."""
+    before (no such row, no thread to compare, or the mailbox could not say). A lane whose reply goes to the person
+    who asked alone (``REPLY_TO_ASKER_ONLY_KINDS``) adds no other email: the papers one person asked for would go to
+    another, and the one who asked would get nothing. An email already on a row never reaches here (:func:`_join`)."""
     matter = str((kept.get("matter") or {}).get("id") or "") or got.matter_number
     if not db_path:
         return False
@@ -448,8 +447,7 @@ def attach(db_path: str | None, work_kind: str, got: Asked, kept: dict[str, Any]
 
 
 def _holds(row: sqlite3.Row, ref: str) -> bool:
-    """Whether handed request ``row`` holds email ``ref``: as its request, or added to it (its envelope's
-    :data:`ALSO`)."""
+    """Whether hand-over ``row`` holds email ``ref``: as its request, or added to it (its envelope's :data:`ALSO`)."""
     if row["request_ref"] == ref:
         return True
     also = _json(row["envelope_json"]).get(ALSO)
@@ -484,7 +482,7 @@ def _add(db_path: str, owed_id: str, got: Asked, kept: dict[str, Any]) -> bool:
 
 
 def straight_to_workspace(handler: Handler) -> Handler:
-    """``handler`` with a gateway's task submit passed to the workspace at its task's write (see the module)."""
+    """``handler`` with a gateway's job submit passed to the workspace at its job's write (see the module)."""
 
     @functools.wraps(handler)
     def wrapped(
@@ -503,8 +501,8 @@ def straight_to_workspace(handler: Handler) -> Handler:
         if passed is not None:
             return hand(broker, action, request, passed.found, passed.submitted)
         got = asked(request["envelope"])
-        # A safeguard's refusal is the kind's own answer. One that names another task is its ledger's: beside a
-        # handed request row nobody would be told of it.
+        # A safeguard's refusal is the lane's own answer. One that names another job is its ledger's: beside a
+        # hand-over row nobody would be told of it.
         if out.get("task_id") and not out["accepted"] and _join(broker.audit_db_path, got.ref, None) is not None:
             return _smds(broker, WORK_KINDS[action], got)
         return out

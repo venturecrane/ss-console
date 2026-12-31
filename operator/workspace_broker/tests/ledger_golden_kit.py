@@ -1,23 +1,23 @@
-"""The broker task ledger goldens: what each kind's ledger IS and DOES, run
+"""The broker job ledger goldens: what each lane's ledger IS and DOES, run
 through the real ledger classes and the real broker verbs
 (``bin/lib/golden_broker.build_broker``), never read from their source.
 
-Per kind of work (``goldens/ledgers/<kind>/``):
+Per lane (``goldens/ledgers/<lane>/``):
 
 * ``schema.json``: ``sqlite_master`` and ``PRAGMA table_info`` / ``index_list``
   of every table the ledger owns, on a fresh file, and on each aged schema in
   ``aged.json`` (``bin/goldens/ledger-aged-schemas.py``) after today's class
   opened it;
 * ``transitions.json``: every state x every target state, each on a fresh
-  ledger driven to the state through the ``<kind>_task_record`` verb: the
-  reply (or refusal text), the row after, every row of every table the
-  kind owns, and the audit rows the verb appended; plus ``project()`` and
+  ledger driven to the state through the ``<lane>_task_record`` verb: the
+  reply (or refusal text), the row after, every row of every table the lane
+  owns, and the audit rows the verb appended; plus ``project()`` and
   ``recent()`` of the rows;
 * ``reply_once.json``: ``mark_replied`` / ``unmark_replied`` truth table;
-* ``month.json``: the kind's month read at Pacific month edges, with and
-  without the task itself excluded;
-* ``verbs.json``: every verb of the kind of work, called by root and by the gateway,
-  with no payload and with a known task id.
+* ``month.json``: the lane's month read at Pacific month edges, with and
+  without the job itself excluded;
+* ``verbs.json``: every verb of the lane, called by root and by the gateway,
+  with no payload and with a known job id.
 
 The clock and the ids are fixed (``Clock``): every ``_iso_utc`` and ``_ulid``
 in the broker reads it, and each verb's ``_now``.
@@ -74,7 +74,7 @@ class Clock:
 def fix_clock(mp: Any, clock: Clock) -> None:
     # Every module that may read the clock is imported first, so none binds
     # the real ``_iso_utc`` / ``_ulid`` after the patch.
-    import workspace_broker.server  # noqa: F401 - imported for its kind modules
+    import workspace_broker.server  # noqa: F401 - imported for its lane modules
     from workspace_broker import library_setup_ledger, note_ledger  # noqa: F401 - imported so no module binds the real clock after the patch
 
     for name, mod in list(sys.modules.items()):
@@ -87,20 +87,20 @@ def fix_clock(mp: Any, clock: Clock) -> None:
 
 
 # ---------------------------------------------------------------------------
-# The kinds of work
+# The lanes
 # ---------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class WorkKind:
     name: str
-    #: The broker attribute holding the kind's verbs (its ledger is ``._db``).
+    #: The broker attribute holding the lane's verbs (its ledger is ``._db``).
     verbs: str
     ledger_module: str
     tables: tuple[str, ...]
     submit: Callable[[Any, int], str]
     delivered: dict[str, Any]
-    #: The month read the kind's host sends (``action``, extra payload).
+    #: The month read the lane's host sends (``action``, extra payload).
     month: tuple[str, dict[str, Any]] | None
 
     @property
@@ -216,12 +216,12 @@ WORK_KINDS: dict[str, WorkKind] = {
                          "notices": [{"matter_id": "m", "matter_number": "1", "status": "entered", "text": "x"}]},
                         ("negotiation_task_status", {})),
 }  # fmt: skip
-#: Every table a kind's ledger owns (the only names ``Seat.tables`` reads).
+#: Every table a lane's ledger owns (the only names ``Seat.tables`` reads).
 OWNED = frozenset(t for work_kind in WORK_KINDS.values() for t in work_kind.tables) | {"note_jobs"}
 
 
 def module(work_kind: WorkKind) -> Any:
-    """The kind's ledger module, from a fixed table."""
+    """The lane's ledger module, from a fixed table."""
     from workspace_broker import (
         demand_ledger,
         drafting_ledger,

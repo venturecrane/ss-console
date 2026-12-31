@@ -11,9 +11,9 @@
 #
 # Programs (each replaces this one, so its pid, exit and output are the program's own):
 #   supervisor ...            the Supervisor, one look
-#   take <row> ...            the Coordinator's taking of a handed row or a routine
+#   take <row> ...            the Coordinator's taking of a handed-over row or a routine
 #   task <row> ...            the driver of every other kind
-#   hand-over <row> ...       ask the seat to open a stopped task's handed request row
+#   hand-over <row> ...       ask the seat to open a stopped task's hand-over row
 #   library-keeper run|reader ...
 #   candidates ...            the tasks waiting on the seats (smd-ops; the caller's own python3)
 #   case-class stamp <dir> <class>
@@ -22,8 +22,8 @@
 #   tasks-venv                make the programs' venv, or bring it to the pins
 # Questions (one answer on stdout):
 #   ready                     exit 0 when this checkout can run a task under this image; else 1, one line why
-#   lane-check <kind>         exit 0 when the python a program would run with now holds what the kind imports
-#   take-wall                 the wall in seconds of a handed request row
+#   lane-check <kind>         exit 0 when the python a program would run with now holds what the kind's lane imports
+#   take-wall                 the wall in seconds of a hand-over row
 #   path python|venv|lock|pins|stamp   (python: what a program would run with now, choose below)
 #   says guide|tool           what a task file tells an agent to read, and its one tool
 #   in-use                    a fragment of the command line of anything running from the venv
@@ -58,7 +58,7 @@ choose() {
   ! current "$venv" || return 0
   local on="on what is there"
   if [ -z "${OPS_TASKS_VENV:-}" ] && current "$was"; then PY="$was/bin/python" on="on the one before it, $was"; fi
-  echo "$(date -u +%FT%TZ) tasks venv not at the checkout's pins (its install failed or was put off): running $on" >&2
+  echo "$(date -u +%FT%TZ) jobs venv not at the checkout's pins (its install failed or was put off): running $on" >&2
 }
 
 # module <module> [args]: from the operator tree, with the task runner's own folder on the path.
@@ -79,10 +79,10 @@ case_python() { choose 2>/dev/null; [ -n "${OPS_PY:-}" ] || [ -x "$PY" ] || PY=p
 #
 # A HEALTHY VENV IS NEVER TOUCHED: when the pins written there are the checkout's and our packages already resolve
 # inside the checkout, this changes nothing and says so. uv reinstalls editables on every run, which would replace
-# packages under a task whose steps are starting.
+# packages under a job whose steps are starting.
 
 # Whether the venv already is what this would make: its pins the checkout's, our packages read from the checkout, and
-# every module any kind imports importable, the pinned third-party ones too (tasks_python.py's NEEDED, so they have one
+# every module any lane imports importable, the pinned third-party ones too (tasks_python.py's NEEDED, so they have one
 # home), and no copy of a package of ours installed in it: a venv that lost a module or holds a copy is repaired here,
 # never reported current. "From the checkout" is tasks_python.in_checkout: this venv lives inside the operator tree, so
 # a copy installed in it is inside the tree too and is still not the checkout. The copy check runs every time the pins
@@ -142,17 +142,17 @@ tasks_venv() {
   fi
   # The stamp goes just before the installs: an install stopped part way (a failed index, the disk, a kill at the run's
   # bound) must not leave a stamp that says these pins are installed. Removing copies above never changes which pins
-  # are installed, so a run stopped there keeps it, and the kind check names the copy, not the pins.
+  # are installed, so a run stopped there keeps it, and the lane check names the copy, not the pins.
   rm -f "$stamp"
   uv pip install -q --python "$venv/bin/python" --no-config --require-hashes -r "$pins"
   uv pip install -q --python "$venv/bin/python" --no-deps \
     -e "$op/connectors/_sdk" -e "$op/connectors/_contract" -e "$op/connectors/smokeball" -e "$op/runners/tasks"
   sha_of "$pins" > "$stamp"
-  echo "tasks venv ready: $venv"
+  echo "jobs venv ready: $venv"
 }
 
 ready() {
-  [ -f "$lane" ] || { echo "checkout has no kind check (older than it)"; return 1; }
+  [ -f "$lane" ] || { echo "checkout has no lane check (older than it)"; return 1; }
   # A worker older than 2026-12-07 cannot read which credential the image's wrapper runs on (the client's key, or an
   # account where it would pass a budget): a checkout whose worker predates it is never run on.
   grep -q no_subscription "$op/document_deliverables/support/worker_cli.py" 2>/dev/null \

@@ -15,9 +15,9 @@ ONE TICK.
      bad: a STANDING HALT, nothing moves until a person acts (``fleet release
      <id> --only <seat>`` from a laptop, or a hold). The pager already went out
      (fleet-alerts rollout_failed reads the same rows). ONE exception
-     (2026-11-05): a `failed` row that was nothing but a kind-input refusal
+     (2026-11-05): a `failed` row that was nothing but a lane-input refusal
      deployed nothing, so each tick asks whether the declarations now on main
-     (operator/fleet/work-kind-inputs-accepted.yaml) cover every refused kind of work for
+     (operator/fleet/work-kind-inputs-accepted.yaml) cover every refused lane for
      this release and that seat's image; when they do, the seat is pending
      again and its ring rolls it (``retriable``). A declaration merged after
      the refusal is then enough; no laptop command.
@@ -36,10 +36,10 @@ ONE TICK.
   6. Record, renew, release the lease, exit.
 
 ORDER WITHIN A `latest` RUN (2026-11-05). Paying clients' seats take everything
-before SMD's own seats take anything: the image, then the skills, then the tasks
+before SMD's own seats take anything: the image, then the skills, then the jobs
 bundle each step the rings BEFORE the last ring; only then does each step take
 the last ring (artifact_tick.latest_tick, ``hold_ring``). Before this the image
-rolled through every ring first, and a client seat's tasks bundle waited while
+rolled through every ring first, and a client seat's jobs bundle waited while
 our own four seats were deployed one at a time.
 
 So a tick advances every ring that is ready in one run (with no bake, the
@@ -61,8 +61,8 @@ so skills follow the image ring by ring and never reach a seat before the code
 they were written against. A deferred seat neither deploys nor halts; it keeps
 the release incomplete, and a ring with no seat that may take it waits.
 
-What a tick never does: ``--force-mid-task`` (a running client task always wins),
-``--accept-kind-inputs`` (a kind schema change is a person's call: the seat's
+What a tick never does: ``--force-mid-task`` (a running client job always wins),
+``--accept-kind-inputs`` (a lane schema change is a person's call: the seat's
 preflight refuses, the tick halts, and someone re-stages, or merges that call
 once in ``operator/fleet/work-kind-inputs-accepted.yaml``, which every seat's
 preflight then reads from the checkout), and the ssh boot
@@ -198,7 +198,7 @@ def plan_tick(
     skills release waiting for the seat's image). Like a hold, a deferred seat
     is not pending; unlike a hold, it is named as waiting, not as held.
 
-    ``retriable(seat, row)`` says a halting row may be tried again (a kind-input
+    ``retriable(seat, row)`` says a halting row may be tried again (a lane-input
     refusal the declarations now cover); such a seat is pending, not halted.
     """
     deferred = dict(deferred or {})
@@ -326,9 +326,9 @@ class Ticker:
         retriable: Callable[[dict[str, Any], str, dict[str, Any]], bool] | None = None,
     ) -> None:
         """``defer(release)``: the seats that may not take ``release`` this tick, with why (skills, bundles,
-        and an image whose tasks bundle a task seat needs is not published yet, bundle_align.py).
+        and an image whose jobs bundle a lane seat needs is not published yet, bundle_align.py).
         ``retriable(release, seat, row)``: a halting row of ``release`` on ``seat`` that may be tried
-        again (images: a kind-input refusal the declarations on main now cover)."""
+        again (images: a lane-input refusal the declarations on main now cover)."""
         self.store, self.log, self.clock = store, log, clock
         self.defer: Callable[[dict[str, Any]], dict[str, str]] = defer or (lambda release: {})
         self.retriable = retriable
@@ -434,16 +434,16 @@ class Ticker:
         ``hold_ring`` is a ring this pass may not start: when the front reaches
         it the pass ends there (progress if an earlier ring moved, else waiting).
         A `latest` tick holds the LAST ring, SMD's own seats, while the image, the
-        skills and the tasks bundle each take the rings before it, then runs every
+        skills and the jobs bundle each take the rings before it, then runs every
         step again without the hold (artifact_tick.latest_tick). 2026-11-05: a
-        client seat's tasks bundle waited 29 minutes while the image rolled to our
+        client seat's jobs bundle waited 29 minutes while the image rolled to our
         own four seats one at a time.
 
         ``yield_when`` is the same hand-off for a step that is not the image step
         (skills, bundles): asked between waves and after each ring, True means
         a newer IMAGE was published, and this run ends with progress so the run
         it starts can take that image from the first ring (2026-11-05: a bundle step
-        held the release 25 minutes through every ring while an image waited).
+        held the lane 25 minutes through every ring while an image waited).
 
         ``refresh`` re-reads the releases in flight after each ring moves. When
         it returns a NEWER release than the one this run started on, the run
@@ -451,7 +451,7 @@ class Ticker:
         itself, release-tick.yml) takes the newer release from the first ring, and the
         older one is never carried through rings a newer release is about to
         reach. 2026-11-05: run 41958879617 read its releases once, rolled
-        a76ce77a through all six seats (03:02 to 03:35Z) and held the release
+        a76ce77a through all six seats (03:02 to 03:35Z) and held the lane
         while 6e384840's image, published at 03:08:58Z, waited; staging took
         it at 03:42Z. With no bake anywhere, finishing an old release's last
         ring is the one thing that delays the client ring on the new one.

@@ -1,9 +1,9 @@
-"""`inventory`: which matters this task covers, who is responsible for each,
+"""`inventory`: which matters this job covers, who is responsible for each,
 and every file on each. $0, read-only.
 
 * The open matters come from the firm's matter list (``matter_statuses``,
   leads excluded), paged with Offset until a short page, the way the
-  statute-watch pull reads them; a listing that does not parse refuses the task
+  statute-watch pull reads them; a listing that does not parse refuses the job
   rather than passing a partial list for a whole one.
 * Scope is the envelope's, by ``people.in_scope`` (the rule the deadlines
   report shares): the staff ids responsible, the staff ids assisting
@@ -69,7 +69,7 @@ def by_stage(
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]], dict[str, str]]:
     """(the matters in one of ``stages``, ``[{number, why}]`` for each whose
     stage could not be read, ``{matter id: stage name}`` for each read). Not one
-    read succeeding holds the task (``stage.NoStageRead``): never an empty list."""
+    read succeeding holds the job (``stage.NoStageRead``): never an empty list."""
     keep, bad = [], []
     named: dict[str, str] = {}
     for m in listed:
@@ -97,7 +97,7 @@ def left_scope(
 ) -> list[dict[str, str]]:
     """``[{number, why}]`` for each matter the last list carried that this one
     does not: its stage moved off the firm's list, or (on a whole-firm list) it
-    is no longer open. A matter outside this task's people scope, or whose stage
+    is no longer open. A matter outside this job's people scope, or whose stage
     could not be read (named under ``stage.UNREADABLE``), is not one."""
     on = {str(m["id"]) for m in kept}
     open_ids = {str(m["id"]): m for m in every}

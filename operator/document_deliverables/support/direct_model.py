@@ -1,7 +1,7 @@
 """The Model port on a client workspace: one direct model call per request, through the task runner's own doorway.
 
 WHY (the Captain, 2026-12-11: "yes, chronology first, then drafting"). The chronology kind ran every single-file
-step as a fresh agent session (``Ctx.work``): one measured task ran 1,817 sessions, each loading the agent program's
+step as a fresh agent session (``Ctx.work``): one measured job ran 1,817 sessions, each loading the agent program's
 own context before it read a page. A step that reads one file and needs no tool is one model call with its brief
 as a cached system prompt, as the seat's chronology makes it (runners/tasks/tasks/stages/saved_answers.py ``ask``).
 
@@ -13,7 +13,7 @@ root wrapper (ops-machine/bin/workrunner-agent ``--api``), because the driver ne
 A REQUEST, as the kind sends it through ``Ctx.model`` (packs/law_ca/chronology/visit_runs.py ``Direct``):
 ``{"stage", "model", "effort", "max_tokens", "system", "messages"}``, each message's content a list of blocks:
 ``{"type": "text", "text", "cache"?: true}`` or ``{"type": "image", "kept": <kept ref>, "media_type"}``. An image
-is read from the task's kept files here (document_deliverables/runs/core/kept.py ``read_kept``, D26), so a page picture never
+is read from the job's kept files here (document_deliverables/runs/core/kept.py ``read_kept``, D26), so a page picture never
 rides in the request the runner hashes and stores. ``cache: true`` marks the block for prompt caching (the chunk
 a follow-up turn reads again); the system prompt is always marked (the doorway's rule).
 
@@ -32,8 +32,8 @@ A BATCH WAIT IS BOUNDED AND DECLARED (2026-12-13). The window is ``window_s`` or
 pause point (``deadline``, seat_chron_task: the claim's wall less sitting.PAUSE_BEFORE_S), whichever is shorter, so
 no batch carries a sitting past its wall; with less than ``MIN_WINDOW_S`` left the round is not submitted and every
 item is ``window_elapsed``. While a batch is waited on, ``on_wait`` is called at its start and every ``WAIT_BEAT_S``
-(each poll looks), and the sitting writes it as a progress note, so the watchers that read a task's progress
-(work-health ``job_stuck``) see a task waiting, never a silent one. ``clock`` is injectable: a test runs a full
+(each poll looks), and the sitting writes it as a progress note, so the watchers that read a job's progress
+(work-health ``job_stuck``) see a job waiting, never a silent one. ``clock`` is injectable: a test runs a full
 window without sleeping.
 """
 
@@ -76,13 +76,13 @@ KIND_NAMES = {"vision": "transcribe", "facts": "facts", "write": "write",
 
 
 #: The firm's route switch (the seat's ``levers.chron_route``, tasks/medchron/config.py): ``sessions`` plans every
-#: new task on agent sessions, as before 2026-12-11; anything else (absent) plans on direct calls.
+#: new job on agent sessions, as before 2026-12-11; anything else (absent) plans on direct calls.
 SESSIONS = "sessions"
 
 
 def route(ready: bool, batch_stages: list[str], chron_route: str = "direct") -> dict[str, Any]:
-    """The practice system's ``model_route`` read: whether direct calls can be made here (a task planned on them
-    keeps making them), whether a NEW task is planned on them (the firm's ``chron_route``), and the kind's stages
+    """The practice system's ``model_route`` read: whether direct calls can be made here (a job planned on them
+    keeps making them), whether a NEW job is planned on them (the firm's ``chron_route``), and the kind's stages
     the firm batches."""
     batch = sorted({KIND_NAMES[s] for s in batch_stages if s in KIND_NAMES}) if ready else []
     return {"direct": ready, "plan": ready and chron_route != SESSIONS, "batch": batch}
@@ -103,8 +103,8 @@ def for_workspace(state_dir: Path, batch_stages: list[str], client: Any = None, 
                   on_wait: Callable[[float], None] | None = None) -> tuple[DirectModel | None, dict[str, Any]]:  # fmt: skip
     """The port and the route for one chronology's runner: a DirectModel when the wrapper can make direct calls
     here (a client workspace on an image with ``--api``) and the task runner is installed; else no port and agent
-    sessions, as before. With the firm's ``chron_route`` at ``sessions`` the port is still made, so a task planned
-    on direct calls before the switch keeps them; only new tasks are planned on sessions. ``deadline`` (monotonic)
+    sessions, as before. With the firm's ``chron_route`` at ``sessions`` the port is still made, so a job planned
+    on direct calls before the switch keeps them; only new jobs are planned on sessions. ``deadline`` (monotonic)
     and ``on_wait``: the sitting's pause point and its progress note (the module's docstring)."""
     from document_deliverables.support.wrapper_api import WrapperClient
 

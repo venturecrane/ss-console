@@ -365,7 +365,7 @@ class Doorway:
         deadline.py). Every attempt is ALSO held to `self.deadline(max_tokens)`
         of wall clock, and a stream to `self.stall_s` of no content; past its
         attempts the stage fails with the reason."""
-        # SMD's task stop, then the cost limits, before any money moves.
+        # SMD's job stop, then the cost limits, before any money moves.
         _before_paid_call(stage, self.before_request)
         params, markers = build_params_marked(
             stage,

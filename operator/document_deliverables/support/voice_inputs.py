@@ -1,7 +1,7 @@
-"""The voice a client workspace's drafting task writes in, laid out beside its examples (2026-12-10).
+"""The voice a client workspace's drafting job writes in, laid out beside its examples (2026-12-10).
 
-The same selection as the seat's drafting kind (operator_connector_sdk.library.voice, called there from
-runners/tasks/tasks/drafting/attorney_voice.py), from the same seat stores, for the attorney the task's files
+The same selection as the seat's drafting lane (operator_connector_sdk.library.voice, called there from
+runners/tasks/tasks/drafting/attorney_voice.py), from the same seat stores, for the attorney the job's files
 and rules were chosen for (library_choice.decide, op_matter_attorney's ``whose``):
 
 * the firm's baseline: its own finished documents of each kind of set the library holds for this kind;
@@ -50,7 +50,7 @@ def _word(value: object, default: str) -> str:
 
 def _rules(wording_json: bytes, kind: str, name: str | None, variant: str | None = None) -> list[dict[str, Any]]:
     """The wording rules in scope for a document of ``kind`` (and ``variant``) for ``name``: the seat's own selection
-    (tasks/wording_rules_store.applicable), as the seat kind's voice reads them (attorney_voice.in_scope)."""
+    (jobs/wording_rules_store.applicable), as the seat lane's voice reads them (attorney_voice.in_scope)."""
     from tasks import wording_rules_store  # pyright: ignore[reportMissingImports] - the task runner, stdlib only
 
     try:
@@ -62,7 +62,7 @@ def _rules(wording_json: bytes, kind: str, name: str | None, variant: str | None
 
 
 def _emails(roster_json: bytes, name: str | None) -> tuple[str, ...]:
-    from operator_connector_sdk.library import roster  # pyright: ignore[reportMissingImports] - the tasks venv's
+    from operator_connector_sdk.library import roster  # pyright: ignore[reportMissingImports] - the jobs venv's
 
     found = roster.parse(roster_json.decode("utf-8", "replace")) if roster_json.strip() and name else None
     person = found.by_name(name) if found is not None and found.status == roster.OK else None
@@ -78,11 +78,11 @@ def select(
     read: Any,
     variant: str | None = None,
 ) -> dict[str, Any]:
-    """Each kind of set's voice for the task (``{set type or "": Voice}``), the preferences and the attorney's
+    """Each kind of set's voice for the job (``{set type or "": Voice}``), the preferences and the attorney's
     name. Preferences that cannot be trusted are left out, the finals and rules laid all the same, and
-    ``not_read`` says so (``preferences_unusable``): a voice the seat cannot give in full never stops a task.
+    ``not_read`` says so (``preferences_unusable``): a voice the seat cannot give in full never stops a job.
     ``read(rel)`` gives a spec store file's bytes, None when it is absent."""
-    from operator_connector_sdk.library import voice  # pyright: ignore[reportMissingImports] - the tasks venv's
+    from operator_connector_sdk.library import voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 
     key, name = whose.get("key") or None, whose.get("name") or None
     prefs = voice.preferences_from(read, _emails(roster_json, name)) if key else voice.Prefs(voice.PREFS_NONE)
@@ -98,7 +98,7 @@ def select(
 
 def lay_out(examples_dir: Path, chosen: dict[str, Any], examples: list[dict[str, Any]]) -> dict[str, Any]:
     """Write ``examples/voice/``, ``voice.txt`` and ``voice.json`` from :func:`select`'s answer; the counts."""
-    from operator_connector_sdk.library import voice  # pyright: ignore[reportMissingImports] - the tasks venv's
+    from operator_connector_sdk.library import voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 
     folder = Path(examples_dir) / FOLDER
     folder.mkdir(parents=True, exist_ok=True)
@@ -144,7 +144,7 @@ class VoiceOps:
         }
 
     def op_voice(self, kind: str, whose: dict[str, Any], dest: str) -> dict[str, Any]:
-        """The task's voice, laid out in ``dest`` (its examples folder). ``kind`` may be a library slot's name
+        """The job's voice, laid out in ``dest`` (its examples folder). ``kind`` may be a library slot's name
         (``demand_letter.pre_suit``): its files are the slot's, its rules its kind's and variant's, as op_rules
         reads them."""
         got = self.voice_stores(kind)

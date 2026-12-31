@@ -1,6 +1,6 @@
-"""The daemon's negotiation kind of work: one wake per new offer (each on its own
-notice id), one wake for a failed task, none for a run with nothing new, and
-the wait behind any other kind's live child."""
+"""The daemon's negotiation lane: one wake per new offer (each on its own
+notice id), one wake for a failed job, none for a run with nothing new, and
+the wait behind any other lane's live child."""
 
 from __future__ import annotations
 
@@ -88,7 +88,7 @@ def test_each_new_offer_gets_its_own_wake_and_the_task_none(tmp_path):
 def test_the_wake_text_carries_no_matter_fact(tmp_path):
     task = wake_task(N1, "notice")
     assert task.splitlines() == [
-        f"Run the negotiation-watch skill's DELIVER mode for negotiation task {N1}.",
+        f"Run the negotiation-watch skill's DELIVER mode for negotiation job {N1}.",
         load_line("negotiation-watch"),
         "Kind: negotiation.",
         "Trigger: scheduled.",
@@ -107,7 +107,7 @@ def test_a_failed_task_wakes_once_on_its_own_id(tmp_path):
     assert work_kind.tick() == "failed"
     assert client.records[-1][1] == "failed" and client.records[-1][2]["notices"] == []
     task = work_kind._daemon_state(TASK)["wake"]["task"]
-    assert "Outcome: failed." in task and f"negotiation task {TASK}" in task
+    assert "Outcome: failed." in task and f"negotiation job {TASK}" in task
 
 
 def test_the_work_kind_waits_behind_a_live_demand_or_drafting_child(tmp_path):

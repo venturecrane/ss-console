@@ -29,8 +29,8 @@ and SMD is paged within minutes. The target is a released task within hours.
 
 ## What a kind of task is
 
-The seat stores a task by its `job_id` and calls its kind a lane. A kind key names the skill that queues the task, plus the document
-class for drafting, whose classes are different kinds.
+A task is stored as a job (`job_id`) and its kind as a lane, so a kind key names a kind of task: the skill that queues it, plus the document
+class for drafting, whose classes are different tasks.
 
 | Key                                     | Proof run stops before                                                                |
 | --------------------------------------- | ------------------------------------------------------------------------------------- |
@@ -129,7 +129,7 @@ Some kinds no longer have a run on the seat, and no workspace takes them off
 the seat once they are queued there: every drafting and demand document since
 2026-12-27. Such a request belongs to the workspace, which is handed the email
 itself at intake. It becomes a queued seat task only when the request could not be
-handed at intake, most often because the seat's `kind-proofs.yaml` was missing or could
+handed over at intake, most often because the seat's `kind-proofs.yaml` was missing or could
 not be read, so the switch in it that hands requests over read as off.
 
 That task never starts. Repairing the file sends the next request to the

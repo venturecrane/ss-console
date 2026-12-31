@@ -4,7 +4,7 @@
 size, plain Letter paper, and ``format.layout.<class>`` (spacing, indents,
 heading emphasis per level, court lines, provider headings, page numbers, a
 footer title). The renderer (``smokeball_connector.docx_classes.HouseStyle``)
-holds no firm's values; this module builds the override the drafting task
+holds no firm's values; this module builds the override the drafting job
 passes, and ``format_check`` builds the same one to read the document back
 against, so the rendered file and the check agree by construction on what the
 firm wrote.

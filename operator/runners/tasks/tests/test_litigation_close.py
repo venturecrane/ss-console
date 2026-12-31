@@ -1,7 +1,7 @@
-"""`tasks.litigation_close`: SMD ends a held litigation task it finished by hand,
+"""`tasks.litigation_close`: SMD ends a held litigation job it finished by hand,
 through the broker's root-only `litigation_task_close`, and nothing else.
 
-WHY (2026-10-14). A held litigation task SMD filed by hand had no way off `held`
+WHY (2026-10-14). A held litigation job SMD filed by hand had no way off `held`
 on the seat. Each test names the failure it stands against."""
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ def test_dry_run_is_passed_to_the_broker(capsys) -> None:
 
 
 def test_a_broker_refusal_exits_2_and_says_refused(capsys) -> None:
-    client = _Client(refuse=f"task {TASK} is failed; only a held task is closed by SMD")
+    client = _Client(refuse=f"job {TASK} is failed; only a held job is closed by SMD")
     assert lc.main([TASK, "--reason", "x", "--source-ref", VFY], client=client) == 2
     assert "REFUSED" in capsys.readouterr().err
 

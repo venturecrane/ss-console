@@ -65,7 +65,7 @@ def holds() -> set[str]:
 
 
 #: The keep's refusals: what ``keep`` returns after ``refused`` and the checks it runs return (library_find), and the
-#: seat's own set rule read before it (tasks/library_setup/stock ``set_type_refusal``).
+#: seat's own set rule read before it (jobs/library_setup/stock ``set_type_refusal``).
 KEEP_CHECKS = [
     (library_find, ("keep", "resolve", "checks", "_the_file", "_room", "_held", "kind_problem", "signed_check")),
     (None, ("set_type_refusal",)),

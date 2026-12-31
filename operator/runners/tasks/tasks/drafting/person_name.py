@@ -2,7 +2,7 @@
 request or a drafted set writes them given name first ("Jane Doe").
 
 2026-11-23: a request named four individual defendants given name first; the
-caption printed each "SURNAME, GIVEN", so no name matched, the task fell to the
+caption printed each "SURNAME, GIVEN", so no name matched, the job fell to the
 every-defendant path and stopped after it was paid. ``parties`` decides which
 caption names are a person printed this way; this module only reads the words.
 """

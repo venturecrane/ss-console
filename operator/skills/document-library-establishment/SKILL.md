@@ -37,7 +37,7 @@ metadata:
       ]
   smd:
     weight: light # one tool call per turn; the hunt, the lists, the made files and their checks all run in code at the seat
-    action_class: read + internal_write + commitment # the task reads the firm's own documents in place and files one library file per kind the administrator chose into the firm's own library matter; and, where the firm authored one, the skill offers to create the Operator's own internal library matter (commitment, never autonomous, only on an admin's confirmation of the exact matter). No send of any kind.
+    action_class: read + internal_write + commitment # the job reads the firm's own documents in place and files one library file per kind the administrator chose into the firm's own library matter; and, where the firm authored one, the skill offers to create the Operator's own internal library matter (commitment, never autonomous, only on an admin's confirmation of the exact matter). No send of any kind.
     content_ceiling: connective # the library file keeps the firm's own look with every word of a case taken out; it authors no legal work product and no case content
     connectors:
       - smokeball # PracticeManagement / Documents - the library setup reads the firm's documents in place and files each made library file (internal_write); the skill offers to create the Operator's own internal matter on an admin's confirmation (commitment)

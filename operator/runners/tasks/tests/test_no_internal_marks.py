@@ -1,4 +1,4 @@
-"""No mark of ours inside any Word file a kind files (records_contract.file_marks).
+"""No mark of ours inside any Word file a lane files (records_contract.file_marks).
 
 A real brief carried "SMD Pleading Line Numbers" as the name of its line-number box (2026-12-09): invisible
 on the page, inside the file the firm keeps and serves. Proven here, on files the renderers make in the test:

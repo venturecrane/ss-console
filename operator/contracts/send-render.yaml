@@ -91,7 +91,7 @@
 #     anchor_kind / lane            # the participant fence (ss-console
 #                                   # workspace_broker/participant_fence.py):
 #                                   # which request the send answered and which
-#                                   # authored kind of work sent it, written by the
+#                                   # authored lane sent it, written by the
 #                                   # broker on DISPATCHED and FAILED alike.
 #   CONFIRM_SEND_FAILED adds, on a participant-fence refusal:
 #     outcome: refused, fence: participants | participants_unverifiable,
@@ -292,7 +292,7 @@ skills:
   negotiation-watch:
     render: compositional
     note: >-
-      The cron's pre_run submits a negotiation task and wakes no turn; the task
+      The cron's pre_run submits a negotiation job and wakes no turn; the job
       enters new offers on Negotiation Details and composes, IN CODE
       (runners/tasks/tasks/negotiation/notice.py), one message per new
       offer, held on the broker's notice row. Each notice's completion wake
@@ -369,7 +369,7 @@ skills:
   # that the outbound advertising gate checks per channel, with the seat's
   # output checklist on the whole body. A scheduled run sends with
   # `smd_send_message` to the exact `scope.admins` addresses that
-  # `operator_seat_facts` reports (the skill's `recipients: roster` route); a
+  # `operator_seat_facts` reports (the skill's `recipients: roster` lane); a
   # run that read the web through `web_research` is web_derived, and the trust
   # gate then refuses any recipient not on `scope.admins` (ADR 0099). ----
   marketing-topic-slate:

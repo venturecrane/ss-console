@@ -1,11 +1,11 @@
 """The seats a fleet run may have changed, for whoever republishes their specs.
 
 A seat's signed spec (ADR 0094 amendment) is compiled against what the seat
-runs: its image, its skills release and its tasks bundle. Until 2026-11-16 a
+runs: its image, its skills release and its jobs bundle. Until 2026-11-16 a
 spec was published only on a push to main, so a release that landed an image
-with a newer kind schema left the seat's spec pinned to the older one, and the
+with a newer lane schema left the seat's spec pinned to the older one, and the
 seat reported "spec unverified" until some later push happened to republish it
-(2026-11-04: six kinds of work on one client seat, three on the pilot, open for hours).
+(2026-11-04: six lanes on one client seat, three on the pilot, open for hours).
 
 So every seat a run decided (done, rolled back, failed, or a tooling error) is
 appended, one slug per line, to the file named by ``FLEET_LANDED_FILE``.

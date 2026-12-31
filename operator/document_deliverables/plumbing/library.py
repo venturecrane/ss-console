@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any
 
 from tasks.wording_rules_store import LEARNED_HEADING, name_key as _fold
-from operator_connector_sdk.library import pick, voice  # pyright: ignore[reportMissingImports] - the tasks venv's
+from operator_connector_sdk.library import pick, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 from workspace_broker.knowledge_for import people_of
 
 from document_deliverables.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later, ops

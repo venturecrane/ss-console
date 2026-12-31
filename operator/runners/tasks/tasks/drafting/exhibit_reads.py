@@ -6,7 +6,7 @@ $0. Two readings are left, each a value code acts on:
 
 1. **A page with no usable text layer** (a scan, a photo, a garbled layer)
    that is not blank to code (``exhibits._ink``): its text, read from the page
-   picture by the kind's own transcription (``stages/vision``'s prompt and
+   picture by the lane's own transcription (``stages/vision``'s prompt and
    renderer, ``demand/transcribe``'s page store, so a page a chronology
    already read for the same file is free). Code then reads that text exactly
    as it reads a typed page: its kind by the same narrow rules and the firm's
@@ -27,9 +27,9 @@ another person's page: code confirms a read page as the client's only from
 what the page shows, and every page it cannot confirm is looked at.
 
 Every answer is saved under the page (file id, page), the prompt's hash and
-the model, so a resumed task never pays for a page twice. :func:`price` is the
-one-try price the stage holds against the task's cost cap before the first
-call; while the readings run, the task's own spend cap is the guard (the
+the model, so a resumed job never pays for a page twice. :func:`price` is the
+one-try price the stage holds against the job's cost cap before the first
+call; while the readings run, the job's own spend cap is the guard (the
 doorway's ``LimitHold``).
 """
 
@@ -133,8 +133,8 @@ def price(pricing: Any, usd_per_page: float, look_model: str, *, reads: int, loo
 
 # ---- the readers ----------------------------------------------------------------------------
 class Readers:
-    """The two readings for one task, through its paid doorway, each cached
-    in the task's data directory. ``sources``: file id -> its pulled file."""
+    """The two readings for one job, through its paid doorway, each cached
+    in the job's data directory. ``sources``: file id -> its pulled file."""
 
     def __init__(
         self,
@@ -177,7 +177,7 @@ class Readers:
         ``CONCURRENCY`` calls at once; ``done`` records every result that came
         back, also when a sibling raised (so a resume never pays for it twice).
         WHY (release review 2026-12-02): every picture rendered up front passed
-        the kind's memory on a large matter, and a raised call dropped its
+        the lane's memory on a large matter, and a raised call dropped its
         siblings' finished reads unrecorded."""
         pics = self._pictures(pages)
         err: BaseException | None = None
@@ -202,9 +202,9 @@ class Readers:
 
     # -- 1. the text of a page with no usable text layer ------------------------------------
     def stored(self, pages: list[Key]) -> dict[Key, str]:
-        """What this task already read, then what the shared page store holds,
+        """What this job already read, then what the shared page store holds,
         each with its handwriting field removed; nothing paid. A read that did
-        not come back is not kept, so a resumed task asks for it again."""
+        not come back is not kept, so a resumed job asks for it again."""
         from ..matter import paid as matter_paid, policy as matter_policy, store as page_store_mod
         from ..stages.vision import FAILED, REFUSED, split_handwriting_field
 
@@ -237,7 +237,7 @@ class Readers:
         return {"id": fid, "source_path": str(self.sources[fid]), "name": fid}
 
     def read(self, pages: list[Key]) -> dict[Key, str]:
-        """Each page's text, from this task's reads, the page store, or one paid
+        """Each page's text, from this job's reads, the page store, or one paid
         read; raises ``ReadFailed`` (``read_failed``) when one did not come back."""
         from ..stages.vision import FAILED, MAX_TOKENS, REFUSED, SYSTEM, page_item
         from ..stages.vision import split_handwriting_field
@@ -281,7 +281,7 @@ class Readers:
         return f"{k[0]}:{k[1]}:{self._sha}:{self.look_model}"
 
     def looked(self, pages: list[Key]) -> dict[Key, str]:
-        """The looks this task already has, nothing paid (a replay's answers)."""
+        """The looks this job already has, nothing paid (a replay's answers)."""
         cache = _load(self.data / LOOKS)
         return {k: str(cache[self._look_key(k)]) for k in pages if self._look_key(k) in cache}
 

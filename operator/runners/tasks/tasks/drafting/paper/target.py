@@ -13,7 +13,7 @@ reader's own (``carry.read_filed``): the two must name the same responses over
 the same blocks, or the file does not read.
 
 A bare ``INTERROGATORY NO. <n>`` heading (2026-11-23: a special interrogatory
-document headed that way failed the whole task) takes its kind from the
+document headed that way failed the whole job) takes its kind from the
 document's own title ("SPECIAL INTERROGATORIES" or "FORM INTERROGATORIES",
 whichever its front matter names first), else from the kind the document was
 delivered as, else a dotted number is a form interrogatory; otherwise the
@@ -33,7 +33,7 @@ sentence the part had; ``remove`` writes no sentence the part did not have;
 carried as filed.
 
 THE ONE ENDING. A change code cannot make is never guessed and never filed in
-part: :func:`held` ends the task ``held_for_smd`` with one closed reason
+part: :func:`held` ends the job ``held_for_smd`` with one closed reason
 (:data:`HOLDS`), nothing filed, the firm told nothing new, SMD finishes it.
 """
 
@@ -476,10 +476,10 @@ HELD = "held_for_smd"
 #: file's responses are not the ones named or served (a number the file does
 #: not have, numbered other than served, a request restated other than
 #: served); ``unread``: the file, or a part to change, does not read (Word's
-#: tracked changes in it); ``over_cap``: the change costs more than the task's
+#: tracked changes in it); ``over_cap``: the change costs more than the job's
 #: cap; ``staff_edit``: the change would lose a sentence staff saved mid-task;
 #: ``check_failed``: an answer written from the records failed its check twice;
-#: ``revise_base_moved``: a document was saved again after the task read it,
+#: ``revise_base_moved``: a document was saved again after the job read it,
 #: found just before the first upload (``set_run._base_moved``); ``stage_left``:
 #: the firm-rules stage left a response the request or the other side's letter
 #: asked to change; ``objection_not_in_book``: such an objection that neither the
@@ -519,8 +519,8 @@ class Held(DraftingFailed):
 
 
 def held(reason: str, why: str, filed: tuple[str, ...] = (), maybe: tuple[str, ...] = ()) -> Held:
-    """The task's one hold ending: nothing (more) filed, SMD finishes it, the
-    firm told nothing new. ``filed``: the documents a resumed task filed and
+    """The job's one hold ending: nothing (more) filed, SMD finishes it, the
+    firm told nothing new. ``filed``: the documents a resumed job filed and
     read back before; ``maybe``: those it sent but never read back."""
     if reason not in HOLDS:
         raise ValueError(f"unexpected hold reason {reason!r}")

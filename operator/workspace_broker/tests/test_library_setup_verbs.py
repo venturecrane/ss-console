@@ -1,5 +1,5 @@
 """'Set up our ...' at the broker (library_setup_verbs.py, library_setup_ledger.py):
-each submit check, both switch states, the drafting verbs serving a setup task's
+each submit check, both switch states, the drafting verbs serving a setup job's
 status and record, and its reply in the wording file's words. Made-up firm."""
 
 from __future__ import annotations
@@ -109,7 +109,7 @@ def test_dark_the_task_is_queued_to_count_and_the_turn_answers_as_today(seat, sw
     assert record["kind"] == "library_setup" and record["live"] is False
     assert record["library_matter_number"] == "OPS-LIBRARY" and record["setup_kind"] == "memo"
     assert "request_text" not in record
-    assert audit_types(db) == []  # no drafting row's activity for a task that drafts nothing
+    assert audit_types(db) == []  # no drafting row's activity for a job that drafts nothing
 
 
 def test_live_the_answer_carries_the_wording_files_acknowledgement(seat):

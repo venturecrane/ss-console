@@ -438,7 +438,7 @@ def load_base(path: Path, source: dict[str, str], cls: str = CLS) -> FirmBase:
 
 def render_into(md: str, out: Path, base: FirmBase, paper: str, make: Any = None) -> tuple[Path, dict[str, Any]]:
     """The file at ``out``, proven against its base; nothing is written when the proof
-    refuses. ``paper``: what the task was asked for, which the base must already be.
+    refuses. ``paper``: what the job was asked for, which the base must already be.
     ``make``: the class's own fill, the brief's when none is named."""
     from .revise.layout import paper_of
 

@@ -22,7 +22,7 @@ from typing import Any
 from packs.law_ca.documents import models
 from document_deliverables.support import seat_order
 
-#: The paid route (the runner's prepare and the worker's page read, on the row's own cap):
+#: The paid route (the job runner's prepare and the worker's page read, on the row's own cap):
 #: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
 #: (paid_guard.py, tests/test_paid_guard.py).
 PAID_ROUTE = True
@@ -69,7 +69,7 @@ def _outcome(state: str, marker: str, spent: float = 0.0, code: str | None = Non
 
 
 def spent_on(row_home: Path, prefix: str = "") -> float:
-    """What the row's runs reported spending (the earlier Supervisor's sum: each file's lines that open ``{``)."""
+    """What the row's runs reported spending (the earlier monitor's sum: each file's lines that open ``{``)."""
     total = 0.0
     for p in sorted((row_home / RUNS).glob(f"{prefix}*.json")):
         for line in p.read_text(encoding="utf-8", errors="replace").splitlines():
@@ -82,7 +82,7 @@ def spent_on(row_home: Path, prefix: str = "") -> float:
 
 
 def row_spent(row_home: Path) -> float:
-    """Everything the row has spent (the earlier Supervisor's sum): every run's reported spend, and a run's
+    """Everything the row has spent (the earlier monitor's sum): every run's reported spend, and a run's
     whole limit (``<kind>-<n>.given``) where it left no result."""
     return spent_on(row_home) + unsettled(row_home)
 
@@ -117,13 +117,13 @@ def prepare_ceiling(row_home: Path, cap_usd: float) -> float:
 
 
 def _lead(row_home: Path) -> Path:
-    """The folder of the row's conversation's lead (bin/ops-supervisor ``$ST/lead-<conversation>``)."""
+    """The folder of the row's conversation's lead (bin/ops-monitor ``$ST/lead-<conversation>``)."""
     key = re.sub(r"[^a-z0-9:]", "", _read(row_home / "conversation")) or row_home.name
     return row_home.parent.parent / "state" / "monitor" / f"lead-{key}"
 
 
 def lead_run(row_home: Path) -> str:
-    """The lead that runs the row's tools now, as bin/ops-supervisor started it: its Claude session id (``sid`` in the
+    """The lead that runs the row's tools now, as bin/ops-monitor started it: its Claude session id (``sid`` in the
     lead's folder) and its newest run (``runs/<n>.given``, one per start or resume), as ``<sid>:<n>``. A fresh lead
     after a crash or failover has another session; a resume, another run. "" when no lead's folder names one (an SMD
     session's hand run, a test)."""
@@ -134,10 +134,10 @@ def lead_run(row_home: Path) -> str:
 
 
 def conversation_left(row_home: Path) -> float:
-    """What the row's conversation has left of its runaway stop, as bin/ops-supervisor counts it: the stop and the open
+    """What the row's conversation has left of its runaway stop, as bin/ops-monitor counts it: the stop and the open
         rows its lead last ran with (``cap`` and ``homes`` in the lead's folder) less lead_spend ``conversation``; and
         never more than this row's own cap less its spend. A row no lead has run for is a conversation of its own. Spend
-    that cannot be read, here or by bin/ops-supervisor (``spend-unread``), leaves nothing."""
+    that cannot be read, here or by bin/ops-monitor (``spend-unread``), leaves nothing."""
     from document_deliverables.support.lead_spend import conversation
 
     try:
@@ -146,7 +146,7 @@ def conversation_left(row_home: Path) -> float:
         return 0.0
     lead = _lead(row_home)
     if (lead / "spend-unread").exists():
-        return 0.0  # bin/ops-supervisor could not read it: the lead goes on, nothing starts beside it
+        return 0.0  # bin/ops-monitor could not read it: the lead goes on, nothing starts beside it
     try:
         cap = float(_read(lead / "cap"))
     except ValueError:
@@ -207,7 +207,7 @@ def _read(path: Path) -> str:
 
 def reserve(row_home: Path, kind: str, limit: float) -> Path:
     """Before a run's first paid call: a new worker-runs/<kind>-<n>.given holding its limit, created
-    exclusively, so a run killed before it settles is counted at its whole limit (the earlier Supervisor).
+    exclusively, so a run killed before it settles is counted at its whole limit (the earlier monitor).
     Returns the <kind>-<n>.json that ``settle`` writes."""
     runs = row_home / RUNS
     runs.mkdir(parents=True, exist_ok=True)

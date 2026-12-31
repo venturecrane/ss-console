@@ -6,8 +6,8 @@ were wrong, so SMD wrote the one that was sent: the model retyped the finder's
 page ranges and counts into its own sentences, dropped pp 48-49 and wrote 59
 for 57. Nothing compared those sentences with what the finder had reported.
 
-SINCE ADR 0102 AMENDMENT 4 (2026-11-03) a records request is a queued task (the
-``records`` kind of work): the runner renders the facts with the same
+SINCE ADR 0102 AMENDMENT 4 (2026-11-03) a records request is a queued job (the
+``records`` lane): the runner renders the facts with the same
 ``records_contract.facts.render`` this module calls, and the two in-turn tools
 are withdrawn from the seat. What stays here serves a turn that still produced
 a finder result (an older connector): its reply is rendered the same way and

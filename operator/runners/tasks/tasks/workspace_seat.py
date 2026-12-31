@@ -1,10 +1,10 @@
-"""The seat from the firm's workspace, for a task that runs there unchanged: the seat backend ``workspace``.
+"""The seat from the firm's workspace, for a job that runs there unchanged: the seat backend ``workspace``.
 
-The litigation task (``tasks litigate``) reads more of the firm's Smokeball than a file listing: the staff
+The litigation job (``jobs litigate``) reads more of the firm's Smokeball than a file listing: the staff
 list, the open matters, each matter's stage, its events and its folder writes. On the seat it does that with
 the connector's own client (``seat.ClientSeat``). On the firm's workspace the token never leaves the seat, so
 this backend is ``seat.SshSeat`` (listing, folders, the mint, the https fetch, all as before) plus the two
-things the task needs from the client itself, each run ON the seat by the connector through
+things the job needs from the client itself, each run ON the seat by the connector through
 ``operator/bin/seat-probe.sh``, which names the writer (``SMD_ACTOR``):
 
 * ``client.get(path, **params)`` and ``client.request(method, path, params=, json=)``: one call each, its
@@ -15,7 +15,7 @@ things the task needs from the client itself, each run ON the seat by the connec
   and removed by the script before it writes. The filing stage reads every file back by hash as before.
 
 Nothing here retries a write: the filing stage owns that (an outcome it cannot see is read back, never
-resent). Nothing here names a firm, a matter or a kind of task.
+resent). Nothing here names a firm, a matter or a kind of job.
 """
 
 from __future__ import annotations

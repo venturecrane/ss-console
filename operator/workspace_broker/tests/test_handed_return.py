@@ -1,4 +1,4 @@
-"""The handed request's return, seat side (``handed_return.py``, ``handed_reply.py``): the row the workspace
+"""The hand-over's return, seat side (``handed_return.py``, ``handed_reply.py``): the row the workspace
 reads, the delivery it records, the could-not it ends with, row g, and the one bound reply.
 
 Every value is invented.
@@ -109,7 +109,7 @@ def test_the_workspace_reads_an_open_row_with_its_envelope(db, switched) -> None
 
 def test_a_row_that_is_not_a_hand_over_or_went_back_to_smd_is_refused(db, switched) -> None:
     path, append, _ = db
-    owed = _open(path, append)  # switched off: today's path, not a handed request row
+    owed = _open(path, append)  # switched off: today's path, not a hand-over row
     with pytest.raises(handed_return.Refused, match="no_such_row"):
         handed_return.read_row(path, owed)
     switched("change_to_filed")
@@ -206,8 +206,8 @@ def test_row_g_opens_for_any_workspace_stop_with_task_stopped_on(db, switched) -
 @pytest.mark.parametrize(
     "over",
     [
-        {"kind": "as_asked"},  # a handed request is never handed again
-        {"request_ref": ""},  # no request found: nothing to hand, SMD is mailed
+        {"kind": "as_asked"},  # a hand-over never hands over again
+        {"request_ref": ""},  # no request found: nothing to hand over, SMD is mailed
         {"stop_code": "work_failed"},  # declared smd: machinery
         {"stop_code": "walled_text"},  # declared smd: a safeguard
         {"stop_code": "revise_form_by_hand"},  # declared smd: SMD changes a filed court form by hand
@@ -219,14 +219,14 @@ def test_row_g_opens_for_any_workspace_stop_with_task_stopped_on(db, switched) -
     ],
 )
 def test_row_g_never_opens_for_the_general_kind_or_any_stop_not_declared_the_workspaces(db, switched, over) -> None:
-    """FALSIFIER: drop the GENERAL_KIND check and an as_asked ending opens another handed request, looping."""
+    """FALSIFIER: drop the GENERAL_KIND check and an as_asked ending opens another hand-over, looping."""
     path, append, _ = db
     switched("task_stopped")
     assert _stop(path, append, **over) is False
     assert smd_owed.open_items(path)["owed"] == []
 
 
-#: Each kind's ledger table, built from the ledger's own CREATE_SQL (never a hand-written table).
+#: Each lane's ledger table, built from the ledger's own CREATE_SQL (never a hand-written table).
 LEDGERS = {
     "drafting_tasks": ("drafting_ledger", "CREATE_SQL", "id"),
     "medchron_tasks": ("medchron_ledger", "CREATE_SQL", "id"),
@@ -238,7 +238,7 @@ LEDGERS = {
 
 
 def _work_kind_task(path: str, table: str, task: str, ref: str, delivery: str | None = None) -> None:
-    """One task row in the kind's real table: its id, request, matter and delivery as given, every other
+    """One job row in the lane's real table: its id, request, matter and delivery as given, every other
     required column an invented filler (invented values)."""
     import importlib
 
@@ -270,9 +270,8 @@ def _work_kind_task(path: str, table: str, task: str, ref: str, delivery: str | 
      ("litigation_tasks", "")],
 )  # fmt: skip
 def test_row_g_finds_the_request_and_matter_by_the_tasks_own_id_in_any_work_kind(db, switched, table, matter) -> None:
-    """The workspace names only the task: the seat reads its request from whichever kind's ledger holds it,
-    and the row's matter from the same task. FALSIFIER: drop a kind of work from ``TASK_LOOKUP`` and its task is never
-    found."""
+    """The workspace names only the job: the seat reads its request from whichever lane's ledger holds it,
+    and the row's matter from the same job. FALSIFIER: drop a lane from ``JOB_LOOKUP`` and its job is never found."""
     path, append, _ = db
     switched("task_stopped")
     task = "01JBBBBBBBBBBBBBBBBBBBBBBB"
@@ -316,7 +315,7 @@ def test_row_g_never_opens_on_a_filing_stages_code(db, switched, code) -> None:
 
 
 def test_row_g_hands_one_request_over_once(db, switched) -> None:
-    """No double handed request: a second held task for the same request finds the row already open (opened, nothing
+    """No double hand-over: a second held job for the same request finds the row already open (opened, nothing
     new written); once that row ended could-not (paged, SMD's), a later stop is SMD's and mailed, never reopened."""
     path, append, pages = db
     switched("task_stopped")

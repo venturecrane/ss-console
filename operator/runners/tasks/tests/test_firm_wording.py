@@ -1,14 +1,14 @@
-"""A firm's confirmed wording rules reach what a task sends the model (tasks/firm_wording.py).
+"""A firm's confirmed wording rules reach what a job sends the model (tasks/firm_wording.py).
 
 The proofs, each able to fail:
 
-* with a stored rule for kind A, the compose instructions for a task of kind A
+* with a stored rule for kind A, the compose instructions for a job of kind A
   differ from the no-rule instructions by exactly that rule's block, and kind B's
   are byte-identical to no-rule; the same for the attorney;
-* with the seat switch off, every kind's instructions for every kind are byte
+* with the seat switch off, every lane's instructions for every kind are byte
   identical to the instructions the code built before rules were read (the
   reference builders below are that code, copied from the parent commit);
-* an untrustworthy store holds the task before anything is paid, switched on only.
+* an untrustworthy store holds the job before anything is paid, switched on only.
 
 Names are made up.
 """
@@ -74,7 +74,7 @@ def _task(tmp_path: Path, name: str, kind: str, attorney: str | None) -> Path:
 EVERY_RULE = [_rule("a1a1a1a1", list(wording_rules_store.KINDS)), _rule("b2b2b2b2", ["memo"], ATTORNEY)]
 
 
-# ---- off: today's bytes, every kind and document kind ------------------------------------------------
+# ---- off: today's bytes, every lane and kind ------------------------------------------------
 
 
 def test_off_an_untrustworthy_store_is_not_even_read(tmp_path, monkeypatch, _spec_store):
@@ -89,7 +89,7 @@ def test_off_an_untrustworthy_store_is_not_even_read(tmp_path, monkeypatch, _spe
 
 def test_on_a_reader_scoped_rule_reaches_only_a_document_for_that_reader(tmp_path, monkeypatch, _spec_store):
     """A caller that passes no reader still selects none (a scoped rule never
-    leaks into a document that cannot say it is in scope); the kinds of work now pass
+    leaks into a document that cannot say it is in scope); the lanes now pass
     the registry's reader (piece 7), and the brief's mediator gets the rule."""
     scoped = {**_rule("aaaa0004", ["mediation_brief"]), "reader": "mediator"}
     _store(_spec_store, [scoped, _rule("aaaa0005", ["mediation_brief"])])
@@ -115,8 +115,8 @@ def test_on_the_selection_is_frozen_for_a_resumed_task(tmp_path, monkeypatch, _s
 
 
 def test_on_a_rule_retired_from_the_store_leaves_a_running_task_as_it_froze(tmp_path, monkeypatch, _spec_store):
-    """SMD's ``rule_retire_by_smd`` takes a duplicate out of the store while a task
-    runs: the running task keeps the rules it froze, the next task reads the store."""
+    """SMD's ``rule_retire_by_smd`` takes a duplicate out of the store while a job
+    runs: the running job keeps the rules it froze, the next job reads the store."""
     survivor, duplicate = _rule("c1c1c1c1", ["discovery_response"]), _rule("d2d2d2d2", ["discovery_response"])
     _store(_spec_store, [survivor, duplicate])
     _switch(tmp_path, monkeypatch, on=True)
@@ -128,7 +128,7 @@ def test_on_a_rule_retired_from_the_store_leaves_a_running_task_as_it_froze(tmp_
     assert [r["rule_id"] for r in firm_wording.frozen(nxt)] == ["c1c1c1c1"]
 
 
-# ---- an untrustworthy store holds the task, switched on ----------------------------------------
+# ---- an untrustworthy store holds the job, switched on ----------------------------------------
 @pytest.mark.parametrize("tear", ["manifest", "digest", "schema"])
 def test_on_an_untrustworthy_store_raises_before_anything_is_paid(tmp_path, monkeypatch, _spec_store, tear):
     _store(_spec_store, [_rule("a9a9a9a9", ["memo"])])
@@ -162,7 +162,7 @@ def test_the_daemon_pages_an_untrustworthy_store_only_when_switched_on(tmp_path,
 
 # ---- read once more before the drafting step (Captain, 2026-12-08) ----------------------------
 def test_on_a_rule_recorded_after_the_freeze_binds_the_task_before_it_drafts(tmp_path, monkeypatch, _spec_store):
-    """FALSIFIER: a rule stated in the request's own email, recorded seconds after the task froze, reached
+    """FALSIFIER: a rule stated in the request's own email, recorded seconds after the job froze, reached
     that request only as plain text."""
     first = _rule("a1a1a1a1", ["discovery_set"])
     _store(_spec_store, [first])

@@ -20,7 +20,7 @@
 #
 # OWN TEXT. A skill under `own_text` keeps the section it has today, byte for
 # byte, as its own stated variant: those 11 bodies drifted from the shared rules
-# (each adds kind-specific lines, or lacks later ones). Reconciling one changes
+# (each adds lane-specific lines, or lacks later ones). Reconciling one changes
 # what that skill's model reads on a client seat, so each is reconciled on its
 # own, one skill per release, by moving it to `skills` and regenerating. Until
 # then the generator never writes it.

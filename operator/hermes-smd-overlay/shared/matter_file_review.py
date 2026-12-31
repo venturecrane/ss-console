@@ -26,12 +26,12 @@ A reply SMD writes by hand is held with ``hold(..., author="smd")``: its
 release is SMD's own, so it never spends one of the Operator's
 ``matter_file_delivery.review_first`` releases.
 
-WHICH TASK A RELEASE ANSWERS (2026-11-06). A reply that is a task's reply (a
-completion SMD sends by hand) is recorded as that task's bound reply when it is
+WHICH JOB A RELEASE ANSWERS (2026-11-06). A reply that is a job's reply (a
+completion SMD sends by hand) is recorded as that job's bound reply when it is
 sent, so a later ``jobs rewake`` cannot email the requester a second
 completion: hold it with ``job=`` or approve it with ``--job <id>``. An approve
 of SMD's own reply that says neither ``--job`` nor ``--no-task`` is refused, and
-so is any unmarked approve in a thread with a finished task whose reply is not
+so is any unmarked approve in a thread with a finished job whose reply is not
 recorded (``shared.review_task``).
 
 The gateway's held-reply sweeper thread acts on a decision within a minute.
@@ -162,7 +162,7 @@ def hold(
     sender: the release aims the reply there (and the broker re-checks it).
     ``author="smd"`` marks a reply SMD wrote by hand: its release is not one of
     the Operator's ``review_first`` releases. ``job`` (``{"kind", "job_id"}``)
-    marks the reply as that task's reply: the release records it as the task's
+    marks the reply as that job's reply: the release records it as the job's
     bound reply, atomically with the send (2026-11-06)."""
     row = hold_row(
         message_id=message_id,
@@ -349,7 +349,7 @@ def describe(row: dict[str, Any]) -> str:
         *([f"held because: {row.get('reason')}"] if row.get("reason") else []),
         *(
             [
-                f"task:      the reply of {review_task.named(row_task(row) or {})} (recorded as its reply)"
+                f"job:      the reply of {review_task.named(row_task(row) or {})} (recorded as its reply)"
             ]
             if row_task(row)
             else []
@@ -388,7 +388,7 @@ def _rewrite(row: dict[str, Any], base: Path) -> dict[str, Any]:
 def _with_task(
     row: dict[str, Any], task: dict[str, str] | None, no_task: bool, base: Path
 ) -> dict[str, Any]:
-    """The row an approve releases, with which task it is the reply of settled
+    """The row an approve releases, with which job it is the reply of settled
     (2026-11-06; ``shared.review_task`` says why). Refused when that is unknown."""
     if task is not None and no_task:
         raise ReviewError("--job and --no-task are two different answers; give one")
@@ -402,7 +402,7 @@ def _with_task(
     if task is not None:
         if len(row.get("batches") or []) > 1:
             raise ReviewError(
-                "a reply sent in several parts cannot be recorded as one task's reply; "
+                "a reply sent in several parts cannot be recorded as one job's reply; "
                 "hold it again with its files in one part"
             )
         new = {**row, "job": both_names.stored_row(task)}
@@ -412,13 +412,13 @@ def _with_task(
         return _rewrite({**row, "job": TASK_NONE}, base)
     if smd_authored(row):
         raise ReviewError(
-            "this is SMD's own reply: say which task it answers (--job <id>) or that it answers none (--no-task)"
+            "this is SMD's own reply: say which job it answers (--job <id>) or that it answers none (--no-task)"
         )
     owed = review_task.unreplied_tasks(str(row.get("message_id") or ""))
     if owed:
         names = ", ".join(f"{review_task.named(j)} ({j['state']})" for j in owed)
         raise ReviewError(
-            f"this reply's thread has a finished task with no reply recorded: {names}. "
+            f"this reply's thread has a finished job with no reply recorded: {names}. "
             "If this is its reply, approve with --job <id>; if not, with --no-task"
         )
     return row
@@ -440,10 +440,10 @@ def decide(
     A reject names its cause (``reason``, one of ``REJECT_REASONS``), so a
     rejected reply leaves a record of which miss it was (2026-12-03).
 
-    An approve settles which task the reply is the reply of first
-    (:func:`_with_task`): ``job`` records it as that task's reply when it is sent;
-    ``no_task`` says it answers none. Naming a task changes the row's digest (the
-    task is digested), so the decision names the new one."""
+    An approve settles which job the reply is the reply of first
+    (:func:`_with_job`): ``job`` records it as that job's reply when it is sent;
+    ``no_task`` says it answers none. Naming a job changes the row's digest (the
+    job is digested), so the decision names the new one."""
     if word not in DECISIONS:
         raise ReviewError("the decision is approve or reject")
     if word == "reject" and reason not in REJECT_REASONS:
@@ -484,10 +484,10 @@ def _parser() -> argparse.ArgumentParser:
                 "--task",
                 "--job",
                 default="",
-                help="the task this reply is the reply of (<kind>:<id>, or the bare id): "
+                help="the job this reply is the reply of (<kind>:<id>, or the bare id): "
                 "recorded as its reply when sent",
             )
-            p.add_argument("--no-task", action="store_true", help="this reply answers no task")
+            p.add_argument("--no-task", action="store_true", help="this reply answers no job")
         else:
             p.add_argument(
                 "--reason",

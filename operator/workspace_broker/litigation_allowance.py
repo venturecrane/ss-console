@@ -2,7 +2,7 @@
 
 The firm's proposal: a number of litigation status lists is included in each
 billing cycle; one beyond it is quoted before it starts; a scheduled weekday
-list counts as one. This module answers the one question the kind asks before
+list counts as one. This module answers the one question the lane asks before
 a status list starts: may it?
 
 * THE SETTING is the ``litigation-status`` skill's
@@ -11,13 +11,13 @@ a status list starts: may it?
 * THE CYCLE is the firm's one billing cycle, the chronology skill's authored
   anchor and effective-from (``cycle_window.py``, ADR 0087), read exactly the
   way the drafting and demand counts read it. No anchor is the calendar month.
-* THE COUNT is status lists that reached delivery among tasks created in the
-  window (``LitigationLedger.delivered_lists``). Held and failed tasks, a
+* THE COUNT is status lists that reached delivery among jobs created in the
+  window (``LitigationLedger.delivered_lists``). Held and failed jobs, a
   deadlines report, a staff reassignment and a rehearsal (which has no row)
   never count.
 
-Like the chronology's page allowance, it is checked when the task STARTS, by
-the kind of work, never at submit: a list past the allowance is held there with a
+Like the chronology's page allowance, it is checked when the job STARTS, by
+the lane, never at submit: a list past the allowance is held there with a
 ``list_allowance:`` reason (class ``smd_finishing``, SMD paged ``limit_held``),
 before anything is spent.
 """
@@ -37,7 +37,7 @@ def list_allowance(customer_yaml: str, ledger: LitigationLedger, now: datetime, 
     """The allowance state for the cycle ``now`` falls in.
 
     ``authored: False`` is no cap. ``readable: False`` is an authored cap (or
-    the cycle it runs on) the seat cannot read: the kind holds the list rather
+    the cycle it runs on) the seat cannot read: the lane holds the list rather
     than run it unmetered. Otherwise ``used`` is the delivered status lists this
     cycle without ``exclude`` and ``remaining`` what is left."""
     try:

@@ -1,9 +1,9 @@
-"""A handed request row carries the matter the Operator's own turn settled. Every value is invented.
+"""A hand-over row carries the matter the Operator's own turn settled. Every value is invented.
 
-The defect: a reply that could not give the person what they asked opened a handed request row for the
+The defect: a reply that could not give the person what they asked opened a hand-over row for the
 workspace with no matter, even when the turn had settled one (``matter_gate.matter_ref_for``), because the
 matter was resolved only after the owed row was written, and only for the audit row. The workspace's
-``handover_return.read_row`` reads the matter from the row's envelope, so the runner's agent got no
+``handover_return.read_row`` reads the matter from the row's envelope, so the job runner's agent got no
 matter files. The no-reply route had the same gap. Driven here through the reply plugin's real send path,
 the request cards' real tick and one real broker (``Broker.handle``, its tables), and read back the way the
 workspace reads a row. The seat's matter is its inference, so the workspace reads it apart
@@ -43,7 +43,7 @@ NUM_A = "2031-PI-417"
 
 @pytest.fixture
 def broker(monkeypatch, tmp_path):
-    """One real broker the seat client reaches, with the workspace handed request reasons on."""
+    """One real broker the seat client reaches, with the workspace hand-over reasons on."""
     proofs = tmp_path / "proofs"
     proofs.mkdir()
     (proofs / "kind-proofs.yaml").write_text(
@@ -59,7 +59,7 @@ def broker(monkeypatch, tmp_path):
 
 
 def _row(broker) -> dict:
-    """The one handed request row, read the way the workspace reads it."""
+    """The one hand-over row, read the way the workspace reads it."""
     conn = sqlite3.connect(broker.audit_db_path)
     try:
         (owed_id,) = [r[0] for r in conn.execute("SELECT id FROM smd_owed WHERE reason != ''")]

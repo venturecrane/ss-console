@@ -99,8 +99,8 @@ def _call(
     # (shared.send_anchor), never by the model.
     envelope.update(envelope_fields(anchor, lane))
     if for_task:
-        # The task this reply IS the reply of (2026-11-06, SMD's review release
-        # only): the broker records it as that task's bound reply at the POST.
+        # The job this reply IS the reply of (2026-11-06, SMD's review release
+        # only): the broker records it as that job's bound reply at the POST.
         envelope["for_task"] = dict(for_task)
     try:
         return request(envelope, timeout=SEND_TIMEOUT_SECONDS)

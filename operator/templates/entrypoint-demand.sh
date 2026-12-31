@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# entrypoint-demand.sh: the demand kind's boot-time tree, SOURCED by
-# entrypoint.sh (same shell, as root, before the broker and the tasks daemon
+# entrypoint-demand.sh: the demand lane's boot-time tree, SOURCED by
+# entrypoint.sh (same shell, as root, before the broker and the jobs daemon
 # launch). Its own file because entrypoint.sh sits at its shell size ratchet
 # (tests/operator-module-size.test.ts says split, never raise). It reads
 # TASKS_DATA_DIR, TASKS_RUN_DIR, CONFIG_DIR, CUSTOMER_SLUG, the R2_*
@@ -10,10 +10,10 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # _seed_endpoint, CUSTOMER_SLUG and the R2_* names are set by entrypoint.sh, which sources this file
 
-# The demand kind of work (2026-10-06): its own queue and task dirs beside the
+# The demand lane (2026-10-06): its own queue and job dirs beside the
 # chronology's, same owners and modes for the same reasons. demand-queue/ is
 # written by the broker (demand_task_submit, demand_task_resume) and read by the
-# root daemon; demand-jobs/ is root, group tasks execute-only.
+# root daemon; demand-jobs/ is root, group jobs execute-only.
 install -d -o root -g workspace-broker -m 0770 "${TASKS_DATA_DIR}/demand-queue"
 install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/demand-tasks"
 export SMD_DEMAND_QUEUE_DIR="${TASKS_RUN_DIR}/demand-queue"
@@ -21,7 +21,7 @@ export SMD_DEMAND_QUEUE_DIR="${TASKS_RUN_DIR}/demand-queue"
 # demand-firm.yaml pinning each by sha256), staged by provision-customer.sh
 # Step 2d. Same fail-static shape as medchron-controls/: refreshed from the
 # vault every boot, the existing copy kept on a failed fetch, a loud line and
-# deferred demand tasks when there is none. Root-owned, group tasks
+# deferred demand jobs when there is none. Root-owned, group jobs
 # read-only: the demand child reads its firm's voice and can never rewrite it.
 export TASKS_DEMAND_INPUTS="${CONFIG_DIR}/demand"
 # Versioned and validated before the swap (entrypoint-fetch-inputs.sh says how).
@@ -31,9 +31,9 @@ if _fetch_kind_inputs demand "${TASKS_DEMAND_INPUTS}" demand-firm.yaml; then
 elif [ -f "${TASKS_DEMAND_INPUTS}/demand-firm.yaml" ]; then
   log "WARN: R2 fetch of the demand firm inputs failed (${_FETCH_INPUTS_STATE}); keeping the existing root-owned copy"
 elif [ "${_FETCH_INPUTS_STATE}" = absent ]; then
-  log "No demand firm inputs in the vault for ${CUSTOMER_SLUG}; the demand kind will defer demand tasks"
+  log "No demand firm inputs in the vault for ${CUSTOMER_SLUG}; the demand lane will defer demand jobs"
 else
-  log "ERROR: the demand firm inputs could not be fetched from the vault for ${CUSTOMER_SLUG} and this seat has no copy; the demand kind will defer demand tasks until a restart fetches them"
+  log "ERROR: the demand firm inputs could not be fetched from the vault for ${CUSTOMER_SLUG} and this seat has no copy; the demand lane will defer demand jobs until a restart fetches them"
 fi
 if [ -d "${TASKS_DEMAND_INPUTS}" ]; then
   _own_kind_inputs "${TASKS_DEMAND_INPUTS}/"

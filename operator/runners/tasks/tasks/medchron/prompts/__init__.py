@@ -1,5 +1,5 @@
 """The system prompts kept as package data: the whose-page look (``stages/whose_page``), which the drafting
-kind's exhibit reads still ask. The chronology run's own prompts went with its seat run (2026-12-12): the
+lane's exhibit reads still ask. The chronology run's own prompts went with its seat run (2026-12-12): the
 firm's workspace makes every chronology (packs/law_ca/chronology)."""
 
 from __future__ import annotations

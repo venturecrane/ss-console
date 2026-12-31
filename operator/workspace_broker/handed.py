@@ -1,39 +1,40 @@
-"""The handed request row, the seat's half (docs/plans/document-deliverables/map.md).
+"""The hand-over row, the seat's half (docs/plans/document-deliverables/map.md).
 
 Where the seat would write "SMD owes this" for a stop on the allow-list below,
-the broker marks that same ``smd_owed`` row as a HANDED REQUEST row: ``taker`` is
+the broker marks that same ``smd_owed`` row as a HAND-OVER row: ``taker`` is
 ``workspace``, ``reason`` names why, and ``deadline_at`` is when the seat ends
-it if nothing has delivered it. Nothing here is said to the firm.
+it if nothing has delivered it. Nothing on the workspace takes a row yet, and
+nothing here is said to the firm: the person hears what he hears today.
 
 THE ALLOW-LIST (:data:`ADMITS`). ``(source, stop code) -> reason``, where the
 source is the ``smd_owed`` kind the stop is recorded under and the code is its
 refusal code (the kind itself when it carries none). A stop not listed takes
-today's path exactly. A task's stop is never listed here: who finishes it is
+today's path exactly. A job's stop is never listed here: who finishes it is
 declared where the stop is defined (``stop_owners.py``, below).
 
 THE SWITCH (:func:`switched_on`). ``handed_reasons`` in the seat's
 root-owned ``kind-proofs.yaml``, read beside ``work_kind_takers``. A reason not
-listed there never opens a row. Absent or unreadable: off. A seat whose
-workspace takes no kind (``workrunner.enabled_kinds`` empty in
+listed there never opens a row. Absent or unreadable: off. A seat whose firm's
+workspace runner is held (``workrunner.enabled_kinds`` empty in
 ``ops-machine/workspaces.json``) may list none:
 ``ops-machine/tests/test_workrunner_kinds_built.py`` refuses the merge.
 
-ONE ROW PER EMAIL. A partial unique index on the request email over handed request
+ONE ROW PER EMAIL. A partial unique index on the request email over hand-over
 rows. A second admitted stop for the same email opens nothing and answers that
 SMD was told. An open item SMD has for a part of the email does not keep it
-from being handed (2026-12-30): it says that SMD is on that part, never who
+from being handed over (2026-12-30): it says that SMD is on that part, never who
 sends the email's reply, and the row's note names it (``email_handed.smds_parts``). A row
 ended could-not (:func:`end_could_not`) is final for that email: it goes back
 to SMD (``taker`` ``smd``), stays open and listed, and pages at once.
 
-THE SEAT'S CLOCK (:func:`sweep`). Each kind daemon's tick on the seat asks the
-broker (verb ``handed_sweep``, root only) to end every open handed request row
+THE SEAT'S CLOCK (:func:`sweep`). Each lane daemon's tick on the seat asks the
+broker (verb ``handed_sweep``, root only) to end every open hand-over row
 past ``deadline_at`` with ``could_not:deadline``, paged through today's page
 (``proof:smd_owed``), whether or not the workspace or smd-ops is alive.
 
 A REQUEST NOTHING ANSWERED (:data:`KIND_NO_REPLY`). The seat's request cards decide a request has no
-reply and no task after 30 minutes (``shared/request_cards.py``). With ``no_reply`` on, the gateway's ticker
-asks the broker (verb ``smd_owed_record``, kind ``request_no_reply``) to open a handed request row for that
+reply and no job after 30 minutes (``shared/request_cards.py``). With ``no_reply`` on, the gateway's ticker
+asks the broker (verb ``smd_owed_record``, kind ``request_no_reply``) to open a hand-over row for that
 email instead of sending SMD the alarm; only a row opened (or already open) stops the alarm. Its opening
 pages nobody; its could-not and its deadline page, as every row's do. Two answers are refused both ways:
 any reply to that email since it arrived, or one nobody can place, refuses the workspace's at send
@@ -41,9 +42,9 @@ any reply to that email since it arrived, or one nobody can place, refuses the w
 workspace's bound reply is out, a late plain reply of the seat's to the same email is refused by the
 broker (``transmit_verbs.msgraph`` ``reply_unless_bound``).
 
-A TASK REQUEST AT INTAKE (:data:`KIND_JOB_REQUEST`, reason :data:`REQUEST`, 12-15). With ``request`` on, a
-firm person's task request is passed to the workspace when the model turn submits it, before any kind task is
-queued (``task_intake.py``): the email's handed request row is opened instead, and no task runs on the seat. Its
+A JOB REQUEST AT INTAKE (:data:`KIND_JOB_REQUEST`, reason :data:`REQUEST`, 12-15). With ``request`` on, a
+firm person's job request is passed to the workspace when the model turn submits it, before any lane job is
+queued (``task_intake.py``): the email's hand-over row is opened instead, and no job runs on the seat. Its
 opening pages nobody; its could-not and its deadline page, as every row's do.
 
 A TURN THAT HANDS ITS EMAIL OVER (:data:`KIND_HANDED`, 2026-12-30). The Operator's turn calls one tool with a note
@@ -52,22 +53,22 @@ the reason off, or that row already ended, the email is SMD's own item with the 
 item is open the broker refuses a reply of the seat's to that email (:func:`handed`, ``transmit_verbs.msgraph``).
 
 THE WHOLE EMAIL (:func:`whole_email_on`, 2026-12-22). ``whole_email`` in ``handed_options`` in the same
-file: a handed task request's answer says so (``task_intake.hand``), and the seat then sends nothing of its own
+file: a handed job request's answer says so (``task_intake.hand``), and the seat then sends nothing of its own
 on that email, keeping its closing text as a note on the row (``seat_note``, ``seat_note.py``) for the lead's
 one reply; and a turn still reading the matter past the seat's bound (overlay ``shared/whole_email.py``) may
 open the email's ``no_reply`` row before the turn ends. It needs ``request`` and ``no_reply`` on beside it
 (:data:`WHOLE_EMAIL_NEEDS`). Off, absent, unreadable or without both: today's path exactly.
 
-A TASK THAT ENDED HELD OR FAILED (:func:`on_task_ended`; the drafting, chronology
-and demand kinds' record verbs, and the firm's workspace through
+A JOB THAT ENDED HELD OR FAILED (:func:`on_job_ended`; the drafting, chronology
+and demand lanes' record verbs, and the firm's workspace through
 ``handed_stop_open``). ONE RULE (:func:`hands_over`, 12-14, declared in
 ``stop_owners.py``): with ``job_stopped`` on, a stop a kind declares
-``owner = "workspace"`` opens a handed request row of kind ``<kind>_job_stopped``
-(``workspace_job_stopped`` from the workspace) naming the task, unless the task
+``owner = "workspace"`` opens a hand-over row of kind ``<lane>_job_stopped``
+(``workspace_job_stopped`` from the workspace) naming the job, unless the job
 already filed something or the reason comes from a filing stage (a correction
 is SMD's, never a fresh do). Everything else, a seat reason no kind declares
 included, is SMD's. Its opening
-pages nobody (the ended task already reaches SMD through the triage, as
+pages nobody (the ended job already reaches SMD through the triage, as
 today); its could-not and its deadline page.
 
 Ids and codes only (Law 15).
@@ -87,28 +88,28 @@ from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
 
-#: The reasons a row is handed for (the design's section 1).
+#: The reasons a row is handed over for (the design's section 1).
 CHANGE_TO_FILED = "change_to_filed"
 COULD_NOT_REPLY = "could_not_reply"
 UNFAMILIAR_REQUEST = "unfamiliar_request"
 TASK_STOPPED = "task_stopped"
 NO_REPLY = "no_reply"
-#: A firm person's task request, passed to the workspace at intake, before any kind task (task_intake.py).
+#: A firm person's job request, passed to the workspace at intake, before any lane job (task_intake.py).
 REQUEST = "request"
 REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, TASK_STOPPED, NO_REPLY, REQUEST})
-#: The ``smd_owed`` kind a request nothing answered is handed under (written only as a handed request row).
+#: The ``smd_owed`` kind a request nothing answered is handed over under (written only as a hand-over row).
 KIND_NO_REPLY = "request_no_reply"
-#: The ``smd_owed`` kind an email the Operator's turn handed is recorded under (``email_handed.hand_over_email``).
+#: The ``smd_owed`` kind an email the Operator's turn handed over is recorded under (``email_handed.hand_over_email``).
 KIND_HANDED = "email_handed"
-#: The ``smd_owed`` kind a task request passed on at intake is handed under (written only as a handed request row).
+#: The ``smd_owed`` kind a job request passed on at intake is handed over under (written only as a hand-over row).
 KIND_JOB_REQUEST = "job_request"
-#: The ``smd_owed`` kind a task of each kind of work that ended held or failed is handed under.
+#: The ``smd_owed`` kind a job of each lane that ended held or failed is handed over under.
 KIND_TASK_STOPPED = "drafting_task_stopped"
 KIND_MEDCHRON_STOPPED = "medchron_task_stopped"
 KIND_DEMAND_STOPPED = "demand_task_stopped"
-#: Row g (the design's section 1): a task the firm's WORKSPACE ran that ended held on a stop :func:`hands_over`
+#: Row g (the design's section 1): a job the firm's WORKSPACE ran that ended held on a stop :func:`hands_over`
 #: admits (``document_deliverables/support/handed_stops.py``), opened by the workspace through ``handed_stop_open``
-#: (``handed_return.py``). Never a task of the general kind itself (:data:`GENERAL_KIND`).
+#: (``handed_return.py``). Never a job of the general kind itself (:data:`GENERAL_KIND`).
 KIND_WORKSPACE_STOPPED = "workspace_task_stopped"
 GENERAL_KIND = "as_asked"
 TASK_KINDS: dict[str, str] = {
@@ -116,7 +117,7 @@ TASK_KINDS: dict[str, str] = {
     "medchron": KIND_MEDCHRON_STOPPED,
     "demand": KIND_DEMAND_STOPPED,
 }
-#: Each kind's delivered tasks, one literal statement per stopped kind (a delivered task answers its row).
+#: Each lane's delivered jobs, one literal statement per stopped kind (a delivered job answers its row).
 DELIVERED_SQL: dict[str, str] = {
     KIND_TASK_STOPPED: "SELECT id FROM drafting_tasks WHERE state='delivered'",
     KIND_MEDCHRON_STOPPED: "SELECT id FROM medchron_tasks WHERE state='delivered'",
@@ -124,7 +125,7 @@ DELIVERED_SQL: dict[str, str] = {
 }
 
 #: THE ALLOW-LIST: ``(source, stop code) -> (reason, why it is the workspace's to finish)``, for the stops
-#: that are not a task's: the design's rows a, b, c, d and h, widened on the census of the client seat (186
+#: that are not a job's: the design's rows a, b, c, d and h, widened on the census of the client seat (186
 #: endings since 11-06, read 12-09). Row e (a connector's format refusal) reaches no seat record today.
 ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     # a: a change to documents already filed, refused by the broker's routing (drafting_route.py).
@@ -132,8 +133,8 @@ ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     ("drafting_refused", "prior_several_drafts"): (CHANGE_TO_FILED, "a change naming one of several delivered drafts"),
     ("drafting_refused", "prior_exhibits_by_smd"): (CHANGE_TO_FILED, "a change to a delivery with filed exhibits"),
     ("drafting_refused", "revision_underway"): (CHANGE_TO_FILED, "a change behind a revision still running"),
-    # b: an addition to a draft whose task had ended failed (smd_owed.owe_addition).
-    ("drafting_addition", "drafting_addition"): (CHANGE_TO_FILED, "an addition to a draft whose task had stopped"),
+    # b: an addition to a draft whose job had ended failed (smd_owed.owe_addition).
+    ("drafting_addition", "drafting_addition"): (CHANGE_TO_FILED, "an addition to a draft whose job had stopped"),
     # c: a reply stamped could-not (shared/reply_could_not.py), recorded by the reply plugin.
     ("reply_not_fulfilled", "looking_into"): (COULD_NOT_REPLY, "the Operator said it would look into it"),
     ("reply_not_fulfilled", "product_limit"): (COULD_NOT_REPLY, "a limit of the Operator's own, not the firm's"),
@@ -144,12 +145,12 @@ ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     (KIND_HANDED, KIND_HANDED): (COULD_NOT_REPLY, "the Operator's turn handed the email over"),
     # d: a question the help guide does not answer.
     ("help_question", "help_question"): (UNFAMILIAR_REQUEST, "a question the help guide does not answer"),
-    # h: a request with no reply and no task at the no-reply alarm (shared/request_cards.py NO_REPLY_AFTER).
-    (KIND_NO_REPLY, KIND_NO_REPLY): (NO_REPLY, "nothing answered the request and no task took it"),
-    # i: a firm person's task request, passed to the workspace at intake (task_intake.py, 12-15).
-    (KIND_JOB_REQUEST, KIND_JOB_REQUEST): (REQUEST, "a firm person's task request, passed on at intake"),
-    # f and g: a task of any kind of work that ended held or failed, on the seat or on the firm's workspace, is not
-    # listed here: every such stop is handed by the one rule, :func:`hands_over` (12-14).
+    # h: a request with no reply and no job at the no-reply alarm (shared/request_cards.py NO_REPLY_AFTER).
+    (KIND_NO_REPLY, KIND_NO_REPLY): (NO_REPLY, "nothing answered the request and no job took it"),
+    # i: a firm person's job request, passed to the workspace at intake (task_intake.py, 12-15).
+    (KIND_JOB_REQUEST, KIND_JOB_REQUEST): (REQUEST, "a firm person's job request, passed on at intake"),
+    # f and g: a job of any lane that ended held or failed, on the seat or on the firm's workspace, is not
+    # listed here: every such stop hands over by the one rule, :func:`hands_over` (12-14).
 }
 
 TAKER_WORKSPACE = "workspace"
@@ -157,8 +158,8 @@ TAKER_SMD = "smd"
 #: Room for two of the workspace's walls (the design's section 5, proposed); and how long after the workspace last
 #: read a row it is still taken to be working on it (``handover_settle.claim``).
 DEADLINE = timedelta(hours=3)
-#: A TASK REQUEST's row (reason :data:`REQUEST`): the whole task is done on the workspace, so its row needs room
-#: for the longest kind's own wall there (each kind's ``[limits] wall_s``, else the general wall,
+#: A JOB REQUEST's row (reason :data:`REQUEST`): the whole job is done on the workspace, so its row needs room
+#: for the longest kind's own wall there (each kind's ``[limits] wall_s``, else the work runner's general wall,
 #: ``document_deliverables/support/seat_task.py`` ``WALL_S``, 7 hours, which no kind overrides today), plus the claim and
 #: the stage. The workspace stops its worker at the kind's wall or this deadline, whichever comes first
 #: (bin/ops-monitor). Bug review of PR #4664: with
@@ -168,7 +169,7 @@ REQUEST_DEADLINE = timedelta(hours=12)
 #: moves to this long from the staging (``handover_settle.stage``), so the 3-hour clock never ends a result that
 #: is only waiting on the check. The hourly triage pages while it waits past an hour (bin/lib/work_health_owed.py).
 STAGED_DEADLINE = timedelta(hours=72)
-#: The codes a handed request ends could-not with: the workspace's closed list, and the seat's deadline.
+#: The codes a hand-over ends could-not with: the workspace's closed list, and the seat's deadline.
 COULD_NOT = frozenset(
     {
         "not_clear_what_is_asked",
@@ -189,7 +190,7 @@ COULD_NOT = frozenset(
 )
 #: The switch's key in the seat's kind-proofs.yaml, by its known name (``both_names.SWITCHES``; the file says ``handed_reasons``).
 SWITCH_KEY = "handed_reasons"
-#: How a handed request is made, beside the reasons (``tasks.work_kind_proof.HANDED_OPTIONS``, kept in step by a test).
+#: How a hand-over is made, beside the reasons (``tasks.work_kind_proof.HANDED_OPTIONS``, kept in step by a test).
 OPTIONS_KEY = "handed_options"
 WHOLE_EMAIL = "whole_email"
 #: A request keeps every ask of its email as a task of its own (:func:`tasks_of`; ``task_intake.hand`` writes them).
@@ -232,12 +233,12 @@ def ensure(conn: sqlite3.Connection) -> None:
 
 
 def switched_on() -> frozenset[str]:
-    """The reasons this seat hands; unknown names switch nothing on."""
+    """The reasons this seat hands over; unknown names switch nothing on."""
     return frozenset(work_kind_takers.authored_list(SWITCH_KEY)) & REASONS
 
 
 def whole_email_on() -> bool:
-    """Whether this seat hands the whole email (see the module); off when absent, unreadable, or without
+    """Whether this seat hands over the whole email (see the module); off when absent, unreadable, or without
     both reasons it needs (:data:`WHOLE_EMAIL_NEEDS`) switched on."""
     return WHOLE_EMAIL in work_kind_takers.authored_list(OPTIONS_KEY) and WHOLE_EMAIL_NEEDS <= switched_on()
 
@@ -295,25 +296,25 @@ def filing_stage(text: str) -> bool:
 
 
 def hands_over(code: str) -> bool:
-    """THE ONE RULE for a task that ended held or failed, in any kind of work, on the seat or on the firm's workspace
+    """THE ONE RULE for a job that ended held or failed, in any lane, on the seat or on the firm's workspace
     (12-14): only a stop a kind declares ``owner = "workspace"`` goes to the workspace (``stop_owners.py``, the
     same function the workspace calls). A stop declared ``smd``, a code no kind declares (``held_for_smd``,
     ``held_for_smd_discarded``, a runner or machinery code), and any filing stage's code are SMD's. Whether the
-    task already filed something is the caller's check (``on_task_ended``, ``handover_stops.route``)."""
+    job already filed something is the caller's check (``on_job_ended``, ``handover_stops.route``)."""
     return stop_owners.hands_over(code) and not filing_stage(code)
 
 
-#: The ``smd_owed`` kinds a stopped task is recorded under: each takes :func:`hands_over`, not the allow-list.
+#: The ``smd_owed`` kinds a stopped job is recorded under: each takes :func:`hands_over`, not the allow-list.
 STOPPED_KINDS = frozenset({*TASK_KINDS.values(), KIND_WORKSPACE_STOPPED})
 
 
 def admitted(source: str, code: str) -> bool:
-    """Whether ``(source, code)`` is handed by its kind, whatever the seat's switch says."""
+    """Whether ``(source, code)`` hands over by its kind, whatever the seat's switch says."""
     return hands_over(code) if source in STOPPED_KINDS else (source, code) in ADMITS
 
 
 def reason_for(source: str, code: str) -> str:
-    """The reason ``(source, code)`` is handed for on this seat, or "" (today's path)."""
+    """The reason ``(source, code)`` is handed over for on this seat, or "" (today's path)."""
     if source in STOPPED_KINDS:
         reason = TASK_STOPPED if hands_over(code) else ""
     else:
@@ -322,7 +323,7 @@ def reason_for(source: str, code: str) -> str:
 
 
 def deadline_from(now: datetime | None = None, reason: str = "") -> str:
-    """A new handed request row's deadline: :data:`REQUEST_DEADLINE` for a task request, else :data:`DEADLINE`."""
+    """A new hand-over row's deadline: :data:`REQUEST_DEADLINE` for a job request, else :data:`DEADLINE`."""
     return _stamp((now or datetime.now(timezone.utc)) + (REQUEST_DEADLINE if reason == REQUEST else DEADLINE))
 
 
@@ -332,14 +333,14 @@ def _stamp(dt: datetime) -> str:
 
 
 def held_for(conn: sqlite3.Connection, request_ref: str, graph_id: str = "") -> bool:
-    """Whether the email already has a handed request row (any state). A row the seat answered itself holds nothing: its
+    """Whether the email already has a hand-over row (any state). A row the seat answered itself holds nothing: its
     reason is emptied at its close (``seat_note.answered``), which also takes it out of :data:`INDEX_SQL`."""
     return any(r["reason"] for r in email_ref.of_email(conn, request_ref, graph_id))
 
 
 def handed(db_path: str | None, transport_id: str) -> bool:
-    """Whether the turn handed the email the transport calls ``transport_id``, and that is still open. A store
-    that cannot be read holds no reply back: the seat's own record of the handed request still does."""
+    """Whether the turn handed over the email the transport calls ``transport_id``, and that is still open. A store
+    that cannot be read holds no reply back: the seat's own record of the hand-over still does."""
     from . import smd_owed
 
     if not (db_path and transport_id):
@@ -352,12 +353,12 @@ def handed(db_path: str | None, transport_id: str) -> bool:
         finally:
             conn.close()
     except sqlite3.Error:
-        logger.exception("handed request: whether an email was handed could not be read")
+        logger.exception("handover: whether an email was handed over could not be read")
         return False
 
 
 def filed(row: Mapping[str, Any]) -> bool:
-    """Whether a task's row records a document already filed (its ``delivery_json`` names one): such a stop
+    """Whether a job's row records a document already filed (its ``delivery_json`` names one): such a stop
     needs a correction, which is SMD's, never a fresh do by the workspace. Unreadable counts as filed."""
     raw = row.get("delivery_json")
     if not raw:
@@ -370,7 +371,7 @@ def filed(row: Mapping[str, Any]) -> bool:
 
 
 def on_task_ended(db_path: str | None, row: Mapping[str, Any], work_kind: str = "drafting") -> bool:
-    """A task of ``lane`` (drafting, medchron, demand) ended held or failed: open its handed request row
+    """A job of ``lane`` (drafting, medchron, demand) ended held or failed: open its hand-over row
     when its stop is admitted and that reason is on. True only when a row was opened. Never raises."""
     from . import smd_owed  # imports this module: read at call time
 
@@ -387,7 +388,7 @@ def on_task_ended(db_path: str | None, row: Mapping[str, Any], work_kind: str = 
         str(row.get("matter_number") or ""),
         str(row.get("id") or ""),
     )
-    detail = f"{klass or work_kind} task {task} for matter {number or '(none named)'} stopped: {code}"
+    detail = f"{klass or work_kind} job {task} for matter {number or '(none named)'} stopped: {code}"
     return smd_owed.record(
         db_path,
         None,
@@ -403,7 +404,7 @@ def on_task_ended(db_path: str | None, row: Mapping[str, Any], work_kind: str = 
 
 
 def end_could_not(db_path: str, append: Callable[[dict[str, Any]], Any] | None, owed_id: str, code: str) -> bool:
-    """End an open handed request row could-not: it goes back to SMD, stays open and listed, and pages
+    """End an open hand-over row could-not: it goes back to SMD, stays open and listed, and pages
     once. True only when this call ended it and its page landed; a page that did not land puts the
     row back, so the next sweep tries again."""
     from . import smd_owed
@@ -434,7 +435,7 @@ def end_could_not(db_path: str, append: Callable[[dict[str, Any]], Any] | None, 
     try:
         landed = bool(append and append(smd_owed.alert_row(found["kind"], owed_id, found["request_ref"], detail)))
     except Exception:  # an unlanded page is retried, never lost
-        logger.exception("handed request: the could-not page for %s did not land", owed_id)
+        logger.exception("handover: the could-not page for %s did not land", owed_id)
         landed = False
     if not landed:
         _put_back(db_path, owed_id)
@@ -454,7 +455,7 @@ def _put_back(db_path: str, owed_id: str) -> None:
 
 
 def sweep(db_path: str, append: Callable[[dict[str, Any]], Any] | None, now: datetime | None = None) -> list[str]:
-    """End every open handed request row past its deadline (the open read's rows: one whose task was
+    """End every open hand-over row past its deadline (the open read's rows: one whose job was
     delivered meanwhile is not open), paged. Returns the ids ended."""
     from . import smd_owed
 
@@ -474,7 +475,7 @@ def sweep(db_path: str, append: Callable[[dict[str, Any]], Any] | None, now: dat
 def sweep_verb(
     broker: BrokerContext, _action: str, _request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
-    """``handed_sweep``: the seat's clock, asked by each kind daemon's tick (root only)."""
+    """``handed_sweep``: the seat's clock, asked by each lane daemon's tick (root only)."""
     if not broker.audit_db_path:
         raise ValueError("no audit database on this broker")
     ledger = broker.ledger
@@ -484,7 +485,7 @@ def sweep_verb(
         try:
             handed_mail.fill(broker.audit_db_path, handed_mail.resolver(broker.msgraph))
         except Exception:  # never stops the clock: the ids are filled on a later sweep
-            logger.exception("handed request: the request ids could not be filled")
+            logger.exception("handover: the request ids could not be filled")
     from . import drafting_usage_mail
 
     drafting_usage_mail.tick(broker)
@@ -494,7 +495,7 @@ def sweep_verb(
 
 def _ops_reconcile(broker: BrokerContext) -> None:
     """The operations requests' pass with the mailbox in hand (``ops_owed.py``): an ask answered by SMD's note
-    in its thread is closed. The kind tick is the broker's clock that holds the mailbox."""
+    in its thread is closed. The lane tick is the broker's clock that holds the mailbox."""
     establishment = getattr(broker, "establishment", None)
     pending = getattr(establishment, "pending", None)
     if pending is None:
@@ -509,11 +510,11 @@ def _ops_reconcile(broker: BrokerContext) -> None:
             pending._db_path, ledger.append if ledger is not None else None, pending.close_ops_by_smd, threads
         )
     except Exception:  # never stops the clock
-        logger.exception("handed request: the operations requests could not be reconciled")
+        logger.exception("handover: the operations requests could not be reconciled")
 
 
 def row_values(reason: str, opened: datetime | None = None) -> tuple[str, str, str]:
-    """``(taker, reason, deadline_at)`` for a new row: a handed request's, or today's empty three.
+    """``(taker, reason, deadline_at)`` for a new row: a hand-over's, or today's empty three.
     ``opened`` is the row's own opening instant, so its deadline is exactly its reason's deadline after it."""
     return (TAKER_WORKSPACE, reason, deadline_from(opened, reason)) if reason else ("", "", "")
 

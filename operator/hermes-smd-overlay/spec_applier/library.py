@@ -27,7 +27,7 @@ ON THE SEAT, beside ``layout.json`` in the root-owned spec store:
     <SMD_SPEC_DIR>/library/accepted.json           the ledger, the vault bytes verbatim
     <SMD_SPEC_DIR>/library/files/<sha256>.docx     each copy an entry names
 
-root-owned, files 0644 and dirs 0755 so the runner's user can read them,
+root-owned, files 0644 and dirs 0755 so the jobs runner's user can read them,
 and recorded in ``manifest.json``: ``library_ledger`` (the ledger's digest, which
 ``library_ledger.read_installed`` verifies), ``library_files`` (each copy's
 digest) and ``library_source_digest`` (the change key, which the intake's

@@ -1,9 +1,9 @@
-"""The runner names nothing: no seat, no kind of work, no connector, no model vendor, no trade, and it imports
+"""The runner names nothing: no seat, no lane, no connector, no model vendor, no trade, and it imports
 only what the dependency rule allows.
 
-Terms are built at run time from data (seat directories, kind skills,
+Terms are built at run time from data (seat directories, lane skills,
 connector directories) plus one short hand list (forbidden_terms.toml), so a
-new seat or kind of work is covered the day it is added. Each data source must yield
+new seat or lane is covered the day it is added. Each data source must yield
 at least one term: an emptied source cannot pass silently.
 
 Both scans read the code with ``ast``: names, attributes, definitions,
@@ -48,7 +48,7 @@ def seat_terms(operator: Path = OPERATOR) -> set[str]:
 
 
 def work_kind_terms(operator: Path = OPERATOR) -> set[str]:
-    """Every key in the work-kinds contract and every skill a kind of work names."""
+    """Every lane key in the job-lanes contract and every skill a lane names."""
     work_kinds = yaml.safe_load((operator / "contracts" / "work-kinds.yaml").read_text(encoding="utf-8"))["work_kinds"]
     return set(work_kinds) | {str(work_kind["skill"]) for work_kind in work_kinds.values() if work_kind.get("skill")}
 
@@ -243,7 +243,7 @@ def test_every_source_yields_terms(source: object) -> None:
 
 
 def test_every_ordinary_word_is_still_a_data_term() -> None:
-    """The exemptions cannot rot: a word no longer a seat, kind of work or connector name leaves the list."""
+    """The exemptions cannot rot: a word no longer a seat, lane or connector name leaves the list."""
     data = seat_terms() | work_kind_terms() | connector_terms() | pack_terms()
     stale = sorted(set(ordinary_words()) - data)
     assert stale == [], f"no longer a seat, lane or connector name, take out of ordinary_words: {stale}"

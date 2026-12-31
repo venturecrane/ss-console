@@ -1,4 +1,4 @@
-"""The seat calls for a handed request: the reviewed faults (2026-12-06): each test fails without its fix."""
+"""The seat hand-over's reviewed faults (2026-12-06): each test fails without its fix."""
 
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def _real(
 
 
 def test_nothing_is_stopped_for_a_record_that_would_be_refused(tmp_path: Path) -> None:
-    """A filing not proven (no file id, no sha256) stops nothing: the seat task is left waiting."""
+    """A filing not proven (no file id, no sha256) stops nothing: the seat job is left waiting."""
     unproven = {"k": {"file_id": None, "name": "R.docx", "bytes": 3, "sha256": "unproven", "folder_id": "fo"}}
     seat = FakeSeat()
     assert seat_task.deliver(seat, TASK, unproven) == "deliver_unproven_filing" and seat.ops == []
@@ -52,9 +52,9 @@ class _StoppedByAnother(FakeSeat):
 def test_only_the_work_runners_own_stop_lets_a_task_be_delivered(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """A stop read back as anyone else's (or a task that had already ended) records and sends nothing; a stop
+    """A stop read back as anyone else's (or a job that had already ended) records and sends nothing; a stop
     not yet read back is asked again and counts once it reads back as ours."""
-    ours = b"stop requested by workrunner\nafter: state=stopped_by_smd by=workrunner why=answered by the workspace\n"
+    ours = b"stop requested by workrunner\nafter: state=stopped_by_smd by=workrunner why=answered by the work runner\n"
     real, ran = _real(monkeypatch, tmp_path, [(3, b"not yet recorded"), (0, ours)])
     assert real("stop", {"task": TASK}) == {"ok": True} and len(ran) == 2
     other, _ = _real(monkeypatch, tmp_path, [(0, b"already stopped by smd:jo: filed by hand\n")])
@@ -203,6 +203,6 @@ def test_after_a_first_filing_cut_short_no_new_file_makes_a_second_folder(
     with pytest.raises(SystemExit):
         door.perform(ID_A, "file_document", "M-1", {"matter": "M-1", "name": "Responses SI 1.docx"})
     note = {"matter": "M-1", "name": "Check before serving.docx", "role": "attorney_notes"}
-    with pytest.raises(NotSupported, match="a person finishes the task"):  # terminal: help once, not every send
+    with pytest.raises(NotSupported, match="a person finishes the job"):  # terminal: help once, not every send
         door.perform("1:1:file:x:file_document:1", "file_document", "M-1", note)
     assert calls == ["file"]  # only the draft's own, cut-short filing ever reached the seat

@@ -103,7 +103,7 @@ def test_read_matches_the_seats_answer_exactly():
 
 def test_no_stage_read_anywhere_holds_the_list_rather_than_sending_it_empty():
     # A renamed route, a missing grant: every per-matter read fails. That is not "no matter is in
-    # litigation"; the task holds, by name.
+    # litigation"; the job holds, by name.
     listed = _listed(*(f"m{i}" for i in range(77)))
     with pytest.raises(stage.NoStageRead) as exc:
         inventory.by_stage(_get({m["id"]: NotFound404("p") for m in listed}), listed, DEFAULT, print)

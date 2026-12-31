@@ -1,13 +1,13 @@
-"""Cross-version task folders: a task one version of the task host started, the
+"""Cross-version job folders: a job one version of the job host started, the
 other version carries on, in both directions, over the real broker socket,
 each host in its own interpreter.
 
-A release restarts the tasks daemon between two ticks of any task: an old
-host's task folder (its ``daemon.json``, envelope, task file, pending wake,
+A release restarts the jobs daemon between two ticks of any job: an old
+host's job folder (its ``daemon.json``, envelope, job file, pending wake,
 queue markers, ledger row) is resumed by the new host, and on a roll back a
 new host's folder is read by the old one. Each case runs one host matrix cell
 (``host_matrix_cells.STEPS``, the same seat, broker, gateway and children) with
-the kind of work ticked by a worker interpreter (``host_cross_version_worker.py``),
+the lane ticked by a worker interpreter (``host_cross_version_worker.py``),
 restarted after tick ``k``:
 
 * ``same``: the old version on both sides of the restart (what the fleet did
@@ -16,9 +16,9 @@ restarted after tick ``k``:
 * ``new_old``: the new version, then the old one (a roll back).
 
 Both mixed runs must record exactly what ``same`` records at every step: the
-wire, the audit rows, every ``daemon.json``, the task files, the child
+wire, the audit rows, every ``daemon.json``, the job files, the child
 launches, the wakes, the log lines, the run dir's files and what the busy
-probe and the kind of work counts read of it.
+probe and the lane counts read of it.
 
 The old version is the operator tree ``$TASKS_CROSS_VERSION_AS_RELEASED`` names
 (``bin/goldens/cross-version-hosts.py --base <sha>`` extracts the merge-base's
@@ -55,14 +55,14 @@ from host_matrix_work_kinds import remove
 from records_contract import both_names
 
 OLD_ENV = "TASKS_CROSS_VERSION_AS_RELEASED"
-#: The kinds of work checked (comma-separated); unset, every kind of work in ``WORK_KINDS``.
+#: The lanes checked (comma-separated); unset, every lane in ``WORK_KINDS``.
 WORK_KINDS_ENV = "TASKS_CROSS_VERSION_KINDS"
 TESTS = Path(__file__).resolve().parent
 NEW = TESTS.parents[2]
 #: A worker: the python its task is started with, then its own version's program.
 BOOT = "import runpy, sys; sys.executable = sys.argv[1]; del sys.argv[:2]; runpy.run_path(sys.argv[0], run_name='__main__')"
 WORKER = TESTS / "host_cross_version_worker.py"
-#: The kinds of work whose host this check holds (the families moved onto the one host).
+#: The lanes whose host this check holds (the families moved onto the one host).
 WORK_KINDS = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation")
 
 #: Ticks per cell's steps (``host_matrix_cells.STEPS``); a run that ticks a
@@ -87,7 +87,7 @@ TICKS = {
     "orphan_envelope": 1,
     "queued_behind_same_lane": 3,
 }
-#: The note kind's cells have no run tick (``host_matrix_cells._note_job``).
+#: The note lane's cells have no run tick (``host_matrix_cells._note_job``).
 NOTE_TICKS = {"delivered": 1, "wake_paused": 2, "wake_lost": 6}
 
 
@@ -110,7 +110,7 @@ def _ticks(cell: str) -> int:
 
 
 #: Without an old tree both sides are this one: the suite then runs one
-#: restart per checked kind of work, enough to keep the instrument honest at a fraction
+#: restart per checked lane, enough to keep the instrument honest at a fraction
 #: of the cost (the full set runs against the merge-base in the goldens job).
 SAMPLE = {
     "litigation/delivered": 1,
@@ -166,7 +166,7 @@ def _boot(tree: Path, run_dir: Path) -> None:
 
 
 class CrossRun(Run):
-    """A host matrix cell whose kind of work ticks in a worker interpreter, one worker
+    """A host matrix cell whose lane ticks in a worker interpreter, one worker
     per entry of ``plan`` (a fresh worker is a restart)."""
 
     def __init__(self, tmp_path: Path, mp: Any, cell: str, plan: list[tuple[str, Path]]) -> None:
@@ -253,7 +253,7 @@ class CrossRun(Run):
 
 
 def _run(tmp_path: Path, mp: Any, cell: str, plan: list[tuple[str, Path]]) -> list[dict[str, Any]]:
-    """``host_matrix_cells.run_cell`` with the kind of work in workers."""
+    """``host_matrix_cells.run_cell`` with the lane in workers."""
     import logging
 
     r = CrossRun(tmp_path, mp, cell, plan)
@@ -384,7 +384,7 @@ def _judge(found: list[str], allowed: list[str], inherited: list[str], exact: li
 
 
 def test_every_cell_of_the_checked_work_kinds_has_its_cases():
-    """MUTATION: a cell of a checked kind with no restart point between its ticks is not checked."""
+    """MUTATION: a cell of a checked lane with no restart point between its ticks is not checked."""
     cells = [c for c in CELLS if c.split("/")[0] in _work_kinds()]
     assert cells and all(_ticks(c) >= 1 for c in cells)
     assert set(TICKS) == set(STEPS)
@@ -396,7 +396,7 @@ def test_every_cell_of_the_checked_work_kinds_has_its_cases():
 
 @pytest.mark.parametrize(("cell", "k"), _cases())
 def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_work_kind_gate, cell, k):
-    """MUTATION: a host that reads an older or newer task folder differently
+    """MUTATION: a host that reads an older or newer job folder differently
     (a state word, a wake, a deferral count, a pending marker) fails here."""
     old, new = ("old", _old()), ("new", NEW)
     plans = {

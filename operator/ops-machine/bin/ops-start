@@ -2,7 +2,7 @@
 # ops-start (client workspace, inside tmux): get the Captain into a working
 # Claude session. First time on a new workspace it walks him through the two
 # logins that are his (GitHub, then Claude's own /login on first launch) and
-# runs ops-bootstrap. A task handed from a laptop opens with it in hand.
+# runs ops-bootstrap. A task handed over from a laptop opens with it in hand.
 # When Claude exits it leaves a shell, so the tmux window survives.
 set -uo pipefail
 . "$HOME/.bashrc" 2>/dev/null || true
@@ -26,11 +26,11 @@ git -C "$HOME/dev/engagements" pull -q --ff-only 2>/dev/null || true
 cd "$HOME/dev/ss-console" || exit 1
 
 # Remote Control makes this session a peer the laptop sessions can message and
-# hear back from (SendMessage), so a handed task is not driven by the
+# hear back from (SendMessage), so a handed-over task is not driven by the
 # Captain copying text between windows (2026-10-21). The channel carries
 # instructions and verdicts; documents stay here (the rule is in the prompt
 # below and in the handoff's own contract). --name is what a peer addresses:
-# ops-<slug> for a plain session, ops-<slug>-<id> for a handed task, so two
+# ops-<slug> for a plain session, ops-<slug>-<id> for a handed-over task, so two
 # tasks at once never share an address. The laptop opens the conversation (it
 # knows the name: ops-handoff prints it); this session replies to the sender.
 # The reverse fails: a laptop session's ListAgents name exists only on that
@@ -45,7 +45,7 @@ channel="Laptop sessions message you by typing into this session; their messages
 
 # One handoff, one file, one session. ops-handoff writes each task to its own
 # ~/inbox/pending-<stamp>-<id>.md and names it when it opens a window, so two
-# laptops handing at once get two sessions. Until 2026-10-22 every handoff
+# laptops handing over at once get two sessions. Until 2026-10-22 every handoff
 # appended to one pending.md and the next session took all of them: one large
 # chronology hold and an already-finished facilities write arrived together.
 # With no argument (a plain `ops` attach), take the oldest waiting task;

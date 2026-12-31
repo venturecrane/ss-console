@@ -1,23 +1,23 @@
 """The seat tells the firm's workspace what a negotiation watch run reads: read only, one JSON line.
 
-    python -m tasks.negotiation.plan_by_workspace <task_id> --by workrunner
+    python -m tasks.negotiation.plan_by_workspace <job_id> --by workrunner
     python -m tasks.negotiation.plan_by_workspace --files <id,id,...> --by workrunner
     python -m tasks.negotiation.plan_by_workspace --held --by workrunner
     python -m tasks.negotiation.plan_by_workspace --held --ids-only --by workrunner
 
-The first is a run (waiting, or taken by the workspace: ``tasks.workspace_plan``): the slot's new
+The first is a run (waiting, or taken by the work runner: ``tasks.workspace_plan``): the slot's new
 offer papers by each matter's cursor, at most ``scan.MAX_DOCS``, and its other new emails to look at (``view.task_view``). The other two
-are for a hold-and-check run ONLY, with no task: exactly the files named, or every file the kind's state
+are for a hold-and-check run ONLY, with no job: exactly the files named, or every file the lane's state
 holds for SMD or keeps new (``held.json``, ``retrying.json``), each with its matter,
 oldest first, no cap (``view.given_view``); the seat's settings come from the broker's root view.
-``--held --ids-only`` is the held set from the kind's state alone, nothing fetched from Smokeball
+``--held --ids-only`` is the held set from the lane's state alone, nothing fetched from Smokeball
 (``view.held_index``): ``{"ok", "held": [{file_id, matter_id, held, attempts}], "max_docs"}``.
 A hold-and-check reads it first and then plans ``--files`` a slot of at most ``max_docs`` at a time: the
 whole held set fetched and read in one call ran past the workspace's seat-call timeout (2026-12-13).
 
-It writes nothing of the firm's or the kind's: no ledger row, no daemon state, no cursor, no tab. A run's read
-of a taken task keeps what it read under the task's own dir (``plan_budget``: the listings, tabs, documents and
-parties, read back by the task's next try, removed when the task ends), prints progress lines on stderr
+It writes nothing of the firm's or the lane's: no ledger row, no daemon state, no cursor, no tab. A run's read
+of a taken job keeps what it read under the job's own dir (``plan_budget``: the listings, tabs, documents and
+parties, read back by the job's next try, removed when the job ends), prints progress lines on stderr
 (counts and seconds only), and with ``SMD_PLAN_BUDGET_S`` set stops cleanly once that budget is spent: exit 3
 with ``"resume": true`` and the count of reads kept, so the next try goes on from there. Printed
 (``view.to_json``):
@@ -77,7 +77,7 @@ def firm_of(env: dict[str, Any], seat: Any) -> Any:
 def read(
     work_kind: Any, task_id: str, env: dict[str, Any], *, budget_s: float | None = None, keep: bool = True
 ) -> dict[str, Any]:
-    """A run's plan (``workspace_plan.Reader``). ``keep``: the task's reads kept on the seat under its own dir and
+    """A run's plan (``workspace_plan.Reader``). ``keep``: the job's reads kept on the seat under its own dir and
     read back on its next try (``plan_budget.Checkpoint``; a dry read keeps nothing). ``budget_s``: the try
     stops cleanly once it is spent (``plan_budget.BudgetSpent``, exit 3 with ``resume``), so every try advances
     and none is killed mid-call. Progress lines on stderr either way."""
@@ -113,7 +113,7 @@ def reader_for(budget_s: float | None, dry: bool) -> workspace_plan.Reader:
 
 
 def given(work_kind: Any, ids: list[str] | None) -> dict[str, Any]:
-    """A hold-and-check run's plan: given documents, no task."""
+    """A hold-and-check run's plan: given documents, no job."""
     env = view_mod.env_of_seat(work_kind)
     seat = open_seat(work_kind)
     firm = firm_of(env, seat)
@@ -123,14 +123,14 @@ def given(work_kind: Any, ids: list[str] | None) -> dict[str, Any]:
 
 
 def _gate(work_kind: Any, by: str) -> None:
-    """A read with no task: by the workspace, on a seat that runs the kind (``workspace_plan.SHARED``)."""
+    """A read with no job: by the work runner, on a seat that runs the lane (``workspace_plan.SHARED``)."""
     if by != workspace_write.DOCUMENT_DELIVERABLES:
         raise workspace_plan.PlanRefused(
             "bad_by",
             f"only the Document Deliverables System reads this way (--by {workspace_write.DOCUMENT_DELIVERABLES})",
         )
     if work_kind is None:
-        raise workspace_plan.PlanRefused("no_lane", f"this seat runs no {BINDING.noun} kind of work")
+        raise workspace_plan.PlanRefused("no_lane", f"this seat runs no {BINDING.noun} lane")
 
 
 def _refused(exc: BaseException) -> int:
@@ -139,7 +139,7 @@ def _refused(exc: BaseException) -> int:
 
 
 def run_ids(work_kind: Any, by: str) -> int:
-    """The held set's ids, matters and failed reads from the kind's state, one line; no seat is opened."""
+    """The held set's ids, matters and failed reads from the lane's state, one line; no seat is opened."""
     try:
         _gate(work_kind, by)
         held = view_mod.held_index(view_mod.state_mod.state_dir(getattr(work_kind, "state_dir", None)))
@@ -172,14 +172,14 @@ def main(argv: list[str] | None = None) -> int:
         "--by", required=True, help=f"'{workspace_write.DOCUMENT_DELIVERABLES}': the Document Deliverables System"
     )
     ap.add_argument("--files", default=None, help="a hold-and-check run only: these file ids, comma-joined")
-    ap.add_argument("--held", action="store_true", help="a hold-and-check run only: the files the kind holds")
+    ap.add_argument("--held", action="store_true", help="a hold-and-check run only: the files the lane holds")
     ap.add_argument(
         "--ids-only", action="store_true", help="with --held: ids, matters and failed reads, nothing fetched"
     )
-    ap.add_argument("--dry", action="store_true", help="with a task id: a dry sitting's read, any task, never taken")
+    ap.add_argument("--dry", action="store_true", help="with a job id: a dry sitting's read, any job, never taken")
     a = ap.parse_args(argv)
     if sum(x is not None and x is not False for x in (a.task_id, a.files, a.held or None)) != 1:
-        ap.error("give exactly one of: a task id, --files, --held")
+        ap.error("give exactly one of: a job id, --files, --held")
     if a.ids_only and not a.held:
         ap.error("--ids-only goes with --held")
     workspace_take.daemon_env(BINDING)

@@ -3,12 +3,12 @@
 * :class:`Method`: what makes two reads of a page the same read (the system
   prompt, the user text, the model, the max tokens and how the page was
   rendered), and its :attr:`Method.version`, the store's key for it.
-* :func:`ocr_plain`: the court kinds' one-page request (litigation and the
+* :func:`ocr_plain`: the court lanes' one-page request (litigation and the
   negotiation watch: the image, then the prompt; no system prompt).
-* :func:`stored`: a kind's paid read with the page store (``store``) in front.
+* :func:`stored`: a lane's paid read with the page store (``store``) in front.
   The page being read is named by the PDF reader around each call
-  (:func:`page`), and the matter by the kind of work (:func:`for_matter`), on this
-  thread, so a kind's page reader keeps its one-argument shape (``ocr(png)``)
+  (:func:`page`), and the matter by the lane (:func:`for_matter`), on this
+  thread, so a lane's page reader keeps its one-argument shape (``ocr(png)``)
   and a test's plain function still reads a page with no store at all.
 """
 
@@ -43,12 +43,12 @@ class Method:
 
 
 def method(policy: Policy, model: str, render: str | None = None) -> Method:
-    """The kind's read of a page by ``model`` (its row's own model when it fixes one)."""
+    """The lane's read of a page by ``model`` (its row's own model when it fixes one)."""
     return Method(policy.system, policy.prompt, policy.model or model, policy.max_tokens, render or policy.render)
 
 
 def ocr_plain(doorway: Any, stage: str, *, model: str, png: bytes, prompt: str, max_tokens: int) -> tuple[str, str]:
-    """One page image, then the prompt: the court kinds' transcription request.
+    """One page image, then the prompt: the court lanes' transcription request.
     (its text, its stop reason)."""
     img = {
         "type": "image",

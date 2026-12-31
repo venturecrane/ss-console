@@ -73,7 +73,7 @@ def _registry_without(tmp: Path, code: str) -> Path:
     return out
 
 
-# -- the registry knows every code the drafting kind and its broker can end with -------------
+# -- the registry knows every code the drafting lane and its broker can end with -------------
 
 
 def test_every_drafting_ending_and_our_side_refusal_is_a_known_code(reg):
@@ -259,7 +259,7 @@ def test_a_sub_the_site_emitted_wins_over_one_derived(reg):
 def test_stopped_by_smd_tells_a_duplicate_and_an_added_ask_from_the_ledger_and_nothing_else(reg):
     rows = [
         *_task(J1, "audit_unrepaired: x", req="<one@x>")[:2],
-        *_task(J2, f"stopped_by_smd: by captain: {SECRET}", req="<one@x>", t=5),  # the later task of one request
+        *_task(J2, f"stopped_by_smd: by captain: {SECRET}", req="<one@x>", t=5),  # the later job of one request
         *_task(J1, "audit_unrepaired: x", req="<one@x>", t=6)[2:],  # J1 was still running when J2 was submitted
         _row("DRAFTING_TASK_SUBMITTED", 20, task_id=J3, document_class="discovery_response", request_ref="<two@x>"),
         _row("DRAFTING_TASK_REQUEST_ADDED", 21, task_id=J3, result="joined"),
@@ -297,7 +297,7 @@ def test_a_stop_before_the_task_ever_ran_is_queued_and_only_when_nothing_else_na
 
 
 def test_two_smd_stops_on_one_task_keep_their_own_sub(reg):
-    """r38 P2. FALSIFIER: key a task's stop sentence by code alone and the second
+    """r38 P2. FALSIFIER: key a job's stop sentence by code alone and the second
     sentence overwrites the first, so both stops read wrong_input."""
     rows = [
         _row("DRAFTING_TASK_SUBMITTED", 0, task_id=J1, document_class="memo", request_ref="<a@x>"),
@@ -359,8 +359,8 @@ class _FixedIn:
 
 
 def test_a_resumed_task_failing_the_same_way_on_the_fixed_release_marks_recurred(reg, tmp_path):
-    """r38 P1. FALSIFIER: keep only a task's first miss per (event, code, sub), or
-    count a miss once per task whatever its release, and the report stays FIX
+    """r38 P1. FALSIFIER: keep only a job's first miss per (event, code, sub), or
+    count a miss once per job whatever its release, and the report stays FIX
     PENDING after the fix failed on the seat."""
     reason = "audit_unrepaired: two repairs did not reduce"
     hour1 = [

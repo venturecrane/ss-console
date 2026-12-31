@@ -1,7 +1,7 @@
 """The drafting content grammar: markdown -> structural blocks, nothing more.
 
 This module is the model-facing half of "code owns typography, the model fills
-content" (ADR 0083). It parses the small markdown subset the drafting kind of work
+content" (ADR 0083). It parses the small markdown subset the drafting lane
 writes into a flat list of blocks with inline runs. It decides NOTHING about
 fonts, spacing, or styles; ``docx_format`` does that per document class.
 

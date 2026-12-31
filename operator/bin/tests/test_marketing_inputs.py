@@ -1,6 +1,6 @@
 """A marketing seat's advertising-gate registers: checked before upload, fetched only on a marketing seat.
 
-Two halves of the kind input (ADR 0098):
+Two halves of the lane input (ADR 0098):
 
 * ``bin/lib/check-marketing-registers.py``, run by ``lib/stage-marketing-inputs.sh``
   before the registers reach R2, refuses exactly what the gate on the seat would

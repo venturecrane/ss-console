@@ -1,4 +1,4 @@
-"""The drafting task's deterministic parts: the firm inputs' closed schema, the
+"""The drafting job's deterministic parts: the firm inputs' closed schema, the
 envelope, the Howell table, the caption diff, and the section 2030.050 rule.
 
 Every value is invented. Each rule has a case that must FAIL alongside the

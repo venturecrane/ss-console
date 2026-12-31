@@ -1,8 +1,8 @@
-"""A litigation task's sitting on the firm's workspace: its kind row (sitting_work_kinds.py ``LANE_JOBS``) and driver.
+"""A litigation job's sitting on the firm's workspace: its lane row (sitting_work_kinds.py ``LANE_JOBS``) and driver.
 
-One waiting litigation task (the seat's litigation kind, ``litigation-status`` and its reports: a status list
+One waiting litigation job (the seat's litigation lane, ``litigation-status`` and its reports: a status list
 asked for by email or queued by the weekday schedule, the deadlines report, a staff reassignment, the
-discovery breakdown) is run here by the SAME task the seat's route ran, unchanged: ``python -m tasks litigate
+discovery breakdown) is run here by the SAME job the seat's route ran, unchanged: ``python -m tasks litigate
 <job dir>`` (runners/tasks/tasks/litigation/), with its stages, its gates (a value the file does not support
 prints "Not in file", #4367), its filing and its read-back. Only its two doors differ:
 
@@ -10,29 +10,29 @@ prints "Not in file", #4367), its filing and its read-back. Only its two doors d
   listing, the mint and the https fetch as before, the connector's client and its folder and file writes run
   on the seat, which names the writer);
 * its model calls through the workspace's root wrapper (``TASKS_MODEL_CLIENT=wrapper``, wrapper_api.py), so
-  the task never holds the firm's key.
+  the job never holds the firm's key.
 
 The sitting, in order:
 
-1. the envelope kept in the task's home, then the take (``litigation_take``: the seat's row RUNNING with a
+1. the envelope kept in the job's home, then the take (``litigation_take``: the seat's row RUNNING with a
    ``workrunner`` reason, so the seat's own route never runs it too);
-2. ``litigation_inputs``: the task file the seat's route would have written (the envelope, the slug, the
-   month's spend and the firm's two caps), the firm's litigation settings, and the kind's state the first
-   time this workspace runs a litigation task (each matter's last delivered values; kept here after), and
+2. ``litigation_inputs``: the job file the seat's route would have written (the envelope, the slug, the
+   month's spend and the firm's two caps), the firm's litigation settings, and the lane's state the first
+   time this workspace runs a litigation job (each matter's last delivered values; kept here after), and
    that first time too the seat's store of paid text (``litigation_textcache``), so the first lists here do
    not pay again to read what the firm already paid for;
 3. a list the cycle's allowance stops is held on the seat as the seat's route held it
    (``litigation_allowance``: SMD paged, the firm told nothing): ``could_not:list_allowance``;
-4. the task run in a child, bounded by the sitting's wall: a run cut short goes on from its own staged state
+4. the job run in a child, bounded by the sitting's wall: a run cut short goes on from its own staged state
    at the next sitting (``continue:<stages done>``);
-5. its verdict handed to the kind's own report on the seat (``litigation_deliver``): the ending, SMD paged
+5. its verdict handed to the lane's own report on the seat (``litigation_deliver``): the ending, SMD paged
    on a hold or a failure as before, the DELIVER wake that replies to the firm. A delivered list ends
    ``delivered``; a held or failed one ends ``could_not:<stage>`` (the seat has it, paged).
 
 A list somebody ASKED for is not run so: it is a request of the workspace's roles, and ``build`` (below) is the
-ready-made run that makes every one a request asks for, each in its own ``job/<its id>``. It runs the same task from the
+ready-made run that makes every one a request asks for, each in its own ``job/<its id>``. It runs the same job from the
 envelope the seat settled for the list, to its own stop before it files (tasks/proof_mode.py): the files are built and checked, and nothing is saved, sent or marked. The
-roles' own code saves them, once litigation_accept.py has said they are the ones built here. The task's closing step,
+roles' own code saves them, once litigation_accept.py has said they are the ones built here. The job's closing step,
 each matter's last delivered values, waits for that save (``commit``).
 
 Nothing here names a firm, a matter or a value from a file.
@@ -67,14 +67,14 @@ from document_deliverables.support.sitting_end import read_ending
 from workspace_broker import handed
 
 ENVELOPE = "litigation-envelope.json"
-#: The task dir the child runs in, under the task's home (``job.json``, ``envelope.json``, ``data/``).
+#: The job dir the child runs in, under the job's home (``job.json``, ``envelope.json``, ``data/``).
 TASK = "job"
 #: The firm's litigation settings, laid out from the seat each sitting. Never ``inputs``: the roles' finish deletes a
 #: delivered request's, and ``commit`` still needs these.
 INPUTS = "litigation-settings"
 DELIVERED = "delivered.json"
-#: Beside the task homes: the kind's data on this workspace (its state and its store of paid text), kept
-#: across tasks as the seat's ``/opt/data/tasks`` kept them.
+#: Beside the job homes: the lane's data on this workspace (its state and its store of paid text), kept
+#: across jobs as the seat's ``/opt/data/tasks`` kept them.
 DATA = "litigation-data"
 #: Written in the state dir once the seat's state is laid there: never fetched again.
 SEEDED = ".seeded-from-seat"
@@ -100,7 +100,7 @@ def state_dir(home: Path) -> Path:
 
 
 def textcache_dir(home: Path) -> Path:
-    """The kind's store of paid text on this workspace: whole-file text and each page a model read, one home
+    """The lane's store of paid text on this workspace: whole-file text and each page a model read, one home
     for both, as the page store's setting makes it on the seat."""
     return data_root(home) / "litigation" / "textcache"
 
@@ -150,9 +150,9 @@ def seed_textcache(seat: SeatCall, home: Path, task_id: str) -> dict[str, Any] |
 
 
 def seed_state(home: Path, files: Any, count: Any) -> bool:
-    """The seat's kind state laid here once: True when this workspace holds all of it (laid now, or before).
+    """The seat's lane state laid here once: True when this workspace holds all of it (laid now, or before).
     The marker is written only when every file the seat counted is laid, so a copy that failed or came over in
-    part is never taken for the kind's state; nothing the seat holds means nothing to lay."""
+    part is never taken for the lane's state; nothing the seat holds means nothing to lay."""
     sd = state_dir(home)
     if (sd / SEEDED).is_file():
         return True
@@ -166,7 +166,7 @@ def seed_state(home: Path, files: Any, count: Any) -> bool:
     return True
 
 
-#: Why a list is held when the workspace does not hold the kind's state the seat does (``run_litigation``).
+#: Why a list is held when the workspace does not hold the lane's state the seat does (``run_litigation``).
 STATE_NOT_SEEDED = "state_not_seeded"
 
 
@@ -185,7 +185,7 @@ def lay_files(root: Path, files: dict[str, str]) -> None:
 
 
 def lay_out(home: Path, env: dict[str, Any], got: dict[str, Any], jd: Path | None = None) -> Path:
-    """The task dir and the firm's settings from the seat's inputs, and the seat's state once. The task dir."""
+    """The job dir and the firm's settings from the seat's inputs, and the seat's state once. The job dir."""
     jd = jd or home / TASK
     (jd / "data").mkdir(parents=True, exist_ok=True)
     write_whole(jd / "job.json", json.dumps(got["task"], indent=1))
@@ -196,7 +196,7 @@ def lay_out(home: Path, env: dict[str, Any], got: dict[str, Any], jd: Path | Non
 
 
 def child_env(home: Path, jd: Path, task_id: str, probe: str, doors: dict[str, str] | None = None) -> dict[str, str]:
-    """The child's environment: the doors above, the kind's data dir, and the task's limits as the seat's
+    """The child's environment: the doors above, the lane's data dir, and the job's limits as the seat's
     route gave them (task_measures.child_env). ``doors``: a dry sitting's seat and model doors in their place
     (the seat's ``child_doors``, litigation_dry.py), so the child writes nothing and calls no model."""
     from tasks import budget, task_measures, seat, seat_bound  # pyright: ignore[reportMissingImports] - the task runner
@@ -204,7 +204,7 @@ def child_env(home: Path, jd: Path, task_id: str, probe: str, doors: dict[str, s
     from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
     from tasks.paid import session  # pyright: ignore[reportMissingImports] - the task runner
 
-    del task_id  # the task file names it
+    del task_id  # the job file names it
     return {
         **os.environ,
         seat.SEAT_ENV: "workspace",
@@ -213,14 +213,14 @@ def child_env(home: Path, jd: Path, task_id: str, probe: str, doors: dict[str, s
         session.CLIENT_ENV: "wrapper",
         budget.PRICING_ENV: str(PRICING),
         manifest.DATA_ENV: str(data_root(home)),
-        page_store.ENV: str(textcache_dir(home)),  # the store of paid text, on as on every kind of work seat
+        page_store.ENV: str(textcache_dir(home)),  # the store of paid text, on as on every lane seat
         **task_measures.child_env(jd),
         **(doors or {}),
     }
 
 
 def stages_done(jd: Path) -> int:
-    """How many stages the task has finished (its own ``data/state.json``): the marker of a run cut short."""
+    """How many stages the job has finished (its own ``data/state.json``): the marker of a run cut short."""
     try:
         st = json.loads((jd / "data" / "state.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -233,7 +233,7 @@ def stages_done(jd: Path) -> int:
 def run_child(
     home: Path, jd: Path, task_id: str, probe: str, timeout_s: float, run: Run, doors: dict[str, str] | None = None
 ) -> dict[str, Any] | None:
-    """The task, to its verdict; None when the wall stopped it first (it goes on at the next sitting). The stop before
+    """The job, to its verdict; None when the wall stopped it first (it goes on at the next sitting). The stop before
     filing is an ending only of a run whose ``doors`` asked for it."""
     from tasks import proof_mode  # pyright: ignore[reportMissingImports] - the task runner
 
@@ -263,7 +263,7 @@ def run_child(
 
 
 def measures(seat: SeatCall, jd: Path, task_id: str) -> None:
-    """The task's limits and measurements on its seat row, as the seat's route sent them (task_measures.send)."""
+    """The job's limits and measurements on its seat row, as the seat's route sent them (task_measures.send)."""
     from tasks import task_measures  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
     got, limits = task_measures.measured(jd)
@@ -289,7 +289,7 @@ def child_doors(seat: SeatCall) -> dict[str, str]:
 
 
 def lay_scratch(seat: SeatCall, home: Path) -> None:
-    """A dry sitting's seat (dry_sitting.py ``DrySeat``) lays the task's scratch first: the kind's data copied under its
+    """A dry sitting's seat (dry_sitting.py ``DrySeat``) lays the job's scratch first: the lane's data copied under its
     own out folder and the saved reads laid (litigation_dry.py); a real seat has no such hook."""
     prepare = getattr(seat, "prepare_litigation", None)
     if callable(prepare):
@@ -298,7 +298,7 @@ def lay_scratch(seat: SeatCall, home: Path) -> None:
 
 @contextlib.contextmanager
 def alone(home: Path) -> Iterator[None]:
-    """One litigation run at a time on this workspace, whoever started it: they share the kind's state. A second one
+    """One litigation run at a time on this workspace, whoever started it: they share the lane's state. A second one
     waits. Each begins by marking what was delivered since the last (``commit``)."""
     data_root(home).mkdir(parents=True, exist_ok=True)
     with (data_root(home) / "lock").open("a") as lock:
@@ -318,8 +318,8 @@ def run_litigation(
     run: Run = subprocess.run,
     deadline: float | None = None,
 ) -> str:
-    """One sitting of one litigation task. Returns the ending (bin/ops-coordinator-run reads it)."""
-    del make_worker, cap_usd  # the task runs its own reads under its own caps (the firm's, from the seat)
+    """One sitting of one litigation job. Returns the ending (bin/ops-workrunner-run reads it)."""
+    del make_worker, cap_usd  # the job runs its own reads under its own caps (the firm's, from the seat)
     home.mkdir(parents=True, exist_ok=True)
     if (home / DELIVERED).is_file():
         return "already_delivered"
@@ -347,7 +347,7 @@ class Held(Exception):
 
 def _paused(v: dict[str, Any]) -> str:
     """The word of a run whose write the seat held (``seat_paused``, or its limit's word), or "". Nothing of that write
-    was sent, and the task goes on from the stage it was in. Its verdict names the class that was raised: any class of
+    was sent, and the job goes on from the stage it was in. Its verdict names the class that was raised: any class of
     a held write is one (tasks/workspace_seat.py ``hold_named``)."""
     from tasks import workspace_seat  # pyright: ignore[reportMissingImports] - the task runner
 
@@ -370,10 +370,10 @@ def _sit(task_id: str, home: Path, seat: SeatCall, run: Run, deadline: float | N
     jd = lay_out(home, env, got)
     files = got.get("state")
     # Only the seat's own count says how much state it holds: an answer without one (a seat a release behind,
-    # or a reply cut short) is never read as "none", so missing or empty state is never taken for the kind's.
+    # or a reply cut short) is never read as "none", so missing or empty state is never taken for the lane's.
     count = got.get("state_count")
     if not seed_state(home, files, count):
-        # Never a list from empty state while the seat holds the kind's: that re-reads every matter at full
+        # Never a list from empty state while the seat holds the lane's: that re-reads every matter at full
         # cost and loses what the last list carried. Held on the seat, SMD paged, the reply wakes as held.
         why = f"{STATE_NOT_SEEDED}: the seat holds {count} state files and the workspace could not lay them all"
         return ended(seat, home, task_id, {"verdict": "held", "stage": "state", "cents": 0, "reason": why})
@@ -394,7 +394,7 @@ def _sit(task_id: str, home: Path, seat: SeatCall, run: Run, deadline: float | N
 
 
 def ended(seat: SeatCall, home: Path, task_id: str, v: dict[str, Any]) -> str:
-    """A verdict handed to the kind's own report on the seat; the ending."""
+    """A verdict handed to the lane's own report on the seat; the ending."""
     told = seat("litigation_deliver", {"task": task_id, "verdict": v})
     if not told.get("ok"):
         return f"litigation_{told.get('error')}"
@@ -443,7 +443,7 @@ def build(blocks: list[dict[str, Any]], *, home: Path, seat: SeatCall, run: Run 
 
 
 def lists_of(row: dict[str, Any]) -> list[dict[str, Any]]:
-    """The lists among a request's tasks, each ``{"id": its own row in the kind's ledger, "envelope": what the seat
+    """The lists among a request's tasks, each ``{"id": its own row in the lane's ledger, "envelope": what the seat
     settled, ...}``."""
     tasks = row.get("tasks") or handed.tasks_of(row.get("envelope") or {})  # the second: a seat not updated yet
     return [t for t in tasks if t["work_kind"] == WORK_KIND.work_kind]
@@ -458,7 +458,7 @@ def _built(row: str, env: dict[str, Any], home: Path, seat: SeatCall, run: Run, 
     from tasks import proof_mode  # pyright: ignore[reportMissingImports] - the task runner
 
     jd = home / TASK / row
-    # The seat opens the list's row in the kind's ledger on this first note; ``inputs`` refuses an id with none.
+    # The seat opens the list's row in the lane's ledger on this first note; ``inputs`` refuses an id with none.
     if not seat("litigation_progress", {"task": row, "marker": f"running_{stages_done(jd)}"}).get("ok"):
         raise Stopped("the seat did not open the list's record. Start it again.")
     # Read as the dry sitting reads one: the workspace never takes a request's row.
@@ -523,7 +523,7 @@ def _own_cost(home: Path, usd: float) -> None:
 
 
 def commit(home_root: Path) -> None:
-    """The task's closing step, once, for every request here whose built list the roles have delivered: each matter's
+    """The job's closing step, once, for every request here whose built list the roles have delivered: each matter's
     last delivered values, which the next list goes by. In the order they were built. One that cannot be marked stops
     no list: it is tried again at the next, which until then reads those matters over."""
     done = [(json.loads(p.read_text(encoding="utf-8")), p) for p in home_root.glob(f"*/{BUILT}")]
@@ -568,16 +568,16 @@ WORK_KIND = WorkKindTask(
     work_kind="litigation", envelope_op="litigation_envelope", envelope_file=ENVELOPE, driver=run_litigation
 )
 
-#: The task id of the seat's reads with no task (tasks/litigation/workspace_task.py ``SEED``).
+#: The job id of the seat's no-job reads (tasks/litigation/workspace_task.py ``SEED``).
 SEED = "seed"
 
 
 def seed(seat: SeatCall, home_root: Path) -> tuple[int, dict[str, Any]]:
-    """The seat's kind state and store of paid text laid on this workspace with no task and no model, before
+    """The seat's lane state and store of paid text laid on this workspace with no job and no model, before
     its first list, through the same seat calls a list's sitting makes. (exit code, counts): 0 when both are
     held here (laid now or before), 1 when either copy failed (nothing marked, tried again by the next seed or
     the next list, which is held rather than run from empty state)."""
-    home = home_root / SEED  # a task's home beside the others: the kind's data is beside them too
+    home = home_root / SEED  # a job's home beside the others: the lane's data is beside them too
     sd = state_dir(home)
     if (sd / SEEDED).is_file():
         state_ok, n = True, int(json.loads((sd / SEEDED).read_text(encoding="utf-8")).get("files") or 0)
@@ -592,7 +592,7 @@ def seed(seat: SeatCall, home_root: Path) -> tuple[int, dict[str, Any]]:
 
 def main(argv: list[str] | None = None) -> int:
     """``python -m document_deliverables.support.litigation_sitting seed | build <row> | commit --seat-app <app> --repo
-    <checkout> --home <dir>``, as ops on the firm's workspace (the workspace's own seat token and checkout).
+    <checkout> --home <dir>``, as ops on the firm's workspace (the work runner's own seat token and checkout).
     ``seed`` prints counts only; ``build`` its one line; ``commit`` nothing."""
     import argparse
 
@@ -605,7 +605,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("row", nargs="?", default="")
     ap.add_argument("--seat-app", required=True)
     ap.add_argument("--repo", required=True, help="this workspace's checkout")
-    ap.add_argument("--home", required=True, help="the workspace's task homes (~/workrunner)")
+    ap.add_argument("--home", required=True, help="the work runner's job homes (~/workrunner)")
     a = ap.parse_args(argv)
     if (a.verb == "build") != bool(a.row):
         ap.error("build takes the request's row, and nothing else does")

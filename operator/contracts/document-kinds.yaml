@@ -4,7 +4,7 @@
 #
 # WHY THIS EXISTS (design 2026-11-06, docs/plans/document-library). The same
 # list was written in five places and they disagreed: seven kinds in the
-# connector's renderer, five in the drafting kind of work, six in a test, the drafting
+# connector's renderer, five in the drafting lane, six in a test, the drafting
 # discipline and the library establishment skill. A kind added in one place and
 # not another is a kind a firm can ask for and not get. This file is the list;
 # tests/document-kinds-registry.test.ts fails when any copy disagrees with it.
@@ -18,28 +18,28 @@
 #   produced_by    the paths that make it today:
 #                    chat_tool     render_docx_draft in a chat turn
 #                                  (smokeball_connector/server.py), every kind
-#                    drafting_task  the drafting kind's request
+#                    drafting_task  the drafting lane's request
 #                                  (workspace_broker/drafting_ledger.py): handed
 #                                  to the firm's ops workspace at intake
 #                                  (workspace_broker/task_intake.py), else queued
 #                                  on the seat for the workspace to run
-#                    demand_task    the demand kind's request, the same two ways
+#                    demand_task    the demand lane's request, the same two ways
 #                                  (workspace_broker/demand_ledger.py)
 #                    chronology_task  the chronology request, the same two ways
-#                                  (packs/law_ca/chronology on the task frame);
+#                                  (packs/law_ca/chronology on the job frame);
 #                                  no chat turn makes it, so it is not one of
 #                                  the renderer's classes
 #                    workspace_lead  a request handed to the firm's ops
 #                                  workspace, drafted there by its lead from
 #                                  the library slot of the kind's name
 #                                  (document_deliverables/support/row_library.py,
-#                                  ``row_tools library``), with no task recipe
+#                                  ``row_tools library``), with no job recipe
 #
 # EVERY KIND TAKES EXAMPLES (2026-12-22). The workspace's roles are given any
 # kind's library slot, the firm's finished papers of it included, so every slot
 # of this list is one the firm's own finals are stocked into (stock.py and
 # library_accept.py EXAMPLE_KINDS, and the library keeper's rule for each,
-# firmbase/hunt_rules.py RULES). Until then only a task's kinds took examples,
+# firmbase/hunt_rules.py RULES). Until then only a job's kinds took examples,
 # and a firm's complaints had no slot at all: three were drafted with none.
 #
 # NOT HERE, deliberately: the firm's fill-in forms (rep letters, fax covers, DMV
@@ -148,10 +148,10 @@ kinds:
     produced_by: [chat_tool]
     reader: internal
 
-  # The medical chronology of a matter, made by the chronology task from the
+  # The medical chronology of a matter, made by the chronology job from the
   # matter's records (2026-12-07), never in a chat turn. Declared so a firm's
   # Document Library can hold its chronology base and finished chronologies
-  # (tasks library-stock --kind medical_chronology), which the task reads.
+  # (jobs library-stock --kind medical_chronology), which the job reads.
   - key: medical_chronology
     library_title: Medical Chronology
     variants: []
@@ -182,7 +182,7 @@ kinds:
   # The pleadings a court files that open or answer a case (2026-12-22): the firm
   # asked for three complaints and its library had no slot for one. Each is
   # drafted by the workspace's roles from the firm's own filed pleadings of the
-  # kind, the attorney's caption and signature theirs; no task recipe makes one.
+  # kind, the attorney's caption and signature theirs; no job recipe makes one.
   - key: complaint
     library_title: Complaint
     variants: []

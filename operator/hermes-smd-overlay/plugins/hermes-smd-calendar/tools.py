@@ -230,7 +230,7 @@ def _send(kind: str, event: StoredEvent, seat: seat_mod.Seat, session_id: str) -
         outcome["say"] = (
             "The calendar change is recorded on this seat, but whether the invitation "
             "went out is unknown: the connection to the mail service failed after it was "
-            "handed. Do not send it again; SMD is checking. Tell the person you are "
+            "handed over. Do not send it again; SMD is checking. Tell the person you are "
             "checking, without naming anyone else, and do not say it was sent or that it was not."
         )
     else:

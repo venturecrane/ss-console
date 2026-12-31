@@ -1,16 +1,16 @@
-"""The chronology kind of work: a kind of the task runner like the others, with no run of its own.
+"""The chronology lane: a lane of the jobs runner like the others, with no run of its own.
 
-Until 2026-11-04 this kind of work WAS the runner's base class (``daemon.Daemon``), so
+Until 2026-11-04 this lane WAS the runner's base class (``daemon.Daemon``), so
 the runner core imported the chronology's firm config, coverage, allowance and
-update modules, and every other kind of work inherited them. It is a subclass now, and
-the core imports no kind of work (``tests/test_runner_core_imports_no_work_kind.py``).
+update modules, and every other lane inherited them. It is a subclass now, and
+the core imports no lane (``tests/test_runner_core_imports_no_work_kind.py``).
 
 Since 2026-12-12 it starts no child: the firm's workspace makes every
-chronology (packs/law_ca/chronology) and the seat's own run (``tasks run``, its
-stages and gates) is removed. The kind of work never admits a task (``RUNS_ON_SEAT``
+chronology (packs/law_ca/chronology) and the seat's own run (``jobs run``, its
+stages and gates) is removed. The lane never admits a job (``RUNS_ON_SEAT``
 false, ``work_kind_proof.admits``): each waits under ``task_for_workspace: <key>`` until
 the workspace takes it (``workspace_task.py``) and delivers it
-(``deliver_by_smd.py``, which builds this kind of work to record the delivery and
+(``deliver_by_smd.py``, which builds this lane to record the delivery and
 compose its wake).
 
 What is the chronology's own, and lives here:
@@ -19,8 +19,8 @@ What is the chronology's own, and lives here:
   (``_compose_wake``).
 
 Its on-disk names are UNCHANGED from when it was the base class: the queue is
-``<run_dir>/queue``, the task dirs ``<run_dir>/jobs``, the beat
-``heartbeat.json`` and the tick ``tick``. Held tasks and the seat self-test read
+``<run_dir>/queue``, the job dirs ``<run_dir>/jobs``, the beat
+``heartbeat.json`` and the tick ``tick``. Held jobs and the seat self-test read
 them; a later volume release renames them (ADR 0103).
 """
 
@@ -66,7 +66,7 @@ class MedchronWorkKind(Daemon):
     #: Explicit firm-config path; None resolves the env/default the seat uses (``allowance.py``).
     firm_config: str | None = None
     WORK_KIND = "medchron"
-    #: No child: every task waits for the firm's workspace (``work_kind_proof.admits``).
+    #: No child: every job waits for the firm's workspace (``work_kind_proof.admits``).
     RUNS_ON_SEAT = False
     #: Every record carries a run block (``run_record.py``, ``bin/work-health.py --runs``).
     RUN_RECORD = True
@@ -105,7 +105,7 @@ class MedchronWorkKind(Daemon):
         # Code-authored: an update INTO the delivered chronology says so.
         upd = ["Request: update into the delivered chronology."] if isinstance(env.get("update"), dict) else []
         lines = [
-            f"Run the {SKILL} skill's DELIVER mode for chronology task {task_id}.",
+            f"Run the {SKILL} skill's DELIVER mode for chronology job {task_id}.",
             load_line(SKILL),
             f"Outcome: {state}. Matter number: {matter_no}.",
             # SMD's redo: the seat sends its one-sentence reply in code
@@ -131,7 +131,7 @@ class MedchronWorkKind(Daemon):
 
 
 def build_work_kind(d: Daemon) -> MedchronWorkKind:
-    """The chronology kind of work on the seat's shared settings (``daemon.build``)."""
+    """The chronology lane on the seat's shared settings (``daemon.build``)."""
     return MedchronWorkKind(
         run_dir=d.run_dir,
         broker=d.broker,
@@ -150,7 +150,7 @@ def build_work_kind(d: Daemon) -> MedchronWorkKind:
 
 
 def build() -> MedchronWorkKind:
-    """The chronology kind of work as the seat runs it, for the chronology's own CLIs
+    """The chronology lane as the seat runs it, for the chronology's own CLIs
     (``allowance``, the ``*_decide`` tools, the backfills, deliver-by-SMD)."""
     return build_work_kind(daemon_mod.build())
 
@@ -159,7 +159,7 @@ def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float)
     work_kind = build_work_kind(d)
     t = threading.Thread(target=work_kind.run_forever, args=(stop, poll_seconds), name="medchron-kind", daemon=True)
     t.start()
-    logger.info("medchron kind up: queue=%s tasks=%s", work_kind.queue, work_kind.tasks)
+    logger.info("medchron lane up: queue=%s jobs=%s", work_kind.queue, work_kind.tasks)
     return t
 
 

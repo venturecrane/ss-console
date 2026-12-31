@@ -54,7 +54,7 @@ def _zone_yaml(tmp_path, monkeypatch, zone: str | None) -> None:
 
 # ---- the set type, recorded ------------------------------------------------------------------
 def test_the_set_types_are_the_drafting_work_kinds_keys():
-    """The closed list is the kind's: read the runner's own file, not a copy."""
+    """The closed list is the lane's: read the runner's own file, not a copy."""
     work_kind = Path(__file__).resolve().parents[2] / "runners/tasks/tasks/drafting/set_types.py"
     tree = ast.parse(work_kind.read_text("utf-8"))
     (keys,) = [
@@ -100,7 +100,7 @@ def test_a_set_type_that_binds_nothing_is_refused(item, needle):
 def test_example_1_the_store_carries_the_set_type_and_the_replaced_id(tmp_path, monkeypatch):
     """Rule a1b2c3d4 re-recorded for form interrogatories: the new rule names
     the set type and carries the old id as an alias, through the reader the
-    kinds use."""
+    lanes use."""
     rule = _adj(
         text=SAID,
         doc_kinds=["discovery_response"],

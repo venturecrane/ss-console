@@ -17,7 +17,7 @@ the next action. The digest points; it never acts.
 what `trial-binder-assembler` is. The owner is the task's assignee or the matter's
 responsible person, by name (from `get_matter` `personResponsibleStaffId` and
 `get_staff`), or "the Operator" for an item the Operator itself is chasing or
-tracking. Never a skill's name, and never "the deadline tracker".
+tracking. Never a skill's name, and never "the deadline lane".
 
 **Dates the firm's way**: "Oct 2", or "Oct 2, 2026" when the year is not this year;
 never "2026-10-02", in the note and in any email.

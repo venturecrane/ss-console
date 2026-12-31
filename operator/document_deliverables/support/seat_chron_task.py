@@ -1,21 +1,21 @@
-"""Carry one medical chronology waiting on a firm's seat through the workspace, in the firm's workspace.
+"""Carry one medical chronology waiting on a firm's seat through the work runner, in the firm's workspace.
 
-Called by seat_task ``run_task`` for a task of the chronology kind's own queue (a
-chronology whose kind of work the seat's old route no longer runs waits there,
+Called by seat_task ``run_task`` for a job of the chronology lane's own queue (a
+chronology whose lane the seat's old route no longer runs waits there,
 ``lane_unproven``). One SITTING is one run of this driver, inside the claim's
 wall clock; a chronology of thousands of pages takes several.
 
 At every sitting:
 
-1. The envelope is read once and kept in the task's home (``envelope.json``):
-   the matter, each client (a joint matter's clients are one runner task each,
+1. The envelope is read once and kept in the job's home (``envelope.json``):
+   the matter, each client (a joint matter's clients are one runner job each,
    in a runner state of their own, run one after the other), the request's
    message id, an update's block.
-2. The seat's limits are read again (seat_chron ``chron_facts``): the per-task
-   cap is each client's runner task's cost cap (divided among the clients), the
+2. The seat's limits are read again (seat_chron ``chron_facts``): the per-job
+   cap is each client's runner job's cost cap (divided among the clients), the
    month's budget left is the runner's allowance (one chronology runs at a
    time on a workspace, so it is exact), the cycle's pages left with the overage
-   pages SMD approved for this task are the kind's ``pages_left``. Reaching the cap or the month's budget ends the
+   pages SMD approved for this job are the kind's ``pages_left``. Reaching the cap or the month's budget ends the
    sitting held (``cost_limit:<setting>``), mailed to team@, never a question
    to the firm.
 3. Before the matter is pulled, the disk floor: free space on the volume at
@@ -24,7 +24,7 @@ At every sitting:
 4. The inputs are laid out once on the volume (``<home>/inputs``): the matter's
    files, the records manifest with page texts and images (chron_records.py),
    the library and rules, and for an update the covered set.
-5. The runner drives each client's task. At every new batch boundary the seat's
+5. The runner drives each client's job. At every new batch boundary the seat's
    progress line is written. PAUSE_BEFORE_S before the claim's wall a drain is
    asked, the running step stops at its next batch boundary, and the sitting
    ends ``continue:<marker>``, as does a usage limit met after progress. The
@@ -32,8 +32,8 @@ At every sitting:
    hold it. A sitting in which nothing moved because every account was at its
    usage limit ends ``waiting_usage:<marker>`` instead: never a stall, offered
    again after the limit's wait. Every progress note, and the note any held
-   or continued ending leaves, carries the task's recorded cost so far
-   (``--cents``), so the month budget sees a running task.
+   or continued ending leaves, carries the job's recorded cost so far
+   (``--cents``), so the month budget sees a running job.
 6. No question the kind asks is sent to the firm (its answer cannot be read by
    code yet): each ends the sitting held for SMD, the seat row still taken and
    its last progress line kept (the code is in the ending), with the same ending every
@@ -41,7 +41,7 @@ At every sitting:
    <approved>_approved`` (the row held on the allowance once), or
    ``needs_smd:<code>``. chron_waits.py says what clears each.
 7. Every client finished: the files filed, read back, are recorded once as the
-   task's delivery (seat_chron ``chron_deliver``, dry run then confirm), with
+   job's delivery (seat_chron ``chron_deliver``, dry run then confirm), with
    the covered set (only files every page of which is in a settled batch), the
    pages read of each, and the run's own cost.
 """
@@ -91,7 +91,7 @@ from document_deliverables.support.sitting import as_marker
 from document_deliverables.support.sitting import end_code as end_code
 from document_deliverables.support.sitting_end import read_ending
 
-#: The paid route (the real chronology task a firm's request starts):
+#: The paid route (the real chronology job a firm's request starts):
 #: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
 #: (paid_guard.py, tests/test_paid_guard.py).
 PAID_ROUTE = True
@@ -103,7 +103,7 @@ ENVELOPE = "envelope.json"
 
 
 def is_chronology(home: Path) -> bool:
-    """Whether this task's home is a chronology's: its envelope was kept on a first sitting."""
+    """Whether this job's home is a chronology's: its envelope was kept on a first sitting."""
     return (home / ENVELOPE).is_file()
 
 
@@ -136,7 +136,7 @@ def progress_of(st: store.Store, task_id: int) -> tuple[int, int, int] | None:
 
 
 def marker_of(st: store.Store, task_id: int) -> str:
-    """How far the task has got, for the pickup (``continue:<marker>``): the seat's own progress text
+    """How far the job has got, for the pickup (``continue:<marker>``): the seat's own progress text
     (workspace.py ``marker``) once the batches are planned, and past the reading the step reached and its
     settled runs, so a long write or cite that pauses is not read as no progress."""
     row = store.task(st.conn, task_id)
@@ -156,7 +156,7 @@ def marker_of(st: store.Store, task_id: int) -> str:
 
 
 class Sitting(sitting.Sitting):
-    """One sitting of one chronology task: what the seat said at its start, and each client's runner state."""
+    """One sitting of one chronology job: what the seat said at its start, and each client's runner state."""
 
     work_kind = "chron"
 
@@ -168,7 +168,7 @@ class Sitting(sitting.Sitting):
         self.matter_id = str(env["matter"]["id"])
         #: This sitting's allowance check before filing: None until run, "passed", "allowance" or a read's code.
         self.gate: str | None = None
-        #: The new files' digest when this sitting laid the matter out again for a waiting task; "" otherwise.
+        #: The new files' digest when this sitting laid the matter out again for a waiting job; "" otherwise.
         self.refreshed = ""
         #: The workspace's store of transcribed pages (chron_page_store.py); None without the task runner.
         self.page_store = chron_page_store.open_store()
@@ -178,7 +178,7 @@ class Sitting(sitting.Sitting):
 
     def stopped(self, st: store.Store, task_id: int) -> bool:
         """The volume full (a page picture or a cut could not be made), or, before anything is filed, the
-        task's pages past what the seat now allows. Nothing is filed after this answers True."""
+        job's pages past what the seat now allows. Nothing is filed after this answers True."""
         if super().stopped(st, task_id):
             return True
         if self.gate is None and store.task(st.conn, task_id)["cursor_step"] in GATE_STEPS:
@@ -218,7 +218,7 @@ def runner_for(
     s: Sitting, unit: dict[str, Any], worker: Worker, tools: chron_records.PdfTools, ask: str,
     pause: float | None = None,
 ) -> tuple[Runner, store.Store, int]:  # fmt: skip
-    """Each client's runner, its store and its runner task (submitted once, under the seat task and the client).
+    """Each client's runner, its store and its runner job (submitted once, under the seat job and the client).
     ``pause``: the sitting's pause point; no batch round is waited on past it (direct_model ``deadline``)."""
     name = str(unit["unit"])
     state = s.state_dir(name)
@@ -271,7 +271,7 @@ def run_chron(
     tools: chron_records.PdfTools | None = None,
     pause_at: float | None = None,
 ) -> str:
-    """One sitting of one chronology task. Returns the ending code (bin/ops-coordinator-run reads it)."""
+    """One sitting of one chronology job. Returns the ending code (bin/ops-workrunner-run reads it)."""
     home.mkdir(parents=True, exist_ok=True)
     if envelope is not None and not is_chronology(home):
         write_whole(home / ENVELOPE, json.dumps(envelope))
@@ -315,7 +315,7 @@ def run_chron(
     end = sit(s, make_worker, tools, pause_at)
     report_measures(s)
     if not end.startswith(("delivered", "could_not_")) or end.startswith(sitting.END_NOT_WRITTEN):
-        # Held, waiting or continued: the seat row carries the task's cost as it stands (the month budget).
+        # Held, waiting or continued: the seat row carries the job's cost as it stands (the month budget).
         s.note(s.last_marker or "start")
     return end
 
@@ -348,11 +348,11 @@ def sit(s: Sitting, make_worker: Callable[[], Worker], tools: chron_records.PdfT
 def drive_unit(
     s: Sitting, unit: dict[str, Any], worker: Worker, tools: chron_records.PdfTools, ask: str, pause: float
 ) -> str:
-    """One client's task driven as far as it goes this sitting; its ending. Past the page allowance on a seat
+    """One client's job driven as far as it goes this sitting; its ending. Past the page allowance on a seat
     whose firm set ``proceed`` (chron_waits ``overage_proceeds``), the setting's approval is recorded once and
-    the task driven again at once: it never waits for SMD (2026-12-08, the Captain's standing rule)."""
+    the job driven again at once: it never waits for SMD (2026-12-08, the Captain's standing rule)."""
     for turn in (1, 2):
-        s.gate = None  # each client's task is checked against the seat before it files, with every page so far
+        s.gate = None  # each client's job is checked against the seat before it files, with every page so far
         runner, st, task_id = runner_for(s, unit, worker, tools, ask, pause)
         runner.start()
         try:
@@ -371,8 +371,8 @@ def drive_unit(
 
 
 def keep_pages(s: Sitting, st: store.Store, unit: dict[str, Any], task_id: int) -> int:
-    """Every page the client's task transcribed so far, into the workspace's page store (chron_page_store.py), so
-    no later task pays to transcribe it again. At every sitting's end, whatever it ended in; an economy, never a
+    """Every page the client's job transcribed so far, into the workspace's page store (chron_page_store.py), so
+    no later job pays to transcribe it again. At every sitting's end, whatever it ended in; an economy, never a
     gate: a store that cannot be written is passed by."""
     row = st.conn.execute(
         "SELECT result_json FROM step_results WHERE job_id = ? AND step = 'labels' ORDER BY generation DESC LIMIT 1",
@@ -392,8 +392,8 @@ def keep_pages(s: Sitting, st: store.Store, unit: dict[str, Any], task_id: int) 
 
 
 def after(s: Sitting, unit: dict[str, Any], end: str) -> str:
-    """A client's task that did not finish this sitting: the allowance question held on the seat's own
-    allowance wait, anything else as every kind's (sitting.py ``after``)."""
+    """A client's job that did not finish this sitting: the allowance question held on the seat's own
+    allowance wait, anything else as every lane's (sitting.py ``after``)."""
     if end == f"needs_firm:{ALLOWANCE_QUESTION}":
         return hold_allowance(s)
     return sitting.after(s, end)

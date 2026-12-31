@@ -1,19 +1,19 @@
-"""Broker-owned ledger for "set up our ..." tasks: the drafting kind's second kind
+"""Broker-owned ledger for "set up our ..." jobs: the drafting lane's second kind
 (``runners/tasks/tasks/library_setup_work_kind.py``), on its own table in the drafting
-kind's database file.
+lane's database file.
 
 WHY ITS OWN TABLE. A drafting row is a document on a client matter, metered by
-the cycle's allowance, one unfinished per class per matter. A setup task reads
+the cycle's allowance, one unfinished per class per matter. A setup job reads
 across the firm's matters, files nothing, costs nothing and names no client
 matter: its filing target is the firm's own library matter. Stretching
 ``drafting_tasks`` would have to bend all three rules.
 
-SERVED THROUGH THE DRAFTING VERBS. The kind reads and records a setup task with
+SERVED THROUGH THE DRAFTING VERBS. The lane reads and records a setup job with
 ``drafting_task_status`` / ``drafting_task_record`` (``drafting_verbs.
 drafting_dispatch`` hands a setup id here), and the reply binding reads it
-through ``DraftingOrSetup``, so a setup task's reply rides the drafting task's
+through ``DraftingOrSetup``, so a setup job's reply rides the drafting job's
 code-sent reply (``reply_text.CODE_SENT_KINDS``) in the words of
-``library_setup_wording``. Audit rows reuse the drafting task's types, with
+``library_setup_wording``. Audit rows reuse the drafting job's types, with
 ``task_kind: library_setup`` in their metadata.
 
 STATES:
@@ -26,7 +26,7 @@ STATES:
 is never replied on (not a replyable state). ``delivered`` is a reply owed.
 ``held`` and ``failed`` are SMD's; the firm is told nothing.
 
-THE ROW holds ids, codes, counts, dates and the report the task recorded: no
+THE ROW holds ids, codes, counts, dates and the report the job recorded: no
 document text and no file name.
 """
 
@@ -42,10 +42,10 @@ from .audit_ledger import _iso_utc, _ulid
 from .work_kind_ledger import ReplyOnce, StateRecord
 
 TASK_KIND = "library_setup"
-#: Every kind the drafting task makes, in the document-kind registry's order
+#: Every kind the drafting job makes, in the document-kind registry's order
 #: (``runners/tasks/tasks/library_setup.KINDS``, pinned equal by test).
 KINDS = ("discovery_set", "discovery_response", "mediation_brief", "memo", "depo_outline")
-#: "Set up the document library": one task, one list per kind in ``KINDS``.
+#: "Set up the document library": one job, one list per kind in ``KINDS``.
 LIBRARY = "library"
 MAX_POINT = 200
 STATES = ("submitted", "running", "observed", "delivered", "held", "failed")
@@ -82,7 +82,7 @@ ADDED_COLUMNS = {
     "attorney_name": "TEXT",
     "attorney_key": "TEXT",
     "run_id": "TEXT",
-    # What a list task was pointed at: "matter:<number>" or "name" (the words are
+    # What a list job was pointed at: "matter:<number>" or "name" (the words are
     # in its queue file only: a file's name can carry a client's).
     "pointed": "TEXT",
 }
@@ -121,7 +121,7 @@ class Underway(ValueError):
     """A setup of this kind, for this attorney or the firm, has not finished."""
 
     def __init__(self, task_id: str) -> None:
-        super().__init__(f"library setup task {task_id} is underway")
+        super().__init__(f"library setup job {task_id} is underway")
         self.task_id = task_id
 
 
@@ -185,8 +185,8 @@ def pointed_of(env: dict[str, Any]) -> str | None:
 
 
 def queue_record(env: dict[str, Any], task_id: str, library_number: str, live: bool) -> dict[str, Any]:
-    """The runner's task file. ``document_class`` is the kind, so the drafting
-    kind's own reads of a class (its wake, its card) name the right one."""
+    """The runner's job file. ``document_class`` is the kind, so the drafting
+    lane's own reads of a class (its wake, its card) name the right one."""
     return {
         "kind": TASK_KIND,
         "task_id": task_id,
@@ -203,7 +203,7 @@ def queue_record(env: dict[str, Any], task_id: str, library_number: str, live: b
 
 
 class SetupLedger(StateRecord, ReplyOnce):
-    """The library setup kind on the shared ledger (``work_kind_ledger``), on the
+    """The library setup lane on the shared ledger (``work_kind_ledger``), on the
     drafting ledger's file: its table, its DDL, its row as the reply chain
     reads it, and its UPDATE."""
 
@@ -285,7 +285,7 @@ class SetupLedger(StateRecord, ReplyOnce):
 
 
 class DraftingOrSetup:
-    """The drafting ledger as the reply binding reads it: a setup task's id reads
+    """The drafting ledger as the reply binding reads it: a setup job's id reads
     its setup row; every other id, and everything else, is the drafting ledger."""
 
     def __init__(self, drafting: Any, setup: SetupLedger) -> None:

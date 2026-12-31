@@ -1,6 +1,6 @@
-"""Authored kind memory caps: ``customer.yaml`` ``machine.lane_memory_mb``.
+"""Authored lane memory caps: ``customer.yaml`` ``machine.lane_memory_mb``.
 
-Every kind child runs under a memory cgroup cap, and the caps plus a 512 MiB
+Every lane child runs under a memory cgroup cap, and the caps plus a 512 MiB
 gateway reserve must fit the Machine (boot smoke
 ``kind-memory-caps-leave-gateway-reserve``). The code defaults (medchron
 2.5 GiB, the demand cgroup 1 GiB) assume a 4 GB guest. A seat on a smaller
@@ -11,7 +11,7 @@ guest authors lower caps instead of paying for a bigger one:
       lane_memory_mb: {medchron: 1024, demand: 512}
 
 ``medchron`` caps the chronology cgroup. ``demand`` caps the demand cgroup,
-which the drafting, litigation and negotiation kinds of work share (each
+which the drafting, litigation and negotiation lanes share (each
 may create it at its own cap when it runs first, so all four get the same value). Unauthored,
 or a value outside the validator's bounds, means the code default exactly.
 
@@ -35,8 +35,8 @@ from . import seat_config
 MIN_MIB = 256
 MAX_MIB = 8192
 
-#: The env each authored kind cap becomes. The demand cgroup is shared, so
-#: every kind of work that can create it reads the same value.
+#: The env each authored lane cap becomes. The demand cgroup is shared, so
+#: every lane that can create it reads the same value.
 WORK_KIND_ENVS: dict[str, tuple[str, ...]] = {
     "medchron": ("SMD_MEDCHRON_MEMORY_MAX_BYTES",),
     "demand": (
@@ -49,7 +49,7 @@ WORK_KIND_ENVS: dict[str, tuple[str, ...]] = {
 
 
 def authored_bytes(doc: Any) -> dict[str, int]:
-    """Kind of work -> cap in bytes, for each kind of work the customer.yaml authors validly."""
+    """Lane -> cap in bytes, for each lane the customer.yaml authors validly."""
     machine = doc.get("machine") if isinstance(doc, dict) else None
     work_kinds = machine.get("lane_memory_mb") if isinstance(machine, dict) else None
     if not isinstance(work_kinds, dict):

@@ -132,7 +132,7 @@ label="chase-config-missing", authored_date="")`) after the single surface. The
 ## Dedup - the chase's internal escalation points, it does not duplicate
 
 Before the ceiling hand-off (or any internal red-flag) restates an item that the
-daily digest or the deadline tracker is already escalating, render a one-line
+daily digest or the deadline lane is already escalating, render a one-line
 pointer instead of a full re-listing, so the same verification does not produce
 overlapping morning emails. "Under active escalation" is read from the shared
 `escalation_ledger.py` state (a `fired`/`chased` from another skill on the same
@@ -146,7 +146,7 @@ no routine, and carries no date from the ledger (the identifier gate refuses one
 Deadline-proximity on an unsigned verification is owned by
 `deadline-miss-escalator` (it pulls verification response deadlines with the rest
 of the firm's authored dates). The chase does not re-escalate a nearing deadline;
-it points to the deadline tracker. The chase's OWN trigger is the attempt ceiling.
+it points to the deadline lane. The chase's OWN trigger is the attempt ceiling.
 
 ## A matter with nothing to report, and the facts line
 

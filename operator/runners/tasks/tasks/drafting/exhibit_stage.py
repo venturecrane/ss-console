@@ -1,15 +1,15 @@
-"""The exhibit build inside a response task: priced at scope, read and built before drafting.
+"""The exhibit build inside a response job: priced at scope, read and built before drafting.
 
 WHY (plan 2026-12-01, "The design"). The firm asked for the exhibit PDFs with
 every response to requests for production. ``exhibits`` decides every page at
-$0; this module is the task's side of it:
+$0; this module is the job's side of it:
 
 * :func:`price` (at the scope stage, before anything is paid): the code read
   with the reads this matter already has, then the price of the picture reads
   left and of the looks code already knows it needs (``exhibit_reads.price``,
-  one ask each) added to the task's own estimate
-  (``response_cost.add_exhibits``). When the task with the exhibits would pass
-  the firm's limits and the task without them would not, the exhibits are held
+  one ask each) added to the job's own estimate
+  (``response_cost.add_exhibits``). When the job with the exhibits would pass
+  the firm's limits and the job without them would not, the exhibits are held
   and nothing is spent on them (Example 7).
 * :func:`stage` (after transcription, before the units are drafted, so no
   response cites a document the build left out): the picture reads; then the
@@ -20,7 +20,7 @@ Every decision is code: a look returns a value from a closed list and
 :data:`WHOSE_OF` says what it means.
 
 A hold (:func:`hold`) never takes the responses down. The exhibit plan and the
-page map are set aside, so every reader of ``exhibit_plan.load`` sees a task
+page map are set aside, so every reader of ``exhibit_plan.load`` sees a job
 with no exhibit table: the responses are drafted and filed as for a firm with
 none, and the index is not written. The delivered verdict carries
 ``exhibit_hold: <why>`` (``outcome``), SMD is paged by work health, and the
@@ -43,7 +43,7 @@ from .outcome import DraftingFailed
 HOLD = X.HOLD
 #: The price and its page counts, written at scope (``response_cost`` holds the sum).
 PRICE = "exhibits-price.json"
-#: Where a held task's plan and page map go: kept for SMD, read by nothing.
+#: Where a held job's plan and page map go: kept for SMD, read by nothing.
 HELD_PLAN, HELD_MAP = "exhibits.held.json", "exhibit_pages.held.json"
 #: An exhibit that loses more than this share of the pages of the documents it
 #: still holds is held, never filed: a check against a decision that strips the
@@ -64,14 +64,14 @@ class Held(Exception):
 
 
 # ---- when it runs ---------------------------------------------------------------------------
-#: The kind-proof key of a response task that builds its exhibits (``work_kind_proof.work_kind_key``).
+#: The lane-proof key of a response job that builds its exhibits (``work_kind_proof.work_kind_key``).
 KEY = "document-drafter.discovery_response_exhibits"
 
 
 def proven(run_dir: Path | None = None) -> bool:
     """The exhibit build may run on this seat: a proof run, or its key proven
     (``kind-proofs.yaml``). Until then a firm with the switch on gets what it
-    gets today, and its ``rules_without_code`` entry still stops the task."""
+    gets today, and its ``rules_without_code`` entry still stops the job."""
     from .. import work_kind_proof, proof_mode, seat_layout
 
     if proof_mode.active():
@@ -90,7 +90,7 @@ def wanted(data: Path, firm_data: dict[str, Any] | None, units: list[dict[str, A
 
 
 def mark_envelope(task_dir: Path) -> None:
-    """The task's envelope says ``exhibits``, so ``work_kind_proof.work_kind_key`` reads
+    """The job's envelope says ``exhibits``, so ``work_kind_proof.work_kind_key`` reads
     this path's key for the proof result. Never raises."""
     p = Path(task_dir) / "envelope.json"
     try:
@@ -123,31 +123,31 @@ def _joint(facts: dict[str, Any]) -> bool:
     return len([n for n in facts.get("client_names") or [] if str(n).strip()]) > 1
 
 
-# ---- the task's cap -------------------------------------------------------------------------
-#: The price file's record of the cap the task runs under, written when the
+# ---- the job's cap -------------------------------------------------------------------------
+#: The price file's record of the cap the job runs under, written when the
 #: exhibits are priced in (:func:`price`) and read back by every later process
-#: of the task (:func:`resume_cap`). Absent: the task's ordinary cap.
+#: of the job (:func:`resume_cap`). Absent: the job's ordinary cap.
 CAP_FIELD = "task_cap_usd"
 
 
 def _capped(run: Any, cap: float | None) -> Any:
-    """The task's limits under the firm's exhibit task cap: the whole task's cap,
+    """The job's limits under the firm's exhibit job cap: the whole job's cap,
     the responses' spend inside it, never an amount added on top. Unchanged
-    with no authored cap, or when SMD set this task's own cap (root's act)."""
+    with no authored cap, or when SMD set this job's own cap (root's act)."""
     if cap is None or getattr(run.task, "cap_cents", None) is not None:
         return run.limits
     return run.limits.with_cap(cap)
 
 
 def use_cap(run: Any, cap: float) -> None:
-    """The task runs under ``cap`` from here on: every check reads ``run.limits``
+    """The job runs under ``cap`` from here on: every check reads ``run.limits``
     (the estimate, the looks, every paid call's ``check_each_call``)."""
     run.limits = _capped(run, cap)
     run.budget.cap_usd = run.limits.cap_usd
 
 
 def resume_cap(run: Any) -> None:
-    """A later process of a task whose exhibits were priced in runs under the
+    """A later process of a job whose exhibits were priced in runs under the
     cap they were priced under. Kept when the exhibits are held after that:
     what the readings spent stays inside it."""
     priced = both_names.file_fields(X._read(Path(run.data) / PRICE))
@@ -185,8 +185,8 @@ def _unsure(r: dict[str, Any]) -> bool:
 
 
 def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """The exhibits' price added to the task's estimate, or the exhibits held
-    when the firm's limits would hold the task with them and not without them."""
+    """The exhibits' price added to the job's estimate, or the exhibits held
+    when the firm's limits would hold the job with them and not without them."""
     from ..limits import LimitHold
     from ..stages import whose_page
     from . import response_cost
@@ -228,7 +228,7 @@ def price(run: Any, est: dict[str, Any], units: list[dict[str, Any]]) -> dict[st
             run.limits.check_before_paid(projected_usd=max(0.0, float(est["usd"]) - spent), spent_usd=spent,
                                          stage="the first paid stage")  # fmt: skip
         except LimitHold:
-            return priced  # the task itself is over: the estimate stage holds it, as without exhibits
+            return priced  # the job itself is over: the estimate stage holds it, as without exhibits
         hold(data, f"over the cap before spend ({priced['usd']:.2f} USD for the exhibits; {h.setting})", run.log)
         return None
     raised = cap if cap is not None and _capped(run, cap) is not run.limits else None
@@ -273,8 +273,8 @@ def _lost(rows: list[dict[str, Any]]) -> str | None:
 def reprice(run: Any, data: Path, looks: int) -> None:
     """After the picture reads, before any look: the looks every read page now
     needs, priced. When the reads already spent plus those looks pass the
-    exhibits' price, the task's limits are checked with the difference and the
-    price and the task's estimate raised to it; when the limits would hold, the
+    exhibits' price, the job's limits are checked with the difference and the
+    price and the job's estimate raised to it; when the limits would hold, the
     exhibits hold (:class:`Held`) and no look is paid. Idempotent: a restart
     raises nothing twice.
     WHY (rehearsal 2, 2026-12-02): pricing a look for every scanned page before
@@ -309,7 +309,7 @@ def reprice(run: Any, data: Path, looks: int) -> None:
 def _readings(run: Any, rows: list[dict[str, Any]], facts: dict[str, Any]) -> list[dict[str, Any]]:
     """The code read with every paid reading applied: picture text, then whose
     page. The price was checked against the cap before the reads start
-    (:func:`price`, :func:`reprice` before the looks); while they run the task's
+    (:func:`price`, :func:`reprice` before the looks); while they run the job's
     own spend cap is the guard. WHY (review r32 re-read, 2026-12-02): a per-call
     ceiling with calls in flight reserved held a matter at 0 USD spent."""
     data = Path(run.data)
@@ -325,8 +325,8 @@ def _readings(run: Any, rows: list[dict[str, Any]], facts: dict[str, Any]) -> li
 
 
 def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
-    """Read, decide, build and check; a hold is recorded, never raised. A task
-    with no price (its scope ran before the switch was on, or before the kind of work
+    """Read, decide, build and check; a hold is recorded, never raised. A job
+    with no price (its scope ran before the switch was on, or before the lane
     was proven) is held and pays for nothing: nothing was priced or added to
     its estimate. WHY (re-read 2026-12-02): it returned None, and with the
     firm's rule stop lifted the responses went out with the name-placed Index
@@ -361,7 +361,7 @@ def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
             raise Held(miss.split(": ", 1)[1])
         big = [b for b in built if Path(b["path"]).stat().st_size > MAX_EXHIBIT_BYTES]
         if big:
-            raise Held(f"Exhibit {big[0]['letter']} is larger than the upload size this kind files")
+            raise Held(f"Exhibit {big[0]['letter']} is larger than the upload size this lane files")
     except R.ReadFailed as exc:
         hold(data, f"{exc.code}: {exc}", run.log)
         return None
@@ -385,7 +385,7 @@ def stage(run: Any, units: list[dict[str, Any]]) -> dict[str, Any] | None:
     return rec
 
 
-# ---- the task's record (SMD's to read; the firm is told none of it) --------------------------
+# ---- the job's record (SMD's to read; the firm is told none of it) --------------------------
 def delivery(data: Path, rows: list[dict[str, Any]], built: list[dict[str, Any]]) -> dict[str, Any]:
     """The exhibits as the delivered reply words them, with no names and no page
     text: each built exhibit's documents and pages; pages left out, by class;

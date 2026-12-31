@@ -113,7 +113,7 @@ def test_the_recipe_runs_the_route_files_and_sends_nothing_and_settles_its_meter
 
 
 def test_the_pulled_copy_is_deleted_once_the_run_is_settled_and_its_output_stays(tmp_path: Path, monkeypatch) -> None:
-    """FALSIFIER (review 2, item 7): keep the task home and every run leaves a whole copy of the matter behind."""
+    """FALSIFIER (review 2, item 7): keep the job home and every run leaves a whole copy of the matter behind."""
     home = _home(tmp_path)
     _capped(home)
     given = _route(monkeypatch, "delivered")
@@ -223,7 +223,7 @@ def test_a_finished_run_and_a_state_that_does_not_read_keep_no_false_record(tmp_
 def test_nothing_stops_a_recipe_from_outside(tmp_path: Path) -> None:
     """FALSIFIER (item 1, 5): a stop that settles at the whole limit takes the half from prepare for the row's life,
     and one that settles at the runner's spend undercounts a walled run still paying."""
-    assert not hasattr(row_recipe, "stop") and not hasattr(row_recipe, "Stopped")  # ops-supervisor: test_ops_monitor.py
+    assert not hasattr(row_recipe, "stop") and not hasattr(row_recipe, "Stopped")  # ops-monitor: test_ops_monitor.py
 
 
 @pytest.mark.parametrize("paid", [3.5, 25.0])
@@ -375,7 +375,7 @@ def test_the_checks_independent_read_counts_as_a_side_run(tmp_path: Path) -> Non
 
 
 def test_spend_that_cannot_be_read_refuses_the_side_runs_alone(tmp_path: Path, monkeypatch) -> None:
-    """FALSIFIER (review 4): the lead goes on when spend is unread (bin/ops-supervisor); a side run must not."""
+    """FALSIFIER (review 4): the lead goes on when spend is unread (bin/ops-monitor); a side run must not."""
     from document_deliverables.support import lead_spend
 
     home = _home(tmp_path)

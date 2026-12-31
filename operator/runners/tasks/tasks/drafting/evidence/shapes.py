@@ -2,7 +2,7 @@
 
 Frozen and plain. A ``Candidate`` is what the model proposes from one window
 of pages; a ``Fact`` is what code verified (or rejected) and gave an id; a
-``Ledger`` is every fact of one task; a ``Token`` is one markup token the
+``Ledger`` is every fact of one job; a ``Token`` is one markup token the
 drafter wrote; a ``Span`` is one piece of rendered text code produced from a
 token; a ``Finding`` is one thing lint refused.
 
@@ -156,7 +156,7 @@ class Fact:
 
 @dataclass(frozen=True)
 class Ledger:
-    """Every fact of one task, rejected ones included (so lint can name a
+    """Every fact of one job, rejected ones included (so lint can name a
     rejected id as rejected rather than unknown). Ids are unique."""
 
     facts: tuple[Fact, ...] = ()

@@ -1,4 +1,4 @@
-"""A handed request row whose email asks for nothing closes quietly, on the lead's word and the seat's own facts
+"""A hand-over row whose email asks for nothing closes quietly, on the lead's word and the seat's own facts
 (nothing_asked.py). Every value is invented; the mailbox is a stand-in for Graph."""
 
 from __future__ import annotations

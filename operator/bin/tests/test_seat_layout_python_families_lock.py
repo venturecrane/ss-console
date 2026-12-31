@@ -2,7 +2,7 @@
 
 operator/contracts/seat-layout.yaml declares every seat path, and each Python
 install tree carries a generated ``seat_layout`` module. After the W2-W4
-migration, a hand-written module in the task runner, the workspace broker or the
+migration, a hand-written module in the jobs runner, the workspace broker or the
 overlay reads these families from that module, never from a string it spells:
 
   CONFIG       /var/lib/smd-config and everything under it, /opt/data/customer.yaml

@@ -25,7 +25,7 @@ plus deadline capture is this skill's sole job.
 - "Draft the trial brief / the motions in limine for Reyes." → not this skill and not
   any assembler - that is attorney work product; the assembler never authors it.
 - "What's the discovery cutoff before the Reyes trial?" → `discovery-response-tracker`
-  / the deadline tracker (the deadline clock itself; this skill captures and surfaces
+  / the deadline lane (the deadline clock itself; this skill captures and surfaces
   trial-prep dates but does not own the authoritative computation).
 - "Assemble the minor's compromise packet for the Reyes minor plaintiff." →
   `minors-compromise-packet` (the MC-350/MC-351 packet, a different assembly).

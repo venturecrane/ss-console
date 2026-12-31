@@ -1,7 +1,7 @@
 """The evidence stages' prompts: the extract read, the compose MARKUP rules,
 the lint repair, and the page-image questions.
 
-These are the kind's defaults. A firm may author its own extract and compose
+These are the lane's defaults. A firm may author its own extract and compose
 prompts as firm inputs (the wiring decides); whatever it authors, the MARKUP
 block is appended by code, because render and lint depend on it exactly.
 """

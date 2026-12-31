@@ -1,4 +1,4 @@
-"""What the firm's workspace settles on a handed request row besides its result (``handed_settle.py``): its own reply
+"""What the firm's workspace settles on a hand-over row besides its result (``handed_settle.py``): its own reply
 text, the matter, the quiet ending naming the reply that answered, the deadline its first claim sets once, and
 that a delivery closes only its own row.
 
@@ -109,7 +109,7 @@ def _mail(box: FakeMailbox, n: int, sender: str, at: datetime) -> dict:
 
 def test_the_workspaces_message_is_the_reply_sent_word_for_word(tmp_path) -> None:
     """An answer with no files and no matter: the message is recorded and the broker's code-sent reply carries
-    exactly it and the sign-off, through the same send check, claim and transmit every handed request reply takes.
+    exactly it and the sign-off, through the same send check, claim and transmit every hand-over reply takes.
     FALSIFIER: drop ``message`` from the deliver verb and today's fixed frame refuses the call (no answer)."""
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
@@ -269,7 +269,7 @@ def test_a_wrong_matter_the_seat_inferred_is_replaced_by_the_workspace(tmp_path)
 
 
 def test_a_matter_a_task_settled_is_never_replaced(tmp_path, monkeypatch) -> None:
-    """FALSIFIER: drop the ``matter_set_by`` test and the workspace's word replaces a task's matter."""
+    """FALSIFIER: drop the ``matter_set_by`` test and the workspace's word replaces a job's matter."""
     monkeypatch.setattr(handed, "switched_on", lambda: frozenset({"change_to_filed"}))
     broker = _broker(tmp_path, FakeMailbox())
     path = broker.audit_db_path
@@ -492,11 +492,11 @@ def _no_reply(broker) -> dict:
 
 
 def test_a_no_reply_row_opens_whatever_the_operator_sent_last(tmp_path) -> None:
-    """A task's question to the attorney, or a hand reply, is not "answered" by time order: the row opens and
+    """A job's question to the attorney, or a hand reply, is not "answered" by time order: the row opens and
     the workspace ends it quietly, naming the reply, if that reply answered."""
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
-    _mail(box, 1, MAILBOX, _received() + timedelta(minutes=30))  # a task's question to the attorney
+    _mail(box, 1, MAILBOX, _received() + timedelta(minutes=30))  # a job's question to the attorney
     assert _no_reply(broker) == {"ok": True, "smd_told": False, "handed": True}
 
 

@@ -1,10 +1,10 @@
-"""Every task's measurements and limits, and the seat's ``limits.mode: proceed``, on the broker (Captain,
+"""Every job's measurements and limits, and the seat's ``limits.mode: proceed``, on the broker (Captain,
 2026-12-08: "we are lifting all of the limits for now. track them so we can price/charge for them").
 
-The one setting read; the two columns every kind's tasks table gains; the root verb that fills them; the
-month's read, which derives what a task went past from them; the queue file's stamp; and every queue-time
-limit the setting lifts (each kind's spent month, the drafting and demand counts). Without the setting each
-of those refuses exactly as before (the kinds' own tests). Every name here is invented."""
+The one setting read; the two columns every lane's jobs table gains; the root verb that fills them; the
+month's read, which derives what a job went past from them; the queue file's stamp; and every queue-time
+limit the setting lifts (each lane's spent month, the drafting and demand counts). Without the setting each
+of those refuses exactly as before (the lanes' own tests). Every name here is invented."""
 
 from __future__ import annotations
 
@@ -170,7 +170,7 @@ def test_the_month_reads_every_work_kinds_tasks_with_their_measures_and_what_the
     )  # fmt: skip
     assert one["over"]["cents_over_cap"] == 500 and one["over"]["count_over"] == 0
     assert got["totals"]["drafting"]["cents_over_cap"] == 500 and got["totals"]["drafting"]["documents"] == 2
-    assert "requester" not in one and "matter_number" not in one  # task ids and figures only
+    assert "requester" not in one and "matter_number" not in one  # job ids and figures only
     assert jm.main(["--month", month, "--db", str(tmp_path / "missing.db")]) == 1
 
 
@@ -237,7 +237,7 @@ def test_a_demand_past_the_count_is_accepted_at_the_door_under_the_setting(seat_
     assert dmv.submit(broker, matter={"id": dmv.OTHER_MATTER, "number": "900202"})["accepted"] is True
 
 
-# -- each kind's spent month ------------------------------------------------------------------------
+# -- each lane's spent month ------------------------------------------------------------------------
 
 
 def test_a_spent_litigation_month_queues_under_the_setting(seat_lv, lifted) -> None:
@@ -261,13 +261,12 @@ def test_a_spent_negotiation_month_queues_under_the_setting(seat_nv, lifted) -> 
     assert nv.submit(broker).get("accepted") is True
 
 
-# -- a kind of work keyed by job_id (records) ------------------------------------------------------------
+# -- a lane keyed by job_id (records) ------------------------------------------------------------
 
 
 def test_a_work_kind_keyed_by_task_id_is_written_and_read_back() -> None:
-    """The old records task (deleted 2026-12-25, its rows kept as history) keyed its tasks by ``job_id``, not ``id``:
-    the writer finds the row and the month's read lists it (the read crashed on the seat with KeyError 'id',
-    2026-12-09)."""
+    """The old records job (deleted 2026-12-25, its rows kept as history) keyed its jobs by ``job_id``, not ``id``: the writer finds the row and the month's
+    read lists it (the read crashed on the seat with KeyError 'id', 2026-12-09)."""
     conn = sqlite3.connect(":memory:")
     conn.row_factory = sqlite3.Row
     conn.execute("CREATE TABLE records_tasks (task_id TEXT PRIMARY KEY, state TEXT, cents INTEGER, created_at TEXT)")

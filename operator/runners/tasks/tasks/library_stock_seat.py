@@ -61,7 +61,7 @@ POLL_SECONDS = 5.0
 #: The answers that mean the library holds the example.
 ACCEPTED = ("installed", "accepted_pending_install")
 #: The spec applier's ceiling on one library copy (``spec_applier/library.MAX_COPY_BYTES``); the
-#: tasks venv cannot import the overlay, and ``tests/test_library_stock_seat.py`` pins the value.
+#: jobs venv cannot import the overlay, and ``tests/test_library_stock_seat.py`` pins the value.
 MAX_COPY_BYTES = 4 * 1024 * 1024
 MAX_SIDECAR_BYTES = 256 * 1024
 #: One broker answer's bound (``handover_seat.BROKER_TIMEOUT_S``).

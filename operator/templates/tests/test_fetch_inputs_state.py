@@ -1,11 +1,11 @@
-"""The kind of work fetch records its verdict where the in-image self-test reads it.
+"""The lane fetch records its verdict where the in-image self-test reads it.
 
 ``entrypoint-fetch-inputs.sh`` is SOURCED here and ``_fetch_kind_inputs`` run
 against a fake ``aws`` whose answers each case scripts. ``install`` and
 ``sleep`` are shimmed (an unprivileged runner cannot ``install -o root``, and
 the retry backoff would cost 15 s a case). The state file
-``<SMD_KIND_INPUTS_STATE_DIR>/<kind>.inputs`` is what ``selftest.sh
-kind_authored`` narrows on: only a clean ``absent`` turns a kind's presence
+``<SMD_KIND_INPUTS_STATE_DIR>/<lane>.inputs`` is what ``selftest.sh
+kind_authored`` narrows on: only a clean ``absent`` turns a lane's presence
 check off, so the fetch must never write ``absent`` for a vault it could not
 list (the 2026-10-14 A&P v141 falsifier), and a stale earlier verdict must not
 survive a boot whose write failed.

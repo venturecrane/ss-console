@@ -5,7 +5,7 @@ A wake is the ``{task}`` of the overlay's handoff prompt: a webhook turn with no
 loaded their skill and wrote a digest memo instead of the reply. These pin that
 the line exists, names the file and the tool, and that EVERY wake builder in the
 package writes it straight after its "Run the <skill> skill's ... mode" line, so a
-new kind of work cannot ship a wake without it.
+new lane cannot ship a wake without it.
 """
 
 from __future__ import annotations

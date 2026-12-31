@@ -1,7 +1,7 @@
 """A store under the seat's ``limits.mode: proceed`` (Captain, 2026-12-08: "we are lifting all of the limits
-for now. track them so we can price/charge for them"): the task's cap and the month's allowance refuse no
+for now. track them so we can price/charge for them"): the job's cap and the month's allowance refuse no
 reservation, and a run given no ceiling is still given one cap's worth past the cap. The same plans without
-it stop at the limit, as before. The task's spend stays on its rows, where the seat reads what it passed.
+it stop at the limit, as before. The job's spend stays on its rows, where the seat reads what it passed.
 The harness is the batches one (three paid runs of 250 micros each)."""
 
 from __future__ import annotations

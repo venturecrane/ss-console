@@ -4,7 +4,7 @@
 image's boot expects. A boot on epoch N moves an epoch N-1 volume forward; an
 image of a LOWER epoch does not know the newer layout and boots on it as if it
 were empty (ADR 0103: an epoch-1 image on an epoch-2 volume makes a fresh
-/opt/data/medchron and runs every kind of work on it). So a seat must never be deployed,
+/opt/data/medchron and runs every lane on it). So a seat must never be deployed,
 forward or as a rollback, onto an image whose epoch is lower than the one it
 runs.
 

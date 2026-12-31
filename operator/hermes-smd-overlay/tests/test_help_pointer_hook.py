@@ -153,7 +153,7 @@ def test_a_first_email_gets_the_exact_line_and_it_is_recorded(plugin, paths, mon
     assert "do not call operator_help_signals" in ctx
     # The authority statement still rides the same return.
     assert "INITIATION AUTHORITY" in ctx
-    # Offered means it was SENT (review 2026-11-19): not when it was handed,
+    # Offered means it was SENT (review 2026-11-19): not when it was handed over,
     # and not when a draft carried it (the relay may hold that draft).
     assert _offered(plugin) is False
     plugin.on_post_tool_call(
@@ -169,7 +169,7 @@ def test_a_first_email_gets_the_exact_line_and_it_is_recorded(plugin, paths, mon
 
 
 def test_a_sent_reply_without_the_line_records_nothing(plugin, paths, monkeypatch):
-    """FALSIFIER: record at hand-off or at draft, and the line counts as
+    """FALSIFIER: record at hand-over or at draft, and the line counts as
     offered though it never went out."""
     _seat(plugin, monkeypatch)
     _arrive("m-1")

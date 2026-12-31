@@ -1,4 +1,4 @@
-"""The daemon's demand kind of work: kind dispatch by queue, the demand verbs, the wake
+"""The daemon's demand lane: kind dispatch by queue, the demand verbs, the wake
 text, deferral on the demand inputs only, and the separate slot."""
 
 from __future__ import annotations
@@ -115,7 +115,7 @@ def test_the_wake_asks_for_deliver_mode_with_the_contract_fields(tmp_path):
     jid = _submit(work_kind, client)
     work_kind.tick()
     task = work_kind._daemon_state(jid)["wake"]["task"]
-    assert task.startswith(f"Run the demand-letter-drafter skill's DELIVER mode for demand task {jid}.")
+    assert task.startswith(f"Run the demand-letter-drafter skill's DELIVER mode for demand job {jid}.")
     for line in (
         "Kind: demand.",
         "Spend cents: 650.",
@@ -182,7 +182,7 @@ def test_the_work_kind_has_its_own_slot_queue_cgroup_and_heartbeat(tmp_path, mon
     )
     assert work_kind.queue != chron.queue and work_kind.tasks != chron.tasks
     assert work_kind.WORK_KIND == "demand" and chron.WORK_KIND == "medchron"
-    # a chronology task in progress does not stop the demand kind of work from running its own
+    # a chronology job in progress does not stop the demand lane from running its own
     (chron.tasks / "01CHRON").mkdir(parents=True)
     (chron.tasks / "01CHRON" / "daemon.json").write_text(json.dumps({"claimed": True, "state": "running"}))
     assert chron._in_progress() == ["01CHRON"]
@@ -204,13 +204,13 @@ def test_a_head_task_that_keeps_deferring_backs_off_and_the_next_task_runs(tmp_p
     t = {"now": 1_000_000.0}
     work_kind.clock = lambda: t["now"]
     first = _submit(work_kind, client, "01DEMAND0000000000000000AA")
-    (work_kind.queue / f"{first}.json").write_text("{not json")  # an envelope the kind cannot read
+    (work_kind.queue / f"{first}.json").write_text("{not json")  # an envelope the lane cannot read
     second = _submit(work_kind, client, "01DEMAND0000000000000000BB")
-    assert work_kind.tick() == "deferred"  # the head task crashed on its envelope, and backed off
+    assert work_kind.tick() == "deferred"  # the head job crashed on its envelope, and backed off
     assert work_kind._daemon_state(first)["retry_after"] > t["now"]
-    assert work_kind.tick() == "delivered"  # the task behind it was not starved
+    assert work_kind.tick() == "delivered"  # the job behind it was not starved
     assert client.rows[second]["state"] == "delivered"
-    t["now"] += 120  # after the backoff the head task is tried again (and backs off longer)
+    t["now"] += 120  # after the backoff the head job is tried again (and backs off longer)
     assert work_kind.tick() == "deferred" and work_kind._daemon_state(first)["deferrals"] == 2
 
 
@@ -250,7 +250,7 @@ def test_the_work_kind_reads_cents_used_from_the_real_demand_verbs(tmp_path):
     a = ledger.submit(env)
     ledger.record(a, "running", {})
     ledger.record(a, "failed", {"cents": 700})
-    # A second task needs its own request email: request_ref is UNIQUE in the ledger.
+    # A second job needs its own request email: request_ref is UNIQUE in the ledger.
     b = ledger.submit(
         {
             **env,

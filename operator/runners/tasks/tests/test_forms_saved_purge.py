@@ -1,4 +1,4 @@
-"""The kind's store of delivered form answers is purged by task or by matter
+"""The lane's store of delivered form answers is purged by job or by matter
 (``python -m tasks.drafting.forms.saved purge``). Every value here is invented."""
 
 from __future__ import annotations

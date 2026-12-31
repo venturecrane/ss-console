@@ -200,7 +200,7 @@ def test_the_draft_gate_takes_the_firms_caption_too() -> None:
     assert held is not None and held["action"] == "block"
 
 
-# -- a reply bound to an earlier email (a task's completion wake)
+# -- a reply bound to an earlier email (a job's completion wake)
 
 
 def test_a_bound_reply_takes_the_bound_emails_caption(lane) -> None:  # noqa: F811 - pytest fixture injection

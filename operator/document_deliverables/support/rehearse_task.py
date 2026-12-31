@@ -58,7 +58,7 @@ def library_counts(folders: dict[str, Path], attorney: str | None = None) -> dic
     return {
         "base": count("firm_base"),
         "examples": count("examples"),
-        **form_sets.counts(folders.get(form_sets.FOLDER), attorney),  # ``attorney``: the task's, by printed name
+        **form_sets.counts(folders.get(form_sets.FOLDER), attorney),  # ``attorney``: the job's, by printed name
     }
 
 
@@ -68,7 +68,7 @@ class FolderDoorway:
     ) -> None:
         self.matter, self.folders, self.filed, self.state_dir = matter, folders, filed, state_dir
         self.receipts = filed / "receipts.json"
-        #: The task's responsible attorney by name, for the court form's attorney block (form_sets.py).
+        #: The job's responsible attorney by name, for the court form's attorney block (form_sets.py).
         self.attorney = attorney
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
@@ -131,7 +131,7 @@ def build_parser() -> argparse.ArgumentParser:
     ap.add_argument("--out", required=True, help="an empty folder: the matter laid out, and what is filed")
     ap.add_argument("--state", required=True, help="an empty folder for the runner's state")
     ap.add_argument("--worker-cmd", default=None, help="run this instead of the default agent command")
-    ap.add_argument("--cap-usd", type=float, default=20.0, help="the task's cost cap")
+    ap.add_argument("--cap-usd", type=float, default=20.0, help="the job's cost cap")
     ap.add_argument("--timeout-s", type=float, default=6 * 3600.0)
     return ap
 

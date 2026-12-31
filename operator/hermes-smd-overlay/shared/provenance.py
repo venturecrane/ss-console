@@ -187,7 +187,7 @@ TENANT_SOURCE_READ_TOOLS: frozenset[str] = frozenset(
         # matter number from the firm's matter list and the offer's figures as
         # entered on that matter's Negotiation Details and read back. The turn
         # sends it verbatim; it is the tenant's record relayed by the broker,
-        # not a sentence the Operator composed. A task's counts carry no
+        # not a sentence the Operator composed. A job's counts carry no
         # identifier, so seeding from them certifies nothing.
         "negotiation_task_status",
         "mcp_smokeball_list_matter_types",

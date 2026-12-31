@@ -2,7 +2,7 @@
 (``deliver_by_smd`` and ``served_deliver.plan_set`` call ``check_answers``).
 
 WHY (2026-12-02). A hand-filed response went out one response short of what
-the served set asked. When the task froze a served plan, each draft in the
+the served set asked. When the job froze a served plan, each draft in the
 record names the served set it answers (``unit``) and the local copy filed
 (``path``, whose sha256 must be the read-back one), and the numbers the set
 asks must be the numbers the document answers (``asked.problems``); otherwise
@@ -10,7 +10,7 @@ nothing is written and the refusal lists the numbers only. Body and table text
 are both read. A seat that cannot load the check refuses every filing (it
 ships in the same release). A draft marked ``"none"`` says why
 (``NONE_REASONS``) and is recorded with that reason. Every served set of a
-whole task is filed or named in ``not_filed`` with a reason. What was not
+whole job is filed or named in ``not_filed`` with a reason. What was not
 checked is stored in the record (``answers_checked`` false and reason codes)
 and printed as one ANSWERS line on every run. A form interrogatory set whose
 checked boxes are not on record is refused unless SMD gives
@@ -37,7 +37,7 @@ NONE_REASONS = ("index", "cover_letter", "other")
 #: A form interrogatory set: its asked numbers are the boxes checked on the form.
 FORM_SET = "form_interrogatories"
 #: Why SMD filed nothing for a request (``not_filed`` on a set, the
-#: ``--no-hand-filing`` act on a task): a closed list, stored as given.
+#: ``--no-hand-filing`` act on a job): a closed list, stored as given.
 NO_FILING_REASONS = ("withdrawn", "answered_by_email", "redone_by_operator")
 #: Why a filing's answers were not checked, as stored in the record (codes only).
 NO_PLAN, ASKED_UNKNOWN, NONE_OTHER = "no_served_plan", "asked_numbers_unknown", "answers_no_set_other"
@@ -55,8 +55,8 @@ def _asked() -> Any:
 
 
 def _served_review(task_dir: Path) -> dict[str, dict[str, Any]]:
-    """What ``served_review`` counts against, from the task's frozen served plan;
-    empty when the task froze none (no plan, nothing to count against)."""
+    """What ``served_review`` counts against, from the job's frozen served plan;
+    empty when the job froze none (no plan, nothing to count against)."""
     data = Path(task_dir) / "data"
     try:
         plan = json.loads((data / "state.json").read_text(encoding="utf-8")).get("units") or []
@@ -94,7 +94,7 @@ def _no_set(name: str, f: dict[str, Any], codes: list[str], lines: list[str], no
 
 
 def _not_filed(rec: dict[str, Any], review: dict[str, Any], named: set[str]) -> dict[str, str]:
-    """Every served set of the task is answered by a draft in the record, or
+    """Every served set of the job is answered by a draft in the record, or
     named in ``not_filed`` with a reason from ``NO_FILING_REASONS``; a set left
     out of both is refused, so a filing can never drop a set silently."""
     skipped: dict[str, str] = {}
@@ -137,13 +137,13 @@ def check_answers(
     verdict the record stores (``_verdict``), so an unchecked filing is never
     silent. A form interrogatory set whose checked boxes are not on record is
     refused unless SMD gives ``unchecked_reason``, which the record keeps.
-    For a whole task (not one owed set, ``whole_task=False``) every served set
+    For a whole job (not one owed set, ``whole_task=False``) every served set
     is filed or named not filed (``_not_filed``)."""
     mod = _asked()
     review = _served_review(task_dir)
     if not review:
         return _verdict(
-            [NO_PLAN], ["no draft was checked: the task froze no served plan to count against"], unchecked_reason
+            [NO_PLAN], ["no draft was checked: the job froze no served plan to count against"], unchecked_reason
         )
     drafts = [f for f in rec.get("files") or [] if isinstance(f, dict) and str(f.get("role") or "draft") == "draft"]
     codes: list[str] = []

@@ -10,7 +10,7 @@ no-information sentence on a subpart that has no value. No model text decides
 any of this layout, and no sentence is supplied here: the sentences are the
 firm's (``FormPolicy``), so an unconfigured firm gets an error, not a default.
 
-The output is a list of ``Block``s; ``to_markdown`` is the text the kind's
+The output is a list of ``Block``s; ``to_markdown`` is the text the lane's
 Word renderer takes (``drafting/render.py`` -> ``smokeball_connector.
 docx_format.render_document``, which parses it with ``docgrammar``: each block
 one paragraph, a label line styled as an item label by ``docx_classes``'

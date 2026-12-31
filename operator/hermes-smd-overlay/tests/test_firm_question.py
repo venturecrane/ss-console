@@ -315,7 +315,7 @@ def test_a_statement_goes_on(relay: Any) -> None:
 
 
 def test_past_the_cap_the_model_is_told_to_hand_the_email_over(relay: Any) -> None:
-    """2026-12-30: silence hands the email, so the person is sent no holding line."""
+    """2026-12-30: silence is the hand-over, so the person is sent no holding line."""
     origin = _Origin()
     origin.message_id = "AAMkCAPPED="
     for _ in range(firm_question.MAX_REDRAFTS + 1):
@@ -556,7 +556,7 @@ def test_the_follow_up_rule_reads_the_same_in_the_block_and_the_redraft() -> Non
 def test_two_deliverables_in_the_thread_are_not_guessed_between() -> None:
     """FALSIFIER: with a brief and a list both filed in one thread, the block
     told the turn the email was about "that delivery" and to never ask which,
-    so it picked one. Two targets: the email is handed
+    so it picked one. Two targets: the email is handed over
     unless the email names which."""
     brief = {
         "at": "2026-12-03T20:30:00Z",

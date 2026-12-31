@@ -3,7 +3,7 @@
 2026-10-26 on the A&P seat: asked about two files his update had not read, the
 Operator had only `uncovered_count: 2`, guessed they were scans with no text
 layer, and was wrong (they were password-protected, and the update knew). The
-record now carries a fixed reason token per uncovered id, and the single-task
+record now carries a fixed reason token per uncovered id, and the single-job
 read exposes it. Tokens only: the ledger holds ids and counts (ADR 0052).
 Synthetic ids.
 """

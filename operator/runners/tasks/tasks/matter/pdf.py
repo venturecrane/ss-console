@@ -1,10 +1,10 @@
-"""A firm's PDF opened and its text layer read: the one place the kinds of work do it.
+"""A firm's PDF opened and its text layer read: the one place the jobs lanes do it.
 
-Each kind of work keeps the open it always used (``policy``'s ``library``), because a
+Each lane keeps the open it always used (``policy``'s ``library``), because a
 corrupt or locked file fails differently under each and that failure is what
-the kind records:
+the lane records:
 
-* :func:`court_layers`: the litigation kind of work and the negotiation watch. pymupdf, from bytes or a path, under the MuPDF lock; the
+* :func:`court_layers`: the litigation lane and the negotiation watch. pymupdf, from bytes or a path, under the MuPDF lock; the
   page images vision needs are rendered and the document closed BEFORE the
   first vision call.
 * :func:`record_layers`: demand's preflight. pymupdf with each page's image
@@ -21,12 +21,12 @@ the kind records:
   ``readable.vision_pages`` ask of each page, in time that does not grow with
   the file.
 
-MEMORY (2026-10-13: A&P litigation task 01M4V2G6 was OOM-killed in its 1 GiB
+MEMORY (2026-10-13: A&P litigation job 01M4V2G6 was OOM-killed in its 1 GiB
 cgroup at 2525 of 4808 documents). MuPDF keeps a PROCESS-WIDE store of
 decoded images and fonts that outlives ``doc.close()`` (it fills toward its
 256 MB default and stays there), and pymupdf appends every MuPDF warning to a
 module-level list nothing trims. Both grow with the number of documents read,
-not with the largest one. So every MuPDF use of the court kinds of work runs under
+not with the largest one. So every MuPDF use of the court lanes runs under
 :data:`MUPDF` and ends with :func:`release`, a PDF is opened from its path
 (its bytes are never all in Python at once), and no PDF stays open across a
 vision call: a document's footprint is gone before the next one starts.
@@ -98,7 +98,7 @@ def court_layers(
     """(each page's text layer, the pages ``pick`` chose for vision, their
     images). Raises ``ExtractFailure`` for a PDF that does not open, one locked
     with a password, and a page that needs vision when there is none
-    (``vision`` False). ``opener`` is the kind's own open (a test watches it)."""
+    (``vision`` False). ``opener`` is the lane's own open (a test watches it)."""
     with MUPDF:
         try:
             doc = opener(src)
@@ -128,7 +128,7 @@ def refuse_not_pdf(doc: Any) -> None:
     """Raise :class:`NotPdf` for a document pymupdf opened as something else.
     WHY (exhibits rehearsal, 2026-12-02): asking such a document a PDF
     question (``page.xref``) ended the whole process with a segmentation
-    fault, which no ``except`` catches; the task died instead of holding."""
+    fault, which no ``except`` catches; the job died instead of holding."""
     if not doc.is_pdf:
         raise NotPdf("the file is not a PDF")
 
@@ -162,7 +162,7 @@ class PageImages:
         ``.pdf`` name) has no resources to share: its pages are asked the
         per-page questions, as before this class, since ``page.xref`` on such a
         page ends the process (review 2026-12-02: the chronology and demand
-        kinds of work read such files and must read them as they did)."""
+        lanes read such files and must read them as they did)."""
         if not self.doc.is_pdf:
             return None
         node = page.xref

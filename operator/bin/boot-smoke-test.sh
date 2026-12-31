@@ -302,7 +302,7 @@ vendor_inconclusive() {
   return 0
 }
 
-# A kind-is-idle check that found a stale pidfile (seat-checks.sh kind_idle_cmd,
+# A lane-is-idle check that found a stale pidfile (seat-checks.sh kind_idle_cmd,
 # KIND_IDLE_STALE_RC) is a WARNING, as in the image: the Machine prints this mark
 # for it, because ssh carries no exit code through ssh_run's wrapper.
 IDLE_STALE_MARK="SMD_IDLE_STALE"
@@ -452,7 +452,7 @@ SEAT_ROOT=""
 
 check() { ssh_exec "$@"; }
 check_script() { ssh_exec_script "$@"; }
-# Over ssh a busy kind of work and a vendor probe are judged like any check: the laptop
+# Over ssh a busy lane and a vendor probe are judged like any check: the laptop
 # smoke runs at provision and release, which are boot runs.
 check_idle() {
   ssh_check "$1" "$2" "( $2 ); smd_rc=\$?; [ \$smd_rc -ne ${KIND_IDLE_STALE_RC} ] || echo ${IDLE_STALE_MARK}; exit \$smd_rc"
@@ -518,20 +518,20 @@ fi
 grep -qE '^[0-9a-f]{40}$' <<<"${EXPECTED_HERMES_SHA}" \
   || fail "hermes-sha-matches-pin — could not read a 40-hex ARG HERMES_UPSTREAM_SHA from ${DOCKERFILE_FOR_PIN} (or BOOT_SMOKE_EXPECTED_HERMES_SHA)"
 
-# The kind expectation source over ssh: the PRIVATE engagements checkout, where
+# The lane expectation source over ssh: the PRIVATE engagements checkout, where
 # each seat's firm configs are authored and which provision-customer.sh stages
 # from. A missing checkout is "cannot evaluate", which must never read as "not
 # expected" (Law 2), so it is a precondition.
 #
-# A kind of work is authored when the working tree OR engagements origin/main carries
+# A lane is authored when the working tree OR engagements origin/main carries
 # its firm file. The default checkout (~/dev/engagements) is shared and
 # routinely stale; on 2026-10-15 it predated the A&P demand/drafting/litigation
-# dirs, so this smoke reported all three kinds of work "absent, by design" and skipped
+# dirs, so this smoke reported all three lanes "absent, by design" and skipped
 # the presence checks on a seat that authors them. origin/main is what
 # provision-customer.sh checks the firm config against, so it is the
 # expectation source a stale tree cannot hide. The union errs toward running a
 # check (a failure is loud; a skip is silent). FALSIFIER: point
-# SS_ENGAGEMENTS_DIR at a checkout whose tree lacks a kind dir that origin/main
+# SS_ENGAGEMENTS_DIR at a checkout whose tree lacks a lane dir that origin/main
 # has; the presence check must run, not pass-skip.
 ENGAGEMENTS_DIR="${SS_ENGAGEMENTS_DIR:-${HOME}/dev/engagements}"
 [ -d "${ENGAGEMENTS_DIR}" ] \
@@ -541,7 +541,7 @@ authored() {
   [ -f "${ENGAGEMENTS_DIR}/$1" ] \
     || git -C "${ENGAGEMENTS_DIR}" cat-file -e "origin/main:$1" 2>/dev/null
 }
-# A kind of work is ALSO authored when this checkout's customer.yaml enables the skill
+# A lane is ALSO authored when this checkout's customer.yaml enables the skill
 # that drives it, the expectation the in-image self-test uses (selftest.sh
 # work_kind_skill). Without it this smoke pass-skipped a seat that offered demand
 # letters with no demand inputs (pilot-smokeball, 2026-10-23); the image failed it.
@@ -553,7 +553,7 @@ kind_authored() {
   fi
   kind_skill_enabled "$1"
 }
-# kind_runs <kind> (ADR 0100): this checkout's customer.yaml authors the kind of work, so the
+# kind_runs <lane> (ADR 0100): this checkout's customer.yaml authors the lane, so the
 # image booted its thread. The same predicate the entrypoint uses. Cannot evaluate
 # reads as runs.
 running_kinds() {
@@ -573,7 +573,7 @@ any_kind_runs() {
 }
 kind_skill_enabled() {
   local skill
-  # A firm-input kind's skill (operator/contracts/work-kinds.yaml), or marketing's.
+  # A firm-input lane's skill (operator/contracts/work-kinds.yaml), or marketing's.
   case " ${SMD_FIRM_INPUT_KINDS} marketing " in *" $1 "*) ;; *) return 1 ;; esac
   if [ "$1" = marketing ]; then skill=marketing-request-router; else skill="$(smd_kind_skill "$1")"; fi
   # No customer.yaml reads as authored. One that cannot be read stops the smoke, with the

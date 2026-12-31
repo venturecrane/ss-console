@@ -128,7 +128,7 @@ def test_width_one_reads_one_matter_at_a_time(tmp_path: Path) -> None:
 
 
 class CapAfter:
-    """The task's cap as the doorway hook sees it, crossed after ``k`` calls
+    """The job's cap as the doorway hook sees it, crossed after ``k`` calls
     and staying crossed (spend only grows). Counts what it let through."""
 
     def __init__(self, k: int) -> None:
@@ -142,7 +142,7 @@ class CapAfter:
                 self.raised += 1
                 raise LimitHold(
                     CAP_SETTING,
-                    f"{CAP_SETTING}: the run's spend reached the task's cost cap during {stage}; the run stopped",
+                    f"{CAP_SETTING}: the run's spend reached the job's cost cap during {stage}; the run stopped",
                 )
             self.passed += 1
 

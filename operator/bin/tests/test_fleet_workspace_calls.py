@@ -1,7 +1,7 @@
 """A release waits for a client workspace's seat call in flight, and never past the call's own bound.
 
 The incident class (2026-12-14): every release restarts the seat, and a workspace call in flight at that moment
-was cut off. One scheduled slot failed three times in one day (09:20, 10:21, 12:04 MST) and a revision task was
+was cut off. One scheduled slot failed three times in one day (09:20, 10:21, 12:04 MST) and a revision job was
 mid-read at the 12:04 restart. The release holds no token for the workspace app (ADR 0054), so the workspace's
 calls show themselves on the seat: each runs under the release guard's shell (tasks/seat_bound.py), whose
 argument names the most the call can run. The busy probe reads those shells; the gate waits for them; one past
@@ -195,7 +195,7 @@ CHILD = {"file": "demand-child.pid", "pid": "77", "alive": True}
 
 
 def test_a_seat_busy_with_its_own_work_does_not_hold_the_workspace_back() -> None:
-    """The review's case: a seat-side task kept the release waiting, and the marker held the workspace's calls
+    """The review's case: a seat-side job kept the release waiting, and the marker held the workspace's calls
     back the whole time, then nothing restarted. Now the first probe that shows other work frees them, and
     the hold returns only when nothing else stands, with one more probe after it before the answer."""
     fly = _MarkerFly()

@@ -83,7 +83,7 @@ def pages(draft: int, example: int) -> list[tuple[str, int | None, int | None]]:
 
 def write(folder: Path, look: Look, n: int = 1, until: float | None = None) -> list[Path]:
     """One file's pictures. Raises NoPictures for a file that has none."""
-    import pymupdf  # pyright: ignore[reportMissingImports] - the tasks venv has it; CI may not
+    import pymupdf  # pyright: ignore[reportMissingImports] - the jobs venv has it; CI may not
 
     kind = Path(look.name).suffix.lower()
     if kind not in (".docx", ".pdf"):

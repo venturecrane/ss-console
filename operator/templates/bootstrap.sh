@@ -420,7 +420,7 @@ else
 fi
 # retired-skill-prune:end
 
-# Prune OMITTED repo skills from the volume (2026-10-06). A seat's kinds of work are
+# Prune OMITTED repo skills from the volume (2026-10-06). A seat's lanes are
 # fail-closed by OMISSION from customer.yaml, but the seed above copies every
 # repo skill onto the volume, and on 2026-10-06 the router read an omitted
 # drafting skill's files and ran it inline. A repo skill (one the image ships
@@ -488,10 +488,10 @@ fi # the image-catalog prunes, skipped when the release sync ran
 #
 # ORDERING (ss-console#1691): this export MUST precede step 7. Cron
 # materialization (hermes-smd bootstrap -> cron_materialize -> Hermes
-# create_job) PERSISTS each task's first next_run_at computed via
+# create_job) PERSISTS each job's first next_run_at computed via
 # hermes_time.now() in the step-7 process, and hermes_time caches its timezone
 # per process at first call. When this export sat below step 7 (with the
-# step-11 gateway exports), every boot re-created every managed task with a
+# step-11 gateway exports), every boot re-created every managed job with a
 # UTC-computed first fire: the gateway then fired it at the UTC-interpreted
 # time AND at the correct seat-local time after advance_next_run recomputed —
 # the 2026-07-04 escalator double-fire (midnight PT + 7:00 AM PT).
@@ -708,7 +708,7 @@ log "Active persona profile: ${ACTIVE_PROFILE}"
 export HERMES_ACTIVE_PROFILE="${ACTIVE_PROFILE}"
 
 # (HERMES_TIMEZONE is exported ABOVE step 7, not here — cron materialization at
-# step 7 persists each task's first next_run_at, so the timezone must already be
+# step 7 persists each job's first next_run_at, so the timezone must already be
 # on the env when that process starts. See the ordering note at the export,
 # ss-console#1691.)
 

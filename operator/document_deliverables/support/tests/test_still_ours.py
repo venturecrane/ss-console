@@ -88,7 +88,7 @@ def test_the_hold_cli_says_not_held_with_its_own_code_and_held_with_zero(tmp_pat
     ],
 )
 def test_a_refused_row_read_has_one_spelling_wherever_it_is_read_first(error: str, code: str) -> None:
-    """FALSIFIER: spell a closed row's refusal raw in one reader and ops-supervisor misses it there."""
+    """FALSIFIER: spell a closed row's refusal raw in one reader and ops-monitor misses it there."""
     assert still_ours.refused(error) == code
 
 

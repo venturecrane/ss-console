@@ -103,7 +103,7 @@ def test_unmet_needs_names_each_gap() -> None:
 
 def test_a_bundle_path_is_provided_by_bundle_paths() -> None:
     # ADR 0100 W5: 16 tracker skills run /opt/connectors/smokeball/.venv/bin/python,
-    # which only the tasks bundle carries. FALSIFIER: without bundle_paths the
+    # which only the jobs bundle carries. FALSIFIER: without bundle_paths the
     # need is unmet and every seat refuses the skills release.
     need = "/opt/connectors/smokeball/.venv/bin/python"
     manifest = {"needs": {"task-list-keeper": {"paths": [need]}}}

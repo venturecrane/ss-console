@@ -1,18 +1,18 @@
-"""The drafting task asks the library resolver which Word file a document is
+"""The drafting job asks the library resolver which Word file a document is
 made in (design 2026-11-06, piece 2; ``tasks/drafting/library_pick.py``).
 
-NOTHING CHANGES WITH NOTHING ACCEPTED (every seat today). A whole task is run
+NOTHING CHANGES WITH NOTHING ACCEPTED (every seat today). A whole job is run
 twice on the same made-up inputs: once through the resolver, once with the
 choice made the way origin/main makes it (the pinned firm file:
 ``_as_on_main``). The filed documents are compared member by member (a .docx's
 zip headers carry the save time). Both shapes of pin are run: a brief on the
 firm's pinned styles file and a brief in a pinned (marked) firm base. With no
 pin and nothing accepted, the document is never laid out on SMD's starter: the
-task stops (``exemplar_gate.py``, ``test_drafting_exemplar_gate.py``).
+job stops (``exemplar_gate.py``, ``test_drafting_exemplar_gate.py``).
 
 THEN: an accepted styles file is the renderer's base, an accepted marked file
 is the firm base the class's plan fills, the accepted file wins over a pin,
-and every other answer stops the task for SMD before anything is filed.
+and every other answer stops the job for SMD before anything is filed.
 """
 
 from __future__ import annotations
@@ -83,10 +83,10 @@ def _accept(monkeypatch, spec: Path, data: bytes, **kw) -> MemoryLibrary:
     return lib
 
 
-# ---- every other answer stops the task ------------------------------------------------------
+# ---- every other answer stops the job ------------------------------------------------------
 
 
-# ---- the adapter on its own: placing, and one answer per task ---------------------------
+# ---- the adapter on its own: placing, and one answer per job ---------------------------
 
 
 def _fake_run(tmp_path: Path, cls: str, held=None) -> SimpleNamespace:
@@ -98,7 +98,7 @@ def _fake_run(tmp_path: Path, cls: str, held=None) -> SimpleNamespace:
 
 
 def test_placing_lays_no_marked_file_and_never_the_starter_in_its_place(spec, tmp_path, monkeypatch, tmpl):
-    """A marked pin on the placing path, nothing accepted: the task stops
+    """A marked pin on the placing path, nothing accepted: the job stops
     (``no_firm_exemplar``), where main laid the placed set on SMD's starter."""
     pin = tmp_path / "pin.docx"
     pin.write_bytes(tmpl.bytes)

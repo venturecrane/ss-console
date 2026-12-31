@@ -1,5 +1,5 @@
-"""A task request the broker passed straight to the firm's workspace at intake (workspace_broker/task_intake.py):
-every kind's submit tool says nothing about it to the firm (``say: "none"``), and no kind's wording that a task was
+"""A job request the broker passed straight to the firm's workspace at intake (workspace_broker/task_intake.py):
+every lane's submit tool says nothing about it to the firm (``say: "none"``), and no lane wording that a job was
 queued reaches the reply. Every value is invented."""
 
 from __future__ import annotations
@@ -61,8 +61,8 @@ def test_the_drafting_tool_says_none_on_the_handed_code() -> None:
 def test_every_request_work_kind_is_silent_on_the_same_handed_answer(
     work_kind, monkeypatch
 ) -> None:
-    """One broker answer, one meaning, whichever kind of work asked. FALSIFIER: a kind of work that reads it as a
-    refusal relays a reason to the asker (records, until 2026-12-25)."""
+    """One broker answer, one meaning, whichever lane asked. FALSIFIER: a lane that reads it as a refusal
+    relays a reason to the asker (records, until 2026-12-25)."""
     out = _answered(work_kind, HANDED, monkeypatch)
     assert out["accepted"] is False and out["say"] == "none", (work_kind, out)
 

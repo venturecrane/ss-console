@@ -748,7 +748,7 @@ _MCP_TOOL_NAMES = frozenset(t["name"] for t in _MCP_TOOLS)
 # proxies the turn to this Machine's authenticated `/mcp/turn` endpoint over the
 # console-proxy bearer (WEBHOOK_SECRET_MCP). The direct `/mcp` JSON-RPC door now
 # returns 410 Gone. The JSON-RPC dispatch engine below (`_mcp_dispatch` and the
-# task verbs) is retained as the turn-execution core and for future console-proxied
+# job verbs) is retained as the turn-execution core and for future console-proxied
 # re-exposure; it is no longer reachable from an unauthenticated public request.
 
 

@@ -1,9 +1,9 @@
-"""What counts as a reply in a handed request row's thread after its claim (``answered_since.py``), read by the
+"""What counts as a reply in a hand-over row's thread after its claim (``answered_since.py``), read by the
 workspace's finish through ``handed_answered`` before anything is filed or sent. Code never closes a row on it:
 the claim is untouched by a read, and a row is closed only by its delivery or its ending.
 
 2026-12-15: a request was answered by hand through the broker's own bound reply (CONFIRM_SEND_DISPATCHED, no
-REPLY_SENT) while its handed request row was worked; filing the work would have sent a second answer. Every value is
+REPLY_SENT) while its hand-over row was worked; filing the work would have sent a second answer. Every value is
 invented.
 """
 

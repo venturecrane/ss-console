@@ -5,11 +5,11 @@ and its history read as one piece. Read by ``medchron_ledger.debits`` as ``_DEBI
 
 from __future__ import annotations
 
-# ONE debit rule for pages, documents and cents: a task DEBITS THE MONTH IT WAS
+# ONE debit rule for pages, documents and cents: a job DEBITS THE MONTH IT WAS
 # CREATED IN whenever it recorded cents, in whatever state it ended, or its
 # delivery was recorded with `pages_debit`. Two halves:
 #
-# * `cents > 0`, any state, or `pages_debit = 1`. Counting delivered tasks only
+# * `cents > 0`, any state, or `pages_debit = 1`. Counting delivered jobs only
 #   (the rule before 2026-09-09) let a run that read thousands of pages and
 #   spent real money leave no mark, because it held or failed after the money
 #   had moved. A hold or failure at zero cents is not a debit: nothing was read
@@ -23,8 +23,8 @@ from __future__ import annotations
 # * Keyed on `created_at`, NOT on the period the cents landed in. A period-of-
 #   charge key was tried first and reverted the same day: `month_charged` is not
 #   in PROJECTION, and PROJECTION's shape is pinned by the overlay's
-#   `_MEDCHRON_TASKS_COLUMNS` this release, so the console could never see it.
-#   A task created on the last day of a period whose cents land on the first day
+#   `_MEDCHRON_JOBS_COLUMNS` this release, so the console could never see it.
+#   A job created on the last day of a period whose cents land on the first day
 #   of the next would then be debited to the new period on the seat and shown in
 #   the old one on the console -- the two surfaces disagreeing about the same
 #   period, which is the one thing this rule exists to prevent. Created-time
@@ -52,7 +52,7 @@ from __future__ import annotations
 # An UPDATE (a different `selection`) is a different digest, so it debits its
 # own pages and no more, which is what Exhibit A promises.
 #
-# The excluding form drops the whole work group of the named task, not one id:
+# The excluding form drops the whole work group of the named job, not one id:
 # a resume of attempt two must not be metered against attempt one's pages any
 # more than against its own.
 #

@@ -37,12 +37,12 @@ def seats(status: Mapping[str, Mapping[str, Any]]) -> frozenset[str]:
 
 
 def waits(it: Item) -> Item:
-    """``it`` as work that waits on the resume, with its key, its task and its onset kept."""
+    """``it`` as work that waits on the resume, with its key, its job and its onset kept."""
     return replace(it, what=f"{it.what.rstrip()} {_SAYS}", todo=_TODO, page=None)
 
 
 def tasks(found: list[Item], status: Mapping[str, Any], cfg: Config, now: datetime) -> list[Item]:
-    """The seat's task lines. One that has not moved is waiting under a pause, not stuck; after the resume its kind's
+    """The seat's job lines. One that has not moved is waiting under a pause, not stuck; after the resume its lane's
     own limit counts again from there, so the time it was held is never called slow."""
     if status.get("sticky_stop_level") == "HARD_STOP":
         return [waits(it) if it.kind == "job_stuck" else it for it in found]
@@ -51,7 +51,7 @@ def tasks(found: list[Item], status: Mapping[str, Any], cfg: Config, now: dateti
 
 
 def _limit(it: Item, cfg: Config) -> timedelta:
-    """How long the kind of a ``job_stuck`` line, keyed ``<seat>|job_stuck|<kind>:<task>:<state>``, gives that state."""
+    """How long the lane of a ``job_stuck`` line, keyed ``<seat>|job_stuck|<lane>:<job>:<state>``, gives that state."""
     work_kind, *_task, state = it.key.rsplit("|", 1)[1].split(":")
     return timedelta(
         minutes=cfg.work_kinds[work_kind].run_minutes if state == "RUNNING" else cfg.work_kinds[work_kind].queue_minutes

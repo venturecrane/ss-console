@@ -57,7 +57,7 @@ RUNTIME LAYER. The index holds what page headers say (dates, providers,
 headings) for a firm's files: client content on the seat volume, at
 ``seat_layout.TASKS_PAGE_INDEX`` (``/opt/data/tasks/page-index/``), the
 default when ``SMOKEBALL_PAGE_INDEX_DIR`` is unset. Nothing on a seat has
-written it since the records task was deleted (2026-12-25). Purge a matter with
+written it since the records job was deleted (2026-12-25). Purge a matter with
 ``python -m smokeball_connector.page_finder purge --matter <id>`` (or ``--all``)
 and prove it gone with ``probe --matter <id>``, which exits nonzero while any
 index still names the matter. A purge or probe whose index directory does not
@@ -134,14 +134,14 @@ class FinderRefused(ValueError):
 
 class CallRefused(Exception):
     """Raised by a :data:`CALL_HOOK` ``before`` to stop a request before it is
-    sent (a task's cost cap reached). It is never caught as a failed page: it
+    sent (a job's cost cap reached). It is never caught as a failed page: it
     stops every batch not yet sent, the index keeps every page already read,
     and the SAME exception object propagates out of :func:`locate` and
     :func:`build_index`, so a caller's subclass arrives unchanged."""
 
 
 #: The paid-call seam (ADR 0102 amendment 4). ``None`` on the
-#: CLI's paths; a task sets it for one :func:`locate` through ``hook=``. An
+#: CLI's paths; a job sets it for one :func:`locate` through ``hook=``. An
 #: object with ``before(model: str, est_tokens: int) -> None``, called before
 #: every request and free to raise :class:`CallRefused`, and ``after(model: str,
 #: usage: dict) -> None``, called when a request returns and when a failed one
@@ -289,7 +289,7 @@ def _post(body: dict[str, Any]) -> tuple[dict[str, Any], dict[str, int]]:
     if hook is not None:
         hook.before(name, _estimate(body))
     # The page images this request carries: ``after`` hears them beside the
-    # tokens, so a kind of work can price what one page attempt really costs.
+    # tokens, so a lane can price what one page attempt really costs.
     pages = sum(1 for m in body.get("messages") or [] for b in m.get("content") or [] if b.get("type") == "document")
     try:
         answer = _post_raw(body)
@@ -506,7 +506,7 @@ def _build(
     index = load_index(sha, base)
     if _covered(index, retry_refused):
         # Every page already read or recorded unreadable: nothing is split and
-        # no request is made (a records task re-run on the same file is free).
+        # no request is made (a records job re-run on the same file is free).
         if matter_id and matter_id not in index["matters"]:
             index["matters"].append(matter_id)
             save_index(index, base)
@@ -650,7 +650,7 @@ def locate_index(sha: str, what: str, *, base: Path | None = None, hook: Any = N
     match may be asked (through ``hook``). For a caller with a
     reading loop of its own: pages that loop did not reach stay unread in the
     index (``remainingPages`` in the result) and are never marked unreadable:
-    a page one task did not reach is that task's state, not the file's."""
+    a page one job did not reach is that job's state, not the file's."""
     if not str(what or "").strip():
         raise FinderRefused("say what to look for: the request's own words")
     with _hooked(hook):

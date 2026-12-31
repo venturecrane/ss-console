@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""Seat check: each kind's firm inputs are the version the applier says they are.
+"""Seat check: each lane's firm inputs are the version the applier says they are.
 
 Run with the hermes venv python (stdlib only). The boot smoke sends this file's
 text to the Machine over ssh; the in-image self-test runs the image's copy at
 /app/firm-inputs-current-probe.py. One program, two transports
 (operator/templates/seat-checks.sh, check id ``tasks-firm-inputs-current``).
 
-WHY. A kind's live path (``/var/lib/smd-config/<kind>``, and the chronology's
+WHY. A lane's live path (``/var/lib/smd-config/<lane>``, and the chronology's
 ``medchron-firm.yaml``) is a symlink to a versioned copy, swapped live by the
 root firm-inputs applier (overlay firm_inputs_applier), which records what it
 committed in ``/run/smd-firm-inputs/state.json``. The heartbeat reports that
 file as ``firm_inputs``, and the release tick reads it back. If the symlink and
 the state disagree, or the symlink names a version that is gone, the fleet table
-says one thing and the kind runs another (or nothing): this check is what makes
+says one thing and the lane runs another (or nothing): this check is what makes
 that disagreement fail out loud.
 
-FALSIFIER: point a kind's symlink at another version, delete the version it
-names, or delete the state file, and this exits non-zero naming the kind.
+FALSIFIER: point a lane's symlink at another version, delete the version it
+names, or delete the state file, and this exits non-zero naming the lane.
 
 SMD_SEAT_ROOT prefixes every seat path; it is unset on a seat and set by the
 tests to a fixture tree.
@@ -58,7 +58,7 @@ def main() -> int:
     problems: list[str] = []
     for lane, entry in sorted(state.items()):
         if lane not in (*DIR_LANES, "medchron") or not isinstance(entry, dict):
-            problems.append(f"{lane}: not a kind of work entry")
+            problems.append(f"{lane}: not a lane entry")
             continue
         label = entry.get("etag8")
         live, _ = live_and_version(lane, "x")
@@ -77,7 +77,7 @@ def main() -> int:
     if problems:
         print("; ".join(problems))
         return 1
-    print(f"{len(state)} kind(s) on the version the state records")
+    print(f"{len(state)} lane(s) on the version the state records")
     return 0
 
 

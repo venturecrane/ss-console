@@ -1,4 +1,4 @@
-"""Whether a handed request row is still the workspace's to work: one answer, asked before money is spent on it.
+"""Whether a hand-over row is still the workspace's to work: one answer, asked before money is spent on it.
 
 A row is read once when a step starts, and a step can run a long time: a person may take it over by hand, another
 route may deliver it, or it may go back to SMD meanwhile. :class:`Gate` is that question asked again, and the
@@ -36,7 +36,7 @@ from typing import Any
 CLOSED = {"already_delivered": "already_delivered", "not_the_workspaces": "handover_not_ours"}
 #: How often a gate reads the seat again, at most.
 EVERY_S = 60.0
-#: Where the workspace's slug is written on an ops workspace (bin/ops-supervisor ``SLUG``).
+#: Where the workspace's slug is written on an ops workspace (bin/ops-monitor ``SLUG``).
 SLUG_FILE = Path("/etc/smd-ops-workspace")
 
 
@@ -53,7 +53,7 @@ class RowHeld(Exception):
 
 
 def slug() -> str:
-    """The workspace's slug, as bin/ops-supervisor reads it."""
+    """The workspace's slug, as bin/ops-monitor reads it."""
     given = os.environ.get("OPS_WORKSPACE_SLUG", "")
     if given:
         return given
@@ -64,7 +64,7 @@ def slug() -> str:
 
 
 def held_by_person(ops_home: Path, row_id: str, workspace: str | None = None) -> bool:
-    """An ops-handoff task names the row (``~/inbox/task-*.md`` other than the Supervisor's own ``task-monitor-*``)
+    """An ops-handoff task names the row (``~/inbox/task-*.md`` other than the monitor's own ``task-monitor-*``)
     and has not ended, or a seat folder a person made exists (``~/work/<slug>/seat/<row>/``): the same
     test as document_deliverables/plumbing/thread.py. A hand task has ended once its session wrote its outcome to
     ``~/outbox/<the task's name>``
@@ -141,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
     """``held <row> --home <ops home>``: exit 0 when a person holds the row, NOT_HELD (3) when not, and
     CANNOT_CHECK (2) when the hold cannot be read. 3 is a code Python never exits with by itself (a crash or a
     missing module is 1), so a caller reads 3 alone as not held and anything else, a broken check included, as
-    held. bin/ops-supervisor was that caller until 2026-12-24; none is left in this repository."""
+    held. bin/ops-monitor was that caller until 2026-12-24; none is left in this repository."""
     import argparse
 
     ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.still_ours")

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Print the task runner test files that one half of the CI `runner` suite runs.
+"""Print the jobs runner test files that one half of the CI `runner` suite runs.
 
 The `runner` job of .github/workflows/operator-substrate.yml runs its suite as
 two jobs, one per half, behind a summary job that keeps the required check name

@@ -6,7 +6,7 @@ but each box sits 5 to 45 pt from where the official form puts it, by a
 different amount per box (the form was reflowed). The pixel read
 (``checkbox.py``) registers a page by ONE uniform shift, so no page of these
 forms registered, nothing was counted, and the set was held for SMD. Three
-tasks, 64 marked boxes each on two of them, were read by hand.
+jobs, 64 marked boxes each on two of them, were read by hand.
 
 This read uses no geometry from the official form, so a reflowed page reads:
 

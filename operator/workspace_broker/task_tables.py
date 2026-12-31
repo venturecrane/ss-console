@@ -1,7 +1,7 @@
 """The task tables' stored names, settled once at boot before the broker starts.
 
-Every task table was named with the old word (``medchron_jobs``). The Product Definition says task, so a later release
-uses ``medchron_tasks``. Each release renames the tables to the names IT uses, in whichever direction that is: a release
+Every task table was named for a job (``medchron_jobs``). The Product Definition says task, so a later release uses
+``medchron_tasks``. Each release renames the tables to the names IT uses, in whichever direction that is: a release
 that carries this list can therefore undo the rename by booting. ``IN_USE`` says which.
 
 One transaction: drop the list's views, rename the tables and the indexes named for them, then make a read-only view under each other name, so a program

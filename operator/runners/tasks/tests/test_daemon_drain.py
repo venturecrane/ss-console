@@ -1,17 +1,17 @@
-"""A Machine stop drains EVERY kind of work, the chronology among them (ADR 0103).
+"""A Machine stop drains EVERY lane, the chronology among them (ADR 0103).
 
-Every kind of work runs on its own thread, started from ``lanes.WORK_KINDS`` the same way;
+Every lane runs on its own thread, started from ``lanes.WORK_KINDS`` the same way;
 the main thread only supervises, so the stop signal lands there and the exit is
 ``STOPPED_EXIT``, which the entrypoint does not respawn on (the 2026-10-15
 wake_lost class). This runs the REAL ``daemon.main`` in its own process with
-every kind of work really built and started: only each kind's ``tick`` is a test double,
-one that holds a "task" until the stop and then takes a while to checkpoint it.
+every lane really built and started: only each lane's ``tick`` is a test double,
+one that holds a "job" until the stop and then takes a while to checkpoint it.
 The parent sends SIGTERM, as the entrypoint supervisor does to
 ``SMD_TASKS_LOOP_PID``.
 
 FALSIFIER: drop ``child_mod.join_lanes`` from ``main`` and the process exits
-before the kinds' checkpoints land (they are daemon threads): no ``drained-*``
-file is written. Start a kind of work anywhere but ``start_lanes`` and its
+before the lanes' checkpoints land (they are daemon threads): no ``drained-*``
+file is written. Start a lane anywhere but ``start_lanes`` and its
 ``started-*`` file never appears.
 """
 
@@ -28,7 +28,7 @@ from pathlib import Path
 
 from tasks import daemon, work_kind_modules, quiesce
 
-#: What each kind of work double spends checkpointing after the stop, and the drain
+#: What each lane double spends checkpointing after the stop, and the drain
 #: budget the daemon is given (``SMD_DRAIN_SECONDS``).
 CHECKPOINT_SECONDS = 0.5
 DRAIN_SECONDS = 6.0
@@ -73,8 +73,8 @@ daemon.build = lambda: daemon.Daemon(
 sys.exit(daemon.main([]))
 """
 
-#: Every queued kind's queue env (the note kind of work has none, the chronology reads
-#: ``<run_dir>/queue``), set as the entrypoint sets them for an authored kind of work.
+#: Every queued lane's queue env (the note lane has none, the chronology reads
+#: ``<run_dir>/queue``), set as the entrypoint sets them for an authored lane.
 QUEUE_ENVS = (
     "SMD_DEMAND_QUEUE_DIR",
     "SMD_DRAFTING_QUEUE_DIR",
@@ -135,7 +135,7 @@ def test_sigterm_drains_every_work_kind_and_exits_stopped(tmp_path: Path) -> Non
         if proc.poll() is None:
             proc.kill()
     assert proc.returncode == daemon.STOPPED_EXIT == 130, err[-2000:]
-    # Every kind's checkpoint landed before the process exited, inside the budget.
+    # Every lane's checkpoint landed before the process exited, inside the budget.
     for n in names:
         drained = run / f"drained-{n}"
         assert drained.is_file(), f"{n} was cut off mid-checkpoint"
@@ -145,7 +145,7 @@ def test_sigterm_drains_every_work_kind_and_exits_stopped(tmp_path: Path) -> Non
 
 def test_a_live_quiesce_stops_every_work_kind_claiming(tmp_path: Path, monkeypatch) -> None:
     """The quiesce file (``quiesce.py``) the supervisor writes on a Machine stop:
-    every kind of work, each built the way ``start_lanes`` builds it, claims nothing
+    every lane, each built the way ``start_lanes`` builds it, claims nothing
     while it is live, and the envelope stays queued."""
     for q in QUEUE_ENVS:
         (tmp_path / q.lower()).mkdir()
@@ -168,10 +168,10 @@ def test_a_live_quiesce_stops_every_work_kind_claiming(tmp_path: Path, monkeypat
 def test_a_boot_under_a_surviving_release_marker_claims_and_resumes_nothing(tmp_path: Path, monkeypatch) -> None:
     """2026-11-19 and 11-22: a fleet release restarts the seat with its marker
     standing (the supervisor keeps a live fleet marker across the stop), so the
-    new boot's first tick of every claiming kind of work must start no child: not the
-    queued envelope, and not the claimed task a restart interrupted. They wait
+    new boot's first tick of every claiming lane must start no child: not the
+    queued envelope, and not the claimed job a restart interrupted. They wait
     for the release to clear its marker. FALSIFIER: drop the quiesce test from
-    ``_in_progress`` and the claimed task is run on this tick."""
+    ``_in_progress`` and the claimed job is run on this tick."""
     for q in QUEUE_ENVS:
         (tmp_path / q.lower()).mkdir()
         monkeypatch.setenv(q, str(tmp_path / q.lower()))
@@ -186,7 +186,7 @@ def test_a_boot_under_a_surviving_release_marker_claims_and_resumes_nothing(tmp_
             continue
         started: list[str] = []
         # Only the steps that would talk to the broker are stood in for; the
-        # claim and resume decisions are the kind's own.
+        # claim and resume decisions are the lane's own.
         monkeypatch.setattr(work_kind, "run_task", lambda task_id, _s=started: _s.append(task_id) or "done")
         monkeypatch.setattr(work_kind, "dispatch_wakes", lambda: None)
         monkeypatch.setattr(work_kind, "wipe_expired", lambda: [])

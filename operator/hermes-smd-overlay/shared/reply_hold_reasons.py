@@ -45,7 +45,7 @@ REPLY_HOLD_REASONS = frozenset(
         "matter_files_review_expired",
         "matter_files_review_unsupported",
         MATTER_FILES_REVIEW_ANSWERED,
-        # A reply in words other than the fixed sentence its task or a tool's
+        # A reply in words other than the fixed sentence its job or a tool's
         # whole-reply say wrote (the broker's fixed_wording refusal and the
         # relay's say check, 2026-11-19): held for the redraft that sends it.
         "fixed_wording",
@@ -62,7 +62,7 @@ REPLY_HOLD_REASONS = frozenset(
 
 #: Holds that are NOT a person going unanswered (the heartbeat's shortfall
 #: rule). ``duplicate_reply``: a reply to that message already went out, and
-#: this second draft was the extra one, or the email was handed and
+#: this second draft was the extra one, or the email was handed over and
 #: its one reply is someone else's to send. ``matter_files_review_rejected``: SMD
 #: itself rejected the reply in review (only ``python -m
 #: shared.matter_file_review reject``, run as root, writes it). Paging SMD about

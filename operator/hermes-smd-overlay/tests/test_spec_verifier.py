@@ -158,7 +158,7 @@ def test_a_signed_spec_the_image_can_run_verifies(image):
 
 
 def test_a_spec_still_carrying_work_kind_input_pins_verifies_and_the_pins_are_ignored(image):
-    """Specs signed before 2026-11-05 pin each kind's firm-input manifest by
+    """Specs signed before 2026-11-05 pin each lane's firm-input manifest by
     sha256. The spec now pins the schema, not the bytes (firm inputs publish on
     an engagements merge and adopt live), so a seat holding an older spec must
     not page spec_unverified because its live inputs moved past that digest."""
@@ -359,8 +359,8 @@ def test_the_compiler_signed_fixture_verifies_here(image):
         running_yaml=None,
         now=0.0,
     )
-    # The signature and digest are the TS compiler's; the kind module is not in
-    # this tmp image, so the only finding is the kind of work, which proves everything
+    # The signature and digest are the TS compiler's; the lane module is not in
+    # this tmp image, so the only finding is the lane, which proves everything
     # before it passed.
     assert (v.verdict, v.unmet) == ("unmet_requirement", ["lane:demand"])
     assert v.key_id == json.loads(pointer)["key_id"] == key_id_of(pub)  # type: ignore[arg-type]

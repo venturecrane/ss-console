@@ -2,7 +2,7 @@
 
 The other call acts (``act_event_set``, ``act_records_order``) take their payload from the call the seat withheld. This
 one the broker proposes itself, from the list a first run made (``litigation_asks``), because a run ends in no
-person's turn. The payload is that list, by id, and never a task's id: nothing that changes on a task's row afterwards
+person's turn. The payload is that list, by id, and never a job's id: nothing that changes on a job's row afterwards
 can change what the yes approves. The agent never proposes it: ``act_propose`` refuses the tool.
 """
 

@@ -1,4 +1,4 @@
-"""A firm task request's route on the workspace (handed_task ``to_monitor``): handed to its conversation's lead at
+"""A firm job request's route on the workspace (handed_task ``to_monitor``): handed to its conversation's lead at
 once, its request laid out and nothing pulled or prepared; its runaway stop and conversation written; and a
 chronology's delivery carries its page debit (``chronology_record``). Every value is invented."""
 
@@ -318,7 +318,7 @@ def test_a_later_email_on_the_row_is_laid_out_beside_the_request(tmp_path: Path)
 
 
 class RowSeat(Seat):
-    """A seat whose handed request row has ``reason`` and ``matter`` (none by default)."""
+    """A seat whose hand-over row has ``reason`` and ``matter`` (none by default)."""
 
     def __init__(self, reason: str, matter: str = "") -> None:
         super().__init__()

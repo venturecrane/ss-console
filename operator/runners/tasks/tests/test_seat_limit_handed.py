@@ -1,4 +1,4 @@
-"""The seat's half of a handed request on a seat whose limit does not allow a save, or whose limit cannot be read: the row
+"""The seat's half of a hand-over on a seat whose limit does not allow a save, or whose limit cannot be read: the row
 says which, nothing is begun, no email goes, and the same delivery goes once when the limit allows it. A save the seat
 refuses after a clean row reaches the workspace under its own name.
 

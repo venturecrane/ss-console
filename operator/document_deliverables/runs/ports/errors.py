@@ -9,20 +9,20 @@ from __future__ import annotations
 
 
 class CostLimitReached(BaseException):
-    """A paid call could not be reserved under the task's cap or the allowance."""
+    """A paid call could not be reserved under the job's cap or the allowance."""
 
 
 class StopRequested(BaseException):
-    """A person asked for the task to stop; the step must not go on."""
+    """A person asked for the job to stop; the step must not go on."""
 
 
 class WorkDeferred(BaseException):
     """A work run did no work for a reason outside its task (every account at its usage limit, or no
-    time left to start one). The runner puts the task back in the queue at the same step; not an attempt."""
+    time left to start one). The runner puts the job back in the queue at the same step; not an attempt."""
 
 
 class LeaseLost(BaseException):
-    """The task's lease epoch moved under this writer; nothing it writes may land."""
+    """The job's lease epoch moved under this writer; nothing it writes may land."""
 
 
 class NotSupported(Exception):

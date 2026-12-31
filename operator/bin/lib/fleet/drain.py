@@ -1,34 +1,34 @@
-"""Pausing a running task for a release, the fleet side (operator/fleet/drain-work-kinds.yaml).
+"""Pausing a running job for a release, the fleet side (operator/fleet/drain-work-kinds.yaml).
 
-The busy gate (busy.py) used to have one answer to a running task: wait, and
-skip the seat when the wait ran out. A seat with a drafting task always running
-never took a fix. A release may now ask the seat to PAUSE that task at its next
+The busy gate (busy.py) used to have one answer to a running job: wait, and
+skip the seat when the wait ran out. A seat with a drafting job always running
+never took a fix. A release may now ask the seat to PAUSE that job at its next
 safe point, deploy, and let it resume on the new boot, but only when nothing is
 lost by it:
 
 * PROBE FIRST. The seat is asked to pause only when EVERY reason it is busy is
-  a running task of a kind of work listed in drain-work-kinds.yaml whose fingerprint the
+  a running job of a lane listed in drain-work-kinds.yaml whose fingerprint the
   release's target bundle names (:func:`drain_for`). Any other reason (a turn
-  answering an email, a pending notice, a cron window, a task of an unlisted
-  kind of work, a store that could not be read) and the release waits as before, with
-  nothing paused: a drafting task is never paused under a chronology that will
+  answering an email, a pending notice, a cron window, a job of an unlisted
+  lane, a store that could not be read) and the release waits as before, with
+  nothing paused: a drafting job is never paused under a chronology that will
   hold the release anyway.
-* THE FINGERPRINT RULE. A task pauses for a release only when the release does
-  not change that kind of task's own code. The marker's ``drain`` value is
-  ``{"<kind>": "<target fingerprint>"}`` from the target bundle's manifest
+* THE FINGERPRINT RULE. A job pauses for a release only when the release does
+  not change that kind of job's own code. The marker's ``drain`` value is
+  ``{"<lane>": "<target fingerprint>"}`` from the target bundle's manifest
   (``work_kind_fingerprints``, written by scripts/ci-publish-bundle.sh); the seat
   compares it with its own and pauses only on equality. A seat on an image
   older than this ignores the key and the release waits as before.
-* A PAUSED TASK IS IDLE ONLY FOR A MATCHING TARGET (:func:`paused_reasons`).
-  The seat reports each paused task (``paused_for_release``: task id, kind of work, the
+* A PAUSED JOB IS IDLE ONLY FOR A MATCHING TARGET (:func:`paused_reasons`).
+  The seat reports each paused job (``paused_for_release``: job id, lane, the
   fingerprint it paused under). A later release whose target fingerprint for
-  that kind of work differs would resume it on changed code, so it reads BUSY. That
-  closes the hole where one tick pauses a task and dies, and the next tick,
-  with other kind code, replaces the marker, sees no child and deploys.
+  that lane differs would resume it on changed code, so it reads BUSY. That
+  closes the hole where one tick pauses a job and dies, and the next tick,
+  with other lane code, replaces the marker, sees no child and deploys.
 
 No clock of its own and no kill: the gate's usual wait is the bound, and at the
 bound the seat is skipped as waiting_idle and the marker cleared, which tells
-the task to carry on.
+the job to carry on.
 """
 
 from __future__ import annotations
@@ -48,13 +48,13 @@ REPO = Path(__file__).resolve().parents[4]
 DRAIN_WORK_KINDS = REPO / "operator" / "fleet" / "drain-work-kinds.yaml"
 FINGERPRINT_RE = re.compile(r"^[0-9a-f]{8,128}$")
 PIDFILE_WORK_KIND = {pidfile: work_kind for work_kind, pidfile in KIND_CHILD_PID.items()}
-# The chronology's heartbeat predates the kind prefix, as its child pid file does.
+# The chronology's heartbeat predates the lane prefix, as its child pid file does.
 HEARTBEAT_WORK_KIND = {"heartbeat.json": "medchron"}
 HEARTBEAT_SUFFIX = "-heartbeat.json"
 
 
 def load_work_kinds(path: Path = DRAIN_WORK_KINDS) -> frozenset[str]:
-    """The kinds a release may pause. A missing file pauses nothing; a bad one is a tooling error."""
+    """The lanes a release may pause. A missing file pauses nothing; a bad one is a tooling error."""
     try:
         doc = yaml.safe_load(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -65,10 +65,10 @@ def load_work_kinds(path: Path = DRAIN_WORK_KINDS) -> frozenset[str]:
     if work_kinds is None:
         return frozenset()
     if not isinstance(work_kinds, list) or not all(isinstance(x, str) for x in work_kinds):
-        raise ToolingError(f"{path}: `lanes` must be a list of kind names")
+        raise ToolingError(f"{path}: `lanes` must be a list of lane names")
     unknown = sorted(set(work_kinds) - set(QUEUED_KINDS))
     if unknown:
-        raise ToolingError(f"{path}: {unknown} are not queued kinds of work of operator/contracts/work-kinds.yaml")
+        raise ToolingError(f"{path}: {unknown} are not queued lanes of operator/contracts/work-kinds.yaml")
     return frozenset(work_kinds)
 
 
@@ -127,10 +127,10 @@ def _paused_entry(entry: Any) -> dict[str, str] | None:
 
 
 def paused_tasks(facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], list[str]]:
-    """Every paused task the probe saw (deduplicated by task id), and entries it could not read.
+    """Every paused job the probe saw (deduplicated by job id), and entries it could not read.
 
-    Read from each kind heartbeat's ``paused_for_release`` (the seat's only
-    record; the probe copies it per kind of work); an entry missing its task id, kind of work or
+    Read from each lane heartbeat's ``paused_for_release`` (the seat's only
+    record; the probe copies it per lane); an entry missing its job id, lane or
     fingerprint cannot be judged, which is never idle.
     """
     raw: list[Any] = []
@@ -144,25 +144,25 @@ def paused_tasks(facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], list[s
     for entry in raw:
         task = _paused_entry(entry)
         if task is None:
-            bad.append(f"cannot evaluate a paused task entry: {entry!r}"[:200])
+            bad.append(f"cannot evaluate a paused job entry: {entry!r}"[:200])
             continue
         seen.setdefault(task["task_id"], task)
     return list(seen.values()), bad
 
 
 def paused_reasons(facts: Mapping[str, Any], target: Mapping[str, str] | None) -> list[str]:
-    """Busy reasons for paused tasks: one whose kind code the target would change, or one unreadable."""
+    """Busy reasons for paused jobs: one whose lane code the target would change, or one unreadable."""
     tasks, out = paused_tasks(facts)
     for task in tasks:
         want = (target or {}).get(task["work_kind"])
         if want != task["fingerprint"]:
-            why = "the release names no fingerprint for it" if not want else "its kind code changes"
-            out.append(f"{task['work_kind']}: paused task {task['task_id']} would resume on changed kind code ({why})")
+            why = "the release names no fingerprint for it" if not want else "its lane code changes"
+            out.append(f"{task['work_kind']}: paused job {task['task_id']} would resume on changed lane code ({why})")
     return out
 
 
 def _without_tasks(facts: Mapping[str, Any], work_kinds: set[str]) -> dict[str, Any]:
-    """``facts`` with the running tasks of ``lanes`` taken out (children and heartbeat ``running``)."""
+    """``facts`` with the running jobs of ``lanes`` taken out (children and heartbeat ``running``)."""
     rest = copy.deepcopy(dict(facts))
     rest["children"] = [
         c
@@ -176,7 +176,7 @@ def _without_tasks(facts: Mapping[str, Any], work_kinds: set[str]) -> dict[str, 
 
 
 def running_kinds(facts: Mapping[str, Any]) -> set[str | None]:
-    """The kinds with a running task: a live child, or a heartbeat naming one (None: a file no kind owns)."""
+    """The lanes with a running job: a live child, or a heartbeat naming one (None: a file no lane owns)."""
     out: set[str | None] = {
         work_kind_of_child(c.get("file", "")) for c in facts.get("children") or [] if c.get("alive")
     }
@@ -192,9 +192,9 @@ def drain_for(
 ) -> dict[str, str]:
     """The marker's ``drain`` value for this probe, or {} when the release must wait as before.
 
-    Non-empty only when there is a running task, every running task is of an
-    ``allowed`` kind of work the ``target`` names a fingerprint for, and ``judge``
-    (the gate's own judgement) finds the seat idle once those tasks are taken out.
+    Non-empty only when there is a running job, every running job is of an
+    ``allowed`` lane the ``target`` names a fingerprint for, and ``judge``
+    (the gate's own judgement) finds the seat idle once those jobs are taken out.
     """
     work_kinds = running_kinds(facts)
     if not work_kinds or not all(work_kind in allowed and (target or {}).get(work_kind) for work_kind in work_kinds):

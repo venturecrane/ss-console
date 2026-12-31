@@ -251,7 +251,7 @@ describe('setup-turn reply rules are pinned in skill prose', () => {
       // told nothing (workspace_broker/stop_note.py SILENT_KINDS).
       const text = flat('litigation-status')
       expect(text).toContain(
-        '**A failed, held or waiting litigation task: the firm is told nothing, by you or by code**'
+        '**A failed, held or waiting litigation job: the firm is told nothing, by you or by code**'
       )
       expect(text).toContain('The firm hears only on `delivered`;')
       expect(text).not.toContain('The firm hears only on `delivered` or `held`')

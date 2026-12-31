@@ -102,7 +102,7 @@ class _BatchReader:
         with self.lock:
             for number, _ in batch:
                 if str(number) not in self.index["pages"]:
-                    self.facts["failed"].setdefault(str(number), "not sent: the task's cost limit stopped the read")
+                    self.facts["failed"].setdefault(str(number), "not sent: the job's cost limit stopped the read")
 
     def _read(self, batch: list[tuple[int, bytes]]) -> None:
         if self.stopped is not None:

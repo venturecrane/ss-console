@@ -49,7 +49,7 @@ seat:
 #
 # staff is `none`: replies to the firm's own people (the representative)
 # are in the persona's authored register below, which is the authored choice.
-# `format_spec: none` everywhere: no drafting kind runs on this seat.
+# `format_spec: none` everywhere: no drafting lane runs on this seat.
 output_classes:
   staff:
     voice_spec: none
@@ -75,11 +75,11 @@ fly_region: lax # the fictional firm is in California
 model: claude-sonnet-5-5
 escalation_model: claude-opus-5-5
 
-# One gateway and no kinds of work (no skill below queues a task). 2048 MB is this
+# One gateway and no job lanes (no skill below queues a job). 2048 MB is this
 # seat's floor, not a preference: the 2026-09-01 crash loop ran here at 1024
 # (docs/runbooks/operator/incidents/2026-09-01-gateway-startup-watchdog-collision.md).
 # 2 shared CPUs and 4 GB (Captain, 2026-11-10): a demo answers one email at a
-# time and runs no heavy task. The boot harness's large-store case renders from
+# time and runs no heavy job. The boot harness's large-store case renders from
 # this seat at exactly this guest (operator/bin/lib/boot_harness/cli.py SIZES
 # "large-store"). Moving the running Machine to it is a reprovision.
 machine:
