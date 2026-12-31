@@ -117,11 +117,12 @@ def _recorded(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
         preference_purge.read_back(broker)  # a rule just taken back is gone before its words are looked for
     sender = require_address(request.get("sender"), "sender")
     message_id = str(request.get("message_id") or "").strip()
-    email, _own = rule_record_verbs._evidence(broker, sender, message_id)
+    read = rule_record_verbs._evidence(broker, sender, message_id)
+    email = read[0]
     subject = _subject(broker, email, sender, request)
     fields = {"sender": sender, "message_id": message_id, "text": request.get("text"), "subject": subject}
     fields |= {"recorded_by": RECORDED_BY, "reason": REASON}
-    p = rule_record_verbs.preview(broker, fields)
+    p = rule_record_verbs.preview(broker, fields, read)
     if p["replacing"]:
         raise ForSmd("the rule would replace an installed rule; SMD decides that")
     rule = rule_said.installed(p["text"], p["subject"])
@@ -129,7 +130,7 @@ def _recorded(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     if held and preference_purge.leaving(broker, held):
         raise RecordRefused(f"rule {held} with these words is being removed now")
     if rule and (latest := _latest(p, rule, sender)):
-        p, held = rule_record_verbs.preview(broker, {**fields, **latest}), ""
+        p, held = rule_record_verbs.preview(broker, {**fields, **latest}, read), ""
     out = (
         {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": held}
         if held
