@@ -57,7 +57,7 @@ The boot step that moved the task tables (`workspace_broker/task_tables.py`) doe
 | `negotiation_spend`     | `job_id`            | `task_id`             | `negotiation_ledger.py`    | the same ledger                                                                                                |
 | `negotiation_notices`   | `job_id`            | `task_id`             | `negotiation_ledger.py`    | the same ledger, which also sends the column's name on in its answers                                          |
 | `drafting_waiting`      | `after_job_id`      | `after_task_id`       | `drafting_waiting.py`      | the same file, `drafting_additions.py`                                                                         |
-| `medchron_credits`      | `job_id`            | `task_id`             | `medchron_credits.py`      | the same file; the console through the chronology page (`src/lib/admin/medchron-tasks-read.ts`)                |
+| `medchron_page_credits` | `job_id`            | `task_id`             | `medchron_credits.py`      | the same file; the console through the chronology page (`src/lib/admin/medchron-tasks-read.ts`)                |
 | `medchron_redo_handled` | `job_id`, `for_job` | `task_id`, `for_task` | `medchron_redo_handled.py` | the same file                                                                                                  |
 
 - These tables keep their own names except the first, so no view can cover their columns. The boot step gains a second list, (table, old column, new column), run in the same transaction. Each view of a renamed table is made as today.

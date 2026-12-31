@@ -184,6 +184,7 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "",
         "the table's old name in the list that moves tables; F takes the list out",
     ),
+    (r"_jobs", "value", "c", "", "the ending of an older table's or argument's name, where both are heard; F takes it out"),
     # The Linux account and the shell's and processes' own names.
     (
         r"jobs",
