@@ -40,8 +40,7 @@ all else its row said is the same, it was made before the request was opened and
 last changed within seconds of being made, and what the work has of it is what is
 there now: the copy that came of `fetch`, whole, or nothing at all. `fetch` writes
 each id down before it does anything else (`case-files/asked.txt`), so one that was
-asked for and did not come is new. So is one nobody asked for after a ready-made
-run, which may have failed to read it. Its last-changed time is never held to our
+asked for and did not come is new. Its last-changed time is never held to our
 clock: some are stamped hours or years early. A document already
 saved stays as it is: when a paper shows it is wrong, the reply says so. An email
 that comes during that look is the next request's. A reply somebody sends during

@@ -14,7 +14,7 @@ from records_contract import first_copy
 
 from document_deliverables import strip
 from document_deliverables.asks import ending
-from document_deliverables.plumbing import LISTING, WORKED_FROM, Row, Seat, files, ops, ready_made, thread
+from document_deliverables.plumbing import LISTING, WORKED_FROM, Row, Seat, files, ops, thread
 from document_deliverables.record import Record
 from document_deliverables.save import PLAN, SENT, Stop, asked, keep, load
 
@@ -59,8 +59,7 @@ def _held(rec: Record, f: dict[str, Any], was: dict[str, Any]) -> str | None:
         if first and f | SAVED == was | SAVED and f["modified"] != was["modified"]:  # its size alone: no such save
             if first_copy.asked(rec.home, f["id"]):
                 return first_copy.whole(rec.home, f["id"]) or None
-            runs = (rec.home / ready_made.FOLDER).glob("*.run")  # one may have failed to read it: that is on no record
-            return None if any(runs) else ""
+            return ""
     return None
 
 

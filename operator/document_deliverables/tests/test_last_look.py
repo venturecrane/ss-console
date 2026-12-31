@@ -603,13 +603,12 @@ def runs(own: Stand) -> None:
 @pytest.mark.parametrize("fetch", [False, True])
 @pytest.mark.parametrize("name", [EMAIL, "Notes of a call.docx", "Bill.pdf"])
 def test_a_paper_from_before_the_work_listed_late_is_no_news(own: Stand, name: str, fetch: bool, ran: bool) -> None:
-    """Two real ones were saved emails, fetched as they are now, one of them on a request with a ready-made run. FALSIFIER:
-    go by the list's rows alone. One nobody asked for is news after such a run: it may have said that it could not be
-    read, and that is on no record here."""
+    """Two real ones were saved emails, fetched as they are now, one of them on a request with a ready-made run; a
+    third nobody had asked for, after such a run too. FALSIFIER: go by the list's rows alone."""
     late(own, name, fetch)
     if ran:
         runs(own)
-    looked(own, name) if ran and not fetch else straight(own)
+    straight(own)
 
 
 def test_a_paper_listed_late_whose_old_bytes_were_read_is_news(own: Stand) -> None:
