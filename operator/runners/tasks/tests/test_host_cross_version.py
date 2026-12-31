@@ -125,7 +125,7 @@ def _pythonpath(tree: Path) -> str:
 #: What a boot renames in the runner's folder to the name its own release uses, and leaves a link under the other
 #: (``templates/entrypoint-work-kinds.sh``): each release's word for a kind of work and for a task, and the names made
 #: of them. ``test_workspace_cross_version.py`` runs the real block.
-SAYS = {"lane": "jobs", "kind": "tasks"}
+SAYS = dict(p.split("-") for p in ("lane-jobs", "kind-tasks"))
 PARTS = ("proofs", "holds", "proofs.yaml", "proofs.runtime.json")
 QUEUES = ("", "demand-", "drafting-", "litigation-", "negotiation-")
 
@@ -164,7 +164,6 @@ class CrossRun(Run):
         self.worker: tuple[str, Path] | None = None
 
     def _start(self, worker: tuple[str, Path]) -> None:
-        _boot(worker[1], self.seat.run_dir)
         env = {**os.environ, "PYTHONPATH": _pythonpath(worker[1]), "PYTHONDONTWRITEBYTECODE": "1"}
         self.proc = subprocess.Popen(  # noqa: S603 - this tree's own worker, over a fixed argv
             [sys.executable, str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env
@@ -207,6 +206,8 @@ class CrossRun(Run):
         self.n += 1
         if worker != self.worker:
             self.stop()
+        _boot(worker[1], self.seat.run_dir)  # each tick: a cell writes its proofs file under this tree's name for it
+        if worker != self.worker:
             self._start(worker)
         # The Machine-stop cell sets ``stopping`` to its child-under-way test
         # (a function of the run dir), then back to a constant False.

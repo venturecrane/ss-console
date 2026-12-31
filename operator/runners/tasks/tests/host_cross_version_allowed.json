@@ -1,15 +1,4 @@
 {
-  "_why": "Exact differences a restart onto the other version shows that no same-version golden can, keyed <cell file>@<restart after tick>@<old_new|new_old>; each must explain a difference in its own case (test_host_cross_version.py). Reviewed with the PR that adds them and cleared after it merges. 2026-11-17 (the lifecycle matrix PR): a chronology that ended while the broker was away is now recorded on a later tick, when the broker answers; rolled back to the old host after that, the old host's first-tick job list reads the row the new host recorded (delivered, its counts and folder) where the old host's own restart reads the row it never recorded (running). 2026-12-31 (the stored names' move): a task started after a restart onto the later version runs in that version's folder (tasks, where the version before says jobs), and in no other way differently.",
-  "medchron__broker_down_mid_run@2@new_old": [],
-  "library_setup__lane_unproven@2@old_new": [
-    "4.children.0.argv.10",
-    "4.children.0.cwd",
-    "4.children.0.env.HOME"
-  ],
-  "litigation__lane_unproven@2@old_new": [
-    "4.children.0.argv.10",
-    "4.children.0.cwd",
-    "4.children.0.env.HOME",
-    "4.children.0.env.TASKS_LIMITS_FILE"
-  ]
+  "_why": "Exact differences a restart onto the other version shows that no same-version golden can, keyed <cell file>@<restart after tick>@<old_new|new_old>; each must explain a difference in its own case (test_host_cross_version.py). Reviewed with the PR that adds them and cleared after it merges. 2026-11-17 (the lifecycle matrix PR): a chronology that ended while the broker was away is now recorded on a later tick, when the broker answers; rolled back to the old host after that, the old host's first-tick job list reads the row the new host recorded (delivered, its counts and folder) where the old host's own restart reads the row it never recorded (running).",
+  "medchron__broker_down_mid_run@2@new_old": []
 }
