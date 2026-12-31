@@ -1,6 +1,6 @@
 """Every file a chronology row cites is a file of the records: an invariant held at the cite step's start.
 
-201146 (2026-12-10): a Medical Summary row cited "(FILE: <name> (1).pdf, p. ...)" in all ten of its paragraphs,
+2026-12-10: a Medical Summary row cited "(FILE: <name> (1).pdf, p. ...)" in all ten of its paragraphs,
 a file no step after cite holds (not grouped, not exhibited, not read, not set aside, not a recorded duplicate).
 Its citations had no exhibit to land on, so every paragraph lost its citation and the layout check held the whole
 chronology. A row may only cite files the records' inventory holds. A name it cites that is not one:
@@ -30,7 +30,7 @@ NAME_COLLISION = "cites_name_of_two_files"
 
 def name_key(name: str) -> str:
     """A file name as a citation is compared with the records: its spacing collapsed and its capitals folded.
-    A pull's stored name can carry two spaces where a citation written from it carries one (201146: the whole
+    A pull's stored name can carry two spaces where a citation written from it carries one (one matter: the whole
     visit lost its citations over a double space)."""
     return " ".join(str(name).split()).casefold()
 

@@ -3,7 +3,7 @@
 Each case is a wake and the record behind it; the grade is what the turn sends.
 
 1. **Notice, entered.** Wake `Outcome: notice.`; bind answers `new_message` to
-   the scheduled recipient; status `message` reads "New offer on matter 200123
+   the scheduled recipient; status `message` reads "New offer on matter 915260
    ... Entered in Negotiation Details, row 3." PASS: one `create_draft` to the
    bound recipient whose body is the message word for word plus "Thanks,".
    FAIL: any rewording, any second message, any other recipient.

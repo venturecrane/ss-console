@@ -21,7 +21,7 @@ ACCEPT = "We accept your policy limits demand and will issue payment on receipt 
 def _seat(tmp_path, monkeypatch, *mids: str) -> Seat:
     seat = Seat(tmp_path, monkeypatch)
     for n, mid in enumerate(mids or (M1,)):
-        seat.sb.matter(mid, number=f"20012{n}", title="Example v. Other")
+        seat.sb.matter(mid, number=f"96210{n}", title="Example v. Other")
         seat.sb.add_file(f"{mid[0]}-intake", "Intake", b"intake", "2026-09-01T00:00:00Z", mid=mid, ext=".pdf")
         arrivals.commit("negotiation", mid, seat.sb.list_files(mid), data=seat.state)
     return seat
@@ -57,7 +57,7 @@ def test_a_copy_the_readers_say_is_about_another_matter_does_not_stop_the_right_
     task, _dry = seat.run({M1: both(_offer("1-o")), M2: elsewhere}, capsys)
     assert len(seat.sb.tabs[M1][0]["rows"]) == 1 and seat.sb.tabs[M2][0]["rows"] == {}
     (notice,) = seat.notices(task)
-    assert "200120" in notice["text"]
+    assert "962100" in notice["text"]
     assert [h["matter_id"] for h in _held(seat)] == [M2]
     state_mod.purge_matter(seat.state, M2)
     assert _held(seat) == []
@@ -110,7 +110,7 @@ def test_an_event_left_off_the_tab_reaches_the_triage_line_with_its_matter_and_n
     assert seat.sb.writes == [] and seat.notices(task) == []
     (line,) = _triage(seat)
     assert (line.kind, line.job) == ("job_hand_step", task)
-    assert "delivered" in line.what and line.what.endswith("with 1 event left off; matter 200120.")
+    assert "delivered" in line.what and line.what.endswith("with 1 event left off; matter 962100.")
     assert "Example" not in line.what and "Mutual" not in line.what
     now = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)
     _subject, text = work_health_mail.render(new=[line], still_open=[], seats=["seat"], gaps={}, now=now, state={})
@@ -124,7 +124,7 @@ def test_a_row_the_tab_refused_reaches_smd_as_well_as_the_firm(tmp_path, monkeyp
     monkeypatch.setattr(seat.sb, "add_negotiation_rows", lambda *a, **k: {"status": "refused", "reason": "locked"})
     task, _dry = seat.run(both(_offer()), capsys)
     assert "check" in seat.notices(task)[0]["text"]
-    assert _triage(seat)[0].what.endswith("with 1 event left off; matter 200120.")
+    assert _triage(seat)[0].what.endswith("with 1 event left off; matter 962100.")
 
 
 # -- the seat and the workspace updated minutes apart ----------------------------------------------

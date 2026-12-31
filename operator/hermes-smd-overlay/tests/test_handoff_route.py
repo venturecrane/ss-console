@@ -281,7 +281,7 @@ def test_submit_passes_include_file_ids_through(monkeypatch, authors_everything)
         ctx.tools["medchron_task_submit"]["handler"](
             {
                 "matter_id": "m-1",
-                "matter_number": "10006",
+                "matter_number": "93003",
                 "units": [{"client_name": "A B", "surname": "B", "dob": "01/02/1980"}],
                 "incident_date": "2026-01-15",
                 "incident_source": "administrator_request",
@@ -311,7 +311,7 @@ def test_submit_omits_selection_when_not_given(monkeypatch, authors_everything):
     ctx.tools["medchron_task_submit"]["handler"](
         {
             "matter_id": "m-1",
-            "matter_number": "10006",
+            "matter_number": "93003",
             "units": [{"client_name": "A B", "surname": "B", "dob": "01/02/1980"}],
             "incident_date": "2026-01-15",
             "incident_source": "administrator_request",

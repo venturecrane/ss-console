@@ -1,8 +1,8 @@
 """The client refuses a /matters/{id} path whose id is not a UUID - before any
 HTTP leaves the process.
 
-Why (2026-09-01, the A&P hard stop): the agent passed matter NUMBERS (10006,
-202248) to id-shaped paths, the vendor 404'd three times in a burst, Hermes'
+Why (2026-09-01, the A&P hard stop): the agent passed matter NUMBERS
+to id-shaped paths, the vendor 404'd three times in a burst, Hermes'
 derivative "MCP server unreachable" circuit opened (three business errors
 manufacture it - see the overlay's test_connector_signatures.py), every
 subsequent Smokeball call failed instantly, and the sticky-stop ladder ran
@@ -30,9 +30,9 @@ def _client() -> SmokeballClient:
 @pytest.mark.parametrize(
     "path",
     [
-        "/matters/10006/documents/files",
-        "/matters/202248/documents/files",
-        "/matters/10006",
+        "/matters/93003/documents/files",
+        "/matters/980404/documents/files",
+        "/matters/93003",
         "/matters/2026-PI-102/memos",
     ],
 )

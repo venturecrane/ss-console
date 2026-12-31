@@ -102,7 +102,7 @@ def titles(
     clinical: Callable[[str], str] | None = None,
 ) -> dict[str, str]:
     """Every exhibit's title, decided by code from the records alone, so the same records always give the same
-    titles whatever the agent proposed: the agent never sets a title (2026-12-10, rerun 9: 201146 exhibit 1 came
+    titles whatever the agent proposed: the agent never sets a title (2026-12-10, rerun 9: exhibit 1 came
     out under the system's name in one run and the hospital's in another, and 299009's under a department's).
 
     ``pool``: every name the job saw that may title an exhibit (code's first-pass names, the providers and page

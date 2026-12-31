@@ -205,7 +205,7 @@ class MatterMembership:
 
         Shape-independent by construction (ss#2458): the alias map is
         populated wherever a read carried a ``(number, id)`` join, so a firm
-        whose matter numbers are bare digit runs ("201537", "4853") — matched
+        whose matter numbers are bare digit runs ("979788", "4013") — matched
         by NO extraction pattern — is represented here exactly like one whose
         numbers are shaped. Feeds ``matter_gate.cited_matters``'s
         membership-anchored second pass. Ambiguity-withdrawn keys are absent
