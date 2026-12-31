@@ -10,6 +10,7 @@ from __future__ import annotations
 from functools import partial
 from typing import Any
 
+from bin.lib import seat_names
 from eight.plumbing import OPS, Seat
 
 Answer = dict[str, Any]
@@ -28,8 +29,7 @@ def _ask(seat: Seat, op: str, **args: Any) -> Answer:
 
 
 def handover_row(seat: Seat, *, owed_id: str) -> Answer:
-    got = _ask(seat, "handover_row", owed_id=owed_id)
-    if not got["ok"]:
+    if not (got := seat_names.known_answer(_ask(seat, "handover_row", owed_id=owed_id)))["ok"]:
         return got
     row, env = got["row"], got["row"].get("envelope") or {}
     if env.get("tasks") and "tasks" in row:  # it takes their ids at the stage too, as a seat not updated yet does not

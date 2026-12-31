@@ -53,14 +53,13 @@ from pathlib import Path
 from typing import Any, Optional
 
 from bin.lib.miss_signature import Miss, Registry, clean
-from bin.lib.seat_names import heard_reason
+from bin.lib.seat_names import ENDED_TASK, heard_reason
 
 _TAIL = "; last output:"
 _REASON_HEAD = re.compile(r"\A[a-z][a-z0-9_.-]{0,47}")
 _PREFIXES = ("refused: ", "proof run: ")
 _ARTICLES = frozenset({"a", "an", "the"})
 _REFUSED = re.compile(r"\brefused on our side: ([a-z][a-z0-9_]{0,47})\b")
-_ADDITION = re.compile(r"\b(?:job|task) \S+ had ended\b")
 _STOP_WHY = re.compile(r"\Astopped_by_smd:\s*(?:by [^:]{0,120}:\s*)?(.*?)(?:; spend unknown.*)?\Z", re.S)
 OURS_WINDOW = timedelta(minutes=30)
 HAND_CODE_EVENTS = frozenset({"stop", "held"})
@@ -107,7 +106,7 @@ def refused_code(kind: str, detail: str) -> str:
     """The code inside an owed row's detail: the broker's refusal code (the
     detail's LEADING word is the document class, never the cause)."""
     text = (detail or "").lower()
-    if kind == "drafting_addition" and _ADDITION.search(text):
+    if kind == "drafting_addition" and ENDED_TASK.search(text):
         return "addition_job_ended"
     found = _REFUSED.search(text)
     return clean("code", found.group(1)) if found else ""
