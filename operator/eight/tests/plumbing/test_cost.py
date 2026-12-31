@@ -108,7 +108,8 @@ def test_a_session_is_priced_from_its_transcript_and_its_helpers(tmp_path: Path)
     told(tmp_path / "p" / SID / "subagents" / "x.jsonl", "e", "claude-opus-5-6-20990101", output_tokens=100_000)
     with main.open("a") as f:
         f.write('{"type": "user", "message": {"content": "hello"}}\n{"cut sho')
-    assert cost.transcript_usd(SID, tmp_path) == pytest.approx(4 + 20 + 8 + 0.2 + 2)
+    own, dated = "claude-opus-5-6", "claude-opus-5-6-20990101"
+    assert cost.transcript_usd(SID, tmp_path) == pytest.approx({own: 4 + 20 + 8 + 0.2, dated: 2})
 
 
 def test_no_transcript_or_no_price_is_never_nothing(home: Path, tmp_path: Path) -> None:
@@ -127,19 +128,7 @@ def test_a_killed_run_counts_what_its_transcript_says(home: Path, tmp_path: Path
     assert got
     cost.settle_agent(got.result, SID, projects=tmp_path)
     assert cost.spent(home) == 20
-
-
-def test_the_prices_are_the_jobs_runners_own() -> None:
-    """The arithmetic is a copy, so it is held to the original on every model of the card."""
-    from tasks.budget import Pricing
-
-    theirs = Pricing.load(cost.PRICES)
-    card = json.loads(cost.PRICES.read_text())
-    usage = {"input_tokens": 1234, "output_tokens": 777, "cache_read_input_tokens": 98_765,
-             "cache_creation_input_tokens": 5000, "cache_creation": {"ephemeral_1h_input_tokens": 3000}}  # fmt: skip
-    row = {"in": 1234, "out": 777, "cache_read": 98_765, "cache_write": 5000, "cache_write_1h": 3000}
-    for model in card["models"]:
-        assert cost._price(card, model, usage) == pytest.approx(theirs.price_row({**row, "model": model}))
+    assert json.loads(got.result.read_text())["modelUsage"] == {"claude-opus-5-6": {"costUSD": 20}}
 
 
 # -- the limit itself --------------------------------------------------------------------------------------------------

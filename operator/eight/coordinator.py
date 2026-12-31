@@ -21,7 +21,7 @@ from pathlib import Path
 from records_contract import first_copy
 
 from eight import agents, changes, finish
-from eight.asks import AGAIN, CHECKER, LEAD, LINE, WORKER, ending
+from eight.asks import AGAIN, CHANGES, CHECKER, LEAD, LINE, WORKER, ending
 from eight.finish import Route
 from eight.plumbing import PAUSED, Seat, files, ready_made, take
 from eight.plumbing.seat import error_code
@@ -137,7 +137,10 @@ class Coordinator:
         """The Lead's words on the conversation, laid out by code just before; ``unread``: SMD's line when it cannot."""
         if name not in self.rec.state["said"] and (code := self.settled(partial(self.route.lay, name))) != "ok":
             raise ForSmd(code, unread)
-        return self.step(name, "lead.md", own, *given)
+        said = self.step(name, "lead.md", own, *given)
+        if (change := ending(said, "CHANGE:").lower()) and not ending(said, "LEAD:").startswith("NO CHANGE"):
+            self.rec.save(change=next((c for c in CHANGES if change.startswith(c)), "unclear"))
+        return said
 
     def make(self, plan: str, again: str = "") -> None:
         """The plan's work, checked, and fixed."""
@@ -272,6 +275,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"EIGHT {a.row} {Coordinator(rec, Route.open_seat(rec)).run()}")
     finally:
         rec.drop()
+        ready_made.report(place.repo, place.seat_app, place.home)
     return 0
 
 

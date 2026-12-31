@@ -206,6 +206,8 @@ def test_the_spend_is_one_line_and_nothing_page_bearing_is_under_the_row(tmp_pat
     lines = runs[0].read_text().splitlines()
     assert len(lines) == 1 and end["spent_usd"] > 0
     assert json.loads(lines[0])["total_cost_usd"] == pytest.approx(end["spent_usd"])
+    split = json.loads(lines[0])["modelUsage"]  # by model, which delivery's cleanup would take with the ledger
+    assert split and sum(m["costUSD"] for m in split.values()) == pytest.approx(end["spent_usd"], abs=1e-4)
     kept = {p.relative_to(home / "prepared").parts[0] for p in (home / "prepared").rglob("*") if p.is_file()}
     assert kept <= {"text", "summary", "word", "index.json", "record.json", "READY"}
     assert not [p for p in home.rglob("*") if p.suffix.lower() in (".png", ".jpg") and "inputs" not in p.parts]
@@ -687,7 +689,7 @@ def test_a_word_file_with_no_id_is_still_copied(tmp_path: Path) -> None:
 
 def test_a_killed_prepare_is_counted_at_its_whole_ceiling(tmp_path: Path, monkeypatch: Any) -> None:
     home = _row(tmp_path, {"f1 Scan.pdf": fake_pdf("")})
-    monkeypatch.setattr(PM, "settle", lambda _path, _spent: None)  # killed before it settled
+    monkeypatch.setattr(PM, "settle", lambda *_a: None)  # killed before it settled
     _go(home, FakeClient())
     assert sorted(p.name for p in (home / "worker-runs").iterdir()) == ["prepare-1.given"]
     assert PR.prepare_ceiling(home, 10.0) == 0.0 and PR.row_spent(home) == pytest.approx(5.0)

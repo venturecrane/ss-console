@@ -72,9 +72,13 @@ class Record:
         try:
             return json.loads((self.dir / "state.json").read_text(encoding="utf-8"))
         except FileNotFoundError:
-            return {"step": "", "said": {}, "opened": time.time(), "restarts": 0, "stopped": "", "told": ""}
+            return dict(step="", said={}, steps={}, opened=time.time(), restarts=0, stopped="", told="")
 
     def save(self, **now: Any) -> None:
+        """``steps``: each paid run and the step open when it was set aside, for the report of what a request cost."""
+        if self.state["step"] and "steps" in self.state:
+            for run in (self.home / cost.RUNS).glob("*.given"):
+                self.state["steps"].setdefault(run.stem, self.state["step"])
         self.state.update(now, at=time.time())
         whole(self.dir / "state.json", json.dumps(self.state, indent=1))
 

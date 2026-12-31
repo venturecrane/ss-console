@@ -462,6 +462,28 @@ top_level:
       correctness check or the seat's daily cost stop. What every job used and
       the limits it ran under are on its row
       (`python3 -m workspace_broker.task_measures --month YYYY-MM`).
+  drafting_cost_limit:
+    status: implemented
+    owner: core # read by the broker, which keeps the record of what drafting cost
+    materializer: >-
+      no translate step by design: the broker reads the block off the seat's
+      customer.yaml on each use (workspace_broker/drafting_usage.py
+      settings_from_customer_yaml). Validated on-box by
+      bootstrap/drafting_cost_limit.py and in the console by
+      src/lib/operator/customer-yaml/sections-drafting-cost-limit.ts;
+      operator/tests/test_drafting_cost_limit_setting.py checks that the
+      reader reads every block they accept.
+    note: >-
+      What a firm has agreed to pay for drafting in one billing cycle
+      (`per_cycle_usd`), when its administrators are told (`tell_at_usd`), how
+      much more they are asked for at the amount (`ask_step_usd`), the kinds of
+      work it covers (`work_kinds`) and who is copied (`copy_to`, optional). No
+      block, no limit. The cycle is the firm's one billing cycle, the chronology
+      skill's `chronology_package_cycle_anchor_day`; the block is refused on a
+      seat where that day cannot be read. A changed amount applies live; turning
+      the block on also takes one gateway restart, when its tools are chosen.
+      Separate from `limits`: `mode: proceed` does not lift
+      it, and it stops no task that has begun.
   telegram:
     status: implemented
     materializer: translate _materialize_telegram_platform (config.yaml platforms)

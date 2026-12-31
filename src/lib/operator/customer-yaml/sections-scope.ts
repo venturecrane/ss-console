@@ -97,6 +97,11 @@ export function checkScope(root: Record<string, unknown>, errors: ValidationErro
  */
 const OPS_REPLY_DOMAINS = ['smd.services', 'smdurgan.com']
 
+/** Whether a canonical address is SMD's own. The seat's is `shared/smd_addresses.py`. */
+export function isSmdAddress(canon: string): boolean {
+  return OPS_REPLY_DOMAINS.some((d) => canon.endsWith(`@${d}`))
+}
+
 /**
  * Validate `scope.ops_reply_from` (ss-console#2546): whose reply, quoting an
  * `[ops XXXX]` tag, resolves that operations request.
@@ -176,7 +181,7 @@ function opsReplyEntry(
     })
     return null
   }
-  if (!OPS_REPLY_DOMAINS.some((d) => canon.endsWith(`@${d}`))) {
+  if (!isSmdAddress(canon)) {
     errors.push({
       code: 'InvalidOpsReplyFrom',
       path,

@@ -84,6 +84,7 @@ from packs.law_ca.documents import models
 from records_contract import first_copy
 from workrunner_adapters import chron_records as CR
 from workrunner_adapters import order_pages
+from workrunner_adapters.lead_spend import by_model
 from workrunner_adapters.prepare_layout import (
     lay_out,
     read_record,
@@ -193,7 +194,7 @@ def prepare(row_home: Path, matter_dir: Path, seat: Any, row: dict[str, Any], ca
             ended = _outcome("continue", f"prepare.unreachable.{gone.what}")
         finally:  # whatever was paid is on the row, whatever follows the call
             if held:
-                settle(held[0], purse.spent)
+                settle(held[0], purse.spent, by_model([side / WORK / "usage-ledger.jsonl"]))
         return {**ended, "spent_usd": round(purse.spent, 6)}
 
 

@@ -356,7 +356,8 @@ def _learn_paths(site: Site, ctx: Ctx, apply: dict[str, Any]) -> None:
 
 
 def _yaml_runs(site: Site) -> list[dict[str, Any]]:
-    good = inp.good_text()
+    document = inp.good_with(site.override.get("adds"))
+    good = inp.dump(document)
     # A program that asks the broker first never reaches customer.yaml without one: it gets a healthy broker.
     given: dict[str, Any] = {"scenario": "healthy", "payload": {}} if site.spec["kind"] == "program" else {}
     _learn_paths(site, _materialise(site, "learn", "file", good), given)
@@ -369,7 +370,7 @@ def _yaml_runs(site: Site) -> list[dict[str, Any]]:
     rows = [{"input": "good", **run_input(site, _materialise(site, "good", "file", good), given)}]
     for input_id, kind, text in inp.FAILURE_INPUTS + inp.ADDED_INPUTS:
         rows.append({"input": input_id, **run_input(site, _materialise(site, input_id, kind, text), given)})
-    for input_id, text in inp.block_inputs(accessed).items():
+    for input_id, text in inp.block_inputs(accessed, document).items():
         if text is None:
             rows.append(
                 {"input": input_id, "outcome": "not-applicable", "reason": "no customer.yaml key observed read"}
