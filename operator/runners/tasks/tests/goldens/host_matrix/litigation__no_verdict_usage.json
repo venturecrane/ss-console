@@ -155,7 +155,7 @@
         "finished_at": "<CLOCK+0.0>",
         "held_paused": false,
         "proof_alerts": {
-          "task_stopped:litigation_task:<ULID1>:1:failed": "<CLOCK+0.0>"
+          "job_stopped:litigation_job:<ULID1>:1:failed": "<CLOCK+0.0>"
         },
         "reason": "no_verdict: the runner exited 1 without a verdict",
         "resume_redo": [],
@@ -549,7 +549,7 @@
         "finished_at": "<CLOCK+0.0>",
         "held_paused": false,
         "proof_alerts": {
-          "task_stopped:litigation_task:<ULID1>:1:failed": "<CLOCK+0.0>"
+          "job_stopped:litigation_job:<ULID1>:1:failed": "<CLOCK+0.0>"
         },
         "reason": "no_verdict: the runner exited 1 without a verdict",
         "resume_redo": [],

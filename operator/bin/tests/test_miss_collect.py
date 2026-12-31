@@ -470,6 +470,25 @@ def test_a_task_whose_submission_aged_out_of_the_window_is_never_counted_again(t
     assert state.tasks == {}
 
 
+@pytest.mark.parametrize("said", ["job_stopped", "task_stopped"])
+def test_a_miss_the_release_before_counted_is_not_counted_again(tmp_path, repo, said):
+    """What that release left on smd-ops: its cache, and its report, whose name and fix trailers say the word before.
+    MUTATION: key either by today's word, and one stop opens a second report, counted anew."""
+    (found,) = md.misses_from_rows(_task(J1, f"{said}: x"), ms.load())
+    assert found.code == "task_stopped"
+    assert ch.miss_key(found) == f"{J1}|{found.event}|job_stopped"
+    release = _rel(repo["base"])
+    out, reps, state, _ = _hour(tmp_path, repo, {"seat-a": ch.Seat([found], [], release)})
+    ((slug, report),) = reps.items()
+    assert out == {"opened": 1} and "--job_stopped--" in slug and report.sig["code"] == "task_stopped"
+    text = report.render()
+    assert "\ncode: job_stopped\n" in text and mf.parse(text).sig == report.sig and report.status == "open"
+    kept = json.dumps({"seen": sorted(state.seen), "jobs": state.tasks})
+    assert "job_stopped" in kept and "task_stopped" not in kept
+    out, reps, _, _ = _hour(tmp_path, repo, {"seat-a": ch.Seat([found], [], release)}, state=state)
+    assert out == {} and len(reps) == 1
+
+
 def test_a_report_that_cannot_be_written_never_stops_the_hour(tmp_path, repo, monkeypatch):
     def refuse(*_a, **_k):
         raise OSError("name too long")

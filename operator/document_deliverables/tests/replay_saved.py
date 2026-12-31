@@ -31,7 +31,7 @@ NOT SHOWN BY IT, whichever the shape:
   who the reply goes to   the seat chooses that from its own row; the record names the request alone.
   the conversation        taken as read, with nothing new in it.
   the seat's own rules    the fake seat stands for them, and takes a file whole (its three steps: test_send.py).
-  what a request taught   the lasting preferences in a hand-back are not given to anyone.
+  what a request taught   the rules in a hand-back are not given to anyone.
   a request with no save  one closed with no reply, sent to SMD, or a scheduled run is not replayed."""
 
 from __future__ import annotations
@@ -107,7 +107,7 @@ class SavedSeat(FakeSeat):
             return ""  # the top, or one whose name was not saved
         return self.matters[matter_id]["folders"][folder].get("path") or super()._path(matter_id, folder)
 
-    def _op_matter_listing(self, matter_id: str) -> dict[str, Any]:
+    def _op_matter_listing(self, matter_id: str, within: float = 0) -> dict[str, Any]:
         known = {str(f["id"]) for f in self.listed}
         got = super()._op_matter_listing(matter_id)
         if matter_id != self.own:

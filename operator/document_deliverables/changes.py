@@ -15,6 +15,22 @@ from document_deliverables.plumbing.thread import read_json, whole
 from document_deliverables.record import Record
 from document_deliverables.save import keep
 
+#: The Checker's line on one rule (asks.py ``RULE``): its id, one of the three marks, and where it looked.
+MARKED = re.compile(r"^[^\w\n]*(?:\d+[.)][^\w\n]*)?(?:(?:WRONG|COULD BE BETTER)[^\w\n]+)?RULE[^\w\n]+(\w+)[^\w\n]+"
+                    r"(FOLLOWED|NOT FOLLOWED|DOES NOT APPLY)\b[^\w\n]*\w", re.M)  # fmt: skip
+
+
+def rules(rec: Record, said: str) -> tuple[list[str], list[str]]:
+    """Of the rules laid out for the work: those ``said`` has no line of, and those a person stated that it marks NOT
+    FOLLOWED. An answer with no document follows none."""
+    laid, marks = dict[str, str](), dict[str, set[str]]()
+    for choice in rec.chosen(_handed(rec)):
+        laid |= choice.get("rules") or {}
+    for rid, mark in MARKED.findall(said):
+        marks.setdefault(rid.casefold(), set()).add(mark)
+    broken = [r for r, how in laid.items() if how == "stated" and "NOT FOLLOWED" in marks.get(r, ())]
+    return [r for r in laid if r not in marks], broken
+
 
 def _handed(rec: Record) -> list[dict[str, Any]]:
     given = rec.result().get("files")  # one that is not there is the save's to refuse

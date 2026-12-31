@@ -43,7 +43,8 @@ WORDING_REL = "classes/work_product/wording.json"
 #: Where the ceiling lives: the applier module, by its name and the constant's.
 CAP_MODULE = ("spec_applier", "applier.py")
 CAP_NAME = "MAX_ADJUSTMENTS"
-_RULE_LINE = re.compile(r"^- \[rule ([0-9a-f]{8})\] \(", re.MULTILINE)
+#: One kept rule, whichever word the applier names it by: ``rule``, or ``learned`` (``spec_applier.render``).
+_RULE_LINE = re.compile(r"^- \[(?:rule|learned) ([0-9a-f]{8})\] \(", re.MULTILINE)
 
 
 def spec_dir() -> Path:

@@ -1,5 +1,4 @@
 """The client's file on the request's matter: the matter found and set, its files listed and fetched, their pages read.
-
 Only the row's own matter is ever read: what was fetched before the matter was changed is taken away. Setting the matter
 is the one write here. Nothing is paid for: a page with no text that nobody has read yet is said to be unread."""
 
@@ -19,8 +18,8 @@ from tasks import case_turn  # pyright: ignore[reportMissingImports] - the task 
 from tasks.matter.store import PageStore  # pyright: ignore[reportMissingImports] - the task runner
 from records_contract import first_copy
 
-from document_deliverables.plumbing import CASE_FILES, CUT_OFF, LISTING, NOTHING_SENT, PAGES, UNREACHABLE, Row, Seat, ops  # fmt: skip
-from document_deliverables.plumbing.thread import Say, again, fitted, read_json, whole
+from document_deliverables.plumbing import CASE_FILES, CUT_OFF, LISTING, NOTHING_SENT, PAGES, UNREACHABLE, WORKED_FROM, Row, Seat, ops  # fmt: skip
+from document_deliverables.plumbing.thread import Say, again, fitted, read_json, text_of, whole
 
 FOUND = "case-files/matters.txt"
 OF_MATTER = "case-files/of-matter"  # which matter the files here are of
@@ -95,7 +94,8 @@ def _own(home: Path, row: Row) -> None:
 def clear(home: Path, *more: str) -> None:
     for old in (CASE_FILES, AS_FETCHED, PAGES, *more):
         shutil.rmtree(home / old, ignore_errors=True)
-    (home / LISTING).unlink(missing_ok=True)
+    for old in (LISTING, WORKED_FROM):
+        (home / old).unlink(missing_ok=True)
 
 
 def listing(seat: Seat, home: Path, row: Row, say: Say) -> bool:
@@ -246,11 +246,12 @@ def read(seat: Seat, home: Path, row: Row, fid: str, pages: list[int], say: Say)
 
 
 def not_read(home: Path) -> list[str]:
-    """Each fetched PDF with pages that hold no text, or a scan under a few words, and that nobody's reading is kept of:
-    a paper can be fetched, even named as a source, and never looked at. One that cannot be opened is said too; a photo,
-    which an agent opens as it is, never."""
-    out, at = list[str](), home.parent / PAGE_STORE
-    store = PageStore(at, work_kind="drafting", read_only=True, log=lambda _: None)
+    """Each fetched PDF with pages of few words or none that nobody's reading is kept of, or that cannot be opened: a paper
+    can be fetched, even named as a source, and never looked at. A photo, which an agent opens as it is, never."""
+    out, store = (
+        list[str](),
+        PageStore(home.parent / PAGE_STORE, work_kind="drafting", read_only=True, log=lambda _: None),
+    )
     for path in sorted(p for p in (home / CASE_FILES).glob("*") if p.is_file() and b"%PDF-" in p.read_bytes()[:1024]):
         folder, sha, layers = home / PAGES / path.name.partition(" ")[0], _sha(path), _layers(path)
         kept = {p.stem for p in folder.glob("*.*") if p.suffix == PAID or _by_agent(p)}
@@ -267,8 +268,7 @@ def _few(text: str) -> bool:
 
 
 def _by_agent(page: Path) -> bool:
-    head = page.read_text(encoding="utf-8", errors="replace").partition("\n")[0] if page.is_file() else ""
-    return head.endswith(f"| {BY_AGENT} ===")
+    return text_of(page).partition("\n")[0].endswith(f"| {BY_AGENT} ===")
 
 
 def save(home: Path, row: Row, fid: str, page: str, reading: Path, say: Say) -> bool:

@@ -18,6 +18,12 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/docs/adr/0083-authorship-model-output-classes.md
   - label: ADR 0091 - Privacy by space for multi-person seats
     href: https://github.com/venturecrane/ss-console/blob/main/docs/adr/0091-privacy-by-space-for-multi-person-seats.md
+  - label: What a person states or a correction teaches (seat side)
+    href: https://github.com/venturecrane/ss-console/blob/main/operator/workspace_broker/rule_record_stated.py
+  - label: The one question any system asks of the Knowledge Base
+    href: https://github.com/venturecrane/ss-console/blob/main/operator/workspace_broker/knowledge_for.py
+  - label: The Knowledge Base and its map
+    href: https://github.com/venturecrane/ss-console/blob/main/docs/plans/operator-learning/map.md
   - label: Peer-memory plugin (overlay)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/hermes-smd-overlay/plugins/hermes-smd-peer-memory/__init__.py
   - label: ADR 0037 - The Operator Thesis
@@ -63,6 +69,25 @@ It is built by the overlay's **`hermes-smd-peer-memory`** plugin on top of Herme
 Two disciplines keep this lane honest. First, each unit is a **stated or concretely demonstrated** preference, written as preference plus why plus how-to-apply - **never a trait or psychological label** (ADR 0048 §3). The model records "prefers bulleted summaries, asked for them twice," not "is a detail-oriented person." Second, **taint-aware learning**: on a session that ingested untrusted inbound, only what one of the firm's own people stated in their email is kept, in their exact words and nothing the agent added; everything else is refused, so an injected message does not become a learned rule (ADR 0048 §2f; the taint mechanism is in `/admin/playbook/autonomy-governance`).
 
 There is no approval gate between the agent and its memory. Safety is the trust discipline (stated/demonstrated only), inspectability (the rows on the seat's volume), and taint-awareness - not an interposed queue (ADR 0048 §3).
+
+## What the work teaches: how a person or the client wants documents done
+
+The lane above is about working with a person. How documents are written, laid out, named and saved is kept apart, in the Knowledge Base's Standards, and the work itself keeps it up to date.
+
+**What is kept.** Two sorts of thing, each one plain sentence with the person's own words and where they said it:
+
+- **A stated rule.** Somebody on the client's staff says how it is to be done from now on. It is kept for whom they said it: themselves, the attorney whose work it is, or everyone.
+- **A learned item.** Somebody corrects a document the Operator delivered. What is kept is the rule behind the correction, not the one spot. It belongs to the attorney whose document it was, whoever wrote the correction, and to that kind of document only.
+
+Nothing is learned from outside the client's staff, or from quoted or forwarded words; where it cannot be told whose a line is, it is not used (`operator/hermes-smd-overlay/shared/reply_text.py`, `own_words`). Nothing learned changes who may be written to, what may be sent or what is checked. A stated rule in an email the Operator Agent answers itself is said back once, on that answer. One handed over after a document's reply has gone is kept without a word, and nobody is written to about something learned.
+
+**How it gets there.** The Operator Agent, or the Worker in the Document Deliverables System, hands over what it read. The seat checks who sent the email and that the words are theirs, then the Operator's own model reads them a second time against the rule. What is not yet certain, such as a question about how a document looks, is held as a candidate and shown to nobody; it is kept if a second instance bears it out, and dropped after 90 days otherwise. No reply waits for any of this. (`operator/workspace_broker/rule_record_stated.py`, `rule_held.py`, `rule_kept.py`.)
+
+**One question, for any system.** Whatever is about to do a piece of work asks the Knowledge Base what applies to it, giving the kind of work, the person it is for or written to and, when there is one, the reader and the matter. The answer is the client's own rules, that person's rules and how that person likes to be worked with. Each item comes with its words, whether it was stated or learned, and whether it must be followed. A rule about one matter, one reader or one person is given for that one alone. What cannot be read is said to be unread, never empty. The Document Deliverables System asks it for every document and reply, and a Routine is given the answer before it starts, for the person the seat's settings have it write to. Today the programs of the two Routines, the litigation list and the negotiation watch, do not read what they are given, so a kept rule does not yet change them. (`operator/workspace_broker/knowledge_for.py`; the rules come from the broker, and the notes about a person are read as the Operator Agent's own user, the only one that may open them.)
+
+**Where it is used.** The next document of that kind is laid out with the rules that apply, each with its id, stated rules first and learned items last under their own heading (laid out by `operator/document_deliverables/plumbing/library.py`). The request and every stated rule win over a learned item. The Checker writes one line for each: followed, not followed, or does not apply. A stated rule not followed is put right before the document goes out; a learned item not followed is noted. A rule the Checker left out goes back to it once.
+
+**How it ends.** The person says to stop, in their own words, and it is not used again; one of the client's administrators can end anybody's. A newer rule can take the place of an older one. SMD removes one, or everything kept for an attorney who leaves, with `python -m workspace_broker.preference_purge` as root on the seat (`docs/runbooks/operator/finisher.md`).
 
 ## Adjacent stores: corrections and record stores
 

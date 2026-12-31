@@ -74,11 +74,10 @@ def _attempt(d: Any, task_id: str) -> int:
         return 1
 
 
-def _said_today(key: str) -> str:
-    """A kept alert's key with its code and its unit as they are said today. A task under way when a release renamed
-    them holds the old words, and is not alerted a second time for it."""
-    code, colon, unit = key.partition(":")
-    return both_names.heard(code) + colon + both_names.heard(unit)
+def _kept_as(key: str) -> str:
+    """An alert's key as the task's file keeps it: its code and its unit in the words before, which the release before
+    looks for, so neither a release nor a put-back alerts SMD twice. Read in either; today's are written in slice F2."""
+    return ":".join(both_names.spellings(part)[1] for part in key.split(":", 1))
 
 
 def alert(d: Any, task_id: str, code: str, detail: str = "", *, unit: str = "") -> bool:
@@ -94,8 +93,8 @@ def alert(d: Any, task_id: str, code: str, detail: str = "", *, unit: str = "") 
         return False
     attempt = _attempt(d, task_id)
     st = d._daemon_state(task_id)
-    sent = {_said_today(k): at for k, at in (st.get("proof_alerts") or {}).items()}
-    key = f"{code}:{unit}" if unit else f"{code}:{attempt}"
+    sent = {_kept_as(k): at for k, at in (st.get("proof_alerts") or {}).items()}
+    key = _kept_as(f"{code}:{unit or attempt}")
     now = d.clock()
     if key in sent and now - float(sent[key]) < REALERT_SECONDS:
         return False

@@ -13,7 +13,9 @@ the loop, the held-is-final rule, the back-off and the cgroup join):
   the lane's state dir on the allow-listed env, and ``job.json`` stamped fresh
   before every run with the slug, the month's litigation spend and the two
   caps from ``litigation-firm.yaml``;
-* its wake: the ``litigation-status`` skill's DELIVER mode, counts only;
+* its wake: the ``litigation-status`` skill's DELIVER mode, counts only, and
+  for a delivered one what was kept of how the person it writes to wants the
+  email worded (``knowledge.for_email``; nothing kept, nothing added);
 * the billing cycle's status-list allowance (2026-10-24), read when a status
   list starts, before anything is spent (the chronology page allowance's
   moment): a list past the cycle's included lists is held ``list_allowance:``
@@ -45,7 +47,7 @@ from typing import Any, Callable
 
 from records_contract import both_names
 
-from . import work_kinds, task_measures, task_notes, spend, verdict as verdict_mod
+from . import knowledge, work_kinds, task_measures, task_notes, spend, verdict as verdict_mod
 from .broker_client import BrokerClient, BrokerError
 from .firm_inputs import pin_env
 from .matter import store as page_store_mod
@@ -299,6 +301,9 @@ class LitigationWorkKind(DraftingWorkKind):
             page_store_mod.task_fields(self.task_dir(task_id))
         )  # the job's page-store counts, for its audit row
         state, fields = proof_watch.settle(self, task_id, [v], state, fields)
+        # Read before the ending is recorded: a stop between the record and the wake would cost the client its email.
+        requester = str(self._envelope(task_id).get("requester") or "")
+        kept = knowledge.for_email(self.WORK_KIND, requester) if state == "delivered" else ""
         try:
             self.broker.record(task_id, state, fields)
         except BrokerError as exc:
@@ -314,9 +319,8 @@ class LitigationWorkKind(DraftingWorkKind):
         if not task_notes.asks(
             self.WORK_KIND, asked
         ):  # a reassignment's question is the broker's to send: no turn is woken
-            self._write_state(
-                task_id, wake={"pending": True, "attempts": 0, "task": self._compose_wake(task_id, state, fields)}
-            )
+            task = "\n".join(filter(None, [self._compose_wake(task_id, state, fields), kept]))
+            self._write_state(task_id, wake={"pending": True, "attempts": 0, "task": task})
         return state
 
     def _envelope(self, task_id: str) -> dict[str, Any]:

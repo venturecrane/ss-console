@@ -4,7 +4,7 @@ Root only, called by ``tasks.handover_seat correct`` once it has read every file
 sha256. The delivery's own record (``handed_deliveries.files_json``) is corrected in place: the file's entry takes the
 new sha256 and size, and ``corrected`` keeps each earlier sha256 with when it was replaced. So the two readers of a
 delivery's files both see the bytes the firm has now: the note that cites the document (``note_filed``) and the
-documents the matter's next request starts from (``handover_return._handed_on_matter``).
+documents the matter's next request starts from (``delivered_record.handed_on_matter``).
 
 It takes only a row already delivered and only files that delivery holds; anything else refuses the whole call and
 nothing changes. A correction already recorded is answered ``recorded: 0``. With ``look`` it writes nothing and answers

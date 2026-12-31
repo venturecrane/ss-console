@@ -161,6 +161,16 @@ So the order is: the workspace (it follows main), then every Operator, then the 
 
 **A client's own settings are not rewritten.** `per_job_cap_usd`, `machine.lane_memory_mb` and the rest of `operator/contracts/client-settings-names.yaml` are heard under both names.
 
+### Kept in the spelling before, until slice F2
+
+These places still say the old words after E and F1, because the release before looks for them by those words and either can be put back. A miss there tells SMD of the same stop twice.
+
+- `daemon.json`'s `proof_alerts` keys (`job_stopped:drafting_job:<id>:1:failed`): `runners/tasks/tasks/proof/watch.py`, `alert`. Written old; read either way from slice F1 on.
+- The Record's alert about no one task (the month's drafting cost limit): what it is about is no ULID, so it stays under `job_id`. `connectors/_contract/records_contract/both_names.py`, `stored`.
+- What the hourly check on smd-ops keeps: the key of a delivery that was not proven (kept as a hash, so no reader can translate it), and a miss's key, report name and `Miss-fixed:` trailer. `bin/lib/seat_names.py`, `kept_code`.
+
+F2 writes the new words in the first two, and is the first release that may: what it can be put back to already reads both. For the third it also has to look the old key up beside the new one, since a hash and a file name on smd-ops stay as they were written.
+
 ## Before the finish
 
 **Changed since the design was written:**

@@ -178,10 +178,6 @@ SAYS: dict[str, str] = {
     "attorney_identity": "Another attorney's details are in this document: settle each, by fixing it to the signer's "
     "own (from their papers, the firm's roster or this case) or seeing it belongs; a full name alone is most often a "
     "letterhead or a cc.",
-    # -- the signer's preferences --------------------------------------------------------------------------------
-    "preference_dropped": "This preference was not kept ({what}). Correct its quote (their exact words), library kind "
-    "or shape and check again. A lasting rule that still cannot be kept stays in the list, so SMD hears "
-    "of it. This document follows it; the reply never says so. The request still stands.",
     # -- the quiet endings (lead_seat quiet, workspace_broker/handed_settle) ----------------------------------------
     "not_answered": "That message is not our reply in this thread after the request: do the work and end READY TO "
     "FILE.",

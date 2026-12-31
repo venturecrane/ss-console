@@ -1,57 +1,64 @@
-"""A standing rule one of the client's staff stated in their email, recorded and in force in the same turn.
+"""What somebody at the firm said about how work is done, stated as a rule or learned from a correction, kept.
 
-    rule_record_stated   agent only. The one way a rule is recorded without SMD.
+    rule_record_stated   the Operator Agent's turn, its sweeper, and the workspace. The one way anything is kept
+                         without SMD.
+    rule_held            agent only: what waits for its second reading (``rule_held.py``).
 
 WHO: anyone on the staff list the seat answers (``scope.inbound_allow_from``), never a device
 (``scope.device_senders``) and never the Operator's own address (:func:`may_state`). What the Operator may do, how it
 sends and who decides that stay the firm's administrators', and nothing here touches them.
 
-WHAT: only a rule about how the client's own documents are written, or what is saved with them, under what name and
-where, for a kind of document, or how the Operator writes its emails to everyone there (kept as wording, for
-``OPERATOR_EMAILS`` and no document). The Operator Agent reads what the person meant and declares it (``about``,
-``doc_kinds``, ``whose``, ``reader``); ``rule_reach_said`` checks what it declared, and the sentence for the reply says
-back exactly what was recorded.
+WHAT: only how the client's own documents are written, or what is saved with them, under what name and where, for a kind
+of document, or how the Operator writes its emails to everyone there. Whoever asks reads what the person meant and
+declares it: ``rule``, one line; ``proof``, the person's own words for it; ``about``, ``kinds``, ``whose``, ``reader``,
+``matter``; and ``how``, ``stated`` or ``learned``, with the ``evidence`` of what it was learned from.
 
-THE SAME CHECKS AND PATH as SMD's own recorder (``rule_record_verbs.preview`` and ``_record``): the email is a
-received message from them in this mailbox, logged arriving, and every piece of the rule is word for word in what they
-wrote. That the pieces say the whole rule, and nothing else, the seat's model reads before it asks
-(``shared/rule_reading.py``). The rule carries the mark of one a person stated themselves (``preference_marker``),
-which is what lets them take it back (``rule_undo``). The same words for the same documents are one rule, whoever says
-them second. One said again after a later one for some of the same documents is the latest again (:func:`_latest`),
-as the later of two that disagree wins.
+WHAT CODE CHECKS, before anything is held:
+* the email is a received message from them in this mailbox, logged arriving, and every piece of ``proof`` is word for
+  word in what they wrote there, above anything quoted or forwarded;
+* its reach is allowed (``rule_reach_said``). Something learned is only ever the person's whose document was
+  corrected, read from our own delivery of it, and never for every document;
+* a changed document, with nobody saying anything, counts only when a request of the firm's delivered it.
 
-Every rule on a seat with no mailbox the broker can read, Microsoft 365 or AgentMail, goes to SMD (:func:`may_state`).
+HELD, THEN KEPT. It is held at once, so no email is ever read twice for it, and nobody waits. A second reading, by the
+Operator's own model, says whether ``rule`` is what those words mean; ``rule_kept`` does what it answers. The turn
+hands the answer over with the rule; the rest wait for the sweeper. The same words of the same email are held once.
 
 A no says two things. ``technical``: the write failed, and SMD is paged. ``to_smd``: nothing failed, but the rule is
-not one the seat records (not about a document or its emails, no one kind, not theirs to state, not certain), so it
-goes to SMD to record by hand. With neither, it is not theirs to state or not their words. The overlay tells the
-person of every one of them, and SMD.
+not one the seat records, so it goes to SMD to record by hand. With neither, it is not theirs to state or not their
+words. Nobody is ever written to about something learned, or about a rule handed over ``after_reply``: the asker says
+that the reply to its email has gone, so there is no reply left for the sentence.
 """
 
 from __future__ import annotations
 
+import logging
+import time
 from typing import Any
 
 from . import (
+    handed_mail,
     preference_purge,
-    preference_record,
     rule_email,
-    rule_owed_close,
+    rule_held,
+    rule_kept,
     rule_reach_said,
     rule_record_verbs,
     rule_said,
 )
 from .broker_context import BrokerContext
-from .establishment_validation import EstablishmentValidationError, require_address
+from .establishment_validation import EstablishmentValidationError, normalize_rule_text, require_address
 from .recipient_policy import authored_policy, normalize_address
+from .rule_reach import LEARNED, STATED
 from .rule_reach_said import ForSmd
-from .rule_record_words import NotTheirRule, RecordRefused
+from .rule_record_words import NOT_IN_EMAIL, NotTheirRule, RecordRefused, stands_in
 
-VERB = "rule_record_stated"
-#: Who committed it, on the installed rule: SMD's operations address (the intake requires any non-empty address).
-RECORDED_BY = "team@smd.services"
-#: Why, kept off the ledger like every recorder's reason.
-REASON = "Stated by one of the client's staff in their own email."
+logger = logging.getLogger(__name__)
+
+VERB, HELD = "rule_record_stated", "rule_held"
+RULE_MAX, PROOF_MAX, OWN_MAX = 600, 2000, 20_000
+SAID, EDIT = "said", "edit"
+NO_EMAIL = {"graph_message_id": "", "internet_message_id": "", "received_at": "", "subject": ""}
 
 
 def refused(reason: str, technical: bool = False, to_smd: bool = False) -> dict[str, Any]:
@@ -78,89 +85,202 @@ def may_state(broker: BrokerContext, sender: Any) -> dict[str, Any] | None:
     return None
 
 
-def _subject(broker: BrokerContext, email: dict[str, Any], sender: str, request: dict[str, Any]) -> dict[str, Any]:
-    """The rule's reach as declared, once every part of it is allowed. Raises :class:`ForSmd` when one is not."""
+def _subject(
+    broker: BrokerContext, internet_id: str, sender: str, request: dict[str, Any], person: str
+) -> dict[str, Any]:
+    """The rule's reach as declared, once every part of it is allowed. Raises :class:`ForSmd` when one is not.
+    ``person``: whose something learned is; "" for a stated rule, which declares it."""
     about = str(request.get("about") or "")
-    if about == rule_said.wording_rules_store.ABOUT_EMAILS:
-        reach = {"property": preference_record.PROPERTY, "doc_kinds": rule_reach_said.emails(request)}
-        return {"output_class": preference_record.OUTPUT_CLASS, **reach}
-    prop = preference_record.ABOUT.get(about)
+    if about == rule_said.wording_rules_store.ABOUT_EMAILS and not person:
+        reach = {"property": rule_reach_said.PROPERTY, "doc_kinds": rule_reach_said.emails(request)}
+        return {"output_class": rule_reach_said.OUTPUT_CLASS, **reach}
+    prop = rule_reach_said.ABOUT.get(about)
     if prop is None:
         raise ForSmd(
             "it is not about how the client's documents are written or saved, or how the Operator's emails are written"
         )
-    attorney = rule_reach_said.whose(broker, sender, request.get("whose"))
-    reader = rule_reach_said.reader(request.get("reader"))
-    found = rule_reach_said.kinds(broker, email["internet_message_id"], request.get("doc_kinds"))
-    return {
-        "output_class": preference_record.OUTPUT_CLASS,
-        "property": prop,
-        "doc_kinds": found,
-        **({"attorney": attorney} if attorney else {}),
-        **({"reader": reader} if reader else {}),
+    named = person or rule_reach_said.whose(broker, sender, internet_id, request.get("whose"))
+    kinds = rule_reach_said.kinds(broker, internet_id, request.get("kinds"))
+    if person and rule_said.wording_rules_store.EVERY in kinds:
+        raise ForSmd("something learned is for the kind of document it was learned on, never every one")
+    work = rule_reach_said.matter(broker, internet_id, request.get("matter"))
+    only = {
+        **(rule_reach_said.owned(named) if named else {}),
+        "reader": rule_reach_said.reader(broker, request.get("reader")),
+        "matter": work,
+        "subject": work,
     }
+    fields = {"output_class": rule_reach_said.OUTPUT_CLASS, "property": prop, "doc_kinds": kinds}
+    return {**fields, **{k: v for k, v in only.items() if v}}
 
 
-def _latest(p: dict[str, Any], rule: dict[str, Any], sender: str) -> dict[str, Any] | None:
-    """The reach and the rules replaced that make ``rule``, said again after another took its place, the latest one:
-    the same rule recorded anew. It replaces the first when ``sender`` stated that too; somebody else's stays beside
-    it, since only a person's own is ever replaced (``rule_record_replace``). None when it already holds as it is."""
-    again = rule_record_verbs.stated_at(p["email"]["received_at"])
-    if not rule_said.overtaken(rule) or again <= str(rule.get("at") or ""):
-        return None
-    subject = {**p["subject"], "property": rule["property"], "doc_kinds": rule["doc_kinds"]}
-    return {"subject": subject, "replaces": [rule["rule_id"]] if rule.get("instructed_by") == sender else []}
+def _proof(own: str, raw: Any) -> list[str]:
+    """The person's own words for it, each piece found in what they wrote."""
+    pieces = [" ".join(p.split()) if isinstance(p, str) else "" for p in raw] if isinstance(raw, list) else []
+    if not pieces or not all(any(c.isalnum() for c in p) and stands_in(own, [p]) for p in pieces):
+        raise NotTheirRule(NOT_IN_EMAIL)
+    if sum(len(p.encode()) for p in pieces) > PROOF_MAX:
+        raise NotTheirRule("the words it rests on are longer than one rule's")
+    return pieces
 
 
-def _recorded(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
+def _evidence(request: dict[str, Any], email: dict[str, str]) -> list[dict[str, str]]:
+    """What it was learned from: each a thing ``said`` in this email, of a document we delivered when one is named,
+    or an ``edit`` of one."""
+    raw = request.get("evidence")
+    raw = raw if isinstance(raw, list) and raw else [{"kind": SAID}]
+    out: list[dict[str, str]] = []
+    for e in raw[: rule_kept.EVIDENCE_MAX]:
+        kind, file = (str(e.get(k) or "").strip() for k in ("kind", "file")) if isinstance(e, dict) else ("", "")
+        if kind == SAID and email["internet_message_id"]:
+            at = rule_record_verbs.stated_at(email["received_at"])
+            seen = {"kind": SAID, "file": file, "email": email["internet_message_id"], "at": at}
+        elif kind == EDIT and file:
+            seen = {"kind": EDIT, "file": file, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        else:
+            raise NotTheirRule("the evidence is neither something said in this email nor a change to a named document")
+        out.append({k: v for k, v in seen.items() if v})
+    return out
+
+
+def _item(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
+    """The row to hold, every part of it checked, with ``key``, the email and words it rests on, and ``no``: why it is
+    SMD's to record by hand, or ``""``. Raises :class:`NotTheirRule`, or :class:`RecordRefused` for a failed read."""
+    how = str(request.get("how") or STATED)
+    if how not in (STATED, LEARNED):
+        raise NotTheirRule("it is neither stated nor learned")
+    try:
+        rule = normalize_rule_text(request.get("rule"))
+    except EstablishmentValidationError as exc:
+        raise NotTheirRule(str(exc)) from exc
+    if len(rule) > RULE_MAX:
+        raise NotTheirRule(f"a rule is one line of at most {RULE_MAX} characters")
+    message_id = str(request.get("message_id") or "").strip()
+    if message_id:
+        sender = require_address(request.get("sender"), "sender")
+        email, own = rule_record_verbs._evidence(broker, sender, message_id)
+    else:
+        sender, email, own = "", NO_EMAIL, ""
+    evidence = _evidence(request, email) if how == LEARNED else []
+    said = not evidence or any(e["kind"] == SAID for e in evidence)
+    if said and not message_id:
+        raise NotTheirRule("no email was named")
+    proof = _proof(own, request.get("proof")) if said else []
+    ref, person = email["internet_message_id"], ""
+    if how == LEARNED:
+        person = rule_reach_said.made_for(broker, ref, [e["file"] for e in evidence if e.get("file")])
+        if not person:
+            raise NotTheirRule("no delivery of ours says whose document it was learned on")
+        sender = sender or rule_reach_said.email_of(person)
+        if not sender:
+            raise NotTheirRule("the person whose document it was has no address on record")
+    about_emails = request.get("about") == rule_said.wording_rules_store.ABOUT_EMAILS
+    source = ref if said else "\n".join([EDIT, *(e["file"] for e in evidence)])
+    payload = {k: str(request.get(k) or "") for k in ("about", "whose", "reader", "matter")}
+    payload |= {"key": rule_held.key_of(source, proof or [rule], about_emails), "email": email, "proof": proof}
+    payload |= {"own_text": own[:OWN_MAX], "how": how, "evidence": evidence}
+    payload |= {"after_reply": bool(request.get("after_reply"))}
+    item = {"sender": sender, "rule": rule, "payload": payload, "no": ""}
+    try:
+        item["subject"] = _subject(broker, ref, sender, request, person)
+    except ForSmd as exc:
+        # Whose and which documents it says it is for, so a removal of that person's finds the words SMD is left with.
+        item |= {"no": str(exc), "subject": rule_reach_said.declared(broker, ref, sender, request, person)}
+        payload["no"] = item["no"]  # SMD's from the start: never offered for a reading, whatever stops below
+    return item
+
+
+def _hold(broker: BrokerContext, item: dict[str, Any], turn: bool) -> tuple[dict[str, Any], bool]:
+    """``(the row that holds this rule on these words, whether it is this item's)``: written now, or the one already
+    there. Another rule on the same words is another row, and the second reading says when the two are one. What a
+    person states takes the place of what was only learned from the same words, and a turn says it better than the
+    workspace did. Under the establishment lock."""
+    pending, key = rule_record_verbs._store(broker).pending, item["payload"]["key"]
+    found = rule_held.find(pending, key, item["rule"])
+    if found is None and item["payload"]["how"] == STATED:
+        found = rule_held.lesson_on(pending, key)
+    if found is None:
+        return rule_held.put(pending, item), True
+    if found["kind"] != rule_held.KIND:  # committed
+        return found, False
+    learned = (found["payload"] or {}).get("how") == LEARNED
+    stronger = item["payload"]["how"] == STATED and learned
+    if turn and not (found["payload"] or {}).get("became") or rule_held.is_open(found) and stronger:
+        return rule_held.put(pending, item, found["proposal_id"]), True
+    return found, False
+
+
+def _given(broker: BrokerContext, request: dict[str, Any], root: bool) -> dict[str, Any]:
+    """A new item: held, and settled now when it came with the second reading's answer."""
+    turn = not root and bool(request.get("read"))
     with broker._establish_lock:
         preference_purge.read_back(broker)  # a rule just taken back is gone before its words are looked for
-    sender = require_address(request.get("sender"), "sender")
-    message_id = str(request.get("message_id") or "").strip()
-    read = rule_record_verbs._evidence(broker, sender, message_id)
-    email = read[0]
-    subject = _subject(broker, email, sender, request)
-    fields = {"sender": sender, "message_id": message_id, "text": request.get("text"), "subject": subject}
-    fields |= {"recorded_by": RECORDED_BY, "reason": REASON}
-    p = rule_record_verbs.preview(broker, fields, read)
-    if p["replacing"]:
-        raise ForSmd("the rule would replace an installed rule; SMD decides that")
-    rule = rule_said.installed(p["text"], p["subject"])
-    held = str(rule.get("rule_id") or "") if rule else ""
-    if held and preference_purge.leaving(broker, held):
-        raise RecordRefused(f"rule {held} with these words is being removed now")
-    if rule and (latest := _latest(p, rule, sender)):
-        p, held = rule_record_verbs.preview(broker, {**fields, **latest}, read), ""
-    out = (
-        {"ok": True, "accepted": True, "already_recorded": True, "proposal_id": held}
-        if held
-        else rule_record_verbs._record(broker, p, automatic=True, stated_in_revision=True)
-    )
-    if out.get("already_recorded") and not held and rule_said.installed(p["text"], p["subject"]) is None:
-        raise RecordRefused(f"rule {out['proposal_id']} with these words is recorded but no longer installed")
-    installed = bool(held or out.get("installed_at"))
-    ref, rule_id = email["internet_message_id"], str(out["proposal_id"])
-    rule_owed_close.sent_back(broker.audit_db_path, ref, request.get("sent_back"), rule_id, installed)
-    theirs = preference_record.attorney_by_email(sender) if p["subject"].get("attorney") else None
-    say = rule_said.set_sentence(p["text"], p["subject"], theirs)
-    rule = {"id": str(out["proposal_id"]), "text": p["text"], **p["subject"]}
-    rule_said.note(str(broker.audit_db_path), p["email"], sender, rule, rule_said.SET, say)
-    keep = ("ok", "accepted", "already_recorded", "proposal_id", "run_id", "installed_at")
-    return {**{k: out.get(k) for k in keep}, "say": say}
+    item = _item(broker, request)
+    if item["no"] and (not root or item["payload"]["how"] == LEARNED):
+        raise ForSmd(item["no"])  # the turn's own item says so; nothing learned is ever SMD's
+    with broker._establish_lock:
+        row, ours = _hold(broker, item, turn)
+    if item["no"]:
+        if ours:
+            rule_kept.to_smd(broker, row, item["no"])
+        raise ForSmd(item["no"])
+    if not turn and rule_held.is_open(row):
+        return {"ok": True, "accepted": True, "held": row["proposal_id"]}
+    if not ours:
+        return rule_kept.already(broker, row, request, item["payload"]["email"]["internet_message_id"])
+    return rule_kept.settle(broker, row, request, turn=True)
+
+
+def _waited(broker: BrokerContext, request: dict[str, Any], caller: int) -> dict[str, Any]:
+    """The sweeper's answer for a row it was shown. The row says what is kept, never the request."""
+    row = rule_record_verbs._store(broker).pending.get(str(request["held"]).strip().lower())
+    if row is None or (row["payload"] or {}).get("key") is None:
+        raise NotTheirRule("nothing is held under that id")
+    if not rule_held.is_open(row):
+        return rule_kept.already(broker, row, request)
+    if not rule_held.is_theirs(row, caller):
+        raise NotTheirRule("another reader has it now")
+    if row["payload"]["email"]["graph_message_id"] and (no := may_state(broker, row["instructed_by"])) is not None:
+        if not no["technical"]:
+            rule_kept.drop(broker, row)
+        return no
+    return rule_kept.settle(broker, row, request, turn=False)
+
+
+def _of_a_row(broker: BrokerContext, request: dict[str, Any], pid: int) -> dict[str, Any]:
+    """A rule from a workspace one release behind, which names the handed row and no email: asked of each message the
+    requester sent there, the request first, until one carries the words. A refusal that says more than "not their
+    words" is the answer."""
+    if broker.msgraph is None:
+        raise RecordRefused("this seat has no mailbox to read the request from")
+    out = refused("no email was named")
+    for gid in handed_mail.from_the_requester(str(broker.audit_db_path or ""), broker.msgraph, request["owed_id"]):
+        out = record_verb(broker, VERB, {**request, "message_id": gid}, pid, 0)
+        if out["accepted"] or out["technical"] or out["to_smd"]:
+            break
+    return out
 
 
 def record_verb(
-    broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
+    broker: BrokerContext, _action: str, request: dict[str, Any], pid: int, uid: int | None
 ) -> dict[str, Any]:
-    """Record the rule as stated, with the sentence the reply carries (``say``) once it is installed; or refuse with
-    nothing written (the module says what a refusal's ``technical`` and ``to_smd`` mean)."""
+    """Hold it (``held``: its id, which stays its name), and settle it when the second reading's answer is there:
+    ``say`` is the sentence the reply carries once a stated rule is installed. Or refuse with nothing held (the module
+    says what a refusal's ``technical`` and ``to_smd`` mean)."""
     if broker.ledger is None or broker.establishment is None:
         raise ValueError("rule_record_stated needs the audit ledger and the establishment spool")
-    no = may_state(broker, request.get("sender"))
-    if no is not None:
-        return no
+    root = uid == 0
     try:
-        return _recorded(broker, request)
+        if request.get("held") and not root:
+            return _waited(broker, request, pid)
+        if root and request.get("owed_id") and not request.get("message_id"):
+            return _of_a_row(broker, request, pid)
+        if root and request.get("message_id"):  # the workspace names the email; the mailbox says who wrote it
+            sender = rule_email.read(broker, str(request["message_id"]).strip())["sender"]
+            request = {**request, "sender": sender}
+        if (request.get("message_id") or not root) and (no := may_state(broker, request.get("sender"))) is not None:
+            return no
+        return _given(broker, request, root)
     except ForSmd as exc:
         return refused(str(exc), to_smd=True)
     except NotTheirRule as exc:
@@ -169,4 +289,39 @@ def record_verb(
         return refused(str(exc), technical=True)
 
 
-__all__ = ["REASON", "RECORDED_BY", "VERB", "ForSmd", "may_state", "record_verb", "refused"]
+def held_verb(
+    broker: BrokerContext, _action: str, _request: dict[str, Any], pid: int, _uid: int | None
+) -> dict[str, Any]:
+    """``held``: ``{id, request, own_text, theirs}`` for each row to read now, which is this caller's alone for
+    a while. ``request`` goes back whole with the answer; ``theirs`` is what it may be the same as, or take the place
+    of. One that cannot be shown now is left out, and ends as one never read does; it never keeps back the others."""
+    if broker.ledger is None or broker.establishment is None:
+        return {"ok": True, "held": []}
+    store = rule_record_verbs._store(broker)
+    with broker._establish_lock:
+        preference_purge.read_back(broker)
+        store.pending.sweep(ledger=broker.ledger)
+        rows = rule_held.claim(store.pending, pid)
+    held = []
+    for row in rows:
+        try:
+            held.append(_shown(broker, row))
+        except Exception:  # this row's own: it was offered, so it is not here again until its time
+            logger.exception("held rule %s could not be shown", row["proposal_id"])
+    return {"ok": True, "held": held}
+
+
+def _shown(broker: BrokerContext, row: dict[str, Any]) -> dict[str, Any]:
+    p = row["payload"]
+    said = {k: p[k] for k in ("proof", "about", "whose", "reader", "matter", "how", "evidence") if p.get(k)}
+    said |= {"held": row["proposal_id"], "rule": row["text"], "kinds": row["subject"]["doc_kinds"]}
+    if p["how"] == LEARNED:
+        said["whose"] = row["subject"]["attorney"]
+    if p["email"]["graph_message_id"]:
+        said |= {"sender": row["instructed_by"], "message_id": p["email"]["graph_message_id"]}
+    said.setdefault("proof", [])
+    theirs = rule_kept.beside(broker, row)
+    return {"id": row["proposal_id"], "request": said, "own_text": p.get("own_text") or "", "theirs": theirs}
+
+
+__all__ = ["HELD", "VERB", "ForSmd", "held_verb", "may_state", "record_verb", "refused"]

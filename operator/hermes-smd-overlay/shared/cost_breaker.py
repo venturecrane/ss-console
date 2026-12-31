@@ -21,6 +21,12 @@ hook passes ``model`` but no usage), so exact interactive enforcement is
 blocked on an upstream usage kwarg — named in ADR 0062, tracked separately.
 The gate's inbound daily wake cap bounds that path in the meantime.
 
+LEARNING IS NOT ANSWERING. What the seat reads after a reply, to keep what a person said (``own_reply``,
+``stated_rules.keep_held``), is paid inside :func:`learning`: from a share of this same cap
+(``safety.sticky_stop.learning_share_pct``), kept under its own persona row beside the seat's. It is counted in the
+seat's day like any spend, it waits for the next day once its share is used or half the cap is, and its charge never
+takes the seat to HARD_STOP, so it can never be why a client is not answered.
+
 Persistence path: ``/opt/data/smd/sticky_stop.db`` (hermes-writable; the
 root-owned gate opens it read-only). Overridable via
 ``SMD_STICKY_STOP_DB_PATH`` for tests — declared in contracts/consumes.yaml.
@@ -29,6 +35,8 @@ root-owned gate opens it read-only). Overridable via
 from __future__ import annotations
 
 import asyncio
+import contextlib
+import contextvars
 import dataclasses
 import functools
 import logging
@@ -36,6 +44,7 @@ import os
 import sqlite3
 import tempfile
 import threading
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -57,6 +66,11 @@ from shared.sticky_stop import (
 logger = logging.getLogger(__name__)
 
 DEFAULT_DB_PATH = "/opt/data/smd/sticky_stop.db"
+
+#: Learning's own row, its share of the daily cap in percent when none is authored, and how much of the cap the seat
+#: may have used, by anything, before learning waits.
+LEARNING, LEARNING_SHARE_PCT, SEAT_USED_PCT = "_learning", 10, 50
+_LEARNING_NOW: contextvars.ContextVar[bool] = contextvars.ContextVar("learning_now", default=False)
 
 # Mirrors ss-console operator/migrations/0004_sticky_stop_state.sql. The
 # Machine bootstrap does not apply per-customer migrations (same posture as
@@ -144,6 +158,24 @@ def thresholds_from_config(config: Any) -> StickyStopThresholds:
     return replace(DEFAULT_THRESHOLDS, cost_daily_cents=authored)
 
 
+def learning_share_pct(config: Any) -> int:
+    """``safety.sticky_stop.learning_share_pct``, 0 (no learning) to the part of the cap learning waits at; the
+    default when unauthored or malformed."""
+    try:
+        raw = (config.sticky_stop if config is not None else {}).get("learning_share_pct")
+        if raw is None:
+            return LEARNING_SHARE_PCT
+        if type(raw) is int and 0 <= raw <= SEAT_USED_PCT:
+            return raw
+        why: Any = f"{raw!r} is not a whole number from 0 to {SEAT_USED_PCT}"
+    except Exception as exc:  # noqa: BLE001 - the default is the bound
+        why = exc
+    logger.warning(
+        "cost_breaker: safety.sticky_stop.learning_share_pct: %s; using the default", why
+    )
+    return LEARNING_SHARE_PCT
+
+
 class CostBreaker:
     """Per-process handle on the breaker: sync facade over the async machine.
 
@@ -159,7 +191,10 @@ class CostBreaker:
         customer: str,
         persona: str,
         machine: StickyStopMachine,
+        thresholds: StickyStopThresholds = DEFAULT_THRESHOLDS,
+        learning_pct: int = LEARNING_SHARE_PCT,
     ) -> None:
+        self._thresholds, self._learning_pct = thresholds, learning_pct
         self._customer = customer
         self._persona = persona
         self._machine = machine
@@ -226,6 +261,54 @@ class CostBreaker:
             )
         )
 
+    async def _spent(self, persona: str) -> int:
+        """What ``persona`` has spent today, in cents; the stored day is UTC, as ``record_cost_cents`` keeps it."""
+        state = await self._machine.get_state(self._customer, persona)
+        return state.cost_cents_today if state.cost_date == iso_utc()[:10] else 0
+
+    def may_learn(self) -> bool:
+        """Whether learning may spend now. Never raises: what could not be read is no."""
+        cap = self._thresholds.cost_daily_cents
+        try:
+            self.assert_allowed()
+            seat, learned = self._run(self._spent(self._persona)), self._run(self._spent(LEARNING))
+        except Exception:  # noqa: BLE001 - stopped, or unread
+            return False
+        return seat * 100 < cap * SEAT_USED_PCT and learned * 100 < cap * self._learning_pct
+
+    def record_learning_cents(self, amount_cents: int) -> None:
+        """Record what learning spent, against its share and in the seat's day, where it stops one cent short of the
+        hard stop: the next real turn's own charge is what may cross it."""
+
+        async def record() -> None:
+            stop = self._thresholds.cost_daily_cents * self._thresholds.cost_hard_stop_pct
+            for persona in (LEARNING, self._persona):  # its own row has the same ladder
+                room = -(-stop // 100) - 1 - await self._spent(persona)
+                if (counted := min(amount_cents, room)) > 0:
+                    await self._machine.record_cost_cents(
+                        customer=self._customer, persona=persona, amount_cents=counted
+                    )
+
+        self._run(record())
+
+
+@contextlib.contextmanager
+def learning() -> Iterator[bool]:
+    """What is read in here is learning, and is charged as such. Yields whether there is anything left for it now:
+    asked once, before a piece of work, so that work is finished."""
+    breaker = seat_breaker()
+    before = _LEARNING_NOW.set(True)
+    try:
+        yield breaker is not None and breaker.may_learn()
+    finally:
+        _LEARNING_NOW.reset(before)
+
+
+def record_call(breaker: CostBreaker, cents: int) -> None:
+    """Record one model call the overlay made itself, as learning when it was."""
+    record = breaker.record_learning_cents if _LEARNING_NOW.get() else breaker.record_cost_cents
+    record(cents)
+
 
 def build_breaker(
     *,
@@ -247,12 +330,19 @@ def build_breaker(
     conn.execute("PRAGMA busy_timeout = 5000")
     conn.execute(_CREATE_TABLE_SQL)
     conn.commit()
+    thresholds = thresholds_from_config(config)
     machine = StickyStopMachine(
         store=SqliteStickyStopStore(conn),
         audit_writer=AuditLedgerSink(audit_client),
-        thresholds=thresholds_from_config(config),
+        thresholds=thresholds,
     )
-    return CostBreaker(customer=customer, persona=persona, machine=machine)
+    return CostBreaker(
+        customer=customer,
+        persona=persona,
+        machine=machine,
+        thresholds=thresholds,
+        learning_pct=learning_share_pct(config),
+    )
 
 
 @functools.cache

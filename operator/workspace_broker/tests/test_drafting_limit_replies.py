@@ -145,7 +145,7 @@ def test_the_workspace_is_told_what_was_delivered_in_the_thread(firm):
         {"file_id": "F4", "name": "Brief.docx", "delivered_at": "2027-01-19T00:00:00Z"}
     ]
     told: list[str] = []
-    ours = Row(TWO, row["request_ref"], "T-1", row["claimed_at"], row["matter_id"], "", row)
+    ours = Row(TWO, row["request_ref"], row["claimed_at"], row["matter_id"], row)
     _beside(firm.folder, ours, told.append)
     assert any("already delivered 1 document(s) of ours in this conversation" in line for line in told)
     firm.settings("")

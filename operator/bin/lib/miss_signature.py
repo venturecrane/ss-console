@@ -41,6 +41,8 @@ from typing import Any, Callable, Optional
 
 import yaml
 
+from bin.lib.seat_names import kept_code
+
 REGISTRY = Path(__file__).resolve().parents[2] / "contracts" / "miss-signatures.yaml"
 BUNDLE_PATHS = Path(__file__).resolve().parents[3] / ".github" / "operator-bundle-paths.txt"
 UNKNOWN_RELEASE = "unknown"
@@ -92,8 +94,9 @@ class Miss:
 
     @property
     def slug(self) -> str:
-        """The signature as one token: the cause's id, its file name, its fix trailer."""
-        return "--".join(self.fields)
+        """The signature as one token: the cause's id, its file name, its fix trailer. Reports and commits already say
+        it, so its code is in the word they say (:func:`kept_code`)."""
+        return "--".join(kept_code(said) if name == "code" else said for name, said in zip(SIG_FIELDS, self.fields))
 
 
 def clean(field_name: str, value: Any) -> str:

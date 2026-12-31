@@ -302,22 +302,26 @@ class SshSeat:
         self.timeout = timeout
         #: A client workspace's mark (seat_bound ``call_mark``; None: the parent's, through its environment).
         self.mark: str | None = None
+        #: When every call of this seat is over (seconds since the epoch), a release's drain too; None: each has ``timeout``.
+        self.deadline: float | None = None
 
     def _call(self, *argv: str) -> dict[str, Any]:
         b64 = base64.b64encode(_SEAT_SCRIPT.encode()).decode()
         argv_json = ",".join(json.dumps(a) for a in argv)
         code = f'import base64,sys;sys.argv=["seat",{argv_json}];exec(base64.b64decode("{b64}").decode())'
+        wait = self.timeout if self.deadline is None else max(1, min(self.timeout, int(self.deadline - time.time())))
         # The seat stops it before we stop waiting; a workspace's call carries its mark, and one the release
         # drain refused is waited out and run again here (seat_bound.run_call).
         proc = seat_bound.run_call(
             [self.probe, self.customer_slug, SEAT_PYTHON, "-c", code],
-            self.timeout,
+            wait,
             run=subprocess.run,
             sleep=time.sleep,
             clock=time.monotonic,
+            deadline=self.deadline,
             capture_output=True,
             text=True,
-            env={**os.environ, **seat_bound.probe_env(self.timeout, self.mark)},
+            env={**os.environ, **seat_bound.probe_env(wait, self.mark)},
         )
         if SENTINEL not in proc.stdout:
             raise SeatError(f"seat call {argv[0]} returned no payload: {proc.stderr.strip()[-300:]}")

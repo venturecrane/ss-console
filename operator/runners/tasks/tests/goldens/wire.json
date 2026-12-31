@@ -7438,25 +7438,25 @@
         }
       }
     ],
-    "preference_record": [
+    "rule_record_stated": [
       {
         "reply": {
           "error": "ValueError",
-          "message": "preference_record needs the audit ledger and the establishment spool",
+          "message": "rule_record_stated needs the audit ledger and the establishment spool",
           "ok": false
         },
         "request": {
-          "action": "preference_record"
+          "action": "rule_record_stated"
         }
       },
       {
         "reply": {
           "error": "ValueError",
-          "message": "preference_record needs the audit ledger and the establishment spool",
+          "message": "rule_record_stated needs the audit ledger and the establishment spool",
           "ok": false
         },
         "request": {
-          "action": "preference_record",
+          "action": "rule_record_stated",
           "task_id": "<ULID1>"
         }
       }
@@ -9622,7 +9622,7 @@
         }
       ]
     },
-    "preference_record": {
+    "rule_record_stated": {
       "replies": [
         {
           "error": "str",

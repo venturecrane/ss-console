@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables import changes, coordinator, finish
+from document_deliverables import changes, coordinator, finish, reply
 from document_deliverables.record import Place
 from document_deliverables.support import lead_spend, row_recipe, usage_report
 from workspace_broker import drafting_usage as du
@@ -444,6 +444,12 @@ class Rec:
     def save(self, **now: Any) -> None:
         self.state.update(now)
 
+    def result(self) -> dict[str, Any]:
+        return {"form": "answer"}
+
+    def chosen(self, _files: Any) -> list[dict[str, Any]]:
+        return [{"rules": {"ab12": "stated"}}]  # one laid out, which no answer below has a line of
+
     def tell_smd(self, *_a: str) -> None: ...
 
     def close(self, _how: str) -> None: ...
@@ -454,7 +460,7 @@ def walks(root: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Walk]:
     while script is not None:
         walk = Walk(script)
 
-        def says(_rec: Any, _route: Any, step: str, _told: str, walk: Walk = walk) -> str:
+        def says(_rec: Any, step: str, _told: str, once: bool = False, walk: Walk = walk) -> str:
             walk.names.add(step)
             if step.startswith("lead"):
                 return "CHANGE: new change\nLEAD: PLAN"
@@ -463,13 +469,15 @@ def walks(root: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Walk]:
             return walk.pick("VERDICT: RIGHT", "VERDICT: WRONG", "Not sure.") if step.startswith(("ch", "co")) else "Done"  # fmt: skip
 
         route = SimpleNamespace(
-            TOOLS="", settings={}, busy=lambda: False, ours=lambda: "ok", lay=lambda _n: "ok", nothing_made=lambda: False,
-            finish=lambda walk=walk: walk.pick("delivered", finish.NEW_EMAIL),
+            TOOLS="", settings={}, ours=lambda: "ok", lay=lambda _n: "ok",
+            finish=lambda walk=walk: walk.pick("delivered", finish.NEW_EMAIL, reply.PAPERS_SINCE),
+            unfit=lambda: "refused: a line of it is empty",  # a fit one only names fewer steps
             sent_back=lambda *_a, walk=walk: "" if _a else walk.pick("", "refused: it names no matter"),
         )  # fmt: skip
         with monkeypatch.context() as m:
             m.setattr(coordinator.agents, "run", says)
             m.setattr(coordinator, "Route", lambda _rec, _seat, route=route: route)
+            m.setattr(coordinator.save, "load", lambda _at: {"message": "The reply."})
             m.setattr(changes, "listed", lambda *_a: [])
             m.setattr(changes, "keep_read", lambda *_a: None)
             m.setattr(coordinator.take, "routine", lambda _home: "")

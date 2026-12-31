@@ -53,6 +53,7 @@ from bin.lib import seam_pull
 from bin.lib import work_health_paused as paused_wh
 from bin.lib.seat_names import ENDED_TASK, known_row, owed_tasks
 from bin.lib.work_health import Config, Item, hhmm, item, meta, parse_ts, reason_token, stamped
+from workspace_broker.email_ref import CHAT_REF
 from workspace_broker.smd_owed import INTERNAL_KINDS  # the owed kinds that are SMD's own task
 
 CODE = "smd_owed"
@@ -268,7 +269,7 @@ _TODO = {
         "Send the firm nothing about it. Close it in work-health-closed.yaml (job: {owed}) if it is not a rule."
     ),
     "rule_stated": (
-        "Read that email and record the rule with the administrator path. Send the firm nothing about it. Then "
+        "Read what they wrote and do as the detail says, with the administrator path. Send the firm nothing about it. Then "
         "close it in work-health-closed.yaml (job: {owed})."
     ),
 }
@@ -331,10 +332,11 @@ def _line(
     if promised:  # opened before 2026-12-02: the person was promised a confirmation
         what, todo = _PROMISED[kind]
     ended = ENDED_TASK.search(detail)
+    ref = str(md.get("request_ref") or "(none recorded)")
     fill = {
         "at": hhmm(ts),
         "detail": detail,
-        "ref": str(md.get("request_ref") or "(none recorded)"),
+        "ref": f"(none: they said it in a chat, {ref})" if ref.startswith(CHAT_REF) else ref,
         "owed": owed_id,
         "job": ended.group(1) if ended else "(the job named in the detail)",
         "reason": reason,

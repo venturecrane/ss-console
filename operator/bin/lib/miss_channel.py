@@ -48,6 +48,7 @@ from typing import Any, Optional
 
 from bin.lib import miss_fixes as mf
 from bin.lib import miss_signature as ms
+from bin.lib.seat_names import kept_code
 from bin.lib.miss_derive import Pass
 
 
@@ -86,11 +87,11 @@ class State:
         if not m.task:
             return m
         was = self.tasks.get(m.task, {})
-        at = f"{STAGE_OF}{m.event}|{m.code}"
+        at = f"{STAGE_OF}{m.event}|{kept_code(m.code)}"
         kind = was.get("kind") or m.kind
         request = was.get("request") or m.request
         stage = was.get(at) or m.stage
-        rel_at = f"{RELEASE_OF}{m.event}|{m.code}"
+        rel_at = f"{RELEASE_OF}{m.event}|{kept_code(m.code)}"
         first = was.get(rel_at) or (m.release if m.release != ms.UNKNOWN_RELEASE else "")
         entry = {**was, "kind": kind, "request": request, at: stage, rel_at: first, "at": now.strftime("%Y-%m-%d")}
         self.tasks[m.task] = {k: v for k, v in entry.items() if v}
@@ -108,7 +109,7 @@ class State:
         if key not in self.seen:
             self.seen.add(key)
             return True
-        first = self.tasks.get(m.task, {}).get(f"{RELEASE_OF}{m.event}|{m.code}", "")
+        first = self.tasks.get(m.task, {}).get(f"{RELEASE_OF}{m.event}|{kept_code(m.code)}", "")
         if m.release in (ms.UNKNOWN_RELEASE, first):
             return False
         again = f"{key}|{m.release}"
@@ -138,7 +139,7 @@ class Seat:
 def miss_key(m: ms.Miss) -> str:
     """Counted once per job, event and code (review r30 M1): kind, stage and sub
     are read from rows a sliding window can lose, so they are not in the key."""
-    return f"{m.task or m.request or m.at}|{m.event}|{m.code}"
+    return f"{m.task or m.request or m.at}|{m.event}|{kept_code(m.code)}"
 
 
 def _queue(queue: list[dict[str, Any]], op: str, seat: str, m: ms.Miss) -> None:

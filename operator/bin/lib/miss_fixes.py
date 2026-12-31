@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Optional
 
 from bin.lib.miss_signature import EMPTY, SIG_FIELDS, SLUG, TOKEN, Miss
+from bin.lib.seat_names import heard_reason, kept_code
 
 MARK = "collector: miss-collect"
 TITLE = "FIXES (miss collector)"
@@ -87,7 +88,8 @@ class Report:
         return f"- {HEADS[self.status]} {self.slug} ({self.count} miss{'es' if self.count != 1 else ''})"
 
     def render(self) -> str:
-        sig = [f"{said}: {self.sig.get(f, EMPTY)}" for said, f in _SIGNED.items()]
+        signed = self.sig | {"code": kept_code(self.sig.get("code", EMPTY))}
+        sig = [f"{said}: {signed.get(f, EMPTY)}" for said, f in _SIGNED.items()]
         lines = [TITLE, self.headline(), MARK, f"slug: {self.slug}", *sig,
                  f"status: {self.status}", f"count: {self.count}", f"seats: {' '.join(self.seats) or '-'}",
                  f"jobs: {' '.join(self.tasks[-MAX_IDS:]) or '-'}", f"release: {self.release}",
@@ -124,7 +126,7 @@ def parse(text: str, name: str = "") -> Optional[Report]:
         return None
     ids = lambda v: [] if v == "-" else v.split()  # noqa: E731 - one-line local reader
     return Report(
-        slug=kv["slug"], sig={f: kv[said] for said, f in _SIGNED.items()}, status=kv["status"], count=int(kv["count"]),
+        slug=kv["slug"], sig={f: kv[said] for said, f in _SIGNED.items()} | {"code": heard_reason(kv["code"])}, status=kv["status"], count=int(kv["count"]),
         seats=ids(kv["seats"]), tasks=ids(kv["jobs"]), release=kv["release"],
         fixed_in="" if kv["fixed_in"] == "-" else kv["fixed_in"], replay=kv["replay"], queued=ids(kv["queued"]),
         replayed=dict(p.split("=", 1) for p in ids(kv["replayed"])), name=name,

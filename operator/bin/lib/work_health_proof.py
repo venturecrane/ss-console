@@ -15,6 +15,7 @@ import re
 from datetime import datetime, timedelta
 from typing import NamedTuple, Optional
 
+from bin.lib.seat_names import kept_code
 from bin.lib.work_health import Config, Item, hhmm, item, meta, parse_ts, reason_token, stamped, task_entry
 
 
@@ -472,7 +473,7 @@ def delivery_proof_items(
             item(
                 seat,
                 "job_failed",
-                f"proof:{task_id}:{code}",
+                f"proof:{task_id}:{kept_code(code)}",
                 ts,
                 f"The {work_kind} job is NOT proven delivered: {why} ({hhmm(ts)}, ref {task_id[-8:]}).",
                 todo,

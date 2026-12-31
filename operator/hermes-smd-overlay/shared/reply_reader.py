@@ -277,7 +277,7 @@ def call(message: str, prompt: Path = PROMPT) -> str:
     response = model_call.call(request, key=key, deadline=time.monotonic() + DEADLINE_SECONDS)
     cents = math.ceil(model_call.usage_cents(response, model_call.pricing_table()[MODEL]))
     try:
-        breaker.record_cost_cents(cents)
+        cost_breaker.record_call(breaker, cents)
     except Exception:  # noqa: BLE001 - the call is made; its reading stands
         logger.warning("reply_reader: cost record failed (%s cents)", cents, exc_info=True)
     if response.get("stop_reason") != "end_turn":

@@ -1486,6 +1486,8 @@ export interface CustomerYaml {
   logic_in_code?: LogicInCode
   /** What the firm pays for drafting in a billing cycle. Omitted when unauthored: no limit. */
   drafting_cost_limit?: DraftingCostLimit
+  /** Who the client's documents are written to. Omitted when unauthored: a law firm's readers. */
+  document_readers?: string[]
 }
 
 export type ValidationErrorCode =

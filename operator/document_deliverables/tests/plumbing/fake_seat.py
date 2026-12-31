@@ -24,6 +24,7 @@ from document_deliverables.plumbing import OPS
 from tasks import handed_attach
 from tasks.records import send_files
 from workspace_broker import handed, handed_settle, handed_tasks
+from workspace_broker import knowledge_for as knowledge
 
 QUIET_FORMS = frozenset({"already_answered", "nothing_asked"})
 FORMS = frozenset({"new_document", "revision", "answer"}) | QUIET_FORMS
@@ -31,6 +32,7 @@ FORMS = frozenset({"new_document", "revision", "answer"}) | QUIET_FORMS
 ROW, MATTER, FOLDER = "01HZZZZZZZZZZZZZZZZZZZZZZ1", "matter-1", "folder-1"
 REQUESTER, SIGNER = "robin@example.test", "Avery Quill"
 ROSTER = "attorneys/attorneys.json"  # its name in firm_files
+WORDING, LAYOUT = (f"specs/{part[2]}" for part in knowledge.PARTS)
 CLAIMED = "2026-01-05T10:00:00.000Z"
 NOTE_BYTES = 4000
 #: The seat's settings, as much as the limit's reader needs: ``{exposure}`` is the persona's own.
@@ -125,7 +127,8 @@ class FakeSeat:
         self.reply_outcomes: list[str] = []
         self.unsendable: dict[str, str] = {}  # row -> why its reply will never go
         self._sent_at_close: dict[str, int] = {}
-        self.preferences: list[dict[str, Any]] = []
+        self.taught: list[dict[str, Any]] = []  # each rule given, as given
+        self.preferred: list[dict[str, Any]] = []  # each given as a seat one release behind takes it
         self.takes_usage, self.usage = True, dict[str, dict[str, Any]]()  # False: a seat not updated yet
         self.supports = [*handed_settle.SUPPORTS]  # without "attach": a person who may not be sent papers
         self.shows_tasks = True  # False: a seat not updated yet, whose stage takes the row alone
@@ -151,6 +154,8 @@ class FakeSeat:
         self.notes: dict[str, str | None] = {}  # None: there, and not one root would take
         self.responsible = SIGNER
         self.ways: dict[str, list[list[str | None]]] = {}  # address -> source, recorded_at, preference, how_to_apply
+        self.notes_unread = ""  # why the notes cannot be read
+        self.writes_to = list[str]()  # everyone a scheduled run writes to, in the seat's own settings
 
     # -- the firm ------------------------------------------------------------------------------------------------
 
@@ -397,7 +402,7 @@ class FakeSeat:
         files = [{"folderId": f["folder"], "created": CLAIMED} for f in held["files"].values()]
         return {"ok": True, "folders": folders, "files": files}
 
-    def _op_matter_listing(self, matter_id: str) -> dict[str, Any]:
+    def _op_matter_listing(self, matter_id: str, within: float = 0) -> dict[str, Any]:
         """Never one begun and not sent, which has no bytes."""
         dated = dict.fromkeys(("updated", "modified", "created"), CLAIMED)
         held = [f for f in self.matters[matter_id]["files"].values() if f["data"] is not None]
@@ -473,8 +478,18 @@ class FakeSeat:
     def _op_working_notes(self, names: list[str]) -> dict[str, Any]:
         return {"ok": True, "notes": {n: self._note(n) for n in names}}
 
-    def _op_person_ways(self, address: str) -> dict[str, Any]:
-        return {"ok": True, "ways": self.ways.get(address, [])}
+    def _op_knowledge_for(
+        self, work: str, person: str = "", subject: str = "", scheduled: bool = False
+    ) -> dict[str, Any]:
+        """The Knowledge Base's own choice, of the firm's files and the notes this seat holds."""
+        files = {p[0]: knowledge.rules_of(self.firm_files.get(f"specs/{p[2]}")) for p in knowledge.PARTS}
+        people = knowledge.people_of(self.firm_files.get(ROSTER)) or {}
+        whom = {knowledge.who_is(to, people)[0]: to for to in self.writes_to} if scheduled else {person: person}
+        several = len(whom) if len(whom) > 1 else 0  # nobody's own: the verb gives the whole client's rules alone
+        asked = {"work": work, "person": "" if several else "".join(whom.values()), "subject": subject}
+        got = knowledge.select(files, people, asked) | ({"several": several} if several else {})
+        told = [n for a in sorted(got["addresses"]) for n in knowledge.notes(a, self.ways.get(a, []))]
+        return got | {"relationships": [] if self.notes_unread else told, "notes_unread": self.notes_unread}
 
     def _note(self, name: str) -> list[str]:
         text = self.notes.get(name, "")
@@ -644,10 +659,28 @@ class FakeSeat:
         unknown = [r["request"] for r in requests if r["request"] not in known]
         return {"ok": True, "kept": known, "unknown": unknown, "refused": []}
 
-    def _op_handover_prefer(
-        self, owed_id: str, quote: str | list[str], kind: str, signer: str, about: str = "wording"
+    def _op_handover_rule(
+        self,
+        owed_id: str,
+        rule: str,
+        proof: list[str],
+        about: str,
+        how: str,
+        message_id: str = "",
+        kinds: list[str] | None = None,
+        whose: str = "",
+        reader: str = "",
+        matter: str = "",
+        evidence: list[dict[str, str]] | None = None,
+        after_reply: bool = False,
     ) -> dict[str, Any]:
-        self.preferences.append({"quote": quote, "kind": kind, "signer": signer, "about": about})
+        given = {"rule": rule, "proof": proof, "how": how, "message_id": message_id}
+        self.taught.append({**given, "after_reply": after_reply})
+        self._did(kept=rule)
+        return {"ok": True, "accepted": True, "held": f"held-{len(self.taught)}"}
+
+    def _op_handover_prefer(self, owed_id: str, quote: list[str], kind: str, signer: str, about: str) -> dict[str, Any]:
+        self.preferred.append({"owed_id": owed_id, "quote": quote, "kind": kind, "signer": signer, "about": about})
         self._did(kept=quote)
         return {"ok": True, "accepted": True}
 

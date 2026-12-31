@@ -18,6 +18,12 @@ Trust contract (ADR 0048): a row records a concrete preference plus optional
 why / how-to-apply, sourced as either ``stated`` (the person said it) or
 ``demonstrated`` (observed concretely in how they work). Never a trait or
 psychological label — there is deliberately no column for one.
+
+``quote`` holds the person's own words, checked against what they wrote. A
+``stated`` row that has it is that person's own instruction and binds the work
+made for them (:func:`store.is_instruction`); one without it (kept before the
+column, or said in a chat, where no words can be proven theirs) stays a
+preference. It is the client's text and goes with the row.
 """
 
 from __future__ import annotations
@@ -40,7 +46,8 @@ CREATE TABLE IF NOT EXISTS peer_preferences (
     ended_in        TEXT,
     space           TEXT NOT NULL DEFAULT '',
     kind            TEXT NOT NULL DEFAULT 'preference',
-    from_web        INTEGER NOT NULL DEFAULT 0
+    from_web        INTEGER NOT NULL DEFAULT 0,
+    quote           TEXT
 );
 """
 
@@ -66,6 +73,8 @@ PEER_PREFERENCES_ADDED_COLUMNS: tuple[tuple[str, str], ...] = (
     # and on one ended before these columns: ``superseded_by`` alone says "ended".
     ("ended_at", "ALTER TABLE peer_preferences ADD COLUMN ended_at TEXT"),
     ("ended_in", "ALTER TABLE peer_preferences ADD COLUMN ended_in TEXT"),
+    # The person's own words for a stated row (2026-12-30). NULL: none were kept.
+    ("quote", "ALTER TABLE peer_preferences ADD COLUMN quote TEXT"),
 )
 
 #: ``superseded_by`` of a row its person took back with nothing in its place; any

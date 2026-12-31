@@ -127,7 +127,7 @@
         "deferrals": 0,
         "finished_at": "<CLOCK+0.0>",
         "proof_alerts": {
-          "task_stopped:drafting_task:<ULID1>:1:held": "<CLOCK+0.0>"
+          "job_stopped:drafting_job:<ULID1>:1:held": "<CLOCK+0.0>"
         },
         "reason": "no_candidates: nothing to set up from",
         "retry_after": null,
@@ -384,7 +384,7 @@
         "deferrals": 0,
         "finished_at": "<CLOCK+0.0>",
         "proof_alerts": {
-          "task_stopped:drafting_task:<ULID1>:1:held": "<CLOCK+0.0>"
+          "job_stopped:drafting_job:<ULID1>:1:held": "<CLOCK+0.0>"
         },
         "reason": "no_candidates: nothing to set up from",
         "retry_after": null,

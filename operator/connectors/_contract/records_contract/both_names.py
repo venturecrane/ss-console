@@ -116,9 +116,17 @@ def file_fields(said: Any) -> Any:
     return _named(said, _FILE_FIELD)
 
 
+def _as_the_release_before_reads(said: Any) -> Any:
+    """An alert about no single task (a month's cost limit) keeps what it is about under the name before: that
+    release hears only a ULID by today's, so put back over this one it would alert SMD again. Goes in slice F2."""
+    if isinstance(said, dict) and said.get(SHARED) is not None and _alert(said) and not _is_ulid(said[SHARED]):
+        return {FIELDS[SHARED] if key == SHARED else key: value for key, value in said.items()}
+    return said
+
+
 def stored(held: Any) -> Any:
     """What a program holds, as it is stored. The two are the same, unless the program was handed the name before."""
-    return fields(held)
+    return _as_the_release_before_reads(fields(held))
 
 
 def stored_json(held: Any, **how: Any) -> str:
@@ -142,7 +150,7 @@ def _words(said: dict[str, Any]) -> dict[str, Any]:
 
 def stored_row(held: dict[str, Any]) -> dict[str, Any]:
     """A Record entry's metadata or an owed item as it is stored; :func:`row` reads it back."""
-    return _words(fields(held))
+    return _words(stored(held))
 
 
 def stored_text(raw: Any) -> Any:
@@ -189,7 +197,9 @@ def heard(word: str) -> str:
 
 
 def spellings(word: str) -> tuple[str, str]:
-    """A word both ways, today's first, for ``IN (?, ?)``; one with a single spelling is given twice."""
+    """A word both ways, today's first whichever is asked by, for ``IN (?, ?)``; one with a single spelling is given
+    twice."""
+    word = heard(word)
     head, colon, rest = word.partition(":")
     return word, WORDS.get(head, head) + colon + rest
 

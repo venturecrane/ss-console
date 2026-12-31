@@ -126,7 +126,7 @@
         "deferrals": 0,
         "finished_at": "<CLOCK+0.0>",
         "proof_alerts": {
-          "task_stopped:drafting_task:<ULID1>:1:failed": "<CLOCK+0.0>"
+          "job_stopped:drafting_job:<ULID1>:1:failed": "<CLOCK+0.0>"
         },
         "reason": "no_verdict: the runner exited 1 without a verdict",
         "retry_after": null,
@@ -377,7 +377,7 @@
         "deferrals": 0,
         "finished_at": "<CLOCK+0.0>",
         "proof_alerts": {
-          "task_stopped:drafting_task:<ULID1>:1:failed": "<CLOCK+0.0>"
+          "job_stopped:drafting_job:<ULID1>:1:failed": "<CLOCK+0.0>"
         },
         "reason": "no_verdict: the runner exited 1 without a verdict",
         "retry_after": null,

@@ -143,3 +143,21 @@ def test_a_text_keeps_the_way_it_was_written(how: dict) -> None:
 @pytest.mark.parametrize("raw", [None, "", "not json", "[1, 2]", '{"b":1,  "a":2}', '{"task_id": "9f2d3c"}', 7])
 def test_a_text_with_no_name_of_ours_is_stored_as_it_came(raw: object) -> None:
     assert bn.stored_text(raw) is raw
+
+
+@pytest.mark.parametrize("word", bn.WORDS)
+def test_a_word_asked_for_by_either_name_is_looked_for_by_both(word: str) -> None:
+    """MUTATION: hand the word back as it was asked, and one asked by the name before misses all that is stored today."""
+    was = bn.WORDS[word]
+    assert bn.spellings(word) == bn.spellings(was) == (word, was)
+    assert bn.spellings(f"{was}:x:1") == (f"{word}:x:1", f"{was}:x:1")
+
+
+def test_an_alert_about_no_one_task_is_stored_by_the_name_before() -> None:
+    """The release before hears only a ULID as ours. MUTATION: store it by today's name, and it alerts SMD again."""
+    alert = ALERT | {"task_id": "month"}
+    raw = json.dumps(ALERT | {"job_id": "month"})
+    assert json.dumps(bn.stored_row(alert)) == bn.stored_json(alert) == bn.stored_text(json.dumps(alert)) == raw
+    assert bn.row(json.loads(raw)) == alert
+    assert bn.stored_row(ALERT | {"task_id": ONE}) == ALERT | {"task_id": ONE}
+    assert bn.stored_row({"task_id": "9f2d3c"}) == {"task_id": "9f2d3c"}  # the runtime's own

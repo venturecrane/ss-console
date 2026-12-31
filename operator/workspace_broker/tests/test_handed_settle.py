@@ -12,8 +12,10 @@ import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
+from records_contract import both_names
 
 from workspace_broker import (
     delivered_matter,
@@ -496,3 +498,18 @@ def test_a_no_reply_row_opens_whatever_the_operator_sent_last(tmp_path) -> None:
     broker = _broker(tmp_path, box)
     _mail(box, 1, MAILBOX, _received() + timedelta(minutes=30))  # a job's question to the attorney
     assert _no_reply(broker) == {"ok": True, "smd_told": False, "handed": True}
+
+
+def test_how_a_quiet_ending_is_stored() -> None:
+    """MUTATION: build it from the word before, and a thread's thank-you counts as work the workspace still holds."""
+    from document_deliverables.support import rehearse_quiet
+
+    said = {handed_settle.closed_why(form) for form in (*handed_settle.QUIETS, "")}
+    assert said == {f"handed_{form}" for form in handed_settle.QUIETS} | {"handed_delivered"}
+    assert said <= set(both_names.WORDS)
+    closed: list[str] = []
+    seat = SimpleNamespace(_close=lambda why, _form: closed.append(why))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(rehearse_quiet, "_refusal", lambda _seat: "")
+        assert rehearse_quiet.close(seat, [], None)["ok"]
+    assert closed == ["handed_nothing_asked"]

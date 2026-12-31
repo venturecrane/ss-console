@@ -112,11 +112,37 @@ def test_a_known_name_held_or_read_is_no_store(line: str) -> None:
 
 
 def test_no_seat_program_reads_or_stores_a_name_as_it_was() -> None:
-    """The boot's own move and ``both_names`` say the names before from their lists, so nothing needs an excuse."""
+    """The boot's own move and ``both_names`` say the names before from their lists, so nothing needs an excuse.
+
+    ``job.json`` had one while a program held its keys by the names before and the file was written as it held them. A
+    program holds them by today's now, so the file says today's. No release reads another's: each writes it afresh
+    before every run and every resume (``test_seat_reads_both_names.test_every_kind_of_work_reads_its_saved_request``)."""
     sources = stored_name_use.seat_sources(OPERATOR, IMAGE)
     assert len(sources) > 1000  # the roots still hold the seat's programs
     found = stored_name_use.uses(sources)
     assert found == [], "go through records_contract/both_names.py"
+
+
+def built(source: str) -> list[str]:
+    """Each stored word of before that a program makes out of what it holds (``f"handover_{form}"``)."""
+    out = []
+    for node in ast.walk(ast.parse(source)):
+        if not isinstance(node, ast.JoinedStr):
+            continue
+        fixed = [n.value if isinstance(n, ast.Constant) else None for n in node.values]
+        shape = "".join(r"\w+" if text is None else re.escape(str(text)) for text in fixed).partition(":")[0]
+        if re.search("job|handover", shape) and any(re.fullmatch(shape, was) for was in both_names.WORDS.values()):
+            out.append(ast.unparse(node))
+    return out
+
+
+def test_no_program_makes_a_stored_word_of_before_from_its_parts() -> None:
+    """No list of whole words finds one: a request closed as one that asked for nothing was found by nobody."""
+    programs = [p for root in (*IMAGE, "document_deliverables") for p in (OPERATOR / root).rglob("*.py")]
+    ours = [p for p in programs if not {"tests", "build", ".venv"} & set(p.parts) and p.name != "both_names.py"]
+    assert len(ours) > 1000
+    assert {str(p.relative_to(OPERATOR)): found for p in ours if (found := built(p.read_text(encoding="utf-8")))} == {}
+    assert built('f"handover_{form}"') and built('f"{kind}_job:{i}"') and not built('f"handed_{form}"')
 
 
 ROWS = "rows = conn.execute('SELECT * FROM smd_owed').fetchall()\n"

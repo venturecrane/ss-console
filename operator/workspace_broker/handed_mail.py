@@ -174,6 +174,31 @@ def mail(db_path: str, ops: MsGraphOps, owed_id: str) -> dict[str, Any]:
     return {"ok": True, "request": request, "thread": messages}
 
 
+def from_the_requester(db_path: str, ops: MsGraphOps, owed_id: str) -> list[str]:
+    """The Graph ids of the requester's own messages in a handed row's thread up to its claim, the request first. The
+    row may be delivered already: a workspace one release behind hands a rule over after its reply, naming only the
+    row (``rule_record_stated``)."""
+    from . import smd_owed
+    from .handed_return import Refused
+
+    conn = smd_owed._connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT request_graph_id, conversation_id, claimed_at FROM smd_owed WHERE id = ? AND reason != ''",
+            (owed_id,),
+        ).fetchone()
+    finally:
+        conn.close()
+    if row is None or not row["request_graph_id"] or not row["conversation_id"]:
+        raise Refused("request_not_found", "the handed row names no request email in this mailbox")
+    messages = thread(ops, str(row["conversation_id"]), _iso(str(row["claimed_at"] or "")))
+    request = next((m for m in messages if m["graph_message_id"] == row["request_graph_id"]), None)
+    if request is None or request["ours"]:
+        raise Refused("request_not_found", "the request email is not in its thread")
+    later = [m for m in messages if m is not request and m["sender"] == request["sender"]]
+    return [m["graph_message_id"] for m in (request, *later)]
+
+
 def _with_files(m: dict[str, Any]) -> None:
     """Graph's attachment list on the message, as the workspace takes it: its files (``attachments``, as the
     firm-answer read lists them), those that are not files by name and kind (``attachments_skipped``), or
@@ -202,4 +227,4 @@ def by_conversation(conn: sqlite3.Connection, conversation_id: str) -> list[sqli
     ).fetchall()
 
 
-__all__ = ["SELECT", "by_conversation", "fill", "mail", "resolver", "thread"]
+__all__ = ["SELECT", "by_conversation", "fill", "from_the_requester", "mail", "resolver", "thread"]

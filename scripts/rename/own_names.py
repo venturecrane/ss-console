@@ -50,6 +50,32 @@ FIRST = {
     "operator/document_deliverables/runs/tests/test_work_disk.py": [(r"\bdef job\(task\b", "def run(task"), (r"StandinWorker\(job\)", "StandinWorker(run)")],
     "operator/document_deliverables/support/hand_closed.py": [(r"for task in found:\n        task\.rename\(task\.with_name\(f\"closed-\{task\.name\}\"\)\)", "for left in found:\n        left.rename(left.with_name(f\"closed-{left.name}\"))")],
     "operator/bin/lib/work_health_sources.py": [(r"\bh\.job\b", "h.task")],
+    # A key kept in the word before until slice F2 (code-names.md): the program would say today's once its codes do.
+    "operator/runners/tasks/tasks/proof/watch.py": [
+        (r"\n\n\ndef alert\(d: Any, job_id", "\n\n\ndef _kept_as(key: str) -> str:\n"
+         "    \"\"\"An alert's key as the task's file keeps it: its code and its unit in the words before, which the release before\n"
+         "    looks for, so neither a release nor a put-back alerts SMD twice. Read in either; today's are written in slice F2.\"\"\"\n"
+         "    return \":\".join(both_names.spellings(part)[1] for part in key.split(\":\", 1))\n\n\ndef alert(d: Any, job_id"),
+        (r"sent = dict\(st\.get\(\"proof_alerts\"\) or \{\}\)", "sent = {_kept_as(k): at for k, at in (st.get(\"proof_alerts\") or {}).items()}"),
+        (r"key = f\"\{code\}:\{unit\}\" if unit else f\"\{code\}:\{attempt\}\"", "key = _kept_as(f\"{code}:{unit or attempt}\")"),
+    ],
+    "operator/bin/lib/work_health_proof.py": [
+        (r"\{task_id\}:\{code\}", "{task_id}:{kept_code(code)}"),
+        (r"(?<!import kept_code\n)from bin\.lib\.work_health import Config", "from bin.lib.seat_names import kept_code\nfrom bin.lib.work_health import Config"),
+    ],
+    "operator/bin/lib/miss_channel.py": [
+        (r"\|\{m\.code\}", "|{kept_code(m.code)}"),
+        (r"import miss_signature as ms\n(?!from bin\.lib\.seat_names)", "import miss_signature as ms\nfrom bin.lib.seat_names import kept_code\n"),
+    ],
+    "operator/bin/lib/miss_signature.py": [
+        (r"import yaml\n\n(?!from bin)", "import yaml\n\nfrom bin.lib.seat_names import kept_code\n\n"),
+        (r"its fix trailer\.\"\"\"\n        return \"--\"\.join\(self\.fields\)", "its fix trailer. Reports and commits already say\n"
+         "        it, so its code is in the word they say (:func:`kept_code`).\"\"\"\n"
+         "        return \"--\".join(kept_code(said) if name == \"code\" else said for name, said in zip(SIG_FIELDS, self.fields))"),
+    ],
+    # A stored word made from what follows it: no table of whole words finds these.
+    "operator/workspace_broker/handover_settle.py": [(r"f\"handover_(?=\{form\}\")", "f\"handed_")],
+    "operator/document_deliverables/support/rehearse_quiet.py": [(r"f\"handover_(?=\{NOTHING_ASKED\}\")", "f\"handed_")],
     "operator/workspace_broker/seat_note.py": [(r"(?<=        )handed = handover\.", "passed = handover."), (r"\"handed\": handed\}", "\"handed\": passed}")],
     "operator/runners/tasks/tests/test_litigation_handed_build.py": [(r"test_litigation_handed as handed\b", "test_litigation_handed as lists"), (r"(?<![\w\"])handed\._", "lists._")],
 }  # fmt: skip
@@ -311,6 +337,12 @@ HEARS_BOTH = {
     "test_a_task_anchor_is_heard_by_either_name", "test_a_wake_queued_before_the_restart_is_answered_once_whichever_way_it_was_worded",
     "test_a_part_the_release_before_named_is_said_in_this_ones_word_once",
     "test_a_state_file_the_release_before_wrote_still_knows_a_reported_item",
+    # A key or an id the seat keeps in the word before until slice F2 (code-names.md), and what proves each.
+    "test_a_request_that_asked_for_nothing_is_no_work_of_the_thread", "_failed_then_resumed_and_delivered",
+    "test_an_alert_about_no_one_task_is_kept_as_the_release_before_reads_it", "test_an_alerts_kept_key_is_the_one_before_and_either_is_read",
+    "test_a_known_stop_is_no_new_item_after_the_release_or_a_put_back", "test_a_miss_the_release_before_counted_is_not_counted_again",
+    "test_an_alert_about_no_one_task_is_stored_by_the_name_before", "test_an_id_of_ours_stands_beside_another_or_an_empty_one",
+    "test_how_a_quiet_ending_is_stored", "stored_otherwise", "test_a_stored_name_said_the_other_way_is_a_difference", "test_a_word_asked_for_by_either_name_is_looked_for_by_both",
     "test_a_watch_the_release_before_armed_asks_the_broker_in_this_ones_words", "test_an_index_says_the_name_its_table_has",
 }  # fmt: skip
 #: Files that say a name both ways because hearing both is their work: the pairs themselves, and what proves them.

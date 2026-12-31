@@ -19,7 +19,7 @@ from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, CLAIME
 from document_deliverables.tests.plumbing.fake_seat import FakeSeat, Killed, NotInTheContract, killed_everywhere, sha
 
 #: What library.py alone asks for: today's door has no call of the same shape.
-RAW_READS = {"library", "firm_files", "responsible_attorney", "working_notes", "person_ways"}
+RAW_READS = {"library", "firm_files", "responsible_attorney", "working_notes", "knowledge_for"}
 
 
 @pytest.fixture
@@ -64,7 +64,7 @@ def _today(module: str) -> Any:
 WRITES = {
     **dict.fromkeys(("make_folder", "send_file", "send_version"), {"save"}),
     "handover_deliver": {"reply"},
-    **dict.fromkeys(("handover_stage", "handover_answered", "handover_prefer"), {"finish"}),
+    **dict.fromkeys(("handover_stage", "handover_answered", "handover_rule", "handover_prefer"), {"finish"}),
     "handover_matter": {"files"},
     "usage_report": set(),  # document_deliverables/support/usage_report.py alone, a program of the firm's settings
 }
@@ -114,12 +114,13 @@ def test_every_call_has_one_way_to_the_seat() -> None:
         "handover_stage": ("broker", "stage"),
         "handover_attach": ("record", "attach"),
         "handover_deliver": ("record", "deliver"),
+        "handover_rule": ("record", "rule"),
         "handover_prefer": ("record", "prefer"),
         "usage_report": ("record", "usage-report"),
         "cases": ("connector", "cases"),
         **{op: ("write", op) for op in ("make_folder", "send_file", "send_version")},
     }
-    there = "cases responsible_attorney files_meta page_readings library working_notes person_ways"
+    there = "cases responsible_attorney files_meta page_readings library working_notes knowledge_for ways_before"
     there += " file_meta make_folder begin_send_file begin_send_version end_upload"
     assert set(scripts.PROGRAMS) == set(there.split())
     asked = set()
@@ -137,7 +138,8 @@ def test_every_call_has_one_way_to_the_seat() -> None:
         ("program", "'working_notes'"),
         ("connector", "'responsible_attorney'"),
         ("connector", "'files_meta'"),
-        ("connector", "'person_ways'"),
+        ("connector", "'knowledge_for'"),
+        ("connector", "'ways_before'"),
         ("connector", "'file_meta'"),
     }
 
@@ -154,7 +156,18 @@ def test_todays_door_takes_what_the_contract_says() -> None:
     held = {
         op: o
         for op, o in OPS.items()
-        if op not in RAW_READS | {"send_file", "send_version", "handover_attach", "handover_stage", "usage_report"}
+        if op
+        not in RAW_READS
+        | {
+            "send_file",
+            "send_version",
+            "handover_attach",
+            "handover_stage",
+            "matter_listing",
+            "usage_report",
+            "handover_rule",
+            "handover_prefer",
+        }
     }
     assert {op: _args(getattr(today.RealSeat, f"op_{op}")) for op in held} == {op: o.args for op, o in held.items()}
     assert {op for op, o in held.items() if o.read} <= today.READS | {"matter_folders"}

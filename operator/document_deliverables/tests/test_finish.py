@@ -365,7 +365,7 @@ def test_a_long_wait_for_a_run_reads_the_request_every_ten_minutes(own: Stand, m
     own.makes()
     waits, reads, asked = [0], list[int](), finish.Route.ours
 
-    def busy(_self: finish.Route) -> bool:
+    def going(_home: Path, _settings: dict[str, Any]) -> bool:
         waits[0] += 1
         return waits[0] <= 35
 
@@ -373,7 +373,7 @@ def test_a_long_wait_for_a_run_reads_the_request_every_ten_minutes(own: Stand, m
         reads.append(waits[0])
         return asked(self)
 
-    monkeypatch.setattr(finish.Route, "busy", busy)
+    monkeypatch.setattr(coordinator.ready_made, "awaited", going)
     monkeypatch.setattr(finish.Route, "ours", ours)
     assert own.go() == "filed"
     assert [n for n in reads if n < 36] == [10, 20, 30]
@@ -403,30 +403,24 @@ def test_a_reply_of_ours_from_before_the_last_email_the_lead_read_goes_to_it_whe
     assert own.go() == "filed" and "lead again" in own.steps() and own.replies() == ["It is there."]
 
 
-@pytest.mark.parametrize("error", [None, "a_refusal"])
-def test_the_signers_own_lasting_words_are_kept_and_a_failure_undoes_nothing(own: Stand, error: str | None) -> None:
-    """A short sentence is kept as a long one is. FALSIFIER: ask twenty characters of it."""
-    quotes, abouts = ["Please always put the date first.", "No em dashes."], ["wording", "emails"]
-    emails = {"quote": quotes[1], "kind": "your emails", "about": abouts[1]}
-    said = [
-        *({"quote": q, "kind": "a_kind"} for q in [" ", "Always. " * 40, quotes[0]]),
-        emails,
-        {"quote": "It names no kind."},
-    ]
-    own.does["worker"] = lambda: (own.rec.work / "result.json").write_text(
-        json.dumps({"form": "answer", "message": "Four.", "files": [], "preferences": said})
-    )
-    own.does["checker"] = lambda: "PREFERENCES RIGHT: 1, 2, 3, 4, 5\nVERDICT: RIGHT"
-    if error:
-        own.seat.fail(BEFORE, error, "firm_files")
-    assert own.go() == "filed" and own.replies() == ["Four."]
-    lost = json.loads((own.row_home / "preferences-dropped.json").read_text())
-    assert [p["answer"] for p in lost] == ([1, 2, 3, 4, 5] if error else [1, 2, 5])
-    kept = [
-        {"quote": q, "kind": k, "signer": SIGNER, "about": a}
-        for q, k, a in zip(quotes, ["a_kind", "your emails"], abouts, strict=True)
-    ]
-    assert own.seat.preferences == ([] if error else kept)
+@pytest.mark.parametrize(
+    ("chosen", "attorney", "person"),
+    [
+        ({"name": SIGNER, "person": "signer@firm.example"}, SIGNER, "signer@firm.example"),
+        ({"name": "", "person": "dana@office.example"}, None, "dana@office.example"),  # a client with no roster
+        ({"name": SIGNER}, SIGNER, None),  # chosen by the release before this one
+        ({"name": ""}, None, None),
+    ],
+)
+def test_each_file_is_sent_with_whose_document_it_is(own: Stand, chosen: dict, attorney: str, person: str) -> None:
+    """The person the Library chose for its kind: the seat reads from it whose a correction of it is. With nobody chosen,
+    or two, nothing is said of it."""
+    own.makes()
+    (own.row_home / "library" / "a_kind").mkdir(parents=True)
+    (own.row_home / "library" / "a_kind" / "choice.json").write_text(json.dumps(chosen))
+    assert own.go() == "filed"
+    sent = own.seat.deliveries[ROW]
+    assert [(f.get("attorney"), f.get("person")) for f in sent["files"]] == [(attorney, person)]
 
 
 # -- on its own --------------------------------------------------------------------------------------------------------
@@ -457,6 +451,7 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
         "bin",  # bin/lib/seat_names.py alone: the names a seat says two ways
         "document_deliverables",
         "tasks",
+        "workspace_broker",  # the Knowledge Base's one choice of what applies, for a seat with no verb for it yet
         "records_contract",
         "httpx",
         "operator_connector_sdk",

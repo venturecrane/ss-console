@@ -22,8 +22,8 @@ caller says:
 * the audit log records it arriving (an ``INBOUND_RECEIVED`` row for its id);
 * the rule's text is pieces of what the sender wrote, word for word and in their
   order (``rule_record_words.pieces_of``): the provider's
-  copy without the quoted history (``rule_email``), cut at the first
-  forwarded-message header, compared with whitespace, case and curly quotes
+  copy without the quoted history (``rule_email``), read by the seat's own
+  ``shared.reply_text.own_words``, compared with whitespace, case and curly quotes
   folded;
 * a live record repeats the dry run's digest (``confirm``), so what is recorded
   is what SMD read.
@@ -86,7 +86,6 @@ from . import (
     rule_store_read,
 )
 from .mail_text import html_to_text
-from .mailbox_keeper_classify import _QUOTE_START
 from .broker_context import BrokerContext
 from .establishment_validation import (
     EstablishmentValidationError,
@@ -97,7 +96,7 @@ from .establishment_validation import (
 )
 from .recipient_policy import authored_policy
 from .rule_reach import canon_subject as _canon
-from .rule_reach import firm_subject
+from .rule_reach import LEARNED, firm_subject
 from .rule_record_words import NotTheirRule, RecordRefused, pieces_of, stated_at
 
 VERB_RECORD = "rule_record_by_smd"
@@ -123,11 +122,9 @@ def _ledger(broker: BrokerContext) -> Any:
 
 #: Appended once per rule SMD records on a client's written instruction.
 RULE_RECORDED_BY_SMD_ACTION_TYPE = "RULE_RECORDED_BY_SMD"
-#: A line where someone else's words begin: a forwarded-message marker, or a
-#: reply's quote header (the mailbox keeper's pattern: "On ... wrote:",
-#: "Original Message", an underscore rule, "From: ..."), or a ">" quote line.
-_FORWARD_LINE = re.compile(r"^(?:-{2,}.*forwarded|from:\s|>)", re.IGNORECASE)
 SCOPE = "firm_adjust"
+#: The most learned items one property holds (``shared.wording_rules.LEARNED_CAP``, pinned by a test).
+LEARNED_MAX = 20
 
 
 #: A quoted message, by the mark a mail program puts on one. The indent button makes the same element with no mark.
@@ -166,15 +163,11 @@ def _arrived(audit_db: str, graph_message_id: str) -> bool:
 
 
 def _own_words(body: str) -> str:
-    """What the sender wrote: the lines before the first one where a quoted
-    reply or a forwarded message begins."""
-    own: list[str] = []
-    for line in body.splitlines():
-        bare = line.strip()
-        if _FORWARD_LINE.match(bare) or _QUOTE_START.match(bare):
-            break
-        own.append(line)
-    return "\n".join(own)
+    """What the sender wrote new in this email, by the overlay's own reader, so the seat and the broker never differ on
+    whose words they are. Imported here: only a check of an email needs it, and without it no words are anybody's."""
+    from shared import reply_text  # pyright: ignore[reportMissingImports]
+
+    return reply_text.own_words(body)
 
 
 def _evidence(broker: BrokerContext, sender: str, message_id: str) -> tuple[dict[str, str], str]:
@@ -213,7 +206,7 @@ def preview(
         raise RecordRefused("reason is required: say why SMD records this rule on the client's instruction")
     subject_raw = request.get("subject")
     if not isinstance(subject_raw, dict):
-        raise RecordRefused("subject must be {output_class, property, doc_kinds[, attorney, set_types]}")
+        raise RecordRefused("subject must be {output_class, property, doc_kinds[, person, attorney, set_types]}")
     subject = firm_subject(subject_raw)
     email, own = read or _evidence(broker, sender, str(request.get("message_id") or "").strip())
     pieces = pieces_of(own, request.get("text"))
@@ -296,7 +289,9 @@ def _existing(broker: BrokerContext, p: dict[str, Any], *, settle: bool = True) 
         "text": p["text"],
         "exclude": _replaced_ids(p),
     }
-    done = pending.find_committed_duplicate(**words, subject=p["subject"]) or pending.find_committed_duplicate(**words)
+    done = pending.find_committed_duplicate(**words, subject=p["subject"])
+    if not p.get("held"):  # one read a second time was compared by its meaning, so the same words may reach further
+        done = done or pending.find_committed_duplicate(**words)
     if done is None or rule_said.of_emails(done["subject"]) != rule_said.of_emails(p["subject"]):
         return None
     if _canon(done["subject"]) != _canon(p["subject"]):
@@ -341,12 +336,32 @@ def _in_flight(broker: BrokerContext, key: str) -> set[str]:
     return out
 
 
+def _learned_there(key: str) -> list[dict[str, Any]]:
+    """The learned items installed under this property, oldest first."""
+    rules, _why = rule_store_read.wording_rules(rule_store_read.spec_dir())
+    prop, learned = key.partition(".")[2], rule_said.wording_rules_store.learned
+    there = [r for r in rules or [] if learned(r) and r.get("property") == prop]
+    return sorted(there, key=lambda r: str(r.get("at") or ""))
+
+
+def _room(p: dict[str, Any], key: str, over: int) -> list[str]:
+    """The learned items that leave a property ``over`` its ceiling. A stated rule is never refused, or ended, for
+    something learned: the oldest of those leave, as the root intake drops one for each rule it installs there
+    (``shared.wording_rules``), and something learned finds no room there, nor past its share. The row of one that
+    left is stamped from the intake's own result (``rule_held.ended_for_room``)."""
+    there = [str(r["rule_id"]) for r in _learned_there(key) if r["rule_id"] not in _replaced_ids(p)]
+    if p.get("how") == LEARNED and (over > 0 or len(there) >= LEARNED_MAX):
+        raise NotTheirRule(f"{key} has no room for one more thing learned")
+    return there[: max(over, 0)]
+
+
 def _ceiling(broker: BrokerContext, p: dict[str, Any], *, folds: bool) -> dict[str, Any]:
     """The property's adjustments after this record, against the applier's
     ceiling (``spec_applier.applier.MAX_ADJUSTMENTS``): one over it refuses the
     whole spec document, so every rule on the seat would stop applying. Raises
-    ``RecordRefused`` before anything is written. Counts only, net of the rules
-    this one replaces; ``slots_left`` is what the installed property has room
+    ``RecordRefused`` before anything is written. ``ends``: the learned items
+    that make room (:func:`_room`). Counts only, net of the rules this one
+    replaces; ``slots_left`` is what the installed property has room
     for after it."""
     cap = rule_store_read.adjustment_cap()
     if cap is None:
@@ -359,12 +374,15 @@ def _ceiling(broker: BrokerContext, p: dict[str, Any], *, folds: bool) -> dict[s
             f"the installed rules of {key} cannot be counted now ({installed.why}); try again. Nothing was recorded"
         )
     after = len((set(have) | _in_flight(broker, key)) - _replaced_ids(p)) + (0 if folds else 1)
+    ends = [] if folds else _room(p, key, after - cap)
+    after -= len(ends)
     if after > cap:
         raise RecordRefused(
             f"{key} would carry {after} standing rules with this one, over the applier's ceiling of {cap} "
             "(one over it stops every rule on this seat applying); nothing was recorded"
         )
-    return {"property": key, "after": after, "cap": cap, "slots_left": cap - after, "installed": installed.counts()}
+    return {"property": key, "after": after, "cap": cap, "slots_left": cap - after, "installed": installed.counts(),
+            **({"ends": ends} if ends else {})}  # fmt: skip
 
 
 def _proposal_for(broker: BrokerContext, p: dict[str, Any], source_ref: str) -> str:
@@ -377,6 +395,7 @@ def _proposal_for(broker: BrokerContext, p: dict[str, Any], source_ref: str) -> 
             "source_ref": source_ref,
         },
         replacing=_replaced_ids(p),
+        held=str(p.get("held") or ""),
     )
     if proposed.get("already_recorded"):
         raise RecordRefused(f"rule {proposed['proposal_id']} changed while recording; nothing was recorded")
@@ -388,11 +407,11 @@ def _record(
 ) -> dict[str, Any]:
     """Propose, commit and watch, under the establishment lock. The one install path.
     ``automatic``: recorded by the seat as stated (``rule_record_stated``), not by a person.
-    ``stated_in_revision``: a signer's sentence from their revision request (``preference_record``): the
-    audit row and the installed rule carry the mark (``preference_marker``)."""
+    ``stated_in_revision``: said by the person themselves, not recorded by SMD: the audit row and the installed rule
+    carry the mark (``preference_marker``). ``p``'s ``held``: the row that already holds it (``rule_held``)."""
     store = _store(broker)
     email = p["email"]
-    source_ref = email["internet_message_id"][:200] or email["graph_message_id"][:200]
+    source_ref = email["internet_message_id"][:200] or email["graph_message_id"][:200] or str(p.get("held") or "")
     with broker._establish_lock:
         store.sweep()
         replacing = [r["proposal_id"] for r in _replacing(broker, p)]
@@ -424,6 +443,7 @@ def _record(
                 "replaces": replacing,
                 "refers_to": p["refers_to"],
                 **({"applied_as": preference_marker.APPLIED_AS} if stated_in_revision else {}),
+                **{k: p[k] for k in ("how", "proof", "evidence") if p.get(k)},
             },
         )
         run_id = submitted["run_id"]
@@ -445,6 +465,7 @@ def _record(
                         "text_sha256": hashlib.sha256(p["text"].encode("utf-8")).hexdigest(),
                         "has_reason": True,
                         **({"automatic": True} if automatic else {}),
+                        **({"how": LEARNED} if p.get("how") == LEARNED else {}),
                         **({"stated_in_revision": True} if stated_in_revision else {}),
                         "has_refers_to": bool(p["refers_to"]),
                         "replaces": replacing,

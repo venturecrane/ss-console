@@ -1018,31 +1018,26 @@ class EstablishIntake:
             entry = dict(current_entry)
             existing = entry.get("adjustments")
             adjustments = list(existing) if isinstance(existing, list) else []
-            already = any(
-                isinstance(a, dict) and a.get("id") == adjustment["id"] for a in adjustments
-            )
-            if already:
-                # Idempotent retry. The broker consumes a proposal once, but a
-                # result the broker never collected can bring the same run back
-                # around; re-appending would render the firm's sentence twice.
-                return entry, ["this adjustment was already in effect; nothing changed"]
-            # The rules this restatement replaces leave BEFORE it is appended
-            # and before the ceiling is counted, so a restatement on a full
-            # property records (``wording_rules.append_rule``).
-            added, refused = wording_rules.append_rule(adjustments, adjustment, MAX_ADJUSTMENTS)
+            # One already in effect gains only the evidence it lacks. The rules this
+            # one replaces leave BEFORE it is appended and before the ceiling is
+            # counted, so a restatement on a full property records.
+            # A run that only brings evidence never adds a rule that has gone since.
+            args = (adjustments, adjustment, MAX_ADJUSTMENTS, sub.get("evidence_only") is True)
+            added, notes, ended = wording_rules.merge(*args)
             if added is None:
-                return None, [f"{output_class}.{prop} {r}" for r in refused]
-            body = entry.get("body")
-            rendered = render_spec(body if isinstance(body, str) else "", added, zone)
-            size = len(rendered.encode("utf-8"))
+                return None, [f"{output_class}.{prop} {r}" for r in notes]
+            body = entry["body"] if isinstance(entry.get("body"), str) else ""
+            size = len(render_spec(body, added, zone).encode("utf-8"))
             if size > MAX_SPEC_BYTES:
                 return None, [
                     f"{output_class}.{prop} would render to {size} bytes with this "
                     f"adjustment, over the {MAX_SPEC_BYTES}-byte ceiling"
                 ]
             entry["adjustments"] = added
-            return entry, []
+            extra["ended"] = ended
+            return entry, notes
 
+        extra: dict[str, Any] = {"scope": "firm_adjust", "adjustment_id": adjustment["id"]}
         return self._put_and_converge(
             run_id=run_id,
             staging_id=None,
@@ -1050,7 +1045,7 @@ class EstablishIntake:
             prop=prop,
             merge=_append,
             warnings=warnings,
-            extra={"scope": "firm_adjust", "adjustment_id": adjustment["id"]},
+            extra=extra,
         )
 
     @staticmethod
@@ -1094,8 +1089,9 @@ class EstablishIntake:
         at = raw.get("at")
         if not isinstance(at, str) or not at.strip():
             problems.append("adjustment.at missing or empty")
-        reach, reach_problems = wording_rules.reach_fields(raw, "adjustment")
-        problems.extend(reach_problems)
+        # The seat's settings unreadable now: any well-formed reader, as the broker has checked it.
+        reach, wrong = wording_rules.reach_fields(raw, "adjustment", wording_rules.seat_readers())
+        problems.extend(wrong)
         if problems:
             return None, problems
         record: dict[str, Any] = {

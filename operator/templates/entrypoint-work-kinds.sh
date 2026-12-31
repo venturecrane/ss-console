@@ -155,14 +155,16 @@ export TASKS_DATA_DIR="${_jv_new}"
 # folder under either name gives way; when both hold something no lane boots, as
 # above. A task's saved files name its own folder in full, so the old name stays as
 # a link to the new one. The release before this one renames them back the same way
-# and leaves its link under the new name: that link is no folder and is taken away.
+# and leaves its link under the new name: that link is no folder, so it is set aside
+# as X.link, where that release looks for it if this boot is cut off and it is the
+# next to start, and goes for good once no folder is left under the old name.
 # Only where a lane is authored: elsewhere these are words the agent may use itself.
 for _jv_old in "${_jv_new}"/{jobs,demand-jobs,drafting-jobs,litigation-jobs,negotiation-jobs,lane-proofs,lane-holds,lane-proofs.yaml,lane-proofs.runtime.json}; do
   if [ -z "${SMD_AUTHORED_KINDS//,/}" ] || [ -n "${_jv_refused}" ]; then break; fi
   _jv_n="${_jv_old##*/}"
   _jv_n="${_jv_n/%jobs/tasks}"
   _jv_n="${_jv_new}/${_jv_n/#lane-/kind-}"
-  for _jv_said in "${_jv_n}" "${_jv_n}.link"; do if [ -L "${_jv_said}" ]; then rm -f "${_jv_said}"; fi; done
+  if [ -L "${_jv_n}" ]; then rm -f "${_jv_n}.link"; mv "${_jv_n}" "${_jv_n}.link"; fi
   if [ -L "${_jv_old}" ] || [ ! -e "${_jv_old}" ]; then
     :
   elif [ "${_jv_old##*/}" = lane-proofs.yaml ] && [ -e "${_jv_n}" ]; then
@@ -176,6 +178,7 @@ for _jv_old in "${_jv_new}"/{jobs,demand-jobs,drafting-jobs,litigation-jobs,nego
     _jv_refused="mv ${_jv_old} ${_jv_n} failed"
   fi
   if [ "${_jv_old%jobs}" != "${_jv_old}" ] && [ -d "${_jv_n}" ] && [ ! -e "${_jv_old}" ]; then ln -s "${_jv_n##*/}" "${_jv_old}"; fi
+  if [ -L "${_jv_n}.link" ] && { [ ! -e "${_jv_old}" ] || [ -L "${_jv_old}" ]; }; then rm -f "${_jv_n}.link"; fi
 done
 if [ -n "${_jv_refused}" ]; then
   log "JOBS VOLUME REFUSED: ${_jv_refused}. NO job lane boots on this seat (authored: ${SMD_AUTHORED_KINDS:-none}); a root hand must leave exactly one of the two trees"

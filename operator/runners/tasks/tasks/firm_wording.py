@@ -110,6 +110,9 @@ def _text_key(rule: dict[str, Any]) -> str:
     scoped = rule.get("set_types")
     if scoped:
         parts.append("\x1f".join(sorted(str(t) for t in scoped)))
+    # What was learned from past work is never folded into a rule somebody stated.
+    if wording_rules_store.learned(rule):
+        parts.append(wording_rules_store.LEARNED)
     return hashlib.sha256("\x1e".join(parts).encode("utf-8")).hexdigest()
 
 

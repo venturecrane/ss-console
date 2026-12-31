@@ -103,7 +103,6 @@ CUT_TO_SAYS = [
     ("not_answered", "quiet"),  # the seat refused ALREADY ANSWERED: do the work
     ("fact_differs_from_page", ""),  # correct, cite or take out; never argue it
     ("facts_not_verified", ""),  # not yours: end READY TO FILE
-    ("preference_dropped", ""),  # which preferences code keeps
 ]
 #: The same, where the words are a module's own constant rather than lead_says's.
 CUT_TO_CONSTANTS = [

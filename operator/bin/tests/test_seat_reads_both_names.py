@@ -408,7 +408,7 @@ def test_a_request_that_asked_for_nothing_held_no_work(db, how, monkeypatch) -> 
         )
     monkeypatch.setattr(rule_reach_said.msgraph_lookup, "conversation_ids", lambda *a: {"c1"})
     broker = SimpleNamespace(msgraph=object(), audit_db_path=db)
-    assert rule_reach_said.thread_work(broker, "<q>") == {"drafting"}
+    assert [row["id"] for row, _own in rule_reach_said._thread(broker, "<q>")] == [TASK]
 
 
 # ---- the reply plugin -----------------------------------------------------------------------

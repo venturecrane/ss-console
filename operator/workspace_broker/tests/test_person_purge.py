@@ -34,6 +34,8 @@ A = "rep-a@example.test"
 B = "rep-b@example.test"
 A_MARK = "CANARY-A-purge-91xq"
 B_MARK = "CANARY-B-purge-47mz"
+#: Goes before each mark in the words the memory keeps as the person wrote them (``quote``).
+QUOTED = "in-their-words-"
 
 
 def _overlay(rel: str, name: str) -> ModuleType:
@@ -121,12 +123,13 @@ def _leave_traces(seat: dict, person: str, mark: str) -> None:
     for ddl in schemas.PEER_MEMORY_DDLS:
         client.execute(ddl)
     client.execute(
-        "INSERT INTO peer_preferences (id, customer_slug, peer_id, preference, source) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO peer_preferences (id, customer_slug, peer_id, preference, source, quote) VALUES (?, ?, ?, ?, ?, ?)",
         f"pp-{mark}",
         "guide-test",
         person,
         f"prefers bullets {mark}",
         "stated",
+        f"bullets from now on, please {QUOTED}{mark}",
     )
     sent_lines = _overlay("shared/sent_lines.py", "_purge_sent_lines")
     ref = (mark.encode().hex() * 4)[:32]
@@ -170,7 +173,7 @@ def test_purge_removes_one_person_and_leaves_the_other(seat: dict) -> None:
     before_a = person_purge.probe(A, targets)
     before_b = person_purge.probe(B, targets)
     assert _layers(before_a) == EVERY_LAYER, "the probe must see every layer before it can see them gone"
-    assert _raw_hits(seat["data"], A_MARK)
+    assert _raw_hits(seat["data"], A_MARK) and _raw_hits(seat["data"], QUOTED + A_MARK)
 
     report = person_purge.purge(A, targets)
 

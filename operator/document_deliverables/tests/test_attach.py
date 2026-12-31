@@ -46,8 +46,8 @@ def asked(own: Stand, op: str) -> int:
 
 def told(own: Stand) -> str:
     """What the Worker was sent back for, once."""
-    assert own.steps() == ["lead", "worker", "checker", "fix refused", "confirm refused"]
-    return own.given("fix refused")
+    assert own.steps() == ["lead", "worker", "worker back", "checker"], "before the Checker reads it"
+    return own.given("worker back")
 
 
 def test_one_paper_goes_with_the_one_reply_at_the_bytes_that_were_read(own: Stand) -> None:
@@ -58,7 +58,7 @@ def test_one_paper_goes_with_the_one_reply_at_the_bytes_that_were_read(own: Stan
         {"owed_id": ROW, "form": "answer", "message": WORDS,
          "attach": [{"file_id": fid, "pages": "", "sha256": sha(PAPER), "task": ""}]}
     ]  # fmt: skip
-    assert not own.sent() and asked(own, "handover_attach") == 1 and own.steps() == ["lead", "worker", "checker"]
+    assert not own.sent() and asked(own, "handover_attach") == 2 and own.steps() == ["lead", "worker", "checker"]
 
 
 def test_pages_are_passed_on_as_the_worker_wrote_them(own: Stand) -> None:
@@ -83,7 +83,7 @@ def test_a_paper_the_seat_will_not_send_goes_back_once_with_its_reason_and_the_r
     good, bad = own.seat.add_file("Letter.pdf", PAPER), own.seat.add_file("Big.pdf", b"%PDF- big")
     own.seat.cannot_go[bad] = "it is an invented reason"
     sends(own, good, bad)
-    sends(own, good, step="fix refused", words="One is attached; Big.pdf is in Work.")
+    sends(own, good, step="worker back", words="One is attached; Big.pdf is in Work.")
     assert own.go() == "filed" and carried(own) == [(good, "")]
     assert own.replies() == ["One is attached; Big.pdf is in Work."]
     (line,) = [x for x in told(own).splitlines() if x.startswith("WRONG")]
@@ -105,7 +105,7 @@ def test_every_paper_over_what_one_reply_carries_is_named(own: Stand) -> None:
     most = batches.MAX_FILES_PER_REPLY
     fids = [own.seat.add_file(f"P{n}.pdf", f"%PDF- {n}".encode()) for n in range(most + 2)]
     sends(own, *fids)
-    sends(own, *fids[:most], step="fix refused")
+    sends(own, *fids[:most], step="worker back")
     assert own.go() == "filed" and len(carried(own)) == most
     lines = [x for x in told(own).splitlines() if x.startswith("WRONG")]
     assert [f"P{most + n}.pdf cannot be attached: one reply carries at most" in x for n, x in enumerate(lines)] == [
@@ -118,7 +118,7 @@ def test_too_many_and_one_of_a_type_that_never_goes_are_told_at_once(own: Stand)
     names = ["Costs.xlsx", "A.pdf", "B.pdf", "C.pdf", "D.pdf"]
     fids = [own.seat.add_file(n, f"%PDF- {n}".encode()) for n in names]
     sends(own, *fids)
-    sends(own, *fids[1:4], step="fix refused")
+    sends(own, *fids[1:4], step="worker back")
     assert own.go() == "filed" and [f for f, _p in carried(own)] == fids[1:4]
     lines = [x for x in told(own).splitlines() if x.startswith("WRONG")]
     assert any("Costs.xlsx cannot be attached: it is not a PDF" in x for x in lines), lines
@@ -141,7 +141,7 @@ def test_a_seat_that_takes_no_papers_is_never_asked_and_the_worker_is_told(own: 
     fid = own.seat.add_file("Letter.pdf", PAPER)
     own.seat.supports.remove("attach")
     sends(own, fid)
-    own.does["fix refused"] = lambda: own.back("answer", "Letter.pdf is in Work.")
+    own.does["worker back"] = lambda: own.back("answer", "Letter.pdf is in Work.")
     assert own.go() == "filed" and own.replies() == ["Letter.pdf is in Work."] and carried(own) == []
     assert told(own).count("the Operator cannot attach papers to this reply") == 1
     assert not asked(own, "handover_attach")
@@ -150,7 +150,7 @@ def test_a_seat_that_takes_no_papers_is_never_asked_and_the_worker_is_told(own: 
 @pytest.mark.parametrize("given", ["f-9", [None], [["f-9"]], {"file_id": "f-9"}, [{"file_id": None}], [{"pages": "1"}]])
 def test_a_paper_never_fetched_or_named_as_none_is_goes_back_and_breaks_nothing(own: Stand, given: Any) -> None:
     own.does["worker"] = lambda: own.back("answer", WORDS, attach=given)
-    own.does["fix refused"] = lambda: own.back("answer", "It is in Work.")
+    own.does["worker back"] = lambda: own.back("answer", "It is in Work.")
     assert own.go() == "filed" and "cannot be attached: `fetch` it first" in told(own)
     assert not asked(own, "handover_attach")
 
@@ -160,7 +160,7 @@ def test_what_is_wrong_with_the_papers_and_with_the_rest_is_told_together(own: S
     fid = own.seat.add_file("Letter.pdf", PAPER)
     own.seat.cannot_go[fid] = "it is an invented reason"
     sends(own, fid, words="Her number is 219-09-9999.")
-    own.does["fix refused"] = lambda: own.back("answer", "It is in Work.")
+    own.does["worker back"] = lambda: own.back("answer", "It is in Work.")
     assert own.go() == "filed"
     assert "the reply holds a full Social" in told(own) and "it is an invented reason" in told(own)
 
@@ -170,7 +170,9 @@ def test_a_paper_the_client_changed_is_fetched_again(own: Stand) -> None:
     sends(own, fid)
     own.does["checker"] = lambda: own.seat.matters[MATTER]["files"][fid].update(data=newer, version=2)
     sends(own, fid, step="fix refused")
-    assert own.go() == "filed" and "it changed since it was fetched" in told(own)
+    own.does["last look"] = lambda: "REPLY: AS IT IS"  # the list the work was made from had the older one
+    assert own.go() == "filed" and "it changed since it was fetched" in own.given("fix refused")
+    assert own.steps() == ["lead", "worker", "checker", "fix refused", "confirm refused", "last look"]
     assert own.seat.replies[0]["attach"][0]["sha256"] == sha(newer)
 
 

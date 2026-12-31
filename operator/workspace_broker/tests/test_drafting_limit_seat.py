@@ -9,6 +9,7 @@ import pytest
 
 from workspace_broker import drafting_usage as du
 from workspace_broker import drafting_usage_mail as mail
+from workspace_broker import drafting_usage_seat as usage_seat
 from workspace_broker import drafting_usage_store as store
 from workspace_broker import handed, handed_return, smd_owed
 from workspace_broker.tests import test_reply_binding as rb
@@ -287,6 +288,19 @@ def test_costs_that_cannot_be_read_hold_nothing(firm):
     conn.close()
     owe(firm.folder, TWO, "drafting", claimed="")
     assert _read(firm, TWO) == "" and firm.pages() == ["drafting_limit_unread"]
+
+
+def test_an_alert_about_no_one_task_is_kept_as_the_release_before_reads_it(firm):
+    """What it is about is no task's id, and the release before hears ``task_id`` as ours only when it is one. FALSIFIER:
+    store it under ``task_id``, and after that release is put back SMD is paged for the same thing again."""
+    usage_seat.page_once(firm.broker, "drafting_limit_unread", "month", "why")
+    conn = sqlite3.connect(firm.folder / "audit.db")
+    [(raw,)] = conn.execute("SELECT metadata FROM audit_log WHERE action_type = 'DELIVERY_PROOF_FAILED'").fetchall()
+    conn.close()
+    kept = json.loads(raw)
+    assert (kept.get("job_id"), "task_id" in kept) == ("month", False)
+    usage_seat.page_once(firm.broker, "drafting_limit_unread", "month", "why")
+    assert firm.pages() == ["drafting_limit_unread"]
 
 
 def test_the_open_read_the_health_checks_use_carries_the_hold(firm):

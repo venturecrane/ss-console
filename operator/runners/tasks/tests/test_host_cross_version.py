@@ -91,6 +91,10 @@ TICKS = {
 NOTE_TICKS = {"delivered": 1, "wake_paused": 2, "wake_lost": 6}
 
 
+#: The parts of a cell's record that are read back from a store.
+STORES = ("audit", "daemon")
+
+
 def _old() -> Path:
     return Path(os.environ.get(OLD_ENV) or NEW)
 
@@ -295,6 +299,13 @@ def _said_today(x: Any) -> Any:
     return re.sub(r"\w+", lambda m: both_names.heard(m[0]), x)
 
 
+def _stored(steps: Any) -> Any:
+    """What a run left in a store, spelled as it is there: the Record and each task's state. The next release, and the
+    one put back over it, read it as it is spelled. (A task's ``job.json`` is each release's own: it writes the file
+    afresh before every run.)"""
+    return [{part: step[part] for part in STORES} for step in steps]
+
+
 def _diffs(a: Any, b: Any, path: str = "") -> list[str]:
     if isinstance(a, dict) and isinstance(b, dict):
         out: list[str] = []
@@ -395,6 +406,19 @@ def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_work_
         allowed, inherited, exact = _reviewed(cell, k, name)
         found = _judge(_diffs(_recorded(got["same"]), _recorded(got[name])), allowed, inherited, exact)
         assert found == [], f"{name}: {cell} restarted after tick {k}"
+        spelled = _diffs(_stored(got["same"]), _stored(got[name]))
+        assert unexcused(spelled, allowed, inherited) == [], f"{name}: {cell} stores another spelling"
+
+
+def test_a_stored_name_said_the_other_way_is_a_difference():
+    """MUTATION: judge both runs by today's names alone, and an alert's kept key turned to a word the release before
+    does not look for passes."""
+
+    def step(code: str) -> list[dict[str, Any]]:
+        return [{"audit": [], "daemon": {"tasks/01A": {"proof_alerts": {f"{code}:1": 1}}}, "wire": []}]
+
+    assert _recorded(step("job_stopped")) == _recorded(step("task_stopped"))
+    assert _diffs(_stored(step("job_stopped")), _stored(step("task_stopped"))) != []
 
 
 def test_a_host_that_reads_a_folder_differently_fails(tmp_path, monkeypatch, real_work_kind_gate):

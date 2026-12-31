@@ -291,3 +291,13 @@ def test_the_seats_list_of_names_agrees_with_this_one() -> None:
     outside = seat_names.FIELDS
     assert {name: both_names.FIELDS.get(name) for name in outside} == outside
     assert {name: both_names.WORDS.get(name) for name in seat_names.CODES} == seat_names.CODES
+
+
+@pytest.mark.parametrize("theirs", [HERMES, None, "", 7])
+def test_an_id_of_ours_stands_beside_another_or_an_empty_one(theirs: Any) -> None:
+    """MUTATION: ask only whether the name is there, and the row loses its task, so nothing it ended is counted."""
+    said = {"task_id": theirs, "job_id": A, "work_kind": None, "lane": "drafting"}
+    for order in (said, dict(reversed(said.items()))):
+        heard = seat_names.known_row(order)
+        assert (heard["task_id"], heard["work_kind"]) == (A, "drafting")
+    assert seat_names.said_before({"job_id": None, "task_id": A})["job_id"] == A

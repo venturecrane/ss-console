@@ -17,6 +17,8 @@ import urllib.error
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import pytest
+
 from bin.lib import work_health as wh
 from bin.lib import work_health_boot as boot
 from bin.lib import work_health_mail as mail
@@ -434,6 +436,18 @@ def test_a_state_file_the_release_before_wrote_still_knows_a_reported_item():
     assert _decide(items, {was: failed.isoformat()}).new == []
     assert _decide(items, {"version": 2, "items": {was: seen}}).new == []
     assert _decide(items, {"version": 2, "items": {"another": seen}}).new == items
+
+
+@pytest.mark.parametrize("said", ["job_stopped", "task_stopped"])
+def test_a_known_stop_is_no_new_item_after_the_release_or_a_put_back(said):
+    """MUTATION: key the line by today's word, and every stop SMD was already told of is mailed again, once after the
+    release and once after a put-back."""
+    task_id = "01KA0000000000000000000000"
+    row = _row("DELIVERY_PROOF_FAILED", NOW - timedelta(hours=5), task_id=task_id, work_kind="drafting", code=said)
+    (line,) = proof_wh.delivery_proof_items(SEAT, [row], CFG, NOW)
+    was = mail.state_key(f"example-firm|job_failed|proof:{task_id}:job_stopped")
+    assert mail.state_key(line.key) == was
+    assert _decide([line], {was: (NOW - timedelta(hours=5)).isoformat()}).new == []
 
 
 def _shortfalls(*ages_h: float) -> list[dict]:

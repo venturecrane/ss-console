@@ -85,8 +85,7 @@ def test_the_seat_records_a_stated_rule_as_on_a_microsoft_seat(tmp_path: Path) -
     assert run["adjustment"]["at"] == "2026-12-20T17:00:00.000Z", "the vendor's clock, never the sender's"
     [audit] = rb._rows(broker, RULE_RECORDED_BY_SMD_ACTION_TYPE)
     assert (audit["source_message_id"], audit["source_internet_message_id"]) == (MID, MID)
-    [said] = rule_said.stated_in(str(broker.audit_db_path), smd.ATTORNEY, [MID])
-    assert said["rule_id"] == out["proposal_id"]
+    assert rule_said.said_of(str(broker.audit_db_path), out["proposal_id"], MID) == out["say"]
 
 
 def test_smds_recorder_takes_the_same_email(tmp_path: Path) -> None:
@@ -118,7 +117,7 @@ NEW = "Please send the draft today."
         ({"authentication_results": {"spf": "pass", "dmarc": "fail", "dkim": "pass"}}, {}, "really came from"),
         ({"reply_to": ["someone@elsewhere.example"]}, {}, "other than its sender"),
         ({"message_id": "<another@mail.firm.example>"}, {}, "different message"),
-        ({}, {"text": QUOTED}, "from the email"),
+        ({}, {"text": QUOTED, "proof": [QUOTED]}, "from the email"),
         ({"extracted_text": f"{NEW}\n\nOn Friday someone wrote:\n> {smd.RULE}"}, {}, "from the email"),
         ({"extracted_text": None, "text": smd.RULE, "html": f"<p>{smd.RULE}</p>"}, {}, "from the email"),
         ({"extracted_text": NEW}, {}, "from the email"),
@@ -126,7 +125,10 @@ NEW = "Please send the draft today."
 )
 def test_the_same_checks_hold_for_both_recorders(tmp_path: Path, message: dict, asked: dict, why: str) -> None:
     broker = _seat(tmp_path, **message)
-    for out in (_stated(broker, **asked), smd._dry(broker, message_id=MID, **asked)):
+    for out in (
+        _stated(broker, **{k: v for k, v in asked.items() if k != "text"}),
+        smd._dry(broker, message_id=MID, **{k: v for k, v in asked.items() if k != "proof"}),
+    ):
         assert out["accepted"] is False and why in out["reason"], out
     smd._nothing_written(broker)
 
@@ -174,8 +176,8 @@ def test_a_rule_is_taken_back_in_a_later_email_and_only_in_their_own_words(desk)
     row = {"action_type": "INBOUND_RECEIVED", "actor": "operator", "metadata": json.dumps({"vendor_message_id": MID})}
     broker.ledger.append(row)
     ask = {"sender": said, "message_id": MID}
-    kinds = {"doc_kinds": ["demand_letter"]}
-    out = _stated(broker, **ask, text=staff.RULE, **kinds)
+    kinds = {"kinds": ["demand_letter"]}
+    out = _stated(broker, **ask, rule=staff.RULE, proof=[staff.RULE], **kinds)
     assert out["accepted"] is True, out
     desk.install()
     assert out["proposal_id"] in desk.store()

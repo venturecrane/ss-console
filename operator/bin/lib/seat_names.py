@@ -68,6 +68,13 @@ def heard_reason(reason: Any) -> str:
     return _CODE.sub(lambda m: m.group(1) + _CODE_NOW[m.group(2)], reason) if isinstance(reason, str) else ""
 
 
+def kept_code(code: str) -> str:
+    """A code as a kept key says it: in the word before. The hourly check knows an item it already reported by a hash
+    of its key, and a miss by its own, so a key in today's word would list a known one again, after a release and
+    after a put-back. Today's word is written in slice F2."""
+    return CODES.get(code, code)
+
+
 def owed_tasks(page: dict[str, Any]) -> list[Any]:
     """The open-items page's delivered tasks, under whichever key the seat serves them."""
     return page.get(OWED_TASKS_NEW, page.get(OWED_TASKS)) or []
@@ -76,6 +83,12 @@ def owed_tasks(page: dict[str, Any]) -> list[Any]:
 def _our_id(value: Any, said: dict[str, Any]) -> bool:
     alert = said.get("work_kind", said.get(FIELDS["work_kind"])) is not None and said.get("code") is not None
     return bool(_OUR_ID.match(str(value))) or (value is not None and alert)
+
+
+def _says(name: str, said: dict[str, Any]) -> bool:
+    """Whether a field is said by ``name`` itself: an empty one, or an id that is not ours, says nothing."""
+    value = said.get(name)
+    return value is not None and (name != _SHARED or _our_id(value, said))
 
 
 def _named(said: Any, names: dict[str, str]) -> Any:
@@ -88,8 +101,9 @@ def _named(said: Any, names: dict[str, str]) -> Any:
         name = names.get(key)
         ours = name is not None and (_SHARED not in (key, name) or _our_id(value, said))
         if name is None or not ours:
-            out[key] = _named(value, names)
-        elif name not in said:
+            if key not in out or _says(key, said):  # what stands there was said by the other name, and is ours
+                out[key] = _named(value, names)
+        elif name not in said or (value is not None and not _says(name, said)):
             out[name] = _named(value, names)
     return out
 

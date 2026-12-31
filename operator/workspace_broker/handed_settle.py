@@ -19,7 +19,7 @@ through the seat, each in one place here:
   it in this row's conversation after the row's own request email (``answered_since.sent_in_thread``). Whether it answers is the workspace's judgment;
 * the other quiet ending (``nothing_asked``, the same verb): the email asked for nothing (a thank-you), so nothing
   is filed or sent and nobody is paged. The workspace judges the words; the seat checks the facts
-  (nothing_asked.py) and the row's ``closed_why`` is ``handover_nothing_asked``;
+  (nothing_asked.py) and the row's ``closed_why`` is ``handed_nothing_asked``;
 * the clock (:func:`claim`): the first claim moves the deadline, to :data:`handover.REQUEST_DEADLINE` from
   then, so a long job is not ended at the unclaimed row's three hours; each later read keeps it at least
   :data:`handover.DEADLINE` away, and a row already past its deadline is never revived.
@@ -182,7 +182,8 @@ def stage(db_path: str, owed_id: str, tasks: Any = None) -> dict[str, Any]:
 
 
 def files(raw: Any) -> list[dict[str, Any]]:
-    """The delivery's documents as the row keeps them, each with the task it was made for."""
+    """The delivery's documents as the row keeps them, each with the task it was made for and the attorney whose
+    document it is, whom a later correction of it teaches (``delivered_record.attorney_of``)."""
     from .handed_return import Refused
 
     out = []
@@ -198,7 +199,7 @@ def files(raw: Any) -> list[dict[str, Any]]:
                 "name": str(f.get("name") or ""),
                 "bytes": size,
                 "sha256": str(f["sha256"]),
-                **{k: str(f[k]) for k in ("revises", "task") if f.get(k)},
+                **{k: str(f[k]) for k in ("revises", "task", "attorney", "person") if f.get(k)},
             }
         )
     return out
@@ -289,7 +290,7 @@ def or_discard(raw: Any, deliver: Callable[[], dict[str, Any]]) -> dict[str, Any
 
 def closed_why(form: str) -> str:
     """The row's ``closed_why`` for a delivery in ``form``."""
-    return f"handover_{form}" if form in QUIETS else "handed_delivered"
+    return f"handed_{form}" if form in QUIETS else "handed_delivered"
 
 
 def quiet_ok(row: Any, form: str, ops: Any, answered_by: Any) -> None:

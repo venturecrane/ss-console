@@ -57,7 +57,7 @@ from bin.lib import miss_classify as mc
 from bin.lib import miss_derive as md
 from bin.lib import miss_history as mh
 from bin.lib import miss_signature as ms
-from bin.lib.seat_names import known_fields
+from bin.lib.seat_names import known_row
 from bin.lib import miss_subs as mx
 from bin.lib import work_health_revoked
 
@@ -121,7 +121,7 @@ def history(args: argparse.Namespace) -> int:
 
 def replay_argv(args: argparse.Namespace) -> int:
     case = Path(args.replay_argv)
-    doc = known_fields(json.loads((case / "miss.json").read_text(encoding="utf-8")))  # ops-case-save says ``lane``
+    doc = known_row(json.loads((case / "miss.json").read_text(encoding="utf-8")))  # ops-case-save says ``lane``
     m = ms.Miss(**{k: ms.clean(k, doc.get(k)) for k in ms.SIG_FIELDS})
     reg = ms.load(Path(args.registry)).replay_for(m)
     if reg is None:
