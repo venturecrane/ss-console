@@ -72,7 +72,8 @@ Do this:
     asked about, the reply says so.
 13. Before handing back, turn each document into pages and look at them:
     nothing cut off, no table broken. On numbered paper, each line a rule puts on
-    a line of its own prints level with a number, not between two.
+    a line of its own prints level with a number, not between two, and a part
+    whose line a rule names starts level with that number.
 14. If the person states a lasting preference ("always", "from now on", "we do
     these as"), follow it. If they are the one who signs, also list it under
     "preferences" in the hand-back, from their own message, never a forwarded
