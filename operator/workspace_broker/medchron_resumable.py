@@ -122,7 +122,7 @@ WORKSPACE_OVERAGE_FIELD = "allowance_overage"
 
 
 def workspace_record(
-    fields: dict[str, Any], state: str, read: Callable[[str], dict[str, Any] | None], job_id: str
+    fields: dict[str, Any], state: str, read: Callable[[str], dict[str, Any] | None], task_id: str
 ) -> dict[str, Any] | None:
     """The work-runner fields a ``medchron_task_record`` may carry, checked against
     the row before the move: its debit date (``medchron_take.debit_now``) and
@@ -132,7 +132,7 @@ def workspace_record(
 
     if DEBIT_NOW not in fields and WORKSPACE_OVERAGE_FIELD not in fields:
         return None
-    row = read(job_id)
+    row = read(task_id)
     debit_now(fields, state, row)
     return workspace_overage(fields, state, row) if WORKSPACE_OVERAGE_FIELD in fields else None
 

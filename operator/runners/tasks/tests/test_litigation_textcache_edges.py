@@ -30,7 +30,7 @@ def _pricing(tmp_path: Path, pricing_path: Path) -> None:
 
 
 def _cache(d: Path, mv: str = "v1") -> textcache.TextCache:
-    return textcache.TextCache(d, method_version=mv, job_id="J", log=lambda m: None)
+    return textcache.TextCache(d, method_version=mv, task_id="J", log=lambda m: None)
 
 
 def _meta(cache_dir: Path, sha: str) -> dict:
@@ -156,7 +156,7 @@ def test_a_cache_that_cannot_write_is_recorded_in_the_task_state(tmp_path, monke
 
 
 def test_the_work_kind_hands_the_child_the_cache_dir(tmp_path, monkeypatch):
-    from test_litigation_lane import _work_kind
+    from test_litigation_work_kind import _work_kind
 
     work_kind, _client = _work_kind(tmp_path)
     monkeypatch.setenv(textcache.STORE_ENV, str(tmp_path / "cache"))

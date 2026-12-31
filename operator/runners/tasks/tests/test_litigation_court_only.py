@@ -10,8 +10,8 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
-from tasks.litigation import job, manifest, vocab
+from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
+from tasks.litigation import task, manifest, vocab
 from tasks.litigation.run import LitigationRun
 
 TODAY = dt.date(2026, 10, 7)
@@ -24,7 +24,7 @@ def _pricing(tmp_path: Path, pricing_path: Path) -> None:
 
 
 def _parsed(tmp_path: Path, **over):
-    return job.load(make_job(tmp_path / "j", **over))
+    return task.load(make_task(tmp_path / "j", **over))
 
 
 def test_the_columns_are_what_the_task_says_never_what_its_text_says(tmp_path):
@@ -40,14 +40,14 @@ def test_the_columns_are_what_the_task_says_never_what_its_text_says(tmp_path):
     "bad", [{"columns": "all"}, {"columns": 7}, {"columns": "court", "report": "deadlines", "workbooks": ["deadlines"]}]
 )
 def test_any_other_columns_or_columns_on_another_report_are_refused(tmp_path, bad):
-    with pytest.raises(job.LitigationTaskError, match="columns"):
+    with pytest.raises(task.LitigationTaskError, match="columns"):
         _parsed(tmp_path, **bad)
 
 
 def _run(tmp_path: Path, **asked: str) -> LitigationRun:
     seat = LitSeat({M1: matter_docs()})
     return LitigationRun(
-        make_job(tmp_path / "job", **asked),
+        make_task(tmp_path / "job", **asked),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -140,7 +140,7 @@ def test_a_discovery_paper_a_court_only_list_skipped_is_read_by_the_next_full_li
         "2026-10-01T10:00:00",
     )
     r = LitigationRun(
-        make_job(tmp_path / "job2", **COURT),
+        make_task(tmp_path / "job2", **COURT),
         inputs_dir=str(make_inputs(tmp_path / "inputs2")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=state,

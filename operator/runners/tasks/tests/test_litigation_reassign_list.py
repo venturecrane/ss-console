@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-from litigation_testkit import make_inputs, make_job
+from litigation_testkit import make_inputs, make_task
 from reassign_testkit import (
     CHR, DANA, ED1, OTHER, PAT, SPEC, WEN, Vendor, again, assignees, assisting, attendees, eid, event, task_run,
     make_first, make_second, mid, tid, verdict, world,
@@ -183,7 +183,7 @@ def test_a_second_run_asked_again_writes_nothing_more(tmp_path: Path) -> None:
 def test_a_task_from_before_the_list_is_refused_not_run(tmp_path: Path) -> None:
     old = {k: SPEC[k] for k in ("from_names", "to_name", "attorney_names", "litigation_only", "statuses", "all_events")}
     v = Vendor(world())
-    jd = make_job(tmp_path / "old", report="reassign", reassign=old, scope={"all": True}, request_text="move them")
+    jd = make_task(tmp_path / "old", report="reassign", reassign=old, scope={"all": True}, request_text="move them")
     with pytest.raises(Exception, match="reassign carries exactly"):
         task_run(jd, make_inputs(tmp_path / "inputs"), v).run()
     assert v.writes == []

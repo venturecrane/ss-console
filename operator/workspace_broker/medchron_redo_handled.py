@@ -47,7 +47,7 @@ def refusal(ledger: Any, old: str, named: list[str]) -> str | None:
     return None
 
 
-def record(ledger: Any, redo: dict[str, Any], for_job: str) -> None:
+def record(ledger: Any, redo: dict[str, Any], for_task: str) -> None:
     """Keep SMD's handled mark for each id ``redo.handled`` names."""
     if not redo.get("handled"):
         return
@@ -58,7 +58,7 @@ def record(ledger: Any, redo: dict[str, Any], for_job: str) -> None:
             conn.execute(
                 "INSERT OR IGNORE INTO medchron_redo_handled (task_id, redo_of, handled_by, why, for_task) "
                 "VALUES (?,?,?,?,?)",
-                (str(task_id), str(redo["of"]), str(redo["by"]), str(redo["why"]), str(for_job)),
+                (str(task_id), str(redo["of"]), str(redo["by"]), str(redo["why"]), str(for_task)),
             )
         conn.commit()
     finally:

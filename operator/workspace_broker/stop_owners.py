@@ -12,8 +12,8 @@ gathered here because the seat's broker ships without the packs;
 or hold under the other owner, and prints it. They keep the stops of the document and demand kinds removed on
 2026-12-27: a job that ended on one is still a row, and who finishes it does not change.
 
-:func:`hands_over` is the rule both sides call (``workspace_broker/handover.py`` on the seat,
-``document_deliverables/support/handover_stops.py`` on the workspace): only a declared stop whose owner is ``workspace``
+:func:`hands_over` is the rule both sides call (``workspace_broker/handed.py`` on the seat,
+``document_deliverables/support/handed_stops.py`` on the workspace): only a declared stop whose owner is ``workspace``
 hands over. Anything else is SMD's: a stop declared ``smd``, a code no kind declares (a seat reason such as
 ``held_for_smd`` or ``held_for_smd_discarded``, a runner or machinery code), and anything unreadable. Whether the
 job filed something is the caller's check, and fails closed there too. Stdlib only, no I/O.

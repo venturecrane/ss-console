@@ -378,7 +378,7 @@ def aggregate(
     failed: dict[str, int] = {}
     classes: dict[str, int] = {}
     for row in task_rows:
-        work_kind = str(row.get("lane") or "unknown")
+        work_kind = str(row.get("work_kind") or "unknown")
         bucket = failed if row.get("state") == "failed" else held
         bucket[work_kind] = bucket.get(work_kind, 0) + 1
         cls = row.get("hold_class")

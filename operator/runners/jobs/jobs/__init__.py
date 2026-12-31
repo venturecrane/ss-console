@@ -29,6 +29,10 @@ _RENAMED = {
     "negotiation_lane": "negotiation_work_kind",
     "library_setup_lane": "library_setup_work_kind",
     "workspace_job": "workspace_task",
+    "handover_seat": "handed_seat",
+    "handover_attach": "handed_attach",
+    "handover_tick": "handed_tick",
+    "lanes": "work_kind_modules",
 }
 
 

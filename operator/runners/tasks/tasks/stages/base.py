@@ -22,7 +22,7 @@ from ..llm import Doorway
 
 @dataclass
 class StageRun:
-    job: Any  # the chronology envelope (its seat run was removed 2026-12-12)
+    task: Any  # the chronology envelope (its seat run was removed 2026-12-12)
     cfg: config_mod.FirmConfig
     unit: Any
     slug_dir: Path
@@ -80,7 +80,7 @@ class StageRun:
 
     @property
     def slug(self) -> str:
-        return self.job.slug
+        return self.task.slug
 
     # ---- the matter's manifest and folder tree, as the stages read them -----
     def manifest(self) -> list[dict[str, Any]]:

@@ -20,7 +20,7 @@ from firm_inputs_applier.applier import (
     FirmInputsApplier,
     Outcome,
     ValidatorResult,
-    authored_lanes,
+    authored_work_kinds,
     current_label,
     etag8,
 )
@@ -113,7 +113,7 @@ def world(tmp_path: Path):
         s3_client=vault,
         bucket="cfg",
         slug=SLUG,
-        lanes=authored_lanes("litigation,medchron,note"),
+        lanes=authored_work_kinds("litigation,medchron,note"),
         config_dir=tmp_path / "smd-config",
         state_dir=tmp_path / "run/smd-firm-inputs",
         lane_state_dir=tmp_path / "run/smd-kinds",
@@ -138,13 +138,13 @@ def test_etag8_and_the_authored_set() -> None:
     # FALSIFIER: include a lane with no firm inputs (note, negotiation) and this fails.
     # The attorney roster is not a lane: it is watched on any seat that authors one.
     assert [
-        work_kind.name for work_kind in authored_lanes("litigation, note,medchron,negotiation")
+        work_kind.name for work_kind in authored_work_kinds("litigation, note,medchron,negotiation")
     ] == [
         "litigation",
         "medchron",
         "attorneys",
     ]
-    assert authored_lanes("") == ()
+    assert authored_work_kinds("") == ()
 
 
 def test_the_attorney_roster_is_validated_by_its_module_and_readable_by_every_uid(world) -> None:

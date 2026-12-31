@@ -30,9 +30,9 @@ class RunnerDefect(Exception):
     """The runner itself is wrong about one job (a constraint its own writes broke, a state that cannot
     happen). Not the kind's fault and not the client's: the runner sets that job aside and goes on."""
 
-    def __init__(self, detail: str, job_id: int | None = None) -> None:
+    def __init__(self, detail: str, task_id: int | None = None) -> None:
         super().__init__(detail)
-        self.job_id = job_id
+        self.task_id = task_id
 
 
 @dataclass
@@ -66,7 +66,7 @@ class Runtime:
 
 @dataclass(frozen=True)
 class Claim:
-    job_id: int
+    task_id: int
     epoch: int
     generation: int
     decl: KindDecl
@@ -98,5 +98,5 @@ class StepRun:
     unsettled: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     @property
-    def job_id(self) -> int:
-        return self.claim.job_id
+    def task_id(self) -> int:
+        return self.claim.task_id

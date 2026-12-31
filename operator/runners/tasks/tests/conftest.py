@@ -185,7 +185,7 @@ def fake_pipeline(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.fixture
 def real_work_kind_gate() -> None:
     """Ask for this to run a daemon test against the REAL lane-proof gate
-    (test_lane_proof.py). Every other daemon test predates the gate and is
+    (test_work_kind_proof.py). Every other daemon test predates the gate and is
     about its own lane's behavior, so it sees every lane proven."""
 
 

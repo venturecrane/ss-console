@@ -8,7 +8,7 @@ enforced_by:
   - operator/hermes-smd-overlay/tests/test_capabilities.py
   - operator/hermes-smd-overlay/tests/test_capabilities_gateway_equivalence.py
   - operator/templates/tests/test_selftest.py
-  - operator/runners/tasks/tests/test_authored_lanes.py
+  - operator/runners/tasks/tests/test_authored_work_kinds.py
 ---
 
 # ADR 0100: One Operator - core plus the capabilities a seat authors

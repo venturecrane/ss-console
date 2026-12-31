@@ -88,7 +88,7 @@ from typing import Any
 
 from records_contract import both_names
 
-from . import bound_replies, delivery_proof, handover_settle, msgraph_lookup, reply_text, seat_layout, stop_note
+from . import bound_replies, delivery_proof, handed_settle, msgraph_lookup, reply_text, seat_layout, stop_note
 from .broker_context import BrokerContext
 from .demand_ledger import DemandLedger
 from .drafting_ledger import DraftingLedger
@@ -104,26 +104,26 @@ from .reply_scheduled import scheduled_recipient_ok as _scheduled_recipient_ok
 from .thread_answered import after_finish, since_request
 from .transmit_verbs import dispatch_transmit
 
-KINDS = ("demand_job", "drafting_job", "handover_job", "litigation_job", "medchron_job", "negotiation_job", "note_job", "message")  # fmt: skip
+KINDS = ("demand_task", "drafting_task", "handed_task", "litigation_task", "medchron_task", "negotiation_task", "note_task", "message")  # fmt: skip
 #: The job kinds: each binds on its own ledger with the same rules.
 TASK_KINDS: frozenset[str] = frozenset(k for k in KINDS if k != "message")
 #: The kinds that bind with no wake: their reply is sent in code by the broker's own ``task_note_send``,
-#: never by a gateway turn (a hand-over the firm's workspace delivered, handover_return.py).
-CODE_ONLY_KINDS = frozenset({"handover_job"})
+#: never by a gateway turn (a hand-over the firm's workspace delivered, handed_return.py).
+CODE_ONLY_KINDS = frozenset({"handed_task"})
 #: The kinds whose ledger carries its own reply mark (``mark_replied``): every
 #: job kind. The medchron ledger joined 2026-11-13: until then its once-only
 #: rested on the bound_replies claim alone, and a reply could go out twice.
 _LEDGER_MARKED_KINDS = TASK_KINDS
 _NOUN = {
-    "demand_job": "demand",
-    "drafting_job": "drafting",
-    # 2026-12-09: a request the firm's workspace finished (handover_return.py): one reply per hand-over,
+    "demand_task": "demand",
+    "drafting_task": "drafting",
+    # 2026-12-09: a request the firm's workspace finished (handed_return.py): one reply per hand-over,
     # in code's words, to the sender of the email the seat recorded.
-    "handover_job": "hand-over",
-    "litigation_job": "litigation status",
-    "medchron_job": "chronology",
-    "negotiation_job": "negotiation",
-    "note_job": "SMD note",
+    "handed_task": "hand-over",
+    "litigation_task": "litigation status",
+    "medchron_task": "chronology",
+    "negotiation_task": "negotiation",
+    "note_task": "SMD note",
 }
 #: How a binding reaches its person: a reply in their thread, or (a scheduled
 #: litigation job, a negotiation notice, or a new-message SMD note) one new
@@ -134,11 +134,11 @@ MODE_NEW_MESSAGE = "new_message"
 #: Each scheduled kind's authored lane (the skill whose scheduled_recipients it
 #: may reach).
 SCHEDULED_LANES = {
-    "litigation_job": "skill:litigation-status",
-    "negotiation_job": "skill:negotiation-watch",
+    "litigation_task": "skill:litigation-status",
+    "negotiation_task": "skill:negotiation-watch",
     # 2026-10-16: a note with no request email (``note_ledger``
     # trigger='scheduled'), to an admin the smd-note skill authors.
-    "note_job": "skill:smd-note",
+    "note_task": "skill:smd-note",
 }
 #: The outcomes a requester is told about, for EVERY job kind (demand and
 #: drafting alike; the name predates the drafting lane). NOT ``failed``: a
@@ -155,7 +155,7 @@ REPLYABLE_MEDCHRON_STATES = frozenset({"delivered"})
 
 def replyable_states(kind: str) -> frozenset[str]:
     """The ledger states a job of `kind` may be replied on."""
-    return REPLYABLE_MEDCHRON_STATES if kind == "medchron_job" else REPLYABLE_DEMAND_STATES
+    return REPLYABLE_MEDCHRON_STATES if kind == "medchron_task" else REPLYABLE_DEMAND_STATES
 
 
 logger = logging.getLogger(__name__)
@@ -209,7 +209,7 @@ def _task_refused(message: str, code: str) -> BindingRefused:
 class Verified:
     kind: str
     key: str
-    job_id: str
+    task_id: str
     internet_message_id: str
     graph_message_id: str
     sender: str
@@ -277,23 +277,23 @@ def task_ledger(broker: BrokerContext, kind: str) -> Any:
 
 def _marking_ledger(broker: BrokerContext, kind: str) -> Any:
     """The ledger of a kind in ``_LEDGER_MARKED_KINDS`` (it carries mark_replied)."""
-    if kind == "medchron_job":
+    if kind == "medchron_task":
         return _medchron_ledger(broker)
-    if kind == "litigation_job":
+    if kind == "litigation_task":
         return _litigation_ledger(broker)
-    if kind == "negotiation_job":
+    if kind == "negotiation_task":
         return _negotiation_ledger(broker)
-    if kind == "note_job":
+    if kind == "note_task":
         # 2026-10-15: without this branch a note_job fell through to the demand
         # ledger, which has no such id, so every note bind read "no job".
         return NoteLedger(str(broker.audit_db_path))
-    if kind == "drafting_job":
+    if kind == "drafting_task":
         return _drafting_ledger(broker)
-    if kind == "handover_job":
-        from .handover_return import HandedLedger  # handover_return imports nothing of this module
+    if kind == "handed_task":
+        from .handed_return import HandedLedger  # handover_return imports nothing of this module
 
         return HandedLedger(str(broker.audit_db_path))
-    if kind == "demand_job":
+    if kind == "demand_task":
         return _demand_ledger(broker)
     raise ValueError(f"{kind} has no ledger that marks its reply")
 
@@ -307,10 +307,10 @@ def _parse(raw: Any) -> tuple[str, str]:
         )
     kind = raw.get("kind")
     if kind in TASK_KINDS:
-        job_id = str(raw.get("job_id") or "").strip()
-        if set(raw) != {"kind", "job_id"} or not _TASK_ID.match(job_id):
+        task_id = str(raw.get("task_id") or "").strip()
+        if set(raw) != {"kind", "task_id"} or not _TASK_ID.match(task_id):
             raise BindingRefused(f"a {kind} binding carries exactly the job id")
-        return kind, job_id
+        return kind, task_id
     if kind == "message":
         if set(raw) == {"kind", "graph_message_id"}:
             gid = str(raw.get("graph_message_id") or "").strip()
@@ -379,7 +379,7 @@ def _verify_task(broker: BrokerContext, kind: str, ident: str, db_path: str) -> 
     refused = stop_note.refusal(kind, noun, ident, row, replyable_states(kind))
     if refused is not None:  # failed, or a silent kind's hold: SMD is told, the firm is not
         raise _task_refused(*refused)
-    if kind == "medchron_job" and row["state"] == "held":
+    if kind == "medchron_task" and row["state"] == "held":
         raise BindingRefused(
             f"{noun} job {ident} stopped and SMD is finishing it; the requester hears about a chronology only "
             "when it is delivered, and SMD has been alerted. Send nothing to anyone."
@@ -398,13 +398,13 @@ def _verify_scheduled(broker: BrokerContext, kind: str, ident: str, key: str, ro
     """A scheduled run has no request email: ONE new email to its requester,
     who must still be the authored scheduled recipient, or nothing. A
     negotiation job is announced by its notices, never itself."""
-    if kind == "negotiation_job":
+    if kind == "negotiation_task":
         if not row.get("notice"):
             raise BindingRefused(
                 f"{_NOUN[kind]} job {ident} is announced by its notices, never itself; nothing was sent"
             )
         subject = negotiation_subject(row)
-    elif kind == "note_job":
+    elif kind == "note_task":
         subject = str(row.get("subject") or "").strip()
         if not subject:
             raise BindingRefused(f"{_NOUN[kind]} job {ident} records no subject; nothing was sent")
@@ -418,7 +418,7 @@ def _verify_scheduled(broker: BrokerContext, kind: str, ident: str, key: str, ro
     return Verified(
         kind=kind,
         key=key,
-        job_id=ident,
+        task_id=ident,
         internet_message_id="",
         graph_message_id="",
         sender=normalize_address(str(row["requester"])),
@@ -451,17 +451,17 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
     ops = _ops(broker)
     db_path = str(broker.audit_db_path)
     kind, ident = _parse(raw)
-    job_id, expected_sender, imid, key = "", "", "", ""
+    task_id, expected_sender, imid, key = "", "", "", ""
     row: dict[str, Any] | None = None
     if kind in TASK_KINDS:
         row, key = _verify_task(broker, kind, ident, db_path)
         if kind in SCHEDULED_LANES and row.get("trigger") == "scheduled":
             return _verify_scheduled(broker, kind, ident, key, row)
-        job_id, expected_sender = ident, row["requester"]
+        task_id, expected_sender = ident, row["requester"]
         found = request_email(ops, str(row["request_ref"] or ""))
         if found is not None:
             imid = found["internet_message_id"]
-            if kind == "handover_job":
+            if kind == "handed_task":
                 # A hand-over row names its request email, not a person: the reply goes to that email's
                 # sender, who must still be someone this seat may answer (reply_refusal below).
                 expected_sender = found["sender"]
@@ -472,7 +472,7 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
     if found is None or not found["graph_message_id"]:
         raise BindingRefused("that email is not in this seat's Inbox as a received message")
     sender = found["sender"]
-    refused = reply_refusal(broker.customer_path, sender, expected_sender, job=kind in TASK_KINDS)
+    refused = reply_refusal(broker.customer_path, sender, expected_sender, task=kind in TASK_KINDS)
     if refused is not None:
         raise BindingRefused(refused)
     if kind in TASK_KINDS:
@@ -483,7 +483,7 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
         )
         if answered:
             raise _task_refused(answered, "thread_answered")
-        if kind not in ("handover_job", "note_job") and bound_replies.no_reply_handed_answered(db_path, imid):
+        if kind not in ("handed_task", "note_task") and bound_replies.no_reply_handed_answered(db_path, imid):
             # Nothing had answered the email, so the workspace answered all of it while the job still ran.
             raise _task_refused(
                 f"the email that asked for {_NOUN[kind]} job {ident} was already answered by the workspace; a second "
@@ -496,7 +496,7 @@ def verify(broker: BrokerContext, raw: Any, *, now: datetime | None = None) -> V
     return Verified(
         kind=kind,
         key=key,
-        job_id=job_id,
+        task_id=task_id,
         internet_message_id=imid,
         graph_message_id=found["graph_message_id"],
         sender=sender,
@@ -513,7 +513,7 @@ def _audit(broker: BrokerContext, outcome: str, raw: Any, *, v: Verified | None 
     meta: dict[str, Any] = {
         "outcome": outcome,
         "kind": str(binding.get("kind") or ""),
-        **({"job_id": binding["job_id"]} if isinstance(binding.get("job_id"), str) else {}),
+        **({"task_id": binding["task_id"]} if isinstance(binding.get("task_id"), str) else {}),
     }
     if v is not None:
         meta.update(
@@ -567,7 +567,7 @@ def bind_verb(
         "ok": True,
         "bound": True,
         "kind": v.kind,
-        "job_id": v.job_id,
+        "task_id": v.task_id,
         "internet_message_id": v.internet_message_id,
         # The overlay records this as the reply's in_reply_to.
         "graph_message_id": v.graph_message_id,
@@ -597,7 +597,7 @@ def _bound_body(v: Verified, payload: dict[str, Any], bound_ops: MsGraphOps) -> 
     html = {"html": payload["html"]} if isinstance(payload.get("html"), str) and payload["html"].strip() else {}
     comment = str(payload.get("comment") or "")
     if v.mode != MODE_NEW_MESSAGE:
-        html |= handover_settle.reply_files(v.kind, v.row) | ({"asker_only": True} if payload.get("asker_only") else {})
+        html |= handed_settle.reply_files(v.kind, v.row) | ({"asker_only": True} if payload.get("asker_only") else {})
         return {"message_id": v.graph_message_id, "comment": comment, **html}, bound_ops.reply
     if not (comment.strip() or html):
         raise BindingRefused("refusing to send an empty message")
@@ -621,7 +621,7 @@ def reply_verb(
     body, transmit = _bound_body(v, payload, bound_ops)
     extra, papers = request.get("audit_extra"), body.get("attachments") or []
     given = extra if isinstance(extra, dict) else {}
-    audit_extra = {**given, "reply_binding": v.key, **handover_settle.hashes(papers)}
+    audit_extra = {**given, "reply_binding": v.key, **handed_settle.hashes(papers)}
     try:
         result = dispatch_transmit(
             broker,
@@ -656,13 +656,13 @@ def reply_verb(
         # taken means the POST was attempted, and the reply may have gone.
         if state["claimed"]:
             _settle_failed_post(broker, ops, v, raw, exc, str(state["claimed_at"]))
-        if papers and handover_settle.papers_refused(exc, state["claimed"]):
+        if papers and handed_settle.papers_refused(exc, state["claimed"]):
             # Refused for good: SMD is told at once, never asked again. The reason is on the send's own audit row, not
             # here: ``task_notes`` reads these words, and the reason could hold a paper's own name.
             raise BindingRefused("the papers did not go") from exc
         raise
     _settle_sent(broker, db_path, v, result)
-    handover_settle.discard(papers)
+    handed_settle.discard(papers)
     return result
 
 
@@ -685,7 +685,7 @@ def _claiming_ops(broker: BrokerContext, ops: MsGraphOps, v: Verified, session_i
                 raise BindingRefused("that reply was already sent")
             try:
                 marked = v.kind not in _LEDGER_MARKED_KINDS or _marking_ledger(broker, v.kind).mark_replied(
-                    v.job_id, _outcome(v)
+                    v.task_id, _outcome(v)
                 )
             except Exception:
                 # The ledger could not be written: nothing has been sent, so
@@ -722,8 +722,8 @@ def _settle_sent(broker: BrokerContext, db_path: str, v: Verified, result: Any) 
     try:
         delivery_proof.append_alert(
             broker,
-            lane=v.kind[: -len("_job")],
-            job_id=v.job_id or v.key.split(":")[1],
+            work_kind=v.kind[: -len("_task")],
+            task_id=v.task_id or v.key.split(":")[1],
             code="reply_not_in_sent_items",
             attempt=int(v.key.split(":")[2]) if v.key.count(":") >= 3 else 1,
             detail=f"the reply was sent and its Sent Items lookup said: {lookup}",
@@ -755,7 +755,7 @@ def _settle_failed_post(
         if not delivered:
             bound_replies.release(db_path, v.key)
             if v.kind in _LEDGER_MARKED_KINDS:
-                _marking_ledger(broker, v.kind).unmark_replied(v.job_id, _outcome(v))
+                _marking_ledger(broker, v.kind).unmark_replied(v.task_id, _outcome(v))
             _audit(
                 broker, "send_released", raw, v=v, reason=f"Graph refused the reply (HTTP {status}); nothing was sent"
             )

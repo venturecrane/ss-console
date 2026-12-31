@@ -11,11 +11,11 @@ from typing import Any
 import pytest
 
 from document_deliverables.runs.ports.errors import WorkDeferred
-from document_deliverables.support import finish_from, seat_job
+from document_deliverables.support import finish_from, seat_task
 from document_deliverables.support.seat_doorway import SeatDoorway
 from document_deliverables.support.tests.test_finish_document import _finish, dry  # noqa: F401 - dry is a pytest fixture used by name
 from document_deliverables.support.tests.test_seat_documents import _Revise
-from document_deliverables.support.tests.test_seat_job import JOB
+from document_deliverables.support.tests.test_seat_task import TASK
 
 SET = {
     "folder_id": "fo-prior",
@@ -58,7 +58,7 @@ def test_before_the_first_filing_a_set_mate_the_firm_changed_is_found_and_nothin
         _door(tmp_path, _Shas({}, fails=True)).read("delivered_unchanged", q)
 
 
-def test_a_version_this_job_already_filed_is_not_a_change_on_a_resumed_sitting(tmp_path: Path) -> None:
+def test_a_version_this_task_already_filed_is_not_a_change_on_a_resumed_sitting(tmp_path: Path) -> None:
     (tmp_path / "filed.json").write_text(json.dumps({"7:file_document:0": {"file_id": "fi-si", "sha256": "si-new"}}))
     door = _door(tmp_path, _Shas({"fi-si": "si-new", "fi-rfp": "rfp-read"}))
     got = door.read("delivered_unchanged", {"matter": "M-1", "files": ["Responses SI 1.docx", "Responses RFP 1.docx"]})
@@ -75,7 +75,7 @@ def test_a_finish_never_files_any_of_a_set_whose_delivered_file_the_firm_changed
 def test_a_finish_never_files_over_a_sittings_receipts_and_a_sitting_never_runs_beside_a_finish(
     tmp_path: Path, dry: Path
 ) -> None:
-    home = tmp_path / "workrunner" / JOB
+    home = tmp_path / "workrunner" / TASK
     home.mkdir(parents=True)
     (home / "filed.json").write_text(json.dumps({"7:file_document:0": {"file_id": "fi-x", "sha256": "s"}}))
     seat = _Revise()
@@ -84,7 +84,7 @@ def test_a_finish_never_files_over_a_sittings_receipts_and_a_sitting_never_runs_
     (home / "filed.json").unlink()
     (home / finish_from.FINISH_FILED).write_text(json.dumps({"0": {"in_flight": True}}))
     again = _Revise()
-    ran = seat_job.run_job(JOB, home_root=tmp_path / "workrunner", seat=again, make_worker=lambda: None, cap_usd=1.0)
+    ran = seat_task.run_task(TASK, home_root=tmp_path / "workrunner", seat=again, make_worker=lambda: None, cap_usd=1.0)
     assert ran == "finish_in_progress" and again.ops == []  # never a second draft and a second set filed
 
 
@@ -110,10 +110,10 @@ def test_the_claims_restart_guard_counts_a_finish_as_a_filing_begun(tmp_path: Pa
     """A chronology claimed under one boot, whose finish from a dry run has begun filing (its own receipts), is
     never resumed after a restart as one with nothing filed would be: it stays busy, as after a sitting's
     filing (test_workrunner_chronology.py)."""
-    job = "01HCFFFFFFFFFFFFFFFFFFFFFF"
-    _claim(tmp_path, "start", job, "medical_chronology", "workrunner", now=1_000_000, boot="boot-a")
-    receipts = tmp_path / "workrunner" / job / finish_from.FINISH_FILED
+    task = "01HCFFFFFFFFFFFFFFFFFFFFFF"
+    _claim(tmp_path, "start", task, "medical_chronology", "workrunner", now=1_000_000, boot="boot-a")
+    receipts = tmp_path / "workrunner" / task / finish_from.FINISH_FILED
     receipts.parent.mkdir(parents=True)
     receipts.write_text("{}")
-    again = _claim(tmp_path, "start", job, "medical_chronology", "workrunner", now=1_000_060, boot="boot-b")
+    again = _claim(tmp_path, "start", task, "medical_chronology", "workrunner", now=1_000_060, boot="boot-b")
     assert again.split()[0] == "BUSY", again

@@ -29,7 +29,7 @@ def test_a_record_left_on_the_seat_is_taken_away_again_and_said(
 
         monkeypatch.setattr(subprocess, "run", broken)
         assert (
-            ops.handover_matter(seat, owed_id=ROW, number="Zebra", id="m")["error"] == "no_payload"
+            ops.handed_matter(seat, owed_id=ROW, number="Zebra", id="m")["error"] == "no_payload"
         )  # the call's own answer, unhidden
         monkeypatch.setattr(subprocess, "run", run)
         assert tries == [2] and any("left" in line for line in said) == left

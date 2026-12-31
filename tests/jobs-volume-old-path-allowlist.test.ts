@@ -69,7 +69,7 @@ const ALLOWED: Record<string, string> = {
     'the sprawl census of the tree, which counts the old path where it still appears',
   'operator/templates/tests/fixtures/seat-checks-golden.txt':
     'the seat check list as composed, captured: its old-tree checks name the old path',
-  'operator/hermes-smd-overlay/tests/test_seat_layout_jobs_golden.py':
+  'operator/hermes-smd-overlay/tests/test_seat_layout_tasks_golden.py':
     "pins the record-store fence's reserved prefixes, the old name among them",
   'tests/record-stores-seat-layout.test.ts':
     'pins the console fence refusing a store under the old name',
@@ -102,8 +102,8 @@ describe('the old task tree path is named only where the move needs it (ADR 0103
   it('the search itself works: it finds the file that performs the move', () => {
     expect(files).toContain('operator/templates/entrypoint-work-kinds.sh')
     // And the kind's name alone is not a match.
-    expect(tracked('tasks/medchron/lane').length).toBeGreaterThan(0)
-    expect(files).not.toContain('operator/runners/tasks/tasks/medchron/lane.py')
+    expect(tracked('tasks/medchron/work_kind').length).toBeGreaterThan(0)
+    expect(files).not.toContain('operator/runners/tasks/tasks/medchron/work_kind.py')
   })
 
   it('no file outside the list names /opt/data/medchron or /run/smd-medchron', () => {

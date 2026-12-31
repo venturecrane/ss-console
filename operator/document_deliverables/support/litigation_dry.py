@@ -48,7 +48,7 @@ def child_doors(out: Path, model_client: str) -> dict[str, str]:
 
 def saved_reads_root(answers: Path) -> Path | None:
     """The folder of per-matter reads in a past litigation run: its home's job dir, a job dir, or its data."""
-    for root in (answers / ls.JOB / "data" / "m", answers / "data" / "m", answers / "m"):
+    for root in (answers / ls.TASK / "data" / "m", answers / "data" / "m", answers / "m"):
         if root.is_dir():
             return root
     return None
@@ -68,7 +68,7 @@ def lay_scratch(home: Path, out: Path, data_from: Path | None, answers_from: Pat
         got["data"] = "copied"
     reads = saved_reads_root(answers_from) if answers_from is not None else None
     if reads is not None:
-        into = home / ls.JOB / "data" / "m"
+        into = home / ls.TASK / "data" / "m"
         for matter in sorted(p for p in reads.iterdir() if p.is_dir()):
             for name in READS:
                 src = matter / name

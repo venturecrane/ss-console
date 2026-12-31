@@ -43,8 +43,8 @@ def test_a_skipped_ledger_record_fails_the_golden(tmp_path, monkeypatch, real_wo
 
     real = LitigationBroker.record
 
-    def skip_delivered(self: Any, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
-        return {} if state == "delivered" else real(self, job_id, state, fields)
+    def skip_delivered(self: Any, task_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
+        return {} if state == "delivered" else real(self, task_id, state, fields)
 
     monkeypatch.setattr(LitigationBroker, "record", skip_delivered)
     found = _differs(tmp_path, monkeypatch, "litigation/delivered")

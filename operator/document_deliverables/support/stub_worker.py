@@ -124,10 +124,10 @@ class Answers:
                 rows = conn.execute(KEPT_ASKED if "request_json" in cols else NONE_ASKED, (key,)).fetchall()
             finally:
                 conn.close()
-            for job_id, request_hash, reply, request in rows:
+            for task_id, request_hash, reply, request in rows:
                 wire = json.loads(reply)
                 if bool((wire.get("usage") or {}).get(WORK_RUN)) == work:
-                    out.append((db.parent, int(job_id), str(request_hash), wire, _loaded(request)))
+                    out.append((db.parent, int(task_id), str(request_hash), wire, _loaded(request)))
         return out
 
     def pick(self, idem_key: str, *, work: bool, model: str | None = None) -> tuple[Path, int, dict[str, Any]] | None:
@@ -148,8 +148,8 @@ class Answers:
                 self.successor[parts[2] if len(parts) > 4 else "?"] += 1
         if exact or found:
             self.counts["served_exact" if exact else "served_changed"] += 1
-            state, job_id, _hash, wire, _asked = (exact or found)[0]
-            return state, job_id, wire
+            state, task_id, _hash, wire, _asked = (exact or found)[0]
+            return state, task_id, wire
         stage = key.split(":")[0] or "?"
         self.missing[stage] += 1
         self.counts["stubbed"] += 1
@@ -217,11 +217,11 @@ class StubWorker:
         picked = self.answers.pick(idem_key, work=True, model=task.get("model"))
         if picked is None:
             return WorkerReply(True, [], {}, 0, None)
-        state, job_id, wire = picked
+        state, task_id, wire = picked
         content = wire.get("content") or {}
         out, files = Path(task["out_dir"]), []
         for ref in content.get("files") or []:
-            data = kept.read_kept(state, job_id, ref)
+            data = kept.read_kept(state, task_id, ref)
             target = out / str(ref["name"])
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)
@@ -308,7 +308,7 @@ def _replacements(answers: Answers) -> list[tuple[Any, str, Any]]:
 @contextlib.contextmanager
 def stub_paths(answers: Answers) -> Iterator[None]:
     """Every paid path replaced by the stub for the length of the block; each restored after."""
-    from document_deliverables.support import sitting_lanes  # noqa: F401 - every lane's driver loaded, so its names are replaced too
+    from document_deliverables.support import sitting_work_kinds  # noqa: F401 - every lane's driver loaded, so its names are replaced too
 
     saved: list[tuple[Any, str, Any]] = []
     try:

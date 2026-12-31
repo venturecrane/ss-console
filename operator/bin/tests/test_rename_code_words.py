@@ -5,6 +5,7 @@ longer had, and the check left it out as "not defined here"."""
 
 from __future__ import annotations
 
+import importlib
 import importlib.util
 from pathlib import Path
 from types import ModuleType
@@ -62,6 +63,30 @@ def test_an_old_name_still_defined_somewhere_is_not(tool: ModuleType) -> None:
 
 def test_a_word_that_means_something_else_in_that_file_is_not(tool: ModuleType) -> None:
     assert _left(tool, "import a\n\na.open_job(1)\n", meanings={"operator/b.py": ({"job"}, set())}) == []
+
+
+LATE = "class Item:\n    task: str\n\n\ndef item(kind, *, task=''): ...\n"
+
+
+@pytest.mark.parametrize(
+    ("text", "changes"),
+    [
+        ("def f(rows):\n    return [i.job for i in rows]\n", {"job": "task"}),
+        ("import a\n\na.item('x', job=1)\n", {"job": "task"}),
+        ("import a\n\na.anything(job=1)\n", {}),  # a call of nothing of ours
+        ("def f(x):\n    return x.nightly_job\n", {}),  # nothing of ours has either name
+    ],
+)
+def test_a_use_merged_after_its_definition_changed_is_changed_on_a_rerun(
+    tool: ModuleType, monkeypatch: pytest.MonkeyPatch, text: str, changes: dict[str, str]
+) -> None:
+    monkeypatch.syspath_prepend(str(TOOL.parent))
+    own = importlib.import_module("own_names")
+    files = {"operator/a.py": LATE, "operator/b.py": text}
+    monkeypatch.setattr(own.words, "python_files", lambda _root: (files, {"a", "b", "operator"}))
+    monkeypatch.setattr(own.words, "other_meanings", dict)
+    monkeypatch.setattr(own.words, "frozen", lambda _root: frozenset())
+    assert own.Tree(TOOL.parents[2]).changes("operator/b.py") == changes
 
 
 #: A module that answers for each call of a contract, and for nothing else.

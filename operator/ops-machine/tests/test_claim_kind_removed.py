@@ -74,8 +74,8 @@ class World:
         rec = {"job": OLD, "kind": kind, "mode": "workrunner", "attempt": 1, "started_at": T0, "ended_at": T0}
         (self.claims / f"{OLD}.json").write_text(json.dumps({**rec, "boot": "boot-old", **fields}))
 
-    def record(self, job: str) -> dict[str, object]:
-        path = self.claims / f"{job}.json"
+    def record(self, task: str) -> dict[str, object]:
+        path = self.claims / f"{task}.json"
         return json.loads(path.read_text()) if path.is_file() else {}
 
     def tick(self, now: int) -> None:
@@ -97,8 +97,8 @@ class World:
         return path.read_text() if path.is_file() else ""
 
 
-def _asked(job: str) -> str:
-    return f"CAND\tacme\tops-acme\t{job}\tas_asked\thandover\tm0123456789abcdef"
+def _asked(task: str) -> str:
+    return f"CAND\tacme\tops-acme\t{task}\tas_asked\thandover\tm0123456789abcdef"
 
 
 # "a_kind_not_written_yet" is in no group and no list: the rule reads the workspace's kinds, never a name.

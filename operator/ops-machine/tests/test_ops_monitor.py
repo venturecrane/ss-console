@@ -305,7 +305,7 @@ def test_the_venv_is_left_alone_while_anything_runs_on_it_and_tried_on_the_next_
     running = (
         f"/bin/bash /opt/ops/bin/ops-coordinator-run {ROW} 1\n",
         f"{venv}/bin/python -m document_deliverables.support.row_tools recipe-run {ROW}\n",
-        "runners/tasks/.venv/bin/python -m document_deliverables.support.seat_job new\n",  # a hand filing, by its short path
+        "runners/tasks/.venv/bin/python -m document_deliverables.support.seat_task new\n",  # a hand filing, by its short path
         "",  # a process list that could not be read
     )
     for said in running:

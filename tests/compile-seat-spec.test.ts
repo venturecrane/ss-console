@@ -434,7 +434,7 @@ describe('signing', () => {
 describe('tables held equal to the code they mirror', () => {
   // KIND_INPUTS and fleet build's WORK_KIND_SCHEMA_MODULES (lane-inputs.json) are both
   // derived from operator/contracts/work-kinds.yaml; tests/work-kind-lists.test.ts
-  // and operator/bin/tests/test_job_lane_lists.py hold each to it.
+  // and operator/bin/tests/test_task_work_kind_lists.py hold each to it.
 
   it('every lane schema module is copied into the image at the path the spec names', () => {
     const dockerfile = readFileSync(join(REPO_ROOT, 'operator/templates/Dockerfile'), 'utf8')

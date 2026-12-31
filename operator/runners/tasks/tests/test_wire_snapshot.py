@@ -98,7 +98,7 @@ def direct(tmp_path: Path, monkeypatch: Any) -> dict[str, list[dict[str, Any]]]:
     )
     out: dict[str, list[dict[str, Any]]] = {}
     for verb in DIRECT:
-        for payload in ({}, {"job_id": known}):
+        for payload in ({}, {"task_id": known}):
             request = {"action": verb, **payload}
             try:
                 reply = b.handle(request, 1, 0)

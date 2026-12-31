@@ -21,29 +21,29 @@ from test_demand_verbs import call, seat, submit  # noqa: F401 - pytest finds th
 REF = "<CA1x2y3z@mail.firm.example>"
 
 
-def _queued_envelope(queue: Path, job_id: str) -> dict:
+def _queued_envelope(queue: Path, task_id: str) -> dict:
     """What root reads back (the queued file; the runner's envelope.json)."""
-    return json.loads((queue / f"{job_id}.json").read_text())
+    return json.loads((queue / f"{task_id}.json").read_text())
 
 
-def _rerun(broker, job_id, envelope, **kw):
-    return call(broker, "demand_task_rerun", job_id=job_id, envelope=envelope, **kw)
+def _rerun(broker, task_id, envelope, **kw):
+    return call(broker, "demand_task_rerun", task_id=task_id, envelope=envelope, **kw)
 
 
 def test_a_delivered_task_reruns_as_a_new_task(seat) -> None:
     broker, db, _y, queue = seat
-    old = submit(broker)["job_id"]
-    call(broker, "demand_task_record", uid=0, job_id=old, state="running", fields={})
-    call(broker, "demand_task_record", uid=0, job_id=old, state="delivered", fields={"cents": 500})
+    old = submit(broker)["task_id"]
+    call(broker, "demand_task_record", uid=0, task_id=old, state="running", fields={})
+    call(broker, "demand_task_record", uid=0, task_id=old, state="delivered", fields={"cents": 500})
     out = _rerun(broker, old, _queued_envelope(queue, old), uid=0)
-    assert out["accepted"] is True and out["job_id"] != old
+    assert out["accepted"] is True and out["task_id"] != old
     conn = sqlite3.connect(db)
     supersedes, ref = conn.execute(
-        "SELECT supersedes, request_ref FROM demand_tasks WHERE id=?", (out["job_id"],)
+        "SELECT supersedes, request_ref FROM demand_tasks WHERE id=?", (out["task_id"],)
     ).fetchone()
     conn.close()
     assert supersedes == old and ref == REF
-    assert _queued_envelope(queue, out["job_id"])["supersedes"] == old
+    assert _queued_envelope(queue, out["task_id"])["supersedes"] == old
     # Once per superseded job; and the same email still cannot submit afresh.
     assert _rerun(broker, old, _queued_envelope(queue, old), uid=0)["accepted"] is False
     assert submit(broker)["accepted"] is False
@@ -57,9 +57,9 @@ def test_a_rerun_is_root_only(seat) -> None:
 
 def test_a_rerun_while_the_matter_has_an_active_task_is_refused(seat) -> None:
     broker, _db, _y, queue = seat
-    old = submit(broker)["job_id"]
-    call(broker, "demand_task_record", uid=0, job_id=old, state="failed", fields={"reason": "x"})
-    other = submit(broker, request_ref="<another@mail.firm.example>")["job_id"]
+    old = submit(broker)["task_id"]
+    call(broker, "demand_task_record", uid=0, task_id=old, state="failed", fields={"reason": "x"})
+    other = submit(broker, request_ref="<another@mail.firm.example>")["task_id"]
     out = _rerun(broker, old, _queued_envelope(queue, old), uid=0)
     assert out["accepted"] is False and other in out["reason"]
 
@@ -67,8 +67,8 @@ def test_a_rerun_while_the_matter_has_an_active_task_is_refused(seat) -> None:
 def test_a_rerun_must_carry_the_original_envelope(seat) -> None:
     """FALSIFIER: drop the digest check and root can queue any text under an old job."""
     broker, _db, _y, queue = seat
-    old = submit(broker)["job_id"]
-    call(broker, "demand_task_record", uid=0, job_id=old, state="failed", fields={"reason": "x"})
+    old = submit(broker)["task_id"]
+    call(broker, "demand_task_record", uid=0, task_id=old, state="failed", fields={"reason": "x"})
     env = _queued_envelope(queue, old)
     env["request_text"] = "something else entirely"
     out = _rerun(broker, old, env, uid=0)
@@ -77,7 +77,7 @@ def test_a_rerun_must_carry_the_original_envelope(seat) -> None:
 
 def test_an_unfinished_task_does_not_rerun(seat) -> None:
     broker, _db, _y, queue = seat
-    old = submit(broker)["job_id"]
+    old = submit(broker)["task_id"]
     out = _rerun(broker, old, _queued_envelope(queue, old), uid=0)
     assert out["accepted"] is False and "finished" in out["reason"]
 

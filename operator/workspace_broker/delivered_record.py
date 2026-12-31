@@ -13,13 +13,13 @@ import json
 import sqlite3
 from typing import Any
 
-from . import handover, handover_correct
+from . import handed, handed_correct
 
 
 def people_of(db_path: str, owed_ids: list[str] | None = None) -> dict[str, str]:
     """Whom each delivered file was made for, as its newest delivery naming one says, and ``""`` when none does; of these
     requests alone when given."""
-    from .handover_return import _connect  # at call time: it imports this file
+    from .handed_return import _connect  # at call time: it imports this file
 
     conn = _connect(db_path)
     try:
@@ -39,7 +39,7 @@ def people_of(db_path: str, owed_ids: list[str] | None = None) -> dict[str, str]
 
 def deliveries(db_path: str) -> list[dict[str, Any]]:
     """Every delivery, oldest first, with the request it answered: ``{owed_id, envelope_json, document_class, files}``."""
-    from .handover_return import _connect  # at call time: it imports this file
+    from .handed_return import _connect  # at call time: it imports this file
 
     conn = _connect(db_path)
     try:
@@ -58,12 +58,14 @@ def attorney_of(db_path: str, file_id: str) -> str | None:
     return people_of(db_path).get(file_id) or None
 
 
-def handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, owed_id: str) -> list[dict[str, Any]]:
+def handed_on_matter(
+    db_path: str, matter: str, work_kind: str, klass: str | None, owed_id: str
+) -> list[dict[str, Any]]:
     """Every document an earlier hand-over made for a task of the same lane and matter, newest first by when its bytes
     were delivered or last corrected (``handed_correct``), of the same document class
     (``klass`` None: of any; a task's own, or its row's from before tasks), each
     ``{role, file_id, name, size, sha256}`` as its delivery read it back; [] when none or unread."""
-    from .handover_return import _connect, _envelope, _tasks  # at call time: it imports this file
+    from .handed_return import _connect, _envelope, _tasks  # at call time: it imports this file
 
     conn = _connect(db_path)
     try:
@@ -83,11 +85,11 @@ def handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, ow
         first = next(iter(tasks.values()))
         for f in json.loads(r["files_json"] or "[]"):
             t = tasks.get(f.get("task"), first) if isinstance(f, dict) else first
-            of = t.get("document_class", "") if handover.TASKS in env else r["document_class"]
-            if t["lane"] != lane or t["matter_id"] != matter or klass not in (None, of):
+            of = t.get("document_class", "") if handed.TASKS in env else r["document_class"]
+            if t["work_kind"] != work_kind or t["matter_id"] != matter or klass not in (None, of):
                 continue
             if isinstance(f, dict) and f.get("file_id") and f.get("name"):
-                at = handover_correct.recorded_at(f, r["delivered_at"])
+                at = handed_correct.recorded_at(f, r["delivered_at"])
                 out.append((at, {"role": "draft", "file_id": str(f["file_id"]), "name": str(f["name"]),
                                  "size": f.get("bytes"), "sha256": f.get("sha256")}))  # fmt: skip
     return [f for _at, f in sorted(out, key=lambda x: x[0], reverse=True)]

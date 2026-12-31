@@ -84,25 +84,27 @@ def _record(daemon: Any, request: dict[str, Any]) -> dict[str, Any] | None:
     try:
         return broker._request(request)
     except Exception as exc:  # noqa: BLE001 - the ending stands; the figures are logged for SMD
-        logger.error("%s job %s: measurements not recorded (%s): %s", daemon.WORK_KIND, request["job_id"], request, exc)
+        logger.error(
+            "%s job %s: measurements not recorded (%s): %s", daemon.WORK_KIND, request["task_id"], request, exc
+        )
         return None
 
 
-def send(daemon: Any, job_id: str, task_dir: Path) -> dict[str, Any] | None:
+def send(daemon: Any, task_id: str, task_dir: Path) -> dict[str, Any] | None:
     """Put the job's measurements and limits on its row; None when it kept neither."""
     measures, limits = measured(task_dir)
     if not measures and not limits:
         return None
-    request: dict[str, Any] = {"action": "task_measures_record", "lane": daemon.WORK_KIND, "job_id": job_id}
+    request: dict[str, Any] = {"action": "task_measures_record", "work_kind": daemon.WORK_KIND, "task_id": task_id}
     request |= {k: v for k, v in (("measures", measures), ("limits", limits)) if v}
     return _record(daemon, request)
 
 
-def counted(daemon: Any, job_id: str, allowance: int, used: int) -> dict[str, Any] | None:
+def counted(daemon: Any, task_id: str, allowance: int, used: int) -> dict[str, Any] | None:
     """A per-cycle count as it stood for this job (the litigation status lists), on its row."""
     limits = {"count_allowance": int(allowance), "count_used": int(used)}
     return _record(
-        daemon, {"action": "task_measures_record", "lane": daemon.WORK_KIND, "job_id": job_id, "limits": limits}
+        daemon, {"action": "task_measures_record", "work_kind": daemon.WORK_KIND, "task_id": task_id, "limits": limits}
     )
 
 
@@ -115,12 +117,12 @@ def main(argv: list[str] | None = None) -> int:
     from .broker_client import BrokerClient, BrokerError
 
     ap = argparse.ArgumentParser(prog="python -m tasks.task_measures", description="Record a job's measurements.")
-    ap.add_argument("lane")
-    ap.add_argument("job_id")
+    ap.add_argument("work_kind")
+    ap.add_argument("task_id")
     ap.add_argument("--measures", default="", help="JSON: pages")
     ap.add_argument("--limits", default="", help="JSON: " + ", ".join(LIMIT_NAMES))
     a = ap.parse_args(argv)
-    request: dict[str, Any] = {"action": "task_measures_record", "lane": a.lane, "job_id": a.job_id}
+    request: dict[str, Any] = {"action": "task_measures_record", "work_kind": a.work_kind, "task_id": a.task_id}
     for name in ("measures", "limits"):
         text = getattr(a, name)
         if not text:

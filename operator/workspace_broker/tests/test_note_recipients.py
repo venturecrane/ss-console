@@ -68,8 +68,8 @@ def test_the_preview_refuses_the_skills_admin_once_the_seat_key_leaves_her_out(t
 
 def test_the_bound_send_reads_the_seat_key(tmp_path: Path) -> None:
     broker, _ = nv._new_seat(tmp_path, _with_seat_key(TWO_ADMINS, SECOND))
-    assert reply_scheduled.scheduled_recipient_ok(broker, "note_job", SECOND) is True
-    assert reply_scheduled.scheduled_recipient_ok(broker, "note_job", rb.ADMIN) is False
+    assert reply_scheduled.scheduled_recipient_ok(broker, "note_task", SECOND) is True
+    assert reply_scheduled.scheduled_recipient_ok(broker, "note_task", rb.ADMIN) is False
 
 
 def test_the_fence_lane_reads_the_seat_key(tmp_path: Path) -> None:

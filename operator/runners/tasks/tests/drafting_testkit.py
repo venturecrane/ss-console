@@ -191,10 +191,10 @@ def make_inputs(root: Path, own_files: bool = True, **over: Any) -> Path:
     return root
 
 
-def envelope(job_id: str = "01DRAFTJ0B000000000000000A", cls: str = "mediation_brief", file_to: bool = False) -> dict:
+def envelope(task_id: str = "01DRAFTJ0B000000000000000A", cls: str = "mediation_brief", file_to: bool = False) -> dict:
     return {
         "kind": "drafting",
-        "job_id": job_id,
+        "task_id": task_id,
         "matter_id": MATTER,
         "matter_number": "100001",
         "document_class": cls,
@@ -206,7 +206,7 @@ def envelope(job_id: str = "01DRAFTJ0B000000000000000A", cls: str = "mediation_b
     }
 
 
-def make_job(task_dir: Path, cents: int = 0, **kw: Any) -> Path:
+def make_task(task_dir: Path, cents: int = 0, **kw: Any) -> Path:
     task_dir.mkdir(parents=True, exist_ok=True)
     doc = {**envelope(**kw), "slug": "example", "month_cents_used": cents, "allowance_remaining": 5}
     (task_dir / "job.json").write_text(json.dumps(doc), encoding="utf-8")

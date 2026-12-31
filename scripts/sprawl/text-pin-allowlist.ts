@@ -139,7 +139,7 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Money: every module that builds a real model worker calls the paid-run guard or declares itself the paid route.',
   'operator/hermes-smd-overlay/tests/test_no_real_addresses_in_source.py':
     'Privacy: no real addresses in overlay source.',
-  'operator/hermes-smd-overlay/tests/test_lanes_plugin.py':
+  'operator/hermes-smd-overlay/tests/test_work_kinds_plugin.py':
     'Secret: the kinds-of-work plugin never reads os.environ.',
   'operator/hermes-smd-overlay/tests/test_seat_log_level_not_debug.py':
     'Privacy: translate never authors a debug logging level.',
@@ -212,7 +212,7 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Boot: the timezone export is guarded on a non-empty value.',
   'operator/bin/tests/test_provision_image_selection.py':
     'Order: provision deploys the chosen release image.',
-  'operator/bin/tests/test_jobs_runtime.py':
+  'operator/bin/tests/test_tasks_runtime.py':
     'Order: the image build installs requirements before the runner.',
   'operator/bin/tests/test_reconcile_sends.py':
     'Invariant: the scheduled unaudited-send reconcile never narrows to one channel.',
@@ -276,7 +276,7 @@ export const TEXT_PIN_POLICY_SCANS: Readonly<Record<string, string>> = {
     'Contract: every runtime control is bound to a seam or a stage.',
   'operator/bin/tests/test_skills_manifest.py':
     'Contract: the runtime-read set equals the TypeScript policy.',
-  'operator/runners/tasks/tests/test_lane_registries.py':
+  'operator/runners/tasks/tests/test_work_kind_registries.py':
     'Contract: the kind-of-work registries agree with holds.classify.',
   'operator/runners/tasks/tests/test_drafting_firm_rules.py':
     'Contract: firm-rule refusal codes agree.',

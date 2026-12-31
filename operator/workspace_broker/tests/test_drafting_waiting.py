@@ -60,7 +60,7 @@ def seat(tmp_path, monkeypatch):
         # submits a waiting change.
         if envelope["request_ref"] == "<draft@mail.firm.example>":
             return None
-        return {"prior_job_id": revise_of or delivered[-1], "units": []}
+        return {"prior_task_id": revise_of or delivered[-1], "units": []}
 
     monkeypatch.setattr(broker.drafting, "_route", route)
     return broker, db, tmp_path / "q", delivered
@@ -76,12 +76,12 @@ def submit(broker, ref, text="Please change response 3."):
     return call(broker, "drafting_task_submit", envelope=env)
 
 
-def record(broker, job_id, *states):
+def record(broker, task_id, *states):
     for state in states:
         fields = {"folder_id": "f", "delivery": {"files": []}} if state == "delivered" else {}
         if state == "failed":
             fields = {"reason": "audit_unfinished: x"}
-        call(broker, "drafting_task_record", uid=0, job_id=job_id, state=state, fields=fields)
+        call(broker, "drafting_task_record", uid=0, task_id=task_id, state=state, fields=fields)
 
 
 def queued(queue: Path) -> dict[str, dict]:
@@ -89,13 +89,13 @@ def queued(queue: Path) -> dict[str, dict]:
 
 
 def first_revision_running(broker, delivered) -> str:
-    draft = submit(broker, "<draft@mail.firm.example>", "Please draft the responses.")["job_id"]
+    draft = submit(broker, "<draft@mail.firm.example>", "Please draft the responses.")["task_id"]
     record(broker, draft, "running", "delivered")
     delivered.append(draft)
     first = submit(broker, FIRST)
     assert first["accepted"] and first["mode"] == "revise", first
-    record(broker, first["job_id"], "running")
-    return first["job_id"]
+    record(broker, first["task_id"], "running")
+    return first["task_id"]
 
 
 def at(monkeypatch, ref):
@@ -145,7 +145,7 @@ def test_a_change_waiting_for_a_revision_that_failed_is_owed_and_runs_when_it_is
     record(broker, first, "failed")  # a second record of the same ending owes nothing twice
     assert len(smd_owed.open_items(db)["owed"]) == 1
     before = set(queued(queue))
-    assert call(broker, "drafting_task_resume", uid=0, job_id=first, reason="the audit is fixed", by="pat")["queued"]
+    assert call(broker, "drafting_task_resume", uid=0, task_id=first, reason="the audit is fixed", by="pat")["queued"]
     record(broker, first, "running", "delivered")
     (started,) = set(queued(queue)) - before
     assert queued(queue)[started]["message_ref"] == SECOND
@@ -157,7 +157,7 @@ def test_the_same_change_sent_twice_while_waiting_is_one_change(seat, monkeypatc
     first = first_revision_running(broker, delivered)
     at(monkeypatch, SECOND)
     a, b = submit(broker, SECOND), submit(broker, SECOND)
-    assert a["job_id"] == b["job_id"]
+    assert a["task_id"] == b["task_id"]
     assert len(drafting_waiting.waiting_on(broker.drafting.ledger, first)) == 1
 
 

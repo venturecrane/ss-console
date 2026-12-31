@@ -116,7 +116,7 @@ def _second_rows(conn: sqlite3.Connection, run: StepRun) -> list[sqlite3.Row]:
     return conn.execute(
         "SELECT * FROM help_requests WHERE job_id = ? AND generation = ? AND step = ? AND cleared_by = 'second' "
         "ORDER BY id",
-        (run.job_id, run.claim.generation, run.step.id),
+        (run.task_id, run.claim.generation, run.step.id),
     ).fetchall()
 
 
@@ -125,7 +125,7 @@ def _ran_since(conn: sqlite3.Connection, run: StepRun, row: sqlite3.Row) -> bool
     after = int(json.loads(row["second_json"] or "{}").get("call") or 0)
     for each in conn.execute(
         "SELECT reply_json FROM calls WHERE job_id = ? AND step = ? AND id > ? AND settled IS NOT NULL",
-        (run.job_id, run.step.id, after),
+        (run.task_id, run.step.id, after),
     ):
         if not ModelReply.from_wire(json.loads(each[0])).usage.get(work.SECOND_RUN):
             return True
@@ -136,7 +136,7 @@ def need(rt: Runtime, conn: sqlite3.Connection, run: StepRun) -> int:
     """The room a consult needs: its ceiling, the settled cost of the runs a rerun sets aside, and that cost
     again for every paid step after this one (a redraft is checked again)."""
     decl = run.claim.decl
-    aside = work.runs_to_set_aside(conn, run.job_id, run.step.id)
+    aside = work.runs_to_set_aside(conn, run.task_id, run.step.id)
     cost = sum(int(conn.execute("SELECT settled FROM calls WHERE id = ?", (i,)).fetchone()[0] or 0) for i in aside)
     later = decl.order[decl.order.index(run.step.id) + 1 :]
     paid_after = sum(1 for sid in later if decl.step(sid).paid)
@@ -215,7 +215,7 @@ def _consult(rt: Runtime, run: StepRun, stop_code: str, tried: str, rnd: int) ->
     """The consult, paid through the one choke point: (its call id, its answer), the deferral code of a
     run that never got to work, or None when its ceiling did not fit (no cost question is asked for it)."""
     decl = run.claim.decl
-    aside = work.runs_to_set_aside(rt.store.conn, run.job_id, run.step.id)
+    aside = work.runs_to_set_aside(rt.store.conn, run.task_id, run.step.id)
     request = {"second": rnd, "stop": stop_code, "tried": tried, "runs": aside, "timeout_s": decl.second_timeout_s}
     call_key = f"{work.SECOND_KEY}{rnd}"
     cost = _cost(rt, run)
@@ -237,7 +237,7 @@ def _consult(rt: Runtime, run: StepRun, stop_code: str, tried: str, rnd: int) ->
     row = rt.store.conn.execute(
         "SELECT id FROM calls WHERE job_id = ? AND step = ? AND call_key = ? AND settled IS NOT NULL "
         "ORDER BY id DESC LIMIT 1",
-        (run.job_id, run.step.id, call_key),
+        (run.task_id, run.step.id, call_key),
     ).fetchone()
     return int(row[0]), wire["content"].get("answer")
 
@@ -247,15 +247,15 @@ def _rerun(rt: Runtime, run: StepRun, stop_code: str, tried: str, record: dict[s
     and the job back to the queue at the same step, its attempts counted from none."""
     now = rt.now()
     with rt.store.tx() as conn:
-        store.fence(conn, run.job_id, run.claim.epoch)
+        store.fence(conn, run.task_id, run.claim.epoch)
         conn.execute("UPDATE attempts SET ended_at = ?, outcome = 'second' WHERE id = ?", (now, run.attempt_id))
-        kept = {**record, "aside": work.set_aside_last_run(conn, run.job_id, run.step.id)}
+        kept = {**record, "aside": work.set_aside_last_run(conn, run.task_id, run.step.id)}
         cur = conn.execute(
             "INSERT INTO help_requests (job_id, generation, step, stop_code, tried, mode, state, deadline, "
             "clearance_json, opened_at, closed_at, cleared_by, second_json) "
             "VALUES (?, ?, ?, ?, ?, 'clear', 'cleared', ?, ?, ?, ?, 'second', ?)",
             (
-                run.job_id,
+                run.task_id,
                 run.claim.generation,
                 run.step.id,
                 stop_code,
@@ -267,12 +267,12 @@ def _rerun(rt: Runtime, run: StepRun, stop_code: str, tried: str, record: dict[s
                 json.dumps(kept, sort_keys=True),
             ),
         )
-        conn.execute("UPDATE jobs SET attempt = 0 WHERE id = ? AND lease_epoch = ?", (run.job_id, run.claim.epoch))
+        conn.execute("UPDATE jobs SET attempt = 0 WHERE id = ? AND lease_epoch = ?", (run.task_id, run.claim.epoch))
         data = {"step": run.step.id, "help": int(cur.lastrowid or 0), "cause": record["cause"]}
         store.transition(
-            conn, run.job_id, "queued", "second_cleared", now=now, epoch=run.claim.epoch, bump_epoch=True, data=data
+            conn, run.task_id, "queued", "second_cleared", now=now, epoch=run.claim.epoch, bump_epoch=True, data=data
         )
-    crashpoint.hit("second_decided", run.job_id)
+    crashpoint.hit("second_decided", run.task_id)
     return "release"
 
 
@@ -357,7 +357,7 @@ def ctx_second_note(rt: Runtime, run: StepRun) -> dict[str, Any] | None:
     row = rt.store.conn.execute(
         "SELECT clearance_json, cleared_by, second_json FROM help_requests WHERE job_id = ? AND generation = ? "
         "AND step = ? AND state = 'cleared' ORDER BY id DESC LIMIT 1",
-        (run.job_id, run.claim.generation, run.step.id),
+        (run.task_id, run.claim.generation, run.step.id),
     ).fetchone()
     if row is None or row["cleared_by"] != "second":
         return None

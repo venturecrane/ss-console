@@ -398,7 +398,7 @@
         "operator/runners/medchron/medchron/stages/classify.py",
         "operator/runners/medchron/medchron/stages/icd_fetch.py",
         "operator/runners/medchron/tests/medchron_testkit.py",
-        "operator/runners/medchron/tests/test_config_job.py",
+        "operator/runners/medchron/tests/test_config_task.py",
         "operator/runners/medchron/tests/test_decisions_driver.py",
         "operator/runners/medchron/tests/test_upload_daemon.py",
         "operator/skills/medical-chronology-maintainer/SKILL.md",
@@ -623,7 +623,7 @@
         "operator/runners/medchron/medchron/llm.py",
         "operator/runners/medchron/medchron/probes.py",
         "operator/runners/medchron/medchron/stages/base.py",
-        "operator/runners/medchron/tests/test_config_job.py",
+        "operator/runners/medchron/tests/test_config_task.py",
         "operator/runners/medchron/tests/test_decisions_driver.py",
         "operator/runners/medchron/tests/test_limits.py",
         "operator/runners/medchron/tests/test_upload_daemon.py",
@@ -984,7 +984,7 @@
         "operator/runners/medchron/medchron/driver.py",
         "operator/runners/medchron/medchron/limits.py",
         "operator/runners/medchron/medchron/probes.py",
-        "operator/runners/medchron/tests/test_config_job.py",
+        "operator/runners/medchron/tests/test_config_task.py",
         "operator/runners/medchron/tests/test_decisions_driver.py",
         "operator/runners/medchron/tests/test_limits.py",
         "operator/runners/medchron/tests/test_upload_daemon.py",
@@ -3671,7 +3671,7 @@
         "operator/runners/medchron/medchron/stages/repair.py",
         "operator/runners/medchron/medchron/stages/scope.py",
         "operator/runners/medchron/medchron/stages/summarize.py",
-        "operator/runners/medchron/tests/test_config_job.py",
+        "operator/runners/medchron/tests/test_config_task.py",
         "operator/runners/medchron/tests/test_llm_ledger.py",
         "operator/runners/medchron/tests/test_state_budget_dag.py",
         "operator/templates/Dockerfile",
@@ -6381,7 +6381,7 @@
         "operator/runners/medchron/medchron/demand_work_kind.py",
         "operator/runners/medchron/tests/demand_testkit.py",
         "operator/runners/medchron/tests/test_demand.py",
-        "operator/runners/medchron/tests/test_demand_lane.py",
+        "operator/runners/medchron/tests/test_demand_work_kind.py",
         "operator/templates/Dockerfile",
         "operator/templates/entrypoint-demand.sh",
         "operator/templates/entrypoint.sh"
@@ -6523,7 +6523,7 @@
         "operator/runners/medchron/medchron/demand/premise.py",
         "operator/runners/medchron/medchron/demand_work_kind.py",
         "operator/runners/medchron/tests/test_demand.py",
-        "operator/runners/medchron/tests/test_demand_lane.py"
+        "operator/runners/medchron/tests/test_demand_work_kind.py"
       ]
     },
     {
@@ -6723,7 +6723,7 @@
         "operator/runners/medchron/tests/test_drafting_authored_inputs.py",
         "operator/runners/medchron/tests/test_drafting_demand_contract.py",
         "operator/runners/medchron/tests/test_drafting_format_check.py",
-        "operator/runners/medchron/tests/test_drafting_lane.py",
+        "operator/runners/medchron/tests/test_drafting_work_kind.py",
         "operator/runners/medchron/tests/test_drafting_run.py",
         "operator/runners/medchron/tests/test_drafting_units.py",
         "operator/skills/document-library-establishment/SKILL.md",
@@ -6854,7 +6854,7 @@
         "operator/runners/medchron/medchron/litigation/firm.py",
         "operator/runners/medchron/medchron/litigation/gates.py",
         "operator/runners/medchron/medchron/litigation/inventory.py",
-        "operator/runners/medchron/medchron/litigation/job.py",
+        "operator/runners/medchron/medchron/litigation/task.py",
         "operator/runners/medchron/medchron/litigation/manifest.py",
         "operator/runners/medchron/medchron/litigation/outcome.py",
         "operator/runners/medchron/medchron/litigation/parity.py",
@@ -6871,11 +6871,11 @@
         "operator/runners/medchron/medchron/seat_probes.py",
         "operator/runners/medchron/pyproject.toml",
         "operator/runners/medchron/tests/litigation_testkit.py",
-        "operator/runners/medchron/tests/test_drafting_lane.py",
+        "operator/runners/medchron/tests/test_drafting_work_kind.py",
         "operator/runners/medchron/tests/test_litigation_extract.py",
         "operator/runners/medchron/tests/test_litigation_gates.py",
         "operator/runners/medchron/tests/test_litigation_inputs.py",
-        "operator/runners/medchron/tests/test_litigation_lane.py",
+        "operator/runners/medchron/tests/test_litigation_work_kind.py",
         "operator/runners/medchron/tests/test_litigation_parity_book.py",
         "operator/runners/medchron/tests/test_litigation_progress.py",
         "operator/runners/medchron/tests/test_litigation_reads.py",
@@ -6997,7 +6997,7 @@
         "operator/runners/medchron/medchron/config.py",
         "operator/runners/medchron/medchron/stages/scope.py",
         "operator/runners/medchron/medchron/stages/summarize.py",
-        "operator/runners/medchron/tests/test_config_job.py",
+        "operator/runners/medchron/tests/test_config_task.py",
         "operator/runners/medchron/tests/test_finish_stages.py"
       ]
     },
@@ -7065,7 +7065,7 @@
         "operator/runners/medchron/tests/drafting_testkit.py",
         "operator/runners/medchron/tests/test_drafting_attorneys.py",
         "operator/runners/medchron/tests/test_drafting_caption_fix.py",
-        "operator/runners/medchron/tests/test_drafting_lane.py",
+        "operator/runners/medchron/tests/test_drafting_work_kind.py",
         "operator/runners/medchron/tests/test_drafting_units.py",
         "operator/skills/document-drafter/SKILL.md",
         "operator/skills/document-drafter/references/classes-and-markers.md",
@@ -7177,7 +7177,7 @@
         "operator/runners/medchron/medchron/lanes.py",
         "operator/runners/medchron/medchron/negotiation/__init__.py",
         "operator/runners/medchron/medchron/negotiation/extract.py",
-        "operator/runners/medchron/medchron/negotiation/job.py",
+        "operator/runners/medchron/medchron/negotiation/task.py",
         "operator/runners/medchron/medchron/negotiation/notice.py",
         "operator/runners/medchron/medchron/negotiation/rows.py",
         "operator/runners/medchron/medchron/negotiation/run.py",
@@ -7185,9 +7185,9 @@
         "operator/runners/medchron/medchron/negotiation/text.py",
         "operator/runners/medchron/medchron/negotiation_work_kind.py",
         "operator/runners/medchron/tests/test_arrivals.py",
-        "operator/runners/medchron/tests/test_drafting_lane.py",
+        "operator/runners/medchron/tests/test_drafting_work_kind.py",
         "operator/runners/medchron/tests/test_negotiation.py",
-        "operator/runners/medchron/tests/test_negotiation_lane.py",
+        "operator/runners/medchron/tests/test_negotiation_work_kind.py",
         "operator/runners/medchron/tests/test_negotiation_text.py",
         "operator/skills/negotiation-watch/SKILL.md",
         "operator/skills/negotiation-watch/pre_run.py",
@@ -7607,7 +7607,7 @@
         "operator/runners/medchron/medchron/proof_mode.py",
         "operator/runners/medchron/medchron/proof_run.py",
         "operator/runners/medchron/tests/conftest.py",
-        "operator/runners/medchron/tests/test_lane_proof.py",
+        "operator/runners/medchron/tests/test_work_kind_proof.py",
         "operator/templates/Dockerfile",
         "operator/templates/entrypoint-work-kind-proofs.sh",
         "operator/templates/entrypoint.sh",
@@ -7738,18 +7738,18 @@
         "operator/runners/medchron/tests/medchron_testkit.py",
         "operator/runners/medchron/tests/test_decisions_driver.py",
         "operator/runners/medchron/tests/test_demand.py",
-        "operator/runners/medchron/tests/test_demand_lane.py",
+        "operator/runners/medchron/tests/test_demand_work_kind.py",
         "operator/runners/medchron/tests/test_demand_ours_vs_theirs.py",
         "operator/runners/medchron/tests/test_demand_review.py",
-        "operator/runners/medchron/tests/test_drafting_lane.py",
+        "operator/runners/medchron/tests/test_drafting_work_kind.py",
         "operator/runners/medchron/tests/test_drafting_proof.py",
-        "operator/runners/medchron/tests/test_lane_proof.py",
-        "operator/runners/medchron/tests/test_litigation_lane.py",
+        "operator/runners/medchron/tests/test_work_kind_proof.py",
+        "operator/runners/medchron/tests/test_litigation_work_kind.py",
         "operator/runners/medchron/tests/test_litigation_proof.py",
         "operator/runners/medchron/tests/test_litigation_run.py",
         "operator/runners/medchron/tests/test_negotiation.py",
         "operator/runners/medchron/tests/test_negotiation_dryrun.py",
-        "operator/runners/medchron/tests/test_negotiation_lane.py",
+        "operator/runners/medchron/tests/test_negotiation_work_kind.py",
         "operator/runners/medchron/tests/test_negotiation_proof.py",
         "operator/runners/medchron/tests/test_negotiation_summary.py",
         "operator/runners/medchron/tests/test_proof_daemon.py"
@@ -7772,7 +7772,7 @@
         "operator/runners/medchron/medchron/arrivals.py",
         "operator/runners/medchron/medchron/litigation/firm.py",
         "operator/runners/medchron/medchron/litigation/inventory.py",
-        "operator/runners/medchron/medchron/litigation/job.py",
+        "operator/runners/medchron/medchron/litigation/task.py",
         "operator/runners/medchron/tests/test_litigation_inputs.py",
         "operator/runners/medchron/tests/test_litigation_run.py",
         "operator/skills/litigation-status/SKILL.md",
@@ -7800,7 +7800,7 @@
         "operator/customers/ashton-price/lane-proofs.yaml",
         "operator/runners/medchron/medchron/work_kind_proof_cli.py",
         "operator/runners/medchron/medchron/proof_run.py",
-        "operator/runners/medchron/tests/test_lane_proof.py"
+        "operator/runners/medchron/tests/test_work_kind_proof.py"
       ]
     },
     {
@@ -7926,7 +7926,7 @@
         "operator/bin/boot-smoke-test.sh",
         "operator/customers/pilot-smokeball/customer.yaml",
         "operator/runners/medchron/medchron/work_kind_memory.py",
-        "operator/runners/medchron/tests/test_lane_memory.py",
+        "operator/runners/medchron/tests/test_work_kind_memory.py",
         "operator/templates/entrypoint.sh",
         "src/lib/operator/customer-yaml/sections-identity.ts",
         "src/lib/operator/customer-yaml/types.ts",
@@ -7971,7 +7971,7 @@
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/proof_run.py",
-        "operator/runners/medchron/tests/test_lane_proof.py"
+        "operator/runners/medchron/tests/test_work_kind_proof.py"
       ]
     },
     {
@@ -8128,7 +8128,7 @@
       "hasRuntimeRow": false,
       "paths": [
         "operator/runners/medchron/medchron/proof_run.py",
-        "operator/runners/medchron/tests/test_lane_proof.py"
+        "operator/runners/medchron/tests/test_work_kind_proof.py"
       ]
     },
     {
@@ -8506,7 +8506,7 @@
         "operator/bin/work-kind-proof.sh",
         "operator/runners/medchron/medchron/work_kind_proof_cli.py",
         "operator/runners/medchron/medchron/proof_run.py",
-        "operator/runners/medchron/tests/test_lane_proof.py"
+        "operator/runners/medchron/tests/test_work_kind_proof.py"
       ]
     },
     {
@@ -8972,7 +8972,7 @@
         "operator/runners/medchron/medchron/litigation/deadlines/pull.py",
         "operator/runners/medchron/medchron/litigation/deadlines/render.py",
         "operator/runners/medchron/medchron/litigation/deadlines/run.py",
-        "operator/runners/medchron/medchron/litigation/job.py",
+        "operator/runners/medchron/medchron/litigation/task.py",
         "operator/runners/medchron/medchron/litigation/outcome.py",
         "operator/runners/medchron/medchron/litigation_work_kind.py",
         "operator/runners/medchron/tests/test_litigation_deadlines.py",
@@ -9008,7 +9008,7 @@
         "operator/customers/ashton-price/customer.yaml",
         "operator/runners/medchron/medchron/__main__.py",
         "operator/runners/medchron/medchron/work_kind_proof.py",
-        "operator/runners/medchron/medchron/litigation/job.py",
+        "operator/runners/medchron/medchron/litigation/task.py",
         "operator/runners/medchron/medchron/litigation/outcome.py",
         "operator/runners/medchron/medchron/litigation/reassign/__init__.py",
         "operator/runners/medchron/medchron/litigation/reassign/run.py",
@@ -9069,7 +9069,7 @@
         "operator/runners/medchron/medchron/note_by_smd.py",
         "operator/runners/medchron/medchron/note_lane.py",
         "operator/runners/medchron/medchron/proof/watch.py",
-        "operator/runners/medchron/tests/test_drafting_lane.py",
+        "operator/runners/medchron/tests/test_drafting_work_kind.py",
         "operator/runners/medchron/tests/test_note_by_smd.py",
         "operator/skills/smd-note/SKILL.md",
         "operator/templates/Dockerfile",
@@ -11676,7 +11676,7 @@
         "operator/hermes-smd-overlay/tests/test_heartbeat.py",
         "operator/hermes-smd-overlay/tests/test_selftest_check.py",
         "operator/observability/heartbeat-fields.json",
-        "operator/runners/medchron/tests/test_lane_memory.py",
+        "operator/runners/medchron/tests/test_work_kind_memory.py",
         "operator/templates/Dockerfile",
         "operator/templates/entrypoint.sh",
         "operator/templates/gen-image-capabilities.py",
@@ -12182,7 +12182,7 @@
         "operator/runners/medchron/medchron/litigation/deadlines/run.py",
         "operator/runners/medchron/medchron/litigation/firm.py",
         "operator/runners/medchron/medchron/litigation/inventory.py",
-        "operator/runners/medchron/medchron/litigation/job.py",
+        "operator/runners/medchron/medchron/litigation/task.py",
         "operator/runners/medchron/medchron/litigation/outcome.py",
         "operator/runners/medchron/medchron/litigation/people.py",
         "operator/runners/medchron/medchron/litigation/review.py",
@@ -12696,7 +12696,7 @@
         "operator/runners/medchron/medchron/litigation/outcome.py",
         "operator/runners/medchron/medchron/litigation_work_kind.py",
         "operator/runners/medchron/medchron/proof/holds.py",
-        "operator/runners/medchron/tests/test_litigation_lane.py",
+        "operator/runners/medchron/tests/test_litigation_work_kind.py",
         "operator/runners/medchron/tests/test_litigation_list_allowance.py",
         "operator/runners/medchron/tests/test_litigation_rehearse.py",
         "operator/workspace_broker/hold_class.py",
@@ -13416,7 +13416,7 @@
         "operator/hermes-smd-overlay/tests/test_casework_ledger_sync.py",
         "operator/hermes-smd-overlay/tests/test_fleet_facts.py",
         "operator/hermes-smd-overlay/tests/test_heartbeat.py",
-        "operator/hermes-smd-overlay/tests/test_lane_cards.py",
+        "operator/hermes-smd-overlay/tests/test_work_kind_cards.py",
         "operator/hermes-smd-overlay/tests/test_medchron_plugin.py",
         "operator/hermes-smd-overlay/tests/test_participant_fence_anchor.py",
         "operator/hermes-smd-overlay/tests/test_provenance_sources.py",
@@ -13461,11 +13461,11 @@
         "operator/runners/medchron/tests/test_casefile_no_firm_tokens.py",
         "operator/runners/medchron/tests/test_casefile_rehearse_and_inputs.py",
         "operator/runners/medchron/tests/test_casefile_run.py",
-        "operator/runners/medchron/tests/test_drafting_lane.py",
+        "operator/runners/medchron/tests/test_drafting_work_kind.py",
         "operator/runners/medchron/tests/test_hold_classes.py",
-        "operator/runners/medchron/tests/test_lane_memory.py",
-        "operator/runners/medchron/tests/test_lane_proof.py",
-        "operator/runners/medchron/tests/test_lane_registries.py",
+        "operator/runners/medchron/tests/test_work_kind_memory.py",
+        "operator/runners/medchron/tests/test_work_kind_proof.py",
+        "operator/runners/medchron/tests/test_work_kind_registries.py",
         "operator/runners/medchron/tests/test_note_by_smd.py",
         "operator/runners/medchron/tests/test_stop_cut_short.py",
         "operator/skills/case-file-manager/SKILL.md",
@@ -14198,8 +14198,8 @@
         "operator/runners/medchron/medchron/skill_load.py",
         "operator/runners/medchron/tests/test_casefile_lane.py",
         "operator/runners/medchron/tests/test_litigation_deadlines.py",
-        "operator/runners/medchron/tests/test_litigation_lane.py",
-        "operator/runners/medchron/tests/test_negotiation_lane.py",
+        "operator/runners/medchron/tests/test_litigation_work_kind.py",
+        "operator/runners/medchron/tests/test_negotiation_work_kind.py",
         "operator/runners/medchron/tests/test_note_by_smd.py",
         "operator/runners/medchron/tests/test_skill_load.py"
       ]
@@ -14307,7 +14307,7 @@
         "operator/runners/medchron/medchron/stages/vision.py",
         "operator/runners/medchron/medchron/unopened.py",
         "operator/runners/medchron/tests/medchron_testkit.py",
-        "operator/runners/medchron/tests/test_locked_pdf_every_lane.py",
+        "operator/runners/medchron/tests/test_locked_pdf_every_work_kind.py",
         "operator/runners/medchron/tests/test_paid_stages.py"
       ]
     },
@@ -14716,7 +14716,7 @@
         "operator/runners/medchron/medchron/litigation/discovery12/proof.py",
         "operator/runners/medchron/medchron/litigation/discovery12/run.py",
         "operator/runners/medchron/medchron/litigation/discovery12/sections.py",
-        "operator/runners/medchron/medchron/litigation/job.py",
+        "operator/runners/medchron/medchron/litigation/task.py",
         "operator/runners/medchron/medchron/litigation/printout.py",
         "operator/runners/medchron/medchron/litigation_work_kind.py",
         "operator/runners/medchron/tests/test_litigation_discovery12.py",
@@ -15083,7 +15083,7 @@
         "operator/hermes-smd-overlay/shared/capabilities.py",
         "operator/hermes-smd-overlay/tests/test_capabilities.py",
         "operator/runners/medchron/medchron/lanes.py",
-        "operator/runners/medchron/tests/test_authored_lanes.py",
+        "operator/runners/medchron/tests/test_authored_work_kinds.py",
         "operator/templates/Dockerfile",
         "operator/templates/entrypoint-work-kinds.sh",
         "operator/templates/entrypoint-negotiation.sh",
@@ -15143,7 +15143,7 @@
         "operator/customers/smd-staging/customer.yaml",
         "operator/hermes-smd-overlay/tests/test_capabilities.py",
         "operator/runners/medchron/medchron/lanes.py",
-        "operator/runners/medchron/tests/test_authored_lanes.py",
+        "operator/runners/medchron/tests/test_authored_work_kinds.py",
         "operator/templates/entrypoint-work-kinds.sh",
         "operator/templates/entrypoint.sh",
         "tests/operator-entrypoint.test.ts"
@@ -15192,7 +15192,7 @@
         "operator/bin/tests/test_fleet_bundles.py",
         "operator/bin/tests/test_fleet_skills_tick.py",
         "operator/bin/tests/test_fleet_tick.py",
-        "operator/bin/tests/test_jobs_runtime.py",
+        "operator/bin/tests/test_tasks_runtime.py",
         "operator/hermes-smd-overlay/shared/heartbeat.py",
         "operator/hermes-smd-overlay/tests/test_fleet_facts.py",
         "operator/observability/heartbeat-fields.json",
@@ -15316,7 +15316,7 @@
         "operator/bin/lib/fleet/remote_busy_probe.py",
         "operator/bin/tests/test_fleet_busy.py",
         "operator/runners/medchron/medchron/lanes.py",
-        "operator/runners/medchron/tests/test_authored_lanes.py"
+        "operator/runners/medchron/tests/test_authored_work_kinds.py"
       ]
     },
     {
@@ -15761,7 +15761,7 @@
         "operator/bin/tests/test_ci_coverage_conformance.py",
         "operator/bin/tests/test_ci_publish_bundle.py",
         "operator/bin/tests/test_fleet_skills.py",
-        "operator/bin/tests/test_jobs_runtime.py",
+        "operator/bin/tests/test_tasks_runtime.py",
         "operator/runners/medchron/tests/test_update_e2e.py",
         "operator/templates/Dockerfile",
         "operator/templates/entrypoint-bundles.sh",
@@ -16074,7 +16074,7 @@
         "operator/bin/lib/stage-records-inputs.sh",
         "operator/bin/provision-customer.sh",
         "operator/bin/tests/test_fleet_parts.py",
-        "operator/bin/tests/test_jobs_runtime.py",
+        "operator/bin/tests/test_tasks_runtime.py",
         "operator/bin/tests/test_requirements_pins.py",
         "operator/connectors/_contract/README.md",
         "operator/connectors/_contract/pyproject.toml",
@@ -16129,10 +16129,10 @@
         "operator/hermes-smd-overlay/tests/test_capabilities.py",
         "operator/hermes-smd-overlay/tests/test_capabilities_gateway_equivalence.py",
         "operator/hermes-smd-overlay/tests/test_heartbeat.py",
-        "operator/hermes-smd-overlay/tests/test_lane_cards.py",
+        "operator/hermes-smd-overlay/tests/test_work_kind_cards.py",
         "operator/hermes-smd-overlay/tests/test_matter_file_reply.py",
         "operator/hermes-smd-overlay/tests/test_medchron_plugin.py",
-        "operator/hermes-smd-overlay/tests/test_records_lane_overlay.py",
+        "operator/hermes-smd-overlay/tests/test_records_work_kind_overlay.py",
         "operator/hermes-smd-overlay/tests/test_request_cards.py",
         "operator/hermes-smd-overlay/tests/test_tool_schema_contract.py",
         "operator/runners/medchron/medchron/__main__.py",
@@ -16156,10 +16156,10 @@
         "operator/runners/medchron/medchron/records/run.py",
         "operator/runners/medchron/medchron/records_lane.py",
         "operator/runners/medchron/tests/records_testkit.py",
-        "operator/runners/medchron/tests/test_authored_lanes.py",
-        "operator/runners/medchron/tests/test_drafting_lane.py",
+        "operator/runners/medchron/tests/test_authored_work_kinds.py",
+        "operator/runners/medchron/tests/test_drafting_work_kind.py",
         "operator/runners/medchron/tests/test_hold_classes.py",
-        "operator/runners/medchron/tests/test_lane_memory.py"
+        "operator/runners/medchron/tests/test_work_kind_memory.py"
       ]
     },
     {
@@ -16414,7 +16414,7 @@
         "operator/bin/tests/test_ci_coverage_conformance.py",
         "operator/bin/tests/test_ci_publish_bundle.py",
         "operator/bin/tests/test_fleet_bundles.py",
-        "operator/bin/tests/test_jobs_runtime.py",
+        "operator/bin/tests/test_tasks_runtime.py",
         "operator/bin/tests/test_requirements_pins.py",
         "operator/bin/tests/test_runtime_control_conformance.py",
         "operator/connectors/_contract/README.md",
@@ -16554,11 +16554,11 @@
         "operator/runners/tasks/tasks/drafting/run.py",
         "operator/runners/tasks/tasks/drafting_work_kind.py",
         "operator/runners/tasks/tasks/resume.py",
-        "operator/runners/tasks/tests/test_drafting_evidence_lane.py",
+        "operator/runners/tasks/tests/test_drafting_evidence_work_kind.py",
         "operator/runners/tasks/tests/test_drafting_evidence_proof_defects.py",
         "operator/runners/tasks/tests/test_drafting_proof_tools.py",
         "operator/runners/tasks/tests/test_drafting_review_first.py",
-        "operator/runners/tasks/tests/test_lane_proof.py",
+        "operator/runners/tasks/tests/test_work_kind_proof.py",
         "operator/templates/drafting/proof/runner_path.py",
         "operator/templates/drafting/proof/score_draft.py",
         "operator/templates/drafting/proof/scorer.py",
@@ -16701,7 +16701,7 @@
         "operator/bin/lib/fleet/preflight.py",
         "operator/bin/lib/fleet/rollout.py",
         "operator/bin/lib/fleet/tick.py",
-        "operator/bin/tests/test_fleet_accept_lane_inputs.py",
+        "operator/bin/tests/test_fleet_accept_work_kind_inputs.py",
         "operator/fleet/work-kind-inputs-accepted.yaml"
       ]
     },
@@ -16745,7 +16745,7 @@
       "number": 3754,
       "class": "none",
       "hasRuntimeRow": false,
-      "paths": ["operator/bin/tests/test_fleet_accept_lane_inputs.py"]
+      "paths": ["operator/bin/tests/test_fleet_accept_work_kind_inputs.py"]
     },
     {
       "number": 3755,
@@ -16768,7 +16768,7 @@
         "operator/runners/tasks/tasks/smd_stop.py",
         "operator/runners/tasks/tasks/stop.py",
         "operator/runners/tasks/tasks/stop_request.py",
-        "operator/runners/tasks/tests/test_smd_job_stop.py"
+        "operator/runners/tasks/tests/test_smd_task_stop.py"
       ]
     },
     {
@@ -17137,7 +17137,7 @@
         "operator/bin/lib/fleet/preflight.py",
         "operator/bin/lib/fleet/rollout.py",
         "operator/bin/lib/fleet/tick.py",
-        "operator/bin/tests/test_fleet_accept_lane_inputs.py",
+        "operator/bin/tests/test_fleet_accept_work_kind_inputs.py",
         "operator/bin/tests/test_fleet_tick.py",
         "operator/fleet/work-kind-inputs-accepted.yaml"
       ]
@@ -17237,7 +17237,7 @@
         "operator/bin/lib/fleet/cli.py",
         "operator/bin/lib/fleet/work_kind_validate.py",
         "operator/bin/lib/fleet/preflight.py",
-        "operator/bin/tests/test_fleet_lane_validate.py",
+        "operator/bin/tests/test_fleet_work_kind_validate.py",
         "operator/fleet/work-kind-inputs-accepted.yaml"
       ]
     },
@@ -17451,7 +17451,7 @@
         "operator/hermes-smd-overlay/shared/tasks_client.py",
         "operator/hermes-smd-overlay/shared/request_index.py",
         "operator/hermes-smd-overlay/tests/test_drafting_add_to_request.py",
-        "operator/hermes-smd-overlay/tests/test_lanes_plugin.py",
+        "operator/hermes-smd-overlay/tests/test_work_kinds_plugin.py",
         "operator/hermes-smd-overlay/tests/test_tool_schema_contract.py",
         "operator/runners/tasks/tasks/child.py",
         "operator/runners/tasks/tasks/daemon.py",
@@ -17604,14 +17604,14 @@
         "operator/hermes-smd-overlay/shared/msgraph_broker.py",
         "operator/hermes-smd-overlay/shared/review_task.py",
         "operator/hermes-smd-overlay/tests/test_matter_file_review.py",
-        "operator/hermes-smd-overlay/tests/test_review_job.py",
+        "operator/hermes-smd-overlay/tests/test_review_task.py",
         "operator/runners/tasks/tasks/daemon.py",
         "operator/runners/tasks/tasks/rewake.py",
         "operator/runners/tasks/tests/test_rewake.py",
         "operator/workspace_broker/delivery_proof.py",
         "operator/workspace_broker/hand_reply.py",
         "operator/workspace_broker/reply_binding.py",
-        "operator/workspace_broker/tests/test_hand_reply_is_the_jobs_reply.py",
+        "operator/workspace_broker/tests/test_hand_reply_is_the_tasks_reply.py",
         "operator/workspace_broker/thread_answered.py",
         "operator/workspace_broker/transmit_verbs.py"
       ]
@@ -17653,7 +17653,7 @@
         "operator/runners/tasks/tasks/retention.py",
         "operator/runners/tasks/tasks/smd_stop.py",
         "operator/runners/tasks/tasks/stop.py",
-        "operator/runners/tasks/tests/test_smd_job_stop.py",
+        "operator/runners/tasks/tests/test_smd_task_stop.py",
         "operator/runners/tasks/tests/test_smd_stop_queued.py"
       ]
     },
@@ -17671,8 +17671,8 @@
         "operator/runners/tasks/tasks/work_kind_proof.py",
         "operator/runners/tasks/tasks/proof/gate.py",
         "operator/runners/tasks/tasks/proof/watch.py",
-        "operator/runners/tasks/tests/test_drafting_lane.py",
-        "operator/runners/tasks/tests/test_job_notes.py",
+        "operator/runners/tasks/tests/test_drafting_work_kind.py",
+        "operator/runners/tasks/tests/test_task_notes.py",
         "operator/skills/document-drafter/SKILL.md",
         "operator/workspace_broker/delivery_proof.py",
         "operator/workspace_broker/fixed_wording.py",
@@ -17774,7 +17774,7 @@
       "paths": [
         "operator/hermes-smd-overlay/tests/test_request_cards.py",
         "operator/runners/tasks/tasks/drafting_work_kind.py",
-        "operator/runners/tasks/tests/test_drafting_lane_spend.py",
+        "operator/runners/tasks/tests/test_drafting_work_kind_spend.py",
         "operator/workspace_broker/drafting_ledger.py",
         "operator/workspace_broker/tests/test_drafting_ledger.py"
       ]
@@ -17793,8 +17793,8 @@
         "operator/runners/tasks/tasks/work_kind_proof.py",
         "operator/runners/tasks/tasks/proof/gate.py",
         "operator/runners/tasks/tasks/proof/watch.py",
-        "operator/runners/tasks/tests/test_drafting_lane.py",
-        "operator/runners/tasks/tests/test_job_notes.py",
+        "operator/runners/tasks/tests/test_drafting_work_kind.py",
+        "operator/runners/tasks/tests/test_task_notes.py",
         "operator/skills/document-drafter/SKILL.md",
         "operator/workspace_broker/fixed_wording.py",
         "operator/workspace_broker/task_notes.py",
@@ -17867,7 +17867,7 @@
         "docs/handbook/incident-response.md",
         "operator/runners/tasks/tasks/task_notes.py",
         "operator/runners/tasks/tasks/work_kind_proof.py",
-        "operator/runners/tasks/tasks/medchron/lane.py",
+        "operator/runners/tasks/tasks/medchron/work_kind.py",
         "operator/runners/tasks/tasks/proof/watch.py",
         "operator/runners/tasks/tests/test_chronology_stops.py",
         "operator/runners/tasks/tests/test_upload_daemon.py",
@@ -18265,7 +18265,7 @@
         "operator/hermes-smd-overlay/tests/fixtures/layout_reach/cases.json",
         "operator/hermes-smd-overlay/tests/fixtures/layout_reach/main_compiled.json",
         "operator/hermes-smd-overlay/tests/test_layout_reach.py",
-        "operator/runners/tasks/tests/test_layout_reach_lane.py"
+        "operator/runners/tasks/tests/test_layout_reach_work_kind.py"
       ]
     },
     {
@@ -18403,7 +18403,7 @@
         "operator/templates/Dockerfile",
         "operator/templates/jobs-bundle-commit-probe.py",
         "operator/templates/seat-checks.sh",
-        "operator/templates/tests/test_jobs_bundle_commit_probe.py",
+        "operator/templates/tests/test_tasks_bundle_commit_probe.py",
         "operator/templates/tests/test_selftest.py",
         "scripts/ci-publish-bundle.sh"
       ]
@@ -18427,7 +18427,7 @@
         "operator/hermes-smd-overlay/shared/logic_in_code.py",
         "operator/hermes-smd-overlay/tests/test_capabilities_gateway_equivalence.py",
         "operator/hermes-smd-overlay/tests/test_customer_config.py",
-        "operator/hermes-smd-overlay/tests/test_lanes_plugin.py",
+        "operator/hermes-smd-overlay/tests/test_work_kinds_plugin.py",
         "operator/hermes-smd-overlay/tests/test_library_setup_tool.py",
         "operator/hermes-smd-overlay/tests/test_tool_schema_contract.py",
         "operator/runners/tasks/tasks/__main__.py",
@@ -18437,7 +18437,7 @@
         "operator/runners/tasks/tasks/work_kind_proof.py",
         "operator/runners/tasks/tasks/library_setup/__init__.py",
         "operator/runners/tasks/tasks/library_setup/cli.py",
-        "operator/runners/tasks/tasks/library_setup/job.py",
+        "operator/runners/tasks/tasks/library_setup/task.py",
         "operator/runners/tasks/tasks/library_setup/roster.py",
         "operator/runners/tasks/tasks/library_setup_work_kind.py",
         "operator/runners/tasks/tasks/smd_stop.py",
@@ -18479,7 +18479,7 @@
         "operator/hermes-smd-overlay/plugins/hermes-smd-lanes/library_setup.py",
         "operator/hermes-smd-overlay/shared/action_classes.py",
         "operator/hermes-smd-overlay/shared/tasks_client.py",
-        "operator/hermes-smd-overlay/tests/test_lanes_plugin.py",
+        "operator/hermes-smd-overlay/tests/test_work_kinds_plugin.py",
         "operator/hermes-smd-overlay/tests/test_library_accept.py",
         "operator/hermes-smd-overlay/tests/test_library_accept_intake.py",
         "operator/hermes-smd-overlay/tests/test_library_blank_form.py",
@@ -18490,7 +18490,7 @@
         "operator/runners/tasks/tasks/work_kind_proof.py",
         "operator/runners/tasks/tasks/library_setup/accept.py",
         "operator/runners/tasks/tasks/library_setup/file.py",
-        "operator/runners/tasks/tasks/library_setup/job.py",
+        "operator/runners/tasks/tasks/library_setup/task.py",
         "operator/runners/tasks/tasks/library_setup/make.py",
         "operator/runners/tasks/tasks/library_setup/plan.py",
         "operator/runners/tasks/tasks/library_setup/roster.py",
@@ -18572,7 +18572,7 @@
         "operator/runners/tasks/tasks/drafting/memo_charts.py",
         "operator/runners/tasks/tasks/library_edit/__init__.py",
         "operator/runners/tasks/tasks/library_setup/accept.py",
-        "operator/runners/tasks/tasks/library_setup/job.py",
+        "operator/runners/tasks/tasks/library_setup/task.py",
         "operator/runners/tasks/tasks/library_setup/make.py",
         "operator/runners/tasks/tasks/library_setup_handoff.py",
         "operator/runners/tasks/tasks/library_setup_work_kind.py",
@@ -19171,7 +19171,7 @@
         "operator/runners/tasks/tasks/firmbase/hunt.py",
         "operator/runners/tasks/tasks/library_setup/__init__.py",
         "operator/runners/tasks/tasks/library_setup/accept.py",
-        "operator/runners/tasks/tasks/library_setup/job.py",
+        "operator/runners/tasks/tasks/library_setup/task.py",
         "operator/runners/tasks/tasks/library_setup/make.py",
         "operator/runners/tasks/tasks/library_setup/plan.py",
         "operator/runners/tasks/tasks/library_setup/styles_make.py",

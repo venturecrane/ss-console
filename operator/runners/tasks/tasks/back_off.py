@@ -32,28 +32,28 @@ class BackOff:
         now = self.clock()
         return [j for j in self._in_progress() if float(self._daemon_state(j).get("retry_after") or 0) <= now]
 
-    def _defer(self: Any, job_id: str) -> None:
+    def _defer(self: Any, task_id: str) -> None:
         """Back the job off (1, 2, 4 ... 60 minutes) so a job that keeps
         deferring cannot hold the head of the queue: the next tick claims the
         job behind it (review of #3074)."""
-        n = int(self._daemon_state(job_id).get("deferrals") or 0) + 1
-        self._write_state(job_id, deferrals=n, retry_after=self.clock() + min(60.0 * 2 ** (n - 1), 3600.0))
+        n = int(self._daemon_state(task_id).get("deferrals") or 0) + 1
+        self._write_state(task_id, deferrals=n, retry_after=self.clock() + min(60.0 * 2 ** (n - 1), 3600.0))
 
-    def _run_backing_off(self: Any, job_id: str) -> str:
+    def _run_backing_off(self: Any, task_id: str) -> str:
         try:
-            result = self.run_job(job_id)
+            result = self.run_task(task_id)
         except Exception:  # noqa: BLE001 - one job's crash backs that job off (logged with its trace); it must not wedge the lane's head
-            self._loop_log.exception("%s job %s could not be started; backing it off", self.TASK_WORD, job_id)
+            self._loop_log.exception("%s job %s could not be started; backing it off", self.TASK_WORD, task_id)
             result = "deferred"
         if result == "deferred":
-            self._defer(job_id)
+            self._defer(task_id)
         elif result in ("waiting", "requeued"):
             # Another lane's child is running, or the job is retried after a
             # delay (requeue.py): the lane set retry_after itself, and clearing
             # it fired every retry within seconds (review, 2026-12-03).
             pass
         else:
-            self._write_state(job_id, deferrals=0, retry_after=None)
+            self._write_state(task_id, deferrals=0, retry_after=None)
         return result
 
 

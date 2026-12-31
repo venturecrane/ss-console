@@ -47,10 +47,10 @@ def seat_terms(operator: Path = OPERATOR) -> set[str]:
     return names - {"_template"}
 
 
-def lane_terms(operator: Path = OPERATOR) -> set[str]:
+def work_kind_terms(operator: Path = OPERATOR) -> set[str]:
     """Every lane key in the job-lanes contract and every skill a lane names."""
-    lanes = yaml.safe_load((operator / "contracts" / "work-kinds.yaml").read_text(encoding="utf-8"))["lanes"]
-    return set(lanes) | {str(lane["skill"]) for lane in lanes.values() if lane.get("skill")}
+    work_kinds = yaml.safe_load((operator / "contracts" / "work-kinds.yaml").read_text(encoding="utf-8"))["work_kinds"]
+    return set(work_kinds) | {str(work_kind["skill"]) for work_kind in work_kinds.values() if work_kind.get("skill")}
 
 
 def connector_terms(operator: Path = OPERATOR) -> set[str]:
@@ -80,7 +80,7 @@ def pack_terms(operator: Path = OPERATOR) -> set[str]:
 
 
 def all_terms() -> set[str]:
-    return (seat_terms() | lane_terms() | connector_terms() | pack_terms() | hand_terms()) - set(ordinary_words())
+    return (seat_terms() | work_kind_terms() | connector_terms() | pack_terms() | hand_terms()) - set(ordinary_words())
 
 
 def connector_packages(operator: Path = OPERATOR) -> set[str]:
@@ -236,7 +236,7 @@ def import_problems(pkg: Path) -> list[str]:
 
 
 @pytest.mark.parametrize(
-    "source", [seat_terms, lane_terms, connector_terms, pack_terms, hand_terms], ids=lambda f: f.__name__
+    "source", [seat_terms, work_kind_terms, connector_terms, pack_terms, hand_terms], ids=lambda f: f.__name__
 )
 def test_every_source_yields_terms(source: object) -> None:
     assert source(), f"{source} yields no term: an emptied source would pass the scan silently"  # type: ignore[operator]
@@ -244,7 +244,7 @@ def test_every_source_yields_terms(source: object) -> None:
 
 def test_every_ordinary_word_is_still_a_data_term() -> None:
     """The exemptions cannot rot: a word no longer a seat, lane or connector name leaves the list."""
-    data = seat_terms() | lane_terms() | connector_terms() | pack_terms()
+    data = seat_terms() | work_kind_terms() | connector_terms() | pack_terms()
     stale = sorted(set(ordinary_words()) - data)
     assert stale == [], f"no longer a seat, lane or connector name, take out of ordinary_words: {stale}"
     assert all(reason.strip() for reason in ordinary_words().values())
@@ -329,13 +329,14 @@ def test_planted_rule_breaks_are_named(planted: Path) -> None:
         assert any(p.startswith(path + ":") and needle in p for p in problems), (path, problems)
 
 
-def test_a_one_word_seat_and_a_lane_key_are_named(planted: Path) -> None:
+def test_a_one_word_seat_and_a_work_kind_key_are_named(planted: Path) -> None:
     """Finding 10: names with no hyphen were never collected, so these passed the scan."""
-    lane = sorted(
-        set(yaml.safe_load((OPERATOR / "contracts" / "work-kinds.yaml").read_text())["lanes"]) - set(ordinary_words())
+    work_kind = sorted(
+        set(yaml.safe_load((OPERATOR / "contracts" / "work-kinds.yaml").read_text())["work_kinds"])
+        - set(ordinary_words())
     )[0]
     seat = sorted(s for s in seat_terms() if "-" not in s and s not in ordinary_words())[0]
-    _append(planted / "core" / "drain.py", f"def run_{lane}_lane():\n    return {seat!r}\n")
+    _append(planted / "core" / "drain.py", f"def run_{work_kind}_lane():\n    return {seat!r}\n")
     hits = term_hits(planted, all_terms())
-    assert any(h.startswith("core/drain.py:") and repr(lane) in h for h in hits), hits
+    assert any(h.startswith("core/drain.py:") and repr(work_kind) in h for h in hits), hits
     assert any(h.startswith("core/drain.py:") and repr(seat) in h for h in hits), hits

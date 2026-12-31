@@ -99,7 +99,7 @@ from . import no_hand_filing
 from .forms import saved as form_saved
 from .filed_answers import NO_FILING_REASONS, _Answers, check_answers
 
-REPLY_KIND = "drafting_job"
+REPLY_KIND = "drafting_task"
 #: The ledger state a hand delivery is recorded from: a job that failed, or one
 #: SMD stopped (`tasks.stop` records it `failed` with a `stopped_by_smd:` reason).
 RECORDABLE_FROM = frozenset({"failed"})
@@ -186,7 +186,7 @@ def _twin(d: Any, row: dict[str, Any]) -> str | None:
             continue
         if other.get("document_class") != row.get("document_class"):
             continue
-        full = client._request({"action": "drafting_task_status", "job_id": oid}).get("job") or {}
+        full = client._request({"action": "drafting_task_status", "task_id": oid}).get("job") or {}
         if full.get("request_ref") and full.get("request_ref") == row.get("request_ref"):
             return oid
     return None
@@ -201,7 +201,7 @@ def _stored_files(row: dict[str, Any]) -> list[Any] | None:
 
 def plan(
     d: Any,
-    job_id: str,
+    task_id: str,
     rec: dict[str, Any],
     *,
     notify: bool = False,
@@ -215,12 +215,12 @@ def plan(
     ``notify``; ``quiet`` is the old flag and changes nothing. ``by``: who at
     SMD filed it, on the delivered row's audit (``smd:<by>``)."""
     del quiet
-    facts = parse_record(rec, revision=_is_revision(d, job_id))
+    facts = parse_record(rec, revision=_is_revision(d, task_id))
     files = [{"name": f["name"], "size": f["bytes"], "role": f["role"]} for f in facts["files"]]
-    row = _recordable_row(d, job_id, facts, files)
-    answers = check_answers(d.task_dir(job_id), rec, unchecked_reason=unchecked_reason)
+    row = _recordable_row(d, task_id, facts, files)
+    answers = check_answers(d.task_dir(task_id), rec, unchecked_reason=unchecked_reason)
     stored = {k: v for k, v in answers.items() if k != "why"}  # codes and SMD's reason; the lines are printed only
-    cents = spend.recorded_cents(d.task_dir(job_id), d.WORK_KIND, int(row.get("cents") or 0))
+    cents = spend.recorded_cents(d.task_dir(task_id), d.WORK_KIND, int(row.get("cents") or 0))
     records: list[tuple[str, dict[str, Any]]] = []
     if row.get("state") == "failed":
         records.append(("running", {}))
@@ -239,7 +239,7 @@ def plan(
         }
         records.append(("delivered", delivered))
     email = hand_notify.gate(
-        d.task_dir(job_id),
+        d.task_dir(task_id),
         rec,
         facts["files"],
         notify=notify,
@@ -254,16 +254,16 @@ def plan(
         "delivered_by": "smd",
         "firm_rules_checked": facts["firm_rules_checked"],
     }
-    task = d._compose_wake(job_id, "delivered", wake_fields)
+    task = d._compose_wake(task_id, "delivered", wake_fields)
     return {
-        "job_id": job_id,
+        "task_id": task_id,
         "from_state": row.get("state"),
         "answers": answers,  # whether the served-set answer check covered every draft, and why not
         **email,
         "proof_first": True,
         "records": records,
         "proof": hand_delivery.proof_request(
-            d, job_id, facts["files"], review="released", attempt=watch._attempt(d, job_id)
+            d, task_id, facts["files"], review="released", attempt=watch._attempt(d, task_id)
         ),
         "state": {
             "state": "delivered",
@@ -274,23 +274,23 @@ def plan(
     }
 
 
-def _is_revision(d: Any, job_id: str) -> bool:
+def _is_revision(d: Any, task_id: str) -> bool:
     """Whether the job's envelope is a revision's (its ``revise`` block); unreadable is not one, and
     ``_recordable_row`` refuses that job anyway."""
     try:
-        env = both_names.read_json(Path(d.task_dir(job_id)) / "envelope.json")
+        env = both_names.read_json(Path(d.task_dir(task_id)) / "envelope.json")
     except (OSError, ValueError):
         return False
     return isinstance(env, dict) and bool(env.get("revise"))
 
 
-def _recordable_row(d: Any, job_id: str, facts: dict[str, Any], files: list[dict[str, Any]]) -> dict[str, Any]:
+def _recordable_row(d: Any, task_id: str, facts: dict[str, Any], files: list[dict[str, Any]]) -> dict[str, Any]:
     """The job's ledger row, when this tool may record it. Raises Refused."""
-    first = d.broker.status(job_id)
+    first = d.broker.status(task_id)
     if first is not None and first.get("state") == "held":
         raise Refused(
-            f"job {job_id} is held. Withdraw it first (operator/bin/work-kind-proof.sh <seat> withdraw drafting "
-            f"{job_id} --by <you> --why '<reason>'), then record the delivery; nothing was written"
+            f"job {task_id} is held. Withdraw it first (operator/bin/work-kind-proof.sh <seat> withdraw drafting "
+            f"{task_id} --by <you> --why '<reason>'), then record the delivery; nothing was written"
         )
 
     def ours(row: dict[str, Any]) -> bool:
@@ -298,7 +298,7 @@ def _recordable_row(d: Any, job_id: str, facts: dict[str, Any], files: list[dict
 
     row, _st, _env = hand_delivery.check_task(
         d,
-        job_id,
+        task_id,
         noun="drafting",
         recordable=RECORDABLE_FROM,
         resumable_daemon=ENDED_DAEMON,
@@ -310,7 +310,7 @@ def _recordable_row(d: Any, job_id: str, facts: dict[str, Any], files: list[dict
     twin = _twin(d, row)
     if twin is not None:
         raise Refused(
-            f"job {twin} is live for the same request email and document class; recording {job_id} "
+            f"job {twin} is live for the same request email and document class; recording {task_id} "
             "would collide with it. Nothing was written"
         )
     return row
@@ -320,7 +320,7 @@ def apply(d: Any, p: dict[str, Any]) -> None:
     """The served sets kept first, as the lane keeps a delivery's
     (``drafting_work_kind._report``): a later change pins each filed set to the
     request numbers served (``revise/set_run.py``), never renumbers unchecked."""
-    form_saved.keep(d.run_dir, p["job_id"], d.task_dir(p["job_id"]) / "data", units=False)
+    form_saved.keep(d.run_dir, p["task_id"], d.task_dir(p["task_id"]) / "data", units=False)
     hand_delivery.apply(d, p)
 
 
@@ -332,12 +332,12 @@ def _run_none(d: Any, a: Any) -> int:
     """``--no-hand-filing``: one audit row, after a confirmed dry run."""
     return hand_delivery.run_cli(
         d,
-        lambda lane: no_hand_filing.plan(lane, a.job_id, a.no_hand_filing),
+        lambda work_kind: no_hand_filing.plan(work_kind, a.task_id, a.no_hand_filing),
         dry_run=a.dry_run,
         confirm=a.confirm,
         use_digest=True,
         partial=(BrokerError,),
-        done=f"recorded {a.job_id}: no hand filing ({a.no_hand_filing}); a note in its thread now goes on",
+        done=f"recorded {a.task_id}: no hand filing ({a.no_hand_filing}); a note in its thread now goes on",
         applier=no_hand_filing.apply,
     )
 
@@ -348,22 +348,22 @@ def _run_set(d: Any, a: Any) -> int:
     if a.told:
         return hand_delivery.run_cli(
             d,
-            lambda lane: plan_told(lane, a.job_id, a.set_label),
+            lambda work_kind: plan_told(work_kind, a.task_id, a.set_label),
             dry_run=a.dry_run,
             confirm=a.confirm,
             use_digest=True,
             partial=(BrokerError,),
-            done=f"marked {a.set_label} told on {a.job_id}",
+            done=f"marked {a.set_label} told on {a.task_id}",
             applier=apply_told,
         )
     seen = _Answers()
     return seen.say(
         hand_delivery.run_cli(
             d,
-            lambda lane: seen.keep(
+            lambda work_kind: seen.keep(
                 plan_set(
-                    lane,
-                    a.job_id,
+                    work_kind,
+                    a.task_id,
                     hand_delivery.read_record(a.record),
                     a.set_label,
                     quiet=a.quiet,
@@ -374,7 +374,7 @@ def _run_set(d: Any, a: Any) -> int:
             confirm=a.confirm,
             use_digest=True,
             partial=(BrokerError,),
-            done=f"recorded {a.set_label} on {a.job_id}; "
+            done=f"recorded {a.set_label} on {a.task_id}; "
             + (
                 "no reply (--quiet)"
                 if a.quiet
@@ -387,7 +387,7 @@ def _run_set(d: Any, a: Any) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tasks.drafting.deliver_by_smd", description=(__doc__ or "").split("\n\n")[0])
-    ap.add_argument("job_id")
+    ap.add_argument("task_id")
     ap.add_argument("record", nargs="?", help="JSON: folder_id, files [{file_id, name, bytes, sha256, role}]")
     ap.add_argument(
         "--notify",
@@ -439,10 +439,10 @@ def main(argv: list[str] | None = None) -> int:
     return seen.say(
         hand_delivery.run_cli(
             d,
-            lambda lane: seen.keep(
+            lambda work_kind: seen.keep(
                 plan(
-                    lane,
-                    a.job_id,
+                    work_kind,
+                    a.task_id,
                     hand_delivery.read_record(a.record),
                     notify=a.notify,
                     unchecked_reason=a.unchecked_reason,
@@ -453,7 +453,7 @@ def main(argv: list[str] | None = None) -> int:
             confirm=a.confirm,
             use_digest=True,
             partial=(BrokerError,),
-            done=f"recorded {a.job_id} delivered; {after}",
+            done=f"recorded {a.task_id} delivered; {after}",
             applier=apply,
         )
     )

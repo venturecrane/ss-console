@@ -19,10 +19,10 @@ from . import stop_request, verdict as verdict_mod
 def _report_of(task_dir: Path) -> str:
     """The litigation job's ``report`` as its job file names it (``status``
     when absent or unreadable: the status run then refuses the file itself)."""
-    import json
+    from records_contract import both_names
 
     try:
-        data = json.loads((task_dir / "job.json").read_text(encoding="utf-8"))
+        data = both_names.read_json(task_dir / "job.json")
     except (OSError, ValueError):
         return "status"
     return str(data.get("report") or "status") if isinstance(data, dict) else "status"
@@ -80,7 +80,7 @@ def _cmd_litigate(args: argparse.Namespace) -> int:
     import contextlib
     import json
 
-    from .litigation import firm as lit_firm, job as lit_task, rehearse as lit_rehearse
+    from .litigation import firm as lit_firm, task as lit_task, rehearse as lit_rehearse
     from .litigation.outcome import Verdict
     from .litigation.run import LitigationRun
 
@@ -129,7 +129,7 @@ def _cmd_d12_seed(args: argparse.Namespace) -> int:
     def read_only():
         from .seat import open_seat
 
-        return ReadOnlySeat(open_seat(r.job.slug))
+        return ReadOnlySeat(open_seat(r.task.slug))
 
     with contextlib.redirect_stdout(sys.stderr):
         r = Discovery12Run(

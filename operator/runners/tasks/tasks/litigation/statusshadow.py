@@ -223,7 +223,7 @@ def _build(
             events[m["matter_id"]] = {_key(d): {f: d[f] for f in _FIELDS if f in d} for d in s.get("defendants") or []}
     dump(r.data / _RUN_EVENTS, events)
     return {
-        "job_id": r.job.job_id,
+        "task_id": r.task.task_id,
         "today": r.today.isoformat(),
         "mode": "observe",
         "counts": _counts(rows, list_why, not g["passed"]),
@@ -231,8 +231,8 @@ def _build(
     }
 
 
-def _run_file(state: Path, job_id: str) -> Path:
-    return Path(state) / _DIR / "runs" / f"{job_id}.json"
+def _run_file(state: Path, task_id: str) -> Path:
+    return Path(state) / _DIR / "runs" / f"{task_id}.json"
 
 
 def record(
@@ -249,9 +249,9 @@ def record(
     try:
         doc = _build(r, ms, g, files, saved, hits, discovery)
     except Exception as exc:  # noqa: BLE001 - a measurement must not hold a firm's list
-        doc = {"job_id": r.job.job_id, "today": r.today.isoformat(), "mode": "observe", "error": repr(exc)[:300]}
+        doc = {"task_id": r.task.task_id, "today": r.today.isoformat(), "mode": "observe", "error": repr(exc)[:300]}
         r.log(f"[{_DIR}] no record for this run: {type(exc).__name__}")
-    path = _run_file(r.state, r.job.job_id)
+    path = _run_file(r.state, r.task.task_id)
     path.parent.mkdir(parents=True, exist_ok=True)
     manifest._atomic(path, both_names.stored(doc))
 
@@ -269,7 +269,7 @@ def rates(state: Path) -> dict[str, Any]:
     for p in sorted((Path(state) / _DIR / "runs").glob("*.json")):
         doc = both_names.fields(manifest._read(p))
         if isinstance(doc, dict):
-            runs.append({k: doc.get(k) for k in ("job_id", "today", "error")} | (doc.get("counts") or {}))
+            runs.append({k: doc.get(k) for k in ("task_id", "today", "error")} | (doc.get("counts") or {}))
     total = {k: sum(int(x.get(k) or 0) for x in runs) for k in ("defendants_read", "differ", "would_hold")}
     total["lists_that_would_have_held"] = sum(1 for x in runs if x.get("list_would_hold"))
     total["runs"] = len(runs)

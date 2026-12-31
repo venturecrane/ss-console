@@ -1,11 +1,11 @@
 {
   "$comment": "Written by scripts/sprawl-audit.ts --write-concept-baseline; gated by tests/sprawl-ratchet.test.ts. Lower only.",
   "kind-host-loops": 1,
-  "$kind-host-loops": "target 1 task host plus per-kind hooks. Non-test Python file under operator/runners/tasks/tasks/ defining a `run_job(self` or `tick(self` method.",
+  "$kind-host-loops": "target 1 task host plus per-kind hooks. Non-test Python file under operator/runners/tasks/tasks/ defining a `run_task(self` or `tick(self` method.",
   "verdict-readers": 1,
   "$verdict-readers": "target 1 (one verdict shape, one reader). Non-test Python file under operator/runners/tasks/tasks/ defining read_verdict, read_verdicts or finished_verdict, or a module-level read( beside verdict.json.",
   "kind-ledger-classes": 1,
-  "$kind-ledger-classes": "target 1 ledger class plus per-kind rules. Non-test Python file under operator/workspace_broker/ defining a `record(self, job_id` method.",
+  "$kind-ledger-classes": "target 1 ledger class plus per-kind rules. Non-test Python file under operator/workspace_broker/ defining a `record(self, task_id` method.",
   "firm-settings-loaders": 2,
   "$firm-settings-loaders": "target 1 loader over declared keys. Non-test Python file under operator/runners/tasks/tasks/ declaring its own `*ConfigError` class and a module-level `load(`.",
   "paid-session-setups": 1,

@@ -68,7 +68,7 @@ DEFAULT_MEMORY = 1024 * 1024 * 1024
 SKILL = "litigation-status"
 #: The demand cgroup's other children, declared
 #: once as ``waits_for`` in operator/contracts/work-kinds.yaml (work-health reads it).
-BUSY_PIDS = tuple(work_kinds.KIND_CHILD_PID[lane] for lane in work_kinds.KIND_WAITS_FOR["litigation"])
+BUSY_PIDS = tuple(work_kinds.KIND_CHILD_PID[work_kind] for work_kind in work_kinds.KIND_WAITS_FOR["litigation"])
 BUSY_RETRY_SECONDS = 30.0
 HEARTBEAT_SECONDS = 30.0
 #: The deadlines report's file names (``litigation/deadlines/book.py``), the
@@ -82,28 +82,28 @@ class LitigationBroker:
     def __init__(self, client: BrokerClient) -> None:
         self.client = client
 
-    def status(self, job_id: str) -> dict[str, Any] | None:
-        return self.client._request({"action": "litigation_task_status", "job_id": job_id}).get("job")
+    def status(self, task_id: str) -> dict[str, Any] | None:
+        return self.client._request({"action": "litigation_task_status", "task_id": task_id}).get("job")
 
-    def record(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
+    def record(self, task_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
         return self.client._request(
-            {"action": "litigation_task_record", "job_id": job_id, "state": state, "fields": fields}
+            {"action": "litigation_task_record", "task_id": task_id, "state": state, "fields": fields}
         )
 
-    def list_allowance(self, job_id: str) -> dict[str, Any]:
+    def list_allowance(self, task_id: str) -> dict[str, Any]:
         """The cycle's status-list allowance without this job. A missing value
         raises: the lane defers rather than run a list it cannot meter."""
-        v = self.client._request({"action": "litigation_task_status", "exclude_job_id": job_id}).get("list_allowance")
+        v = self.client._request({"action": "litigation_task_status", "exclude_task_id": task_id}).get("list_allowance")
         if not isinstance(v, dict) or not isinstance(v.get("authored"), bool):
             raise BrokerError("litigation_task_status carried no list_allowance; the list cannot be metered")
         return v
 
-    def month_cents(self, exclude_job_id: str) -> int:
+    def month_cents(self, exclude_task_id: str) -> int:
         """This Pacific month's litigation spend. A missing value raises: the
         lane defers rather than run unmetered.
         The job itself is left out (``exclude_job_id``): its child adds its
         own spend, so a resumed job is counted once, not twice."""
-        v = self.client._request({"action": "litigation_task_status", "exclude_job_id": exclude_job_id}).get(
+        v = self.client._request({"action": "litigation_task_status", "exclude_task_id": exclude_task_id}).get(
             "month_cents"
         )
         if not isinstance(v, int) or isinstance(v, bool) or v < 0:
@@ -133,48 +133,48 @@ class LitigationWorkKind(DraftingWorkKind):
     BUSY_RETRY_SECONDS = BUSY_RETRY_SECONDS
     BUSY_PIDS = BUSY_PIDS
 
-    def task_doc(self, job_id: str, envelope: dict[str, Any] | None = None) -> dict[str, Any]:
+    def task_doc(self, task_id: str, envelope: dict[str, Any] | None = None) -> dict[str, Any]:
         """The child's ``job.json``: the envelope stamped with the slug, the month's litigation spend and the
         two caps from ``litigation-firm.yaml``. The firm's workspace reads the same document
         (``litigation/workspace_task.py`` ``inputs``), so both routes run a job from one stamp. ``envelope``:
         the job's envelope as given (a dry read of a job never taken, whose job dir holds none yet)."""
         from .litigation import firm as lit_firm
 
-        env = envelope if envelope is not None else both_names.read_json(self.task_dir(job_id) / "envelope.json")
+        env = envelope if envelope is not None else both_names.read_json(self.task_dir(task_id) / "envelope.json")
         firm = lit_firm.load(self.inputs_dir)
         return {
             **env,
-            "job_id": job_id,
+            "task_id": task_id,
             "kind": "litigation",
             "slug": self.customer_slug,
-            "month_cents_used": self.broker.month_cents(job_id),
+            "month_cents_used": self.broker.month_cents(task_id),
             "per_job_cap_usd": float(firm.data["per_job_cap_usd"]),
             "monthly_budget_usd": float(firm.data["monthly_budget_usd"]),
         }
 
-    def _write_job(self, job_id: str) -> Path:
-        jd = self.task_dir(job_id)
-        doc = self.task_doc(job_id)
+    def _write_task(self, task_id: str) -> Path:
+        jd = self.task_dir(task_id)
+        doc = self.task_doc(task_id)
         (jd / "data").mkdir(exist_ok=True)
         (jd / "job.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
         self._chown_child(jd)
         return jd
 
-    def _before_start(self, job_id: str) -> str | None:
-        gated = self._gate(job_id)
-        return gated if gated is not None else self._allowance_hold(job_id)
+    def _before_start(self, task_id: str) -> str | None:
+        gated = self._gate(task_id)
+        return gated if gated is not None else self._allowance_hold(task_id)
 
-    def _start(self, job_id: str) -> Path | None:
+    def _start(self, task_id: str) -> Path | None:
         """A move queued before moves waited for a yes is ended by the broker at its first record, and SMD told
         (``litigation_verbs.litigation_dispatch``): it ends here too, and is not tried again."""
-        jd = super()._start(job_id)
-        if jd is None and "approved" not in (self._envelope(job_id).get("reassign") or {"approved": None}):
+        jd = super()._start(task_id)
+        if jd is None and "approved" not in (self._envelope(task_id).get("reassign") or {"approved": None}):
             try:
-                ended = (self.broker.status(job_id) or {}).get("state") == "failed"
+                ended = (self.broker.status(task_id) or {}).get("state") == "failed"
             except BrokerError:
                 ended = False  # the broker did not answer: tried again
             if ended:
-                self._write_state(job_id, state="failed", finished_at=self.clock())
+                self._write_state(task_id, state="failed", finished_at=self.clock())
         return jd
 
     def _inputs_error(self) -> Exception | None:
@@ -186,7 +186,7 @@ class LitigationWorkKind(DraftingWorkKind):
             return exc
         return None
 
-    def _work_kind_env(self, job_id: str) -> dict[str, str]:
+    def _work_kind_env(self, task_id: str) -> dict[str, str]:
         out: dict[str, str] = page_store_mod.child_env()
         if self.inputs_dir:
             out[INPUTS_ENV] = str(pin_env(self.inputs_dir))
@@ -194,22 +194,22 @@ class LitigationWorkKind(DraftingWorkKind):
             out[STATE_ENV] = str(self.state_dir)
         return out
 
-    def _allowance_reason(self, job_id: str, envelope: dict[str, Any] | None = None) -> str | None:
+    def _allowance_reason(self, task_id: str, envelope: dict[str, Any] | None = None) -> str | None:
         """The ``list_allowance:`` hold reason when this status list may not
         start, else None. Raises ``BrokerError`` when the broker cannot say.
         ``envelope``: as given, in place of the job dir's (``job_doc``)."""
         if proof_watch.in_proof_run(self):
             return None  # a proof run's twin files nothing and is never delivered
         try:
-            env = envelope if envelope is not None else both_names.read_json(self.task_dir(job_id) / "envelope.json")
+            env = envelope if envelope is not None else both_names.read_json(self.task_dir(task_id) / "envelope.json")
         except (OSError, ValueError):
             env = {}
         if str(env.get("report") or "status") != "status":
             return None  # the allowance is for status lists only
-        state = self.broker.list_allowance(job_id)
+        state = self.broker.list_allowance(task_id)
         if not state["authored"]:
             return None  # unset: no cap
-        row = (self.broker.status(job_id) or {}).get("row") or {}
+        row = (self.broker.status(task_id) or {}).get("row") or {}
         if row.get("over_allowance_ref"):
             return None  # SMD quoted this list and the firm accepted (root's resubmit)
         if not state.get("readable"):
@@ -219,7 +219,7 @@ class LitigationWorkKind(DraftingWorkKind):
                 "the list was not started"
             )
         used, allowance = int(state.get("used") or 0), int(state.get("allowance") or 0)
-        task_measures.counted(self, job_id, allowance, used)  # the count as it stood, on the job's row
+        task_measures.counted(self, task_id, allowance, used)  # the count as it stood, on the job's row
         if used < allowance or task_measures.lifts(env):
             return None  # within the count, or the seat's limits.mode: proceed
         return (
@@ -227,53 +227,53 @@ class LitigationWorkKind(DraftingWorkKind):
             "are delivered; the list was not started and is held for SMD to quote"
         )
 
-    def _allowance_hold(self, job_id: str) -> str | None:
+    def _allowance_hold(self, task_id: str) -> str | None:
         """Hold a status list past the cycle's allowance before anything runs:
         ``running -> held`` with nothing spent, SMD paged (``proof/watch.settle``
         pages ``limit_held`` for a ``list_allowance:`` reason, and
         ``task_notes`` its one ``job_stopped``). The firm is told nothing
         (Captain, 2026-11-06): the DELIVER turn it wakes is refused its bind."""
         try:
-            reason = self._allowance_reason(job_id)
+            reason = self._allowance_reason(task_id)
             if reason is None:
                 return None
-            self.broker.record(job_id, "running", {})
+            self.broker.record(task_id, "running", {})
         except BrokerError as exc:
-            logger.warning("broker could not meter %s's list allowance, deferring: %s", job_id, exc)
+            logger.warning("broker could not meter %s's list allowance, deferring: %s", task_id, exc)
             return "deferred"
-        cents = spend.recorded_cents(self.task_dir(job_id), self.WORK_KIND, 0)  # a resumed job keeps what it spent
+        cents = spend.recorded_cents(self.task_dir(task_id), self.WORK_KIND, 0)  # a resumed job keeps what it spent
         fields: dict[str, Any] = {"cents": cents, "reason": reason[:500], "stage": "allowance"}
-        state, fields = proof_watch.settle(self, job_id, [], "held", fields)
+        state, fields = proof_watch.settle(self, task_id, [], "held", fields)
         try:
-            self.broker.record(job_id, state, fields)
+            self.broker.record(task_id, state, fields)
         except BrokerError as exc:
-            self._unrecorded(job_id, state, exc)
-        return self._close(job_id, state, fields)
+            self._unrecorded(task_id, state, exc)
+        return self._close(task_id, state, fields)
 
-    def _fail_unconfigured(self, job_id: str, exc: Exception) -> str:
+    def _fail_unconfigured(self, task_id: str, exc: Exception) -> str:
         reason = (
             "config_missing: the litigation firm inputs are not usable on this seat: " + str(exc).split(";")[0][:300]
         )
         try:
-            self.broker.record(job_id, "running", {})
-            cents = spend.recorded_cents(self.task_dir(job_id), self.WORK_KIND, 0)
-            self.broker.record(job_id, "failed", {"cents": cents, "reason": reason, "stage": "config"})
+            self.broker.record(task_id, "running", {})
+            cents = spend.recorded_cents(self.task_dir(task_id), self.WORK_KIND, 0)
+            self.broker.record(task_id, "failed", {"cents": cents, "reason": reason, "stage": "config"})
         except BrokerError as err:
-            logger.error("could not record config_missing for %s: %s", job_id, err)
+            logger.error("could not record config_missing for %s: %s", task_id, err)
             return "deferred"
-        return self._close(job_id, "failed", {"stage": "config", "reason": reason})
+        return self._close(task_id, "failed", {"stage": "config", "reason": reason})
 
-    def _report(self, job_id: str, code: int, out: str) -> str:
-        v = verdict_mod.one(self.task_dir(job_id), out, self.ONE_VERDICT)
+    def _report(self, task_id: str, code: int, out: str) -> str:
+        v = verdict_mod.one(self.task_dir(task_id), out, self.ONE_VERDICT)
         if v is None:
             from .litigation.reassign.write import no_verdict
 
-            v = no_verdict(self.task_dir(job_id), code)
+            v = no_verdict(self.task_dir(task_id), code)
         state = str(v["verdict"])
         fields: dict[str, Any] = {k: v.get(k) for k in ("stage", "folder_id")}
         for k in ("cents", "matters_total", "matters_reread", "flags_new"):
             fields[k] = int(v.get(k) or 0)
-        fields["cents"] = spend.recorded_cents(self.task_dir(job_id), self.WORK_KIND, fields["cents"])
+        fields["cents"] = spend.recorded_cents(self.task_dir(task_id), self.WORK_KIND, fields["cents"])
         fields["files"] = [f for f in v.get("files") or [] if isinstance(f, dict)]
         if isinstance(v.get("counts"), dict):  # the deadlines report's named counts (integers only)
             fields["counts"] = {str(k): int(n) for k, n in v["counts"].items() if isinstance(n, int)}
@@ -283,94 +283,94 @@ class LitigationWorkKind(DraftingWorkKind):
             fields["plan"] = v["plan"]
         if v.get("reason"):
             fields["reason"] = str(v["reason"])[:500]
-        elif state == "delivered" and self._daemon_state(job_id).get("state") == workspace_take.STATE:
+        elif state == "delivered" and self._daemon_state(task_id).get("state") == workspace_take.STATE:
             fields["reason"] = ""  # the take's own reason, left on a delivered row, once told a requester false things
         fields.update(
-            page_store_mod.task_fields(self.task_dir(job_id))
+            page_store_mod.task_fields(self.task_dir(task_id))
         )  # the job's page-store counts, for its audit row
-        state, fields = proof_watch.settle(self, job_id, [v], state, fields)
+        state, fields = proof_watch.settle(self, task_id, [v], state, fields)
         # Read before the ending is recorded: a stop between the record and the wake would cost the client its email.
-        kept = self._kept(job_id, state)
+        kept = self._kept(task_id, state)
         try:
-            self.broker.record(job_id, state, fields)
+            self.broker.record(task_id, state, fields)
         except BrokerError as exc:
-            self._unrecorded(job_id, state, exc)
-        return self._close(job_id, state, fields, kept)
+            self._unrecorded(task_id, state, exc)
+        return self._close(task_id, state, fields, kept)
 
-    def _kept(self, job_id: str, state: str) -> str:
+    def _kept(self, task_id: str, state: str) -> str:
         """What was kept of how the person a delivered one is written to wants the email worded."""
-        requester = str(self._envelope(job_id).get("requester") or "")
+        requester = str(self._envelope(task_id).get("requester") or "")
         return knowledge.for_email(self.WORK_KIND, requester) if state == "delivered" else ""
 
-    def _unrecorded(self, job_id: str, state: str, exc: Exception) -> None:
+    def _unrecorded(self, task_id: str, state: str, exc: Exception) -> None:
         """An ending the broker did not take. The seat's own run goes on, its state file keeping it; a task the
         workspace holds is left as it was, for the workspace to say again: closed here over a row that never ended,
         it read as done and its reply was refused for good."""
-        if self._daemon_state(job_id).get("state") == workspace_take.STATE:
+        if self._daemon_state(task_id).get("state") == workspace_take.STATE:
             raise exc
-        logger.error("could not record %s for %s: %s (the state file keeps it)", state, job_id, exc)
+        logger.error("could not record %s for %s: %s (the state file keeps it)", state, task_id, exc)
 
-    def _close(self, job_id: str, state: str, fields: dict[str, Any], kept: str = "") -> str:
+    def _close(self, task_id: str, state: str, fields: dict[str, Any], kept: str = "") -> str:
         """The task ended as its ledger row says: SMD paged on a held or failed one (the firm is told nothing,
         Captain 2026-11-06), then its state and its wake in ONE write, last. Cut short anywhere before that write,
         the task still reads as the workspace's, and :meth:`finish_taken` closes it."""
         reason = fields.get("reason") or None
         if state != "delivered":
-            task_notes.tell(self, job_id, why=f"the job ended {state}", recorded={"state": state, "reason": reason})
+            task_notes.tell(self, task_id, why=f"the job ended {state}", recorded={"state": state, "reason": reason})
         ended: dict[str, Any] = {"state": state, "finished_at": self.clock(), "reason": reason}
-        asked = {"state": state, "reason": reason, "report": self._envelope(job_id).get("report")}
+        asked = {"state": state, "reason": reason, "report": self._envelope(task_id).get("report")}
         if not task_notes.asks(self.WORK_KIND, asked):  # a reassignment's question is the broker's: no turn is woken
-            task = "\n".join(filter(None, [self._compose_wake(job_id, state, fields), kept]))
+            task = "\n".join(filter(None, [self._compose_wake(task_id, state, fields), kept]))
             ended["wake"] = {"pending": True, "attempts": 0, "task": task}
-        self._write_state(job_id, **ended)
+        self._write_state(task_id, **ended)
         return state
 
-    def finish_taken(self, job_id: str, row: dict[str, Any]) -> None:
+    def finish_taken(self, task_id: str, row: dict[str, Any]) -> None:
         """A task the workspace took whose row has ended and which was never closed here: closed from the row,
         which holds all its wake says (``workspace_take.finish_ended``, which holds the task's lock)."""
         state = str(row.get("state") or "")
         if state not in self.ONE_VERDICT:
             return
         if state == "delivered" and row.get("reason"):  # recorded before the first record cleared it (``_report``)
-            self.broker.record(job_id, state, {"reason": ""})
+            self.broker.record(task_id, state, {"reason": ""})
             row = {**row, "reason": ""}
-        self._close(job_id, state, row, self._kept(job_id, state))
-        smd_stop.set_aside_queue_copy(self, job_id, f"ended {state} in the firm's workspace")
-        logger.warning("litigation task %s: its ending (%s) was cut short, and is finished here", job_id, state)
+        self._close(task_id, state, row, self._kept(task_id, state))
+        smd_stop.set_aside_queue_copy(self, task_id, f"ended {state} in the firm's workspace")
+        logger.warning("litigation task %s: its ending (%s) was cut short, and is finished here", task_id, state)
 
     def claim_next(self) -> str | None:
         workspace_take.finish_ended(self)
         return super().claim_next()
 
-    def _envelope(self, job_id: str) -> dict[str, Any]:
+    def _envelope(self, task_id: str) -> dict[str, Any]:
         try:
-            env = both_names.read_json(self.task_dir(job_id) / "envelope.json")
+            env = both_names.read_json(self.task_dir(task_id) / "envelope.json")
         except (OSError, ValueError):
             return {}
         return env if isinstance(env, dict) else {}
 
-    def _compose_wake(self, job_id: str, state: str, fields: dict[str, Any], *, stage: str | None = None) -> str:
+    def _compose_wake(self, task_id: str, state: str, fields: dict[str, Any], *, stage: str | None = None) -> str:
         """Code- and broker-authored text only: counts, ids, sizes. Never a
         file name, a matter fact, or the runner's free-text reason."""
-        env = self._envelope(job_id)
+        env = self._envelope(task_id)
         trig = str(env.get("trigger") or "")
         files = (
             "; ".join(f"{f.get('role') or 'file'} ({int(f.get('size') or 0)} bytes)" for f in fields.get("files") or [])
             or "none"
         )
         if env.get("report") == "deadlines":
-            return self._deadlines_wake(job_id, state, fields, env, trig, stage)
+            return self._deadlines_wake(task_id, state, fields, env, trig, stage)
         if env.get("report") == "reassign":
             from .litigation.reassign import wake as reassign_wake
 
-            verdict = verdict_mod.one(self.task_dir(job_id), "", self.ONE_VERDICT) or {}
+            verdict = verdict_mod.one(self.task_dir(task_id), "", self.ONE_VERDICT) or {}
             return reassign_wake.compose(
-                job_id=job_id, skill=SKILL, state=state, fields=fields, env=env, trig=trig, stage=stage,
+                task_id=task_id, skill=SKILL, state=state, fields=fields, env=env, trig=trig, stage=stage,
                 detail=verdict.get("reassign") or {},
                 hold_line=proof_holds.wake_line("litigation", fields.get("reason")) if state == "held" else None,
             )  # fmt: skip
         lines = [
-            f"Run the {SKILL} skill's DELIVER mode for litigation job {job_id}.",
+            f"Run the {SKILL} skill's DELIVER mode for litigation job {task_id}.",
             load_line(SKILL),
             "Kind: litigation." + (" Report: discovery breakdown." if env.get("report") == "discovery12" else ""),
             f"Trigger: {trig if trig in ('request', 'scheduled') else 'unknown'}.",
@@ -383,7 +383,7 @@ class LitigationWorkKind(DraftingWorkKind):
         if env.get("report") == "discovery12":
             # A count, never a matter: files the reading service declined twice,
             # printed in the breakdown for a hand check (discovery12/run.py).
-            counts = (verdict_mod.one(self.task_dir(job_id), "", self.ONE_VERDICT) or {}).get("counts") or {}
+            counts = (verdict_mod.one(self.task_dir(task_id), "", self.ONE_VERDICT) or {}).get("counts") or {}
             declined = int(counts.get("d12_declined") or 0)
             lines.append(f"Declined by the reading service (marked for a hand check): {declined}.")
         if state != "delivered":
@@ -396,7 +396,7 @@ class LitigationWorkKind(DraftingWorkKind):
         return "\n".join(lines)
 
     def _deadlines_wake(
-        self, job_id: str, state: str, fields: dict[str, Any], env: dict[str, Any], trig: str, stage: str | None
+        self, task_id: str, state: str, fields: dict[str, Any], env: dict[str, Any], trig: str, stage: str | None
     ) -> str:
         """The deadlines report's wake. Code-authored text only: integers, the
         file names this code composed (a fixed template, the date and the job
@@ -410,7 +410,7 @@ class LitigationWorkKind(DraftingWorkKind):
             if DEADLINES_FILE.fullmatch(str(f.get("name") or ""))
         ]
         lines = [
-            f"Run the {SKILL} skill's DELIVER mode for litigation job {job_id}.",
+            f"Run the {SKILL} skill's DELIVER mode for litigation job {task_id}.",
             load_line(SKILL),
             "Kind: litigation. Report: deadlines.",
             f"Trigger: {trig if trig in ('request', 'scheduled') else 'unknown'}.",
@@ -457,12 +457,12 @@ def build_work_kind(d: Daemon) -> LitigationWorkKind | None:
 
 
 def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
-    lane = build_work_kind(d)
-    if lane is None:
+    work_kind = build_work_kind(d)
+    if work_kind is None:
         return None
-    t = threading.Thread(target=lane.run_forever, args=(stop, poll_seconds), name="litigation-kind", daemon=True)
+    t = threading.Thread(target=work_kind.run_forever, args=(stop, poll_seconds), name="litigation-kind", daemon=True)
     t.start()
-    logger.info("litigation lane up: queue=%s jobs=%s", lane.queue, lane.jobs)
+    logger.info("litigation lane up: queue=%s jobs=%s", work_kind.queue, work_kind.tasks)
     return t
 
 

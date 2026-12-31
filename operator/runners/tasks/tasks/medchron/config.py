@@ -311,7 +311,7 @@ class FirmConfig:
         return list(self.get("levers", "batch_stages") or [])
 
     @property
-    def per_job_cap_usd(self) -> float:
+    def per_task_cap_usd(self) -> float:
         return float(self.get("budget", "per_job_cap_usd"))
 
     @property

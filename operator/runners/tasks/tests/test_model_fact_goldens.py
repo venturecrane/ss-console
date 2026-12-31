@@ -81,19 +81,19 @@ def _fixture_firms(tmp: Path) -> dict[str, tuple[Callable[[Any], list[str]], dic
             node = node[p]
         return [(*prefix, k) for k in sorted(node) if isinstance(node[k], str)]
 
-    def written(make: Callable[[Path], Path], lane: str, name: str) -> dict[str, Any]:
-        root = make(tmp / "model-facts" / lane)
+    def written(make: Callable[[Path], Path], work_kind: str, name: str) -> dict[str, Any]:
+        root = make(tmp / "model-facts" / work_kind)
         return yaml.safe_load((root / name).read_text(encoding="utf-8"))
 
     out: dict[str, tuple[Callable[[Any], list[str]], dict[str, Any], list[tuple[str, ...]]]] = {}
-    for lane, validate, data, prefix in (
+    for work_kind, validate, data, prefix in (
         ("drafting", dr.validate, written(drafting_testkit.make_inputs, "drafting", dr.CONFIG_NAME), ("models",)),
         ("demand", dm.validate, written(demand_testkit.make_inputs, "demand", dm.CONFIG_NAME), ("models",)),
         ("litigation", lt.validate, written(litigation_testkit.make_inputs, "litigation", lt.CONFIG_NAME), ("models",)),
         ("medchron", mc.validate, copy.deepcopy(SYNTHETIC_FIRM), ("models", "tiers")),
     ):
-        assert validate(data) == [], f"{lane}: the fixture firm does not validate clean: {validate(data)}"
-        out[lane] = (validate, data, keys(data, *prefix))
+        assert validate(data) == [], f"{work_kind}: the fixture firm does not validate clean: {validate(data)}"
+        out[work_kind] = (validate, data, keys(data, *prefix))
     return out
 
 

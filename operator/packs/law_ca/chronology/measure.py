@@ -57,7 +57,7 @@ class _Paused(Exception):
     """The runner asked for a pause between visits: the step returns Retry and replays its settled runs."""
 
 
-def _job(ctx: Ctx) -> dict[str, Any]:
+def _task(ctx: Ctx) -> dict[str, Any]:
     """What every reading reads: the check step's table, the method's rows and packets, the visits' pages."""
     planned, cut, merged = ctx.result_of("pages"), ctx.result_of("visits"), ctx.result_of("merge")
     raw = json.loads(ctx.kept(merged["rows"]))
@@ -75,22 +75,22 @@ def _job(ctx: Ctx) -> dict[str, Any]:
     }
 
 
-def _queue(job: dict[str, Any], texts: dict[str, EP.Parts], rng: random.Random, wanted: int, only: list[str] | None,
+def _queue(task: dict[str, Any], texts: dict[str, EP.Parts], rng: random.Random, wanted: int, only: list[str] | None,
            exclude: set[str]) -> list[str]:  # fmt: skip
-    return list(only) if only is not None else MR.visits_for(job, texts, wanted, rng, exclude)
+    return list(only) if only is not None else MR.visits_for(task, texts, wanted, rng, exclude)
 
 
-def reading(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts], name: str, wanted: int,
+def reading(ctx: Ctx, runs: Runs, task: dict[str, Any], texts: dict[str, EP.Parts], name: str, wanted: int,
             only: list[str] | None = None, exclude: frozenset[str] = frozenset()) -> MR.Count:  # fmt: skip
     """One reading: visits taken to ``wanted`` rows (0: every visit of ``only``, or all), read by both readers,
     code's counts. A visit whose reader left no usable answer twice is dropped and the next one drawn."""
-    rng = random.Random(MR.seed(job["merged"], name))
-    queue, taken, count = _queue(job, texts, rng, wanted, only, set(exclude)), [], MR.Count()
+    rng = random.Random(MR.seed(task["merged"], name))
+    queue, taken, count = _queue(task, texts, rng, wanted, only, set(exclude)), [], MR.Count()
     pages = 0
     while queue and not (wanted and sum(v.rows for v in taken) >= wanted) and pages < MR.MAX_PAGES:
         vid = queue.pop(0)
         room = MR.MAX_PAGES - pages if wanted else 0
-        v = MR.take_visit(vid, texts, job["rows"].get(vid) or [], job["packets"][vid], job["hd"], room, rng)
+        v = MR.take_visit(vid, texts, task["rows"].get(vid) or [], task["packets"][vid], task["hd"], room, rng)
         if v.chunks:
             taken.append(v)
             pages += len(v.pages())
@@ -99,12 +99,12 @@ def reading(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts
         raise Void(f"reading {name}: no sentence read states one value of its own, so no control could be planted")
     answers: dict[str, Any] = {}
     kept: list[MR.Visit] = []
-    MR.prefetch(runs, name, taken, job["version"])
+    MR.prefetch(runs, name, taken, task["version"])
     for v in taken:
         if ctx.should_pause():
             raise _Paused
         try:
-            answers[v.vid] = MR.read(runs, name, v, job["version"])
+            answers[v.vid] = MR.read(runs, name, v, task["version"])
             kept.append(v)
         except Failed as exc:
             if v is planted:
@@ -116,7 +116,7 @@ def reading(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts
     return count
 
 
-def repair(runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts], missed: list[dict[str, Any]]) -> tuple[dict[str, EP.Parts], dict[str, list[tuple[str, int]]]]:  # fmt: skip
+def repair(runs: Runs, task: dict[str, Any], texts: dict[str, EP.Parts], missed: list[dict[str, Any]]) -> tuple[dict[str, EP.Parts], dict[str, list[tuple[str, int]]]]:  # fmt: skip
     """The confirmed misses through the reviser, as its first instruction: the entries changed (as parts), and
     the pages each one's inserted additions cite."""
     changed: dict[str, EP.Parts] = {}
@@ -126,10 +126,10 @@ def repair(runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts], missed: 
         asked.setdefault(m["vid"], ("revise:bar", {}))[1].setdefault((m["file"], m["p"]), []).append(m["fact"])
     vids = sorted(asked)
     # The repair is the reviser's run: it follows the firm's batch setting for ``revise``.
-    VR.prefetch(runs, [(v, job["rows"].get(v) or [], texts[v], job["packets"][v]) for v in vids], asked)
+    VR.prefetch(runs, [(v, task["rows"].get(v) or [], texts[v], task["packets"][v]) for v in vids], asked)
     for vid in vids:
-        rows = job["rows"].get(vid) or []
-        parts, _counts, pages = VR.revise_entry(runs, vid, rows, texts[vid], job["hd"], job["packets"][vid], asked[vid])  # fmt: skip
+        rows = task["rows"].get(vid) or []
+        parts, _counts, pages = VR.revise_entry(runs, vid, rows, texts[vid], task["hd"], task["packets"][vid], asked[vid])  # fmt: skip
         if EP.render(parts) != EP.render(texts[vid]):
             changed[vid], added[vid] = parts, pages
     return changed, added
@@ -151,11 +151,11 @@ def rebuilt(checked: dict[str, Any], form: dict[str, Any], changed: dict[str, st
     return out
 
 
-def _changed_parts(job: dict[str, Any], judged: dict[str, Any]) -> dict[str, EP.Parts]:
+def _changed_parts(task: dict[str, Any], judged: dict[str, Any]) -> dict[str, EP.Parts]:
     """The changed entries as parts: as the measure kept them, or read from the text a hold saved before
     2026-12-10 kept alone."""
     held = judged.get("changed_parts") or {}
-    return {vid: EP.from_json(held[vid]) if vid in held else EP.parse(text, job["hd"], job["names"].get(vid, ()))
+    return {vid: EP.from_json(held[vid]) if vid in held else EP.parse(text, task["hd"], task["names"].get(vid, ()))
             for vid, text in judged["changed"].items()}  # fmt: skip
 
 
@@ -172,13 +172,13 @@ def _met(count: MR.Count, whole: bool) -> bool:
     return miss < MR.BAR and wrong < MR.BAR
 
 
-def _judge(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts], bar: dict[str, Any]) -> dict[str, Any]:  # fmt: skip
+def _judge(ctx: Ctx, runs: Runs, task: dict[str, Any], texts: dict[str, EP.Parts], bar: dict[str, Any]) -> dict[str, Any]:  # fmt: skip
     """Every reading the rule asks for, each one's counts added to ``bar`` as found; the bar and the entries
     changed, ``met`` true or false."""
-    total = sum(len(job["rows"].get(v) or []) for v in texts)
+    total = sum(len(task["rows"].get(v) or []) for v in texts)
     whole = total < MR.FACTS_WANTED
     bar |= {"basis": "whole" if whole else "rate", "readings": [], "repaired": {}}
-    first = reading(ctx, runs, job, texts, "1", 0 if whole else MR.FACTS_WANTED)
+    first = reading(ctx, runs, task, texts, "1", 0 if whole else MR.FACTS_WANTED)
     bar["readings"].append(first.record())
     changed: dict[str, str] = {}
     added: dict[str, list[tuple[str, int]]] = {}
@@ -193,14 +193,14 @@ def _judge(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts]
             "added": added,
         }
     if first.missed:
-        fixed, added = repair(runs, job, texts, first.missed)
+        fixed, added = repair(runs, task, texts, first.missed)
         texts = {**texts, **fixed}
         changed = {vid: EP.render(p) for vid, p in fixed.items()}
         bar |= {"changed": changed, "added": added, "changed_parts": EP.as_json(fixed)}
     bar["repaired"] = {"facts": len(first.missed), "visits": len({m["vid"] for m in first.missed}),
                        "entries_changed": len(changed)}  # fmt: skip
     if whole and first.missed and not first.wrong:
-        again = reading(ctx, runs, job, texts, "2", 0, only=sorted({m["vid"] for m in first.missed}))
+        again = reading(ctx, runs, task, texts, "2", 0, only=sorted({m["vid"] for m in first.missed}))
         bar["readings"].append(again.record())
         return {
             **bar,
@@ -219,7 +219,7 @@ def _judge(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts]
             "changed": changed,
             "added": added,
         }
-    second = reading(ctx, runs, job, texts, "2", first.rows, exclude=frozenset(first.visits))
+    second = reading(ctx, runs, task, texts, "2", first.rows, exclude=frozenset(first.visits))
     bar["readings"].append(second.record())
     both = MR.pooled([first, second])
     return {
@@ -232,11 +232,11 @@ def _judge(ctx: Ctx, runs: Runs, job: dict[str, Any], texts: dict[str, EP.Parts]
     }
 
 
-def _done(job: dict[str, Any], judged: dict[str, Any], spent: int, checked_by: str = "") -> Done:
+def _done(task: dict[str, Any], judged: dict[str, Any], spent: int, checked_by: str = "") -> Done:
     table = (
-        rebuilt(job["checked"], job["form"], judged["changed"], judged["added"], _changed_parts(job, judged))
+        rebuilt(task["checked"], task["form"], judged["changed"], judged["added"], _changed_parts(task, judged))
         if judged["changed"]
-        else job["checked"]
+        else task["checked"]
     )
     bar = {k: v for k, v in judged.items() if k not in ("changed", "added", "named", "changed_parts")}
     bar |= {"checked_by_smd": bool(checked_by), **({"clearance": checked_by[:300]} if checked_by else {})}
@@ -251,7 +251,7 @@ def _reason(judged: dict[str, Any]) -> str:
 
 
 def measure_step(ctx: Ctx) -> Outcome:
-    task = _job(ctx)
+    task = _task(ctx)
     held, said = ctx.saved(), ctx.clearance()
     if isinstance(held, dict) and "judged" in held and said is not None:
         return _done(task, held, 0, checked_by=said or "cleared")  # checked by SMD: filed as the hold left it

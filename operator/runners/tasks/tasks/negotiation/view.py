@@ -215,7 +215,7 @@ def _fill(
 
 
 def task_view(
-    lane: Any,
+    work_kind: Any,
     env: dict[str, Any],
     seat: Any,
     scratch: Path,
@@ -228,7 +228,7 @@ def task_view(
     and what its "same run" check rests on is read FRESH: each planned document and its matter's tabs."""
     cutoff = _seed(env.get("seed_saved_before"))
     tabs, read_tabs = reader(seat, env, ck, pace)
-    state = state_mod.state_dir(getattr(lane, "state_dir", None))
+    state = state_mod.state_dir(getattr(work_kind, "state_dir", None))
     try:
         got = scan_mod.scan(seat, state, statuses_of(env), cutoff, read_tabs, _log, ck, pace)
     except Exception as exc:
@@ -299,11 +299,11 @@ def held_index(state: Path) -> list[dict[str, Any]]:
 
 
 def given_view(
-    lane: Any, env: dict[str, Any], seat: Any, scratch: Path, ids: list[str] | None, known: bool = True
+    work_kind: Any, env: dict[str, Any], seat: Any, scratch: Path, ids: list[str] | None, known: bool = True
 ) -> View:
     """Exactly the files named (``ids``), or with None every file the lane's state holds or retries; each
     found on its matter, oldest saved first, no cap."""
-    state = state_mod.state_dir(getattr(lane, "state_dir", None))
+    state = state_mod.state_dir(getattr(work_kind, "state_dir", None))
     held_rows: dict[str, dict[str, Any]] = {}
     if ids is None:
         ids, held_rows = held_ids(state)
@@ -342,10 +342,10 @@ def given_view(
     return _fill(v, seat, scratch, known=known)
 
 
-def env_of_seat(lane: Any) -> dict[str, Any]:
+def env_of_seat(work_kind: Any) -> dict[str, Any]:
     """What a run's envelope would carry, from the broker's root view (``negotiation_task_status``
     ``settings``), for a hold-and-check run that has no job."""
-    return {**lane.broker.settings(), "seed_saved_before": ""}
+    return {**work_kind.broker.settings(), "seed_saved_before": ""}
 
 
 def in_order(tabs: list[dict[str, Any]]) -> list[dict[str, Any]]:

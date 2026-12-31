@@ -13,7 +13,7 @@ import json
 import re
 from typing import Any
 
-#: The one update kind (tasks/medchron/job.py UPDATE_INTO): the named documents go
+#: The one update kind (tasks/medchron/task.py UPDATE_INTO): the named documents go
 #: INTO the delivered chronology, which comes back as one complete document.
 UPDATE_INTO = "delivered_chronology"
 _FILE_ID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")

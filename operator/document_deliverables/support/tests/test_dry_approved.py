@@ -10,8 +10,8 @@ from typing import Any
 import pytest
 
 from document_deliverables.runs.core import store
-from document_deliverables.support import dry_sitting, finish_from, seat_chron_job, seat_job
-from document_deliverables.support.tests.chron_fakes import JOB, ChronSeat, FakeTools, FakeWorker
+from document_deliverables.support import dry_sitting, finish_from, seat_chron_task, seat_task
+from document_deliverables.support.tests.chron_fakes import TASK, ChronSeat, FakeTools, FakeWorker
 from document_deliverables.support.tests.test_dry_sitting import _args
 
 STAND_IN = Path(__file__).parent / "chron_kind"
@@ -24,21 +24,21 @@ class ReleasedSeat(ChronSeat):
 
     approval_file = 0
 
-    def op_chron_approved(self, job: str) -> dict[str, Any]:
+    def op_chron_approved(self, task: str) -> dict[str, Any]:
         return {"ok": False, "error": "seat_unreachable:no_approval_answer_from_the_seat"}
 
-    def op_chron_approval_file(self, job: str) -> dict[str, Any]:
+    def op_chron_approval_file(self, task: str) -> dict[str, Any]:
         return {"ok": True, "approved_pages": self.approval_file}
 
 
 @pytest.fixture(autouse=True)
 def stand_in(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(seat_job, "PACK_KINDS", STAND_IN)
-    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FakeTools)
+    monkeypatch.setattr(seat_task, "PACK_KINDS", STAND_IN)
+    monkeypatch.setattr(seat_chron_task.chron_records, "Poppler", FakeTools)
 
 
 def _approved_input(out: Path) -> Any:
-    st = store.Store(out / "home" / JOB / "state" / "whitcombe" / "state.db")
+    st = store.Store(out / "home" / TASK / "state" / "whitcombe" / "state.db")
     return json.loads(st.conn.execute("SELECT inputs_json FROM jobs").fetchone()[0]).get("allowance_approved_pages")
 
 
@@ -70,8 +70,8 @@ def test_the_finish_reads_the_seats_own_approval_whatever_was_supplied(tmp_path:
         dry_sitting.run(_args(out, approved_pages=3), ReleasedSeat(pages_left=2), FakeWorker)["ending"] == "delivered"
     )
     unapproved = ChronSeat(pages_left=2)  # the seat itself has approved nothing
-    end = finish_from.finish(JOB, out=out, home_root=tmp_path / "workrunner", seat=unapproved)
+    end = finish_from.finish(TASK, out=out, home_root=tmp_path / "workrunner", seat=unapproved)
     assert end == "waiting_allowance:5_pages,2_left,0_approved"
     assert "file" not in unapproved.ops and unapproved.delivered is None
     approved = ChronSeat(pages_left=2, approved=3)
-    assert finish_from.finish(JOB, out=out, home_root=tmp_path / "workrunner", seat=approved) == "delivered"
+    assert finish_from.finish(TASK, out=out, home_root=tmp_path / "workrunner", seat=approved) == "delivered"

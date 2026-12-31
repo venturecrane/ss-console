@@ -75,23 +75,23 @@ def build() -> Any:
     return build_work_kind(daemon_mod.build())
 
 
-def take(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
-    return wt.take(d, job_id, by=by, b=BINDING)
+def take(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
+    return wt.take(d, task_id, by=by, b=BINDING)
 
 
-def progress(d: Any, job_id: str, *, by: str, marker: str, cents: int | None = None) -> dict[str, Any]:
-    return wt.progress(d, job_id, by=by, marker=marker, b=BINDING, cents=cents)
+def progress(d: Any, task_id: str, *, by: str, marker: str, cents: int | None = None) -> dict[str, Any]:
+    return wt.progress(d, task_id, by=by, marker=marker, b=BINDING, cents=cents)
 
 
-def release(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
-    return wt.release(d, job_id, by=by, b=BINDING)
+def release(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
+    return wt.release(d, task_id, by=by, b=BINDING)
 
 
-def end(d: Any, job_id: str, *, by: str, code: str, cents: int | None = None) -> dict[str, Any]:
+def end(d: Any, task_id: str, *, by: str, code: str, cents: int | None = None) -> dict[str, Any]:
     """The job ended failed, and its plan read's kept reads removed (``plan_budget.forget``; a release's
     ``keep_only`` removes them with the rest of the job dir)."""
-    out = wt.end(d, job_id, by=by, code=code, b=BINDING, cents=cents)
-    plan_budget.forget(d, job_id)
+    out = wt.end(d, task_id, by=by, code=code, b=BINDING, cents=cents)
+    plan_budget.forget(d, task_id)
     return out
 
 

@@ -16,8 +16,8 @@ import test_workspace_write as tally
 
 from tasks import workspace_write as ww
 
-JOB = tally.JOB
-Stop = Callable[[tally.Lane, str], None]
+TASK = tally.TASK
+Stop = Callable[[tally.WorkKind, str], None]
 
 
 @pytest.fixture
@@ -25,8 +25,8 @@ def stop(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Stop:
     db = tmp_path / "sticky_stop.db"
     monkeypatch.setenv("SMD_STICKY_STOP_DB_PATH", str(db))
 
-    def put(lane: tally.Lane, level: str) -> None:
-        lane.sticky_db = str(db)  # type: ignore[attr-defined] - the real daemon's own attribute
+    def put(work_kind: tally.WorkKind, level: str) -> None:
+        work_kind.sticky_db = str(db)  # type: ignore[attr-defined] - the real daemon's own attribute
         db.unlink(missing_ok=True)
         if level == "unreadable":
             db.write_bytes(b"not a database" * 100)
@@ -48,7 +48,7 @@ def test_a_confirm_while_paused_writes_nothing_and_is_asked_again(tmp_path, caps
     stop(work_kind, level)
     code, out = tally._confirm(work_kind, capsys, dry)
     assert (code, out["ok"], out["retry"]) == (ww.PARTWAY, False, True) and ww.PARTWAY == 3
-    assert work_kind.written == [] and ww.WRITING not in work_kind.states[JOB]
+    assert work_kind.written == [] and ww.WRITING not in work_kind.states[TASK]
     stop(work_kind, "OK")
     code, out = tally._confirm(work_kind, capsys, dry)
     assert code == ww.DONE and work_kind.written == [3, 4, 5]
@@ -74,9 +74,9 @@ def test_the_seat_finishing_a_begun_write_itself_waits_too(tmp_path, capsys, sto
     work_kind.crash_after = 1
     tally._confirm(work_kind, capsys, dry)
     stop(work_kind, "HARD_STOP")
-    assert ww.finish(work_kind, JOB, tally.WRITER) is False and work_kind.written == [3]
+    assert ww.finish(work_kind, TASK, tally.WRITER) is False and work_kind.written == [3]
     stop(work_kind, "OK")
-    assert ww.finish(work_kind, JOB, tally.WRITER) is True and work_kind.written == [3, 4, 5]
+    assert ww.finish(work_kind, TASK, tally.WRITER) is True and work_kind.written == [3, 4, 5]
 
 
 def test_a_dry_run_is_answered_while_paused(tmp_path, capsys, stop: Stop) -> None:

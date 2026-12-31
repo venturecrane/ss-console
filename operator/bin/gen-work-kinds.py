@@ -3,7 +3,7 @@
 takes a job queued on a seat (operator/bin/lib/work_kind_takers_gen.py).
 
 The outputs are COMMITTED (each tree on a seat imports its own copy) and CI
-asserts they are in sync (operator/bin/tests/test_job_lanes_generation.py).
+asserts they are in sync (operator/bin/tests/test_task_work_kinds_generation.py).
 
 Usage (from operator/):
     python3 bin/gen-work-kinds.py            # write every output

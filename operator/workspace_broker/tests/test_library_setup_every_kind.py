@@ -70,13 +70,13 @@ def live(seat):
 
 
 def _deliver(broker, jid: str, report: dict) -> None:
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="running", fields={})
     call(
         broker,
         "drafting_task_record",
         pid=1,
         uid=0,
-        job_id=jid,
+        task_id=jid,
         state="delivered",
         fields={"cents": 0, "report": report},
     )
@@ -85,8 +85,8 @@ def _deliver(broker, jid: str, report: dict) -> None:
 def _library(broker, report: dict | None = None) -> str:
     out = submit(broker, kind="library", request_ref="<lib1@mail.firm.example>",
                  request_text="Please set up the document library.")  # fmt: skip
-    _deliver(broker, out["job_id"], report or LIBRARY_REPORT)
-    return out["job_id"]
+    _deliver(broker, out["task_id"], report or LIBRARY_REPORT)
+    return out["task_id"]
 
 
 def _reply(broker, ref: str = "<reply1@mail.firm.example>", **answers) -> dict:
@@ -98,7 +98,7 @@ def _queued(queue: Path) -> list[dict]:
 
 
 def _rendered(broker, jid: str) -> str:
-    (text,) = fixed_wording.render("drafting_job", reply_binding.task_ledger(broker, "drafting_job").read(jid))
+    (text,) = fixed_wording.render("drafting_task", reply_binding.task_ledger(broker, "drafting_task").read(jid))
     return text
 
 
@@ -174,16 +174,16 @@ def test_a_pointed_list_says_what_it_looked_at(live):
     broker, *_ = live
     out = submit(broker, kind="memo", matter="2024-0113", request_text="matter 2024-0113 please",
                  request_ref="<reply2@mail.firm.example>")  # fmt: skip
-    _deliver(broker, out["job_id"], {"setup_outcome": "candidates", "candidates": [_cand("m", "2024-0113", "2026-03-03", "marked")], "current": None})  # fmt: skip
-    text = _rendered(broker, out["job_id"])
+    _deliver(broker, out["task_id"], {"setup_outcome": "candidates", "candidates": [_cand("m", "2024-0113", "2026-03-03", "marked")], "current": None})  # fmt: skip
+    text = _rendered(broker, out["task_id"])
     assert text.startswith(W.say("pointed_matter_lead", matter="2024-0113", **W.names("memo")))
 
 
 def test_a_matter_the_firm_does_not_have_is_told(live):
     broker, *_ = live
     out = submit(broker, kind="memo", matter="1999-0001", request_text="matter 1999-0001")
-    _deliver(broker, out["job_id"], {"setup_outcome": "matter_not_found", "candidates": []})
-    assert _rendered(broker, out["job_id"]).startswith(W.say("matter_not_found", matter="1999-0001"))
+    _deliver(broker, out["task_id"], {"setup_outcome": "matter_not_found", "candidates": []})
+    assert _rendered(broker, out["task_id"]).startswith(W.say("matter_not_found", matter="1999-0001"))
 
 
 # ---- the answer, kind by kind ---------------------------------------------------------------
@@ -253,16 +253,16 @@ def test_a_document_they_name_is_handed_back_with_their_words_and_the_request_fi
     ref = "<reply2@mail.firm.example>"
     pointed = submit(broker, kind="memo", matter="2023-0777", request_ref=ref, request_text="the one on 2023-0777")
     found = {"setup_outcome": "candidates", "candidates": [_cand("m2", "2023-0777", "2025-01-01", "styles")]}
-    _deliver(broker, pointed["job_id"], found)
+    _deliver(broker, pointed["task_id"], found)
     asked = ask(broker, ref="<reply3@mail.firm.example>")
-    assert {a["id"]: a["list"] == pointed["job_id"] for a in asked["asked"]} == {
+    assert {a["id"]: a["list"] == pointed["task_id"] for a in asked["asked"]} == {
         "discovery_response": False,
         "memo": True,
         "depo_outline": False,
     }
     out = answer(broker, asked, ref="<reply3@mail.firm.example>", memo="1")
     assert out["say"] == W.chosen("memo", 1)
-    assert _accepts(queue)["memo"]["parent_id"] == pointed["job_id"]
+    assert _accepts(queue)["memo"]["parent_id"] == pointed["task_id"]
 
 
 def test_a_pointed_list_that_found_nothing_leaves_the_library_list_open(live):
@@ -270,7 +270,7 @@ def test_a_pointed_list_that_found_nothing_leaves_the_library_list_open(live):
     parent = _library(broker)
     out = submit(broker, kind="memo", matter="1999-0001", request_text="matter 1999-0001",
                  request_ref="<reply2@mail.firm.example>")  # fmt: skip
-    _deliver(broker, out["job_id"], {"setup_outcome": "none_found", "candidates": []})
+    _deliver(broker, out["task_id"], {"setup_outcome": "none_found", "candidates": []})
     assert {a["id"]: a["list"] for a in ask(broker)["asked"]}["memo"] == parent
 
 
@@ -287,7 +287,7 @@ def _memo_and_brief_lists(broker) -> None:
     for kind, ref in (("memo", "lib1"), ("mediation_brief", "reply2")):
         out = submit(broker, kind=kind, request_ref=f"<{ref}@mail.firm.example>")
         listed = [_cand("m", "2024-0113", "2026-03-03", "marked"), _cand("d", "2025-0021", "2025-12-12", "styles")]
-        _deliver(broker, out["job_id"], {"setup_outcome": "candidates", "candidates": listed})
+        _deliver(broker, out["task_id"], {"setup_outcome": "candidates", "candidates": listed})
 
 
 def test_an_answer_for_a_list_replaced_elsewhere_is_told_so_beside_the_one_that_is_set(live):
@@ -329,12 +329,12 @@ def test_a_styles_file_is_spooled_with_contract_styles_and_anything_else_is_refu
     broker, *_ = live
     broker.establishment = _store(tmp_path, broker)
     _library(broker)
-    jid = _reply(broker, discovery_response="1")["job_id"]
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    jid = _reply(broker, discovery_response="1")["task_id"]
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="running", fields={})
     data = b"made styles base"
     filed = {"file_id": "lib-2", "version": "v1", "sha256": hashlib.sha256(data).hexdigest()}
     req = {
-        "job_id": jid,
+        "task_id": jid,
         "data_b64": base64.b64encode(data).decode(),
         "filed": filed,
         "fixed_strings": [],

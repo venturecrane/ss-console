@@ -24,7 +24,7 @@ import test_rule_record_by_smd as smd
 from test_rule_retire_by_smd import _install, seat  # noqa: F401 - pytest finds the imported fixture by name
 from test_staff_rules import ATTORNEY, PARALEGAL, SECOND, Desk, _reply, roster  # noqa: F401 - the autouse roster too
 
-from workspace_broker import handover_return, handover_settle, rule_undo, smd_owed
+from workspace_broker import handed_return, handed_settle, rule_undo, smd_owed
 from workspace_broker.rule_said import CORRECT_ME, wording_rules_store
 
 AVERY, BLAKE = "Avery Quill", "Blake Orr"
@@ -47,7 +47,7 @@ class Kept(Desk):
             ref = f"<CA{file_id}@mail.firm.example>"
             owed = self.hand(ref, "complaint", talk=f"TALK-{file_id}")
             made = {"file_id": file_id, "name": "Complaint.docx", "bytes": 1200, "sha256": "a" * 64, "attorney": who}
-            handover_return.deliver(self.db, None, owed, "new_document", [made], [], message="Hi Pat,\n\nIt is filed.")
+            handed_return.deliver(self.db, None, owed, "new_document", [made], [], message="Hi Pat,\n\nIt is filed.")
 
     def mail(self, sender: str, *lines: str, under: str = "") -> str:
         """Another email in the mailbox, logged arriving; its id. ``under``: markup below what the sender wrote."""
@@ -192,9 +192,9 @@ def test_example_3_one_attorneys_correction_of_anothers_draft_is_the_others(desk
 
 
 def test_the_delivery_record_answers_whose_draft_a_file_was(desk) -> None:
-    assert handover_return.attorney_of(desk.db, DRAFT) == AVERY
-    assert handover_return.attorney_of(desk.db, BLAKES) == BLAKE
-    assert handover_return.attorney_of(desk.db, "F-999") is None
+    assert handed_return.attorney_of(desk.db, DRAFT) == AVERY
+    assert handed_return.attorney_of(desk.db, BLAKES) == BLAKE
+    assert handed_return.attorney_of(desk.db, "F-999") is None
 
 
 def test_a_correction_of_a_file_we_never_delivered_is_nobodys_and_never_everyones(desk) -> None:
@@ -336,15 +336,15 @@ def _over_a_lesson(desk) -> str:
     return _states(desk, whose="sender")
 
 
-@pytest.mark.parametrize("form", handover_settle.QUIETS)
+@pytest.mark.parametrize("form", handed_settle.QUIETS)
 @pytest.mark.parametrize("kept", [_states, _again, _over_a_lesson], ids=["new", "said again", "learned before"])
 def test_a_rule_handed_over_after_the_reply_is_never_an_email_of_its_own(desk, monkeypatch, kept, form) -> None:
     """The rule's email has its own row still open, and that row then ends with nothing to say. FALSIFIER: keep the
     sentence for whichever reply comes next, and it goes out alone."""
-    monkeypatch.setattr(handover_settle, "quiet_ok", lambda *a: None)
+    monkeypatch.setattr(handed_settle, "quiet_ok", lambda *a: None)
     owed = desk.hand(rb.IMID, "discovery_response")
     assert kept(desk) in desk.store(), "the control: it is kept"
-    ended = handover_return.deliver(desk.db, None, owed, form, [], [])
+    ended = handed_return.deliver(desk.db, None, owed, form, [], [])
     assert ended == {"ok": True, "delivered": True} and desk.text(owed) == ""
     assert desk.smds() == [] and desk.written() == 0
 

@@ -15,7 +15,7 @@ from test_knowledge_kept_examples import AVERY, BLAKE, BLAKES, CAPTION, DRAFT, O
 from test_rule_retire_by_smd import _install, seat  # noqa: F401 - pytest finds the imported fixture by name
 from test_staff_rules import ATTORNEY, FIRM, PARALEGAL, roster  # noqa: F401 - the autouse roster too
 
-from workspace_broker import handover_return, rule_kept
+from workspace_broker import handed_return, rule_kept
 
 HEADING = "Head the facts section of a complaint 'What happened'."
 LINES = ["CHANGED, body 2: Statement of Facts  NOW: What happened"]
@@ -132,7 +132,7 @@ def test_the_kind_is_what_was_delivered_whatever_is_declared(desk, declared: lis
 def test_a_paper_whose_kind_no_delivery_says_teaches_nothing(desk) -> None:
     owed = desk.hand("<CAunknown@mail.firm.example>", "", talk="TALK-UNKNOWN")
     file = {"file_id": "F-950", "name": "P.docx", "bytes": 9, "sha256": "c" * 64, "person": ATTORNEY}
-    handover_return.deliver(desk.db, None, owed, "new_document", [file], [], message="Hi,\n\nIt is filed.")
+    handed_return.deliver(desk.db, None, owed, "new_document", [file], [], message="Hi,\n\nIt is filed.")
     refused(desk, edit("F-950", ONE), kinds=["complaint"])
 
 
@@ -140,7 +140,7 @@ def test_each_paper_of_a_request_for_two_kinds_is_the_kind_of_its_own_task(desk)
     owed = desk.hand("<CAtwo@mail.firm.example>", "memo", "complaint", talk="TALK-TWO")
     file = {"name": "P.docx", "bytes": 9, "sha256": "c" * 64, "person": ATTORNEY}
     files = [{**file, "file_id": "F-951", "task": "t1"}, {**file, "file_id": "F-952", "task": "t0"}]
-    handover_return.deliver(desk.db, None, owed, "new_document", files, [], message="Hi,\n\nThey are filed.")
+    handed_return.deliver(desk.db, None, owed, "new_document", files, [], message="Hi,\n\nThey are filed.")
     changed(desk, edit("F-951", ONE))
     assert reach(desk)["doc_kinds"] == ["complaint"]
     out = desk.hold("", CAPTION, evidence=[edit("F-951", TWO), edit("F-952", TWO)])
@@ -174,7 +174,7 @@ def asks(
     owed = desk.hand(f"<CAmore{desk.mailed}@mail.firm.example>", *kinds, talk=gid)
     made = {"name": "C.docx", "bytes": 9, "sha256": "d" * 64, "attorney": who}
     files = [{**made, "file_id": f"F-A{desk.mailed}{n}", "task": f"t{n}"} for n in range(len(kinds))]
-    handover_return.deliver(desk.db, None, owed, "new_document", files, [], message="Hi,\n\nIt is filed.")
+    handed_return.deliver(desk.db, None, owed, "new_document", files, [], message="Hi,\n\nIt is filed.")
     return gid, owed
 
 

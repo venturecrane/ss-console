@@ -202,9 +202,9 @@ class StockSeat:
         spool, made_sha = str(made.get("dir") or ""), str(made.get("made_sha") or "")
         if not (_SPOOL.match(spool) and _SHA.match(made_sha)):
             return {"status": "made_failed", "reasons": ["bad_spool"]}
-        s, jobs_py = self.seat, self.seat.layout["TASKS_PYTHON"]
+        s, tasks_py = self.seat, self.seat.layout["TASKS_PYTHON"]
         line = (
-            f"env {s.broker_env()} {jobs_py} -m tasks.library_stock_seat submit --dir {spool} "
+            f"env {s.broker_env()} {tasks_py} -m tasks.library_stock_seat submit --dir {spool} "
             f"--sha256 {made_sha} --source-matter-id {pick['matter_id']} --wait {SUBMIT_WAIT_S}; "
             f"rc=$?; rm -rf {spool}; exit $rc"
         )

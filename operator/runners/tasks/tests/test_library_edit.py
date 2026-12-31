@@ -219,8 +219,8 @@ class Daemon:
         self.root, self.answers, self.sent, self.paged = root, answers, [], []
         self.clock = lambda: 0.0
 
-    def task_dir(self, job_id: str) -> Path:
-        return self.root / job_id
+    def task_dir(self, task_id: str) -> Path:
+        return self.root / task_id
 
     def _request(self, payload: dict) -> dict:
         self.sent.append(payload)
@@ -233,7 +233,9 @@ def daemon(tmp_path, monkeypatch):
 
     d = Daemon(tmp_path, {})
     monkeypatch.setattr(watch, "_client", lambda _d: d)
-    monkeypatch.setattr(watch, "alert", lambda _d, job_id, code, detail="", **k: d.paged.append((job_id, code, detail)))
+    monkeypatch.setattr(
+        watch, "alert", lambda _d, task_id, code, detail="", **k: d.paged.append((task_id, code, detail))
+    )
     monkeypatch.setattr(H, "SLEEP", lambda _s: None)
     return d
 
@@ -261,7 +263,7 @@ def test_a_used_save_is_handed_to_the_root_writer_and_nothing_pages(daemon, tmpl
     sub = daemon.sent[0]
     assert (
         sub["action"] == "library_edit_submit"
-        and sub["lane"] == "drafting"
+        and sub["work_kind"] == "drafting"
         and sub["acceptance"]["accepted_by"] == "firm_made"
     )
     assert daemon.paged == []

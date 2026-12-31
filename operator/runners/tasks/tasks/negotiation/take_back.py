@@ -66,16 +66,16 @@ BOTH = (
 SUMMARY = "run the summary command"
 
 
-def _tab(lane: Any, mid: str, pidx: int | None) -> tuple[Any, dict[str, Any]]:
+def _tab(work_kind: Any, mid: str, pidx: int | None) -> tuple[Any, dict[str, Any]]:
     """The connector's layout tools bound to the seat, and the one plaintiff's tab as it stands."""
     try:
         entering = [
             j
-            for j in lane.broker.recent()
+            for j in work_kind.broker.recent()
             if j.get("state") == "running" and str(j.get("reason") or "").startswith(enter_apply.ENTERING)
         ]
-        seat = plan_by_workspace.open_seat(lane)
-        design = view_mod.env_of_seat(lane).get("negotiation_design")
+        seat = plan_by_workspace.open_seat(work_kind)
+        design = view_mod.env_of_seat(work_kind).get("negotiation_design")
         layout = seat_view.bind_layout(seat, str(design or "") or None)
         tabs = seat_view.tabs(layout, seat, mid, lambda msg: print(msg, file=sys.stderr))
     except Exception as exc:  # "could not look" refuses; it never reads as an empty tab
@@ -84,7 +84,7 @@ def _tab(lane: Any, mid: str, pidx: int | None) -> tuple[Any, dict[str, Any]]:
         ) from exc
     if entering:
         raise Refused(
-            f"negotiation run {entering[0].get('job_id')} is running ({entering[0]['reason']}) and could put the row "
+            f"negotiation run {entering[0].get('task_id')} is running ({entering[0]['reason']}) and could put the row "
             "back; nothing was written. Try again once it has ended"
         )
     found = [t for t in tabs if pidx is None or t["plaintiff_index"] == pidx]
@@ -106,9 +106,9 @@ def _base(mid: str, tab: dict[str, Any], left: list[dict[str, Any]]) -> dict[str
     }
 
 
-def plan_row(lane: Any, mid: str, pidx: int | None, row: int) -> dict[str, Any]:
+def plan_row(work_kind: Any, mid: str, pidx: int | None, row: int) -> dict[str, Any]:
     """What taking back row ``row`` (from 1) would clear, or ``Refused``."""
-    _layout, tab = _tab(lane, mid, pidx)
+    _layout, tab = _tab(work_kind, mid, pidx)
     values = next((r for r in tab["rows"] if int(r["row"]) == row - 1), None)
     if values is None:
         raise Refused(f"row {row} of this tab is empty; nothing was written. If it was just taken back, {SUMMARY}")
@@ -125,18 +125,18 @@ def plan_row(lane: Any, mid: str, pidx: int | None, row: int) -> dict[str, Any]:
     }
 
 
-def plan_summary(lane: Any, mid: str, pidx: int | None) -> dict[str, Any]:
+def plan_summary(work_kind: Any, mid: str, pidx: int | None) -> dict[str, Any]:
     """What rebuilding the summary would write, or ``Refused`` when there is nothing of ours to correct."""
-    _layout, tab = _tab(lane, mid, pidx)
+    _layout, tab = _tab(work_kind, mid, pidx)
     p = _base(mid, tab, tab["rows"])
     if p["summary_after"] == p["summary_now"]:
         raise Refused("the summary is not the Operator's own, or already says what the tab holds; nothing was written")
     return p
 
 
-def _keep(lane: Any, p: dict[str, Any], at: str, status: str) -> None:
+def _keep(work_kind: Any, p: dict[str, Any], at: str, status: str) -> None:
     """What the act replaces and how it stands, saved before the write and again after it."""
-    path = state_mod.state_dir(getattr(lane, "state_dir", None)) / state_mod.TAKEN_BACK
+    path = state_mod.state_dir(getattr(work_kind, "state_dir", None)) / state_mod.TAKEN_BACK
     was = {k: p[k] for k in ("plaintiff_index", "row", "clears", "summary_now", "summary_after") if k in p}
     entry = {"at": at, "by": os.environ.get(seat_bound.ACTOR_ENV, ""), **was, "status": status}
     got = state_mod.load(path, {})
@@ -165,18 +165,18 @@ def _summary(layout: Any, p: dict[str, Any], rows: list[dict[str, Any]], said: s
         raise LookAgain(f"{said}the summary was not confirmed as rewritten ({why}); read the tab, then {SUMMARY}")
 
 
-def apply_row(lane: Any, p: dict[str, Any]) -> None:
-    layout, _tab_now = _tab(lane, p["matter_id"], p["plaintiff_index"])
+def apply_row(work_kind: Any, p: dict[str, Any]) -> None:
+    layout, _tab_now = _tab(work_kind, p["matter_id"], p["plaintiff_index"])
     at = _now()
-    _keep(lane, p, at, "started")
+    _keep(work_kind, p, at, "started")
     try:
         got = layout_take_back.clear_negotiation_row(
             p["matter_id"], p["row"] - 1, p["clears"], rows_mod.own_entry, plaintiff_index=p["plaintiff_index"]
         )
     except SeatPaused as exc:
-        _keep(lane, p, at, "refused")
+        _keep(work_kind, p, at, "refused")
         raise Refused(f"the seat is paused; nothing was written ({exc})") from exc
-    _keep(lane, p, at, got["status"])
+    _keep(work_kind, p, at, got["status"])
     if got["status"] == "refused":
         raise Refused(str(got["reason"]))
     if got["status"] != "cleared":
@@ -187,15 +187,15 @@ def apply_row(lane: Any, p: dict[str, Any]) -> None:
     _summary(layout, p, got["negotiation"]["rows"], "the row is cleared; ")
 
 
-def apply_summary(lane: Any, p: dict[str, Any]) -> None:
-    layout, tab = _tab(lane, p["matter_id"], p["plaintiff_index"])
+def apply_summary(work_kind: Any, p: dict[str, Any]) -> None:
+    layout, tab = _tab(work_kind, p["matter_id"], p["plaintiff_index"])
     at = _now()
-    _keep(lane, p, at, "started")
+    _keep(work_kind, p, at, "started")
     _summary(layout, p, tab["rows"], "")
-    _keep(lane, p, at, "written")
+    _keep(work_kind, p, at, "written")
 
 
-def run(lane: Any, a: argparse.Namespace) -> int:
+def run(work_kind: Any, a: argparse.Namespace) -> int:
     """One command: the dry run, or the write its digest confirms."""
     read: dict[str, Any] = {}
 
@@ -206,7 +206,7 @@ def run(lane: Any, a: argparse.Namespace) -> int:
 
     try:
         code = hand_delivery.run_cli(
-            lane,
+            work_kind,
             make,
             dry_run=a.dry_run,
             done="Done: read back as written.",

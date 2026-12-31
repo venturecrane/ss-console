@@ -46,7 +46,7 @@ def finished(seat: Watch, capsys: Any) -> str:
 
 def copies(seat: Watch, task: str, n: int) -> None:
     for i in range(n):
-        shutil.copytree(seat.lane.task_dir(task), seat.lane.jobs / f"01OLD{i:021d}")
+        shutil.copytree(seat.work_kind.task_dir(task), seat.work_kind.tasks / f"01OLD{i:021d}")
 
 
 def read_in_a_pass(seat: Watch, monkeypatch: pytest.MonkeyPatch) -> int:
@@ -59,7 +59,7 @@ def read_in_a_pass(seat: Watch, monkeypatch: pytest.MonkeyPatch) -> int:
 
     with monkeypatch.context() as m:
         m.setattr(both_names, "read_json", counted)
-        seat.lane.tick()
+        seat.work_kind.tick()
     return read[0]
 
 
@@ -67,15 +67,15 @@ def test_old_finished_runs_do_not_make_a_pass_longer(seat, capsys, monkeypatch) 
     """FALSIFIER: keep the finished plan, and every pass reads it eight times for each run in the folder."""
     many_files(seat)
     task = finished(seat, capsys)
-    size = (seat.lane.task_dir(task) / "daemon.json").stat().st_size
+    size = (seat.work_kind.task_dir(task) / "daemon.json").stat().st_size
     assert size > 50 * FILES  # the plan is in it: these are the folders a seat already holds
     copies(seat, task, 12)
-    seat.lane._spend_swept_at = seat.lane.clock()  # the hourly spend sweep has its own reads
+    seat.work_kind._spend_swept_at = seat.work_kind.clock()  # the hourly spend sweep has its own reads
     first = read_in_a_pass(seat, monkeypatch)
     assert first < 13 * 3 * size  # the pass that drops the plans reads each of them twice, not at every look
     assert read_in_a_pass(seat, monkeypatch) < size  # all thirteen, at every look, for less than one plan
-    for path in seat.lane.jobs.iterdir():
-        st = seat.lane._daemon_state(path.name)
+    for path in seat.work_kind.tasks.iterdir():
+        st = seat.work_kind._daemon_state(path.name)
         assert "plan" not in (st.get(ww.WRITING) or {})
     assert len(seat.notices(task)) == 1 and len(seat.sb.writes) == 1
 
@@ -85,25 +85,25 @@ def test_a_finished_run_without_its_plan_still_answers_its_confirm_run_again(sea
     rec = seat.record(task, seat.plan(task, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     dry = seat.dry(task, rec, capsys)
     assert seat.enter(task, rec, capsys, dry=dry)[0] == ww.DONE
-    seat.lane.wipe_expired()
-    held = seat.lane._daemon_state(task)
+    seat.work_kind.wipe_expired()
+    held = seat.work_kind._daemon_state(task)
     assert "plan" not in held[ww.WRITING] and ww.busy(held) == ""
     code, said = seat.enter(task, rec, capsys, dry=dry)
-    assert (code, said["already"]) == (ww.DONE, True) and seat.lane._daemon_state(task) == held
+    assert (code, said["already"]) == (ww.DONE, True) and seat.work_kind._daemon_state(task) == held
     assert len(seat.sb.writes) == 1 and len(seat.notices(task)) == 1 and len(emails(seat, task)) == 1
 
 
 def test_a_run_cut_short_keeps_its_plan_until_the_later_slot_has_it_finished(seat, capsys, monkeypatch) -> None:
     """FALSIFIER: drop an unfinished write's plan, and the second offer is never entered."""
     old, _rec, _dry, down = cut_short(seat, capsys, monkeypatch)
-    seat.lane.wipe_expired()
-    assert seat.lane._daemon_state(old)[ww.WRITING]["plan"]["matters"]
+    seat.work_kind.wipe_expired()
+    assert seat.work_kind._daemon_state(old)[ww.WRITING]["plan"]["matters"]
     down["on"] = False
     assert seat.fire(8)["accepted"] is False
-    seat.lane._later_slot_came()
+    seat.work_kind._later_slot_came()
     assert seat.row(old)["state"] == "delivered" and len(seat.sb.writes) == 2 and len(seat.notices(old)) == 2
-    seat.lane.wipe_expired()
-    assert set(seat.lane._daemon_state(old)[ww.WRITING]) == {"digest"}
+    seat.work_kind.wipe_expired()
+    assert set(seat.work_kind._daemon_state(old)[ww.WRITING]) == {"digest"}
 
 
 def test_a_delivered_run_whose_emails_are_not_asked_for_keeps_its_plan(seat, capsys, monkeypatch) -> None:
@@ -112,26 +112,30 @@ def test_a_delivered_run_whose_emails_are_not_asked_for_keeps_its_plan(seat, cap
     rec = seat.record(task, seat.plan(task, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     lose_the_delivered_answer(seat, monkeypatch)
     assert seat.enter(task, rec, capsys)[0] == ww.PARTWAY
-    seat.lane.wipe_expired()
-    st = seat.lane._daemon_state(task)
+    seat.work_kind.wipe_expired()
+    st = seat.work_kind._daemon_state(task)
     assert seat.row(task)["state"] == "delivered" and ww.WRITTEN not in st and st[ww.WRITING]["plan"]["matters"]
     assert emails(seat, task) == []
     monkeypatch.setattr(seat.client.verbs, "_now", lambda: datetime(2026, 12, 7, 20, tzinfo=timezone.utc))
-    seat.lane.tick()
-    seat.lane.tick()
+    seat.work_kind.tick()
+    seat.work_kind.tick()
     assert len(emails(seat, task)) == 1 and len(seat.sb.writes) == 1
-    assert "plan" not in seat.lane._daemon_state(task)[ww.WRITING]
+    assert "plan" not in seat.work_kind._daemon_state(task)[ww.WRITING]
 
 
 def test_a_state_the_release_before_wrote_is_dropped_too(seat, capsys) -> None:
-    """That release wrote the known names straight out (``json.dumps(st, indent=1)``), the plan with them."""
+    """A release before the stored names moved wrote the names before (``json.dumps(st, indent=1)``), the plan with them."""
     task = finished(seat, capsys)
-    path, held = seat.lane.task_dir(task) / "daemon.json", seat.lane._daemon_state(task)
-    assert held["lane_key"] and held[ww.WRITING]["plan"]
-    path.write_text(json.dumps(held, indent=1), encoding="utf-8")
-    seat.lane.tick()
-    after = seat.lane._daemon_state(task)
-    assert after[ww.WRITING] == {"digest": held[ww.WRITTEN]} and after["lane_key"] == held["lane_key"]
+    path, held = seat.work_kind.task_dir(task) / "daemon.json", seat.work_kind._daemon_state(task)
+    assert held["work_kind_key"] and held[ww.WRITING]["plan"]
+    raw = json.dumps(held, indent=1)
+    for name, was in both_names.FIELDS.items():
+        raw = raw.replace(f'"{name}": ', f'"{was}": ')
+    path.write_text(raw, encoding="utf-8")
+    assert both_names.FIELDS["work_kind_key"] in json.loads(raw) and seat.work_kind._daemon_state(task) == held
+    seat.work_kind.tick()
+    after = seat.work_kind._daemon_state(task)
+    assert after[ww.WRITING] == {"digest": held[ww.WRITTEN]} and after["work_kind_key"] == held["work_kind_key"]
     assert {k: v for k, v in after.items() if k in held and k != ww.WRITING} == {
         k: v for k, v in held.items() if k != ww.WRITING
     }
@@ -139,7 +143,7 @@ def test_a_state_the_release_before_wrote_is_dropped_too(seat, capsys) -> None:
 
 def test_a_drop_cut_off_leaves_the_state_before_and_is_made_under_the_tasks_lock(seat, capsys, monkeypatch) -> None:
     task = finished(seat, capsys)
-    path = seat.lane.task_dir(task) / "daemon.json"
+    path = seat.work_kind.task_dir(task) / "daemon.json"
     before, whole = path.read_bytes(), []
 
     def dies(part: Path, _target: Path) -> None:
@@ -154,32 +158,32 @@ def test_a_drop_cut_off_leaves_the_state_before_and_is_made_under_the_tasks_lock
 
     with monkeypatch.context() as m, pytest.raises(Killed):
         m.setattr(task_state.Path, "replace", dies)
-        ww.drop_finished_plan(seat.lane, task, seat.lane._daemon_state(task))
+        ww.drop_finished_plan(seat.work_kind, task, seat.work_kind._daemon_state(task))
     assert path.read_bytes() == before and whole == [{"digest": json.loads(before)[ww.WRITTEN]}]
-    assert ww.drop_finished_plan(seat.lane, task, seat.lane._daemon_state(task))
-    assert "plan" not in seat.lane._daemon_state(task)[ww.WRITING]
+    assert ww.drop_finished_plan(seat.work_kind, task, seat.work_kind._daemon_state(task))
+    assert "plan" not in seat.work_kind._daemon_state(task)[ww.WRITING]
 
 
 def test_a_plan_another_run_holds_is_dropped_at_the_next_pass(seat, capsys) -> None:
     task = finished(seat, capsys)
-    seat.lane._spend_swept_at = seat.lane.clock()  # the hourly spend sweep is not what is looked at
-    fd = os.open(seat.lane.task_dir(task) / task_lock.NAME, os.O_RDWR)
+    seat.work_kind._spend_swept_at = seat.work_kind.clock()  # the hourly spend sweep is not what is looked at
+    fd = os.open(seat.work_kind.task_dir(task) / task_lock.NAME, os.O_RDWR)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX)
-        seat.lane.wipe_expired()  # it neither waits nor raises
-        assert "plan" in seat.lane._daemon_state(task)[ww.WRITING]
+        seat.work_kind.wipe_expired()  # it neither waits nor raises
+        assert "plan" in seat.work_kind._daemon_state(task)[ww.WRITING]
     finally:
         os.close(fd)
-    seat.lane.wipe_expired()
-    assert "plan" not in seat.lane._daemon_state(task)[ww.WRITING]
+    seat.work_kind.wipe_expired()
+    assert "plan" not in seat.work_kind._daemon_state(task)[ww.WRITING]
 
 
 def test_a_run_closed_too_late_to_answer_drops_its_plan_too(seat, capsys, monkeypatch) -> None:
     old, _rec, _dry, _down = cut_short(seat, capsys, monkeypatch)
     row = {"state": "delivered", "updated_at": "2026-01-01T00:00:00Z", "reply_sent_at": "2026-01-01T00:00:01Z"}
-    assert workspace_take.settled(seat.lane, old, row)
-    seat.lane.wipe_expired()
-    assert "plan" not in seat.lane._daemon_state(old)[ww.WRITING]
+    assert workspace_take.settled(seat.work_kind, old, row)
+    seat.work_kind.wipe_expired()
+    assert "plan" not in seat.work_kind._daemon_state(old)[ww.WRITING]
 
 
 #: The seat's own list of checks, run with every check but the watch's tick passed over; ``stat`` as the seat has it.
@@ -197,10 +201,10 @@ seat_checks
 
 
 def ticking(seat: Watch) -> bool:
-    root = seat.lane.run_dir.parent / "seat-root"
+    root = seat.work_kind.run_dir.parent / "seat-root"
     (root / "run").mkdir(parents=True, exist_ok=True)
     if not (root / "run/smd-tasks").exists():
-        (root / "run/smd-tasks").symlink_to(seat.lane.run_dir)
+        (root / "run/smd-tasks").symlink_to(seat.work_kind.run_dir)
     env = {"PATH": "/usr/bin:/bin", "PYTHON": sys.executable, "SEAT_ROOT": str(root)}
     ran = subprocess.run(  # noqa: S603 - the repo's own self-check script, run as the seat runs it
         ["bash", "-c", ONE_CHECK, "one", str(CHECKS)], env=env, capture_output=True, text=True, check=True
@@ -211,9 +215,9 @@ def ticking(seat: Watch) -> bool:
 
 def test_a_watch_that_stopped_still_fails_the_self_check(seat, monkeypatch) -> None:
     """FALSIFIER: touch the tick before a pass's work, and a watch that gets nowhere reads as well."""
-    seat.lane.tick()
+    seat.work_kind.tick()
     assert ticking(seat)
-    tick = seat.lane.run_dir / "negotiation-tick"
+    tick = seat.work_kind.run_dir / "negotiation-tick"
     long_ago = time.time() - 91
     os.utime(tick, (long_ago, long_ago))
     assert not ticking(seat)  # the thread is gone: nothing writes it again
@@ -221,9 +225,9 @@ def test_a_watch_that_stopped_still_fails_the_self_check(seat, monkeypatch) -> N
     def stuck() -> None:
         raise RuntimeError("the pass gets nowhere")
 
-    monkeypatch.setattr(seat.lane, "_later_slot_came", stuck)
+    monkeypatch.setattr(seat.work_kind, "_later_slot_came", stuck)
     turns = iter([False, True, True])
-    seat.lane.run_forever(lambda: next(turns, True), 0)
+    seat.work_kind.run_forever(lambda: next(turns, True), 0)
     assert not ticking(seat)  # alive, and every pass fails before it ends
 
 
@@ -231,5 +235,5 @@ def test_the_plan_is_what_made_the_state_large(seat, capsys) -> None:
     """What a finished run keeps does not grow with the firm's files."""
     many_files(seat)
     task = finished(seat, capsys)
-    seat.lane.wipe_expired()
-    assert len(json.dumps(seat.lane._daemon_state(task))) < 5000
+    seat.work_kind.wipe_expired()
+    assert len(json.dumps(seat.work_kind._daemon_state(task))) < 5000

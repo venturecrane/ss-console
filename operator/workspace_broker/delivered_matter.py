@@ -152,8 +152,8 @@ def _line_start(phrase: str | None) -> str | None:
     return phrase[:1].upper() + phrase[1:] if phrase else None
 
 
-def _s(lane: str, key: str, **values: Any) -> str | None:
-    return fill(SENTENCES, lane, key, **values)
+def _s(work_kind: str, key: str, **values: Any) -> str | None:
+    return fill(SENTENCES, work_kind, key, **values)
 
 
 def _number(row: dict[str, Any]) -> str | None:
@@ -471,7 +471,7 @@ def _served_sets(delivery: dict[str, Any]) -> str:
     for r in rows:
         name = _text(r.get("document")) if r.get("status") == "filed" else None
         # The revision promise only for a draft an Operator job delivered (its job id named).
-        if name and r.get("prior_draft") is True and r.get("drafted_by") == "operator" and _text(r.get("prior_job")):
+        if name and r.get("prior_draft") is True and r.get("drafted_by") == "operator" and _text(r.get("prior_task")):
             out.append(_s("drafting", "served_prior", set=_text(r["set"]), document=name))
         elif name:
             out.append(_s("drafting", "served_filed", set=_text(r["set"]), document=name))

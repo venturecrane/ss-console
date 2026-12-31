@@ -30,19 +30,19 @@ ADDITION = {"files": EXHIBITS, "exhibits": ["f-ex1", "f-ex2"], "by": "smd:scott"
 
 
 def _delivered(v) -> str:
-    task = call(v, "medchron_task_submit", envelope=run_envelope())["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=task, state="running", fields={})
+    task = call(v, "medchron_task_submit", envelope=run_envelope())["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=task, state="running", fields={})
     fields = {"pages": 40, "documents": 2, "cents": 300, "folder_id": "folder-1",
               "covered": {"covered": ["d-1"], "uncovered": [], "pulled": 1}, "delivery": {"files": [CHRON]}}  # fmt: skip
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=task, state="delivered", fields=fields)
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=task, state="delivered", fields=fields)
     return task
 
 
-def _row(db: str, job: str) -> dict:
+def _row(db: str, task: str) -> dict:
     conn = sqlite3.connect(db)
     conn.row_factory = sqlite3.Row
     try:
-        return dict(conn.execute("SELECT * FROM medchron_tasks WHERE id=?", (job,)).fetchone())
+        return dict(conn.execute("SELECT * FROM medchron_tasks WHERE id=?", (task,)).fetchone())
     finally:
         conn.close()
 
@@ -55,8 +55,8 @@ def _audit(db: str, kind: str) -> list[dict]:
         conn.close()
 
 
-def _add(v, job: str, addition: dict = ADDITION) -> dict:
-    return call(v, "medchron_task_record", peer_uid=ROOT, job_id=job, state="delivered",
+def _add(v, task: str, addition: dict = ADDITION) -> dict:
+    return call(v, "medchron_task_record", peer_uid=ROOT, task_id=task, state="delivered",
                 fields={"delivery_addition": addition, "run": {"v": 1, "event": "hand_delivery", "by": "smd"}})  # fmt: skip
 
 
@@ -90,7 +90,7 @@ def test_the_same_addition_again_changes_nothing_and_an_overlapping_one_is_refus
 
 def test_only_a_delivered_chronology_takes_an_addition(verbs) -> None:
     v, _db, _q = verbs
-    task = call(v, "medchron_task_submit", envelope=run_envelope())["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=task, state="running", fields={})
+    task = call(v, "medchron_task_submit", envelope=run_envelope())["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=task, state="running", fields={})
     with pytest.raises(ValueError, match="only on a delivered chronology"):
         _add(v, task)

@@ -191,7 +191,7 @@ def _read_at(final_json: Path) -> str | None:
 
 def _task_id(final_json: Path) -> str:
     jj = both_names.fields(manifest._read(final_json.parent.parent / "job.json"))
-    return str(jj.get("job_id") or "") if isinstance(jj, dict) else ""
+    return str(jj.get("task_id") or "") if isinstance(jj, dict) else ""
 
 
 def _matters(final_json: Path) -> list[dict[str, Any]]:
@@ -213,7 +213,7 @@ def load_final(
     state: Path,
     final_json: Path,
     files_dir: Path,
-    job_id: str | None = None,
+    task_id: str | None = None,
     dry_run: bool = False,
     read_at: str | None = None,
     today: dt.date | None = None,
@@ -222,7 +222,7 @@ def load_final(
     src_at = read_at or _read_at(final_json)
     if not src_at or not gates.DATE.match(src_at):
         raise FinalShapeError("no read date: the job's data/state.json carries no 'today' (pass --read-at)")
-    task = job_id or _task_id(final_json) or "unknown"
+    task = task_id or _task_id(final_json) or "unknown"
     out: dict[str, Any] = {
         "loaded": 0,
         "unchanged": 0,
@@ -243,13 +243,13 @@ def load_final(
 
 
 def _one(
-    state: Path, raw: dict[str, Any], files_dir: Path, job: str, src_at: str, dry: bool, today: dt.date, out: dict
+    state: Path, raw: dict[str, Any], files_dir: Path, task: str, src_at: str, dry: bool, today: dt.date, out: dict
 ) -> None:
     mid = str(raw["matter_id"])
     stored = manifest.load_prior(state, mid)
     prov = both_names.fields((stored or {}).get("provenance") or {})
-    at, by = str(prov.get("read_at") or ""), str(prov.get("job_id") or "")
-    if at > src_at or (at == src_at and by and by != job):
+    at, by = str(prov.get("read_at") or ""), str(prov.get("task_id") or "")
+    if at > src_at or (at == src_at and by and by != task):
         out["skipped_newer"] += 1
         return
     files = manifest._read(files_dir / f"{mid}.json")
@@ -269,7 +269,7 @@ def _one(
         if marked and not dry:
             manifest._atomic(state / "matters" / f"{mid}.json", new)
         return
-    new["provenance"] = both_names.stored({"job_id": job, "read_at": src_at, "loaded_from": "final"})
+    new["provenance"] = both_names.stored({"task_id": task, "read_at": src_at, "loaded_from": "final"})
     _gaps(out, new, files, today)
     unchanged = new == stored and manifest.load_manifest(state, mid) == manifest.current_manifest(files)
     out["unchanged" if unchanged else "loaded"] += 1
@@ -289,7 +289,7 @@ def main(args: list[str]) -> int:
             Path(pos[3]),
             Path(pos[1]),
             Path(pos[2]),
-            job_id=opt.get("--task-id"),
+            task_id=opt.get("--task-id"),
             dry_run="--dry-run" in args,
             read_at=opt.get("--read-at"),
         )

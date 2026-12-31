@@ -77,14 +77,14 @@ _LABEL_TAIL = re.compile(r"(?i)\s+(?:d\.?o\.?b\.?|date|mrn|acct|account|sex|age|
 _POSSESSIVE = re.compile(r"['\u2019]s\b")
 #: Two pieces of text are one printed line when their baselines are within this share of the font size.
 _SAME_LINE = 0.3
-_JOBS = Path(__file__).resolve().parents[2] / "runners" / "tasks" / "tasks"
+_TASKS = Path(__file__).resolve().parents[2] / "runners" / "tasks" / "tasks"
 
 
 @functools.cache
-def jobs_module(rel: str) -> Any:
+def tasks_module(rel: str) -> Any:
     """A jobs-runner module that imports only the standard library, read from this checkout by its path: the jobs
     runner is never put on the path here (an overlay test that puts it there hides Hermes' own ``tools``)."""
-    path = _JOBS / rel
+    path = _TASKS / rel
     spec = importlib.util.spec_from_file_location(f"_jobs_by_path_{path.stem}", path)
     if spec is None or spec.loader is None:
         raise ImportError(str(path))
@@ -95,7 +95,7 @@ def jobs_module(rel: str) -> Any:
 
 
 def _fi() -> Any:
-    return jobs_module("medchron/gates/foreign_identity.py")
+    return tasks_module("medchron/gates/foreign_identity.py")
 
 
 def printed(text: str, born: str | None) -> dict[str, Any]:
@@ -242,7 +242,7 @@ class Texts:
 
 def bill(row: dict[str, Any], home: Path | None = None) -> bool:
     """A bill by the drafting lane's own rule: its name and folder, under the seat's own patterns when read."""
-    rs = jobs_module("drafting/response_scope.py")
+    rs = tasks_module("drafting/response_scope.py")
     body = load(home / CASE_FILES / SCOPE) if home is not None else None
     # Its patterns alone: the module is read by path here, so its exhibit table (a package import) is never read.
     own = body.get("patterns") if isinstance(body, dict) else None
@@ -362,4 +362,4 @@ def _theirs(pages: list[str], read: list[str], people: list[dict[str, Any]]) -> 
 
 
 __all__ = ["BILLS", "CLIENTS", "EXHIBITS", "LISTING", "OTHER_KIND", "RECORDS", "SCOPE", "Texts", "bill", "check", "clients",
-           "foreign", "jobs_module", "load", "page_texts", "printed"]  # fmt: skip
+           "foreign", "tasks_module", "load", "page_texts", "printed"]  # fmt: skip

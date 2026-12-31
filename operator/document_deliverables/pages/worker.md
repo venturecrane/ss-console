@@ -92,14 +92,15 @@ Do this:
     it, even where a rule says otherwise, unless the request undoes it. When
     `fetch` says a paper we delivered was changed since, read the list it names:
     each change there is the person's own, and stays as they made it. The reply
-    says nothing of the list. Where a rule has another paper go with this one,
-    `list` the matter first and make that paper only where there is none; ask
-    `library` for its kind before you make it, and follow the rules laid there.
-    A rule that would change what a signed, sworn, filed, served or sent paper
-    states is left alone there unless the request asks for that change. If
-    somebody stated the rule, the reply names it and why it was left; one under
-    "Learned from" is not mentioned. Look for a signed or stamped copy under
-    another name first.
+    says nothing of the list. Where a
+    rule has another paper go with this one, `list` the matter first and make
+    that paper only where there is none; ask `library` for its kind before you
+    make it, and follow the rules laid there. A rule has one go with this
+    one even where it says so in passing, on the way to another point. A rule that would change what a
+    signed, sworn, filed, served or sent paper states is left alone there unless
+    the request asks for that change. If somebody stated the rule, the reply
+    names it and why it was left; one under "Learned from" is not mentioned. Look
+    for a signed or stamped copy under another name first.
 13. Before handing back, turn each document into pages and look at them:
     nothing cut off, no table broken. On numbered paper, each line a rule puts on
     a line of its own prints level with a number, not between two, and a part
@@ -233,7 +234,10 @@ Beside these, where there are any:
     your_emails is how the Operator's emails to everyone there read, and is
     always for everyone.
   - "kinds": `["every_document"]` when a stated rule is for all of them. One
-    that is learned is only for the kind it was learned on.
+    that is learned is only for the kind it was learned on. A stated rule is
+    kept for every kind of work whose maker must see it to follow it: one that
+    has a paper go with other work names the kinds of that work, as `library`
+    names them, as well as the paper's own.
   - "whose": sender is the person who wrote it or, for staff, the person whose
     document it is about. Everyone only when they said so.
   - Only where they limited it: "reader" (client, adjuster, opposing_counsel,

@@ -71,13 +71,13 @@ KIND_SQL = {
 
 
 def work_kind_rows(
-    conn: sqlite3.Connection, lane: str, horizon: str, fallbacks: tuple[str, ...]
+    conn: sqlite3.Connection, work_kind: str, horizon: str, fallbacks: tuple[str, ...]
 ) -> list:
     """One lane's job rows as ``(ref, state, reason, matter, updated_at,
     attempt, task_class, id)``. Tries the class read, then each of today's
     statements in ``fallbacks`` (which carry no class) on "no such column".
     Any other error, "no such table" included, is the caller's."""
-    statements = ((KIND_SQL[lane], True),) if lane in KIND_SQL else ()
+    statements = ((KIND_SQL[work_kind], True),) if work_kind in KIND_SQL else ()
     statements += tuple((sql, False) for sql in fallbacks)
     for index, (sql, has_class) in enumerate(statements):
         try:
@@ -90,12 +90,12 @@ def work_kind_rows(
     return []
 
 
-def kind_of(lane: str, task_class: object) -> str | None:
+def kind_of(work_kind: str, task_class: object) -> str | None:
     """The job's lane-proof key, or None when its row does not say which."""
-    skill = work_kinds.KIND_SKILL.get(lane)
-    if skill is None or lane not in KIND_SQL or not isinstance(task_class, str):
+    skill = work_kinds.KIND_SKILL.get(work_kind)
+    if skill is None or work_kind not in KIND_SQL or not isinstance(task_class, str):
         return None
-    if lane == "litigation":
+    if work_kind == "litigation":
         if task_class == _LITIGATION_PLAIN:
             return skill
         if task_class not in _LITIGATION_KEYED:

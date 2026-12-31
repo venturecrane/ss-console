@@ -582,7 +582,7 @@
         "uncovered": []
       }
     },
-    "medchron/lane.py": {
+    "medchron/work_kind.py": {
       "MedchronWorkKind._compose_wake": {
         "branches": 6,
         "branches_covered": 3,
