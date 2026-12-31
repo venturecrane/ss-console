@@ -190,8 +190,7 @@ def accept(home: Path, raw: dict[str, Any], result: dict[str, Any], files: list[
         except ValueError:
             added = None
         if got.returncode != 0 or not isinstance(added, dict):
-            judged = lines if got.returncode in (1, 3) else []
-            raise Refused(name, judged, fix=got.returncode == 1)
+            raise Refused(name, lines if got.returncode in (1, 3) else [], fix=got.returncode == 1)
         out |= added
     return out
 

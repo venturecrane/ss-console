@@ -5,14 +5,16 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
+from records_contract import first_copy
 
 from document_deliverables import agents, reply, save
 from document_deliverables.finish import Route
-from document_deliverables.plumbing import LISTING, cost, files, thread
+from document_deliverables.plumbing import LISTING, cost, files, ready_made, thread
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, FOLDER, MATTER, ROW, Killed, killed_everywhere
 from document_deliverables.tests.stand import LATER, Stand
 from document_deliverables.tests.stand import stand as own
@@ -64,6 +66,11 @@ def during(own: Stand, op: str, does: Callable[[], object], times: int = 1) -> N
         return got
 
     own.seat.call = taken  # type: ignore[method-assign]
+
+
+def since_opened(own: Stand, seconds: float = 60) -> str:
+    """The client's system's time for something done this long after the request was opened; less than 0: before."""
+    return f"{datetime.fromtimestamp(own.rec.state['opened'] + seconds, UTC):%Y-%m-%dT%H:%M:%S.%f}Z"
 
 
 def listings(own: Stand) -> int:
@@ -133,7 +140,7 @@ def test_our_new_version_is_no_news_and_a_new_version_of_a_paper_it_rests_on_is(
         own.back("revision", FIRST, {"path": own.work(words="Theirs and ours."), "file_id": ours})
 
     own.does["worker"] = works
-    newer = {"data": b"one and two", "version": 2}
+    newer = {"data": b"one and two", "version": 2, "modified": since_opened(own)}
     during(own, "send_version", lambda: own.seat.matters[MATTER]["files"][theirs].update(newer))
     says(own, FIXED)
     assert own.go() == "filed" and came(own) == ["Record"] and own.replies() == [FIXED]
@@ -520,3 +527,120 @@ def test_the_step_is_one_the_hourly_check_can_read() -> None:
     line = f"EIGHT {ROW} {reply.LAST_LOOK.replace(' ', '-')} 12 open -"
     got = hourly.parse(f"{line}\nEIGHTLISTED\n")
     assert got and got["requests"][0]["step"] == "last-look" and not got["refused"]
+
+
+# -- a paper that was there before the work, and was listed late as it had been ---------------------------------------
+
+
+EMAIL = "Request - email.eml"
+
+
+def late(own: Stand, name: str = EMAIL, fetch: bool = False, at: float | str | None = -3600.0, **more: Any) -> str:
+    """A paper last changed ``at`` seconds from the opening (or as given), which the Worker's list still shows as it was
+    a moment before that; by the end the list shows it as it is. ``fetch``: the Worker fetches it, ``read`` the bytes it
+    is given."""
+    fid = own.seat.add_file(name, word("As it is.") if name.endswith(".docx") else b"the paper, whole")
+    file, read = own.seat.matters[MATTER]["files"][fid], more.pop("read", None)
+    made(own, **more)
+    works = own.does["worker"]
+
+    def lists_late() -> None:
+        file["modified"] = since_opened(own, at) if isinstance(at, float) else at
+        own.seat.listed_late[fid] = {"size": 9, "modified": "2026-01-05T09:00:00.305Z"}
+        works()
+        own.seat.listed_late.clear()
+        if fetch:
+            whole = file["data"]
+            file["data"] = whole if read is None else read
+            own.fetch(fid)
+            file["data"] = whole
+
+    own.does["worker"] = lists_late
+    says(own, FIXED)
+    return fid
+
+
+def straight(own: Stand) -> None:
+    """The whole request: saved once, replied to once, and no last look taken or noted."""
+    assert own.go() == "filed" and own.steps() == STEPS and own.replies() == [FIRST] and own.sent() == ["send_file"]
+    assert not (own.row_home / reply.SINCE).exists() and not own.rec.state["last_look"] and not own.seat.repeated()
+
+
+def looked(own: Stand, *names: str) -> None:
+    assert own.go() == "filed" and own.steps() == LOOK and own.replies() == [FIXED] and own.sent() == ["send_file"]
+    assert sorted(came(own)) == sorted(Path(n).stem for n in names) and not own.seat.repeated()
+
+
+@pytest.mark.parametrize("fetch", [False, True])
+@pytest.mark.parametrize("name", [EMAIL, "Notes of a call.docx", "Bill.pdf"])
+def test_a_paper_from_before_the_work_listed_late_is_no_news(own: Stand, name: str, fetch: bool) -> None:
+    """FALSIFIER: go by the list's rows alone. Measured on a saved email nobody fetched; it is so for any paper, and for
+    one the Worker fetched as it is now."""
+    late(own, name, fetch)
+    straight(own)
+
+
+def test_a_paper_listed_late_whose_old_bytes_were_read_is_news(own: Stand) -> None:
+    """FALSIFIER: go by its time alone."""
+    late(own, fetch=True, read=b"the paper")
+    looked(own, EMAIL)
+
+
+@pytest.mark.parametrize("at", [0.0, 0.5, 600.0])
+def test_a_known_paper_changed_once_the_request_was_open_is_news(own: Stand, at: float) -> None:
+    late(own, at=at)
+    looked(own, EMAIL)
+
+
+@pytest.mark.parametrize("at", [None, "", "yesterday", "2026-01-05", "2026-01-05T09:00:01", 1767603601])
+def test_a_paper_with_no_time_to_go_by_is_news(own: Stand, at: Any) -> None:
+    """A time that names no zone among them: it could be hours out."""
+    late(own, at=at)
+    looked(own, EMAIL)
+
+
+@pytest.mark.parametrize("opened", [None, "2026-01-05", float("inf")])
+def test_with_no_opening_to_go_by_a_changed_paper_is_news(own: Stand, opened: Any) -> None:
+    late(own, at="2026-01-05T09:00:01.107Z")
+    own.rec.save(opened=opened)
+    looked(own, EMAIL)
+
+
+def test_an_old_paper_the_workers_list_did_not_have_is_news(own: Stand) -> None:
+    """The reply may say that it is not there. FALSIFIER: go by its time alone."""
+    made(own)
+    old = {"modified": since_opened(own, -3600)}
+    during(
+        own, "send_file", lambda: own.seat.matters[MATTER]["files"][own.seat.add_file("Old.pdf", b"old")].update(old)
+    )
+    says(own, FIXED)
+    looked(own, "Old.pdf")
+
+
+def test_of_a_late_one_and_a_new_one_only_the_new_one_is_given_to_be_read(own: Stand) -> None:
+    late(own)
+    during(own, "send_file", lambda: own.seat.add_file("Answer.pdf", b"answer"))
+    looked(own, "Answer.pdf")
+
+
+@pytest.mark.parametrize("record", [first_copy.AGAIN, "half a"])
+def test_a_copy_whose_record_says_nothing_of_what_was_read_makes_it_news(own: Stand, record: str) -> None:
+    fid = late(own, fetch=True)
+    own.does["checker"] = lambda: files.whole(first_copy.path(own.row_home, fid), record)
+    looked(own, EMAIL)
+
+
+@pytest.mark.parametrize("code", ["not_readable", "seat_unreachable"])
+def test_a_copy_that_cannot_be_held_to_what_is_there_now_makes_it_news(own: Stand, code: str) -> None:
+    fid, seen = late(own, fetch=True), own.seat._op_read_sha
+    refused = {"ok": False, "error": code}
+    own.seat._op_read_sha = lambda **a: refused if a["file_id"] == fid else seen(**a)  # type: ignore[method-assign]
+    looked(own, EMAIL)
+
+
+def test_after_a_ready_made_run_a_late_paper_is_news(own: Stand) -> None:
+    """Such a run reads the matter by itself, and what it read of the paper is on no record here."""
+    late(own)
+    run = {"name": "recipe", "words": [], "at": 1.0}
+    own.does["checker"] = lambda: files.whole(own.row_home / ready_made.FOLDER / "recipe-1.run", json.dumps(run))
+    looked(own, EMAIL)

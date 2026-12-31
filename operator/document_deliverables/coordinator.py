@@ -281,12 +281,9 @@ class Coordinator:
 
 def main(argv: list[str] | None = None) -> int:
     place, a = place_from(argv, "document_deliverables.coordinator", "row")
-    if a.row not in place.open_rows():
-        print(f"EIGHT {a.row} off")
-        return 0
     rec = Record(place, a.row)
-    if not rec.take():
-        print(f"EIGHT {a.row} running")
+    if how := "off" if a.row not in place.open_rows() else "" if rec.take() else "running":
+        print(f"EIGHT {a.row} {how}")
         return 0
     try:
         print(f"EIGHT {a.row} {Coordinator(rec, Route.open_seat(rec)).run()}")

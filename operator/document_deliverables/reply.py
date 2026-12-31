@@ -5,12 +5,16 @@ from __future__ import annotations
 
 import json
 import re
+from contextlib import suppress
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from records_contract import first_copy
+
 from document_deliverables import strip
 from document_deliverables.asks import ending
-from document_deliverables.plumbing import LISTING, WORKED_FROM, Row, Seat, files, ops, thread
+from document_deliverables.plumbing import LISTING, WORKED_FROM, Row, Seat, files, ops, ready_made, thread
 from document_deliverables.record import Record
 from document_deliverables.save import PLAN, SENT, Stop, asked, keep, load
 
@@ -41,9 +45,18 @@ def as_checked(rec: Record, key: str) -> Any:
     return plan[key] if key in plan else rec.result().get(key)
 
 
-def _version(f: dict[str, Any]) -> tuple[Any, ...]:
-    """A paper and its bytes, as a listing tells them: its name and folder are none of it."""
-    return f["id"], f.get("size"), f.get("modified")
+def _known(rec: Record, seat: Seat, row: Row, f: dict[str, Any], listed: dict[str, dict[str, Any]]) -> bool:
+    """Whether the work had this paper as it is, by the Worker's list; its name and folder are none of it. A list can show
+    for minutes what a paper was before: one last changed before the request was opened is known too, when any copy fetched
+    holds what is there now. In doubt it is new, as after a ready-made run: what that read is not on record."""
+    was, at = listed.get(f["id"]), {"matter_id": row.matter_id, "file_id": f["id"]}
+    if was is None or all(f.get(k) == was.get(k) for k in ("size", "modified")):
+        return was is not None
+    first, runs = first_copy.path(rec.home, f["id"]), (rec.home / ready_made.FOLDER).glob("*.run")
+    with suppress(KeyError, TypeError, ValueError, OverflowError):  # no time to go by
+        if datetime.fromisoformat(f["modified"]) < datetime.fromtimestamp(rec.state["opened"], UTC) and not any(runs):
+            return not first.exists() or thread.text_of(first) == ops.read_sha(seat, **at).get("sha256")
+    return False
 
 
 def true_now(rec: Record, seat: Seat, row: Row, record: dict[str, Any]) -> dict[str, Any]:
@@ -54,8 +67,8 @@ def true_now(rec: Record, seat: Seat, row: Row, record: dict[str, Any]) -> dict[
         files._own(rec.home, row)  # the list of a matter the request was on before says nothing of this one
         last = thread.read_json(rec.home / WORKED_FROM, thread.read_json(rec.home / LISTING, None))
         got = {} if last is None else ops.matter_listing(seat, matter_id=row.matter_id, within=LIST_S)
-        was, ours = {_version(f) for f in last or []}, {f["file_id"] for f in record["files"]}
-        new = [f for f in got.get("files", []) if f["id"] not in ours and _version(f) not in was]
+        listed, ours = {f["id"]: f for f in last or []}, {f["file_id"] for f in record["files"]}
+        new = [f for f in got.get("files", []) if f["id"] not in ours and not _known(rec, seat, row, f, listed)]
         why = got.get("error") or ("too_many_papers" if len(new) > MOST_PAPERS else "")
         rec.save(last_look=why and f"not_taken:{why}")
         if why or not new:
@@ -82,9 +95,7 @@ def deliver(home: Path, seat: Seat, record: dict[str, Any]) -> None:
     record = held or record
     if record.get("attach"):  # a seat put back to older code would send the words without the papers
         row = ops.handover_row(seat, owed_id=record["owed_id"])
-        if not row["ok"] and row["error"] != "already_delivered":
-            asked(row)
-        if row["ok"] and "attach" not in (row.get("supports") or []):
+        if row.get("error") != "already_delivered" and "attach" not in (asked(row).get("supports") or []):
             raise Stop("the_seat_takes_no_papers")
     _close(seat, record)
 

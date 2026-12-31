@@ -125,8 +125,7 @@ class RealSeat:
         if way == "record":
             return self._record(name, held.get("record", held))
         if way == "broker":
-            held |= {"reclaim": "reclaim"} if held.get("reclaim") else {}
-            asked = [v for k, v in held.items() if v or k != "reclaim"]
+            asked = [k if k == "reclaim" else v for k, v in held.items() if v or k != "reclaim"]
             asked += asked.pop() if "tasks" in held else []
             return self.broker(name, *asked) if all(asked) else {"ok": False, "error": "bad_ref"}
         if way == "write":
@@ -204,10 +203,8 @@ class RealSeat:
             raise SeatUnreachable("nothing placed")
         try:
             begun = writer.connector(PROGRAMS[f"begin_{name}"], *(v for k, v in held.items() if k != "path"), sha256)
-        except SeatPaused:
-            raise
-        except CAUGHT:
-            if version:  # its begin only looks, and asks for an address
+        except CAUGHT as exc:
+            if version and not isinstance(exc, SeatPaused):  # its begin only looks, and asks for an address
                 return {"ok": False, "error": "version_refused"}
             raise
         if not begun.get("ok"):
