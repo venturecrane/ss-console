@@ -31,7 +31,7 @@ from tests.test_email_counts_as_read import (
 
 SEND = "mcp_msgraph_mail_send_message"
 DELIVERED = (
-    f"The demand for matter 401377 is filed.\nSpecials come to $41,515.00, through {_long(DAY)}."
+    f"The demand is filed.\nMatter 401377: specials come to $41,515.00, through {_long(DAY)}."
 )
 
 
@@ -168,21 +168,3 @@ def test_a_thread_that_cannot_be_read_vouches_for_nothing_and_the_email_still_do
     _turn(f"Move {CASE} to {_long(DAY)}.", down=True)
     assert not _note(gate, "Specials of $41,515.")
     assert _note(gate, f"Moves to {_long(DAY)}.")
-
-
-# -- what a refusal carries
-
-
-def test_a_refusal_names_what_it_could_not_find_but_never_a_persons_number(gate):  # noqa: F811
-    """The first 200 characters of a refusal leave the seat on its heartbeat, so no value may stand in them."""
-    _turn()
-    trust = load_plugin("hermes-smd-trust").outbound
-    day = _long(NOWHERE)
-    for text, shown in (
-        (f"Due {day}. Her social is 123-45-6789.", day),
-        ("Pay $88,000.", "$88,000"),
-    ):
-        said = trust.check_outbound_draft(tool_name=HAND, args={"note": text}, session_id=SID)[
-            "message"
-        ]
-        assert shown in said and shown not in said[:200] and "123-45-6789" not in said

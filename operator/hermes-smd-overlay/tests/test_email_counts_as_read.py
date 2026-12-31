@@ -126,7 +126,10 @@ def _record(*numbers: str) -> None:
     [
         ("Re: {n} - deposition {d}", "Please confirm the reporter."),
         ("Update", "On {n}, please move the deposition to {d}."),
-        ("Re: {n}", "Please move the deposition to {d}.\n\nPat Reyes\n(602) 555-0142"),
+        (
+            "Update",
+            "Pat,\nOn {n}, move the deposition from 2:30 to {d}; $1,200 is paid.\n(602) 555-0142",
+        ),
     ],
 )
 @pytest.mark.parametrize("tool", [HAND, DRAFT, "mcp_msgraph_mail_send_message"])
@@ -137,6 +140,42 @@ def test_a_matter_and_a_date_the_email_holds_go_through_together(gate, tool, num
     _email(body.format(n=number, d=day), subject=subject.format(n=number, d=day))
     assert gate(f"On matter {number} they want the deposition moved to {day}.", tool)
     assert not gate(f"On matter {number} the deposition moves to {_long(NOWHERE)}.", tool)
+
+
+@pytest.mark.parametrize(
+    "subject, body",
+    [
+        ("Re: 401377", "Please move the deposition to {d}."),
+        ("Update", "This is on 401377.\nPlease move the deposition to {d}."),
+        ("Re: 401377", "The Reyes matter moves to {d}."),
+        ("Re: 401377", "Hold this one.\n\nOn Monday Pat wrote:\n> The Reyes matter moves to {d}."),
+        ("Update", "Hold 401377.\nMove 4013 to {d}."),
+        ("Update", "Hold 401377.\nMove 24-CV-01234 to {d}."),
+        ("Update", "Hold 401377.\nMove CV2031-004411 to {d}."),
+        ("Update", "Hold 401377.\nMove 401378-A to {d}."),
+        ("Update", "Hold 401377.\nMove Reyes-401378 to {d}."),
+        ("Update", "Hold 401377 and move 401378 to {d}."),
+        ("Update", "Hold 401377 and move 401399 to {d}."),
+        ("Update", "Hold 401377 and move 4013 to {d}."),
+        ("Update", "Hold 401377 and move 401377-B to {d}."),
+        ("Update", "Hold 401377 and move CV2031-004411 to {d}."),
+    ],
+)
+def test_a_date_no_line_ties_to_the_matter_alone_is_not_its_date(gate, subject, body):
+    """A second matter may be named by its parties, or by a number no record read here holds."""
+    _record("401377", "401378")
+    day = _long(DAY)
+    _email(body.format(d=day), subject=subject)
+    assert gate(f"The date is {day}.")
+    assert not gate(f"Matter 401377 is set for {day}.")
+
+
+def test_a_line_that_moves_two_matters_pairs_neither(gate):
+    _record("401377", "401378")
+    _email(f"401377 moves to {_long(DAY)} and 401378 to {_long(EARLIER)}.")
+    for number in ("401377", "401378"):
+        for day in (DAY, EARLIER):
+            assert not gate(f"Matter {number} moves to {_long(day)}.")
 
 
 @pytest.mark.parametrize("shown", ["number", "date"])
@@ -166,7 +205,7 @@ def test_an_email_of_two_matters_pairs_only_what_a_line_of_it_does(gate, restart
 
 
 def test_a_second_matter_no_record_has_named_keeps_its_own_date(gate):
-    """A bare number is known for a matter's only once a record has said so. One as long as the first may be."""
+    """A bare number is known for a matter's only once a record has said so."""
     _record("401378")
     _email(f"Move 401377 to {_long(DAY)}.\nNothing changes on 401378.")
     assert not gate(f"Matter 401378 moves to {_long(DAY)}.")

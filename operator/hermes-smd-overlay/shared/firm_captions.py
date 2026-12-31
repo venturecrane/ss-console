@@ -37,7 +37,7 @@ reads that email as a record is read, by the same rule of whose email counts, an
 narrower in one way: only the email the session was shown (its subject and its whole
 body, the quoted thread the prompt shows with it), never one it was not. A matter
 number and a date on one line of an act are one claim (a PAIR), and an email is its
-source as a record is: when it holds both, together (:func:`_as_record`).
+source as a record is: when one line of it, naming no other number, holds both (:func:`_as_record`).
 
 OUR OWN SENT MESSAGES, AND MONEY (2026-12-31). A note about delivered work was refused
 for a figure and a date that stood in the delivery's own email in that thread. A message
@@ -59,6 +59,7 @@ from collections.abc import Iterable
 
 from shared import inbound, inbound_bodies, provenance, reply_text, request_index
 from shared.identifier_filter import (
+    MONEY_RE,
     IdentifierHit,
     IdKind,
     ProvenanceRegister,
@@ -151,37 +152,37 @@ def _shown(message_id: str) -> list[str]:
     return [t for t in texts if row and isinstance(t, str) and t]
 
 
-def _named(text: str, known: re.Pattern[str] | None) -> set[str]:
-    """The case and matter numbers in ``text``, as it writes them: by shape, and the firm's own bare ones that a
-    record read this session holds."""
-    shaped = {h.raw for h in _extract(text, include_names=False) if h.kind is IdKind.CASE_NUMBER}
-    return shaped | (set(known.findall(text)) if known else set())
-
-
-def _may_name_another(text: str, number: str) -> bool:
-    """Whether ``text`` holds a bare number that could be a second matter's: as long as ``number`` and no part of a
-    date. A bare number no record read this session holds is known by nothing but its length."""
-    for hit in sorted(_extract(text, include_names=False), key=lambda h: h.span, reverse=True):
-        if hit.kind is IdKind.DATE:
-            text = text[: hit.span[0]] + " / " + text[hit.span[1] :]
-    alike = re.findall(rf"(?<![\w.,$-])\d{{{len(number)}}}(?![\w-]|[.,]\d)", text)
-    return number.isdigit() and any(other != number for other in alike)
+def _one_number(line: str, known: re.Pattern[str] | None) -> str | None:
+    """The case or matter number ``line`` names, as it writes it, when it names one and holds nothing else that could
+    be another's: by shape, or a bare one of the firm's that a record read this session holds."""
+    hits = _extract(line, include_names=False)
+    named = [(h.raw, h.span) for h in hits if h.kind is IdKind.CASE_NUMBER]
+    named += [(m.group(), m.span()) for m in known.finditer(line)] if known else []
+    rest = line
+    # "401377-B" may be another matter's: a number joined to more is not the number.
+    if any(
+        re.search(r"\w[-/.]$", line[:a]) or re.match(r"[-/.]\w", line[b:]) for _, (a, b) in named
+    ):
+        return None
+    for start, end in [span for _raw, span in named] + [h.span for h in hits]:
+        rest = rest[:start] + " " * (end - start) + rest[end:]
+    if len({_canon_digits(raw) for raw, _span in named}) != 1 or re.search(
+        r"\d{3}", MONEY_RE.sub(" ", rest)
+    ):
+        return None
+    return min(raw for raw, _span in named)
 
 
 def _as_record(texts: list[str], known: re.Pattern[str] | None) -> ProvenanceRegister:
     """One email as the identifier gate reads a tool's result, its pairs included.
 
-    A matter number and a date are a pair when ONE record holds both. An email that names one matter is such a
-    record. One that names several, or may, is a collection, and only a line of it that holds both says they go
-    together: the unit the gate judges the act by (``identifier_filter._extract_pairs``)."""
+    A matter number and a date are a pair when ONE record holds both. An email is no one record: it may speak of a
+    second matter by its parties, or by a number nothing here knows for one. Only a line that names one number says
+    which matter its dates are for."""
     shown, whole = ProvenanceRegister(), "\n".join(texts)
     shown.add_read_text(whole)
-    named = _named(whole, known)
-    if len({_canon_digits(n) for n in named}) == 1 and not _may_name_another(whole, min(named)):
-        shown.add_record(min(named), texts)
-        return shown
     for line in whole.splitlines():
-        for number in _named(line, known):
+        if number := _one_number(line, known):
             shown.add_record(number, [line])
     return shown
 

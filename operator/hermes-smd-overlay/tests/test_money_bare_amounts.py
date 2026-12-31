@@ -131,7 +131,7 @@ def test_a_figure_in_no_read_still_blocks_and_is_named(trust) -> None:
     _read(trust, session, "mcp_smokeball_get_expenses", json.dumps(_EXPENSES))
     decision = _gate(session, "Staged as an expense of $145.00, unfinalized.")
     assert not decision.allowed
-    assert "$145.00" in decision.reason
+    assert "$145.00" in decision.not_found
 
 
 def test_a_figure_only_in_a_write_result_still_blocks(trust) -> None:
@@ -153,7 +153,7 @@ def test_a_figure_only_in_a_write_result_still_blocks(trust) -> None:
     )
     decision = _gate(session, "Staged as an expense of $145.00. Medicals tab row added, $1,875.40.")
     assert not decision.allowed
-    assert "$145.00" in decision.reason and "$1,875.40" in decision.reason
+    assert "$145.00" in decision.not_found and "$1,875.40" in decision.not_found
 
 
 def test_a_figure_only_in_the_vendors_pdf_still_blocks(trust) -> None:
@@ -171,7 +171,7 @@ def test_a_figure_only_in_the_vendors_pdf_still_blocks(trust) -> None:
     )
     decision = _gate(session, "Staged as an expense of $96.25, unfinalized.")
     assert not decision.allowed
-    assert "$96.25" in decision.reason
+    assert "$96.25" in decision.not_found
 
 
 # --------------------------------------------------------------------------- #

@@ -43,6 +43,7 @@ from shared import (
     output_checklist,
     policy_profile,
     provenance,
+    refusal_text,
     report_render,
     send_anchor,
     send_dispatch,
@@ -689,9 +690,8 @@ def _days_from_today_bucket(canonical: str) -> str:
 def _identifier_refusal_message(
     unverified: list, *, seat_sourced: bool = False, register_was_empty: bool = False
 ) -> str:
-    """What the model sees on a refusal (``outbound_gate.untraced_refusal``): the kinds,
-    then each value of a kind an email may be read for. Never scan mechanics (which
-    would teach evasion routes).
+    """The refusal (``outbound_gate.untraced_refusal``): kinds only, never a value and never
+    scan mechanics (which would teach evasion routes).
 
     ``seat_sourced`` adds one sentence when at least one of the hits was found in
     the seat's OWN text this session rather than in a record. Without it the
@@ -704,7 +704,6 @@ def _identifier_refusal_message(
     nothing read, that launders a failed run into a deliverable (2026-08-24)."""
     message = untraced_refusal(
         ", ".join(sorted({h.kind.value for h in unverified})),
-        firm_captions.named(unverified),
         nothing_read=register_was_empty,
     )
     if seat_sourced:
@@ -936,14 +935,14 @@ def _check_identifiers(
         )
 
     if should_block:
-        return {
-            "action": "block",
-            "message": _identifier_refusal_message(
+        return refusal_text.block(
+            _identifier_refusal_message(
                 unverified,
                 seat_sourced=seat_sourced,
                 register_was_empty=register_was_empty,
             ),
-        }
+            firm_captions.named(unverified),
+        )
     return None
 
 
@@ -1049,7 +1048,7 @@ def check_outbound_draft(
             vertical=_resolve_vertical(),
             cohort=_resolve_cohort(),
         )
-        return {"action": "block", "message": decision.reason}
+        return refusal_text.block(decision.reason, decision.not_found)
 
     vertical = _resolve_vertical()
     cohort = _resolve_cohort()
@@ -1105,7 +1104,7 @@ def check_outbound_draft(
         vertical=vertical,
         cohort=cohort,
     )
-    return {"action": "block", "message": decision.reason}
+    return refusal_text.block(decision.reason, decision.not_found)
 
 
 # ---------------------------------------------------------------------------
@@ -1233,7 +1232,7 @@ def check_outbound_send(
                 vertical=_resolve_vertical(),
                 cohort=_resolve_cohort(),
             )
-            return {"action": "block", "message": decision.reason}
+            return refusal_text.block(decision.reason, decision.not_found)
         return None
     vertical = _resolve_vertical()
     cohort = _resolve_cohort()
@@ -1280,7 +1279,7 @@ def check_outbound_send(
         vertical=vertical,
         cohort=cohort,
     )
-    return {"action": "block", "message": decision.reason}
+    return refusal_text.block(decision.reason, decision.not_found)
 
 
 # ---------------------------------------------------------------------------
@@ -1328,7 +1327,7 @@ def check_outbound_attachment(text: str, *, session_id: str, tool_call_id: str =
             vertical=vertical,
             cohort=cohort,
         )
-        return {"action": "block", "message": decision.reason}
+        return refusal_text.block(decision.reason, decision.not_found)
     return _check_identifiers(
         body=text,
         gate="send",
