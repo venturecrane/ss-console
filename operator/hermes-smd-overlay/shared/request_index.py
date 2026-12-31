@@ -410,6 +410,21 @@ def reading(vendor_message_id: str, key: str, found: Any = None, *, path: str | 
         conn.close()
 
 
+def marked(due: str, done: str, since: float, *, path: str | None = None) -> list[dict]:
+    """The requests received since ``since`` whose ``readings`` hold ``due`` and not ``done``, oldest first, each with
+    its ``readings``. READ-ONLY; the same "could not look" contract as :func:`read_requests`."""
+    target = path or db_path()
+    if not os.path.exists(target):
+        return []
+    rows = _read_rows(
+        target,
+        (*_READ_COLUMNS, "readings"),
+        "received_at >= ? AND readings LIKE ? AND readings NOT LIKE ?",
+        (since, f'%"{due}"%', f'%"{done}"%'),
+    )
+    return [{**r, "readings": json.loads(r["readings"])} for r in rows]
+
+
 def mark_turns_lost(vendor_message_ids: list[str], *, path: str | None = None) -> int:
     """Record that these requests' turns were killed (``shared.lost_turns``).
     First write wins; an id that is not listed is not one anybody waits on.
@@ -728,6 +743,7 @@ __all__ = [
     "db_path",
     "mark_turn_ended",
     "mark_turns_lost",
+    "marked",
     "read_delivery",
     "message_text",
     "read_replies",

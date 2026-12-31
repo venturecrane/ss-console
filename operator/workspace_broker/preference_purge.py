@@ -1,10 +1,11 @@
-"""Remove what an attorney's documents are held to that a person stated or that was learned, as SMD (2026-12-22).
+"""Remove what one person's documents are held to that a person stated or that was learned, as SMD (2026-12-22).
 
-    python -m workspace_broker.preference_purge --attorney "<roster name>" --kind <kind> [--id <rule id>]
+    python -m workspace_broker.preference_purge --person <address> --kind <kind> [--id <rule id>]
         # a dry run: the ids it would remove
     ... the same with --confirm                                          # remove them
-    python -m workspace_broker.preference_purge --attorney "<roster name>" --kind <kind> --probe
+    python -m workspace_broker.preference_purge --person <address> --kind <kind> --probe
         # exits 1 while any is still kept
+    ... --attorney "<roster name>" in place of --person                  # the same person, by the roster's name
     ... --everyone --kind <kind> --id <rule id>                          # one rule kept for everybody at the firm
 
 Root only, on the seat, the way ``rule_retire`` runs (its docstring names the interpreter). Only rules
@@ -59,30 +60,34 @@ class Refused(ValueError):
     """Nothing was removed, and why."""
 
 
-def _matches(rule: dict[str, Any], attorney: str, kind: str) -> bool:
-    fold = rule_reach_said.fold
-    return fold(rule.get("attorney")) == fold(attorney) and kind in (rule.get("doc_kinds") or [])
+def _matches(rule: dict[str, Any], person: str, kind: str) -> bool:
+    """By either name the record gives them, or by what the roster says is the same person."""
+    names = rule_reach_said.wording_rules_store.owners(rule)
+    asked = {rule_reach_said.fold(person), rule_reach_said.owner({"person": person})}
+    theirs = bool(asked & {*names, rule_reach_said.owner(rule)}) if person else not names
+    return theirs and kind in (rule.get("doc_kinds") or [])
 
 
-def _on_record(subject: dict[str, Any], attorney: str, kind: str) -> bool:
+def _on_record(subject: dict[str, Any], person: str, kind: str) -> bool:
     """:func:`_matches` for a rule in no store. One that names no kind could be for any, so it is for this one too."""
-    return _matches({**subject, "doc_kinds": subject.get("doc_kinds") or [kind]}, attorney, kind)
+    return _matches({**subject, "doc_kinds": subject.get("doc_kinds") or [kind]}, person, kind)
 
 
 def _asked(request: dict[str, Any]) -> tuple[str, str, str]:
-    attorney, kind = (" ".join(str(request.get(k) or "").split()) for k in ("attorney", "kind"))
+    person, attorney, kind = (" ".join(str(request.get(k) or "").split()) for k in ("person", "attorney", "kind"))
     rule_id = str(request.get("id") or "").strip().lower()
     if not _KIND.match(kind):
         raise Refused("kind must be given")
-    if bool(attorney) == (request.get("everyone") is True):
-        raise Refused("give the attorney whose rules they are, or everyone, not both")
-    if not attorney and not rule_id:
+    if [bool(person), bool(attorney), request.get("everyone") is True].count(True) != 1:
+        raise Refused("give one of the person whose rules they are, the attorney by name, or everyone")
+    person = person or attorney
+    if not person and not rule_id:
         raise Refused("a rule kept for everyone is removed one at a time: give its id")
-    return attorney, kind, rule_id
+    return person, kind, rule_id
 
 
-def kept(attorney: str, kind: str, rule_id: str = "") -> dict[str, list[str]]:
-    """The installed rules recorded from this attorney's revisions for this kind, ids by property."""
+def kept(person: str, kind: str, rule_id: str = "") -> dict[str, list[str]]:
+    """The installed rules kept for this person's documents of this kind, ids by property."""
     rules, why = rule_store_read.wording_rules(rule_store_read.spec_dir())
     if rules is None:
         raise Refused(f"the installed rules cannot be read now ({why})")
@@ -90,7 +95,7 @@ def kept(attorney: str, kind: str, rule_id: str = "") -> dict[str, list[str]]:
     for r in rules:
         if not isinstance(r, dict) or (rule_id and r.get("rule_id") != rule_id):
             continue
-        ours = r.get("applied_by") == preference_marker.APPLIED_AS and _matches(r, attorney, kind)
+        ours = r.get("applied_by") == preference_marker.APPLIED_AS and _matches(r, person, kind)
         if rule_id and not ours:
             raise Refused(f"rule {rule_id} is installed, but not as one of theirs for that kind; nothing was removed")
         if ours:
@@ -98,13 +103,13 @@ def kept(attorney: str, kind: str, rule_id: str = "") -> dict[str, list[str]]:
     return out
 
 
-def waiting(broker: BrokerContext, attorney: str, kind: str) -> dict[str, str]:
+def waiting(broker: BrokerContext, person: str, kind: str) -> dict[str, str]:
     """Each rule kept this way whose words are on record and in no store: ``pending`` or ``failed`` once committed,
     ``held`` when it never was, ``left`` when it was installed and is not any more."""
     pending, store, out = rule_record_verbs._store(broker).pending, rule_store_read.read_store(), {}
     for row in rule_held.with_words(pending):
         rule_id = str(row["proposal_id"])
-        if not _on_record(row["subject"] or {}, attorney, kind):
+        if not _on_record(row["subject"] or {}, person, kind):
             continue
         if row["consumed_at"] is None:
             # A row on its way to a commit that never came is a plain rule's, and still names what it rests on.
@@ -192,20 +197,20 @@ def purge_verb(
     if store is None or store.pending is None or broker.ledger is None:
         raise ValueError("preference_purge needs the audit ledger and the establishment spool")
     try:
-        attorney, kind, rule_id = _asked(request)
+        person, kind, rule_id = _asked(request)
         if request.get("confirm") is not True:
-            never = _failed(broker, attorney, kind, rule_id)
+            never = _failed(broker, person, kind, rule_id)
             return {
                 "ok": True,
                 "accepted": True,
                 "dry_run": True,
-                "ids": kept(attorney, kind, rule_id),
+                "ids": kept(person, kind, rule_id),
                 "failed": never,
             }
         with broker._establish_lock:
             read_back(broker)
-            found = kept(attorney, kind, rule_id)
-            never = _failed(broker, attorney, kind, rule_id)
+            found = kept(person, kind, rule_id)
+            never = _failed(broker, person, kind, rule_id)
             runs = [_spool(store, prop, ids, kind) for prop, ids in sorted(found.items())]
             if never:
                 _drop(broker, store, never, kind)
@@ -214,21 +219,21 @@ def purge_verb(
     return {"ok": True, "accepted": True, "dry_run": False, "ids": found, "run_ids": runs, "failed": never}
 
 
-def _waiting(broker: BrokerContext, attorney: str, kind: str, rule_id: str) -> dict[str, str]:
+def _waiting(broker: BrokerContext, person: str, kind: str, rule_id: str) -> dict[str, str]:
     """The rules asked about that no store holds yet, and whether each is pending or failed. Refused when the id named is waiting as somebody else's or
     another kind's, so "none left" is never said of a rule that is still on its way."""
-    found = waiting(broker, attorney, kind)
+    found = waiting(broker, person, kind)
     if not rule_id:
         return found
     row = (rule_record_verbs._store(broker).pending.get(rule_id) or {}) if rule_id not in found else {}
-    if row.get("subject") and not _on_record(row["subject"], attorney, kind):
+    if row.get("subject") and not _on_record(row["subject"], person, kind):
         raise Refused(f"rule {rule_id} is on record, but not as one of theirs for that kind")
     return {i: state for i, state in found.items() if i == rule_id}
 
 
-def _failed(broker: BrokerContext, attorney: str, kind: str, rule_id: str) -> list[str]:
+def _failed(broker: BrokerContext, person: str, kind: str, rule_id: str) -> list[str]:
     """Those no store holds or will: not kept, not any more, or their install failed. Refused when the one rule named is still on its way: it would install after."""
-    waits = _waiting(broker, attorney, kind, rule_id)
+    waits = _waiting(broker, person, kind, rule_id)
     if waits.get(rule_id) == "pending":
         raise Refused(f"rule {rule_id} is not installed yet; ask again once it is")
     return sorted(i for i, state in waits.items() if state in ("failed", "held", "left"))
@@ -299,13 +304,13 @@ def read_back(broker: BrokerContext) -> list[str]:
 def probe_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
-    """What is still kept for the attorney and kind, after the read-back settles what the store shows."""
+    """What is still kept for the person and kind, after the read-back settles what the store shows."""
     try:
-        attorney, kind, rule_id = _asked(request)
+        person, kind, rule_id = _asked(request)
         with broker._establish_lock:
             settled = read_back(broker)
-            installed = kept(attorney, kind, rule_id)
-            waiting = sorted(_waiting(broker, attorney, kind, rule_id))
+            installed = kept(person, kind, rule_id)
+            waiting = sorted(_waiting(broker, person, kind, rule_id))
     except (Refused, ValueError) as exc:
         return {"ok": True, "accepted": False, "reason": str(exc)}
     remaining = sorted({i for ids in installed.values() for i in ids} | set(waiting))
@@ -315,6 +320,7 @@ def probe_verb(
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="workspace_broker.preference_purge", description=(__doc__ or "").split("\n")[0])
     whose = ap.add_mutually_exclusive_group(required=True)
+    whose.add_argument("--person", default="", help="the address of the person whose documents they are for")
     whose.add_argument("--attorney", default="", help="the attorney's name as the firm's roster gives it")
     whose.add_argument("--everyone", action="store_true", help="a rule for everybody at the firm; needs --id")
     ap.add_argument("--kind", required=True, help="the document kind the rules are for")
@@ -323,7 +329,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--probe", action="store_true", help="print what is still kept; exit 1 while any is")
     ap.add_argument("--socket", default=os.environ.get(ops_close.SOCKET_ENV, ops_close.DEFAULT_SOCKET))
     a = ap.parse_args(argv)
-    request = {"attorney": a.attorney, "everyone": a.everyone, "kind": a.kind, "id": a.id}
+    request = {"person": a.person, "attorney": a.attorney, "everyone": a.everyone, "kind": a.kind, "id": a.id}
     request |= {"action": PROBE} if a.probe else {"action": VERB, "confirm": a.confirm}
     try:
         reply = ops_close.call_broker(request, a.socket)

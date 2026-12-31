@@ -197,7 +197,7 @@ def files(raw: Any) -> list[dict[str, Any]]:
                 "name": str(f.get("name") or ""),
                 "bytes": size,
                 "sha256": str(f["sha256"]),
-                **{k: str(f[k]) for k in ("revises", "task", "attorney") if f.get(k)},
+                **{k: str(f[k]) for k in ("revises", "task", "attorney", "person") if f.get(k)},
             }
         )
     return out

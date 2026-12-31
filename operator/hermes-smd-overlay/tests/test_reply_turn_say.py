@@ -414,24 +414,6 @@ def test_the_refusal_lead_is_one_string_in_both_places(mod: Any) -> None:  # noq
     assert turn_says.refusal("x").startswith(mod.notice.SAY_REFUSAL_LEAD)
 
 
-def test_a_rule_turns_promise_hold_rides_the_propose_result_to_the_relay(mod: Any) -> None:  # noqa: F811
-    """A stated rule that was not recorded: the propose result carries ``forbid: {promise: true}`` and the
-    relay holds a reply that promises later work. FALSIFIER: without the relay noting the promise entry
-    the promising body goes out."""
-    origin = _email("For special interrogatories, never duplicate the form interrogatories.")
-    _note(mod, "establish_propose", {"say": "none", "forbid": {"promise": True}})
-    assert not _check(mod, origin, "Hi,\n\nWe'll do it that way from now on.\n\nThanks,")
-    assert _check(mod, origin, "Hi,\n\nThe sets are started.\n\nThanks,")  # True: it goes out
-
-
-def test_the_undo_tools_sentence_and_its_hold_ride_to_the_relay_too(mod: Any) -> None:  # noqa: F811
-    """FALSIFIER: leave establish_undo out of SAY_TOOLS and a reply may say a rule is gone that is not."""
-    origin = _email("Never mind, go back to how it was.")
-    _note(mod, "establish_undo", {"say": "none", "forbid": {"promise": True, "undone": True}})
-    assert not _check(mod, origin, "Hi,\n\nDone, that rule no longer applies.\n\nThanks,")
-    assert _check(mod, origin, "Hi,\n\nThanks for letting us know.\n\nThanks,")
-
-
 MODELS_WORDS = "We will ask for $25,000 and cite Rowan v. Vale, 12 Cal.5th 34 (2021)."
 
 

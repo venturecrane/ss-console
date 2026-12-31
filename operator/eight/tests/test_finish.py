@@ -403,16 +403,24 @@ def test_a_reply_of_ours_from_before_the_last_email_the_lead_read_goes_to_it_whe
     assert own.go() == "filed" and "lead again" in own.steps() and own.replies() == ["It is there."]
 
 
-@pytest.mark.parametrize("work", [True, False])
-def test_each_file_is_sent_with_whose_document_it_is(own: Stand, work: bool) -> None:
+@pytest.mark.parametrize(
+    ("chosen", "attorney", "person"),
+    [
+        ({"name": SIGNER, "person": "signer@firm.example"}, SIGNER, "signer@firm.example"),
+        ({"name": "", "person": "dana@office.example"}, None, "dana@office.example"),  # a client with no roster
+        ({"name": SIGNER}, SIGNER, None),  # chosen by the release before this one
+        ({"name": ""}, None, None),
+    ],
+)
+def test_each_file_is_sent_with_whose_document_it_is(own: Stand, chosen: dict, attorney: str, person: str) -> None:
     """The person the Library chose for its kind: the seat reads from it whose a correction of it is. With nobody chosen,
     or two, nothing is said of it."""
     own.makes()
     (own.row_home / "library" / "a_kind").mkdir(parents=True)
-    (own.row_home / "library" / "a_kind" / "choice.json").write_text(json.dumps({"name": SIGNER if work else ""}))
+    (own.row_home / "library" / "a_kind" / "choice.json").write_text(json.dumps(chosen))
     assert own.go() == "filed"
     sent = own.seat.deliveries[ROW]
-    assert [f.get("attorney") for f in sent["files"]] == [SIGNER if work else None]
+    assert [(f.get("attorney"), f.get("person")) for f in sent["files"]] == [(attorney, person)]
 
 
 # -- on its own --------------------------------------------------------------------------------------------------------
@@ -441,6 +449,7 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
     assert ours == {
         "eight",
         "tasks",
+        "workspace_broker",  # the Knowledge Base's one choice of what applies, for a seat with no verb for it yet
         "records_contract",
         "httpx",
         "operator_connector_sdk",

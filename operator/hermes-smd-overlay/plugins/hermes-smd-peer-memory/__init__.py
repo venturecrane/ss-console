@@ -306,6 +306,7 @@ def _space_pre_llm_call(kwargs: dict[str, Any]) -> dict | None:
 _NOT_KEPT = "Nothing was kept, changed or ended: {} Do not say that anything was."
 _NO_TURN = "whose conversation this is could not be told."
 _NO_STORE = "it could not be saved just now."
+_NOT_STAFF = "that is not one of the client's own people."
 _NOT_THEIR_TURN = "this turn is not a message from the person."
 #: And of what the second reading did not let through (``store.keep_stated``).
 _NOT_READ = {
@@ -315,8 +316,11 @@ _NOT_READ = {
 }
 
 
-def _not_kept(why: str) -> str:
-    return json.dumps({"ok": False, "error": _NOT_KEPT.format(why)})
+def _not_kept(why: str, read: str = "") -> str:
+    """``read``: the second reading's answer, when that is what kept nothing."""
+    return json.dumps(
+        {"ok": False, "error": _NOT_KEPT.format(why), **({"read": read} if read else {})}
+    )
 
 
 def _theirs(clean: dict[str, Any], session_id: str) -> tuple[dict[str, Any], str | None]:
@@ -371,9 +375,30 @@ def _keep_theirs(clean: dict[str, Any], person: store.Speaker) -> str:
     if kept.answer == store.REFUSED:
         return _not_kept(kept.why)
     if kept.answer in _NOT_READ:
-        return _not_kept(_NOT_READ[kept.answer].format(kept.why))
+        return _not_kept(_NOT_READ[kept.answer].format(kept.why), kept.answer)
     done = {"preference": kept.preference} if kept.preference else {}
     return json.dumps({"ok": True, **done, "ended": list(kept.ended)})
+
+
+def _after_the_turn(clean: dict[str, Any], session_id: str, peer: str, wrote: str) -> str:
+    """:func:`_keep_theirs` for a person and words code gives, from a verified email whose turn is over."""
+    assert _CUSTOMER_SLUG is not None
+    peer = peer.strip().lower()
+    if not person_notes.is_staff(peer, CustomerConfig.from_volume()):
+        return _not_kept(_NOT_STAFF)
+    if _SPACE_MODE:  # whose space it was said in went with the turn
+        return _not_kept(space_memory.UNRESOLVED)
+    return _keep_theirs(
+        clean,
+        store.Speaker(
+            customer_slug=_CUSTOMER_SLUG,
+            peer_id=peer,
+            persona_slug=_persona_slug(),
+            session_id=session_id,
+            wrote=wrote,
+            others=_others(peer),
+        ),
+    )
 
 
 def record_peer_preference_tool(args: dict[str, Any], **kwargs: Any) -> str:
@@ -384,12 +409,19 @@ def record_peer_preference_tool(args: dict[str, Any], **kwargs: Any) -> str:
     reads before composing its reply, and handing it the word "recorded" is part
     of how a confirm email came to read "That preference is recorded to your
     profile".
+
+    ``peer`` and ``wrote`` come from code alone (``person_notes.KEEP``): the person and what they wrote, once
+    the turn that knew both is over.
     """
     clean, error = store.parse_capture_args(args)
     if error or clean is None:
         return _not_kept(f"{error}.")
     try:
         session_id = provenance.resolve_session(kwargs.get("session_id"))
+        if kwargs.get("peer") and _D1 is not None and _CUSTOMER_SLUG:
+            return _after_the_turn(
+                clean, session_id, kwargs["peer"], str(kwargs.get("wrote") or "")
+            )
         peer = _sender_by_session.get(session_id) if session_id else None
         # A webhook route is a channel: a preference kept under it would be every
         # unattributed sender's.

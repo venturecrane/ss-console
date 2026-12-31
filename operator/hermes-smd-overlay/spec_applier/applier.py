@@ -70,7 +70,7 @@ from zoneinfo import ZoneInfo
 from config_applier.applier import atomic_write
 from shared import layout_reach, layout_rules, wording_rules, wording_rules_store
 from shared.ids import iso_utc, sha256
-from spec_applier.render import render_spec
+from spec_applier.render import RENDERING, render_spec
 
 logger = logging.getLogger(__name__)
 
@@ -394,7 +394,9 @@ def _parse_adjustments(path: str, raw: Any) -> tuple[tuple[dict, ...], list[str]
             entry["applied_by"] = applied_by
         # The document kinds and attorney the rule covers, recorded at proposal
         # and carried here only when present (``shared/wording_rules.py``).
-        reach, reach_errors = wording_rules.reach_fields(item, where)
+        # A reader the seat does not list (now) refuses nothing here: the store's
+        # reader leaves that one rule out, and every other rule stands.
+        reach, reach_errors = wording_rules.reach_fields(item, where, readers=None)
         if reach_errors:
             errors.extend(reach_errors)
             continue
@@ -596,6 +598,7 @@ def _install(
     source_digest: str,
     slug: str,
     zone: ZoneInfo | None = None,
+    readers: tuple[str, ...] = (),
 ) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Write every body, commit the manifest, then prune what is no longer declared.
 
@@ -643,7 +646,7 @@ def _install(
 
     reach_on = wording_rules.switched_on()
     layouts = _install_layouts(spec_dir, specs, reach_on)
-    wordings = _install_wordings(spec_dir, specs, zone)
+    wordings = _install_wordings(spec_dir, specs, zone, readers)
     manifest = {
         "schema_version": SCHEMA_VERSION,
         "customer": slug,
@@ -663,6 +666,8 @@ def _install(
         # (``shared/wording_rules.py``), committed the same way.
         wording_rules_store.MANIFEST_KEY: wordings,
         "wording_schema": wording_rules_store.SCHEMA_VERSION,
+        "rendering": RENDERING,
+        **({wording_rules_store.READERS_SETTING: list(readers)} if readers else {}),
     }
     # The firm's accepted library files are recorded in this manifest too, by
     # ``spec_applier.library``; a spec install keeps that record as it stands.
@@ -711,7 +716,10 @@ def _install_layouts(
 
 
 def _install_wordings(
-    spec_dir: Path, specs: list[ParsedSpec], zone: ZoneInfo | None = None
+    spec_dir: Path,
+    specs: list[ParsedSpec],
+    zone: ZoneInfo | None = None,
+    readers: tuple[str, ...] = (),
 ) -> dict[str, dict[str, Any]]:
     """Write ``wording.json`` from the lanes' class's adjustments that carry a
     reach, BEFORE the manifest, the same commit argument as ``layout.json``."""
@@ -720,7 +728,7 @@ def _install_wordings(
         for spec in specs
         if spec.output_class == wording_rules.RULE_CLASS
     }
-    doc = wording_rules.compile_adjustments(by_property, zone)
+    doc = wording_rules.compile_adjustments(by_property, zone, readers)
     if doc is None:
         return {}
     blob = wording_rules.render(doc)
@@ -791,6 +799,9 @@ def apply(
     source_digest = sha256(raw) or ""
 
     installed_manifest = _read_installed_manifest(target)
+    was = wording_rules_store.readers_of(installed_manifest)
+    listed = wording_rules.seat_readers()
+    readers = was if listed is None else listed  # unreadable now: what was installed stands
     if (
         installed_manifest.get("source_digest") == source_digest
         and source_digest
@@ -799,6 +810,8 @@ def apply(
         # Absent reads as the first schema: a seat installed before wording.json
         # existed holds no rule with a recorded reach, so it has nothing to write.
         and installed_manifest.get("wording_schema", 1) == wording_rules_store.SCHEMA_VERSION
+        and installed_manifest.get("rendering") == RENDERING
+        and readers == was
     ):
         return SpecApplyResult(
             outcome=SpecApplyOutcome.UNCHANGED,
@@ -819,7 +832,7 @@ def apply(
         )
 
     try:
-        installed, pruned = _install(target, specs, source_digest, slug, zone)
+        installed, pruned = _install(target, specs, source_digest, slug, zone, readers)
     except OSError as exc:
         raise SpecApplyError(f"apply: installing specs into {target} failed: {exc}") from exc
 

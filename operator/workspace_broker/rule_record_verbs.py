@@ -215,7 +215,7 @@ def preview(
         raise RecordRefused("reason is required: say why SMD records this rule on the client's instruction")
     subject_raw = request.get("subject")
     if not isinstance(subject_raw, dict):
-        raise RecordRefused("subject must be {output_class, property, doc_kinds[, attorney, set_types]}")
+        raise RecordRefused("subject must be {output_class, property, doc_kinds[, person, attorney, set_types]}")
     subject = firm_subject(subject_raw)
     email, own = read or _evidence(broker, sender, str(request.get("message_id") or "").strip())
     pieces = pieces_of(own, request.get("text"))

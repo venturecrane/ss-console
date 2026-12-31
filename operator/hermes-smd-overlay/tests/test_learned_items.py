@@ -352,7 +352,9 @@ def test_a_reader_one_version_behind_works_as_before_and_is_never_shown_a_candid
     assert candidate["id"] not in json.dumps(now.rules)
 
 
-#: A vault of every sort of record the store held before, and the bytes d6f9b68f4 installed for it.
+#: A vault of every sort of record the store held before, and the bytes installed for it: the rule files whatever
+#: makes a document reads, as d6f9b68f4 wrote them; and the whole store, whose .md lines have since 2026-12-30 said
+#: what each rule covers (its kinds, whose work, written to whom).
 BEFORE = {
     "voice": [
         _adj(1, "Never open with the bills.", applied_by=WHO),
@@ -372,18 +374,20 @@ BEFORE = {
         _adj(8, "See the caption. Bold it.", refers_to="See the caption.", replaces=["9a0000ff"]),
     ],
 }
-GOLDEN = "b493f401be522b2e8fb5887b90f55283a0117688abaaf8d8476f574cf446533d"
+RULE_FILES = "04b78ed385f4193ee1cef9bf4b9ff50c08cf5c246039bc33c28e5a6abdbf5445"
+GOLDEN = "f1337fa1a30ff8b057e252a86a4cade8bf5e3bb1c0672a6546b588baa74c03a6"
 
 
-def _digest(spec_dir: Path) -> str:
-    files = sorted(p for p in (spec_dir / "classes").rglob("*") if p.is_file())
+def _digest(spec_dir: Path, named: str = "*") -> str:
+    files = sorted(p for p in (spec_dir / "classes").rglob(named) if p.is_file())
     whole = b"".join(p.relative_to(spec_dir).as_posix().encode() + p.read_bytes() for p in files)
     return hashlib.sha256(whole).hexdigest()
 
 
 def test_every_record_from_before_is_installed_byte_for_byte_as_it_was(tmp_path, monkeypatch):
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(tmp_path / "none.yaml"))
-    assert _digest(_apply(tmp_path, **BEFORE)) == GOLDEN
+    installed = _apply(tmp_path, **BEFORE)
+    assert (_digest(installed, "*.json"), _digest(installed)) == (RULE_FILES, GOLDEN)
 
 
 # -- what it can never do ------------------------------------------------------------------------------------------

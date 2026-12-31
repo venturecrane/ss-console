@@ -97,7 +97,7 @@ def save_all(home: Path, seat: Seat, plan: Answer) -> list[Answer]:
     ids = _new_files(home, seat, {n: f for n, f in enumerate(files) if not f["file_id"]})
     for n, f in ((n, f) for n, f in enumerate(files) if f["file_id"]):  # last: a copy asked for beside one is not it
         ids[n] = _new_version(home, seat, f["matter_id"], f, receipt(home, f"file-{n}"))
-    return [{"file_id": ids[n], **{k: f[k] for k in ("name", "bytes", "sha256", "task", "attorney") if k in f}}
+    return [{"file_id": ids[n], **{k: f[k] for k in ("name", "bytes", "sha256", "task", "attorney", "person") if k in f}}
             | ({"revises": ids[n]} if f["file_id"] else {}) for n, f in enumerate(files)]  # fmt: skip
 
 

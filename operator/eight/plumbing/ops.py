@@ -45,6 +45,6 @@ send_file, send_version = partial(_ask, op="send_file"), partial(_ask, op="send_
 matter_listing, matter_folders = partial(_ask, op="matter_listing"), partial(_ask, op="matter_folders")
 cases, responsible_attorney = partial(_ask, op="cases"), partial(_ask, op="responsible_attorney")
 firm_files, working_notes = partial(_ask, op="firm_files"), partial(_ask, op="working_notes")
-person_ways, handover_mail, read_sha = (partial(_ask, op=op) for op in ("person_ways", "handover_mail", "read_sha"))
+knowledge_for, handover_mail, read_sha = (partial(_ask, op=op) for op in ("knowledge_for", "handover_mail", "read_sha"))
 answer_thread, answer_file = partial(_ask, op="answer_thread"), partial(_ask, op="answer_file")
 library, page_readings, usage_report = (partial(_ask, op=op) for op in ("library", "page_readings", "usage_report"))

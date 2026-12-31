@@ -13,7 +13,7 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-from shared import stated_rules, wording_rules_store
+from shared import own_reply, stated_rules, wording_rules_store
 from shared.tool_registration import register_wrapped_tool
 from shared.workspace_broker import SOCKET_ENV
 
@@ -156,11 +156,13 @@ def ask(payload: dict[str, Any]) -> dict[str, Any]:
 
 def start_sweeper(sweep: Callable[[], Any], interval_s: float) -> Any:
     """The establishment sweeper's thread: its own pass, and after it the rules held for a second reading
-    (``stated_rules.keep_held``), which the workspace handed over or a turn could not have read."""
+    (``stated_rules.keep_held``), which the workspace handed over or a turn could not have read, and one sent reply
+    read for what its person said that should last (``own_reply.sweep``)."""
 
     def once() -> Any:
         result = sweep()
         stated_rules.keep_held(ask)
+        own_reply.sweep(ask, PROPOSE_SCHEMA["properties"])
         return result
 
     return lapse_sweeper.start_sweeper_thread(sweep=once, interval_s=interval_s)

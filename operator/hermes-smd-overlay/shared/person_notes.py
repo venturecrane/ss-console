@@ -3,7 +3,7 @@
 Relationships governs what is written TO a person, whoever asked for it. So the workspace reads here the notes of
 the person who asked, and of anyone at the client's a document is addressed to::
 
-    /opt/hermes/.venv/bin/python -I -m shared.person_notes <email address>
+    <the Hermes Python, seat_layout> -I -m shared.person_notes <email address>
 
 It prints one line, ``@@SEAT@@`` and JSON: ``{"ok": true, "staff": bool, "ways": [[source, date, line, how], ...]}``.
 A line the person stated in words that are kept has those words as a fifth value: it is their own instruction. Those
@@ -31,7 +31,8 @@ OTHERS = 12
 
 #: The plugin's own way in, set when it registers and None on a seat that keeps no notes: what
 #: ``record_peer_preference`` does, for code that has read the instruction itself. Called with that tool's
-#: arguments and ``session_id``; ``quote`` may be a list of runs of their words, in order.
+#: arguments and ``session_id``; ``quote`` may be a list of runs of their words, in order. After the turn has ended the
+#: person is given too: ``peer``, their address, and ``wrote``, what they wrote themselves in a verified email.
 KEEP: Callable[..., str] | None = None
 
 
@@ -60,6 +61,23 @@ def ways(address: str, db: str = DB) -> list[list[Any]]:
         ).fetchall()
     theirs = [list(row) for row in rows if row[4]]
     return theirs + [list(row[:4]) for row in rows if not row[4]][:OTHERS]
+
+
+def listed(address: str, since: float, db: str = DB) -> list[dict[str, Any]]:
+    """The notes kept under ``address``: ``tag``, ``text`` and ``ended``, those that ended after ``since`` included."""
+    try:
+        os.stat(db)
+    except FileNotFoundError:
+        return []
+    with closing(sqlite3.connect(f"file:{db}?mode=ro", uri=True)) as conn:
+        rows = conn.execute(
+            "SELECT substr(id, 1, 8), preference, superseded_by IS NOT NULL FROM peer_preferences "
+            "WHERE peer_id = ? AND kind = 'preference' AND space = '' AND from_web = 0 "
+            "AND (superseded_by IS NULL OR ended_at >= datetime(?, 'unixepoch')) "
+            "ORDER BY recorded_at DESC, rowid DESC",
+            (address, since),
+        ).fetchall()
+    return [{"tag": tag, "text": text, "ended": bool(ended)} for tag, text, ended in rows]
 
 
 def answer(address: str, db: str = DB) -> dict[str, Any]:

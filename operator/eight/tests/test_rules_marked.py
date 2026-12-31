@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 
 from eight.plumbing import library, thread
-from eight.tests.plumbing.fake_seat import REQUESTER, SIGNER
+from eight.tests.plumbing.fake_seat import REQUESTER, SIGNER, WORDING
 from eight.tests.stand import Stand
 from eight.tests.stand import stand as own
 from tasks import wording_rules_store
@@ -41,7 +41,7 @@ LESSON = rule(LEARNED, LEARNED_SAYS, how="learned")
 
 def makes(own: Stand, *rules: dict[str, Any], who: str = "", **more: Any) -> list[str]:
     """The Worker lays the Library for this kind of paper, as its page says, and makes one; what rules.txt said."""
-    own.seat.firm_files[library.WORDING] = json.dumps({"rules": list(rules)})
+    own.seat.firm_files[WORDING] = json.dumps({"rules": list(rules)})
     said: list[str] = []
 
     def work() -> None:

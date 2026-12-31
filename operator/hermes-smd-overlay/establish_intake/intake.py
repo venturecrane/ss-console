@@ -1089,8 +1089,9 @@ class EstablishIntake:
         at = raw.get("at")
         if not isinstance(at, str) or not at.strip():
             problems.append("adjustment.at missing or empty")
-        reach, reach_problems = wording_rules.reach_fields(raw, "adjustment")
-        problems.extend(reach_problems)
+        # The seat's settings unreadable now: any well-formed reader, as the broker has checked it.
+        reach, wrong = wording_rules.reach_fields(raw, "adjustment", wording_rules.seat_readers())
+        problems.extend(wrong)
         if problems:
             return None, problems
         record: dict[str, Any] = {

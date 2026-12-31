@@ -65,7 +65,14 @@ for something a person asked for that is done whole by a program the client's
 settings name. It has no Lead, Worker or Checker, and no reply from here: the
 seat replies if anyone is owed one. It is over when the seat says the run was
 delivered or failed. A failed one is not told to SMD from here: the seat has its
-ending.
+ending. Before its program starts, what the Knowledge Base holds for its kind of
+work (`work_kind`) is laid in its folder as for a request: the client's rules, and
+those and the notes of whom the seat's own settings have it write to
+(`library/<kind>/rules.txt` and `person.txt`). A seat that names nobody, and one
+too old to say, gives the client's rules alone. What cannot be read is written down
+as such and stops nothing. No Checker reads a routine, and its program follows only
+what it is written to read there: today neither the litigation list nor the
+negotiation watch reads them.
 
 When it ends, and at each look of the Supervisor, the seat is told what each
 request's paid runs cost and which step each belonged to; nothing waits for that.
@@ -130,6 +137,13 @@ entry: a name, a plain description, and its papers. Adding a kind is adding an
 entry. The Library keeps itself stocked from the client's system.
 
 ## What the system's agents read about how the client wants things
+
+Which kept rules and notes apply is the Knowledge Base's to say, never this
+system's: `eight.tool` asks it one question, the kind of work, the person and the
+matter, and lays out the answer (`knowledge_for`,
+`operator/workspace_broker/knowledge_for.py`). Any other system asks the same
+question and is given the same answer. On a seat from before that verb the same
+choice is made here from the seat's files; any other failure is said as unread.
 
 The system's agents read the client's Standards, laid out for the person who signs by `eight.tool library`:
 
@@ -256,7 +270,7 @@ Each is an entry of `eight.ready_made` in `ops-machine/workspaces.json`, read by
   started while it goes on.
 - `limit_usd`, `limit_for`, `limit_not_for`, optional: `plumbing/cost.py` `limit`.
 - `work_kind`: the kind of work (`contracts/work-kinds.yaml`) it does, for the
-  report of what a request cost.
+  report of what a request cost and, for a routine, for the rules it is given.
 - `routine`: the kind of scheduled run it is for. The Coordinator alone starts it,
   never an agent, and no request pays for it. Its `status` prints one word, the
   seat's: queued, running, delivered or failed.

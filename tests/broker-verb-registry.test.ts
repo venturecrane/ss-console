@@ -253,6 +253,8 @@ const EXPECTED_VERBS = [
   // what waits there for its second reading.
   'rule_record_stated',
   'rule_held',
+  // Agent uid and root, read-only: which kept rules apply to a kind of work, for a person (knowledge_for.py).
+  'knowledge_for',
   // The rules a person may take back, and one of them taken back (rule_undo.py).
   'rule_undo_list',
   'rule_stated_undo',

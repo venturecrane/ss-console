@@ -7,10 +7,17 @@ checks what was declared against the broker's own records:
   writes its emails to everyone there (:func:`emails`). Anything else is SMD's.
 * THE KINDS (:func:`kinds`): any kind of document by its name, or every document. With none declared, the rule is for
   the one kind of all the work in the email's thread.
-* WHOSE (:func:`whose`): everyone's; the sender's own when the roster has them as a signing attorney; or another
-  attorney's when one of the firm's administrators says so, or when the work in the thread was made for that attorney.
-  Something LEARNED is always the attorney's whose document it was (:func:`made_for`), never the writer's to choose.
-* THE MATTER (:func:`matter`): the one the work in the thread is on.
+* WHOSE (:func:`whose`): everyone's; the sender's own; or another person's when one of the client's administrators
+  says so, or when the work in the thread was made for them. A person is an address on the client's staff. Where the
+  client has a roster of signing attorneys, documents go out under those names only, so a person there is one of them,
+  and staff speak for the attorney the work was made for. Something LEARNED is always the person's whose document it
+  was (:func:`made_for`), never the writer's to choose.
+* WRITTEN TO WHOM (:func:`reader`): one of the readers the seat lists (``document_readers``; a law firm's when none).
+* THE MATTER (:func:`matter`): the one piece of work the thread is on.
+
+A record names its person twice: ``person``, their address, and ``attorney``, the roster's name or that address again;
+and the work twice, ``subject`` and ``matter`` (:func:`owned`, ``rule_reach``). :func:`owner` is the one person any
+record is for, whichever it carries.
 """
 
 from __future__ import annotations
@@ -28,10 +35,12 @@ from . import (
     medchron_ledger,
     msgraph_lookup,
     rule_said,
+    seat_config,
     task_intake,
 )
 from .broker_context import BrokerContext
-from .rule_record_words import NotTheirRule
+from .recipient_policy import authored_policy
+from .rule_record_words import NotTheirRule, RecordRefused
 
 wording_rules_store = rule_said.wording_rules_store
 EVERYONE, SENDER = "everyone", "sender"
@@ -61,6 +70,13 @@ def _roster(seat: str | Path | None = None) -> Any:
     return found if found.status == roster.OK else None
 
 
+def _no_roster() -> bool:
+    """Whether the client has no roster of attorneys at all. One that is there and cannot be read is not that."""
+    from operator_connector_sdk.library import roster
+
+    return roster.load().status == roster.ABSENT
+
+
 def attorney_by_email(email: str, seat: str | Path | None = None) -> str | None:
     """The roster attorney whose emails include ``email``, by name. Staff signers carry no email, so are never found."""
     found = _roster(seat)
@@ -68,22 +84,63 @@ def attorney_by_email(email: str, seat: str | Path | None = None) -> str | None:
     return who.name if who is not None else None
 
 
-def _attorney(name: Any) -> Any:
-    found = _roster()
-    who = found.by_name(str(name or "")) if found is not None else None
+def _attorney(named: Any) -> Any:
+    """The roster's attorney by name, or by an address of theirs."""
+    found, said = _roster(), str(named or "")
+    who = (found.by_name(said) or found.by_email(said)) if found is not None else None
     return who if who is not None and who.attorney else None
 
 
 def attorney_by_name(name: str) -> str | None:
-    """The roster's own name for the attorney called ``name``; None for a staff signer, nobody, or no roster."""
+    """The roster's own name for the attorney called ``name``, or with that address; None for a staff signer, nobody, or no roster."""
     who = _attorney(name)
     return who.name if who is not None else None
 
 
-def email_of(attorney: str) -> str:
-    """The attorney's own address on the roster, or ``""``."""
-    who = _attorney(attorney)
-    return str(who.emails[0]).strip().lower() if who is not None and who.emails else ""
+def email_of(named: str) -> str:
+    """The person's own address: the roster's for an attorney, else ``named`` when it is one, else ``""``."""
+    who = _attorney(named)
+    if who is not None:
+        return str(who.emails[0]).strip().lower() if who.emails else ""
+    return named.strip().lower() if "@" in named else ""
+
+
+def owned(named: str) -> dict[str, str]:
+    """How a record says it is ``named``'s: their address, and beside it the name a reader a release behind reads."""
+    return {"person": email_of(named) or named, "attorney": attorney_by_name(named) or named}
+
+
+def owner(record: dict[str, Any]) -> str:
+    """The one person a record is for, folded, whichever of ``person`` and ``attorney`` it carries; ``""`` for
+    everyone's. The roster is what makes an attorney's name and address one person."""
+    named = str(record.get("attorney") or record.get("person") or "")
+    return fold(email_of(named) or named)
+
+
+def own(sender: str) -> str:
+    """The name the sender's own documents go by: the roster's, or with no roster their address; ``""`` for staff of a
+    client whose attorneys sign."""
+    return attorney_by_email(sender) or (sender if _no_roster() else "")
+
+
+def _settings(broker: BrokerContext) -> dict[str, Any]:
+    try:
+        doc = seat_config.load(Path(broker.customer_path), encoding="utf-8", on_missing="raise")
+    except Exception as exc:
+        raise RecordRefused(f"the seat's settings cannot be read now ({type(exc).__name__})") from exc
+    return doc if isinstance(doc, dict) else {}
+
+
+def _named(broker: BrokerContext, said: str) -> str:
+    """Whom ``said`` names, as :func:`own` would: an attorney on the roster, or with no roster one of the client's
+    staff, by address or by the name the seat has for them; ``""`` for nobody."""
+    if not said or (name := attorney_by_name(said)) or not _no_roster():
+        return name or "" if said else ""
+    users = [u for u in _settings(broker).get("users") or () if isinstance(u, dict)]
+    found = {str(u.get("email") or "").strip().lower() for u in users if fold(u.get("full_name")) == fold(said)}
+    [who] = [said.lower()] if "@" in said else found if len(found) == 1 else [""]
+    policy = authored_policy(broker.customer_path)
+    return who if who and policy.allows_reply_to(who) and policy.device_reply_target(who) is None else ""
 
 
 def administrator(broker: BrokerContext, sender: str) -> bool:
@@ -153,43 +210,42 @@ def emails(request: dict[str, Any]) -> list[str]:
 
 
 def made_for(broker: BrokerContext, internet_id: str, files: list[str] | None = None) -> str:
-    """The one attorney these delivered ``files`` were made for, or with none named, every file delivered in the
-    email's thread; by the roster's name, ``""`` when any delivery does not say or they say more than one."""
+    """The one person these delivered ``files`` were made for, or with none named, every file delivered in the
+    email's thread, as :func:`own` names them; ``""`` when any delivery does not say or they say more than one."""
     db = str(broker.audit_db_path)
     if files:
-        of = delivered_record.attorneys_of(db)
+        of = delivered_record.people_of(db)
         said = {of.get(f, "") for f in files}
     else:
-        said = set(delivered_record.attorneys_of(db, [r["id"] for r, _ in _thread(broker, internet_id)]).values())
-    names = {attorney_by_name(n) or "" for n in said}
+        said = set(delivered_record.people_of(db, [r["id"] for r, _ in _thread(broker, internet_id)]).values())
+    names = {_named(broker, n) for n in said}
     return names.pop() if len(names) == 1 else ""
 
 
 def whose(broker: BrokerContext, sender: str, internet_id: str, declared: Any) -> str | None:
-    """The attorney whose own documents a stated rule is for, by the roster's name; None for everyone's."""
+    """The person whose own documents a stated rule is for, as :func:`own` names them; None for everyone's."""
     said = " ".join(str(declared or "").split())
     if said == EVERYONE:
         return None
-    own = attorney_by_email(sender)
+    mine = own(sender)
     if said == SENDER:
-        name = own or made_for(broker, internet_id)  # staff, of the attorney whose work this is
+        name = mine or made_for(broker, internet_id)  # staff, of the attorney whose work this is
     else:
-        name = attorney_by_name(said)
-        if name and name != own and not administrator(broker, sender) and name != made_for(broker, internet_id):
-            raise ForSmd("only an administrator may state a rule for another attorney's documents")
+        name = _named(broker, said)
+        if name and name != mine and not administrator(broker, sender) and name != made_for(broker, internet_id):
+            raise ForSmd("only an administrator may state a rule for another person's documents")
     if not name:
-        raise ForSmd("it is for one person's own documents, and the roster does not have them as a signing attorney")
+        raise ForSmd("it is for one person's own documents, and they are not on the client's roster or staff list")
     return name
 
 
 def declared(
     broker: BrokerContext, internet_id: str, sender: str, request: dict[str, Any], attorney: str = ""
 ) -> dict[str, Any]:
-    """What a rule the seat may not keep says it is for, as far as it can be told: the attorney, by the roster's name
-    when it has them, and the kinds. Never raises :class:`ForSmd`; what cannot be told is left out."""
+    """What a rule the seat may not keep says it is for, as far as it can be told: the person and the kinds. Never raises :class:`ForSmd`; what cannot be told is left out."""
     said = " ".join(str(request.get("whose") or "").split())[:200]
     if not attorney and said == SENDER:
-        attorney = attorney_by_email(sender) or ""
+        attorney = own(sender)
         if not attorney:
             with contextlib.suppress(ForSmd):
                 attorney = made_for(broker, internet_id)
@@ -197,28 +253,29 @@ def declared(
         attorney = attorney_by_name(said) or said
     asked = request.get("kinds")
     named = [_slug(k) for k in asked] if isinstance(asked, list) else []
-    out = {"output_class": OUTPUT_CLASS, "attorney": attorney, "doc_kinds": wording_rules_store.in_order(named)}
+    who = owned(attorney) if attorney else {}
+    out = {"output_class": OUTPUT_CLASS, **who, "doc_kinds": wording_rules_store.in_order(named)}
     return {k: v for k, v in out.items() if v}
 
 
 def covers(reach: dict[str, Any], own: str = "") -> dict[str, Any]:
     """A kept rule's reach in the words a rule is declared in, for the second reading to weigh two by. ``own``: the
-    attorney who is ``sender`` there."""
-    attorney = str(reach.get("attorney") or "")
-    whose = SENDER if attorney and fold(attorney) == fold(own) else attorney or EVERYONE
+    person who is ``sender`` there."""
+    who, named = owner(reach), str(reach.get("attorney") or reach.get("person") or "")
+    whose = SENDER if who and who == owner({"attorney": own}) else named or EVERYONE
     said = {
         "kinds": reach.get("doc_kinds"),
         "whose": whose,
         "reader": reach.get("reader"),
-        "matter": reach.get("matter"),
+        "matter": wording_rules_store.subject_of(reach),
     }
     return {k: v for k, v in said.items() if v}
 
 
-def reader(declared: Any) -> str:
-    """Whom the documents are written to, or ``""`` for anybody."""
+def reader(broker: BrokerContext, declared: Any) -> str:
+    """Whom the documents are written to, one of the readers the seat lists, or ``""`` for anybody."""
     said = str(declared or "")
-    if said and said not in wording_rules_store.READER_WORDS:
+    if said and said not in (wording_rules_store.readers_of(_settings(broker)) or wording_rules_store.READERS):
         raise ForSmd("it is for documents written to a reader the firm's rules are not kept for")
     return said
 
@@ -257,6 +314,9 @@ __all__ = [
     "kinds",
     "made_for",
     "matter",
+    "own",
+    "owned",
+    "owner",
     "reader",
     "whose",
 ]

@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import importlib
 import json
-import sqlite3
-import subprocess
 import sys
 from pathlib import Path
 
@@ -38,7 +36,7 @@ from test_staff_rules import (  # noqa: F401 - pytest finds the imported fixture
     roster,
 )
 
-from workspace_broker import rule_reach, rule_said, rule_undo
+from workspace_broker import knowledge_for, rule_reach, rule_said, rule_undo
 from workspace_broker.establishment_validation import EstablishmentValidationError
 from workspace_broker.rule_said import wording_rules_store as store
 
@@ -66,35 +64,26 @@ def note(monkeypatch):
 
 
 @pytest.fixture
-def ways(tmp_path):
-    """The workspace's read for one person: the seat's program itself, on this store and a database of notes."""
-    from eight.plumbing.scripts import PROGRAMS
+def ways(desk, tmp_path):
+    """What the Worker is shown of one person: the seat's own answer (``knowledge_for``, asked at the broker's door), laid
+    as the Document Deliverables System lays it."""
+    from eight.plumbing import thread
 
-    notes = tmp_path / "agent-state.db"
-    conn = sqlite3.connect(notes)
-    with conn:
-        conn.execute(
-            "CREATE TABLE peer_preferences (peer_id, source, recorded_at, preference, how_to_apply, superseded_by,"
-            " kind, space, from_web)"
-        )
-        own = (ROBIN, "stated", "2026-01-02", "One paragraph is enough for me.", None, None, "preference", "", 0)
-        conn.execute("INSERT INTO peer_preferences VALUES (?,?,?,?,?,?,?,?,?)", own)
-    conn.close()
+    own = [["stated", "2026-01-02", "One paragraph is enough for me.", None]]
 
-    behind = tmp_path / "hermes-python"  # a seat with no ``shared.person_notes``: the program reads the table itself
-    behind.write_text("#!/bin/sh\necho 'No module named shared.person_notes' >&2\nexit 1\n")
-    behind.chmod(0o755)
+    class Seat:
+        def call(self, _op: str, **asked):
+            def broker(question):
+                return smd._agent(desk.broker, action="knowledge_for", **question)
 
-    def run(who: str) -> list[list]:
-        args = [str(notes), who, str(spec_dir() / store.WORDING_REL), EMAILS, str(behind)]
-        done = subprocess.run(  # noqa: S603 - this interpreter, on the program text the repo itself ships
-            [sys.executable, "-c", PROGRAMS["person_ways"], *args], capture_output=True, text=True, check=True
-        )
-        got = json.loads(done.stdout.partition("@@SEAT@@")[2])
-        assert got["ok"] is True
-        return got["ways"]
+            return knowledge_for.whole(asked, broker, lambda address: own if address == ROBIN else [])
 
-    return run
+    def read(who: str) -> list[str]:
+        file = tmp_path / "person.txt"
+        thread.person(Seat(), file, "Them", who, lambda _line: None)
+        return file.read_text().splitlines()[1:] if file.exists() else []
+
+    return read
 
 
 @pytest.mark.parametrize(
@@ -113,8 +102,8 @@ def test_it_is_kept_said_back_followed_by_both_readers_and_taken_back(desk, note
 
     assert words in note() and "own stated preference wins" in note() and "never about a document" in note()
     for who in (PARALEGAL, ADMIN):  # everyone, whoever said it
-        [[label, _on, text, _how]] = ways(who)
-        assert text == words and "every email" in label and "the person's own over all" in label
+        [line] = ways(who)
+        assert line.endswith(f"] {words}") and "every email" in line and "the person's own over all" in line
     listed = smd._agent(desk.broker, action="rule_undo_list", sender=sender)["rules"]
     assert [r["for"] for r in listed] == ["the Operator's emails to everyone here"]
 
@@ -128,8 +117,8 @@ def test_it_is_kept_said_back_followed_by_both_readers_and_taken_back(desk, note
 
 def test_a_persons_own_line_stands_beside_the_clients_rule_and_wins(desk, note, ways) -> None:
     desk.recorded(ADMIN, TOPICS, EMAILS, about=ABOUT)
-    (clients, _on, text, _how), (source, *own) = ways(ROBIN)
-    assert (text, source, own[1]) == (TOPICS, "stated", "One paragraph is enough for me.")
+    clients, own = ways(ROBIN)
+    assert clients.endswith(f"] {TOPICS}") and own == "- [stated, 2026-01-02] One paragraph is enough for me."
     assert "the person's own over all" in clients and "own stated preference wins" in note()
 
 
@@ -145,7 +134,7 @@ def test_a_document_rule_and_an_email_rule_in_one_email_are_each_kept_in_their_p
     for kind in ("demand_letter", "memo", "gadget_schedule"):
         laid = "".join(_laid(tmp_path, kind))
         assert RULE in laid and TOPICS not in laid
-    assert TOPICS in note() and RULE not in note() and [w[2] for w in ways(ADMIN)] == [TOPICS]
+    assert TOPICS in note() and RULE not in note() and [w.partition("] ")[2] for w in ways(ADMIN)] == [TOPICS]
 
     spec = (spec_dir() / "classes/work_product/voice.md").read_text().splitlines()
     [line] = [x for x in spec if TOPICS in x]  # read by a chat turn that drafts a document
@@ -317,7 +306,7 @@ def test_the_later_of_two_email_rules_is_listed_last_for_both_readers(desk, note
         smd._root(
             desk.broker, action="rule_record_probe", proposal_id=kept
         )  # its install seen, as the seat's own turn does
-    assert [w[2] for w in ways(ADMIN)] == [OTHER, TOPICS] and note().index(OTHER) < note().index(TOPICS)
+    assert [w.partition("] ")[2] for w in ways(ADMIN)] == [OTHER, TOPICS] and note().index(OTHER) < note().index(TOPICS)
     desk.email(ADMIN, UNDO, imid=ID2, **day(4))
     [again] = [i for i, r in desk.store().items() if r["text"] == TOPICS]
     desk.undo(again)
@@ -379,5 +368,5 @@ def test_rules_that_cannot_be_read_are_said_so_and_the_persons_notes_still_come(
     desk.recorded(ADMIN, TOPICS, EMAILS, about=ABOUT)
     (spec_dir() / store.WORDING_REL).write_text(bad)
     unread, own = ways(ROBIN)
-    assert unread[1] == "NOT READ" and "could not be read" in unread[2] and own[2].startswith("One paragraph")
+    assert ", NOT READ] Such rules could not be read" in unread and own.endswith("] One paragraph is enough for me.")
     assert note() == ""  # nothing the store cannot vouch for is shown to the live turn

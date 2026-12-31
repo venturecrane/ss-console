@@ -40,22 +40,29 @@ RULE_CLASS = wording_rules_store.RULE_CLASS
 PROPERTIES = ("voice", "format")
 #: The seat switch (``shared.logic_in_code``).
 SWITCH = logic_in_code.WORDING_RULES
-#: Ceiling on one recorded attorney name.
+#: The readers of a seat that lists none.
+READERS = wording_rules_store.READERS
+#: Ceiling on one recorded name of a person or a piece of work.
 MAX_ATTORNEY_CHARS = 120
+#: Whose work a record is for: its first key, and the one it is kept under now.
+_WHOSE = (("attorney", "the attorney"), ("person", "whose work it is"))
 
 
-def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list[str]]:
-    """``({doc_kinds, attorney, reader, matter, set_types, replaces, how, ...}, errors)``, each only when present.
+def reach_fields(
+    item: dict[str, Any], where: str, readers: tuple[str, ...] | None = ()
+) -> tuple[dict[str, Any], list[str]]:
+    """``({doc_kinds, person, attorney, reader, subject, matter, ...}, errors)``, each only when present.
 
     ``doc_kinds`` is a non-empty list of distinct well-formed kinds
-    (:data:`shared.wording_rules_store.KIND_SLUG`), known to this release or not; ``attorney`` is a non-empty name;
-    ``reader`` is one of :data:`shared.wording_rules_store.READERS`. An attorney
+    (:data:`shared.wording_rules_store.KIND_SLUG`), known to this release or not; ``person`` is whose work it
+    is for, ``attorney`` the same one as first kept; ``reader`` is one of ``readers``, the seat's list (none: :data:`READERS`), or with None any
+    well-formed name (what is stored already: its reader leaves out what the seat does not list). A person
     or a reader with no kinds is refused: which documents, whose and for whom is
     one reach, and part of it is not a rule a job could select on. ``set_types``
     is :func:`_set_types`; ``replaces``, the rules a restatement replaces, is
     :func:`_replaces`, and ``refers_to`` :func:`_refers_to` (not reach, but
     checked here so the intake and the applier check them the same way).
-    ``matter`` is one line; how it came to be kept is :func:`_source`.
+    ``subject`` and ``matter`` are one line; how it came to be kept is :func:`_source`.
     """
     out: dict[str, Any] = {}
     errors: list[str] = []
@@ -66,23 +73,22 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
             errors.append(f"{where}.doc_kinds: must be a non-empty list of distinct kind names")
         else:
             out["doc_kinds"] = ordered
-    attorney = item.get("attorney")
-    if attorney is not None:
-        if (
-            not isinstance(attorney, str)
-            or not attorney.strip()
-            or len(attorney) > MAX_ATTORNEY_CHARS
-            or "\n" in attorney
-        ):
-            errors.append(f"{where}.attorney: must be one line naming the attorney")
+    for key, called in _WHOSE:
+        named = item.get(key)
+        if named is None:
+            continue
+        if not _line(named, MAX_ATTORNEY_CHARS):
+            errors.append(f"{where}.{key}: must be one line naming {called}")
         elif kinds is None:
-            errors.append(f"{where}.attorney: a rule naming an attorney must name its doc_kinds")
+            errors.append(f"{where}.{key}: a rule naming a person must name its doc_kinds")
         else:
-            out["attorney"] = " ".join(attorney.split())
+            out[key] = " ".join(named.split())
     reader = item.get("reader")
     if reader is not None:
-        if reader not in wording_rules_store.READERS:
-            errors.append(f"{where}.reader: must be one of {list(wording_rules_store.READERS)}")
+        well_formed = isinstance(reader, str) and wording_rules_store.KIND_SLUG.match(reader)
+        known = None if readers is None else readers or READERS
+        if not well_formed or known is not None and reader not in known:
+            errors.append(f"{where}.reader: must be one of {list(known or ())}")
         elif kinds is None:
             errors.append(f"{where}.reader: a rule naming a reader must name its doc_kinds")
         else:
@@ -124,16 +130,18 @@ def _line(value: Any, cap: int = 500) -> bool:
 def _source(
     item: dict[str, Any], reach: dict[str, Any], where: str
 ) -> tuple[dict[str, Any], list[str]]:
-    """``({matter, how, proof, evidence}, errors)``: the one matter it is for, whether it was stated or
-    learned, the person's own words, and where it came from. A learned item is one named attorney's, for named
+    """``({subject, matter, how, proof, evidence}, errors)``: the one piece of work it is for, whether it was stated
+    or learned, the person's own words, and where it came from. A learned item is one named person's, for named
     kinds of document: only a person stating a rule makes it wider."""
     out: dict[str, Any] = {}
     errors: list[str] = []
-    if (matter := item.get("matter")) is not None:
-        if not _line(matter, MAX_ATTORNEY_CHARS) or item.get("doc_kinds") is None:
-            errors.append(f"{where}.matter: must be one line, on a rule that names its doc_kinds")
+    for key in ("matter", "subject"):
+        if (work := item.get(key)) is None:
+            continue
+        if not _line(work, MAX_ATTORNEY_CHARS) or item.get("doc_kinds") is None:
+            errors.append(f"{where}.{key}: must be one line, on a rule that names its doc_kinds")
         else:
-            out["matter"] = " ".join(matter.split())
+            out[key] = " ".join(work.split())
     if (proof := item.get("proof")) not in (None, []):
         if (
             not isinstance(proof, list)
@@ -160,8 +168,8 @@ def _source(
     elif how == wording_rules_store.LEARNED:
         out["how"] = how
         wide = {wording_rules_store.EVERY, wording_rules_store.OPERATOR_EMAILS}
-        if not item.get("attorney") or wide & set(reach.get("doc_kinds") or wide):
-            errors.append(f"{where}.how: a learned item names its attorney and its kinds")
+        if not wording_rules_store.owners(item) or wide & set(reach.get("doc_kinds") or wide):
+            errors.append(f"{where}.how: a learned item names whose work it is and its kinds")
         if not item.get("evidence"):
             errors.append(f"{where}.how: a learned item says where it was learned")
     return out, errors
@@ -366,12 +374,12 @@ def append_rule(
 
 
 def _lesson_about(old: dict[str, Any], new: dict[str, Any]) -> bool:
-    """Whether ``old`` was learned about the one attorney ``new``, which carries its proof, is for (or everyone)."""
-    whose = fold_text(new.get("attorney"))
+    """Whether ``old`` was learned about the one person ``new``, which carries its proof, is for (or everyone)."""
+    whose = wording_rules_store.owners(new)
     return (
         wording_rules_store.learned(old)
         and bool(new.get("proof"))
-        and whose in ("", fold_text(old.get("attorney")))
+        and (not whose or bool(whose & wording_rules_store.owners(old)))
     )
 
 
@@ -386,9 +394,9 @@ def _drop_replaced(
     run is refused. One that carries its proof may say it in other words: the seat
     read both against that person's email (``shared/rule_reading.py``). A learned
     item never takes a stated rule's place. Somebody else's lesson leaves only for
-    a record that carries its proof and is for the same attorney's documents, or
-    everyone's: the broker read off the roster, which root has not, that its writer
-    is that attorney. One no longer there is not an error: a
+    a record that carries its proof and is for the same person's documents, or
+    everyone's: the broker checked, by a roster root has not, that its writer
+    is that person. One no longer there is not an error: a
     retry, or a rule another restatement already replaced. The rules a replaced rule
     itself replaced are carried on to the new one's ``replaces``, so a hand list
     naming any of them still finds it.
@@ -445,6 +453,16 @@ def firm_zone(path: str | None = None) -> ZoneInfo | None:
         return None
 
 
+def seat_readers(path: str | None = None) -> tuple[str, ...] | None:
+    """The readers the seat lists in its live customer.yaml; ``()`` when it lists none, ``None`` when it cannot be
+    read now."""
+    try:
+        with open(path or logic_in_code.live_path(), encoding="utf-8") as fh:
+            return wording_rules_store.readers_of(seat_config.parse(fh))
+    except Exception:  # noqa: BLE001 - cannot be read: each caller says what that means there
+        return None
+
+
 def stated_on(at: Any, zone: ZoneInfo | None) -> str | None:
     """``December 1, 2026``: the UTC ``at`` as the firm's own calendar reads it,
     or ``None`` with no zone or an ``at`` that is not a time."""
@@ -495,7 +513,7 @@ def _rule(prop: str, adj: dict[str, Any], zone: ZoneInfo | None = None) -> dict[
         rule["set_types"] = list(adj["set_types"])
     if adj.get("replaces"):
         rule["aliases"] = list(adj["replaces"])
-    for key in ("how", "matter", "proof", "evidence"):
+    for key in ("person", "subject", "how", "matter", "proof", "evidence"):
         if adj.get(key):
             rule[key] = adj[key]
     if (day := stated_on(adj.get("at"), zone)) is not None:
@@ -504,7 +522,7 @@ def _rule(prop: str, adj: dict[str, Any], zone: ZoneInfo | None = None) -> dict[
 
 
 def compile_adjustments(
-    by_property: dict[str, Any], zone: ZoneInfo | None = None
+    by_property: dict[str, Any], zone: ZoneInfo | None = None, readers: tuple[str, ...] = ()
 ) -> dict[str, Any] | None:
     """The ``wording.json`` document for the class's adjustments, or ``None``.
 
@@ -512,7 +530,8 @@ def compile_adjustments(
     adjustments. ``None`` when no adjustment carries a recorded reach: no file is
     then written, and a seat with none reads as having no wording rules.
     ``zone`` is the firm's (:func:`firm_zone`): each rule then carries the date
-    it was stated as the firm's calendar reads it.
+    it was stated as the firm's calendar reads it. ``readers`` is the seat's own list
+    (:func:`seat_readers`), written only when it has one.
     """
     rules = [
         rule
@@ -522,7 +541,8 @@ def compile_adjustments(
     ]
     if not rules:
         return None
-    return {"schema_version": wording_rules_store.SCHEMA_VERSION, "rules": rules}
+    listed = {wording_rules_store.READERS_KEY: list(readers)} if readers else {}
+    return {"schema_version": wording_rules_store.SCHEMA_VERSION, **listed, "rules": rules}
 
 
 def render(doc: dict[str, Any]) -> bytes:
@@ -557,6 +577,7 @@ __all__ = [
     "MAX_ATTORNEY_CHARS",
     "MAX_REPLACES",
     "PROPERTIES",
+    "READERS",
     "RULE_CLASS",
     "SWITCH",
     "add_evidence",
@@ -568,6 +589,7 @@ __all__ = [
     "reach_fields",
     "reach_required",
     "render",
+    "seat_readers",
     "stated_on",
     "switched_on",
     "visible",

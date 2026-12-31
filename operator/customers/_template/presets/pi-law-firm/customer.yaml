@@ -294,6 +294,10 @@ escalation:
 #     inbound_daily_cap: 200       # verified webhook wakes routed per UTC day;
 #                                  # overflow is parked (202 + audit, no wake)
 
+# ---- WHO THE FIRM WRITES TO ----
+# A rule the firm states about its documents can be for one of these only.
+document_readers: [client, adjuster, opposing_counsel, mediator, vendor, internal, court]
+
 # ---- DRAFTING COST LIMIT (optional) ----
 # Only for a firm that has agreed in writing to pay for drafting at its AI cost up
 # to an amount each billing cycle. Leave it out otherwise: absent is no limit. The

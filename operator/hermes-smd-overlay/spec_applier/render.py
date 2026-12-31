@@ -10,6 +10,10 @@ from zoneinfo import ZoneInfo
 
 from shared import wording_rules, wording_rules_store
 
+#: How a line is written, by number: a store installed under another one is
+#: written again on the next poll. 2: each rule shows what it covers.
+RENDERING = 2
+
 #: Heading the rendered adjustments block opens with.
 ADJUSTMENTS_HEADING = "## Adjustments"
 
@@ -29,10 +33,12 @@ LEARNED_BLOCK = "## Learned from past work"
 
 
 def _bullet(adj: dict, zone: ZoneInfo | None) -> str:
-    """One adjustment's line: who said it, when (the firm's own date when the
-    seat has a zone, else the stored UTC time, as before), and the set types it
-    is limited to, or that it is for no document, so a chat turn never reads a
-    scoped rule as unscoped. The date stays last: the task runner reads it there
+    """One adjustment's line: who said it, what it covers (whose work, which
+    kinds of document, written to whom, for which piece of work: each that was
+    recorded, on every rule), when (the firm's own date when the seat has a
+    zone, else the stored UTC time, as before), and the set types it is limited
+    to, or that it is for no document, so a chat turn never reads a scoped rule
+    as unscoped. The date stays last: the task runner reads it there
     (``drafting/rule_times.py``)."""
     learned = wording_rules_store.learned(adj)
     who = f"instructed by {adj['instructed_by']}"
@@ -49,11 +55,14 @@ def _bullet(adj: dict, zone: ZoneInfo | None) -> str:
         limit = f"; for responses to {said} only"
     if adj.get("doc_kinds") == [wording_rules_store.OPERATOR_EMAILS]:
         limit = "; for the Operator's own emails to people here, never a document"
-    elif adj.get("attorney") and (learned or adj.get("proof")):
+    elif adj.get("doc_kinds"):
         kinds = wording_rules_store.kinds_said(adj["doc_kinds"])
-        who += f", for {adj['attorney']}'s own work only: {kinds}"
-    if adj.get("matter"):
-        who += f", for matter {adj['matter']} only"
+        whose = adj.get("attorney") or adj.get("person")
+        who += f", for {whose}'s own work only: {kinds}" if whose else f", for {kinds}"
+    if adj.get("reader"):
+        who += f", written to {wording_rules_store.reader_words(adj['reader'])} only"
+    if subject := wording_rules_store.subject_of(adj):
+        who += f", for matter {subject} only"
     name = wording_rules_store.LEARNED if learned else "rule"
     return f"- [{name} {adj['id']}] ({who}, {when}{limit}): {adj['text']}"
 
@@ -92,4 +101,10 @@ def render_spec(body: str, adjustments: Sequence[dict], zone: ZoneInfo | None = 
     return body.rstrip("\n") + "\n\n" + block
 
 
-__all__ = ["ADJUSTMENTS_HEADING", "ADJUSTMENTS_PREAMBLE", "LEARNED_BLOCK", "render_spec"]
+__all__ = [
+    "ADJUSTMENTS_HEADING",
+    "ADJUSTMENTS_PREAMBLE",
+    "LEARNED_BLOCK",
+    "RENDERING",
+    "render_spec",
+]

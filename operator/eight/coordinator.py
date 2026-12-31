@@ -18,7 +18,7 @@ from records_contract import first_copy
 from eight import agents, changes, finish, reply, save
 from eight.asks import AGAIN, CHANGES, CHECKER, LEAD, LINE, RULES, SINCE, WORKER, ending, verdict
 from eight.finish import Route
-from eight.plumbing import LISTING, PAUSED, WORKED_FROM, Seat, files, ready_made, take
+from eight.plumbing import LISTING, PAUSED, WORKED_FROM, Seat, files, library, ready_made, take
 from eight.plumbing.seat import error_code
 from eight.record import Record, place_from
 
@@ -242,6 +242,7 @@ class Coordinator:
                 return ROUTINE_DONE
             if started:
                 raise agents.Stopped(f"routine_still_{at}")
+            library.scheduled(self.route.seat, self.rec.home, name, settings)
             started = ready_made.start_routine(self.rec.home, name, settings)
 
     def run(self) -> str:

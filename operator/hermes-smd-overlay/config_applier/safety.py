@@ -253,6 +253,10 @@ _LIVE_WRITABLE_PREFIXES: tuple[str, ...] = (
     # (hermes-smd-tasks ``register``), so publish the block, then restart the
     # gateway once in a quiet moment, or drafting waits for a yes nothing can take.
     "drafting_cost_limit",
+    # Who the client's documents are written to. The broker and the spec applier
+    # each read it off this file on every use, so a changed list is complete on
+    # its own: the applier writes the installed rules again with it on its next poll.
+    "document_readers",
 )
 
 # Rebuild-class paths that must NEVER apply live, even if a future allow-list

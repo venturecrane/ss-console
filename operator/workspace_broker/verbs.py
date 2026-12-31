@@ -70,6 +70,7 @@ from . import (
     handover_return,
     handover_settle,
     help_signals,
+    knowledge_for,
     task_intake,
     task_notes,
     task_measures,
@@ -221,6 +222,7 @@ VERBS: tuple[Verb, ...] = (
     Verb("rule_record_probe", _only(ROOT), rule_record_verbs.probe_verb),
     # A rule one of the client's staff stated in an email, recorded as stated by the seat itself, on the
     # same checks and path; the rules that person may take back; and one of them taken back. Agent only.
+    Verb("knowledge_for", ROOT_OR_AGENT, knowledge_for.verb),  # what applies to a piece of work, for any system
     Verb("rule_record_stated", ROOT_OR_AGENT, rule_record_stated.record_verb),
     Verb("rule_held", _only(AGENT), rule_record_stated.held_verb),
     Verb("rule_undo_list", _only(AGENT), rule_undo.list_verb),

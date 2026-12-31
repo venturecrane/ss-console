@@ -20,6 +20,8 @@ sources:
     href: https://github.com/venturecrane/ss-console/blob/main/docs/adr/0091-privacy-by-space-for-multi-person-seats.md
   - label: What a person states or a correction teaches (seat side)
     href: https://github.com/venturecrane/ss-console/blob/main/operator/workspace_broker/rule_record_stated.py
+  - label: The one question any system asks of the Knowledge Base
+    href: https://github.com/venturecrane/ss-console/blob/main/operator/workspace_broker/knowledge_for.py
   - label: The Knowledge Base and its map
     href: https://github.com/venturecrane/ss-console/blob/main/docs/plans/operator-learning/map.md
   - label: Peer-memory plugin (overlay)
@@ -81,7 +83,9 @@ Nothing is learned from outside the client's staff, or from quoted or forwarded 
 
 **How it gets there.** The Operator Agent, or the Worker in the Document Deliverables System, hands over what it read. The seat checks who sent the email and that the words are theirs, then the Operator's own model reads them a second time against the rule. What is not yet certain, such as a question about how a document looks, is held as a candidate and shown to nobody; it is kept if a second instance bears it out, and dropped after 90 days otherwise. No reply waits for any of this. (`operator/workspace_broker/rule_record_stated.py`, `rule_held.py`, `rule_kept.py`.)
 
-**Where it is used.** The next document of that kind is laid out with the rules that apply, each with its id, stated rules first and learned items last under their own heading (`operator/eight/plumbing/library.py`). The request and every stated rule win over a learned item. The Checker writes one line for each: followed, not followed, or does not apply. A stated rule not followed is put right before the document goes out; a learned item not followed is noted. A rule the Checker left out goes back to it once.
+**One question, for any system.** Whatever is about to do a piece of work asks the Knowledge Base what applies to it, giving the kind of work, the person it is for or written to and, when there is one, the reader and the matter. The answer is the client's own rules, that person's rules and how that person likes to be worked with. Each item comes with its words, whether it was stated or learned, and whether it must be followed. A rule about one matter, one reader or one person is given for that one alone. What cannot be read is said to be unread, never empty. The Document Deliverables System asks it for every document and reply, and a Routine is given the answer before it starts, for the person the seat's settings have it write to. Today the programs of the two Routines, the litigation list and the negotiation watch, do not read what they are given, so a kept rule does not yet change them. (`operator/workspace_broker/knowledge_for.py`; the rules come from the broker, and the notes about a person are read as the Operator Agent's own user, the only one that may open them.)
+
+**Where it is used.** The next document of that kind is laid out with the rules that apply, each with its id, stated rules first and learned items last under their own heading (laid out by `operator/eight/plumbing/library.py`). The request and every stated rule win over a learned item. The Checker writes one line for each: followed, not followed, or does not apply. A stated rule not followed is put right before the document goes out; a learned item not followed is noted. A rule the Checker left out goes back to it once.
 
 **How it ends.** The person says to stop, in their own words, and it is not used again; one of the client's administrators can end anybody's. A newer rule can take the place of an older one. SMD removes one, or everything kept for an attorney who leaves, with `python -m workspace_broker.preference_purge` as root on the seat (`docs/runbooks/operator/finisher.md`).
 

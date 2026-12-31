@@ -21,7 +21,7 @@ import sys
 from types import ModuleType
 from typing import Any
 
-from shared import inbound, matter_file_reply, reply_could_not, reply_sent, request_index
+from shared import inbound, matter_file_reply, own_reply, reply_could_not, reply_sent, request_index
 
 from . import notice, relay
 
@@ -53,6 +53,8 @@ def sent(
     logs it."""
     cited_matter_ref, prepared = matter
     _plugin._CURRENT_CALL.transmitted = True
+    # It is read later, on the sweeper, for what its person said that should last. Never raises.
+    own_reply.note_sent(origin, reply_to, recipient_class, sent_id)
     row_written = False
     try:
         if prepared is not None:

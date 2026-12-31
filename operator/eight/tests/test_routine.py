@@ -3,6 +3,7 @@ again, and the seat says when it is over. The program and its ``status`` are sta
 
 from __future__ import annotations
 
+import json
 import os
 import signal
 import subprocess
@@ -18,9 +19,10 @@ from bin.lib import work_health_workspace_eight as health
 
 from eight import coordinator, record, supervisor
 from eight.plumbing import ready_made, take
+from eight.plumbing.reads import ROSTER
 from eight.record import Record
-from eight.tests.plumbing.fake_seat import ROW, Killed
-from eight.tests.stand import APP, Stand, stand
+from eight.tests.plumbing.fake_seat import REQUESTER, ROW, SIGNER, WORDING, Killed
+from eight.tests.stand import APP, Wire, Stand, stand
 
 __all__ = ["stand"]  # the fixture
 SLOT, NAME = ROW[:-1] + "S", "watcher"
@@ -60,7 +62,9 @@ class Slot:
         real = subprocess.run
 
         def run(argv: list[str], **kw: Any) -> Any:
-            assert argv[0] == sys.executable, f"a scheduled run asks the seat nothing itself: {argv[:3]}"
+            if argv[0].endswith("seat-probe.sh"):  # what was kept for its kind of work
+                return Wire(stand.seat).run(argv, **kw)
+            assert argv[0] == sys.executable, f"a scheduled run asks the seat nothing else itself: {argv[:3]}"
             return real(argv, **kw)
 
         patch.setattr(subprocess, "run", run)
@@ -151,10 +155,46 @@ def test_a_run_the_seat_calls_over_is_done_with_no_agent_no_reply_and_smd_not_to
     slot.untouched()
 
 
-def test_a_routine_has_nobody_who_asked_so_no_notes_are_read(slot: Slot, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_routine_with_no_kind_of_work_asks_for_nothing(slot: Slot, capsys: pytest.CaptureFixture[str]) -> None:
     slot.go("delivered")
     assert slot.coordinate(capsys) == "closed:routine_done"
-    assert "person_ways" not in [c.op for c in slot.stand.seat.calls] and not list(slot.home.rglob("person.txt"))
+    assert "knowledge_for" not in [c.op for c in slot.stand.seat.calls] and not list(slot.home.rglob("person.txt"))
+
+
+KEPT = [
+    {"rule_id": "a1", "text": "Keep the list to one page.", "doc_kinds": ["stock_list"]},
+    {"rule_id": "a2", "text": "Newest first.", "doc_kinds": ["stock_list"], "person": REQUESTER, "attorney": SIGNER},
+    {"rule_id": "a3", "text": "Oldest first.", "doc_kinds": ["stock_list"], "attorney": "Blair Example"},
+]
+
+
+@pytest.mark.parametrize("to", [REQUESTER, ""], ids=["the seat names whom it writes to", "nobody named"])
+def test_a_routine_is_given_the_clients_rules_for_its_kind_before_its_program_starts(
+    slot: Slot, capsys: pytest.CaptureFixture[str], to: str
+) -> None:
+    """FALSIFIER: "send the list shorter" is kept, and the scheduled list never hears of it."""
+    slot.stand.settings["ready_made"][0]["work_kind"] = "stock_list"
+    seat = slot.stand.seat
+    seat.firm_files |= {WORDING: json.dumps({"rules": KEPT})}
+    seat.firm_files[ROSTER] = json.dumps({"attorneys": [{"name": SIGNER, "emails": [REQUESTER]}]})
+    seat.writes_to, seat.ways[to] = to, [["stated", "2026-01-02", "Short.", None]]
+    slot.go("delivered")
+    assert slot.coordinate(capsys) == "closed:routine_done" and len(slot.began()) == 1
+    laid = slot.home / "library/stock_list"
+    text = (laid / "rules.txt").read_text()
+    assert "(wording, stated on no date): Keep the list to one page." in text and "Oldest" not in text
+    assert (f"(wording, {SIGNER}'s own, stated on no date): Newest first." in text) is bool(to)
+    assert (laid / "person.txt").exists() is bool(to) and (not to or "] Short." in (laid / "person.txt").read_text())
+
+
+def test_rules_that_cannot_be_read_are_said_and_never_stop_a_routine(
+    slot: Slot, capsys: pytest.CaptureFixture[str]
+) -> None:
+    slot.stand.settings["ready_made"][0]["work_kind"] = "stock_list"
+    slot.stand.seat.fail(error="no_payload", op="knowledge_for", times=9)
+    slot.go("delivered")
+    assert slot.coordinate(capsys) == "closed:routine_done" and len(slot.began()) == 1
+    assert "COULD BE READ (wording and layout)" in (slot.home / "library/stock_list/rules.txt").read_text()
 
 
 def test_one_already_over_is_closed_and_its_program_is_not_started(

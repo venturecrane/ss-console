@@ -484,6 +484,23 @@ top_level:
       the block on also takes one gateway restart, when its tools are chosen.
       Separate from `limits`: `mode: proceed` does not lift
       it, and it stops no task that has begun.
+  document_readers:
+    status: implemented
+    owner: core # read by the broker, which keeps a rule for one of them
+    materializer: >-
+      no translate step by design: the broker reads the list off the seat's
+      customer.yaml when it keeps a rule (workspace_broker/rule_reach_said.py
+      reader), and the spec applier writes it beside the installed rules as
+      `readers` (spec_applier/applier.py), where every reader of the rules
+      takes it from (shared/wording_rules_store.py read). Validated on-box by
+      bootstrap/document_readers.py and in the console by
+      src/lib/operator/customer-yaml/sections-document-readers.ts.
+    note: >-
+      Who the client's documents are written to, as short names. A person can
+      say how documents to one of them are to read ("letters to tenants"). No
+      list: a law firm's readers, which the pi-law-firm preset writes out. A
+      name taken off the list leaves out the rules kept for it, each with a
+      logged reason, and no other rule; put back, they apply again.
   telegram:
     status: implemented
     materializer: translate _materialize_telegram_platform (config.yaml platforms)

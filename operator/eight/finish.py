@@ -229,8 +229,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         save.keep(kept, data)
         at = {"path": str(kept), "name": name, "folder_name": str(f.get("folder_name") or ""), "file_id": fid}
         at |= {"task": task, "matter_id": on.get(task, "")}
-        whose = {c.get("name") or "" for c in self.rec.chosen([f])}  # whom a correction of it is about
-        at |= {"attorney": whose.pop()} if len(whose) == 1 and "" not in whose else {}
+        whose = {(c.get("name") or "", c.get("person") or "") for c in self.rec.chosen([f])}  # whom it teaches
+        at |= {k: v for k, v in zip(("attorney", "person"), whose.pop(), strict=True) if v} if len(whose) == 1 else {}
         return at | {"base": str(base or ""), "base_sha256": first, "sha256": files._sha(kept), "bytes": len(data)}
 
     def _delivered(self) -> None:

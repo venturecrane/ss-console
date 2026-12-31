@@ -16,7 +16,8 @@ kinds of document and whose. Code never reads a meaning. It does the rest:
   list, the mailbox's own copy of the email, the roster, the thread's work. This module sends what was declared;
 * THE SENTENCE is the broker's, returned as ``say`` only once it is true: after the install run has landed
   (:data:`POLL_DELAYS`), or once the store no longer holds the rule. Nobody is ever told that something was learned;
-* A FAILURE claims nothing (``forbid``) and pages SMD once (``rule_stated_unrecorded``).
+* A FAILURE claims nothing and pages SMD once (``rule_stated_unrecorded``). What the agent never declared at all is
+  looked for once the reply has gone (``shared.own_reply``), which keeps it by the same way in.
 
 Never raises.
 """
@@ -40,7 +41,6 @@ from shared import (
     spec_manifest,
     wording_rules_store,
 )
-from shared.customer_config import peer_memory_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -58,9 +58,6 @@ SAVE_SECONDS = 75.0
 #: How long the turn waits out the intake's converge window: front-loaded, about 100 s in all
 #: (the plugin's ``_INSTALL_POLL_DELAYS``; a pilot install took 20 s).
 POLL_DELAYS: tuple[float, ...] = (0.0, 2.0, 3.0, 5.0, 8.0, 12.0, 15.0, 18.0, 18.0, 18.0)
-#: What the reply may not claim on a turn whose rule was not recorded, and on one whose rule was not taken back.
-NO_PROMISE = {"promise": True}
-NOT_UNDONE = {"promise": True, "undone": True}
 
 #: What the tool declares, and the broker is sent as it was declared.
 DECLARED = ("about", "kinds", "whose", "reader", "matter")
@@ -85,11 +82,6 @@ _UNDO_AGAIN = (
 ABOUT_PERSON = "working_with_them"
 #: ``about`` for how the Operator writes its emails: to this person alone, the same; to everyone here, a rule.
 ABOUT_EMAILS = wording_rules_store.ABOUT_EMAILS
-_TO_PREFERENCE = (
-    "Not a standing rule for everyone: it is how this person wants you to work with them. Call "
-    "record_peer_preference now, with `quote` set to the same words, and `replaces` when it changes or "
-    "ends a preference listed for them. Say nothing about standing rules in your reply."
-)
 
 
 class Failed(Exception):
@@ -105,12 +97,11 @@ class Refused(Exception):
         self.no_mailbox = no_mailbox  # the seat is set up without one: never a page
 
 
-def _nothing(what: str, forbid: dict[str, Any], again: str = "") -> dict[str, Any]:
+def _nothing(what: str, again: str = "") -> dict[str, Any]:
     return {
         "say": "none",
         "instruction": f"{what}{again} {rules_by_hand.NONE_INSTRUCTION} Say nothing about how "
         "later work will be done.",
-        "forbid": forbid,
     }
 
 
@@ -228,7 +219,7 @@ def _not_kept(session_id: Any, why: str, first: list[str], failed: bool = False)
         _page(session_id, f"rule stated; not recorded as stated: {why}")
     if first or not failed:
         _owe(session_id, why, first)
-    return _nothing("Not recorded.", NO_PROMISE)
+    return _nothing("Not recorded.")
 
 
 def _theirs(sender: str, broker: Callable[..., Any]) -> list[dict[str, Any]]:
@@ -285,6 +276,23 @@ def keep_held(broker: Callable[..., Any]) -> int:
     return ended
 
 
+def for_one_person(args: dict[str, Any]) -> bool:
+    """Whether what was declared is how to work with, or write to, this one person."""
+    about = args.get("about")
+    return about == ABOUT_PERSON or about == ABOUT_EMAILS and args.get("whose") == "sender"
+
+
+def item_of(
+    known: dict[str, Any], rule: str, proof: list[str], declared: dict[str, Any]
+) -> dict[str, Any]:
+    """One stated rule as :func:`keep` takes it."""
+    item = {**known, "rule": rule, "proof": proof, "how": wording_rules_store.STATED}
+    item |= {k: declared.get(k) for k in DECLARED if declared.get(k) is not None}
+    if item.get("about") == ABOUT_EMAILS and not item.get("kinds"):
+        item["kinds"] = [wording_rules_store.OPERATOR_EMAILS]
+    return item
+
+
 def propose(
     session_id: Any,
     args: dict[str, Any],
@@ -296,15 +304,11 @@ def propose(
     """The tool's whole result for one stated rule."""
     # How to work with this one person is kept in their own notes, whose keeper reads it and says what was kept. A
     # seat that keeps no notes has none: there it goes on, and is SMD's like anything else that is no rule.
-    about = args.get("about")
-    theirs = about == ABOUT_PERSON or about == ABOUT_EMAILS and args.get("whose") == "sender"
-    if theirs and peer_memory_enabled():
-        if person_notes.KEEP is None:
-            return {"instruction": _TO_PREFERENCE}
+    if for_one_person(args) and person_notes.KEEP:
         note = {"preference": args.get("rule"), "quote": args.get("proof"), "replaces": []}
         return json.loads(person_notes.KEEP(note, session_id=session_id))
     if not known:
-        return _nothing("Not recorded: this turn has no verified sender and email.", NO_PROMISE)
+        return _nothing("Not recorded: this turn has no verified sender and email.")
     said = args.get("proof")
     first = _sent_back(entry, said)
     proof = [
@@ -317,11 +321,8 @@ def propose(
         why = "`proof` is not their exact words from this email" if rule else "`rule` is empty"
         if first:
             return _not_kept(session_id, why, first)
-        return _nothing(f"Not recorded: {why}.", NO_PROMISE, _AGAIN)
-    item = {**known, "rule": rule, "proof": proof, "how": wording_rules_store.STATED}
-    item |= {k: args.get(k) for k in DECLARED if args.get(k) is not None}
-    if about == ABOUT_EMAILS and not item.get("kinds"):
-        item["kinds"] = [wording_rules_store.OPERATOR_EMAILS]
+        return _nothing(f"Not recorded: {why}.", _AGAIN)
+    item = item_of(known, rule, proof, args)
     if first:
         item["sent_back"] = _key(first)
     theirs_now = _theirs(known["sender"], broker)
@@ -330,20 +331,21 @@ def propose(
         if reading.answer == rule_reading.WRONG and not first:
             entry.setdefault("rules_sent_back", []).append(proof)
             _owe(session_id, "", proof)
-            return _nothing(_BACK.format(reading.why.removesuffix(".") + "."), NO_PROMISE)
+            rules_by_hand.note(known["message_id"], rules_by_hand.SENT_BACK, _key(proof))
+            return _nothing(_BACK.format(reading.why.removesuffix(".") + "."))
         if reading.answer == rule_reading.UNREAD:
-            return _nothing(_LATER, NO_PROMISE)
+            return _nothing(_LATER)
         if reading.answer == rule_reading.NOT_A_RULE:
             what = "Not a standing rule: handle what they asked as the request it is."
-            return _nothing(what, NO_PROMISE)
+            return _nothing(what)
         if reading.answer == rule_reading.WRONG:
-            return _nothing("Not recorded.", NO_PROMISE)
+            return _nothing("Not recorded.")
         run_id = str(answer.get("run_id") or "")
         # Already in the store, whoever said it first: there is no run to wait for.
         if not answer.get("installed_at") and (run_id or not answer.get("already_recorded")):
             _installed(broker, run_id, sleep)
         # In force, with no sentence to give: the reply is silent about it, and nobody has anything to do.
-        return _sentence(answer) if answer.get("say") else _nothing("Recorded.", NO_PROMISE)
+        return _sentence(answer) if answer.get("say") else _nothing("Recorded.")
     except (Refused, Failed) as exc:
         return _not_kept(session_id, str(exc), first, failed=isinstance(exc, Failed))
 
@@ -357,9 +359,7 @@ def undo(
 ) -> dict[str, Any]:
     """The tool's whole result for one rule taken back: the broker is asked until the store no longer holds it."""
     if not known:
-        return _nothing(
-            "Nothing was undone: this turn has no verified sender and email.", NOT_UNDONE
-        )
+        return _nothing("Nothing was undone: this turn has no verified sender and email.")
     words = " ".join(str(args.get("quote") or "").split())  # the broker finds them in the email
     rule_id = str(args.get("rule_id") or "").strip().strip("[]").strip()
     request = {"action": VERB_UNDO, **known, "rule_id": rule_id, "quote": words}
@@ -377,10 +377,10 @@ def undo(
             write = rules_by_hand.record if exc.no_mailbox else _page
             write(session_id, f"a rule to undo; not done: {exc}", do="undo it by hand")
         again = "" if exc.to_smd else _UNDO_AGAIN
-        return _nothing(f"Nothing was undone: {exc}.", NOT_UNDONE, again)
+        return _nothing(f"Nothing was undone: {exc}.", again)
     except Failed as exc:
         _page(session_id, f"a rule to undo; not done: {exc}", do="undo it by hand")
-        return _nothing("Nothing was undone just now.", NOT_UNDONE)
+        return _nothing("Nothing was undone just now.")
 
 
 def propose_tool(
@@ -470,8 +470,6 @@ def emails_note() -> str:
 __all__ = [
     "ABOUT_EMAILS",
     "ABOUT_PERSON",
-    "NOT_UNDONE",
-    "NO_PROMISE",
     "POLL_DELAYS",
     "SAVE_SECONDS",
     "VERB",
@@ -480,6 +478,8 @@ __all__ = [
     "VERB_STATUS",
     "VERB_UNDO",
     "emails_note",
+    "for_one_person",
+    "item_of",
     "keep",
     "keep_held",
     "own_words",

@@ -92,7 +92,7 @@ def test_a_line_with_the_persons_own_words_is_marked_as_their_instruction(seat: 
 
 
 def test_notes_that_cannot_be_read_are_said_so_and_the_request_goes_on(seat: FakeSeat, home: Path) -> None:
-    seat.fail(error="ways_unread", op="person_ways")
+    seat.fail(error="ways_unread", op="knowledge_for")
     ok, _said = lay(seat, home)
     assert ok and "COULD NOT BE READ (ways_unread), not known to be empty" in (person(home) or "")
     assert thread._after(home).get("read_to", "") == ours(seat, home).claimed_at
@@ -105,7 +105,9 @@ def test_a_forwarded_request_goes_by_the_person_who_wrote_to_us(seat: FakeSeat, 
         seat.message("m-1", text, CLAIMED),
     ]
     lay(seat, home)
-    assert [c.args for c in seat.calls if c.op == "person_ways"] == [{"address": "robin@example.test"}]
+    assert [c.args for c in seat.calls if c.op == "knowledge_for"] == [
+        {"work": "operator_emails", "person": "robin@example.test"}
+    ]
 
 
 def test_with_no_notes_the_request_is_laid_as_before(seat: FakeSeat, home: Path) -> None:

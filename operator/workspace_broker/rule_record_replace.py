@@ -36,7 +36,8 @@ from typing import Any
 
 from . import rule_store_read
 from .establishment_validation import EstablishmentValidationError, _require_proposal_id
-from .rule_reach import LEARNED
+from .rule_reach import LEARNED, canon_subject
+from .rule_reach_said import owner
 from .rule_record_words import RecordRefused, fold
 
 #: The most rules one record names as replaced.
@@ -63,8 +64,7 @@ def _same_words(old_text: str, p: dict[str, Any]) -> bool:
 
 
 def _reach_but_sets(subject: dict[str, Any]) -> dict[str, Any]:
-    out = {k: v for k, v in subject.items() if k != "set_types"}
-    return {**out, **({"doc_kinds": sorted(out["doc_kinds"])} if out.get("doc_kinds") else {})}
+    return {k: v for k, v in canon_subject(subject).items() if k != "set_types"}
 
 
 def restates(row: dict[str, Any], p: dict[str, Any]) -> bool:
@@ -112,10 +112,10 @@ def _automatic(pending: Any, p: dict[str, Any], scope: str, state_of: Callable[[
 
 
 def _theirs(row: dict[str, Any], p: dict[str, Any]) -> bool:
-    """Whether the old rule is the recorder's own, or a lesson about the documents of the attorney they are."""
-    lesson = (row["payload"] or {}).get("how") == LEARNED and p.get("attorney_is")
+    """Whether the old rule is the recorder's own, or a lesson about their own documents."""
+    lesson = (row["payload"] or {}).get("how") == LEARNED and p.get("own_name")
     return row["instructed_by"] == p["sender"] or bool(
-        lesson and fold(str(row["subject"].get("attorney") or "")) == fold(p["attorney_is"])
+        lesson and owner(row["subject"]) == owner({"attorney": p["own_name"]})
     )
 
 

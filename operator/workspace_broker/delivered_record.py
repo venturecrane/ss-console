@@ -1,8 +1,9 @@
 """What the record of our own deliveries says (``handover_deliveries.files_json``): which documents an earlier request
 on a matter was given, and whose each one was.
 
-WHOSE: the attorney it was made for, sent by the workspace with each file it delivers. A later correction of the
-document teaches that attorney's own work and nobody else's (``rule_reach_said.made_for``). A delivery recorded before
+WHOSE: the person it was made for, sent by the workspace with each file it delivers (``person``, their address;
+``attorney``, their name, from a workspace a release behind). A later correction of the
+document teaches that person's own work and nobody else's (``rule_reach_said.made_for``). A delivery recorded before
 2026-12-30 names none, so nothing is learned from it.
 """
 
@@ -15,8 +16,8 @@ from typing import Any
 from . import handover, handover_correct
 
 
-def attorneys_of(db_path: str, owed_ids: list[str] | None = None) -> dict[str, str]:
-    """Each delivered file's attorney, as its newest delivery naming one says, and ``""`` when none does; of these
+def people_of(db_path: str, owed_ids: list[str] | None = None) -> dict[str, str]:
+    """Whom each delivered file was made for, as its newest delivery naming one says, and ``""`` when none does; of these
     requests alone when given."""
     from .handover_return import _connect  # at call time: it imports this file
 
@@ -32,13 +33,13 @@ def attorneys_of(db_path: str, owed_ids: list[str] | None = None) -> dict[str, s
     for f in files:
         if isinstance(f, dict) and f.get("file_id"):
             file_id = str(f["file_id"])
-            out[file_id] = str(f.get("attorney") or "") or out.get(file_id, "")
+            out[file_id] = str(f.get("person") or f.get("attorney") or "") or out.get(file_id, "")
     return out
 
 
 def attorney_of(db_path: str, file_id: str) -> str | None:
     """Whose document a file we delivered was; None when no delivery says."""
-    return attorneys_of(db_path).get(file_id) or None
+    return people_of(db_path).get(file_id) or None
 
 
 def handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, owed_id: str) -> list[dict[str, Any]]:
@@ -76,4 +77,4 @@ def handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, ow
     return [f for _at, f in sorted(out, key=lambda x: x[0], reverse=True)]
 
 
-__all__ = ["attorney_of", "attorneys_of", "handed_on_matter"]
+__all__ = ["attorney_of", "handed_on_matter", "people_of"]

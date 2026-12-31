@@ -337,6 +337,18 @@ What a firm has agreed to pay for drafting in one billing cycle. Being built: no
 - **Turning it on takes two steps.** Publish the block, then restart the gateway once in a quiet moment: the tools that take the firm's yes are chosen when the gateway starts. A changed amount needs only the publish.
 - **`limits: mode: proceed` does not lift it.**
 
+## Who the documents are written to
+
+```yaml
+document_readers: [tenants, owners, vendor] # OPTIONAL; absent is a law firm's readers
+```
+
+The people the client writes to, as short names. A person at the client can say how documents to one of them are to read, and the rule reaches those documents only.
+
+- **Each name is lower case, digits and underscores, once.** An empty list is refused by both validators. A person is shown a name with spaces for its underscores.
+- **Absent means** client, adjuster, opposing_counsel, mediator, vendor, internal and court: `READERS` in `operator/hermes-smd-overlay/shared/wording_rules_store.py`. The `pi-law-firm` preset writes the same list out.
+- **A changed list needs only the publish.** A rule kept for a name that is no longer on it is left out, with a logged reason; every other rule stands.
+
 ## Logic in code: the per-seat switches (ADR 0104)
 
 ```yaml

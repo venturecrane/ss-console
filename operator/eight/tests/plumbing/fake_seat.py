@@ -24,6 +24,7 @@ from eight.plumbing import OPS
 from tasks import handover_attach
 from tasks.records import send_files
 from workspace_broker import handover, handover_settle, handover_tasks
+from workspace_broker import knowledge_for as knowledge
 
 QUIET_FORMS = frozenset({"already_answered", "nothing_asked"})
 FORMS = frozenset({"new_document", "revision", "answer"}) | QUIET_FORMS
@@ -31,6 +32,7 @@ FORMS = frozenset({"new_document", "revision", "answer"}) | QUIET_FORMS
 ROW, MATTER, FOLDER = "01HZZZZZZZZZZZZZZZZZZZZZZ1", "matter-1", "folder-1"
 REQUESTER, SIGNER = "robin@example.test", "Avery Quill"
 ROSTER = "attorneys/attorneys.json"  # its name in firm_files
+WORDING, LAYOUT = (f"specs/{part[2]}" for part in knowledge.PARTS)
 CLAIMED = "2026-01-05T10:00:00.000Z"
 NOTE_BYTES = 4000
 #: The seat's settings, as much as the limit's reader needs: ``{exposure}`` is the persona's own.
@@ -151,6 +153,8 @@ class FakeSeat:
         self.notes: dict[str, str | None] = {}  # None: there, and not one root would take
         self.responsible = SIGNER
         self.ways: dict[str, list[list[str | None]]] = {}  # address -> source, recorded_at, preference, how_to_apply
+        self.notes_unread = ""  # why the notes cannot be read
+        self.writes_to = ""  # whom a scheduled run writes to, in the seat's own settings
 
     # -- the firm ------------------------------------------------------------------------------------------------
 
@@ -473,8 +477,15 @@ class FakeSeat:
     def _op_working_notes(self, names: list[str]) -> dict[str, Any]:
         return {"ok": True, "notes": {n: self._note(n) for n in names}}
 
-    def _op_person_ways(self, address: str) -> dict[str, Any]:
-        return {"ok": True, "ways": self.ways.get(address, [])}
+    def _op_knowledge_for(
+        self, work: str, person: str = "", subject: str = "", scheduled: bool = False
+    ) -> dict[str, Any]:
+        """The Knowledge Base's own choice, of the firm's files and the notes this seat holds."""
+        files = {p[0]: knowledge.rules_of(self.firm_files.get(f"specs/{p[2]}")) for p in knowledge.PARTS}
+        asked = {"work": work, "person": self.writes_to if scheduled else person, "subject": subject}
+        got = knowledge.select(files, knowledge.people_of(self.firm_files.get(ROSTER)) or {}, asked)
+        told = [n for a in sorted(got["addresses"]) for n in knowledge.notes(a, self.ways.get(a, []))]
+        return got | {"relationships": [] if self.notes_unread else told, "notes_unread": self.notes_unread}
 
     def _note(self, name: str) -> list[str]:
         text = self.notes.get(name, "")

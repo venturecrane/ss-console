@@ -11,21 +11,24 @@ import shlex
 import shutil
 import tempfile
 import time
+from functools import partial
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 import httpx
+from operator_connector_sdk.library import roster  # pyright: ignore[reportMissingImports] - the jobs venv's
 from tasks import seat_layout
 from tasks.matter import pull
 from tasks.proof.readback import remote_sha
 from tasks.seat import normalize_file
-from tasks.wording_rules_store import OPERATOR_EMAILS, WORDING_REL
+from workspace_broker import knowledge_for as knowledge
 
 if TYPE_CHECKING:
     from eight.plumbing.seat import RealSeat
 
 Answer = dict[str, Any]
 CONFIG, NOTES, NOTE_BYTES = seat_layout.SMD_CONFIG, "/opt/data/.smd-root/working-notes", 4000
+ROSTER = f"{Path(roster.DEFAULT_DIR).name}/{roster.FILE_NAME}"  # as ``firm_files`` names it
 GONE = (400, 404, 410)
 ROLES = {"styles": "base", "marked": "base", "prototypes": "base", "example": "examples"}
 FILE_ID = re.compile(r"[A-Za-z0-9_-]{1,100}")
@@ -101,10 +104,20 @@ def working_notes(seat: RealSeat, names: list[str]) -> Answer:
     return {"ok": True, "notes": {n: [state, b.decode("utf-8", "replace")] for n, (state, b) in held.items()}}
 
 
-def person_ways(seat: RealSeat, address: str) -> Answer:
-    """As the agent user, whose database it is: root never opens it. A fifth value is the person's own words."""
-    args = (f"{CONFIG}/specs/{WORDING_REL}", OPERATOR_EMAILS, seat_layout.HERMES_PYTHON)
-    return seat.connector("person_ways", "/opt/data/agent-state.db", address, *args)
+def knowledge_for(seat: RealSeat, work: str, person: str = "", subject: str = "", scheduled: bool = False) -> Answer:
+    """The Knowledge Base's answer, asked as the agent user, whose database the notes are in: root never opens it. A
+    seat one version behind has no such verb: the same choice is made here, of its files as they are read."""
+    asked = {k: v for k, v in (("work", work), ("person", person), ("subject", subject), ("scheduled", scheduled)) if v}
+    got = seat.connector("knowledge_for", json.dumps(asked), seat_layout.BROKER_PYTHON, seat_layout.BROKER_ROOT)
+    if got.get("error") != "unknown_verb":
+        return got
+    rels = {part: f"specs/{rel}" for part, _section, rel, _reach in knowledge.PARTS}
+    held = firm_files(seat, [ROSTER, *rels.values()])["files"]
+    rules = {part: knowledge.rules_of(held[rel]) for part, rel in rels.items()}
+    choose = partial(knowledge.select, rules, knowledge.people_of(held[ROSTER]) or {})
+    return knowledge.whole(
+        asked, choose, lambda a: seat.connector("ways_before", f"{seat_layout.DATA}/agent-state.db", a)["ways"]
+    )
 
 
 def responsible_attorney(seat: RealSeat, matter_id: str) -> Answer:

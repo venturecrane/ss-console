@@ -39,6 +39,7 @@ from . import (
 from .broker_context import BrokerContext
 from .rule_reach import LEARNED, REACH_KEYS, STATED
 from .rule_reach_said import ForSmd
+from .rule_reach_said import owner
 from .rule_record_words import NotTheirRule, RecordRefused, fold
 
 RIGHT, WRONG, NOT_A_RULE, SAME, REPLACES = "right", "wrong", "not_a_rule", "same_as", "replaces"
@@ -81,18 +82,18 @@ def certain(evidence: list[dict[str, str]]) -> bool:
 
 def beside(broker: BrokerContext, row: dict[str, Any]) -> list[dict[str, Any]]:
     """What the row may be the same as, or replace, each with what it covers: the person's own rules, and what is
-    learned or not yet certain about the same attorney's documents."""
-    attorney = fold(str(row["subject"].get("attorney") or ""))
+    learned or not yet certain about the same person's documents."""
+    whom = owner(row["subject"])
 
     def near(rule: dict[str, Any]) -> bool:
-        same = bool(attorney) and fold(str(rule.get("attorney") or "")) == attorney
+        same = bool(whom) and owner(rule) == whom
         return rule.get("instructed_by") == row["instructed_by"] or same and rule.get("how") == LEARNED
 
     kept = [(str(r["rule_id"]), str(r["text"]), str(r.get("how") or STATED), r) for r in _installed() if near(r)]
     maybe = [
         (c["proposal_id"], c["text"], LEARNED, c["subject"])
         for c in rule_held.open_rows(_pending(broker))
-        if rule_held.is_candidate(c) and fold(str(c["subject"].get("attorney") or "")) == attorney
+        if rule_held.is_candidate(c) and owner(c["subject"]) == whom
     ]
     whose = str(row["payload"].get("whose") or "")
     own = str(row["subject"].get("attorney") or "") if whose == rule_reach_said.SENDER and not _learned(row) else ""
@@ -187,23 +188,22 @@ def _add_evidence(broker: BrokerContext, row: dict[str, Any], rule: dict[str, An
 
 def _covers(have: dict[str, Any], want: dict[str, Any]) -> bool:
     """Whether one reach takes in all of another: what says the same of less is not the same rule."""
-    covers, sets = rule_said.wording_rules_store.covers_kind, have.get("set_types")
-    wider = all(
-        not have.get(k) or fold(str(have[k])) == fold(str(want.get(k) or "")) for k in ("attorney", "reader", "matter")
-    )
+    store, sets = rule_said.wording_rules_store, have.get("set_types")
+    covers, of = store.covers_kind, (owner, store.subject_of, lambda reach: str(reach.get("reader") or ""))
+    wider = all(not part(have) or fold(part(have)) == fold(part(want)) for part in of)
     wider = wider and (not sets or bool(want.get("set_types")) and set(want["set_types"]) <= set(sets))
     return wider and all(covers(have.get("doc_kinds") or [], kind) for kind in want.get("doc_kinds") or [])
 
 
-def _attorney_is(row: dict[str, Any]) -> str:
-    """The roster attorney the row's person is, or ``""``."""
-    return rule_reach_said.attorney_by_email(row["instructed_by"]) or ""
+def _own_name(row: dict[str, Any]) -> str:
+    """The name the row's person's own documents go by, or ``""``."""
+    return rule_reach_said.own(row["instructed_by"])
 
 
 def _may_end(row: dict[str, Any], rule: dict[str, Any]) -> bool:
-    """Whether ``rule`` is this person's to end: their own, or a lesson about the documents of the attorney they are."""
-    me = fold(_attorney_is(row)) if rule.get("how") == LEARNED else ""
-    return _own(row, rule) or bool(me) and fold(str(rule.get("attorney") or "")) == me
+    """Whether ``rule`` is this person's to end: their own, or a lesson about their own documents."""
+    me = owner({"attorney": _own_name(row)}) if rule.get("how") == LEARNED else ""
+    return _own(row, rule) or bool(me) and owner(rule) == me
 
 
 def _ends(row: dict[str, Any], rule: dict[str, Any]) -> list[str]:
@@ -234,7 +234,7 @@ def _keep(
         "own_part": row["text"],
         "refers_to": "",
         "replaces": replaces or [],
-        "attorney_is": _attorney_is(row),
+        "own_name": _own_name(row),
         "email": held["email"],
         "held": row["proposal_id"],
         "how": held["how"],
@@ -276,12 +276,11 @@ def _right(broker: BrokerContext, row: dict[str, Any], request: dict[str, Any]) 
 
 
 def _candidate(broker: BrokerContext, row: dict[str, Any], rule_id: str) -> dict[str, Any] | None:
-    """The candidate named, about the same attorney's documents."""
+    """The candidate named, about the same person's documents."""
     found = _pending(broker).get(rule_id)
     if found is None or not rule_held.is_open(found) or not rule_held.is_candidate(found):
         return None
-    same = fold(str(found["subject"].get("attorney") or "")) == fold(str(row["subject"].get("attorney") or ""))
-    return found if same else None
+    return found if owner(found["subject"]) == owner(row["subject"]) else None
 
 
 def _borne_out(

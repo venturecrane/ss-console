@@ -16,7 +16,7 @@ declares it: ``rule``, one line; ``proof``, the person's own words for it; ``abo
 WHAT CODE CHECKS, before anything is held:
 * the email is a received message from them in this mailbox, logged arriving, and every piece of ``proof`` is word for
   word in what they wrote there, above anything quoted or forwarded;
-* its reach is allowed (``rule_reach_said``). Something learned is only ever the attorney's whose document was
+* its reach is allowed (``rule_reach_said``). Something learned is only ever the person's whose document was
   corrected, read from our own delivery of it, and never for every document;
 * a changed document, with nobody saying anything, counts only when a request of the firm's delivered it.
 
@@ -85,12 +85,12 @@ def may_state(broker: BrokerContext, sender: Any) -> dict[str, Any] | None:
 
 
 def _subject(
-    broker: BrokerContext, internet_id: str, sender: str, request: dict[str, Any], attorney: str
+    broker: BrokerContext, internet_id: str, sender: str, request: dict[str, Any], person: str
 ) -> dict[str, Any]:
     """The rule's reach as declared, once every part of it is allowed. Raises :class:`ForSmd` when one is not.
-    ``attorney``: whose something learned is; "" for a stated rule, which declares it."""
+    ``person``: whose something learned is; "" for a stated rule, which declares it."""
     about = str(request.get("about") or "")
-    if about == rule_said.wording_rules_store.ABOUT_EMAILS and not attorney:
+    if about == rule_said.wording_rules_store.ABOUT_EMAILS and not person:
         reach = {"property": rule_reach_said.PROPERTY, "doc_kinds": rule_reach_said.emails(request)}
         return {"output_class": rule_reach_said.OUTPUT_CLASS, **reach}
     prop = rule_reach_said.ABOUT.get(about)
@@ -98,14 +98,16 @@ def _subject(
         raise ForSmd(
             "it is not about how the client's documents are written or saved, or how the Operator's emails are written"
         )
-    named = attorney or rule_reach_said.whose(broker, sender, internet_id, request.get("whose"))
+    named = person or rule_reach_said.whose(broker, sender, internet_id, request.get("whose"))
     kinds = rule_reach_said.kinds(broker, internet_id, request.get("kinds"))
-    if attorney and rule_said.wording_rules_store.EVERY in kinds:
+    if person and rule_said.wording_rules_store.EVERY in kinds:
         raise ForSmd("something learned is for the kind of document it was learned on, never every one")
+    work = rule_reach_said.matter(broker, internet_id, request.get("matter"))
     only = {
-        "attorney": named,
-        "reader": rule_reach_said.reader(request.get("reader")),
-        "matter": rule_reach_said.matter(broker, internet_id, request.get("matter")),
+        **(rule_reach_said.owned(named) if named else {}),
+        "reader": rule_reach_said.reader(broker, request.get("reader")),
+        "matter": work,
+        "subject": work,
     }
     fields = {"output_class": rule_reach_said.OUTPUT_CLASS, "property": prop, "doc_kinds": kinds}
     return {**fields, **{k: v for k, v in only.items() if v}}
@@ -163,14 +165,14 @@ def _item(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     if said and not message_id:
         raise NotTheirRule("no email was named")
     proof = _proof(own, request.get("proof")) if said else []
-    ref, attorney = email["internet_message_id"], ""
+    ref, person = email["internet_message_id"], ""
     if how == LEARNED:
-        attorney = rule_reach_said.made_for(broker, ref, [e["file"] for e in evidence if e.get("file")])
-        if not attorney:
+        person = rule_reach_said.made_for(broker, ref, [e["file"] for e in evidence if e.get("file")])
+        if not person:
             raise NotTheirRule("no delivery of ours says whose document it was learned on")
-        sender = sender or rule_reach_said.email_of(attorney)
+        sender = sender or rule_reach_said.email_of(person)
         if not sender:
-            raise NotTheirRule("the attorney whose document it was has no address on the roster")
+            raise NotTheirRule("the person whose document it was has no address on record")
     about_emails = request.get("about") == rule_said.wording_rules_store.ABOUT_EMAILS
     source = ref if said else "\n".join([EDIT, *(e["file"] for e in evidence)])
     payload = {k: str(request.get(k) or "") for k in ("about", "whose", "reader", "matter")}
@@ -178,10 +180,10 @@ def _item(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     payload |= {"own_text": own[:OWN_MAX], "how": how, "evidence": evidence}
     item = {"sender": sender, "rule": rule, "payload": payload, "no": ""}
     try:
-        item["subject"] = _subject(broker, ref, sender, request, attorney)
+        item["subject"] = _subject(broker, ref, sender, request, person)
     except ForSmd as exc:
-        # Whose and which documents it says it is for, so a removal of that attorney's finds the words SMD is left with.
-        item |= {"no": str(exc), "subject": rule_reach_said.declared(broker, ref, sender, request, attorney)}
+        # Whose and which documents it says it is for, so a removal of that person's finds the words SMD is left with.
+        item |= {"no": str(exc), "subject": rule_reach_said.declared(broker, ref, sender, request, person)}
         payload["no"] = item["no"]  # SMD's from the start: never offered for a reading, whatever stops below
     return item
 

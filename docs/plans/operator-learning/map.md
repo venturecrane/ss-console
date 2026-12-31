@@ -37,6 +37,23 @@ Never: learning from anyone outside the client; one person's habit applied to an
 | 2     | Whenever the Operator next works on a matter's document, every rule in force is applied to it, not only the one asked about; an ask that covers several drafts does all of them in one go | not started                                      |
 | 3     | What the client changed in our drafts, and asks it repeats, are kept after a second instance                                                                                              | not started                                      |
 
+## One question for every system
+
+Built (2026-12-30), not yet on the client's seat. Whatever does a piece of work asks the Knowledge Base what applies to it, for that person (`knowledge_for`). The Document Deliverables System asks it, and a Routine is given the answer before it starts.
+
+## Not built
+
+| What a person might say or need                                                     | What happens today                                                                                                     |
+| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| "Send the list shorter": a Routine that changes what it sends                       | The rule is kept and laid beside the Routine, but the list's and the watch's own programs do not read it yet           |
+| "Double-space until the 7th": a rule with an end date                               | It is kept with no end, until somebody takes it back                                                                   |
+| "Dana left; Luis handles records": who does what at the firm                        | It has no place in the Knowledge Base; SMD sets it in the client's settings                                            |
+| "Her birthday is wrong in your notes": correcting a fact                            | A rule can be corrected; a fact the Operator holds about a matter or a person cannot be, except in the document itself |
+| "Remind me Friday"                                                                  | Reminders exist and are switched off on law firm seats                                                                 |
+| A house rule about how the work gets done (the Handbook)                            | It is kept in Standards for now                                                                                        |
+| What the Operator finds out about the job by doing it (Experience)                  | Nothing is kept; only SMD's own working notes stand in for it                                                          |
+| A rule about work that is not a document or an email: a filing, a calendar, a limit | It has no place; permissions and schedules are SMD's to set                                                            |
+
 ## Why this order
 
 Measured on December's requests: the client repeated itself 39 times across 15 points. Of 18 repeats of a rule we had been told, 6 were earlier drafts never revisited (piece 2), 5 a rule that was never stored, 4 a step that could not do it, and 1 a stored rule not followed. Piece 2 needs piece 1's route and an ending that saves without a reply, so it follows.

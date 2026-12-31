@@ -112,8 +112,8 @@ def _say(mod, proof, admin=True, message=REQUEST, **args):
 
 
 def _silent(out):
-    """Nothing about rules may be said, and no later work promised."""
-    return out["say"] == "none" and out["forbid"] == {"promise": True}
+    """Nothing about rules may be said."""
+    return out["say"] == "none" and "forbid" not in out
 
 
 def _records(state):
@@ -243,11 +243,11 @@ def test_how_to_work_with_the_person_goes_to_their_preferences(stated, monkeypat
     mod, state = stated
     short = "Keep your replies to me short."
     how = {"about": stated_rules.ABOUT_PERSON, "message": short}
+    monkeypatch.setattr(stated_rules.person_notes, "KEEP", lambda *_a, **_k: '{"ok": true}')
     out = _say(mod, short, **how)
-    assert set(out) == {"instruction"} and "record_peer_preference" in out["instruction"]
-    assert _records(state) == [] and state["owed"] == [] and state["read"] == [], "nothing paid for"
+    assert out == {"ok": True} and _records(state) == [] and state["owed"] == []
     # A seat that keeps no preferences has no such tool: the broker answers, as for anything else.
-    monkeypatch.setattr(stated_rules, "peer_memory_enabled", lambda: False)
+    monkeypatch.setattr(stated_rules.person_notes, "KEEP", None)
     _say(mod, short, **how)
     assert len(_records(state)) == 1
 
@@ -294,13 +294,6 @@ def test_a_rule_for_our_emails_to_everyone_is_recorded_as_one(stated, admin):
     [(_own, item, _theirs)] = state["read"]
     shown = rule_reading.message([OUR_EMAILS], item, [])
     assert "the Operator's emails to everyone here" in shown and "email thread" not in shown
-
-
-def test_how_our_emails_to_one_person_read_is_that_persons_preference(stated):
-    mod, state = stated
-    short = "Keep your replies to me short."
-    out = _say(mod, short, message=short, about=stated_rules.ABOUT_EMAILS, whose="sender")
-    assert "record_peer_preference" in out["instruction"] and _records(state) == []
 
 
 @pytest.mark.parametrize("status", ["none", "ok", "unusable"])
@@ -648,7 +641,7 @@ def test_an_undo_that_did_not_happen_claims_nothing_and_tells_smd_once(stated, a
     mod, state = stated
     state["undo"] = [answer]
     out = _undo(mod, rule_id="")
-    assert out["say"] == "none" and out["forbid"] == {"promise": True, "undone": True}
+    assert _silent(out)
     assert "SMD" not in out["instruction"]
     [owed] = state["owed"]
     assert owed["kind"] == smd_owed.KIND_RULE_UNRECORDED and "undo it by hand" in owed["detail"]
@@ -662,7 +655,7 @@ def test_an_undo_left_to_smd_pages_unless_the_seat_has_no_mailbox(stated, no_mai
     refusal = {"ok": True, "accepted": False, "technical": False, "to_smd": True, "reason": "no"}
     state["undo"] = [{**refusal, "no_mailbox": no_mailbox}]
     out = _undo(mod, rule_id="")
-    assert out["say"] == "none" and out["forbid"] == {"promise": True, "undone": True}
+    assert _silent(out)
     [owed] = state["owed"]
     kind = smd_owed.KIND_RULE if no_mailbox else smd_owed.KIND_RULE_UNRECORDED
     assert owed["kind"] == kind and "undo it by hand" in owed["detail"]
@@ -681,63 +674,6 @@ def test_words_the_email_does_not_hold_undo_nothing_and_smd_is_not_told(stated):
     )
 
 
-CLAIMS = (
-    "Done, that rule no longer applies.",
-    "I've removed that rule.",
-    "That rule has been removed.",
-    "The standing instruction is gone now.",
-    "Your preference has been cleared.",
-    "We've dropped the rule about the bills.",
-    "We could not find the file, but that rule is gone.",
-    "I've removed your earlier rule.",
-)
-#: True replies on such a turn: other work undone, a rule said NOT to be, a deadline.
-TRUE = (
-    "I've reverted the draft to Tuesday's version.",
-    "The 30-day deadline no longer applies because the court moved the hearing.",
-    "I have not undone anything yet.",
-    "We haven't removed that rule.",
-    "That rule has not been removed.",
-    "The rule in the court's order is in place until May.",
-    "I cancelled the second copy and went back to how it was laid out.",
-    "The total is on page 2.",
-    "The court lifted the stay.",
-    "I removed the Rule 408 header from the letter.",
-    "I cancelled the rule-408 header.",
-    "I've undone the edit and the letter is back to how it was.",
-    "The draft is back to the way it was.",
-)
-#: True on a turn whose rule was not recorded: a court's rule, by its number.
-NO_PROMISE_MADE = (
-    "I added the Rule 408 header to the demand.",
-    "I have noted the Rule 26 deadline.",
-)
-
-
-@pytest.mark.parametrize("fine", NO_PROMISE_MADE)
-def test_a_courts_rule_is_not_a_standing_rule(fine):
-    assert turn_says.block_problem((turn_says.PROMISE_ENTRY,), fine) == ""
-    assert turn_says.block_problem((turn_says.PROMISE_ENTRY,), "I've saved your new rule.")
-
-
-@pytest.mark.parametrize("claim", CLAIMS)
-def test_a_reply_may_not_say_a_rule_is_gone_when_it_is_not(claim):
-    blocks = (turn_says.result_forbid({"promise": True, "undone": True}),)
-    assert turn_says.block_problem(blocks, f"Hi Pat,\n\n{claim}\n\nThanks,")
-    assert turn_says.block_problem((turn_says.PROMISE_ENTRY,), claim) == ""
-
-
-@pytest.mark.parametrize("fine", TRUE)
-def test_a_true_reply_goes_out_on_a_turn_where_no_rule_went(fine):
-    blocks = (turn_says.result_forbid({"promise": True, "undone": True}),)
-    assert turn_says.block_problem(blocks, f"Hi Pat,\n\n{fine}\n\nThanks,") == ""
-
-
-def test_another_rule_of_the_same_email_that_did_go_keeps_its_own_sentence():
-    blocks = (turn_says.result_forbid({"promise": True, "undone": True}), DONE)
-    assert turn_says.block_problem(blocks, f"Hi Pat,\n\n{DONE}\n\nThanks,") == ""
-
-
 @pytest.mark.parametrize("html", [False, True])
 def test_only_the_required_sentences_are_left_out_of_what_the_content_check_reads(html):
     say = SAY.replace('"x"', '"Open with the $12,400 in bills & cite Rowan v. Vale, 12 Cal.5th 34"')
@@ -746,7 +682,7 @@ def test_only_the_required_sentences_are_left_out_of_what_the_content_check_read
     if html:
         written = say.replace("&", "&amp;").replace('"', "&quot;").replace("'", "&#39;")
         body = f"<p>Hi,</p><p>{written}</p><p>{mine}</p>"
-    left = turn_says.without_says(body, (say, turn_says.PROMISE_ENTRY))
+    left = turn_says.without_says(body, (say, turn_says.forbid_entry("300118", ["brief"])))
     assert "12,400" not in left and "Rowan" not in left and mine in left
     assert turn_says.without_says(body, None) == body
 
@@ -758,18 +694,3 @@ def test_the_seats_sentence_passes_the_replys_other_checks():
     assert (
         reply_could_not.stated_limit(text) in ("", None) and turn_says.tier1_problem(text, "") == ""
     )
-
-
-def test_a_reply_on_an_unrecorded_rule_may_not_promise_later_work():
-    blocks = (turn_says.PROMISE_ENTRY,)
-    good = "Hi Pat,\n\nThe sets are started.\n\nThanks,"
-    assert turn_says.block_problem(blocks, good) == ""
-    for promise in (
-        "We'll do it that way from now on.",
-        "Going forward we will ask about EDR data.",
-    ):
-        problem = turn_says.block_problem(blocks, f"{good}\n\n{promise}")
-        assert problem.startswith("must not promise how later work will be done"), promise
-    # The seat's own sentence, registered because the rule was recorded, goes out.
-    said = "Got it, we'll do it that way from now on."
-    assert turn_says.block_problem((said,), f"Hi,\n\n{said}\n\nThanks,") == ""

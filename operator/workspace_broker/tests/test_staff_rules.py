@@ -24,6 +24,7 @@ from operator_connector_sdk.library import roster as attorney_roster
 from test_rule_retire_by_smd import seat  # noqa: F401 - pytest finds the imported fixture by name
 
 from workspace_broker import (
+    knowledge_for,
     handover,
     handover_return,
     preference_purge,
@@ -947,12 +948,9 @@ def _laid(tmp_path, kind: str, name: str = "") -> tuple[str, str]:
     """rules.txt as laid before the Worker for a ``kind`` ``name`` signs: (in scope, for other documents)."""
     from eight.plumbing import library
 
-    files = {
-        rel: path.read_text()
-        for rel in (library.WORDING, library.LAYOUT)
-        if (path := rule_undo.rule_store_read.spec_dir() / rel.removeprefix(library.SPECS)).is_file()
-    }
-    library._rules(files, kind, library.Whose(name.casefold(), name), None, tmp_path / "rules.txt")
+    held = knowledge_for._store(rule_undo.rule_store_read.spec_dir())
+    got = knowledge_for.select(held, {}, {"work": kind, "person": name})
+    library._rules(got, kind, tmp_path / "rules.txt")
     here, _, elsewhere = (tmp_path / "rules.txt").read_text().partition(library.OTHER_KINDS)
     return here, elsewhere
 

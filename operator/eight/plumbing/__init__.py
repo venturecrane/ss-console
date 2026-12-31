@@ -103,9 +103,11 @@ OPS: dict[str, Op] = {
     "responsible_attorney": Op("matter_id", READ, {"name": str}),
     # notes: {name: [state, text]}, a name without ".txt". state: the note's sha256, "none", or why it was not taken
     "working_notes": Op("names", READ, {"notes": dict}),
-    # The client's rules for every email, then how that person likes to be worked with, newest first, 12 at most. Each a
-    # list: source (whose rule, "stated" or "demonstrated") recorded_at words how_to_apply [own words]. Refuses: ways_unread
-    "person_ways": Op("address", READ, {"ways": list}),
+    # WHAT WAS KEPT THAT APPLIES to a piece of work, the Knowledge Base's one answer (workspace_broker/knowledge_for.py says
+    # what each item holds). person: a name or an address; scheduled: whom a scheduled run writes to, in its place
+    "knowledge_for": Op(
+        "work person? subject? scheduled?", READ, {"standards": list, "unread": list, "relationships": list}
+    ),
 }
 
 # WHAT AN ERROR CODE MEANS. A code in none of these is the seat REFUSING: asking again changes nothing.

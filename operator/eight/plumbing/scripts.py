@@ -121,32 +121,27 @@ print("@@SEAT@@" + json.dumps({"ok": True, "base": [blob(e) for e in base], "exa
     + """
 print("@@SEAT@@" + json.dumps({"working_notes": {n: note(n) for n in names}}))
 """,
-    # no database, table or rules: there are none. One that cannot be read is said so, never answered as none
-    "person_ways": """
-import json, os, sqlite3, subprocess, sys
-path, who, store, emails, hermes = sys.argv[1:]
-out, all_ = {"ok": True, "ways": []}, "the client's rule for every email, never a document; a later listed one wins, the person's own over all"
+    # the Knowledge Base's own command, which any system on the seat runs; a seat one version behind has none
+    "knowledge_for": """
+import json, subprocess, sys
+asked, python, root = sys.argv[1:]
+ran = subprocess.run([python, "-m", "workspace_broker.knowledge_for", asked], cwd=root, capture_output=True, text=True, timeout=300)
+old = "No module named workspace_broker.knowledge_for" in ran.stderr and "Traceback" not in ran.stderr
+print("@@SEAT@@" + (json.dumps({"ok": False, "error": "unknown_verb"}) if old else ran.stdout.split("@@SEAT@@", 1)[1]))
+""",
+    # a seat one version behind: its table of notes. No database or table: there are none
+    "ways_before": """
+import json, os, sqlite3, sys
+path, who = sys.argv[1:]
+out = {"ok": True, "ways": []}
 try:
-    rules = [r for r in json.load(open(store))["rules"] if emails in r["doc_kinds"]]
-    out["ways"] = [[all_, r.get("stated_on") or "on no date", r["text"], None] for r in rules]
-except FileNotFoundError:
-    pass
-except (OSError, ValueError, KeyError, TypeError):
-    out["ways"] = [[all_, "NOT READ", "Such rules could not be read, not known to be none.", None]]
-try:
-    ran = subprocess.run([hermes, "-I", "-m", "shared.person_notes", who], capture_output=True, text=True, timeout=60)
-    if "No module named" in ran.stderr and "Traceback" not in ran.stderr:  # a seat one version behind: its table, read here
-        os.stat(path)
+    if os.path.exists(path):
         db = sqlite3.connect("file:" + path + "?mode=ro", uri=True)
         if db.execute("SELECT 1 FROM sqlite_master WHERE name = 'peer_preferences'").fetchone():
-            out["ways"] += db.execute("SELECT source, recorded_at, preference, how_to_apply FROM peer_preferences"
+            out["ways"] = db.execute("SELECT source, recorded_at, preference, how_to_apply FROM peer_preferences"
                 " WHERE peer_id = ? AND superseded_by IS NULL AND kind = 'preference' AND space = '' AND from_web = 0"
                 " ORDER BY recorded_at DESC, rowid DESC LIMIT 12", (who,)).fetchall()
-    else:
-        out["ways"] += json.loads(ran.stdout.split("@@SEAT@@", 1)[1])["ways"]
-except FileNotFoundError as gone:
-    out = out if gone.filename == path else {"ok": False, "error": "ways_unread"}
-except (OSError, subprocess.SubprocessError, sqlite3.Error, ValueError, LookupError):
+except (OSError, sqlite3.Error):
     out = {"ok": False, "error": "ways_unread"}
 print("@@SEAT@@" + json.dumps(out))
 """,

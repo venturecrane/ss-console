@@ -58,9 +58,28 @@ def _set_types(raw: Any, kinds: list[str] | None) -> list[str]:
     return list(raw)
 
 
+def _named(raw: dict[str, Any], reach: dict[str, Any], old: str, new: str, called: str) -> dict[str, str]:
+    """``{old: ..., new: ...}`` as given, each one line; ``old`` too when only ``new`` is."""
+    out: dict[str, str] = {}
+    for key in (old, new):
+        said = raw.get(key)
+        if said is None:
+            continue
+        if not isinstance(said, str) or not said.strip() or len(said) > MAX_ATTORNEY_CHARS or set("\r\n") & set(said):
+            raise EstablishmentValidationError(
+                f"subject.{key} must be one line naming the {called if key == old else key}"
+            )
+        if "doc_kinds" not in reach:
+            raise EstablishmentValidationError(f"subject.{key} needs subject.doc_kinds beside it")
+        out[key] = " ".join(said.split())
+    return {old: out[new], **out} if new in out else out
+
+
 def reach_of(subject_raw: dict[str, Any]) -> dict[str, Any]:
-    """``{doc_kinds?, attorney?, reader?, matter?, set_types?}`` from a proposal's
-    subject, each only when given."""
+    """``{doc_kinds?, attorney?, person?, reader?, matter?, subject?, set_types?}`` from a
+    proposal's subject, each only when given. A new key never goes without the old
+    one beside it: a reader a release behind reads only the old one, and would
+    take the rule as everybody's (``shared/wording_rules_store.py``)."""
     out: dict[str, Any] = {}
     kinds = subject_raw.get("doc_kinds")
     if kinds is not None:
@@ -75,19 +94,7 @@ def reach_of(subject_raw: dict[str, Any]) -> dict[str, Any]:
                 f"subject.doc_kinds must be a list of 1 to {MAX_KINDS} distinct kind slugs"
             )
         out["doc_kinds"] = list(kinds)
-    attorney = subject_raw.get("attorney")
-    if attorney is not None:
-        if (
-            not isinstance(attorney, str)
-            or not attorney.strip()
-            or len(attorney) > MAX_ATTORNEY_CHARS
-            or "\n" in attorney
-            or "\r" in attorney
-        ):
-            raise EstablishmentValidationError("subject.attorney must be one line naming the attorney")
-        if "doc_kinds" not in out:
-            raise EstablishmentValidationError("subject.attorney needs subject.doc_kinds beside it")
-        out["attorney"] = " ".join(attorney.split())
+    out |= _named(subject_raw, out, "attorney", "person", "attorney")
     reader = subject_raw.get("reader")
     if reader is not None:
         if not isinstance(reader, str) or not _KIND.match(reader):
@@ -95,13 +102,7 @@ def reach_of(subject_raw: dict[str, Any]) -> dict[str, Any]:
         if "doc_kinds" not in out:
             raise EstablishmentValidationError("subject.reader needs subject.doc_kinds beside it")
         out["reader"] = reader
-    matter = subject_raw.get("matter")
-    if matter is not None:
-        if not isinstance(matter, str) or not matter.strip() or len(matter) > MAX_ATTORNEY_CHARS or "\n" in matter:
-            raise EstablishmentValidationError("subject.matter must be one line naming the matter")
-        if "doc_kinds" not in out:
-            raise EstablishmentValidationError("subject.matter needs subject.doc_kinds beside it")
-        out["matter"] = " ".join(matter.split())
+    out |= _named(subject_raw, out, "matter", "subject", "matter")
     if subject_raw.get("set_types") is not None:
         out["set_types"] = _set_types(subject_raw["set_types"], out.get("doc_kinds"))
     return out
@@ -122,14 +123,21 @@ def firm_subject(subject_raw: dict[str, Any]) -> dict[str, Any]:
 
 
 #: The reach fields an adjustment carries from its row's subject.
-REACH_KEYS = ("doc_kinds", "attorney", "reader", "matter", "set_types")
+REACH_KEYS = ("doc_kinds", "attorney", "person", "reader", "matter", "subject", "set_types")
 
 
 def canon_subject(subject: Any) -> dict[str, Any]:
-    """A subject as two are compared: its document kinds and set types in sorted order."""
+    """A subject as two are compared: its document kinds and set types in sorted order, and whose it is and
+    the piece of work it is for by one name each, so a record kept before ``person`` and ``subject`` is the
+    same as one that has them."""
     if not isinstance(subject, dict):
         return {}
-    return {**subject, **{k: sorted(subject[k]) for k in ("doc_kinds", "set_types") if subject.get(k)}}
+    from .rule_reach_said import owner  # at call time: it reads this file's readers
+
+    one = {"attorney": owner(subject), "matter": wording_rules_store.subject_of(subject)}
+    rest = {k: v for k, v in subject.items() if k not in ("attorney", "person", "matter", "subject")}
+    rest |= {k: v for k, v in one.items() if v}
+    return {**rest, **{k: sorted(subject[k]) for k in ("doc_kinds", "set_types") if subject.get(k)}}
 
 
 def adjustment_for(
