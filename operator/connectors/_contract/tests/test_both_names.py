@@ -117,3 +117,31 @@ def test_a_text_keeps_the_way_it_was_written(how: dict) -> None:
 @pytest.mark.parametrize("raw", [None, "", "not json", "[1, 2]", '{"b":1,  "a":2}', '{"task_id": "9f2d3c"}', 7])
 def test_a_text_with_no_name_of_ours_is_stored_as_it_came(raw: object) -> None:
     assert bn.stored_text(raw) is raw
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        {"job_id": ONE, "plan": [{"id": "work_kind", "n": None}, {"lane": None}]},
+        {"job_id": ONE, "plan": [{"deep": [{"work_kind_key": "demand"}]}]},
+        {"words": 'they wrote "task_id" here', "task_id": TWO},
+        [{"task_id": ONE}, 3, None],
+        {},
+        "a word",
+    ],
+)
+def test_a_file_read_without_the_walk_says_what_the_walk_says(said: object, tmp_path) -> None:
+    """MUTATION: look for the new names at the top of the file only, and the deep one is not heard."""
+    (tmp_path / "f.json").write_text(json.dumps(said, indent=1))
+    assert bn.read_json(tmp_path / "f.json") == bn.fields(said)
+
+
+def test_a_file_with_none_of_the_new_names_is_not_walked(tmp_path, monkeypatch) -> None:
+    (tmp_path / "f.json").write_text(json.dumps({"job_id": ONE, "cursor": [{"id": "a"}] * 3}))
+    monkeypatch.setattr(bn, "fields", lambda said: pytest.fail("walked"))
+    assert bn.read_json(tmp_path / "f.json")["job_id"] == ONE
+
+
+def test_a_new_name_written_with_an_escaped_letter_is_heard(tmp_path) -> None:
+    (tmp_path / "f.json").write_text('{"task\\u005fid": "' + ONE + '"}')
+    assert bn.read_json(tmp_path / "f.json") == {"job_id": ONE}
