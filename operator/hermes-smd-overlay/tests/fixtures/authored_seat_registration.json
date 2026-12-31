@@ -191,6 +191,10 @@
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
+   "drafting_cost_approve": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
    "drafting_job_add_to_request": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
@@ -212,6 +216,10 @@
     "toolset": "tasks"
    },
    "drafting_task_submit": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "drafting_usage": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
@@ -645,6 +653,10 @@
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
+   "drafting_cost_approve": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
    "drafting_job_add_to_request": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
@@ -666,6 +678,10 @@
     "toolset": "tasks"
    },
    "drafting_task_submit": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "drafting_usage": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
    },
