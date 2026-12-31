@@ -117,6 +117,8 @@ def wipe_expired(d: Any, terminal: frozenset[str]) -> list[str]:
     definition of it on the daemon side; a second copy here is how the two
     would drift into disagreeing about what "finished" means.
     """
+    from . import workspace_write
+
     wiped: list[str] = []
     wipe_dead_workspace_reads(d)
     if not d.jobs.is_dir():
@@ -124,6 +126,7 @@ def wipe_expired(d: Any, terminal: frozenset[str]) -> list[str]:
     now = d.clock()
     for path in list(d.jobs.iterdir()):
         st = d._daemon_state(path.name)
+        workspace_write.drop_finished_plan(d, path.name, st)
         state, done = str(st.get("state") or ""), st.get("finished_at")
         hours = _window_hours(d, state, terminal)
         if not done or hours is None or now - float(done) < hours * 3600:

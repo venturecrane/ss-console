@@ -160,8 +160,13 @@ def switch(said: dict[str, Any], key: str) -> Any:
 
 
 def read_json(path: Path) -> Any:
-    """A saved request or marker, its fields under their known names. Raises as ``json.loads`` and the read do."""
-    return fields(json.loads(path.read_text(encoding="utf-8")))
+    """A saved request or marker, its fields under their known names. Raises as ``json.loads`` and the read do.
+    A file with none of the new names in it is already as known, so it is not walked: that walk costs more than the
+    read, and a kind of work reads every task's state file several times a pass. One with an escaped letter in it is
+    walked too: a name may be written that way."""
+    raw = path.read_text(encoding="utf-8")
+    said = json.loads(raw)
+    return fields(said) if "\\u00" in raw or any(f'"{new}"' in raw for new in FIELDS) else said
 
 
 def read_text(raw: Any) -> dict[str, Any]:
