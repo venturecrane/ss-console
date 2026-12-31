@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from records_contract import changed_since
+from records_contract import case_words, changed_since
 
 from document_deliverables import save, tool
 from document_deliverables.plumbing import REQUEST_DIR, files
@@ -93,7 +93,8 @@ def lists(own: Stand) -> list[str]:
 def nothing(own: Stand, fid: str) -> bool:
     """The fetch did what it always did, and said and wrote nothing more."""
     done, said = run(own, "fetch", fid)
-    return done and said == str(files.fetched(own.row_home, fid)) and lists(own) == []
+    alone = files.said_of(*files._words(own.row_home, at := files.fetched(own.row_home, fid)))
+    return done and said == f"{at}{alone}" and lists(own) == []
 
 
 def test_it_looks_where_the_system_keeps_things() -> None:
@@ -302,6 +303,15 @@ def test_a_file_that_did_not_come_is_still_said_to_be_missing(own: Stand, ours_c
 def test_what_has_no_words_to_put_side_by_side_is_not_listed(own: Stand, ours_changed: str, now: bytes) -> None:
     becomes(own, ours_changed, now)
     assert nothing(own, ours_changed)
+
+
+def test_a_changed_copy_that_unpacks_past_the_limit_is_never_unpacked(
+    own: Stand, ours_changed: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The control is every other test here: the same copy, under the limit, is listed."""
+    monkeypatch.setattr(case_words, "MOST_BYTES", 100)
+    monkeypatch.setattr(changed_since, "compared", lambda *_: pytest.fail("it was unpacked"))
+    assert run(own, "fetch", ours_changed)[0] and lists(own) == []
 
 
 def test_a_change_the_paper_carries_as_tracked_is_listed_as_a_reader_sees_it(own: Stand, ours_changed: str) -> None:

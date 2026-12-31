@@ -25,7 +25,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
-from records_contract import first_copy
+from records_contract import case_words, first_copy
 from records_contract.word_compare import compared
 
 #: In a request's home: the lists, which go with the rest of the request at delivery.
@@ -144,6 +144,15 @@ def _parts(data: bytes) -> dict[str, str]:
         return {n: z.read(n).decode("utf-8", "replace") for n in z.namelist() if n.endswith(".xml")}
 
 
+def _too_big(data: bytes) -> bool:
+    """Whether it holds more inside than a document does (``case_words.MOST_BYTES``), or is damaged: never unpacked."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            return sum(i.file_size for i in z.infolist() if i.filename.endswith(".xml")) > case_words.MOST_BYTES
+    except zipfile.BadZipFile:
+        return True
+
+
 def _names(found: list[str]) -> set[str]:
     return {html.unescape(n).strip() for n in found if n.strip()}
 
@@ -171,7 +180,7 @@ def _note(home: Path, fid: str, row: dict[str, Any], say: Callable[[str], None])
     came = next((home / AS_FETCHED).glob(f"{glob.escape(fid)} *"), None)
     if not delivered or came is None or _sha(now := came.read_bytes()) in delivered:
         return
-    if _made_here(home, now) or (ours := _last_of_ours(home, fid, delivered)) is None:
+    if _too_big(now) or _made_here(home, now) or (ours := _last_of_ours(home, fid, delivered)) is None:
         return
     both = compared(ours, now)
     if both.was and both.now and both.lines():
