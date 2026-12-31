@@ -7,9 +7,9 @@
  * against temporary homes, with `fly`, `ss-env` and the seat replaced by shims,
  * and invented values only:
  *
- *  - finisher/candidates.py reads only workspaces with `workrunner.enabled_kinds`,
+ *  - document_deliverables/pickup/candidates.py reads only workspaces with `workrunner.enabled_kinds`,
  *    and an unreadable seat is a line (its work-runner branches are tested in
- *    operator/ops-machine/finisher/tests/);
+ *    operator/ops-machine/tests/);
  *  - bin/ops-coordinator-take claims once (O_EXCL), expires, caps at two
  *    attempts, honours the disk floor, starts the Document Deliverables System, keeps the
  *    one-at-a-time groups, and reports held claims once;
@@ -39,7 +39,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 const REPO_ROOT = fileURLToPath(new URL('..', import.meta.url))
 const OPS = join(REPO_ROOT, 'operator', 'ops-machine')
 const BIN = join(OPS, 'bin')
-const CANDIDATES = join(OPS, 'finisher', 'candidates.py')
+const CANDIDATES = join(OPS, '..', 'document_deliverables', 'pickup', 'candidates.py')
 const CLAIM = join(BIN, 'ops-coordinator-take')
 const WALLS = join(BIN, 'walls')
 const RUN = join(OPS, 'run')

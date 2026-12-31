@@ -14,8 +14,8 @@ import pytest
 
 from packs.law_ca.chronology import common
 from packs.law_ca.tests.chron_support import KIND, Ctx, run
-from workrunner.core import declaration
-from workrunner.api import NeedHelp
+from document_deliverables.runs.core import declaration
+from document_deliverables.runs.api import NeedHelp
 
 
 def test_a_task_planned_on_newer_briefs_goes_to_help_and_pays_for_nothing(

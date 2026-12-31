@@ -17,8 +17,8 @@ from pathlib import Path
 from typing import Any
 
 from packs.law_ca.tests import visit_support as vs
-from workrunner.api import ModelReply
-from workrunner.ports.model import window_elapsed
+from document_deliverables.runs.api import ModelReply
+from document_deliverables.runs.ports.model import window_elapsed
 
 #: What a stand-in direct call costs, in micros (a session costs chron_support's 1000).
 CALL_MICROS = 400

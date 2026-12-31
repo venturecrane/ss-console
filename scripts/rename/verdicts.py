@@ -16,6 +16,7 @@ from pathlib import Path
 
 #: Slice D's folders. They keep the old names until D, and call into the seat.
 WORKSPACE = (
+    "operator/document_deliverables/",
     "operator/eight/",
     "operator/workrunner/",
     "operator/workrunner_adapters/",

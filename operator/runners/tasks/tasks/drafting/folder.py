@@ -1,7 +1,7 @@
 """The folder a drafting job's documents are filed in, and each class's title: one home for both.
 
 The drafting lane (``run.py``, ``finish.py``) and the work runner's seat driver
-(operator/workrunner_adapters/seat_job.py) both name a delivery's folder from
+(operator/document_deliverables/support/seat_job.py) both name a delivery's folder from
 here, so a document filed by either is found where the firm expects it. It
 imports nothing, so the seat driver can read it without the rest of the lane.
 """

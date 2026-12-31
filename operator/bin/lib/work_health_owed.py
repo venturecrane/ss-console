@@ -162,7 +162,7 @@ _WORKSPACE_TODO = (
     "Nothing to do while the workspace has it: if it is not delivered by {due} the seat ends it and pages SMD."
 )
 _COULD_NOT = "Handed to the firm's workspace ({reason}), which could not finish it; ours again: "
-#: A hand-over the workspace finished and STAGED for SMD's check (workrunner_adapters/handover_staged.py):
+#: A hand-over the workspace finished and STAGED for SMD's check (document_deliverables/support/handover_staged.py):
 #: nothing filed and no reply sent. ONE RULE: listed while the row is open and the workspace's, whatever ends
 #: it (the finish, the row ended back to SMD, delivered another way), and a MISS once it has waited past
 #: STAGED_AFTER. The seat's deadline for it is the longer staged one (handover.STAGED_DEADLINE).
@@ -179,8 +179,8 @@ _STAGED_MISS = (
 _STAGED_TODO = (
     "Open a session on the firm's workspace (ops <client>): it takes the row's waiting task, which names "
     "~/workrunner/{owed}/staged/staged.json and the one finish command. With no staged.json its save was cut short: "
-    "go on with workrunner_adapters.hand_finish save {owed}. If the check fails, end the row back "
-    "to SMD with workrunner_adapters.hand_closed (--end-row) and do it by hand. The seat ends it at {due}."
+    "go on with document_deliverables.support.hand_finish save {owed}. If the check fails, end the row back "
+    "to SMD with document_deliverables.support.hand_closed (--end-row) and do it by hand. The seat ends it at {due}."
 )
 #: How long a hand-over row may wait with the workspace before its first read (the claim, ``claimed_at``) and
 #: still be on its way: the tick offers it every 10 minutes, behind at most a live document job. Past this, a row

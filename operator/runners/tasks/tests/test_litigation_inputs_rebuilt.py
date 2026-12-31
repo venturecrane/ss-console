@@ -1,5 +1,5 @@
 """A litigation job the seat keeps no envelope for (a delivered one's is wiped) is read from the envelope
-the workspace hands it (``inputs --dry --envelope-stdin``, workrunner_adapters/litigation_sitting.py). Invented
+the workspace hands it (``inputs --dry --envelope-stdin``, document_deliverables/support/litigation_sitting.py). Invented
 values only.
 """
 

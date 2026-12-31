@@ -46,7 +46,7 @@ def test_a_refused_delivery_sends_nothing(tmp_path) -> None:
 
 
 def test_a_delivery_of_a_row_already_delivered_asks_for_its_reply_again(tmp_path) -> None:
-    """A staged hand-over's finish run again after its reply did not go (workrunner_adapters/handover_finish.py):
+    """A staged hand-over's finish run again after its reply did not go (document_deliverables/support/handover_finish.py):
     the row is closed, and the same delivery still asks the broker for the row's one reply, sent once per row."""
     path = tmp_path / "d.json"
     path.write_text(json.dumps({"owed_id": OWED, "form": "answer", "files": [], "answer": [{"x": 1}]}))
@@ -353,7 +353,7 @@ def test_a_file_piece_waits_longer_on_the_broker_than_any_other_verb_and_inside_
     handover_seat.main(["answer-file", "AAMkREPLY1=", "ATT-1", "0"], euid=lambda: 0)
     handover_seat.main(["answers", "<req-1@firm.example>", "2026-01-01T00:00:00Z"], euid=lambda: 0)
     assert seen == [handover_seat.FILE_TIMEOUT_S, handover_seat.BROKER_TIMEOUT_S] == [600.0, 120.0]
-    calls = Path(__file__).resolve().parents[3] / "workrunner_adapters" / "seat_calls.py"
+    calls = Path(__file__).resolve().parents[3] / "document_deliverables" / "support" / "seat_calls.py"
     bound = int(re.search(r"^TIMEOUT_S = (\d+)$", calls.read_text(encoding="utf-8"), re.M).group(1))
     assert handover_seat.FILE_TIMEOUT_S < bound
 

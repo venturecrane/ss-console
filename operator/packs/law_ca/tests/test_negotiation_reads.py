@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 
 from packs.law_ca.negotiation import job, reads
-from workrunner.core import declaration
+from document_deliverables.runs.core import declaration
 
 KIND = Path(__file__).resolve().parents[1] / "kinds" / "negotiation_offers"
 INDEX = [

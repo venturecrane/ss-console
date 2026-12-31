@@ -34,9 +34,9 @@ const approved = (session = 's1') => ({
 
 describe('builder-go-gate', () => {
   it('refuses an Opus brief at client-facing code that names no tier', () => {
-    expect(verdict({ model: 'opus', prompt: 'Edit operator/eight/finish.py.' }, true)).toMatch(
-      /no "Tier:" line/
-    )
+    expect(
+      verdict({ model: 'opus', prompt: 'Edit operator/document_deliverables/finish.py.' }, true)
+    ).toMatch(/no "Tier:" line/)
     expect(verdict({ model: 'opus', prompt: 'Change src/pages/index.astro.' }, true)).toMatch(
       /Tier:/
     )

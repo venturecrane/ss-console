@@ -3,7 +3,7 @@
 A job on the firm's workspace could ask the firm one question written by code from its kind's fixed list, an SMD
 note in the requester's own thread (that job was removed from the workspace on 2026-12-27; the thread read below
 is also how the workspace reads any request's conversation). Two root-only verbs, each run by root's ``tasks.handover_seat`` command, which the
-workspace driver calls over the seat's own ssh (``workrunner_adapters/seat_answers.py``), carry the thread
+workspace driver calls over the seat's own ssh (``document_deliverables/support/seat_answers.py``), carry the thread
 back:
 
 * ``firm_answer_thread``: every message this mailbox RECEIVED in the request's thread after the question was
@@ -22,7 +22,7 @@ back:
   seat console answer carries). A larger file, up to ``MAX_ATTACHMENT_BYTES``, is refused ``file_in_pieces`` when
   asked for whole, and is then read in pieces: asked with ``offset``, each answer is the piece from there, at most
   ``MAX_FILE_BYTES``, with the whole file's ``size`` and ``sha256``, so the workspace checks the joined bytes
-  against the file's own sha256 (``workrunner_adapters/seat_answers.py``). Over ``MAX_ATTACHMENT_BYTES``:
+  against the file's own sha256 (``document_deliverables/support/seat_answers.py``). Over ``MAX_ATTACHMENT_BYTES``:
   ``file_too_large``, by code, and the lead is told the name and size.
 
 Nothing here writes: no row, no audit line, no log of the text. The text goes to the workspace's job home

@@ -49,14 +49,17 @@ operator/npm/**
 operator/verticals/**
 operator/migrations/**
 operator/workspace_broker/**
-# 2026-12-05: the Document Deliverables System's workspace code (docs/plans/job-runner/
+# 2026-12-05: the Document Deliverables System's workspace code (docs/plans/document-deliverables/
 # piece-1-frame.md). Its suites run here; it is on the artifact list, so a change
 # to it alone builds no seat image.
+operator/document_deliverables/**
+# Its three old folders, each a stand-in for its name until slice F, and what the base-commit walk still reads.
 operator/workrunner/**
 operator/workrunner_adapters/**
 operator/eight/**
 operator/packs/**
 operator/ops-machine/finisher/**
+operator/ops-machine/tests/**
 # 2026-12-07: the workspace scripts the Coordinator's pickup tests run (ops-coordinator-take,
 # ops-coordinator-run, ops-tasks-venv, ops-sweep). Until now a change to one of them
 # alone ran none of its tests. It builds no seat image (operator-artifact-paths.txt).

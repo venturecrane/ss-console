@@ -1,4 +1,4 @@
-"""The litigation job on the firm's workspace, end to end at $0 (workrunner_adapters/litigation_sitting.py with
+"""The litigation job on the firm's workspace, end to end at $0 (document_deliverables/support/litigation_sitting.py with
 the seat's side, tasks/litigation/workspace_task.py, against the REAL broker and the REAL lane report).
 
 The rehearsal: a list waiting on the seat under its lane-hold note is taken, its inputs read, its job run by the
@@ -38,7 +38,7 @@ from tasks.work_kind_proof import HOLD_PREFIX
 from tasks.litigation import workspace_task as wj
 from tasks.paid import session as paid_session
 from tasks.workspace_seat import RemoteApiError, WorkspaceSeat
-from workrunner_adapters import litigation_sitting as ls
+from document_deliverables.support import litigation_sitting as ls
 
 
 class _SeatOps:
@@ -265,7 +265,7 @@ def test_a_run_the_wall_stops_goes_on_at_the_next_sitting(seat, tmp_path) -> Non
 
 
 def test_the_model_door_is_the_wrapper_and_an_unknown_one_is_refused(monkeypatch) -> None:
-    from workrunner_adapters.wrapper_api import WrapperClient
+    from document_deliverables.support.wrapper_api import WrapperClient
 
     monkeypatch.delenv(paid_session.CLIENT_ENV, raising=False)
     assert paid_session.env_client() is None
@@ -471,7 +471,7 @@ def test_every_seat_call_the_workspace_makes_is_a_verb_the_seat_answers(tmp_path
     import contextlib
 
     from tasks import workspace_take
-    from workrunner_adapters import seat_litigation as sl
+    from document_deliverables.support import seat_litigation as sl
 
     assert set(sl.LITIGATION.verbs) == set(workspace_take.VERBS) | set(wj.EXTRA_VERBS)
     argvs: list[list[str]] = []

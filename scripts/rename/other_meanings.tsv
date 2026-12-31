@@ -364,3 +364,4 @@ operator/workspace_broker/tests/test_smd_owed.py	lane	mixed	lane	where an owed i
 operator/workspace_broker/tests/test_space_people_sends.py	lane	all		send lane: space
 operator/workspace_broker/tests/test_staff_rules.py	job	mixed	KIND_JOB_REQUEST, handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks; a firm person's whole 
 operator/workspace_broker/transmit_verbs.py	lane	all		send lane passed to the participant fence (internal_lane)
+operator/bin/tests/test_workflows_install_the_contract.py	job	all		a GitHub Actions job

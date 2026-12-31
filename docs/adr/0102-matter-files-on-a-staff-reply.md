@@ -18,7 +18,7 @@ enforced_by:
   - operator/workspace_broker/tests/test_handover_stage.py
   - operator/workspace_broker/tests/test_handover_attach_reply.py
   - operator/runners/tasks/tests/test_handover_attach.py
-  - operator/eight/tests/test_attach.py
+  - operator/document_deliverables/tests/test_attach.py
   - operator/hermes-smd-overlay/tests/test_handed_cards.py
 ---
 

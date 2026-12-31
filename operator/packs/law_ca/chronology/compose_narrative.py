@@ -31,7 +31,7 @@ import json
 from typing import Any
 
 from packs.law_ca.chronology import common, compose as C, compose_build as CB, compose_check as CC, finish, table
-from workrunner.api import Ctx, Done, NeedHelp, Outcome
+from document_deliverables.runs.api import Ctx, Done, NeedHelp, Outcome
 
 ANSWER = "narrative.json"
 #: The first brief version on which the run writes only the narrative; an earlier job keeps compose.py's run.

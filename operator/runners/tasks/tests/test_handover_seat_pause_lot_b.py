@@ -3,7 +3,7 @@ and no email goes out until they resume.
 
 Names from the plan: the codes ``seat_paused`` and ``seat_stop_unread``. The word the builder conforms to: ``row`` still
 asks the broker, and its answer carries the code INSIDE the row, ``answer["row"]["seat_paused"]``, absent when nothing
-holds. An answer refused outright would end the request in the ops workspace's take (``eight/plumbing/take.py``), so a
+holds. An answer refused outright would end the request in the ops workspace's take (``document_deliverables/plumbing/take.py``), so a
 request handed over during a pause would be lost to it.
 
 The second look, right before the reply is asked for, ends as a reply that did not go does today: the row closed, its

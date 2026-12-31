@@ -1,6 +1,6 @@
 # Demand drafting routine (on request)
 
-> **Replaced.** This describes the first design, a task queued on the seat. A demand request is now handed at intake to the firm's ops workspace, where the Document Deliverables System makes and checks it (`operator/eight/README.md`). The act and the scope below still hold; "How it runs" does not.
+> **Replaced.** This describes the first design, a task queued on the seat. A demand request is now handed at intake to the firm's ops workspace, where the Document Deliverables System makes and checks it (`operator/document_deliverables/README.md`). The act and the scope below still hold; "How it runs" does not.
 
 **Status:** the runner is built, not yet deployed (2026-10-06): `operator/runners/tasks/tasks/demand/` (stages 1 to 8), the daemon's demand queue (`demand_work_kind.py`, its own slot beside the chronology), and the firm inputs in engagements `operator/customers/ashton-price/demand/` (voice, skeleton, prompts, house reference, `demand-firm.yaml` pinning each by sha256). The request edge (broker verbs, overlay tool, the skill's REQUEST and DELIVER modes) is built separately. The Captain decided on 2026-10-06 that the firm's own request is the go-ahead. Every figure below was measured on real matters between 2026-09-01 and 2026-09-24. Nothing is estimated unless it says so.
 

@@ -104,7 +104,7 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
         # logs every run; `hold` also refuses to ship when a billed visit has a
         # record page and no chronology entry. Absent means report.
         "dos_check": ("str", False),
-        # The firm's workspace chronology route (workrunner_adapters/direct_model.py ``route``): `direct`, one
+        # The firm's workspace chronology route (document_deliverables/support/direct_model.py ``route``): `direct`, one
         # model call per single-file step, or `sessions`, an agent session each, as before 2026-12-11. Read when
         # a job is planned; a planned job keeps its route. Absent means direct.
         "chron_route": ("str", False),
@@ -219,7 +219,7 @@ SCHEMA: dict[str, dict[str, tuple[str, bool]]] = {
 }
 
 # ``facts`` and ``write``: the firm's workspace chronology's fact reading and entry writing (its transcription is
-# ``vision`` here too), batched at half price there when named (workrunner_adapters/direct_model.py). ``labels``,
+# ``vision`` here too), batched at half price there when named (document_deliverables/support/direct_model.py). ``labels``,
 # ``revise``, ``measure``, ``sort`` and ``cite``: the workspace chronology's other single-file steps, by step id.
 BATCHABLE_STAGES = {"vision", "billing", "compose", "facts", "write", "labels", "revise", "measure", "sort", "cite"}
 AUDIT_MODES = {"image", "text"}

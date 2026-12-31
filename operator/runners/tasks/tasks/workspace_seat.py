@@ -82,7 +82,7 @@ print("@@SEAT@@" + json.dumps({"ok": True, "value": r if isinstance(r, dict) els
 
 class SeatPaused(SeatError):
     """The seat began no write: the client has the Operator paused. Nothing was sent. Raised with no message, so its
-    code (``eight/plumbing/seat.py`` ``error_code``) is ``seat_paused`` alone."""
+    code (``document_deliverables/plumbing/seat.py`` ``error_code``) is ``seat_paused`` alone."""
 
 
 class SeatNotPermitted(SeatPaused):

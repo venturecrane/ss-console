@@ -3,7 +3,7 @@
 
 On a seat whose ``handover_options`` holds ``whole_email`` (``handover.whole_email_on``), the seat's own
 turn on a handed email sends nothing: it does the email's acts on the file (a move, a filing, a capture) and
-its closing text is kept here instead, for the workspace lead's one reply (``workrunner_adapters`` ``row_tools
+its closing text is kept here instead, for the workspace lead's one reply (``document_deliverables.support`` ``row_tools
 thread`` lays it out as ``seat-note.txt``). The lead treats it as the seat's word, unverified: material for its
 reply, never text to quote.
 

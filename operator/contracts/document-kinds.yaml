@@ -32,7 +32,7 @@
 #                    workspace_lead  a request handed to the firm's ops
 #                                  workspace, drafted there by its lead from
 #                                  the library slot of the kind's name
-#                                  (workrunner_adapters/row_library.py,
+#                                  (document_deliverables/support/row_library.py,
 #                                  ``row_tools library``), with no job recipe
 #
 # EVERY KIND TAKES EXAMPLES (2026-12-22). The workspace's roles are given any
