@@ -274,7 +274,7 @@ def test_a_task_saved_before_the_restart_is_finished_after_it(tmp_path: Path, ca
         assert got["told"] == (["wake_lost:ended_too_long_ago_to_answer"] if late else []), got
         assert got["pages"] == (len(kinds) if late else 0), got
         if op == "chron" and not late:
-            assert got["state"]["delivered_by"] == "workrunner" and not got["state"]["delivery_to_finish"], got
+            assert got["state"]["delivered_by"] == "workrunner" and not got["left"], got
 
     pair.now(*asked_again)
     for op in kinds:

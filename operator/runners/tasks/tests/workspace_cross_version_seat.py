@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import importlib
+import importlib.util
 import json
 import os
 import pickle
@@ -229,10 +230,10 @@ def _stops_at_its_end(work_kind: Any, act: Any) -> None:
 
 
 def _work_kind(op: str) -> Any:
-    from tasks.litigation import workspace_task
-    from tasks.medchron import work_kind
-
-    return work_kind.build() if op == "chron" else workspace_task.build()
+    """The seat's own program for the kind; the chronology's file was named another way by the release before."""
+    where = {"chron": ("medchron.work_kind", "medchron.lane"), "litigation": ("litigation.workspace_task",)}[op]
+    found = next(name for name in where if importlib.util.find_spec(f"tasks.{name}"))
+    return importlib.import_module(f"tasks.{found}").build()
 
 
 def _plan(work_kind: Any, task: str) -> dict[str, Any]:
@@ -288,7 +289,8 @@ def _answered(broker: Any, op: str, task: str) -> dict[str, Any]:
     with sqlite3.connect(broker.audit_db_path) as db:
         said = [kind for (kind,) in db.execute("SELECT action_type FROM audit_log")]
     return {
-        "state": {k: state.get(k) for k in ("state", "reason", "delivered_by", "delivery_to_finish")},
+        "state": {k: state.get(k) for k in ("state", "reason", "delivered_by")},
+        "left": bool(state.get("delivery_to_finish")),  # what is in it each release reads under its own names
         "wake": (state.get("wake") or {}).get("pending"),
         "told": list(state.get("proof_alerts") or {}),
         "pages": said.count("DELIVERY_PROOF_FAILED"),
