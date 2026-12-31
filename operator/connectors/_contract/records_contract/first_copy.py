@@ -10,15 +10,15 @@ home was given (:func:`laid_over`), and the save reads it (result_check ``resolv
 from __future__ import annotations
 
 import glob
+import hashlib
 import os
 import re
 from pathlib import Path
 
 #: In a request's home: the sha256 of the first copy of each file, by the file's id; and the copies, ``<id> <name>``.
 FIRST, COPIES = "case-files/first", "case-files/files"
-#: And a mark for each file a fetch was asked for and did not bring. Beside the records, never in one: a mark there says
-#: that the work starts over, and a copy the home was given another way would no longer be held to be its first.
-MISSED = "case-files/missed"
+#: Every id the request's agents asked a fetch for, one a line, whatever came of it. Only ever added to.
+ASKED, FILE_ID = "case-files/asked.txt", re.compile(r"[A-Za-z0-9_-]+")
 #: In place of a sha256: the work on the file starts over, and only a copy fetched from now on is its first.
 AGAIN = "fetch it again"
 
@@ -72,13 +72,28 @@ def start_over(home: Path, file_id: str) -> None:
         copy.unlink()
 
 
-def not_brought(home: Path, *file_ids: str) -> None:
-    """A fetch was asked for these and brought none of them, so the work may say of each that it could not be read. It
-    stays said, whatever a later fetch brings."""
-    for file_id in file_ids:
-        _write(home / MISSED / file_id.replace("/", "_"), "")
+def whole(home: Path, file_id: str) -> str:
+    """The first copy's sha256 when that very copy is what is here now, else "": none came, its fetch was cut short, a
+    newer one took its place or somebody has changed it."""
+    held = sha(home, file_id)
+    here = [hashlib.sha256(p.read_bytes()).hexdigest() for p in (home / COPIES).glob(f"{glob.escape(file_id)} *")]
+    return held if here == [held] else ""
 
 
-def unsure(home: Path, file_id: str) -> bool:
-    """Whether what the work saw of it is not on record: a fetch did not bring it, or its work is to be done again."""
-    return (home / MISSED / file_id.replace("/", "_")).exists() or marked(home, file_id)
+def ask(home: Path, words: list[str]) -> None:
+    """These files are about to be asked for: every id in ``words``, on the disk before anything is asked of the seat, so
+    no fetch that fails, is refused or is cut short goes unsaid. One that cannot be written raises, and nothing is
+    fetched. Words that hold no id are left for the fetch to answer."""
+    if ids := [i for word in words for i in FILE_ID.findall(word)]:
+        (home / ASKED).parent.mkdir(parents=True, exist_ok=True)
+        with (home / ASKED).open("a", encoding="utf-8") as record:
+            record.write("\n".join(["", *ids, ""]))  # a line of its own, whatever a write cut short left before it
+            record.flush()
+            os.fsync(record.fileno())
+
+
+def asked(home: Path, file_id: str) -> bool:
+    """Whether the request ever asked for that file, by the record, or by a copy that came before there was one or by the
+    hand route. A record that cannot be read raises: it is never "no"."""
+    record = home / ASKED
+    return path(home, file_id).exists() or record.exists() and file_id in record.read_text("utf-8").split("\n")

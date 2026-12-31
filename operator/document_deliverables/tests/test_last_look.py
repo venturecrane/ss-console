@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Callable
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -12,7 +13,7 @@ from typing import Any
 import pytest
 from records_contract import first_copy
 
-from document_deliverables import agents, reply, save
+from document_deliverables import agents, reply, save, tool
 from document_deliverables.finish import Route
 from document_deliverables.plumbing import LISTING, cost, files, ready_made, thread
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, FOLDER, MATTER, ROW, Killed, killed_everywhere
@@ -562,12 +563,23 @@ def late(
         if fetch:
             whole = file["data"]
             file["data"] = whole if read is None else read
-            own.fetch(fid)
+            assert asks_now(own, fid)
             file["data"] = whole
 
     own.does["worker"] = lists_late
     says(own, FIXED)
     return fid
+
+
+def asks_now(own: Stand, *ids: str) -> bool:
+    """The agents' own `fetch`, from its first line."""
+    return tool.run("fetch", own.seat, own.row_home, list(ids), lambda _line: None)
+
+
+def asks(own: Stand, *ids: str, does: Callable[[], object] | None = None) -> None:
+    """After what the Worker does already, it fetches these, or ``does``."""
+    works = own.does["worker"]
+    own.does["worker"] = lambda: (works(), does() if does else asks_now(own, *ids), None)[-1]
 
 
 def straight(own: Stand) -> None:
@@ -581,17 +593,27 @@ def looked(own: Stand, *names: str) -> None:
     assert sorted(came(own)) == sorted(Path(n).stem for n in names) and not own.seat.repeated()
 
 
+def runs(own: Stand) -> None:
+    """A ready-made run was made on the request."""
+    run = {"name": "recipe", "words": [], "at": 1.0}
+    own.does["checker"] = lambda: files.whole(own.row_home / ready_made.FOLDER / "recipe-1.run", json.dumps(run))
+
+
+@pytest.mark.parametrize("ran", [False, True])
 @pytest.mark.parametrize("fetch", [False, True])
 @pytest.mark.parametrize("name", [EMAIL, "Notes of a call.docx", "Bill.pdf"])
-def test_a_paper_from_before_the_work_listed_late_is_no_news(own: Stand, name: str, fetch: bool) -> None:
-    """FALSIFIER: go by the list's rows alone. Measured on a saved email nobody fetched; it is so for any paper, and for
-    one the Worker fetched as it is now."""
+def test_a_paper_from_before_the_work_listed_late_is_no_news(own: Stand, name: str, fetch: bool, ran: bool) -> None:
+    """Two real ones were saved emails, fetched as they are now, one of them on a request with a ready-made run. FALSIFIER:
+    go by the list's rows alone. One nobody asked for is news after such a run: it may have said that it could not be
+    read, and that is on no record here."""
     late(own, name, fetch)
-    straight(own)
+    if ran:
+        runs(own)
+    looked(own, name) if ran and not fetch else straight(own)
 
 
 def test_a_paper_listed_late_whose_old_bytes_were_read_is_news(own: Stand) -> None:
-    """FALSIFIER: go by its time alone."""
+    """FALSIFIER: go by its row, its times and there being a copy."""
     late(own, fetch=True, read=b"the paper")
     looked(own, EMAIL)
 
@@ -650,55 +672,131 @@ def test_a_paper_the_list_showed_otherwise_is_news(own: Stand, shown: dict[str, 
     looked(own, "Bill of Dr. Quill.pdf")
 
 
-@pytest.mark.parametrize("then_came", [False, True])
-@pytest.mark.parametrize("whole_fetch", [False, True])
-def test_a_paper_that_could_not_be_fetched_is_news(own: Stand, whole_fetch: bool, then_came: bool) -> None:
-    """The reply says that it could not be read, whoever got it since. ``whole_fetch``: no answer at all, not one paper's
-    refusal. FALSIFIER: take a paper with no copy on record for one nobody asked for."""
+def refused(own: Stand, fid: str, patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own.seat, "_op_pull_files", lambda **_a: {"ok": True, "sha256": {}, "created": {}, "failed": {fid: "not_held"}})  # fmt: skip
+
+
+def no_answer(own: Stand, _fid: str, patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own.seat, "_op_pull_files", lambda **_a: {"ok": False, "error": "seat_unreachable"})
+
+
+def out_of_reach(own: Stand, _fid: str, patch: pytest.MonkeyPatch) -> None:
+    patch.setattr(own.seat, "call", lambda _op, **_a: {"ok": False, "error": "seat_unreachable"})
+
+
+def cut_short(own: Stand, _fid: str, patch: pytest.MonkeyPatch) -> None:
+    def killed(**_a: Any) -> dict[str, Any]:
+        raise KeyboardInterrupt
+
+    patch.setattr(own.seat, "_op_pull_files", killed)
+
+
+def disk_full(_own: Stand, _fid: str, patch: pytest.MonkeyPatch) -> None:
+    def full(*_a: Any) -> Path:
+        raise OSError(28, "full")
+
+    patch.setattr(files, "_pages_of", full)
+
+
+@pytest.mark.parametrize("words", ["{}", "{} Bill.pdf", "f-0,{}"])
+@pytest.mark.parametrize("how", [refused, no_answer, out_of_reach, cut_short, disk_full])
+def test_a_paper_whose_fetch_did_not_end_well_is_news(
+    own: Stand, monkeypatch: pytest.MonkeyPatch, how: Any, words: str
+) -> None:
+    """The reply says that it could not be read, however its id was written. FALSIFIER: write down what a fetch brought
+    or did not, once it is known."""
     fid = late(own, "Bill.pdf", made_at=-5.0)
-    works, pull, said = own.does["worker"], own.seat._op_pull_files, list[str]()
-    refused = {"ok": False, "error": "refused"} if whole_fetch else {"ok": True, "sha256": {}, "created": {}, "failed": {fid: "not_held"}}  # fmt: skip
 
-    def worker() -> None:
-        works()
-        row = thread.still_ours(own.seat, own.row_home)
-        assert not isinstance(row, str)
-        own.seat._op_pull_files = lambda **_a: refused  # type: ignore[method-assign]
-        assert not files.fetch(own.seat, own.row_home, row, [fid], said.append) and said
-        own.seat._op_pull_files = pull  # type: ignore[method-assign]
-        if then_came:
-            own.fetch(fid)
+    def worse() -> None:
+        asks_now(own, "")  # an unset name in the shell, before it
+        with monkeypatch.context() as patch:
+            how(own, fid, patch)
+            with suppress(KeyboardInterrupt, OSError):
+                assert not asks_now(own, words.format(fid))
 
-    own.does["worker"] = worker
+    asks(own, does=worse)
     looked(own, "Bill.pdf")
 
 
-@pytest.mark.parametrize(("many", "reads"), [(10, 10), (11, 0), (40, 0)])
-def test_more_late_papers_than_a_look_takes_are_not_read_one_by_one(own: Stand, many: int, reads: int) -> None:
-    """The reply waits for ten reads at most; with more in doubt it goes as written, as it always did.
-    FALSIFIER: read each before they are counted."""
+@pytest.mark.parametrize("how", [refused, no_answer, out_of_reach, cut_short, disk_full])
+def test_a_paper_that_came_whole_at_the_second_try_is_no_news(
+    own: Stand, monkeypatch: pytest.MonkeyPatch, how: Any
+) -> None:
+    fid = late(own, "Bill.pdf")
+
+    def twice() -> None:
+        with monkeypatch.context() as patch:
+            how(own, fid, patch)
+            with suppress(KeyboardInterrupt, OSError):
+                asks_now(own, fid)
+        assert asks_now(own, fid)
+
+    asks(own, does=twice)
+    straight(own)
+
+
+@pytest.mark.parametrize("became", [None, b"changed here"])
+def test_a_copy_that_is_gone_or_is_not_as_it_came_makes_it_news(own: Stand, became: bytes | None) -> None:
+    fid = late(own, fetch=True)
+
+    def changes() -> None:
+        copy = files.fetched(own.row_home, fid)
+        assert copy is not None
+        copy.write_bytes(became) if became else copy.unlink()
+
+    own.does["checker"] = changes
+    looked(own, EMAIL)
+
+
+@pytest.mark.parametrize("bad", ["", "x" * 300, "..", "no such file"])
+def test_a_bad_id_beside_a_good_one_leaves_the_good_one_laid(own: Stand, bad: str) -> None:
+    fid, pull = own.seat.add_file("Good.pdf", b"good"), own.seat._op_pull_files
+
+    def pulled(files: dict[str, str], **a: Any) -> dict[str, Any]:
+        got = pull(files={i: n for i, n in files.items() if i != bad}, **a)
+        return got | {"failed": {**got["failed"], bad: "not_held"}}
+
+    own.seat._op_pull_files = pulled  # type: ignore[method-assign]
+    assert not asks_now(own, bad, fid)
+    laid = files.fetched(own.row_home, fid)
+    assert laid is not None and laid.read_bytes() == b"good" and first_copy.asked(own.row_home, fid)
+
+
+def test_a_fetch_that_cannot_be_written_down_is_not_made(own: Stand) -> None:
+    fid = own.seat.add_file("Good.pdf", b"good")
+    (own.row_home / first_copy.ASKED).mkdir(parents=True)
+    before = len(own.seat.calls)
+    with pytest.raises(OSError):
+        asks_now(own, fid)
+    assert len(own.seat.calls) == before and files.fetched(own.row_home, fid) is None
+
+
+def test_a_line_cut_short_hides_no_later_one(own: Stand) -> None:
+    files.whole(own.row_home / first_copy.ASKED, "\nfile-9\nfil")
+    first_copy.ask(own.row_home, ["file-1", "file-2"])
+    assert [first_copy.asked(own.row_home, f"file-{n}") for n in (9, 1, 2, 3)] == [True, True, True, False]
+
+
+@pytest.mark.parametrize(("many", "fetched", "reads"), [(10, True, 10), (11, True, 0), (40, True, 0), (40, False, 0)])
+def test_the_reply_waits_for_ten_reads_at_most(own: Stand, many: int, fetched: bool, reads: int) -> None:
+    """With more in doubt it goes as written, as it always did. FALSIFIER: read each before they are counted."""
     ids = [own.seat.add_file(f"Paper {i}.pdf", b"paper %d" % i) for i in range(many)]
     made(own)
-    works, asked, seen = own.does["worker"], list[str](), own.seat._op_read_sha
+    own.rec.save()
+    works, before = own.does["worker"], since_opened(own, -HOUR)
+    for i in ids:
+        own.seat.matters[MATTER]["files"][i].update(created=before, modified=since_opened(own, SAVED - HOUR))
 
     def worker() -> None:
-        before = since_opened(own, -HOUR)
-        for i in ids:
-            own.seat.matters[MATTER]["files"][i].update(created=before, modified=since_opened(own, SAVED - HOUR))
-            own.seat.listed_late[i] = {"size": 1, "modified": before}
+        own.seat.listed_late.update({i: {"size": 1, "modified": before} for i in ids})
         works()
         own.seat.listed_late.clear()
-        for i in ids:
-            own.fetch(i)
+        assert not fetched or asks_now(own, *ids)
 
-    def read(**a: Any) -> dict[str, Any]:
-        asked.append(a["file_id"])
-        return seen(**a)
-
-    own.does["worker"], own.seat._op_read_sha = worker, read  # type: ignore[method-assign]
+    own.does["worker"] = worker
     assert own.go() == "filed" and own.steps() == STEPS and own.replies() == [FIRST] and own.sent() == ["send_file"]
-    assert len([i for i in asked if i in ids]) == reads
-    assert own.rec.state["last_look"] == ("" if reads else "not_taken:too_many_papers")
+    assert own.rec.state["last_look"] == ("not_taken:too_many_papers" if fetched and not reads else "")
+    assert len([c for c in own.seat.calls if c.op == "read_sha" and c.args["file_id"] in ids]) == reads
 
 
 def test_a_listing_with_no_made_time_at_all_is_news(own: Stand) -> None:
@@ -741,10 +839,16 @@ def test_of_a_late_one_and_a_new_one_only_the_new_one_is_given_to_be_read(own: S
     looked(own, "Answer.pdf")
 
 
-@pytest.mark.parametrize("record", [first_copy.AGAIN, "half a"])
-def test_a_copy_whose_record_says_nothing_of_what_was_read_makes_it_news(own: Stand, record: str) -> None:
+@pytest.mark.parametrize("record", ["f" * 64, first_copy.AGAIN, "half a"])
+def test_a_copy_that_is_not_the_first_on_record_makes_it_news(own: Stand, record: str) -> None:
     fid = late(own, fetch=True)
     own.does["checker"] = lambda: files.whole(first_copy.path(own.row_home, fid), record)
+    looked(own, EMAIL)
+
+
+def test_a_copy_from_before_there_was_a_record_of_asking_is_held_to_what_is_there_now(own: Stand) -> None:
+    late(own, fetch=True, read=b"the paper")
+    own.does["checker"] = lambda: (own.row_home / first_copy.ASKED).unlink()
     looked(own, EMAIL)
 
 
@@ -756,9 +860,7 @@ def test_a_copy_that_cannot_be_held_to_what_is_there_now_makes_it_news(own: Stan
     looked(own, EMAIL)
 
 
-def test_after_a_ready_made_run_a_late_paper_is_news(own: Stand) -> None:
-    """Such a run reads the matter by itself, and what it read of the paper is on no record here."""
+def test_a_record_that_cannot_be_read_makes_a_late_paper_news(own: Stand) -> None:
     late(own)
-    run = {"name": "recipe", "words": [], "at": 1.0}
-    own.does["checker"] = lambda: files.whole(own.row_home / ready_made.FOLDER / "recipe-1.run", json.dumps(run))
+    own.does["checker"] = lambda: files.whole(own.row_home / first_copy.ASKED, b"\xff\xfe")
     looked(own, EMAIL)

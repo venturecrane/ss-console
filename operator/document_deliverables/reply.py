@@ -49,18 +49,18 @@ def as_checked(rec: Record, key: str) -> Any:
 
 
 def _held(rec: Record, f: dict[str, Any], was: dict[str, Any]) -> str | None:
-    """A list can show for minutes what a paper was before. ``f`` is no news when nothing the work could have seen of it
-    has changed since its row ``was``, and it has had no version after its first save: the sha256 the copy fetched has to
-    hold still, "" when none was. None: it is new, and so is any in doubt."""
+    """None, and in doubt: ``f`` is news, ``was`` its row in the Worker's list. "": none, though a list can show for minutes
+    what a paper was before. A sha256: none if that is what is there now, the copy that came of it."""
     if was and all(f.get(k) == was.get(k) for k in ("size", "modified")):
         return ""
     with suppress(KeyError, TypeError, ValueError, OverflowError, OSError):  # no time to go by, or no record
         made, changed = datetime.fromisoformat(f["created"]), datetime.fromisoformat(f["modified"])
         first = made < datetime.fromtimestamp(rec.state["opened"], UTC) and made <= changed <= made + FIRST_SAVE
-        same = f | SAVED == was | SAVED and f["modified"] != was["modified"]  # its size alone: no such save
-        runs = any((rec.home / ready_made.FOLDER).glob("*.run"))  # what such a run read is on no record
-        if first and same and not runs and not first_copy.unsure(rec.home, f["id"]):
-            return first_copy.sha(rec.home, f["id"])
+        if first and f | SAVED == was | SAVED and f["modified"] != was["modified"]:  # its size alone: no such save
+            if first_copy.asked(rec.home, f["id"]):
+                return first_copy.whole(rec.home, f["id"]) or None
+            runs = (rec.home / ready_made.FOLDER).glob("*.run")  # one may have failed to read it: that is on no record
+            return None if any(runs) else ""
     return None
 
 

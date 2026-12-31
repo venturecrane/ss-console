@@ -85,10 +85,9 @@ def _own(home: Path, row: Row) -> None:
     """Files and pages of the matter the row had before are taken away, so none is ever used on this one. Never which
     copy of a file came first: a matter set back would forget it, and old work would go over the client's newer words."""
     mark = home / OF_MATTER
-    if mark.is_file() and mark.read_text(encoding="utf-8") == row.matter_id:
-        return
-    clear(home)
-    whole(mark, row.matter_id)  # last: cut short before it, the clearing is done again
+    if not mark.is_file() or mark.read_text(encoding="utf-8") != row.matter_id:
+        clear(home)
+        whole(mark, row.matter_id)  # last: cut short before it, the clearing is done again
 
 
 def clear(home: Path, *more: str) -> None:
@@ -122,8 +121,7 @@ def _shown(home: Path, fid: str) -> str:
 
 
 def fetched(home: Path, fid: str) -> Path | None:
-    found = sorted((home / CASE_FILES).glob(f"{glob.escape(fid)} *")) if fid else []
-    return found[0] if found else None
+    return next(iter(sorted((home / CASE_FILES).glob(f"{glob.escape(fid)} *"))), None) if fid else None
 
 
 def _here(home: Path, row: Row, fid: str, say: Say) -> Path | None:
@@ -148,7 +146,6 @@ def fetch(seat: Seat, home: Path, row: Row, ids: list[str], say: Say) -> bool:
         folder.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=dest.parent) as came:  # a fetch cut short leaves no half file to be read
         got = ops.pull_files(seat, matter_id=row.matter_id, files=names, dest=came, partial=True)
-        first_copy.not_brought(home, *(got["failed"] if got["ok"] else ids))
         if not got["ok"]:
             return again(say, "The files could not be fetched", got["error"])
         for fid in got["sha256"]:
@@ -157,9 +154,8 @@ def fetch(seat: Seat, home: Path, row: Row, ids: list[str], say: Say) -> bool:
             first_copy.keep(home, fid, _sha(Path(came, names[fid])))  # before the copy is here to work from
             if zipfile.is_zipfile(Path(came, names[fid])):
                 shutil.copyfile(Path(came, names[fid]), aside / names[fid])
-            path = Path(came, names[fid]).rename(dest / names[fid])
-            _pages_of(home, path)
-            say(str(path))
+            _pages_of(home, Path(came, names[fid]))
+            say(str(Path(came, names[fid]).rename(dest / names[fid])))  # last: a copy here is one all this was done for
     for fid, why in got["failed"].items():
         say(f"NOT FETCHED {fid}: {why}. Run `fetch` for it once more; if not there still, say so where it was needed.")
     return not got["failed"]

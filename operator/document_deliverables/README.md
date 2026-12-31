@@ -36,13 +36,13 @@ of anyone else's has come in or changed since the Worker last listed it, another
 request's saved work included, the Worker reads those papers and puts right what
 they make untrue in the reply, once (`reply.py` `true_now`). The client's system can
 list for minutes what a paper was before, so a paper on that list is no news when
-nothing the work could have seen of it has changed and it has had no version after
-its first save. That is: it was made before the request was opened and last changed
-within seconds of being made; its row is the same but for the size and the times;
-and it was never asked for, or the copy fetched is what is there now. A fetch that
-failed, or a ready-made run, whose reads are on no record, makes it new. Its
-last-changed time is never held to our clock: some are stamped hours or years
-early. A document already
+all else its row said is the same, it was made before the request was opened and
+last changed within seconds of being made, and what the work has of it is what is
+there now: the copy that came of `fetch`, whole, or nothing at all. `fetch` writes
+each id down before it does anything else (`case-files/asked.txt`), so one that was
+asked for and did not come is new. So is one nobody asked for after a ready-made
+run, which may have failed to read it. Its last-changed time is never held to our
+clock: some are stamped hours or years early. A document already
 saved stays as it is: when a paper shows it is wrong, the reply says so. An email
 that comes during that look is the next request's. A reply somebody sends during
 it is the only one: nothing of ours goes, and SMD is told. A look never costs the
