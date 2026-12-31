@@ -20,8 +20,7 @@ from document_deliverables.plumbing.thread import text_of, whole
 LIMIT, RUNS = "cap_usd", "worker-runs"
 #: What a request may cost where the firm's settings name no ``limit_usd``: today's (handed_task.py ``DEFAULT_CAP_USD``).
 DEFAULT_LIMIT_USD = 200.0
-OPERATOR = Path(__file__).resolve().parents[2]
-PRICES = OPERATOR / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
+PRICES = Path(__file__).resolve().parents[2] / "adapter/cost_telemetry/anthropic_pricing.json"
 
 
 def firm(repo: Path, seat_app: str, block: str) -> dict[str, Any]:

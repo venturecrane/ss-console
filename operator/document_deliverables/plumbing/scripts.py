@@ -100,11 +100,9 @@ print("@@SEAT@@" + json.dumps({"ok": True, "files": out}))
     "page_readings": """
 import json, sys
 from tasks.matter.store import PageStore
-root, sha = sys.argv[1], sys.argv[2]
-pages = [int(p) for p in sys.argv[3].split(",") if p]
-kind = "work_kind" if "work_kind" in PageStore.__init__.__code__.co_varnames else "lane"  # a seat of the release before
-held = PageStore(root, read_only=True, log=lambda _m: None, **{kind: "drafting"})
-print("@@SEAT@@" + json.dumps({"ok": True, "pages": {str(n): held.any_reading(sha, n) for n in pages}}))
+kind = "work_kind" if "work_kind" in PageStore.__init__.__code__.co_varnames else "lane"  # the release before says lane
+held = PageStore(sys.argv[1], read_only=True, log=lambda _m: None, **{kind: "drafting"})
+print("@@SEAT@@" + json.dumps({"ok": True, "pages": {n: held.any_reading(sys.argv[2], int(n)) for n in sys.argv[3].split(",") if n}}))
 """,
     "library": LEDGER_HEAD
     + """

@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -15,6 +16,8 @@ from document_deliverables.support.result_bar import CHRONOLOGY_KIND
 
 from document_deliverables.plumbing import cost, take
 from document_deliverables.tests.plumbing import fake_seat
+
+OPERATOR = Path(__file__).resolve().parents[3]
 
 TEXT, COMMAND, SHARE, USD, YES_NO, WHICH = "text", "command", "share", "usd", "yes_no", "which"
 KEYS = {
@@ -35,9 +38,7 @@ NEEDS = {
     "limit_not_for": {"limit_for"},
 }
 FILLED = {"python", "repo", "seat_app", "home_root", "row", "words"}
-WORK_KINDS = set(
-    yaml.safe_load((cost.OPERATOR / "contracts" / "work-kinds.yaml").read_text(encoding="utf-8"))["work_kinds"]
-)
+WORK_KINDS = set(yaml.safe_load((OPERATOR / "contracts" / "work-kinds.yaml").read_text(encoding="utf-8"))["work_kinds"])
 #: The kind of work, as the settings may say it: today's name and the one before, which cost.py hears both of.
 WORK_KIND = ("envelope.work_kind", "envelope.lane")
 ROW_FIELDS = set(fake_seat.FakeSeat().rows[fake_seat.ROW]) - {"closed", "taker", "staged_at"}  # what the seat shows
@@ -66,7 +67,7 @@ def _command(v: Any) -> list[str]:
         return ["not a list of words"]
     out = [f"{{{x}}} is never filled in" for x in re.findall(r"\{(\w+)\}", " ".join(v)) if x not in FILLED]
     for flag, module in zip(v, v[1:], strict=False):
-        if flag == "-m" and not (cost.OPERATOR / f"{module.replace('.', '/')}.py").is_file():
+        if flag == "-m" and not (OPERATOR / f"{module.replace('.', '/')}.py").is_file():
             out.append(f"there is no program {module}")
     return out
 
@@ -110,7 +111,7 @@ def wrong(eight: Any) -> list[str]:
 
 
 def test_every_firms_settings_are_whole_and_right() -> None:
-    path = cost.OPERATOR / "ops-machine" / "workspaces.json"
+    path = OPERATOR / "ops-machine" / "workspaces.json"
     spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"]
     assert {name: found for name, w in spaces.items() if (found := wrong(w.get("eight", {})))} == {}
     for w in spaces.values():  # a routine for a kind the workspace does not take would never be started
@@ -129,7 +130,7 @@ def silent(monitor: dict[str, Any]) -> list[str]:
 
 def test_the_firms_requests_reach_the_eight_components() -> None:
     """FALSIFIER: take ``model`` or ``eight`` from the firm's ``monitor``: every request then waits unseen."""
-    spaces = json.loads((cost.OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
+    spaces = json.loads((OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
     theirs = {n: w.get("monitor") or {} for n, w in spaces.items() if "eight" in w or "eight" in w.get("monitor", {})}
     assert theirs and {n: bad for n, m in theirs.items() if (bad := silent(m))} == {}
     whole = {"model": "m", "eight": take.STANDALONE}
@@ -138,9 +139,9 @@ def test_the_firms_requests_reach_the_eight_components() -> None:
 
 def unread(monitor: dict[str, Any]) -> list[str]:
     """The keys no program asks for: ``conf <key>`` in bin/ops-supervisor, or a ``.get`` of the ``monitor`` block."""
-    tick = (cost.OPERATOR / "ops-machine" / "bin" / "ops-supervisor").read_text(encoding="utf-8")
+    tick = (OPERATOR / "ops-machine" / "bin" / "ops-supervisor").read_text(encoding="utf-8")
     asked = set(re.findall(r"\$\(conf (\w+)\)", tick))
-    for path in (cost.OPERATOR / "document_deliverables").rglob("*.py"):
+    for path in (OPERATOR / "document_deliverables").rglob("*.py"):
         if "tests" not in path.parts:
             asked |= set(re.findall(r'monitor\b.*\.get\("(\w+)"\)', path.read_text(encoding="utf-8")))
     return sorted(set(monitor) - asked)
@@ -148,7 +149,7 @@ def unread(monitor: dict[str, Any]) -> list[str]:
 
 def test_no_monitor_setting_is_one_nothing_reads() -> None:
     """``lead`` stayed in the settings after its last reader went. FALSIFIER: put it, or any other unread key, back."""
-    spaces = json.loads((cost.OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
+    spaces = json.loads((OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
     monitors = {n: w.get("monitor") or {} for n, w in spaces.items()}
     assert any(monitors.values()) and {n: bad for n, m in monitors.items() if (bad := unread(m))} == {}
     assert [n for n, m in monitors.items() if "lead" in m] == []
@@ -169,7 +170,7 @@ def unmeasured(eight: dict[str, Any]) -> list[str]:
 
 def test_a_measured_run_is_asked_to_judge_the_save() -> None:
     """FALSIFIER: take ``accept`` from the entry, and work nobody measured is saved with no word said."""
-    spaces = json.loads((cost.OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
+    spaces = json.loads((OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))["workspaces"]
     on = {n: w["eight"] for n, w in spaces.items() if (w.get("monitor") or {}).get("eight") == take.STANDALONE}
     assert on and {n: bad for n, w in on.items() if (bad := unmeasured(w))} == {}
     for eight in on.values():
@@ -177,11 +178,11 @@ def test_a_measured_run_is_asked_to_judge_the_save() -> None:
         assert len(unmeasured(bare)) == 1
 
 
-PACK = cost.OPERATOR / "packs" / "law_ca"
+PACK = OPERATOR / "packs" / "law_ca"
 #: Every class of document a request may carry: the seat's, the pack's and the firms' own words for them.
 CLASSES = {"", *seat_task.KIND_OF, *(p.name for p in (PACK / "kinds").iterdir() if p.is_dir())} | {
     kind
-    for w in json.loads((cost.OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))[
+    for w in json.loads((OPERATOR / "ops-machine" / "workspaces.json").read_text(encoding="utf-8"))[
         "workspaces"
     ].values()
     for kind in (w.get("workrunner") or {}).get("enabled_kinds") or []
@@ -215,7 +216,7 @@ def test_the_settings_can_say_todays_limit_for_every_work_kind_and_class() -> No
 
 
 def test_a_firm_on_the_standalone_route_has_todays_limits() -> None:
-    path = cost.OPERATOR / "ops-machine" / "workspaces.json"
+    path = OPERATOR / "ops-machine" / "workspaces.json"
     spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"]
     on = {n: w for n, w in spaces.items() if (w.get("monitor") or {}).get("eight") == take.STANDALONE}
     assert {n: bad for n, w in on.items() if (bad := unlike_today(w.get("eight") or {}))} == {}

@@ -25,7 +25,7 @@ FOUND = "case-files/matters.txt"
 OF_MATTER = "case-files/of-matter"  # which matter the files here are of
 AS_FETCHED = "case-files/as-fetched"  # each Word file as it came: an agent may have changed the one it works from
 OF_BYTES = ".sha256"  # in a page folder: the sha256 of the file its pages were read from
-PAGE_STORE = "page-store"  # the workspace's own store of page readings, in the folder that holds every row's home
+STORE = "page-store"  # the workspace's own store of page readings, in the folder that holds every row's home
 BY_AGENT = "read by an agent"  # on the first line of a page one read itself, so whoever checks looks at the page
 PAID = ".paid"  # <n>.paid beside a page paid for before: it was looked at, however few words it holds
 MOST_PAGES = 400
@@ -210,7 +210,7 @@ def _paid_for(seat: Seat, home: Path, sha: str, pages: list[int], say: Say) -> d
     if not got["ok"]:
         say(f"The Operator's saved readings could not be looked up ({got['error']}): run it again later for them.")
     out = {int(n): t for n, t in (got["pages"] if got["ok"] else {}).items() if t and t.strip()}
-    store = PageStore(home.parent / PAGE_STORE, work_kind="drafting", read_only=True, log=lambda _: None)
+    store = PageStore(home.parent / STORE, work_kind="drafting", read_only=True, log=lambda _: None)
     return out | {n: t for n in pages if n not in out and (t := store.any_reading(sha, n))}
 
 
@@ -248,10 +248,7 @@ def read(seat: Seat, home: Path, row: Row, fid: str, pages: list[int], say: Say)
 def not_read(home: Path) -> list[str]:
     """Each fetched PDF with pages of few words or none that nobody's reading is kept of, or that cannot be opened: a paper
     can be fetched, even named as a source, and never looked at. A photo, which an agent opens as it is, never."""
-    out, store = (
-        list[str](),
-        PageStore(home.parent / PAGE_STORE, work_kind="drafting", read_only=True, log=lambda _: None),
-    )
+    out, store = list[str](), PageStore(home.parent / STORE, work_kind="drafting", read_only=True, log=lambda _: None)
     for path in sorted(p for p in (home / CASE_FILES).glob("*") if p.is_file() and b"%PDF-" in p.read_bytes()[:1024]):
         folder, sha, layers = home / PAGES / path.name.partition(" ")[0], _sha(path), _layers(path)
         kept = {p.stem for p in folder.glob("*.*") if p.suffix == PAID or _by_agent(p)}

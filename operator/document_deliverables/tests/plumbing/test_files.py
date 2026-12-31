@@ -316,7 +316,7 @@ def test_a_page_this_workspace_already_paid_for_is_never_said_unread(
     fid = seat.add_file("Scan.pdf", b"scan")
     layers[b"scan"] = ["", "stamp", ""]
     fetch(seat, home, fid)
-    store = PageStore(home.parent / files.PAGE_STORE, work_kind="drafting", log=lambda _: None)
+    store = PageStore(home.parent / files.STORE, work_kind="drafting", log=lambda _: None)
     for page in (1, 2):
         store.put(sha(b"scan"), page, "0123456789ab", f"paid for {page}", matter_id=MATTER, stop_reason="end_turn")
     seat.readings[sha(b"scan")] = {2: "the seat's own"}
@@ -344,7 +344,7 @@ def test_a_fetched_paper_is_listed_until_each_page_without_words_was_looked_at(
     assert any(x.startswith("NOT READ: pages 1-2, 4-5 of ") and ids[0] in x for x in first)
     seat.readings[sha(scan)] = {1: "Yes."}  # paid for, and short
     read(seat, home, ids[0], "1-3")
-    store = PageStore(home.parent / files.PAGE_STORE, work_kind="drafting", log=lambda _: None)
+    store = PageStore(home.parent / files.STORE, work_kind="drafting", log=lambda _: None)
     store.put(sha(scan), 4, "0123456789ab", "a run read it", matter_id=MATTER, stop_reason="end_turn")
     assert [x.partition(" of ")[0] for x in files.not_read(home) if ids[0] in x] == ["NOT READ: pages 2, 5"]
     mine = tmp_path / "mine.txt"
