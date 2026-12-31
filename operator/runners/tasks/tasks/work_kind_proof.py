@@ -483,14 +483,18 @@ def validate(path: Path) -> list[str]:
         return [f"unreadable: {type(exc).__name__}: {exc}"]
     if not isinstance(doc, dict):
         return ["the file is not a mapping"]
-    known = ("schema", "lanes", "revoked", HANDED_KEY, HANDED_OPTIONS_KEY)
+    known = ("schema", "lanes", "revoked", *both_names.SWITCHES, *both_names.SWITCHES.values())
     problems = [f"unknown top-level key {k!r}" for k in doc if k not in known]
     if doc.get("schema") != 1:
         problems.append("schema must be 1")
-    reasons = doc.get(HANDED_KEY, [])
+    problems += [
+        f"{new} and {was} say different things"
+        for new, was in both_names.SWITCHES.items()
+        if new in doc and was in doc and doc[new] != doc[was]
+    ]
+    reasons, options = ([] if (v := both_names.switch(doc, k)) is None else v for k in (HANDED_KEY, HANDED_OPTIONS_KEY))
     if not isinstance(reasons, list) or not set(reasons) <= HANDED_REASONS:
         problems.append(f"{HANDED_KEY} must be a list of {sorted(HANDED_REASONS)}")
-    options = doc.get(HANDED_OPTIONS_KEY, [])
     if not isinstance(options, list) or not set(options) <= HANDED_OPTIONS:
         problems.append(f"{HANDED_OPTIONS_KEY} must be a list of {sorted(HANDED_OPTIONS)}")
     elif "whole_email" in options and not (isinstance(reasons, list) and WHOLE_EMAIL_NEEDS <= set(reasons)):

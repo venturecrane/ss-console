@@ -23,6 +23,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  symlinkSync,
   readdirSync,
   readFileSync,
   readlinkSync,
@@ -1044,6 +1045,14 @@ echo "LANES=\${SMD_AUTHORED_KINDS}" >> "${calls}"
       expect(readFileSync(join(root, TREE, now), 'utf8'), now).toBe('x')
     }
     expect(boot(root)).not.toMatch(/ again/)
+  })
+
+  it('leaves the link at the next boot when one was cut off right after the move', () => {
+    const root = volume([`${TREE}/drafting-jobs/t1/envelope.json`])
+    symlinkSync('drafting-jobs', join(root, TREE, 'drafting-tasks.link'))
+    boot(root)
+    expect(readFileSync(join(root, TREE, 'drafting-tasks/t1/envelope.json'), 'utf8')).toBe('x')
+    expect(links(join(root, TREE))).toEqual(['drafting-tasks'])
   })
 
   it('keeps the authored proofs file it reads when the later one stands beside it', () => {
