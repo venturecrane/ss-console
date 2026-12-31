@@ -1,5 +1,5 @@
 {
-  "_why": "This change (2026-12-30, a rule's save waits for its own mailbox reads): the establishment plugin's _broker_request takes the time one ask may wait, 15 s unless the ask is a save or an undo of a stated rule. This change (2026-12-30, the seat's code under the Product Definition's names): each entry is a name the seat gives a thing itself, changed with it: the settings TASKS_* and SMD_TASKS_*, the account and group, the broker verbs *_task_* and handed_*, the waiting note task_for_workspace, classes and files. What was sent, filed, charged and stored is as before. Dotted paths that may differ from contracts/seat-config-callers.json (every customer.yaml reader, broker socket client and slug read, run), keyed seat-config-callers. A row is concepts.<concept>.rows.<file>::<function>. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. bin/goldens/golden-integrity.py says when an entry is needed and when it is stale. This change (2026-12-30): the one-hour timer nothing called is removed, so a CostBreaker read from the settings no longer carries it (the daily dollar cap and the rate limits are unchanged). translate_customer_yaml writes the writing rules into the Operator's instructions, and there the three style lines are now one house-style line that says it never holds a message. The drafting cost limit (2026-12-30): drafting_usage._load is a new reader of the seat's settings; no other row changes.",
+  "_why": "This change (2026-12-30, a rule's save waits for its own mailbox reads): the establishment plugin's _broker_request takes the time one ask may wait, 15 s unless the ask is a save or an undo of a stated rule. This change (2026-12-30, the seat's code under the Product Definition's names): each entry is a name the seat gives a thing itself, changed with it: the settings TASKS_* and SMD_TASKS_*, the account and group, the broker verbs *_task_* and handed_*, the waiting note task_for_workspace, classes and files. What was sent, filed, charged and stored is as before. Dotted paths that may differ from contracts/seat-config-callers.json (every customer.yaml reader, broker socket client and slug read, run), keyed seat-config-callers. A row is concepts.<concept>.rows.<file>::<function>. Each entry names one exact path; a wildcard is refused. Empty: no difference is allowed. bin/goldens/golden-integrity.py says when an entry is needed and when it is stale. This change (2026-12-30): the one-hour timer nothing called is removed, so a CostBreaker read from the settings no longer carries it (the daily dollar cap and the rate limits are unchanged). translate_customer_yaml writes the writing rules into the Operator's instructions, and there the three style lines are now one house-style line that says it never holds a message. The drafting cost limit (2026-12-30): drafting_usage._load is a new reader of the seat's settings; no other row changes. The drafting cost limit switched on (2026-12-30): the two seats whose files now hold the block read as having one.",
   "seat-config-callers": [
     "concepts.slug.rows.operator/hermes-smd-overlay/plugins/hermes-smd-audit/__init__.py::_cost_breaker.behaviour.both",
     "concepts.slug.rows.operator/hermes-smd-overlay/plugins/hermes-smd-audit/__init__.py::_cost_breaker.behaviour.padded",
@@ -398,8 +398,6 @@
     "concepts.customer-yaml.rows.operator/workspace_broker/records_verbs.py::_load.behaviour.good",
     "concepts.customer-yaml.rows.operator/workspace_broker/send_as_acts.py::_seat.behaviour.good",
     "concepts.broker-socket.rows.operator/hermes-smd-overlay/plugins/hermes-smd-establishment/__init__.py::_broker_request.calls.0",
-    "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage.py::settings_from_customer_yaml",
-    "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage_seat.py::names",
     "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage_seat.py::zone",
     "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.behaviour.block-malformed",
     "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.behaviour.block-malformed-deep",
@@ -410,6 +408,10 @@
     "concepts.customer-yaml.rows.operator/hermes-smd-overlay/bootstrap/translate.py::translate_customer_yaml.observed_keys",
     "concepts.customer-yaml.rows.operator/hermes-smd-overlay/bootstrap/validate.py::validate_customer_yaml.observed_keys",
     "concepts.customer-yaml.rows.operator/hermes-smd-overlay/config_applier/applier.py::_validate_and_parse.observed_keys",
-    "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.observed_keys"
+    "concepts.customer-yaml.rows.operator/workspace_broker/participant_fence.py::seat_facts.observed_keys",
+    "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage.py::settings_from_customer_yaml.behaviour.real-0e29268fcb",
+    "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage.py::settings_from_customer_yaml.behaviour.real-7380b64d88",
+    "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage_seat.py::names.behaviour.real-0e29268fcb",
+    "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage_seat.py::names.behaviour.real-7380b64d88"
   ]
 }

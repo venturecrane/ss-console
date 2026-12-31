@@ -111,9 +111,12 @@ def test_each_seat_loads_exactly_its_authored_surface(seat, name):
 def test_ashton_price_loads_exactly_what_it_loads_today(seat):
     doc = seat("ashton-price")
     # Every lane, the records lane included (ADR 0102 amendment 4, switched on
-    # 2026-11-03 after the release that carried it).
+    # 2026-11-03 after the release that carried it), and the two about what
+    # drafting has cost (the firm's limit, 2026-12-30).
     assert capabilities.authored_lanes(doc) == list(capabilities.WORK_KINDS)
-    assert _registered("hermes-smd-tasks") == offered(_medchron_today())
+    assert _registered("hermes-smd-tasks") == offered(
+        _medchron_today() | set(load_plugin("hermes-smd-tasks").drafting_usage.TOOLS)
+    )
     assert _registered("hermes-smd-escalation") == set(load_plugin("hermes-smd-escalation").TOOLS)
     assert gate._route_served("smokeball") is True
     assert _destructive_line(doc, as_today=False) == _destructive_line(doc, as_today=True)
