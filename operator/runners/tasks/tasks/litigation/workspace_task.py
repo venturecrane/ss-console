@@ -50,6 +50,8 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from .. import daemon as daemon_mod, litigation_work_kind, seat_config, smd_stop, verdict as verdict_mod
 from .. import workspace_take as wt
 from ..hand_delivery import Refused
@@ -170,7 +172,7 @@ def _dry_envelope(d: Any, job_id: str) -> dict[str, Any]:
     OSError or ValueError when neither can be read."""
     for path in (Path(d.task_dir(job_id)) / "envelope.json", Path(d.queue) / f"{job_id}.json"):
         if path.is_file():
-            got = json.loads(path.read_text(encoding="utf-8"))
+            got = both_names.read_json(path)
             if not isinstance(got, dict):
                 raise ValueError("the envelope is not an object")
             return got

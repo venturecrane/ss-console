@@ -25,6 +25,8 @@ import json
 from string import Formatter
 from typing import Any
 
+from records_contract import both_names
+
 from . import work_kinds
 
 OUTSIDE = "Nothing has been sent to anyone outside the firm."
@@ -129,7 +131,7 @@ def load(row: dict[str, Any], column: str) -> Any:
 
 def obj(row: dict[str, Any], column: str) -> dict[str, Any]:
     """A JSON object column, or {} for anything else (absent, malformed, a list)."""
-    got = load(row, column)
+    got = both_names.fields(load(row, column))
     return got if isinstance(got, dict) else {}
 
 

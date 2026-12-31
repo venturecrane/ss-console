@@ -46,6 +46,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from . import work_kind_proof, proof_mode, verdict as verdict_mod
 from .seat_probes import sticky_level
 
@@ -234,7 +236,7 @@ def run_pending(d: Any) -> bool:
         return False
     marker = markers[0]
     try:
-        req = json.loads(marker.read_text(encoding="utf-8"))
+        req = both_names.read_json(marker)
         task_id, attempt = str(req["job_id"]), str(req["attempt"])
         if not _ULID.match(task_id) or not re.fullmatch(r"\d{8}T\d{6}Z", attempt):
             raise ValueError("bad marker fields")
@@ -265,7 +267,7 @@ def _runs_on_seat(d: Any, env: Path) -> bool:
     """``work_kind_proof.runs_on_seat`` for the envelope a proof would copy: a proof never starts a child whose
     command this build does not have."""
     try:
-        doc = json.loads(env.read_text(encoding="utf-8"))
+        doc = both_names.read_json(env)
     except (OSError, ValueError):
         doc = {}
     return work_kind_proof.runs_on_seat(d, doc if isinstance(doc, dict) else {})
@@ -336,7 +338,7 @@ def _run(d: Any, marker: Path, root: Path, job_id: str) -> bool:
 def _finish(root: Path, job_id: str, d: Any, body: dict[str, Any]) -> None:
     env: dict[str, Any] = {}
     try:
-        env = json.loads((root / job_id / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(root / job_id / "envelope.json")
     except (OSError, ValueError):
         pass
     root.mkdir(parents=True, exist_ok=True)
@@ -356,7 +358,7 @@ def results(run_dir: Path) -> list[dict[str, Any]]:
     out = []
     for p in sorted(Path(run_dir, PROOFS_DIR).glob(f"*/*/{RESULT}")):
         try:
-            out.append({**json.loads(p.read_text(encoding="utf-8")), "path": str(p.parent)})
+            out.append({**both_names.read_json(p), "path": str(p.parent)})
         except (OSError, ValueError):
             continue
     return sorted(out, key=lambda r: str(r.get("finished_at") or ""))

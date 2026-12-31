@@ -49,6 +49,8 @@ import os
 from pathlib import Path
 from typing import Any, Iterator
 
+from records_contract import both_names
+
 from . import smd_stop
 from .daemon import TERMINAL
 
@@ -232,7 +234,7 @@ def take(d: Any) -> list[str]:
         return done
     for marker in markers:
         try:
-            req = json.loads(marker.read_text(encoding="utf-8"))
+            req = both_names.read_json(marker)
             task_id, key = str(req["job_id"]), str(req["key"])
         except (OSError, ValueError, KeyError, TypeError) as exc:
             logger.error("unreadable request addition %s: %s", marker.name, type(exc).__name__)

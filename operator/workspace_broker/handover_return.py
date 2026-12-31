@@ -47,6 +47,8 @@ import re
 import sqlite3
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from . import (
     answered_since,
     handover,
@@ -111,11 +113,7 @@ def _owed_id(value: Any) -> str:
 
 
 def _envelope(raw: Any) -> dict[str, Any]:
-    try:
-        found = json.loads(raw) if raw else {}
-    except ValueError:
-        return {}
-    return found if isinstance(found, dict) else {}
+    return both_names.read_text(raw)
 
 
 def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id: str = "") -> list[dict[str, Any]]:

@@ -150,6 +150,22 @@ for _jv_old in "${_SMD_JV}/opt/data/medchron" "${_SMD_JV}/opt/data/jobs"; do
   fi
 done
 export TASKS_DATA_DIR="${_jv_new}"
+# The folders and the one file the next release renames inside the tree, put back
+# under the names this one reads: one rename each, whole. An empty folder under
+# either name gives way; when both hold something no lane boots, as above.
+for _jv_old in "${_jv_new}"/{tasks,*-tasks,kind-proofs,kind-holds,kind-proofs.runtime.json}; do
+  _jv_n="${_jv_old##*/}"
+  _jv_n="${_jv_n/%tasks/jobs}"
+  _jv_n="${_jv_new}/${_jv_n/#kind-/lane-}"
+  if [ -n "${_jv_refused}" ] || [ ! -e "${_jv_old}" ]; then continue; fi
+  if [ -e "${_jv_n}" ] && ! rmdir "${_jv_n}" 2>/dev/null; then
+    rmdir "${_jv_old}" 2>/dev/null || _jv_refused="both ${_jv_old} and ${_jv_n} hold something"
+  elif mv "${_jv_old}" "${_jv_n}"; then
+    log "jobs volume: ${_jv_old##*/} is ${_jv_n##*/} again"
+  else
+    _jv_refused="mv ${_jv_old} ${_jv_n} failed"
+  fi
+done
 if [ -n "${_jv_refused}" ]; then
   log "JOBS VOLUME REFUSED: ${_jv_refused}. NO job lane boots on this seat (authored: ${SMD_AUTHORED_KINDS:-none}); a root hand must leave exactly one of the two trees"
   SMD_AUTHORED_KINDS=""

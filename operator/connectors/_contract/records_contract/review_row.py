@@ -29,6 +29,9 @@ import time
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+from records_contract.both_names import TASK_KINDS
+
 REVIEW_DIR_ENV = "SMD_MATTER_FILE_REVIEW_DIR"
 DEFAULT_REVIEW_DIR = "/opt/data/matter-file-review"
 DECISIONS_DIR_ENV = "SMD_MATTER_FILE_DECISIONS_DIR"
@@ -51,9 +54,6 @@ STATUS_FAILED = "failed"
 STATUS_EXPIRED = "expired"
 #: How much of ``reason`` a row keeps.
 REASON_CHARS = 500
-#: The job kinds a held reply can be recorded as the reply of (the broker's
-#: ``reply_binding.JOB_KINDS``): ``job`` is ``{"kind": <one>, "job_id": <ULID>}``.
-TASK_KINDS = frozenset({"demand_job", "drafting_job", "litigation_job", "medchron_job", "negotiation_job", "note_job"})
 TASK_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 #: ``job`` of a row SMD approved as answering no job (``approve --no-task``).
 #: Not digested: it records the decision, it does not change what is sent.
@@ -152,9 +152,11 @@ def valid_task(job: object) -> bool:
 
 
 def row_task(row: dict[str, Any]) -> dict[str, str] | None:
-    """The job a held row is the reply of, or None (no job, or ``JOB_NONE``)."""
+    """The job a held row is the reply of, or None (no job, or ``JOB_NONE``). A row held by a later release names it
+    in that release's words; it is heard in ours, and the row and its digest stay as they were written."""
     task = row.get("job")
-    return dict(task) if isinstance(task, dict) and valid_task(task) else None
+    task = both_names.row(task) if isinstance(task, dict) else None
+    return task if valid_task(task) else None
 
 
 def write_row(row: dict[str, Any], directory: Path | None = None) -> Path:

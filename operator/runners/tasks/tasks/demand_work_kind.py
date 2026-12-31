@@ -35,6 +35,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from . import firm_wording, spend, verdict as verdict_mod
 from .broker_client import BrokerClient, BrokerError
 from .firm_inputs import pin_env
@@ -112,7 +114,7 @@ class DemandWorkKind(Daemon):
     # -- one job (the host runs it: ``Daemon.run_job``) ---------------------------
     def _write_job(self, job_id: str) -> Path:
         jd = self.task_dir(job_id)
-        env = json.loads((jd / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(jd / "envelope.json")
         doc = {
             **env,
             "job_id": job_id,
@@ -218,7 +220,7 @@ class DemandWorkKind(Daemon):
         the names and the reason for a person."""
         env: dict[str, Any] = {}
         try:
-            env = json.loads((self.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            env = both_names.read_json(self.task_dir(job_id) / "envelope.json")
         except (OSError, ValueError):
             pass
         # By ROLE, never by file name: the demand's file name carries the

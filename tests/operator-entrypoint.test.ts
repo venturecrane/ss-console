@@ -1017,6 +1017,41 @@ echo "LANES=\${SMD_AUTHORED_KINDS}" >> "${calls}"
     expect(existsSync(join(root, 'opt/data/jobs/notes.md'))).toBe(true)
   })
 
+  /** What the next release renames inside the tree, its name first; the release before it puts each back. */
+  const LATER: [string, string][] = [
+    ['tasks/t1/envelope.json', 'jobs/t1/envelope.json'],
+    ['demand-tasks/t1/envelope.json', 'demand-jobs/t1/envelope.json'],
+    ['drafting-tasks/t1/envelope.json', 'drafting-jobs/t1/envelope.json'],
+    ['litigation-tasks/t1/envelope.json', 'litigation-jobs/t1/envelope.json'],
+    ['negotiation-tasks/t1/envelope.json', 'negotiation-jobs/t1/envelope.json'],
+    ['kind-proofs/drafting/a1/result.json', 'lane-proofs/drafting/a1/result.json'],
+    ['kind-holds/t1.json', 'lane-holds/t1.json'],
+    ['kind-proofs.runtime.json', 'lane-proofs.runtime.json'],
+  ]
+  const TREE = 'opt/data/tasks'
+
+  it('puts back every folder and file the next release renames, whole, once', () => {
+    const root = volume([`${TREE}/volume-epoch.state`, ...LATER.map(([was]) => `${TREE}/${was}`)])
+    // An install -d of this release's, left empty beside one of them.
+    mkdirSync(join(root, TREE, 'lane-holds'), { recursive: true })
+    const log = boot(root)
+    expect(log).toContain('LANES=medchron,records\n')
+    for (const [was, now] of LATER) {
+      expect(existsSync(join(root, TREE, was.split('/')[0])), was).toBe(false)
+      expect(readFileSync(join(root, TREE, now), 'utf8'), now).toBe('x')
+    }
+    expect(boot(root)).not.toMatch(/ again/)
+  })
+
+  it('moves neither of two folders that both hold something, and boots no lane', () => {
+    const root = volume([`${TREE}/kind-holds/t1.json`, `${TREE}/lane-holds/t2.json`])
+    const log = boot(root)
+    expect(log).toMatch(/JOBS VOLUME REFUSED: both \S+kind-holds and \S+lane-holds hold something/)
+    expect(log).toContain('LANES=\n')
+    expect(existsSync(join(root, TREE, 'kind-holds/t1.json'))).toBe(true)
+    expect(existsSync(join(root, TREE, 'lane-holds/t2.json'))).toBe(true)
+  })
+
   it('on a seat with neither tree binds the new name and records that nothing moved', () => {
     const root = volume([])
     const log = boot(root)
