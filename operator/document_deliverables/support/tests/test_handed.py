@@ -349,7 +349,7 @@ def test_the_hourly_line_names_a_new_document_whose_drafting_voice_was_none_or_n
 
 
 def test_the_drafting_kinds_are_the_drafting_tasks_one_list() -> None:
-    """FALSIFIER: a second hand-typed list of the drafting kinds drifts from seat_job.KIND_OF's (review, 2026-12-21)."""
+    """FALSIFIER: a second hand-typed list of the drafting kinds drifts from seat_task.KIND_OF's (review, 2026-12-21)."""
     from document_deliverables.support.seat_task import KIND_OF
 
     assert not hasattr(voice_inputs, "KINDS")

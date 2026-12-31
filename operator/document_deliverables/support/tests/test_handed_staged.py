@@ -127,7 +127,7 @@ def test_the_kept_command_runs_the_finish_by_the_checkouts_launcher(tmp_path: Pa
     env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "OPS_PY": str(python)}
     ran = subprocess.run(words, capture_output=True, text=True, env=env, check=True)  # noqa: S603 - this tree's launcher
     assert ran.stdout.startswith(
-        f"-m document_deliverables.support.seat_job {OWED} --finish-from {_out(tmp_path)} --seat-app "
+        f"-m document_deliverables.support.seat_task {OWED} --finish-from {_out(tmp_path)} --seat-app "
     )
 
 

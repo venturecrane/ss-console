@@ -275,7 +275,7 @@ class RealSeat(
         if not seat_app.startswith("hermes-"):
             raise ValueError("the seat app is hermes-<slug>")
         self.app, self.slug, self.repo, self.log = seat_app, seat_app[len("hermes-") :], repo, log
-        #: Where read-backs download, emptied after each: the job's own (seat_job ``main``), so two jobs
+        #: Where read-backs download, emptied after each: the job's own (seat_task ``main``), so two jobs
         #: filing at once never remove each other's download.
         self.scratch = scratch or Path(tempfile.mkdtemp(prefix="workrunner-readback-"))
         self.layout = layout(repo)

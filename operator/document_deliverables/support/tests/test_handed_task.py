@@ -1,4 +1,4 @@
-"""The hand-over claim's driver (handover_job ``run_job``) against a fake seat: every row goes to the workspace's
+"""The hand-over claim's driver (handed_task ``run_task``) against a fake seat: every row goes to the workspace's
 lead with its request laid out, and nothing is filed from the claim.
 
 No seat, workspace or model is reached: every seat call goes to ``FakeSeat``, which answers as root's

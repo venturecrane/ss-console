@@ -1,6 +1,6 @@
 """Every daemon lane is registered in every runner-side table that names lanes.
 
-A lane added to ``tasks.lanes.WORK_KINDS`` (every lane is there, the
+A lane added to ``tasks.work_kinds.WORK_KINDS`` (every lane is there, the
 chronology and the demand lane among them) must also appear in each registry the
 runner keys by lane name, or the lane runs while one of its edges silently
 falls through: its reply is watched under no kind, its proof key is

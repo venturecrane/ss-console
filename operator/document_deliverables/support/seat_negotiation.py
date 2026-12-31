@@ -23,7 +23,7 @@
     python -m document_deliverables.support.seat_negotiation state <row> --seat-app <app> --repo <checkout> --home <dir>
 
 prints that state, one word (``queued``, ``running``, ``delivered`` or ``failed``), and exits 0; it exits 1,
-printing nothing, when the seat gives no answer or has no such row. The arguments are ``seat_job``'s own.
+printing nothing, when the seat gives no answer or has no such row. The arguments are ``seat_task``'s own.
 """
 
 from __future__ import annotations

@@ -100,7 +100,7 @@ NEEDED: dict[str, tuple[str, ...]] = {
     # task runner's matter pulls), the one shared check before filing.
     "handover": (*COMMON, "records_contract", "records_contract.filing_check"),
 }
-#: The work runner's kinds that are not a document class (seat_job KIND_OF): their lanes.
+#: The work runner's kinds that are not a document class (seat_task KIND_OF): their lanes.
 WORK_KIND_OF = {
     "medical_chronology": "chron",
     "revise_medical_chronology": "chron",

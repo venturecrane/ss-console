@@ -3,8 +3,8 @@
 A failed job's case gets it from ops-case-save ``save ... kind=<class>`` (ops-triage passes the seat's class).
 A case laid by hand gets it from ops-case-save ``lay <lane> <case> --class <class>``, and an existing folder is
 stamped with ops-case-save ``class <lane> <case> <class>``; both run ``stamp`` here, which refuses a class no
-pack kind does. A class reads when the seat job's own table (seat_job.KIND_OF) or the pack's kind folders
-(seat_job.PACK_KINDS) name a kind for it, with or without a revision's mark (``<class>.revise`` or
+pack kind does. A class reads when the seat job's own table (seat_task.KIND_OF) or the pack's kind folders
+(seat_task.PACK_KINDS) name a kind for it, with or without a revision's mark (``<class>.revise`` or
 ``revise_<class>``), never a list kept here.
 
     python -m document_deliverables.support.case_class stamp <case dir> <class>
@@ -47,7 +47,7 @@ def is_revision(klass: str) -> bool:
 
 
 def pack_kind(klass: str) -> str:
-    """The pack's kind that does ``klass`` (seat_job.KIND_OF, else a kind folder of the same name), or ""."""
+    """The pack's kind that does ``klass`` (seat_task.KIND_OF, else a kind folder of the same name), or ""."""
     b = bare(klass)
     kind = KIND_OF.get(b, b)
     held = {p.name for p in PACK_KINDS.iterdir() if p.is_dir()} if PACK_KINDS.is_dir() else set()

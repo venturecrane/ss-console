@@ -186,7 +186,7 @@ def test_the_workspaces_own_waits_are_mailed_once_whichever_cause_an_offer_meets
 #: The driver of a task, as far as its first step: the real executor's child, asked what it is and for a lane's modules.
 FIRST_STEP = """import subprocess, sys
 from document_deliverables.runs.core import executor
-from document_deliverables.support.lane_python import NEEDED
+from document_deliverables.support.tasks_python import NEEDED
 ask = "import importlib, sys; print(sys.executable); [importlib.import_module(n) for n in sys.argv[1:]]"
 argv = [*executor.CHILD_ARGV[:2], "-c", ask, *NEEDED["handover"]]
 done = subprocess.run(argv, env=dict(executor.CHILD_ENV), capture_output=True, text=True)
@@ -202,14 +202,14 @@ def _claim_on_the_old_venv(root: Path) -> Path:
     for part in ("core", "ports"):
         real = BIN.parents[1] / "document_deliverables" / "runs" / part
         shutil.copytree(real, op / "document_deliverables" / "runs" / part, dirs_exist_ok=True)
-    (op / "document_deliverables/support/seat_job.py").write_text(FIRST_STEP.replace("{out}", str(root / "step")))
+    (op / "document_deliverables/support/seat_task.py").write_text(FIRST_STEP.replace("{out}", str(root / "step")))
     (op / "document_deliverables/support/worker_cli.py").write_text("no_subscription\n")
     old = op / "runners" / "tasks" / ".venv"
     venv.rename(old)
     _stamped(repo, old)
     claims = root / "home" / "finisher" / "claims"
     claims.mkdir(parents=True)
-    (claims / f"{JOB}.json").write_text(json.dumps({"job": JOB, "kind": "records", "attempt": 1}))
+    (claims / f"{TASK}.json").write_text(json.dumps({"job": TASK, "kind": "records", "attempt": 1}))
     (root / "home" / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
     _exe(fake / "ops-coordinator-take", f'echo "$@" >> {root}/claim.log')
     _exe(fake / "ops-tasks-venv", f"echo ran >> {root}/venv.log; exit 1")

@@ -41,7 +41,7 @@ from document_deliverables.support.seat_calls import SeatCall
 from document_deliverables.support.seat_home import write_whole
 from document_deliverables.support.worker_cli import WalledWorker
 
-#: The paid route (the live lane sittings a firm's request reaches through seat_job ``run_job`` and
+#: The paid route (the live lane sittings a firm's request reaches through seat_task ``run_job`` and
 #: sitting_lanes ``run_lane``: negotiation, demand):
 #: it runs a model on the key it is given and does not call paid_guard.refuse_on_client_key
 #: (paid_guard.py, tests/test_paid_guard.py).
@@ -246,7 +246,7 @@ def sit(s: WorkKindSitting, kind: str, worker: Worker, pause_at: float | None) -
     try:
         if getattr(s.doorway, "no_space", False):
             return "no_space"  # held: SMD frees the volume; the next sitting goes on from the same place
-        return sitting.ending(s, st, task_id)  # ``finished`` (seat_job ``ending``) when the runner job is done
+        return sitting.ending(s, st, task_id)  # ``finished`` (seat_task ``ending``) when the runner job is done
     finally:
         st.conn.close()
 

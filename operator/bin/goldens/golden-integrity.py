@@ -430,6 +430,14 @@ def own_tests(f: Family, py: Path, cap: Path | None, ov: Path | None = None) -> 
     return []
 
 
+#: Where the names a program calls things by meet the names they are said and stored under.
+TRANSLATORS = (
+    "connectors/_contract/records_contract/both_names.py",
+    "bin/lib/seat_names.py",
+    "contracts/client-settings-names.yaml",
+)
+
+
 def rename_words(work: Path) -> None:
     """The base's code under this PR's names, when this PR is a rename (``scripts/rename/code_words.py``): its
     instrument calls the code by the new names. The recorded answers are not touched, so a rename that changed
@@ -444,6 +452,9 @@ def rename_words(work: Path) -> None:
         if constants.is_file():
             run([*command[:-1], str(constants), "--apply"], work.parent)
         run([*command, "--apply"], work.parent)
+        for part in TRANSLATORS:  # they turn a name a program hears into the one it calls it by, which just changed
+            if (OPERATOR / part).is_file() and (work / part).is_file():
+                shutil.copyfile(OPERATOR / part, work / part)
 
 
 def move_package(tree: Path) -> None:

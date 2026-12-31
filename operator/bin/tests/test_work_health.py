@@ -729,8 +729,8 @@ def test_an_earlier_line_carries_the_id_it_is_closed_by_once():
     owed, said = "01" + "E" * 24, "01" + "F" * 24
     onset = NOW - timedelta(hours=5)
     items = [
-        wh.item(SEAT, "job_hand_step", owed, onset, "Work is owed.", "do", job=owed),
-        wh.item(SEAT, "job_hand_step", said, onset, f"Request {said} is owed.", "do", job=said),
+        wh.item(SEAT, "job_hand_step", owed, onset, "Work is owed.", "do", task=owed),
+        wh.item(SEAT, "job_hand_step", said, onset, f"Request {said} is owed.", "do", task=said),
     ]
     plan = mail.decide(
         items=items,

@@ -20,7 +20,7 @@ wire, the audit rows, every ``daemon.json``, the job files, the child
 launches, the wakes, the log lines, the run dir's files and what the busy
 probe and the lane counts read of it.
 
-The old version is the operator tree ``$TASKS_CROSS_VERSION_OLD`` names
+The old version is the operator tree ``$TASKS_CROSS_VERSION_AS_RELEASED`` names
 (``bin/goldens/cross-version-hosts.py --base <sha>`` extracts the merge-base's
 and runs this file); unset, both sides are this tree, and the file checks the
 instrument itself (a restart at any tick changes nothing a cell records).
@@ -28,8 +28,11 @@ instrument itself (a restart at any tick changes nothing a cell records).
 
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import re
+import shlex
 import subprocess
 import sys
 from collections.abc import Iterable
@@ -49,12 +52,15 @@ from host_matrix_kit import (
     serve,
 )
 from host_matrix_work_kinds import remove
+from records_contract import both_names
 
-OLD_ENV = "TASKS_CROSS_VERSION_OLD"
+OLD_ENV = "TASKS_CROSS_VERSION_AS_RELEASED"
 #: The lanes checked (comma-separated); unset, every lane in ``WORK_KINDS``.
 WORK_KINDS_ENV = "TASKS_CROSS_VERSION_KINDS"
 TESTS = Path(__file__).resolve().parent
 NEW = TESTS.parents[2]
+#: A worker: the python its task is started with, then its own version's program.
+BOOT = "import runpy, sys; sys.executable = sys.argv[1]; del sys.argv[:2]; runpy.run_path(sys.argv[0], run_name='__main__')"
 WORKER = TESTS / "host_cross_version_worker.py"
 #: The lanes whose host this check holds (the families moved onto the one host).
 WORK_KINDS = ("medchron", "demand", "drafting", "library_setup", "litigation", "negotiation")
@@ -116,8 +122,13 @@ def _cases() -> list[tuple[str, int]]:
 
 
 def _pythonpath(tree: Path) -> str:
-    """One version's runner ahead of everything, then this tree's test kit."""
-    roots = [tree / "runners/tasks", *(tree / "connectors" / c for c in ("_sdk", "_contract", "smokeball")), TESTS]
+    """One version's runner ahead of everything, then its own test kit: each calls the code
+    by the names that version has."""
+    roots = [
+        tree / "runners/tasks",
+        *(tree / "connectors" / c for c in ("_sdk", "_contract", "smokeball")),
+        tree / TESTS.relative_to(NEW),
+    ]
     return os.pathsep.join(str(r) for r in roots)
 
 
@@ -136,12 +147,30 @@ class CrossRun(Run):
     def _start(self, worker: tuple[str, Path]) -> None:
         env = {**os.environ, "PYTHONPATH": _pythonpath(worker[1]), "PYTHONDONTWRITEBYTECODE": "1"}
         self.proc = subprocess.Popen(  # noqa: S603 - this tree's own worker, over a fixed argv
-            [sys.executable, str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env
+            [sys.executable, "-c", BOOT, str(self._python(worker[1])), str(worker[1] / WORKER.relative_to(NEW))],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            text=True,
+            env=env,
         )
-        init = {"root": str(self.seat.root), "sock_dir": str(self.seat.sock_dir), "work_kind": self.work_kind_name,
-                "slug": SLUG, "now": self.seat.clock()}  # fmt: skip
-        self._send(init)
+        self._send(self._worker_init())
         self.worker = worker
+
+    def _worker_init(self) -> dict[str, Any]:
+        """What a worker of either version is told: the kind of work goes by the name each one asks for."""
+        kind = self.work_kind_name
+        return {"root": str(self.seat.root), "sock_dir": str(self.seat.sock_dir), "work_kind": kind, "lane": kind,
+                "slug": SLUG, "now": self.seat.clock()}  # fmt: skip
+
+    def _python(self, tree: Path) -> Path:
+        """The python a worker starts its task with, on the worker's own version. The task's environment is an allowed
+        list without ``PYTHONPATH``, so the kit's plain interpreter would run every version's task on this tree."""
+        at = self.seat.root.parent / f"python-{'new' if tree == NEW else 'old'}"
+        at.write_text(
+            f'#!/bin/sh\nPYTHONPATH={shlex.quote(_pythonpath(tree))} exec {shlex.quote(sys.executable)} "$@"\n'
+        )
+        at.chmod(0o755)
+        return at
 
     def stop(self) -> None:
         if self.proc is not None:
@@ -199,6 +228,26 @@ def _run(tmp_path: Path, mp: Any, cell: str, plan: list[tuple[str, Path]]) -> li
         remove(r.sock_dir)
     assert r.n == _ticks(cell), f"{cell} ticked {r.n} times; TICKS says {_ticks(cell)}"
     return json.loads(json.dumps(r.steps, sort_keys=True))
+
+
+def _recorded(steps: Any) -> Any:
+    """A run's record by today's names. Its ids are put back in their real form first: only a real one is ours."""
+    text = re.sub(r"<ULID(\d+)>", lambda m: m[1].zfill(26), json.dumps(steps))
+    return _said_today(json.loads(text))
+
+
+def _said_today(x: Any) -> Any:
+    """What was recorded, with the names a rename changed as they are said today, so only another difference shows."""
+    if isinstance(x, dict):
+        return {":".join(map(both_names.heard, k.split(":"))): _said_today(v) for k, v in both_names.fields(x).items()}
+    if isinstance(x, list):
+        return [_said_today(v) for v in x]
+    if not isinstance(x, str):
+        return x
+    if x.startswith("{") and x.rstrip().endswith("}"):  # a task's file, recorded as its text
+        with contextlib.suppress(ValueError):
+            return _said_today(json.loads(x))
+    return re.sub(r"\w+", lambda m: both_names.heard(m[0]), x)
 
 
 def _diffs(a: Any, b: Any, path: str = "") -> list[str]:
@@ -299,7 +348,7 @@ def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_work_
             got[name] = _run(tmp_path, mp, cell, plan)
     for name in ("old_new", "new_old"):
         allowed, inherited, exact = _reviewed(cell, k, name)
-        found = _judge(_diffs(got["same"], got[name]), allowed, inherited, exact)
+        found = _judge(_diffs(_recorded(got["same"]), _recorded(got[name])), allowed, inherited, exact)
         assert found == [], f"{name}: {cell} restarted after tick {k}"
 
 
@@ -314,6 +363,7 @@ def test_a_host_that_reads_a_folder_differently_fails(tmp_path, monkeypatch, rea
         NEW / "runners/tasks/tasks", mutant / "runners/tasks/tasks", ignore=shutil.ignore_patterns("__pycache__")
     )
     (mutant / "connectors").symlink_to(NEW / "connectors")
+    (mutant / TESTS.relative_to(NEW)).symlink_to(TESTS)
     host = mutant / "runners/tasks/tasks/daemon.py"
     text = host.read_text(encoding="utf-8")
     assert text.count('"task": wake["task"]}') == 1

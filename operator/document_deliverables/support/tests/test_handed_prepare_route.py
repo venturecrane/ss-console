@@ -1,4 +1,4 @@
-"""A firm job request's route on the workspace (handover_job ``to_monitor``): handed to its conversation's lead at
+"""A firm job request's route on the workspace (handed_task ``to_monitor``): handed to its conversation's lead at
 once, its request laid out and nothing pulled or prepared; its runaway stop and conversation written; and a
 chronology's delivery carries its page debit (``chronology_record``). Every value is invented."""
 

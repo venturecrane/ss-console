@@ -1,7 +1,7 @@
 """The client pauses the Operator after a run is offered to the firm's workspace: before the seat gives it, or between
 its take and its writes. The run's program waits, for as long as the pause lasts, and goes on once after the resume.
 
-The program is the real one (seat_job ``run_job``, the real lanes, RealSeat and its answers read as they come); only the
+The program is the real one (seat_task ``run_task``, the real lanes, RealSeat and its answers read as they come); only the
 seat's commands are stood in, on a clock that moves when slept. Every value is made up."""
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from document_deliverables.support.tests.test_negotiation_sitting import ENVELOP
 
 REPO = Path(__file__).resolve().parents[4]
 PAUSED = {"ok": False, "error": "refused", "why": "the Operator is paused on this seat", "code": "seat_paused"}
-#: A weekend, well past the wall of any one run (seat_job ``WALL_S``).
+#: A weekend, well past the wall of any one run (seat_task ``WALL_S``).
 WEEKEND = 60 * 3600.0
 DIGESTS = {"digest": "d" * 64, "plan": "p" * 64}
 

@@ -80,7 +80,7 @@ def run_work_kind(
     task_id: str, *, home: Path, seat: SeatCall, make_worker: Callable[[], Worker], cap_usd: float
 ) -> tuple[str | None, dict[str, Any]]:
     """(the ending, {}) when the job is one of a lane in ``LANE_JOBS``; else (None, the answer of the queue that
-    holds it, or that none does) for seat_job to go on with."""
+    holds it, or that none does) for seat_task to go on with."""
     kept = work_kind_of_home(home)
     if kept is not None:
         return kept.run(task_id, home=home, seat=seat, make_worker=make_worker, cap_usd=cap_usd), {}

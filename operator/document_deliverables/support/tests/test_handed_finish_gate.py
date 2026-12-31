@@ -147,7 +147,7 @@ def test_a_row_taken_between_its_filing_and_its_reply_is_filed_once_and_replied_
 
 
 def test_only_the_monitors_finish_asks_the_hold_and_a_broken_check_is_a_hold(tmp_path: Path, monkeypatch) -> None:
-    """A person's own finish (seat_job --finish-from, run from their task) never asks: their hold is theirs.
+    """A person's own finish (seat_task --finish-from, run from their task) never asks: their hold is theirs.
     FALSIFIER: ask it on every finish and the person who holds the row can never file it."""
     import argparse
 

@@ -74,6 +74,13 @@ def _attempt(d: Any, task_id: str) -> int:
         return 1
 
 
+def _said_today(key: str) -> str:
+    """A kept alert's key with its code and its unit as they are said today. A task under way when a release renamed
+    them holds the old words, and is not alerted a second time for it."""
+    code, colon, unit = key.partition(":")
+    return both_names.heard(code) + colon + both_names.heard(unit)
+
+
 def alert(d: Any, task_id: str, code: str, detail: str = "", *, unit: str = "") -> bool:
     """One proof alert, de-duplicated per (code, attempt) within a day, or per
     (code, ``unit``) when one is named (a reply key: one alert per job state).
@@ -87,7 +94,7 @@ def alert(d: Any, task_id: str, code: str, detail: str = "", *, unit: str = "") 
         return False
     attempt = _attempt(d, task_id)
     st = d._daemon_state(task_id)
-    sent = dict(st.get("proof_alerts") or {})
+    sent = {_said_today(k): at for k, at in (st.get("proof_alerts") or {}).items()}
     key = f"{code}:{unit}" if unit else f"{code}:{attempt}"
     now = d.clock()
     if key in sent and now - float(sent[key]) < REALERT_SECONDS:

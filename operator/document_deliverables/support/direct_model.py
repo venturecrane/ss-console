@@ -29,7 +29,7 @@ that has not ended within its window is cancelled and its unanswered items are a
 runner keeps nothing for them, and each step asks them directly as it reaches them, between its own pause checks.
 
 A BATCH WAIT IS BOUNDED AND DECLARED (2026-12-13). The window is ``window_s`` or the time left before the sitting's
-pause point (``deadline``, seat_chron_job: the claim's wall less sitting.PAUSE_BEFORE_S), whichever is shorter, so
+pause point (``deadline``, seat_chron_task: the claim's wall less sitting.PAUSE_BEFORE_S), whichever is shorter, so
 no batch carries a sitting past its wall; with less than ``MIN_WINDOW_S`` left the round is not submitted and every
 item is ``window_elapsed``. While a batch is waited on, ``on_wait`` is called at its start and every ``WAIT_BEAT_S``
 (each poll looks), and the sitting writes it as a progress note, so the watchers that read a job's progress

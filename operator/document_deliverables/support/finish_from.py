@@ -35,7 +35,7 @@ and leaves nothing to file. An existing folder of a drafting job (a first draft 
 the same way through its own lane (``finish_document``): no take (the drafting lane's job waits queued until
 its delivery stops it), its envelope from the drafting queue, a revision's documents filed as new versions of
 the delivered files with the bytes the dry run read them at (the seat's compare-and-stop refuses a file the
-firm changed since), and the delivery recorded by the drafting lane's own path (seat_job ``deliver``).
+firm changed since), and the delivery recorded by the drafting lane's own path (seat_task ``deliver``).
 """
 
 from __future__ import annotations
@@ -63,7 +63,7 @@ from document_deliverables.support.seat_upload import UPLOAD_PENDING
 #: A sitting's receipts (seat_doorway.py, chron_doorway.py): a finish never files over them.
 FILED = "filed.json"
 #: The finish's own receipts, never mixed with a sitting's: while it exists the job is the finish's
-#: (seat_job ``run_job`` ends ``finish_in_progress``, and the claim's restart guard reads it).
+#: (seat_task ``run_task`` ends ``finish_in_progress``, and the claim's restart guard reads it).
 FINISH_FILED = "finish-filed.json"
 #: A new file sent from the workspace's disk records its begin here, by filing, before its PUT (seat_upload.py).
 BEGUN = "finish-begun"
@@ -436,7 +436,7 @@ def finish_document(task_id: str, *, out: Path, home: Path, seat: SeatCall, clai
     filed for real (a first draft, or a revision's new versions): the same checks
     of the dry run, its envelope read from the drafting queue (the same matter and request), each document
     filed once (a revision's as a new version of the delivered file, refused if the firm changed it since the
-    dry run read it), and the delivery recorded by the drafting lane's own path (seat_job ``deliver``: the
+    dry run read it), and the delivery recorded by the drafting lane's own path (seat_task ``deliver``: the
     queued job stopped, then the recorder's dry run and confirm, which sends the one reply)."""
     from document_deliverables.support import seat_task
 

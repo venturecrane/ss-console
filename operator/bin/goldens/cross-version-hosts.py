@@ -60,15 +60,10 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     gi = _integrity()
     with tempfile.TemporaryDirectory(prefix="hosts-xv-") as tmp:
-        released = gi.extract(a.base, Path(tmp) / "released")  # untouched: its own names for what it stores
-        old = gi.extract(a.base, Path(tmp) / "base")
-        gi.move_package(old)  # a base from before the package was renamed, under the names the test calls
-        gi.rename_words(old)
-        gi.settle_text(old)
+        released = gi.extract(a.base, Path(tmp) / "released")  # untouched: its own names, and its own test kit
         py = Path(a.python) if a.python else gi.runner_venv(OPERATOR, Path(tmp) / "venv")
         run_env = {
             **gi.code_path(OPERATOR),
-            "TASKS_CROSS_VERSION_OLD": str(old),
             "TASKS_CROSS_VERSION_AS_RELEASED": str(released),
         }
         if a.work_kinds:

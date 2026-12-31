@@ -432,6 +432,7 @@ def test_one_request_of_a_conversation_runs_at_a_time(stand: Stand, monkeypatch:
     monkeypatch.setattr(supervisor, "start", lambda _place, row: started.append(row))
     monkeypatch.setattr(supervisor, "running", lambda _rec: True)
     monkeypatch.setattr(supervisor, "orders", lambda _place, _lines: {})
+    monkeypatch.setattr(finish.Route, "open_seat", staticmethod(lambda _rec: stand.seat))
     second = ROW[:-1] + "N"
     stand.seat.add_row(second)
     assert take.take(stand.seat, stand.row_home.with_name(second), stand.settings) == take.TAKEN

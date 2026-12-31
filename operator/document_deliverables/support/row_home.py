@@ -15,7 +15,7 @@ from typing import Any
 
 from records_contract import filing_check
 
-#: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_job``'s ``<home>/matter`` (a file).
+#: Where ``list`` and ``fetch`` lay the case's files out, apart from ``run_task``'s ``<home>/matter`` (a file).
 CASE_FILES = "case-files"
 #: The seat's document class -> the pack's kind that does it. A class whose kind the pack does not
 #: hold ends the job ``kind_not_built:<class>``, which the claim holds and the tick mails: never a skip.
@@ -57,7 +57,7 @@ class File:
 def row_kind(row: dict[str, Any]) -> str:
     """The pack's kind (packs/law_ca/kinds/<kind>) of a row's document: its document class's, else its lane's, ""
     for neither. What its format check (result_check) reads, and its runaway stop after the lane's own
-    (handover_job ``kind_cap_usd``)."""
+    (handed_task ``kind_cap_usd``)."""
     klass = str(row.get("document_class") or "")
     work_kind = str((row.get("envelope") or {}).get("work_kind") or "")
     return KIND_OF.get(klass, klass) if klass else TASK_KINDS.get(work_kind, "")
@@ -185,7 +185,7 @@ def _prepared_rows(home: Path, covered: set[str], read: dict[str, set[int]]) -> 
     if (records / chron_records.MANIFEST).is_file():
         from document_deliverables.support.chron_delivery import (
             matter_rows,
-        )  # it loads seat_job: only where prepare ran
+        )  # it loads seat_task: only where prepare ran
 
         return matter_rows(records, [], covered, read)
     rows = [{"file_id": f, "pages": sorted(read[f])} for f in sorted(covered)]

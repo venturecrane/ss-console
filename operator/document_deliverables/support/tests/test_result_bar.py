@@ -520,7 +520,7 @@ def test_a_small_correction_that_names_no_task_is_debited_too(tmp_path, monkeypa
 
 # -- what the bar loads --------------------------------------------------------------------------------------------------
 
-OLD_ROUTE = ("result_check", "handed_task", "seat_job")
+OLD_ROUTE = ("result_check", "handed_task", "seat_task")
 
 
 def loaded(code: str, *args: str, stdin: str = "") -> tuple[str, set[str]]:

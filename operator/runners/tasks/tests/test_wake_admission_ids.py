@@ -104,6 +104,22 @@ def test_a_resumed_tasks_delivered_wake_is_admitted_after_its_failure(tmp_path):
     assert st["wake_seq"] == 2 and d.wakes_failed == 0
 
 
+def test_a_task_alerted_before_the_rename_is_not_alerted_again(tmp_path):
+    """MUTATION: compare the kept keys as they are written, and SMD is told of one stopped task twice."""
+    from tasks.proof import watch
+
+    gate = _AdmissionGate()
+    d, broker = _wake_daemon(tmp_path, gate.url, script=FAIL_THEN_DELIVER)
+    _submit(d, broker, "01B")
+    assert d.tick() == "failed"
+    kept = d._daemon_state("01B")["proof_alerts"]
+    unit = next(iter(kept)).partition(":")[2]
+    assert unit.startswith("medchron_task:")
+    d._write_state("01B", proof_alerts={k.replace("task", "job"): at for k, at in kept.items()})
+    assert watch.alert(d, "01B", "task_stopped", "again", unit=unit) is False
+    gate.close()
+
+
 def test_a_re_post_of_the_same_wake_keeps_its_id_and_dedupes(tmp_path):
     """A wake the gateway admitted but the daemon never marked consumed (a crash
     between the answer and the write) is posted again under the SAME id, so the

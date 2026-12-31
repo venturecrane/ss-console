@@ -279,7 +279,7 @@ def test_eight_stages_each_waiting_a_full_window_trip_no_watcher(tmp_path: Path,
             notes.append((clock.t, marker))
             todo.pop(0)
         walls.append((start, clock.t))
-        notes.append((clock.t, marker))  # the sitting's ending note (seat_chron_job run_chron)
+        notes.append((clock.t, marker))  # the sitting's ending note (seat_chron_task run_chron)
         ended_on.append(marker)
         clock.t += PICKUP_S
     assert len(waited) == 8 and all(w >= DM.BATCH_WINDOW_S or cut[s] for s, w in waited.items()), waited

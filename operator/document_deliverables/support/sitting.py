@@ -10,7 +10,7 @@ job (seat_take.py) and lays out its inputs; this module is what every lane share
   wall (the running step stops at its next boundary and the sitting ends ``continue:<marker>``), and a
   run with no time left or every account at its usage limit ending the sitting at once (sitting_end.py);
 - the ending the pickup reads (bin/ops-workrunner-run): ``continue:``, ``waiting_usage:``,
-  ``cost_limit:<setting>`` (held, mailed to team@, never a question to the firm), or seat_job's own;
+  ``cost_limit:<setting>`` (held, mailed to team@, never a question to the firm), or seat_task's own;
 - what a job that did not finish tells the seat: nothing for a pause or a usage wait; a question the kind
   asks is never sent to the firm (its answer cannot be read by code yet) but held for SMD,
   ``needs_smd:<code>``, the take kept with its last note; a true could-not ends the seat row failed with
@@ -42,7 +42,7 @@ from document_deliverables.support.seat_calls import SeatCall
 from document_deliverables.support.seat_errors import unreachable
 from document_deliverables.support.seat_take import paused_s
 
-#: The drain is asked this long before the claim's wall (seat_job WALL_S, counted from this process's start).
+#: The drain is asked this long before the claim's wall (seat_task WALL_S, counted from this process's start).
 PAUSE_BEFORE_S = 2400
 COST_SETTING = {"cap": "per_job_cap", "allowance": "monthly_budget"}
 MARKER_CHARS = re.compile(r"[^a-z0-9_]+")

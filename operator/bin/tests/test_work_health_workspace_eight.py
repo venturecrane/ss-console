@@ -194,13 +194,13 @@ def test_a_request_smd_closed_with_a_reason_is_no_longer_listed(tmp_path: Path) 
     given = "".join(f"EIGHT {r} confirm 60 person:still_wrong -\n" for r in (ROW, OTHER))
     kept = f"PREFERENCE {int(NOW.timestamp())} {ROW} not_kept\n"
     close("another-firm")
-    assert sorted((i.kind, i.job) for i in _look(tmp_path, given + kept)[0]) == [
+    assert sorted((i.kind, i.task) for i in _look(tmp_path, given + kept)[0]) == [
         (eight.GIVEN_KIND, ROW),
         (eight.GIVEN_KIND, OTHER),
         (prefs.KIND, ROW),
     ]
     close("example-firm")
-    assert [i.job for i in _look(tmp_path, given + kept)[0]] == [OTHER]
+    assert [i.task for i in _look(tmp_path, given + kept)[0]] == [OTHER]
     # One still open is listed all the same: closing it here stops nothing on the workspace.
     (still,) = _look(tmp_path, f"EIGHT {ROW} worker {3 * HOUR} open -\n")[0]
-    assert (still.kind, still.job) == (eight.STALLED_KIND, ROW)
+    assert (still.kind, still.task) == (eight.STALLED_KIND, ROW)

@@ -1,6 +1,6 @@
 """Carry one medical chronology waiting on a firm's seat through the work runner, in the firm's workspace.
 
-Called by seat_job ``run_job`` for a job of the chronology lane's own queue (a
+Called by seat_task ``run_task`` for a job of the chronology lane's own queue (a
 chronology whose lane the seat's old route no longer runs waits there,
 ``lane_unproven``). One SITTING is one run of this driver, inside the claim's
 wall clock; a chronology of thousands of pages takes several.

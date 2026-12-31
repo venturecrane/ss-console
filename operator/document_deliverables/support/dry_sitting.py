@@ -10,7 +10,7 @@
     python -m document_deliverables.support.seat_task --dry --negotiation --files <id,id,...>
         --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
 
-The same code a real sitting runs (seat_job ``run_job``, seat_chron_job ``run_chron``): the envelope read
+The same code a real sitting runs (seat_task ``run_task``, seat_chron_task ``run_chron``): the envelope read
 from the seat (a job's queue file, or the envelope its job dir still keeps), or built from the matter and
 the request words given; the client record and its other names, the limits and the allowance, the matter
 pulled into the workspace and its records laid out, the real kind through the real runner with the worker

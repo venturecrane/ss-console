@@ -1,7 +1,7 @@
 """A document job's dry folder finished for real: new versions of the delivered files, once.
 
 The dry folder is made by the dry seat itself (dry_sitting.py ``DrySeat``) from a revision's own reads, filing and
-delivery (seat_revise.py, seat_doorway.py, seat_job ``deliver``), so the finish reads what a dry run left."""
+delivery (seat_revise.py, seat_doorway.py, seat_task ``deliver``), so the finish reads what a dry run left."""
 
 from __future__ import annotations
 

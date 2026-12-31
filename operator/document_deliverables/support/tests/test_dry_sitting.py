@@ -290,7 +290,7 @@ def test_a_live_sitting_resumes_only_a_task_the_workspace_itself_holds(
     )
     assert end == want
     if want is None:
-        assert got == {"ok": False, "error": "not_queued"}  # seat_job ends envelope_not_queued
+        assert got == {"ok": False, "error": "not_queued"}  # seat_task ends envelope_not_queued
     assert ("chron_release" in ops) is released
 
 

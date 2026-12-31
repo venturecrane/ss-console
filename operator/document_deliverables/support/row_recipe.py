@@ -6,7 +6,7 @@ route first, its output judged and corrected by the lead against the sources.
     python -m document_deliverables.support.row_recipe news <row home>...    (bin/ops-monitor: an ending the lead has not read)
 
 WHY (2026-12-16). A handed-over chronology was written by a whole agent reading the case. The seat chronology's
-own route (seat_chron_job ``run_chron``) does it for what the recipe costs; the lead now starts it and checks it.
+own route (seat_chron_task ``run_chron``) does it for what the recipe costs; the lead now starts it and checks it.
 
 THE CHRONOLOGY. The seat's route exactly, with its envelope built from the row: the matter, the request's email
 id, and one client as the seat's contact card gives it (``client_names``: name, the card's own last name, birth

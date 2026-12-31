@@ -281,7 +281,7 @@ def recipes_say(tree: ast.AST) -> list[tuple[int, int]]:
 #: Functions that say a name both ways because hearing both is what they do or prove. Any other that did is settled:
 #: it asked by one name and looked at what was stored by the other.
 HEARS_BOTH = {
-    "COLUMN", "LATER_COLUMNS", "_paused_entry", "test_a_binding_that_says_more_than_its_task_is_refused",
+    "COLUMN", "LATER_COLUMNS", "_paused_entry", "_worker_init", "test_a_binding_that_says_more_than_its_task_is_refused",
     "test_a_paused_task_said_in_the_names_before_is_the_same_task",
     "test_a_request_the_seat_stored_under_the_names_before_is_billed_the_same",
     "test_a_task_anchor_is_heard_by_either_name", "test_a_wake_queued_before_the_restart_is_answered_once_whichever_way_it_was_worded",
