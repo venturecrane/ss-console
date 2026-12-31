@@ -147,7 +147,7 @@ class Desk:
         conn = sqlite3.connect(self.db)
         with conn:
             conn.execute("UPDATE smd_owed SET conversation_id=? WHERE request_ref=?", (talk, ref))
-            owed = conn.execute("SELECT id FROM smd_owed WHERE request_ref=?", (ref,)).fetchone()[0]
+            owed = conn.execute("SELECT id FROM smd_owed WHERE request_ref=? AND reason != ''", (ref,)).fetchone()[0]
         conn.close()
         return owed
 
@@ -472,6 +472,31 @@ def test_the_install_not_finished_when_the_undo_arrives(desk) -> None:
     assert desk.undo(kept)["say"] == DONE and desk.store() == {}
 
 
+@pytest.mark.parametrize("again", [False, True])
+def test_a_rule_taken_back_before_it_installs_goes_though_nobody_asks_again(desk, again: bool) -> None:
+    """Asked once, as the reading after a reply asks. FALSIFIER: "wait" was the answer with nothing started, so the rule
+    installed and stayed. ``again``: the email read twice, or a turn that polled, takes nothing back twice."""
+    desk.email(PARALEGAL, RULE)
+    kept = desk.state(RULE, "demand_letter")["proposal_id"]
+    desk.email(PARALEGAL, UNDO, imid=ID2)
+    for _ in range(1 + again):
+        assert desk.undo(kept)["wait"] is True
+    desk.install()  # the rule's own run, and then nothing but the seat's own passes
+    desk.install()
+    assert desk.store() == {} and desk.rules(PARALEGAL) == {kept: rule_undo.GONE}
+    assert len(rb._rows(desk.broker, preference_purge.ACTION_TYPE)) == 1
+
+
+def test_a_rule_taken_back_early_whose_install_then_fails_leaves_nothing(desk) -> None:
+    desk.email(PARALEGAL, RULE)
+    out = desk.state(RULE, "demand_letter")
+    desk.email(PARALEGAL, UNDO, imid=ID2)
+    desk.undo(out["proposal_id"])
+    (desk.broker.establishment.results_dir / f"{out['run_id']}.json").write_text(json.dumps({"status": "rejected"}))
+    preference_purge.read_back(desk.broker)
+    assert [r["text"] for r in smd._proposals(desk.broker)] == [""], "only the mark that its words were let go"
+
+
 @pytest.mark.parametrize(
     ("rule_id", "quote", "to_smd"),
     [
@@ -535,6 +560,11 @@ def test_a_removal_that_did_not_remove_is_a_failure_and_claims_nothing(desk) -> 
     out = desk.undo(kept)
     assert (out["accepted"], out["technical"]) == (False, True)
     assert rb._rows(desk.broker, preference_purge.ACTION_TYPE) == []
+    [item] = smd_owed.open_items(desk.db)["owed"]
+    told = f"{out['reason']}; undo it by hand, send them nothing; from {PARALEGAL}"
+    assert item["request_ref"] == ID2 and item["detail"] == f"a rule to undo; not done: {told}", (
+        "one item, the turn's own"
+    )
     owed = desk.hand(ID2, "demand_letter")
     assert "no longer applies" not in desk.deliver(owed)["text"]
 
@@ -781,6 +811,8 @@ def test_a_word_in_bold_or_a_link_changes_nothing_about_the_sentence(desk, marku
         "<pre>Mine.\n\n-----Original Message-----\nFrom: Op\nTHEIRS\n</pre>",
         '<div style="white-space: pre-wrap">Mine.\nOn Mon, Dec 28, 2026 Op wrote:\nTHEIRS</div>',
         "<div>Mine.</div><hr><div><b>From:</b> Op<br>THEIRS</div>",
+        "<pre>&gt; THEIRS\n\nMine.\n\n&gt; THEIRS\n</pre>",
+        "<div>Mine.</div><div>---------- Forwarded message ---------<br>From: Pat<br>THEIRS</div>",
     ],
 )
 def test_quoted_words_are_never_the_senders_own(body: str) -> None:

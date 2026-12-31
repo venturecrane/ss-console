@@ -35,7 +35,14 @@ person's address:
   store walled per person and so is covered by the first item;
 * their rows in the per-sender daily count ``smd/sender_daily.db`` on the
   volume (``sender_enrollment.daily_limit``), keyed by the sha256 of their
-  address (:func:`sender_hash`).
+  address (:func:`sender_hash`);
+* in the broker's own database, ``audit/audit.db`` on the volume: every row of
+  ``pending_rules`` of kind ``rule_held`` they wrote or that is about their own
+  work (up to 20,000 characters of their email), deleted; their address as the
+  ``person`` of a delivered document (``handover_deliveries.files_json``), taken
+  out of the row; and their address in what SMD was told (``smd_owed.detail``),
+  replaced by ``(removed)``. A rule already installed is the client's and stays
+  until ``preference_purge`` removes it.
 
 ``person_orphans.py`` lists the walled-store directories that belong to nobody
 listed now, by slug and count, through the same no-follow helpers.
@@ -44,7 +51,9 @@ Rows are deleted with ``PRAGMA secure_delete`` on, a database a row was deleted
 from is then VACUUMed (an older copy of a row the seat updated earlier sits on a
 free page secure_delete never saw), and the write-ahead log truncated
 afterwards, so the bytes are gone rather than left where a raw read of the file
-would still find them.
+would still find them. The broker's database is not VACUUMed: it holds the
+hash-chained ledger, read in row order, and the broker is writing to it. There
+an older copy of a row may lie on a free page until that page is used again.
 
 WHAT IS KEPT, the NAMED-RETAINED SET (not deleted here, by decision; the purge
 report and the probe never claim them):
@@ -55,7 +64,8 @@ report and the probe never claim them):
 * the mail itself, at the mail vendor (their messages and the seat's replies);
 * logs (the seat's log stream and Sentry) and the Fly volume's snapshots;
 * the audit ledger (``audit/`` on the volume): append-only and hash-chained; it
-  holds a hash of an address, never the text;
+  holds a hash of an address, never the text, but for the alert row of each
+  item SMD was given, which carries that item's one line and so their address;
 * the enrollment store's attempt rows (``private/codes.db``): a hash of the
   sender, pruned after 48 hours;
 * the enrollment store's removal row (``private/codes.db`` ``removals``): a
@@ -134,6 +144,7 @@ from .nofollow import (
     scan,
     why,
 )
+from .person_named import loaded, without
 
 
 # ---------------------------------------------------------------------------
@@ -216,6 +227,11 @@ class PurgeTargets:
     def sender_daily_db(self) -> Path:
         """The per-sender daily count (``sender_enrollment.daily_limit``)."""
         return self.data_root / "smd" / "sender_daily.db"
+
+    @property
+    def broker_db(self) -> Path:
+        """The broker's database (``seat_layout.AUDIT_VOLUME_DB``)."""
+        return self.data_root / "audit" / "audit.db"
 
 
 @dataclass
@@ -423,6 +439,9 @@ KNOWN_TABLES: frozenset[str] = frozenset(
         "help_threads",
         "help_events",
         "sender_daily",
+        "pending_rules",
+        "handover_deliveries",
+        "smd_owed",
     }
 )
 #: Every statement key this module runs (a table, or a table's older shape).
@@ -454,6 +473,9 @@ _SELECT = {
     "help_threads": "SELECT rowid FROM help_threads WHERE sender_hash = ?",
     "help_events": "SELECT rowid FROM help_events WHERE sender_hash = ?",
     "sender_daily": "SELECT rowid FROM sender_daily WHERE sender_hash = ?",
+    "pending_rules": "SELECT rowid, instructed_by, subject_json FROM pending_rules WHERE kind = 'rule_held'",
+    "handover_deliveries": "SELECT rowid, files_json FROM handover_deliveries",
+    "smd_owed": "SELECT rowid, detail FROM smd_owed",
 }
 _DELETE = {
     "peer_preferences": "DELETE FROM peer_preferences WHERE rowid = ?",
@@ -464,7 +486,26 @@ _DELETE = {
     "help_threads": "DELETE FROM help_threads WHERE rowid = ?",
     "help_events": "DELETE FROM help_events WHERE rowid = ?",
     "sender_daily": "DELETE FROM sender_daily WHERE rowid = ?",
+    "pending_rules": "DELETE FROM pending_rules WHERE rowid = ?",
 }
+#: The rows that are not the person's and only name them: the name goes and the row stays.
+_REWRITE = {
+    "handover_deliveries": "UPDATE handover_deliveries SET files_json = ? WHERE rowid = ?",
+    "smd_owed": "UPDATE smd_owed SET detail = ? WHERE rowid = ?",
+}
+
+
+def _broker_rows(conn: sqlite3.Connection, address: str) -> dict[str, list[Any]]:
+    """The held rules they wrote or that are about their work, and the rows of others that name them."""
+    present, out = _tables(conn), {}
+    if "pending_rules" in present and "kind" in _columns(conn, "pending_rules"):
+        rows = conn.execute(_SELECT[_known("pending_rules")]).fetchall()
+        whose = {rowid: [by, *(loaded(subject) or {}).values()] for rowid, by, subject in rows}
+        out["pending_rules"] = [i for i, named in whose.items() if any(_bare(n) == address for n in named)]
+    for table in (t for t in _REWRITE if t in present):
+        rows = conn.execute(_SELECT[_known(table)]).fetchall()
+        out[table] = [i for i, raw in rows if without(table, raw, address, _bare) != raw]
+    return out
 
 
 def _peer_rows(conn: sqlite3.Connection, address: str) -> dict[str, list[Any]]:
@@ -538,8 +579,12 @@ def _daily_rows(conn: sqlite3.Connection, address: str) -> dict[str, list[Any]]:
     return {"sender_daily": ids}
 
 
-def _delete_rowids(conn: sqlite3.Connection, table: str, ids: Iterable[Any]) -> int:
+def _delete_rowids(conn: sqlite3.Connection, table: str, ids: Iterable[Any], address: str = "") -> int:
     ids = list(ids)
+    if table in _REWRITE:
+        rows = dict(conn.execute(_SELECT[_known(table)]).fetchall())
+        conn.executemany(_REWRITE[_known(table)], [(without(table, rows[i], address, _bare), i) for i in ids])
+        return len(ids)
     for rowid in ids:
         conn.execute(_DELETE[_known(table)], (rowid,))
     return len(ids)
@@ -553,6 +598,9 @@ _LAYER_OF = {
     "replies": "request index (replies)",
     **{t: f"help state ({t})" for t in _HELP_TABLES},
     "sender_daily": "per-sender daily count (sender_daily)",
+    "pending_rules": "rules held for a second reading (pending_rules)",
+    "handover_deliveries": "whose a delivered document was (handover_deliveries)",
+    "smd_owed": "what SMD was told (smd_owed)",
 }
 _RowsOf = Callable[[sqlite3.Connection, str], dict[str, list[Any]]]
 
@@ -565,6 +613,7 @@ def _databases(targets: PurgeTargets) -> list[tuple[Path, str, _RowsOf]]:
         (targets.request_index_db, "request index", _request_rows),
         (targets.help_state_db, "help state", _help_rows),
         (targets.sender_daily_db, "per-sender daily count (sender_daily)", _daily_rows),
+        (targets.broker_db, "the broker's database", _broker_rows),
     ]
 
 
@@ -660,8 +709,8 @@ def _db_work(db: Path, rows_of: _RowsOf, address: str, act: bool) -> Callable[[]
         try:
             conn.execute("PRAGMA secure_delete = ON")
             with conn:
-                done = [[t, _delete_rowids(conn, t, ids)] for t, ids in rows_of(conn, address).items() if ids]
-            if done:
+                done = [[t, _delete_rowids(conn, t, ids, address)] for t, ids in rows_of(conn, address).items() if ids]
+            if done and "audit_log" not in _tables(conn):
                 # secure_delete overwrites what THIS delete frees. A row the
                 # seat UPDATEd earlier (the request index fills in the reply)
                 # left its older copy on a free page under a connection without

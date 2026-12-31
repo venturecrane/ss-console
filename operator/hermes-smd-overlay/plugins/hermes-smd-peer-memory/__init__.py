@@ -346,14 +346,18 @@ def _theirs(clean: dict[str, Any], session_id: str) -> tuple[dict[str, Any], str
     return {**clean, "preference": said, "why": None, "how_to_apply": None}, None
 
 
-def _others(peer: str) -> tuple[str, ...]:
-    """The names the seat's config has for the client's people, this one left out; none when it cannot be read."""
+def _people(peer: str) -> dict[str, tuple[str, ...]]:
+    """The names the seat's config has for this person and for the client's other people (``Speaker.named``,
+    ``Speaker.others``); none when it cannot be read."""
     try:
-        staff = CustomerConfig.from_volume().staff_send_as
+        listed = CustomerConfig.from_volume().people_names
     except Exception:  # noqa: BLE001 — the other checks still stand
         logger.warning("hermes-smd-peer-memory: the client's people were not read", exc_info=True)
-        return ()
-    return tuple(p["name"] for p in staff if p["address"] != peer)
+        return {}
+    return {
+        "named": tuple(name for address, name in listed if address == peer),
+        "others": tuple(name for address, name in listed if address != peer),
+    }
 
 
 def _keep_theirs(clean: dict[str, Any], person: store.Speaker) -> str:
@@ -396,7 +400,7 @@ def _after_the_turn(clean: dict[str, Any], session_id: str, peer: str, wrote: st
             persona_slug=_persona_slug(),
             session_id=session_id,
             wrote=wrote,
-            others=_others(peer),
+            **_people(peer),
         ),
     )
 
@@ -452,7 +456,7 @@ def record_peer_preference_tool(args: dict[str, Any], **kwargs: Any) -> str:
                     session_id=session_id,
                     wrote=wrote,
                     space=space,
-                    others=_others(peer),
+                    **_people(peer),
                 ),
             )
         store.record_preference(

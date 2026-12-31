@@ -6,12 +6,16 @@ reply they got and what they already have here, and says what is still to be kep
 did it once or passed over it. Code checks the reading and acts on it.
 
 * AFTER THE REPLY, NEVER BEFORE IT. :func:`note_sent` marks the email when a reply to one of the client's own people
-  has gone; :func:`sweep`, on the establishment sweeper's thread, reads it once that turn is over. Nothing here can
+  has gone; :func:`sweep`, on a thread of its own beside the establishment sweeper's, reads it once that turn is over. Nothing here can
   hold, change or delay a reply, and nothing here writes to the person.
 * WHERE EACH GOES. How to work with this person: their own notes (``person_notes.KEEP``). How work is made: the one way
   in for rules (``stated_rules.keep``). Both read it a second time. What the Operator may do, or is to do later, is
   neither a note nor a rule: it is SMD's item, so a promise nobody can keep is seen.
-* A READING THAT FAILED is made once more, and then the email is SMD's item. One item an email, whatever is in it.
+* A READING THAT FAILED is made once more, and then the email is SMD's item. One item an email, whatever is in it: what
+  it says is kept on the email's row before it is sent, so sent again after a stop it is the same item. One that cannot
+  be written lets the others go first (:data:`OWED_LATER_SECONDS`).
+* IT NEVER COSTS A CLIENT THEIR ANSWER. It is paid from learning's own share (``cost_breaker.learning``), and waits when
+  that is used. An email that would wait past the week its words are kept is SMD's item instead.
 
 It keeps no store: the email, the reply and these marks are on the email's row in ``shared.request_index``, which is
 emptied of words after a week and purged with the person. SMD's item goes into the audit log too, so it gives the
@@ -32,8 +36,8 @@ from shared import (
     inbound_bodies,
     person_notes,
     reply_reader,
+    reply_text,
     request_index,
-    rule_confirm,
     rule_reading,
     rules_by_hand,
     smd_owed,
@@ -47,10 +51,21 @@ PROMPT = Path(__file__).with_name("own_reply_prompt.txt")
 
 #: The marks on the email's row: a reply went, each try's start, and the end.
 DUE, TRIES, DONE = "after_reply", ("after_reply_1", "after_reply_2"), "after_reply_done"
+#: The mark that holds SMD's item for it, from before it is written.
+OWED = "after_reply_owed"
+#: The most things acted on for one email, each with its own second reading; the rest are in SMD's item.
+ITEMS_MAX = 5
 #: How long before the second try, and how long a turn may go on after its reply before it is read anyway.
 RETRY_SECONDS, TURN_SECONDS = 600.0, 900.0
+#: How long an item that could not be written twice waits between tries.
+OWED_LATER_SECONDS = 3600.0
+#: The age at which an email nothing could be spent on is SMD's: a day before its words are dropped.
+UNREAD_MAX_SECONDS = (request_index.TEXT_RETENTION_DAYS - 1) * 86400.0
+#: An email's item that could not be written: how often, and when next. In memory: a restart tries once more.
+_unwritten: dict[str, tuple[int, float]] = {}
 
 SET, REMOVED = "set", "removed"
+HELD = "held"
 THIS_PERSON, THEIR_WORK, ACT_OR_LIMIT = "this_person", "their_work", "act_or_limit"
 #: What the reading declares of a rule, in the words of ``establish_propose``'s own schema.
 FIELDS = ("about", "kinds", "whose", "reader", "matter")
@@ -76,11 +91,12 @@ def _pieces(own_text: str) -> list[str]:
 
 
 def _said(row: dict[str, Any]) -> str:
-    """What the person wrote themselves. Raises when only part of it is at hand."""
+    """What the person wrote new in this email, as the broker finds it there (``reply_text.own_words``): what they said
+    in an earlier one, quoted below, was read then. Raises when only part of it is at hand."""
     body, text = inbound_bodies.body_for(row["vendor_message_id"]), str(row["request_text"] or "")
     if not body and text.endswith("...") and len(text) > request_index.TEXT_CHARS // 2:
         raise ValueError("the email is longer than what is kept of it")
-    return rule_confirm.requester_text(body or text, row["sender"])
+    return reply_text.own_words(body or text)
 
 
 def _kept(row: dict[str, Any], broker: Callable[..., Any]) -> list[dict[str, Any]]:
@@ -177,17 +193,33 @@ class _Email:
             return "a limit, a time or an act they stated, which nothing here keeps"
         ending = [self.kept[n - 1] for n in item["ends"]]
         tags = [k["tag"] for k in ending if "tag" in k]
+        rules = [k["id"] for k in ending if "id" in k]
         proof = _proof(item, self.pieces)
-        if item["claim"] == SET:
-            if item["about"] == THIS_PERSON and person_notes.KEEP:
-                return self._note(item["rule"], proof, tags)
-            return self._rule(item, proof)
-        if not ending:
-            return "something they want gone, not found here"
-        left = [self._undo(k["id"], proof[0]) for k in ending if "id" in k]
-        return next(filter(None, [*left, self._note(None, proof, tags) if tags else ""]), "")
+        if item["claim"] == REMOVED:
+            none = "something they want gone, not found here"
+            return self._end(rules, tags, proof) if ending else none
+        # Each kind's own route ends what the new one replaces of that kind. What it replaces of the other kind is
+        # ended by the other route, once the new one is in its place.
+        if item["about"] == THIS_PERSON and person_notes.KEEP:
+            kept, why = self._note(item["rule"], proof, tags)
+            tags = []
+        else:
+            kept, why = self._rule(item, proof)
+            rules = []
+            if why == HELD:
+                # Not certain yet: what it would replace stands, and SMD sees that it goes.
+                waits = "a rule still to be read again, and what it replaces is in place"
+                return waits if tags else ""
+        return self._end(rules, tags, proof) if kept else why
 
-    def _note(self, rule: str | None, proof: list[str], tags: list[str]) -> str:
+    def _end(self, rules: list[str], tags: list[str], proof: list[str]) -> str:
+        """End each of these by its own route; what is still in place, or ''."""
+        gone = [self._undo(rule_id, proof[0]) for rule_id in rules]
+        gone += [self._note(None, proof, tags)[0]] if tags else []
+        return "" if all(gone) else "something they want gone, still in place"
+
+    def _note(self, rule: str | None, proof: list[str], tags: list[str]) -> tuple[bool, str]:
+        """``(whether it is kept, or ended, now, what is left for SMD)``."""
         said = json.loads(
             person_notes.KEEP(  # type: ignore[misc] - asked of a seat that keeps notes
                 {"preference": rule, "quote": proof, "replaces": tags},
@@ -196,10 +228,12 @@ class _Email:
                 wrote=self.own_text,
             )
         )
-        kept = said["ok"] or said.get("read") == rule_reading.NOT_A_RULE
-        return "" if kept else "how they want to be worked with, not kept"
+        nothing_said = said.get("read") == rule_reading.NOT_A_RULE
+        why = "" if said["ok"] or nothing_said else "how they want to be worked with, not kept"
+        return bool(said["ok"]), why
 
-    def _rule(self, item: dict[str, Any], proof: list[str]) -> str:
+    def _rule(self, item: dict[str, Any], proof: list[str]) -> tuple[bool, str]:
+        """``(whether the client's rule is kept, what is left for SMD)``, or :data:`HELD` for another reading."""
         # A seat that keeps no notes: what is about one person is the broker's to answer, as in a turn.
         for_them = {"about": stated_rules.ABOUT_PERSON, "kinds": [], "whose": "sender"}
         declared = item.get("declared") or for_them
@@ -208,46 +242,60 @@ class _Email:
             rule["sent_back"] = self.sent_back
         theirs = [k for k in self.kept if k.get("own") and not k["ended"]]
         try:
-            stated_rules.keep(self.broker, rule, self.own_text, theirs)
+            _reading, out = stated_rules.keep(self.broker, rule, self.own_text, theirs)
         except (stated_rules.Refused, stated_rules.Failed) as exc:
             logger.warning("own_reply: a rule was not kept: %s", exc)
-            return "a rule they stated, not kept"
-        return ""
+            return False, "a rule they stated, not kept"
+        if out.get("candidate") or (out.get("held") and not out.get("proposal_id")):
+            return False, HELD
+        return not out.get("declined"), ""
 
-    def _undo(self, rule_id: str, quote: str) -> str:
+    def _undo(self, rule_id: str, quote: str) -> bool:
+        """Whether it is gone, or goes with nobody asking again: the broker keeps a withdrawal it cannot do yet."""
         request = {"action": stated_rules.VERB_UNDO, **self.known}
         try:
             stated_rules.ask(self.broker, {**request, "rule_id": rule_id, "quote": quote})
         except (stated_rules.Refused, stated_rules.Failed) as exc:
             logger.warning("own_reply: a rule was not taken back: %s", exc)
-            return "a rule they want gone, still in place"
-        return ""
+            return False
+        return True
 
 
 def _mark(row: dict[str, Any], key: str) -> None:
     request_index.reading(row["vendor_message_id"], key, time.time())
 
 
-def _owe(row: dict[str, Any], what: str) -> None:
-    ref = row["internet_message_id"] or row["vendor_message_id"]
-    if not rules_by_hand.owe(ref, row["sender"], what[:_WHAT_MAX], smd_owed.KIND_RULE, _DO):
-        raise ValueError("SMD's item was not written")
+def _owe(row: dict[str, Any], what: str, now: float) -> bool:
+    """Write SMD's one item for this email: the first thing said of it, whoever asks again. Whether it is written."""
+    key = row["vendor_message_id"]
+    what = request_index.reading(key, OWED, what[:_WHAT_MAX]) or what[:_WHAT_MAX]
+    ref = row["internet_message_id"] or key
+    if rules_by_hand.owe(ref, row["sender"], what, smd_owed.KIND_RULE, _DO):
+        _unwritten.pop(key, None)
+        return True
+    tries = _unwritten.get(key, (0, 0.0))[0] + 1
+    _unwritten[key] = tries, now + (RETRY_SECONDS if tries == 1 else OWED_LATER_SECONDS)
+    logger.error("own_reply: SMD's item for an email was not written (try %d)", tries)
+    return False
 
 
-def _read(row: dict[str, Any], broker: Callable[..., Any], fields: dict[str, Any]) -> None:
-    """Read one email and act on it. Raises when it was not read, or SMD's item was not written."""
+def _read(row: dict[str, Any], broker: Callable[..., Any], fields: dict[str, Any]) -> str:
+    """Read one email and act on it; what is left for SMD, or ''. Raises when it was not read."""
     own_text = _said(row)
     pieces = _pieces(own_text)
     if not pieces:
-        return
+        return ""
     if len(own_text) > reply_reader.MAX_REPLY_CHARS:
         raise ValueError("too long to read")
     kept = _kept(row, broker)
     asked = message(pieces, str(row["reply"] or ""), kept, fields)
     items = checked(reply_reader.call(asked, PROMPT), len(pieces), kept)
     email, left = _Email(row, own_text, kept, broker), []
+    items, more = items[:ITEMS_MAX], items[ITEMS_MAX:]
+    if more:
+        left.append(f"{len(more)} more things they said that may last, not looked at")
     back = row["readings"].get(rules_by_hand.SENT_BACK)
-    if back and sum("declared" in item for item in items) == 1:
+    if back and sum("declared" in item for item in [*items, *more]) == 1:
         email.sent_back = back
     # What the turn already gave SMD for this email is not given twice.
     has = rules_by_hand.SMD_HAS in row["readings"] and not back
@@ -256,49 +304,53 @@ def _read(row: dict[str, Any], broker: Callable[..., Any], fields: dict[str, Any
         if why and (item["about"] == ACT_OR_LIMIT or not has):
             left.append(f"{why} (sentence {', '.join(map(str, item['lines']))})")
     logger.info("own_reply: read, %d to keep, %d left for SMD", len(items), len(left))
-    if left:
-        _owe(row, "; ".join(left))
+    return "; ".join(left)
 
 
 def _tries(row: dict[str, Any]) -> int:
     return sum(key in row["readings"] for key in TRIES)
 
 
-def _ready(row: dict[str, Any], now: float) -> bool:
+def _ready(row: dict[str, Any], now: float, may_read: bool) -> bool:
+    if OWED in row["readings"]:
+        return now >= _unwritten.get(row["vendor_message_id"], (0, 0.0))[1]
+    if not may_read:
+        return now - row["received_at"] >= UNREAD_MAX_SECONDS
     if tries := _tries(row):
         return now - row["readings"][TRIES[tries - 1]] >= (RETRY_SECONDS if tries == 1 else 0)
     sent = row["opening_at"] or row["received_at"]
     return (row["turn_ended_at"] or 0) >= sent or now - sent >= TURN_SECONDS
 
 
-def _step(row: dict[str, Any], broker: Callable[..., Any], fields: dict[str, Any]) -> None:
-    tries = _tries(row)
-    if tries < len(TRIES):
+def _step(
+    row: dict[str, Any], broker: Callable[..., Any], fields: dict[str, Any], may_read: bool
+) -> None:
+    tries, what = _tries(row), "whether they said something that should last could not be read"
+    if OWED not in row["readings"] and may_read and tries < len(TRIES):
         _mark(row, TRIES[tries])
         try:
-            _read(row, broker, fields)
+            what = _read(row, broker, fields)
         except Exception as exc:  # noqa: BLE001 - whatever stopped it, it was not read
             logger.warning("own_reply: not read (%s: %s)", type(exc).__name__, exc)
             if tries + 1 < len(TRIES):
                 return
-            tries = len(TRIES)
-    if tries == len(TRIES):
-        _owe(row, "whether they said something that should last could not be read")
-    _mark(row, DONE)
+    if not what or _owe(row, what, time.time()):
+        _mark(row, DONE)
 
 
-def sweep(broker: Callable[..., Any], fields: dict[str, Any]) -> int:
-    """Read one waiting email, the oldest that is ready; how many were. Never raises."""
+def sweep(broker: Callable[..., Any], fields: dict[str, Any], may_read: bool = True) -> int:
+    """Read one waiting email, the oldest that is ready; how many were looked at. ``may_read``: whether learning has
+    anything left to spend; without it nothing is read, and SMD's items are still written. Never raises."""
     try:
         now = time.time()
         since = now - request_index.TEXT_RETENTION_DAYS * 86400.0
         rows = request_index.marked(DUE, DONE, since)
-        row = next((r for r in rows if r["sender"] and _ready(r, now)), None)
+        row = next((r for r in rows if r["sender"] and _ready(r, now, may_read)), None)
         if row is None:
             return 0
         replies = request_index.read_reply_texts(since)
         row["reply"] = replies.get(row["readings"][DUE]["sent"]) or row["reply_text"]
-        _step(row, broker, fields)
+        _step(row, broker, fields, may_read)
         return 1
     except Exception:  # noqa: BLE001 - the next pass asks again
         logger.warning("own_reply: the replies sent were not read", exc_info=True)

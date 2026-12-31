@@ -168,23 +168,50 @@ KEPT = [
 ]
 
 
-@pytest.mark.parametrize("to", [REQUESTER, ""], ids=["the seat names whom it writes to", "nobody named"])
+@pytest.mark.parametrize("to", [[REQUESTER], [REQUESTER, REQUESTER.upper()], [], [REQUESTER, "blair@example.test"],
+                                ["blair@example.test", REQUESTER, "sam@example.test"]],
+                         ids=["one person", "one, named twice", "nobody named", "two people", "three"])  # fmt: skip
 def test_a_routine_is_given_the_clients_rules_for_its_kind_before_its_program_starts(
-    slot: Slot, capsys: pytest.CaptureFixture[str], to: str
+    slot: Slot, capsys: pytest.CaptureFixture[str], to: list[str]
 ) -> None:
-    """FALSIFIER: "send the list shorter" is kept, and the scheduled list never hears of it."""
+    """FALSIFIER: "send the list shorter" is kept, and the scheduled list never hears of it; or one person's own way is
+    laid for what goes to two, or left out with nothing on the page saying why."""
     slot.stand.settings["ready_made"][0]["work_kind"] = "stock_list"
     seat = slot.stand.seat
     seat.firm_files |= {WORDING: json.dumps({"rules": KEPT})}
     seat.firm_files[ROSTER] = json.dumps({"attorneys": [{"name": SIGNER, "emails": [REQUESTER]}]})
-    seat.writes_to, seat.ways[to] = to, [["stated", "2026-01-02", "Short.", None]]
+    seat.writes_to, seat.ways[REQUESTER] = to, [["stated", "2026-01-02", "Short.", None]]
+    alone = to in ([REQUESTER], [REQUESTER, REQUESTER.upper()])
     slot.go("delivered")
     assert slot.coordinate(capsys) == "closed:routine_done" and len(slot.began()) == 1
     laid = slot.home / "library/stock_list"
     text = (laid / "rules.txt").read_text()
     assert "(wording, stated on no date): Keep the list to one page." in text and "Oldest" not in text
-    assert (f"(wording, {SIGNER}'s own, stated on no date): Newest first." in text) is bool(to)
-    assert (laid / "person.txt").exists() is bool(to) and (not to or "] Short." in (laid / "person.txt").read_text())
+    assert (f"(wording, {SIGNER}'s own, stated on no date): Newest first." in text) is alone
+    several = f"This goes to {len(to)} people: only the whole client's rules are here."
+    assert (several in text) is (len(to) > 1 and not alone) and ("This goes to" in text) is (several in text)
+    assert (laid / "person.txt").exists() is alone and (not alone or "] Short." in (laid / "person.txt").read_text())
+
+
+@pytest.mark.parametrize(
+    "said", ["Send me the list at 6 on Mondays.", "Copy Blake on it.", "Five lists a month at most."]
+)
+@pytest.mark.parametrize("about", ["act_or_limit", "their_work"])
+def test_a_time_a_recipient_or_a_limit_is_never_among_what_a_routine_is_given(
+    said: str, about: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The reading of what a person asked for gives one to SMD, so none is ever kept for a routine to be handed."""
+    from shared import own_reply, person_notes
+
+    kept: list[Any] = []
+    monkeypatch.setattr(person_notes, "KEEP", lambda *a, **k: kept.append((a, k)))
+    item: dict[str, Any] = {"claim": "set", "about": about, "lines": [1], "rule": said, "ends": []}
+    if about == "their_work":
+        item |= {"rule_about": "something_else", "kinds": [], "whose": "sender", "reader": None, "matter": None}
+    [read] = own_reply.checked(json.dumps({"items": [item]}), 1, [])
+    mail = {"sender": REQUESTER, "vendor_message_id": "m-1"}
+    told = own_reply._Email(mail, said, [], lambda r: kept.append(r)).act(read)
+    assert "limit, a time or an act" in str(told) and kept == []
 
 
 def test_rules_that_cannot_be_read_are_said_and_never_stop_a_routine(

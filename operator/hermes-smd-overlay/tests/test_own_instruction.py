@@ -197,16 +197,41 @@ def test_what_was_only_observed_never_ends_or_weakens_an_instruction(seat, reade
         ("Write to sam@example.test in short lines", True),
         (f"Write to {ROBIN} in short lines", False),
         ("Call them Robin Vale", False),
-        ("Leave out the Sam Leeds estimate", False),
+        ("Leave out the Samson estimate", False),
+        # One name of theirs alone is them, whoever it may also be: what is not kept here SMD or the turn is told of.
+        ("Leave out the Sam Leeds estimate", True),
+        ("Keep Sam's updates short", True),
+        ("Give MAY the total first", True),
+        ("Copy Okafor-Reyes in on nothing", True),
+        ("Give Reyes the short version", True),
+        ("Say what they may do, and number it", False),
+        ("Sign off to them as Robin", False),
     ],
 )
 def test_a_note_never_names_somebody_else(seat, reader, monkeypatch, line, refused):  # noqa: F811
+    """FALSIFIER: only a whole name from the send-as list counted, so a first name alone, and everybody known by the
+    seat's own user list, passed."""
     people = [{"address": ROBIN, "name": "Robin Vale"}, {"address": SAM, "name": "Sam  Lee"}]
-    config = CustomerConfig({"scope": {"staff_send_as": people}})
+    users = [
+        ("may@example.test", "May J. Okafor-Reyes"),
+        ("rob@example.test", "Robin Orr"),
+        (ROBIN, "Robin Vale"),
+    ]
+    listed = [{"email": email, "full_name": name} for email, name in users]
+    config = CustomerConfig(
+        {"scope": {"staff_send_as": people}, "users": [*listed, "x", {"email": 3}]}
+    )
     monkeypatch.setattr(CustomerConfig, "from_volume", classmethod(lambda cls: config))
     out = _told(seat, "Do it that way from now on.", "Do it that way from now on", line)
     assert out["ok"] is not refused
     assert seat.active() == ([] if refused else [line])
+
+
+def test_a_note_whose_line_drops_the_name_they_gave_is_not_kept_either(seat, reader, monkeypatch):  # noqa: F811
+    config = CustomerConfig({"users": [{"email": SAM, "full_name": "Sam Lee"}]})
+    monkeypatch.setattr(CustomerConfig, "from_volume", classmethod(lambda cls: config))
+    out = _told(seat, "Keep Sam's updates short.", "Keep Sam's updates short", "Keep updates short")
+    assert "names somebody else" in _refused(out) and seat.active() == [] and reader.asked == []
 
 
 def test_words_too_long_to_keep_whole_are_never_cut(seat, reader):  # noqa: F811

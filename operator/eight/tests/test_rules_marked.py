@@ -193,15 +193,40 @@ def route(own: Stand, answer: Callable[[], dict[str, Any]]) -> list[tuple[dict[s
     return taken
 
 
-def test_a_stated_rule_is_handed_over_before_the_reply_and_a_lesson_after_it(own: Stand) -> None:
+def test_a_stated_rule_and_a_lesson_are_handed_over_after_the_reply(own: Stand) -> None:
     makes(own, rules=[TAUGHT["learned"], TAUGHT["stated"]])
     taken = route(own, lambda: {"ok": True, "accepted": True, "held": "ab12cd34"})
     assert own.go() == "filed" and own.replies() == ["It is there."]
-    assert [(given["how"], replies) for given, replies in taken] == [("stated", 0), ("learned", 1)]
+    assert [(given["how"], replies) for given, replies in taken] == [("learned", 1), ("stated", 1)]
     for given, _replies in taken:
         said = TAUGHT[given["how"]]
         assert {k: given.get(k) for k in said} == said, "what the Worker wrote, unchanged"
         assert given["owed_id"] == own.row_home.name
+
+
+@pytest.mark.parametrize("many", [1, 3, 40])
+@pytest.mark.parametrize("answers", [True, False], ids=["slow", "slow, and then none"])
+def test_however_slow_the_seat_is_on_a_rule_the_reply_has_gone(own: Stand, many: int, answers: bool) -> None:
+    """The time is counted, not waited. FALSIFIER: give one before the reply, and the client waits its 900 seconds."""
+    clock, went = [0], list[int]()
+
+    def slow() -> dict[str, Any]:
+        clock[0] += 900
+        if not answers:
+            raise TimeoutError("no answer")
+        return {"ok": True, "accepted": True, "held": "ab12cd34"}
+
+    held = own.seat.call
+
+    def call(op: str, **args: Any) -> dict[str, Any]:
+        went.extend([clock[0]] if op == "handover_deliver" else [])
+        return held(op, **args)
+
+    makes(own, rules=[{**TAUGHT["stated"], "rule": f"Rule {n}."} for n in range(many)])
+    taken = route(own, slow)
+    own.patch.setattr(own.seat, "call", call)
+    assert own.go() == "filed" and own.replies() == ["It is there."] and went == [0]
+    assert len(taken) == many * (1 if answers else 2)
 
 
 @pytest.mark.parametrize("fails", ["refused", "no answer"])

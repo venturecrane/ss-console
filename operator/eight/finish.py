@@ -107,7 +107,6 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             record = save.load(home / save.SENT) or self._saved()
             if thread.held_by_person(home):  # taken since, or before a later try at the reply alone
                 raise Stop(HELD)
-            self._teach(replied=False)
             reply.deliver(home, self.seat, record)
         except Stop as why:
             thread.whole(home / SAID, why.say)
@@ -138,14 +137,11 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             save.keep(home / save.PLAN, plan)
         done = save.save_all(home, self.seat, plan)
         record = {"owed_id": owed, "form": plan["form"], "files": done, "answer": [], "message": plan["message"]}
-        record = self._true_now(row, plan["accepted"] | record)
+        record = reply.true_now(self.rec, self.seat, row, plan["accepted"] | record)
         if (home / reply.SINCE).exists() and ops.handover_answered(self.seat, owed_id=owed).get("answered"):
             raise Stop("answered_during_the_last_look")
         save.as_they_are(self.seat, plan, done)  # always: the listing alone can take minutes
         return record
-
-    def _true_now(self, row: Row, record: dict[str, Any]) -> dict[str, Any]:
-        return reply.true_now(self.rec, self.seat, row, record)
 
     def _nothing_new(self, row: Row) -> None:
         """No email, and no reply of ours, that the Lead has not read: one goes back to it. A reply it has read is no bar:
@@ -165,8 +161,16 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
                 raise Stop(ANSWERED)
             asked(ops.handover_answered(self.seat, owed_id=row.owed_id, reclaim=True))
 
-    def _readied(self, row: Row) -> dict[str, Any]:
-        """The plan of what is saved and said, its documents stripped, accepted and set aside; else what is wrong."""
+    def unfit(self) -> str:
+        """What the save would refuse of the hand-back, before the Checker reads it; "" too where it cannot be told now."""
+        try:
+            self._readied(self._row(), look=True)
+        except Exception as why:  # noqa: BLE001 - whatever stopped the look, the finish looks again
+            return str(getattr(why, "say", ""))
+        return ""
+
+    def _readied(self, row: Row, look: bool = False) -> dict[str, Any]:
+        """The plan of what is saved and said, its documents stripped, accepted and set aside; else, or in a ``look``, why not."""
         if "form" not in (result := self.rec.result()):
             raise Stop("result_unreadable")
         form, message, given = result["form"], str(result.get("message") or "").strip(), result.get("files") or []
@@ -174,12 +178,11 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         wrong += [f"the reply {strip.SAY['ssn']}"] if strip.has_ssn(f"{message}\n{left}") else []
         if form not in FORMS or bool(given) == (form == "answer"):
             wrong.append(f"the form is one of {', '.join(FORMS)}: an answer has no files, and the others have some.")
-        held = self.rec.home / STAGED / "filed"
-        shutil.rmtree(held, ignore_errors=True)
+        shutil.rmtree(held := self.rec.home / STAGED / ("look" if look else "filed"), ignore_errors=True)
         on = {t["id"]: t["matter_id"] or "" for t in row.raw["tasks"]}
         out = [self._file(n, f, held, on, wrong) for n, f in enumerate(given)]
         papers = attach.readied(self.rec.home, self.seat, row, result.get("attach"), wrong)
-        if wrong:
+        if wrong or look:
             raise Stop("not_ready_to_save", "\n".join(f"WRONG: not saved: {w}" for w in wrong))
         shown = [{k: f[k] for k in ("path", "name", "file_id", "base", "task")} for f in out]
         try:
@@ -237,29 +240,27 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         """What the client's emails taught is given; then it is marked as delivered, for the daily sweep and the Coordinator."""
         home = self.rec.home
         shutil.rmtree(home / "inputs", ignore_errors=True)
-        self._teach(replied=True)
+        self._teach()
         thread.whole(home / ".DELIVERED", time.strftime("%Y-%m-%d") + "\n")
         thread.whole(home / "delivered.json", json.dumps({"owed_id": self.rec.row, "at": time.time(), "from": "eight"}))
 
-    def _teach(self, replied: bool) -> None:
-        """What the client's emails taught, each given to the seat, which judges and keeps it (rule_record_stated.py): what
-        a person stated before the reply, once; after it what was learned, and what the seat has not settled. It stops
-        nothing. One that would be lost unseen is left for SMD's hourly list (result_preferences.py)."""
+    def _teach(self) -> None:
+        """What the client's emails taught, each given to the seat, which judges and keeps it (rule_record_stated.py), after
+        the reply: however slow the seat, nothing waits. One not settled is asked for once more; one that would be lost
+        unseen is left for SMD's hourly list (result_preferences.py)."""
         given, done = reply.as_checked(self.rec, "rules") or [], dict(self.rec.state.get("rules") or {})
-        for n, r in enumerate(given if isinstance(given, list) else [given], 1):
-            if done.get(str(n)) or not replied and (str(n) in done or learned(r)):
+        for n, r in [*enumerate(given if isinstance(given, list) else [given], 1)] * 2:
+            if done.get(str(n)):
                 continue
             done[str(n)] = False
             with contextlib.suppress(Exception):  # one that is not as asked for, or got no answer, stops no other
-                asked_for = OPS["handover_rule"].args.split()[1:]
-                named = {k: r[k] for a in asked_for if (k := a.rstrip("?")) in r or k == a}
+                named = {k: r[k] for a in OPS["handover_rule"].args.split()[1:] if (k := a.rstrip("?")) in r or k == a}
                 got = ops.handover_rule(self.seat, owed_id=self.rec.row, **named)
                 told = got.get("to_smd") or got.get("technical") or learned(r)  # refused: SMD has it, or is not to
                 done[str(n)] = bool(got["ok"] and (got["accepted"] or told))
             self.rec.save(rules=done)
-        if replied and (lost := [n for n, settled in done.items() if not settled]):
-            dropped = [{"answer": int(n), "code": "not_kept"} for n in lost]
-            thread.whole(self.rec.home / "preferences-dropped.json", json.dumps(dropped))
+        if lost := [{"answer": int(n), "code": "not_kept"} for n, settled in done.items() if not settled]:
+            thread.whole(self.rec.home / "preferences-dropped.json", json.dumps(lost))
 
 
 def _id(m: dict[str, Any]) -> str:

@@ -19,10 +19,18 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reply_binding as rb
 import test_rule_record_by_smd as smd
-from test_knowledge_kept_examples import AVERY, CAPTION, CAPTION_SAID, DRAFT, _fill, _lesson, desk  # noqa: F401
+from test_knowledge_kept_examples import (  # noqa: F401 - pytest finds the imported fixture by name
+    AVERY,
+    CAPTION,
+    CAPTION_SAID,
+    DRAFT,
+    _fill,
+    _lesson,
+    desk,
+)
 from test_reply_binding import AGENT_UID
 from test_rule_retire_by_smd import seat  # noqa: F401 - pytest finds the imported fixture by name
-from test_staff_rules import ATTORNEY, PARALEGAL, SECOND, UNDO, roster  # noqa: F401 - and this one
+from test_staff_rules import ATTORNEY, PARALEGAL, SECOND, UNDO, roster  # noqa: F401 - pytest finds the imported fixture by name
 
 from workspace_broker import handover_return, preference_purge, rule_held, rule_record_verbs
 from workspace_broker.rule_record_words import RecordRefused

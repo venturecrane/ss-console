@@ -397,7 +397,9 @@ def test_what_a_person_wrote_goes_as_they_wrote_it_whatever_came_in(stand: Stand
 @pytest.mark.parametrize("had", [False, True])
 def test_a_person_goes_on_with_a_save_whose_reply_the_system_was_looking_over(stand: Stand, had: bool) -> None:
     """The look it had is used; one it had not is not waited for."""
-    works = lambda: stand.back("new_document", "As it was.", {"path": stand.work(), "folder_name": "Work"})  # noqa: E731
+
+    def works():
+        return stand.back("new_document", "As it was.", {"path": stand.work(), "folder_name": "Work"})
 
     def listed() -> None:
         row = thread.still_ours(stand.seat, stand.row_home)

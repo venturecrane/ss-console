@@ -181,6 +181,20 @@ def test_a_rule_not_recorded_is_the_agents_and_an_install_failure_is_the_brokers
     assert sorted(r["kind"] for r in _open(db)) == ["rule_install_failed", "rule_not_recorded"]
 
 
+@pytest.mark.parametrize("session", ["agent:main:telegram:dm:7001", "20261230_x1"])
+def test_a_rule_said_in_a_chat_is_recorded_by_its_session_and_nothing_else_is(owed_seat, session) -> None:
+    """FALSIFIER: the broker refused every reference but an email's, so SMD was never told of it."""
+    broker, db, _yaml, _q = owed_seat
+    ref = f"{smd_owed.CHAT_REF}{session}"
+    for detail in ("one", "one", "two"):
+        out = call(broker, "smd_owed_record", pid=1, uid=AGENT_UID, kind="rule_stated", request_ref=ref, detail=detail)
+        assert out["ok"] and out["smd_told"] is True
+    assert [(r["kind"], r["request_ref"]) for r in _open(db)] == [("rule_stated", ref)] * 2
+    for kind, bad in (("help_question", ref), ("rule_stated", session), ("rule_stated", "session:a b")):
+        with pytest.raises(ValueError):
+            smd_owed.record_verb(broker, "x", {"kind": kind, "request_ref": bad}, 1, 0)
+
+
 @pytest.mark.parametrize("kind", [smd_owed.KIND_RULE, smd_owed.KIND_NEEDS_PERSON])
 def test_a_rule_to_record_is_smds_own_task_and_pages_nobody(owed_seat, kind) -> None:
     """Captain, 2026-12-02: a firm person who states a rule is told once "Got

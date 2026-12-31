@@ -169,6 +169,9 @@ _CODE = re.compile(r"^[a-z_]{1,40}$")
 DETAIL_MAX = 300
 _MESSAGE_ID = re.compile(r"^<?[^\s<>]{3,500}@[^\s<>]{1,250}>?$")
 _TRANSPORT_ID = re.compile(r"^\S{3,600}$")
+#: What leads the ``request_ref`` of a stated rule said in a chat, which has no email: the chat's session follows
+#: (the overlay's ``shared/smd_owed.py`` ``CHAT_REF``). No other kind may be recorded without an email.
+CHAT_REF = "session:"
 #: A matter the seat settled, as a hand-over row's envelope carries it: the connector's id, and its number
 #: where the seat knows it ("" where not). The same column-safe shapes the drafting envelope admits.
 _MATTER_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
@@ -609,7 +612,8 @@ def record_verb(
             raise ValueError("request_ref must be the answered email's id")
         told = owe_not_fulfilled(broker.audit_db_path, append, ref, request.get("code"), **matter)
         return {"ok": True, "smd_told": told}
-    if not _MESSAGE_ID.match(ref):
+    in_chat = kind in STATED_KINDS and ref.startswith(CHAT_REF) and _TRANSPORT_ID.match(ref)
+    if not in_chat and not _MESSAGE_ID.match(ref):
         raise ValueError("request_ref must be the asking email's message id")
     told = record(broker.audit_db_path, append, kind, ref, str(request.get("detail") or ""))
     return {"ok": True, "smd_told": told}

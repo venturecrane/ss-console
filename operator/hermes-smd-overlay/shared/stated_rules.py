@@ -16,7 +16,8 @@ kinds of document and whose. Code never reads a meaning. It does the rest:
   list, the mailbox's own copy of the email, the roster, the thread's work. This module sends what was declared;
 * THE SENTENCE is the broker's, returned as ``say`` only once it is true: after the install run has landed
   (:data:`POLL_DELAYS`), or once the store no longer holds the rule. Nobody is ever told that something was learned;
-* A FAILURE claims nothing and pages SMD once (``rule_stated_unrecorded``). What the agent never declared at all is
+* WHAT IS SAID IN A CHAT, with no email the broker could read it back from, is SMD's to record or undo;
+* A FAILURE claims nothing (``forbid``) and pages SMD once (``rule_stated_unrecorded``). What the agent never declared at all is
   looked for once the reply has gone (``shared.own_reply``), which keeps it by the same way in.
 
 Never raises.
@@ -58,6 +59,9 @@ SAVE_SECONDS = 75.0
 #: How long the turn waits out the intake's converge window: front-loaded, about 100 s in all
 #: (the plugin's ``_INSTALL_POLL_DELAYS``; a pilot install took 20 s).
 POLL_DELAYS: tuple[float, ...] = (0.0, 2.0, 3.0, 5.0, 8.0, 12.0, 15.0, 18.0, 18.0, 18.0)
+#: What the reply may not claim on a turn whose rule was not recorded, and on one whose rule was not taken back.
+NO_PROMISE = {"promise": True}
+NOT_UNDONE = {"promise": True, "undone": True}
 
 #: What the tool declares, and the broker is sent as it was declared.
 DECLARED = ("about", "kinds", "whose", "reader", "matter")
@@ -97,11 +101,12 @@ class Refused(Exception):
         self.no_mailbox = no_mailbox  # the seat is set up without one: never a page
 
 
-def _nothing(what: str, again: str = "") -> dict[str, Any]:
+def _nothing(what: str, forbid: dict[str, Any], again: str = "") -> dict[str, Any]:
     return {
         "say": "none",
         "instruction": f"{what}{again} {rules_by_hand.NONE_INSTRUCTION} Say nothing about how "
         "later work will be done.",
+        "forbid": forbid,
     }
 
 
@@ -213,13 +218,22 @@ def _owe(session_id: Any, why: str, first: list[str]) -> None:
     rules_by_hand.record(session_id, f"rule stated; not the seat's to record: {why}")
 
 
+def _said_in_chat(session_id: Any, entry: dict[str, Any], words: list[str], do: str) -> None:
+    """SMD's item for a rule stated, or taken back, on a turn with no email: the broker reads a person's words from
+    the mailbox alone, so the seat records none said elsewhere. The same words write no other."""
+    what = f"rule stated; said in a chat ({_key(words)})"
+    sender = str(entry.get("sender") or "")
+    if not rules_by_hand.record(session_id, what, do=do, chat_sender=sender):
+        logger.error("stated_rules: neither done nor told to SMD: %s", what)
+
+
 def _not_kept(session_id: Any, why: str, first: list[str], failed: bool = False) -> dict[str, Any]:
     """The end of a rule that could not be recorded: SMD has it, and the reply says nothing about rules."""
     if failed:
         _page(session_id, f"rule stated; not recorded as stated: {why}")
     if first or not failed:
         _owe(session_id, why, first)
-    return _nothing("Not recorded.")
+    return _nothing("Not recorded.", NO_PROMISE)
 
 
 def _theirs(sender: str, broker: Callable[..., Any]) -> list[dict[str, Any]]:
@@ -307,8 +321,8 @@ def propose(
     if for_one_person(args) and person_notes.KEEP:
         note = {"preference": args.get("rule"), "quote": args.get("proof"), "replaces": []}
         return json.loads(person_notes.KEEP(note, session_id=session_id))
-    if not known:
-        return _nothing("Not recorded: this turn has no verified sender and email.")
+    if not known and not entry:
+        return _nothing("Not recorded: this turn has no verified sender and email.", NO_PROMISE)
     said = args.get("proof")
     first = _sent_back(entry, said)
     proof = [
@@ -321,7 +335,10 @@ def propose(
         why = "`proof` is not their exact words from this email" if rule else "`rule` is empty"
         if first:
             return _not_kept(session_id, why, first)
-        return _nothing(f"Not recorded: {why}.", _AGAIN)
+        return _nothing(f"Not recorded: {why}.", NO_PROMISE, _AGAIN)
+    if not known:
+        _said_in_chat(session_id, entry, proof, "record it by hand")
+        return _nothing("Not recorded.", NO_PROMISE)
     item = item_of(known, rule, proof, args)
     if first:
         item["sent_back"] = _key(first)
@@ -332,20 +349,20 @@ def propose(
             entry.setdefault("rules_sent_back", []).append(proof)
             _owe(session_id, "", proof)
             rules_by_hand.note(known["message_id"], rules_by_hand.SENT_BACK, _key(proof))
-            return _nothing(_BACK.format(reading.why.removesuffix(".") + "."))
+            return _nothing(_BACK.format(reading.why.removesuffix(".") + "."), NO_PROMISE)
         if reading.answer == rule_reading.UNREAD:
-            return _nothing(_LATER)
+            return _nothing(_LATER, NO_PROMISE)
         if reading.answer == rule_reading.NOT_A_RULE:
             what = "Not a standing rule: handle what they asked as the request it is."
-            return _nothing(what)
+            return _nothing(what, NO_PROMISE)
         if reading.answer == rule_reading.WRONG:
-            return _nothing("Not recorded.")
+            return _nothing("Not recorded.", NO_PROMISE)
         run_id = str(answer.get("run_id") or "")
         # Already in the store, whoever said it first: there is no run to wait for.
         if not answer.get("installed_at") and (run_id or not answer.get("already_recorded")):
             _installed(broker, run_id, sleep)
         # In force, with no sentence to give: the reply is silent about it, and nobody has anything to do.
-        return _sentence(answer) if answer.get("say") else _nothing("Recorded.")
+        return _sentence(answer) if answer.get("say") else _nothing("Recorded.", NO_PROMISE)
     except (Refused, Failed) as exc:
         return _not_kept(session_id, str(exc), first, failed=isinstance(exc, Failed))
 
@@ -353,13 +370,19 @@ def propose(
 def undo(
     session_id: Any,
     args: dict[str, Any],
+    entry: dict[str, Any],
     known: dict[str, Any],
     broker: Callable[..., Any],
     sleep: Callable[[float], Any] = time.sleep,
 ) -> dict[str, Any]:
     """The tool's whole result for one rule taken back: the broker is asked until the store no longer holds it."""
     if not known:
-        return _nothing("Nothing was undone: this turn has no verified sender and email.")
+        if theirs := own_words(args.get("quote"), entry.get("own_text")):
+            _said_in_chat(session_id, entry, theirs, "undo it by hand")
+            return _nothing("Nothing was undone.", NOT_UNDONE)
+        return _nothing(
+            "Nothing was undone: this turn has no verified sender and email.", NOT_UNDONE
+        )
     words = " ".join(str(args.get("quote") or "").split())  # the broker finds them in the email
     rule_id = str(args.get("rule_id") or "").strip().strip("[]").strip()
     request = {"action": VERB_UNDO, **known, "rule_id": rule_id, "quote": words}
@@ -377,10 +400,10 @@ def undo(
             write = rules_by_hand.record if exc.no_mailbox else _page
             write(session_id, f"a rule to undo; not done: {exc}", do="undo it by hand")
         again = "" if exc.to_smd else _UNDO_AGAIN
-        return _nothing(f"Nothing was undone: {exc}.", again)
+        return _nothing(f"Nothing was undone: {exc}.", NOT_UNDONE, again)
     except Failed as exc:
         _page(session_id, f"a rule to undo; not done: {exc}", do="undo it by hand")
-        return _nothing("Nothing was undone just now.")
+        return _nothing("Nothing was undone just now.", NOT_UNDONE)
 
 
 def propose_tool(
@@ -401,8 +424,8 @@ def undo_tool(
     broker: Callable[..., Any],
 ) -> str:
     """``establish_undo``: :func:`undo` for this turn."""
-    session_id, _entry, known = _turn(kwargs, stash)
-    return json.dumps(undo(session_id, args, known, broker), ensure_ascii=False)
+    session_id, entry, known = _turn(kwargs, stash)
+    return json.dumps(undo(session_id, args, entry, known, broker), ensure_ascii=False)
 
 
 _WHOSE = {
@@ -470,6 +493,8 @@ def emails_note() -> str:
 __all__ = [
     "ABOUT_EMAILS",
     "ABOUT_PERSON",
+    "NOT_UNDONE",
+    "NO_PROMISE",
     "POLL_DELAYS",
     "SAVE_SECONDS",
     "VERB",

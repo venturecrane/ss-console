@@ -8,6 +8,7 @@ nobody) and returned "Got it, we'll do it that way from now on." with no rule re
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import json
 
@@ -112,8 +113,13 @@ def _say(mod, proof, admin=True, message=REQUEST, **args):
 
 
 def _silent(out):
-    """Nothing about rules may be said."""
-    return out["say"] == "none" and "forbid" not in out
+    """Nothing about rules may be said, and no later work promised."""
+    return out["say"] == "none" and out["forbid"] == {"promise": True}
+
+
+def _nothing_undone(out):
+    """Nor may the reply say that a rule is gone."""
+    return out["say"] == "none" and out["forbid"] == {"promise": True, "undone": True}
 
 
 def _records(state):
@@ -460,15 +466,16 @@ def _held(n, **request):
 
 @pytest.fixture
 def sweep(stated, monkeypatch):
-    """One pass of the plugin's own sweeper, as its thread runs it."""
+    """One pass of the plugin's own learning thread, as it runs it: the second, after the letters'."""
     mod, state = stated
     tool = importlib.import_module(f"{mod.__name__}.stated_tools")
     started: list = []
     monkeypatch.setattr(
         tool.lapse_sweeper, "start_sweeper_thread", lambda **kw: started.append(kw["sweep"])
     )
+    monkeypatch.setattr(tool.cost_breaker, "learning", lambda: contextlib.nullcontext(True))
     mod.start_lapse_sweeper()
-    return started[0], state
+    return started[1], state
 
 
 @pytest.mark.parametrize(
@@ -641,7 +648,7 @@ def test_an_undo_that_did_not_happen_claims_nothing_and_tells_smd_once(stated, a
     mod, state = stated
     state["undo"] = [answer]
     out = _undo(mod, rule_id="")
-    assert _silent(out)
+    assert _nothing_undone(out)
     assert "SMD" not in out["instruction"]
     [owed] = state["owed"]
     assert owed["kind"] == smd_owed.KIND_RULE_UNRECORDED and "undo it by hand" in owed["detail"]
@@ -655,7 +662,7 @@ def test_an_undo_left_to_smd_pages_unless_the_seat_has_no_mailbox(stated, no_mai
     refusal = {"ok": True, "accepted": False, "technical": False, "to_smd": True, "reason": "no"}
     state["undo"] = [{**refusal, "no_mailbox": no_mailbox}]
     out = _undo(mod, rule_id="")
-    assert _silent(out)
+    assert _nothing_undone(out)
     [owed] = state["owed"]
     kind = smd_owed.KIND_RULE if no_mailbox else smd_owed.KIND_RULE_UNRECORDED
     assert owed["kind"] == kind and "undo it by hand" in owed["detail"]
@@ -674,6 +681,63 @@ def test_words_the_email_does_not_hold_undo_nothing_and_smd_is_not_told(stated):
     )
 
 
+CLAIMS = (
+    "Done, that rule no longer applies.",
+    "I've removed that rule.",
+    "That rule has been removed.",
+    "The standing instruction is gone now.",
+    "Your preference has been cleared.",
+    "We've dropped the rule about the bills.",
+    "We could not find the file, but that rule is gone.",
+    "I've removed your earlier rule.",
+)
+#: True replies on such a turn: other work undone, a rule said NOT to be, a deadline.
+TRUE = (
+    "I've reverted the draft to Tuesday's version.",
+    "The 30-day deadline no longer applies because the court moved the hearing.",
+    "I have not undone anything yet.",
+    "We haven't removed that rule.",
+    "That rule has not been removed.",
+    "The rule in the court's order is in place until May.",
+    "I cancelled the second copy and went back to how it was laid out.",
+    "The total is on page 2.",
+    "The court lifted the stay.",
+    "I removed the Rule 408 header from the letter.",
+    "I cancelled the rule-408 header.",
+    "I've undone the edit and the letter is back to how it was.",
+    "The draft is back to the way it was.",
+)
+#: True on a turn whose rule was not recorded: a court's rule, by its number.
+NO_PROMISE_MADE = (
+    "I added the Rule 408 header to the demand.",
+    "I have noted the Rule 26 deadline.",
+)
+
+
+@pytest.mark.parametrize("fine", NO_PROMISE_MADE)
+def test_a_courts_rule_is_not_a_standing_rule(fine):
+    assert turn_says.block_problem((turn_says.PROMISE_ENTRY,), fine) == ""
+    assert turn_says.block_problem((turn_says.PROMISE_ENTRY,), "I've saved your new rule.")
+
+
+@pytest.mark.parametrize("claim", CLAIMS)
+def test_a_reply_may_not_say_a_rule_is_gone_when_it_is_not(claim):
+    blocks = (turn_says.result_forbid({"promise": True, "undone": True}),)
+    assert turn_says.block_problem(blocks, f"Hi Pat,\n\n{claim}\n\nThanks,")
+    assert turn_says.block_problem((turn_says.PROMISE_ENTRY,), claim) == ""
+
+
+@pytest.mark.parametrize("fine", TRUE)
+def test_a_true_reply_goes_out_on_a_turn_where_no_rule_went(fine):
+    blocks = (turn_says.result_forbid({"promise": True, "undone": True}),)
+    assert turn_says.block_problem(blocks, f"Hi Pat,\n\n{fine}\n\nThanks,") == ""
+
+
+def test_another_rule_of_the_same_email_that_did_go_keeps_its_own_sentence():
+    blocks = (turn_says.result_forbid({"promise": True, "undone": True}), DONE)
+    assert turn_says.block_problem(blocks, f"Hi Pat,\n\n{DONE}\n\nThanks,") == ""
+
+
 @pytest.mark.parametrize("html", [False, True])
 def test_only_the_required_sentences_are_left_out_of_what_the_content_check_reads(html):
     say = SAY.replace('"x"', '"Open with the $12,400 in bills & cite Rowan v. Vale, 12 Cal.5th 34"')
@@ -682,7 +746,7 @@ def test_only_the_required_sentences_are_left_out_of_what_the_content_check_read
     if html:
         written = say.replace("&", "&amp;").replace('"', "&quot;").replace("'", "&#39;")
         body = f"<p>Hi,</p><p>{written}</p><p>{mine}</p>"
-    left = turn_says.without_says(body, (say, turn_says.forbid_entry("300118", ["brief"])))
+    left = turn_says.without_says(body, (say, turn_says.PROMISE_ENTRY))
     assert "12,400" not in left and "Rowan" not in left and mine in left
     assert turn_says.without_says(body, None) == body
 
@@ -694,3 +758,108 @@ def test_the_seats_sentence_passes_the_replys_other_checks():
     assert (
         reply_could_not.stated_limit(text) in ("", None) and turn_says.tier1_problem(text, "") == ""
     )
+
+
+def test_a_reply_on_an_unrecorded_rule_may_not_promise_later_work():
+    blocks = (turn_says.PROMISE_ENTRY,)
+    good = "Hi Pat,\n\nThe sets are started.\n\nThanks,"
+    assert turn_says.block_problem(blocks, good) == ""
+    for promise in (
+        "We'll do it that way from now on.",
+        "Going forward we will ask about EDR data.",
+    ):
+        problem = turn_says.block_problem(blocks, f"{good}\n\n{promise}")
+        assert problem.startswith("must not promise how later work will be done"), promise
+    # The seat's own sentence, registered because the rule was recorded, goes out.
+    said = "Got it, we'll do it that way from now on."
+    assert turn_says.block_problem((said,), f"Hi,\n\n{said}\n\nThanks,") == ""
+
+
+# -- said in a chat, where there is no email to read it back from ----------------------------------------------
+
+CHAT = "agent:main:telegram:dm:7001"
+
+
+def _chat(mod, words, rule_id=None, session=CHAT):
+    """One turn with a person in a chat: declared as a rule, or as one to take back when ``rule_id`` is given."""
+    mod.on_pre_llm_call(session_id=session, sender_id="7001", user_message=f"Morning. {words}")
+    if rule_id is None:
+        return json.loads(
+            mod._propose({**DECLARED, "rule": RULE, "proof": [words]}, session_id=session)
+        )
+    tool = importlib.import_module(f"{mod.__name__}.stated_tools")
+    return json.loads(tool._undo({"rule_id": rule_id, "quote": words}, session_id=session))
+
+
+@pytest.mark.parametrize(
+    "words", ["Number the pages from now on.", "Tenants get one page, always."]
+)
+def test_a_rule_said_in_a_chat_is_smds_to_record(stated, words):
+    """FALSIFIER: it was dropped with nothing written and nobody told."""
+    mod, state = stated
+    out = _chat(mod, words)
+    assert _silent(out) and _records(state) == []
+    [owed] = state["owed"]
+    assert owed["kind"] == smd_owed.KIND_RULE and owed["request_ref"] == f"session:{CHAT}"
+    assert "record it by hand, send them nothing; from 7001" in owed["detail"]
+
+
+def test_two_rules_of_one_chat_are_two_items_and_one_said_again_is_the_same(stated):
+    """The broker keeps one open item of a kind, reference and detail (``rule_owed_close.record_verb``)."""
+    mod, state = stated
+    for words in ("Number the pages.", "No bold headings.", "Number the pages."):
+        _chat(mod, words)
+    first, second, again = [o["detail"] for o in state["owed"]]
+    assert first == again != second
+
+
+def test_a_rule_taken_back_in_a_chat_is_smds_to_undo(stated):
+    mod, state = stated
+    out = _chat(mod, "Drop the page numbers.", rule_id="9f9f9f9f")
+    assert _nothing_undone(out)
+    assert not [p for p in state["asked"] if p["action"] == stated_rules.VERB_UNDO]
+    [owed] = state["owed"]
+    assert "undo it by hand" in owed["detail"] and owed["request_ref"] == f"session:{CHAT}"
+
+
+def test_words_the_chat_does_not_hold_are_no_rule_of_theirs(stated):
+    mod, state = stated
+    mod.on_pre_llm_call(session_id=CHAT, sender_id="7001", user_message="Thanks, that is all.")
+    given = {**DECLARED, "rule": RULE, "proof": ["Number the pages."]}
+    assert _silent(json.loads(mod._propose(given, session_id=CHAT))) and state["owed"] == []
+
+
+# -- the readers offered are the seat's own --------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("setting", "want"),
+    [
+        ("document_readers: [tenants, board_members]", ["tenants", "board_members"]),
+        ("document_readers: [suppliers]", ["suppliers"]),
+        ("customer_id: x", list(wording_rules_store.READERS)),
+        ("document_readers: [", list(wording_rules_store.READERS)),
+    ],
+)
+def test_the_rule_tool_offers_the_readers_the_seat_lists(
+    seat,  # noqa: F811
+    monkeypatch,
+    tmp_path,
+    setting,
+    want,
+):
+    """FALSIFIER: the law firm's readers were typed in, so a rule for "tenants" could not be declared."""
+    mod, _state = seat()
+    cfg = tmp_path / "customer.yaml"
+    cfg.write_text(f"{setting}\n")
+    monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(cfg))
+    tools = {}
+    mod.register(
+        type("Ctx", (), {
+            "register_tool": lambda _s, **k: tools.update({k["name"]: k["schema"]}),
+            "register_hook": lambda *_a, **_k: None,
+        })()
+    )  # fmt: skip
+    reader = tools["establish_propose"]["parameters"]["properties"]["reader"]
+    assert reader["enum"] == [*want, None]
+    assert ", ".join(want) in reader["description"] and "{" not in reader["description"]

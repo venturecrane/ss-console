@@ -147,10 +147,35 @@ def test_a_question_that_is_not_one_is_refused(ask, wrong: dict) -> None:
 def test_a_scheduled_run_is_answered_for_whom_the_seat_has_it_write_to(
     desk, ask, work: str, skill: str, on: bool
 ) -> None:
-    held = {"name": skill, "enabled": on, "settings": {"scheduled_recipients": f"{SECOND.upper()}, {ATTORNEY}"}}
+    held = {"name": skill, "enabled": on, "settings": {"scheduled_recipients": SECOND.upper()}}
     desk.broker.customer_path.write_text(json.dumps({"personas": [{"skills": [{"name": "another"}, held]}]}))
     assert ask(work=work, scheduled=True)["name"] == (BLAKE if on else "")
     assert ask(work="stock_list", scheduled=True)["name"] == ""
+
+
+def _runs(desk, recipients: str) -> None:
+    held = {"name": "litigation-status", "settings": {"scheduled_recipients": recipients}}
+    desk.broker.customer_path.write_text(json.dumps({"personas": [{"skills": [held]}]}))
+
+
+@pytest.mark.parametrize("order", [(ATTORNEY, SECOND), (SECOND, ATTORNEY, "team@firm.example")])
+def test_a_run_for_several_people_follows_the_whole_clients_rules_and_nobodys_own(desk, ask, order) -> None:
+    """FALSIFIER: the first of them was taken as the person, so everybody's list was written the first one's way."""
+    desk.recorded(ADMIN, "Keep the list to one page.", "litigation")
+    desk.recorded(ATTORNEY, "Group my list by county.", "litigation", whose="sender")
+    _runs(desk, ", ".join(order))
+    notes_read: list = []
+    got = knowledge_for.whole(
+        {"work": "litigation", "scheduled": True}, lambda q: ask(**q), lambda a: notes_read.append(a) or []
+    )
+    assert (got["name"], got["addresses"], got["several"]) == ("", [], len(order))
+    assert words(got) == ["Keep the list to one page."] and got["relationships"] == notes_read == []
+
+
+def test_one_person_written_to_twice_is_still_that_one_person(desk, ask) -> None:
+    _runs(desk, f"{ATTORNEY}, {ATTORNEY.upper()}")
+    got = ask(work="litigation", scheduled=True)
+    assert got["name"] == AVERY and "several" not in got
 
 
 def test_settings_that_cannot_be_read_still_give_the_clients_rules(desk, ask) -> None:

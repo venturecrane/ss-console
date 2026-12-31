@@ -10,13 +10,27 @@ from __future__ import annotations
 import pytest
 
 from shared import msgraph_client
-from shared.reply_text import strip_quoted_reply
+from shared.reply_text import own_words, strip_quoted_reply
 
 DIGEST = (
     "1. matter 2026-PI-101, due 2026-09-20\n"
     "2. matter 2026-PI-102, due 2026-09-21\n"
     "3. matter 2026-PI-103, due 2026-09-22"
 )
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "Mine.\n\nFrom: Dana\nSent: Monday\nTo: Op\nSubject: Re\n\nTHEIRS",
+        "Mine.\n\nOn Mon, Dec 28, 2026 at 9:14 AM Dana <d@firm.example> wrote:\n\n> THEIRS",
+        "> THEIRS\n\nMine.\n\n> THEIRS",
+        "Mine.\n\n---------- Forwarded message ---------\nFrom: Dana\nDate: Mon\n\nTHEIRS",
+    ],
+    ids=["outlook", "gmail", "inline", "forward"],
+)
+def test_own_words_are_only_what_is_new_in_this_email(body):
+    assert own_words(body) == "Mine."
 
 
 def test_outlook_header_block_html():

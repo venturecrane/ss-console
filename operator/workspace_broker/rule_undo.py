@@ -7,7 +7,10 @@
 WHOSE RULES: a person takes back the ones they stated; one of the firm's administrators takes back anybody's. Only a
 rule a person stated themselves (``preference_marker.APPLIED_AS``) is ever listed: one SMD recorded by hand is SMD's to
 remove, and the root intake refuses any other. The list is read from the installed wording store, which holds a rule
-for as long as it applies, with the ones still on their way.
+for as long as it applies, with the ones still on their way and those still held for a second reading.
+
+TAKEN BACK BEFORE IT APPLIES. A held rule ends there and never installs. One already committed is marked on its own row,
+and is removed as soon as it is in the store (``preference_purge.read_back``), whether or not anybody asks again.
 
 THE OPERATOR AGENT PICKS the rule from that list and copies the words that asked. Here the rule must be on this
 sender's list and the words must be ones they wrote in THIS email, above any quoted text (``rule_record_verbs``
@@ -21,11 +24,12 @@ import json
 import time
 from typing import Any
 
-from . import preference_marker, preference_purge, rule_record_verbs, rule_said, rule_store_read
+from . import preference_marker, preference_purge, rule_held, rule_record_verbs, rule_said, rule_store_read
 from .broker_context import BrokerContext
 from .establishment_validation import EstablishmentValidationError, require_address
 from .rule_reach import LEARNED, STATED
-from .rule_reach_said import ForSmd, administrator, attorney_by_email, covers
+from .rule_reach_said import ForSmd, administrator, covers, owner
+from .rule_reach_said import own as own_name
 from .rule_record_stated import may_state, refused
 from .rule_record_words import NotTheirRule, RecordRefused, fold, stands_in
 
@@ -76,16 +80,27 @@ def _on_their_way(broker: BrokerContext) -> list[dict[str, Any]]:
     return out
 
 
+def _held(broker: BrokerContext) -> list[dict[str, Any]]:
+    """The stated rules still held for a second reading. A candidate is shown to nobody, and SMD has one it is to record."""
+    rows = rule_held.open_rows(rule_record_verbs._store(broker).pending)
+    return [
+        {**{k: row["subject"].get(k) for k in ("property", *_REACH)}, "id": row["proposal_id"], "text": row["text"],
+         "instructed_by": row["instructed_by"], "at": "", "how": STATED, "state": "held"}
+        for row in rows if row["payload"].get("how") == STATED and not row["payload"].get("no")
+    ]  # fmt: skip
+
+
 def rules_for(broker: BrokerContext, sender: str) -> dict[str, dict[str, Any]]:
     """Every rule a person stated and everything learned, by id, with whose it is to ``sender`` (``whose``), and
-    whether they gave it (``own``). What was learned about an attorney's own documents is also that attorney's to end."""
-    every, me = administrator(broker, sender), fold(attorney_by_email(sender) or "")
-    found = {r["id"]: r for r in [*_on_their_way(broker), *_installed()] if r["id"]}
+    whether they gave it (``own``; one still held is nothing yet for another to be the same as). What was learned about
+    a person's own documents is also that person's to end. One still held is listed for whoever may end it alone."""
+    every, me = administrator(broker, sender), owner({"attorney": own_name(sender)})
+    found = {r["id"]: r for r in [*_held(broker), *_on_their_way(broker), *_installed()] if r["id"]}
     for r in found.values():
-        r["own"], r["how"] = str(r["instructed_by"] or "").strip().lower() == sender, r["how"] or STATED
-        about_me = r["how"] == LEARNED and bool(me) and fold(str(r["attorney"] or "")) == me
-        r["whose"] = MINE if every or r["own"] or about_me else THEIRS
-    return found
+        gave, r["how"] = str(r["instructed_by"] or "").strip().lower() == sender, r["how"] or STATED
+        about_me = r["how"] == LEARNED and bool(me) and owner(r) == me
+        r["own"], r["whose"] = gave and r["state"] != "held", MINE if every or gave or about_me else THEIRS
+    return {i: r for i, r in found.items() if r["state"] != "held" or r["whose"] == MINE}
 
 
 def _again(broker: BrokerContext, sender: str, found: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
@@ -122,7 +137,7 @@ def list_verb(
                 "id": r["id"],
                 "text": rule_said.quoted(r["text"]),
                 "for": rule_said.wording_rules_store.kinds_said(r["doc_kinds"] or []),
-                "covers": covers(r, attorney_by_email(sender) or ""),
+                "covers": covers(r, own_name(sender)),
                 "whose": r["whose"],
                 "own": bool(r.get("own")),
                 "how": r.get("how") or STATED,
@@ -159,9 +174,17 @@ def _done(broker: BrokerContext, email: dict[str, str], sender: str, rule: dict[
 
 
 def _remove(broker: BrokerContext, rule: dict[str, Any], email: dict[str, str], sender: str) -> dict[str, Any]:
-    """Start the rule's removal, or say it is on its way (``wait``). Raises when an earlier one did not remove it."""
+    """Start the rule's removal, or say it is on its way (``wait``): from then on it goes with nobody asking again. Raises when an earlier one did not remove it."""
     store, rule_id = rule_record_verbs._store(broker), rule["id"]
+    if rule["state"] == "held":
+        row = store.pending.get(rule_id)
+        if row is None or not rule_held.is_open(row):  # read, and kept or let go, since it was listed
+            raise RecordRefused(f"rule {rule_id} was read just now; ask again")
+        rule_held.end(store.pending, row, sender, ended=rule_held.UNDONE)
+        return _done(broker, email, sender, rule)
     if rule["state"] == "pending":
+        rule_held.withdraw(store.pending, rule_id, sender)
+        _done(broker, email, sender, rule)  # kept now, as below
         return {"ok": True, "accepted": True, "wait": True}
     kind = "+".join(rule["doc_kinds"] or [])
     if rule["state"] == "failed":
@@ -173,7 +196,7 @@ def _remove(broker: BrokerContext, rule: dict[str, Any], email: dict[str, str], 
         and runs[0]["done_at"] is not None
         and time.time() - runs[0]["spooled_at"] < preference_purge.WATCH_MAX_AGE_S
     ):
-        raise RecordRefused(f"the run that was to remove rule {rule_id} ended without removing it")
+        raise RecordRefused(preference_purge.NOT_REMOVED.format(rule_id))
     if not runs or runs[0]["done_at"] is not None:
         preference_purge._spool(store, str(rule["property"] or ""), [rule_id], kind, sender)
     _done(broker, email, sender, rule)  # kept now, said only once the store no longer holds the rule

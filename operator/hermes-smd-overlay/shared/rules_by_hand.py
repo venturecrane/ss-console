@@ -40,7 +40,8 @@ NUDGE = (
     "saved, or your emails to everyone here written, from now on, that is a standing rule: call "
     "establish_propose once per rule. It returns the one sentence your reply carries about it. Never ask them which documents, "
     "or tell anyone how to word a rule or a change to one. Say nothing else about the rule: no "
-    "id, no tag, no read-back, no request to confirm and no list of rules. Never say a rule was "
+    "id, no tag, no read-back, no request to confirm, no list of rules, and never a promise about "
+    'later work ("from now on", "going forward") unless that sentence is it. Never say a rule was '
     "changed, removed or undone unless a tool returned the sentence that says so."
 )
 
@@ -89,12 +90,15 @@ def record(
     send: Any = None,
     kind: str = smd_owed.KIND_RULE,
     do: str = "record it by hand",
+    chat_sender: str = "",
 ) -> bool:
     """Record the owed item against this turn's email, ``do`` being what SMD does about it. True only when
-    written."""
+    written. ``chat_sender``: who the turn is with, for one with no email; the item then names the chat."""
     origin = _origin(session_id)
     if origin is None:
-        return False
+        chat = provenance.resolve_session(session_id if isinstance(session_id, str) else None)
+        named = f"{smd_owed.CHAT_REF}{chat}" if chat and chat_sender else ""
+        return bool(named) and owe(named, chat_sender, what, kind, do, send)
     message_id = str(getattr(origin, "message_id", "") or "")
     ref = getattr(origin, "internet_message_id", "") or message_id
     written = owe(ref, str(getattr(origin, "sender_address", "") or ""), what, kind, do, send)

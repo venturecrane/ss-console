@@ -240,6 +240,7 @@ class Speaker:
     wrote: str
     space: str = ""
     others: tuple[str, ...] = ()
+    named: tuple[str, ...] = ()
 
 
 #: :attr:`Kept.answer` beside the second reading's own: a check in code said no, and what they said was ended.
@@ -252,6 +253,7 @@ _TOO_LONG = "`quote` is too long: copy only the words that say it."
 _ANOTHERS = (
     "it names somebody else, and what is kept here is only how to work with the person who wrote."
 )
+_WORD = re.compile(r"\w+(?:['\u2019]\w+)*")
 _ADDRESS = re.compile(r"[\w.+'-]+@[\w-]+(?:\.[\w-]+)+")
 
 
@@ -275,12 +277,27 @@ def rows_of(client: Any, person: Speaker) -> list[dict[str, Any]]:
     )
 
 
-def _names_another(line: str, person: Speaker) -> bool:
-    if any(a.lower() != person.peer_id.lower() for a in _ADDRESS.findall(line)):
+def _names_another(words: str, person: Speaker) -> bool:
+    """Whether ``words`` name somebody else the seat's settings do, by their address, their whole name in any case, or
+    any one part of it written as a name (``will`` is a word, and ``Will`` may be a colleague). An initial names
+    nobody, and a part that is also this person's own is taken as theirs."""
+    if any(a.lower() != person.peer_id.lower() for a in _ADDRESS.findall(words)):
         return True
-    said = " ".join(line.casefold().split())
-    names = (" ".join(name.casefold().split()) for name in person.others)
-    return any(name and re.search(rf"(?<!\w){re.escape(name)}(?!\w)", said) for name in names)
+    said = " ".join(words.split())
+    whole = {name.casefold() for name in person.others}
+    parts = _parts(person.others) - _parts(person.named)
+    return any(_stands_in(name, said.casefold()) for name in whole) or any(
+        _stands_in(p, said) or _stands_in(p.upper(), said) for p in parts
+    )
+
+
+def _parts(names: Sequence[str]) -> set[str]:
+    words = (p for name in names for p in _WORD.findall(name))
+    return {p for p in words if len(p) > 1 and p[0].isupper()}
+
+
+def _stands_in(name: str, words: str) -> bool:
+    return bool(re.search(rf"(?<!\w){re.escape(name)}(?!\w)", words))
 
 
 def keep_stated(
@@ -320,7 +337,7 @@ def keep_stated(
     if line is None:
         record_preference(client, **where, preference=None, replaces=ends)
         return Kept(ENDED, ended=tuple(ends))
-    if _names_another(line, person):
+    if _names_another(f"{line}\n{quote}", person):
         return Kept(REFUSED, why=_ANOTHERS)
     item = {"rule": line, "proof": pieces, "how": STATED}
     item |= {"about": stated_rules.ABOUT_PERSON, "whose": "sender"}

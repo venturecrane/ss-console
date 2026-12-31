@@ -196,6 +196,7 @@ def start_sweeper_thread(
     sweep: Callable[[], SweepResult],
     interval_s: float = DEFAULT_SWEEP_INTERVAL_S,
     stop_event: threading.Event | None = None,
+    name: str = "smd-rule-lapse-sweeper",
 ) -> threading.Thread:
     """Start the daemon loop. Never raises, and never dies of one bad pass.
 
@@ -220,7 +221,7 @@ def start_sweeper_thread(
                     result.skipped,
                 )
 
-    thread = threading.Thread(target=_loop, name="smd-rule-lapse-sweeper", daemon=True)
+    thread = threading.Thread(target=_loop, name=name, daemon=True)
     thread.start()
     return thread
 

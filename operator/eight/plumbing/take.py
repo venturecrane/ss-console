@@ -75,9 +75,8 @@ def related(home: Path, say: Say) -> bool:
     root = home.parent.parent
     going = {h.name for h in home.parent.iterdir() if any((root / "inbox").glob(f"task-monitor-*-{h.name}.md"))}
     same = [h for h in home.parent.iterdir() if h != home and ROW_ID.fullmatch(h.name) and (h / AFTER_CLAIM).is_file()]
-    same = [
-        h for h in same if h.name in going or parseaddr(str(thread._after(h).get("requester") or ""))[1].lower() == who
-    ]
+    by = {h: parseaddr(str(thread._after(h).get("requester") or ""))[1].lower() for h in same}
+    same = [h for h in same if h.name in going or by[h] == who]
     same.sort(key=lambda h: (h.name in going, (h / AFTER_CLAIM).stat().st_mtime), reverse=True)
     for h in same[:20]:
         outs = (root / "outbox").glob(f"task-monitor-*-{h.name}.md")

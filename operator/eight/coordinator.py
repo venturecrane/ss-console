@@ -23,7 +23,7 @@ from eight.plumbing.seat import error_code
 from eight.record import Record, place_from
 
 TRIES, WAIT_S = 30, 60.0
-ROUTINE_DONE, RIGHT = "closed:routine_done", "verdict: right"
+ROUTINE_DONE, RIGHT, BACK = "closed:routine_done", "verdict: right", "This was sent back: fix each WRONG"
 
 
 class ForSmd(Exception):
@@ -137,9 +137,11 @@ class Coordinator:
 
     def make(self, plan: str, again: str = "") -> None:
         self.rec.work.mkdir(parents=True, exist_ok=True)
-        self.step("worker" + again, "worker.md", WORKER, ("The Lead's plan", plan))
+        self.step("worker" + again, "worker.md", WORKER, lead := ("The Lead's plan", plan))
+        if "checker" + again not in self.rec.state["said"] and (back := self.route.unfit()):  # sent back once
+            self.step("worker back" + again, "worker.md", WORKER, lead, (BACK, back))
         new = changes.listed(self.rec, self.route.settings, "worker" + again)
-        found, right = self.checked("checker" + again, ("The Lead's plan", plan), *new)
+        found, right = self.checked("checker" + again, lead, *new)
         if not right:
             self.fix(plan, found, again)
 
@@ -172,11 +174,10 @@ class Coordinator:
         lead = ("The Lead's plan", plan)
         for n in (again, " 2" + again):
             changes.keep_read(self.rec, "fix" + n)
-            fixed = self.step("fix" + n, "worker.md", WORKER, lead, ("This was sent back: fix each WRONG", found))
+            fixed = self.step("fix" + n, "worker.md", WORKER, lead, (BACK, found))
             back = ("The work came back. Check only that each WRONG here was fixed, and what code lists", found)
             new = changes.listed(self.rec, self.route.settings, "fix" + n)
-            given = (lead, back, ("What the Worker changed", fixed), *new)
-            said, right = self.checked("confirm" + n, *given)
+            said, right = self.checked("confirm" + n, lead, back, ("What the Worker changed", fixed), *new)
             if right:
                 return
             found += f"\n\nThe Checker said this after that fix. Put right what it still finds wrong:\n{said}"

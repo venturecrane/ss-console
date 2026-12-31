@@ -67,12 +67,12 @@ seat replies if anyone is owed one. It is over when the seat says the run was
 delivered or failed. A failed one is not told to SMD from here: the seat has its
 ending. Before its program starts, what the Knowledge Base holds for its kind of
 work (`work_kind`) is laid in its folder as for a request: the client's rules, and
-those and the notes of whom the seat's own settings have it write to
-(`library/<kind>/rules.txt` and `person.txt`). A seat that names nobody, and one
-too old to say, gives the client's rules alone. What cannot be read is written down
-as such and stops nothing. No Checker reads a routine, and its program follows only
-what it is written to read there: today neither the litigation list nor the
-negotiation watch reads them.
+those and the notes of the one person the seat's own settings have it write to
+(`library/<kind>/rules.txt` and `person.txt`). A run to several people or to
+nobody named, and a seat too old to say, gives the client's rules alone. What cannot be read is written down
+as such and stops nothing. No Checker reads a routine. The litigation list's email
+follows them, asked for again on the seat where it is written; its files and the
+negotiation watch, made by code alone, do not.
 
 When it ends, and at each look of the Supervisor, the seat is told what each
 request's paid runs cost and which step each belonged to; nothing waits for that.
@@ -92,7 +92,9 @@ says so (`LEAD: AFTER`); code waits, and only for one that came before.
 Does the work in the plan: reads the file, starts from the Library paper, and
 writes the document. Where the system has a ready-made run for the document, it
 starts from that. Some of those runs make the document whole: it is handed back
-as the run left it. Fixes what the Checker sends back, and what the save refuses;
+as the run left it. Before the Checker reads the work, code looks at it as the save
+will (`Route.unfit`: a paper with no folder, a file that does not open, a paper the
+reply cannot carry), and it goes back once with the reason. Fixes what the Checker sends back, and what the save refuses;
 a fix the Checker still finds something wrong in is fixed once more, then it is SMD's.
 
 ## 4. Checker (pages/checker.md)
@@ -197,10 +199,9 @@ work made with it: its measured accuracy, or that its files are handed back
 unchanged. What they refuse goes back to the Worker once, then to SMD, and to
 SMD at once where the run itself stopped. Work the Worker could not make goes to
 SMD at once. What the conversation taught (`rules` in the hand-back) is given to
-the seat, a stated rule just before the reply and a learned one after it. The reply
-never waits for the answer and the verdict never depends on it. One the seat gave no
-answer for is asked again after the reply; still none, and SMD hears of it from the
-hourly triage.
+the seat once the reply has gone, so the reply never waits for it and the verdict
+never depends on it. One the seat gave no answer for is asked again once; still none,
+and SMD hears of it from the hourly triage.
 
 Code lists and the Checker judges: every paragraph of a Word file left out,
 changed or added, beside the ready-made run's file and the client's own copy or,

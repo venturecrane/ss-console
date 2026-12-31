@@ -154,7 +154,7 @@ class FakeSeat:
         self.responsible = SIGNER
         self.ways: dict[str, list[list[str | None]]] = {}  # address -> source, recorded_at, preference, how_to_apply
         self.notes_unread = ""  # why the notes cannot be read
-        self.writes_to = ""  # whom a scheduled run writes to, in the seat's own settings
+        self.writes_to = list[str]()  # everyone a scheduled run writes to, in the seat's own settings
 
     # -- the firm ------------------------------------------------------------------------------------------------
 
@@ -482,8 +482,11 @@ class FakeSeat:
     ) -> dict[str, Any]:
         """The Knowledge Base's own choice, of the firm's files and the notes this seat holds."""
         files = {p[0]: knowledge.rules_of(self.firm_files.get(f"specs/{p[2]}")) for p in knowledge.PARTS}
-        asked = {"work": work, "person": self.writes_to if scheduled else person, "subject": subject}
-        got = knowledge.select(files, knowledge.people_of(self.firm_files.get(ROSTER)) or {}, asked)
+        people = knowledge.people_of(self.firm_files.get(ROSTER)) or {}
+        whom = {knowledge.who_is(to, people)[0]: to for to in self.writes_to} if scheduled else {person: person}
+        several = len(whom) if len(whom) > 1 else 0  # nobody's own: the verb gives the whole client's rules alone
+        asked = {"work": work, "person": "" if several else "".join(whom.values()), "subject": subject}
+        got = knowledge.select(files, people, asked) | ({"several": several} if several else {})
         told = [n for a in sorted(got["addresses"]) for n in knowledge.notes(a, self.ways.get(a, []))]
         return got | {"relationships": [] if self.notes_unread else told, "notes_unread": self.notes_unread}
 

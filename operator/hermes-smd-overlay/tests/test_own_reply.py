@@ -8,11 +8,12 @@ nothing kept and nobody told.
 
 from __future__ import annotations
 
-import ast
+import contextlib
 import json
 import sqlite3
 import time
 from pathlib import Path
+from unittest import mock
 
 import pytest
 
@@ -37,7 +38,7 @@ LIEN = "Stop mentioning the lien and the old invoice in updates until I say othe
 OWN_CASES = json.loads(
     (Path(__file__).parent / "reply_reader" / "own_cases.json").read_text(encoding="utf-8")
 )
-FIELDS = load_plugin("hermes-smd-establishment").stated_tools.PROPOSE_SCHEMA["properties"]
+FIELDS = load_plugin("hermes-smd-establishment").stated_tools.propose_schema()["properties"]
 
 
 def _item(
@@ -57,6 +58,7 @@ def _rule(lines=(1,), **more):
 def seat(monkeypatch, tmp_path):
     monkeypatch.setenv("SMD_REQUEST_INDEX_DB_PATH", str(tmp_path / "requests.db"))
     inbound_bodies._reset_for_tests()
+    own_reply._unwritten.clear()
     state: dict = {"answers": [], "asked": [], "broker": [], "owed": [], "notes": [], "listed": []}
     state |= {"rules": [], "verb": {}, "note": {"ok": True, "ended": []}, "owed_ok": True}
 
@@ -92,17 +94,17 @@ def seat(monkeypatch, tmp_path):
 
 
 def _answered(
-    body, reply="Understood.", sender=PAT, who=RecipientClass.INTERNAL, over=True, to=None
+    body, reply="Understood.", sender=PAT, who=RecipientClass.INTERNAL, over=True, to=None, mid=MSG
 ):
-    """An email came in, its reply went, and its turn ended."""
+    """An email came in, its reply went, and its turn ended. ``mid``: another email's id."""
     request_index.record_inbound(
-        vendor_message_id=MSG, internet_message_id=IMID, sender=sender, subject="s", body=body
+        vendor_message_id=mid, internet_message_id=IMID, sender=sender, subject="s", body=body
     )
-    origin = InboundOrigin(sender_address=sender, message_id=MSG, inbox_id="op@x")
+    origin = InboundOrigin(sender_address=sender, message_id=mid, inbox_id="op@x")
     own_reply.note_sent(origin, to or sender, who, SENT)
-    request_index.record_reply_opening(MSG, f"Hi,\n\n{reply}", sent_message_id=SENT)
+    request_index.record_reply_opening(mid, f"Hi,\n\n{reply}", sent_message_id=SENT)
     if over:
-        request_index.mark_turn_ended(MSG)
+        request_index.mark_turn_ended(mid)
 
 
 def _sweep(state):
@@ -282,9 +284,139 @@ def test_an_item_smd_was_not_given_is_given_later(seat, monkeypatch):
     _answered(LIEN)
     _sweep(seat)
     _later(monkeypatch, own_reply.RETRY_SECONDS + 1)
-    assert _sweep(seat) == 0, "the broker did not write it"
+    assert _sweep(seat) == 1 and _sweep(seat) == 0, "the broker did not write it: not at once"
     seat["owed_ok"] = True
+    _later(monkeypatch, 2 * own_reply.RETRY_SECONDS + 2)
     assert _sweep(seat) == 1 and _sweep(seat) == 0 and len(seat["asked"]) == 2
+
+
+def test_an_item_that_cannot_be_written_lets_the_next_email_be_read(seat, monkeypatch):
+    """FALSIFIER: the oldest email was tried again every pass, and no later one was read for up to a week."""
+    seat["answers"], seat["owed_ok"] = [{"items": [_item("removed", rule="")]}], False
+    _answered("Forget the caption thing.")
+    assert _sweep(seat) == 1
+    _later(monkeypatch, own_reply.RETRY_SECONDS + 1)
+    assert _sweep(seat) == 1 and len(seat["owed"]) == 2, "two tries"
+    _answered(LIEN, mid="AAMk-2")
+    seat["answers"] = [{"items": [_item()]}]
+    _later(monkeypatch, 2 * own_reply.RETRY_SECONDS + 1200)
+    assert _sweep(seat) == 1 and len(seat["notes"]) == 1 and len(seat["owed"]) == 2
+    seat["owed_ok"] = True
+    _later(monkeypatch, 2 * own_reply.RETRY_SECONDS + own_reply.OWED_LATER_SECONDS)
+    assert _sweep(seat) == 1 and _sweep(seat) == 0, "and it is not lost"
+
+
+def test_a_stop_between_the_item_and_its_mark_writes_the_same_item_again(seat, monkeypatch):
+    """The broker writes one item for the same words of the same email (``rule_owed_close.record_verb``). FALSIFIER:
+    the email was read a second time, and what that said of it was a second item."""
+    seat["answers"] = [{"items": [_item("removed", rule="")]}, {"items": [_rule(), _rule()]}]
+    _answered("Forget the caption thing.")
+    real = own_reply._mark
+
+    def stops(row, key):
+        if key == own_reply.DONE:
+            raise SystemExit
+        real(row, key)
+
+    monkeypatch.setattr(own_reply, "_mark", stops)
+    with pytest.raises(SystemExit):
+        _sweep(seat)
+    monkeypatch.setattr(own_reply, "_mark", real)
+    _later(monkeypatch, own_reply.RETRY_SECONDS + 1)
+    assert _sweep(seat) == 1 and _sweep(seat) == 0
+    assert len(seat["owed"]) == 2 and seat["owed"][0] == seat["owed"][1] and len(seat["asked"]) == 1
+
+
+def test_only_so_many_things_are_acted_on_for_one_email(seat):
+    seat["answers"] = [{"items": [_item(lines=[n]) for n in range(1, 9)]}]
+    _answered("\n".join(f"Always do thing {n}." for n in range(1, 9)))
+    _sweep(seat)
+    assert len(seat["notes"]) == own_reply.ITEMS_MAX
+    [owed] = seat["owed"]
+    assert "3 more things they said" in owed["detail"]
+
+
+def test_with_nothing_left_to_spend_an_email_waits_and_is_smds_before_its_words_go(
+    seat, monkeypatch
+):
+    _answered(LIEN)
+    assert own_reply.sweep(seat["ask"], FIELDS, False) == 0 and seat["asked"] == []
+    _later(monkeypatch, own_reply.UNREAD_MAX_SECONDS + 1)
+    assert own_reply.sweep(seat["ask"], FIELDS, False) == 1 and seat["asked"] == []
+    [owed] = seat["owed"]
+    assert "could not be read" in owed["detail"]
+
+
+NOTE = {"tag": "1b1b1b1b", "text": "Leave out the lien.", "ended": False}
+RULE_KEPT = {"id": "9f9f9f9f", "text": "No liens in memos.", "whose": "yours", "own": True}
+NO = {"ok": True, "accepted": False, "technical": False, "to_smd": True, "reason": "x"}
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_a_note_that_takes_the_place_of_a_rule_ends_it_by_the_rules_own_route(seat, refused):
+    """FALSIFIER: only the notes it replaced were ended, so the old rule stayed in force and nobody was told."""
+    seat["rules"], seat["verb"] = [RULE_KEPT], NO if refused else {}
+    seat["answers"] = [{"items": [_item(ends=[1])]}]
+    _answered("Mention the lien to me, just not in memos to me.")
+    _sweep(seat)
+    [undone] = _verbs(seat)
+    assert (undone["action"], undone["rule_id"]) == (stated_rules.VERB_UNDO, "9f9f9f9f")
+    assert [n["replaces"] for n, _ in seat["notes"]] == [[]]
+    assert [("still in place" in o["detail"]) for o in seat["owed"]] == ([True] if refused else [])
+
+
+@pytest.mark.parametrize(
+    ("verb", "note", "ended", "owed"),
+    [
+        ({}, {"ok": True}, True, ""),
+        ({}, {"ok": False}, True, "still in place"),
+        (NO, {"ok": True}, False, "a rule they stated, not kept"),
+        ({"ok": True, "accepted": True, "declined": True}, {"ok": True}, False, ""),
+        ({"ok": True, "accepted": True, "held": "1a"}, {"ok": True}, False, "is in place"),
+        (
+            {"ok": True, "accepted": True, "candidate": True, "proposal_id": "1a"},
+            {"ok": True},
+            False,
+            "is in place",
+        ),
+    ],
+    ids=["ended", "note-refuses", "rule-refused", "no-rule", "held", "candidate"],
+)
+def test_a_rule_that_takes_the_place_of_a_note_ends_it_once_it_is_kept(
+    seat, verb, note, ended, owed
+):
+    seat["listed"], seat["verb"], seat["note"] = [NOTE], verb, note
+    seat["answers"] = [{"items": [_rule(ends=[1])]}]
+    _answered("Everyone's pleadings: each party on its own line.")
+    _sweep(seat)
+    assert [(n["preference"], n["replaces"]) for n, _ in seat["notes"]] == (
+        [(None, ["1b1b1b1b"])] if ended else []
+    )
+    assert [owed in o["detail"] for o in seat["owed"]] == ([True] if owed else [])
+
+
+OLD = "Always copy me."
+QUOTED = {
+    "gmail": f"Thanks.\n\nOn Mon, Dec 28, 2026 at 9:14 AM Pat Doe <{PAT}> wrote:\n\n> {OLD}\n> Pat",
+    "outlook": f"Thanks.\n\nFrom: Pat Doe <{PAT}>\nSent: Monday, December 28, 2026 9:14 AM\nTo: Operator\n"
+    f"Subject: Updates\n\n{OLD}\nPat",
+    "outlook-rule": f"Thanks.\n\n________________________________\nFrom: Pat Doe <{PAT}>\nSent: Monday\n"
+    f"To: Operator\nSubject: Updates\n\n{OLD}",
+    "forward": f"Thanks.\n\n---------- Forwarded message ---------\nFrom: Pat Doe <{PAT}>\nDate: Mon, Dec 28\n"
+    f"Subject: Updates\nTo: Sam <sam@other.test>\n\n{OLD}",
+    "inline": f"On Mon, Dec 28, 2026 at 9:14 AM Operator <op@x.test> wrote:\n\n> Shall I go on?\n\nThanks.\n\n> {OLD}",
+}
+
+
+@pytest.mark.parametrize("app", QUOTED)
+def test_what_they_wrote_in_an_earlier_email_is_not_read_again(seat, app):
+    """Their own earlier instruction, since taken back perhaps, sits quoted under each later reply. FALSIFIER: the
+    whole message was read as said now, so it was kept again after every reply in the thread."""
+    inbound_bodies.note(MSG, QUOTED[app])
+    _answered(QUOTED[app])
+    _sweep(seat)
+    [asked] = seat["asked"]
+    assert "Thanks." in asked.split("REPLY")[0] and OLD not in asked
 
 
 def test_the_turn_is_let_finish_so_what_it_keeps_is_seen(seat, monkeypatch):
@@ -348,25 +480,61 @@ def test_nothing_after_the_reply_can_reach_it(monkeypatch):
     assert own_reply.sweep(down, FIELDS) == 0
 
 
-def test_the_relay_marks_every_reply_it_sent_and_the_sweeper_reads_them():
-    """FALSIFIER: built and called by nobody."""
-    plugins = Path(__file__).parent.parent / "plugins"
-    sent = (plugins / "hermes-smd-reply" / "relay_sent.py").read_text(encoding="utf-8")
-    [body] = [n for n in ast.parse(sent).body if getattr(n, "name", "") == "sent"]
-    calls = [ast.unparse(n) for n in body.body]
-    at = next(i for i, c in enumerate(calls) if c.startswith("own_reply.note_sent("))
-    assert "transmitted = True" in calls[at - 1], (
-        "once it is on the wire, and before anything can fail"
-    )
+@pytest.mark.parametrize("error", [None, RuntimeError])
+def test_a_reply_is_committed_and_on_the_ledger_before_it_is_marked(monkeypatch, error):
+    """FALSIFIER: the mark was made between the send and both, outside what traces a fault there, so a fault in it left
+    the email free to be answered twice."""
+    relay_sent = load_plugin("hermes-smd-reply").relay_sent
+    did: list[str] = []
+
+    class Plugin:
+        """The plugin's own names, each saying it was called."""
+
+        _CURRENT_CALL = _ACT_BODIES = _WORKING_DRAFTS = mock.Mock()
+
+        def __getattr__(self, name):
+            return lambda *_a, **_k: did.append(name)
+
+    def note_sent(*_a):
+        did.append("marked")
+        if error:
+            raise error("the index is gone")
+
+    monkeypatch.setattr(relay_sent, "_plugin", Plugin())
+    monkeypatch.setattr(relay_sent, "sent_metadata", lambda *_a: {})
+    monkeypatch.setattr(relay_sent.own_reply, "note_sent", note_sent)
+    monkeypatch.setattr(relay_sent.reply_sent, "notify", lambda *_a: did.append("notified"))
+    origin = InboundOrigin(sender_address=PAT, message_id=MSG, inbox_id="op@x")
+    relay_sent.sent("s", origin, "k", PAT, "", ("Hi", ""), (None, None), "m", "a", None, True)
+    assert did == ["_commit_reply", "_emit_reply_event", "marked", "notified", "_discard_drafts"]
+
+
+def _threads(monkeypatch, may):
+    """The establishment plugin's threads as it starts them, each ``(name, its pass)``, and what learning ran."""
     tools = load_plugin("hermes-smd-establishment").stated_tools
-    ran = []
-    tools.stated_rules = type("S", (), {"keep_held": staticmethod(lambda _a: ran.append("held"))})
-    tools.own_reply = type("O", (), {"sweep": staticmethod(lambda _a, f: ran.append(sorted(f)))})
-    tools.lapse_sweeper = type(
-        "L", (), {"start_sweeper_thread": staticmethod(lambda sweep, interval_s: sweep())}
-    )
-    assert tools.start_sweeper(lambda: "own pass", 1.0) == "own pass"
-    assert ran == ["held", sorted(FIELDS)]
+    threads, ran = [], []
+    monkeypatch.setattr(tools.stated_rules, "keep_held", lambda _a: ran.append("held"))
+    monkeypatch.setattr(tools.own_reply, "sweep", lambda _a, f, m: ran.append((sorted(f), m)))
+    monkeypatch.setattr(tools.cost_breaker, "learning", lambda: contextlib.nullcontext(may))
+
+    def start(*, sweep, interval_s, name="letters"):
+        threads.append((name, sweep))
+        return name
+
+    monkeypatch.setattr(tools.lapse_sweeper, "start_sweeper_thread", start)
+    assert tools.start_sweeper(lambda: ran.append("letters"), 1.0) == "letters"
+    return threads, ran
+
+
+@pytest.mark.parametrize("may", [True, False])
+def test_a_letter_to_staff_never_waits_for_learning(monkeypatch, may):
+    """FALSIFIER: one thread ran both, so the pass after a slow reading was when the next letter went. With nothing
+    left to spend, no held rule is claimed (each claim is one of its few offers) and SMD's items still go."""
+    [(_one, letters), (name, learn)], ran = _threads(monkeypatch, may)
+    letters()
+    assert ran == ["letters"] and name == "smd-learning"
+    assert learn().touched == 0
+    assert ran[1:] == [*(["held"] if may else []), (sorted(FIELDS), may)]
 
 
 def test_the_notes_listed_are_theirs_with_those_just_ended(tmp_path):

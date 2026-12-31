@@ -342,9 +342,7 @@ def test_the_look_changes_nothing_of_what_was_checked_but_the_reply(own: Stand, 
     during(own, "send_file", lambda: own.seat.add_file("Answer.pdf", b"answer"))
     own.does["checker"] = lambda: "Good.\nVERDICT: RIGHT"
     kept: list[Any] = []
-    own.patch.setattr(
-        Route, "_teach", lambda self, replied: replied and kept.extend(reply.as_checked(self.rec, "rules"))
-    )
+    own.patch.setattr(Route, "_teach", lambda self: kept.extend(reply.as_checked(self.rec, "rules")))
 
     def look() -> str:
         if older:

@@ -588,6 +588,18 @@ class CustomerConfig:
             out.append({"address": norm, "name": name.strip()})
         return out
 
+    @property
+    def people_names(self) -> list[tuple[str, str]]:
+        """``(address, name)`` of each person the settings name: the ``users``, then those the Operator may send as."""
+        users = self._data.get("users")
+        listed = [(u.get("email"), u.get("full_name")) for u in users or () if isinstance(u, dict)]
+        listed += [(p["address"], p["name"]) for p in self.staff_send_as]
+        return [
+            (unicodedata.normalize("NFC", a).strip().lower(), " ".join(n.split()))
+            for a, n in listed
+            if isinstance(a, str) and isinstance(n, str) and n.strip()
+        ]
+
     def staff_send_as_entry(self, address: object) -> dict[str, str] | None:
         """The ``scope.staff_send_as`` entry for ``address`` (exact, case-
         insensitive), or ``None``. Fail-closed on a non-string address."""
@@ -775,10 +787,11 @@ class CustomerConfig:
     def sticky_stop(self) -> dict[str, Any]:
         """Return the ``safety.sticky_stop`` mapping (ADR 0062 cost breaker).
 
-        Authored keys (both optional; platform defaults apply when absent —
+        Authored keys (all optional; platform defaults apply when absent —
         these are integrity controls per ADR 0035, so unauthored means the
         default, never fail-open): ``cost_cap_daily_cents`` (the daily
-        spend ladder base, default 5000) and ``inbound_daily_cap`` (webhook-
+        spend ladder base, default 5000), ``learning_share_pct`` (what learning may use
+        of it, default 10) and ``inbound_daily_cap`` (webhook-
         gate routed-wake cap, default 200). Absent ⇒ ``{}``.
         """
         safety = self._data.get("safety") or {}

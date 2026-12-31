@@ -1826,6 +1826,71 @@
       ]
      }
     },
+    "operator/workspace_broker/knowledge_for.py::_broker": {
+     "behaviour": {
+      "empty-reply/ascii": "raise JSONDecodeError connects=1",
+      "fault-after-send/ascii": "raise JSONDecodeError connects=1",
+      "no-socket/ascii": "raise FileNotFoundError connects=1",
+      "non-json/ascii": "raise JSONDecodeError connects=1",
+      "not-ok/ascii": "return value:dict 7a6b2b49e18f1b62 connects=1",
+      "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
+      "refused/ascii": "raise ConnectionRefusedError connects=1"
+     },
+     "calls": [
+      "broker_socket.send_frame(seat_layout.BROKER_SOCKET, frame, timeout=30.0)"
+     ],
+     "kind": "function",
+     "modes": [
+      "raises-ConnectionRefusedError-on-refused",
+      "raises-FileNotFoundError-on-no-socket",
+      "raises-JSONDecodeError-on-empty-reply",
+      "raises-JSONDecodeError-on-fault-after-send",
+      "raises-JSONDecodeError-on-non-json",
+      "returns-value-on-not-ok",
+      "wire-other"
+     ],
+     "status": "executable",
+     "tree": "broker",
+     "wire": {
+      "empty-reply/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "fault-after-send/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "non-json/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "not-ok/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "ok/ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ],
+      "ok/non-ascii": [
+       {
+        "bytes": "{\"work\": \"memo\", \"action\": \"knowledge_for\"}\n",
+        "len": 44
+       }
+      ]
+     }
+    },
     "operator/workspace_broker/ops_close.py::call_broker": {
      "behaviour": {
       "empty-reply/ascii": "raise JSONDecodeError connects=1",

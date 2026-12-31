@@ -8,6 +8,7 @@ attorneys. End to end on the real parts, as ``test_knowledge_kept_examples``. Ev
 from __future__ import annotations
 
 import logging
+import sqlite3
 
 import pytest
 import test_rule_record_by_smd as smd
@@ -16,7 +17,16 @@ from test_knowledge_kept_examples import Kept
 from test_rule_retire_by_smd import _install, seat  # noqa: F401 - pytest finds the imported fixture by name
 from test_staff_rules import ADMIN, ATTORNEY, FIRM, PARALEGAL, SECOND, roster  # noqa: F401 - the autouse roster too
 
-from workspace_broker import handover_return, handover_settle, preference_purge, rule_reach, rule_reach_said, rule_said
+from workspace_broker import (
+    handover_return,
+    handover_settle,
+    person_purge,
+    preference_purge,
+    rule_reach,
+    rule_reach_said,
+    rule_said,
+    smd_owed,
+)
 
 store = rule_said.wording_rules_store
 DANA, LEE = PARALEGAL, SECOND  # staff of the manager's office: addresses on its list, nobody's attorney
@@ -105,6 +115,68 @@ def test_the_persons_own_word_takes_the_place_of_a_lesson_about_their_work(offic
     now = "Give the street address in the first line of a notice."
     office.keep(office.mail(LEE, now), now, now, answer=f"replaces {lesson}", how="stated", kinds=["notice"])
     assert _reached(office, "notice", person=LEE) == [now]
+
+
+@pytest.mark.parametrize("by", [LEE, DANA, ADMIN])
+def test_what_was_learned_about_a_persons_own_work_is_theirs_to_end_with_no_roster(office, by) -> None:
+    """FALSIFIER: whose it is was asked of the roster alone, so at a client with none it was "someone else's"."""
+    lesson = office.corrects(NOTICE, NOTICE_SAID, by=ADMIN, file=MADE, kinds=["notice"])
+    [seen] = smd._agent(office.broker, action="rule_undo_list", sender=by)["rules"]
+    assert seen["whose"] == ("someone_else" if by == DANA else "yours")
+    assert seen["covers"]["whose"] == ("sender" if by == LEE else LEE)
+    asked = {"action": "rule_stated_undo", "rule_id": lesson, "quote": "Stop doing that."}
+    out = smd._agent(office.broker, **asked, sender=by, message_id=office.mail(by, "Stop doing that."))
+    assert out["accepted"] is True and (out.get("wait") is True) is (by != DANA)
+    office.install()
+    assert [*office.store()] == ([lesson] if by == DANA else [])
+
+
+@pytest.mark.parametrize(("by", "gone"), [(DANA, True), (ADMIN, True), (LEE, False)])
+def test_a_rule_still_held_when_it_is_taken_back_is_never_installed(office, by, gone) -> None:
+    """Stated, not read yet, then withdrawn. FALSIFIER: a held rule was on no list, so it could not be withdrawn, and
+    the sweeper read and installed it afterwards."""
+    held = office.hold(office.mail(DANA, LETTERHEAD), LETTERHEAD, LETTERHEAD, how="stated", kinds=["letter"])["held"]
+    office.waiting()  # offered to the sweeper, whose answer comes only after the withdrawal
+    listed = smd._agent(office.broker, action="rule_undo_list", sender=by)["rules"]
+    assert [(r["id"], r["own"]) for r in listed] == ([(held, False)] if gone else []), "nothing yet to be the same as"
+    asked = {"action": "rule_stated_undo", "rule_id": held, "quote": "Never mind that."}
+    out = smd._agent(office.broker, **asked, sender=by, message_id=office.mail(by, "Never mind that."))
+    assert bool(out.get("say")) is gone and "wait" not in out
+    if gone:
+        late = {**office.told[held], "action": "rule_record_stated", "held": held, "read": "right"}
+        assert smd._agent(office.broker, **late)["accepted"] is False
+        office.install()
+        assert office.store() == {} and office.waiting() == {} and smd._runs(office.broker) == []
+
+
+def test_a_persons_removal_takes_what_the_brokers_database_keeps_of_them_and_nobody_elses(office, tmp_path) -> None:
+    """FALSIFIER: the purge and its probe never opened the broker's database, so both said clean over an email's words
+    held for a reading, whose a delivered notice was, and what SMD was told."""
+    for by, words in ((LEE, "Sign my notices with the after-hours line."), (DANA, LETTERHEAD)):
+        assert office.hold(office.mail(by, words), words, words, how="stated", kinds=["letter"]).get("held")
+        told = f"a rule they stated, not kept; read that email and see that it holds, send them nothing; from {by}"
+        assert smd_owed.record(office.db, lambda _row: "a-1", smd_owed.KIND_RULE, f"<CA{by}>", told)
+    file = {"file_id": "F-702", "name": "Letter.docx", "bytes": 900, "sha256": "c" * 64, "person": DANA}
+    owed = office.hand("<CAletter@mail.firm.example>", "letter", talk="TALK-LETTER")
+    handover_return.deliver(office.db, None, owed, "new_document", [file], [], message="Hi Dana,\n\nIt is filed.")
+    (tmp_path / "volume" / "audit").mkdir(parents=True)
+    copy = tmp_path / "volume" / "audit" / "audit.db"
+    with sqlite3.connect(office.db) as src, sqlite3.connect(copy) as dst:
+        src.backup(dst)
+    targets = person_purge.PurgeTargets(data_root=tmp_path / "volume")
+
+    def held(by: str) -> list[tuple[str, int]]:
+        return [(f.layer.rpartition("(")[2], f.count) for f in person_purge.probe(by, targets)]
+
+    theirs = [("pending_rules)", 1), ("handover_deliveries)", 1), ("smd_owed)", 1)]
+    assert held(LEE) == held(DANA) == theirs
+    assert person_purge.purge(LEE.upper(), targets).clean and held(LEE) == [] and held(DANA) == theirs
+    with sqlite3.connect(copy) as conn:
+        files = [r[0] for r in conn.execute("SELECT files_json FROM handover_deliveries")]
+        details = [r[0] for r in conn.execute("SELECT detail FROM smd_owed WHERE detail LIKE '%not kept%'")]
+        kept = conn.execute("SELECT text FROM pending_rules").fetchall()
+    assert any(MADE in f for f in files), "the delivery itself stays on the record"
+    assert sorted(d.rpartition("from ")[2] for d in details) == ["(removed)", DANA] and kept == [(LETTERHEAD,)]
 
 
 def test_a_roster_that_is_there_and_cannot_be_read_makes_nobody_an_owner(desk, tmp_path, monkeypatch) -> None:

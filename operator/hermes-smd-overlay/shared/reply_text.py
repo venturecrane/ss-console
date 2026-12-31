@@ -28,6 +28,9 @@ digest item line, ``N. matter ...``), and this cut is the first. Cutting too
 early would lose the reader's words, so the markers are the specific,
 well-known ones and nothing looser.
 
+:func:`own_words` is what is NEW in an email, and the one answer to it for whatever a person's own words may start: the
+broker looks for a stated rule there and nowhere else, and what is learned after a reply is read from the same words.
+
 :func:`split_reply` makes the same cut and also returns the newest quoted message by
 itself; :func:`reply_rows` gives the lines in order for ``shared.reply_reader``.
 """
@@ -52,6 +55,10 @@ _LONE_HEADER = re.compile(
 )
 _HEADER_FOLLOW = re.compile(r"^\s*\**(sent|date|to|subject|cc|bcc):\**\s*", re.IGNORECASE)
 _HEADER_LOOKAHEAD = 4
+#: Where :func:`own_words` stops though :func:`quote_header` does not: a header with no second field, any forward mark.
+_ANY_HEADER = re.compile(r"^\s*(?:-{2,}.*forwarded|\**from:\**\s)", re.IGNORECASE)
+#: The signature separator, per RFC 3676 section 4.3: a line of exactly "-- ", its space often lost.
+_SIGNATURE = re.compile(r"^--\s*$")
 _MARKS = re.compile(r"^\s*((?:>\s?)+)")
 
 
@@ -153,6 +160,17 @@ def split_reply(body: str) -> tuple[str, str]:
     return "\n".join(own).strip(), "\n".join(newest).strip()
 
 
+def own_words(body: str) -> str:
+    """What the writer wrote new in this email: above the quote, and between and under its ``>`` lines. Nothing quoted
+    is new, an earlier email of their own included; nor is what stands below a header or a signature."""
+    own: list[str] = []
+    for line in split_reply(body)[0].splitlines():
+        if _ANY_HEADER.match(line) or _SIGNATURE.match(line):
+            break
+        own.append(line)
+    return "\n".join(own).strip()
+
+
 def strip_quoted_reply(text: object) -> str:
     """``text`` above its quoted history, stripped. ``""`` for a non-string."""
     if not isinstance(text, str):
@@ -164,4 +182,11 @@ def strip_quoted_reply(text: object) -> str:
     return text.strip()
 
 
-__all__ = ["header_field", "quote_header", "reply_rows", "split_reply", "strip_quoted_reply"]
+__all__ = [
+    "header_field",
+    "own_words",
+    "quote_header",
+    "reply_rows",
+    "split_reply",
+    "strip_quoted_reply",
+]

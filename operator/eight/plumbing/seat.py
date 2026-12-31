@@ -56,8 +56,7 @@ def _said(done: subprocess.CompletedProcess[bytes]) -> Answer:
     the seat out of reach; so is one cut in the middle, and a broker that was not up."""
     _before, mark, text = done.stdout.decode("utf-8", "replace").partition(MARK)
     if not mark:
-        ran = done.returncode in (0, 126, 127) or CRASHED in done.stdout + (done.stderr or b"")
-        if ran:
+        if done.returncode in (0, 126, 127) or CRASHED in done.stdout + (done.stderr or b""):  # it ran
             return {"ok": False, "error": "no_payload"}
         raise SeatUnreachable("no answer from the seat")
     try:

@@ -37,7 +37,7 @@ def read(case: dict[str, Any], model: str, fields: dict[str, Any]) -> str:
 
 def main(model: str = reply_reader.MODEL) -> int:
     reply_reader.PROMPT = own_reply.PROMPT  # the one run._ask sends
-    fields = load_plugin("hermes-smd-establishment").stated_tools.PROPOSE_SCHEMA["properties"]
+    fields = load_plugin("hermes-smd-establishment").stated_tools.propose_schema()["properties"]
     saved = json.loads((HERE / "own_cases.json").read_text(encoding="utf-8"))
     saved = [c for c in saved if "rule_claim" in c["want"]]  # three leave it open
     right = 0

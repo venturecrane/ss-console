@@ -6,7 +6,8 @@ Which rules reach a piece of work is decided here and nowhere else (:func:`selec
 THE QUESTION: ``work``, the kind of work (``operator_emails`` for an email the Operator writes); ``person``, whom it is
 for or written to, by address or by name; ``reader``, whom a document is written to; ``subject``, the one piece of work
 it is on (a matter's number at a law firm). In place of ``person``, ``scheduled``: the one a scheduled run of ``work``
-writes to, from the seat's own settings.
+writes to, from the seat's own settings. When it writes to more than one, it is nobody's own: the whole client's
+Standards alone are given, and ``several`` says how many it is for.
 
 THE ANSWER: ``name`` and ``addresses``, the person as the roster has them; ``standards``, the client's rules and the
 person's own (:func:`select`); ``unread``, which of the two rule files could not be read; ``relationships``, how the
@@ -15,9 +16,10 @@ person likes to be worked with; ``notes_unread``, why those could not be read. E
 
 TWO HALVES, JOINED IN :func:`main`. The broker's verb reads the Standards, from the root-written store its manifest
 vouches for. The notes are in a database of the agent user's that neither root nor the broker opens. The agent user may
-ask the broker and may read its own database, so the whole answer is one command, run as that user::
+ask the broker and may read its own database, so the whole answer is one command, run as that user from
+the broker's folder (``seat_layout.BROKER_ROOT``)::
 
-    cd /opt/workspace-broker && .venv/bin/python -m workspace_broker.knowledge_for '{"work": "memo", "person": "..."}'
+    .venv/bin/python -m workspace_broker.knowledge_for '{"work": "memo", "person": "..."}'
 
 The workspace imports :func:`select` for a seat from before the verb (``eight/plumbing/reads.py``): stdlib only up here.
 """
@@ -44,7 +46,7 @@ if TYPE_CHECKING:
 
 VERB, MARK = "knowledge_for", "@@SEAT@@"
 #: Each rule file: its name here, the manifest's section for it, where it lies in the store, and its own word for kinds.
-WORDING = ("wording", store.MANIFEST_KEY, store.WORDING_REL, "doc_kinds")
+WORDING = ("wording", "wordings", store.WORDING_REL, "doc_kinds")
 LAYOUT = ("layout", "layouts", f"classes/{store.RULE_CLASS}/layout.json", "doc_classes")
 #: Why an item is here, in the order they are given: everybody's for this work, the person's own, what they or everybody
 #: said for other kinds of work, and what was learned from the person's past work of this kind.
@@ -185,8 +187,8 @@ def _roster() -> dict[str, list[str]] | None:
     return {} if found.status == roster.ABSENT else None
 
 
-def _written_to(customer_path: Path, work: str) -> str:
-    """Whom a scheduled run of ``work`` writes to: the first of its skill's authored recipients. "" for nobody."""
+def _written_to(customer_path: Path, work: str) -> list[str]:
+    """Whom a scheduled run of ``work`` writes to: its skill's authored recipients, each once."""
     from .litigation_intake import _load, scheduled_recipients, settings_of
     from .work_kinds import KIND_SKILL
 
@@ -195,10 +197,9 @@ def _written_to(customer_path: Path, work: str) -> str:
             s for p in _load(customer_path).get("personas") or [] for s in p.get("skills") or [] if isinstance(s, dict)
         ]
     except Exception:  # noqa: BLE001 - settings that cannot be read name nobody: only the whole client's rules are given
-        return ""
+        return []
     mine = [s for s in skills if s.get("name") == KIND_SKILL.get(work) and s.get("enabled") is not False]
-    found = [who for s in mine for who in scheduled_recipients(settings_of(s))]
-    return found[0] if found else ""
+    return list(dict.fromkeys(who.strip().casefold() for s in mine for who in scheduled_recipients(settings_of(s))))
 
 
 def verb(broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None) -> dict[str, Any]:
@@ -209,12 +210,15 @@ def verb(broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int
     wrong = [k for k, v in asked.items() if type(v) is not ASKS.get(k) or (isinstance(v, str) and len(v) > MOST)]
     if wrong or not str(asked.get("work") or "").strip() or (asked.get("scheduled") and asked.get("person")):
         return {"ok": False, "error": "bad_question"}
+    people, several = _roster(), 0
     if asked.get("scheduled"):
-        asked["person"] = _written_to(broker.customer_path, asked["work"])
-    people = _roster()
+        written_to = _written_to(broker.customer_path, asked["work"])
+        whom = {who_is(who, people or {})[0]: who for who in written_to}  # two addresses of one person are one
+        asked["person"], several = ("", len(whom)) if len(whom) > 1 else ("".join(whom.values()), 0)
     got = select(_store(spec_dir()), people or {}, asked)
     if people is None and asked.get("person"):  # their own may be kept under the other of their name and address
         got["unread"].append("people")
+    got |= {"several": several} if several else {}
     return got | {"relationships": None, "notes_unread": "read_by_the_agent_user"}
 
 

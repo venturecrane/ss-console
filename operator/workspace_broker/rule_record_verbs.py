@@ -22,8 +22,8 @@ caller says:
 * the audit log records it arriving (an ``INBOUND_RECEIVED`` row for its id);
 * the rule's text is pieces of what the sender wrote, word for word and in their
   order (``rule_record_words.pieces_of``): the provider's
-  copy without the quoted history (``rule_email``), cut at the first
-  forwarded-message header, compared with whitespace, case and curly quotes
+  copy without the quoted history (``rule_email``), read by the seat's own
+  ``shared.reply_text.own_words``, compared with whitespace, case and curly quotes
   folded;
 * a live record repeats the dry run's digest (``confirm``), so what is recorded
   is what SMD read.
@@ -86,7 +86,6 @@ from . import (
     rule_store_read,
 )
 from .mail_text import html_to_text
-from .mailbox_keeper_classify import _QUOTE_START
 from .broker_context import BrokerContext
 from .establishment_validation import (
     EstablishmentValidationError,
@@ -123,10 +122,6 @@ def _ledger(broker: BrokerContext) -> Any:
 
 #: Appended once per rule SMD records on a client's written instruction.
 RULE_RECORDED_BY_SMD_ACTION_TYPE = "RULE_RECORDED_BY_SMD"
-#: A line where someone else's words begin: a forwarded-message marker, or a
-#: reply's quote header (the mailbox keeper's pattern: "On ... wrote:",
-#: "Original Message", an underscore rule, "From: ..."), or a ">" quote line.
-_FORWARD_LINE = re.compile(r"^(?:-{2,}.*forwarded|from:\s|>)", re.IGNORECASE)
 SCOPE = "firm_adjust"
 #: The most learned items one property holds (``shared.wording_rules.LEARNED_CAP``, pinned by a test).
 LEARNED_MAX = 20
@@ -168,15 +163,11 @@ def _arrived(audit_db: str, graph_message_id: str) -> bool:
 
 
 def _own_words(body: str) -> str:
-    """What the sender wrote: the lines before the first one where a quoted
-    reply or a forwarded message begins."""
-    own: list[str] = []
-    for line in body.splitlines():
-        bare = line.strip()
-        if _FORWARD_LINE.match(bare) or _QUOTE_START.match(bare):
-            break
-        own.append(line)
-    return "\n".join(own)
+    """What the sender wrote new in this email, by the overlay's own reader, so the seat and the broker never differ on
+    whose words they are. Imported here: only a check of an email needs it, and without it no words are anybody's."""
+    from shared import reply_text  # pyright: ignore[reportMissingImports]
+
+    return reply_text.own_words(body)
 
 
 def _evidence(broker: BrokerContext, sender: str, message_id: str) -> tuple[dict[str, str], str]:

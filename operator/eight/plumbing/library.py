@@ -158,6 +158,7 @@ def _rules(got: dict[str, Any], kind: str, dest: Path) -> tuple[list[str], list[
     lines = [f"NOT ALL OF THE FIRM'S RULES COULD BE READ ({unread}): ask again"] if unread else []
     lines += [] if unread or any(s["binds"] for s in given) else [f"NO RULES recorded for {_words(kind)}"]
     text = [*lines, "Follow each rule. If two disagree, a person's own wins, else the later listed."]
+    text += [f"This goes to {n} people: only the whole client's rules are here."] if (n := got.get("several")) else []
     heads = {"other_work": OTHER_KINDS, "learned": f"## {LEARNED_HEADING}"}
     for s in given:
         text += [head] if (head := heads.pop(s["group"], "")) else []
@@ -175,8 +176,7 @@ def _rules(got: dict[str, Any], kind: str, dest: Path) -> tuple[list[str], list[
 
 
 def scheduled(seat: Seat, home: Path, name: str, settings: Any) -> None:
-    """What was kept for a scheduled run's kind of work and whom the seat has it write to, laid as for a request, before
-    its program starts. What cannot be read is written down as such, and the run goes on."""
+    """What was kept for a scheduled run's work, laid before it starts. What cannot be read is said, and it goes on."""
     if not (work := next((e.get("work_kind") for e in settings.get("ready_made") or [] if e["name"] == name), None)):
         return
     (folder := home / LIBRARY / slot(work)).mkdir(parents=True, exist_ok=True)

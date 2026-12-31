@@ -39,20 +39,22 @@ Never: learning from anyone outside the client; one person's habit applied to an
 
 ## One question for every system
 
-Built (2026-12-30), not yet on the client's seat. Whatever does a piece of work asks the Knowledge Base what applies to it, for that person (`knowledge_for`). The Document Deliverables System asks it, and a Routine is given the answer before it starts.
+Built (2026-12-30), not yet on the client's seat. Whatever does a piece of work asks the Knowledge Base what applies to it, for that person (`knowledge_for`). The Document Deliverables System asks it, and a Routine is given the answer before it starts. The email that goes with the litigation list, a deadlines report or a staff reassignment follows it: the Operator words that email from the program's facts and is given what the person it writes to asked for. The counts, the file names, who it goes to and the subject stay the program's. With nothing kept, the email is worded as before.
 
 ## Not built
 
-| What a person might say or need                                                     | What happens today                                                                                                     |
-| ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| "Send the list shorter": a Routine that changes what it sends                       | The rule is kept and laid beside the Routine, but the list's and the watch's own programs do not read it yet           |
-| "Double-space until the 7th": a rule with an end date                               | It is kept with no end, until somebody takes it back                                                                   |
-| "Dana left; Luis handles records": who does what at the firm                        | It has no place in the Knowledge Base; SMD sets it in the client's settings                                            |
-| "Her birthday is wrong in your notes": correcting a fact                            | A rule can be corrected; a fact the Operator holds about a matter or a person cannot be, except in the document itself |
-| "Remind me Friday"                                                                  | Reminders exist and are switched off on law firm seats                                                                 |
-| A house rule about how the work gets done (the Handbook)                            | It is kept in Standards for now                                                                                        |
-| What the Operator finds out about the job by doing it (Experience)                  | Nothing is kept; only SMD's own working notes stand in for it                                                          |
-| A rule about work that is not a document or an email: a filing, a calendar, a limit | It has no place; permissions and schedules are SMD's to set                                                            |
+| What a person might say or need                                                      | What happens today                                                                                                             |
+| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| "Put the changes first in the list itself": the list's own workbook and PDF          | Code lays them out from the client's settings, so the request is kept and not followed there; the email beside them follows it |
+| "Word the offer emails differently": the negotiation watch                           | Code writes those emails whole, so the request is kept and not followed                                                        |
+| "Send the list email shorter", for a client whose settings have code word that email | The request is kept and not followed                                                                                           |
+| "Double-space until the 7th": a rule with an end date                                | It is kept with no end, until somebody takes it back                                                                           |
+| "Dana left; Luis handles records": who does what at the firm                         | It has no place in the Knowledge Base; SMD sets it in the client's settings                                                    |
+| "Her birthday is wrong in your notes": correcting a fact                             | A rule can be corrected; a fact the Operator holds about a matter or a person cannot be, except in the document itself         |
+| "Remind me Friday"                                                                   | Reminders exist and are switched off on law firm seats                                                                         |
+| A house rule about how the work gets done (the Handbook)                             | It is kept in Standards for now                                                                                                |
+| What the Operator finds out about the job by doing it (Experience)                   | Nothing is kept; only SMD's own working notes stand in for it                                                                  |
+| A rule about work that is not a document or an email: a filing, a calendar, a limit  | It has no place; permissions and schedules are SMD's to set                                                                    |
 
 ## Why this order
 

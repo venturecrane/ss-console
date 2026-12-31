@@ -13,7 +13,7 @@ import sys
 from collections.abc import Callable
 from typing import Any
 
-from shared import own_reply, stated_rules, wording_rules_store
+from shared import cost_breaker, own_reply, stated_rules, wording_rules, wording_rules_store
 from shared.tool_registration import register_wrapped_tool
 from shared.workspace_broker import SOCKET_ENV
 
@@ -21,7 +21,7 @@ from . import sweeper as lapse_sweeper
 
 TOOL_UNDO = "establish_undo"
 
-PROPOSE_SCHEMA: dict[str, Any] = {
+_PROPOSE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "rule": {
@@ -92,10 +92,9 @@ PROPOSE_SCHEMA: dict[str, Any] = {
         },
         "reader": {
             "type": ["string", "null"],
-            "enum": [*wording_rules_store.READER_WORDS, None],
             "description": (
                 "Only when they limit the rule to documents written to one reader ('in letters to "
-                "adjusters'); otherwise null."
+                "{reader}'), one of: {readers}. Otherwise null."
             ),
         },
         "matter": {
@@ -109,6 +108,19 @@ PROPOSE_SCHEMA: dict[str, Any] = {
     "required": ["rule", "proof", "about", "kinds", "whose"],
     "additionalProperties": False,
 }
+
+
+def propose_schema() -> dict[str, Any]:
+    """The rule tool's fields, the readers being those this seat lists now; a law firm's when it lists none, or its
+    settings cannot be read (the broker checks what is declared either way)."""
+    readers = wording_rules.seat_readers() or wording_rules_store.READERS
+    fields = _PROPOSE_SCHEMA["properties"]
+    said = fields["reader"]["description"].format(
+        reader=wording_rules_store.reader_words(readers[0]), readers=", ".join(readers)
+    )
+    reader = {**fields["reader"], "enum": [*readers, None], "description": said}
+    return {**_PROPOSE_SCHEMA, "properties": {**fields, "reader": reader}}
+
 
 PROPOSE_DESCRIPTION = (
     "Record a standing rule: how the person wants documents made and saved, or your emails to "
@@ -155,17 +167,21 @@ def ask(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def start_sweeper(sweep: Callable[[], Any], interval_s: float) -> Any:
-    """The establishment sweeper's thread: its own pass, and after it the rules held for a second reading
-    (``stated_rules.keep_held``), which the workspace handed over or a turn could not have read, and one sent reply
-    read for what its person said that should last (``own_reply.sweep``)."""
+    """The establishment sweeper's thread, which writes to staff, and beside it one of its own for learning, whose
+    model calls would keep a letter waiting: the rules held for a second reading (``stated_rules.keep_held``), which
+    the workspace handed over or a turn could not have read, and one sent reply read for what its person said that
+    should last (``own_reply.sweep``). It spends only its own share (``cost_breaker.learning``)."""
 
-    def once() -> Any:
-        result = sweep()
-        stated_rules.keep_held(ask)
-        own_reply.sweep(ask, PROPOSE_SCHEMA["properties"])
-        return result
+    def learn() -> Any:
+        with cost_breaker.learning() as may:
+            if may:
+                stated_rules.keep_held(ask)
+            own_reply.sweep(ask, propose_schema()["properties"], may)
+        return lapse_sweeper.SweepResult()
 
-    return lapse_sweeper.start_sweeper_thread(sweep=once, interval_s=interval_s)
+    letters = lapse_sweeper.start_sweeper_thread(sweep=sweep, interval_s=interval_s)
+    lapse_sweeper.start_sweeper_thread(sweep=learn, interval_s=interval_s, name="smd-learning")
+    return letters
 
 
 def _undo(args: dict[str, Any], **kwargs: Any) -> str:
@@ -186,4 +202,4 @@ def register(ctx: Any) -> None:
     )
 
 
-__all__ = ["PROPOSE_DESCRIPTION", "PROPOSE_SCHEMA", "TOOL_UNDO", "register", "start_sweeper"]
+__all__ = ["PROPOSE_DESCRIPTION", "TOOL_UNDO", "propose_schema", "register", "start_sweeper"]

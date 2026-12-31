@@ -259,6 +259,7 @@ OVERRIDES: dict[str, dict[str, Any]] = {
     "operator/skills/deadline-miss-escalator/pre_run.py::main": {"kwargs": _connector_pull},
     "operator/skills/medical-records-chaser/pre_run.py::main": {"kwargs": _connector_pull},
     "operator/templates/pre_run_gate.py::routine_label": {"kwargs": lambda c, m: {"skill": "statute-watch"}},
+    "operator/workspace_broker/knowledge_for.py::_broker": {"kwargs": lambda c, m: {"question": {"work": "memo"}}},
     "operator/workspace_broker/medchron_ledger.py::skill_settings": {"kwargs": lambda c, m: {"name": m.SKILL_NAME}},
     "operator/workspace_broker/sender_enrollment_cli.py::partition_roots": {"kwargs": lambda c, m: {"config": c.path}},
     "operator/workspace_broker/sender_enrollment_cli.py::listed_addresses": {

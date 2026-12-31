@@ -277,6 +277,7 @@ Validation rules:
 safety: # OPTIONAL
   sticky_stop: # OPTIONAL
     cost_cap_daily_cents: <int> # default 5000 ($50/day)
+    learning_share_pct: <int> # default 10; percent of the cap above, 0 to 50
     inbound_daily_cap: <int> # default 200
     web_search_daily_cap: <int> # default 200; per-seat WebSearch fair-use ceiling (ADR 0070)
 ```
@@ -284,6 +285,7 @@ safety: # OPTIONAL
 Field rules:
 
 - `sticky_stop.cost_cap_daily_cents` is the base of the Machine-wide daily spend breaker, fed by the per-turn cost estimate. At 200% of it the seat goes to hard stop: the webhook gate parks inbound. There is no warn or soft-stop level since 2026-09-02 (`shared/sticky_stop.py`). Must be a positive integer; a malformed value falls back to the platform default with a logged warning (`shared/cost_breaker.py`).
+- `sticky_stop.learning_share_pct` is the part of `cost_cap_daily_cents` the seat may use in a day on what it reads after its replies, to keep what a person said that should last (`shared/cost_breaker.py`, `learning`). It raises no limit: it is spent inside the cap. Learning waits for the next UTC day once its share is used, or once the seat has used half the cap on anything, and its charge never takes the seat to hard stop. A whole number from 0 (no learning) to 50; anything else falls back to the default with a logged warning.
 - `sticky_stop.inbound_daily_cap` is the maximum verified vendor-webhook deliveries routed to the agent per UTC day. Overflow is acknowledged (202), audited (`INVARIANT_VIOLATION` with `gate_inbound_park` metadata), and NOT routed — never a silent drop. Same positive-integer/fallback rule.
 - `sticky_stop.web_search_daily_cap` ([ADR 0070](../../adr/0070-web-search-shared-connector-divergent-defaults.md)) is the per-seat fair-use ceiling on `WebSearch` (`native:brave-free`) calls per UTC day. On the free Brave tier of an Operator bought online this is a courtesy bound (Brave's own free quota is the hard stop: there is no spend to run away, so "your only bill is Anthropic" holds by construction). Authored where `WebSearch` is enabled (`_template/presets/self-serve`). **Not enforced:** neither validator checks the field and no code on the seat reads it (2026-12-15). The only bound on search volume is the cost breaker (`cost_cap_daily_cents`), because every search rides a model turn.
 - The 200% hard-stop percentage is platform semantics, not customer-authorable. Recovery from a hard stop is Captain `clear()` (audited `AGENT_RESUMED`), never automatic.
@@ -347,7 +349,7 @@ The people the client writes to, as short names. A person at the client can say 
 
 - **Each name is lower case, digits and underscores, once.** An empty list is refused by both validators. A person is shown a name with spaces for its underscores.
 - **Absent means** client, adjuster, opposing_counsel, mediator, vendor, internal and court: `READERS` in `operator/hermes-smd-overlay/shared/wording_rules_store.py`. The `pi-law-firm` preset writes the same list out.
-- **A changed list needs only the publish.** A rule kept for a name that is no longer on it is left out, with a logged reason; every other rule stands.
+- **A changed list needs only the publish** for the rules already kept. The names the Operator is offered when it records a rule are read when the gateway starts, so a new name can be used after its next start. A rule kept for a name that is no longer on it is left out, with a logged reason; every other rule stands.
 
 ## Logic in code: the per-seat switches (ADR 0104)
 

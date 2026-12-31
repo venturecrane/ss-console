@@ -302,18 +302,21 @@ def test_what_the_checker_still_finds_wrong_after_two_fixes_is_smds(stand: Stand
 
 @pytest.mark.parametrize("mended", [True, False])
 @pytest.mark.parametrize("place", ["file", "reply"])
-def test_a_social_security_number_goes_back_once_then_is_smds(stand: Stand, place: str, mended: bool) -> None:
+def test_a_social_security_number_goes_back_before_the_checker_then_is_smds(
+    stand: Stand, place: str, mended: bool
+) -> None:
     bad = {"words" if place == "file" else "message": f"The number is {SSN}."}
     stand.makes(**bad)
-    stand.makes("fix refused", **({} if mended else bad))
+    stand.makes("worker back", **({} if mended else bad))
     code = f"{'Work.docx' if place == 'file' else 'the reply'} holds a full Social Security number"
     if mended:
         assert stand.go() == "filed" and stand.sent().count("send_file") == len(stand.replies()) == 1
     else:
         assert stand.smds() and not stand.seat.files()
         assert "The save refused:" in stand.told() and code in stand.told() and SSN not in stand.told()
-    assert stand.steps() == ["lead", "worker", "checker", "fix refused", "confirm refused"]
-    assert code in stand.given("fix refused") and SSN not in stand.given("fix refused").split("This was sent back")[1]
+    again = [] if mended else ["fix refused", "confirm refused"]
+    assert stand.steps() == ["lead", "worker", "worker back", "checker", *again]
+    assert code in stand.given("worker back") and SSN not in stand.given("worker back").split("This was sent back")[1]
 
 
 def test_a_request_given_to_smd_can_still_be_answered_through_the_operator(stand: Stand) -> None:

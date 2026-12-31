@@ -36,7 +36,16 @@ import sys
 import time
 from typing import Any
 
-from . import ops_close, preference_marker, rule_held, rule_reach_said, rule_record_verbs, rule_store_read
+from . import (
+    ops_close,
+    preference_marker,
+    rule_held,
+    rule_reach_said,
+    rule_record_verbs,
+    rule_said,
+    rule_store_read,
+    smd_owed,
+)
 from .broker_context import BrokerContext
 from .rule_record_words import RecordRefused
 
@@ -51,6 +60,8 @@ _WATCH = """CREATE TABLE IF NOT EXISTS preference_purge_watch (
 #: Who took the rule back, when a person did in their own email (``rule_undo``); "" when SMD removed it.
 _ASKED_BY = "ALTER TABLE preference_purge_watch ADD COLUMN asked_by TEXT NOT NULL DEFAULT ''"
 
+#: Why an undo is refused once its run ended and the rule is still in the store.
+NOT_REMOVED = "the run that was to remove rule {} ended without removing it"
 _KIND = re.compile(r"^[a-z0-9_]{1,40}$")
 
 logger = logging.getLogger(__name__)
@@ -253,6 +264,30 @@ def _drop(broker: BrokerContext, store: Any, ids: list[str], kind: str, asked_by
     )
 
 
+def _taken_back_early(broker: BrokerContext, store: Any) -> None:
+    """Start the removal of each rule taken back before it was installed (``rule_undo``), now that it is; one whose
+    install failed goes from its row. One still on its way waits for the next look."""
+    for row in rule_held.withdrawn(store.pending):
+        rule_id, by = str(row["proposal_id"]), str(row["payload"]["withdrawn"])
+        kind = "+".join(row["subject"].get("doc_kinds") or [])
+        state = rule_record_verbs._install_state(broker, row, settle=False)
+        if state == "failed":
+            _drop(broker, store, [rule_id], kind, by)
+        elif state == "installed" and not runs_of(broker, rule_id):
+            _spool(store, str(row["subject"].get("property") or ""), [rule_id], kind, by)
+
+
+def _still_there(broker: BrokerContext, ids: list[str], asked_by: str) -> None:
+    """A removal a person asked for that did not happen is SMD's: nobody may still be asking when that is known."""
+    for r in rule_said.undone(str(broker.audit_db_path), asked_by):
+        if r["rule_id"] in ids:
+            # The turn that asked, when it is still asking, says it in these words too, so it is one item.
+            detail = f"a rule to undo; not done: {NOT_REMOVED.format(r['rule_id'])}; undo it by hand, send them nothing"
+            detail += f"; from {asked_by}"
+            kind, append = smd_owed.KIND_RULE_UNRECORDED, getattr(broker.ledger, "append", None)
+            smd_owed.record(broker.audit_db_path, append, kind, r["request_ref"], detail)
+
+
 def _intake_said(store: Any, run_id: str) -> str:
     try:
         result = json.loads((store.results_dir / f"{run_id}.json").read_text("utf-8"))
@@ -275,6 +310,7 @@ def read_back(broker: BrokerContext) -> list[str]:
     store = broker.establishment
     if store is None or store.pending is None or broker.ledger is None:
         return []
+    _taken_back_early(broker, store)
     conn = _connect(store.pending)
     try:
         waiting = conn.execute(
@@ -288,6 +324,8 @@ def read_back(broker: BrokerContext) -> list[str]:
                 old = time.time() - float(spooled_at) > WATCH_MAX_AGE_S
                 if (_intake_said(store, run_id) == "rejected" or old) and _settle(conn, run_id):
                     logger.error("preference purge run %s did not remove %s; settled with no audit row", run_id, ids)
+                    if asked_by:
+                        _still_there(broker, ids, asked_by)
                 continue
             if not _settle(conn, run_id):
                 continue

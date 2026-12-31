@@ -3651,7 +3651,7 @@ def register(ctx: Any) -> None:
         toolset="establishment",
         handler=_propose,
         requires_env=[_SOCKET_ENV],
-        schema=stated_tools.PROPOSE_SCHEMA,
+        schema=stated_tools.propose_schema(),
         description=stated_tools.PROPOSE_DESCRIPTION,
         emoji="",
     )

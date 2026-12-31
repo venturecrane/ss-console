@@ -104,6 +104,16 @@ def test_every_part_the_model_is_shown_is_named_in_its_prompt(model):
     assert emails in prompt
 
 
+@pytest.mark.parametrize(
+    ("reader", "said"),
+    [("adjuster", "an adjuster"), ("board_members", "board members"), (None, "anybody")],
+)
+def test_the_reader_is_said_as_a_person_says_it_whoever_the_seat_lists(model, reader, said):
+    """FALSIFIER: a reader of the seat's own list was shown as ``board_members``."""
+    rule_reading.read(OWN, {**ITEM, "reader": reader}, [])
+    assert json.loads(_shown(model)["COVERS"])["written to"] == said
+
+
 @pytest.mark.parametrize("about", ["files", "something_else"])
 def test_the_model_is_told_a_rule_is_not_about_how_they_are_written(model, about):
     """FALSIFIER: "save each and email a copy to Robin", declared as files, was kept and no copy ever went."""

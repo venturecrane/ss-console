@@ -193,10 +193,33 @@ def committed(pending: Any, rule_id: str) -> None:
         conn = pending._connect()
         try:
             with conn:
-                left = {k: row["payload"][k] for k in ("key", "how") if k in row["payload"]}
+                left = {k: row["payload"][k] for k in ("key", "how", "withdrawn") if k in row["payload"]}
                 conn.execute("UPDATE pending_rules SET payload_json=? WHERE proposal_id=?", (_json(left), rule_id))
         finally:
             conn.close()
+
+
+def withdraw(pending: Any, rule_id: str, by: str) -> None:
+    """Mark a committed rule not yet installed as taken back by ``by``: it is removed once it is in the store."""
+    conn = pending._connect()
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE pending_rules SET payload_json=json_set(COALESCE(payload_json, '{}'), '$.withdrawn', ?) "
+                "WHERE proposal_id=? AND consumed_at IS NOT NULL",
+                (by, rule_id),
+            )
+    finally:
+        conn.close()
+
+
+def withdrawn(pending: Any) -> list[dict[str, Any]]:
+    """The committed rules taken back before they were installed (:func:`withdraw`)."""
+    marked = (
+        "SELECT * FROM pending_rules WHERE scope=? AND kind='rule' AND consumed_at IS NOT NULL "
+        "AND json_extract(payload_json, '$.withdrawn') IS NOT NULL ORDER BY created_at"
+    )
+    return _all(pending, marked, (SCOPE,))
 
 
 def end(
@@ -337,4 +360,6 @@ __all__ = [
     "sweep",
     "to_candidate",
     "with_words",
+    "withdraw",
+    "withdrawn",
 ]

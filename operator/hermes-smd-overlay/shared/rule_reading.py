@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from shared import reply_reader
-from shared.wording_rules_store import LEARNED, READER_WORDS, STATED, kinds_said, learned
+from shared.wording_rules_store import LEARNED, STATED, kinds_said, learned, reader_words
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ def _covers(item: dict[str, Any]) -> dict[str, Any]:
         or kinds_said(item.get("kinds") or [])
         or "the kind of document this email thread is about",
         "whose": {"sender": "the sender's own"}.get(str(item.get("whose")), item.get("whose")),
-        "written to": READER_WORDS.get(reader, reader) if reader else "anybody",
+        "written to": reader_words(reader) if reader else "anybody",
         "matters": "this one alone" if item.get("matter") else "every matter",
     }
 

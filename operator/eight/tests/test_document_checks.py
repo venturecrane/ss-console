@@ -620,9 +620,7 @@ def test_one_the_seat_does_not_take_is_told_to_smd_once(
     assert stand.go() == "filed" and stand.replies() == ["It is noted."] and dropped(stand) == told[given["how"]]
 
 
-def test_one_with_no_answer_before_the_reply_is_asked_again_after_it(
-    stand: Stand, monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_one_with_no_answer_is_asked_again_once(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
     said: list[int] = []
 
     def op(**_: Any) -> dict[str, Any]:
@@ -633,7 +631,7 @@ def test_one_with_no_answer_before_the_reply_is_asked_again_after_it(
 
     monkeypatch.setattr(stand.seat, "_op_handover_rule", op)
     stand.does["worker"] = taught(stand, STATED)
-    assert stand.go() == "filed" and said == [0, 1] and dropped(stand) == []
+    assert stand.go() == "filed" and said == [1, 1] and dropped(stand) == [], "both after the reply"
 
 
 def test_only_what_the_last_hand_back_holds_is_given(stand: Stand) -> None:
