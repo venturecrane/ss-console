@@ -14,6 +14,7 @@ unset, both are this tree and one case checks the instrument."""
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -70,8 +71,32 @@ else:
 """
 
 
+#: Whether a version's workspace calls the task it asks its seat about a job, asked of that version's own code.
+SAYS_JOB = """
+import inspect
+try:
+    from document_deliverables.support import seat_calls
+except ModuleNotFoundError:
+    from workrunner_adapters import seat_calls
+print("job" in inspect.signature(seat_calls.RealSeat.op_negotiation_take).parameters)
+"""
+#: Whether a version's seat has a word of its own for a reply that may or may not have gone.
+SAYS_UNKNOWN = """
+from workspace_broker import bound_replies
+print(hasattr(bound_replies, "asked_again"))
+"""
+
+
 def _path(tree: Path) -> str:
     return os.pathsep.join(str(tree / r) for r in ROOTS)
+
+
+@functools.cache
+def _asks(tree: Path, program: str) -> bool:
+    """What a version says of itself: the one before has a name or a word until the release that changed it is that one."""
+    env = {"PATH": os.environ["PATH"], "PYTHONPATH": _path(tree)}  # and -P: never the tree this is run from
+    done = subprocess.run([sys.executable, "-P", "-c", program], env=env, capture_output=True, text=True, check=True)  # noqa: S603 - this test's own command
+    return done.stdout.strip() == "True"
 
 
 class Pair:
@@ -122,7 +147,7 @@ class Pair:
         return json.loads(out) if out.strip() else None
 
     def _call(self, which: str, op: str, args: dict[str, Any]) -> dict[str, Any]:
-        before = self.workspace == OLD != NEW and which == "adapter"  # what its own code calls the task it asks about
+        before = which == "adapter" and _asks(self.workspace, SAYS_JOB)
         if before and "task" in args:
             args = {("job" if key == "task" else key): value for key, value in args.items()}
         argv = [sys.executable, "-c", CALL, which, str(self.workspace.parent), op, json.dumps(args)]
@@ -188,8 +213,7 @@ def test_work_under_way_is_finished_once(tmp_path: Path, case: str, reply_lost: 
     assert not pair.ask("negotiation_enter", **entry)["ok"]
     if reply_lost:  # it went, and its answer never came: from here it is never sent again
         # A release from before the seat had a word for it says ``failed``; this tree, and any release since, ``unknown``.
-        has_word = "def asked_again(" in (pair.seat / "workspace_broker" / "bound_replies.py").read_text()
-        said = "unknown" if pair.seat == NEW or has_word else "failed"
+        said = "unknown" if pair.seat == NEW or _asks(pair.seat, SAYS_UNKNOWN) else "failed"
         assert pair.request("handover_deliver", **reply)["reply"] == said
     else:
         assert pair.request("handover_stage", owed_id=owed)["staged"]
@@ -267,7 +291,7 @@ def test_what_the_workspace_reports_is_kept_and_a_stop_is_handed_back(tmp_path: 
         assert pair.on_seat("usage") == [[run["run"], run["work_kind"]] for run in runs]
 
         stop = {"task_id": task, "kind": kind, "stop_code": "draft_check_failed"}
-        its_own = seat_names.said_before(stop) if pair.workspace == OLD != NEW else stop
+        its_own = seat_names.said_before(stop) if _asks(pair.workspace, SAYS_JOB) else stop
         assert pair.ask("handover_stop_open", record=its_own) == {"ok": True, "opened": True}
 
 
