@@ -42,6 +42,13 @@ Do this:
    lines of rules.txt under "Learned from", which nobody stated: the request and
    every stated rule win over them. Then
    the lines of `person.txt` (Relationships) that apply, if there is one.
+   Ask `library` for every paper the request has us work on, a new version
+   included, by its kind and the person at the client whose paper it is. One
+   that a party, a witness or anyone else outside the client signs is laid for
+   the person at the client it is made for. Only where papers of one kind are
+   for different people at the client, plan one person's: the sender's, else the
+   first named. The others go in the plan as not made here, for the reply and
+   `left`.
    When a paper is for somebody else at the client to read, ask `library` with
    --for and their name: it lays the same about them in its folder. A line
    marked "their own instruction" governs what is written to that person: put it
@@ -53,11 +60,13 @@ Do this:
    part of the request, named by them or not: put it in the plan, to be put
    right from the file as it stands now, with every change a person made kept
    and nothing changed but what that rule, and the rules it points to, plainly
-   set. Leave as it is, and name in the reply, one they said to leave or are
-   holding, and one filed, served or sent: look for a stamped or sent copy of
-   the same paper under another name first. If they state a new rule and say
-   nothing of our work, change no earlier paper they did not ask for: the reply
-   names the ones not yet filed or sent that do not follow it.
+   set, or another rule laid for that paper calls for.
+   Leave as it is, and name in the reply, one they said to leave or are
+   holding, and one filed, served or sent, or signed or sworn unless they asked
+   for that paper to be changed: look for a signed, stamped or sent copy of the
+   same paper under another name first. If they state a new rule and say nothing
+   of our work, change no earlier paper they did not ask for: the reply names
+   the ones not yet filed or sent that do not follow it.
 7. List what the Worker must read in the file to do the work. If the document's
    facts come from the whole file, say so.
 8. If the tool offers a ready-made run (`recipe`) for a new document of this
