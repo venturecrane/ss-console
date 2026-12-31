@@ -26,7 +26,6 @@ from workrunner_adapters import (
     result_bar,
     result_check,
     result_format,
-    result_preferences,
     result_structure,
     row_examples,
     row_tools,
@@ -50,7 +49,6 @@ FILES = {
     check_bound.QUOTES: "check_bound.QUOTES",
     exhibit_names.OUT: "exhibit_names.OUT",
     voice_inputs.TEXT: "voice_inputs.TEXT",
-    result_preferences.KEPT: "result_preferences.KEPT",
 }
 #: The lead's own result.json (check_dry ``RESULTS``) and the recipe's why.json (row_recipe) are read, not written.
 READ_FILES = {"result.json", "why.json"}
@@ -255,16 +253,6 @@ def test_every_finding_and_note_of_whose_pages_says_what_to_do(home: Path, tmp_p
         got = _run(home, tmp_path / code, "Exhibit C.pdf", theirs, message=message, patient_of_record=entry)
         assert code in {f["code"] for f in got["findings"]} and CLIENT["name"] not in json.dumps(got)
         _all_said(got)
-
-
-def test_a_dropped_preference_says_why_by_its_own_what(tmp_path: Path) -> None:
-    home = tmp_path / "workrunner" / "owed-3"
-    home.mkdir(parents=True)
-    notes = result_preferences.checked(home, {"form": "new_document", "preferences": [{"quote": "q", "kind": "k"}]})
-    (note,) = notes
-    shown = result_check._written(home, [], notes, [], [])
-    (kept,) = shown.notes
-    assert kept["code"] == "preference_dropped" and note["what"] in kept["say"] and "{what}" not in kept["say"]
 
 
 def _partial(home: Path, notes: list[dict[str, Any]], skipped: list[str]) -> None:

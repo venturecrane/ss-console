@@ -396,15 +396,40 @@ def test_settings_already_set_are_left_alone_and_no_gateway_adds_nothing(tmp_pat
     assert none == {}
 
 
-def test_a_stated_preference_reaches_the_broker_with_only_its_five_fields(tmp_path) -> None:
-    """The workspace's ask for a signer's sentence kept as their rule (preference_record): no other field passes."""
-    request, calls = _broker({})
+def _ruled(tmp_path, sub: str, record: dict) -> dict:
+    request, calls = _broker({"rule_record_stated": {"ok": True, "accepted": True, "held": "ab12cd34"}})
     path = tmp_path / "p.json"
-    record = {"owed_id": OWED, "quote": "Every caption in small capitals.", "kind": "memo", "signer": "Avery Q", "x": 1}
-    path.write_text(json.dumps({**record, "about": "layout"}))
-    handover_seat.run(["prefer", str(path)], request)
-    keys = ("owed_id", "quote", "kind", "signer")
-    assert calls == [{"action": "preference_record", **{k: record[k] for k in keys}, "about": "layout"}]
+    path.write_text(json.dumps(record))
+    assert handover_seat.run([sub, str(path)], request)["held"] == "ab12cd34"
+    [call] = calls
+    assert call.pop("action") == "rule_record_stated"
+    return call
+
+
+@pytest.mark.parametrize("how", ["stated", "learned"])
+def test_a_rule_reaches_the_one_route_with_what_it_is_and_nothing_else(tmp_path, how) -> None:
+    """FALSIFIER: pass the file on whole, and the workspace says who wrote it or answers the second reading itself."""
+    rule = {"message_id": "M-1", "rule": "Captions go in small capitals.", "proof": ["small capitals, please"],
+            "about": "layout", "kinds": ["memo"], "whose": "sender", "reader": "", "matter": "", "how": how,
+            "evidence": [{"kind": "said", "file": "fi-1"}]}  # fmt: skip
+    theirs = {"owed_id": OWED, "sender": "x@firm.example", "read": "right", "held": "ab12cd34"}
+    assert _ruled(tmp_path, "rule", {**rule, **theirs}) == rule
+
+
+@pytest.mark.parametrize(
+    ("quote", "about", "want"),
+    [
+        ("Every caption in  small capitals.", "layout", ("Every caption in small capitals.", ["memo"], "sender")),
+        (["Never:", "use Latin"], None, ("Never: use Latin", ["memo"], "sender")),
+        ("No em dashes.", "emails", ("No em dashes.", [], "everyone")),
+    ],
+)
+def test_a_workspace_one_release_behind_reaches_the_same_route_as_a_stated_rule(tmp_path, quote, about, want) -> None:
+    old = {"owed_id": OWED, "quote": quote, "kind": "memo", "signer": "Avery Q", "about": about, "x": 1}
+    rule, kinds, whose = want
+    proof = quote if isinstance(quote, list) else [quote]
+    assert _ruled(tmp_path, "prefer", old) == {"owed_id": OWED, "rule": rule, "proof": proof, "how": "stated",
+                                               "about": about or "wording", "kinds": kinds, "whose": whose}  # fmt: skip
 
 
 # -- a correction SMD saved after the delivery ---------------------------------------------------------

@@ -35,6 +35,7 @@ import time
 from typing import Any
 
 from . import (
+    handover_mail,
     preference_purge,
     rule_email,
     rule_held,
@@ -234,6 +235,20 @@ def _waited(broker: BrokerContext, request: dict[str, Any], caller: int) -> dict
     return rule_kept.settle(broker, row, request, turn=False)
 
 
+def _of_a_row(broker: BrokerContext, request: dict[str, Any], pid: int) -> dict[str, Any]:
+    """A rule from a workspace one release behind, which names the handed row and no email: asked of each message the
+    requester sent there, the request first, until one carries the words. A refusal that says more than "not their
+    words" is the answer."""
+    if broker.msgraph is None:
+        raise RecordRefused("this seat has no mailbox to read the request from")
+    out = refused("no email was named")
+    for gid in handover_mail.from_the_requester(str(broker.audit_db_path or ""), broker.msgraph, request["owed_id"]):
+        out = record_verb(broker, VERB, {**request, "message_id": gid}, pid, 0)
+        if out["accepted"] or out["technical"] or out["to_smd"]:
+            break
+    return out
+
+
 def record_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], pid: int, uid: int | None
 ) -> dict[str, Any]:
@@ -246,6 +261,8 @@ def record_verb(
     try:
         if request.get("held") and not root:
             return _waited(broker, request, pid)
+        if root and request.get("owed_id") and not request.get("message_id"):
+            return _of_a_row(broker, request, pid)
         if root and request.get("message_id"):  # the workspace names the email; the mailbox says who wrote it
             sender = rule_email.read(broker, str(request["message_id"]).strip())["sender"]
             request = {**request, "sender": sender}

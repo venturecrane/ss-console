@@ -725,63 +725,38 @@ To see what the check would have said on every row already delivered, at $0, on 
 
 It prints one `ROW` line per filed paper (row, kind, how many of the firm's papers the rule came from, whether it was soft) and a `TOTAL` per code; ids, codes and counts only. The hourly triage lists each open row whose last check refused it by one of these codes (`held`, `STRUCTURE <row> <code>` lines then `STRUCTURELISTED`; `operator/bin/lib/work_health_workspace_structure.py`) as an item once it has been held two hours; a listing with no `STRUCTURELISTED` is the gap "rows held on the firm's structure not checked", never clean.
 
-### A signer's stated preference
+### What the firm says about how work is done, and what its corrections teach
 
-On a request the Document Deliverables System makes, the Worker lists the signer's sentence under `preferences` in its `result.json`. Once the reply has gone, code gives the first five, each at most 300 characters, to the seat (`operator/eight/finish.py` `_preferences`), only when the person who asked is an attorney on the firm's roster, and the seat keeps one only if it is their own sentence. A sentence they already told the seat's Operator as a standing rule, or have since taken back, is never recorded again here: the seat's own route (`workspace_broker/rule_record_stated.py`) owns it. One about a kind the Library does not have is listed too, with the kind in their words; the seat cannot keep it, and it goes on SMD's hourly list as `not_kept`, as every one handed back and not kept does. The rest of this section is how the older check does it for work finished by hand, and how a kept rule is stored and removed, which is the same for both.
+The seat keeps both by one route (`workspace_broker/rule_record_stated.py`), whoever hands it over: the Operator's own
+turn on an email, or the workspace once it has read the thread. On the workspace the call is root's
+`python -m tasks.handover_seat rule <file>`: the rule in one line (`rule`), the person's own words for it (`proof`), the
+email they are in (`message_id`), what it covers (`about`, `kinds`, `whose`, `reader`, `matter`), `how` (`stated`, or
+`learned` from a correction) and, for a lesson, the `evidence`. The answer is `held` and an id, or why it was not taken.
 
-A message of the signing attorney's, in any request's thread (a new document, a revision or a question), that says how they want every document of a kind written is kept as their rule for that kind (any request since 2026-12-23; only a revision before), so their next one is written that way the first time. Whoever finishes gives its words in result.json, `"preferences": [{"quote", "kind", "about"}]`, chosen as "Which words a rule needs" below says; they decide whether it is a general preference, and whether it is about the wording (`voice`) or the layout (`format`), and code never judges either. The check (`workrunner_adapters/result_preferences.py`) keeps a quote whatever the result's form when the requester is the roster attorney the row's files were laid for (a row with no signer laid, such as a question, takes the requester as the signer when the roster names them an attorney: the row's kept roster at the check, else the seat's installed roster read after delivery by `attorney_of` (one try under 120 s; a missing or unusable roster is asked again at a later delivery, never read as nobody), the name `preference_record` accepts; a paralegal's is dropped and not listed; the lead is never told to lay another kind's library for a preference, which would hand that kind's papers to the row's own checks), and the quote is their own words in one message of this thread, one text or a list of pieces in the order they stand (what they wrote above a forwarded message counts; quoted history, a `>` line and the forwarded message itself never do), at most 300 characters joined, at most five (the seat's own limit per attorney and kind, pinned equal by a test), for any kind the root's wording store holds, whether or not this row laid it (the library's name mapped to the store's; a chronology's or a complaint's is not one yet); any other is a `preference_dropped` note and never refuses. None is dropped silently: each one the check dropped, a paralegal's aside, is written, as its place and code only, to the row's `preferences-dropped.json`, afresh at each check, so whoever finishes leaves a lasting rule that cannot be kept in `preferences` as it is: taken out, SMD never hears of it. It, and each one the seat refused or never answered in its four tries, is listed by `python -m workrunner_adapters.result_preferences listed ~/workrunner` (`PREFERENCE <epoch> <row> <code>` lines, `PREFERENCESLISTED` last), a record that cannot be read listed `unreadable` as of now and never read as clean (both records are replaced whole, temp file then rename), which the hourly triage runs in the workspace listing and raises as `signer_preference_not_kept` for two days (`operator/bin/lib/work_health_workspace_preferences.py`; no sentinel is the gap "signers' preferences not checked"). The seat still records one under the reason text "stated in a revision request", and its own check reads the thread only up to the claim, so a rule stated in a follow-up sent after the claim is kept here and refused by the seat until the seat side changes. After the reply has gone and the row is kept as delivered, the finish asks the seat once per kept quote (`handover_prefer`, two minutes a call, five in all) and writes what it said to the row's `finish/preferences.json`; one the seat never answered is marked `retry` and asked again at the next delivery of any row, four tries in all. A refusal changes nothing about the delivery. The seat checks it again, as root (`workspace_broker/preference_record.py`): the quote's pieces must stand in order in the requester's own words, in the request email or a later one of theirs in the thread up to the claim, the sender must be one roster attorney by email and that attorney the signer, the kind one the root's store holds, at most five such rules per attorney and kind (one whose install failed does not count, and the purge removes it), and none once the property holds 30. The rule installs on the same path as one SMD records from a client's email, with `applied_by` `operator:stated-in-revision`; its two audit rows carry the actor `stated-in-revision`, and the firm's feed shows one line for them (a run's result read while the audit log cannot be read writes no row and is read again, so no rule's line is guessed). A row or lead that names the library's kind (`discovery_responses`, `legal_memo`) is given the rules recorded under the store's (`firm_rules.kind_of`, the same map the check uses). rules.txt prints an attorney's own rule with `(stated <date>)`, so the lead can follow the later of two that disagree. To remove them (the firm asks, or the attorney leaves), as root on the seat:
+The seat checks every part itself: who sent the email, that each piece of `proof` is word for word in what they wrote,
+above anything quoted or forwarded, and that the rule may cover what it says. A lesson is only ever the attorney's whose
+document was corrected, read from our own delivery of that document; one with no such delivery is refused. What is held
+is then read a second time on the seat before it is installed, so nothing waits on it here. A stated rule the seat
+cannot keep becomes one item for SMD. Nobody at the firm is written to about a lesson.
+
+A workspace one release behind still sends `prefer`, a sentence and the handed row it came from. It goes to the same
+route as a stated rule: the seat looks for the words in the requester's own messages in that thread, up to the claim.
+A rule the seat never took is left in the row's `preferences-dropped.json` as a place and a code, listed by
+`python -m workrunner_adapters.result_preferences listed ~/workrunner` and raised for two days by the hourly triage as
+`signer_preference_not_kept`.
+
+**Work finished by hand.** `hand_finish` saves and replies through the system's own finish, which hands over what
+`result.json` lists for the seat to keep, in the shape the Worker's page gives (`operator/eight/pages/worker.md`). The
+older check and `--finish-from` hand over no rule. The Operator's own turn on the email reads what is stated there
+either way.
+
+What was kept this way carries `applied_by` `operator:stated-in-revision`, and the firm's feed shows one line for it. To
+remove it (the firm asks, or the attorney leaves), held and candidate ones with the installed, as root on the seat:
 
     python -m workspace_broker.preference_purge --attorney "<name>" --kind <kind> [--id <rule id>]            # what would go
     python -m workspace_broker.preference_purge --attorney "<name>" --kind <kind> [--id <rule id>] --confirm  # spool it
     python -m workspace_broker.preference_purge --attorney "<name>" --kind <kind> --probe                     # nonzero while any remain
     # a rule kept for everybody at the firm: --everyone in place of --attorney, always with --id <rule id>
-
-#### Which words a rule needs
-
-Later, someone who never sees the email is given only the words in `quote` and follows them in every document of
-that kind. No model checks this on work finished by hand: you have read the email, so you judge it. Read the whole
-email first, then ask what that person would do with the words alone:
-
-- **same**: they would do what the attorney asked, and nothing the attorney did not ask. List the rule.
-- **missing**: the attorney did state a lasting rule, but the words alone do not say it, or could be read as the
-  opposite, or as wider or narrower. Add the words that are missing, each as its own piece, copied exactly, in the
-  order they stand: the heading over a list, a line after it ("None of these, please."), the exception, the sentence
-  that "this" or "the same" points to. Never give one item from under "Never:" without the "Never:". Check that
-  `kind` is the kind they said. If it still does not say the rule by itself, leave it out.
-- **not_a_rule**: it is for this one document or this one time, a question, an idea not settled, something they took
-  back, or someone else's words they passed on. List nothing.
-
-Between same and missing, take missing. When you cannot tell whether they mean it to last, list nothing. Greetings,
-thanks, reasons and other rules are not missing words.
-
-An email that says
-
-```text
-Please bold the date in this one.
-
-In discovery responses, never:
-- use Latin
-- number the headings
-```
-
-gives two rules, and nothing for the date:
-
-```json
-{
-  "preferences": [
-    {
-      "quote": ["In discovery responses, never:", "use Latin"],
-      "kind": "discovery_response",
-      "about": "wording"
-    },
-    {
-      "quote": ["In discovery responses, never:", "number the headings"],
-      "kind": "discovery_response",
-      "about": "layout"
-    }
-  ]
-}
-```
 
 ### Closing what a run left open when its request was delivered by hand
 

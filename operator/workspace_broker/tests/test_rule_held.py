@@ -197,3 +197,59 @@ def test_words_kind_and_person_nothing_here_was_written_from(desk) -> None:
     assert desk.read(held)["accepted"] is True
     assert desk.shown("Blake Orr", "notice_of_lien") == [held]
     assert desk.shown(AVERY, "notice_of_lien") == desk.shown("Blake Orr", "complaint") == []
+
+
+# -- a workspace one release behind: it names the handed row, already delivered, and no email -----------------------------
+
+STATED = "Open a complaint with the venue."
+
+
+def _handed(desk, *messages: tuple[str, str], claimed: str = "") -> str:
+    """A delivered row whose thread holds ``messages``, (who, what they wrote), the first being the request."""
+    owed = desk.hand("<CAthread@mail.firm.example>", "complaint", talk="TALK-OLD")
+    gids = []
+    for i, (who, said) in enumerate(messages):
+        gids.append(desk.mail(who, said))
+        desk.box.thread[-1] |= {"conversationId": "TALK-OLD", "receivedDateTime": f"2026-12-01T10:0{i}:00Z"}
+    conn = sqlite3.connect(desk.db)
+    with conn:
+        conn.execute("UPDATE smd_owed SET request_graph_id=?, claimed_at=? WHERE id=?", (gids[0], claimed, owed))
+    conn.close()
+    assert desk.deliver(owed)["ok"] is True
+    return owed
+
+
+def _old(desk, owed: str, *proof: str) -> dict:
+    rule = {"rule": " ".join(proof), "proof": [*proof], "kinds": ["complaint"], "whose": "sender", "how": "stated"}
+    return smd._root(desk.broker, action="rule_record_stated", owed_id=owed, about="wording", **rule)
+
+
+@pytest.mark.parametrize("at", [0, 2])
+def test_a_rule_named_by_its_delivered_row_is_found_in_whichever_message_of_theirs_says_it(desk, at: int) -> None:
+    """FALSIFIER: look only at the request, or refuse a closed row, and every rule of the old workspace is lost."""
+    said = ["Please draft it.", "Any news?", "Thank you."]
+    said[at] = STATED
+    owed = _handed(desk, *((ATTORNEY, s) for s in said))
+    out = _old(desk, owed, STATED)
+    assert out["accepted"] is True
+    desk.read(out["held"])
+    assert (desk.store()[out["held"]]["text"], desk.store()[out["held"]]["attorney"]) == (STATED, AVERY)
+
+
+@pytest.mark.parametrize(
+    ("theirs", "claimed"),
+    [
+        ([(ATTORNEY, "Please draft it."), (SECOND, STATED)], ""),  # somebody else's words in the thread
+        ([(ATTORNEY, "Please draft it."), (ATTORNEY, STATED)], "2026-12-01T10:00:30.000Z"),  # written after the claim
+        ([(ATTORNEY, "Please draft it.")], ""),  # nowhere
+    ],
+)
+def test_words_the_requester_did_not_write_before_the_claim_are_held_nowhere(desk, theirs, claimed: str) -> None:
+    out = _old(desk, _handed(desk, *theirs, claimed=claimed), STATED)
+    assert (out["accepted"], out["technical"], out["to_smd"]) == (False, False, False)
+    assert _listed(desk, ONE) == [] and desk.smds() == []
+
+
+def test_a_row_nobody_handed_on_names_no_email(desk) -> None:
+    with pytest.raises(handover_return.Refused):
+        _old(desk, "01NOSUCHROW000000000000000", STATED)

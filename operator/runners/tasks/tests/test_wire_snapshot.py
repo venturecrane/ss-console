@@ -70,7 +70,7 @@ DIRECT = (
     "negotiation_task_submit",
     "note_preview",
     "note_send",
-    "preference_record",
+    "rule_record_stated",
 )
 
 

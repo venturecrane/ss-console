@@ -1,7 +1,7 @@
-"""Withdraw rules a signer stated in a revision request: the root half (2026-12-22).
+"""Withdraw what the seat kept itself, a rule a person stated or a lesson learned: the root half (2026-12-22).
 
-WHY. A sentence an attorney wrote in a revision request is kept as their rule for that kind
-(``workspace_broker/preference_record.py``), and the rule carries :data:`APPLIED_AS` as its
+WHY. What somebody at the firm says about how work is done, or teaches by correcting it, is kept
+(``workspace_broker/rule_record_stated.py``), and the rule carries :data:`APPLIED_AS` as its
 ``applied_by``. When the firm asks for it to go, or the attorney leaves, SMD runs
 ``python -m workspace_broker.preference_purge``: the broker finds those rules, spools a
 ``firm_retire`` run whose submission carries ``withdraw`` in place of ``retire``, and this

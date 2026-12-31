@@ -34,7 +34,7 @@ Never: learning from anyone outside the client; one person's habit applied to an
 | Piece | Once it exists | State |
 | --- | --- | --- |
 | 1 | What a person says once, a rule or a correction, is kept with its source, shown on that attorney's next work, and marked by the Checker | being built |
-| 2 | A newly stated rule brings the drafts we already made and the client has not used up to it, across matters, each as a new version | not started |
+| 2 | Whenever the Operator next works on a matter's document, every rule in force is applied to it, not only the one asked about; an ask that covers several drafts does all of them in one go | not started |
 | 3 | What the client changed in our drafts, and asks it repeats, are kept after a second instance | not started |
 
 ## Why this order
@@ -42,3 +42,14 @@ Never: learning from anyone outside the client; one person's habit applied to an
 Measured on December's requests: the client repeated itself 39 times across 15 points. Of 18 repeats of a rule we had been told, 6 were earlier drafts never revisited (piece 2), 5 a rule that was never stored, 4 a step that could not do it, and 1 a stored rule not followed. Piece 2 needs piece 1's route and an ending that saves without a reply, so it follows.
 
 Research read before building (2026-12-30): no outside memory product is plugged in; corrections from people teach and self-reflection mostly does not; a kept item is followed far more often when a checker marks it; items are never re-summarised; each gets the narrowest reach its words support.
+
+## Piece 2, changed by measurement (2026-12-30)
+
+Piece 2 was first written as "a newly stated rule brings the drafts the client has not used up to it". A trace of 202 delivered documents against December's rules showed that plan would do harm, so it is replaced.
+
+- Code cannot tell an unused draft from a used one. It can show a file is byte for byte what we saved; it cannot show the file was not sent. Drafts that sat unchanged had been served the same day.
+- Rules are of two sorts. Some add a paper beside the draft, which alters nothing already used. Others change the draft itself, and one of those changes a sworn answer.
+- Every catch-up ask was about one named matter. Nobody asked for a sweep.
+- Of the drafts that failed one formatting rule, few were ever corrected, and each of those was corrected during other work on the same matter.
+
+So piece 2 never reaches back into a draft by itself. When a person asks for work on a document, every rule in force is applied to that document. That needs no used-or-unused test, because the person has just asked us to work on it.

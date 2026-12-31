@@ -536,8 +536,8 @@ RUN uv pip install --no-cache-dir --python /opt/hermes/.venv/bin/python \
 # ambient privileged connector path.
 COPY operator/workspace_broker/ /opt/workspace-broker/workspace_broker/
 # The attorney roster's one reader (ADR 0094 amendment 2026-11-07), the SDK's own file and nothing else of the
-# SDK, whose other modules need packages the broker's venv must not have: the broker finds a revision request's
-# attorney through it (workspace_broker/preference_record.py), under the same import name as everywhere else.
+# SDK, whose other modules need packages the broker's venv must not have: the broker finds whose a rule is
+# through it (workspace_broker/rule_reach_said.py), under the same import name as everywhere else.
 # The package folders above it are empty; the import check below fails the build if it is not there.
 COPY operator/connectors/_sdk/operator_connector_sdk/library/roster.py /opt/workspace-broker/operator_connector_sdk/library/roster.py
 # And the one reader of the seat's pause (operator_connector_sdk.seat_stop, stdlib only): a letter approved while the
@@ -575,7 +575,7 @@ RUN uv venv /opt/workspace-broker/.venv \
  && uv pip install --no-cache-dir --python /opt/workspace-broker/.venv/bin/python \
       --no-config --no-deps /app/broker-contract-src \
  && /opt/workspace-broker/.venv/bin/python -I -c \
-      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask, workspace_broker.preference_record, workspace_broker.promise_owed, workspace_broker.rule_email, shared.sender_auth, records_contract.older_names, operator_connector_sdk.library.roster, operator_connector_sdk.seat_stop" \
+      "import sys; sys.path.insert(0, '/opt/workspace-broker'); import records_contract.set_names, workspace_broker.drafting_new_ask, workspace_broker.rule_record_stated, workspace_broker.promise_owed, workspace_broker.rule_email, shared.sender_auth, records_contract.older_names, operator_connector_sdk.library.roster, operator_connector_sdk.seat_stop" \
  && rm -rf /app/broker-contract-src \
  && chmod -R a+rX /opt/workspace-broker \
  && chown -R root:root /opt/workspace-broker

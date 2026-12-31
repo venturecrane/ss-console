@@ -46,16 +46,15 @@ def _listing(lines: str, listed: bool = True) -> str:
 
 
 def test_each_preference_not_kept_is_an_item_per_row_and_code(tmp_path: Path) -> None:
-    """FALSIFIER: a preference dropped for a kind the store cannot hold, or past the most one request keeps, or
-    refused by the seat, left nothing anywhere but a note to a lead that had ended."""
+    """FALSIFIER: a rule the seat never took left nothing anywhere, or the same row was raised twice."""
     lines = (
-        f"PREFERENCE {AT} {ROW} not_store_kind\nPREFERENCE {AT} {ROW} not_store_kind\nPREFERENCE {AT} {ROW} too_many\n"
-        f"PREFERENCE {AT} {ROW} seat_refused\nPREFERENCE {OLD} 01OLDOLDOLDOLDOLDOLDOLDOLD seat_unanswered\n"
-        f"PREFERENCE {AT} {ROW} not_kept\nPREFERENCE {AT} {ROW} a_code_nobody_prints\nPREFERENCE bad row words\n"
+        f"PREFERENCE {AT} {ROW} not_kept\nPREFERENCE {AT} {ROW} not_kept\nPREFERENCE {AT} {ROW} unreadable\n"
+        f"PREFERENCE {OLD} 01OLDOLDOLDOLDOLDOLDOLDOLD not_kept\nPREFERENCE {AT} {ROW} a_code_nobody_prints\n"
+        "PREFERENCE bad row words\n"
     )
     items, gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / "c.json", _runner(_listing(lines)))
     got = sorted(i.key for i in items if i.kind == prefs.KIND)
-    assert [k.rsplit(":", 1)[1] for k in got] == ["not_kept", "not_store_kind", "seat_refused", "too_many"]
+    assert [k.rsplit(":", 1)[1] for k in got] == ["not_kept", "unreadable"]
     assert all(ROW in k for k in got)
     assert gaps == {}
 

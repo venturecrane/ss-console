@@ -73,7 +73,6 @@ import time
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -308,17 +307,14 @@ class RealSeat(
 
     # -- transport ------------------------------------------------------------------------------------
 
-    def _root(
-        self, argv: list[str], stdin: bytes = b"", timeout_s: int = TIMEOUT_S
-    ) -> subprocess.CompletedProcess[bytes]:
+    def _root(self, argv: list[str], stdin: bytes = b"") -> subprocess.CompletedProcess[bytes]:
         """One command as root on the seat, from an empty environment, as the hand-work runbooks run it,
         under the seat's own bound (seat_errors ``seat_command``): a command that runs past it is stopped on
-        the seat, never left running there after the workspace gives up. ``timeout_s``: a shorter bound for a
-        call nothing waits on (seat_handover ``op_handover_prefer``)."""
+        the seat, never left running there after the workspace gives up."""
 
         return run_call(
-            ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", seat_command(argv, timeout_s, self.mark)],
-            timeout_s,
+            ["fly", "ssh", "console", "-a", self.app, "--pty=false", "-C", seat_command(argv, TIMEOUT_S, self.mark)],
+            TIMEOUT_S,
             run=logged_run(self.log),
             sleep=time.sleep,
             clock=time.monotonic,
@@ -336,13 +332,13 @@ class RealSeat(
 
     # -- the ops --------------------------------------------------------------------------------------
 
-    def _read_file(self, path: str, timeout_s: int = TIMEOUT_S) -> bytes | None:
+    def _read_file(self, path: str) -> bytes | None:
         """A root-only file's bytes, or None when the seat says it is not there. An answer with neither
         mark raises SeatUnreachable: a dropped connection is never read as an absent file."""
         q = shlex.quote(path)
         script = f"if [ -e {q} ]; then echo {SENTINEL}HAVE; cat {q}; else echo {SENTINEL}NONE; fi"
         argv = ["sh", "-c", script]
-        out = (self._root(argv, timeout_s=timeout_s) if timeout_s != TIMEOUT_S else self._root(argv)).stdout
+        out = self._root(argv).stdout
         # The mark is looked for anywhere: whatever the ssh session printed first is not the file.
         have, none = f"{SENTINEL}HAVE\n".encode(), f"{SENTINEL}NONE".encode()
         if have in out:
@@ -605,23 +601,22 @@ class RealSeat(
         return f"{SOCKET_ENV}={self.layout['BROKER_SOCKET']}"
 
     @contextmanager
-    def _placed(self, path: str, data: bytes, owner: str = "", timeout_s: int | None = None) -> Iterator[bool]:
+    def _placed(self, path: str, data: bytes, owner: str = "") -> Iterator[bool]:
         """A file in the seat's /tmp for one command (root's, or ``owner``'s for the connector), removed when
-        the call ends, whatever its end: a draft's bytes never wait there for the Machine's next restart.
-        ``timeout_s``: the shorter bound of the call it is placed for (``_root``)."""
+        the call ends, whatever its end: a draft's bytes never wait there for the Machine's next restart."""
         give = f" && chown {owner} {path}" if owner else ""  # placed only when the whole write and the chown went
-        # Passed only when given: a stand-in ``_root`` (the tests') takes no bound.
-        root = partial(self._root, timeout_s=timeout_s) if timeout_s else self._root
         # A put the seat refused says so (NOT_PLACED); one with no answer at all never reached the seat, as while a
         # release restarts it: the seat out of reach, asked again later, never "not placed" (unanswered_call).
         refused = f"{SENTINEL}NOT_PLACED"
-        put = root(["sh", "-c", f"umask 077; {{ cat > {path}{give}; }} || {{ echo {refused}; exit 1; }}"], stdin=data)
+        put = self._root(
+            ["sh", "-c", f"umask 077; {{ cat > {path}{give}; }} || {{ echo {refused}; exit 1; }}"], stdin=data
+        )
         try:
             if unanswered_call(put, refused.encode()):
                 raise SeatUnreachable(PUT_UNANSWERED)
             yield put.returncode == 0
         finally:
-            root(["rm", "-f", path])
+            self._root(["rm", "-f", path])
 
     def op_measures(
         self, lane: str, job: str, limits: dict[str, Any], measures: dict[str, Any] | None = None
