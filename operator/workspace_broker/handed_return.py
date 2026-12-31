@@ -527,6 +527,7 @@ class HandedLedger:
             "form": row["form"],
             **handed_settle.read_reply(row["text"], row["attach_json"]),  # its text and papers (reply_binding)
             "reply_sent_at": row["reply_sent_at"],
+            "reply_key": row["reply_key"],
             # A reply this mailbox sent in the thread after the delivery refuses the bound one
             # (thread_answered.after_finish): a person already answered. A request handed over because
             # nothing answered it counts from the request's own arrival (``since_request``: the binding
