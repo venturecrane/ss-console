@@ -13,7 +13,7 @@ import json
 
 import pytest
 
-from shared import space
+from shared import rule_reading, space
 from shared.d1_client import D1Client
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT, InboundOrigin
 from tests.conftest import load_plugin
@@ -224,6 +224,8 @@ def test_preference_follows_the_person_across_channels(mod, monkeypatch):
     with turn_of("<mail-a@mail>"):
         email_arrived(InboundOrigin(sender_address=A_EMAIL, message_id="<mail-a@mail>"))
         _turn_context(mod, "mail-a", "webhook:agentmail", "Short replies please")
+    right = rule_reading.Reading(rule_reading.RIGHT)
+    monkeypatch.setattr(rule_reading, "read", lambda *_args: right)
     kept = {"preference": "Short replies", "source": "stated", "quote": "Short replies"}
     assert _call(mod, "mail-a", "record_peer_preference", kept)["ok"]
     telegram_dm(monkeypatch, A_TG)

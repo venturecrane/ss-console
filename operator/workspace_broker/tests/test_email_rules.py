@@ -9,8 +9,6 @@ from __future__ import annotations
 
 import importlib
 import json
-import sqlite3
-import subprocess
 import sys
 from pathlib import Path
 
@@ -25,6 +23,7 @@ from test_staff_rules import (  # noqa: F401 - pytest finds the imported fixture
     ADMIN,
     ATTORNEY,
     ID2,
+    MOTION,
     NAMED,
     PARALEGAL,
     ROBIN,
@@ -33,11 +32,11 @@ from test_staff_rules import (  # noqa: F401 - pytest finds the imported fixture
     UNDO,
     _laid,
     desk,
-    prefer,
+    learns,
     roster,
 )
 
-from workspace_broker import preference_record, rule_reach, rule_said, rule_undo
+from workspace_broker import knowledge_for, rule_reach, rule_said, rule_undo
 from workspace_broker.establishment_validation import EstablishmentValidationError
 from workspace_broker.rule_said import wording_rules_store as store
 
@@ -45,7 +44,7 @@ ABOUT, EMAILS = store.ABOUT_EMAILS, store.OPERATOR_EMAILS
 TOPICS = "As a rule for the office, when you email us, start each new topic in a new paragraph."
 #: Said another way, by somebody else, with no word of "email", "rule" or "us" in it.
 UNSEEN = "From here on, please put the matter number first in anything you send the office."
-SAID = 'Got it. From now on, in my emails to everyone here: "{}". ' + rule_said.CORRECT_ME
+SAID = "Got it. From now on: {}. " + rule_said.CORRECT_ME
 
 
 def spec_dir() -> Path:
@@ -65,31 +64,26 @@ def note(monkeypatch):
 
 
 @pytest.fixture
-def ways(tmp_path):
-    """The workspace's read for one person: the seat's program itself, on this store and a database of notes."""
-    from document_deliverables.plumbing.scripts import PROGRAMS
+def ways(desk, tmp_path):
+    """What the Worker is shown of one person: the seat's own answer (``knowledge_for``, asked at the broker's door), laid
+    as the Document Deliverables System lays it."""
+    from document_deliverables.plumbing import thread
 
-    notes = tmp_path / "agent-state.db"
-    conn = sqlite3.connect(notes)
-    with conn:
-        conn.execute(
-            "CREATE TABLE peer_preferences (peer_id, source, recorded_at, preference, how_to_apply, superseded_by,"
-            " kind, space, from_web)"
-        )
-        own = (ROBIN, "stated", "2026-01-02", "One paragraph is enough for me.", None, None, "preference", "", 0)
-        conn.execute("INSERT INTO peer_preferences VALUES (?,?,?,?,?,?,?,?,?)", own)
-    conn.close()
+    own = [["stated", "2026-01-02", "One paragraph is enough for me.", None]]
 
-    def run(who: str) -> list[list]:
-        args = [str(notes), who, str(spec_dir() / store.WORDING_REL), EMAILS]
-        done = subprocess.run(  # noqa: S603 - this interpreter, on the program text the repo itself ships
-            [sys.executable, "-c", PROGRAMS["person_ways"], *args], capture_output=True, text=True, check=True
-        )
-        got = json.loads(done.stdout.partition("@@SEAT@@")[2])
-        assert got["ok"] is True
-        return got["ways"]
+    class Seat:
+        def call(self, _op: str, **asked):
+            def broker(question):
+                return smd._agent(desk.broker, action="knowledge_for", **question)
 
-    return run
+            return knowledge_for.whole(asked, broker, lambda address: own if address == ROBIN else [])
+
+    def read(who: str) -> list[str]:
+        file = tmp_path / "person.txt"
+        thread.person(Seat(), file, "Them", who, lambda _line: None)
+        return file.read_text().splitlines()[1:] if file.exists() else []
+
+    return read
 
 
 @pytest.mark.parametrize(
@@ -108,8 +102,8 @@ def test_it_is_kept_said_back_followed_by_both_readers_and_taken_back(desk, note
 
     assert words in note() and "own stated preference wins" in note() and "never about a document" in note()
     for who in (PARALEGAL, ADMIN):  # everyone, whoever said it
-        [[label, _on, text, _how]] = ways(who)
-        assert text == words and "every email" in label and "the person's own over all" in label
+        [line] = ways(who)
+        assert line.endswith(f"] {words}") and "every email" in line and "the person's own over all" in line
     listed = smd._agent(desk.broker, action="rule_undo_list", sender=sender)["rules"]
     assert [r["for"] for r in listed] == ["the Operator's emails to everyone here"]
 
@@ -123,8 +117,8 @@ def test_it_is_kept_said_back_followed_by_both_readers_and_taken_back(desk, note
 
 def test_a_persons_own_line_stands_beside_the_clients_rule_and_wins(desk, note, ways) -> None:
     desk.recorded(ADMIN, TOPICS, EMAILS, about=ABOUT)
-    (clients, _on, text, _how), (source, *own) = ways(ROBIN)
-    assert (text, source, own[1]) == (TOPICS, "stated", "One paragraph is enough for me.")
+    clients, own = ways(ROBIN)
+    assert clients.endswith(f"] {TOPICS}") and own == "- [stated, 2026-01-02] One paragraph is enough for me."
     assert "the person's own over all" in clients and "own stated preference wins" in note()
 
 
@@ -134,13 +128,13 @@ def test_a_document_rule_and_an_email_rule_in_one_email_are_each_kept_in_their_p
     """FALSIFIER: the Worker's rules.txt lists the email rule under "for other kinds of document"."""
     desk.email(ADMIN, RULE, TOPICS)
     of_documents, of_emails = desk.state(RULE, "demand_letter"), desk.state(TOPICS, about=ABOUT)
-    assert "for every demand letter, for everyone here" in of_documents["say"]
+    assert of_documents["say"] == SAID.format(RULE.rstrip("."))
     desk.install()
     assert set(desk.store()) == {of_documents["proposal_id"], of_emails["proposal_id"]}
     for kind in ("demand_letter", "memo", "gadget_schedule"):
         laid = "".join(_laid(tmp_path, kind))
         assert RULE in laid and TOPICS not in laid
-    assert TOPICS in note() and RULE not in note() and [w[2] for w in ways(ADMIN)] == [TOPICS]
+    assert TOPICS in note() and RULE not in note() and [w.partition("] ")[2] for w in ways(ADMIN)] == [TOPICS]
 
     spec = (spec_dir() / "classes/work_product/voice.md").read_text().splitlines()
     [line] = [x for x in spec if TOPICS in x]  # read by a chat turn that drafts a document
@@ -180,11 +174,11 @@ def test_an_outsiders_words_a_colleague_quotes_are_no_rule(desk) -> None:
         {"whose": "Avery Quill"},
         {"whose": ""},
         {"reader": "client"},
-        {"doc_kinds": ["memo"]},
-        {"doc_kinds": [EMAILS, "memo"]},
-        {"doc_kinds": [NAMED]},
-        {"about": "wording", "doc_kinds": [EMAILS]},
-        {"about": "layout", "doc_kinds": [EMAILS]},
+        {"kinds": ["memo"]},
+        {"kinds": [EMAILS, "memo"]},
+        {"kinds": [NAMED]},
+        {"about": "wording", "kinds": [EMAILS]},
+        {"about": "layout", "kinds": [EMAILS]},
     ],
 )
 def test_it_is_for_everyone_and_for_no_document(desk, declared) -> None:
@@ -197,10 +191,10 @@ def test_it_is_for_everyone_and_for_no_document(desk, declared) -> None:
 def test_the_same_words_for_emails_and_for_documents_are_two_rules(desk, note) -> None:
     """FALSIFIER: taken for the document rule in the same words, so it is never followed in an email."""
     words = "Never use abbreviations in anything you write for us."
-    of_documents = desk.recorded(ADMIN, words, NAMED)
+    of_documents = desk.recorded(ADMIN, words, MOTION)
     of_emails = desk.recorded(ADMIN, words, EMAILS, about=ABOUT)  # one sentence of one email, for both
     assert of_documents != of_emails and set(desk.store()) == {of_documents, of_emails}
-    assert desk.state(words, NAMED)["proposal_id"] == of_documents  # said again, each is still the one rule
+    assert desk.state(words, MOTION)["proposal_id"] == of_documents  # said again, each is still the one rule
     assert desk.state(words, about=ABOUT)["proposal_id"] == of_emails
     desk.email(ADMIN, UNDO, imid=ID2)
     desk.undo(of_emails)
@@ -211,7 +205,7 @@ def test_the_same_words_for_emails_and_for_documents_are_two_rules(desk, note) -
 
 def test_the_document_half_taken_back_says_so_and_one_alone_says_what_it_always_did(desk) -> None:
     words = "Never use abbreviations in anything you write for us."
-    of_documents = desk.recorded(ADMIN, words, NAMED)
+    of_documents = desk.recorded(ADMIN, words, MOTION)
     of_emails = desk.recorded(ADMIN, words, EMAILS, about=ABOUT)
     alone = desk.recorded(ADMIN, RULE, imid="<CAthird@mail.firm.example>")
     desk.email(ADMIN, UNDO, imid=ID2)
@@ -227,7 +221,7 @@ def test_the_document_half_taken_back_says_so_and_one_alone_says_what_it_always_
 
 def test_somebody_elses_says_which_of_two_in_the_same_words_stays(desk) -> None:
     words = "Never use abbreviations in anything you write for us."
-    of_documents = desk.recorded(ADMIN, words, NAMED)
+    of_documents = desk.recorded(ADMIN, words, MOTION)
     of_emails = desk.recorded(ADMIN, words, EMAILS, about=ABOUT)
     desk.email(ROBIN, UNDO, imid=ID2)
     left = "was set by someone else here, so I've left it in place."
@@ -235,26 +229,10 @@ def test_somebody_elses_says_which_of_two_in_the_same_words_stays(desk) -> None:
     assert desk.undo(of_documents)["say"] == f'"{words[:-1]}" for documents {left}'
 
 
-@pytest.fixture
-def worker(desk, prefer):
-    """What the Worker lists, with what it says the sentence is about."""
-    ask = {"action": "", "owed_id": "01J0000000000000000000000A", "signer": "Avery Quill"}
-    return lambda quote, kind, about: preference_record.record_verb(
-        desk.broker, "", {**ask, "quote": quote, "kind": kind, "about": about}, 0, 0
-    )
-
-
-@pytest.mark.parametrize("kind", ["memo", "the emails you send us"])
-def test_a_sentence_the_worker_says_is_only_about_emails_is_the_turns(desk, worker, kind: str) -> None:
+def test_a_sentence_the_turn_kept_for_emails_is_never_learned_for_them_again(desk, learns) -> None:
     kept = desk.recorded(ATTORNEY, TOPICS, EMAILS, about=ABOUT)
-    got = worker(TOPICS, kind, "emails")
-    assert (got["already_recorded"], got["proposal_id"]) == (True, kept) and len(desk.store()) == 1
-
-
-def test_one_the_turn_did_not_keep_is_left_for_smd_and_never_made_a_document_rule(desk, worker) -> None:
-    desk.email(ATTORNEY, TOPICS)
-    assert worker(TOPICS, "our emails", "emails")["accepted"] is False
-    smd._nothing_written(desk.broker)
+    got = learns(TOPICS, EMAILS)
+    assert (got["accepted"], got["to_smd"]) == (False, True) and list(desk.store()) == [kept]
 
 
 BOTH = "Spell out every month in your emails to us and in my briefs."
@@ -262,8 +240,8 @@ BOTH = "Spell out every month in your emails to us and in my briefs."
 
 @pytest.mark.parametrize("undone", [False, True])
 @pytest.mark.parametrize("kind", ["mediation_brief", "gadget_schedule"])
-def test_a_sentence_for_both_that_the_turn_kept_for_emails_is_kept_for_the_document_too(
-    desk, worker, note, kind: str, undone: bool
+def test_a_sentence_for_both_that_the_turn_kept_for_emails_is_learned_for_the_document_too(
+    desk, learns, note, kind: str, undone: bool
 ) -> None:
     """FALSIFIER: "already recorded" for a brief no rule reaches; and once the email rule is taken back, "the sender
     took these words back"."""
@@ -273,13 +251,16 @@ def test_a_sentence_for_both_that_the_turn_kept_for_emails_is_kept_for_the_docum
         desk.undo(of_emails)
         desk.install()
         desk.email(ATTORNEY, BOTH)
-    got = worker(BOTH, kind, "wording")
-    assert (got["accepted"], got["already_recorded"]) == (True, False)
+    got = learns(BOTH, kind)
+    assert got["accepted"] is True and got["held"] != of_emails, got
+    assert learns(BOTH, kind)["held"] == got["held"], "sent twice, one row"
+    [row] = smd._agent(desk.broker, action="rule_held")["held"]
+    ask = {"action": "rule_record_stated", **row["request"], "read": "right"}
+    assert smd._agent(desk.broker, **ask)["proposal_id"] == got["held"]
     desk.install()
-    rule = desk.store()[got["proposal_id"]]
-    assert rule["doc_kinds"] == [kind if kind == "mediation_brief" else NAMED] and rule["attorney"] == "Avery Quill"
+    rule = desk.store()[got["held"]]
+    assert rule["doc_kinds"] == [kind] and rule["attorney"] == "Avery Quill" and rule["how"] == "learned"
     assert (BOTH in note()) is not undone
-    assert worker(BOTH, kind, "wording")["already_recorded"] is True, "listed twice, one rule"
 
 
 def day(n: int) -> dict:
@@ -296,9 +277,9 @@ OTHER = "Please leave a blank line under every greeting."
         (UNSEEN, TOPICS, {"kinds": (EMAILS,), "about": ABOUT}),
         (RULE, "Close with the policy limit.", {"kinds": ("demand_letter",), "about": "wording"}),
         ("Put the date at the right.", "Leave a gap below the date.", {"kinds": ("memo",), "about": "layout"}),
-        ("Every brief should open with the issues list.", RULE, {"kinds": (NAMED,), "about": "wording"}),
+        ("Every brief should open with the issues list.", RULE, {"kinds": (MOTION,), "about": "wording"}),
     ],
-    ids=["emails", "emails_unseen", "documents", "layout", "by_its_words"],
+    ids=["emails", "emails_unseen", "documents", "layout", "a_kind_not_listed"],
 )
 @pytest.mark.parametrize("again", [PARALEGAL, ROBIN], ids=["same_person", "colleague"])
 def test_a_rule_said_again_after_another_holds_and_is_the_latest(desk, first, second, how, again) -> None:
@@ -308,7 +289,7 @@ def test_a_rule_said_again_after_another_holds_and_is_the_latest(desk, first, se
     b = desk.recorded(PARALEGAL, second, *kinds, about=about, imid="<CA2@mail.firm.example>", over=day(2))
     desk.email(again, first, imid="<CA3@mail.firm.example>", **day(3))
     out = desk.state(first, *kinds, about=about)
-    assert out["accepted"] is True and out["say"].startswith("Got it. From now on, "), out
+    assert out["accepted"] is True and out["say"].startswith("Got it. From now on: "), out
     desk.install()
     newest = max(desk.store().values(), key=lambda r: r["at"])
     assert newest["rule_id"] == out["proposal_id"] not in (a, b) and newest["text"] == first
@@ -325,7 +306,7 @@ def test_the_later_of_two_email_rules_is_listed_last_for_both_readers(desk, note
         smd._root(
             desk.broker, action="rule_record_probe", proposal_id=kept
         )  # its install seen, as the seat's own turn does
-    assert [w[2] for w in ways(ADMIN)] == [OTHER, TOPICS] and note().index(OTHER) < note().index(TOPICS)
+    assert [w.partition("] ")[2] for w in ways(ADMIN)] == [OTHER, TOPICS] and note().index(OTHER) < note().index(TOPICS)
     desk.email(ADMIN, UNDO, imid=ID2, **day(4))
     [again] = [i for i, r in desk.store().items() if r["text"] == TOPICS]
     desk.undo(again)
@@ -387,5 +368,5 @@ def test_rules_that_cannot_be_read_are_said_so_and_the_persons_notes_still_come(
     desk.recorded(ADMIN, TOPICS, EMAILS, about=ABOUT)
     (spec_dir() / store.WORDING_REL).write_text(bad)
     unread, own = ways(ROBIN)
-    assert unread[1] == "NOT READ" and "could not be read" in unread[2] and own[2].startswith("One paragraph")
+    assert ", NOT READ] Such rules could not be read" in unread and own.endswith("] One paragraph is enough for me.")
     assert note() == ""  # nothing the store cannot vouch for is shown to the live turn

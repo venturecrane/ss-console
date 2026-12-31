@@ -11,7 +11,7 @@ import sqlite3
 
 import pytest
 
-from workspace_broker import smd_owed
+from workspace_broker import email_ref, smd_owed
 from workspace_broker.tests.test_drafting_verbs import (  # noqa: F401 - pytest finds the imported fixture by name
     AGENT_UID,
     _envelope,
@@ -179,6 +179,30 @@ def test_a_rule_not_recorded_is_the_agents_and_an_install_failure_is_the_brokers
         smd_owed.record_verb(broker, "x", {"kind": "rule_install_failed", "request_ref": ASKING}, 1, 0)
     assert smd_owed.record(db, broker.ledger.append, smd_owed.KIND_INSTALL, ASKING, "rule 1a1a1a1a failed")
     assert sorted(r["kind"] for r in _open(db)) == ["rule_install_failed", "rule_not_recorded"]
+
+
+@pytest.mark.parametrize("session", ["agent:main:telegram:dm:7001", "20261230_x1"])
+def test_a_rule_said_in_a_chat_is_recorded_by_its_session_and_nothing_else_is(owed_seat, session) -> None:
+    """FALSIFIER: the broker refused every reference but an email's, so SMD was never told of it."""
+    broker, db, _yaml, _q = owed_seat
+    ref = f"{email_ref.CHAT_REF}{session}"
+    for detail in ("one", "one", "two"):
+        out = call(broker, "smd_owed_record", pid=1, uid=AGENT_UID, kind="rule_stated", request_ref=ref, detail=detail)
+        assert out["ok"] and out["smd_told"] is True
+    assert [(r["kind"], r["request_ref"]) for r in _open(db)] == [("rule_stated", ref)] * 2
+    for kind, bad in (("help_question", ref), ("rule_stated", session), ("rule_stated", "session:a b")):
+        with pytest.raises(ValueError):
+            smd_owed.record_verb(broker, "x", {"kind": kind, "request_ref": bad}, 1, 0)
+
+
+@pytest.mark.parametrize("again", [ASKING, ASKING.strip("<>")])
+def test_the_same_rule_told_again_under_either_spelling_of_its_email_is_one_item(owed_seat, again) -> None:
+    """The row is keyed on the id in its brackets. FALSIFIER: compare the id as it was sent, and SMD is told twice."""
+    broker, db, _yaml, _q = owed_seat
+    for ref in (ASKING.strip("<>"), again):
+        out = call(broker, "smd_owed_record", pid=1, uid=AGENT_UID, kind="rule_stated", request_ref=ref, detail="one")
+        assert out["ok"] and out["smd_told"] is True
+    assert len(_open(db)) == 1
 
 
 @pytest.mark.parametrize("kind", [smd_owed.KIND_RULE, smd_owed.KIND_NEEDS_PERSON])

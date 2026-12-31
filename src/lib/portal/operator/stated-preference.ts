@@ -1,11 +1,9 @@
 /**
  * A rule the seat recorded itself from one of the client's staff's own words.
  *
- * Two routes write it: anyone on the staff tells the Operator how they want
- * documents, or its own emails to everyone there, written
- * (operator/workspace_broker/rule_record_stated.py), or the attorney who signs a document says it while asking for work on one
- * (operator/workspace_broker/preference_record.py). Nobody was asked to confirm
- * it, so its two audit rows carry this actor (preference_marker.py `MARK`): the
+ * One route writes it (operator/workspace_broker/rule_record_stated.py): anyone
+ * on the staff says how they want documents, or the Operator's own emails to
+ * everyone there, written, or corrects one. Nobody was asked to confirm it, so its two audit rows carry this actor (preference_marker.py `MARK`): the
  * recording's row renders as the one line below, and the install's row renders
  * nothing, so the feed says what happened once and never claims a confirmation.
  *

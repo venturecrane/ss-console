@@ -21,8 +21,8 @@ from pathlib import Path
 from typing import Any
 
 from document_deliverables import save
-from document_deliverables.plumbing import PAUSED, cost, ready_made, take
-from document_deliverables.plumbing.thread import ROW_ID, read_json, whole
+from document_deliverables.plumbing import LIBRARY, PAUSED, cost, library, ready_made, take
+from document_deliverables.plumbing.thread import ROW_ID, read_json, text_of, whole
 
 ROW = re.compile(ROW_ID.pattern + "$")
 SLUG_FILE = Path("/etc/smd-ops-workspace")
@@ -30,8 +30,7 @@ SLUG_FILE = Path("/etc/smd-ops-workspace")
 
 def slug() -> str:
     """The workspace's name, as bin/ops-monitor reads it."""
-    given = os.environ.get("OPS_WORKSPACE_SLUG", "")
-    return given or (SLUG_FILE.read_text(encoding="utf-8").strip() if SLUG_FILE.is_file() else "")
+    return os.environ.get("OPS_WORKSPACE_SLUG", "") or text_of(SLUG_FILE).strip()
 
 
 @dataclass
@@ -57,6 +56,17 @@ class Place:
         """The open requests and scheduled runs. Switched off, those taken here are still theirs: nothing else ends them."""
         rows = [row for row, _task in self.tasks()]
         return rows if self.switch() else [r for r in rows if take.route(self.home / "workrunner" / r)]
+
+
+def place_from(argv: list[str] | None, prog: str, *more: str) -> tuple[Place, argparse.Namespace]:
+    ap = argparse.ArgumentParser(prog=f"python -m {prog}")
+    for name in more:
+        ap.add_argument(name)
+    for flag in ("--seat-app", "--repo", "--model"):
+        ap.add_argument(flag, required=True)
+    ap.add_argument("--home", default="", help="as bin/ops-monitor names it: ~/workrunner")
+    a = ap.parse_args(argv)
+    return Place(Path(a.repo), a.seat_app, a.model), a
 
 
 class Record:
@@ -86,6 +96,12 @@ class Record:
         """The Worker's hand-back; {} when there is none that can be read."""
         got = read_json(self.work / "result.json", {})
         return got if isinstance(got, dict) else {}
+
+    def chosen(self, files: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """What the Library chose for each document's kind; for one of a kind never laid out, all that it chose."""
+        every = {p.parent.name: read_json(p, {}) for p in (self.home / LIBRARY).glob(f"*/{library.CHOICE}")}
+        kinds = [library.slot(f.get("kind")) for f in files]
+        return [c for k in kinds for c in ([every[k]] if k in every else every.values())]
 
     def take(self) -> bool:
         """This process now runs the request; False when another, or an agent one left behind, still does."""

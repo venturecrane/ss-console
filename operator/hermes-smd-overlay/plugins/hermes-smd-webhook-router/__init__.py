@@ -270,7 +270,7 @@ def _origin_from_dto(
         conversation_id = dto.thread_ref
     # The whole body, kept apart from the origin for the material check's
     # deterministic read of a forwarded draft (shared.inbound_bodies).
-    inbound_bodies.note(message_id, dto.body_text)
+    inbound_bodies.note(message_id, dto.body_text, dto.provider_new_text)
     return inbound.InboundOrigin(
         sender_address=sender,
         message_id=message_id,

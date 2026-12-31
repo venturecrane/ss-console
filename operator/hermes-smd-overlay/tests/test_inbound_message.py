@@ -368,3 +368,23 @@ def test_router_origin_carries_the_reply_fields() -> None:
     assert origin.conversation_id == "thr_1"
     # The reader's words never reach a log line that prints the origin.
     assert "got it on 1" not in repr(origin)
+
+
+def test_the_router_notes_what_the_provider_says_is_new_and_only_where_it_says() -> None:
+    from shared import inbound_bodies
+    from tests.conftest import load_plugin
+
+    router = load_plugin("hermes-smd-webhook-router")
+    said = im.normalize_inbound("agentmail", _agentmail(extracted_text="got it on 1"))
+    cut = {
+        "provider": "msgraph",
+        "message_id": "g1",
+        "from_addr": "dana@firm.example",
+        "reply_text": "all",
+    }
+    ours = im.normalize_inbound("msgraph", cut)
+    for dto in (said, ours):
+        router._origin_from_dto(dto, content="x")
+    assert inbound_bodies.new_text_for(said.message_id) == "got it on 1"
+    assert inbound_bodies.new_text_for("g1") == ""
+    inbound_bodies._reset_for_tests()

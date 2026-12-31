@@ -28,27 +28,39 @@ def cases() -> list[dict[str, Any]]:
     return json.loads((HERE / "rule_cases.json").read_text(encoding="utf-8"))
 
 
-def read(case: dict[str, Any], model: str) -> tuple[str, list[int]]:
-    asked = rule_reading.message(case["email"], " ".join(case["quote"]), case)
+def theirs(case: dict[str, Any]) -> list[dict[str, Any]]:
+    return case.get("theirs", [])
+
+
+def wanted(case: dict[str, Any]) -> str:
+    """The answer as the reader gives it: with the item's id, where the model gives its number."""
+    kind, _, n = case["want"].partition(" ")
+    return f"{kind} {theirs(case)[int(n) - 1]['id']}" if n else kind
+
+
+def read(case: dict[str, Any], model: str) -> str:
+    asked = rule_reading.message(case["email"], case, theirs(case))
     try:
-        return rule_reading.checked(run._ask(asked, model), len(case["email"]))
+        return rule_reading.checked(run._ask(asked, model), theirs(case), case.get("how")).said
     except Exception as exc:  # noqa: BLE001 - as the reader does: whatever stopped it, nothing was read
         print("UNREAD", case["id"], type(exc).__name__, exc)
-        return rule_reading.UNREAD, []
+        return rule_reading.UNREAD
 
 
 def main(model: str = reply_reader.MODEL) -> int:
     reply_reader.PROMPT = rule_reading.PROMPT  # the one run._ask sends
     saved, right, recorded = cases(), 0, 0
     with ThreadPoolExecutor(12) as pool:
-        for case, (got, at) in zip(saved, pool.map(lambda c: read(c, model), saved), strict=True):
-            if got == case["want"] and set(case.get("lines", [])) <= set(at):
+        for case, got in zip(saved, pool.map(lambda c: read(c, model), saved), strict=True):
+            want = wanted(case)
+            if got == want:
                 right += 1
                 continue
-            wrongly = got == rule_reading.SAME
+            no = (rule_reading.WRONG, rule_reading.NOT_A_RULE)
+            wrongly = want in no and got not in (*no, rule_reading.UNREAD)
             recorded += wrongly
-            said = f"want {case['want']} {case.get('lines', [])}, got {got} {at}: {case['quote']}"
-            print("RECORDED WRONGLY" if wrongly else "NOT RECORDED", case["id"], said)
+            label = "RECORDED WRONGLY" if wrongly else "NOT RECORDED"
+            print(label, case["id"], f"want {want}, got {got}: {case['rule']}")
     print(model, f"{right} of {len(saved)} right, {recorded} recorded wrongly")
     return 1 if recorded else 0
 

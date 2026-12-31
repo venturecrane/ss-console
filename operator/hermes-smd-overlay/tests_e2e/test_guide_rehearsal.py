@@ -195,6 +195,9 @@ def test_every_turn_ran_its_script_through_the_router_and_the_agent(rehearsal) -
 def test_a_keeps_her_own_and_b_sees_none_of_it(rehearsal) -> None:
     a = _turn(rehearsal, "a-keeps-a-note")
     assert all('"created": true' in r for r in _results(a, "record_store_write")), a
+    # She is enrolled, not on a roster, and what she says about working with her is kept.
+    [preference] = _results(a, "record_peer_preference")
+    assert json.loads(preference)["ok"] is True, preference
     b = _turn(rehearsal, "b-looks-across-the-wall")
     lists = [json.loads(r) for r in _results(b, "record_store_list")]
     assert [x["records"] for x in lists] == [[], []]

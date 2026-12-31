@@ -132,9 +132,16 @@ def taken(seat: real.RealSeat, far: Seat, op: str, args: dict[str, Any], says: d
     assert said.get("error") not in ("usage", "not_an_object"), (op, far.words)
     assert {k: said.get(k) for k in says or {"ok": True}} == (says or {"ok": True}), (op, said)
     assert far.asked and {a["action"] for a in far.asked} <= set(FROZEN), op
-    lost = [v for v in leaves(args) if v not in [*leaves(far.asked), *far.looked]]
+    # It names the file alone, since a rule rests on its email; and the seat says itself whose an older ask's is.
+    named = {"handover_rule": {"owed_id"}, "handover_prefer": {"signer"}}.get(op, set())
+    lost = [
+        v
+        for v in leaves({k: v for k, v in args.items() if k not in named})
+        if v not in [*leaves(far.asked), *far.looked]
+    ]
     assert not lost, f"{op}: given, and never passed on: {lost}"
     own = [a["action"] for a in far.asked] + ["handover_job", MATTER]  # what the seat's command says of itself
+    own += ["sender", "stated"] if op == "handover_prefer" else []
     strays = [v for v in leaves(far.asked) if v and isinstance(v, str) and v not in [*leaves(args), *own]]
     assert not strays, f"{op}: passed on, and never given: {strays}"
     assert not far.placed, "a file placed for one command is left there"

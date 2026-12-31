@@ -1,0 +1,49 @@
+{
+  "_from": "git show 9ce871852: bin/lib/work_health_workspace_preferences.py _SAYS and bin/lib/work_health_owed.py _WHAT, _TODO, read by program",
+  "preferences": [
+    "not_checked",
+    "not_kept",
+    "not_store_kind",
+    "seat_refused",
+    "seat_unanswered",
+    "too_many",
+    "unreadable"
+  ],
+  "owed_what": [
+    "demand_job_stopped",
+    "drafting_addition",
+    "drafting_job_stopped",
+    "drafting_refused",
+    "drafting_waiting",
+    "email_handed",
+    "help_question",
+    "medchron_job_stopped",
+    "negotiation_run_stuck",
+    "ops_request",
+    "records_not_handed",
+    "reply_not_fulfilled",
+    "request_no_reply",
+    "rule_install_failed",
+    "rule_needs_person",
+    "rule_not_recorded",
+    "rule_stated",
+    "rule_stated_unrecorded",
+    "workspace_job_stopped"
+  ],
+  "owed_todo": [
+    "drafting_addition",
+    "drafting_refused",
+    "drafting_waiting",
+    "email_handed",
+    "help_question",
+    "negotiation_run_stuck",
+    "ops_request",
+    "records_not_handed",
+    "reply_not_fulfilled",
+    "rule_install_failed",
+    "rule_needs_person",
+    "rule_not_recorded",
+    "rule_stated",
+    "rule_stated_unrecorded"
+  ]
+}

@@ -24,7 +24,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from shared import inbound, provenance, smd_owed, turn_says
+from shared import inbound, provenance, request_index, smd_owed, turn_says
 
 logger = logging.getLogger(__name__)
 
@@ -70,20 +70,45 @@ def _origin(session_id: Any) -> Any | None:
         return None
 
 
+#: The marks on an email's row that ``shared.own_reply`` reads after the reply: SMD has an item for it, and the name of
+#: the item opened when one of its rules went back to the agent.
+SMD_HAS, SENT_BACK = "smd_has_rule", "rule_sent_back"
+
+
+def note(message_id: str, mark: str, value: Any = None) -> Any:
+    """Keep ``value`` under ``mark`` on the email's row, or read it; None when neither could be done."""
+    try:
+        return request_index.reading(message_id, mark, value) if message_id else None
+    except Exception:  # noqa: BLE001 - then SMD may be told twice, never not at all
+        logger.warning("rules_by_hand: an email's mark was not kept", exc_info=True)
+        return None
+
+
 def record(
     session_id: Any,
     what: str,
     send: Any = None,
     kind: str = smd_owed.KIND_RULE,
     do: str = "record it by hand",
+    chat_sender: str = "",
 ) -> bool:
     """Record the owed item against this turn's email, ``do`` being what SMD does about it. True only when
-    written."""
+    written. ``chat_sender``: who the turn is with, for one with no email; the item then names the chat."""
     origin = _origin(session_id)
     if origin is None:
-        return False
-    ref = getattr(origin, "internet_message_id", "") or getattr(origin, "message_id", "")
-    sender = str(getattr(origin, "sender_address", "") or "")
+        chat = provenance.resolve_session(session_id if isinstance(session_id, str) else None)
+        named = f"{smd_owed.CHAT_REF}{chat}" if chat and chat_sender else ""
+        return bool(named) and owe(named, chat_sender, what, kind, do, send)
+    message_id = str(getattr(origin, "message_id", "") or "")
+    ref = getattr(origin, "internet_message_id", "") or message_id
+    written = owe(ref, str(getattr(origin, "sender_address", "") or ""), what, kind, do, send)
+    if written:
+        note(message_id, SMD_HAS, True)
+    return written
+
+
+def owe(ref: Any, sender: str, what: str, kind: str, do: str, send: Any = None) -> bool:
+    """:func:`record` for an email named by its own id, whose turn may be over."""
     # "send them nothing" is how work-health tells a row opened since 2026-12-02
     # from an older one whose person was promised a confirmation
     # (bin/lib/work_health_owed.py NO_SEND).
@@ -101,7 +126,9 @@ def propose_tool(*args: Any) -> str:
 __all__ = [
     "NUDGE",
     "QUOTING_TOOLS",
+    "note",
     "note_quoting",
+    "owe",
     "propose_tool",
     "record",
     "without_quoted",

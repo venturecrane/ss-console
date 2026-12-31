@@ -14,6 +14,10 @@ from typing import Any
 
 #: An RFC 5322 id, with or without its brackets.
 MESSAGE_ID = re.compile(r"^<?[^\s<>]{3,500}@[^\s<>]{1,250}>?$")
+#: What leads the ``request_ref`` of a stated rule said in a chat, which has no email: the chat's session follows
+#: (the overlay's ``shared/smd_owed.py`` ``CHAT_REF``).
+CHAT_REF = "session:"
+_CHAT = re.compile(rf"^{CHAT_REF}\S{{1,590}}$")
 
 
 def email_ref(rfc: Any, transport: Any = "") -> str:
@@ -23,6 +27,11 @@ def email_ref(rfc: Any, transport: Any = "") -> str:
         if MESSAGE_ID.match(bare):
             return f"<{bare}>"
     return str(transport or "").strip() or str(rfc or "").strip()
+
+
+def is_chat(ref: str) -> bool:
+    """Whether ``ref`` names a chat's session, not an email."""
+    return bool(_CHAT.match(ref))
 
 
 def _ids(ref: str, graph_id: str) -> tuple[str, ...]:
@@ -53,4 +62,4 @@ def is_email(row: Mapping[str, Any] | sqlite3.Row, ref: str, graph_id: str = "")
     return bool({row["request_ref"], row["request_graph_id"]} & set(_ids(ref, graph_id)))
 
 
-__all__ = ["MESSAGE_ID", "email_ref", "is_email", "of_email"]
+__all__ = ["CHAT_REF", "MESSAGE_ID", "email_ref", "is_chat", "is_email", "of_email"]

@@ -23,6 +23,7 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from .budget import BudgetError, Pricing
@@ -133,6 +134,26 @@ def read_rows(path: Path) -> list[dict[str, Any]]:
         except json.JSONDecodeError:
             continue
     return rows
+
+
+def session_rows(projects: Path, session: str, since: str = "") -> list[dict[str, Any]] | None:
+    """An agent session's paid messages at or after ``since``, each a row ``budget.Pricing`` prices, by its own
+    transcript and those of the agents it started, in any project folder. None when there is no transcript."""
+    found = [*sorted(projects.glob(f"*/{session}.jsonl")), *sorted(projects.glob(f"*/{session}/subagents/*.jsonl"))]
+    used: dict[str, dict[str, Any]] = {}  # a message comes over several lines, its last one whole
+    for path in found:
+        for n, line in enumerate(path.read_text(encoding="utf-8", errors="replace").splitlines()):
+            try:
+                rec = json.loads(line)
+                message = rec["message"]
+                usage, model = message["usage"], str(message.get("model") or "")
+            except (ValueError, KeyError, TypeError):
+                continue
+            # To the second: a transcript's "...:05.120Z" is a message of the run that began at "...:05Z".
+            if usage and model != "<synthetic>" and str(rec.get("timestamp") or "")[:19] >= since[:19]:
+                row = {"model": model, **usage_dict(SimpleNamespace(**usage))}
+                used[str(message.get("id") or f"{path}:{n}")] = row
+    return list(used.values()) if found else None
 
 
 def report(path: Path, pricing: Pricing) -> str:

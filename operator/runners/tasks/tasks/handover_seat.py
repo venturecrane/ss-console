@@ -11,6 +11,7 @@
     python -m tasks.handover_seat stop-open <request.json>
     python -m tasks.handover_seat answers <request email's Message-ID> <ISO time asked>
     python -m tasks.handover_seat answer-file <Graph message id> <attachment id>
+    python -m tasks.handover_seat rule <request.json>
     python -m tasks.handover_seat prefer <request.json>
     python -m tasks.handover_seat correct <request.json>
     python -m tasks.handover_seat usage-report <request.json>
@@ -50,9 +51,11 @@ layout). Each subcommand is one broker verb of
   ``workspace_broker/firm_answer.py``); text, for the workspace's job home only;
 * ``answer-file``: one file attached to such a message, base64 (``firm_answer_file``); with a byte offset, the
   piece of a larger file from there.
-* ``prefer``: ``{"owed_id", "quote", "kind", "signer", "about"}``, a sentence the signer wrote in a message of theirs in the
-  request's thread kept as their rule for a kind, once the request is filed and replied (``preference_record``,
-  ``workspace_broker/preference_record.py``): the broker checks it is theirs against the mailbox and the roster.
+* ``rule``: what a person at the firm stated, or what a correction of a document we delivered taught, kept by the
+  broker's one route (``rule_record_stated``, ``workspace_broker/rule_record_stated.py``): :data:`RULE_KEYS`, and
+  nothing else of what is given. The answer says ``accepted`` with the id it is ``held`` under, or why not.
+* ``prefer``: the same route for a workspace one release behind, ``{"owed_id", "quote", "kind", "signer", "about"}``
+  (:func:`_as_a_rule`): a sentence the requester wrote in the request's thread, as a rule they stated.
 * ``correct``: ``{"owed_id", "files": [{"file_id", "bytes", "sha256"}]}``, files SMD corrected on the matter after the
   request delivered them: each is read back by id on its task's matter at its new sha256 first (:func:`_correct`; one
   not there refuses, and the row is as it was), then recorded on the delivery (``handed_correct``). Sends and files
@@ -83,6 +86,7 @@ from operator_connector_sdk import seat_limit, seat_stop
 from . import handover_attach
 from .broker_client import BrokerClient, BrokerError
 from .daemon import CHILD_ENV_PASS, SOCKET_ENV
+from .wording_rules_store import ABOUT_EMAILS
 
 SENTINEL = "@@SEAT@@"
 
@@ -326,6 +330,41 @@ def _stage(request: Callable[[dict[str, Any]], dict[str, Any]], owed: str, tasks
     return request({"action": "handed_stage", "owed_id": owed, "tasks": tasks})
 
 
+#: What a rule is handed over with; code reads who wrote the email, and whose a lesson is, on the seat.
+RULE_KEYS = (
+    "message_id",
+    "rule",
+    "proof",
+    "about",
+    "kinds",
+    "whose",
+    "reader",
+    "matter",
+    "how",
+    "evidence",
+    "after_reply",
+)
+#: The subcommands whose one argument is a file holding a JSON object (:func:`_of_file`).
+OF_FILE = ("deliver", "attach", "stop-open", "matter", "rule", "prefer", "correct", "usage-report")
+
+
+def _as_a_rule(args: dict[str, Any]) -> dict[str, Any]:
+    """The older ask as a stated rule. It names the handed row, never an email, so the broker reads the requester's
+    messages there; ``signer`` is not passed on, since the seat says whose the rule is."""
+    quote = args.get("quote")
+    proof = [str(q) for q in quote] if isinstance(quote, list) else [str(quote or "")]
+    emails = args.get("about") == "emails"  # how the Operator writes is one way for everybody, and for no document
+    return {
+        "owed_id": str(args.get("owed_id") or ""),
+        "rule": " ".join(" ".join(proof).split()),
+        "proof": proof,
+        "about": ABOUT_EMAILS if emails else args.get("about") or "wording",
+        "kinds": [] if emails else [args.get("kind")],
+        "whose": "everyone" if emails else "sender",
+        "how": "stated",
+    }
+
+
 def _of_file(
     argv: list[str],
     request: Callable[[dict[str, Any]], dict[str, Any]],
@@ -343,9 +382,9 @@ def _of_file(
         return _matter(request, args, matter_of)
     if argv[0] == "correct":
         return _correct(request, args, sha_of)
-    if argv[0] == "prefer":
-        named = {k: args.get(k) for k in ("owed_id", "quote", "kind", "signer", "about")}
-        return request({"action": "preference_record", **named})
+    if argv[0] in ("rule", "prefer"):
+        rule = _as_a_rule(args) if argv[0] == "prefer" else {k: args[k] for k in RULE_KEYS if k in args}
+        return request({"action": "rule_record_stated", **rule})
     if argv[0] == "usage-report":
         return request({"action": "usage_report", "requests": args.get("requests")})
     return request({"action": "handed_stop_open", **args})
@@ -377,7 +416,7 @@ def run(
         return request({"action": "firm_answer_file", **ask})
     if len(argv) == 3 and argv[0] == "end":
         return request({"action": "handed_end", "owed_id": argv[1], "code": argv[2]})
-    if len(argv) == 2 and argv[0] in ("deliver", "attach", "stop-open", "matter", "prefer", "correct", "usage-report"):
+    if len(argv) == 2 and argv[0] in OF_FILE:
         return _of_file(argv, request, sha_of, matter_of, client_of)
     return {"ok": False, "error": "usage"}
 
