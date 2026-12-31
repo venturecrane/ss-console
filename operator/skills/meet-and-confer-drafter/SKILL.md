@@ -191,9 +191,9 @@ draft_markdown, folder_id, held_out_file_names, document_class="letter")`, which
    runs the record check before it renders or files anything (a refusal comes back
    with the findings and `fileId: null`; fix and call again; never route around it
    through `add_file` or `create_memo`). When the refusal is "Not made here: SMD
-   will prepare this one.", SMD has been paged and makes the letter: your reply to
-   the attorney is only "Let me look into that. I'll reply in this thread.", never
-   a substitute note, memo, task or minimal factual note in its place. Otherwise, confirm the file with a bounded `get_file`
+   will prepare this one.", SMD has been paged and makes the letter: send
+   the attorney no reply and call `hand_over_email` with a short note of what is
+   left, never a substitute note, memo, task or minimal factual note in its place. Otherwise, confirm the file with a bounded `get_file`
    poll and a `read_document` spot check. The report and citations live in the matter
    memo (`create_memo`, where citations belong per the delivery rule). The
    go/no-go reaches the responsible attorney as a **Smokeball task**, never an

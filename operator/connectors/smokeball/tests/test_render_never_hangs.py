@@ -100,7 +100,7 @@ def test_a_matter_read_that_never_returns_is_a_refusal_not_a_hang(monkeypatch, s
     assert (out["status"], out["reason"]) == ("refused", "out_of_time")
     assert out["note"]
     assert out["refusals"][0].startswith("Not filed:")
-    assert "Let me look into that. I'll reply in this thread." in out["refusals"][0]
+    assert draft_budget.HAND_OVER in out["refusals"][0]
     assert not [r for r in captured if r.method in ("POST", "PUT")], "nothing may be sent after a refusal"
 
 

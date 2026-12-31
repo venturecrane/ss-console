@@ -27,7 +27,7 @@ import logging
 from typing import Any
 
 from shared import inbound
-from shared.reply_could_not import LOOK_INTO
+from shared.silence import HAND_OVER
 from shared.tasks_client import TasksBrokerClient
 
 logger = logging.getLogger(__name__)
@@ -58,7 +58,7 @@ FOLLOW_UP = (
 MANY_FILED = (
     "More than one deliverable was filed in this thread. A request for a different document or another matter "
     "is a new request, routed on its own. When the email asks for a change to one of these and does not say "
-    "which, the whole reply is exactly: " + LOOK_INTO
+    "which, " + HAND_OVER
 )
 
 #: A delivery that recorded no file names (a records job, until 2026-12-25, sent the documents

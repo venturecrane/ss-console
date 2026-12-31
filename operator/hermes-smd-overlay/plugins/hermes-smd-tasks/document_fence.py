@@ -13,8 +13,7 @@ refused, and the refusal names the submit. The test is the ARGUMENT, never a too
 else stays open: the reply itself (``body``/``text``), filing or copying a file a tool fetched (``content_base64``,
 ``download_url``, ``file_ids``), a firm form filled from the firm's own words (``render_firm_form_letter``), a
 matter note, the record stores, an SMD note, and every submit. After the refusal the model can still submit the
-request or send the promise, and the promise is sent only with its hand-over written (the broker's
-``promise_owed``), so the email is never left unanswered.
+request or hand the email over (``shared.silence.HAND_OVER``).
 
 Not refused: a turn no email opened (a cron or wake turn, a call with no session, which is how root
 and SMD's own tools reach the connector), and every turn on a seat that does not hand requests over.
@@ -30,7 +29,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from shared import inbound, work_kind_proofs
+from shared import inbound, silence, work_kind_proofs
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +40,8 @@ DOCUMENT_ARGS: tuple[str, ...] = ("draft_markdown", "skeleton_markdown", "sheets
 REFUSAL = (
     "Nothing was made or filed. On this seat the firm's workspace makes documents, not this email's turn. Submit "
     "this email's request with its lane's submit (drafting_task_submit for a litigation document; leave "
-    "document_class out when none of its classes fits) and follow the answer's say. If no submit fits, reply only "
-    '"Let me look into that. I\'ll reply in this thread." Send nothing else for this email.'
+    "document_class out when none of its classes fits) and follow its answer. If no submit fits, "
+    + silence.HAND_OVER
 )
 
 

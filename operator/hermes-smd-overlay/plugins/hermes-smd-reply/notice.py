@@ -150,13 +150,12 @@ _REASON_HINTS: dict[str, str] = {
         "person's terms: what they asked, and what they will get."
     ),
     "firm_question": (
-        "The reply asked the firm a question. Nothing was sent and the one reply "
-        "is still yours. Draft it again as statements of what you did or will do, "
-        "as described below."
+        "The reply asked the firm a question; a reply holds only statements of what you did "
+        "or will do. Nothing was sent. Do as described below."
     ),
     "limit_named": (
-        "The reply told the person something you cannot do. Nothing was sent and the one "
-        "reply is still yours. Draft it again as the note below says."
+        "The reply told the person something you cannot do. Nothing was sent. Do as the note "
+        "below says."
     ),
 }
 

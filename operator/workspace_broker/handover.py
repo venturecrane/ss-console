@@ -21,7 +21,9 @@ workspace runner is held (``workrunner.enabled_kinds`` empty in
 
 ONE ROW PER EMAIL. A partial unique index on the request email over hand-over
 rows. A second admitted stop for the same email opens nothing and answers that
-SMD was told. An email SMD already owes by hand is not handed over. A row
+SMD was told. An open item SMD has for a part of the email does not keep it
+from being handed over (2026-12-30): it says that SMD is on that part, never who
+sends the email's reply, and the row's note names it (``email_handed.smds_parts``). A row
 ended could-not (:func:`end_could_not`) is final for that email: it goes back
 to SMD (``taker`` ``smd``), stays open and listed, and pages at once.
 
@@ -44,6 +46,11 @@ A JOB REQUEST AT INTAKE (:data:`KIND_JOB_REQUEST`, reason :data:`REQUEST`, 12-15
 firm person's job request is passed to the workspace when the model turn submits it, before any lane job is
 queued (``task_intake.py``): the email's hand-over row is opened instead, and no job runs on the seat. Its
 opening pages nobody; its could-not and its deadline page, as every row's do.
+
+A TURN THAT HANDS ITS EMAIL OVER (:data:`KIND_HANDED`, 2026-12-30). The Operator's turn calls one tool with a note
+of what is left (``email_handed.hand_over_email``). The email's row is opened, or the note is added to the one it has; with
+the reason off, or that row already ended, the email is SMD's own item with the note, and SMD is told once. While the
+item is open the broker refuses a reply of the seat's to that email (:func:`handed`, ``transmit_verbs.msgraph``).
 
 THE WHOLE EMAIL (:func:`whole_email_on`, 2026-12-22). ``whole_email`` in ``handover_options`` in the same
 file: a handed job request's answer says so (``task_intake.hand``), and the seat then sends nothing of its own
@@ -76,7 +83,7 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Mapping
 
-from . import work_kind_takers, litigation_handed, stop_owners
+from . import email_ref, work_kind_takers, litigation_handed, stop_owners
 from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
@@ -92,6 +99,8 @@ REQUEST = "request"
 REASONS = frozenset({CHANGE_TO_FILED, COULD_NOT_REPLY, UNFAMILIAR_REQUEST, TASK_STOPPED, NO_REPLY, REQUEST})
 #: The ``smd_owed`` kind a request nothing answered is handed over under (written only as a hand-over row).
 KIND_NO_REPLY = "request_no_reply"
+#: The ``smd_owed`` kind an email the Operator's turn handed over is recorded under (``email_handed.hand_over_email``).
+KIND_HANDED = "email_handed"
 #: The ``smd_owed`` kind a job request passed on at intake is handed over under (written only as a hand-over row).
 KIND_JOB_REQUEST = "job_request"
 #: The ``smd_owed`` kind a job of each lane that ended held or failed is handed over under.
@@ -132,6 +141,8 @@ ADMITS: dict[tuple[str, str], tuple[str, str]] = {
     ("reply_not_fulfilled", "cannot_attach"): (COULD_NOT_REPLY, "it could not attach what was asked for"),
     ("reply_not_fulfilled", "cannot_access"): (COULD_NOT_REPLY, "it could not open what was asked for"),
     ("reply_not_fulfilled", "cannot_complete"): (COULD_NOT_REPLY, "it could not finish what was asked"),
+    # The turn left the email, or a part of it, to someone else (overlay ``turn_over.hand_over``).
+    (KIND_HANDED, KIND_HANDED): (COULD_NOT_REPLY, "the Operator's turn handed the email over"),
     # d: a question the help guide does not answer.
     ("help_question", "help_question"): (UNFAMILIAR_REQUEST, "a question the help guide does not answer"),
     # h: a request with no reply and no job at the no-reply alarm (shared/request_cards.py NO_REPLY_AFTER).
@@ -321,14 +332,29 @@ def _stamp(dt: datetime) -> str:
     return dt.strftime(_STAMP) + f"{dt.microsecond // 1000:03d}Z"
 
 
-def held_for(conn: sqlite3.Connection, request_ref: str, rules: frozenset[str]) -> str:
-    """``handed`` when the email already has a hand-over row (any state), ``owed`` when SMD owes it
-    by hand (an open row, one about a rule it states aside), else "". A row the seat answered itself holds nothing:
-    its reason is emptied at its close (``seat_note.answered``), which also takes it out of :data:`INDEX_SQL`."""
-    if conn.execute("SELECT 1 FROM smd_owed WHERE request_ref=? AND reason != '' LIMIT 1", (request_ref,)).fetchone():
-        return "handed"
-    kinds = conn.execute("SELECT kind FROM smd_owed WHERE request_ref=? AND closed_at IS NULL", (request_ref,))
-    return "owed" if any(r[0] not in rules for r in kinds) else ""
+def held_for(conn: sqlite3.Connection, request_ref: str, graph_id: str = "") -> bool:
+    """Whether the email already has a hand-over row (any state). A row the seat answered itself holds nothing: its
+    reason is emptied at its close (``seat_note.answered``), which also takes it out of :data:`INDEX_SQL`."""
+    return any(r["reason"] for r in email_ref.of_email(conn, request_ref, graph_id))
+
+
+def handed(db_path: str | None, transport_id: str) -> bool:
+    """Whether the turn handed over the email the transport calls ``transport_id``, and that is still open. A store
+    that cannot be read holds no reply back: the seat's own record of the hand-over still does."""
+    from . import smd_owed
+
+    if not (db_path and transport_id):
+        return False
+    try:
+        conn = smd_owed._connect(db_path)
+        try:
+            rows = email_ref.of_email(conn, "", transport_id)
+            return any(r["kind"] == KIND_HANDED and r["closed_at"] is None for r in rows)
+        finally:
+            conn.close()
+    except sqlite3.Error:
+        logger.exception("handover: whether an email was handed over could not be read")
+        return False
 
 
 def filed(row: Mapping[str, Any]) -> bool:
@@ -519,6 +545,7 @@ __all__ = [
     "filing_stage",
     "FILING_PREFIXES",
     "ensure",
+    "handed",
     "held_for",
     "on_task_ended",
     "reason_for",

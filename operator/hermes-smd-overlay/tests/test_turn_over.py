@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import answered_messages, inbound, smd_owed, whole_email
+from shared import answered_messages, inbound, silence, smd_owed, whole_email
 from shared import request_cards as rc
 from shared import request_index as ri
 from shared.audit_contract import CREATE_TABLE_SQL
@@ -242,9 +242,50 @@ def test_a_turn_at_work_beside_the_workspace_keeps_its_open_mark_fresh(
     )
     for mid in ("m1", "m2"):  # m2 is the seat's own: nobody is told of it
         seat.mail(mid)
-    held = whole_email._Email(with_workspace=True, ref="<m1@firm.example>", noted=ended)
+    held = whole_email._Email(handed=True, ref="<m1@firm.example>", noted=ended)
     monkeypatch.setitem(whole_email._EMAILS, "m1", held)
     for minute in (20, 45):
         seat.acts("m1", minute, monkeypatch)
         seat.acts("m2", minute, monkeypatch)
     assert told == [("seat_turn_open", "<m1@firm.example>")] * (0 if ended else 2)
+
+
+LEFT = "Filed the two letters on the matter. The third could not be opened and is still to be made."
+
+
+@pytest.mark.parametrize("text", [f"{LEFT}\n\n[SILENT]", LEFT], ids=["silent", "a note alone"])
+def test_a_turn_that_says_nothing_leaves_its_closing_text_for_whoever_the_check_hands_it_to(
+    seat, monkeypatch, text
+) -> None:
+    """FALSIFIER: drop ``turn_note`` from the request index, and whoever answers is not told what the turn did."""
+    notes: list[tuple[str, str]] = []
+    monkeypatch.setattr(smd_owed, "seat_note", lambda ref, text: notes.append((ref, text)))
+    seat.mail("m1")
+    seat.end_turn("m1", text)
+    for minutes in (2, 3, 45):  # every later tick finds the email already handed over
+        assert seat.check(timedelta(minutes=minutes)) == ["<m1@firm.example>"]
+    assert notes == [("<m1@firm.example>", LEFT)]
+
+
+def test_a_note_is_gone_from_the_request_index_after_seven_days(seat, monkeypatch) -> None:
+    seat.mail("m1")
+    seat.end_turn("m1", LEFT)
+    assert ri.read_request("m1")["turn_note"] == LEFT
+    later = datetime.now(timezone.utc).timestamp() + 7.1 * 86400
+    monkeypatch.setattr(ri.time, "time", lambda: later)
+    assert ri.record_inbound(vendor_message_id="m2", internet_message_id="<m2@x>", sender=SENDER)
+    assert ri.read_request("m1")["turn_note"] is None
+
+
+@pytest.mark.parametrize(
+    ("text", "note"),
+    [
+        (f"{LEFT}\n\n[SILENT]", LEFT),
+        (f"{LEFT}\nNO_REPLY\n", LEFT),
+        ("[SILENT]", ""),
+        (TEXT, TEXT),
+        (None, ""),
+    ],
+)
+def test_the_note_is_the_closing_text_without_its_silence_line(text, note) -> None:
+    assert silence.without_mark(text) == note

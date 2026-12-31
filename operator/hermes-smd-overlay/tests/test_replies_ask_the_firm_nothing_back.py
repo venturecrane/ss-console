@@ -8,8 +8,8 @@ email". Other code-written replies asked the firm to "send the request again"
 carried).
 
 THE RULE (the Captain's): the reply never hands work back to the firm. What
-the Operator cannot do now it answers "Let me look into that. I'll reply in
-this thread.", whose ``looking_into`` stamp records it as work SMD owes.
+the Operator cannot do now it says nothing of, and hands the email over
+(``shared.silence.HAND_OVER``).
 
 Each test names its falsifier.
 """
@@ -43,7 +43,7 @@ def _work_kind_says() -> list[str]:
     drafting = load_plugin("hermes-smd-tasks").drafting
     says = _fixed_sentences()
     for klass in drafting.DOCUMENT_CLASSES:
-        for code in drafting.LOOK_INTO_CODES:
+        for code in drafting.HAND_OVER_CODES:
             says.append(drafting.refusal_say(code, klass, "4417"))
     return says
 

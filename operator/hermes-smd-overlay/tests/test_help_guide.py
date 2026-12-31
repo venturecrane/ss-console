@@ -365,14 +365,17 @@ def test_a_seat_that_does_not_offer_drafting_never_sees_the_draft_section(sf, hg
     assert "### When to train it" in help_["guide"] and "A few things that help" in help_["guide"]
 
 
-def test_a_question_the_guide_does_not_answer_is_noted_and_handed_off(hg):
-    """The hand-off is in the Operator's own voice and names no one it was
-    passed to (owner's ruling, 2026-11-19); SMD learns of it from the broker's
-    record, never from the reply's wording."""
+def test_a_question_the_guide_does_not_answer_is_noted_and_nothing_is_said_of_it(hg, monkeypatch):
+    """Recorded for SMD, the rest of the email is answered; not recorded, the whole email is handed over, so
+    nobody has to notice what the reply left out."""
+    from shared import silence
+
     rule = [r for r in hg.ANSWER_RULES if "not_in_guide" in r]
-    assert rule and "your reply must contain its say exactly, as its own paragraph" in rule[0]
-    assert hg.NOT_IN_GUIDE_SAY == "Let me research that and get back to you in this thread."
-    assert "smd" not in hg.NOT_IN_GUIDE_SAY.lower()
+    assert rule and "follow its instruction" in rule[0]
+    for told, words in ((True, silence.SAY_NOTHING), (False, silence.HAND_OVER)):
+        monkeypatch.setattr(hg.smd_owed, "record", lambda *_a, told=told, **_k: told)
+        out = hg.not_in_guide_answer("<m-1@firm.example>")
+        assert out["say"] == "none" and out["instruction"].endswith(words)
 
 
 def test_no_reply_to_a_draft_or_a_held_ask_is_told_how_to_be_written(hg):

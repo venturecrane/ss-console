@@ -666,15 +666,14 @@ def decide(
                 cards.append(card)
 
         if (
-            not sent
-            and vid not in answered
-            and task is None
-            and handed_cards.holder_of(held_by, req) is None
-            and not handed_cards.with_smd(audit_conn, req)
+            card_key(vid, "no_reply") not in done
             and no_reply_handover.due(req, now, replies)
-            and card_key(vid, "no_reply") not in done
+            and handed_cards.holder_of(held_by, req) is None
+            and no_reply_handover.unanswered(
+                req, bool(sent) or vid in answered, task is not None, audit_conn
+            )
         ):
-            cards.append(no_reply_handover.card(vid, base, received, now, held=vid in held_vids))
+            cards.append(no_reply_handover.card(req, base, received, now, held=vid in held_vids))
 
         if task is not None and task["state"] in TASK_TERMINAL:
             ended = _parse_ts(task["updated_at"]) or now

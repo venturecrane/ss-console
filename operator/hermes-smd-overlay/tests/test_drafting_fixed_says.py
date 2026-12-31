@@ -18,6 +18,7 @@ from typing import Any
 
 import pytest
 
+from shared import silence
 from tests.conftest import load_plugin
 from tests.test_relay_steps import mod  # noqa: F401 - the fixture
 from tests.test_reply_turn_say import _email, _fresh  # noqa: F401
@@ -40,11 +41,8 @@ def _submit(monkeypatch, answer: dict, **args: Any) -> dict:
 def test_a_request_with_no_matter_number_asks_nothing_and_is_owed(mod, monkeypatch) -> None:  # noqa: F811
     _email()
     out = _submit(monkeypatch, {"accepted": True}, matter_number="")
-    assert out == {
-        "accepted": False,
-        "code": "matter_number_missing",
-        "say": "Let me look into that. I'll reply in this thread.",
-    }
+    assert out["accepted"] is False and out["code"] == "matter_number_missing"
+    assert out["say"] == "none" and out["instruction"].endswith(silence.HAND_OVER)
 
 
 @pytest.mark.parametrize(
