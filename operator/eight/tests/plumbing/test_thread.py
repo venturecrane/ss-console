@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from eight.plumbing import AFTER_CLAIM, REQUEST_DIR, Row, thread
+from eight.plumbing import AFTER_CLAIM, REQUEST_DIR, Row, ops, thread
 from eight.tests.plumbing.fake_seat import CLAIMED, MATTER, ROW, FakeSeat, Killed
 
 LATER, LATEST = "2026-01-05T10:30:00.000Z", "2026-01-05T10:45:00.000Z"
@@ -229,8 +229,10 @@ def test_a_file_cut_short_is_fetched_again(seat: FakeSeat, home: Path) -> None:
 
 
 def new(seat: FakeSeat, home: Path) -> int | str:
-    row = ours(seat, home)
-    return thread.new_mail(seat, row, thread._after(home).get("read_to", ""))
+    """How many emails came since the conversation was last laid out whole, by the mark the finish asks from."""
+    since = thread._after(home).get("read_to", "")
+    got = ops.answer_thread(seat, request_ref=ours(seat, home).request_ref, since=since)
+    return sum(m.get("queued") is not True for m in got["messages"]) if got["ok"] else str(got["error"])
 
 
 def test_mail_is_new_until_it_is_laid_out(seat: FakeSeat, home: Path) -> None:

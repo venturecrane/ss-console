@@ -113,13 +113,6 @@ def _after(home: Path) -> dict[str, Any]:
     return read_json(home / AFTER_CLAIM, {})
 
 
-def new_mail(seat: Seat, row: Row, since: str) -> int | str:
-    """How many emails came since then, or the code when they could not be read. The Operator's own are never among
-    them, and one it took as a request of its own is that request's to answer."""
-    got = ops.answer_thread(seat, request_ref=row.request_ref, since=since)
-    return sum(m.get("queued") is not True for m in got["messages"]) if got["ok"] else str(got["error"])
-
-
 def _notes(row: Row) -> str:
     notes = (row.raw.get("envelope") or {}).get("seat_notes") or []
     return "\n\n---\n\n".join(f"Email: {n.get('request_ref')}\n\n{str(n.get('text') or '').strip()}" for n in notes)
