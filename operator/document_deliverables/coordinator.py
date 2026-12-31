@@ -240,7 +240,7 @@ class Coordinator:
                 self.sleep(WAIT_S)
             at = self.settled(partial(ready_made.standing, self.rec.home, name, settings))
             if at in ready_made.OVER:
-                return ROUTINE_DONE
+                return "closed:routine_failed" if at == "failed" else ROUTINE_DONE
             if started:
                 raise agents.Stopped(f"routine_still_{at}")
             library.scheduled(self.route.seat, self.rec.home, name, settings)
