@@ -9,6 +9,7 @@ FALSIFIER: on the parent commit every case under "is read" here is refused. Ever
 
 from __future__ import annotations
 
+import json
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -107,6 +108,90 @@ def test_after_a_restart_the_kept_words_of_the_email_stand_in_for_its_body(gate)
     _email(f"Please confirm {_long(DAY)} with the reporter.")
     inbound_bodies._reset_for_tests()
     assert gate(f"Confirm {_long(DAY)} with the reporter.")
+
+
+# -- a matter number and a date on one line, once a record has been read that holds such a pair
+
+
+def _record(*numbers: str) -> None:
+    """One of the firm's tasks for each matter: its number and a date of its own."""
+    for number in numbers:
+        provenance.record_read(SID, json.dumps({"matterNumber": number, "dueDate": "2026-01-05"}))
+
+
+@pytest.mark.parametrize("number", ["401377", "4013", CASE])
+@pytest.mark.parametrize(
+    "subject, body",
+    [
+        ("Re: {n} - deposition {d}", "Please confirm the reporter."),
+        ("Update", "On {n}, please move the deposition to {d}."),
+        ("Re: {n}", "Please move the deposition to {d}.\n\nPat Reyes\n(602) 555-0142"),
+    ],
+)
+@pytest.mark.parametrize("tool", [HAND, DRAFT, "mcp_msgraph_mail_send_message"])
+def test_a_matter_and_a_date_the_email_holds_go_through_together(gate, tool, number, subject, body):
+    """FALSIFIER: the date alone went through, and the same date beside the matter it is for was refused."""
+    _record(number)
+    day = _long(DAY)
+    _email(body.format(n=number, d=day), subject=subject.format(n=number, d=day))
+    assert gate(f"On matter {number} they want the deposition moved to {day}.", tool)
+    assert not gate(f"On matter {number} the deposition moves to {_long(NOWHERE)}.", tool)
+
+
+@pytest.mark.parametrize("shown", ["number", "date"])
+def test_half_a_pair_from_the_email_is_not_the_pair(gate, shown):
+    """The other half is off a record, and no one source holds the two."""
+    _record("401377", "401378")
+    provenance.record_read(SID, f"Served {_long(EARLIER)}.")
+    if shown == "number":
+        _email("Where are we on 401377?")
+        assert not gate(f"Matter 401377 was served {_long(EARLIER)}.")
+    else:
+        _email(f"Please move the deposition in 401377 to {_long(DAY)}.")
+        assert not gate(f"Matter 401378: the deposition moves to {_long(DAY)}.")
+
+
+@pytest.mark.parametrize("restarted", [False, True])
+def test_an_email_of_two_matters_pairs_only_what_a_line_of_it_does(gate, restarted):
+    """A list of matters is no one record, so a date on one matter's line is not the other's. The words kept over a
+    restart keep their lines."""
+    _record("401377", "401378")
+    _email(f"401377 deposition {_long(DAY)}\n401378 mediation {_long(EARLIER)}")
+    if restarted:
+        inbound_bodies._reset_for_tests()
+    assert gate(f"401377: deposition {_long(DAY)}.\n401378: mediation {_long(EARLIER)}.")
+    assert not gate(f"401377: mediation {_long(EARLIER)}.")
+    assert not gate(f"401378: deposition {_long(DAY)}.")
+
+
+def test_a_second_matter_no_record_has_named_keeps_its_own_date(gate):
+    """A bare number is known for a matter's only once a record has said so. One as long as the first may be."""
+    _record("401378")
+    _email(f"Move 401377 to {_long(DAY)}.\nNothing changes on 401378.")
+    assert not gate(f"Matter 401378 moves to {_long(DAY)}.")
+
+
+def test_two_emails_hold_no_pair_between_them(gate):
+    """The session opened on one and this turn on the other: each is a source by itself."""
+    _record("401377")
+    _email("Any news on 401377?")
+    _email(f"The hearing is {_long(DAY)}.", mid="msg-2")
+    assert gate(f"The hearing is {_long(DAY)}.")
+    assert not gate(f"Matter 401377: the hearing is {_long(DAY)}.")
+
+
+@pytest.mark.parametrize("firm, shown", [(False, True), (True, False)])
+def test_a_pair_in_an_outsiders_email_or_one_not_shown_is_refused(gate, firm, shown):
+    """Not shown: another session's, or after a restart that kept no record of what opened this one."""
+    _record("401377")
+    _email(f"Move the deposition in 401377 to {_long(DAY)}.", firm=firm, shown=shown)
+    assert not gate(f"Matter 401377: the deposition moves to {_long(DAY)}.")
+
+
+def test_a_date_worked_out_beside_the_matter_is_refused(gate):
+    _record("401377")
+    _email("Please have 401377 to me next Friday.")
+    assert not gate(f"Matter 401377 is due {_long(DAY)}.")
 
 
 # -- is still refused

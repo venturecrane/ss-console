@@ -35,23 +35,33 @@ email that opens a turn is pasted into its prompt, so no tool read it, and
 ``hand_over_email`` was refused for a date copied out of it. :func:`not_in_email`
 reads that email as a record is read, by the same rule of whose email counts, and
 narrower in one way: only the email the session was shown (its subject and its whole
-body, the quoted thread the prompt shows with it), never one it was not.
+body, the quoted thread the prompt shows with it), never one it was not. A matter
+number and a date on one line of an act are one claim (a PAIR), and an email is its
+source as a record is: when it holds both, together (:func:`_as_record`).
 """
 
 from __future__ import annotations
 
 import logging
+import re
 import threading
 from collections import OrderedDict
 from collections.abc import Iterable
 
 from shared import inbound, inbound_bodies, provenance, request_index
-from shared.identifier_filter import IdentifierHit, IdKind, ProvenanceRegister
+from shared.identifier_filter import (
+    IdentifierHit,
+    IdKind,
+    ProvenanceRegister,
+    _canon_digits,
+    _extract,
+    _known_number_re,
+)
 
 logger = logging.getLogger(__name__)
 
 #: What the firm's own email vouches for as a record does.
-_EMAIL_KINDS = frozenset({IdKind.DATE, IdKind.CASE_NUMBER})
+_EMAIL_KINDS = frozenset({IdKind.DATE, IdKind.CASE_NUMBER, IdKind.PAIR})
 
 #: Sessions whose bound email is remembered, oldest dropped first.
 MAX_SESSIONS = 256
@@ -80,16 +90,16 @@ def _message_ids(session_id: str, message_id: str) -> list[str]:
     return list(dict.fromkeys(i for i in ids if isinstance(i, str) and i))
 
 
-def _texts(message_id: str, *, thread: bool = True) -> list[str]:
-    """The firm's own words in this email and (``thread``) its other requests in the same
-    thread, or ``[]`` when the email is not an indexed firm request."""
+def _texts(message_id: str) -> list[str]:
+    """The firm's own words in this email and its thread, or ``[]`` when the
+    email is not an indexed firm request."""
     row = request_index.read_request(message_id)
     if row is None:
         return []
     texts = [inbound_bodies.body_for(message_id)]
     rows = [row]
     thread_ref = row.get("thread_ref")
-    if thread and isinstance(thread_ref, str) and thread_ref:
+    if isinstance(thread_ref, str) and thread_ref:
         rows.extend(request_index.read_thread(thread_ref))
     for r in rows:
         texts.extend((r.get("subject"), r.get("request_text"), r.get("request_opening")))
@@ -108,30 +118,74 @@ def captions_for(session_id: str, message_id: str = "") -> frozenset[str]:
     return frozenset(out)
 
 
-def _email_read(session_id: str) -> ProvenanceRegister:
-    """The firm's email(s) this session was shown, as the identifier gate reads a tool's result: empty when no
-    email opened it, or an outsider's did. The one that anchors the session and the one that opened this turn are
-    the same but for a session handed two."""
-    shown = ProvenanceRegister()
-    origins = inbound.SESSION_INBOUND_ORIGIN
-    anchor = getattr(origins.get(session_id), "message_id", "")
-    for mid in {anchor, origins.turn_prompt_id(session_id)} - {""}:
-        try:
-            for text in _texts(mid, thread=False):
-                shown.add_read_text(text)
-        except Exception:  # noqa: BLE001 — an unreadable email grants nothing
-            logger.debug("firm_captions: email %s unreadable; not counted", mid, exc_info=True)
+def _shown(message_id: str) -> list[str]:
+    """The subject and the body of this email line for line, as the prompt shows them, or ``[]`` when it is not an
+    indexed firm request. After a restart the words the index kept, whose lines it keeps too, stand in for the
+    body."""
+    row = request_index.read_request(message_id) or {}
+    texts = [row.get("subject"), inbound_bodies.body_for(message_id) or row.get("request_text")]
+    return [t for t in texts if row and isinstance(t, str) and t]
+
+
+def _named(text: str, known: re.Pattern[str] | None) -> set[str]:
+    """The case and matter numbers in ``text``, as it writes them: by shape, and the firm's own bare ones that a
+    record read this session holds."""
+    shaped = {h.raw for h in _extract(text, include_names=False) if h.kind is IdKind.CASE_NUMBER}
+    return shaped | (set(known.findall(text)) if known else set())
+
+
+def _may_name_another(text: str, number: str) -> bool:
+    """Whether ``text`` holds a bare number that could be a second matter's: as long as ``number`` and no part of a
+    date. A bare number no record read this session holds is known by nothing but its length."""
+    for hit in sorted(_extract(text, include_names=False), key=lambda h: h.span, reverse=True):
+        if hit.kind is IdKind.DATE:
+            text = text[: hit.span[0]] + " / " + text[hit.span[1] :]
+    alike = re.findall(rf"(?<![\w.,$-])\d{{{len(number)}}}(?![\w-]|[.,]\d)", text)
+    return number.isdigit() and any(other != number for other in alike)
+
+
+def _as_record(texts: list[str], known: re.Pattern[str] | None) -> ProvenanceRegister:
+    """One email as the identifier gate reads a tool's result, its pairs included.
+
+    A matter number and a date are a pair when ONE record holds both. An email that names one matter is such a
+    record. One that names several, or may, is a collection, and only a line of it that holds both says they go
+    together: the unit the gate judges the act by (``identifier_filter._extract_pairs``)."""
+    shown, whole = ProvenanceRegister(), "\n".join(texts)
+    shown.add_read_text(whole)
+    named = _named(whole, known)
+    if len({_canon_digits(n) for n in named}) == 1 and not _may_name_another(whole, min(named)):
+        shown.add_record(min(named), texts)
+        return shown
+    for line in whole.splitlines():
+        for number in _named(line, known):
+            shown.add_record(number, [line])
     return shown
 
 
+def _emails_read(session_id: str) -> list[ProvenanceRegister]:
+    """The firm's email(s) this session was shown, each by itself: none when no email opened it, or an outsider's
+    did. The one that anchors the session and the one that opened this turn are the same but for a session handed
+    two."""
+    origins = inbound.SESSION_INBOUND_ORIGIN
+    anchor = getattr(origins.get(session_id), "message_id", "")
+    known = _known_number_re(provenance.register_for(session_id).matter_numbers())
+    out = []
+    for mid in {anchor, origins.turn_prompt_id(session_id)} - {""}:
+        try:
+            out.append(_as_record(_shown(mid), known))
+        except Exception:  # noqa: BLE001 — an unreadable email grants nothing
+            logger.debug("firm_captions: email %s unreadable; not counted", mid, exc_info=True)
+    return out
+
+
 def not_in_email(hits: Iterable[IdentifierHit], session_id: str) -> list[IdentifierHit]:
-    """``hits``, found in no record, less each date and case number the firm wrote in the email the session was
-    shown."""
+    """``hits``, found in no record, less each date, case number and pair of them that the firm wrote in one email
+    the session was shown."""
     hits = list(hits)
     if not any(h.kind in _EMAIL_KINDS for h in hits):
         return hits
-    shown = _email_read(session_id)
-    return [h for h in hits if h.kind not in _EMAIL_KINDS or not shown.verifies(h)]
+    emails = _emails_read(session_id)
+    return [h for h in hits if h.kind not in _EMAIL_KINDS or not any(e.verifies(h) for e in emails)]
 
 
 def quotable(read: Iterable[str], session_id: str, message_id: str = "") -> frozenset[str]:

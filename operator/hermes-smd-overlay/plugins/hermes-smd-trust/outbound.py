@@ -582,8 +582,9 @@ def _emit_fabrication_audit(
 #
 #   * The firm's own email: a DATE or CASE NUMBER in the email that opened the
 #     turn counts as read (2026-12-31, ``firm_captions.not_in_email``). It is pasted
-#     into the prompt, so no tool read it. A PAIR, an SSN, an A-number and a
-#     receipt number are still judged by the records alone.
+#     into the prompt, so no tool read it. So does a PAIR that one email holds
+#     together, as one record would. An SSN, an A-number and a receipt number are
+#     still judged by the records alone.
 #
 #   * Recurring dates, on a seat whose ROLE policy says so (shared/policy_profile,
 #     ``recurring_dates: verify_by_month_day``): a DATE that is this or next
