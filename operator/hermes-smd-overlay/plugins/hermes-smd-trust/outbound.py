@@ -580,6 +580,11 @@ def _emit_fabrication_audit(
 #     The SEND gate gets NO such carve: an autonomous external send composed
 #     with an empty register is exactly "cannot verify" — it blocks.
 #
+#   * The firm's own email: a DATE or CASE NUMBER in the email that opened the
+#     turn counts as read (2026-12-31, ``firm_captions.not_in_email``). It is pasted
+#     into the prompt, so no tool read it. A PAIR, an SSN, an A-number and a
+#     receipt number are still judged by the records alone.
+#
 #   * Recurring dates, on a seat whose ROLE policy says so (shared/policy_profile,
 #     ``recurring_dates: verify_by_month_day``): a DATE that is this or next
 #     year's occurrence of a yearly date read from the record store this
@@ -849,7 +854,7 @@ def _check_identifiers(
         ambient = _ambient_dates()
         unverified = [
             h
-            for h in result.unverified
+            for h in firm_captions.not_in_email(result.unverified, session_id)
             if h.kind is not identifier_filter.IdKind.NAME and not _is_ambient(h, ambient)
         ]
         known_re = identifier_filter._known_number_re(register.matter_numbers())
