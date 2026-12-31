@@ -200,7 +200,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         if far := [f["name"] for f in out if f["matter_id"] != row.matter_id and f["task"] not in built]:
             raise Stop("not_ready_to_save", f"WRONG: not saved: {', '.join(far)}: for a task on a matter your tools do "
                        "not read. Leave it out; step 17 of your page says how to tell what was not made.")  # fmt: skip
-        accepted |= {k: v for k, v in (("attach", papers), ("left", "tasks" in row.supports and left)) if v}
+        accepted |= {k: v for k, v in (("attach", papers), ("left", {"tasks", "left"} & {*row.supports} and left)) if v}
         message = reply.with_acts(message, row, result.get("acts_done"))
         return {"form": form, "message": message, "files": out, "accepted": accepted}
 

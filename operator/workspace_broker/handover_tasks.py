@@ -42,10 +42,8 @@ def owe(conn: sqlite3.Connection, now: str, row: sqlite3.Row, done: frozenset[st
     SMD's one item, written in the caller's transaction; the hourly triage lists every open one."""
     from .handover_return import _envelope
 
-    env = _envelope(row["envelope_json"])
-    if handover.TASKS not in env:
-        return ""
-    lines = [delivered_wording.not_made(t) for t in env[handover.TASKS] if t["envelope"] and t["id"] not in done]
+    tasks = _envelope(row["envelope_json"]).get(handover.TASKS) or []
+    lines = [delivered_wording.not_made(t) for t in tasks if t["envelope"] and t["id"] not in done]
     words = left.split() if isinstance(left, str) else []
     if lines or words:
         detail = " ".join(["the firm's workspace left work out.", *lines, *words])[: smd_owed.DETAIL_MAX]
