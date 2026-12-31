@@ -465,7 +465,8 @@
     "1.readers.busy_probe.reasons.0",
     "1.wire.6.request.detail",
     "2.daemon.litigation-tasks/<ULID1>.wake.task",
-    "2.wake_posts.0.body.task"
+    "2.wake_posts.0.body.task",
+    "1.log.0"
   ],
   "litigation__held": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -687,7 +688,6 @@
     "4.wire.0.reply.expected_key",
     "4.wire.0.request.job_id",
     "4.wire.0.request.kind",
-    "1.log.1",
     "3.daemon.litigation-tasks/<ULID1>.wake.task",
     "3.readers.busy_probe.reasons.0",
     "4.daemon.litigation-tasks/<ULID1>.wake.task",
@@ -921,7 +921,8 @@
     "1.readers.busy_probe.reasons.0",
     "1.wire.6.request.detail",
     "2.daemon.litigation-tasks/<ULID1>.wake.task",
-    "2.wake_posts.0.body.task"
+    "2.wake_posts.0.body.task",
+    "1.log.0"
   ],
   "litigation__queued_behind_same_lane": [
     "2.wire.0.reply.job.row.answers_ask",
@@ -1300,7 +1301,8 @@
     "3.daemon.litigation-tasks/<ULID1>.wake.task",
     "3.readers.busy_probe.reasons.0",
     "4.daemon.litigation-tasks/<ULID1>.wake.task",
-    "4.wake_posts.0.body.task"
+    "4.wake_posts.0.body.task",
+    "1.log.0"
   ],
   "litigation__seat_paused": [
     "1.wire.0.reply.job.row.answers_ask",
@@ -1485,7 +1487,6 @@
     "3.wire.3.request.lane",
     "2.readers.busy_probe.reasons.0",
     "3.daemon.litigation-tasks/<ULID1>.wake.task",
-    "3.log.0",
     "3.readers.busy_probe.reasons.0",
     "4.daemon.litigation-tasks/<ULID1>.wake.task",
     "4.wake_posts.0.body.task"
@@ -2137,7 +2138,8 @@
     "1.wire.4.request.lane",
     "1.audit.1.metadata.detail",
     "1.readers.busy_probe.reasons.0",
-    "1.wire.4.request.detail"
+    "1.wire.4.request.detail",
+    "1.log.0"
   ],
   "library_setup__held": [
     "1.children.0.argv.8",
@@ -2208,7 +2210,8 @@
     "1.wire.4.request.lane",
     "1.audit.1.metadata.detail",
     "1.readers.busy_probe.reasons.0",
-    "1.wire.4.request.detail"
+    "1.wire.4.request.detail",
+    "1.log.0"
   ],
   "library_setup__lane_unproven": [
     "3.children.0.argv.8",
@@ -2308,7 +2311,6 @@
     "4.wire.1.reply.expected_key",
     "4.wire.1.request.job_id",
     "4.wire.1.request.kind",
-    "1.log.1",
     "3.daemon.drafting-tasks/<ULID1>.wake.task",
     "3.readers.busy_probe.reasons.0",
     "4.daemon.drafting-tasks/<ULID1>.wake.task",
@@ -2401,7 +2403,8 @@
     "1.log.0",
     "1.log.1",
     "1.readers.busy_probe.reasons.0",
-    "1.wire.4.request.detail"
+    "1.wire.4.request.detail",
+    "1.log.2"
   ],
   "library_setup__no_verdict_usage": [
     "1.children.0.argv.8",
@@ -2474,7 +2477,8 @@
     "1.wire.4.request.lane",
     "1.audit.1.metadata.detail",
     "1.readers.busy_probe.reasons.0",
-    "1.wire.4.request.detail"
+    "1.wire.4.request.detail",
+    "1.log.0"
   ],
   "library_setup__seat_paused": [
     "3.children.0.argv.8",
@@ -2636,7 +2640,8 @@
     "1.log.0",
     "1.log.1",
     "1.readers.busy_probe.reasons.0",
-    "1.wire.4.request.detail"
+    "1.wire.4.request.detail",
+    "1.log.2"
   ],
   "library_setup__wake_lost": [
     "1.children.0.argv.8",

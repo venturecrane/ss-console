@@ -40,6 +40,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from host_cross_version_wording import WORDING, load, only_words, real_ids, reworded
 from host_cross_version_worker import REPLY
 from host_matrix_cells import CELLS, STEPS, Run
 from host_matrix_kit import (
@@ -275,10 +276,17 @@ def _run(tmp_path: Path, mp: Any, cell: str, plan: list[tuple[str, Path]]) -> li
     return json.loads(json.dumps(r.steps, sort_keys=True))
 
 
-def _recorded(steps: Any) -> Any:
+def _texts() -> dict[str, str]:
+    """The texts this PR words anew, less those the merge-base tree already listed."""
+    if not os.environ.get(OLD_ENV):
+        return {}
+    theirs = load(_old() / "runners/tasks/tests" / WORDING)
+    return {was: now for was, now in load(TESTS / WORDING).items() if theirs.get(was) != now}
+
+
+def _recorded(steps: Any, texts: dict[str, str] | None = None) -> Any:
     """A run's record by today's names. Its ids are put back in their real form first: only a real one is ours."""
-    text = re.sub(r"<ULID(\d+)>", lambda m: m[1].zfill(26), json.dumps(steps))
-    return _said_today(json.loads(text))
+    return reworded(_said_today(real_ids(steps)), texts or {})
 
 
 def _said_today(x: Any) -> Any:
@@ -305,11 +313,11 @@ def _said_today(x: Any) -> Any:
 SPELLED_ANEW = (".reply_watch.kind",)
 
 
-def _stored(steps: Any) -> Any:
+def _stored(steps: Any, texts: dict[str, str] | None = None) -> Any:
     """What a run left in a store, spelled as it is there: the Record and each task's state. The next release, and the
     one put back over it, read it as it is spelled. (A task's ``job.json`` is each release's own: it writes the file
     afresh before every run.)"""
-    return [{part: step[part] for part in STORES} for step in steps]
+    return reworded(real_ids([{part: step[part] for part in STORES} for step in steps]), texts or {})
 
 
 def _diffs(a: Any, b: Any, path: str = "") -> list[str]:
@@ -404,15 +412,15 @@ def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_work_
         "old_new": [old] * k + [new],
         "new_old": [new] * k + [("old after", _old())],
     }
-    got = {}
+    got, texts = {}, _texts()
     for name, plan in plans.items():
         with monkeypatch.context() as mp:  # each run patches the broker's clock and ids afresh
             got[name] = _run(tmp_path, mp, cell, plan)
     for name in ("old_new", "new_old"):
         allowed, inherited, exact = _reviewed(cell, k, name)
-        found = _judge(_diffs(_recorded(got["same"]), _recorded(got[name])), allowed, inherited, exact)
+        found = _judge(_diffs(_recorded(got["same"], texts), _recorded(got[name], texts)), allowed, inherited, exact)
         assert found == [], f"{name}: {cell} restarted after tick {k}"
-        spelled = _diffs(_stored(got["same"]), _stored(got[name]))
+        spelled = _diffs(_stored(got["same"], texts), _stored(got[name], texts))
         assert [d for d in spelled if not d.endswith(SPELLED_ANEW)] == [], f"{name}: {cell} stores another spelling"
 
 
@@ -425,6 +433,24 @@ def test_a_stored_name_said_the_other_way_is_a_difference():
 
     assert _recorded(step("job_stopped")) == _recorded(step("task_stopped"))
     assert _diffs(_stored(step("job_stopped")), _stored(step("task_stopped"))) != []
+
+
+def test_a_listed_wording_excuses_that_text_and_nothing_more():
+    """MUTATION: match a listed text by its beginning, or pass a field over, and the planted difference passes."""
+    texts = load(TESTS / WORDING)
+    assert [was for was, now in texts.items() if was == now or not only_words(was, now)] == []
+    assert not only_words("task 1 stopped", "task 2 stopped")
+
+    def step(text: str) -> list[dict[str, Any]]:
+        return [{"audit": [{"metadata": {"detail": text}}], "daemon": {"t": {"wake": {"task": text}}}, "log": [text]}]
+
+    for was, now in {**texts, "drafting job 1: stopped": "drafting task 1: stopped"}.items():
+        said = {**texts, was: now}
+        for read in (_recorded, _stored):
+            assert _diffs(read(step(was)), read(step(now))) != []
+            assert _diffs(read(step(was), said), read(step(now), said)) == []
+            for planted in (now + " ", now[1:], now + " (state: failed)"):
+                assert _diffs(read(step(was), said), read(step(planted), said)) != []
 
 
 def test_a_host_that_reads_a_folder_differently_fails(tmp_path, monkeypatch, real_work_kind_gate):
