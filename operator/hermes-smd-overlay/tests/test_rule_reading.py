@@ -47,6 +47,7 @@ def test_the_model_sees_their_lines_the_rule_and_what_it_covers(model):
     assert email == ("EMAIL\n1: Hi,\n2: Things I do not want in demand letters\n3: - Bold headings")
     assert rule == "Bold headings"
     assert json.loads(covers) == {
+        "about": "how they are written",
         "documents": "demand letters",
         "whose": "the sender's own",
         "written to": "an adjuster",
@@ -61,6 +62,15 @@ def test_the_model_is_told_when_only_the_rules_words_say_which_documents(model):
         covers["documents"] in prompt.read_text("utf-8")
         and covers["documents"] == "the documents the rule itself names"
     )
+
+
+@pytest.mark.parametrize("about", ["files", "something_else"])
+def test_the_model_is_told_a_rule_is_not_about_how_they_are_written(model, about):
+    """FALSIFIER: "save each and email a copy to Robin", declared as files, was kept and no copy ever went."""
+    rule_reading.read(OWN, "Bold headings", {**DECLARED, "about": about})
+    [(message, _prompt)] = model.asked
+    said = json.loads(message.split("\n\nCOVERS\n")[1])["about"]
+    assert said == rule_reading.ABOUT[about] != "how they are written"
 
 
 def test_missing_gives_the_lines_as_they_wrote_them(model):
