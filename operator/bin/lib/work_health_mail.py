@@ -42,7 +42,7 @@ def state_key(key: str) -> str:
 #: and is still read; version 2 is ``{"version": 2, "items": {key: Seen}}``.
 STATE_VERSION = 2
 #: How long an entry this run did not see is carried, while its seat could not
-#: be read: the longest an item stays listed (ended_job_hours).
+#: be read: the longest an item stays listed (ended_task_hours).
 CARRY = timedelta(hours=72)
 
 

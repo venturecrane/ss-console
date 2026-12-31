@@ -66,7 +66,7 @@ def test_an_owed_set_is_listed_until_smd_records_it_however_old(tmp_path, monkey
     broker = _seat(tmp_path)
     _at(monkeypatch, T0)
     delivery_proof.append_alert(broker, lane="drafting", job_id=JOB, code="served_owed", attempt=1, detail=OWED)
-    later = T0 + timedelta(hours=CFG.ended_job_hours + 48)
+    later = T0 + timedelta(hours=CFG.ended_task_hours + 48)
     (it,) = proof.delivery_proof_items(SEAT, _rows(tmp_path), CFG, later)
     assert it.kind == "job_hand_step" and it.key.endswith(f"proof:{JOB}:served_owed")
     assert "Responses to Form Interrogatories, Set One" in it.what and "NOT proven delivered" not in it.what

@@ -1,6 +1,6 @@
 """Every daemon lane is registered in every runner-side table that names lanes.
 
-A lane added to ``tasks.lanes.LANES`` (every lane is there, the
+A lane added to ``tasks.lanes.WORK_KINDS`` (every lane is there, the
 chronology and the demand lane among them) must also appear in each registry the
 runner keys by lane name, or the lane runs while one of its edges silently
 falls through: its reply is watched under no kind, its proof key is
@@ -8,7 +8,7 @@ falls through: its reply is watched under no kind, its proof key is
 an authored memory cap never reaches its cgroup, or its holds are classified
 by an accident of the default branch.
 
-Data-driven on purpose: the lane names come from each module's own ``LANE``
+Data-driven on purpose: the lane names come from each module's own ``WORK_KIND``
 class attribute, so a new lane is covered the moment ``lanes.py`` names it.
 """
 
@@ -22,18 +22,18 @@ from types import ModuleType
 import pytest
 
 from tasks import work_kinds, work_kind_memory, work_kind_proof, work_kind_proof_cli, lanes, rewake
-from tasks.medchron import lane as medchron_lane
+from tasks.medchron import lane as medchron_work_kind
 from tasks.proof import holds, watch
 
 
 def _work_kind_name(mod: ModuleType) -> str:
-    """The ``LANE`` of the lane class this module defines (not one it imports)."""
+    """The ``WORK_KIND`` of the lane class this module defines (not one it imports)."""
     names = {
-        cls.__dict__["LANE"]
+        cls.__dict__["WORK_KIND"]
         for _n, cls in inspect.getmembers(mod, inspect.isclass)
-        if cls.__module__ == mod.__name__ and "LANE" in cls.__dict__
+        if cls.__module__ == mod.__name__ and "WORK_KIND" in cls.__dict__
     }
-    assert len(names) == 1, f"{mod.__name__} must define exactly one lane class with a LANE (found {names})"
+    assert len(names) == 1, f"{mod.__name__} must define exactly one lane class with a WORK_KIND (found {names})"
     return names.pop()
 
 
@@ -42,17 +42,17 @@ def _short(mod: ModuleType) -> str:
 
 
 #: ``lanes._module`` is the daemon's own fixed name -> module table.
-MODULES = [lanes._module(name) for name in lanes.LANES]
+MODULES = [lanes._module(name) for name in lanes.WORK_KINDS]
 #: Lanes that take jobs from a queue (a module with ``QUEUE_ENV``, plus the
 #: chronology lane's own queue). A watch-only lane (the SMD note) has none.
-QUEUED = [m for m in MODULES if m is medchron_lane or hasattr(m, "QUEUE_ENV")]
+QUEUED = [m for m in MODULES if m is medchron_work_kind or hasattr(m, "QUEUE_ENV")]
 #: Lanes whose child joins the shared demand cgroup.
-DEMAND_CGROUP = [m for m in MODULES if m is not medchron_lane and hasattr(m, "MEMORY_ENV")]
+DEMAND_CGROUP = [m for m in MODULES if m is not medchron_work_kind and hasattr(m, "MEMORY_ENV")]
 
 
 def test_every_work_kind_module_names_its_work_kind() -> None:
     names = [_work_kind_name(m) for m in MODULES]
-    assert len(names) == len(set(names)), f"two lane modules share a LANE: {names}"
+    assert len(names) == len(set(names)), f"two lane modules share a WORK_KIND: {names}"
     assert "medchron" in names and "demand" in names
 
 
@@ -67,7 +67,7 @@ def test_every_work_kind_has_a_reply_kind(mod: ModuleType) -> None:
 def test_every_queued_work_kind_has_a_proof_skill_and_key(mod: ModuleType) -> None:
     work_kind = _work_kind_name(mod)
     assert work_kind in work_kind_proof.SKILLS, f"work_kind_proof.SKILLS has no skill for lane {work_kind!r}"
-    key = work_kind_proof.lane_key(work_kind, {})
+    key = work_kind_proof.work_kind_key(work_kind, {})
     assert key.split(".", 1)[0] == work_kind_proof.SKILLS[work_kind]
     assert work_kind_proof.KEY_RE.match(key), key
 
@@ -76,31 +76,31 @@ def test_every_queued_work_kind_has_a_proof_skill_and_key(mod: ModuleType) -> No
 def test_every_queued_work_kind_has_its_queue_and_tasks_dirs(mod: ModuleType) -> None:
     work_kind = _work_kind_name(mod)
     assert work_kind in work_kind_proof_cli.QUEUES, f"work_kind_proof_cli.QUEUES has no queue for lane {work_kind!r}"
-    assert work_kind in work_kind_proof_cli.JOBS, f"work_kind_proof_cli.JOBS has no jobs dir for lane {work_kind!r}"
-    assert work_kind in rewake.JOBS, f"rewake.JOBS has no jobs dir for lane {work_kind!r}"
-    if mod is not medchron_lane:
+    assert work_kind in work_kind_proof_cli.TASKS, f"work_kind_proof_cli.TASKS has no jobs dir for lane {work_kind!r}"
+    assert work_kind in rewake.TASKS, f"rewake.TASKS has no jobs dir for lane {work_kind!r}"
+    if mod is not medchron_work_kind:
         # The seat entrypoints export the lane's queue under the run dir by the
         # same names the CLI looks in (``<lane>-queue``, ``<lane>-jobs``).
         assert work_kind_proof_cli.QUEUES[work_kind] == f"{work_kind}-queue"
-        assert work_kind_proof_cli.JOBS[work_kind] == f"{work_kind}-jobs"
+        assert work_kind_proof_cli.TASKS[work_kind] == f"{work_kind}-jobs"
 
 
 def test_queue_and_tasks_dirs_are_distinct() -> None:
     assert len(set(work_kind_proof_cli.QUEUES.values())) == len(work_kind_proof_cli.QUEUES)
-    assert len(set(work_kind_proof_cli.JOBS.values())) == len(work_kind_proof_cli.JOBS)
+    assert len(set(work_kind_proof_cli.TASKS.values())) == len(work_kind_proof_cli.TASKS)
 
 
 @pytest.mark.parametrize("mod", DEMAND_CGROUP, ids=_short)
 def test_every_demand_cgroup_work_kind_reads_the_authored_demand_cap(mod: ModuleType) -> None:
     # Every lane other than the chronology runs its child in the shared demand
     # cgroup; an authored ``demand`` cap must reach each one's own env.
-    assert mod.MEMORY_ENV in work_kind_memory.LANE_ENVS["demand"], (
-        f"{mod.__name__}.MEMORY_ENV ({mod.MEMORY_ENV}) is missing from work_kind_memory.LANE_ENVS['demand']"
+    assert mod.MEMORY_ENV in work_kind_memory.WORK_KIND_ENVS["demand"], (
+        f"{mod.__name__}.MEMORY_ENV ({mod.MEMORY_ENV}) is missing from work_kind_memory.WORK_KIND_ENVS['demand']"
     )
 
 
 def test_the_chronology_cap_is_its_own() -> None:
-    assert work_kind_memory.LANE_ENVS["medchron"] == (medchron_lane.MEMORY_MAX_ENV,)
+    assert work_kind_memory.WORK_KIND_ENVS["medchron"] == (medchron_work_kind.MEMORY_MAX_ENV,)
 
 
 @pytest.mark.parametrize("mod", MODULES, ids=_short)
@@ -134,7 +134,7 @@ def _frozenset_literal(path: Path, name: str) -> set[str]:
 
 def _heartbeat(mod: ModuleType) -> str:
     work_kind = _work_kind_name(mod)
-    cls = next(c for _n, c in inspect.getmembers(mod, inspect.isclass) if c.__dict__.get("LANE") == work_kind)
+    cls = next(c for _n, c in inspect.getmembers(mod, inspect.isclass) if c.__dict__.get("WORK_KIND") == work_kind)
     return str(cls.HEARTBEAT)
 
 
@@ -144,7 +144,9 @@ def test_every_work_kind_heartbeat_is_read_by_the_seat_fleet_facts(mod: ModuleTy
     # a lane it does not list runs jobs the console never sees.
     beat = _heartbeat(mod)
     src = (_OPERATOR / "hermes-smd-overlay" / "shared" / "fleet_facts.py").read_text(encoding="utf-8")
-    assert f'"{beat}",' in src, f"fleet_facts.LANE_HEARTBEATS does not read {beat!r} (lane {_work_kind_name(mod)!r})"
+    assert f'"{beat}",' in src, (
+        f"fleet_facts.WORK_KIND_HEARTBEATS does not read {beat!r} (lane {_work_kind_name(mod)!r})"
+    )
 
 
 @pytest.mark.parametrize("mod", MODULES, ids=_short)
@@ -152,10 +154,10 @@ def test_every_work_kind_can_record_a_delivery_proof_under_its_reply_kind(mod: M
     # proof/watch.py alerts under the lane's name and binds under its reply
     # kind; the broker refuses a lane or kind it does not know.
     work_kind = _work_kind_name(mod)
-    # The broker's delivery_proof.LANES and the overlay's heartbeat
-    # DELIVERY_PROOF_LANES are work_kinds.JOB_LANES, generated from
+    # The broker's delivery_proof.WORK_KINDS and the overlay's heartbeat
+    # DELIVERY_PROOF_LANES are work_kinds.WORK_KINDS, generated from
     # operator/contracts/work-kinds.yaml into each tree (each tree's
     # test_job_lane_lists.py holds its constant to it), so the lane must be declared.
-    assert work_kind in work_kinds.JOB_LANES, f"operator/contracts/work-kinds.yaml lacks {work_kind!r}"
+    assert work_kind in work_kinds.WORK_KINDS, f"operator/contracts/work-kinds.yaml lacks {work_kind!r}"
     broker = _OPERATOR / "workspace_broker" / "delivery_proof.py"
     assert watch.REPLY_KIND[work_kind] in _frozenset_literal(broker, "REPLY_KINDS")

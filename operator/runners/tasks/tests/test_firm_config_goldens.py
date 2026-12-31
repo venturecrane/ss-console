@@ -17,7 +17,7 @@ changed no answer. For each lane, by calling the REAL loader:
   mutation records ``validate()``'s problems, or the exception it raised.
 
 ``goldens/firm_config/<lane>/<fixture>.json`` holds it; ``allowed-changes.json``
-names the paths that may differ (none today). ``JOBS_WRITE_KIT_GOLDENS=1``
+names the paths that may differ (none today). ``TASKS_WRITE_KIT_GOLDENS=1``
 rewrites the goldens.
 """
 

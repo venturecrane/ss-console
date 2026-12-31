@@ -30,7 +30,7 @@ WHERE THE SIGNALS COME FROM (``review``), all counts, never content:
   window, and REPEAT ASKS: a thread in which one person sent at least
   ``help_state.REPEAT_ASK_PRIOR + 1`` emails (the same bar as the struggle
   line). Kind ``repeat_ask``.
-* the job ledgers, through the broker's read-only ``help_job_signals`` verb
+* the job ledgers, through the broker's read-only ``help_task_signals`` verb
   (``operator/workspace_broker/help_signals.py``): held and failed jobs by lane
   and hold class. A hold whose answer is the firm's (a record that names
   someone else, two possible chronologies, a person the staff list cannot
@@ -346,7 +346,7 @@ def _bump(kinds: dict[str, dict[str, Any]], kind: str, who: str | None) -> None:
 
 def aggregate(
     requests: Iterable[dict[str, Any]],
-    job_rows: Iterable[dict[str, Any]],
+    task_rows: Iterable[dict[str, Any]],
     events: Iterable[tuple[str, str]],
     tips: list[dict[str, str]],
 ) -> dict[str, Any]:
@@ -377,7 +377,7 @@ def aggregate(
     held: dict[str, int] = {}
     failed: dict[str, int] = {}
     classes: dict[str, int] = {}
-    for row in job_rows:
+    for row in task_rows:
         work_kind = str(row.get("lane") or "unknown")
         bucket = failed if row.get("state") == "failed" else held
         bucket[work_kind] = bucket.get(work_kind, 0) + 1

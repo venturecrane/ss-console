@@ -6,16 +6,16 @@ negotiation rows and ``VERBS`` below agree.
 
 Peer gating, per verb:
 
-    negotiation_job_submit   ONE form, ``{"trigger": "scheduled"}``: the weekday
+    negotiation_task_submit   ONE form, ``{"trigger": "scheduled"}``: the weekday
                              cron's pre_run (agent uid, NOT the gateway) or uid
                              0. From the agent uid the cron row must be LIVE, so
                              an execute_code turn cannot start a run the firm
                              never enabled. No turn ever submits one.
-    negotiation_job_status   gateway PID, agent uid, or uid 0: a job's counts,
+    negotiation_task_status   gateway PID, agent uid, or uid 0: a job's counts,
                              or a NOTICE's message (what the completion turn
                              sends). Root also gets the Pacific month's spend.
-    negotiation_job_record   uid 0 only (the runner daemon)
-    negotiation_job_resume   uid 0 only, with NO agent tool.
+    negotiation_task_record   uid 0 only (the runner daemon)
+    negotiation_task_resume   uid 0 only, with NO agent tool.
 
 THE SUBMIT CHECKS, in order, none of which spends anything: the envelope's
 shape; the skill LISTED, ENABLED and ``initiation.scheduled``; (agent uid) the
@@ -78,7 +78,7 @@ RELEASED_AUDIT_TYPE = "NEGOTIATION_TASK_RELEASED"
 #: Same-state notes that get rows of their own (2026-12-08), so the ops machine's pickup and the hourly
 #: work-health read a negotiation run's wait and progress from the audit ledger as they read the
 #: chronology's (``medchron_take``): the lane gate's note on a waiting run (``queued``, reason
-#: ``lane_unproven: <key>``), and a note while the firm's workspace runs it (``running``, a
+#: ``task_for_workspace: <key>``), and a note while the firm's workspace runs it (``running``, a
 #: ``workrunner`` reason: its stage or its cost so far). Any other same-state record writes no row.
 WORK_KIND_HELD_AUDIT_TYPE = "NEGOTIATION_TASK_KIND_HELD"
 PROGRESS_AUDIT_TYPE = "NEGOTIATION_TASK_PROGRESS"
@@ -98,10 +98,10 @@ SCHEDULED_TEXT = "scheduled weekday negotiation watch run"
 DEFAULT_PER_TASK_USD = 10.0
 
 VERBS = (
-    "negotiation_job_submit",
-    "negotiation_job_status",
-    "negotiation_job_record",
-    "negotiation_job_resume",
+    "negotiation_task_submit",
+    "negotiation_task_status",
+    "negotiation_task_record",
+    "negotiation_task_resume",
 )
 
 
@@ -173,13 +173,13 @@ class NegotiationVerbs:
     def handle(self, action: str, request: dict[str, Any], peer_uid: int | None, *, from_gateway: bool = False):
         if self.ledger is None:
             raise ValueError("negotiation ledger not configured on this broker")
-        if action == "negotiation_job_status":
+        if action == "negotiation_task_status":
             return self._status(request, full=peer_uid == 0)
-        if action == "negotiation_job_submit":
+        if action == "negotiation_task_submit":
             return self._submit(request, peer_uid=peer_uid, from_gateway=from_gateway)
-        if action == "negotiation_job_record":
+        if action == "negotiation_task_record":
             return self._record(request)
-        if action == "negotiation_job_resume":
+        if action == "negotiation_task_resume":
             return self._resume(request)
         raise ValueError(f"unsupported negotiation action: {action}")
 
@@ -320,7 +320,7 @@ class NegotiationVerbs:
         state = str(request.get("state") or "")
         fields = request.get("fields")
         if not task_id or state not in STATES or not isinstance(fields, dict):
-            raise ValueError("negotiation_job_record requires job_id, a known state, and a fields object")
+            raise ValueError("negotiation_task_record requires job_id, a known state, and a fields object")
         fields = dict(fields)
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py): the workspace's take, end, delivery
@@ -346,8 +346,8 @@ class NegotiationVerbs:
         task_id = str(request.get("job_id") or "")
         reason = str(request.get("reason") or "").strip()
         if not task_id or not reason:
-            raise ValueError("negotiation_job_resume requires job_id and a reason")
-        row = self._db.read_job(task_id)
+            raise ValueError("negotiation_task_resume requires job_id and a reason")
+        row = self._db.read_task(task_id)
         if row is None:
             raise ValueError(f"no such job {task_id}")
         if row["state"] != "failed":

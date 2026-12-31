@@ -1,20 +1,20 @@
 """The negotiation lane: a root daemon slot of its own, for the negotiation watch.
 
-The drafting lane's loop (it subclasses ``DraftingLane`` for the claim, the
+The drafting lane's loop (it subclasses ``DraftingWorkKind`` for the claim, the
 back-off and the cgroup join) with the negotiation swaps:
 
 * its own queue (``SMD_NEGOTIATION_QUEUE_DIR``, written by the broker's
-  ``negotiation_job_submit`` as ``<queue>/<job_id>.json``), job dirs
+  ``negotiation_task_submit`` as ``<queue>/<job_id>.json``), job dirs
   ``<run_dir>/negotiation-jobs``, tick ``<run_dir>/negotiation-tick``, child pid
   ``<run_dir>/negotiation-child.pid``;
-* the broker's NEGOTIATION verbs: ``negotiation_job_status`` (with no job id,
-  the root view's ``month_cents``) and ``negotiation_job_record``;
-* its child: ``jobs negotiate <job_dir>``, with the lane's state dir on the
+* the broker's NEGOTIATION verbs: ``negotiation_task_status`` (with no job id,
+  the root view's ``month_cents``) and ``negotiation_task_record``;
+* its child: ``jobs negotiate <task_dir>``, with the lane's state dir on the
   env and ``job.json`` stamped fresh before every run with the slug and the
   month's negotiation spend (the caps, statuses and the firm's authored
   negotiation design ride the broker's envelope);
 * its wakes: ONE PER NEW OFFER. The broker turns each notice the job reported
-  into a row with its own id (``negotiation_job_record`` answers with them),
+  into a row with its own id (``negotiation_task_record`` answers with them),
   and each gets its own completion wake, "... for negotiation job <notice id>",
   so the skill's DELIVER mode sends exactly one email per offer through the
   verified binding. A notice's wake rides a terminal job dir of its own, so the
@@ -44,19 +44,19 @@ from .daemon import Daemon
 from .matter import store as page_store_mod
 from .proof import watch as proof_watch
 from .skill_load import load_line
-from .drafting_work_kind import DraftingLane
+from .drafting_work_kind import DraftingWorkKind
 from . import seat_layout
 
 logger = logging.getLogger("tasks.negotiation")
 
 QUEUE_ENV = "SMD_NEGOTIATION_QUEUE_DIR"
-STATE_ENV = "JOBS_NEGOTIATION_STATE_DIR"
+STATE_ENV = "TASKS_NEGOTIATION_STATE_DIR"
 MEMORY_ENV = "SMD_NEGOTIATION_MEMORY_MAX_BYTES"
 DEFAULT_MEMORY = 1024 * 1024 * 1024
 SKILL = "negotiation-watch"
 #: The demand cgroup's other children, declared
 #: once as ``waits_for`` in operator/contracts/work-kinds.yaml (work-health reads it).
-BUSY_PIDS = tuple(work_kinds.LANE_CHILD_PID[lane] for lane in work_kinds.LANE_WAITS_FOR["negotiation"])
+BUSY_PIDS = tuple(work_kinds.KIND_CHILD_PID[lane] for lane in work_kinds.KIND_WAITS_FOR["negotiation"])
 BUSY_RETRY_SECONDS = 30.0
 HEARTBEAT_SECONDS = 30.0
 _ULID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
@@ -67,41 +67,41 @@ class NegotiationBroker:
         self.client = client
 
     def status(self, job_id: str) -> dict[str, Any] | None:
-        return self.client._request({"action": "negotiation_job_status", "job_id": job_id}).get("job")
+        return self.client._request({"action": "negotiation_task_status", "job_id": job_id}).get("job")
 
     def record(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
         return self.client._request(
-            {"action": "negotiation_job_record", "job_id": job_id, "state": state, "fields": fields}
+            {"action": "negotiation_task_record", "job_id": job_id, "state": state, "fields": fields}
         )
 
     def submit(self) -> dict[str, Any]:
         """The slot of now queued, as its cron's pre_run asks; a refusal is the broker's to give."""
-        return self.client._request({"action": "negotiation_job_submit", "envelope": {"trigger": "scheduled"}})
+        return self.client._request({"action": "negotiation_task_submit", "envelope": {"trigger": "scheduled"}})
 
     def recent(self) -> list[dict[str, Any]]:
         """The latest runs, newest first: each one's id, state and reason (one is open at a time)."""
-        v = self.client._request({"action": "negotiation_job_status"}).get("jobs")
+        v = self.client._request({"action": "negotiation_task_status"}).get("jobs")
         if not isinstance(v, list):
-            raise BrokerError("negotiation_job_status carried no list of runs")
+            raise BrokerError("negotiation_task_status carried no list of runs")
         return v
 
     def month_cents(self, exclude_job_id: str) -> int:
         """This Pacific month's negotiation spend, the job itself left out
         (``exclude_job_id``): its child adds its own spend, so a resumed job
         is counted once, not twice."""
-        v = self.client._request({"action": "negotiation_job_status", "exclude_job_id": exclude_job_id}).get(
+        v = self.client._request({"action": "negotiation_task_status", "exclude_job_id": exclude_job_id}).get(
             "month_cents"
         )
         if not isinstance(v, int) or isinstance(v, bool) or v < 0:
-            raise BrokerError("negotiation_job_status carried no month_cents; the job cannot be metered")
+            raise BrokerError("negotiation_task_status carried no month_cents; the job cannot be metered")
         return v
 
     def settings(self) -> dict[str, Any]:
         """The seat's negotiation settings from the broker's root view (the firm's mail domains, the
         authored design, the statuses watched): what a hold-and-check run with no job reads."""
-        v = self.client._request({"action": "negotiation_job_status", "settings": True}).get("settings")
+        v = self.client._request({"action": "negotiation_task_status", "settings": True}).get("settings")
         if not isinstance(v, dict):
-            raise BrokerError("negotiation_job_status carried no settings for this seat")
+            raise BrokerError("negotiation_task_status carried no settings for this seat")
         return v
 
 
@@ -126,11 +126,11 @@ def wake_task(job_id: str, outcome: str, stage: str = "") -> str:
 
 
 @dataclass
-class NegotiationLane(DraftingLane):
+class NegotiationWorkKind(DraftingWorkKind):
     queue_dir: Path = field(default_factory=lambda: Path(seat_layout.NEGOTIATION_QUEUE))
     state_dir: str | None = None
     heartbeat_seconds: float = HEARTBEAT_SECONDS
-    LANE = "negotiation"
+    WORK_KIND = "negotiation"
     #: Not paused for a release: its runner keeps no Machine-stop checkpoint.
     DRAINS_FOR_RELEASE = False
     HEARTBEAT = "negotiation-heartbeat"
@@ -141,7 +141,7 @@ class NegotiationLane(DraftingLane):
     BUSY_PIDS = BUSY_PIDS
 
     def _write_job(self, job_id: str) -> Path:
-        jd = self.job_dir(job_id)
+        jd = self.task_dir(job_id)
         env = json.loads((jd / "envelope.json").read_text(encoding="utf-8"))
         doc = {
             **env,
@@ -217,7 +217,7 @@ class NegotiationLane(DraftingLane):
             self.broker.record(job_id, "running", {"reason": ENTERING})
 
     def _report(self, job_id: str, code: int, out: str) -> str:
-        v = verdict_mod.one(self.job_dir(job_id), out, self.ONE_VERDICT)
+        v = verdict_mod.one(self.task_dir(job_id), out, self.ONE_VERDICT)
         if v is None:
             v = {
                 "verdict": "failed",
@@ -232,7 +232,7 @@ class NegotiationLane(DraftingLane):
         notice ids, and a wake already written (or already sent) is never written again."""
         if self._daemon_state(notice_id).get("notice"):
             return
-        jd = self.job_dir(notice_id)
+        jd = self.task_dir(notice_id)
         jd.mkdir(parents=True, exist_ok=True, mode=0o700)
         self._write_state(
             notice_id,
@@ -243,7 +243,7 @@ class NegotiationLane(DraftingLane):
         )
 
 
-def report(lane: NegotiationLane, job_id: str, v: dict[str, Any], run: dict[str, Any] | None = None) -> str:
+def report(lane: NegotiationWorkKind, job_id: str, v: dict[str, Any], run: dict[str, Any] | None = None) -> str:
     """One verdict recorded on the ledger, and its wakes: the lane's own report (``_report``) and the
     work runner's delivery from the firm's workspace (``negotiation/enter_by_workspace.py``, ``run`` its
     ``workrunner_delivery`` block) both come through here, so the firm is told the same way either way.
@@ -254,14 +254,14 @@ def report(lane: NegotiationLane, job_id: str, v: dict[str, Any], run: dict[str,
     same notice ids (a delivered row is recorded once) and each wake is written once. The wakes are written
     BEFORE the job's own state says it ended: a report cut short anywhere is seen as unfinished and run again."""
     state = "delivered" if v["verdict"] == "delivered" else "failed"
-    cents = spend.recorded_cents(lane.job_dir(job_id), lane.LANE, int(v.get("cents") or 0))
+    cents = spend.recorded_cents(lane.task_dir(job_id), lane.WORK_KIND, int(v.get("cents") or 0))
     fields: dict[str, Any] = {"stage": v.get("stage"), "cents": cents}
     for k in ("matters_total", "matters_seeded", "docs_read", "docs_failed"):
         fields[k] = int(v.get(k) or 0)
     fields["notices"] = [n for n in v.get("notices") or [] if isinstance(n, dict)] if state == "delivered" else []
     if v.get("reason"):
         fields["reason"] = str(v["reason"])[:500]
-    fields.update(page_store_mod.task_fields(lane.job_dir(job_id)))  # the job's page-store counts, for its audit row
+    fields.update(page_store_mod.task_fields(lane.task_dir(job_id)))  # the job's page-store counts, for its audit row
     state, fields = proof_watch.settle(lane, job_id, [v], state, fields)
     fields.setdefault("notices", [])
     if run is not None:
@@ -284,14 +284,14 @@ def report(lane: NegotiationLane, job_id: str, v: dict[str, Any], run: dict[str,
     return state
 
 
-def build_lane(d: Daemon) -> NegotiationLane | None:
+def build_work_kind(d: Daemon) -> NegotiationWorkKind | None:
     raw = os.environ.get(QUEUE_ENV, "").strip()
     if not raw:
         logger.info("no %s; the negotiation lane is not started", QUEUE_ENV)
         return None
     from .negotiation.state import state_dir as default_state_dir
 
-    return NegotiationLane(
+    return NegotiationWorkKind(
         run_dir=d.run_dir,
         broker=NegotiationBroker(d.broker.client if hasattr(d.broker, "client") else d.broker),
         runner_cmd=negotiation_runner_cmd(),
@@ -308,13 +308,13 @@ def build_lane(d: Daemon) -> NegotiationLane | None:
 
 
 def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
-    lane = build_lane(d)
+    lane = build_work_kind(d)
     if lane is None:
         return None
-    t = threading.Thread(target=lane.run_forever, args=(stop, poll_seconds), name="negotiation-lane", daemon=True)
+    t = threading.Thread(target=lane.run_forever, args=(stop, poll_seconds), name="negotiation-kind", daemon=True)
     t.start()
     logger.info("negotiation lane up: queue=%s jobs=%s", lane.queue, lane.jobs)
     return t
 
 
-__all__ = ["NegotiationBroker", "NegotiationLane", "build_lane", "report", "start_work_kind", "wake_task"]
+__all__ = ["NegotiationBroker", "NegotiationWorkKind", "build_work_kind", "report", "start_work_kind", "wake_task"]

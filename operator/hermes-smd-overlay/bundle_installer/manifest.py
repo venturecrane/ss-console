@@ -26,7 +26,9 @@ layout. A bundle's venvs carry absolute paths, so a bundle runs only at the
 mount paths it was built for, and the layout number names those paths: layout 1
 is the ``medchron/`` root at ``/opt/medchron`` (every manifest published before
 the key existed), layout 2 the ``jobs/`` root at ``/opt/jobs``, layout 3 the
-``tasks/`` root at ``/opt/tasks``. The image's
+``tasks/`` root at ``/opt/tasks``, and layout 4 the same root with the names the
+image and the runner say to each other changed (``TASKS_*``, ``SMD_TASKS_*``, the
+Linux account ``tasks``), so neither runs beside one that says the old. The image's
 :class:`BundleSpec` says which layout it mounts; when the seat pointer names a
 bundle of another layout, the installer adopts ``layout-<n>/latest.json`` for
 the image's own layout instead (installer.decide). Without this an image and a
@@ -76,7 +78,7 @@ class BundleSpec:
     ``mounts`` pairs each tarball member with the image path it is bind-mounted
     over; ``required`` are paths that must exist (links count) after extraction;
     ``import_check`` is the venv python (relative to the version dir) handed to
-    the image's own import check, ``/app/jobs-runtime.sh import-check``, the
+    the image's own import check, ``/app/tasks-runtime.sh import-check``, the
     same script the image build and the CI bundle build run. ``layout`` is the
     tarball layout these mounts expect (the layout rule, module docstring); CI
     writes the same number into every manifest (scripts/ci-publish-bundle.sh
@@ -87,14 +89,14 @@ class BundleSpec:
     mounts: tuple[tuple[str, str], ...]
     required: tuple[str, ...]
     import_check: str
-    layout: int = 3
+    layout: int = 4
 
     @property
     def members(self) -> tuple[str, ...]:
         return tuple(member for member, _target in self.mounts)
 
 
-JOBS = BundleSpec(
+TASKS = BundleSpec(
     name="jobs",
     mounts=(
         ("tasks", seat_layout.TASKS_BUNDLE),
@@ -110,7 +112,7 @@ JOBS = BundleSpec(
     import_check="tasks/.venv/bin/python",
 )
 
-SPECS: dict[str, BundleSpec] = {JOBS.name: JOBS}
+SPECS: dict[str, BundleSpec] = {TASKS.name: TASKS}
 
 
 @dataclass(frozen=True)
@@ -200,7 +202,7 @@ def parse_bundle_manifest(data: bytes, *, name: str, expected_version: str) -> B
 
 
 __all__ = [
-    "JOBS",
+    "TASKS",
     "MAX_MANIFEST_BYTES",
     "MAX_TARBALL_BYTES",
     "SPECS",

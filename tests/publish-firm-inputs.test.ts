@@ -38,9 +38,9 @@ import { afterAll, describe, expect, it } from 'vitest'
 
 import {
   FIRM_INPUT_EXTRAS,
-  FIRM_INPUT_FILE_LANES,
-  FIRM_INPUT_LANES,
-  LANE_SKILL,
+  FIRM_INPUT_FILE_KINDS,
+  FIRM_INPUT_KINDS,
+  KIND_SKILL,
 } from '../src/lib/operator/work-kinds.generated'
 
 const PUBLISHER = fileURLToPath(
@@ -49,7 +49,7 @@ const PUBLISHER = fileURLToPath(
 const LIB = dirname(PUBLISHER)
 
 /** The firm-input directory-shaped kinds of work, from the one declaration (operator/contracts/work-kinds.yaml). */
-const DIR_KINDS = FIRM_INPUT_LANES.filter((l) => !FIRM_INPUT_FILE_LANES.includes(l))
+const DIR_KINDS = FIRM_INPUT_KINDS.filter((l) => !FIRM_INPUT_FILE_KINDS.includes(l))
 
 function hasUv(): boolean {
   try {
@@ -370,13 +370,13 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
   }
 
   it('a kind of work with no firm inputs in the declaration is not a kind of work here', () => {
-    const none = Object.keys(LANE_SKILL).filter((l) => !FIRM_INPUT_LANES.includes(l))
+    const none = Object.keys(KIND_SKILL).filter((l) => !FIRM_INPUT_KINDS.includes(l))
     expect(none.length).toBeGreaterThan(0)
     for (const kind of none) {
       const s = scene(kind, { [`${kind}-firm.yaml`]: 'inputs: {}\n' })
       const r = publish(s, kind)
       expect(r.code).toBe(2)
-      expect(r.out).toContain(`not a lane: ${kind}`)
+      expect(r.out).toContain(`not a kind of work: ${kind}`)
       expect(writes(r.aws)).toEqual([])
     }
   })
@@ -399,7 +399,7 @@ describe('provisioning and the merge workflow share the one publisher', () => {
       expect(gate).toBeGreaterThan(-1)
       expect(call).toBeGreaterThan(gate)
       expect(body).not.toContain('aws s3 sync')
-      expect(body).toContain('assert_lane_not_on_main')
+      expect(body).toContain('assert_kind_not_on_main')
     })
   }
 })

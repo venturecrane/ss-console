@@ -25,7 +25,7 @@ def _row(
 
 
 def test_the_contract_names_the_window() -> None:
-    assert CFG.page_store_cold_jobs == 3
+    assert CFG.page_store_cold_tasks == 3
 
 
 def test_a_task_that_read_pages_with_the_store_off_is_an_item() -> None:

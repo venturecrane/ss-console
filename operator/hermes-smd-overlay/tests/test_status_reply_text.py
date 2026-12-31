@@ -29,29 +29,29 @@ class _Client:
     negotiation_status = note_status = _one
 
 
-LANES = [
+WORK_KINDS = [
     # (submodule or "" for the package, tool, the job the broker returned)
-    ("litigation", "litigation_job_status", {"state": "delivered", "reply_text": TEXT}),
+    ("litigation", "litigation_task_status", {"state": "delivered", "reply_text": TEXT}),
     (
         "negotiation",
-        "negotiation_job_status",
+        "negotiation_task_status",
         {"kind": "notice", "state": "delivered", "message": "x", "reply_text": TEXT},
     ),
-    ("demand", "demand_job_status", {"state": "delivered", "reply_text": TEXT}),
-    ("drafting", "drafting_job_status", {"state": "delivered", "reply_text": TEXT}),
-    ("", "_medchron_job_status", {"state": "delivered", "reply_text": TEXT}),
+    ("demand", "demand_task_status", {"state": "delivered", "reply_text": TEXT}),
+    ("drafting", "drafting_task_status", {"state": "delivered", "reply_text": TEXT}),
+    ("", "_medchron_task_status", {"state": "delivered", "reply_text": TEXT}),
 ]
 
 
-@pytest.mark.parametrize(("sub", "tool", "job"), LANES, ids=[t for _s, t, _j in LANES])
+@pytest.mark.parametrize(("sub", "tool", "job"), WORK_KINDS, ids=[t for _s, t, _j in WORK_KINDS])
 def test_the_status_tool_keeps_the_brokers_reply_text(
     sub: str, tool: str, job: dict, monkeypatch
 ) -> None:
     from tests.conftest import load_plugin
 
-    pkg = load_plugin("hermes-smd-lanes")
+    pkg = load_plugin("hermes-smd-tasks")
     mod = getattr(pkg, sub) if sub else pkg
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: _Client(job))
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Client(job))
     out = json.loads(getattr(mod, tool)({"job_id": JOB}))
     assert out["job"]["reply_text"] == TEXT
 
@@ -59,9 +59,9 @@ def test_the_status_tool_keeps_the_brokers_reply_text(
 def test_a_held_wordings_choices_survive_the_projection(monkeypatch) -> None:
     from tests.conftest import load_plugin
 
-    mod = load_plugin("hermes-smd-lanes").litigation
+    mod = load_plugin("hermes-smd-tasks").litigation
     texts = ["Nothing was changed: Pat ...", "Nothing was changed: Sam ..."]
     monkeypatch.setattr(
-        mod, "JobsBrokerClient", lambda: _Client({"state": "held", "reply_texts": texts})
+        mod, "TasksBrokerClient", lambda: _Client({"state": "held", "reply_texts": texts})
     )
-    assert json.loads(mod.litigation_job_status({"job_id": JOB}))["job"]["reply_texts"] == texts
+    assert json.loads(mod.litigation_task_status({"job_id": JOB}))["job"]["reply_texts"] == texts

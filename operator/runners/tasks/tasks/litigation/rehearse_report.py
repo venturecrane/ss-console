@@ -249,7 +249,7 @@ def build_report(r: Any) -> dict[str, Any]:
     book_p = r.data / "book.json"
     return {
         "rehearsal": {
-            "job_dir": str(r.job.job_dir),
+            "task_dir": str(r.job.task_dir),
             "state_dir": str(r.state),
             "today": r.today.isoformat(),
             "read_limit": r.read_limit,

@@ -1,4 +1,4 @@
-"""jobs-firm-inputs-current: the lane's symlink and the applier's state agree.
+"""tasks-firm-inputs-current: the lane's symlink and the applier's state agree.
 
 The probe runs against a fixture seat root (SMD_SEAT_ROOT). Each falsifier the
 probe's docstring names is driven here: a re-pointed symlink, a missing

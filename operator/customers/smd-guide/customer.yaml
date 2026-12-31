@@ -23,7 +23,6 @@ customer_name: 'SMD Services'
 # toolset trim (no web, no native memory, no establishment).
 seat:
   kind: internal
-  product: operator
   role: guide
 
 vertical: mixed

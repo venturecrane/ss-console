@@ -62,9 +62,9 @@ def test_the_stage_verb_is_root_only_and_the_open_read_carries_it(tmp_path, monk
     monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"change_to_filed"}))
     broker = _broker(tmp_path, FakeMailbox())
     owed = _open(str(broker.audit_db_path), lambda r: "row")
-    got = broker.handle({"action": "handover_stage", "owed_id": owed}, peer_pid=1, peer_uid=0)
+    got = broker.handle({"action": "handed_stage", "owed_id": owed}, peer_pid=1, peer_uid=0)
     assert got["ok"] is True and got["staged"] is True
     with pytest.raises(PermissionError):
-        broker.handle({"action": "handover_stage", "owed_id": owed}, peer_pid=42, peer_uid=1000)
+        broker.handle({"action": "handed_stage", "owed_id": owed}, peer_pid=42, peer_uid=1000)
     (row,) = [r for r in smd_owed.open_items(str(broker.audit_db_path))["owed"] if r["id"] == owed]
     assert row["staged_at"] == got["staged_at"]

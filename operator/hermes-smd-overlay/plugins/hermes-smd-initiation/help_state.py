@@ -79,7 +79,7 @@ an auto-reply is not a person to point at anything.
 
 JOB STATE IS NOT READ HERE. The per-turn pointer reads no job state: the job
 ledgers live in the broker's audit file. Increment 3's weekly review reads them
-through the broker's narrow ``help_job_signals`` verb (``help_review``), counts
+through the broker's narrow ``help_task_signals`` verb (``help_review``), counts
 only. The ``struggle_in_thread`` signal is repetition only: at least
 :data:`REPEAT_ASK_PRIOR` earlier emails from this person in this thread (so the
 current one is at least the fourth), and the output names that basis

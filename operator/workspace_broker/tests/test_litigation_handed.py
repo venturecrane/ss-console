@@ -95,7 +95,7 @@ def _handed(broker, db: str, n: int = 1, **over) -> str:
 
 
 def _record(broker, owed: str, state: str = "running", **fields) -> dict:
-    return lv.call(broker, "litigation_job_record", pid=1, uid=0, job_id=owed, state=state, fields=fields)
+    return lv.call(broker, "litigation_task_record", pid=1, uid=0, job_id=owed, state=state, fields=fields)
 
 
 def _lists(db: str, owed: str) -> list[dict]:
@@ -343,7 +343,7 @@ def _memo(broker, n: int = 1) -> dict | None:
     """A drafting submit of the same email, its lane's checks passed."""
     env = {"request_ref": _ref(n), "requested_by": lv.ADMIN, "request_text": "And a memo, please.",
            "matter": {"id": CLIENT, "number": "2026-7"}, "document_class": "memo"}  # fmt: skip
-    return task_intake.hand(broker, "drafting_job_submit", {"envelope": env})
+    return task_intake.hand(broker, "drafting_task_submit", {"envelope": env})
 
 
 def _reports(db: str, owed: str) -> list[str]:
@@ -388,7 +388,7 @@ def test_a_lists_row_is_on_the_operators_matter_whatever_the_turn_named(handing)
     broker, db, *_ = handing
     env = {"message_ref": _ref(1), "requester": lv.ADMIN, "request_text": "x", "matter": {"id": CLIENT, "number": "9"}}
     accepted = {"file_to_matter_id": lv.LIBRARY, "file_to_matter_number": "LIB-1"}
-    task_intake.hand(broker, "litigation_job_submit", {"envelope": env}, {}, accepted)
+    task_intake.hand(broker, "litigation_task_submit", {"envelope": env}, {}, accepted)
     (row,) = _rows(db)
     assert json.loads(row["envelope_json"])["matter"] == {"id": lv.LIBRARY, "number": "LIB-1"}
 

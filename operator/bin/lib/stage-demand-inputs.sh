@@ -34,7 +34,7 @@ if [ -f "${DEMAND_INPUTS_DIR}/demand-firm.yaml" ]; then
     || die "the demand firm inputs for ${SLUG} were not published (publish-firm-inputs exit $?: 1 refused by this checkout's runner, 3 R2, 4 the validator could not run; the lines above say which)"
   log "R2 upload OK (demand firm inputs)"
 else
-  assert_lane_not_on_main "operator/customers/${SLUG}/demand/demand-firm.yaml"
+  assert_kind_not_on_main "operator/customers/${SLUG}/demand/demand-firm.yaml"
   log "No demand firm inputs for ${SLUG} (${DEMAND_INPUTS_DIR}); the demand lane will defer demand jobs"
 fi
 # <<< demand-inputs-stage

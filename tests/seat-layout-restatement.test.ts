@@ -30,7 +30,7 @@ import { trackedFiles } from '../scripts/sprawl/sources'
 const ROOTS = ['/run/smd-tasks', '/opt/data/tasks', '/opt/tasks']
 const TOKEN = /(?<![\w.-])(\/run\/smd-tasks|\/opt\/data\/tasks|\/opt\/tasks)(?![\w-])/
 const DECLARATION = 'operator/contracts/seat-layout.yaml'
-const JOBS_IDS_PREFIX = /^(tasks_|demand_|drafting_|litigation_|negotiation_)/
+const TASKS_IDS_PREFIX = /^(tasks_|demand_|drafting_|litigation_|negotiation_)/
 
 /** Why each file may still spell a task-family path in code, beyond the yaml's `restated:` list. */
 const ALLOWED: Record<string, string> = {
@@ -115,7 +115,7 @@ function restatedFiles(): Set<string> {
   }
   return new Set(
     (doc.restated ?? [])
-      .filter((row) => row.ids.some((id) => JOBS_IDS_PREFIX.test(id)))
+      .filter((row) => row.ids.some((id) => TASKS_IDS_PREFIX.test(id)))
       .map((row) => row.file)
   )
 }

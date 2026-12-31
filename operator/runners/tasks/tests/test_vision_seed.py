@@ -11,7 +11,7 @@ from tasks.stages import vision_seed
 MATTER = "m-1"
 
 
-def _job_dir(
+def _task_dir(
     jobs: Path, name: str, *, state: str = "delivered", matter: str = MATTER, finished: str = "2026-10-25T07:30:00Z"
 ) -> Path:
     jd = jobs / name
@@ -42,7 +42,7 @@ class _Job(SimpleNamespace):
 
 def _update(tmp_path: Path, *, update: object = True) -> SimpleNamespace:
     tasks = tmp_path / "run" / "jobs"
-    jd = _job_dir(tasks, "UPD", state="claimed")
+    jd = _task_dir(tasks, "UPD", state="claimed")
     log: list[str] = []
     task = _Job(update=object() if update else None, install_root=str(tmp_path / "run"), matter_id=MATTER)
     return SimpleNamespace(job=task, slug_dir=jd / "data" / "firm", log=log.append, logs=log, jobs=tasks)
@@ -55,7 +55,7 @@ def _read(sd: Path, doc: str) -> dict[int, str]:
 
 def test_an_update_reuses_the_delivered_runs_pages_for_the_same_file(tmp_path):
     sr = _update(tmp_path)
-    base = _job_dir(sr.jobs, "BASE") / "data" / "firm"
+    base = _task_dir(sr.jobs, "BASE") / "data" / "firm"
     _manifest(base, {"d1": "aaa"})
     _partial(base, "d1", {1: "page one", 2: "page two"})
     _manifest(sr.slug_dir, {"d1": "aaa"})
@@ -66,7 +66,7 @@ def test_an_update_reuses_the_delivered_runs_pages_for_the_same_file(tmp_path):
 
 def test_failed_and_refused_pages_are_not_copied(tmp_path):
     sr = _update(tmp_path)
-    base = _job_dir(sr.jobs, "BASE") / "data" / "firm"
+    base = _task_dir(sr.jobs, "BASE") / "data" / "firm"
     _manifest(base, {"d1": "aaa"})
     _partial(base, "d1", {1: "page one", 2: "[page transcription failed]", 3: "[page transcription refused]"})
     _manifest(sr.slug_dir, {"d1": "aaa"})
@@ -77,7 +77,7 @@ def test_failed_and_refused_pages_are_not_copied(tmp_path):
 def test_a_different_file_under_the_same_id_is_paid_for(tmp_path):
     """Falsifier: same id, different bytes (the firm replaced the file)."""
     sr = _update(tmp_path)
-    base = _job_dir(sr.jobs, "BASE") / "data" / "firm"
+    base = _task_dir(sr.jobs, "BASE") / "data" / "firm"
     _manifest(base, {"d1": "aaa"})
     _partial(base, "d1", {1: "old reading"})
     _manifest(sr.slug_dir, {"d1": "bbb"})
@@ -87,7 +87,7 @@ def test_a_different_file_under_the_same_id_is_paid_for(tmp_path):
 def test_only_a_delivered_task_on_the_same_matter_is_a_source(tmp_path):
     sr = _update(tmp_path)
     for name, kw in (("HELD", {"state": "held"}), ("OTHER", {"matter": "m-2"})):
-        sd = _job_dir(sr.jobs, name, **kw) / "data" / "firm"
+        sd = _task_dir(sr.jobs, name, **kw) / "data" / "firm"
         _manifest(sd, {"d1": "aaa"})
         _partial(sd, "d1", {1: "x"})
     _manifest(sr.slug_dir, {"d1": "aaa"})
@@ -96,8 +96,8 @@ def test_only_a_delivered_task_on_the_same_matter_is_a_source(tmp_path):
 
 def test_the_newest_delivered_task_wins(tmp_path):
     sr = _update(tmp_path)
-    old = _job_dir(sr.jobs, "OLD", finished="2026-10-20T00:00:00Z") / "data" / "firm"
-    new = _job_dir(sr.jobs, "NEW", finished="2026-10-25T00:00:00Z") / "data" / "firm"
+    old = _task_dir(sr.jobs, "OLD", finished="2026-10-20T00:00:00Z") / "data" / "firm"
+    new = _task_dir(sr.jobs, "NEW", finished="2026-10-25T00:00:00Z") / "data" / "firm"
     for sd, text in ((old, "older"), (new, "newer")):
         _manifest(sd, {"d1": "aaa"})
         _partial(sd, "d1", {1: text})
@@ -108,7 +108,7 @@ def test_the_newest_delivered_task_wins(tmp_path):
 
 def test_a_resume_keeps_its_own_checkpoint_and_a_run_is_never_seeded(tmp_path):
     sr = _update(tmp_path)
-    base = _job_dir(sr.jobs, "BASE") / "data" / "firm"
+    base = _task_dir(sr.jobs, "BASE") / "data" / "firm"
     _manifest(base, {"d1": "aaa", "d2": "ccc"})
     _partial(base, "d1", {1: "base"})
     _partial(base, "d2", {1: "base"})
@@ -122,13 +122,13 @@ def test_a_resume_keeps_its_own_checkpoint_and_a_run_is_never_seeded(tmp_path):
 
 def test_the_child_reads_named_tasks_by_path_in_a_dir_it_cannot_list(tmp_path):
     """2026-10-25: the first proof run listed /run/smd-tasks/jobs from the
-    child's uid (0710 root:jobs) and died on PermissionError. The daemon
+    child's uid (0710 root:tasks) and died on PermissionError. The daemon
     names the jobs; the child only enters them. Falsifier: listing the same
     unlistable dir finds nothing, and does not raise."""
     import os
 
     sr = _update(tmp_path)
-    base = _job_dir(sr.jobs, "01M5BASE00000000000000000A") / "data" / "firm"
+    base = _task_dir(sr.jobs, "01M5BASE00000000000000000A") / "data" / "firm"
     _manifest(base, {"d1": "aaa"})
     _partial(base, "d1", {1: "page one"})
     _manifest(sr.slug_dir, {"d1": "aaa"})
@@ -147,7 +147,7 @@ def test_the_child_reads_named_tasks_by_path_in_a_dir_it_cannot_list(tmp_path):
 
 def test_no_hash_on_either_side_means_no_reuse(tmp_path):
     sr = _update(tmp_path)
-    base = _job_dir(sr.jobs, "BASE") / "data" / "firm"
+    base = _task_dir(sr.jobs, "BASE") / "data" / "firm"
     _partial(base, "d1", {1: "base"})
     _manifest(sr.slug_dir, {"d1": "aaa"})
     assert vision_seed.seed(sr, [{"id": "d1"}]) == 0

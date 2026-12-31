@@ -80,7 +80,7 @@ def test_a_work_kind_is_taken_by_nothing_exactly_when_no_workspace_and_no_seat_r
     for key, kind in kinds.items():
         runs = any(key == k or key.startswith(f"{k}.") for k in seat)
         assert work_kind_takers.nothing_takes(key) is (kind not in enabled and not runs), key
-    said = {work_kind_takers.nothing_takes(work_kinds.LANE_SKILL[work_kind]) for work_kind in work_kinds.QUEUED_LANES}
+    said = {work_kind_takers.nothing_takes(work_kinds.KIND_SKILL[work_kind]) for work_kind in work_kinds.QUEUED_KINDS}
     assert said == {True, False}  # both answers are held by today's lanes, so neither half is vacuous
     assert work_kind_takers.nothing_takes("document-drafter.a_class_added_later")
 
@@ -102,11 +102,11 @@ def test_the_generated_python_reads_back_the_declaration() -> None:
     assert spec and spec.loader
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    assert mod.JOB_LANES == tuple(work_kind.name for work_kind in decl.lanes)
+    assert mod.WORK_KINDS == tuple(work_kind.name for work_kind in decl.lanes)
     for name, _comment, value in gen.constants(decl):
         assert getattr(mod, name) == value, name
     # Not vacuous: the declaration holds today's seven lanes and their columns.
-    assert set(mod.JOB_LANES) == {
+    assert set(mod.WORK_KINDS) == {
         "medchron",
         "demand",
         "drafting",
@@ -115,12 +115,12 @@ def test_the_generated_python_reads_back_the_declaration() -> None:
         "note",
         "records",
     }
-    assert set(mod.QUEUED_LANES) == set(mod.JOB_LANES) - {"note", "records"}
+    assert set(mod.QUEUED_KINDS) == set(mod.WORK_KINDS) - {"note", "records"}
 
 
 @pytest.mark.skipif(shutil.which("bash") is None, reason="needs bash")
 def test_the_shell_output_sources_and_answers() -> None:
-    script = f'. "{ROOT / gen.SHELL_REL}"; smd_lane_skill records; echo "$SMD_FIRM_INPUT_DIR_LANES"; smd_lane_skill nope || echo none'
+    script = f'. "{ROOT / gen.SHELL_REL}"; smd_kind_skill records; echo "$SMD_FIRM_INPUT_DIR_KINDS"; smd_kind_skill nope || echo none'
     out = subprocess.run(  # noqa: S603 - a fixed bash argv sourcing the committed generated file
         ["bash", "-c", script], capture_output=True, text=True, check=True
     ).stdout.splitlines()
@@ -135,8 +135,8 @@ def _work_kinds_yaml(body: str) -> str:
     ("body", "why"),
     [
         ("    skill: s-b\n    bogus: 1\n", "unknown fields"),
-        ("    queued: true\n    skill: s-b\n", "queue_dir, jobs_dir and child_pid"),
-        ("    skill: s-b\n    queue_dir: q\n", "queue_dir, jobs_dir and child_pid"),
+        ("    queued: true\n    skill: s-b\n", "queue_dir, tasks_dir and child_pid"),
+        ("    skill: s-b\n    queue_dir: q\n", "queue_dir, tasks_dir and child_pid"),
         ("    skill: s-b\n    queued: false\n", "is a flag"),
         ("    skill: s-b\n    firm_inputs: dir\n", "come together"),
         ("    skill: s-b\n    firm_inputs: tree\n    firm_module: tasks.b.firm\n", "file or dir"),
@@ -145,11 +145,11 @@ def _work_kinds_yaml(body: str) -> str:
         ("    queued: true\n", "needs a skill"),
         ("    skill: s-b\n    waits_for: [a]\n", "only a queued lane waits"),
         (
-            "    skill: s-b\n    queued: true\n    queue_dir: q\n    jobs_dir: j\n    child_pid: c\n    waits_for: [a]\n",
+            "    skill: s-b\n    queued: true\n    queue_dir: q\n    tasks_dir: j\n    child_pid: c\n    waits_for: [a]\n",
             "other queued lanes, once each",
         ),
         (
-            "    skill: s-b\n    queued: true\n    queue_dir: q\n    jobs_dir: j\n    child_pid: c\n    waits_for: a\n",
+            "    skill: s-b\n    queued: true\n    queue_dir: q\n    tasks_dir: j\n    child_pid: c\n    waits_for: a\n",
             "list of lane names",
         ),
     ],
@@ -182,7 +182,7 @@ def test_the_renamed_table_is_the_rule_over_every_declared_name() -> None:
     assert renamed == {pair[0]: pair[1] for pair in map(work_kinds.both_actions, DECLARED) if len(pair) == 2}
     assert set(renamed.values()) == {n for n in DECLARED if "_TASK_" in n}
     assert [n for n in DECLARED if work_kinds.current_action(n) != n] == []  # nothing writes an older name
-    assert not [new for new in renamed.values() if "JOB" in new or "LANE" in new]
+    assert not [new for new in renamed.values() if "JOB" in new or "WORK_KIND" in new]
 
 
 def test_a_renamed_name_is_one_to_one_and_no_other_action_has_it() -> None:

@@ -46,7 +46,7 @@ def prior_delivered(jobs: Path, matter_id: str, own_id: str) -> list[str]:
 
     Called by the DAEMON (root) when it stages an update (``job.yaml``
     ``prior_delivered``): the child's uid can enter a job dir it is named but
-    cannot list the jobs dir (0710 root:jobs). The first proof run of this
+    cannot list the jobs dir (0710 root:tasks). The first proof run of this
     code read the dir from the child and died on PermissionError (2026-10-25).
     An unreadable job is skipped; an unlistable dir gives none."""
     import yaml

@@ -9,12 +9,12 @@ import pytest
 
 from workspace_broker.tests.test_litigation_verbs import audit_rows, call, seat, submit  # noqa: F401 - the fixture, used by name
 
-HOLD = "lane_unproven: litigation-status"
+HOLD = "task_for_workspace: litigation-status"
 TAKEN = "workrunner: taken by the firm's workspace (litigation-status)"
 
 
 def _record(broker, job: str, state: str, **fields):
-    return call(broker, "litigation_job_record", pid=1, uid=0, job_id=job, state=state, fields=fields)
+    return call(broker, "litigation_task_record", pid=1, uid=0, job_id=job, state=state, fields=fields)
 
 
 def _types(db: str) -> list[str]:
@@ -60,7 +60,7 @@ def test_a_release_must_return_the_task_to_its_wait_note(seat) -> None:
     broker, *_ = seat
     task = submit(broker)["job_id"]
     _record(broker, task, "running", reason=TAKEN)
-    with pytest.raises(ValueError, match="lane_unproven"):
+    with pytest.raises(ValueError, match="task_for_workspace"):
         _record(broker, task, "queued", reason="the workspace gave it back")
 
 

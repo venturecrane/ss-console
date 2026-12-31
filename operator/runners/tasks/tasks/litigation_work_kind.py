@@ -1,15 +1,15 @@
 """The litigation lane: the root daemon's fourth slot, for litigation status jobs.
 
-The drafting lane with the litigation swaps (it subclasses ``DraftingLane`` for
+The drafting lane with the litigation swaps (it subclasses ``DraftingWorkKind`` for
 the loop, the held-is-final rule, the back-off and the cgroup join):
 
 * its own queue (``SMD_LITIGATION_QUEUE_DIR``, written by the broker's
-  ``litigation_job_submit`` as ``<queue>/<job_id>.json``), job dirs
+  ``litigation_task_submit`` as ``<queue>/<job_id>.json``), job dirs
   ``<run_dir>/litigation-jobs``, tick ``<run_dir>/litigation-tick``, child pid
   ``<run_dir>/litigation-child.pid``;
-* the broker's LITIGATION verbs: ``litigation_job_status`` (a job's row; with
-  no job id, the root view's ``month_cents``) and ``litigation_job_record``;
-* its child: ``jobs litigate <job_dir>``, with the litigation inputs and
+* the broker's LITIGATION verbs: ``litigation_task_status`` (a job's row; with
+  no job id, the root view's ``month_cents``) and ``litigation_task_record``;
+* its child: ``jobs litigate <task_dir>``, with the litigation inputs and
   the lane's state dir on the allow-listed env, and ``job.json`` stamped fresh
   before every run with the slug, the month's litigation spend and the two
   caps from ``litigation-firm.yaml``;
@@ -51,24 +51,20 @@ from .child import as_the_child
 from .daemon import Daemon
 from .proof import holds as proof_holds, watch as proof_watch
 from .skill_load import load_line
-from .drafting_work_kind import DraftingLane
+from .drafting_work_kind import DraftingWorkKind
 from . import seat_layout
 
 logger = logging.getLogger("tasks.litigation")
 
 QUEUE_ENV = "SMD_LITIGATION_QUEUE_DIR"
-INPUTS_ENV = "JOBS_LITIGATION_INPUTS"
-STATE_ENV = "JOBS_LITIGATION_STATE_DIR"
-#: The text cache (``tasks/textcache.py``, its older env name): a dir the child owns on the
-#: volume, made by entrypoint-litigation.sh. Passed like the state dir, so the
-#: child writes where the boot made room, never an unwritable default.
-TEXTCACHE_ENV = "JOBS_LITIGATION_TEXTCACHE_DIR"
+INPUTS_ENV = "TASKS_LITIGATION_INPUTS"
+STATE_ENV = "TASKS_LITIGATION_STATE_DIR"
 MEMORY_ENV = "SMD_LITIGATION_MEMORY_MAX_BYTES"
 DEFAULT_MEMORY = 1024 * 1024 * 1024
 SKILL = "litigation-status"
 #: The demand cgroup's other children, declared
 #: once as ``waits_for`` in operator/contracts/work-kinds.yaml (work-health reads it).
-BUSY_PIDS = tuple(work_kinds.LANE_CHILD_PID[lane] for lane in work_kinds.LANE_WAITS_FOR["litigation"])
+BUSY_PIDS = tuple(work_kinds.KIND_CHILD_PID[lane] for lane in work_kinds.KIND_WAITS_FOR["litigation"])
 BUSY_RETRY_SECONDS = 30.0
 HEARTBEAT_SECONDS = 30.0
 #: The deadlines report's file names (``litigation/deadlines/book.py``), the
@@ -83,19 +79,19 @@ class LitigationBroker:
         self.client = client
 
     def status(self, job_id: str) -> dict[str, Any] | None:
-        return self.client._request({"action": "litigation_job_status", "job_id": job_id}).get("job")
+        return self.client._request({"action": "litigation_task_status", "job_id": job_id}).get("job")
 
     def record(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
         return self.client._request(
-            {"action": "litigation_job_record", "job_id": job_id, "state": state, "fields": fields}
+            {"action": "litigation_task_record", "job_id": job_id, "state": state, "fields": fields}
         )
 
     def list_allowance(self, job_id: str) -> dict[str, Any]:
         """The cycle's status-list allowance without this job. A missing value
         raises: the lane defers rather than run a list it cannot meter."""
-        v = self.client._request({"action": "litigation_job_status", "exclude_job_id": job_id}).get("list_allowance")
+        v = self.client._request({"action": "litigation_task_status", "exclude_job_id": job_id}).get("list_allowance")
         if not isinstance(v, dict) or not isinstance(v.get("authored"), bool):
-            raise BrokerError("litigation_job_status carried no list_allowance; the list cannot be metered")
+            raise BrokerError("litigation_task_status carried no list_allowance; the list cannot be metered")
         return v
 
     def month_cents(self, exclude_job_id: str) -> int:
@@ -103,11 +99,11 @@ class LitigationBroker:
         lane defers rather than run unmetered.
         The job itself is left out (``exclude_job_id``): its child adds its
         own spend, so a resumed job is counted once, not twice."""
-        v = self.client._request({"action": "litigation_job_status", "exclude_job_id": exclude_job_id}).get(
+        v = self.client._request({"action": "litigation_task_status", "exclude_job_id": exclude_job_id}).get(
             "month_cents"
         )
         if not isinstance(v, int) or isinstance(v, bool) or v < 0:
-            raise BrokerError("litigation_job_status carried no month_cents; the job cannot be metered")
+            raise BrokerError("litigation_task_status carried no month_cents; the job cannot be metered")
         return v
 
 
@@ -116,13 +112,13 @@ def litigation_runner_cmd() -> list[str]:
 
 
 @dataclass
-class LitigationLane(DraftingLane):
+class LitigationWorkKind(DraftingWorkKind):
     queue_dir: Path = field(default_factory=lambda: Path(seat_layout.LITIGATION_QUEUE))
     inputs_dir: str | None = None
     state_dir: str | None = None
     textcache_dir: str | None = None
     heartbeat_seconds: float = HEARTBEAT_SECONDS
-    LANE = "litigation"
+    WORK_KIND = "litigation"
     #: Not paused for a release: its runner keeps no Machine-stop checkpoint.
     DRAINS_FOR_RELEASE = False
     HEARTBEAT = "litigation-heartbeat"
@@ -143,7 +139,7 @@ class LitigationLane(DraftingLane):
         env = (
             envelope
             if envelope is not None
-            else json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            else json.loads((self.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
         )
         firm = lit_firm.load(self.inputs_dir)
         return {
@@ -157,7 +153,7 @@ class LitigationLane(DraftingLane):
         }
 
     def _write_job(self, job_id: str) -> Path:
-        jd = self.job_dir(job_id)
+        jd = self.task_dir(job_id)
         doc = self.task_doc(job_id)
         (jd / "data").mkdir(exist_ok=True)
         (jd / "job.json").write_text(json.dumps(doc, indent=1), encoding="utf-8")
@@ -196,8 +192,6 @@ class LitigationLane(DraftingLane):
             out[INPUTS_ENV] = str(pin_env(self.inputs_dir))
         if self.state_dir:
             out[STATE_ENV] = str(self.state_dir)
-        if self.textcache_dir:
-            out[TEXTCACHE_ENV] = str(self.textcache_dir)
         return out
 
     def _allowance_reason(self, job_id: str, envelope: dict[str, Any] | None = None) -> str | None:
@@ -210,7 +204,7 @@ class LitigationLane(DraftingLane):
             env = (
                 envelope
                 if envelope is not None
-                else json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+                else json.loads((self.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
             )
         except (OSError, ValueError):
             env = {}
@@ -251,7 +245,7 @@ class LitigationLane(DraftingLane):
         except BrokerError as exc:
             logger.warning("broker could not meter %s's list allowance, deferring: %s", job_id, exc)
             return "deferred"
-        cents = spend.recorded_cents(self.job_dir(job_id), self.LANE, 0)  # a resumed job keeps what it spent
+        cents = spend.recorded_cents(self.task_dir(job_id), self.WORK_KIND, 0)  # a resumed job keeps what it spent
         fields: dict[str, Any] = {"cents": cents, "reason": reason[:500], "stage": "allowance"}
         state, fields = proof_watch.settle(self, job_id, [], "held", fields)
         try:
@@ -276,7 +270,7 @@ class LitigationLane(DraftingLane):
         )
         try:
             self.broker.record(job_id, "running", {})
-            cents = spend.recorded_cents(self.job_dir(job_id), self.LANE, 0)
+            cents = spend.recorded_cents(self.task_dir(job_id), self.WORK_KIND, 0)
             self.broker.record(job_id, "failed", {"cents": cents, "reason": reason, "stage": "config"})
         except BrokerError as err:
             logger.error("could not record config_missing for %s: %s", job_id, err)
@@ -288,16 +282,16 @@ class LitigationLane(DraftingLane):
         return "failed"
 
     def _report(self, job_id: str, code: int, out: str) -> str:
-        v = verdict_mod.one(self.job_dir(job_id), out, self.ONE_VERDICT)
+        v = verdict_mod.one(self.task_dir(job_id), out, self.ONE_VERDICT)
         if v is None:
             from .litigation.reassign.write import no_verdict
 
-            v = no_verdict(self.job_dir(job_id), code)
+            v = no_verdict(self.task_dir(job_id), code)
         state = str(v["verdict"])
         fields: dict[str, Any] = {k: v.get(k) for k in ("stage", "folder_id")}
         for k in ("cents", "matters_total", "matters_reread", "flags_new"):
             fields[k] = int(v.get(k) or 0)
-        fields["cents"] = spend.recorded_cents(self.job_dir(job_id), self.LANE, fields["cents"])
+        fields["cents"] = spend.recorded_cents(self.task_dir(job_id), self.WORK_KIND, fields["cents"])
         fields["files"] = [f for f in v.get("files") or [] if isinstance(f, dict)]
         if isinstance(v.get("counts"), dict):  # the deadlines report's named counts (integers only)
             fields["counts"] = {str(k): int(n) for k, n in v["counts"].items() if isinstance(n, int)}
@@ -308,7 +302,7 @@ class LitigationLane(DraftingLane):
         if v.get("reason"):
             fields["reason"] = str(v["reason"])[:500]
         fields.update(
-            page_store_mod.task_fields(self.job_dir(job_id))
+            page_store_mod.task_fields(self.task_dir(job_id))
         )  # the job's page-store counts, for its audit row
         state, fields = proof_watch.settle(self, job_id, [v], state, fields)
         try:
@@ -323,7 +317,9 @@ class LitigationLane(DraftingLane):
                 self, job_id, why=f"the job ended {state}", recorded={"state": state, "reason": fields.get("reason")}
             )
         asked = {"state": state, "reason": fields.get("reason"), "report": self._envelope(job_id).get("report")}
-        if not task_notes.asks(self.LANE, asked):  # a reassignment's question is the broker's to send: no turn is woken
+        if not task_notes.asks(
+            self.WORK_KIND, asked
+        ):  # a reassignment's question is the broker's to send: no turn is woken
             self._write_state(
                 job_id, wake={"pending": True, "attempts": 0, "task": self._compose_wake(job_id, state, fields)}
             )
@@ -331,7 +327,7 @@ class LitigationLane(DraftingLane):
 
     def _envelope(self, job_id: str) -> dict[str, Any]:
         try:
-            env = json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            env = json.loads((self.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
         return env if isinstance(env, dict) else {}
@@ -350,7 +346,7 @@ class LitigationLane(DraftingLane):
         if env.get("report") == "reassign":
             from .litigation.reassign import wake as reassign_wake
 
-            verdict = verdict_mod.one(self.job_dir(job_id), "", self.ONE_VERDICT) or {}
+            verdict = verdict_mod.one(self.task_dir(job_id), "", self.ONE_VERDICT) or {}
             return reassign_wake.compose(
                 job_id=job_id, skill=SKILL, state=state, fields=fields, env=env, trig=trig, stage=stage,
                 detail=verdict.get("reassign") or {},
@@ -370,7 +366,7 @@ class LitigationLane(DraftingLane):
         if env.get("report") == "discovery12":
             # A count, never a matter: files the reading service declined twice,
             # printed in the breakdown for a hand check (discovery12/run.py).
-            counts = (verdict_mod.one(self.job_dir(job_id), "", self.ONE_VERDICT) or {}).get("counts") or {}
+            counts = (verdict_mod.one(self.task_dir(job_id), "", self.ONE_VERDICT) or {}).get("counts") or {}
             declined = int(counts.get("d12_declined") or 0)
             lines.append(f"Declined by the reading service (marked for a hand check): {declined}.")
         if state != "delivered":
@@ -417,7 +413,7 @@ class LitigationLane(DraftingLane):
         return "\n".join(lines)
 
 
-def build_lane(d: Daemon) -> LitigationLane | None:
+def build_work_kind(d: Daemon) -> LitigationWorkKind | None:
     raw = os.environ.get(QUEUE_ENV, "").strip()
     if not raw:
         logger.info("no %s; the litigation lane is not started", QUEUE_ENV)
@@ -425,7 +421,7 @@ def build_lane(d: Daemon) -> LitigationLane | None:
     from .litigation.manifest import state_dir
     from .textcache import cache_dir
 
-    return LitigationLane(
+    return LitigationWorkKind(
         run_dir=d.run_dir,
         broker=LitigationBroker(d.broker.client if hasattr(d.broker, "client") else d.broker),
         runner_cmd=litigation_runner_cmd(),
@@ -444,13 +440,13 @@ def build_lane(d: Daemon) -> LitigationLane | None:
 
 
 def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
-    lane = build_lane(d)
+    lane = build_work_kind(d)
     if lane is None:
         return None
-    t = threading.Thread(target=lane.run_forever, args=(stop, poll_seconds), name="litigation-lane", daemon=True)
+    t = threading.Thread(target=lane.run_forever, args=(stop, poll_seconds), name="litigation-kind", daemon=True)
     t.start()
     logger.info("litigation lane up: queue=%s jobs=%s", lane.queue, lane.jobs)
     return t
 
 
-__all__ = ["LitigationBroker", "LitigationLane", "build_lane", "start_work_kind"]
+__all__ = ["LitigationBroker", "LitigationWorkKind", "build_work_kind", "start_work_kind"]

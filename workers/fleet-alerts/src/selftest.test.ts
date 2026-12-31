@@ -77,11 +77,11 @@ describe('selftest_failing', () => {
 
   // Firm inputs adopt live (2026-11-04): a kind of work whose live symlink disagrees
   // with the applier's state (the heartbeat's firm_inputs) fails
-  // jobs-firm-inputs-current, and that failure pages like any jobs-* check.
-  it('a boot run failing jobs-firm-inputs-current pages and names it', () => {
-    const s = state(failing({ run_kind: 'boot', failed: ['jobs-firm-inputs-current'] }))
+  // tasks-firm-inputs-current, and that failure pages like any jobs-* check.
+  it('a boot run failing tasks-firm-inputs-current pages and names it', () => {
+    const s = state(failing({ run_kind: 'boot', failed: ['tasks-firm-inputs-current'] }))
     expect(s?.active).toBe(true)
-    expect(s?.detail).toContain('jobs-firm-inputs-current')
+    expect(s?.detail).toContain('tasks-firm-inputs-current')
   })
 
   it('a stale or unreadable verdict opens on its first reading', () => {
@@ -96,7 +96,7 @@ describe('selftest_failing', () => {
   })
 
   it('a run with no failed check resolves, warnings or not', () => {
-    const s = state(verdict({ warned_count: 2, warned: ['jobs-daemon-idle'] }))
+    const s = state(verdict({ warned_count: 2, warned: ['tasks-daemon-idle'] }))
     expect(s?.active).toBe(false)
     expect(s?.detail).toContain('passed')
   })

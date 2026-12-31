@@ -16,7 +16,6 @@ customer_name: Laurie & Scott
 # ---- SEAT DESCRIPTOR ----
 seat:
   kind: customer
-  product: hosted-agent
   role: couples
 
 vertical: mixed

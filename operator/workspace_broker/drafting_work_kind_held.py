@@ -1,6 +1,6 @@
 """The audit row for a drafting job held at its lane gate (2026-12-02).
 
-The lane gate (``runners/tasks/tasks/work_kind_proof.py``) notes ``lane_unproven: <key>``
+The lane gate (``runners/tasks/tasks/work_kind_proof.py``) notes ``task_for_workspace: <key>``
 on a queued job in the same state. A same-state record writes no transition
 row, so without this one the hold never reached the ledger the hourly miss
 collector reads (``operator/bin/lib/miss_derive.py``). NOT a transition.
@@ -16,15 +16,16 @@ from __future__ import annotations
 
 from typing import Any
 
+from .work_kind_take import WAITING_PREFIXES
+
 WORK_KIND_HELD_AUDIT_TYPE = "DRAFTING_TASK_KIND_HELD"
-WORK_KIND_HOLD_PREFIX = "lane_unproven: "
 
 
 def audit(verbs: Any, job_id: str, state: str, row: dict[str, Any], fields: dict[str, Any]) -> None:
     """One row when a same-state record carries the lane gate's note. The key
     names the kind of job only, never a matter or a word of the ask."""
     reason = str(fields.get("reason") or "")
-    if not reason.startswith(WORK_KIND_HOLD_PREFIX):
+    if not reason.startswith(WAITING_PREFIXES):
         return
     held = {"job_id": job_id, "state": state, "document_class": row["document_class"], "reason": reason[:120]}
     verbs._audit(WORK_KIND_HELD_AUDIT_TYPE, held, None)

@@ -100,7 +100,7 @@ def test_the_spec_store_scan_sees_a_reader_that_names_only_the_constant():
 
 # ---- a wording rule is "in effect" only for a kind a job lane reads it for (2026-11-06) ------
 def test_the_work_kind_kinds_are_exactly_the_kinds_the_task_work_kinds_read_rules_for():
-    """PARITY, the wording half. :data:`shared.wording_rules_store.LANE_KINDS` is
+    """PARITY, the wording half. :data:`shared.wording_rules_store.TASK_KINDS` is
     what a job lane reads rules for. It must be the drafting lane's
     classes plus the demand lane's kind, so a kind added to the set with no
     lane behind it (a letter, a chronology) fails here."""
@@ -108,14 +108,14 @@ def test_the_work_kind_kinds_are_exactly_the_kinds_the_task_work_kinds_read_rule
 
     assert _TASKS_RUNNER.is_dir(), f"the jobs runner is not at {_TASKS_RUNNER}"
     work_kinds = (
-        Path(__file__).resolve().parents[1] / "plugins" / "hermes-smd-lanes" / "drafting.py"
+        Path(__file__).resolve().parents[1] / "plugins" / "hermes-smd-tasks" / "drafting.py"
     )
     found = re.search(r"DOCUMENT_CLASSES = \(([^)]*)\)", work_kinds.read_text("utf-8"))
     assert found is not None
     drafting = set(re.findall(r'"([a-z_]+)"', found.group(1)))
     firm_wording = (_TASKS_RUNNER / "tasks" / "firm_wording.py").read_text("utf-8")
     demand = set(re.findall(r'^DEMAND_KIND = "([a-z_]+)"$', firm_wording, re.M))
-    assert wording_rules_store.LANE_KINDS == frozenset(drafting | demand)
+    assert wording_rules_store.TASK_KINDS == frozenset(drafting | demand)
     # The seat's own drafting run, which froze the rules for its document's reader and handed them to
     # every drafter it built (drafting/run.py, finish.py, evidence_lane.py), was removed 2026-12-14 with
     # the seat's closed routes: the firm's workspace drafts. What stays is the set.
@@ -124,5 +124,5 @@ def test_the_work_kind_kinds_are_exactly_the_kinds_the_task_work_kinds_read_rule
 def test_record_products_and_letters_are_no_work_kind_kind():
     from shared import wording_rules_store
 
-    assert "letter" not in wording_rules_store.LANE_KINDS
-    assert wording_rules_store.LANE_KINDS < frozenset(wording_rules_store.KINDS)
+    assert "letter" not in wording_rules_store.TASK_KINDS
+    assert wording_rules_store.TASK_KINDS < frozenset(wording_rules_store.KINDS)

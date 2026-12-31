@@ -223,7 +223,7 @@ def test_a_network_failure_requeues_the_task_once_and_it_is_never_marked_failed(
     assert d._daemon_state("01A")["infra_requeues"] == 1
     assert (d._daemon_state("01A").get("wake") or {}).get("pending") is not True, "no deliver turn for a requeue"
     # Not before its delay: the next tick runs nothing.
-    assert d.tick() is None and (d.job_dir("01A") / "ran").read_text() == "1"
+    assert d.tick() is None and (d.task_dir("01A") / "ran").read_text() == "1"
     d._now["t"] += 301  # type: ignore[attr-defined]
     assert d.tick() == "delivered"
     assert [s for _, s, _ in broker.records] == ["running", "running", "running", "delivered"]
@@ -243,7 +243,7 @@ def test_a_network_failure_past_the_retries_is_terminal_and_says_it_was_retried(
         f"retried after network error at update_review {requeue.MAX_REQUEUES} time(s), failed again"
     )
     d._now["t"] += 10_000  # type: ignore[attr-defined]
-    ran = int((d.job_dir("01A") / "ran").read_text())
+    ran = int((d.task_dir("01A") / "ran").read_text())
     assert d.tick() is None and ran == requeue.MAX_REQUEUES + 1, "terminal: bounded"
 
 
@@ -293,7 +293,7 @@ def test_a_short_upload_read_back_runs_the_upload_again_after_a_delay(tmp_path) 
     assert "held" not in [s for _, s, _ in broker.records], "a slow index is not parked as a hold"
     assert broker.records[-1][1] == "running" and "read back short" in broker.records[-1][2]["reason"]
     # Not before its delay.
-    assert d.tick() is None and (d.job_dir("01A") / "ran").read_text() == "1"
+    assert d.tick() is None and (d.task_dir("01A") / "ran").read_text() == "1"
     d._now["t"] += requeue.UPLOAD_DELAY_S + 1  # type: ignore[attr-defined]
     assert d.tick() == "requeued" and d._daemon_state("01A")["infra_requeues"] == 2
     d._now["t"] += requeue.UPLOAD_DELAY_S + 1  # type: ignore[attr-defined]
@@ -317,8 +317,8 @@ def test_a_read_back_still_short_after_the_retries_parks_the_hold(tmp_path) -> N
         and "retried after upload read back short" in fields["reason"]
     )
     d._now["t"] += 10 * requeue.UPLOAD_DELAY_S  # type: ignore[attr-defined]
-    ran = (d.job_dir("01A") / "ran").read_text()
-    assert d.tick() is None and (d.job_dir("01A") / "ran").read_text() == ran, "parked: bounded"
+    ran = (d.task_dir("01A") / "ran").read_text()
+    assert d.tick() is None and (d.task_dir("01A") / "ran").read_text() == ran, "parked: bounded"
     assert int(ran) == requeue.MAX_REQUEUES + 1
 
 

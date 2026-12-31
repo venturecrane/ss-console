@@ -4,7 +4,7 @@
 # and the gateway launch). Its own file because entrypoint.sh sits at its shell
 # size ratchet (tests/operator-module-size.test.ts says split, never raise). It
 # reads CONFIG_DIR, CUSTOMER_SLUG, the R2_* env and _seed_endpoint from the
-# entrypoint and _fetch_lane_inputs from entrypoint-fetch-inputs.sh.
+# entrypoint and _fetch_kind_inputs from entrypoint-fetch-inputs.sh.
 #
 # The registers (marketing-firm.yaml), staged by provision-customer.sh Step 2g
 # from engagements, land at ${CONFIG_DIR}/marketing/marketing-firm.yaml, the
@@ -20,7 +20,7 @@
 # hermes uid is not in that group. The agent can read the registers and can
 # never rewrite them (a gate that can edit its own registers checks nothing).
 #
-# ONLY ON A MARKETING SEAT. _fetch_lane_inputs retries an absent prefix three
+# ONLY ON A MARKETING SEAT. _fetch_kind_inputs retries an absent prefix three
 # times with backoff (about 15 s), so every other seat would pay that on every
 # boot for registers it never authors. The live customer.yaml decides: exit 3
 # means it parsed and selects another role (skip, and remove any copy: gone
@@ -46,7 +46,7 @@ sys.exit(0 if (cfg.get("seat") or {}).get("role") == "marketing" else 3)
 PY
 if [ "${_marketing_rc}" = 3 ]; then
   rm -rf "${SMD_MARKETING_INPUTS}" "${SMD_MARKETING_INPUTS}.r2.tmp" # not a marketing seat
-elif _fetch_lane_inputs marketing "${SMD_MARKETING_INPUTS}" marketing-firm.yaml; then
+elif _fetch_kind_inputs marketing "${SMD_MARKETING_INPUTS}" marketing-firm.yaml; then
   rm -rf "${SMD_MARKETING_INPUTS}"
   mv "${SMD_MARKETING_INPUTS}.r2.tmp" "${SMD_MARKETING_INPUTS}"
   log "marketing registers refreshed from R2 into ${SMD_MARKETING_INPUTS}"

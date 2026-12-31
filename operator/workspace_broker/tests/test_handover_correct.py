@@ -76,7 +76,7 @@ def _kept(broker, owed: str) -> list[dict]:
 
 def _correct(broker, owed: str, *files: dict, uid: int = 0, **extra) -> dict:
     named = [{k: f[k] for k in ("file_id", "bytes", "sha256")} for f in files]
-    return nv._call(broker, "handover_correct", uid=uid, owed_id=owed, files=named, **extra)
+    return nv._call(broker, "handed_correct", uid=uid, owed_id=owed, files=named, **extra)
 
 
 def _note(broker, *shas: str) -> dict:

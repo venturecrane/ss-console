@@ -20,18 +20,18 @@ R2, the object its next boot fetches, at the moment of asking.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import yaml
 
 from .. import seat_config
-from . import ids, stored_names
+from . import ids, pointed_skills, stored_names
 from .d1 import FleetStore
 from .r2 import R2, bundle_pointer_key
 from .runner import Refusal, ToolingError
 from .skills import capabilities_of
 
-JOBS = "jobs"
+TASKS = "jobs"
 SEATS_FILE = "the seat's customer.yaml"
 #: What a refusal says after naming what cannot read the file.
 WAY_BACK = "The old customer.yaml must go back first: publish the file in the old words, then do this again"
@@ -59,8 +59,12 @@ def checkout_file(ctx: Any, seat: str) -> Path:
 
 
 class SettingsNames:
-    def __init__(self, store: FleetStore, r2: R2) -> None:
-        self.store, self.r2 = store, r2
+    """``at_or_after(older, newer)``: whether commit ``newer`` carries ``older``. Without one, no image is taken to."""
+
+    def __init__(
+        self, store: FleetStore, r2: R2, at_or_after: Callable[[str, str], bool] = lambda older, newer: older == newer
+    ) -> None:
+        self.store, self.r2, self.at_or_after = store, r2, at_or_after
         self._read: dict[str, bool] = {}
 
     def new_words(self, seat: str) -> bool:
@@ -82,11 +86,14 @@ class SettingsNames:
 
     def pointer(self, seat: str) -> Any | None:
         """The jobs bundle the seat's next boot mounts, or None when it has none."""
-        return self.r2.get_json(bundle_pointer_key(seat, JOBS))
+        return self.r2.get_json(bundle_pointer_key(seat, TASKS))
 
     def image_refusal(self, seat: str, image: str, target: Any) -> str:
         """Why ``seat`` must not be deployed on ``image`` with the bundle ``target`` names, or the one
-        it is pointed at when ``target`` is None ("" when it may)."""
+        it is pointed at when ``target`` is None ("" when it may): its skills (pointed_skills.py), then its settings."""
+        why = pointed_skills.refusal(self.store, self.r2, self.at_or_after, seat, image)
+        if why:
+            return why
         if not self.new_words(seat):
             return ""
         return self.unread(SEATS_FILE, image=image, pointer=target or self.pointer(seat))

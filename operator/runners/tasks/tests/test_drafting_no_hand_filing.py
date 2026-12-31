@@ -52,7 +52,7 @@ def test_the_act_writes_one_row_and_the_gate_then_lets_the_thread_go_on(seat, mo
     broker, _client, work_kind, db, _queue = seat
     jid = _ended(seat, "stopped")
     monkeypatch.setattr(dbs.daemon_mod, "build", lambda: None)
-    monkeypatch.setattr(dbs.drafting_work_kind, "build_lane", lambda _d: work_kind)
+    monkeypatch.setattr(dbs.drafting_work_kind, "build_work_kind", lambda _d: work_kind)
     assert dbs.main([jid, "--no-hand-filing", "redone_by_operator", "--dry-run"]) == 0
     out = capsys.readouterr().out
     assert _none_rows(db) == []  # the dry run writes nothing

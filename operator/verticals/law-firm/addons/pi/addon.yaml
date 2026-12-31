@@ -72,7 +72,7 @@ compliance:
 personas: []
 
 # Twenty-six PI skills (bodies in operator/skills/): the nineteen lifecycle
-# skills of v0.2.0, the five drafting-lane skills (four in-turn of v0.3.0 and
+# skills of v0.2.0, the five drafting-kind skills (four in-turn of v0.3.0 and
 # the queued document-drafter of v0.4.0), the queued litigation-status and the scheduled negotiation-watch of
 # v0.5.0, and one firm-operations skill.
 skills:

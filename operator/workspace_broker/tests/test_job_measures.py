@@ -93,13 +93,13 @@ class _Broker:
 
 
 def _verb(db: str, **request) -> dict:
-    return jm.record_verb(_Broker(db), "job_measures_record", request, 1, 0)  # type: ignore[arg-type]
+    return jm.record_verb(_Broker(db), "task_measures_record", request, 1, 0)  # type: ignore[arg-type]
 
 
 def test_the_verb_is_root_only_and_merges_onto_the_tasks_row(tmp_path) -> None:
     from workspace_broker import verbs
 
-    assert verbs.TABLE["job_measures_record"].auth == frozenset({verbs.ROOT})
+    assert verbs.TABLE["task_measures_record"].auth == frozenset({verbs.ROOT})
     db = str(tmp_path / "audit.db")
     task = DraftingLedger(db, tmp_path / "q").submit(dr._env(), allowance=25)
     assert _verb(db, lane="drafting", job_id=task, limits={"cap_cents": 1000}) == {"ok": True, "written": True}
@@ -230,7 +230,7 @@ def test_a_demand_past_the_count_is_accepted_at_the_door_under_the_setting(seat_
     broker, _db, yaml_path, _q = seat_dmv
     yaml_path.write_text(dmv.YAML.format(allowance=1))
     first = dmv.submit(broker)
-    dmv.call(broker, "demand_job_record", uid=0, job_id=first["job_id"], state="running", fields={"cents": 500})
+    dmv.call(broker, "demand_task_record", uid=0, job_id=first["job_id"], state="running", fields={"cents": 500})
     assert dmv.submit(broker, matter={"id": dmv.OTHER_MATTER, "number": "900202"})["accepted"] is True
 
 
@@ -242,17 +242,17 @@ def test_a_spent_litigation_month_queues_under_the_setting(seat_lv, lifted) -> N
     broker.litigation._now = lambda: datetime.now(timezone.utc)
     firm.write_text(lv.FIRM.format(budget=1))
     task = lv.submit(broker)["job_id"]
-    lv.call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="running", fields={})
-    lv.call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state="failed", fields={"cents": 100})
+    lv.call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state="running", fields={})
+    lv.call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state="failed", fields={"cents": 100})
     assert lv.submit(broker, message_ref="<again@mail.firm.example>")["accepted"] is True
 
 
 def test_a_spent_negotiation_month_queues_under_the_setting(seat_nv, lifted) -> None:
     broker, _db, _y, _q = seat_nv
     task = nv.submit(broker)["job_id"]
-    nv.call(broker, "negotiation_job_record", uid=0, job_id=task, state="running", fields={})
+    nv.call(broker, "negotiation_task_record", uid=0, job_id=task, state="running", fields={})
     nv.call(
-        broker, "negotiation_job_record", uid=0, job_id=task, state="delivered", fields={"cents": 2500, "notices": []}
+        broker, "negotiation_task_record", uid=0, job_id=task, state="delivered", fields={"cents": 2500, "notices": []}
     )
     broker.negotiation._now = lambda: datetime.now(timezone.utc)
     assert nv.submit(broker).get("accepted") is True

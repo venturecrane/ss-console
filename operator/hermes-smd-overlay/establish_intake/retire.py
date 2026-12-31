@@ -57,7 +57,7 @@ from shared.wording_rules import fold_text
 SCOPE = "firm_retire"
 #: The fields of ``retire`` on the submission.
 FIELDS = ("id", "duplicate_of", "retired_by", "at")
-#: The firm's drafting file (root:jobs 0640; the intake runs as root).
+#: The firm's drafting file (root:tasks 0640; the intake runs as root).
 DRAFTING_FIRM_NAME = "drafting-firm.yaml"
 
 

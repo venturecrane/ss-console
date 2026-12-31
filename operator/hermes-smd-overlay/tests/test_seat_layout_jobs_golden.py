@@ -16,7 +16,10 @@ from shared import fleet_facts, record_store, work_kind_proofs
 
 # (resolved value, the literal it replaced), captured before the migration.
 GOLDEN: dict[str, tuple[object, object]] = {
-    "fleet_facts.DEFAULT_LANE_RUN_DIR": (fleet_facts.DEFAULT_LANE_RUN_DIR, "/run/smd-tasks"),
+    "fleet_facts.DEFAULT_WORK_KIND_RUN_DIR": (
+        fleet_facts.DEFAULT_WORK_KIND_RUN_DIR,
+        "/run/smd-tasks",
+    ),
     "lane_proofs.DEFAULT_DIR": (work_kind_proofs.DEFAULT_DIR, "/run/smd-tasks"),
     "record_store.RESERVED_PREFIXES": (
         record_store.RESERVED_PREFIXES,
@@ -35,8 +38,8 @@ GOLDEN: dict[str, tuple[object, object]] = {
         "/opt/tasks/.venv/bin/python",
     ),
     "installer._LINK_ROOTS": (installer._LINK_ROOTS, ("/usr/", "/opt/tasks/", "/opt/connectors/")),
-    "manifest.JOBS.mounts": (
-        manifest.JOBS.mounts,
+    "manifest.TASKS.mounts": (
+        manifest.TASKS.mounts,
         (("tasks", "/opt/tasks"), ("connectors/smokeball", "/opt/connectors/smokeball")),
     ),
 }

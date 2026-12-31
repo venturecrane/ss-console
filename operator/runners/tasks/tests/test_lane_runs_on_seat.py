@@ -22,7 +22,7 @@ from tasks import (
 )
 
 
-def _lane(cmd: list[str], **kw) -> SimpleNamespace:
+def _work_kind(cmd: list[str], **kw) -> SimpleNamespace:
     ns = SimpleNamespace(runner_cmd=cmd, **kw)
     ns.child_verb = lambda env: daemon.Daemon.child_verb(ns, env)  # type: ignore[arg-type]
     return ns
@@ -39,21 +39,21 @@ def _lane(cmd: list[str], **kw) -> SimpleNamespace:
 )
 def test_a_work_kind_whose_seat_command_is_gone_runs_nothing_on_the_seat(cmd):
     assert cmd[cmd.index(daemon.RUNNER_BIN) + 1] not in work_kind_proof.seat_verbs()
-    assert work_kind_proof.runs_on_seat(_lane(cmd), {}) is False
+    assert work_kind_proof.runs_on_seat(_work_kind(cmd), {}) is False
 
 
 def test_the_litigation_work_kind_still_runs_on_the_seat():
-    assert work_kind_proof.runs_on_seat(_lane(litigation_work_kind.litigation_runner_cmd()), {}) is True
+    assert work_kind_proof.runs_on_seat(_work_kind(litigation_work_kind.litigation_runner_cmd()), {}) is True
 
 
 def test_a_work_kind_that_says_it_runs_no_child_runs_none_whatever_its_command():
-    """The chronology lane's own flag still wins (``MedchronLane.RUNS_ON_SEAT``)."""
-    work_kind = _lane(litigation_work_kind.litigation_runner_cmd(), RUNS_ON_SEAT=False)
+    """The chronology lane's own flag still wins (``MedchronWorkKind.RUNS_ON_SEAT``)."""
+    work_kind = _work_kind(litigation_work_kind.litigation_runner_cmd(), RUNS_ON_SEAT=False)
     assert work_kind_proof.runs_on_seat(work_kind, {}) is False
 
 
 def test_a_library_setup_task_runs_its_own_child_on_the_drafting_work_kind():
-    work_kind = object.__new__(drafting_work_kind.DraftingLane)
+    work_kind = object.__new__(drafting_work_kind.DraftingWorkKind)
     work_kind.runner_cmd = drafting_work_kind.drafting_runner_cmd()
     assert work_kind.child_verb({"kind": library_setup_work_kind.KIND}) == library_setup_work_kind.CHILD
     assert work_kind_proof.runs_on_seat(work_kind, {"kind": library_setup_work_kind.KIND}) is True
@@ -62,15 +62,15 @@ def test_a_library_setup_task_runs_its_own_child_on_the_drafting_work_kind():
 
 def test_a_stand_in_runner_is_not_judged():
     """A test's child (no ``jobs`` command in the argv) is not the seat's to judge."""
-    assert work_kind_proof.runs_on_seat(_lane(["python3", "child.py"]), {}) is True
+    assert work_kind_proof.runs_on_seat(_work_kind(["python3", "child.py"]), {}) is True
 
 
 def test_a_proof_run_refuses_a_task_whose_seat_command_is_gone(tmp_path):
     """FALSIFIER: without the check, the proof would start ``jobs negotiate``, which no longer exists."""
     env = tmp_path / "envelope.json"
     env.write_text(json.dumps({"kind": "negotiation-watch"}))
-    assert proof_run._runs_on_seat(_lane(negotiation_work_kind.negotiation_runner_cmd()), env) is False
-    assert proof_run._runs_on_seat(_lane(litigation_work_kind.litigation_runner_cmd()), env) is True
+    assert proof_run._runs_on_seat(_work_kind(negotiation_work_kind.negotiation_runner_cmd()), env) is False
+    assert proof_run._runs_on_seat(_work_kind(litigation_work_kind.litigation_runner_cmd()), env) is True
 
 
 # -- a real request of a held kind, end to end through the lane's claim ----------------------------
@@ -90,7 +90,7 @@ def _demand_work_kind(tmp_path, client):
     script.write_text(RUNNER)
     # The seat's own argv shape: the runner's path, then the removed command (the script stands in for it).
     cmd = [os.environ.get("PYTHON", "python3"), str(script), daemon.RUNNER_BIN, "demand"]
-    return demand_work_kind.DemandLane(
+    return demand_work_kind.DemandWorkKind(
         run_dir=run_dir,
         broker=demand_work_kind.DemandBroker(client),
         runner_cmd=cmd,
@@ -118,10 +118,10 @@ def _authored(d, lanes, revoked):
     (d.run_dir / work_kind_proof.AUTHORED_NAME).write_text(yaml.safe_dump({"lanes": lanes, "revoked": revoked}))
 
 
-def test_a_request_of_a_kind_the_workspace_takes_waits_for_it_as_before(tmp_path, real_lane_gate):
+def test_a_request_of_a_kind_the_workspace_takes_waits_for_it_as_before(tmp_path, real_work_kind_gate):
     """The route on main, unchanged: a closed kind (revoked, taken by the work runner) is not claimed, its
     envelope stays in the queue where the workspace's take reads it, and its row carries the lane gate's
-    ``lane_unproven`` note, the note every workspace pickup keys on."""
+    ``task_for_workspace`` note, the note every workspace pickup keys on."""
     from test_lane_proof import Client
 
     client = Client()
@@ -129,12 +129,12 @@ def test_a_request_of_a_kind_the_workspace_takes_waits_for_it_as_before(tmp_path
     _authored(d, {}, [{"key": "demand-letter-drafter", "taken_by": "workrunner", "why": "closed"}])
     _submit(d, client, JOB)
     assert d.tick() is None
-    assert client.records == [(JOB, "submitted", {"reason": "lane_unproven: demand-letter-drafter"})]
+    assert client.records == [(JOB, "submitted", {"reason": "task_for_workspace: demand-letter-drafter"})]
     assert (d.queue / f"{JOB}.json").is_file() and not (d.jobs / JOB).exists()
     assert not (d.run_dir / "FILED").exists()
 
 
-def test_a_proven_kind_with_no_seat_run_is_held_noted_and_never_started(tmp_path, real_lane_gate):
+def test_a_proven_kind_with_no_seat_run_is_held_noted_and_never_started(tmp_path, real_work_kind_gate):
     """FALSIFIER for the rule: proven, the same job was claimed and its child started; now it waits with the
     same note, and the hold says nothing takes it rather than that the lane is unproven."""
     from test_lane_proof import Client
@@ -144,7 +144,7 @@ def test_a_proven_kind_with_no_seat_run_is_held_noted_and_never_started(tmp_path
     _authored(d, {"demand-letter-drafter": {"evidence": "7 delivered"}}, [])
     _submit(d, client, JOB)
     assert d.tick() is None
-    assert client.records == [(JOB, "submitted", {"reason": "lane_unproven: demand-letter-drafter"})]
+    assert client.records == [(JOB, "submitted", {"reason": "task_for_workspace: demand-letter-drafter"})]
     assert (d.queue / f"{JOB}.json").is_file() and not (d.jobs / JOB).exists()
     assert not (d.run_dir / "FILED").exists()
     [hold] = work_kind_proof.holds(d.run_dir)

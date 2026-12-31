@@ -5,7 +5,7 @@ wrote to its state file (the wake text included) for one ordinary job, captured
 before the 2026-11-10 money fixes. A change to how a lane runs or records a job
 must leave these equal, except the paths ``allowed-changes.json`` names for
 that case. Each case runs the lane's real class through the same test kit its
-own suite uses. Set ``JOBS_WRITE_LANE_GOLDENS=1`` to rewrite them (and then
+own suite uses. Set ``TASKS_WRITE_ENDING_GOLDENS=1`` to rewrite them (and then
 read the diff).
 """
 
@@ -43,7 +43,7 @@ def _diffs(a: Any, b: Any, path: str = "") -> list[str]:
 def _demand(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
     import test_demand_lane as t
 
-    work_kind, client = t._lane(tmp_path)
+    work_kind, client = t._work_kind(tmp_path)
     jid = t._submit(work_kind, client)
     assert work_kind.tick() == "delivered"
     return client.records, work_kind._daemon_state(jid)
@@ -52,7 +52,7 @@ def _demand(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
 def _drafting(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
     import test_drafting_lane as t
 
-    work_kind, client = t._lane(tmp_path)
+    work_kind, client = t._work_kind(tmp_path)
     jid = t._submit(work_kind, client)
     assert work_kind.tick() == "delivered"
     return client.records, work_kind._daemon_state(jid)
@@ -61,7 +61,7 @@ def _drafting(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
 def _litigation(tmp_path: Path, mp: Any, held: bool = False) -> tuple[Any, Any]:
     import test_litigation_lane as t
 
-    work_kind, client = t._lane(tmp_path, script=t.HELD) if held else t._lane(tmp_path)
+    work_kind, client = t._work_kind(tmp_path, script=t.HELD) if held else t._work_kind(tmp_path)
     jid = t._submit(work_kind, client)
     assert work_kind.tick() == ("held" if held else "delivered")
     return client.records, work_kind._daemon_state(jid)
@@ -71,7 +71,7 @@ def _negotiation(tmp_path: Path, mp: Any) -> tuple[Any, Any]:
     import test_negotiation_lane as t
 
     notices = [{"matter_id": "m", "matter_number": "1", "status": "entered", "text": "x"}] * 2
-    work_kind, client = t._lane(tmp_path, notices, [t.N1, t.N2])
+    work_kind, client = t._work_kind(tmp_path, notices, [t.N1, t.N2])
     assert work_kind.tick() == "delivered"
     return client.records, work_kind._daemon_state(t.JOB)
 
@@ -98,9 +98,11 @@ def test_an_ordinary_task_records_what_the_golden_holds(tmp_path, monkeypatch, c
     records, state = CASES[case](tmp_path, monkeypatch)
     got = _normal(tmp_path, {"records": records, "state": state})
     path = GOLDENS / f"{case}.json"
-    if os.environ.get("JOBS_WRITE_LANE_GOLDENS"):
+    if os.environ.get("TASKS_WRITE_ENDING_GOLDENS"):
         path.write_text(json.dumps(got, indent=2, sort_keys=True) + "\n", encoding="utf-8")
     want = _normal(tmp_path, json.loads(path.read_text(encoding="utf-8")))
     # Only this change's own entries: one the merge-base carried excuses nothing.
-    allowed = ALLOWED[case] if os.environ.get("JOBS_WRITE_LANE_GOLDENS") else gk.reviewed_allowed("lane_endings")[case]
+    allowed = (
+        ALLOWED[case] if os.environ.get("TASKS_WRITE_ENDING_GOLDENS") else gk.reviewed_allowed("lane_endings")[case]
+    )
     assert [d for d in _diffs(want, got) if d not in allowed] == []

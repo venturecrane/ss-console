@@ -42,16 +42,16 @@ from typing import Any
 NAME = "verdict.json"
 
 
-def clear(job_dir: Path) -> None:
+def clear(task_dir: Path) -> None:
     """Remove any verdict left by an earlier attempt at this job."""
-    (Path(job_dir) / NAME).unlink(missing_ok=True)
+    (Path(task_dir) / NAME).unlink(missing_ok=True)
 
 
-def write(job_dir: Path, payload: str) -> None:
+def write(task_dir: Path, payload: str) -> None:
     """Write this run's verdict JSON, atomically. Never raises: the verdict on
     stdout is still going out, and a runner that cannot write its own job dir
     must not turn a finished run into a crash."""
-    path = Path(job_dir) / NAME
+    path = Path(task_dir) / NAME
     tmp = path.with_suffix(".json.tmp")
     try:
         tmp.write_text(payload, encoding="utf-8")
@@ -60,7 +60,7 @@ def write(job_dir: Path, payload: str) -> None:
         tmp.unlink(missing_ok=True)
 
 
-def read(job_dir: Path, out: str) -> list[Any]:
+def read(task_dir: Path, out: str) -> list[Any]:
     """The attempt's outcomes: the file if it holds a non-empty list, else
     whatever stdout carried, else `[]` -- which is what `_report` turns into
     "exited without a verdict".
@@ -69,7 +69,7 @@ def read(job_dir: Path, out: str) -> list[Any]:
     driver returns when it produced no outcome at all, so it carries no more
     information than an unparsable stream and must not mask a usable one.
     """
-    for source in (_from_file(Path(job_dir) / NAME), _from_text(out)):
+    for source in (_from_file(Path(task_dir) / NAME), _from_text(out)):
         if source:
             return source
     return []
@@ -82,13 +82,13 @@ FINISHED_OUTCOMES = frozenset({"delivered", "dry_run", "held", "refused"})
 PAGED_PREFIXES = ("review_held:", "readback_mismatch:", "update_held:")
 
 
-def one(job_dir: Path, out: str, verdicts: tuple[str, ...]) -> dict[str, Any] | None:
+def one(task_dir: Path, out: str, verdicts: tuple[str, ...]) -> dict[str, Any] | None:
     """A runner that writes ONE verdict object (negotiation, litigation,
     records): the file first, then stdout's last line; the first
     that parses as an object whose ``verdict`` is one of ``verdicts``."""
     texts = []
     try:
-        texts.append((Path(job_dir) / NAME).read_text(encoding="utf-8"))
+        texts.append((Path(task_dir) / NAME).read_text(encoding="utf-8"))
     except OSError:
         pass
     lines = [ln for ln in (out or "").splitlines() if ln.strip()]
@@ -104,7 +104,7 @@ def one(job_dir: Path, out: str, verdicts: tuple[str, ...]) -> dict[str, Any] | 
     return None
 
 
-def every(job_dir: Path) -> list[Any]:
+def every(task_dir: Path) -> list[Any]:
     """Every verdict a run wrote, in either shape a lane's runner emits.
 
     WHY (2026-10-13, the A&P litigation proof). The chronology, demand and
@@ -115,11 +115,11 @@ def every(job_dir: Path) -> list[Any]:
     ``[]`` and its proof was recorded ``failed``, "the runner wrote no dry_run
     verdict", stages [] and 0 cents. A single object is one verdict, judged
     exactly as a one-item list (``proof_run.judge``)."""
-    listed = read(job_dir, "")
+    listed = read(task_dir, "")
     if listed:
         return listed
     try:
-        parsed = json.loads((Path(job_dir) / NAME).read_text(encoding="utf-8"))
+        parsed = json.loads((Path(task_dir) / NAME).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     return [parsed] if isinstance(parsed, dict) else []

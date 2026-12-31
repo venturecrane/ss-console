@@ -19,7 +19,7 @@ WHAT THIS HOLDS, in code, per email turn, keyed by the email that opened the tur
   as today: the lead answers only the sender. A send whose recipients cannot be told runs as today, logged,
   except one of the reply family (a reply into the thread, named by message, ``outbound_recipient``'s module
   note): that is a reply to someone in the thread, so it is refused like a reply to the sender.
-* **Reads closed.** :data:`READS_BEFORE_HANDOVER` reads of outside-authored text (``shared.fenced_reads``, the
+* **Reads closed.** :data:`READS_BEFORE_HANDED` reads of outside-authored text (``shared.fenced_reads``, the
   inbound fence's set: a matter document, an attachment, a letter, an email) since the turn's last act for the
   firm (a write on its systems or work, ``shared.own_state_writes``, or a send to someone else; Hermes's own
   tools, its scratch files, to-do list and memory, do not count), with no reply sent: an email not yet with the
@@ -89,7 +89,7 @@ logger = logging.getLogger(__name__)
 #: Matter-content reads in one email's turn, since its last write and with nothing sent, after which code
 #: hands the email to the workspace (the Captain's number, 2026-12-22, from a 30-day count of the seat's
 #: email turns: the most a turn that ended well read was 23). The one home of the number.
-READS_BEFORE_HANDOVER = 25
+READS_BEFORE_HANDED = 25
 #: Refusals in one email's turn after which every read, reply and code call is refused (never an act).
 REFUSALS_BEFORE_ALL = 2
 _MAX = 512
@@ -318,7 +318,7 @@ def refusal(
 def observe(call: Any, *, is_send: bool) -> None:
     """``post_tool_call`` (``call``: the hook's own arguments, ``tool_name``, ``session_id``, ``args``,
     ``status``): count the turn's outside-text reads since its last act, note a reply, and at
-    :data:`READS_BEFORE_HANDOVER` close reads or offer the email to the workspace. A call a hook refused
+    :data:`READS_BEFORE_HANDED` close reads or offer the email to the workspace. A call a hook refused
     (Hermes fires this hook for it with ``status`` ``blocked``) did nothing and is not counted. Never raises."""
     try:
         if not isinstance(call, dict) or call.get("status") == "blocked":
@@ -335,7 +335,7 @@ def observe(call: Any, *, is_send: bool) -> None:
                 return
             rec.sent = rec.sent or kind == REPLY
             rec.reads = 0 if kind == ACT else rec.reads + (1 if kind == READ else 0)
-            if rec.reads < READS_BEFORE_HANDOVER or rec.reads_closed:
+            if rec.reads < READS_BEFORE_HANDED or rec.reads_closed:
                 return
             if rec.with_workspace:
                 rec.reads_closed = True
@@ -521,7 +521,7 @@ __all__ = [
     "INSTRUCTION",
     "OWED_ACT_NOTE",
     "READ",
-    "READS_BEFORE_HANDOVER",
+    "READS_BEFORE_HANDED",
     "READ_REFUSAL",
     "REFUSALS_BEFORE_ALL",
     "REPLY",

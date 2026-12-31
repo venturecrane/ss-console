@@ -3,7 +3,7 @@ customer.yaml): whether a defendant's status comes from its events.
 
 The reader is the Smokeball connector's copy of ``logic_in_code.py``. The
 runner's venv installs that package and the ``jobs`` bundle ships the two
-together (``operator/templates/jobs-runtime.sh``), so the runner carries no copy
+together (``operator/templates/tasks-runtime.sh``), so the runner carries no copy
 of its own. Absent is ``observe``; a value it cannot read is ``enforce``.
 """
 

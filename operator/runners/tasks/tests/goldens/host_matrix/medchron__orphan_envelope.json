@@ -112,7 +112,7 @@
           "ok": true
         },
         "request": {
-          "action": "medchron_job_status",
+          "action": "medchron_task_status",
           "job_id": "<ULID1>"
         }
       }

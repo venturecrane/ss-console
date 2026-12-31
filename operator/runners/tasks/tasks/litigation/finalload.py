@@ -276,7 +276,7 @@ def _one(
 
 
 def main(args: list[str]) -> int:
-    """``final <final.json> <files_dir> <state> [--job-id X] [--read-at YYYY-MM-DD] [--dry-run]``."""
+    """``final <final.json> <files_dir> <state> [--task-id X] [--read-at YYYY-MM-DD] [--dry-run]``."""
     pos = [a for i, a in enumerate(args) if not a.startswith("--") and (i == 0 or args[i - 1] not in _VALUED)]
     if len(pos) != 4 or pos[0] != "final":
         print(f"usage: python -m tasks.litigation.finalload {main.__doc__}", file=sys.stderr)
@@ -287,7 +287,7 @@ def main(args: list[str]) -> int:
             Path(pos[3]),
             Path(pos[1]),
             Path(pos[2]),
-            job_id=opt.get("--job-id"),
+            job_id=opt.get("--task-id"),
             dry_run="--dry-run" in args,
             read_at=opt.get("--read-at"),
         )
@@ -298,7 +298,7 @@ def main(args: list[str]) -> int:
     return 0
 
 
-_VALUED = ("--job-id", "--read-at")
+_VALUED = ("--task-id", "--read-at")
 
 
 if __name__ == "__main__":

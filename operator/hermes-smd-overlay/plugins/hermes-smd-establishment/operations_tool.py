@@ -43,7 +43,7 @@ _OPERATIONS_TOOL_SCHEMA: dict[str, Any] = {
         },
         "lane": {
             "type": "string",
-            "enum": list(capabilities.JOB_LANES),
+            "enum": list(capabilities.WORK_KINDS),
             "description": "When the ask is about a document a job makes: that job's lane.",
         },
         "matter_number": {

@@ -111,7 +111,7 @@ exit 99
 `
 
 // Stand-in for `uv run ... python3 -m tasks.work_kind_proof <file>` (the lane-proofs
-// validator, scripts/lib/lane-proofs-publish.sh). The real validator has its
+// validator, scripts/lib/kind-proofs-publish.sh). The real validator has its
 // own suite (operator/runners/tasks/tests/test_lane_proof.py); here what matters
 // is that the publisher gates the upload on its exit code. A file holding the
 // word INVALID is refused, as the real one refuses a bad lane key.
@@ -1029,8 +1029,8 @@ describe('ci-publish-customer-configs: the signed seat spec (Wave 2 W4)', () => 
       const fx = makeFixture(['seat-alpha'])
       mkdirSync(join(fx.root, 'operator', 'templates'), { recursive: true })
       writeFileSync(
-        join(fx.root, 'operator', 'templates', 'jobs-bundle-paths.txt'),
-        readFileSync(join(REPO_ROOT, 'operator', 'templates', 'jobs-bundle-paths.txt'))
+        join(fx.root, 'operator', 'templates', 'tasks-bundle-paths.txt'),
+        readFileSync(join(REPO_ROOT, 'operator', 'templates', 'tasks-bundle-paths.txt'))
       )
       writeFileSync(
         join(fx.root, 'operator', 'customers', 'seat-alpha', 'customer.yaml'),

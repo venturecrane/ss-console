@@ -209,7 +209,7 @@ REPORT_CALLED = {"deadlines": "deadlines report", "discovery12": "discovery brea
 
 def not_made(task: dict[str, Any]) -> str:
     """The reply's line for a task a program makes from its checked envelope, when it was not made."""
-    called = REPORT_CALLED.get(task["envelope"].get("report")) or work_kinds.LANE_EMAIL_LABEL[task["lane"]]
+    called = REPORT_CALLED.get(task["envelope"].get("report")) or work_kinds.KIND_EMAIL_LABEL[task["lane"]]
     return f"Not made: the {called}."
 
 

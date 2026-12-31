@@ -452,7 +452,7 @@ _FLOOR_SHA = "f" * 40
 
 
 def test_a_build_passes_the_bundle_floor_of_its_own_commit_to_the_image(tmp_path: Path) -> None:
-    """The image bakes it for jobs-bundle-built-for-image (2026-11-07).
+    """The image bakes it for tasks-bundle-built-for-image (2026-11-07).
 
     FALSIFIER: pass another commit's floor, or none, and the pushed floor differs.
     """

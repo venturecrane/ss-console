@@ -40,6 +40,6 @@ if [ -f "${LITIGATION_INPUTS_DIR}/litigation-firm.yaml" ]; then
     || die "the litigation firm inputs for ${SLUG} were not published (publish-firm-inputs exit $?: 1 refused by this checkout's runner, 3 R2, 4 the validator could not run; the lines above say which)"
   log "R2 upload OK (litigation firm inputs)"
 else
-  assert_lane_not_on_main "operator/customers/${SLUG}/litigation/litigation-firm.yaml"
+  assert_kind_not_on_main "operator/customers/${SLUG}/litigation/litigation-firm.yaml"
 fi
 # <<< litigation-inputs-stage

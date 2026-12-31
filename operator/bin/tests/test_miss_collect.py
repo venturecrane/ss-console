@@ -377,13 +377,13 @@ def test_history_knows_the_census_own_stop_codes_the_live_registry_does_not(tmp_
     _history_inputs(tmp_path)
     with (tmp_path / "rows.jsonl").open("a") as f:
         f.write(json.dumps({"row_id": "r-8", "job_ids": [], "kind": "discovery_set",
-                            "first_stop": "intake/no_job_created"}) + "\n")  # fmt: skip
+                            "first_stop": "intake/no_task_created"}) + "\n")  # fmt: skip
     with (tmp_path / "key.jsonl").open("a") as f:
         f.write(json.dumps({"row": "r-8", "causes": ["c16"]}) + "\n")
     _rc, out = _run_history(tmp_path, capsys)
     assert "CAUSE c16 hand=1 own=1 SEPARATED" in out
     assert "NEW causes=0 requests=0" in out
-    assert not ms.load().known("drafting", "no_job_created")
+    assert not ms.load().known("drafting", "no_task_created")
 
 
 def test_a_key_row_the_census_lacks_is_dropped_and_fails_the_bar(tmp_path, capsys):

@@ -515,14 +515,14 @@ def model_review(
 
 # ---- the decision, shared with the drafting job ----------------------------------
 def decide(
-    data: Path, job_dir: Path, fresh: Callable[[], tuple[list[R.Finding], str]], *, lane: str
+    data: Path, task_dir: Path, fresh: Callable[[], tuple[list[R.Finding], str]], *, lane: str
 ) -> tuple[str, dict[str, Any]]:
     """``(status, record)`` for this attempt: a redo applied, a release
     applied (``proof.review.gate``), and the review run when there is no
     record. ``status`` is ``passed``, ``released`` or ``held``. A pending
     redo (``REDO_MARKER``) is consumed by ``gate``: the record is forgotten
     and the review runs afresh."""
-    status, rec = R.gate(data, job_dir)
+    status, rec = R.gate(data, task_dir)
     if status == "missing" or rec is None:
         found, model = fresh()
         rec = R.save(data, found, model=model, lane=lane)

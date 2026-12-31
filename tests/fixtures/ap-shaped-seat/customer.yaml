@@ -31,7 +31,6 @@ customer_name: 'Pilot Law (Smokeball Staging)'
 # OUR OWN Smokeball staging tenant, fictional matters. The seat A&P work rehearses on.
 seat:
   kind: proving
-  product: operator
 
 # ---- OUTPUT CLASSES (ADR 0083) ----
 # Which classes expect an authored spec. The specs themselves live in this
@@ -140,7 +139,7 @@ machine:
   # list at the same time by design (the lanes never wait on each other); the
   # default caps (2560 + 1024) plus the 512 MiB gateway reserve summed to exactly
   # 4096 with no swap. 4096 + 2048 = 6144 MiB fits 8192 - 512 = 7680 (boot smoke
-  # lane-memory-caps-leave-gateway-reserve). Fly's shared-cpu-2x cannot take 8192.
+  # kind-memory-caps-leave-gateway-reserve). Fly's shared-cpu-2x cannot take 8192.
 
 # ---- HUMANS WITH PORTAL ACCESS ----
 users:

@@ -78,8 +78,10 @@ WRITER = workspace_write.Writer(
 def dry_given(lane: Any, name: str, rec: Any, by: str) -> int:
     """A hold-and-check run of given documents: decided, printed, nothing written."""
     try:
-        if by != workspace_write.WORKRUNNER:
-            raise Refused(f"only the work runner writes this way (--by {workspace_write.WORKRUNNER})")
+        if by != workspace_write.DOCUMENT_DELIVERABLES:
+            raise Refused(
+                f"only the Document Deliverables System writes this way (--by {workspace_write.DOCUMENT_DELIVERABLES})"
+            )
         if lane is None:
             raise Refused(f"this seat runs no {BINDING.noun} lane")
         fields = enter_record.parse({**rec, "job": name} if isinstance(rec, dict) else rec, name, {})

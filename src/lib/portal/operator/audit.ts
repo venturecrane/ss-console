@@ -267,7 +267,7 @@ export const AUDIT_ACTION_TYPES = [
   // Written by the workspace broker (audit_verbs.py hand_filing_none_append).
   'HAND_FILING_NONE',
   // A request handed to the firm's workspace: it was started, and its documents were
-  // filed. Written by the workspace broker (handover_record.py).
+  // filed. Written by the workspace broker (handed_record.py).
   'TASK_STARTED',
   'TASK_FILED',
   // SMD's record that a delivered file was corrected on the matter: ids and hashes.

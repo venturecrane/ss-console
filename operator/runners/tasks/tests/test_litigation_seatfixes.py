@@ -109,7 +109,7 @@ def replay(tmp_path: Path, pricing_path: Path, monkeypatch):
     for raw in (r.data / "m").glob("*/raw/*"):
         raw.unlink()
     client = ScriptedLit()
-    jd = r.job.job_dir
+    jd = r.job.task_dir
     r2 = rehearse.RehearsalRun(
         jd,
         report_path=tmp_path / "replay.json",

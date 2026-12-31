@@ -419,9 +419,9 @@ def body_and_facts(
 #: The tools whose ``say`` is a required block of the reply, by their own contract.
 SAY_TOOLS = frozenset(
     {
-        "records_job_submit",
-        "drafting_job_submit",
-        "drafting_job_add_to_request",
+        "records_task_submit",
+        "drafting_task_submit",
+        "drafting_task_add_to_request",
         "operator_help_note",
         "establish_propose",
         "establish_undo",

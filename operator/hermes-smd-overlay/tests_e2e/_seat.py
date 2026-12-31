@@ -133,13 +133,13 @@ def with_every_lane(text: str) -> str:
     """The seat authors every job lane, by enabling each lane's skill on the one
     persona (ADR 0100: a seat registers only the lane tools it authors). The
     dispatch contract checks every lane tool, so the harness seat is the one that
-    has them all; a lane added to ``JOB_LANES`` joins the harness by itself."""
+    has them all; a lane added to ``WORK_KINDS`` joins the harness by itself."""
     from shared import capabilities
 
     doc: dict[str, Any] = yaml.safe_load(text)
     skills = doc["personas"][0]["skills"]
     have = {s.get("name") for s in skills}
-    for skill in capabilities.JOB_LANES.values():
+    for skill in capabilities.WORK_KINDS.values():
         if skill not in have:
             skills.append(
                 {

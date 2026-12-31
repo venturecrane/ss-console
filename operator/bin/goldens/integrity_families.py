@@ -38,7 +38,7 @@ class Family:
     pattern: str
     #: Its allowed list, under ``operator/``.
     allowed: str
-    #: ``out``: the harness writes to ``$JOBS_GOLDENS_OUT/<out>``; ``inplace``:
+    #: ``out``: the harness writes to ``$TASKS_GOLDENS_OUT/<out>``; ``inplace``:
     #: it rewrites the files under ``root`` (cleared first).
     regen: str
     out: str = ""

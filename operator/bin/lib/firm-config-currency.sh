@@ -69,7 +69,7 @@ engagements tree, or set SS_ALLOW_DIVERGENT_SOURCE=1 to upload this file on purp
   fi
   log "Firm config matches engagements origin/main"
 }
-# assert_lane_not_on_main <repo-relative firm file>: called when the CHECKOUT
+# assert_kind_not_on_main <repo-relative firm file>: called when the CHECKOUT
 # lacks a lane's firm file, before "this seat authors no such lane" is said.
 # The reverse of the check above, and the gap it left: a stale or feature-branch
 # checkout that predates the file made every lane silently skip staging, and the
@@ -77,7 +77,7 @@ engagements tree, or set SS_ALLOW_DIVERGENT_SOURCE=1 to upload this file on purp
 # inputs (engagements#293) were on main, the shared tree was not, and a
 # reprovision logged "No demand firm inputs" and exited zero. A file on main
 # that the checkout lacks is cannot-evaluate, never absent.
-assert_lane_not_on_main() {
+assert_kind_not_on_main() {
   local eng="${SS_ENGAGEMENTS_DIR:-${HOME}/dev/engagements}"
   git -C "${eng}" rev-parse --git-dir >/dev/null 2>&1 || return 0
   if ! git -C "${eng}" fetch origin --quiet 2>/dev/null; then

@@ -1,45 +1,45 @@
 {
-  "negotiation_job_record | gateway | empty": {
+  "negotiation_task_record | gateway | empty": {
     "error": "PermissionError",
-    "message": "negotiation_job_record is not permitted for this caller",
+    "message": "negotiation_task_record is not permitted for this caller",
     "ok": false
   },
-  "negotiation_job_record | gateway | known job": {
+  "negotiation_task_record | gateway | known job": {
     "error": "PermissionError",
-    "message": "negotiation_job_record is not permitted for this caller",
+    "message": "negotiation_task_record is not permitted for this caller",
     "ok": false
   },
-  "negotiation_job_record | root | empty": {
+  "negotiation_task_record | root | empty": {
     "error": "ValueError",
-    "message": "negotiation_job_record requires job_id, a known state, and a fields object",
+    "message": "negotiation_task_record requires job_id, a known state, and a fields object",
     "ok": false
   },
-  "negotiation_job_record | root | known job": {
+  "negotiation_task_record | root | known job": {
     "error": "ValueError",
-    "message": "negotiation_job_record requires job_id, a known state, and a fields object",
+    "message": "negotiation_task_record requires job_id, a known state, and a fields object",
     "ok": false
   },
-  "negotiation_job_resume | gateway | empty": {
+  "negotiation_task_resume | gateway | empty": {
     "error": "PermissionError",
-    "message": "negotiation_job_resume is not permitted for this caller",
+    "message": "negotiation_task_resume is not permitted for this caller",
     "ok": false
   },
-  "negotiation_job_resume | gateway | known job": {
+  "negotiation_task_resume | gateway | known job": {
     "error": "PermissionError",
-    "message": "negotiation_job_resume is not permitted for this caller",
+    "message": "negotiation_task_resume is not permitted for this caller",
     "ok": false
   },
-  "negotiation_job_resume | root | empty": {
+  "negotiation_task_resume | root | empty": {
     "error": "ValueError",
-    "message": "negotiation_job_resume requires job_id and a reason",
+    "message": "negotiation_task_resume requires job_id and a reason",
     "ok": false
   },
-  "negotiation_job_resume | root | known job": {
+  "negotiation_task_resume | root | known job": {
     "error": "ValueError",
-    "message": "negotiation_job_resume requires job_id and a reason",
+    "message": "negotiation_task_resume requires job_id and a reason",
     "ok": false
   },
-  "negotiation_job_status | gateway | empty": {
+  "negotiation_task_status | gateway | empty": {
     "jobs": [
       {
         "cents": 0,
@@ -61,7 +61,7 @@
     ],
     "ok": true
   },
-  "negotiation_job_status | gateway | known job": {
+  "negotiation_task_status | gateway | known job": {
     "job": {
       "cents": 0,
       "created_at": "2026-10-20T17:00:00.000Z",
@@ -81,7 +81,7 @@
     },
     "ok": true
   },
-  "negotiation_job_status | root | empty": {
+  "negotiation_task_status | root | empty": {
     "jobs": [
       {
         "cents": 0,
@@ -105,7 +105,7 @@
     "month_cents": 0,
     "ok": true
   },
-  "negotiation_job_status | root | known job": {
+  "negotiation_task_status | root | known job": {
     "job": {
       "cents": 0,
       "created_at": "2026-10-20T17:00:00.000Z",
@@ -149,22 +149,22 @@
     },
     "ok": true
   },
-  "negotiation_job_submit | gateway | empty": {
+  "negotiation_task_submit | gateway | empty": {
     "error": "PermissionError",
-    "message": "negotiation_job_submit is not permitted for this caller",
+    "message": "negotiation_task_submit is not permitted for this caller",
     "ok": false
   },
-  "negotiation_job_submit | gateway | known job": {
+  "negotiation_task_submit | gateway | known job": {
     "error": "PermissionError",
-    "message": "negotiation_job_submit is not permitted for this caller",
+    "message": "negotiation_task_submit is not permitted for this caller",
     "ok": false
   },
-  "negotiation_job_submit | root | empty": {
+  "negotiation_task_submit | root | empty": {
     "accepted": false,
     "ok": true,
     "reason": "a negotiation envelope is exactly {\"trigger\": \"scheduled\"}; nothing was queued"
   },
-  "negotiation_job_submit | root | known job": {
+  "negotiation_task_submit | root | known job": {
     "accepted": false,
     "ok": true,
     "reason": "a negotiation envelope is exactly {\"trigger\": \"scheduled\"}; nothing was queued"

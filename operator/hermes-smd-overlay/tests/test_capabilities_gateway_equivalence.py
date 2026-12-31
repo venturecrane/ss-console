@@ -17,7 +17,7 @@ import pytest
 import webhook_gate as gate
 from bootstrap.permission_words import permission_section
 from shared import capabilities
-from tests.conftest import FakePluginContext, load_plugin
+from tests.conftest import FakePluginContext, load_plugin, offered
 
 CUSTOMERS = Path(__file__).resolve().parents[2] / "customers"
 # Not a seat: an ``_`` scaffold, or a decommissioned seat's
@@ -33,7 +33,7 @@ NO_WORK_KIND_SEATS = {"captain-mark", "smd-office", "brokery", "ashton-price-mar
 
 def _medchron_today() -> set[str]:
     """Every tool the plugin defines: what register() offered every seat before."""
-    m = load_plugin("hermes-smd-lanes")
+    m = load_plugin("hermes-smd-tasks")
     return set(
         {
             **m.TOOLS,
@@ -88,11 +88,11 @@ def test_each_seat_loads_exactly_its_authored_surface(seat, name):
     doc = seat(name)
     work_kinds = capabilities.authored_lanes(doc)
     smokeball = capabilities.authors_connector(doc, "smokeball")
-    work_kinds_plugin = load_plugin("hermes-smd-lanes")
+    work_kinds_plugin = load_plugin("hermes-smd-tasks")
     expected = set()
     for work_kind in work_kinds:
         expected |= set(work_kinds_plugin.WORK_KIND_TOOLS[work_kind])
-    assert _registered("hermes-smd-lanes") == expected
+    assert _registered("hermes-smd-tasks") == offered(expected)
     escalation = _registered("hermes-smd-escalation")
     assert (CASEWORK <= escalation) is smokeball
     assert not (CASEWORK & escalation) or smokeball
@@ -109,8 +109,8 @@ def test_ashton_price_loads_exactly_what_it_loads_today(seat):
     doc = seat("ashton-price")
     # Every lane, the records lane included (ADR 0102 amendment 4, switched on
     # 2026-11-03 after the release that carried it).
-    assert capabilities.authored_lanes(doc) == list(capabilities.JOB_LANES)
-    assert _registered("hermes-smd-lanes") == _medchron_today()
+    assert capabilities.authored_lanes(doc) == list(capabilities.WORK_KINDS)
+    assert _registered("hermes-smd-tasks") == offered(_medchron_today())
     assert _registered("hermes-smd-escalation") == set(load_plugin("hermes-smd-escalation").TOOLS)
     assert gate._route_served("smokeball") is True
     assert _destructive_line(doc, as_today=False) == _destructive_line(doc, as_today=True)
@@ -122,7 +122,7 @@ def test_the_demo_seat_loads_no_work_kind_and_keeps_its_smokeball_surface(seat):
     destructive class, so there is no destructive line."""
     doc = seat("pilot-smokeball")
     assert capabilities.authored_lanes(doc) == []
-    assert _registered("hermes-smd-lanes") == set()
+    assert _registered("hermes-smd-tasks") == set()
     assert _registered("hermes-smd-escalation") == set(load_plugin("hermes-smd-escalation").TOOLS)
     assert gate._route_served("smokeball") is True
     assert _destructive_line(doc, as_today=False) is False
@@ -152,14 +152,14 @@ def test_a_seat_with_work_kinds_and_no_smokeball_loads_only_its_work_kinds(
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(path))
     doc = capabilities.read(path)
     assert doc is not None
-    work_kinds_plugin = load_plugin("hermes-smd-lanes")
+    work_kinds_plugin = load_plugin("hermes-smd-tasks")
     work_kinds = capabilities.authored_lanes(doc)
     assert work_kinds, "the derived seat authors at least one lane"
     assert capabilities.authors_connector(doc, "smokeball") is False
     expected = set().union(
         *(set(work_kinds_plugin.WORK_KIND_TOOLS[work_kind]) for work_kind in work_kinds)
     )
-    assert _registered("hermes-smd-lanes") == expected
+    assert _registered("hermes-smd-tasks") == offered(expected)
     assert not (CASEWORK & _registered("hermes-smd-escalation"))
     assert gate._route_served("smokeball") is False
     assert _destructive_line(doc, as_today=False) is False
@@ -169,7 +169,7 @@ def test_a_seat_with_work_kinds_and_no_smokeball_loads_only_its_work_kinds(
 def test_seats_that_author_nothing_load_none_of_the_gated_surface(seat, name):
     doc = seat(name)
     assert capabilities.authored_lanes(doc) == []
-    assert _registered("hermes-smd-lanes") == set()
+    assert _registered("hermes-smd-tasks") == set()
     assert not (CASEWORK & _registered("hermes-smd-escalation"))
     assert gate._route_served("smokeball") is False
     assert _destructive_line(doc, as_today=False) is False

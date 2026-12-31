@@ -489,13 +489,13 @@ def test_an_absent_store_is_silent_and_writes_nothing(tmp_path, spec_store):
 
 
 class _Daemon:
-    LANE = "drafting"
+    WORK_KIND = "drafting"
 
     def __init__(self, jd: Path) -> None:
         self.jd = jd
         self.alerts: list = []
 
-    def job_dir(self, _task_id):
+    def task_dir(self, _task_id):
         return self.jd
 
 

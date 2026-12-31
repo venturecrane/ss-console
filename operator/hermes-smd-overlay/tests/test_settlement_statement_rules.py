@@ -70,4 +70,4 @@ def test_a_settlement_statement_rule_reaches_the_statement_and_no_discovery_resp
     assert wording_rules_store.applicable(store.rules, "discovery_response") == []
     # No queued job makes a settlement statement, so no lane is said to read it.
     assert "settlement_statement" in wording_rules_store.CHAT_KINDS
-    assert "settlement_statement" not in wording_rules_store.LANE_KINDS
+    assert "settlement_statement" not in wording_rules_store.TASK_KINDS

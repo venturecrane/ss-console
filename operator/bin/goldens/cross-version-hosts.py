@@ -62,14 +62,15 @@ def main(argv: list[str] | None = None) -> int:
         old = gi.extract(a.base, Path(tmp) / "base")
         gi.move_package(old)  # a base from before the package was renamed, under the names the test calls
         gi.rename_words(old)
+        gi.settle_text(old)
         py = Path(a.python) if a.python else gi.runner_venv(OPERATOR, Path(tmp) / "venv")
         run_env = {
             **gi.code_path(OPERATOR),
-            "JOBS_CROSS_VERSION_OLD": str(old),
-            "JOBS_CROSS_VERSION_AS_RELEASED": str(released),
+            "TASKS_CROSS_VERSION_OLD": str(old),
+            "TASKS_CROSS_VERSION_AS_RELEASED": str(released),
         }
         if a.lanes:
-            run_env["JOBS_CROSS_VERSION_LANES"] = a.lanes
+            run_env["TASKS_CROSS_VERSION_KINDS"] = a.lanes
         cmd = [str(py), "-m", "pytest", "-c", "runners/tasks/pyproject.toml", *TESTS, "-q", "-p", "no:cacheprovider",
                "-n", a.workers]  # fmt: skip
         print("+", " ".join(cmd), f"(old version: {a.base})", flush=True)

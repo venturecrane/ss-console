@@ -10,6 +10,7 @@
 * :mod:`records_contract.providers`: which provider a chronology's records file is, by the firm's rules.
 * :mod:`records_contract.file_marks`: no mark of ours inside a Word file a lane files.
 * :mod:`records_contract.first_copy`: which copy of a client's file a request's work was begun from.
+* :mod:`records_contract.older_names`: what a tool or a broker verb was called before it was renamed.
 * :mod:`records_contract.safe_xml`: an Office part read as XML that expands and fetches nothing.
 * :mod:`records_contract.wordxml`: a Word file's own text, cut into its elements by the standard library alone.
 * :mod:`records_contract.word_compare`: the paragraphs of a Word file, and one Word file beside another.
@@ -27,6 +28,7 @@ from records_contract import (
     filing_check,
     first_copy,
     limits,
+    older_names,
     providers,
     review_row,
     safe_xml,
@@ -41,6 +43,7 @@ __all__ = [
     "filing_check",
     "first_copy",
     "limits",
+    "older_names",
     "providers",
     "review_row",
     "safe_xml",

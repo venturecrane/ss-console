@@ -179,7 +179,7 @@ def test_the_write_list_rides_the_audit_row_with_what_was_there_before(moving) -
     task = ask(broker)["job_id"]
 
     def record(state: str, **fields):
-        return call(broker, "litigation_job_record", pid=1, uid=0, job_id=task, state=state, fields=fields)
+        return call(broker, "litigation_task_record", pid=1, uid=0, job_id=task, state=state, fields=fields)
 
     record("running")
     with pytest.raises(ValueError, match="each write is"):
@@ -199,7 +199,7 @@ def test_the_write_list_rides_the_audit_row_with_what_was_there_before(moving) -
     record("delivered", counts=counts, writes=writes)
     kind, meta = audit_rows(db)[-1]
     assert kind == "LITIGATION_TASK_DELIVERED" and meta["writes"] == writes and meta["counts"] == counts
-    got = call(broker, "litigation_job_status", job_id=task)["job"]
+    got = call(broker, "litigation_task_status", job_id=task)["job"]
     assert got["report"] == "reassign" and "writes" not in got
 
 

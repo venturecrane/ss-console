@@ -1,6 +1,6 @@
 """The lane's memory between runs, and the change detection that reads it.
 
-On the volume (``$JOBS_DATA_DIR/litigation/state/``, the runner's own)::
+On the volume (``$TASKS_DATA_DIR/litigation/state/``, the runner's own)::
 
     matters/<matter_id>.json   the last delivered result for the matter (every
                                value {value|date, source:{file_id,name,doc_date}})
@@ -38,8 +38,8 @@ from .firm import LitigationFirm
 from .. import seat_layout
 from ..filing import full_name
 
-STATE_ENV = "JOBS_LITIGATION_STATE_DIR"
-DATA_ENV = "JOBS_DATA_DIR"
+STATE_ENV = "TASKS_LITIGATION_STATE_DIR"
+DATA_ENV = "TASKS_DATA_DIR"
 DEFAULT_DATA_DIR = seat_layout.TASKS_DATA
 EMAIL_EXTS = (".msg", ".eml")
 #: Per-matter fetch caps (``fetch_caps`` in the firm config overrides any).

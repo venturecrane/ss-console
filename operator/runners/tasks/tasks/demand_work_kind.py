@@ -9,10 +9,10 @@ two caps summing under the Machine's memory (2.5 GB + 1 GB defaults).
 It is the chronology daemon with four things swapped, and nothing else:
 
 * its own queue (``SMD_DEMAND_QUEUE_DIR``, written by the broker's
-  ``demand_job_submit``) and its own job dirs (``<run_dir>/demand-jobs``);
-* the broker's DEMAND verbs (``demand_job_status`` / ``demand_job_record``,
+  ``demand_task_submit``) and its own job dirs (``<run_dir>/demand-jobs``);
+* the broker's DEMAND verbs (``demand_task_status`` / ``demand_task_record``,
   root only, the shape ``workspace_broker/demand_ledger.py`` defines);
-* its child: ``jobs demand <job_dir>``, with the demand firm inputs on the
+* its child: ``jobs demand <task_dir>``, with the demand firm inputs on the
   allow-listed env, and ``job.json`` stamped fresh before every run with the
   month's demand spend (a resume is never metered against its own cents);
 * its wake: the ``demand-letter-drafter`` skill's DELIVER mode, carrying the
@@ -49,7 +49,7 @@ from . import seat_layout
 logger = logging.getLogger("tasks.demand")
 
 QUEUE_ENV = "SMD_DEMAND_QUEUE_DIR"
-INPUTS_ENV = "JOBS_DEMAND_INPUTS"
+INPUTS_ENV = "TASKS_DEMAND_INPUTS"
 MEMORY_ENV = "SMD_DEMAND_MEMORY_MAX_BYTES"
 DEFAULT_MEMORY = 1024 * 1024 * 1024
 SKILL = "demand-letter-drafter"
@@ -64,10 +64,12 @@ class DemandBroker:
         self.client = client
 
     def status(self, job_id: str) -> dict[str, Any] | None:
-        return self.client._request({"action": "demand_job_status", "job_id": job_id}).get("job")
+        return self.client._request({"action": "demand_task_status", "job_id": job_id}).get("job")
 
     def record(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
-        return self.client._request({"action": "demand_job_record", "job_id": job_id, "state": state, "fields": fields})
+        return self.client._request(
+            {"action": "demand_task_record", "job_id": job_id, "state": state, "fields": fields}
+        )
 
     def month_state(self, exclude_job_id: str) -> tuple[int, int]:
         """(the Pacific calendar month's demand spend in cents, the demands
@@ -90,10 +92,10 @@ def demand_runner_cmd() -> list[str]:
 
 
 @dataclass
-class DemandLane(Daemon):
+class DemandWorkKind(Daemon):
     queue_dir: Path = field(default_factory=lambda: Path(seat_layout.DEMAND_QUEUE))
     inputs_dir: str | None = None
-    LANE = "demand"
+    WORK_KIND = "demand"
     HEARTBEAT = "demand-heartbeat"
     LOGGER = "tasks.demand"
     BACKS_OFF = True
@@ -109,7 +111,7 @@ class DemandLane(Daemon):
 
     # -- one job (the host runs it: ``Daemon.run_job``) ---------------------------
     def _write_job(self, job_id: str) -> Path:
-        jd = self.job_dir(job_id)
+        jd = self.task_dir(job_id)
         env = json.loads((jd / "envelope.json").read_text(encoding="utf-8"))
         doc = {
             **env,
@@ -125,7 +127,7 @@ class DemandLane(Daemon):
         return jd
 
     def _seed_from_superseded(self, jd: Path, old_id: str) -> None:
-        """A re-run (demand_job_rerun) starts where the superseded job stopped:
+        """A re-run (demand_task_rerun) starts where the superseded job stopped:
         its paid, input-keyed stages are copied in (demand/seed.py). The old id
         comes from the broker's queued envelope; anything but a job id is
         ignored, and a superseded dir already wiped means a fresh start."""
@@ -133,7 +135,7 @@ class DemandLane(Daemon):
 
         if not re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{26}", old_id):
             return
-        old = self.job_dir(old_id)
+        old = self.task_dir(old_id)
         if not (old / "data").is_dir():
             logger.info("demand re-run %s: superseded job %s has no data left; starting fresh", jd.name, old_id)
             return
@@ -163,14 +165,14 @@ class DemandLane(Daemon):
         library_edit_handoff.hand_over(self, job_id)  # a firm's own save of its library file (piece 4)
 
     def _report(self, job_id: str, code: int, out: str) -> str:
-        outcomes = verdict_mod.read(self.job_dir(job_id), out)
+        outcomes = verdict_mod.read(self.task_dir(job_id), out)
         v = outcomes[0] if outcomes and isinstance(outcomes[0], dict) else None
         if v is None:
             state, v = "failed", {"reason": f"no_verdict: the runner exited {code} without a verdict", "stage": None}
         else:
             state = {"delivered": "delivered", "held": "held"}.get(str(v.get("outcome")), "failed")
         reported = int(round(float(v.get("dollars") or 0) * 100))
-        fields: dict[str, Any] = {"cents": spend.recorded_cents(self.job_dir(job_id), self.LANE, reported)}
+        fields: dict[str, Any] = {"cents": spend.recorded_cents(self.task_dir(job_id), self.WORK_KIND, reported)}
         if v.get("reason"):
             fields["reason"] = str(v["reason"])[:500]
         if isinstance(v.get("findings"), list) and v["findings"]:
@@ -183,11 +185,11 @@ class DemandLane(Daemon):
                 "coverage_report": bool(v.get("coverage_report")),
                 "cents": fields["cents"],
             }
-            edit = library_edit_handoff.delivery_note(self.job_dir(job_id) / "data")
+            edit = library_edit_handoff.delivery_note(self.task_dir(job_id) / "data")
             if edit is not None:
                 fields["delivery"]["library_edit"] = edit
         fields.update(
-            page_store_mod.task_fields(self.job_dir(job_id))
+            page_store_mod.task_fields(self.task_dir(job_id))
         )  # the job's page-store counts, for its audit row
         state, fields = proof_watch.settle(self, job_id, outcomes or [v], state, fields)
         try:
@@ -216,7 +218,7 @@ class DemandLane(Daemon):
         the names and the reason for a person."""
         env: dict[str, Any] = {}
         try:
-            env = json.loads((self.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            env = json.loads((self.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             pass
         # By ROLE, never by file name: the demand's file name carries the
@@ -249,14 +251,14 @@ class DemandLane(Daemon):
         return "\n".join(lines)
 
 
-def build_lane(d: Daemon) -> DemandLane | None:
+def build_work_kind(d: Daemon) -> DemandWorkKind | None:
     """The lane beside a built chronology daemon, or None when this seat has no
     demand queue (an image whose entrypoint predates the lane)."""
     raw = os.environ.get(QUEUE_ENV, "").strip()
     if not raw:
         logger.info("no %s; the demand lane is not started", QUEUE_ENV)
         return None
-    work_kind = DemandLane(
+    work_kind = DemandWorkKind(
         run_dir=d.run_dir,
         broker=DemandBroker(d.broker.client if isinstance(d.broker, DemandBroker) else d.broker),
         runner_cmd=demand_runner_cmd(),
@@ -274,13 +276,13 @@ def build_lane(d: Daemon) -> DemandLane | None:
 
 
 def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float) -> threading.Thread | None:
-    work_kind = build_lane(d)
+    work_kind = build_work_kind(d)
     if work_kind is None:
         return None
-    t = threading.Thread(target=work_kind.run_forever, args=(stop, poll_seconds), name="demand-lane", daemon=True)
+    t = threading.Thread(target=work_kind.run_forever, args=(stop, poll_seconds), name="demand-kind", daemon=True)
     t.start()
     logger.info("demand lane up: queue=%s jobs=%s", work_kind.queue, work_kind.jobs)
     return t
 
 
-__all__ = ["DemandBroker", "DemandLane", "TERMINAL", "build_lane", "start_work_kind"]
+__all__ = ["DemandBroker", "DemandWorkKind", "TERMINAL", "build_work_kind", "start_work_kind"]

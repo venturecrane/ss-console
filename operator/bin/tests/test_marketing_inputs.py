@@ -84,7 +84,7 @@ def _run_entrypoint(tmp_path: Path, customer_yaml: str | None) -> str:
 set -u
 log() {{ echo "LOG $*"; }}
 chown() {{ :; }}
-_fetch_lane_inputs() {{ echo "FETCH $1"; _FETCH_INPUTS_STATE=absent; return 1; }}
+_fetch_kind_inputs() {{ echo "FETCH $1"; _FETCH_INPUTS_STATE=absent; return 1; }}
 CONFIG_DIR={config}
 LIVE_CUSTOMER_YAML={live}
 CUSTOMER_SLUG=acme
@@ -106,7 +106,7 @@ needs_yaml = pytest.mark.skipif(
 @needs_yaml
 @pytest.mark.skipif(shutil.which("bash") is None, reason="bash")
 def test_a_marketing_seat_fetches(tmp_path):
-    out = _run_entrypoint(tmp_path, "seat:\n  kind: customer\n  product: operator\n  role: marketing\n")
+    out = _run_entrypoint(tmp_path, "seat:\n  kind: customer\n  role: marketing\n")
     assert "FETCH marketing" in out
     assert "advertising gate refuses every marketing draft" in out
 
@@ -115,7 +115,7 @@ def test_a_marketing_seat_fetches(tmp_path):
 @pytest.mark.skipif(shutil.which("bash") is None, reason="bash")
 def test_another_seat_does_not_fetch_and_keeps_no_copy(tmp_path):
     stale = tmp_path / "config" / "marketing"
-    out = _run_entrypoint(tmp_path, "seat:\n  kind: customer\n  product: operator\n")
+    out = _run_entrypoint(tmp_path, "seat:\n  kind: customer\n")
     assert "FETCH" not in out
     assert not stale.exists()
 

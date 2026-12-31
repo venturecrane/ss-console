@@ -14,7 +14,7 @@ import pytest
 from tasks import daemon as daemon_mod, resume as resume_mod, wake_grace
 from tasks.proof import readback
 from tasks.daemon import BrokerError, memory_cap_mode, sticky_level
-from scripted_lane import ScriptedChronologyWorkKind as MedchronLane
+from scripted_lane import ScriptedChronologyWorkKind as MedchronWorkKind
 from jobs_testkit import FIRM_CONFIG
 
 
@@ -87,9 +87,9 @@ class FakeBroker:
     def _request(self, req):
         """The daemon's proven-delivery verbs (proof/watch.py) and the dead-hold
         sweep's job list (retention.close_dead_holds) ride the raw client."""
-        assert req["action"].startswith("delivery_") or req["action"] == "medchron_job_list", req
+        assert req["action"].startswith("delivery_") or req["action"] == "medchron_task_list", req
         self.proof_requests.append(req)
-        if req["action"] == "medchron_job_list":
+        if req["action"] == "medchron_task_list":
             return {"ok": True, "jobs": [{"id": k, **v} for k, v in self.rows.items()]}
         return {"ok": True, "replies": []}
 
@@ -172,13 +172,13 @@ def _firm_yaml(tmp_path: Path) -> Path:
     return p
 
 
-def _daemon(tmp_path: Path, script: str = OK_RUNNER, **kw) -> tuple[MedchronLane, FakeBroker]:
+def _daemon(tmp_path: Path, script: str = OK_RUNNER, **kw) -> tuple[MedchronWorkKind, FakeBroker]:
     run_dir = tmp_path / "run"
     (run_dir / "queue").mkdir(parents=True, exist_ok=True)
     broker = FakeBroker()
     now = {"t": 1_000_000.0}
     kw.setdefault("firm_config", str(_firm_yaml(tmp_path)))
-    d = MedchronLane(
+    d = MedchronWorkKind(
         run_dir=run_dir,
         broker=broker,
         runner_cmd=_fake_runner(tmp_path, script),
@@ -193,7 +193,7 @@ def _daemon(tmp_path: Path, script: str = OK_RUNNER, **kw) -> tuple[MedchronLane
     return d, broker
 
 
-def _submit(d: MedchronLane, broker: FakeBroker, job_id: str) -> None:
+def _submit(d: MedchronWorkKind, broker: FakeBroker, job_id: str) -> None:
     broker.rows[job_id] = {"state": "submitted"}
     (d.queue / f"{job_id}.json").write_text(json.dumps(_envelope(job_id)))
 
@@ -250,7 +250,7 @@ def test_daemon_resumes_a_task_after_a_crash(tmp_path):
     assert d2._daemon_state("01A")["attempts"] == 2
 
 
-def _wake_sent(d: MedchronLane, job_id: str) -> None:
+def _wake_sent(d: MedchronWorkKind, job_id: str) -> None:
     """The job's DELIVER wake went out (the next tick sends it, minutes after
     the job ends): a workdir whose wake is still owed is never wiped."""
     st = d._daemon_state(job_id)
@@ -277,7 +277,7 @@ def test_daemon_wipes_terminal_tasks_after_the_hold_and_never_live_ones(tmp_path
 # ---- retention: a job that stopped and waited is not kept forever (ss#2912) ----
 
 
-def _parked(d: MedchronLane, broker: FakeBroker, job_id: str, state: str = "held") -> None:
+def _parked(d: MedchronWorkKind, broker: FakeBroker, job_id: str, state: str = "held") -> None:
     """A job that ran, stopped, and is waiting for a person: `finished_at` is
     stamped (it always was) but the state is not terminal."""
     _submit(d, broker, job_id)
@@ -349,7 +349,7 @@ def test_a_hold_wiped_before_its_row_could_close_is_closed_by_the_sweep(tmp_path
     d.wipe_expired()
     d.wipe_expired()
     assert [(j, s) for j, s, _ in broker.records] == [("01DEAD", "failed")]
-    assert [r["action"] for r in broker.proof_requests].count("medchron_job_list") == 1
+    assert [r["action"] for r in broker.proof_requests].count("medchron_task_list") == 1
     pages = [r for r in broker.proof_requests if r["action"] == "delivery_proof_alert"]
     assert [(r["job_id"], r["code"]) for r in pages] == [("01DEAD", "gate_held")]
 
@@ -417,7 +417,7 @@ def test_a_live_task_is_never_wiped_however_old(tmp_path):
     assert d.wipe_expired() == [] and (d.jobs / "01B").exists()
 
 
-def _fail_task(d: MedchronLane, broker: FakeBroker, job_id: str = "01A") -> None:
+def _fail_task(d: MedchronWorkKind, broker: FakeBroker, job_id: str = "01A") -> None:
     """Run a job to a recorded failure, the state a resume acts on."""
     _submit(d, broker, job_id)
     d.tick()
@@ -780,7 +780,7 @@ def test_the_grace_is_this_processs_own_never_carried_across_a_boot(tmp_path):
     d.tick()
     assert "unreachable" not in json.dumps(d._daemon_state("01A"))
     now[0] += 3600  # the Machine was down an hour
-    d2 = MedchronLane(run_dir=d.run_dir, broker=broker, runner_cmd=d.runner_cmd, customer_slug=d.customer_slug)
+    d2 = MedchronWorkKind(run_dir=d.run_dir, broker=broker, runner_cmd=d.runner_cmd, customer_slug=d.customer_slug)
     d2.wake_secret, d2.gate_url, d2.clock = d.wake_secret, d.gate_url, d.clock
     for _ in range(3):
         now[0] += 60

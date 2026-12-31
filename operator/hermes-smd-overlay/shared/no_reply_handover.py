@@ -72,7 +72,7 @@ def card(vid: str, base: dict, received: datetime, now: datetime, *, held: bool)
         "replies": 0,
         "refused": 0,
         "failed": 0,
-        "job": None,
+        "task": None,
     }
     if held:
         made["held"] = True

@@ -83,7 +83,7 @@ def test_the_seats_script_reads_the_row_through_the_brokers_status(monkeypatch, 
         monkeypatch.setattr("sys.argv", ["-c", job])
         exec(compile(sl.ROW_SCRIPT, "state", "exec"), {})  # noqa: S102 - the module's own constant, as the seat runs it
         assert capsys.readouterr().out == '@@SEAT@@{"ok": true, "state": %s}\n' % want
-    assert [a["action"] for a in asked] == ["litigation_job_status"] * 2
+    assert [a["action"] for a in asked] == ["litigation_task_status"] * 2
 
 
 def test_a_builds_note_is_the_seats_own_progress_line_with_its_counts(monkeypatch):

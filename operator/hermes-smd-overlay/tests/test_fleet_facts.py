@@ -20,7 +20,7 @@ from shared import heartbeat as hb
 NOW = 1_800_000_000.0
 
 
-def _lane(run_dir, name, **fields):
+def _work_kind(run_dir, name, **fields):
     doc = {"last_poll_at": NOW - 5, "running": None, "queued": 0, "wakes_pending": 0}
     doc.update(fields)
     (run_dir / f"{name}.json").write_text(json.dumps(doc))
@@ -63,16 +63,16 @@ def test_no_work_kind_files_means_zero_not_unknown(tmp_path):
 
 
 def test_sums_across_work_kinds_and_normalizes_running(tmp_path):
-    _lane(tmp_path, "heartbeat", running="job-1", queued=2, wakes_pending=1)
-    _lane(tmp_path, "demand-heartbeat", running=None, queued=1)
-    _lane(tmp_path, "negotiation-heartbeat", running=["a", "b"], wakes_pending=3)
-    _lane(tmp_path, "note-heartbeat", running=4)
+    _work_kind(tmp_path, "heartbeat", running="job-1", queued=2, wakes_pending=1)
+    _work_kind(tmp_path, "demand-heartbeat", running=None, queued=1)
+    _work_kind(tmp_path, "negotiation-heartbeat", running=["a", "b"], wakes_pending=3)
+    _work_kind(tmp_path, "note-heartbeat", running=4)
     assert _counts(tmp_path) == ff.WorkKindCounts(1 + 0 + 2 + 4, 3, 4)
 
 
 def test_stale_work_kind_makes_every_sum_unknown(tmp_path):
-    _lane(tmp_path, "heartbeat", running="job-1", queued=2)
-    _lane(tmp_path, "drafting-heartbeat", last_poll_at=NOW - ff.WORK_KIND_STALE_SECONDS - 1)
+    _work_kind(tmp_path, "heartbeat", running="job-1", queued=2)
+    _work_kind(tmp_path, "drafting-heartbeat", last_poll_at=NOW - ff.WORK_KIND_STALE_SECONDS - 1)
     assert _counts(tmp_path) == ff.WorkKindCounts(None, None, None)
 
 
@@ -93,7 +93,7 @@ def test_malformed_work_kind_is_unknown(tmp_path, body):
 
 
 def test_malformed_field_makes_that_sum_unknown(tmp_path):
-    _lane(tmp_path, "heartbeat", queued=-1, running=True)
+    _work_kind(tmp_path, "heartbeat", queued=-1, running=True)
     counts = _counts(tmp_path)
     assert counts.queued is None and counts.running is None
     assert counts.wakes_pending == 0
@@ -113,7 +113,7 @@ def test_read_fleet_facts_composes(tmp_path):
     ver.write_text("v7\n")
     run = tmp_path / "run"
     run.mkdir()
-    _lane(run, "heartbeat", running="j", queued=1, wakes_pending=0)
+    _work_kind(run, "heartbeat", running="j", queued=1, wakes_pending=0)
     facts = ff.read_fleet_facts(
         env={"FLY_IMAGE_REF": "img"},
         config_path=cfg,
@@ -135,15 +135,15 @@ def test_payload_carries_the_six_fields_with_exact_names():
         image_ref="img",
         config_digest="d" * 64,
         skills_version="v7",
-        jobs_running=0,
-        jobs_queued=0,
+        tasks_running=0,
+        tasks_queued=0,
         wakes_pending=0,
     )
     assert p["image_ref"] == "img"
     assert p["config_digest"] == "d" * 64
     assert p["skills_version"] == "v7"
     # 0 is a real value (idle) and must reach the wire.
-    assert p["jobs_running"] == 0 and p["jobs_queued"] == 0 and p["wakes_pending"] == 0
+    assert p["tasks_running"] == 0 and p["tasks_queued"] == 0 and p["wakes_pending"] == 0
 
 
 def test_payload_omits_unknown_fleet_fields():
@@ -152,8 +152,8 @@ def test_payload_omits_unknown_fleet_fields():
         "image_ref",
         "config_digest",
         "skills_version",
-        "jobs_running",
-        "jobs_queued",
+        "tasks_running",
+        "tasks_queued",
         "wakes_pending",
     ):
         assert name not in p
@@ -172,7 +172,7 @@ def test_emitter_posts_fleet_facts(monkeypatch):
     assert body["image_ref"] == "img"
     assert body["config_digest"] == "c" * 64
     assert body["skills_version"] == "v9"
-    assert body["jobs_running"] == 2 and body["jobs_queued"] == 0 and body["wakes_pending"] == 1
+    assert body["tasks_running"] == 2 and body["tasks_queued"] == 0 and body["wakes_pending"] == 1
 
 
 def test_emitter_omits_fleet_fields_when_the_read_crashes(monkeypatch):
@@ -185,7 +185,7 @@ def test_emitter_omits_fleet_fields_when_the_read_crashes(monkeypatch):
     em, calls = _emitter()
     em._tick()
     body = json.loads(calls["posts"][0][2])
-    assert "jobs_running" not in body and "image_ref" not in body
+    assert "tasks_running" not in body and "image_ref" not in body
 
 
 # ADR 0100 W3: which copy of each capability bundle runs. The boot writes one

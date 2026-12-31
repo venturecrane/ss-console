@@ -1,4 +1,4 @@
-"""``drafting_job_add_to_request``: the attorney's later email in a running
+"""``drafting_task_add_to_request``: the attorney's later email in a running
 job's thread reaches the job, or he is told it did not (2026-11-05, A&P). The
 broker cannot read a job dir, so a root-side daemon answers it: this drives the
 real ``request_additions.take`` on a thread, as the seat does."""
@@ -50,7 +50,7 @@ class _Daemon:
         self.queue, self.root = queue, root
         self.states: dict[str, dict] = {}
 
-    def job_dir(self, job_id: str) -> Path:
+    def task_dir(self, job_id: str) -> Path:
         return self.root / job_id
 
     def _daemon_state(self, job_id: str) -> dict:
@@ -99,7 +99,7 @@ def call(broker, action, *, pid=GATEWAY_PID, uid=AGENT_UID, **req):
 def _submit(broker, ref=ORIGINAL):
     return call(
         broker,
-        "drafting_job_submit",
+        "drafting_task_submit",
         envelope={
             "matter": {"id": "b041dd06-30a4-4c1f-912b-27724bd77a64", "number": "900201"},
             "file_to": None,
@@ -126,7 +126,7 @@ def _add(broker, job_id, **over):
         "words": WORDS,
         **over,
     }
-    return call(broker, "drafting_job_add_to_request", **req)
+    return call(broker, "drafting_task_add_to_request", **req)
 
 
 def _audit_types(db: str) -> list[str]:
@@ -140,7 +140,7 @@ def _audit_types(db: str) -> list[str]:
 
 
 def _past_compose(broker, daemon, queue, job_id) -> Path:
-    jd = daemon.job_dir(job_id)
+    jd = daemon.task_dir(job_id)
     jd.mkdir(parents=True)
     (queue / f"{job_id}.json").replace(jd / "envelope.json")
     ra.close_door(jd)
@@ -174,10 +174,10 @@ def test_the_audit_row_carries_no_words(seat, daemon) -> None:
 
 
 def _deliver(broker, job_id) -> None:
-    call(broker, "drafting_job_record", uid=0, job_id=job_id, state="running", fields={})
+    call(broker, "drafting_task_record", uid=0, job_id=job_id, state="running", fields={})
     call(
         broker,
-        "drafting_job_record",
+        "drafting_task_record",
         uid=0,
         job_id=job_id,
         state="delivered",
@@ -206,9 +206,9 @@ def test_after_compose_the_words_wait_and_run_when_the_draft_delivers(seat, daem
     task_id = _job(broker)
     jd = _past_compose(broker, daemon, queue, task_id)
     answer = _add(broker, task_id)
-    assert answer["result"] == "compose_started" and answer["queued_job_id"]
+    assert answer["result"] == "compose_started" and answer["queued_task_id"]
     assert WORDS not in (jd / "envelope.json").read_text()
-    assert "additions_not_covered" not in call(broker, "drafting_job_status", job_id=task_id)["job"]
+    assert "additions_not_covered" not in call(broker, "drafting_task_status", job_id=task_id)["job"]
     _deliver(broker, task_id)
     (task,) = _queued(queue)
     assert task["request_text"] == WORDS and task["message_ref"] == LATER and task["revise"]["prior_job_id"] == task_id
@@ -224,7 +224,7 @@ def test_after_compose_a_held_draft_owes_the_words_and_keeps_them_waiting(seat, 
     task_id = _job(broker)
     _past_compose(broker, daemon, queue, task_id)
     assert _add(broker, task_id)["result"] == "compose_started"
-    call(broker, "drafting_job_record", uid=0, job_id=task_id, state="held", fields={"reason": "gate_refused: x"})
+    call(broker, "drafting_task_record", uid=0, job_id=task_id, state="held", fields={"reason": "gate_refused: x"})
     assert [o["request_ref"] for o in _owed(db)] == [LATER]
     assert [w["request_ref"] for w in drafting_waiting.waiting_on(broker.drafting.ledger, task_id)] == [LATER]
 
@@ -241,11 +241,11 @@ def test_after_compose_a_change_that_cannot_wait_is_owed_and_never_bounced_to_th
     task_id = _job(broker)
     _past_compose(broker, daemon, queue, task_id)
     answer = _add(broker, task_id)
-    assert answer["result"] == "compose_started" and answer["smd_told"] is True and "queued_job_id" not in answer
+    assert answer["result"] == "compose_started" and answer["smd_told"] is True and "queued_task_id" not in answer
     (row,) = _owed(db)
     assert row["kind"] == smd_owed.KIND_DRAFTING and row["request_ref"] == LATER
     assert row["detail"].endswith(f"refused on our side: addition_not_kept")
-    assert "additions_not_covered" not in call(broker, "drafting_job_status", job_id=task_id)["job"]
+    assert "additions_not_covered" not in call(broker, "drafting_task_status", job_id=task_id)["job"]
     _deliver(broker, task_id)
     reply = delivered_matter.drafting(broker.drafting.ledger.read(task_id))
     assert WORDS not in reply and "Reply here if you want it added" not in reply
@@ -259,7 +259,7 @@ def test_new_documents_asked_after_compose_are_a_new_request_never_a_queued_chan
     task_id = _job(broker)
     _past_compose(broker, daemon, queue, task_id)
     answer = _add(broker, task_id, words="Please also draft requests for admission to the defendant.")
-    assert answer["result"] == "new_ask" and "queued_job_id" not in answer and "smd_told" not in answer
+    assert answer["result"] == "new_ask" and "queued_task_id" not in answer and "smd_told" not in answer
     assert drafting_waiting.waiting_on(broker.drafting.ledger, task_id) == []
     assert _owed(db) == []
 
@@ -274,7 +274,7 @@ def test_an_email_also_submitted_for_its_filed_documents_is_never_also_queued(se
     _past_compose(broker, daemon, queue, task_id)
     answer = _add(broker, task_id)
     assert answer["result"] == "compose_started" and answer["filed_in_thread"] is True
-    assert "queued_job_id" not in answer and "smd_told" not in answer  # the overlay's submit owns it
+    assert "queued_task_id" not in answer and "smd_told" not in answer  # the overlay's submit owns it
     assert drafting_waiting.waiting_on(broker.drafting.ledger, task_id) == []
     assert _owed(broker.drafting.ledger._db_path) == []  # owed too, and a waiting submit makes it twice
 
@@ -311,8 +311,8 @@ def test_an_email_about_a_delivered_draft_is_an_ask_a_thank_you_or_the_models(se
     responses, looks good" by code as a paid change."""
     broker, _db, _queue = seat
     task_id = _job(broker)
-    call(broker, "drafting_job_record", uid=0, job_id=task_id, state="running", fields={})
-    call(broker, "drafting_job_record", uid=0, job_id=task_id, state="delivered", fields={"folder_id": "f"})
+    call(broker, "drafting_task_record", uid=0, job_id=task_id, state="running", fields={})
+    call(broker, "drafting_task_record", uid=0, job_id=task_id, state="delivered", fields={"folder_id": "f"})
     assert _add(broker, task_id, words=words)["email_kind"] == kind
 
 
@@ -323,7 +323,7 @@ def test_a_thank_you_after_compose_is_neither_kept_nor_owed(seat, daemon) -> Non
     task_id = _job(broker)
     _past_compose(broker, daemon, queue, task_id)
     answer = _add(broker, task_id, words="Thanks, looks good.")
-    assert answer["result"] == "compose_started" and "queued_job_id" not in answer and "smd_told" not in answer
+    assert answer["result"] == "compose_started" and "queued_task_id" not in answer and "smd_told" not in answer
     assert answer["email_kind"] == "thanks"  # the overlay's also-submit reads it
     assert drafting_waiting.waiting_on(broker.drafting.ledger, task_id) == []
     assert _owed(db) == []
@@ -340,7 +340,7 @@ def test_an_email_naming_no_response_after_compose_is_smds_quietly_never_code_ru
     task_id = _job(broker)
     _past_compose(broker, daemon, queue, task_id)
     answer = _add(broker, task_id, words=words)
-    assert "queued_job_id" not in answer and "smd_told" not in answer and answer["smd_noted"] is True
+    assert "queued_task_id" not in answer and "smd_told" not in answer and answer["smd_noted"] is True
     assert drafting_waiting.waiting_on(broker.drafting.ledger, task_id) == []
     assert [o["request_ref"] for o in _owed(db)] == [LATER]
 
@@ -360,7 +360,7 @@ def test_in_a_thread_with_filed_documents_only_a_named_response_is_left_to_the_o
     task_id = _job(broker)
     _past_compose(broker, daemon, queue, task_id)
     answer = _add(broker, task_id, words=words)
-    assert answer["email_kind"] == kind and "queued_job_id" not in answer and "smd_told" not in answer
+    assert answer["email_kind"] == kind and "queued_task_id" not in answer and "smd_told" not in answer
     assert [o["request_ref"] for o in _owed(db)] == owed
 
 
@@ -406,8 +406,8 @@ def test_a_repeat_is_idempotent(seat, daemon) -> None:
 def test_a_delivered_task_is_ended_with_no_marker_written(seat) -> None:
     broker, _db, queue = seat
     task_id = _job(broker)
-    call(broker, "drafting_job_record", uid=0, job_id=task_id, state="running", fields={})
-    call(broker, "drafting_job_record", uid=0, job_id=task_id, state="delivered", fields={"folder_id": "f"})
+    call(broker, "drafting_task_record", uid=0, job_id=task_id, state="running", fields={})
+    call(broker, "drafting_task_record", uid=0, job_id=task_id, state="delivered", fields={"folder_id": "f"})
     answer = _add(broker, task_id)
     assert answer["result"] == "job_ended" and answer["state"] == "delivered"
     assert not list(queue.glob(".add*"))
@@ -435,13 +435,13 @@ def test_an_unknown_task_refuses(seat) -> None:
 
 def test_the_verb_has_the_gate_submit_has() -> None:
     gates = {v.name: v.auth for v in verbs.VERBS}
-    assert gates["drafting_job_add_to_request"] == gates["drafting_job_submit"]
+    assert gates["drafting_task_add_to_request"] == gates["drafting_task_submit"]
 
 
 def test_an_agent_uid_child_is_refused(seat) -> None:
     broker, _db, _queue = seat
     with pytest.raises(PermissionError):
-        call(broker, "drafting_job_add_to_request", pid=GATEWAY_PID + 1, job_id="x")
+        call(broker, "drafting_task_add_to_request", pid=GATEWAY_PID + 1, job_id="x")
 
 
 def test_a_second_submit_says_it_collided_with_a_running_draft(seat) -> None:
@@ -479,8 +479,8 @@ def test_a_revision_carries_nothing_when_nothing_was_left_out(seat) -> None:
 
 
 def _fail(broker, job_id) -> None:
-    call(broker, "drafting_job_record", uid=0, job_id=job_id, state="running", fields={})
-    call(broker, "drafting_job_record", uid=0, job_id=job_id, state="failed", fields={"reason": "audit_unfinished: x"})
+    call(broker, "drafting_task_record", uid=0, job_id=job_id, state="running", fields={})
+    call(broker, "drafting_task_record", uid=0, job_id=job_id, state="failed", fields={"reason": "audit_unfinished: x"})
 
 
 def _owed(db: str) -> list[dict]:
@@ -523,15 +523,17 @@ def test_delivering_the_failed_task_by_hand_closes_the_addition(seat) -> None:
     _fail(broker, task_id)
     _add(broker, task_id)
     assert len(_owed(db)) == 1
-    call(broker, "drafting_job_record", uid=0, job_id=task_id, state="running", fields={})
-    call(broker, "drafting_job_record", uid=0, job_id=task_id, state="delivered", fields={"folder_id": "f"})
+    call(broker, "drafting_task_record", uid=0, job_id=task_id, state="running", fields={})
+    call(broker, "drafting_task_record", uid=0, job_id=task_id, state="delivered", fields={"folder_id": "f"})
     assert _owed(db) == []
 
 
 def test_a_held_task_still_owes_nothing(seat) -> None:
     broker, db, _queue = seat
     task_id = _job(broker)
-    call(broker, "drafting_job_record", uid=0, job_id=task_id, state="running", fields={})
-    call(broker, "drafting_job_record", uid=0, job_id=task_id, state="held", fields={"reason": "request_incomplete: x"})
+    call(broker, "drafting_task_record", uid=0, job_id=task_id, state="running", fields={})
+    call(
+        broker, "drafting_task_record", uid=0, job_id=task_id, state="held", fields={"reason": "request_incomplete: x"}
+    )
     answer = _add(broker, task_id)
     assert answer["state"] == "held" and "smd_told" not in answer and _owed(db) == []

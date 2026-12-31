@@ -1000,7 +1000,7 @@ def unvouched(session_id: str, sender_id: Any) -> bool:
 def turn_session(session_id: Any = None) -> str:
     """A tool call's session, or "" when it cannot be named with certainty: the
     one reader for every hook and tool that acts for THIS turn's email
-    (``hermes-smd-lanes`` submits, ``shared.whole_email``).
+    (``hermes-smd-tasks`` submits, ``shared.whole_email``).
 
     The id Hermes hands a tool handler (``registry.dispatch`` passes
     ``session_id``) keys the lookup; a hook whose fire site drops it (core's

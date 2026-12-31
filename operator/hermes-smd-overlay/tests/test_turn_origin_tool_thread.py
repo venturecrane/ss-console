@@ -4,7 +4,7 @@ actually runs that tool on (2026-10-08 seat defect).
 THE DEFECT. An administrator emailed the Operator (Microsoft Graph path). The
 router recorded the verified origin, the inbound plugin bound it from the turn
 prompt's ``message_id:`` line at ``pre_llm_call``, and the agent called
-``drafting_job_submit``, which refused: "this turn was not opened by one". The
+``drafting_task_submit``, which refused: "this turn was not opened by one". The
 binding itself was fine. The TOOL could not find the turn's session:
 ``demand._origin`` resolved the session with ``provenance.resolve_session_with_mode
 (None)``, which reads a THREAD-LOCAL id, and Hermes runs every tool, sequential
@@ -107,10 +107,10 @@ def seat(monkeypatch, fake_ctx, authors_everything):
     from tests.conftest import load_plugin
 
     provenance._reset_for_tests()
-    work_kinds_plugin = load_plugin("hermes-smd-lanes")
+    work_kinds_plugin = load_plugin("hermes-smd-tasks")
     client = _Client()
-    monkeypatch.setattr(work_kinds_plugin.drafting, "JobsBrokerClient", lambda: client)
-    monkeypatch.setattr(work_kinds_plugin, "JobsBrokerClient", lambda: client)
+    monkeypatch.setattr(work_kinds_plugin.drafting, "TasksBrokerClient", lambda: client)
+    monkeypatch.setattr(work_kinds_plugin, "TasksBrokerClient", lambda: client)
     work_kinds_plugin.register(fake_ctx)
     plugins = {
         "inbound": load_plugin("hermes-smd-inbound"),
@@ -233,7 +233,7 @@ def test_an_emailed_draft_request_queues_after_a_cron_turn(seat) -> None:
     worker thread resolved ``ambiguous`` instead of the turn's own session."""
     _cron_turn()
     _agent_turn(seat, _email_arrives(seat["router"]))
-    out = _call_tool(seat["tools"], "drafting_job_submit", MATTER)
+    out = _call_tool(seat["tools"], "drafting_task_submit", MATTER)
     assert out["accepted"] is True, out
     env = seat["client"].drafting[0]
     assert env["requested_by"] == ADMIN
@@ -246,7 +246,7 @@ def test_an_emailed_chronology_request_carries_its_requester(seat) -> None:
     _agent_turn(seat, _email_arrives(seat["router"]))
     out = _call_tool(
         seat["tools"],
-        "medchron_job_submit",
+        "medchron_task_submit",
         {"matter_id": MATTER["matter_id"], "matter_number": "900201", "units": []},
     )
     assert out["accepted"] is True
@@ -259,7 +259,7 @@ def test_the_tool_never_borrows_another_sessions_email(seat) -> None:
     """Keyed resolution must not widen anything: a tool call on a session the
     email did not open (a concurrent cron turn) still submits nothing."""
     _agent_turn(seat, _email_arrives(seat["router"]))
-    out = _call_tool(seat["tools"], "drafting_job_submit", MATTER, session=CRON_SESSION)
+    out = _call_tool(seat["tools"], "drafting_task_submit", MATTER, session=CRON_SESSION)
     assert out["accepted"] is False
     assert seat["client"].drafting == []
 
@@ -269,7 +269,7 @@ def test_a_later_wake_turn_on_the_email_session_submits_nothing(seat) -> None:
     no email (a job wake) does not inherit the earlier email's authority."""
     _agent_turn(seat, _email_arrives(seat["router"]))
     _on_thread(_pre_llm_call, seat["inbound"], "A task was handed to you asynchronously.")
-    out = _call_tool(seat["tools"], "drafting_job_submit", MATTER)
+    out = _call_tool(seat["tools"], "drafting_task_submit", MATTER)
     assert out["accepted"] is False
     assert seat["client"].drafting == []
 
@@ -286,7 +286,7 @@ def test_an_email_turn_whose_origin_cannot_bind_is_loud(seat, caplog) -> None:
     with caplog.at_level(logging.WARNING):
         out = _call_tool(
             seat["tools"],
-            "medchron_job_submit",
+            "medchron_task_submit",
             {
                 "matter_id": MATTER["matter_id"],
                 "matter_number": "900201",
@@ -299,7 +299,7 @@ def test_an_email_turn_whose_origin_cannot_bind_is_loud(seat, caplog) -> None:
     assert seat["client"].medchron == []
     warnings = [r for r in caplog.records if r.levelno == logging.WARNING]
     assert any(
-        "medchron_job_submit" in r.getMessage() and "email" in r.getMessage() for r in warnings
+        "medchron_task_submit" in r.getMessage() and "email" in r.getMessage() for r in warnings
     )
 
 
@@ -309,7 +309,7 @@ def test_a_wake_turn_chronology_submits_nothing(seat, caplog) -> None:
     with caplog.at_level(logging.WARNING):
         out = _call_tool(
             seat["tools"],
-            "medchron_job_submit",
+            "medchron_task_submit",
             {"matter_id": MATTER["matter_id"], "matter_number": "900201", "units": []},
         )
     assert out["accepted"] is False and seat["client"].medchron == []

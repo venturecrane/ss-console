@@ -872,11 +872,13 @@ describe('POST /api/internal/operator-request-card', () => {
       expect((await post(payload)).status).toBe(200)
     }
     const stored = Object.fromEntries((await rows()).map((r) => [r.card_key, r.task_kind]))
-    const taskCards = payloads.filter((p) => p.kind === 'job_done')
-    expect(taskCards.some((p) => (p.job as { kind?: unknown } | null)?.kind)).toBe(true)
+    const taskCards = payloads.filter((p) => p.kind === 'task_done')
+    expect(taskCards.some((p) => (p.task as { kind?: unknown } | null)?.kind)).toBe(true)
     for (const payload of taskCards) {
-      const job = payload.job as { kind?: string | null } | null
-      expect(stored[String(payload.card_key)]).toBe(job?.kind ?? null)
+      const task = payload.task as { kind?: string | null } | null
+      // Stored under the key the console has always used, so a card sent before the seat's release is not sent again.
+      const key = String(payload.card_key).replace(':task_done', ':job_done')
+      expect(stored[key]).toBe(task?.kind ?? null)
     }
   })
 

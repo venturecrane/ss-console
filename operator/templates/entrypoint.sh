@@ -165,7 +165,7 @@ GATEWAY_LIVENESS_LEDGER_DIR="${HERMES_HOME:-/opt/data}/.smd-root/gateway-livenes
 # ADR 0103 R2: the tree is /opt/data/tasks (entrypoint-work-kinds.sh moves the old
 # /opt/data/medchron there once). Exported: the jobs daemon passes it to each
 # lane child, whose volume defaults resolve under it.
-export JOBS_DATA_DIR="${SMD_LAYOUT_TASKS_DATA}"
+export TASKS_DATA_DIR="${SMD_LAYOUT_TASKS_DATA}"
 # Group-readable default so the broker's rollback journal is readable by the
 # hermes mode=ro read seam during a write window. Explicit chmods below for the
 # 0700/0600 broker paths are unaffected by this.
@@ -178,7 +178,7 @@ umask 027
 # owning it would make smd_root_loss_dir wipe it as agent-planted every boot.
 # Every name of the jobs tree is pruned (ADR 0103): this sweep runs before
 # entrypoint-work-kinds.sh renames an older one, and must never hand it to hermes.
-find /opt/data \( -path "${AUDIT_DIR}" -o -path "${GATEWAY_LIVENESS_LEDGER_DIR}" -o -path /opt/data/sender-enrollment -o -path /opt/data/mailbox-keeper -o -path "${JOBS_DATA_DIR}" -o -path /opt/data/medchron -o -path /opt/data/jobs -o -path "${HERMES_HOME:-/opt/data}/.smd-root" \) -prune -o -print0 | xargs -0 -r chown hermes:hermes
+find /opt/data \( -path "${AUDIT_DIR}" -o -path "${GATEWAY_LIVENESS_LEDGER_DIR}" -o -path /opt/data/sender-enrollment -o -path /opt/data/mailbox-keeper -o -path "${TASKS_DATA_DIR}" -o -path /opt/data/medchron -o -path /opt/data/jobs -o -path "${HERMES_HOME:-/opt/data}/.smd-root" \) -prune -o -print0 | xargs -0 -r chown hermes:hermes
 
 # NOTE: the broker reaches the ledger via the bind mount established below, NOT
 # by traversing /opt/data. The Hermes gateway chmods its home (/opt/data) to
@@ -248,7 +248,7 @@ mountpoint -q "${AUDIT_BIND_DIR}" \
 # marketing is a marketing seat's advertising-gate registers (ADR 0098), root:hermes.
 # sender-enrollment is the broker-owned invite-code store (ADR 0106), on every seat; mailbox-keeper is the keeper's broker-owned state.
 # shellcheck disable=SC1090 # /app/entrypoint-{fetch-inputs,demand,drafting,litigation,negotiation,marketing,sender-enrollment,mailbox-keeper,work-kind-proofs,image-manifest}.sh
-for _lane in fetch-inputs demand drafting litigation negotiation marketing sender-enrollment mailbox-keeper work-kind-proofs image-manifest; do case "${_lane}" in demand|drafting|litigation|negotiation) lane_on "${_lane}" || continue ;; esac; . "/app/entrypoint-${_lane}.sh"; done
+for _kind in fetch-inputs demand drafting litigation negotiation marketing sender-enrollment mailbox-keeper work-kind-proofs image-manifest; do case "${_kind}" in demand|drafting|litigation|negotiation) kind_on "${_kind}" || continue ;; esac; . "/app/entrypoint-${_kind}.sh"; done
 
 SMOKEBALL_TOKEN_DIR="/opt/data/.smokeball-mcp"
 SMOKEBALL_TOKEN_RUN_DIR="/run/smd-smokeball-token"
@@ -459,7 +459,7 @@ launch_broker() {
     SMD_AGENT_UID="$(id -u hermes)" \
     SMD_AUDIT_DB_PATH="${AUDIT_BIND_DB}" \
     SMD_ESTABLISH_SPOOL_DIR="${SMD_ESTABLISH_SPOOL_DIR}" \
-    SMD_MEDCHRON_QUEUE_DIR="${SMD_MEDCHRON_QUEUE_DIR}" SMD_JOBS_RUN_DIR="${JOBS_RUN_DIR}" SMD_SENDER_ENROLLMENT_DIR="${SMD_SENDER_ENROLLMENT_DIR}" SMD_MAILBOX_KEEPER_DIR="${SMD_MAILBOX_KEEPER_DIR}" \
+    SMD_MEDCHRON_QUEUE_DIR="${SMD_MEDCHRON_QUEUE_DIR}" SMD_TASKS_RUN_DIR="${TASKS_RUN_DIR}" SMD_SENDER_ENROLLMENT_DIR="${SMD_SENDER_ENROLLMENT_DIR}" SMD_MAILBOX_KEEPER_DIR="${SMD_MAILBOX_KEEPER_DIR}" \
     SMD_DEMAND_QUEUE_DIR="${SMD_DEMAND_QUEUE_DIR}" SMD_DRAFTING_QUEUE_DIR="${SMD_DRAFTING_QUEUE_DIR}" SMD_LITIGATION_QUEUE_DIR="${SMD_LITIGATION_QUEUE_DIR}" SMD_LITIGATION_FIRM_CONFIG="${SMD_LITIGATION_FIRM_CONFIG}" SMD_NEGOTIATION_QUEUE_DIR="${SMD_NEGOTIATION_QUEUE_DIR}" \
     SMD_AGENTMAIL_CREDENTIAL_PATH="${SMD_AGENTMAIL_CREDENTIAL_PATH}" \
     SMD_MSGRAPH_CREDENTIAL_PATH="${SMD_MSGRAPH_CREDENTIAL_PATH}" \
@@ -663,8 +663,8 @@ fi
 # unauthored, so the code defaults stand). Re-read on every respawn so a live
 # config change reaches the next daemon start. The words are digits only.
 # ADR 0100: only a seat that authors a job lane runs the runner, and the runner
-# starts only the lanes this seat authors (SMD_AUTHORED_LANES, exported above).
-if [ -z "${SMD_AUTHORED_LANES//,/}" ]; then
+# starts only the lanes this seat authors (SMD_AUTHORED_KINDS, exported above).
+if [ -z "${SMD_AUTHORED_KINDS//,/}" ]; then
   log "Root jobs daemon NOT launched (this seat authors no job lane)"
 elif [ -x ${SMD_LAYOUT_TASKS_PYTHON} ] && ${SMD_LAYOUT_TASKS_PYTHON} -c "import tasks.daemon" 2>/dev/null; then
   # The stop flag: the supervisor (and tini's group signal) TERMs this loop
@@ -672,10 +672,10 @@ elif [ -x ${SMD_LAYOUT_TASKS_PYTHON} ] && ${SMD_LAYOUT_TASKS_PYTHON} -c "import 
   ( _mc_stop=""; trap '_mc_stop=1' TERM INT
     while true; do
       # shellcheck disable=SC2046  # word-split on purpose: NAME=BYTES words
-      /usr/bin/env $(${SMD_LAYOUT_TASKS_PYTHON} -m tasks.work_kind_memory "${LIVE_CUSTOMER_YAML}" 2>/dev/null || true) SMD_JOBS_RUN_DIR="${JOBS_RUN_DIR}" \
+      /usr/bin/env $(${SMD_LAYOUT_TASKS_PYTHON} -m tasks.work_kind_memory "${LIVE_CUSTOMER_YAML}" 2>/dev/null || true) SMD_TASKS_RUN_DIR="${TASKS_RUN_DIR}" \
       SMOKEBALL_REFRESH_TOKEN_FILE="${SMOKEBALL_TOKEN_RUN_DIR}/refresh_token" \
       MEDCHRON_FIRM_CONFIG="${MEDCHRON_FIRM_CONFIG}" \
-      JOBS_PRICING_JSON="${SMD_LAYOUT_TASKS_PRICING}" \
+      TASKS_PRICING_JSON="${SMD_LAYOUT_TASKS_PRICING}" \
       ${SMD_LAYOUT_TASKS_PYTHON} -m tasks.daemon && rc=0 || rc=$?
       # 130 (tasks.daemon.STOPPED_EXIT): the Machine is stopping. A daemon
       # respawned now has no stop flag and works inside a dying Machine
@@ -685,10 +685,10 @@ elif [ -x ${SMD_LAYOUT_TASKS_PYTHON} ] && ${SMD_LAYOUT_TASKS_PYTHON} -c "import 
       log "jobs daemon exited (${rc}); restarting in 5s"; sleep 5
     done ) &
   # shellcheck disable=SC2034 # read by _smd_supervisor_stop in the sourced supervisor
-  SMD_JOBS_LOOP_PID=$!
-  log "Root jobs daemon launched (uid 0; runs chronology jobs as the jobs uid from ${JOBS_RUN_DIR}/queue)"
+  SMD_TASKS_LOOP_PID=$!
+  log "Root jobs daemon launched (uid 0; runs chronology jobs as the tasks uid from ${TASKS_RUN_DIR}/queue)"
 else
-  log "ERROR: Root jobs daemon NOT launched: this seat authors job lanes (${SMD_AUTHORED_LANES}) but no jobs bundle is mounted at ${SMD_LAYOUT_TASKS_BUNDLE} (the image carries no runner since ADR 0100 W5)"
+  log "ERROR: Root jobs daemon NOT launched: this seat authors job lanes (${SMD_AUTHORED_KINDS}) but no jobs bundle is mounted at ${SMD_LAYOUT_TASKS_BUNDLE} (the image carries no runner since ADR 0100 W5)"
 fi
 
 # Root-side authored-spec applier (ss ADR 0083 #2084). Same shape, same

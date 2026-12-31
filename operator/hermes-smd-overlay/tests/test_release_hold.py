@@ -44,7 +44,7 @@ def _shell(run: Path, script: str) -> None:
     subprocess.run(
         ["bash", "-c", f'log() {{ :; }}; . "{SUPERVISOR}"; {script}'],
         check=True,
-        env={"PATH": "/usr/bin:/bin", "JOBS_RUN_DIR": str(run)},
+        env={"PATH": "/usr/bin:/bin", "TASKS_RUN_DIR": str(run)},
         capture_output=True,
     )
 
@@ -70,8 +70,8 @@ def test_the_stop_says_so_before_it_waits_for_anything(tmp_path) -> None:
     first wait (up to 240 s for the jobs daemon) mail must already be waiting."""
     stubs = (
         "kill() { :; }; pkill() { :; }; wait() { :; }; "
-        '_smd_wait_for() { cp "$JOBS_RUN_DIR"/gateway-stopping "$JOBS_RUN_DIR"/at-first-wait; }; '
-        "SMD_JOBS_LOOP_PID=x; SMD_GATEWAY_PID=y; "
+        '_smd_wait_for() { cp "$TASKS_RUN_DIR"/gateway-stopping "$TASKS_RUN_DIR"/at-first-wait; }; '
+        "SMD_TASKS_LOOP_PID=x; SMD_GATEWAY_PID=y; "
     )
     _shell(tmp_path, stubs + "_smd_supervisor_stop TERM")
     assert json.loads((tmp_path / "at-first-wait").read_text())["until"] > time.time()

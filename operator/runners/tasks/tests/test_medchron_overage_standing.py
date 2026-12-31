@@ -29,7 +29,7 @@ def _set_overage(life: Life, value: str | None) -> None:
 
 
 def test_with_the_setting_the_overage_is_approved_once_by_the_setting_and_billed(
-    tmp_path, monkeypatch, real_lane_gate
+    tmp_path, monkeypatch, real_work_kind_gate
 ) -> None:
     def body(life: Life) -> dict[str, Any]:
         _set_overage(life, "proceed")
@@ -43,7 +43,7 @@ def test_with_the_setting_the_overage_is_approved_once_by_the_setting_and_billed
         after_replay = list(_billed(life, jid))
         allowance.approve_standing(life.lane, jid, need=5, pages=7, left=2)  # more pages: only the difference
         seven = {**REC, "read": [{"file_id": "d1", "pages": [1, 2, 3, 4, 5, 6, 7]}]}
-        dbs.apply(life.lane, dbs.plan(life.lane, jid, seven, update=False, by=dbs.WORKRUNNER))
+        dbs.apply(life.lane, dbs.plan(life.lane, jid, seven, update=False, by=dbs.DOCUMENT_DELIVERABLES))
         return {
             "first": first,
             "newest": newest,
@@ -68,7 +68,9 @@ def test_with_the_setting_the_overage_is_approved_once_by_the_setting_and_billed
 
 
 @pytest.mark.parametrize("value", [None, "wait", "Proceed please"])
-def test_without_the_setting_it_is_refused_and_nothing_is_written(tmp_path, monkeypatch, real_lane_gate, value) -> None:
+def test_without_the_setting_it_is_refused_and_nothing_is_written(
+    tmp_path, monkeypatch, real_work_kind_gate, value
+) -> None:
     def body(life: Life) -> dict[str, Any]:
         _set_overage(life, value)
         jid = _waiting(life)

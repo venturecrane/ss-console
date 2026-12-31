@@ -1,4 +1,4 @@
-"""The child's model client in a $0 dry sitting (``JOBS_MODEL_CLIENT=stub``): no model is ever called.
+"""The child's model client in a $0 dry sitting (``TASKS_MODEL_CLIENT=stub``): no model is ever called.
 
 A job run in a child process (the litigation status list on the firm's workspace, workrunner_adapters/
 litigation_sitting.py) makes its model calls through its own doorway (llm.py ``Doorway``), so no stub in the

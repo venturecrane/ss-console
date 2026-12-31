@@ -196,9 +196,10 @@ def test_a_save_cut_short_is_gone_on_with_and_nothing_goes_twice(back: Stand, op
     assert save(back, given) == hand_finish.BEGUN and back.sent() == before
     code = save(back, None)
     assert not back.seat.repeated() and len(back.replies()) <= 1
-    if op == "send_file" and when == HALF:  # half of it lies there: for good, and never sent again
-        assert code == save(back, None) == saves.NOT_SHOWN and back.sent() == before
-        assert not back.replies() and answered(back) == [ANSWER] and back.sent() == before
+    if op == "send_file" and when == HALF:  # half of it lies there: for good, and never sent again; the other is saved
+        assert code == save(back, None) == saves.NOT_SHOWN and back.sent() == [*before, "send_file"]
+        assert not back.replies() and on(back)[FAR] == ["01LIST.docx"]
+        assert answered(back) == [ANSWER] and back.sent() == [*before, "send_file"]
         return
     assert code == "delivered" and back.replies() == [GOOD]
     assert on(back) == {MATTER: ["01MEMO.docx"], FAR: ["01LIST.docx"]}

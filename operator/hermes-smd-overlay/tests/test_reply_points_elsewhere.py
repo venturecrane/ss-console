@@ -29,7 +29,7 @@ from shared import reply_could_not, rule_dispatch
 from shared.customer_config import OPS_REPLY_DOMAINS
 
 BROKER = Path(__file__).resolve().parents[2] / "workspace_broker"
-JOBS = Path(__file__).resolve().parents[2] / "runners" / "tasks" / "tasks"
+TASKS = Path(__file__).resolve().parents[2] / "runners" / "tasks" / "tasks"
 
 _NAME = re.compile(r"(?<![a-z0-9_-])smd(?![a-z0-9_-])", re.IGNORECASE)
 _ADDRESS = re.compile(r"[a-z0-9._%+-]+@([a-z0-9.-]+\.[a-z]{2,})", re.IGNORECASE)

@@ -67,7 +67,7 @@ def _build(init: dict[str, Any], now: dict[str, float]) -> tuple[Any, Any, _Line
         child_uid=None,
         clock=lambda: now["t"],
     )
-    work_kind = KITS[init["lane"]].module().build_lane(d)
+    work_kind = KITS[init["lane"]].module().build_work_kind(d)
     work_kind.clock = lambda: now["t"]
     work_kind.child_uid = None
     work_kind.drain_seconds = 0.0

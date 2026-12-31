@@ -1,4 +1,4 @@
-"""This seat's own fingerprint for each lane: ``<jobs bundle>/lane-fingerprints.json``.
+"""This seat's own fingerprint for each lane: ``<jobs bundle>/kind-fingerprints.json``.
 
 A JSON object ``{"<lane>": "<hex>"}`` keyed by the daemon's lane names
 (``medchron``, ``drafting`` ...), written into the jobs bundle when it is built.
@@ -21,8 +21,8 @@ from pathlib import Path
 
 from . import seat_layout
 
-ENV = "SMD_LANE_FINGERPRINTS"
-NAME = "lane-fingerprints.json"
+ENV = "SMD_KIND_FINGERPRINTS"
+NAME = "kind-fingerprints.json"
 
 
 def path() -> Path:

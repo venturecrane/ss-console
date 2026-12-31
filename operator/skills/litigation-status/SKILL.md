@@ -135,7 +135,7 @@ and files up to two workbooks in the firm's Operator Library, folder "Deadlines"
 deadlines workbook (the next and last 14 days, then each kind of date, open tasks, every
 case) and a statute report (cases with a statute date and no filing recorded).
 
-You submit it exactly as above, with `litigation_job_submit`, `report: deadlines` and the
+You submit it exactly as above, with `litigation_task_submit`, `report: deadlines` and the
 names the email gives. **You read which report they want**, from the whole email, and
 pass their exact words for it in `report_words`. `workbooks` says which of the two:
 `deadlines` for due dates, hearings and other dates, `statute` for the statutes of
@@ -153,7 +153,7 @@ subpoenas, examinations, expert discovery, ESI, inspection, initial disclosures,
 supplemental responses), each date citing its paper. It is paid reading, billed as it
 reads, so the seat takes it only when its settings switch it on; until then the broker
 refuses it and you say it is not set up yet. Submit it exactly as above, with
-`litigation_job_submit` and `report: discovery_breakdown`, only when the email asks for
+`litigation_task_submit` and `report: discovery_breakdown`, only when the email asks for
 that breakdown itself; "we don't need the discovery breakdown, just the status list" is
 the status list. Its wake says `Kind: litigation. Report: discovery
 breakdown.`; word the delivered reply as for the status list, naming the one file
@@ -209,7 +209,7 @@ It has a tool of its own, `staff_reassign`, and it takes two emails: the ask, an
    a new list goes out in place of the old one. A no, or no answer by the hour the list
    gives, moves nothing.
 
-Never call `litigation_job_submit` for this. It runs only when the firm has switched it on
+Never call `litigation_task_submit` for this. It runs only when the firm has switched it on
 for this seat.
 
 ## REQUEST mode (the turn the asking email opened)
@@ -229,7 +229,7 @@ for this seat.
    When its own words leave whose files genuinely unclear, submit nothing and write that
    same sentence; never ask whose. "Every litigated file I'm tagged on" is `mine: true`.
    Never submit the same ask twice.
-2. **Submit** with `litigation_job_submit`, passing `report` (and, for any but the status list, the exact
+2. **Submit** with `litigation_task_submit`, passing `report` (and, for any but the status list, the exact
    words that ask for it in `report_words`), `mine: true` when the email asks for
    the sender's own files, `attorneys` (a list of names) only when the email names
    attorneys and `paralegals` (a list of names) only when it names paralegals; both
@@ -297,7 +297,7 @@ yes, and its wake is the one described here.
 **First, the outcome decides who hears.** **A failed, held or waiting litigation job:
 the firm is told nothing, by you or by code** . SMD is already paged for it. Send the
 client NOTHING: no reply, no bind, no message to anyone at the firm. Call
-`litigation_job_status` with the `job_id` once (for a failed job that call is what raises SMD's shortfall
+`litigation_task_status` with the `job_id` once (for a failed job that call is what raises SMD's shortfall
 alert, naming the job and its reason) and end the turn. The firm hears only on
 `delivered`; the broker refuses a binding for a failed (`job_failed`), held (`job_held`)
 or waiting (`not_ended`) job in any case.
@@ -314,7 +314,7 @@ or waiting (`not_ended`) job in any case.
      not the office staff, not a new message by `smd_send_message` or any other tool:
      the seat refuses every send tool in this wake. End the turn stating the refusal
      sentence in your own output.
-2. **Read the record** with `litigation_job_status` (`job_id`): its state,
+2. **Read the record** with `litigation_task_status` (`job_id`): its state,
    `matters_total`, `matters_reread`, `flags_new` and `file` (the workbook's name and
    size as read back). Report what the record shows, not what the wake says.
 3. **Send once** with `create_draft` addressed to the bound person only; the seat sends

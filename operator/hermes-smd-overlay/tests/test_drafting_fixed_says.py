@@ -26,15 +26,15 @@ SESSION = "mail-turn-9"
 
 
 def _submit(monkeypatch, answer: dict, **args: Any) -> dict:
-    drafting = load_plugin("hermes-smd-lanes").drafting
+    drafting = load_plugin("hermes-smd-tasks").drafting
 
     class _Broker:
         def drafting_submit(self, envelope):
             return answer
 
-    monkeypatch.setattr(drafting, "JobsBrokerClient", lambda: _Broker())
+    monkeypatch.setattr(drafting, "TasksBrokerClient", lambda: _Broker())
     call = {"matter_id": "m-1", "matter_number": "4417", "document_class": "memo", **args}
-    return json.loads(drafting.drafting_job_submit(call, session_id=SESSION))
+    return json.loads(drafting.drafting_task_submit(call, session_id=SESSION))
 
 
 def test_a_request_with_no_matter_number_asks_nothing_and_is_owed(mod, monkeypatch) -> None:  # noqa: F811

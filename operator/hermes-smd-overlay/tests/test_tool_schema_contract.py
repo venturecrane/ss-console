@@ -28,6 +28,7 @@ that contract two ways:
 from __future__ import annotations
 
 import pytest
+from records_contract.older_names import older_name
 
 from shared.tool_registration import register_wrapped_tool
 
@@ -54,7 +55,7 @@ class _RecordingCtx:
 _PLUGINS = {
     "hermes-smd-workspace": 18,
     "hermes-smd-peer-memory": 1,
-    "hermes-smd-lanes": 19,  # ss-console #2614 submit / status / allowance / update files, the demand job's three, the drafting job's four and its library setup submit and choose, the litigation job's two, moving a colleague's cases' two, the negotiation watch's status, a records request's submit (an SMD note's status went with its turn, 2026-12-12)
+    "hermes-smd-tasks": 19,  # ss-console #2614 submit / status / allowance / update files, the demand job's three, the drafting job's four and its library setup submit and choose, the litigation job's two, moving a colleague's cases' two, the negotiation watch's status, a records request's submit (an SMD note's status went with its turn, 2026-12-12)
 }
 
 
@@ -72,15 +73,17 @@ def _registered_tools(plugin_name: str) -> dict:
 
 @pytest.mark.parametrize("plugin_name,expected_count", _PLUGINS.items())
 def test_every_registered_tool_is_function_shaped(plugin_name, expected_count, request):
-    if plugin_name == "hermes-smd-lanes":
+    if plugin_name == "hermes-smd-tasks":
         # ADR 0100: lane tools register only where a lane is authored, so the
         # pinned count is a seat that authors every lane.
         request.getfixturevalue("authors_everything")
     tools = _registered_tools(plugin_name)
     assert tools, f"{plugin_name} registered no tools"
     if expected_count is not None:
-        assert len(tools) == expected_count, (
-            f"{plugin_name} registered {len(tools)} tools, expected {expected_count}"
+        # A renamed tool's second entry, under its earlier name, is not another tool.
+        count = len(set(tools) - {older_name(n) for n in tools if older_name(n) != n})
+        assert count == expected_count, (
+            f"{plugin_name} registered {count} tools, expected {expected_count}"
         )
 
     for name, kwargs in tools.items():

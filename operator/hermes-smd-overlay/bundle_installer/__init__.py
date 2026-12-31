@@ -20,6 +20,6 @@ manifest and verification code are :mod:`skills_applier`'s, reused by import.
 """
 
 from bundle_installer.installer import Decision, decide
-from bundle_installer.manifest import JOBS, SPECS, BundleManifest, BundleSpec
+from bundle_installer.manifest import SPECS, TASKS, BundleManifest, BundleSpec
 
-__all__ = ["JOBS", "SPECS", "BundleManifest", "BundleSpec", "Decision", "decide"]
+__all__ = ["TASKS", "SPECS", "BundleManifest", "BundleSpec", "Decision", "decide"]

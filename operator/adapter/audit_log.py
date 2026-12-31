@@ -359,7 +359,7 @@ DECLARED_ACTION_TYPES = frozenset(
         # (operator/workspace_broker/audit_verbs.py hand_filing_none_append).
         "HAND_FILING_NONE",
         # A request handed to the firm's workspace: the first claim, and its documents filed
-        # (operator/workspace_broker/handover_record.py).
+        # (operator/workspace_broker/handed_record.py).
         "TASK_STARTED",
         "TASK_FILED",
         # SMD's record that a file a handed-over request delivered was corrected on the
