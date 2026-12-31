@@ -7,9 +7,20 @@ import sqlite3
 
 import pytest
 
-from workspace_broker import handed_return, reply_binding
+from workspace_broker import bound_replies, handed_return, reply_binding
 from workspace_broker.tests.test_handed_return import _delivered
-from workspace_broker.tests.test_reply_binding import FakeMailbox, _broker, _call, _drafting_task
+from workspace_broker.negotiation_ledger import NegotiationLedger
+from workspace_broker.tests.test_reply_binding import (
+    NEG_YAML,
+    FakeMailbox,
+    _broker,
+    _call,
+    _drafting_task,
+    _negotiation_notice,
+    _send,
+    _sendmails,
+)
+from workspace_broker.work_kind_ledger import ReplyOnce
 
 
 def _reply_time(broker) -> str | None:
@@ -105,3 +116,48 @@ def test_a_drafting_tasks_reply_that_may_not_have_gone_is_never_called_sent(tmp_
     status = {"action": "delivery_reply_status", "kind": "drafting_task", "task_id": task, "thread": True}
     assert broker.handle(status, peer_pid=1, peer_uid=0)["thread"] == {"checked": False, "answered": ""}
     assert reply_binding.task_ledger(broker, "drafting_task").read(task)["reply_sent_at"] is None
+
+
+@pytest.mark.parametrize("kind", ["handed_task", "drafting_task"])
+@pytest.mark.parametrize("status", [None, 503])
+def test_nothing_is_written_of_a_reply_before_it_goes(tmp_path, monkeypatch, kind, status) -> None:
+    """The write that would take a time back fails (a locked database). FALSIFIER: ask the ledger by marking it and
+    giving the mark back: nothing goes, the time stays, and every later ask is refused as already replied to."""
+    task = (
+        _delivered(tmp_path, monkeypatch)
+        if kind == "handed_task"
+        else _drafting_task(tmp_path, ["running", "delivered"])
+    )
+
+    def locked(*_a):
+        raise sqlite3.OperationalError("database is locked")
+
+    monkeypatch.setattr(handed_return.HandedLedger, "unmark_replied", locked)
+    monkeypatch.setattr(ReplyOnce, "unmark_replied", locked)
+    box = FakeMailbox()
+    box.post_status = status
+    broker = _broker(tmp_path, box)
+    send = {"action": "task_note_send", "kind": kind, "task_id": task}
+    said = [broker.handle(send, peer_pid=1, peer_uid=0)["outcome"] for _ in range(2)]
+    assert said == (["unknown"] * 2 if status else ["sent", "already_sent"]) and len(box.replies()) == 1
+    at = reply_binding.task_ledger(broker, kind).read(task)["reply_sent_at"]
+    assert at is None if status else at
+
+
+def test_a_notices_own_mark_is_read_before_its_email(tmp_path) -> None:
+    """A negotiation notice keeps its mark in a second table: one already marked sends nothing and gives its claim
+    back, and its unmarked twin still goes."""
+    _task_id, notice = _negotiation_notice(tmp_path)
+    box = FakeMailbox()
+    broker = _broker(tmp_path, box, NEG_YAML)
+    ledger = NegotiationLedger(broker.audit_db_path, tmp_path / "nq")
+    binding = {"kind": "negotiation_task", "task_id": notice}
+    assert ledger.mark_replied(notice, "1:delivered")
+    with pytest.raises(reply_binding.BindingRefused, match="already replied to"):
+        _send(broker, binding)
+    assert _sendmails(box) == []
+    assert bound_replies.outcome(broker.audit_db_path, f"negotiation_task:{notice}:1:delivered") is None
+    ledger.unmark_replied(notice, "1:delivered")
+    _send(broker, binding)
+    assert len(_sendmails(box)) == 1
+    assert ledger.read(notice)["reply_key"] == "1:delivered"

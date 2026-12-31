@@ -191,12 +191,12 @@ def spent(db_path: str, key: str, who: str, reply: str) -> tuple[str, str] | Non
 
 
 def unreplied(ledger: Any, ident: str, key: str) -> bool:
-    """Whether a job's own ledger still shows this outcome unreplied. Asked with its compare-and-set and given back:
-    the mark is the reply's time, written once the reply went (``went``). Until then the claim holds the one reply."""
-    if not ledger.mark_replied(ident, key):
+    """Whether a job's own ledger still shows this outcome unreplied: what its ``mark_replied`` would answer, read and
+    never written. The mark is the reply's time, written once the reply went (``went``); the claim holds the one reply."""
+    row = ledger.read(ident)
+    if row is None:
         return False
-    ledger.unmark_replied(ident, key)
-    return True
+    return row["reply_key"] != key if row["reply_key"] else not row["reply_sent_at"]
 
 
 def went(ledger: Callable[[], Any], ident: str, key: str) -> None:

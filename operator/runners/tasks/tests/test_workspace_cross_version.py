@@ -187,7 +187,10 @@ def test_work_under_way_is_finished_once(tmp_path: Path, case: str, reply_lost: 
     pair.on_seat("break")
     assert not pair.ask("negotiation_enter", **entry)["ok"]
     if reply_lost:  # it went, and its answer never came: from here it is never sent again
-        assert pair.request("handover_deliver", **reply)["reply"] == "failed"
+        # A release from before the seat had a word for it says ``failed``; this tree, and any release since, ``unknown``.
+        has_word = "def asked_again(" in (pair.seat / "workspace_broker" / "bound_replies.py").read_text()
+        said = "unknown" if pair.seat == NEW or has_word else "failed"
+        assert pair.request("handover_deliver", **reply)["reply"] == said
     else:
         assert pair.request("handover_stage", owed_id=owed)["staged"]
 
