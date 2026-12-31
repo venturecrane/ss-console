@@ -296,29 +296,23 @@ def test_with_no_privilege_settings_every_saved_email_is_walled(tmp_path: Path) 
     assert json.loads((home / "prepared" / "record.json").read_text())["claim_number"] is None
 
 
-@pytest.mark.parametrize(
-    ("error", "sent", "said_as", "times"),
-    [("DemandConfigError", True, "unread", 1), ("missing", True, "missing", 1), (None, True, "", 0),
-     ("DemandConfigError", False, "unread", 2)],
-)  # fmt: skip
-def test_smd_is_told_once_when_the_privilege_settings_do_not_load(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: str | None, sent: bool, said_as: str, times: int
+@pytest.mark.parametrize(("error", "said_as"), [("DemandConfigError", ["unread"]), ("missing", ["missing"]), (None, [])])
+def test_smd_is_told_when_the_privilege_settings_are_missing_or_do_not_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: str | None, said_as: list[str]
 ) -> None:
-    """Settings missing or unread wall every saved email: SMD is told once, and again after a page that did not go."""
+    """Settings missing or unread hold out every saved email, so SMD is told which; settings that read say nothing."""
 
-    class Unread(Seat):
+    class Answered(Seat):
         def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
             got = super().__call__(op, args)
             return {**got, "privilege_error": error} if op == "matter_record" else got
 
     said: list[str] = []
-    monkeypatch.setattr(PM, "smd_page", lambda words: said.append(words) or sent)
+    monkeypatch.setattr(PM, "smd_page", said.append)
     home = _row(tmp_path, {"e1 Records.eml": _eml("clinic@clinic.example", "intake@firm.example")})
-    _go(home, FakeClient(), Unread(RECORD, None))
-    (home / "prepared" / "READY").unlink()  # a sitting that stopped before its end: the next one reads again
-    _go(home, FakeClient(), Unread(RECORD, None))
-    assert _file(home, "Records.eml")["walled"] is True
-    assert said == [f"monitor {home.name} privilege_settings_{said_as}"] * times
+    _go(home, FakeClient(), Answered(RECORD, None if error else PRIVILEGE))
+    assert bool(_file(home, "Records.eml").get("walled")) is bool(error)
+    assert said == [f"monitor {home.name} privilege_settings_{word}" for word in said_as]
 
 
 def test_record_json_carries_the_seats_record(tmp_path: Path) -> None:

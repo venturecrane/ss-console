@@ -258,11 +258,9 @@ def _prepare(reader: Reader, matter_dir: Path, out: Path, records: Path, seat: A
     chronology = str((row.get("envelope") or {}).get("lane") or "") == "medchron"
     entries = lay_out(matter_dir, records, tools, own_records=not chronology)
     record = read_record(seat, reader.matter, reader.work)
-    told = reader.work / PRIVILEGE_TOLD
-    if record["_privilege_error"] and not told.exists():  # every saved email is walled for a fault of ours: SMD's
+    if record["_privilege_error"]:  # every saved email is walled for a fault of ours: SMD's
         why = "missing" if record["_privilege_error"] == MISSING else "unread"
-        if smd_page(f"monitor {out.parent.name} privilege_settings_{why}"):
-            told.touch()
+        smd_page(f"monitor {out.parent.name} privilege_settings_{why}")
     (reader.work / WALL).write_text(json.dumps(wall_inputs(record)), encoding="utf-8")  # the worker's reads wall too
     wall(entries, record)
     covered: set[str] = set()
@@ -358,8 +356,6 @@ def probe(home: Path, matter: str) -> list[str]:
     return sorted(str(p) for p in folder.rglob("*") if p.is_file() and p.name != ".lock") if folder.is_dir() else []
 
 
-#: Kept once SMD is told, for this request, that the firm's privilege settings are missing or did not load.
-PRIVILEGE_TOLD = "privilege.told"
 #: How long one ``prepare`` call from bin/ops-monitor may wait on its batches before it ends ``continue``.
 SITTING_S = 3000.0
 
