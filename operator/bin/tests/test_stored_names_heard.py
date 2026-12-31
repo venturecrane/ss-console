@@ -280,3 +280,15 @@ def test_a_proof_run_is_pulled_from_either_folder(tmp_path: Path, there: list[st
     )  # fmt: skip
     assert done.returncode == 0, done.stderr
     assert (dest / A / "proof.json").read_text() == found
+
+
+def test_the_seats_list_of_names_agrees_with_this_one() -> None:
+    """The seat keeps its own pairs (``records_contract.both_names``), which this program cannot import on every
+    machine it runs on. FALSIFIER: give one name another meaning in either."""
+    sys.path.insert(0, str(OPERATOR / "connectors" / "_contract"))
+    from records_contract import both_names
+
+    outside = seat_names.FIELDS
+    assert {new: both_names.FIELDS.get(new) for new in outside} == outside
+    inside = {new: known for new, known in both_names.WORDS.items() if new in seat_names.CODES}
+    assert inside == {new: known for new, known in seat_names.CODES.items() if new != seat_names.WAITING_NEW}
