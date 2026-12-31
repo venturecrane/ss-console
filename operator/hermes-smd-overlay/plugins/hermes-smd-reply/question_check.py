@@ -11,10 +11,9 @@ The standing rule (the Captain, after A&P 2026-11-23): any message we cause in
 an attorney's thread asks nothing. An in-turn reply on a law-firm seat that
 asks its reader a question, offers choices or asks for a confirmation
 (``shared.firm_question``) is held and redrafted as statements of what was or
-will be done, or as ``firm_question.LOOK_INTO`` alone (always, when the matter
-is unclear), which pages SMD when it goes. Past its cap the model is told to
-send exactly that line, and a hold left unsent pages SMD as
-``reply_held:firm_question``.
+will be done, or left unanswered for whoever finishes the email (always, when the
+matter is unclear, and past its cap; ``shared.silence.HAND_OVER``). A hold left
+unsent pages SMD as ``reply_held:firm_question``.
 
 Not checked: a bound reply (a job's delivery, an SMD note, a chronology hold's
 one question: words the broker or a job wrote), a reply to SMD's own address,
@@ -22,7 +21,7 @@ a seat of any other vertical, and every line of the turn's required blocks
 (code's words).
 
 The rule has no exception. A matter is never guessed: "which matter" becomes the
-look-into sentence with SMD paged.
+email handed over (``shared.silence.HAND_OVER``).
 """
 
 from __future__ import annotations
@@ -42,9 +41,7 @@ _plugin: ModuleType = sys.modules[_PACKAGE]
 _QUESTION_HOLDS = held_notice.HoldCounter()
 
 #: The hold reason; its cap is ``firm_question.MAX_REDRAFTS``, and past it the
-#: model is told to send exactly ``firm_question.LOOK_INTO`` and nothing else
-#: (``firm_question.AT_CAP``: A&P authors no held notice, so silence would be
-#: all the attorney got).
+#: model is told to hand the email over (``firm_question.AT_CAP``).
 QUESTION_HOLD_REASON = "firm_question"
 #: The counter's key for an email with no id (``HoldCounter.note`` counts
 #: nothing for an empty key, so the cap would never fire).

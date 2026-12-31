@@ -153,9 +153,12 @@ class Clock:
         return box["value"]
 
 
-#: The one sentence the Operator sends the person when a render still does not
-#: finish on its second try (the overlay's ``reply_could_not.LOOK_INTO``).
-LOOK_INTO = "Let me look into that. I'll reply in this thread."
+#: What the Operator does with an email whose document this tool will not file: nothing is sent, and one tool
+#: call hands the email over (the overlay's ``shared.silence.HAND_OVER``, which this package cannot import).
+HAND_OVER = (
+    "send the person no reply to this email, finish anything else it asks for, then call hand_over_email with a "
+    "short note of what you did and what is left, and end the turn."
+)
 
 
 def not_filed(exc: OutOfTime) -> str:
@@ -163,7 +166,7 @@ def not_filed(exc: OutOfTime) -> str:
     return (
         f"Not filed: {exc.stage} did not finish within {exc.seconds:.0f} s of this call, so it was stopped "
         "before the 300 s tool limit. Nothing was sent to the matter, and calling render_docx_draft once "
-        f'more with the same draft is safe. If that call stops too, reply only "{LOOK_INTO}" Never file a '
+        f"more with the same draft is safe. If that call stops too, {HAND_OVER} Never file a "
         ".txt in place of the Word document and never ask the attorney to paste the text into a template."
     )
 
@@ -216,8 +219,8 @@ __all__ = [
     "CHECKING",
     "FILING",
     "FILING_WINDOW_MIN",
+    "HAND_OVER",
     "LISTING",
-    "LOOK_INTO",
     "READING",
     "RENDERING",
     "checked",

@@ -18,7 +18,7 @@ from dataclasses import replace
 
 import pytest
 
-from shared import act_broker, firm_question, reply_reader, rule_dispatch, smd_owed
+from shared import act_broker, firm_question, reply_reader, rule_dispatch, silence, smd_owed
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT
 from shared.pending_acts import PENDING_ACTS, WHICH_QUESTION
 from tests.conftest import load_plugin
@@ -635,18 +635,18 @@ def firm(plugin):
 
 def test_on_a_firm_seat_the_act_can_be_put_to_the_administrator_again(firm):
     """FALSIFIER: exempt only an act this session proposed. The re-ask is then held for asking, and at its cap the
-    model is told to send the look-into line, which the other check refuses: the administrator hears nothing."""
+    model is told to say nothing, which leaves the act unput: the administrator hears nothing."""
     mod, state, send = firm
     state["pending"] = [_act()]
     state["reader"].says = {ACT: YES}
     block = _act()["readback"]
     _turn(mod, ADMIN, "ok, thanks")
-    assert block in send(firm_question.LOOK_INTO), "the act's own sentence is owed"
+    assert block in send("Understood."), "the act's own sentence is owed"
     extra = f"Happy to.\n\n{block}\n\nWhich calendar do you use?"
     refused = send(extra)
     assert "Which calendar do you use?" in refused and block in refused
     capped = send(extra, attempt=firm_question.MAX_REDRAFTS + 1)
-    assert block in capped and firm_question.LOOK_INTO not in capped
+    assert block in capped and silence.HAND_OVER not in capped
     # What it is told to send goes, as does the sentence among statements, in either part.
     for body in (block, f"Happy to. {block}", f"Nothing is deleted yet.\n\n{block}\n\nThanks,"):
         assert send(body) == ""

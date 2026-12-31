@@ -13,8 +13,8 @@ The rule was skill prose until now, and prose did not hold. This reads the
 reply's own words, once, before it goes: :func:`question_in` returns the first
 sentence that asks the reader something, or ``""``. The relay
 (``plugins/hermes-smd-reply/relay_checks.question_held``) holds such a reply and
-tells the model to redraft it as statements, or as :data:`LOOK_INTO` alone,
-which pages SMD when it goes (``shared.reply_could_not``).
+tells the model to redraft it as statements, or to leave the email unanswered
+for whoever finishes it (``shared.silence.HAND_OVER``).
 
 A FALSE HOLD IS WORSE THAN A MISSED QUESTION: a held delivery to an attorney is
 silence where the work should be. So every ask pattern is narrow, and each has a
@@ -57,7 +57,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Iterable
 
-from shared.reply_could_not import LOOK_INTO
+from shared.silence import HAND_OVER
 
 _QUOTE_START_RE = re.compile(
     r"^\s*(?:on\b.{0,200}\bwrote:\s*$|-{2,}\s*original message\s*-{2,}|from:\s)",
@@ -274,8 +274,7 @@ def question_in(text: str, blocks: Iterable[str] = ()) -> str:
 
 #: The seat verticals whose staff are never asked a question.
 FIRM_VERTICALS = frozenset({"law-firm"})
-#: Redrafts a hold quotes the question for; after them the model is told to send
-#: :data:`LOOK_INTO` and nothing else.
+#: Redrafts a hold quotes the question for; after them the model is told to hand the email over.
 MAX_REDRAFTS = 2
 #: What the model reads on a hold under the cap.
 REDRAFT = (
@@ -288,18 +287,16 @@ REDRAFT = (
     "never ask whose or which. A request for a different document or another matter is a new request, routed "
     "on its own. "
     "Never guess which matter is meant: if the "
-    "matter is unclear, or no reading of the request is plain, the whole reply is exactly: "
-    + LOOK_INTO
+    "matter is unclear, or no reading of the request is plain, do not draft again: " + HAND_OVER
 )
 #: Added when the turn has required sentences.
 KEEP_BLOCKS = (
     " Keep every required sentence of this turn exactly as written, each as its own paragraph."
 )
-#: What the model reads past the cap: one line, and nothing else, so the person
-#: is never left with silence.
+#: What the model reads past the cap: the email is handed over, unanswered.
 AT_CAP = (
     "firm_question: nothing was sent. This reply has been held too many times for asking the firm a question. "
-    "Draft it once more with exactly this line as the whole body, nothing else: " + LOOK_INTO
+    "Do not draft it again: " + HAND_OVER
 )
 
 
@@ -323,7 +320,7 @@ def _drop_sentence(text: str, sentence: str) -> str:
 #: Added when the reply may ask about an act held for a go-ahead.
 KEEP_ACT = " The one question it may ask is about the action waiting for a go-ahead, in these words and no others: {act}"
 #: Past the cap on a turn that must put a held act to the person: that sentence is the whole reply, never
-#: :data:`LOOK_INTO`, or the administrator never hears that something waits on them.
+#: silence, or the administrator never hears that something waits on them.
 AT_CAP_ACT = (
     "firm_question: nothing was sent. This reply has been held too many times for asking the firm something else. "
     "Draft it once more with exactly this as the whole body, nothing else: {act}"
@@ -359,7 +356,7 @@ def hold(
     but SMD's own address, is read; ``say`` is the turn's required blocks (a
     ``turn_says.FORBID`` entry is not a block). ``count`` notes this email's hold
     and returns how many it has had; past :data:`MAX_REDRAFTS` the detail is
-    ``stop_detail``, which tells the model to send :data:`LOOK_INTO` alone, or
+    ``stop_detail``, which tells the model to hand the email over, or
     :data:`AT_CAP_ACT` when the reply is to ask about a held act."""
     from shared.heartbeat import _is_smd_address
     from shared.turn_says import FORBID, html_lines
@@ -394,7 +391,6 @@ def hold(
 __all__ = [
     "AT_CAP",
     "FIRM_VERTICALS",
-    "LOOK_INTO",
     "MAX_REDRAFTS",
     "REDRAFT",
     "hold",

@@ -230,16 +230,16 @@ def test_an_open_item_of_another_kind_does_not_stand_for_the_papers(seat, off, k
     assert sorted(r["kind"] for r in owed(seat["db"])) == sorted([kind, smd_owed.KIND_RECORDS])
 
 
-def test_a_draft_refused_then_papers_in_one_email_are_each_owed_and_the_draft_closes_only_its_own(seat):
-    """The switch is on: the refused draft keeps the email from the workspace, so the papers are SMD's too, and
-    stay SMD's when a corrected draft is accepted."""
+def test_a_draft_refused_then_papers_in_one_email_each_have_their_own_holder(seat):
+    """The papers go to the workspace, told that SMD has the refused draft; the draft's item closes on its own job."""
     append = seat["broker"].ledger.append
     draft = {"document_class": "memo", "matter_number": "100123", "refusal_code": "not_a_handed_code"}
     assert smd_owed.record(seat["db"], append, smd_owed.KIND_DRAFTING, RFC, "a draft was refused", **draft)
     got = submit(seat["broker"])
-    assert (got["code"], got["smd_told"]) == ("with_smd", True)
+    assert got["handed_to_workspace"] is True
     assert smd_owed.close_for_task(seat["db"], RFC, "memo", "100123", "job-1") == 1
-    assert [r["kind"] for r in owed(seat["db"]) if r["closed_at"] is None] == [smd_owed.KIND_RECORDS]
+    (row,) = [r for r in owed(seat["db"]) if r["closed_at"] is None]
+    assert row["reason"] == handover.REQUEST
 
 
 def test_an_open_hand_over_row_holds_the_email_and_a_closed_one_does_not(seat, monkeypatch):

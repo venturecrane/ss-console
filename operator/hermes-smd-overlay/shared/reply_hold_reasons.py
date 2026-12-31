@@ -62,7 +62,8 @@ REPLY_HOLD_REASONS = frozenset(
 
 #: Holds that are NOT a person going unanswered (the heartbeat's shortfall
 #: rule). ``duplicate_reply``: a reply to that message already went out, and
-#: this second draft was the extra one. ``matter_files_review_rejected``: SMD
+#: this second draft was the extra one, or the email was handed over and
+#: its one reply is someone else's to send. ``matter_files_review_rejected``: SMD
 #: itself rejected the reply in review (only ``python -m
 #: shared.matter_file_review reject``, run as root, writes it). Paging SMD about
 #: its own decision told the Captain "a check held it, reason other, no request

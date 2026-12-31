@@ -28,7 +28,6 @@ from tests.test_drafting_add_to_request import (
     _indexed,
 )
 
-LOOK = "Let me look into that. I'll reply in this thread."
 MATTER_ID = "b041dd06-30a4-4c1f-912b-27724bd77a64"
 RUNNING = "01J0000000000000000000RUNN"
 
@@ -93,8 +92,8 @@ def _submit(mod) -> dict:
     "code",
     ["prior_filed_by_smd", "prior_several_drafts", "revision_underway", "revision_partly_filed"],
 )
-def test_a_hold_for_smds_hand_says_the_operator_owns_the_follow_up(lanes, code) -> None:
-    """FALSIFIER: drop ``hand_say`` from ``refusal_say`` and the reply is the
+def test_a_hold_for_smds_hand_says_nothing(lanes, code) -> None:
+    """FALSIFIER: drop ``HAND_CODES`` from ``refusal_say`` and the reply is the
     fresh-draft acknowledgment, a promise of a new draft nobody is making."""
     mod, mp = lanes
     _use(
@@ -102,7 +101,7 @@ def test_a_hold_for_smds_hand_says_the_operator_owns_the_follow_up(lanes, code) 
         mp,
         _Broker({"ok": True, "accepted": False, "code": code, "reason": "x", "smd_told": True}),
     )
-    assert _submit(mod)["say"] == LOOK
+    assert _submit(mod)["say"] == mod.SAY_NONE
 
 
 def test_a_hold_not_recorded_as_owed_says_nothing(lanes) -> None:
@@ -130,7 +129,7 @@ def test_the_email_also_reaches_the_draft_still_running(lanes) -> None:
     }
     broker = _use(mod, mp, _Broker(answer))
     out = _submit(mod)
-    assert out["say"] == LOOK
+    assert out["say"] == mod.SAY_NONE
     assert [(a["job_id"], a["about_filed"], a["words"]) for a in broker.adds] == [
         (RUNNING, True, WORDS)
     ]
@@ -167,7 +166,7 @@ def test_an_addition_whose_thread_holds_filed_documents_submits_it_too(lanes) ->
     added = {"filed_in_thread": True, "matter_id": MATTER_ID}
     broker = _use(mod, mp, _Broker(hold, added))
     out = json.loads(mod.drafting_task_add_to_request({"job_id": JOB}, session_id=SESSION))
-    assert out["result"] == "applied" and out["say"] == LOOK
+    assert out["result"] == "applied" and out["say"] == mod.SAY_NONE
     assert len(broker.submitted) == 1 and broker.submitted[0]["matter"]["id"] == MATTER_ID
     assert broker.submitted[0]["request_ref"] == LATER
     assert len(broker.adds) == 1  # the addition is not carried a second time

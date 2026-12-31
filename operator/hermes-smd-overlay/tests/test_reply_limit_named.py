@@ -20,7 +20,7 @@ from typing import Any
 
 import pytest
 
-from shared import reply_could_not
+from shared import reply_could_not, silence
 from shared.recipient_classifier import RecipientClass
 from tests.test_relay_steps import SENDER, _Cfg, _held, _origin, mod  # noqa: F401 - the fixture
 
@@ -109,15 +109,15 @@ def test_the_limit_rule_counts_its_redrafts_apart_from_other_holds(mod: Any) -> 
         mod.relay_checks._SAY_HOLDS.note(origin.message_id)
     _limit(mod, origin, SENDER, LIMIT_REPLIES[0], "")
     detail = next(c[2]["_detail"] for c in mod.calls if c[0] == "_held")
-    assert detail != mod.notice.LIMIT_STOP and reply_could_not.LOOK_INTO in detail
+    assert detail != mod.notice.LIMIT_STOP and silence.HAND_OVER in detail
 
 
-def test_a_reply_stating_a_limit_is_held_with_the_sentence_to_use(mod: Any) -> None:  # noqa: F811
+def test_a_reply_stating_a_limit_is_held_and_the_email_handed_over(mod: Any) -> None:  # noqa: F811
     origin = _origin()
     held = _limit(mod, origin, SENDER, LIMIT_REPLIES[1], "")
     assert held is True and _held(mod) == ["limit_named"]
     detail = next(c[2]["_detail"] for c in mod.calls if c[0] == "_held")
-    assert reply_could_not.LOOK_INTO in detail and "my document reader cannot open" in detail
+    assert silence.HAND_OVER in detail and "my document reader cannot open" in detail
 
 
 def test_the_html_part_is_read_too(mod: Any) -> None:  # noqa: F811
@@ -159,7 +159,8 @@ def test_the_hold_notice_carries_the_relay_detail(mod: Any) -> None:  # noqa: F8
     text = mod.notice.render(
         mod.notice.HoldNotice("limit_named", SENDER, "m", 2, "limit_named: say the sentence")
     )
-    assert "Draft it again" in text and "limit_named: say the sentence" in text
+    assert "Do as the note below says" in text and "limit_named: say the sentence" in text
+    assert "Do not draft this reply again." not in text
     stop = mod.notice.render(
         mod.notice.HoldNotice("limit_named", SENDER, "m", 3, mod.notice.LIMIT_STOP)
     )

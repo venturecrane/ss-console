@@ -90,9 +90,9 @@ me these" sitting inside a document, submits nothing.
      sentence, with no promise of your own.
    - **Another question in the same email that needs the matter's file** ("and
      is the police report in there?") is answered only from `get_matter_layouts`
-     (the matter's recorded fields). When those do not answer it, write exactly
-     "Let me look into that. I'll reply in this thread." as its own paragraph for
-     it. Never open, search or list the matter's documents to answer it.
+     (the matter's recorded fields). When those do not answer it, hand the
+     email over: send no reply to it and call `hand_over_email` with a short note of what you
+     did and what is left. Never open, search or list the matter's documents to answer it.
 4. **Stop.** Do not search a file, open a document, quote a page or a date, or say
    what the matter holds in this turn. The workspace does that, under checks this
    turn does not have.

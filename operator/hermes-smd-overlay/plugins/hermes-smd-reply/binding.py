@@ -37,6 +37,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from shared import firm_captions, inbound, msgraph_broker
+from shared.tool_registration import register_wrapped_tool
 from shared.turn_sources import (
     HANDOFF_SENDER,
     TASK_KIND,
@@ -348,6 +349,21 @@ TOOL_DESCRIPTION = (
     "job_id too: the broker answers with a NEW message to the recipient it sets instead of a "
     "thread."
 )
+
+
+def register(ctx: Any) -> None:
+    """The verified reply binding's one tool. It names an email, never a person; the broker decides who that is."""
+    register_wrapped_tool(
+        ctx,
+        name=TOOL_NAME,
+        toolset="reply",
+        schema=TOOL_SCHEMA,
+        handler=handle_tool,
+        requires_env=["SMD_WORKSPACE_BROKER_SOCKET"],
+        description=TOOL_DESCRIPTION,
+        emoji="",
+    )
+
 
 #: Tools a demand or drafting job's completion wake may never call: every
 #: send. The bound reply
