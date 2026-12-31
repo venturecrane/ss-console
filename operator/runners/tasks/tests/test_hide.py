@@ -421,6 +421,44 @@ def test_a_place_asked_to_be_looked_at_wrongly_is_said(tmp_path: Path) -> None:
     assert not hidden.look(tmp_path, tmp_path / "a.pdf", tmp_path / "p.json", said.append) and "no page 4" in said[0]
 
 
+def strokes() -> Any:
+    """The number drawn as lines and nothing else: no text, no picture."""
+    doc = typed(secret="")
+    for n in range(8):
+        x = PLACE.x0 + 10 * n
+        doc[0].draw_polyline([(x, 142), (x + 6, 142), (x, 147), (x + 6, 147), (x, 153)], width=1.2)
+    return doc
+
+
+HELD: dict[str, Callable[[], Any]] = {
+    "text": typed,
+    "text under a bar": lambda: made.covered(typed()),
+    "lines": strokes,
+    "a picture": lambda: scanned(ocr=""),
+    "a picture with its words": scanned,
+}
+
+
+@pytest.mark.parametrize("name", HELD)
+def test_whatever_the_page_held_there_only_the_painted_picture_is_left(name: str, tmp_path: Path) -> None:
+    before = HELD[name]()
+    assert (SECRET in before[0].get_text()) == (name not in ("lines", "a picture"))
+    first = typed()
+    first.insert_pdf(before)  # and the page before it is not touched
+    got = do(tmp_path, saved(first), {"2": [{"box": share(PLACE), "why": WHY}]})
+    assert got.ok, got.said
+    with pymupdf.open("pdf", got.data) as new:
+        assert SECRET in new[0].get_text() and not new[0].get_images()
+        assert new[1].get_text().strip() == "" and not new[1].get_drawings() and not new[1].search_for(SECRET[-4:])
+        assert [kind for kind, _box in new[1].get_bboxlog()] == ["fill-image"]
+        new.delete_page(0)
+        alone = bytes(new.tobytes(garbage=3))
+    assert attacked(alone) == [] and len(pictures(got.data)) == 1
+    [place] = got.record["pages"]["2"]["places"]
+    for at in ("printed", "close_up"):
+        assert written_in(np.asarray(Image.open(place[at]).convert("L"))) == 0
+
+
 # -- what is not done ---------------------------------------------------------------------------------------------------
 
 
