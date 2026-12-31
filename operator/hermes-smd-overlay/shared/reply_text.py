@@ -55,11 +55,24 @@ _LONE_HEADER = re.compile(
 )
 _HEADER_FOLLOW = re.compile(r"^\s*\**(sent|date|to|subject|cc|bcc):\**\s*", re.IGNORECASE)
 _HEADER_LOOKAHEAD = 4
-#: Where :func:`own_words` stops though :func:`quote_header` does not: a header with no second field, any forward mark.
-_ANY_HEADER = re.compile(r"^\s*(?:-{2,}.*forwarded|\**from:\**\s)", re.IGNORECASE)
 #: The signature separator, per RFC 3676 section 4.3: a line of exactly "-- ", its space often lost.
 _SIGNATURE = re.compile(r"^--\s*$")
 _MARKS = re.compile(r"^\s*((?:>\s?)+)")
+
+
+# What :func:`own_words` reads a mail program's own lines by: their shape, in any language, never their words.
+# "-----Message d'origine-----", or a line drawn across the page.
+_RULE = re.compile(r"^\s*(?:--(?=.*[^\s-])|(?:_{5,}|-{5,})\s*$)")
+_LONE_FROM = re.compile(r"^\s*\**from:\**\s", re.IGNORECASE)
+_LABEL = re.compile(r"^\W*[^\W\d][^:\uff1a]{0,30}[:\uff1a]\W*\w")
+_ADDRESS = re.compile(r"<[^<>@\s:]{1,99}@[^<>@\s:]{1,99}>")
+_ANY_ADDRESS = re.compile(r"[^\s<>@:]{1,99}@[^\s<>@:]{1,99}\.\w")
+_YEAR = re.compile(r"(?<!\d)(?:19|20)\d\d(?!\d)")
+_CLOCK = re.compile(r"(?<!\d)\d{1,2}[:.h]\d\d(?!\d)")
+_COLON_END = re.compile(r"[:\uff1a]\**\s*$")
+_SENTENCE_END = re.compile(r"(?<![ap]\.m)[.!?:\uff1a]\s*$", re.IGNORECASE)
+#: How many lines a header may be wrapped over, the blank ones among them counted.
+_WRAPS = 5
 
 
 def quote_header(lines: list[str], index: int) -> int:
@@ -160,14 +173,79 @@ def split_reply(body: str) -> tuple[str, str]:
     return "\n".join(own).strip(), "\n".join(newest).strip()
 
 
-def own_words(body: str) -> str:
-    """What the writer wrote new in this email: above the quote, and between and under its ``>`` lines. Nothing quoted
-    is new, an earlier email of their own included; nor is what stands below a header or a signature."""
-    own: list[str] = []
-    for line in split_reply(body)[0].splitlines():
-        if _ANY_HEADER.match(line) or _SIGNATURE.match(line):
+def _dated(text: str) -> bool:
+    return bool(_YEAR.search(text) and _CLOCK.search(text))
+
+
+def _attribution(lines: list[str], end: int) -> int | None:
+    """Where the "On <when>, <who> wrote:" that ends at ``end`` starts, however it is wrapped; None when that line ends
+    none. It is read by its shape: a colon last, and before it an address in ``<>``, or a year and a time."""
+    if not _COLON_END.search(lines[end]):
+        return None
+    if _dated(lines[end]):
+        return end
+    start = None
+    for at in range(end, max(end - _WRAPS, 0) - 1, -1):
+        if at < end and _SENTENCE_END.search(lines[at]):
             break
-        own.append(line)
+        # Joined with nothing between: an address is wrapped inside its own marks.
+        if _ADDRESS.search("".join(ln.strip() for ln in lines[at : end + 1])):
+            start = at if start is None else start
+        if _dated(" ".join(lines[at : end + 1])) and (start is not None or lines[end - 1].strip()):
+            return at
+    return start
+
+
+def _header_block(lines: list[str], index: int) -> bool:
+    """Whether a "From / Sent / To" block starts here, whatever its labels are called: labelled lines on end, with an
+    address or a year and a time in them."""
+    block = lines[index : index + _WRAPS]
+    size = next((i for i, ln in enumerate(block) if not _LABEL.match(ln)), len(block))
+    held = "\n".join(block[:size])
+    return size > 1 and bool(_ANY_ADDRESS.search(held) or _dated(held))
+
+
+def _history(lines: list[str]) -> int:
+    """The first line of what is under the writer's own words: the first sign of a quoted or forwarded message, marked
+    or not."""
+    wrapped = {_attribution(lines, i) for i in range(len(lines))}
+    for i, line in enumerate(lines):
+        if i in wrapped or _opens_quote(lines, i) or _RULE.match(line) or _LONE_FROM.match(line):
+            return i
+        if _header_block(lines, i):
+            return i
+    return len(lines)
+
+
+def _between(lines: list[str]) -> list[str]:
+    """What they wrote between the lines they quote: only where the mail program marked every quoted line, and theirs
+    stand between marked ones with a blank line on each side. A half line it wrapped and left unmarked has none."""
+    first = next((i for i, ln in enumerate(lines) if _QUOTE_LINE.match(ln)), len(lines))
+    theirs: list[str] = []
+    waiting: list[str] = []
+    for before, line in zip(["", *lines[first:]], lines[first:], strict=False):
+        marked = _QUOTE_LINE.match(line) is not None
+        if line.strip() and before.strip() and marked != (_QUOTE_LINE.match(before) is not None):
+            return []
+        if marked:
+            theirs, waiting = theirs + waiting, []
+        else:
+            waiting.append(line)
+    return theirs if _history(theirs) == len(theirs) else []
+
+
+def _above_signature(lines: list[str]) -> list[str]:
+    return lines[: next((i for i, ln in enumerate(lines) if _SIGNATURE.match(ln)), len(lines))]
+
+
+def own_words(body: str) -> str:
+    """What the writer wrote new in this email: what stands above the first sign of an earlier message, and what they
+    wrote between its marked lines (:func:`_between`). Nothing else below that sign is theirs, marked or not, an earlier
+    email of their own included. Where it cannot be told whose a line is, it is left out: a person's words may keep a
+    rule, and another person's must not."""
+    lines = body.splitlines()
+    at = _history(lines)
+    own = [*_above_signature(lines[:at]), *_above_signature(_between(lines[at:]))]
     return "\n".join(own).strip()
 
 

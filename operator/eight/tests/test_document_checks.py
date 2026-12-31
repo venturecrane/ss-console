@@ -597,6 +597,9 @@ def test_one_that_is_not_as_asked_for_is_told_to_smd_and_stops_no_other(stand: S
     stand.does["worker"] = taught(stand, odd, STATED, LESSON)
     assert stand.go() == "filed" and stand.replies() == ["It is noted."] and dropped(stand) == [1]
     assert [r["rule"] for r in stand.seat.taught] == ["Date first.", "Short words."]
+    assert all(r["after_reply"] is True for r in stand.seat.taught), (
+        "the seat would hold its sentence for a later reply"
+    )
 
 
 @pytest.mark.parametrize(

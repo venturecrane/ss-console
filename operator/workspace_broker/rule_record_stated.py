@@ -26,7 +26,8 @@ hands the answer over with the rule; the rest wait for the sweeper. The same wor
 
 A no says two things. ``technical``: the write failed, and SMD is paged. ``to_smd``: nothing failed, but the rule is
 not one the seat records, so it goes to SMD to record by hand. With neither, it is not theirs to state or not their
-words. Nobody is ever written to about something learned.
+words. Nobody is ever written to about something learned, or about a rule handed over ``after_reply``: the asker says
+that the reply to its email has gone, so there is no reply left for the sentence.
 """
 
 from __future__ import annotations
@@ -178,6 +179,7 @@ def _item(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     payload = {k: str(request.get(k) or "") for k in ("about", "whose", "reader", "matter")}
     payload |= {"key": rule_held.key_of(source, proof or [rule], about_emails), "email": email, "proof": proof}
     payload |= {"own_text": own[:OWN_MAX], "how": how, "evidence": evidence}
+    payload |= {"after_reply": bool(request.get("after_reply"))}
     item = {"sender": sender, "rule": rule, "payload": payload, "no": ""}
     try:
         item["subject"] = _subject(broker, ref, sender, request, person)

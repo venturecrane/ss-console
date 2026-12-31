@@ -471,6 +471,7 @@ def walks(root: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Walk]:
         route = SimpleNamespace(
             TOOLS="", settings={}, ours=lambda: "ok", lay=lambda _n: "ok",
             finish=lambda walk=walk: walk.pick("delivered", finish.NEW_EMAIL, reply.PAPERS_SINCE),
+            unfit=lambda: "refused: a line of it is empty",  # a fit one only names fewer steps
             sent_back=lambda *_a, walk=walk: "" if _a else walk.pick("", "refused: it names no matter"),
         )  # fmt: skip
         with monkeypatch.context() as m:

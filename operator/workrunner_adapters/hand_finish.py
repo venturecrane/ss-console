@@ -63,10 +63,11 @@ class Hand(Route):
                              f"one name: {', '.join(twice)}. Hand back one, and name it alone in the reply.")  # fmt: skip
         return plan
 
-    def _true_now(self, row: Row, record: dict[str, Any]) -> dict[str, Any]:
+    @staticmethod
+    def true_now(rec: Record, seat: Any, row: Row, record: dict[str, Any]) -> dict[str, Any]:
         """As the person wrote it: nobody here goes over it again. A look the system had already is used."""
-        had = reply.LAST_LOOK in self.rec.state["said"] and (self.rec.home / reply.SINCE).exists()
-        return super()._true_now(row, record) if had else record
+        had = reply.LAST_LOOK in rec.state["said"] and (rec.home / reply.SINCE).exists()
+        return Route.true_now(rec, seat, row, record) if had else record
 
 
 @contextmanager

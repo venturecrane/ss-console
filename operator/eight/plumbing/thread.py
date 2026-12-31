@@ -12,7 +12,6 @@ from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
 
-from tasks.wording_rules_store import LEARNED, OPERATOR_EMAILS
 from eight.plumbing import AFTER_CLAIM, REQUEST_DIR, THREAD_FILES, Row, Seat, ops
 
 Say = Callable[[str], None]
@@ -172,10 +171,11 @@ def lay(seat: Seat, home: Path, row: Row, say: Say) -> bool:
 
 def person(seat: Seat, file: Path, name: str, who: str, say: Say) -> None:
     """How ``who``, an address or a name of the seat's or the roster's, likes to be written to. Stops nothing."""
+    from tasks.wording_rules_store import LEARNED, OPERATOR_EMAILS  # here: the seat's own tests read this module too
+
     if not (got := ops.knowledge_for(seat, work=OPERATOR_EMAILS, person=who))["ok"]:
         got = {"standards": [], "relationships": [], "unread": ["all"], "notes_unread": got["error"]}
-    unread = f"- [{EVERY_EMAIL}, NOT READ] Such rules could not be read, not known to be none."
-    lines = [unread] if got["unread"] else []
+    lines = [f"- [{EVERY_EMAIL}, NOT READ] Such rules could not be read, not known to be none."] * bool(got["unread"])
     for s in got["standards"]:
         whose = ("their own rule for every email" if s["own"] else EVERY_EMAIL) + ", learned" * (s["how"] == LEARNED)
         only = f"; only for reader: {s['reader']}" if s["reader"] else ""

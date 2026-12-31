@@ -8956,12 +8956,12 @@
     },
     "operator/hermes-smd-overlay/plugins/hermes-smd-audit/__init__.py::_cost_breaker": {
      "behaviour": {
-      "both": "return value:CostBreaker 96fa04dfcd7bd683 reads=1",
+      "both": "return value:CostBreaker 40090438eb8a8357 reads=1",
       "empty": "return none 74234e98afe7498f",
-      "padded": "return value:CostBreaker cdcf9cf91cdc776c reads=1",
+      "padded": "return value:CostBreaker 23b8e38af72519a1 reads=1",
       "unset": "return none 74234e98afe7498f",
-      "valid": "return value:CostBreaker 030eb5860555524e reads=1",
-      "whitespace": "return value:CostBreaker a782dfbabb1e19d0 reads=1"
+      "valid": "return value:CostBreaker 5e9b928e5e63748a reads=1",
+      "whitespace": "return value:CostBreaker 5afd87ae967f3e70 reads=1"
      },
      "calls": [
       "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
@@ -9090,12 +9090,12 @@
     },
     "operator/hermes-smd-overlay/shared/cost_breaker.py::seat_breaker": {
      "behaviour": {
-      "both": "return value:CostBreaker 96fa04dfcd7bd683 reads=1",
+      "both": "return value:CostBreaker 40090438eb8a8357 reads=1",
       "empty": "return none 74234e98afe7498f",
-      "padded": "return value:CostBreaker cdcf9cf91cdc776c reads=1",
+      "padded": "return value:CostBreaker 23b8e38af72519a1 reads=1",
       "unset": "return none 74234e98afe7498f",
-      "valid": "return value:CostBreaker 030eb5860555524e reads=1",
-      "whitespace": "return value:CostBreaker a782dfbabb1e19d0 reads=1"
+      "valid": "return value:CostBreaker 5e9b928e5e63748a reads=1",
+      "whitespace": "return value:CostBreaker 5afd87ae967f3e70 reads=1"
      },
      "calls": [
       "seat_config.slug(on_missing=\"none\", alternate=\"first\")"
@@ -9653,12 +9653,12 @@
     },
     "operator/skills/mailbox-keeper/pre_run.py::_meter": {
      "behaviour": {
-      "both": "return value:tuple ddd203b71a9bd396",
+      "both": "return value:tuple 4e7a450fc82de394",
       "empty": "return value:tuple 851dd06b78746d1e",
-      "padded": "return value:tuple 6f67c3714dc5e55a",
+      "padded": "return value:tuple f12f393486d274e1",
       "unset": "return value:tuple 851dd06b78746d1e",
-      "valid": "return value:tuple b0f4bb76c23df97b",
-      "whitespace": "return value:tuple 24fb74a882c4f78e"
+      "valid": "return value:tuple d055f95936ecabc1",
+      "whitespace": "return value:tuple 5bd369ec653ebdd2"
      },
      "calls": [
       "seat_config.slug(on_missing=\"none\", alternate=\"first\")"

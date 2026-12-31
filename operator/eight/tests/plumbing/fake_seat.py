@@ -671,8 +671,10 @@ class FakeSeat:
         reader: str = "",
         matter: str = "",
         evidence: list[dict[str, str]] | None = None,
+        after_reply: bool = False,
     ) -> dict[str, Any]:
-        self.taught.append({"rule": rule, "proof": proof, "how": how, "message_id": message_id})
+        given = {"rule": rule, "proof": proof, "how": how, "message_id": message_id}
+        self.taught.append({**given, "after_reply": after_reply})
         self._did(kept=rule)
         return {"ok": True, "accepted": True, "held": f"held-{len(self.taught)}"}
 

@@ -420,7 +420,7 @@ def test_a_rule_reaches_the_one_route_with_what_it_is_and_nothing_else(tmp_path,
     """FALSIFIER: pass the file on whole, and the workspace says who wrote it or answers the second reading itself."""
     rule = {"message_id": "M-1", "rule": "Captions go in small capitals.", "proof": ["small capitals, please"],
             "about": "layout", "kinds": ["memo"], "whose": "sender", "reader": "", "matter": "", "how": how,
-            "evidence": [{"kind": "said", "file": "fi-1"}]}  # fmt: skip
+            "evidence": [{"kind": "said", "file": "fi-1"}], "after_reply": True}  # fmt: skip
     theirs = {"owed_id": OWED, "sender": "x@firm.example", "read": "right", "held": "ab12cd34"}
     assert _ruled(tmp_path, "rule", {**rule, **theirs}) == rule
 

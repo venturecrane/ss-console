@@ -811,7 +811,6 @@ def test_a_word_in_bold_or_a_link_changes_nothing_about_the_sentence(desk, marku
         "<pre>Mine.\n\n-----Original Message-----\nFrom: Op\nTHEIRS\n</pre>",
         '<div style="white-space: pre-wrap">Mine.\nOn Mon, Dec 28, 2026 Op wrote:\nTHEIRS</div>',
         "<div>Mine.</div><hr><div><b>From:</b> Op<br>THEIRS</div>",
-        "<pre>&gt; THEIRS\n\nMine.\n\n&gt; THEIRS\n</pre>",
         "<div>Mine.</div><div>---------- Forwarded message ---------<br>From: Pat<br>THEIRS</div>",
     ],
 )
@@ -819,6 +818,16 @@ def test_quoted_words_are_never_the_senders_own(body: str) -> None:
     from workspace_broker import rule_record_verbs as verbs
 
     assert verbs._own_words(verbs._plain({"contentType": "html", "content": body})).split() == ["Mine."]
+
+
+@pytest.mark.parametrize(("kind", "own"), [("text", ["Mine."]), ("html", [])])
+def test_words_between_quoted_lines_are_theirs_only_where_the_blank_lines_show_it(kind: str, own: list[str]) -> None:
+    """The text made of an HTML body has no blank lines, so a wrapped half line of the quote would look the same."""
+    from workspace_broker import rule_record_verbs as verbs
+
+    said = "> THEIRS\n\nMine.\n\n> THEIRS\n"
+    content = f"<pre>{said.replace('>', '&gt;')}</pre>" if kind == "html" else said
+    assert verbs._own_words(verbs._plain({"contentType": kind, "content": content})).split() == own
 
 
 def test_a_plain_text_email_with_a_clear_sentence_is_recorded(desk) -> None:

@@ -45,11 +45,12 @@ BILLED_STEPS = frozenset(s + p for s in ("lead", "worker", "checker", "verdict o
     "last look"
 }
 _ROUNDS = tuple(n + p for p in ("", " again", " refused") for n in ("", " 2"))
-#: Every fix and its re-check, the Checker asked again for the rules it left out, and the Coordinator's own steps, which
-#: start no agent.
+#: Every fix and its re-check, the paper the Worker mends because the seat could not take it ("worker back"), the
+#: Checker asked again for the rules it left out, and the Coordinator's own steps, which start no agent.
 FREE_STEPS = (
     frozenset(s + r for s in ("fix", "confirm", "verdict of confirm") for r in _ROUNDS)
     | {"rules of checker" + p for p in _PASSES}
+    | {"worker back" + p for p in _PASSES}
     | {"finish", "routine"}
 )
 

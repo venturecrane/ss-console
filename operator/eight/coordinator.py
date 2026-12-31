@@ -64,8 +64,8 @@ class Coordinator:
                 self.sleep(WAIT_S)
         raise agents.Stopped(code)
 
-    def wait(self, going: Callable[[], bool]) -> None:
-        waits = 0
+    def wait(self, going: Callable[[], bool] | None = None) -> None:
+        waits, going = 0, going or (lambda: ready_made.awaited(self.rec.home, self.route.settings))
         while going():
             self.sleep(WAIT_S)
             if (waits := waits + 1) % 10 == 0:
@@ -75,10 +75,9 @@ class Coordinator:
     def step(self, name: str, page: str, own: str, *given: tuple[str, str]) -> str:
         said = self.rec.state["said"]
         if name not in said:
-            self.wait(lambda: ready_made.awaited(self.rec.home, self.route.settings))  # the work needs what is going
+            self.wait()  # the work needs what is going
             self.rec.save(step=name, stopped="")
-            code = self.settled(self.route.ours)
-            if code != "ok":
+            if (code := self.settled(self.route.ours)) != "ok":
                 raise ForSmd(code, "The Operator would not give the request to the workspace.")
             told = brief(self.rec, self.route.TOOLS, page, own, *given)
             words, at, kept = agents.run(self.rec, name, told), self.rec.home / LISTING, self.rec.home / WORKED_FROM
@@ -138,6 +137,7 @@ class Coordinator:
     def make(self, plan: str, again: str = "") -> None:
         self.rec.work.mkdir(parents=True, exist_ok=True)
         self.step("worker" + again, "worker.md", WORKER, lead := ("The Lead's plan", plan))
+        self.wait()  # a ready-made run may still be writing the paper handed back
         if "checker" + again not in self.rec.state["said"] and (back := self.route.unfit()):  # sent back once
             self.step("worker back" + again, "worker.md", WORKER, lead, (BACK, back))
         new = changes.listed(self.rec, self.route.settings, "worker" + again)

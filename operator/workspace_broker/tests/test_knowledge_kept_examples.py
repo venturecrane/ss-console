@@ -24,7 +24,7 @@ import test_rule_record_by_smd as smd
 from test_rule_retire_by_smd import _install, seat  # noqa: F401 - pytest finds the imported fixture by name
 from test_staff_rules import ATTORNEY, PARALEGAL, SECOND, Desk, _reply, roster  # noqa: F401 - the autouse roster too
 
-from workspace_broker import handover_return, rule_undo, smd_owed
+from workspace_broker import handover_return, handover_settle, rule_undo, smd_owed
 from workspace_broker.rule_said import CORRECT_ME, wording_rules_store
 
 AVERY, BLAKE = "Avery Quill", "Blake Orr"
@@ -63,8 +63,16 @@ class Kept(Desk):
         return gid
 
     def hold(self, message_id: str, rule: str, *proof: str, **over) -> dict:
-        """What the workspace hands the route: held for the second reading, or refused by code."""
-        req = {"about": "wording", "kinds": ["complaint"], "whose": "sender", "how": "learned", **over}
+        """What the workspace hands the route once its reply has gone: held for the second reading, or refused by
+        code."""
+        req = {
+            "about": "wording",
+            "kinds": ["complaint"],
+            "whose": "sender",
+            "how": "learned",
+            "after_reply": True,
+            **over,
+        }
         source = {"message_id": message_id} if message_id else {}
         return smd._root(self.broker, action="rule_record_stated", rule=rule, proof=list(proof), **source, **req)
 
@@ -281,16 +289,60 @@ def _states(desk, answer: str = "right", **over) -> str:
     return desk.keep(rb.GRAPH_ID, CHECKLIST, CHECKLIST_SAID, answer=answer, **reach)
 
 
-def test_example_6_a_stated_rule_is_kept_and_said_back_once_on_the_reply(desk) -> None:
-    kept = _states(desk)
+GOT_IT = f"Got it. From now on: {CHECKLIST} {CORRECT_ME}"
+
+
+def _is_kept_for_everyone(desk, kept: str) -> None:
     rule = desk.store()[kept]
     assert (rule["text"], rule["proof"]) == (CHECKLIST, [CHECKLIST_SAID])
     assert rule.get("how", "stated") == "stated" and not rule.get("attorney")
     assert [desk.shown(who, "discovery_response") for who in (AVERY, BLAKE)] == [[kept], [kept]]
-    text = desk.deliver(desk.hand(rb.IMID, "discovery_response"))["text"]
-    assert text == f"Hi Pat,\n\nThe letter is filed.\n\nGot it. From now on: {CHECKLIST} {CORRECT_ME}"
-    later = desk.hand("<CAlater@mail.firm.example>", "discovery_response", talk="TALK-LATER")
-    assert "From now on" not in desk.deliver(later)["text"]
+
+
+def test_example_6_a_stated_rule_is_kept_and_said_back_once_on_the_reply(desk) -> None:
+    """In an email the Operator Agent answers itself, its turn records the rule and its one reply says it."""
+    desk.email(ATTORNEY, "Hi,", CHECKLIST_SAID)
+    reach = {"about": "wording", "kinds": ["discovery_response"], "whose": "everyone", "how": "stated", "read": "right"}
+    out = desk._ask(action="rule_record_stated", rule=CHECKLIST, proof=[CHECKLIST_SAID], **reach)
+    desk.install()
+    _is_kept_for_everyone(desk, out["proposal_id"])
+    assert out["say"] == GOT_IT
+    _reply(desk, {"message_id": rb.GRAPH_ID, "comment": f"Hi Avery,\n\n{out['say']}\n\nThanks,"})
+    assert desk.written() == 1
+    for ref in (rb.IMID, "<CAlater@mail.firm.example>"):
+        assert "From now on" not in desk.deliver(desk.hand(ref, "discovery_response", talk=ref))["text"], "said twice"
+
+
+def test_example_6_a_rule_handed_over_after_the_documents_reply_is_kept_silently(desk) -> None:
+    _is_kept_for_everyone(desk, _states(desk))
+    assert "From now on" not in desk.deliver(desk.hand(rb.IMID, "discovery_response"))["text"]
+
+
+def _again(desk) -> str:
+    """The rule is kept already, and the email says it again."""
+    reach = {"how": "stated", "whose": "everyone", "kinds": ["discovery_response"]}
+    kept = desk.keep(desk.mail(ATTORNEY, CHECKLIST_SAID), CHECKLIST, CHECKLIST_SAID, **reach)
+    assert _states(desk) not in desk.store(), "one rule, however often it is said"
+    return kept
+
+
+def _over_a_lesson(desk) -> str:
+    """A lesson says it already, and now the person does."""
+    desk.corrects(CHECKLIST, CHECKLIST, kinds=["discovery_response"])
+    return _states(desk, whose="sender")
+
+
+@pytest.mark.parametrize("form", handover_settle.QUIETS)
+@pytest.mark.parametrize("kept", [_states, _again, _over_a_lesson], ids=["new", "said again", "learned before"])
+def test_a_rule_handed_over_after_the_reply_is_never_an_email_of_its_own(desk, monkeypatch, kept, form) -> None:
+    """The rule's email has its own row still open, and that row then ends with nothing to say. FALSIFIER: keep the
+    sentence for whichever reply comes next, and it goes out alone."""
+    monkeypatch.setattr(handover_settle, "quiet_ok", lambda *a: None)
+    owed = desk.hand(rb.IMID, "discovery_response")
+    assert kept(desk) in desk.store(), "the control: it is kept"
+    ended = handover_return.deliver(desk.db, None, owed, form, [], [])
+    assert ended == {"ok": True, "delivered": True} and desk.text(owed) == ""
+    assert desk.smds() == [] and desk.written() == 0
 
 
 def test_a_rule_not_yet_read_when_the_reply_goes_leaves_the_reply_as_it_was(desk) -> None:

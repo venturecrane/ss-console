@@ -127,9 +127,10 @@ def _let_go(broker: BrokerContext, row: dict[str, Any], why: str, smds: bool = T
 
 
 def _said(broker: BrokerContext, row: dict[str, Any], out: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
-    """``out`` with the sentence for the reply to the email the row came from. Nothing learned is ever spoken of."""
+    """``out`` with the sentence for the reply to the email the row came from. Nothing learned is ever spoken of,
+    nor a rule handed over once that reply had gone (``after_reply``)."""
     out, email = {k: out.get(k) for k in _KEEP}, row["payload"].get("email") or {}
-    if _learned(row) or not email.get("internet_message_id"):
+    if _learned(row) or row["payload"].get("after_reply") or not email.get("internet_message_id"):
         return {**out, "say": ""}
     rule_id, ref, db = str(out["proposal_id"]), email["internet_message_id"], str(broker.audit_db_path)
     settled = bool(out["installed_at"] or out["already_recorded"] and not out["run_id"])

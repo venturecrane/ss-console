@@ -455,6 +455,14 @@ def test_a_seat_that_keeps_no_notes_leaves_it_to_the_broker(seat, monkeypatch):
     assert (sent["about"], sent["whose"]) == (stated_rules.ABOUT_PERSON, "sender")
 
 
+def test_what_the_mail_provider_says_is_new_is_what_they_said(seat):
+    """A quote no mark of ours finds: AgentMail had cut it, and the broker reads the same text."""
+    inbound_bodies.note(MSG, f"Thanks.\n\nPat wrote\n{OLD}", "Thanks.")
+    _answered("Thanks.")
+    _sweep(seat)
+    assert "1: Thanks." in seat["asked"][0] and OLD not in seat["asked"][0]
+
+
 def test_quoted_history_is_not_theirs_and_a_cut_email_is_not_read_in_part(seat):
     body = "Thanks.\n\nOn Mon, Sam <sam@other.test> wrote:\n> Always copy me."
     inbound_bodies.note(MSG, body)
@@ -495,17 +503,18 @@ def test_a_reply_is_committed_and_on_the_ledger_before_it_is_marked(monkeypatch,
         def __getattr__(self, name):
             return lambda *_a, **_k: did.append(name)
 
-    def note_sent(*_a):
+    def reading(*_a):
         did.append("marked")
         if error:
             raise error("the index is gone")
 
     monkeypatch.setattr(relay_sent, "_plugin", Plugin())
     monkeypatch.setattr(relay_sent, "sent_metadata", lambda *_a: {})
-    monkeypatch.setattr(relay_sent.own_reply, "note_sent", note_sent)
+    monkeypatch.setattr(own_reply.request_index, "reading", reading)
     monkeypatch.setattr(relay_sent.reply_sent, "notify", lambda *_a: did.append("notified"))
     origin = InboundOrigin(sender_address=PAT, message_id=MSG, inbox_id="op@x")
-    relay_sent.sent("s", origin, "k", PAT, "", ("Hi", ""), (None, None), "m", "a", None, True)
+    who = RecipientClass.INTERNAL
+    relay_sent.sent("s", origin, "k", PAT, "", ("Hi", ""), (None, None), "m", "a", who, True)
     assert did == ["_commit_reply", "_emit_reply_event", "marked", "notified", "_discard_drafts"]
 
 

@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from eight import attach
+from eight import attach, coordinator
 from eight.finish import Route
 from eight.tests.plumbing.fake_seat import BEFORE, Killed
 from eight.tests.stand import Stand
@@ -53,6 +53,30 @@ def test_work_that_can_be_saved_goes_straight_to_the_checker(own: Stand) -> None
     own.makes()
     assert own.go() == "filed" and own.steps() == ["lead", "worker", "checker"] and own.sent().count("send_file") == 1
     assert not list((own.row_home / "staged" / "look").glob("*.json")), "a look keeps no plan"
+
+
+@pytest.mark.parametrize("again", [False, True], ids=["first", "a later email"])
+def test_the_look_waits_for_a_run_that_is_still_writing_the_paper(own: Stand, again: bool) -> None:
+    """FALSIFIER: look as soon as the Worker hands back, and it is sent again for a paper the run is just finishing."""
+    paper, going = Path(own.work()).with_name("Totals.csv"), list[bool]()
+
+    def early() -> None:
+        paper.unlink(missing_ok=True)
+        going.extend([True, True])
+        own.back("new_document", "It is there.", {"path": str(paper), "folder_name": "Work"})
+
+    def awaited(_home: Path, _settings: dict[str, Any]) -> bool:
+        if going and going.pop() and not going:
+            paper.write_bytes(b"a,b")  # the run ends
+        return bool(going)
+
+    own.patch.setattr(coordinator.ready_made, "awaited", awaited)
+    own.does["worker"] = early
+    if again:
+        own.does["worker again"] = early
+        own.does["checker"] = lambda: own.mail("One thing more.", "2026-01-05T12:30:00.000Z")
+    assert own.go() == "filed"
+    assert not [s for s in own.steps() if s.startswith("worker back")], own.steps()
 
 
 def test_a_look_that_cannot_be_had_stops_nothing(own: Stand) -> None:

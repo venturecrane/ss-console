@@ -331,7 +331,19 @@ def _stage(request: Callable[[dict[str, Any]], dict[str, Any]], owed: str, tasks
 
 
 #: What a rule is handed over with; code reads who wrote the email, and whose a lesson is, on the seat.
-RULE_KEYS = ("message_id", "rule", "proof", "about", "kinds", "whose", "reader", "matter", "how", "evidence")
+RULE_KEYS = (
+    "message_id",
+    "rule",
+    "proof",
+    "about",
+    "kinds",
+    "whose",
+    "reader",
+    "matter",
+    "how",
+    "evidence",
+    "after_reply",
+)
 #: The subcommands whose one argument is a file holding a JSON object (:func:`_of_file`).
 OF_FILE = ("deliver", "attach", "stop-open", "matter", "rule", "prefer", "correct", "usage-report")
 

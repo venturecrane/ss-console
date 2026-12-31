@@ -62,9 +62,9 @@ OPS: dict[str, Op] = {
     # already_sent; failed, unknown (ask again); refused, not_owed (never). A file that is not on its task's matter at
     # its sha256 ENDS the row
     "handover_deliver": Op("record", ONCE, {"delivered": bool, "already": bool, "reply": str}, "record", "deliver"),
-    # What an email of the request taught, for the seat to judge and keep: the same again is safe. how: stated or learned
+    # What an email taught, for the seat to judge and keep; safe again. after_reply: nobody is written to about it
     "handover_rule": Op(
-        "owed_id rule proof about how message_id? kinds? whose? reader? matter? evidence?",
+        "owed_id rule proof about how message_id? kinds? whose? reader? matter? evidence? after_reply?",
         ONCE,
         {"accepted": bool},
         "record",

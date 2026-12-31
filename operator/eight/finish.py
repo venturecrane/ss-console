@@ -54,6 +54,7 @@ names the ready-made runs there are, and where your page or a tool says `recipe`
 name. When the request names the person who signs, give that name to `library` with `--for`, and say in the plan whose
 papers the work takes. The work goes in {work}/.
 Nobody resumes you. When a tool says to wait, wait and ask it again, or hand back."""
+    true_now = staticmethod(reply.true_now)  # a person's own finish has no Worker to ask (hand_finish.py)
 
     def __init__(self, rec: Record, door: Seat) -> None:
         self.rec, self.seat = rec, door
@@ -137,7 +138,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             save.keep(home / save.PLAN, plan)
         done = save.save_all(home, self.seat, plan)
         record = {"owed_id": owed, "form": plan["form"], "files": done, "answer": [], "message": plan["message"]}
-        record = reply.true_now(self.rec, self.seat, row, plan["accepted"] | record)
+        record = self.true_now(self.rec, self.seat, row, plan["accepted"] | record)
         if (home / reply.SINCE).exists() and ops.handover_answered(self.seat, owed_id=owed).get("answered"):
             raise Stop("answered_during_the_last_look")
         save.as_they_are(self.seat, plan, done)  # always: the listing alone can take minutes
@@ -245,9 +246,9 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         thread.whole(home / "delivered.json", json.dumps({"owed_id": self.rec.row, "at": time.time(), "from": "eight"}))
 
     def _teach(self) -> None:
-        """What the client's emails taught, each given to the seat, which judges and keeps it (rule_record_stated.py), after
-        the reply: however slow the seat, nothing waits. One not settled is asked for once more; one that would be lost
-        unseen is left for SMD's hourly list (result_preferences.py)."""
+        """What the client's emails taught, each given to the seat, which judges and keeps it (rule_record_stated.py), as
+        after the reply: nothing waits for it, and nobody is written to about it. One not settled (not kept, and
+        SMD should have it) is asked for once more; one then lost unseen is on SMD's hourly list (result_preferences.py)."""
         given, done = reply.as_checked(self.rec, "rules") or [], dict(self.rec.state.get("rules") or {})
         for n, r in [*enumerate(given if isinstance(given, list) else [given], 1)] * 2:
             if done.get(str(n)):
@@ -255,9 +256,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             done[str(n)] = False
             with contextlib.suppress(Exception):  # one that is not as asked for, or got no answer, stops no other
                 named = {k: r[k] for a in OPS["handover_rule"].args.split()[1:] if (k := a.rstrip("?")) in r or k == a}
-                got = ops.handover_rule(self.seat, owed_id=self.rec.row, **named)
-                told = got.get("to_smd") or got.get("technical") or learned(r)  # refused: SMD has it, or is not to
-                done[str(n)] = bool(got["ok"] and (got["accepted"] or told))
+                got = ops.handover_rule(self.seat, owed_id=self.rec.row, **named | {"after_reply": True})
+                done[str(n)] = got["ok"] and any((got["accepted"], got.get("to_smd"), got.get("technical"), learned(r)))
             self.rec.save(rules=done)
         if lost := [{"answer": int(n), "code": "not_kept"} for n, settled in done.items() if not settled]:
             thread.whole(self.rec.home / "preferences-dropped.json", json.dumps(lost))

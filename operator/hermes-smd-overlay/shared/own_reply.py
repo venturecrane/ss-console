@@ -92,8 +92,10 @@ def _pieces(own_text: str) -> list[str]:
 
 def _said(row: dict[str, Any]) -> str:
     """What the person wrote new in this email, as the broker finds it there (``reply_text.own_words``): what they said
-    in an earlier one, quoted below, was read then. Raises when only part of it is at hand."""
-    body, text = inbound_bodies.body_for(row["vendor_message_id"]), str(row["request_text"] or "")
+    in an earlier one, quoted below, was read then. The provider's own word for what is new comes first, as it does
+    there. Raises when only part of it is at hand."""
+    mid, text = row["vendor_message_id"], str(row["request_text"] or "")
+    body = inbound_bodies.new_text_for(mid) or inbound_bodies.body_for(mid)
     if not body and text.endswith("...") and len(text) > request_index.TEXT_CHARS // 2:
         raise ValueError("the email is longer than what is kept of it")
     return reply_text.own_words(body or text)

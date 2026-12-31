@@ -85,11 +85,8 @@ def sent(
         )
         row_written = True
         # Read later, on its own thread, for what its person said that should last: after the
-        # reply is committed and on the ledger, so nothing of it can let the reply go twice.
-        try:
-            own_reply.note_sent(origin, reply_to, recipient_class, sent_id)
-        except Exception as exc:  # noqa: BLE001 - the reply is out and recorded all the same
-            logger.warning("hermes-smd-reply: not marked to be read later (%s)", type(exc).__name__)
+        # reply is committed and on the ledger, so nothing of it can let the reply go twice. Never raises.
+        own_reply.note_sent(origin, reply_to, recipient_class, sent_id)
         if prepared is not None and len(prepared.batches) > 1:
             _plugin._send_file_continuations(
                 prepared, origin, session_id=session_id, matter_ref=cited_matter_ref
