@@ -62,7 +62,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
-from . import handover
+from . import handover, owed_rows
 from .audit_ledger import _iso_utc, _ulid
 from .broker_context import BrokerContext
 
@@ -412,7 +412,7 @@ def _open_addition(db_path: str, ref: str, job_id: str) -> bool:
     except sqlite3.Error:
         logger.exception("smd_owed: the open addition items could not be read")
         return False  # recorded again rather than lost
-    return any(_ended_task(r[0]) == job_id for r in rows)
+    return any(owed_rows.ended_task(r[0]) == job_id for r in rows)
 
 
 def first_invalid(db_path: str | None, request_ref: str) -> bool:
@@ -491,16 +491,18 @@ def open_items(db_path: str) -> dict[str, Any]:
     """Every open owed item, and every delivered drafting job with a served set
     still unfiled or untold, with NO lookback: the triage lists each until it
     is closed. An owed item whose id is a delivered job (opened by
-    :func:`open_task` and delivered by hand) is closed."""
+    :func:`open_task` and delivered by hand) is closed. ``finished``: each
+    email of the last :data:`owed_rows.FINISHED_DAYS` days whose hand-over the firm's workspace ended, its reply gone when it has
+    one, and when; none with anything in ``owed``."""
     conn = _connect(db_path)
     try:
-        tasks = {
-            r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' AND name='drafting_tasks'")
-        }
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        tasks = "drafting_tasks" in tables
         owed = _without_delivered_additions(conn, conn.execute(_OPEN_SQL if tasks else _OPEN_SQL_NO_TASKS).fetchall())
         from .drafting_waiting import stranded  # imports this module: read at call time
 
         waiting = stranded(conn)
+        ended = owed_rows.finished(conn) if "handover_deliveries" in tables else {}
         delivered = (
             conn.execute(
                 "SELECT id, state, matter_number, request_ref, delivery_json FROM drafting_tasks "
@@ -511,7 +513,12 @@ def open_items(db_path: str) -> dict[str, Any]:
         )
     finally:
         conn.close()
-    return {"owed": [dict(r) for r in owed] + waiting, "owed_tasks": [_job(r) for r in delivered if _owes_a_set(r)]}
+    open_now = [dict(r) for r in owed] + waiting
+    return {
+        "owed": open_now,
+        "owed_tasks": [owed_rows.task(r) for r in delivered if owed_rows.owes_a_set(r)],
+        "finished": {ref: when for ref, when in ended.items() if ref not in {o["request_ref"] for o in open_now}},
+    }
 
 
 def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Row]) -> list[sqlite3.Row]:
@@ -519,7 +526,7 @@ def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Ro
     delivered (by hand, ``deliver_by_smd``, or resumed) is answered: dropped from the open read."""
     tables = {KIND_ADDITION: handover.DELIVERED_SQL[KIND_TASK_STOPPED], **handover.DELIVERED_SQL}
     ended = {
-        r[0]: (r[1], _ended_task(r[2]))
+        r[0]: (r[1], owed_rows.ended_task(r[2]))
         for r in conn.execute("SELECT id, kind, envelope_json FROM smd_owed WHERE closed_at IS NULL")
         if r[1] in tables
     }
@@ -530,32 +537,6 @@ def _without_delivered_additions(conn: sqlite3.Connection, owed: list[sqlite3.Ro
         except sqlite3.OperationalError:  # that lane's table is not on this seat: nothing delivered
             delivered[kind] = set()
     return [r for r in owed if not (r["id"] in ended and ended[r["id"]][1] in delivered[ended[r["id"]][0]])]
-
-
-def _ended_task(envelope_json: Any) -> str:
-    try:
-        found = json.loads(envelope_json or "{}")
-    except ValueError:
-        return ""  # unreadable: never taken as delivered, so it stays listed
-    return str(found.get("job_id") or "") if isinstance(found, dict) else ""
-
-
-def _job(row: sqlite3.Row) -> dict[str, Any]:
-    return {
-        "id": row["id"],
-        "state": row["state"],
-        "matter_number": row["matter_number"],
-        "message_ref": row["request_ref"],
-        "delivery_json": row["delivery_json"],
-    }
-
-
-def _owes_a_set(row: sqlite3.Row) -> bool:
-    try:
-        sets = (json.loads(row["delivery_json"] or "{}") or {}).get("served_sets") or []
-    except ValueError:
-        return True  # unreadable: listed, never silently dropped
-    return any(isinstance(s, dict) and (s.get("status") != "filed" or s.get("told") is not True) for s in sets)
 
 
 def matter_fields(raw: Any) -> dict[str, Any]:
