@@ -5,12 +5,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import os
 import re
 from collections.abc import Callable
 from email.utils import parseaddr
 from pathlib import Path
 from typing import Any
+
+from records_contract.whole_file import whole
 
 from document_deliverables.plumbing import AFTER_CLAIM, REQUEST_DIR, THREAD_FILES, Row, Seat, ops
 
@@ -47,23 +48,6 @@ MARKED = {
     "queued": "An email marked `a request of its own` is answered by its own run, never by you.",
     "answers": "One of ours that names the email it answers did not answer the others: read it to be sure.",
 }
-
-
-def whole(path: Path, held: str | bytes) -> None:
-    """A file replaced whole or not at all, on the disk itself, name and all, before this returns: a full disk or a kill
-    never leaves half of one to be read as all of it."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.tmp")
-    with tmp.open("wb") as f:
-        f.write(held if isinstance(held, bytes) else held.encode("utf-8"))
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, path)
-    folder = os.open(path.parent, os.O_RDONLY)
-    try:
-        os.fsync(folder)
-    finally:
-        os.close(folder)
 
 
 def read_json(path: Path, none: Any) -> Any:

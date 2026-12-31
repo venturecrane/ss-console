@@ -10,6 +10,7 @@ from typing import Any
 import pytest
 
 from document_deliverables.plumbing import cost
+from tasks import ledger
 
 SID = "00000000-0000-4000-8000-000000000001"
 
@@ -109,13 +110,13 @@ def test_a_session_is_priced_from_its_transcript_and_its_helpers(tmp_path: Path)
     with main.open("a") as f:
         f.write('{"type": "user", "message": {"content": "hello"}}\n{"cut sho')
     own, dated = "claude-opus-5-6", "claude-opus-5-6-20990101"
-    assert cost.transcript_usd(SID, tmp_path) == pytest.approx({own: 4 + 20 + 8 + 0.2, dated: 2})
+    assert ledger.session_usd(cost.PRICES, SID, projects=tmp_path) == pytest.approx({own: 4 + 20 + 8 + 0.2, dated: 2})
 
 
 def test_no_transcript_or_no_price_is_never_nothing(home: Path, tmp_path: Path) -> None:
-    assert cost.transcript_usd(SID, tmp_path) is None
+    assert ledger.session_usd(cost.PRICES, SID, projects=tmp_path) is None
     told(tmp_path / "p" / f"{SID}.jsonl", "a", "a-model-nobody-priced", output_tokens=1)
-    assert cost.transcript_usd(SID, tmp_path) is None
+    assert ledger.session_usd(cost.PRICES, SID, projects=tmp_path) is None
     got = cost.reserve(home, "lead", 0.5)
     assert got
     cost.settle_agent(got.result, SID, projects=tmp_path)
