@@ -47,7 +47,7 @@ def test_an_alert_writes_one_row_with_its_detail_clipped(tmp_path):
         broker,
         "delivery_proof_alert",
         work_kind="demand",
-        task_id="01J",
+        task_id="01J" + "0" * 22 + "A",
         attempt=2,
         code="review_held",
         detail="x" * 900,
@@ -57,7 +57,7 @@ def test_an_alert_writes_one_row_with_its_detail_clipped(tmp_path):
     assert rows == [
         {
             "work_kind": "demand",
-            "task_id": "01J",
+            "task_id": "01J" + "0" * 22 + "A",
             "attempt": 2,
             "code": "review_held",
             "detail": "x" * delivery_proof.DETAIL_MAX,

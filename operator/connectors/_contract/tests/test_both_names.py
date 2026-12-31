@@ -145,7 +145,7 @@ def test_a_text_with_no_name_of_ours_is_stored_as_it_came(raw: object) -> None:
     assert bn.stored_text(raw) is raw
 
 
-@pytest.mark.parametrize("word", bn.WORDS)
+@pytest.mark.parametrize("word", sorted(bn.WORDS))
 def test_a_word_asked_for_by_either_name_is_looked_for_by_both(word: str) -> None:
     """MUTATION: hand the word back as it was asked, and one asked by the name before misses all that is stored today."""
     was = bn.WORDS[word]
