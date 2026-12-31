@@ -9,7 +9,7 @@
  *
  *  - finisher/candidates.py reads only workspaces with `workrunner.enabled_kinds`,
  *    and an unreadable seat is a line (its work-runner branches are tested in
- *    operator/ops-machine/finisher/tests/);
+ *    operator/ops-machine/tests/);
  *  - bin/ops-coordinator-take claims once (O_EXCL), expires, caps at two
  *    attempts, honours the disk floor, starts the Document Deliverables System, keeps the
  *    one-at-a-time groups, and reports held claims once;

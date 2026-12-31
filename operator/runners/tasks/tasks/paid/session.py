@@ -87,7 +87,7 @@ class PaidSession:
 
 #: The child's variable naming where its model calls go: unset, the doorway's own client (the key in its
 #: environment, on the seat); ``wrapper``, the firm's workspace's root wrapper, which holds the key so the job
-#: never does (workrunner_adapters/wrapper_api.py; the litigation job on the workspace, 2026-12-12); ``stub``, a
+#: never does (document_deliverables/support/wrapper_api.py; the litigation job on the workspace, 2026-12-12); ``stub``, a
 #: $0 dry sitting's client, which calls nothing and shuts every other paid path in the process (stub_client.py).
 CLIENT_ENV = "TASKS_MODEL_CLIENT"
 
@@ -98,7 +98,7 @@ def env_client() -> Any:
     if not name:
         return None
     if name == "wrapper":
-        from workrunner_adapters.wrapper_api import WrapperClient  # pyright: ignore[reportMissingImports]
+        from document_deliverables.support.wrapper_api import WrapperClient  # pyright: ignore[reportMissingImports]
 
         return WrapperClient()
     if name == "stub":

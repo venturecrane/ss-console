@@ -20,7 +20,7 @@ def flat(text: str) -> str:
 
 def on_page(pages: list[str] | None, page: Any, quote: Any) -> bool:
     """Whether ``quote`` is printed (whitespace and case aside) on page ``page`` (from 1) of a file whose text
-    code read itself, ``pages`` split at form feeds. The one quote check (workrunner_adapters/result_cites.py)."""
+    code read itself, ``pages`` split at form feeds. The one quote check (document_deliverables/support/result_cites.py)."""
     if pages is None or type(page) is not int or not 1 <= page <= len(pages) or not isinstance(quote, str):
         return False
     return bool(flat(quote)) and flat(quote) in flat(pages[page - 1])

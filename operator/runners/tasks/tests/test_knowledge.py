@@ -117,7 +117,7 @@ def test_another_kind_of_work_asks_the_same_way(monkeypatch) -> None:
     ],
 )
 def test_no_kept_word_can_pass_for_or_change_a_line_of_the_record(tmp_path, monkeypatch, before, words) -> None:
-    """A time, a recipient or a limit is SMD's and is kept nowhere (``eight/tests/test_routine.py``); were one here all
+    """A time, a recipient or a limit is SMD's and is kept nowhere (``document_deliverables/tests/test_routine.py``); were one here all
     the same, the outcome, the trigger and whom the email is to are still the program's."""
     seat_with(monkeypatch, rule(words), notes={ME: [["stated", "2026-01-03", words, words, words]]})
     now = wake(tmp_path / "now")

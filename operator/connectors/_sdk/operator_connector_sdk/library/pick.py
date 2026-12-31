@@ -1,7 +1,7 @@
 """Which of a firm's accepted examples (or bases) a document is drafted from and held to, for its attorney.
 
 One rule for both routes that draft a firm's documents (2026-12-10): the seat's drafting lane
-(runners/tasks/tasks/drafting/library_examples.py) and the client workspace's (workrunner_adapters/
+(runners/tasks/tasks/drafting/library_examples.py) and the client workspace's (document_deliverables/support/
 library_choice.py, which lays out the files its drafter reads, and the pack's format code, which holds a
 document to them).
 

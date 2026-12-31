@@ -1,5 +1,5 @@
 """The firm's workspace chronology route switch, ``levers.chron_route``: ``direct`` or ``sessions``, absent meaning
-direct (workrunner_adapters/direct_model.py reads it through the seat's chron_facts). A wrong value is refused
+direct (document_deliverables/support/direct_model.py reads it through the seat's chron_facts). A wrong value is refused
 when the firm's settings are checked, so a mistyped switch never silently means direct. Invented settings only.
 """
 

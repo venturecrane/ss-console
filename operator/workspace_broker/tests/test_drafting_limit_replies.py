@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from eight.plumbing.thread import Row, _beside
+from document_deliverables.plumbing.thread import Row, _beside
 from workspace_broker import drafting_usage_mail as mail
 from workspace_broker import drafting_usage_store as store
 from workspace_broker import thread_answered

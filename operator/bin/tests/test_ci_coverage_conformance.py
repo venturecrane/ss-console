@@ -959,11 +959,11 @@ def test_every_file_the_seat_image_copies_is_on_the_image_path_list() -> None:
 
 
 def test_the_work_runner_runs_the_suites_and_builds_no_image() -> None:
-    """The rebuilt runner (docs/plans/job-runner/piece-1-frame.md) ships to no seat until
+    """The rebuilt runner (docs/plans/document-deliverables/piece-1-frame.md) ships to no seat until
     piece 2 gives it a publisher, so a change to it runs the suites and builds no image.
-    FALSIFIER: drop operator/workrunner/** from the artifact list and the first assertion
+    FALSIFIER: drop operator/document_deliverables/runs/** from the artifact list and the first assertion
     fails; drop it from the substrate list and the second does."""
-    path = "operator/workrunner/core/runner.py"
+    path = "operator/document_deliverables/runs/core/runner.py"
     assert not _is_image_path(path)
     assert _detect.relevant_paths([path], _detect.load_patterns(PATHS_FILE))
 

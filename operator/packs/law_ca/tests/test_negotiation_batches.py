@@ -15,9 +15,9 @@ from typing import Any
 import pytest
 
 from packs.law_ca.negotiation import batches, job, sift
-from workrunner.api import Done, NeedHelp
-from workrunner.core import declaration
-from workrunner.ports.model import ModelReply
+from document_deliverables.runs.api import Done, NeedHelp
+from document_deliverables.runs.core import declaration
+from document_deliverables.runs.ports.model import ModelReply
 
 KIND = Path(__file__).resolve().parents[1] / "kinds" / "negotiation_offers"
 B = job.BATCH_CHARS

@@ -137,7 +137,7 @@ def open_example_kind(kind: str) -> bool:
 
 #: The examples one slot (kind, set type, attorney) holds at most, and the most
 #: open kinds a firm's ledger holds: the workspace keeps under both
-#: (workrunner_adapters/library_find.PER_ATTORNEY and MAX_KINDS, pinned by test),
+#: (document_deliverables/support/library_find.PER_ATTORNEY and MAX_KINDS, pinned by test),
 #: and this writer, the last gate, refuses past them.
 EXAMPLES_PER_SLOT = 3
 MAX_OPEN_KINDS = 80

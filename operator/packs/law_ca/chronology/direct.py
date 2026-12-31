@@ -9,7 +9,7 @@ composed chronology read folders and write Word files: they stay agent sessions.
 
 THE ROUTE. A job records at planning (``pages``) whether its runs are direct calls (``calls``: ``direct``), when the
 practice system says this workspace can make them (the read ``model_route``: a client workspace whose wrapper has
-the direct mode, workrunner_adapters/direct_model.py). A job planned before this, or where no direct call can be
+the direct mode, document_deliverables/support/direct_model.py). A job planned before this, or where no direct call can be
 made (SMD's own Machine, on the subscription), runs agent sessions as before, run by run, so a settled run replays.
 
 THE REQUEST (``request``): the brief as the system prompt, with ``NOTE`` saying how a file is given and how the
@@ -21,7 +21,7 @@ billed at the cache rate, not read again at full price. The model is the step's 
 THE BATCH. The route names the stages the firm batches (its ``levers.batch_stages``); for those, a step asks every
 call of a round at once (``Ctx.model_batch``), at half price, and its own loop then replays each answer free
 (``prefetch``). A stage is named as the step is (``labels``, ``revise``, ``measure``, ``sort``, ``cite``), or by the
-seat's own name for the same work where it has one (transcription is ``vision``: workrunner_adapters/direct_model.py
+seat's own name for the same work where it has one (transcription is ``vision``: document_deliverables/support/direct_model.py
 maps the two). A stage the firm's setting does not name is asked call by call, as before. A call whose batch window
 ran out (``window_elapsed``) is kept nowhere, so the step's loop asks it directly where it reaches it, between its
 own pause checks; an item the batch answered with an error replays as a failed call (until help is cleared at the
@@ -45,7 +45,7 @@ TEXTS = (".txt", ".json", ".md")
 #: off at its cap is asked once more with the larger one.
 EFFORT = "high"
 MAX_TOKENS, RETRY_MAX_TOKENS = 16_000, 32_000
-#: Where a brief names the run's out folder (workrunner_adapters/worker_cli.py ``OUT_DIR``).
+#: Where a brief names the run's out folder (document_deliverables/support/worker_cli.py ``OUT_DIR``).
 OUT_DIR = "{out_dir}"
 NOTE = (
     "\n\nHOW THIS REQUEST IS MADE. You have no tools and no folders here. Every file the task above names under "

@@ -144,7 +144,7 @@ def in_workspace(env: Optional[dict[str, str]] = None, registry: Path = WORKSPAC
 
 def api_caller(text: str, model: str) -> tuple[str, int, int]:  # pragma: no cover - the one paid seam
     """One Messages call through the Anthropic SDK (the jobs venv's; it reads its own key from the environment)."""
-    import anthropic  # the workspace runs this with operator/runners/jobs/.venv's python
+    import anthropic  # the workspace runs this with operator/runners/tasks/.venv's python
 
     msg = anthropic.Anthropic().messages.create(
         model=model, max_tokens=MAX_ANSWER_TOKENS, messages=[{"role": "user", "content": text}]

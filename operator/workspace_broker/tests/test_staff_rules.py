@@ -987,7 +987,7 @@ def _by_its_words(desk, text: str) -> str:
 
 def _laid(tmp_path, kind: str, name: str = "") -> tuple[str, str]:
     """rules.txt as laid before the Worker for a ``kind`` ``name`` signs: (in scope, for other documents)."""
-    from eight.plumbing import library
+    from document_deliverables.plumbing import library
 
     held = knowledge_for._store(rule_undo.rule_store_read.spec_dir())
     got = knowledge_for.select(held, {}, {"work": kind, "person": name})

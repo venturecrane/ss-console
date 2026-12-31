@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 import test_reply_binding as rb
 import test_rule_record_by_smd as smd
-from eight.plumbing import reads
+from document_deliverables.plumbing import reads
 from operator_connector_sdk.library import roster as attorney_roster
 from test_rule_retire_by_smd import _install, seat  # noqa: F401 - pytest finds the imported fixture by name
 from test_staff_rules import ADMIN, ATTORNEY, PARALEGAL, SECOND, desk, roster  # noqa: F401 - fixtures too, found by name

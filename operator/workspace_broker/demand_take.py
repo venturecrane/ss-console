@@ -7,7 +7,7 @@ demand-letter-drafter``), the workspace takes it (``running``, a ``workrunner`` 
 cost while it runs it, and may give it back to wait (``demand_ledger.RELEASE_EDGE``).
 
 Before this the demand ledger audited transitions only, so the lane gate's note wrote no row at all and the
-ops machine's pickup (``ops-machine/finisher/candidates.py``, ``DEMAND``) could not see a demand waiting for
+ops machine's pickup (``document_deliverables/pickup/candidates.py``, ``DEMAND``) could not see a demand waiting for
 the workspace. Each of those three acts now gets its own row: never a second DEMAND_TASK_SUBMITTED (the
 firm's portal would show a second start), and never a row for any other same-state note.
 """

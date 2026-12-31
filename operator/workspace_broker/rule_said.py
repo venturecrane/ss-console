@@ -138,7 +138,7 @@ def in_force(text: str, subject: dict[str, Any]) -> bool:
 
 def overtaken(rule: dict[str, Any]) -> bool:
     """Whether another installed rule for some of the same documents was stated after ``rule``: where two disagree the
-    one stated later wins (``workrunner_adapters/firm_rules.HEAD``). One person's own and everyone's are never
+    one stated later wins (``document_deliverables/support/firm_rules.HEAD``). One person's own and everyone's are never
     weighed by time."""
     mine = reach(rule)
 

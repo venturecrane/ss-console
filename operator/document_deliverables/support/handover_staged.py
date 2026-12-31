@@ -1,0 +1,222 @@
+"""A STAGED hand-over result: the lead's work held on disk, nothing filed and no reply sent, until the finish.
+
+Every hand-over row's result is staged (handover_from_worker ``stage_result``, after code's check, result_check):
+every filing is HELD the way a dry sitting holds it (dry_sitting.py ``DrySeat``) and the seat's delivery, which
+sends the Operator's one reply, is captured and never called here. The finish (handover_finish.py, reached only
+through finish_from.py) files it.
+
+THE HELD FILINGS ARE ON DISK, never only in memory. Each one is kept as it is held, in
+``<home>/staged/held.json``, under an id stable for that document (a new document's from its name and bytes,
+a new version's from the file it versions), with its bytes in ``<home>/staged/filed/``. A run cut short and
+resumed finds every filing its doorway already holds a receipt for (``<home>/filed.json``) still held, under
+the same id the receipt names: no counter restarts at 0.
+
+A staged run ends ``staged_for_check`` (the claim ends done; bin/ops-workrunner-run). It leaves, in
+``<home>/staged/``: ``staged.json`` (the outcome, the matter, every held filing's name, sha256, size and target,
+the record the seat's delivery would be given, and the reply text code would send), ``record.json``,
+``filed/`` and ``dry-manifest.json`` (``lane: handover``), the finish's inputs (handover_finish.py, reached
+only through finish_from.py). It marks the row staged on the seat (``handover_stage``: the seat's deadline
+moves to its longer staged one, and the hourly triage lists the row as waiting on SMD's check, paging after an
+hour, for as long as it is open and the workspace's; bin/lib/work_health_owed.py). A record that names a held document this run does not hold, or a manifest that would lose a held
+document, ends the row could-not instead (paged): never a staged result that could reply about a file it
+does not file.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shlex
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from document_deliverables.support import library_lead
+from document_deliverables.support.dry_sitting import FINISH, READ_OPS, DrySeat
+from document_deliverables.support.seat_calls import SeatCall
+from document_deliverables.support.seat_handover import HANDOVER_READS
+from document_deliverables.support.seat_home import write_whole
+
+#: The ending of a staged result: the claim ends done and the finish takes it from here.
+ENDING = "staged_for_check"
+#: The staged result's folder in the row's home, and the finish's own receipts folder beside it (never the
+#: run's ``filed.json``, whose receipts are the held ones).
+OUT, FINISH_HOME = "staged", "finish"
+STAGED_JSON, HELD_JSON = "staged.json", "held.json"
+#: The id a held new document is given in place of a file id: it names no file on any matter.
+HELD_PREFIX = "staged-"
+#: The seat calls a staged hand-over still makes on the seat: its reads, ending the row could-not (which pages
+#: SMD and sends the firm nothing), and marking it staged. Filings are held; the delivery is never sent.
+PASSED = HANDOVER_READS | {"handover_end", "handover_stage"}
+HELD = frozenset({"file", "file_version"})
+#: Where hand-work tasks wait (bin/ops-start takes ``pending-*.md`` from it); the finish sets a row's aside. A test
+#: seam.
+INBOX_ENV = "OPS_INBOX"
+
+
+def _digest(*parts: str) -> str:
+    return hashlib.sha256("\x00".join(parts).encode()).hexdigest()[:24]
+
+
+class StagedSeat(DrySeat):
+    """The seat as a staged hand-over sees it: reads, could-not endings and the staged mark go to the seat;
+    every filing is held on disk under its stable id; the delivery is captured and never sent; any other
+    write is refused."""
+
+    def __init__(self, inner: SeatCall, out: Path) -> None:
+        super().__init__(inner, out)
+        self.record: dict[str, Any] | None = None
+        self.held_path = out / HELD_JSON
+        self.held: dict[str, dict[str, Any]] = (
+            json.loads(self.held_path.read_text(encoding="utf-8")) if self.held_path.exists() else {}
+        )
+        self.filings = list(self.held.values())
+
+    def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        if op in PASSED:
+            return self.inner(op, args)
+        if op == "handover_deliver":
+            self.record = json.loads(json.dumps(args["record"]))
+            return {"ok": False, "error": "staged"}  # deliver() returns at once, writing nothing
+        if op in READ_OPS or op in HELD:
+            return super().__call__(op, args)
+        return {"ok": False, "error": "staged_refused"}
+
+    def _hold(self, key: str, path: str, name: str, filing: dict[str, Any]) -> dict[str, Any]:
+        """One filing held: its bytes kept under its stable id, and the record of it on disk before it answers."""
+        folder = self.out / "filed"
+        folder.mkdir(parents=True, exist_ok=True)
+        data = Path(path).read_bytes()
+        kept = f"{key}-{Path(name).name}"
+        tmp = folder / f".{kept}.tmp"
+        tmp.write_bytes(data)
+        os.replace(tmp, folder / kept)
+        entry = {**filing, "name": Path(name).name, "kept": kept, "bytes": len(data),
+                 "sha256": hashlib.sha256(data).hexdigest()}  # fmt: skip
+        self.held.pop(key, None)
+        self.held[key] = entry  # the latest holding of a document, last in order
+        write_whole(self.held_path, json.dumps(self.held, indent=1))
+        self.filings = list(self.held.values())
+        self.filed = len(self.held)
+        return entry
+
+    def dry_file(self, matter_id: str, folder_id: str, folder_name: str, name: str, path: str) -> dict[str, Any]:
+        sha = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        key = HELD_PREFIX + _digest("new", Path(name).name, sha)
+        real = folder_id if folder_id and not folder_id.startswith("dry-") else ""
+        filing = {
+            "kind": "new",
+            "folder_name": folder_name,
+            "dry_file_id": key,
+            **({"folder_id": real} if real else {}),
+        }
+        e = self._hold(key, path, name, filing)
+        return {"ok": True, "folder_id": folder_id or "dry-folder", "file_id": key, "name": e["name"],
+                "bytes": e["bytes"], "sha256": e["sha256"]}  # fmt: skip
+
+    def dry_file_version(self, matter_id: str, file_id: str, base_sha256: str, path: str) -> dict[str, Any]:
+        key = "version-" + _digest(file_id)
+        filing = {"kind": "version", "file_id": file_id, "base_sha256": base_sha256, "dry_file_id": file_id}
+        e = self._hold(key, path, Path(path).name, filing)
+        return {"ok": True, "folder_id": "dry-delivered-folder", "file_id": file_id, "name": e["name"],
+                "bytes": e["bytes"], "sha256": e["sha256"]}  # fmt: skip
+
+
+def hold(seat: SeatCall, home: Path) -> StagedSeat:
+    return StagedSeat(seat, home / OUT)
+
+
+def named_filings(record: dict[str, Any], filings: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[str]]:
+    """(the held filings the record names, in the record's order; the held ids it names that are not held)."""
+    by_id = {str(f["dry_file_id"]): f for f in filings}
+    named = [str(f.get("file_id") or "") for f in record.get("files") or []]
+    return [by_id[i] for i in named if i in by_id], [i for i in named if i.startswith(HELD_PREFIX) and i not in by_id]
+
+
+CouldNot = Callable[[SeatCall, Path, str, str, str], str]
+
+
+def stage(
+    seat: StagedSeat, home: Path, owed_id: str, matter_id: str, deliver: Callable[..., str], could_not: CouldNot
+) -> str:
+    """A finished run's result kept for the check: the record ``deliver`` builds (captured, never sent), the
+    held filings it names and the reply code would send. Any other ending of ``deliver`` is returned as it is."""
+    got = deliver(seat, home, owed_id)
+    if got != "deliver_staged" or seat.record is None:
+        return got
+    out, record = seat.out, seat.record
+    filings, unheld = named_filings(record, seat.filings)
+    if unheld:
+        return could_not(seat, home, owed_id, "work_not_finished", "staged: the record names a document not held")
+    before = json.loads((out / FINISH).read_text(encoding="utf-8")).get("filings") if (out / FINISH).exists() else []
+    if {str(f["dry_file_id"]) for f in before or []} - {str(f["dry_file_id"]) for f in filings}:
+        return could_not(seat, home, owed_id, "work_not_finished", "staged: a held document would be dropped")
+    write_whole(out / "record.json", json.dumps(record, indent=1, sort_keys=True))
+    manifest = {"lane": "handover", "staged": True, "job_id": owed_id, "matter_id": matter_id, "filings": filings,
+                "record_sha256": hashlib.sha256((out / "record.json").read_bytes()).hexdigest()}  # fmt: skip
+    write_whole(out / FINISH, json.dumps(manifest, indent=1, sort_keys=True))
+    marked = seat("handover_stage", {"owed_id": owed_id})
+    staged = {
+        "owed_id": owed_id,
+        "outcome": "finished",
+        "at": time.time(),
+        "matter_id": matter_id,
+        "files": [
+            {
+                "name": f["name"],
+                "sha256": f["sha256"],
+                "bytes": f["bytes"],
+                "kind": f["kind"],
+                "target": f.get("file_id") if f["kind"] == "version" else (f.get("folder_id") or f.get("folder_name")),
+            }
+            for f in filings
+        ],  # fmt: skip
+        "record": record,
+        "reply": would_reply(record),
+        "library": library_lead.record(home),  # whose examples the work was given, kept with the row's record
+        "seat_marked_staged": bool(marked.get("ok")),
+        "finish": finish_command(owed_id, seat, home),
+    }
+    write_whole(out / STAGED_JSON, json.dumps(staged, indent=1, sort_keys=True))
+    return ENDING
+
+
+def seat_app_of(seat: StagedSeat) -> str:
+    """The seat app the run reached (the real seat's ``app``), else this workspace's own."""
+    return str(getattr(seat.inner, "app", "") or os.environ.get("OPS_SEAT_APP") or "hermes-<slug>")
+
+
+def would_reply(record: dict[str, Any]) -> str:
+    """The Operator's one reply as code would word it from this record, or why it could not be worded."""
+    from workspace_broker.handover_reply import Unworded, compose
+
+    try:
+        return compose(str(record.get("form") or ""), list(record.get("files") or []), list(record.get("answer") or []))
+    except Unworded as exc:
+        return f"(not worded: {exc})"
+
+
+def finish_command(owed_id: str, seat: StagedSeat, home: Path) -> str:
+    """The one command that files a checked staged hand-over, run as ops on the workspace from its checkout."""
+    repo = Path(str(getattr(seat.inner, "repo", "") or Path.home() / "dev" / "ss-console"))
+    run = ["runners/tasks/.venv/bin/python", "-m", "document_deliverables.support.seat_job", owed_id]
+    run += ["--finish-from", str(home / OUT), "--seat-app", seat_app_of(seat)]
+    run += ["--repo", str(repo), "--home", str(home.parent)]
+    return f"cd {shlex.quote(str(repo / 'operator'))} && PYTHONPATH=$PWD:$PWD/runners/tasks {shlex.join(run)}"
+
+
+def inbox_dir() -> Path:
+    return Path(os.environ.get(INBOX_ENV) or Path.home() / "inbox")
+
+
+__all__ = [
+    "ENDING",
+    "HELD_PREFIX",
+    "StagedSeat",
+    "hold",
+    "inbox_dir",
+    "named_filings",
+    "stage",
+]

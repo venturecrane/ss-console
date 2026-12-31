@@ -1,6 +1,6 @@
-"""The voice a job is handed with its library (workrunner_adapters/handed.py), chosen by the seat's own selection
+"""The voice a job is handed with its library (document_deliverables/support/handed.py), chosen by the seat's own selection
 (voice_inputs.VoiceOps over operator_connector_sdk.library.voice) for the attorney the job is laid out for. Here,
-where the SDK and the jobs runner are installed; the routes themselves are in workrunner_adapters/tests/
+where the SDK and the jobs runner are installed; the routes themselves are in document_deliverables/support/tests/
 test_handed_routes.py. Every firm, attorney, file, rule and preference is test_attorney_voice.py's, invented."""
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from typing import Any
 from tasks import wording_rules_store
 from operator_connector_sdk.library import voice
 from test_attorney_voice import ANN, RESPONSE, _workspace_examples, seat  # noqa: F401 - seat is a pytest fixture, used by name
-from workrunner_adapters import handed, voice_inputs
+from document_deliverables.support import handed, voice_inputs
 
 ANN_WHOSE = {"key": "ann field", "name": ANN, "source": "matter"}
 

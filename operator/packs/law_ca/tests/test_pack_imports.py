@@ -1,4 +1,4 @@
-"""The pack imports only the standard library, workrunner.api and itself.
+"""The pack imports only the standard library, document_deliverables.runs.api and itself.
 
 A pack is trade knowledge the runner loads by declaration. If it reached into
 the runner's core, a connector, the broker or the old runner, a second pack or
@@ -23,7 +23,7 @@ PACK = Path(__file__).resolve().parents[1]
 ALLOWED_PREFIXES = ("packs.law_ca",)
 # The records contract: stdlib only by its own rule.
 ALLOWED_PREFIXES += ("records_contract",)
-ALLOWED_EXACT = ("workrunner.api",)
+ALLOWED_EXACT = ("document_deliverables.runs.api",)
 # The falling order for which of a firm's examples a document is held to: stdlib only by its own rule, the one
 # copy the seat's drafting lane and the workspace route both take (documents/subkinds.py).
 ALLOWED_EXACT += ("operator_connector_sdk.library.pick",)
@@ -90,9 +90,11 @@ def test_a_planted_import_is_found_even_inside_a_function(tmp_path: Path) -> Non
     shutil.copytree(PACK, copy, ignore=shutil.ignore_patterns("tests", "__pycache__"))
     assert violations(copy) == []
     target = copy / "chronology" / "values.py"
-    target.write_text(target.read_text(encoding="utf-8") + "\n\ndef _sneak():\n    import workrunner.core.store\n")
+    target.write_text(
+        target.read_text(encoding="utf-8") + "\n\ndef _sneak():\n    import document_deliverables.runs.core.store\n"
+    )
     found = violations(copy)
-    assert len(found) == 1 and "workrunner.core.store" in found[0]
+    assert len(found) == 1 and "document_deliverables.runs.core.store" in found[0]
 
 
 def test_a_planted_relative_import_is_found(tmp_path: Path) -> None:
@@ -106,7 +108,7 @@ def test_a_planted_relative_import_is_found(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     "planted",
     [
-        "import importlib\n\ndef _sneak():\n    return importlib.import_module('workrunner.core.store')\n",
+        "import importlib\n\ndef _sneak():\n    return importlib.import_module('document_deliverables.runs.core.store')\n",
         "def _sneak():\n    return __import__('runners.jobs')\n",
         "import importlib\n\ndef _sneak(name):\n    return importlib.import_module(name)\n",
     ],
@@ -118,4 +120,4 @@ def test_a_planted_dynamic_import_is_found(planted: str, tmp_path: Path) -> None
     target = copy / "chronology" / "values.py"
     target.write_text(target.read_text(encoding="utf-8") + "\n" + planted)
     found = violations(copy)
-    assert any(("workrunner.core" in v or "runners" in v or DYNAMIC in v) for v in found), found
+    assert any(("document_deliverables.runs.core" in v or "runners" in v or DYNAMIC in v) for v in found), found

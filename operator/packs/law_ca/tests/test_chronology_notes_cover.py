@@ -14,9 +14,9 @@ from packs.law_ca.chronology import coverage, visit_steps
 from packs.law_ca.tests import chron_support as cs
 from packs.law_ca.tests import visit_support as vs
 from packs.law_ca.tests.test_chronology_also_image import _mark
-from workrunner.api import Done, NeedHelp
-from workrunner_adapters import chron_pages
-from workrunner_adapters.chron_records import ReadRefused, ToolFailed
+from document_deliverables.runs.api import Done, NeedHelp
+from document_deliverables.support import chron_pages
+from document_deliverables.support.chron_records import ReadRefused, ToolFailed
 
 # -- coverage: every page read as the client's ends somewhere --------------------------------------------------
 

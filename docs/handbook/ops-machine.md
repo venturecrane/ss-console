@@ -106,7 +106,7 @@ A workspace runs these only from the image it was last built with, so they reach
 
 ## Document requests the workspace finishes by itself
 
-This is the Document Deliverables System (once called the job runner): six components that make a client's documents, most of them working in the ops workspace ([Glossary](/admin/playbook/glossary); `operator/eight/README.md`).
+This is the Document Deliverables System (once called the job runner): six components that make a client's documents, most of them working in the ops workspace ([Glossary](/admin/playbook/glossary); `operator/document_deliverables/README.md`).
 
 ### How a request runs
 

@@ -67,7 +67,7 @@ def note(monkeypatch):
 def ways(desk, tmp_path):
     """What the Worker is shown of one person: the seat's own answer (``knowledge_for``, asked at the broker's door), laid
     as the Document Deliverables System lays it."""
-    from eight.plumbing import thread
+    from document_deliverables.plumbing import thread
 
     own = [["stated", "2026-01-02", "One paragraph is enough for me.", None]]
 
@@ -143,7 +143,7 @@ def test_a_document_rule_and_an_email_rule_in_one_email_are_each_kept_in_their_p
 
 
 def test_the_older_route_to_the_workspace_lists_no_email_rule(desk) -> None:
-    from workrunner_adapters import firm_rules
+    from document_deliverables.support import firm_rules
 
     desk.email(ADMIN, RULE, TOPICS)
     desk.state(RULE, "demand_letter")

@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 import yaml
-from eight.plumbing.seat import error_code
+from document_deliverables.plumbing.seat import error_code
 from operator_connector_sdk import seat_limit
 from smokeball_connector import write_record
 from test_handover_seat_pause_lot_b import OWED, broker, deliver, record, stop  # noqa: F401 - broker and stop are fixtures, found by name

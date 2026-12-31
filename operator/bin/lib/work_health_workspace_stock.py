@@ -1,7 +1,7 @@
 """Each client ops workspace's library keeper, read by the hourly triage beside its hand-work tasks
 (work_health_workspace_tasks.py, work-health.py --machines; 2026-12-21).
 
-The keeper (operator/workrunner_adapters/stock_keeper.py) keeps the firm's Document Library stocked with each
+The keeper (operator/document_deliverables/support/stock_keeper.py) keeps the firm's Document Library stocked with each
 roster attorney's own finished papers, and every pass judges again the examples the library holds. Its
 ``health`` prints, with no seat call and from the workspace's own checkout:
 
@@ -69,8 +69,8 @@ _KINDS = re.compile(r"^STOCKKINDS ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,8})$")
 def command(seat_app: str) -> str:
     """The health reading, from the workspace's checkout and jobs venv, as the voice listing runs."""
     return (
-        'r="$HOME/dev/ss-console/operator"; py="$r/runners/jobs/.venv/bin/python"; [ -x "$py" ] && '
-        '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m workrunner_adapters.stock_keeper health '
+        'r="$HOME/dev/ss-console/operator"; py="$r/runners/tasks/.venv/bin/python"; [ -x "$py" ] && '
+        '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m document_deliverables.support.stock_keeper health '
         f'"$HOME/workrunner" --seat-app {shlex.quote(seat_app)} 2>/dev/null); echo STOCKEND'
     )
 
