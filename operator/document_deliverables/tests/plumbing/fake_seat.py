@@ -657,7 +657,7 @@ class FakeSeat:
         self.usage |= {r["request"]: r for r in requests if r["request"] in known}
         self._did(told=known)
         unknown = [r["request"] for r in requests if r["request"] not in known]
-        return {"ok": True, "kept": known, "unknown": unknown, "refused": []}
+        return {"ok": True, "kept": known, "unknown": unknown}
 
     def _op_handover_rule(
         self,

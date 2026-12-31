@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from types import SimpleNamespace
 
 import pytest
 
+from document_deliverables.plumbing import ops
 from workspace_broker import drafting_usage as du
 from workspace_broker import drafting_usage_mail as mail
 from workspace_broker import drafting_usage_store as store
@@ -106,6 +108,20 @@ def test_an_email_that_did_not_go_is_tried_on_the_seats_clock_once_an_hour(firm,
     mail.tick(firm.broker)
     mail.tick(firm.broker)
     assert len(firm.mails()) == 3
+
+
+def test_the_workspace_takes_the_seats_own_answer_and_a_report_sent_again_changes_nothing(firm):
+    """2026-12-31: the workspace asked for a list the seat never sends, so every report was sent whole again."""
+    owe(firm.folder, ONE, "medchron")
+    door = SimpleNamespace(call=lambda op, **args: firm.call(op, root=True, **args))
+    report = [payload(ONE, run("worker-1", "worker", 2800)), payload(TWO, run("worker-1", "worker", 5))]
+    window = du.cycle_of(firm.at, firm.broker.customer_path)
+    billed = []
+    for _ in range(2):
+        assert ops.usage_report(door, requests=report) == {"ok": True, "kept": [ONE], "unknown": [TWO]}
+        settings = du.settings_from_customer_yaml(firm.broker.customer_path)
+        billed.append(store.cycle_totals(firm.folder / "audit.db", window, settings)[0].billed)
+    assert billed == [2800, 2800] and len(firm.mails()) == 1
 
 
 # ---- a firm without the block ------------------------------------------------------------------------------
