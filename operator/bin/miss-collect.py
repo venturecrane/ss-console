@@ -200,7 +200,8 @@ def collect(args: argparse.Namespace, now: Optional[datetime] = None) -> int:
         try:
             rows = _seat_rows(slug, offline, now - timedelta(days=args.lookback_days))
         except Exception as exc:  # noqa: BLE001 - an unreadable seat is said and fails the run, never read as no misses
-            print(f"UNREAD {slug} {type(exc).__name__}")
+            missing = f" {exc.name}" if isinstance(exc, ModuleNotFoundError) else ""
+            print(f"UNREAD {slug} {type(exc).__name__}{missing}")
             unread += 1
             continue
         seats[slug] = _seat_misses(slug, rows, reg, files)
