@@ -644,7 +644,7 @@
     "formats.numbered.pre_suit.layout :: blank": {
       "problems": [
         "formats.numbered.pre_suit.layout: expected str",
-        "formats.numbered.pre_suit.layout: expected one of ['house', 'numbered', 'crabtree']"
+        "formats.numbered.pre_suit.layout: expected one of ['house', 'numbered', 'boxed']"
       ]
     },
     "formats.numbered.pre_suit.layout :: missing": {
@@ -653,7 +653,7 @@
     "formats.numbered.pre_suit.layout :: wrong_type": {
       "problems": [
         "formats.numbered.pre_suit.layout: expected str",
-        "formats.numbered.pre_suit.layout: expected one of ['house', 'numbered', 'crabtree']"
+        "formats.numbered.pre_suit.layout: expected one of ['house', 'numbered', 'boxed']"
       ]
     },
     "formats.numbered.pre_suit.lead_heading :: blank": {

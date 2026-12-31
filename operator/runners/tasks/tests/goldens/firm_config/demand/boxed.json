@@ -76,9 +76,9 @@
           "path": "drafting_discipline.md",
           "sha256": "d34808299383c46b7ea79d695825f81a6963729b59d900af94f13b6693cc879d"
         },
-        "house_reference_crabtree": {
-          "path": "house-reference-crabtree.docx",
-          "sha256": "<sha256 of house-reference-crabtree.docx>"
+        "house_reference_boxed": {
+          "path": "house-reference-boxed.docx",
+          "sha256": "<sha256 of house-reference-boxed.docx>"
         },
         "house_reference_house": {
           "path": "house-reference.docx",
@@ -108,8 +108,8 @@
           "path": "prompt_repair.md",
           "sha256": "fdebe35af74237484eee4fe1a9674d582822524e9c055b9167b1d99ff5a921ac"
         },
-        "skeleton_crabtree": {
-          "path": "skeleton-crabtree.md",
+        "skeleton_boxed": {
+          "path": "skeleton-boxed.md",
           "sha256": "e8c722b1e0f0bc1851d9be417ecadf034d195ae5b2ed9f844893527febe19f43"
         },
         "skeleton_house": {
@@ -197,8 +197,8 @@
             "General Damages — Pain and Suffering",
             "Demand"
           ],
-          "house_reference": "house_reference_crabtree",
-          "layout": "crabtree",
+          "house_reference": "house_reference_boxed",
+          "layout": "boxed",
           "lead_heading": "PREAMBLE - SUMMARY OF CLAIM",
           "mail_line": "VIA ELECTRONIC MAIL AND CERTIFIED MAIL, RETURN RECEIPT REQUESTED",
           "re_one_of": [],
@@ -206,7 +206,7 @@
           "re_vs": false,
           "sf_office": "505 Example St., Example City, CA 90001",
           "sign_for": "Attorneys for Claimant {client}",
-          "skeleton": "skeleton_crabtree",
+          "skeleton": "skeleton_boxed",
           "valediction": "Very truly yours,"
         }
       }
@@ -740,35 +740,35 @@
     "inputs.drafting_discipline.sha256 :: wrong_type": {
       "problems": ["inputs.drafting_discipline: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree :: blank": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed :: blank": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree :: missing": {
+    "inputs.house_reference_boxed :: missing": {
       "problems": ["variants.pre_suit.house_reference: names no entry in inputs"]
     },
-    "inputs.house_reference_crabtree :: unknown_sibling": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed :: unknown_sibling": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree :: wrong_type": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed :: wrong_type": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree.path :: blank": {
+    "inputs.house_reference_boxed.path :: blank": {
       "problems": []
     },
-    "inputs.house_reference_crabtree.path :: missing": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed.path :: missing": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree.path :: wrong_type": {
+    "inputs.house_reference_boxed.path :: wrong_type": {
       "problems": []
     },
-    "inputs.house_reference_crabtree.sha256 :: blank": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed.sha256 :: blank": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree.sha256 :: missing": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed.sha256 :: missing": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.house_reference_crabtree.sha256 :: wrong_type": {
-      "problems": ["inputs.house_reference_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.house_reference_boxed.sha256 :: wrong_type": {
+      "problems": ["inputs.house_reference_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
     "inputs.house_reference_house :: blank": {
       "problems": ["inputs.house_reference_house: expected {path, sha256} with a 64-hex sha256"]
@@ -980,35 +980,35 @@
     "inputs.prompt_repair.sha256 :: wrong_type": {
       "problems": ["inputs.prompt_repair: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree :: blank": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed :: blank": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree :: missing": {
+    "inputs.skeleton_boxed :: missing": {
       "problems": ["variants.pre_suit.skeleton: names no entry in inputs"]
     },
-    "inputs.skeleton_crabtree :: unknown_sibling": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed :: unknown_sibling": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree :: wrong_type": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed :: wrong_type": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree.path :: blank": {
+    "inputs.skeleton_boxed.path :: blank": {
       "problems": []
     },
-    "inputs.skeleton_crabtree.path :: missing": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed.path :: missing": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree.path :: wrong_type": {
+    "inputs.skeleton_boxed.path :: wrong_type": {
       "problems": []
     },
-    "inputs.skeleton_crabtree.sha256 :: blank": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed.sha256 :: blank": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree.sha256 :: missing": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed.sha256 :: missing": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
-    "inputs.skeleton_crabtree.sha256 :: wrong_type": {
-      "problems": ["inputs.skeleton_crabtree: expected {path, sha256} with a 64-hex sha256"]
+    "inputs.skeleton_boxed.sha256 :: wrong_type": {
+      "problems": ["inputs.skeleton_boxed: expected {path, sha256} with a 64-hex sha256"]
     },
     "inputs.skeleton_house :: blank": {
       "problems": ["inputs.skeleton_house: expected {path, sha256} with a 64-hex sha256"]
@@ -1519,7 +1519,7 @@
       "problems": ["variants.pre_suit.banner_statute: expected str"]
     },
     "variants.pre_suit.banner_statute :: missing": {
-      "problems": ["variants.pre_suit.banner_statute: required for the crabtree layout"]
+      "problems": ["variants.pre_suit.banner_statute: required for the boxed layout"]
     },
     "variants.pre_suit.banner_statute :: wrong_type": {
       "problems": ["variants.pre_suit.banner_statute: expected str"]
@@ -1528,7 +1528,7 @@
       "problems": ["variants.pre_suit.banner_title: expected str"]
     },
     "variants.pre_suit.banner_title :: missing": {
-      "problems": ["variants.pre_suit.banner_title: required for the crabtree layout"]
+      "problems": ["variants.pre_suit.banner_title: required for the boxed layout"]
     },
     "variants.pre_suit.banner_title :: wrong_type": {
       "problems": ["variants.pre_suit.banner_title: expected str"]
@@ -1537,7 +1537,7 @@
       "problems": ["variants.pre_suit.box_deadline: expected str"]
     },
     "variants.pre_suit.box_deadline :: missing": {
-      "problems": ["variants.pre_suit.box_deadline: required for the crabtree layout"]
+      "problems": ["variants.pre_suit.box_deadline: required for the boxed layout"]
     },
     "variants.pre_suit.box_deadline :: wrong_type": {
       "problems": ["variants.pre_suit.box_deadline: expected str"]
@@ -1555,7 +1555,7 @@
       "problems": ["variants.pre_suit.box_title: expected str"]
     },
     "variants.pre_suit.box_title :: missing": {
-      "problems": ["variants.pre_suit.box_title: required for the crabtree layout"]
+      "problems": ["variants.pre_suit.box_title: required for the boxed layout"]
     },
     "variants.pre_suit.box_title :: wrong_type": {
       "problems": ["variants.pre_suit.box_title: expected str"]
@@ -1564,7 +1564,7 @@
       "problems": []
     },
     "variants.pre_suit.footer_markers :: missing": {
-      "problems": ["variants.pre_suit.footer_markers: required for the crabtree layout"]
+      "problems": ["variants.pre_suit.footer_markers: required for the boxed layout"]
     },
     "variants.pre_suit.footer_markers :: wrong_type": {
       "problems": ["variants.pre_suit.footer_markers: expected list[str]"]
@@ -1605,7 +1605,7 @@
     "variants.pre_suit.layout :: blank": {
       "problems": [
         "variants.pre_suit.layout: expected str",
-        "variants.pre_suit.layout: expected one of ['house', 'numbered', 'crabtree']"
+        "variants.pre_suit.layout: expected one of ['house', 'numbered', 'boxed']"
       ]
     },
     "variants.pre_suit.layout :: missing": {
@@ -1614,14 +1614,14 @@
     "variants.pre_suit.layout :: wrong_type": {
       "problems": [
         "variants.pre_suit.layout: expected str",
-        "variants.pre_suit.layout: expected one of ['house', 'numbered', 'crabtree']"
+        "variants.pre_suit.layout: expected one of ['house', 'numbered', 'boxed']"
       ]
     },
     "variants.pre_suit.lead_heading :: blank": {
       "problems": ["variants.pre_suit.lead_heading: expected str"]
     },
     "variants.pre_suit.lead_heading :: missing": {
-      "problems": ["variants.pre_suit.lead_heading: required for the crabtree layout"]
+      "problems": ["variants.pre_suit.lead_heading: required for the boxed layout"]
     },
     "variants.pre_suit.lead_heading :: wrong_type": {
       "problems": ["variants.pre_suit.lead_heading: expected str"]
@@ -1666,7 +1666,7 @@
       "problems": ["variants.pre_suit.sf_office: expected str"]
     },
     "variants.pre_suit.sf_office :: missing": {
-      "problems": ["variants.pre_suit.sf_office: required for the crabtree layout"]
+      "problems": ["variants.pre_suit.sf_office: required for the boxed layout"]
     },
     "variants.pre_suit.sf_office :: wrong_type": {
       "problems": ["variants.pre_suit.sf_office: expected str"]
@@ -1699,7 +1699,7 @@
       "problems": ["variants.pre_suit.valediction: expected str"]
     },
     "variants.pre_suit.valediction :: missing": {
-      "problems": ["variants.pre_suit.valediction: required for the crabtree layout"]
+      "problems": ["variants.pre_suit.valediction: required for the boxed layout"]
     },
     "variants.pre_suit.valediction :: wrong_type": {
       "problems": ["variants.pre_suit.valediction: expected str"]

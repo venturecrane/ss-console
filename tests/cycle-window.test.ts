@@ -1,10 +1,9 @@
 /**
- * The console's half of the three-way window agreement (ss#2618).
+ * The console's half of the window agreement (ss#2618).
  *
  * Reads the SAME fixture as `operator/workspace_broker/tests/test_cycle_window.py`
- * and pins the SAME digest. If the two pins ever differ, the fixture moved in one
- * repo and not the other, and the surfaces have silently stopped agreeing about
- * which rows a period holds.
+ * and pins the SAME digest. If the two pins ever differ, the surfaces have
+ * silently stopped agreeing about which rows a period holds.
  *
  * Three checks, none of which subsumes the others:
  *  - the READER, where divergence actually lives (a quoted `"15"` reads as 15 on
@@ -31,9 +30,8 @@ import {
 const FIXTURE_PATH = resolve('operator/contracts/cycle_window_fixture.json')
 
 // MUST equal PINNED_CONTENT_SHA256 in
-// operator/workspace_broker/tests/test_cycle_window.py and _PINNED_CONTENT_SHA256
-// in the engagements pipeline's vendored copy.
-const PINNED_CONTENT_SHA256 = 'f7c10e5a2d0481b7720f8efbbdd1b17b4a9baa61898631ed2718a1d52f8ff2dd'
+// operator/workspace_broker/tests/test_cycle_window.py.
+const PINNED_CONTENT_SHA256 = '37ae67c9e5acdb963a0fe6c76b0f05a77f83619cbba816a22fb9d4076c39a63a'
 
 interface ReaderCase {
   why: string
@@ -75,12 +73,12 @@ const fixture = JSON.parse(new TextDecoder().decode(raw)) as {
 }
 
 describe('the shared cycle-window fixture', () => {
-  it('is the pinned one — both repos or neither', () => {
+  it('is the pinned one', () => {
     const actual = createHash('sha256').update(raw).digest('hex')
     expect(
       actual,
-      'cycle_window_fixture.json changed. Update the pin here AND in the Python twin ' +
-        'AND in the engagements pipeline, in the same change.'
+      'cycle_window_fixture.json changed. Update the pin here AND in the Python twin, ' +
+        'in the same change.'
     ).toBe(PINNED_CONTENT_SHA256)
   })
 })

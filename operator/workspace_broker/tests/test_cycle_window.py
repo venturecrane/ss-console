@@ -41,13 +41,12 @@ from workspace_broker.cycle_window import (
 
 FIXTURE_PATH = Path(__file__).resolve().parents[2] / "contracts" / "cycle_window_fixture.json"
 
-# The cross-repo contract. The laptop pipeline (private engagements repo) vendors
-# a byte-identical copy and pins this same digest; the console reads the file
-# directly. If you change the fixture you change it in BOTH repos in the SAME
-# change and update both pins -- that is what makes it a contract rather than a
-# table two implementations happen to share.
+# The contract between the seat and the console: tests/cycle-window.test.ts pins
+# this same digest. If you change the fixture you update both pins in the SAME
+# change -- that is what makes it a contract rather than a table two
+# implementations happen to share.
 # Precedent: PINNED_CONTENT_SHA256 in tests/customer-yaml-parity-contract.test.ts.
-PINNED_CONTENT_SHA256 = "f7c10e5a2d0481b7720f8efbbdd1b17b4a9baa61898631ed2718a1d52f8ff2dd"
+PINNED_CONTENT_SHA256 = "37ae67c9e5acdb963a0fe6c76b0f05a77f83619cbba816a22fb9d4076c39a63a"
 
 
 def _materialise(value):
@@ -70,8 +69,8 @@ FIXTURE = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
 def test_the_fixture_is_the_pinned_one() -> None:
     actual = hashlib.sha256(FIXTURE_PATH.read_bytes()).hexdigest()
     assert actual == PINNED_CONTENT_SHA256, (
-        "cycle_window_fixture.json changed. Copy it to the engagements pipeline "
-        "and update BOTH pins in the same change, or the three surfaces silently "
+        "cycle_window_fixture.json changed. Update this pin and the one in "
+        "tests/cycle-window.test.ts in the same change, or the two surfaces silently "
         f"stop agreeing. New digest: {actual}"
     )
 

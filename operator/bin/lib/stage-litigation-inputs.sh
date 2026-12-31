@@ -11,10 +11,13 @@
 # litigation-firm.yaml (models, the per-job and monthly spend caps, the
 # court-paper and discovery patterns, process server names, settlement terms,
 # form hints, the attorney roster, the case-status vocabulary), private, in
-# engagements operator/customers/<slug>/litigation/. Beside it, once, a
-# baseline/ seed (baseline.json + matters/*.json + manifest/*.json: a hand
-# run's results in the job's state format) that entrypoint-litigation.sh copies
-# into the seat's state dir only when the state holds none. Validated against
+# engagements operator/customers/<slug>/litigation/. A first
+# state for the lists (baseline.json + matters/*.json + manifest/*.json: a hand
+# run's results in the job's state format) is matter content, so it is in the
+# vault alone, at vaults/<slug>/litigation/baseline/, never in git: the
+# publisher neither uploads nor deletes it, and a new one is put there by hand.
+# entrypoint-litigation.sh copies it into the seat's state dir only when the
+# state holds none. Validated against
 # THIS checkout's runner (python -m tasks.litigation.firm), refused unless
 # litigation-firm.yaml is engagements origin/main, and SYNCED with --delete to
 # vaults/<slug>/litigation/ (gone means gone). A seat with no litigation inputs

@@ -293,7 +293,7 @@ def test_prepare_and_the_recipe_say_how_to_go_on_while_they_run(
     assert row_tools.prepare(home, "row", []) == end
     assert (tool_says.PREPARE_RUNS in capsys.readouterr().out) is (end in tool_says.RUNNING)
     monkeypatch.setattr(row_recipe, "refused", lambda _h: "")
-    monkeypatch.setattr(row_recipe, "units", lambda *_a: [{"unit": "invented"}])
+    monkeypatch.setattr(row_recipe, "units", lambda *_a: [{"unit": "invented", "client_name": "Ana Invented"}])
     assert row_recipe.start(None, home, {"id": "row"}, [row_recipe.CHRONOLOGY], []) == end
     assert (tool_says.RECIPE_RUNS in capsys.readouterr().out) is (end in tool_says.RUNNING)
     assert row_tools.prepare(home, "row", []) == end
