@@ -202,7 +202,7 @@ def ticking(seat: Watch) -> bool:
     if not (root / "run/smd-tasks").exists():
         (root / "run/smd-tasks").symlink_to(seat.lane.run_dir)
     env = {"PATH": "/usr/bin:/bin", "PYTHON": sys.executable, "SEAT_ROOT": str(root)}
-    ran = subprocess.run(  # noqa: S603 - our own check list
+    ran = subprocess.run(  # noqa: S603 - the repo's own self-check script, run as the seat runs it
         ["bash", "-c", ONE_CHECK, "one", str(CHECKS)], env=env, capture_output=True, text=True, check=True
     )
     assert ran.stdout in ("ok\n", "stale\n"), ran.stdout + ran.stderr
