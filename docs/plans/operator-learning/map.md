@@ -31,11 +31,11 @@ Never: learning from anyone outside the client; one person's habit applied to an
 
 ## The pieces
 
-| Piece | Once it exists                                                                                                                                                                            | State                                              |
-| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------- |
-| 1     | What a person says once, a rule or a correction, is kept with its source, shown on that attorney's next work, and marked by the Checker                                                   | running (on the client's seat 2026-12-31)          |
-| 2     | Whenever the Operator next works on a matter's document, every rule in force is applied to it, not only the one asked about; an ask that covers several drafts does all of them in one go | built (2026-12-31), reaches the workspace on merge |
-| 3     | What the client changed in our drafts, and asks it repeats, are kept after a second instance                                                                                              | not started                                        |
+| Piece | Once it exists                                                                                                                                                                            | State                                                                       |
+| ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| 1     | What a person says once, a rule or a correction, is kept with its source, shown on that attorney's next work, and marked by the Checker                                                   | running (on the client's seat 2026-12-31)                                   |
+| 2     | Whenever the Operator next works on a matter's document, every rule in force is applied to it, not only the one asked about; an ask that covers several drafts does all of them in one go | running (merged 2026-12-31; the workspace takes it before its next request) |
+| 3     | What the client changed in our drafts, and asks it repeats, are kept after a second instance                                                                                              | not started                                                                 |
 
 ## One question for every system
 
@@ -43,18 +43,19 @@ Built (2026-12-30), not yet on the client's seat. Whatever does a piece of work 
 
 ## Not built
 
-| What a person might say or need                                                      | What happens today                                                                                                             |
-| ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| "Put the changes first in the list itself": the list's own workbook and PDF          | Code lays them out from the client's settings, so the request is kept and not followed there; the email beside them follows it |
-| "Word the offer emails differently": the negotiation watch                           | Code writes those emails whole, so the request is kept and not followed                                                        |
-| "Send the list email shorter", for a client whose settings have code word that email | The request is kept and not followed                                                                                           |
-| "Double-space until the 7th": a rule with an end date                                | It is kept with no end, until somebody takes it back                                                                           |
-| "Dana left; Luis handles records": who does what at the firm                         | It has no place in the Knowledge Base; SMD sets it in the client's settings                                                    |
-| "Her birthday is wrong in your notes": correcting a fact                             | A rule can be corrected; a fact the Operator holds about a matter or a person cannot be, except in the document itself         |
-| "Remind me Friday"                                                                   | Reminders exist and are switched off on law firm seats                                                                         |
-| A house rule about how the work gets done (the Handbook)                             | It is kept in Standards for now                                                                                                |
-| What the Operator finds out about the job by doing it (Experience)                   | Nothing is kept; only SMD's own working notes stand in for it                                                                  |
-| A rule about work that is not a document or an email: a filing, a calendar, a limit  | It has no place; permissions and schedules are SMD's to set                                                                    |
+| What a person might say or need                                                      | What happens today                                                                                                                                                                            |
+| ------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| "Put the changes first in the list itself": the list's own workbook and PDF          | Code lays them out from the client's settings, so the request is kept and not followed there; the email beside them follows it                                                                |
+| "Word the offer emails differently": the negotiation watch                           | Code writes those emails whole, so the request is kept and not followed                                                                                                                       |
+| "Send the list email shorter", for a client whose settings have code word that email | The request is kept and not followed                                                                                                                                                          |
+| "Double-space until the 7th": a rule with an end date                                | It is kept with no end, until somebody takes it back                                                                                                                                          |
+| "Dana left; Luis handles records": who does what at the firm                         | It has no place in the Knowledge Base; SMD sets it in the client's settings                                                                                                                   |
+| "Her birthday is wrong in your notes": correcting a fact                             | A rule can be corrected; a fact the Operator holds about a matter or a person cannot be, except in the document itself                                                                        |
+| "Remind me Friday"                                                                   | Reminders exist and are switched off on law firm seats                                                                                                                                        |
+| A house rule about how the work gets done (the Handbook)                             | It is kept in Standards for now                                                                                                                                                               |
+| What the Operator finds out about the job by doing it (Experience)                   | Nothing is kept; only SMD's own working notes stand in for it                                                                                                                                 |
+| A rule about work that is not a document or an email: a filing, a calendar, a limit  | It has no place; permissions and schedules are SMD's to set                                                                                                                                   |
+| One ask for papers of one kind made for different people at the client               | One person's are made (the sender's, else the first named); the others are named in the reply as not made, and SMD is told. Doing all of them needs the Library to lay a kind for each person |
 
 ## Why this order
 
