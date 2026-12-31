@@ -2,7 +2,7 @@
 
 Fictional California PI matter (rear-end collision, Los Angeles Superior Court
 case 24STCV18223) authored for the 2026-07-28 drafting prove-out
-(`venturecrane/engagements:operator/customers/ashton-price/prove-out/`). Eleven
+(archive: `ashton-price/prove-out/`). Eleven
 documents: collision report, two deposition transcripts, medical records, bills,
 chronology, wage-loss file, prior records, photo log, defense discovery
 responses, engagement letter.

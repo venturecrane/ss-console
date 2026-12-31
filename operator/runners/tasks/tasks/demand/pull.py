@@ -53,6 +53,7 @@ def select(docs: list[dict[str, Any]], paths: dict[str, str], firm: DemandFirm) 
     exts = {e.lower() for e in firm.get("selection", "doc_extensions")}
     folder_pats = [re.compile(p, re.I) for p in firm.get("selection", "exclude_folder_patterns")]
     name_pats = [re.compile(p, re.I) for p in (firm.data["selection"].get("exclude_name_patterns") or [])]
+    name_hashes = set(firm.data["selection"].get("exclude_name_sha256") or [])
     out = []
     for d in docs:
         if d.get("deleted") or (d.get("ext") or "").lower() not in exts:
@@ -60,7 +61,10 @@ def select(docs: list[dict[str, Any]], paths: dict[str, str], firm: DemandFirm) 
         folder = paths.get(str(d.get("folderId")), "/(root)")
         if any(p.search(seg) for p in folder_pats for seg in folder.split("/") if seg):
             continue
-        if any(p.search(str(d.get("name") or "")) for p in name_pats):
+        name = str(d.get("name") or "")
+        if any(p.search(name) for p in name_pats):
+            continue
+        if hashlib.sha256(name.lower().encode("utf-8")).hexdigest() in name_hashes:
             continue
         out.append({**d, "folder": folder})
     return out

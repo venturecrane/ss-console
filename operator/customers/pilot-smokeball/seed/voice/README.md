@@ -41,7 +41,7 @@ compiler exists rather than an instruction.
 
 Seven of eight traits register-modulate, zero corpus leakage into drafted
 documents, voiced output 24% shorter at budget parity
-(`venturecrane/engagements` `ashton-price/prove-out/EVIDENCE.md`). That measured
+(archive: `ashton-price/prove-out/EVIDENCE.md`). That measured
 the EXEMPLAR spec. The 2026-08-01 bake-off measured the representation itself
 and found the exemplars were the weaker half of it.
 
