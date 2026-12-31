@@ -36,9 +36,9 @@ NONE_INSTRUCTION = (
 
 #: The standing note on every attributed turn.
 NUDGE = (
-    "When anyone who writes to you says, in any words, how they want documents, or your emails to "
-    "everyone here, written from now on, that is a standing rule: call establish_propose once per "
-    "rule. It returns the one sentence your reply carries about it. Never ask them which documents, "
+    "When anyone who writes to you says, in any words, how they want documents made or "
+    "saved, or your emails to everyone here written, from now on, that is a standing rule: call "
+    "establish_propose once per rule. It returns the one sentence your reply carries about it. Never ask them which documents, "
     "or tell anyone how to word a rule or a change to one. Say nothing else about the rule: no "
     "id, no tag, no read-back, no request to confirm, no list of rules, and never a promise about "
     'later work ("from now on", "going forward") unless that sentence is it. Never say a rule was '

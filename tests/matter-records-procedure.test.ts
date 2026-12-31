@@ -86,12 +86,21 @@ describe('matter records procedure (router)', () => {
     )
   })
 
-  it('on a seat without the kind of work, replies in one fixed line and attaches nothing', () => {
-    expect(body).toMatch(/\*\*If it is not\*\*, reply in one line, and only this line:/)
-    expect(body).toContain(
-      '"We have your request for these records, and they will be sent to you in this thread."'
+  // 2026-12-30: this branch promised the papers with no tool called, and nothing held
+  // the promise. The look-into sentence opens a row in the broker for the workspace
+  // (operator/workspace_broker/tests/test_promise_owed.py).
+  it('without the submit tool, says only the sentence the broker holds a row for', () => {
+    const rubric = readFileSync(
+      'operator/skills/matter-inbox-router/references/routing-rubric.md',
+      'utf8'
     )
-    expect(body).toMatch(/Search no file and attach nothing/)
+    for (const text of [body, rubric]) {
+      expect(text).toMatch(
+        /If it is not(?:\*\*)?, search no file, attach nothing, and reply in one line, and only this line: "Let me look into that\. I'll reply in this thread\."/
+      )
+      expect(text).not.toMatch(/they will be sent to you/)
+    }
+    expect(body).not.toMatch(/SMD reads every request/)
   })
 
   it('carries its absolute guards', () => {

@@ -37,11 +37,12 @@ Until steps 1 to 4 are done, you can read but not act; [Continuity](/admin/playb
 | Path | What is there |
 |---|---|
 | `operator/customers/<slug>/dossier.md` | What an agent must know before touching that client's engagement |
-| `operator/customers/<slug>/correspondence/` | The letters, word for word |
 | `operator/customers/<slug>/agreements/` | Signed and draft agreements |
 | `operator/customers/<slug>/<kind>/` and `attorneys/` | The firm's own working settings for each kind of work (chronology, demand, drafting, litigation) and its attorney roster, published to the seat when a change merges ([Changing a Client's Operator](/admin/playbook/changing-a-clients-operator)) |
 | `operator/customers/<slug>/` other files | Proposals, scoping, test plans and other client documents |
 | `pricing/` | The internal price records, including the Operator's launch pricing |
+
+Emails with a client are not kept here: read the email in the mailbox, cite its sender, date and subject, never save a copy (the Captain, 2026-12-30).
 
 Each client folder has the same name as that client's seat (see [Clients & Commitments](/admin/playbook/clients-and-commitments)). The seat's operational configuration stays in this public repository; the narrative and the terms stay private.
 

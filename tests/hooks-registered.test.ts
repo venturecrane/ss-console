@@ -68,6 +68,25 @@ describe('.claude/hooks registration', () => {
     expect(wrapper).toContain('hooks/trap-recurrence.mjs')
   })
 
+  it('the read log sees every tool it knows how to record', () => {
+    // A tracker that handles a Gmail call no matcher sends it records nothing,
+    // and /eos Check I then reads an empty log as a session that read no email.
+    const settings = JSON.parse(settingsText) as {
+      hooks: { PostToolUse: { matcher?: string; hooks: { command?: string }[] }[] }
+    }
+    const group = settings.hooks.PostToolUse.find((g) =>
+      g.hooks.some((h) => h.command?.includes('read-tracker.mjs'))
+    )
+    const matcher = new RegExp(`^(?:${group?.matcher})$`)
+    for (const tool of [
+      'Read',
+      'mcp__claude_ai_Gmail__get_thread',
+      'mcp__claude_ai_Gmail__get_message',
+    ]) {
+      expect(tool).toMatch(matcher)
+    }
+  })
+
   it('the deciding guards block when they cannot run (onFailure: "block")', () => {
     // Without it, a guard that fails to start or times out lets the tool call
     // through, so "could not evaluate" reads as "permitted". Each script still

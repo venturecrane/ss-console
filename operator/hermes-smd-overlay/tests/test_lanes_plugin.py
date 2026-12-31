@@ -14,7 +14,7 @@ import pytest
 from shared import capabilities, inbound, runtime_read
 from shared.action_classes import ActionClass, classify_tool
 from shared.tasks_client import SOCKET_ENV, TasksBrokerClient, TasksBrokerError
-from tests.conftest import FakePluginContext, load_plugin, sent, write_seat_yaml
+from tests.conftest import FakePluginContext, load_plugin, offered, sent, write_seat_yaml
 
 
 class _FakeBroker:
@@ -166,35 +166,37 @@ def _tools() -> dict:
 
 def test_the_three_tools_register_function_shaped_and_require_the_socket():
     tools = _tools()
-    assert set(tools) == {
-        "medchron_task_submit",
-        "medchron_task_status",
-        "medchron_allowance",
-        # An update's new documents, computed by the broker (2026-11-19).
-        "medchron_update_files",
-        # The demand job's three ride the same plugin (demand.py).
-        "demand_task_submit",
-        "demand_task_status",
-        "demand_allowance",
-        # The drafting job's four (drafting.py).
-        "drafting_task_submit",
-        "drafting_task_add_to_request",
-        "drafting_task_status",
-        "drafting_allowance",
-        # "Set up our ...", the drafting lane's second kind of job (library_setup.py).
-        "library_setup_submit",
-        "library_setup_choose",
-        # The litigation status job's two (litigation.py).
-        "litigation_task_submit",
-        "litigation_task_status",
-        # Moving a colleague's cases: the ask, and the act a yes runs (staff_reassign.py).
-        "staff_reassign",
-        "staff_reassign_move",
-        # The negotiation watch's one (negotiation.py): scheduled only, no submit.
-        "negotiation_task_status",
-        # A matter-records request's one (records.py): it queues; the review sweeper sends.
-        "records_task_submit",
-    }
+    assert set(tools) == offered(
+        {
+            "medchron_task_submit",
+            "medchron_task_status",
+            "medchron_allowance",
+            # An update's new documents, computed by the broker (2026-11-19).
+            "medchron_update_files",
+            # The demand job's three ride the same plugin (demand.py).
+            "demand_task_submit",
+            "demand_task_status",
+            "demand_allowance",
+            # The drafting job's four (drafting.py).
+            "drafting_task_submit",
+            "drafting_task_add_to_request",
+            "drafting_task_status",
+            "drafting_allowance",
+            # "Set up our ...", the drafting lane's second kind of job (library_setup.py).
+            "library_setup_submit",
+            "library_setup_choose",
+            # The litigation status job's two (litigation.py).
+            "litigation_task_submit",
+            "litigation_task_status",
+            # Moving a colleague's cases: the ask, and the act a yes runs (staff_reassign.py).
+            "staff_reassign",
+            "staff_reassign_move",
+            # The negotiation watch's one (negotiation.py): scheduled only, no submit.
+            "negotiation_task_status",
+            # A matter-records request's one (records.py): it queues; the review sweeper sends.
+            "records_task_submit",
+        }
+    )
     for name, t in tools.items():
         assert t["requires_env"] == ["SMD_WORKSPACE_BROKER_SOCKET"], name
         assert t["schema"]["parameters"]["type"] == "object", name
@@ -580,13 +582,15 @@ def test_every_tool_has_exactly_one_work_kind_owner_and_every_work_kind_is_a_tas
 
 def test_a_seat_registers_only_its_authored_work_kinds_tools(monkeypatch, tmp_path):
     tools = _tools_for_seat(monkeypatch, tmp_path, lanes=["negotiation", "litigation"])
-    assert set(tools) == {
-        "negotiation_task_status",
-        "litigation_task_submit",
-        "litigation_task_status",
-        "staff_reassign",
-        "staff_reassign_move",
-    }
+    assert set(tools) == offered(
+        {
+            "negotiation_task_status",
+            "litigation_task_submit",
+            "litigation_task_status",
+            "staff_reassign",
+            "staff_reassign_move",
+        }
+    )
 
 
 def test_a_seat_with_no_work_kind_registers_no_work_kind_tool(monkeypatch, tmp_path):

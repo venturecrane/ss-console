@@ -4,7 +4,7 @@ The Operator Agent reads what the person meant and declares it. Nothing here rea
 against the broker's own records, and the reply then says back exactly what was recorded, so a wrong reading is seen
 and taken back:
 
-* ABOUT: how the client's documents are written, wording or layout, or how the Operator writes its emails to everyone
+* ABOUT: how the client's documents are written, wording or layout, the files saved with them, or how the Operator writes its emails to everyone
   there (:func:`emails`). Anything else is SMD's.
 * THE KINDS (:func:`kinds`): each one a kind the firm's rules are kept for, or the one value for the documents the
   rule's own words name. With none declared, the rule is for the one

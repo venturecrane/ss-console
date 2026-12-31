@@ -233,12 +233,11 @@ def test_quiet_ending_answered_by_hand_before_the_row_opened_is_accepted(tmp_pat
     assert not (seat.folder / "filed").exists() and not (seat.folder / "sent").exists()
 
 
-@pytest.mark.parametrize("which", ["firm_only", "promise", "after_as_of", "another_row"])
+@pytest.mark.parametrize("which", ["firm_only", "after_as_of", "another_row"])
 def test_quiet_ending_refused_unless_our_mailbox_answered(tmp_path: Path, which: str) -> None:
     reply = {"id": "m-r", "sender": BOX, "received_at": "2031-03-04T16:30:00Z"}
     extra: dict[str, Any] = {
         "firm_only": {"thread": [{**reply, "sender": FIRM}]},
-        "promise": {"thread": [reply], "promises": ["m-r"]},
         "after_as_of": {"thread": [{**reply, "received_at": "2031-03-05T09:00:00Z"}]},
         "another_row": {"thread": [reply]},
     }[which]

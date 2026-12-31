@@ -3,9 +3,8 @@
  *
  *   .claude/hooks/engagement-guard.mjs  (PreToolUse: block engagement writes
  *                                        until the engagement dossier is read)
- *   .claude/hooks/read-tracker.mjs      (PostToolUse on Read: log engagement
- *                                        reads; advise on correspondence reads
- *                                        without the dossier)
+ *   .claude/hooks/read-tracker.mjs      (PostToolUse on Read and the Gmail tools
+ *                                        that open an email: log what was read)
  *
  * Exercised the way Claude Code runs them: node subprocess, hook payload on
  * stdin, exit code asserted (worktree-guard.test.ts idiom). Everything runs
@@ -283,7 +282,7 @@ describe('engagement-guard: blocks unread-engagement writes', () => {
   })
 })
 
-describe('read-tracker: logs engagement reads, advises on unbriefed correspondence reads', () => {
+describe('read-tracker: logs engagement files read and emails opened', () => {
   const readPayload = (target: string) =>
     payload(target, { hook_event_name: 'PostToolUse', tool_name: 'Read' })
 
@@ -294,15 +293,22 @@ describe('read-tracker: logs engagement reads, advises on unbriefed corresponden
     expect(run(guard, payload(engagementFile()))).toBe(0)
   })
 
-  it('advises (exit 2) on a correspondence read without a prior dossier read', () => {
-    const letter = engagementFile()
-    expect(run(tracker, readPayload(letter))).toBe(2)
-    expect(stderrOf(tracker, readPayload(letter))).toContain(dossierSuffix)
+  const gmail = (tool: string, input: Record<string, unknown>) =>
+    JSON.stringify({ session_id: SESSION, tool_name: tool, tool_input: input })
+  const log = () => readFileSync(path.join(logDir, SESSION), 'utf8').trim().split('\n')
+
+  it('records an email opened by thread or by message, as an id and nothing else', () => {
+    const [thread, message] = ['get_thread', 'get_message'].map((t) => `mcp__claude_ai_Gmail__${t}`)
+    expect(run(tracker, gmail(thread, { threadId: '19aa', messageFormat: 'MINIMAL' }))).toBe(0)
+    expect(run(tracker, gmail(message, { messageId: '19bb\nx' }))).toBe(0)
+    expect(log()).toEqual(['gmail:get_thread:19aa', 'gmail:get_message:19bbx'])
   })
 
-  it('stays quiet when the dossier was read first', () => {
-    logRead(SESSION, dossierSuffix)
-    expect(run(tracker, readPayload(engagementFile()))).toBe(0)
+  it('an email opened does not unlock an engagement write, and a search is not logged', () => {
+    expect(run(tracker, gmail('mcp__claude_ai_Gmail__search_threads', { query: 'x' }))).toBe(0)
+    expect(run(tracker, gmail('mcp__claude_ai_Gmail__get_thread', { threadId: 'dossier' }))).toBe(0)
+    expect(log()).toEqual(['gmail:get_thread:dossier'])
+    expect(run(guard, payload(engagementFile()))).toBe(2)
   })
 
   it('ignores non-engagement reads and fails open on malformed stdin', () => {
