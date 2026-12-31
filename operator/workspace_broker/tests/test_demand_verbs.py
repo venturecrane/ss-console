@@ -174,7 +174,7 @@ def test_a_malformed_envelope_refuses_by_field(seat) -> None:
 # -- gates --------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("action", ["demand_task_record", "demand_task_resume"])
+@pytest.mark.parametrize("action", ["demand_task_record", "demand_task_rerun"])
 def test_the_runner_verbs_are_root_only(seat, action) -> None:
     broker, *_ = seat
     with pytest.raises(PermissionError):
@@ -225,21 +225,6 @@ def test_allowance_reports_cents_used_without_the_excluded_task(seat) -> None:
     full = call(broker, "demand_allowance", uid=0)
     assert full["cents_used"] == 750 and full["used"] == 2 and full["remaining"] == 23
     assert call(broker, "demand_allowance", uid=0, exclude_task_id=b)["cents_used"] == 300
-
-
-def test_resume_writes_the_marker_for_a_failed_task_only(seat) -> None:
-    broker, _db, _y, queue = seat
-    task = submit(broker)["task_id"]
-    with pytest.raises(ValueError):
-        call(broker, "demand_task_resume", uid=0, task_id=task, reason="fixed the cap")
-    call(broker, "demand_task_record", uid=0, task_id=task, state="failed", fields={"reason": "cap"})
-    with pytest.raises(ValueError):
-        call(broker, "demand_task_resume", uid=0, task_id=task, reason="")
-    assert call(broker, "demand_task_resume", uid=0, task_id=task, reason="cap raised")["queued"] is True
-    marker = json.loads((queue / f".resume-{task}.json").read_text())
-    assert marker == {"task_id": task, "reason": "cap raised"}
-    # A request, not a transition: its own audit type, never RUNNING.
-    assert audit_types(_db)[-1] == "DEMAND_TASK_RESUME_REQUESTED"
 
 
 def test_the_runners_check_excludes_its_own_task(seat) -> None:

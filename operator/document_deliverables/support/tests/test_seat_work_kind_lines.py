@@ -171,7 +171,8 @@ def test_the_workspace_binds_every_work_kind_the_seat_gives_it() -> None:
     assert WORK_KINDS and set(WORK_KINDS) == {
         f"tasks.{p.parent.name}.workspace_task"
         for p in TASKS.glob("*/workspace_task.py")
-        if "\ndef main(" in p.read_text(encoding="utf-8")  # the demand's keeps its settings only, and takes no command
+        # the demand's keeps its settings only, and takes no command
+        if hasattr(importlib.import_module(f"tasks.{p.parent.name}.workspace_task"), "main")
     }
 
 

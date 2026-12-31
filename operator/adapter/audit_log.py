@@ -373,8 +373,8 @@ DECLARED_ACTION_TYPES = frozenset(
         "DEMAND_TASK_DELIVERED",
         "DEMAND_TASK_FAILED",
         "DEMAND_TASK_RESUME_REQUESTED",
-        # The note that a demand waits, and two rows nothing writes since 2026-12-31, kept so past entries read
-        # (workspace_broker/demand_ledger.py RETIRED_AUDIT_TYPES).
+        # The note that a demand waits, and two rows more. Nothing writes those two, or the resume request above,
+        # since 2026-12-31; they stay so past entries read (workspace_broker/demand_ledger.py RETIRED_AUDIT_TYPES).
         "DEMAND_TASK_RELEASED",
         "DEMAND_TASK_KIND_HELD",
         "DEMAND_TASK_PROGRESS",

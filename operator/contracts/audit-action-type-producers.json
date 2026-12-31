@@ -465,7 +465,7 @@
     "DEMAND_TASK_RUNNING": {
       "side": "ss-console",
       "producerFile": "operator/workspace_broker/demand_ledger.py",
-      "reason": "The runner daemon reported a demand job running (demand_task_record), or a person asked to resume a failed one (demand_task_resume, root only)."
+      "reason": "The runner daemon reported a demand job running (demand_task_record)."
     },
     "DEMAND_TASK_HELD": {
       "side": "ss-console",
@@ -484,8 +484,8 @@
     },
     "DEMAND_TASK_RESUME_REQUESTED": {
       "side": "ss-console",
-      "producerFile": "operator/workspace_broker/demand_verbs.py",
-      "reason": "A person asked the runner to resume a failed demand job (demand_task_resume, root only), with a reason."
+      "producerFile": "operator/workspace_broker/demand_ledger.py",
+      "reason": "Nothing writes it since 2026-12-31 (demands are made on the firm's workspace, so there is no run on the seat to resume); past entries stay readable. A person asked the runner to resume a failed demand job (demand_task_resume, root only), with a reason."
     },
     "DEMAND_TASK_RELEASED": {
       "side": "ss-console",
