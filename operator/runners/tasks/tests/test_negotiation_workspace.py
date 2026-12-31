@@ -120,7 +120,7 @@ def test_an_offer_is_entered_and_the_firm_gets_one_email(tmp_path, monkeypatch, 
     assert seat.sb.tabs[M1][0]["rows"][0]["offer_date"] == "2026-10-05"
     texts = [n["text"] for n in seat.notices(task)]
     assert texts == [
-        'New offer on matter 200123, "Doe v. Example".\n'
+        'New offer on matter 915260, "Doe v. Example".\n'
         'Sample Mutual offer of $15,000 dated 10/5/26, per "Offer 10-05.eml" email.\n'
         "Entered in Negotiation Details, row 1."
     ]
@@ -283,7 +283,7 @@ def test_a_carriers_acceptance_enters_its_own_row_and_its_email(tmp_path, monkey
     assert row["offer_date"] == "2026-10-12" and "offer_amount" not in row
     assert row["note"].startswith("Sample Mutual acceptance; accepts our 9/1/26 figure of $100,000")
     assert [n["text"] for n in seat.notices(task)] == [
-        'Acceptance on matter 200123, "Doe v. Example".\n'
+        'Acceptance on matter 915260, "Doe v. Example".\n'
         'Sample Mutual accepted our demand dated 9/1/26, per "Settlement acceptance.eml" email.\n'
         "Entered in Negotiation Details, row 2."
     ]
@@ -421,9 +421,9 @@ def test_the_held_plan_names_every_file_held_or_kept_new_oldest_first(tmp_path, 
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat, "f1", "Offer 10-05", 5, OFFER)
     _one_offer(seat, "f2", "Offer 10-09", 9, OFFER2)
-    state_mod.dump(seat.state / "held.json", [{"matter_id": M1, "matter_number": "200123", "file_id": "f2"}])
+    state_mod.dump(seat.state / "held.json", [{"matter_id": M1, "matter_number": "915260", "file_id": "f2"}])
     state_mod.dump(seat.state / state_mod.ATTEMPTS, {"f1": 2, "f9": 1})
-    state_mod.dump(seat.state / state_mod.RETRYING, {M1: {"number": "200123", "title": "", "files": {"f1": []}}})
+    state_mod.dump(seat.state / state_mod.RETRYING, {M1: {"number": "915260", "title": "", "files": {"f1": []}}})
     plan = _given(seat, capsys, None)
     assert [d["file_id"] for d in plan["documents"]] == ["f1", "f2"]
 
@@ -433,8 +433,8 @@ def test_the_held_plan_reads_files_held_on_two_matters_and_stops_once_all_are_fo
     # found files' records, not their ids, and every held plan past its first matter raised TypeError.
     m2, m3 = "22222222-2222-4222-8222-222222222222", "33333333-3333-4333-8333-333333333333"
     seat = _seeded(tmp_path, monkeypatch)
-    seat.sb.matter(m2, number="200124", title="Roe v. Example")
-    seat.sb.matter(m3, number="200125", title="Poe v. Example")
+    seat.sb.matter(m2, number="915261", title="Roe v. Example")
+    seat.sb.matter(m3, number="915262", title="Poe v. Example")
     _one_offer(seat, "f1", "Offer 10-05", 5, OFFER)
     seat.sb.add_file("f2", "Offer 10-09", carrier_email(OFFER2, 9), "2026-10-09T17:00:00Z", mid=m2)
     listed: list[str] = []
@@ -460,12 +460,12 @@ def test_the_held_index_names_each_held_files_matter_and_failed_reads_and_fetche
     monkeypatch.setattr(pbw, "open_seat", never)
     monkeypatch.setattr(pbw.view_mod.doc_text, "fetch", never)
     monkeypatch.setattr(seat.sb, "list_files", never)
-    state_mod.dump(seat.state / "held.json", [{"matter_id": M1, "matter_number": "200123", "file_id": "f2"}])
+    state_mod.dump(seat.state / "held.json", [{"matter_id": M1, "matter_number": "915260", "file_id": "f2"}])
     state_mod.dump(
         seat.state / state_mod.ATTEMPTS,
         {"held:v2:f1": 2, "f7": 1, "f9": 1},  # an earlier release's counter, and a failed read of a file not kept
     )
-    state_mod.dump(seat.state / state_mod.RETRYING, {m2: {"number": "200124", "title": "", "files": {"f7": []}}})
+    state_mod.dump(seat.state / state_mod.RETRYING, {m2: {"number": "915261", "title": "", "files": {"f7": []}}})
     assert pbw.run_ids(seat.lane, "workrunner") == 0
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     got = [(r["file_id"], r["matter_id"], r["held"], r["attempts"]) for r in out["held"]]
@@ -486,7 +486,7 @@ def test_a_slot_reads_at_most_so_many_documents_whatever_its_backlog_and_its_ret
     monkeypatch.setattr(pbw.view_mod.scan_mod, "MAX_DOCS", 20)
     m2 = "22222222-2222-4222-8222-222222222222"
     seat = _seeded(tmp_path, monkeypatch)
-    seat.sb.matter(m2, number="200124", title="Roe v. Example")
+    seat.sb.matter(m2, number="915261", title="Roe v. Example")
     seat.sb.add_file("g0", "Intake", b"intake", "2026-09-01T00:00:00Z", mid=m2, ext=".pdf")
     arrivals.commit("negotiation", m2, seat.sb.list_files(m2), data=seat.state)
     for n in range(23):
@@ -494,7 +494,7 @@ def test_a_slot_reads_at_most_so_many_documents_whatever_its_backlog_and_its_ret
     for n in range(4):
         seat.sb.add_file(f"g{n + 1}", f"Offer g{n}", carrier_email(OFFER2, 4), f"2026-10-04T{n:02d}:00:00Z", mid=m2)
     state_mod.dump(seat.state / state_mod.ATTEMPTS, {"f00": 2, "g1": 1})
-    state_mod.dump(seat.state / state_mod.RETRYING, {m2: {"number": "200124", "title": "", "files": {"g1": []}}})
+    state_mod.dump(seat.state / state_mod.RETRYING, {m2: {"number": "915261", "title": "", "files": {"g1": []}}})
     fetched: list[str] = []
     real = pbw.view_mod.doc_text.fetch
     monkeypatch.setattr(pbw.view_mod.doc_text, "fetch", lambda *a: fetched.append(str(a[2]["id"])) or real(*a))

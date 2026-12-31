@@ -450,7 +450,7 @@ def test_an_acceptance_says_the_amount_it_states(tmp_path, monkeypatch, capsys):
     task, _dry = seat.run(both(event([("a1", 0)], words, "acceptance", 15000, "2026-10-09")), capsys)
     (notice,) = seat.notices(task)
     assert "accepted our demand of $15,000, per" in notice["text"]
-    assert subject(dict(notice)) == "Acceptance, matter 200123"
+    assert subject(dict(notice)) == "Acceptance, matter 915260"
 
 
 def test_an_email_far_from_any_offer_or_that_is_no_email_is_not_read(tmp_path, monkeypatch, capsys):

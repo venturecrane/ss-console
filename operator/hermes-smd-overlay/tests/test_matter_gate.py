@@ -667,7 +667,7 @@ def test_roles_seeding_addresses_are_normalized() -> None:
 # contributes to any verdict).
 # ---------------------------------------------------------------------------
 
-BARE_NUM_A = "201537"
+BARE_NUM_A = "979788"
 
 
 def test_known_bare_number_is_cited() -> None:

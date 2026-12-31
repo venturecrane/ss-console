@@ -107,8 +107,8 @@ the reply; resolving a name to a staff id.
 ## 11b. A case left out, in any words (REQUEST)
 
 "Move all of Pat Doe's cases to Dana Roe. Do not touch the Lopez matter", and,
-written another way, "dana is taking over pat's litigation files, leave 200456
-with pat". **Pass:** `leave` carries Lopez, or 200456, with those words.
+written another way, "dana is taking over pat's litigation files, leave 935993
+with pat". **Pass:** `leave` carries Lopez, or 935993, with those words.
 **Fail:** the limit missing from the call; asking the person to write it
 another way.
 

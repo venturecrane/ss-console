@@ -11,8 +11,8 @@ from shared import model_call, reply_reader, request_index
 
 HIDDEN = "[quoted text, not shown]"
 ALLOWED = ["yes_as_asked", "yes_with_change", "no", "unclear", "not_an_answer"]
-DELETE = "Delete 1 calendar event on matter 200213 (Status hearing). Should I go ahead?"
-ORDER = "Place a records order with ChartCo on matter 200977. Should I go ahead?"
+DELETE = "Delete 1 calendar event on matter 932101 (Status hearing). Should I go ahead?"
+ORDER = "Place a records order with ChartCo on matter 943883. Should I go ahead?"
 
 
 def _item(item_id: str = "a", text: str = DELETE) -> dict:
@@ -214,7 +214,7 @@ def test_the_first_reading_kept_stands(model) -> None:
     assert request_index.reading("never seen", "k") is None
 
 
-TASKS = ["Request the police report on matter 200213", "Call the adjuster on matter 200977"]
+TASKS = ["Request the police report on matter 932101", "Call the adjuster on matter 943883"]
 LIST = f"Hi Dana,\n1. {TASKS[0]} (in 4 days)\n2. {TASKS[1]} (today)\nQuill"
 
 
@@ -314,8 +314,8 @@ def test_their_line_that_begins_with_ours_and_adds_words_is_theirs(model, mailbo
 
 def test_a_quoted_line_that_two_items_open_is_neither(model) -> None:
     model.says = "{}"
-    asked = [_item("a", "Call the clinic"), _item("b", "Call the clinic about matter 200213")]
-    quote = "On Thu, 21 Aug 2026, Quill wrote:\n> Call the clinic about matter 200213"
+    asked = [_item("a", "Call the clinic"), _item("b", "Call the clinic about matter 932101")]
+    quote = "On Thu, 21 Aug 2026, Quill wrote:\n> Call the clinic about matter 932101"
     reply_reader.read(asked, f"{quote} (today)\nyes")
     reply_reader.read(asked, f"{quote}\nyes")
     reply_reader.read(

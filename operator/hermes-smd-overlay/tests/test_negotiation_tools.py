@@ -19,10 +19,10 @@ NOTICE = {
     "job_id": JOB,
     "kind": "notice",
     "state": "delivered",
-    "matter_number": "200123",
+    "matter_number": "915260",
     "status": "entered",
-    "message": "New offer on matter 200123, Doe v. Example.",
-    "subject": "New offer, matter 200123",
+    "message": "New offer on matter 915260, Doe v. Example.",
+    "subject": "New offer, matter 915260",
     "reply_sent_at": None,
 }
 

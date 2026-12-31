@@ -321,7 +321,7 @@ def test_no_reply_before_the_deadline_waits_and_after_it_pages(tmp_path):
 
 
 def test_a_held_reply_with_none_after_it_pages_inside_minutes_not_at_the_deadline(tmp_path):
-    """A&P 201167 (2026-10-20): the send check held the alert, the turn ended
+    """A&P (2026-10-20): the send check held the alert, the turn ended
     unsent, and the page came at twenty minutes. FALSIFIER: drop the holds branch."""
     d, broker = _watching(tmp_path)
     broker.holds = 1

@@ -221,7 +221,7 @@ def cite_step(ctx: Ctx, words: dict[str, str]) -> Outcome:
     planned, held, written_rows = ctx.result_of("pages"), ctx.result_of("whose"), written(ctx)
     entries, groups = _entries(written_rows)
     # Every file a row cites is a file of the records (cite_files.py): a duplicate or a copy's name is mapped to
-    # its listed file, and a row citing anything else is dropped with its reason, never composed (201146).
+    # its listed file, and a row citing anything else is dropped with its reason, never composed (2026-12-10).
     texts = written_rows.get("entry_texts") or {}
     kept_rows, entries, alias, dropped = cite_files.hold_to_records(written_rows["rows"], entries, texts, planned)
     by_id = {e["id"]: e for e in entries}

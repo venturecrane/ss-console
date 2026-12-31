@@ -1050,7 +1050,7 @@ def _negotiation_notice(tmp_path: Path, state: str = "delivered") -> tuple[str, 
         }
     )
     ledger.record(task, "running", {})
-    notice = {"matter_id": "m-1", "matter_number": "200123", "status": "entered", "text": "New offer on matter 200123."}
+    notice = {"matter_id": "m-1", "matter_number": "915260", "status": "entered", "text": "New offer on matter 915260."}
     row = ledger.record(task, state, {"notices": [notice]} if state == "delivered" else {})
     return task, (row["notice_ids"] or [""])[0]
 
@@ -1063,12 +1063,12 @@ def test_a_negotiation_notice_sends_one_new_email_under_the_brokers_subject(tmp_
     broker = _broker(tmp_path, box, NEG_YAML)
     bound = _call(broker, "msgraph_reply_bind", {"kind": "negotiation_job", "job_id": notice})
     assert bound["bound"] is True and bound["mode"] == "new_message"
-    assert bound["sender"] == ADMIN and bound["subject"] == "New offer, matter 200123"
+    assert bound["sender"] == ADMIN and bound["subject"] == "New offer, matter 915260"
     _call(
         broker,
         "msgraph_reply_bound",
         {"kind": "negotiation_job", "job_id": notice},
-        payload={"comment": "New offer on matter 200123.", "to": [STRANGER], "subject": "x"},
+        payload={"comment": "New offer on matter 915260.", "to": [STRANGER], "subject": "x"},
         session_id="sess-1",
     )
     assert len(_sendmails(box)) == 1 and box.replies() == []
