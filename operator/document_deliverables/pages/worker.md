@@ -108,16 +108,21 @@ Do this:
     account number is one; what else is, rules.txt, the court's rule for that
     filing and the law say. Look at the pages, not only their text: a scan has
     none. Where a paper came with a detail already covered, run `look` on each
-    such place: if it can still be seen or copied out, hide it again.
+    such place: if it can still be seen or copied out, or `look` says NOT PROVEN
+    SAFE, hide it again.
     What must be kept from the reader of a PDF, hide with `redact` and nothing else: never draw
     over a page, paint a picture or cut a page out with a script of your own.
     Finish the paper first, pages in order and numbered. Then write each place
     in a file, with its page and its reason, never the detail itself in the
     reason, and run `redact`. Give the box round the words: how tall the bar must
-    be is worked out for you. Open both close-ups it names for each place: if any
+    be is worked out for you. Where it says a bar also covers something else, see
+    that what is to stay can still be read, or give a tighter box. Open both close-ups it names for each place: if any
     part of a line to be hidden still shows in either, run it again with that part. Look at
     the lines around each for the same detail said again. Hand back the file it
-    names as it is. If the paper has to change again, change the one you ran it on
+    names as it is, and not the unhidden one beside it. It is a new file under a
+    name of its own ("Exhibits, redacted"), never a new version of the client's
+    paper: they keep that one whole, and a version saved over it would lose what
+    was hidden. If the paper has to change again, change the one you ran it on
     and run it again. The reply says how many places were hidden and under which
     rule, never what they held.
 14. List under "rules" in the hand-back what the conversation teaches about how

@@ -78,9 +78,15 @@ Rules:
   close-ups, the place as it prints and what the file holds there: open both. If
   any part of a line meant to be hidden is still visible around its bar in
   either, that is WRONG. So is a place no rule, request or law calls for.
+- A hidden copy handed back as a new version of the client's own whole paper (it
+  has that paper's `file_id`) is WRONG: it would be saved over the one they keep.
+- NOTHING HIDDEN in code's list names a PDF of work in which another paper had
+  something hidden. Find out why: a detail that should be hidden in it is WRONG.
 - A covered place that is not in code's list, whoever covered it: run `look` on
   it and open both pictures. What was covered and can still be seen in either,
-  or copied out, is WRONG in work for anyone outside the client.
+  or copied out, is WRONG in work for anyone outside the client. So is a place
+  `look` calls NOT PROVEN SAFE: something may lie there that neither picture
+  can show, and clean pictures do not settle it.
 - Work that goes to a court or to anyone outside the client: look at every page
   yourself, exhibits and records too, for a detail about a person that must not
   reach that reader in full. A Social Security or financial account number is

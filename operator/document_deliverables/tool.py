@@ -26,7 +26,7 @@ HOW THIS CLIENT WANTS IT
   ready <request> <name> start [words]      starts one; it goes on by itself.
   ready <request> <name> status             where that one stands.
 
-It answers in plain words: what happened, where the files are, and what to do next. `list` and `fetch` can take ten
+It answers in plain words: what happened, where the files are, and what to do next. `list`, `fetch` and `redact` can take ten
 minutes, so run them with that much time. When it says to wait, wait and run it again yourself: nobody starts you again. What it
 lays out is for reading: write only in your work folder. It saves nothing on the client's file and sends nothing.
 """

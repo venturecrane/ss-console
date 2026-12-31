@@ -32,12 +32,37 @@ def look(home: Path, source: Path, places: Path, say: Callable[[str], object]) -
     return looked(home, source, places, say)
 
 
-def listed(home: Path, path: Path) -> list[str]:
-    """Each place hidden in a file handed back, for the Checker: its page, its reason and its two close-ups."""
+def unhidden(home: Path, path: Path, data: bytes, over: str) -> list[str]:
+    """Why a PDF handed back may not be saved as ``data``, a new version of the file ``over`` ("" for a new one), where
+    something was hidden in the paper it is: asked before each save."""
+    if not (home / FOLDER).is_dir() or not data.startswith(b"%PDF"):
+        return []
+    from .unhidden import unhidden as why
+
+    no = why(home, path, data, hashlib.sha256(data).hexdigest(), over)
+    return [f"{path.name}: {no}"] if no else []
+
+
+def listed(home: Path, path: Path, read: Path | None) -> list[str]:
+    """For the Checker, of a file handed back that is not as it ``read`` it: each place hidden in it, by page, with its
+    reason and its two close-ups, or that none is while another paper of the work has some."""
+    if read and read.read_bytes() == path.read_bytes():
+        return []
+    if (
+        not (record := record_of(home, path.read_bytes()))
+        and path.suffix.lower() == ".pdf"
+        and (home / FOLDER).is_dir()
+    ):
+        return [
+            f"NOTHING HIDDEN in {path}, while something was hidden in a paper of this work: look at every page of it."
+        ]
     out = []
-    for n, page in ((record_of(home, path.read_bytes()) or {}).get("pages") or {}).items():
+    for n, page in ((record or {}).get("pages") or {}).items():
         for p in page["places"]:
-            cuts = f" Its edge cuts {p['cuts']}." if p.get("cuts") else ""
+            cuts = f" Named as cut or crossed at its edge: {p['cuts']}." if p.get("cuts") else ""
+            cuts += (
+                " It also covers something beside the place or on another line: WRONG if that was to stay." * p["more"]
+            )
             out.append(
                 f"HIDDEN in {path}: page {n}: {p['why'].rstrip('.')}.{cuts} As it prints: {p['printed']} "
                 f"What the file holds: {p['close_up']}"

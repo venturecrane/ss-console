@@ -13,11 +13,14 @@ import numpy as np
 import pymupdf
 
 from .asked import Box, No, asked, boxes, opened
+from .kept import carries
 from .pdf import drawn_pictures, words_at
 
 DPI, MOST = 200, 600
 SIDE, ABOVE = 144.0, 22.0  # points about a place: two inches to each side, and at least the lines above and below
 FOLDER = "close-ups"
+SHAPES = ("fill-path", "stroke-path", "fill-shade", "fill-imgmask")
+COVERS = ("fill-path", "fill-shade", "fill-image", "note")
 
 
 def _about(page: Any, box: Box) -> Any:
@@ -104,6 +107,22 @@ def views(page: Any, box: Box, stem: Path) -> tuple[Path, list[Path], bool]:
     return printed, held, bool(words_at(page, at.normalize()))
 
 
+def _unsure(page: Any, box: Box) -> list[str]:
+    """What may lie at the place and is in neither view: said, never read."""
+    w, h, out = page.rect.width, page.rect.height, list[str]()
+    at = (pymupdf.Rect(box[0] * w, box[1] * h, box[2] * w, box[3] * h) * page.derotation_matrix).normalize()
+    laid = [(kind, pymupdf.Rect(b) & at) for kind, b in page.get_bboxlog()]
+    laid += [("note", (a.rect * page.derotation_matrix).normalize() & at) for a in page.annots()]
+    shapes = [(i, r) for i, (kind, r) in enumerate(laid) if kind in SHAPES and not r.is_empty]
+    if any(not (r & over).is_empty for i, r in shapes for kind, over in laid[i + 1 :] if kind in COVERS):
+        out.append("The page draws shapes there with something laid over them, and shapes can be letters.")
+    if any(not layer["on"] for layer in (page.parent.get_ocgs() or {}).values()):
+        out.append("The file has a layer that is switched off: what is on it is in neither picture.")
+    if carries(page):
+        out.append("The page brings along a picture or words that it does not draw.")
+    return out
+
+
 def look(home: Path, source: Path, places: Path, say: Callable[[str], object]) -> bool:
     """The verb: both views of each place named, on any PDF. It changes nothing."""
     try:
@@ -119,6 +138,8 @@ def look(home: Path, source: Path, places: Path, say: Callable[[str], object]) -
                         say(f"Page {n}, place {k}. As it prints: {printed}")
                         for at in held:
                             say(f"  What a picture in the file holds there, with nothing drawn over it: {at}")
+                        for line in _unsure(doc[n - 1], box):
+                            say(f"  NOT PROVEN SAFE: {line} `redact` that place, which leaves nothing under it.")
                         if not held:
                             say("  No picture in the file lies there.")
                         if words:

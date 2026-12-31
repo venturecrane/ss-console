@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from records_contract import first_copy
+from tasks.matter import hidden
 from tasks.wording_rules_store import ABOUT_EMAILS, learned
 from workspace_broker.knowledge_for import people_of, who_is
 
@@ -230,7 +231,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         task = attach.task_of(on, f, name, wrong)
         saved = name if Path(name).suffix else path.name
         data, codes = strip.clean(saved, path.read_bytes(), not fid, on.get(task, ""))
-        wrong += [f"{name} {strip.SAY[c]}" for c in codes]
+        wrong += [f"{name} {strip.SAY[c]}" for c in codes] + hidden.unhidden(self.rec.home, path, data, fid)
         kept = held / f"{n + 1} {name}"
         save.keep(kept, data)
         at = {"path": str(kept), "name": name, "folder_name": str(f.get("folder_name") or ""), "file_id": fid}

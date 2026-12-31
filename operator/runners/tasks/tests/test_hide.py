@@ -16,7 +16,7 @@ import pymupdf
 import pytest
 from pdf_shapes import DOTS, PLACE, SCANS, SECRET, saved, scanned, struck, turned, typed
 from PIL import Image, ImageDraw
-from tasks.matter import hidden, hide
+from tasks.matter import hidden, hide, ink
 
 WHY = "the court's rule on personal identifiers"
 
@@ -119,7 +119,7 @@ def test_the_detail_is_nowhere_in_the_file(name: str, small: float, tmp_path: Pa
     around = picture[max(y0 - pad, 0) : y1 + pad, max(x0 - pad, 0) : x1 + pad].astype(int)
     [place] = got.record["pages"]["1"]["places"]
     left, top, right, bottom = place["hidden"]
-    assert not picture[top:bottom, left:right].any()
+    assert picture[top:bottom, left:right].max() <= hide.DARK
     if name != "on a dark ground":
         paper, out = np.median(picture), around.copy()
         out[max(top - max(y0 - pad, 0), 0) : bottom - max(y0 - pad, 0), max(left - max(x0 - pad, 0), 0) : right - max(x0 - pad, 0)] = paper  # fmt: skip
@@ -247,7 +247,7 @@ def test_a_place_too_short_is_made_the_whole_height_of_its_line_and_no_more(
     [place] = got.record["pages"]["1"]["places"]
     left, top, right, bottom = place["hidden"]
     [picture] = pictures(got.data)
-    assert not picture[top:bottom, left:right].any()
+    assert picture[top:bottom, left:right].max() <= hide.DARK
     beside = picture.copy()
     beside[top:bottom, left:right] = 255  # and what is left round the place is paper
     rows = slice(round((LINES["hidden"] - 11.5) * DOTS), round((LINES["hidden"] + 3.5) * DOTS))
@@ -330,6 +330,366 @@ def test_the_new_file_is_another_and_the_paper_it_was_made_from_is_as_it_was(tmp
     assert (tmp_path / "Exhibits.pdf").read_bytes() == data != got.data and got.data.count(b"startxref") == 1
 
 
+# -- a form's own lines -------------------------------------------------------------------------------------------------
+
+WAYS: dict[str, Callable[[Any], Any]] = {"typed": lambda d: d, "scanned": made.as_scanned}
+
+
+def differs(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    return np.asarray(np.abs(a.astype(int) - b) > 90)
+
+
+@pytest.mark.parametrize("tall", [3.0, 8.0, 12.0])
+@pytest.mark.parametrize("drop", [4.0, 2.0, 0.6, -3.5], ids=["under", "close under", "touching", "through"])
+@pytest.mark.parametrize("rule", made.RULES)
+@pytest.mark.parametrize("way", WAYS)
+def test_a_forms_ruled_line_is_no_letter_and_the_bar_stays_on_its_own_line(
+    way: str, rule: str, drop: float, tall: float, tmp_path: Path
+) -> None:
+    """FALSIFIER: judge the line by darkness, and dots are a letter to the proof and a rule to the sizing."""
+    middle_y = made.FEET - 4
+    end = made.ANSWER.x0 + pymupdf.get_text_length(SECRET, fontsize=11) + 1
+    box = share((made.ANSWER.x0 - 1, middle_y - tall / 2, end, middle_y + tall / 2))
+    got = do(tmp_path, saved(WAYS[way](made.claim(rule, drop))), {"1": [{"box": box, "why": WHY}]})
+    assert got.ok, got.said
+    [place] = got.record["pages"]["1"]["places"]
+    left, top, right, bottom = place["hidden"]
+    assert not place["more"] and place["whole"]
+    assert top > (made.FEET - 15 + 1) * DOTS and bottom < (made.FEET + 15 - 7) * DOTS, "another line is covered"
+    assert left > 118 * DOTS and right < 260 * DOTS, "it runs along its own line"
+    (tmp_path / "bare").mkdir()
+    [bare] = pictures(do(tmp_path / "bare", saved(WAYS[way](made.claim(rule, drop, answer=""))), {"1": []}).data)
+    rest = pictures(got.data)[0].copy()
+    rest[top:bottom, left:right] = bare[top:bottom, left:right]
+    assert np.count_nonzero(differs(rest, bare)) < 6, "a part of the answer shows beside the bar"
+
+
+@pytest.mark.parametrize("rule", made.RULES)
+@pytest.mark.parametrize("lean", [0.4, -0.7])
+def test_a_forms_line_scanned_askew_is_one_still(rule: str, lean: float, tmp_path: Path) -> None:
+    data = saved(made.as_scanned(made.claim(rule, 3.0), lean))
+    off = np.tan(np.radians(lean)) * (306 - 185)  # turned about the page's middle
+    shift = np.tan(np.radians(lean)) * -(396 - made.FEET)
+    y, x = made.FEET - 4 + off, made.ANSWER.x0 + shift
+    got = do(tmp_path, data, {"1": [{"box": share((x - 2, y - 4, x + 66, y + 4)), "why": WHY}]})
+    assert got.ok, got.said
+    [place] = got.record["pages"]["1"]["places"]
+    assert not place["more"] and place["hidden"][3] - place["hidden"][1] < 15 * DOTS
+
+
+@pytest.mark.parametrize("rule", made.RULES)
+@pytest.mark.parametrize("way", WAYS)
+def test_the_last_four_stay_beside_what_is_hidden_on_a_forms_line(way: str, rule: str, tmp_path: Path) -> None:
+    head = made.ANSWER.x0 + pymupdf.get_text_length(SECRET[:7], fontsize=11)
+    end = made.ANSWER.x0 + pymupdf.get_text_length(SECRET, fontsize=11)
+    data = saved(WAYS[way](made.claim(rule, 1.5)))
+    for n, over in enumerate((0.0, 3.0)):  # the box stops at the kept digits, or runs into the first of them
+        home = tmp_path / str(n)
+        home.mkdir()
+        box = share((made.ANSWER.x0 - 1, 209, head + over, 219))
+        got = do(home, data, {"1": [{"box": box, "why": WHY}]})
+        assert got.ok, got.said
+        [place] = got.record["pages"]["1"]["places"]
+        shows = pictures(got.data)[0][round(206 * DOTS) : round(217 * DOTS), place["hidden"][2] : round(end * DOTS) + 1]
+        digits = int(np.count_nonzero(np.diff((shows.min(axis=0) < 110).astype(int)) == 1))
+        assert digits >= 3 - n and place["more"] == bool(n) and ("ALSO COVERS" in got.said) == bool(n)
+
+
+@pytest.mark.parametrize("way", WAYS)
+def test_an_answer_in_a_field_or_a_table_cell_is_covered_and_the_cells_about_it_are_not(
+    way: str, tmp_path: Path
+) -> None:
+    def table(middle: str) -> Any:
+        doc = pymupdf.open()
+        page = doc.new_page(width=612, height=792)
+        for row in range(5):
+            for col in range(5):
+                cell = pymupdf.Rect(80 + 70 * col, 100 + 14 * row, 150 + 70 * col, 114 + 14 * row)
+                page.draw_rect(cell, width=0.6)
+                page.insert_text((cell.x0 + 2, cell.y1 - 3), middle if row == col == 2 else "jug 12-34", fontsize=11)
+        return doc
+
+    box = share((221, 131, 289, 139))
+    got = do(tmp_path, saved(WAYS[way](table(SECRET))), {"1": [{"box": box, "why": WHY}]})
+    assert got.ok, got.said
+    [place] = got.record["pages"]["1"]["places"]
+    left, top, right, bottom = place["hidden"]
+    assert not place["more"] and left > 217 * DOTS and right < 293 * DOTS and top > 125 * DOTS and bottom < 145 * DOTS
+    (tmp_path / "bare").mkdir()
+    [bare] = pictures(do(tmp_path / "bare", saved(WAYS[way](table(""))), {"1": []}).data)
+    rest = pictures(got.data)[0].copy()
+    rest[top:bottom, left:right] = bare[top:bottom, left:right]
+    assert np.count_nonzero(differs(rest, bare)) < 6
+
+
+@pytest.mark.parametrize(
+    "words", ["iiiiiiiiiiiiiiii", "ETETETETETET", "- - - - - - - - - -", "eoceoceoceoc", "1111111111"]
+)
+@pytest.mark.parametrize("way", WAYS)
+def test_print_that_looks_like_a_rule_is_covered_whole_all_the_same(way: str, words: str, tmp_path: Path) -> None:
+    end = made.ANSWER.x0 + pymupdf.get_text_length(words, fontsize=11) + 1
+    box = share((made.ANSWER.x0 - 1, 211, end, 214.5))
+    got = do(tmp_path, saved(WAYS[way](made.claim("solid", 4.0, answer=words))), {"1": [{"box": box, "why": WHY}]})
+    assert got.ok, got.said
+    left, top, right, bottom = got.record["pages"]["1"]["places"][0]["hidden"]
+    rest = pictures(got.data)[0].copy()
+    rest[top:bottom, left:right] = 255
+    assert rest[round(207 * DOTS) : round(218 * DOTS), round(149 * DOTS) : round(end * DOTS)].min() > 200
+
+
+def test_a_bar_that_meets_a_line_drawn_by_hand_does_not_run_to_the_next_lines(tmp_path: Path) -> None:
+    doc = made.claim("dotted", 4.0)
+    doc[0].draw_line((180, 150), (190, 300), width=2)
+    box = share((149, 210, 215, 216))
+    got = do(tmp_path, saved(doc), {"1": [{"box": box, "why": WHY, "cuts": "a line drawn by hand"}]})
+    assert got.ok, got.said
+    [place] = got.record["pages"]["1"]["places"]
+    assert not place["whole"] and place["cuts"] and place["hidden"][3] - place["hidden"][1] < 14 * DOTS
+    assert "drawn by hand" in got.said
+
+
+def test_a_reason_given_for_a_cut_is_kept_where_nothing_was_cut(tmp_path: Path) -> None:
+    got = do(tmp_path, saved(typed()), {"1": [{"find": SECRET, "why": WHY, "cuts": "the form's dotted line"}]})
+    assert got.record["pages"]["1"]["places"][0]["cuts"] == "the form's dotted line" and "dotted line" in got.said
+
+
+def test_a_bar_that_covers_a_second_line_says_so(tmp_path: Path) -> None:
+    box = share((149, 211, 215, 226.5))  # into the tops of the line below
+    got = do(tmp_path, saved(made.claim("dotted", 2.0)), {"1": [{"box": box, "why": WHY}]})
+    assert got.ok and got.record["pages"]["1"]["places"][0]["more"] and "ALSO COVERS" in got.said
+
+
+# -- a kept page brings nothing along, and prints as it did ----------------------------------------------------------
+
+
+def shares_one_list(kind: str) -> bytes:
+    """Two pages on one list of pictures and forms, as some writers lay a whole file out: page 1 draws the detail."""
+    doc = scanned(ocr="") if kind == "a scan" else typed(1)
+    if kind == "a scan":
+        doc.insert_pdf(scanned(made.picture("An invented page"), ocr=""))
+    else:
+        doc.new_page(width=612, height=792).insert_text((72, 100), "An invented page")
+    first, second = doc[0], doc[1]
+    if kind == "a scan":
+        names = {"One": first.get_images()[0][0], "Two": second.get_images()[0][0]}
+        for page, name in ((first, "One"), (second, "Two")):
+            doc.update_stream(page.get_contents()[0], f"q 612 0 0 792 0 0 cm /{name} Do Q".encode())
+    else:
+        form = doc.get_new_xref()
+        doc.update_object(form, "<< /Type /XObject /Subtype /Form /BBox [0 0 612 792] >>")
+        doc.update_stream(form, first.read_contents())
+        doc.xref_set_key(form, "Resources", doc.xref_get_key(first.xref, "Resources")[1])
+        names = {"One": form}
+        doc.update_stream(first.get_contents()[0], b"/One Do")
+        for spare in first.get_contents()[1:]:
+            doc.update_stream(spare, b" ")
+    shared = doc.get_new_xref()
+    fonts = doc.xref_get_key(second.xref, "Resources/Font")
+    doc.update_object(shared, "<< >>")
+    doc.xref_set_key(shared, "XObject", "<<" + " ".join(f"/{n} {x} 0 R" for n, x in names.items()) + ">>")
+    if fonts[0] != "null":
+        doc.xref_set_key(shared, "Font", fonts[1])
+    for page in (first, second):
+        doc.xref_set_key(page.xref, "Resources", f"{shared} 0 R")
+    return saved(doc)
+
+
+def note_that_leads_there(_kind: str) -> bytes:
+    doc = typed(1)
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 100), "An invented page")
+    note = page.add_text_annot((300, 300), "an invented note")
+    doc.xref_set_key(note.xref, "A", f"<< /S /GoTo /D [{doc[0].xref} 0 R /Fit] >>")
+    return saved(doc)
+
+
+BROUGHT: dict[str, Callable[[str], bytes]] = {
+    "a scan": shares_one_list,
+    "words": shares_one_list,
+    "a note": note_that_leads_there,
+}
+
+
+def pictures_and_words(data: bytes) -> tuple[int, bool]:
+    """How many pictures the file holds in all, and whether the detail is in any object of it."""
+    with pymupdf.open("pdf", data) as doc:
+        held = [doc.xref_stream(x) or b"" for x in range(1, doc.xref_length()) if doc.xref_is_stream(x)]
+        count = sum(doc.xref_get_key(x, "Subtype")[1] == "/Image" for x in range(1, doc.xref_length()))
+    ways = (SECRET.encode(), SECRET.encode().hex().encode())
+    return count, any(w in part.lower() for w in ways for part in held)
+
+
+@pytest.mark.parametrize("what", BROUGHT)
+def test_a_kept_page_does_not_bring_the_hidden_one_along(what: str, tmp_path: Path, monkeypatch: Any) -> None:
+    """FALSIFIER: copy the page with all it lists, as was done at first: the proof must refuse the very file it made."""
+    data = BROUGHT[what](what)
+    got = do(tmp_path, data, {"1": [{"box": share(PLACE), "why": WHY}]})
+    assert got.ok, got.said
+    assert pictures_and_words(got.data) == (2 if what == "a scan" else 1, False)
+    with pymupdf.open("pdf", data) as was, pymupdf.open("pdf", got.data) as now:
+        assert was[1].get_pixmap(dpi=100).samples == now[1].get_pixmap(dpi=100).samples
+        assert was[1].get_text() == now[1].get_text()
+    monkeypatch.setattr(hide, "tidied", lambda _new, _pages: None)
+    monkeypatch.setattr(hide, "changed", lambda _doc, _new, _pages: [])
+    (tmp_path / "old").mkdir()
+    old = do(tmp_path / "old", data, {"1": [{"box": share(PLACE), "why": WHY}]})
+    assert not old.ok and "does not pass its proof" in old.said and not (tmp_path / "old" / "hidden").exists()
+
+
+def test_a_page_nobody_named_does_not_start_to_print_a_layer_that_was_off(tmp_path: Path) -> None:
+    doc = typed(1)
+    page = doc.new_page(width=612, height=792)
+    page.insert_text((72, 200), "seen", fontsize=20)
+    page.insert_text((72, 100), "NOT TO SHOW", fontsize=20, oc=doc.add_ocg("drafts", on=False))
+    data = saved(doc)
+    got = do(tmp_path, data, {"1": [{"box": share(PLACE), "why": WHY}]})
+    assert got.ok and "Page 2 would not have printed as it does" in got.said
+    with pymupdf.open("pdf", data) as was, pymupdf.open("pdf", got.data) as now:
+        a, b = (np.frombuffer(d[1].get_pixmap(dpi=72).samples, np.uint8).astype(int) for d in (was, now))
+        assert np.count_nonzero(np.abs(a - b) > 64) < 100 and "NOT TO SHOW" not in now[1].get_text()
+
+
+# -- where it is, and how much of it -----------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("font", ["tiro", "helv"])
+@pytest.mark.parametrize(("size", "lead"), [(12, 13.8), (11, 12.65), (10, 12), (12, 14.4), (12, 16)])
+def test_words_found_in_close_set_text_do_not_take_the_line_above(
+    font: str, size: float, lead: float, tmp_path: Path
+) -> None:
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    for n in range(7):
+        words = (
+            f"The claimant, number {SECRET}, was seen again" if n == 3 else "A qualified history by phone to Dr. Gyp"
+        )
+        page.insert_text((72, 200 + n * lead), words, fontsize=size, fontname=font)
+    got = do(tmp_path, saved(doc), {"1": [{"find": SECRET, "why": WHY}]})
+    assert got.ok, got.said
+    top, bottom = got.record["pages"]["1"]["places"][0]["hidden"][1::2]
+    assert (bottom - top) / DOTS < size * 1.35
+
+
+PRINTS = ["900-12-3456", "111-11-1111", "01/17/1981", "Philip Jaggy", "open ramp", "11"]
+
+
+@pytest.mark.parametrize("how", ["box", "find", "strip"])
+@pytest.mark.parametrize("size", [9, 12])
+@pytest.mark.parametrize("words", PRINTS)
+@pytest.mark.parametrize("rule", ["under", "cells"])
+def test_nothing_of_print_on_a_ruled_line_is_left_whatever_hangs_through_it(
+    rule: str, words: str, size: float, how: str, tmp_path: Path
+) -> None:
+    """FALSIFIER: tell a line by its box, and a bracket that touches it makes all print on it part of the line."""
+
+    def form(only: bool) -> Any:
+        doc = pymupdf.open()
+        page = doc.new_page(width=612, height=792)
+        lead, end = size * 1.5, 150 + pymupdf.get_text_length(words, "tiro", size)
+        if not only:
+            for n in (-2, -1, 1, 2):
+                page.insert_text((72, 300 + n * lead), "Employee gave qualified history (page 3); lodging",
+                                 fontsize=size, fontname="tiro")  # fmt: skip
+            page.insert_text((end + size * 0.6, 300), "(home)", fontsize=size, fontname="tiro")
+            for n in range(-3, 4) if rule == "cells" else ():
+                page.draw_line((60, 300 + size * 0.42 + n * lead), (420, 300 + size * 0.42 + n * lead), width=0.7)
+            for x in (60, 146, 420) if rule == "cells" else ():
+                page.draw_line((x, 300 - 3 * lead), (x, 300 + 3 * lead), width=0.7)
+            if rule == "under":
+                page.draw_line((148, 300 + size * 0.2), (350, 300 + size * 0.2), width=0.7)
+        page.insert_text((150, 300), words, fontsize=size, fontname="tiro")
+        return doc
+
+    high = pymupdf.Rect(150, 300 - size * 0.72, 150 + pymupdf.get_text_length(words, "tiro", size), 300)
+    boxed = {"box": high, "strip": high + (0, high.height * 0.4, 0, -high.height * 0.4)}
+    asks = {"find": words} if how == "find" else {"box": share(boxed[how])}
+    got = do(tmp_path, saved(form(only=False)), {"1": [asks | {"why": WHY}]})
+    assert got.ok, got.said
+    alone = form(only=True)[0].get_pixmap(dpi=200, colorspace=pymupdf.csGRAY)
+    print_ = np.frombuffer(alone.samples, np.uint8).reshape(alone.h, alone.stride)[:, : alone.w] < 128
+    for p in got.record["pages"]["1"]["places"]:
+        left, top, right, bottom = p["hidden"]
+        print_[top:bottom, left:right] = False
+    assert np.count_nonzero(print_) <= 2
+
+
+@pytest.mark.parametrize("grain", [0, 3, 6])
+@pytest.mark.parametrize("shade", [100, 170, 205, 210, 215, 220])
+def test_pale_print_is_covered_whole_or_nothing_is_made(shade: int, grain: int, tmp_path: Path) -> None:
+    im = Image.new("L", (1700, 2200), 255)
+    draw, font = ImageDraw.Draw(im), made.font(40)
+    draw.text((264, 400), SECRET, font=font, fill=shade)
+    for n in range(12):
+        draw.text((200, 520 + 60 * n), f"Darker words of the form, line {n}", font=font, fill=20)
+    x0, y0, x1, y1 = draw.textbbox((264, 400), SECRET, font=font)
+    dots = np.clip(np.asarray(im) + np.random.default_rng(3).normal(-10, grain, (2200, 1700)), 0, 255).astype(np.uint8)
+    box = [(x0 - 1) / 1700, (y0 + 4) / 2200, (x1 - 17) / 1700, (y1 - 11) / 2200]  # short, and inside the last digit
+    got = do(tmp_path, saved(scanned(Image.fromarray(dots), ocr="")), {"1": [{"box": box, "why": WHY}]})
+    if got.ok:
+        left, top, right, bottom = got.record["pages"]["1"]["places"][0]["hidden"]
+        assert left <= x0 and top <= y0 and right >= x1 and bottom >= y1
+
+
+def test_a_page_scanned_in_colour_stays_a_size_that_can_be_sent(tmp_path: Path) -> None:
+    dots = np.asarray(made.picture().convert("RGB")).astype(float) * [0.97, 0.95, 0.88]
+    dots[60:200] = [40, 80, 160]
+    grain = np.random.default_rng(1).normal(0, 4, dots.shape)
+    data = saved(scanned(Image.fromarray(np.clip(dots + grain, 0, 255).astype(np.uint8)), ocr=""))
+    got = do(tmp_path, data, {"1": [{"box": share(PLACE), "why": WHY}]})
+    assert got.ok and len(got.data) < 2 * len(data)
+    left, top, right, bottom = got.record["pages"]["1"]["places"][0]["hidden"]
+    assert pictures(got.data)[0][top:bottom, left:right].max() <= hide.DARK
+
+
+@pytest.mark.parametrize("second", ["1", "01", " 1"])
+def test_a_page_listed_twice_is_refused_and_no_list_is_dropped(second: str, tmp_path: Path) -> None:
+    (tmp_path / "a.pdf").write_bytes(saved(typed()))
+    place = json.dumps([{"box": share(PLACE), "why": WHY}])
+    (tmp_path / "p.json").write_text(f'{{"pages": {{"1": {place}, "{second}": {place}}}}}')
+    said = list[str]()
+    assert not hide.hide(tmp_path, tmp_path / "a.pdf", tmp_path / "p.json", said.append)
+    assert "twice" in said[0]
+
+
+# -- what `look` cannot see, it says -----------------------------------------------------------------------------------
+
+
+def looks(home: Path, data: bytes) -> str:
+    (home / "a.pdf").write_bytes(data)
+    (home / "p.json").write_text(json.dumps({"pages": {"1": [{"box": share(PLACE)}]}}))
+    said = list[str]()
+    assert hidden.look(home, home / "a.pdf", home / "p.json", said.append), said
+    return "\n".join(said)
+
+
+def outlined() -> Any:
+    """The detail as shapes, a letter drawn and no text, with a bar drawn over it."""
+    svg = typed(1)[0].get_svg_image(text_as_path=True)
+    with pymupdf.open("svg", svg.encode()) as drawing:
+        doc = pymupdf.open("pdf", drawing.convert_to_pdf())
+    assert SECRET not in doc[0].get_text()
+    doc[0].draw_rect(PLACE + (-3, -3, 3, 3), fill=(0, 0, 0))
+    return doc
+
+
+def on_a_layer_that_is_off() -> Any:
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    page.insert_image(page.rect, stream=made.packed(made.picture()), oc=doc.add_ocg("scan", on=False))
+    return doc
+
+
+@pytest.mark.parametrize("build", [outlined, on_a_layer_that_is_off])
+def test_look_never_answers_clean_where_it_cannot_tell(build: Callable[[], Any], tmp_path: Path) -> None:
+    said = looks(tmp_path, saved(build()))
+    assert "NOT PROVEN SAFE" in said
+
+
+def test_look_makes_no_such_warning_for_a_plain_page(tmp_path: Path) -> None:
+    said = looks(tmp_path, saved(typed()))
+    assert "NOT PROVEN" not in said
+
+
 # -- a bar somebody else put on top --------------------------------------------------------------------------------------
 
 BARS = ["a drawing", "a picture", "a note"]
@@ -385,7 +745,7 @@ def test_a_page_with_a_bar_on_top_comes_out_as_the_one_painted_picture(name: str
         assert not page.get_drawings() and not page.get_text().strip() and not list(page.annots())
     [picture] = pictures(got.data)  # of every picture in the file, drawn or not
     left, top, right, bottom = got.record["pages"]["1"]["places"][0]["hidden"]
-    assert not picture[top:bottom, left:right].any() and attacked(got.data) == []
+    assert picture[top:bottom, left:right].max() <= hide.DARK and attacked(got.data) == []
     (tmp_path / "after").mkdir()
     said, seen = looked(tmp_path / "after", got.data, {"1": [{"box": share(PLACE)}]})
     assert [written_in(v) for v in seen["prints"] + seen["holds"]] == [0, 0] and "copied out" not in said
@@ -544,6 +904,11 @@ def test_the_proof_fails_on_a_file_spoiled_after(spoil: Any, tmp_path: Path) -> 
 
 def test_the_proof_fails_on_a_place_that_cuts_the_digits(tmp_path: Path, monkeypatch: Any) -> None:
     """FALSIFIER: leave the place as it was asked, a strip through the digits, and nothing may be made."""
-    monkeypatch.setattr(hide, "grown", lambda _ink, box, _line: (box, True))
-    got = do(tmp_path, saved(scanned()), {"1": [{"box": share(middle(PLACE, 0.3)), "why": WHY}]})
-    assert not got.ok and "cuts a letter" in got.said and not (tmp_path / "hidden").exists()
+    monkeypatch.setattr(ink, "grown", lambda _ink, box, _line: box)
+    strip = {"box": share(middle(PLACE, 0.3)), "why": WHY}
+    got = do(tmp_path, saved(scanned()), {"1": [strip]})
+    assert not got.ok and "cut by its edge" in got.said and not (tmp_path / "hidden").exists()
+    got = do(tmp_path, saved(scanned()), {"1": [strip | {"cuts": "nothing that matters"}]})
+    assert hide.unproven(got.data, got.record) == []
+    got.record["pages"]["1"]["places"][0]["whole"] = True
+    assert "cuts a letter" in hide.unproven(got.data, got.record)[0]

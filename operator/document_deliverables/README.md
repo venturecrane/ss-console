@@ -104,6 +104,7 @@ about, and the reply says what changed. The person's own changes to the paper st
 
 A detail a rule keeps from the reader of a PDF is hidden with the tool's `redact` and
 no other way: the page becomes one picture with the place painted out, as tall as its line.
+Once something was hidden in a paper, only that hidden copy can be saved, as a new file.
 Before work leaves the client for a court or anyone else, it looks at every page, exhibits and
 records too, for details about a person that must not reach that reader in full.
 

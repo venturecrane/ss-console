@@ -12,6 +12,8 @@ import pytest
 
 pymupdf = pytest.importorskip("pymupdf")  # the workspace's PDF library: CI's jobs environment has it
 
+from tasks.matter import hidden  # noqa: E402 - below the skip, which needs the PDF library asked for first
+
 from document_deliverables import tool  # noqa: E402 - below the skip, which needs the PDF library asked for first
 from document_deliverables.tests.plumbing.fake_seat import MATTER  # noqa: E402 - below the skip, which needs the PDF library asked for first
 from document_deliverables.tests.stand import Stand  # noqa: E402 - below the skip, which needs the PDF library asked for first
@@ -122,3 +124,109 @@ def test_what_cannot_be_hidden_makes_nothing_and_says_why(own: Stand) -> None:
     words = [str(own.rec.work / "a.pdf"), str(own.rec.work / "p.json")]
     assert not tool.run("redact", own.seat, own.row_home, words, said.append)
     assert "Nothing was made" in said[0] and not (own.row_home / "hidden").exists()
+
+
+# -- the hidden copy is the one that is saved ------------------------------------------------------------------------
+
+PLACES = {"2": [{"find": SECRET, "why": WHY}]}
+
+
+def rebuilt(work: Path, to: Path) -> Path:
+    """The paper made again from the unhidden one, with a line changed."""
+    with pymupdf.open(work / "Exhibits.pdf") as doc:
+        doc[0].insert_text((72, 700), "One more invented line.")
+        to.write_bytes(doc.tobytes())
+    return to
+
+
+LOST: dict[str, Callable[[Stand], Path]] = {
+    "the paper it was made from": lambda own: own.rec.work / "Exhibits.pdf",
+    "made again where the hidden one lay": lambda own: rebuilt(own.rec.work, own.row_home / "hidden" / "Exhibits.pdf"),
+    "changed, and at another path": lambda own: rebuilt(own.rec.work, own.rec.work / "Final set.pdf"),
+}
+
+
+@pytest.mark.parametrize("how", LOST)
+def test_a_worker_that_hands_back_the_unhidden_paper_is_sent_back_and_only_the_hidden_one_is_saved(
+    own: Stand, how: str
+) -> None:
+    """FALSIFIER: let any PDF through, and the number is in what the client gets."""
+
+    def make(work: Path) -> Path:
+        redacted(own, PLACES)(work)
+        return LOST[how](own)
+
+    own.does["worker"] = hands(own, make)
+    own.does["worker back"] = hands(own, redacted(own, PLACES))
+    assert own.go() == "filed" and not holds(saved(own)) and own.sent().count("send_file") == 1
+
+
+@pytest.mark.parametrize("how", LOST)
+def test_a_fix_that_loses_what_was_hidden_is_not_saved(own: Stand, how: str) -> None:
+    own.does["worker"] = hands(own, redacted(own, PLACES))
+    own.does["checker"] = lambda: "A word on page 1 is wrong.\nVERDICT: WRONG"
+    own.does["fix"] = hands(own, lambda _work: LOST[how](own))
+    seen = list[str]()
+    own.does["confirm"] = lambda: seen.append(listed(own))
+    own.go()
+    assert not any(holds(f["data"]) for f in own.seat.matters[MATTER]["files"].values())
+    assert all("NOTHING HIDDEN in" in s for s in seen)
+
+
+def why_not(own: Stand, path: Path, over: str = "") -> str:
+    return " ".join(hidden.unhidden(own.row_home, path, path.read_bytes(), over))
+
+
+def test_both_the_hidden_paper_and_the_whole_one_handed_back_names_the_whole_one(own: Stand) -> None:
+    own.rec.work.mkdir(parents=True, exist_ok=True)
+    good = redacted(own, PLACES)(own.rec.work)
+    assert why_not(own, good) == "" and "are not" in why_not(own, own.rec.work / "Exhibits.pdf")
+
+
+def test_a_hidden_copy_is_never_a_new_version_of_the_clients_own_paper(own: Stand) -> None:
+    own.rec.work.mkdir(parents=True, exist_ok=True)
+    assert "no file_id" in why_not(own, redacted(own, PLACES)(own.rec.work), "an-invented-id")
+
+
+def test_an_older_hidden_copy_is_not_the_one_to_save(own: Stand) -> None:
+    own.rec.work.mkdir(parents=True, exist_ok=True)
+    first = redacted(own, {"2": [{"box": [0.1, 0.8, 0.3, 0.82], "why": WHY}]})(own.rec.work)
+    old = own.rec.work / "old.pdf"
+    old.write_bytes(first.read_bytes())
+    new = redacted(own, PLACES)(own.rec.work)
+    assert why_not(own, new) == "" and "again since" in why_not(own, old)
+
+
+def test_another_paper_of_the_same_work_is_saved_as_it_is(own: Stand) -> None:
+    own.rec.work.mkdir(parents=True, exist_ok=True)
+    redacted(own, PLACES)(own.rec.work)
+    other = own.rec.work / "Declaration.pdf"
+    with pymupdf.open() as doc:
+        for n in range(30):
+            page = doc[0] if n else doc.new_page(width=612, height=792)
+            page.insert_text((72, 90 + 20 * n), f"{n * 7919 % 991} is a line of a declaration, invented")
+        other.write_bytes(doc.tobytes())
+    assert why_not(own, other) == ""
+
+
+def test_the_way_out_that_is_named_for_a_paper_much_like_it_works(own: Stand) -> None:
+    own.rec.work.mkdir(parents=True, exist_ok=True)
+    redacted(own, PLACES)(own.rec.work)
+    twin = rebuilt(own.rec.work, own.rec.work / "Twin.pdf")
+    assert "much like" in why_not(own, twin)
+    (own.rec.work / "none.json").write_text(json.dumps({"pages": {"1": []}}))
+    said = list[str]()
+    assert tool.run("redact", own.seat, own.row_home, [str(twin), f"{own.rec.work}/none.json"], said.append), said
+    assert why_not(own, own.row_home / "hidden" / "Twin.pdf") == ""
+
+
+def test_two_papers_of_one_name_each_keep_their_hidden_copy(own: Stand) -> None:
+    own.rec.work.mkdir(parents=True, exist_ok=True)
+    first = redacted(own, PLACES)(own.rec.work)
+    was = first.read_bytes()
+    (own.rec.work / "b").mkdir()
+    second = own.rec.work / "b" / "Exhibits.pdf"
+    second.write_bytes(letter(3).tobytes())
+    (own.rec.work / "b.json").write_text(json.dumps({"pages": {"3": PLACES["2"]}}))
+    assert tool.run("redact", own.seat, own.row_home, [str(second), f"{own.rec.work}/b.json"], print)
+    assert first.read_bytes() == was and why_not(own, own.row_home / "hidden" / "Exhibits (2).pdf") == ""

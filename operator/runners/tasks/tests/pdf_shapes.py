@@ -129,6 +129,38 @@ def form(filled: bool = True) -> Any:
     return doc
 
 
+RULES = {"dotted": "[0.8 2.2] 0", "fine dots": "[0.4 1.6] 0", "wide dots": "[1 5] 0", "dashed": "[5 3] 0", "solid": ""}
+#: The claim form's answer, and what stands about it: a label above, one below, and what follows on its own line.
+ANSWER, FEET = pymupdf.Rect(150, 208, 226, 220), 217.0
+
+
+def claim(rule: str, drop: float, answer: str = SECRET, stays: str = "Date of birth") -> Any:
+    """A claim form: labelled lines on dotted, dashed or solid rules ``drop`` points below the print's feet (less than
+    nothing: through it), dotted sides to its boxes, and the next label close below."""
+    doc = pymupdf.open()
+    page = doc.new_page(width=612, height=792)
+    for n in range(9):
+        y = FEET + 15 * (n - 4)
+        dashes = {"dashes": RULES[rule]} if RULES[rule] else {}
+        page.draw_line((60, y + drop), (550, y + drop), width=0.7, **dashes)
+        page.insert_text((62, y), f"{n + 1}. Insured", fontsize=9)
+        if n != 4:
+            page.insert_text((ANSWER.x0, y), "an invented answer", fontsize=11)
+    page.insert_text((ANSWER.x0, FEET), answer, fontsize=11)
+    page.insert_text((300, FEET), stays, fontsize=9)
+    for x in (58, 290, 552):
+        page.draw_line((x, 140), (x, 290), width=0.6, **({"dashes": RULES[rule]} if RULES[rule] else {}))
+    return doc
+
+
+def as_scanned(doc: Any, lean: float = 0.0) -> Any:
+    """The page printed and scanned."""
+    pix = doc[-1].get_pixmap(dpi=200, colorspace=pymupdf.csGRAY)
+    im = Image.frombytes("L", (pix.w, pix.h), pix.samples)
+    doc.close()
+    return scanned(im.rotate(lean, resample=Image.Resampling.BICUBIC, fillcolor=255) if lean else im, ocr="")
+
+
 def turned(doc: Any, by: int = 90) -> Any:
     doc[-1].set_rotation(by)
     return doc

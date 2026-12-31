@@ -41,8 +41,10 @@ def asked(text: str, count: int, reasons: bool = True) -> dict[int, list[dict[st
     """The places file, page by page: ``{"pages": {"3": [{"box": [l, t, r, b], "why": "..."}, {"find": "..."}], "7": []}}``.
     ``reasons``: each place must say why."""
     try:
-        pages = json.loads(text)["pages"]
-        out = {int(n): list(places) for n, places in pages.items()}
+        pages = json.loads(text, object_pairs_hook=_once)["pages"]
+        out = _once([(int(n), list(places)) for n, places in pages.items()])
+    except No:
+        raise
     except (ValueError, KeyError, TypeError, AttributeError):
         raise No('the places file is not as asked for: {"pages": {"3": [{"box": [0.18, 0.18, 0.31, 0.20], "why": "..."}, '
                  '{"find": "exact words", "why": "..."}], "7": []}}.') from None  # fmt: skip
@@ -54,6 +56,14 @@ def asked(text: str, count: int, reasons: bool = True) -> dict[int, list[dict[st
         for k, p in enumerate(places, 1):
             _place(n, k, p, reasons)
     return dict(sorted(out.items()))
+
+
+def _once(pairs: list[tuple[Any, Any]]) -> dict[Any, Any]:
+    """The pairs as a dictionary, none of them written over by another."""
+    for name, _v in pairs:
+        if [n for n, _v in pairs].count(name) > 1:
+            raise No(f'"{name}" is in the places file twice: list each page once, with all its places.')
+    return dict(pairs)
 
 
 def _place(n: int, k: int, p: Any, reasons: bool) -> None:

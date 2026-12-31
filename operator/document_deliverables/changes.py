@@ -87,8 +87,7 @@ def listed(rec: Record, settings: dict[str, Any], step: str) -> list[tuple[str, 
             if lines := compared(p.read_bytes(), now).listed():
                 out += [f"{path}, beside {what} ({p}): {lines[0]}", *lines[1:]]
         out += [f"{path}: a file the Checker has not read"] if read and not same else []
-        if not (same and kept.with_suffix(f".{same[0]}").read_bytes() == now):
-            out += hidden.listed(rec.home, path)
+        out += hidden.listed(rec.home, path, kept.with_suffix(f".{same[0]}") if same else None)
     out += [f"{was['path']}: handed back before the fix, and not now" for was in left.values()]
     out += [f"{p}: made by a ready-made run, and not handed back" for p in sorted(spare)]
     acts = re.findall(r"\[act [^\]]+\]", str(rec.result().get("acts_done")))
