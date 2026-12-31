@@ -853,26 +853,26 @@
     },
     "operator/runners/tasks/tasks/broker_client.py::BrokerClient._request": {
      "behaviour": {
-      "empty-reply/ascii": "raise BrokerError connects=1",
-      "fault-after-send/ascii": "raise BrokerError connects=1",
-      "no-socket/ascii": "raise BrokerError connects=1",
+      "empty-reply/ascii": "raise BrokerUnanswered connects=1",
+      "fault-after-send/ascii": "raise BrokerUnanswered connects=1",
+      "no-socket/ascii": "raise BrokerUnanswered connects=1",
       "non-json/ascii": "raise BrokerError connects=1",
       "not-ok/ascii": "raise BrokerError connects=1",
       "ok/ascii": "return value:dict 5fba6d5555d91301 connects=1",
       "ok/non-ascii": "return value:dict 5fba6d5555d91301 connects=1",
-      "refused/ascii": "raise BrokerError connects=1"
+      "refused/ascii": "raise BrokerUnanswered connects=1"
      },
      "calls": [
       "broker_socket.send_frame(self.socket_path, encoded, timeout=self.timeout)"
      ],
      "kind": "function",
      "modes": [
-      "raises-BrokerError-on-empty-reply",
-      "raises-BrokerError-on-fault-after-send",
-      "raises-BrokerError-on-no-socket",
       "raises-BrokerError-on-non-json",
       "raises-BrokerError-on-not-ok",
-      "raises-BrokerError-on-refused",
+      "raises-BrokerUnanswered-on-empty-reply",
+      "raises-BrokerUnanswered-on-fault-after-send",
+      "raises-BrokerUnanswered-on-no-socket",
+      "raises-BrokerUnanswered-on-refused",
       "wire-utf8"
      ],
      "status": "executable",
