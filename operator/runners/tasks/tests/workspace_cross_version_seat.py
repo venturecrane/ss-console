@@ -113,7 +113,7 @@ def _broker(at: dict[str, str], mailbox: Any) -> Any:
     broker.msgraph = MsGraphOps(ROOT / "send.json", broker.customer_path, read_credential_path=ROOT / "read.json",
                                 opener=mailbox, sleep=lambda _s: None)  # fmt: skip
     handed = _module("workspace_broker.handed", "workspace_broker.handover")
-    handed.switched_on = lambda: frozenset({"could_not_reply", "no_reply", "request", "job_stopped", "task_stopped"})
+    handed.switched_on = lambda: frozenset({"could_not_reply", "no_reply", "request", handed.TASK_STOPPED})
     return broker
 
 

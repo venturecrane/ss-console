@@ -263,9 +263,9 @@ def test_what_the_workspace_reports_is_kept_and_a_stop_is_handed_back(tmp_path: 
         assert pair.request("usage_report", requests=[report]) == {"ok": True, "kept": [owed], "unknown": []}
         assert pair.on_seat("usage") == [[run["run"], run["work_kind"]] for run in runs]
 
-        said = "job_id" if pair.workspace == OLD != NEW else "task_id"
-        stop = {said: task, "kind": kind, "stop_code": "draft_check_failed"}
-        assert pair.ask("handover_stop_open", record=stop) == {"ok": True, "opened": True}
+        stop = {"task_id": task, "kind": kind, "stop_code": "draft_check_failed"}
+        its_own = seat_names.said_before(stop) if pair.workspace == OLD != NEW else stop
+        assert pair.ask("handover_stop_open", record=its_own) == {"ok": True, "opened": True}
 
 
 @pytest.mark.parametrize("late", [False, True], ids=["in_time", "too_late"])
