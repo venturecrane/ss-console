@@ -151,7 +151,7 @@ def untraced_refusal(kinds: str, values: Iterable[str] = (), *, nothing_read: bo
     found = list(dict.fromkeys(values))
     message = (
         "Refused: this is the Operator's own check, made before anything was written or sent. The firm's systems "
-        f"refused nothing. Not traceable to anything read this session: {kinds}. A value passes once you have read "
+        f"refused nothing. Not traceable to anything read this session ({kinds}). A value passes once you have read "
         "where it comes from: the record that holds it, or the email in this thread that does."
     )
     if found:
