@@ -1,6 +1,6 @@
 """The pre-tool check answers quickly, and a check that did not finish is not a no.
 
-2026-12-31, one seat: Hermes gave up on the trust hook three times and refused 11 tool
+On one seat Hermes gave up on the trust hook three times and refused 11 tool
 calls, a hand-over among them, and every one was filed as refused by a safety rule.
 """
 
