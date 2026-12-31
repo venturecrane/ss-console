@@ -94,24 +94,81 @@ MANY = [THIRDS[n % 3].format(f"{first} {last}") for n, (first, last) in enumerat
     ("kiln", "hoist", "trailer", "gutter", "boiler", "conveyor", "pallet", "crane", "helmet", "fuse"))]  # fmt: skip
 
 
+NEW = [f"Hand over the {x}." for x in ("ferry timetable", "harbor chart", "tide table", "crew list", "fog signal book",
+       "passenger manifest", "dive record", "lifeboat drill sheet", "sonar trace", "pilot ticket")]  # fmt: skip
+WAYS = {
+    "a label of its own": "REQUEST NO. {n}:\n{x}",
+    "a label before it": "REQUEST FOR PRODUCTION OF DOCUMENTS NO. {n}: {x}",
+    "a number before it": "{n}. {x}",
+    "a number in brackets": "({n}) {x}",
+    "a number of two parts": "2.{n} {x}",
+    "a number with a dash": "{n} - {x}",
+    "Word's own": "{x}",
+}
+
+
+def as_set(way: str, items: list[str]) -> bytes:
+    said = [line for n, x in enumerate(items, 1) for line in WAYS[way].format(n=n, x=x).splitlines()]
+    return paper(*HEAD, *said, look=LISTED if way == "Word's own" else "")
+
+
+def dropped(work: Work, way: str, seed: int, new: list[str], at: int) -> tuple[list[str], list[str]]:
+    """Nine of the sixty, and what is listed where they are left out and ``new`` is written in before item ``at``."""
+    drop = sorted(random.Random(seed).sample(range(len(MANY)), 9))
+    kept = [x for n, x in enumerate(MANY) if n not in drop]
+    work.laid(as_set(way, MANY))
+    return [MANY[n] for n in drop], work.owed(as_set(way, [*kept[:at], *new, *kept[at:]]))
+
+
 @pytest.mark.parametrize("seed", range(5))
-@pytest.mark.parametrize("way", ["a label of its own", "typed before it", "Word's own"])
+@pytest.mark.parametrize("way", WAYS)
 def test_just_the_items_dropped_from_a_long_set_are_listed_however_it_is_numbered(
     work: Work, way: str, seed: int
 ) -> None:
     """A number typed in the item's own paragraph makes the next item, renumbered, look like this one corrected.
     FALSIFIER: count only what the comparison calls left out."""
-    drop = set(random.Random(seed).sample(range(len(MANY)), 9))
+    drop, said = dropped(work, way, seed, [], 0)
+    assert len(said) == 9 and all(x.endswith(item) for x, item in zip(said, drop, strict=True))
 
-    def as_set(items: list[str]) -> bytes:
-        if way == "a label of its own":
-            return paper(*numbered(items))
-        typed = [f"{n}. {x}" for n, x in enumerate(items, 1)] if way == "typed before it" else items
-        return paper(*HEAD, *typed, look="" if way == "typed before it" else LISTED)
 
-    work.laid(as_set(MANY))
-    said = work.owed(as_set([x for n, x in enumerate(MANY) if n not in drop]))
-    assert len(said) == 9 and all(x.endswith(MANY[n]) for x, n in zip(said, sorted(drop), strict=True))
+@pytest.mark.parametrize("seed", range(3))
+@pytest.mark.parametrize("many", [1, 9, 10])
+@pytest.mark.parametrize("at", [25, 51], ids=["in the middle", "at the end"])
+@pytest.mark.parametrize("way", [way for way in WAYS if way != "a number with a dash"])
+def test_new_items_written_elsewhere_hide_none_that_was_dropped(
+    work: Work, way: str, at: int, many: int, seed: int
+) -> None:
+    """FALSIFIER: compare the items with their numbers. All after the first drop is then one changed stretch, and what is
+    new anywhere in it makes up for what is gone."""
+    drop, said = dropped(work, way, seed, NEW[:many], at)
+    beside = MANY[-1] in drop and at == 51  # the new stands in that one's own place
+    assert len(said) == 9 - beside and all(any(x.endswith(item) for item in drop) for x in said)
+
+
+def test_a_set_put_in_a_new_order_is_still_known_as_the_librarys_and_no_kept_item_is_listed(work: Work) -> None:
+    """FALSIFIER: look for the paper it was started from with the numbers aside too: items this alike are then no sign."""
+    order = random.Random(7)
+    near = [f"Produce all documents that relate in any way to the {a} of the {b}." for a in (
+        "sale", "repair", "rental", "theft", "paint") for b in ("van", "truck", "boat", "sled", "barge", "tram")]  # fmt: skip
+    drop = set(order.sample(near, 5))
+    kept = [x for x in near if x not in drop]
+    work.laid(as_set("a number before it", near))
+    said = work.owed(as_set("a number before it", order.sample(kept, len(kept))))
+    assert said and all(any(x.endswith(item) for item in drop) for x in said)
+
+
+@pytest.mark.parametrize("at", [0, 4, 12])
+@pytest.mark.parametrize("way", ["Section {n}. {x}", "{n}. {x}", "1.{n} {x}", "({n}) {x}"])
+def test_a_contract_with_two_clauses_added_and_none_dropped_owes_nothing(work: Work, way: str, at: int) -> None:
+    def clauses(those: list[str]) -> bytes:
+        return paper(*HEAD, *(way.format(n=n, x=x) for n, x in enumerate(those, 1)), "Sam Teal")
+
+    each = [f"The buyer pays for the {x} before 9 March." for x in THINGS]
+    work.laid(clauses(each))
+    assert (
+        work.owed(clauses([*each[:at], "The seller hands over all keys.", "Neither may assign this.", *each[at:]]))
+        == []
+    )
 
 
 LETTER = ["Dear Avery Quill:", "Re: the third of January", "We represent Rowan Pike.", "A ladder slipped at the mill.",

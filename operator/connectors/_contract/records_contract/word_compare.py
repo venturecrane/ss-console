@@ -7,8 +7,8 @@ import difflib
 import re
 import zipfile
 from collections import Counter, defaultdict
-from collections.abc import Iterable
-from dataclasses import dataclass, field
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field, replace
 from io import BytesIO
 from pathlib import Path
 
@@ -118,9 +118,11 @@ def _said(p: Paragraph) -> str:
     return " ".join(p.text.split())
 
 
-def compared(base: bytes, now: bytes) -> Compared:
-    """``now`` beside ``base``. Capitals and the empty paragraphs are layout. A file that is no Word file has none."""
-    was, new = ([p for p in paragraphs(data) or [] if _said(p)] for data in (base, now))
+def compared(base: bytes, now: bytes, read: Callable[[str], str] = str) -> Compared:
+    """``now`` beside ``base``. Capitals and the empty paragraphs are layout. A file that is no Word file has none.
+    ``read`` gives the words of a paragraph that count, where not all do; what is found then holds those words."""
+    both = ([replace(p, text=read(p.text)) for p in paragraphs(data) or []] for data in (base, now))
+    was, new = ([p for p in paras if _said(p)] for paras in both)
     blocks = _blocks(*([(p.part, _said(p).lower()) for p in paras] for paras in (was, new)))
     out = Compared(len(was) - sum(i2 - i1 for i1, i2, _j1, _j2 in blocks), len(was), len(new))
     like = _corrected(was, new, [i for b in blocks for i in range(*b[:2])], [j for b in blocks for j in range(*b[2:])])

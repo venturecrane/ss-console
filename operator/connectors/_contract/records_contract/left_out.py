@@ -11,7 +11,7 @@ from itertools import accumulate
 from pathlib import Path
 from typing import Any
 
-from records_contract.word_compare import PARTS, Compared, Paragraph, made_from, paragraphs
+from records_contract.word_compare import PARTS, Compared, Paragraph, compared, made_from, paragraphs
 
 #: In the Worker's folder: its note of where each fact came from and of what it left out.
 NOTE = "sources.md"
@@ -42,27 +42,43 @@ def _bare(text: str) -> str:
     return " ".join(re.sub(r"[\W\d_]+", " ", text).split()).casefold()
 
 
+#: An item's number as typed at the start of its paragraph: "7.", "(7)", "1.7", "REQUEST NO. 7:", or a label by itself. The
+#: first number of the paragraph, near its start, that a mark or the paragraph's end closes; the words before it stay, so
+#: no list of what a label may be called is needed. Letters, "(a)", are not told from words.
+_NUMBER = re.compile(r"^(\D{0,80})(?:\d+(?:\.\d+)+(?=[.):\s])|\d+(?=[.):]|\s*$))")
+
+
+def _unnumbered(text: str) -> str:
+    """Set aside in both papers before they are compared: one item dropped renumbers all after it, and each would look
+    changed, with nothing between them to tell the place of a drop from the place of something new."""
+    return _NUMBER.sub(r"\1", text, count=1)
+
+
 def _named(document: str) -> str:
     return " ".join(re.findall(r"[^\W_]+", document.casefold()))
 
 
 def started_from(work: bytes, home: Path) -> tuple[Compared, Path] | None:
-    """The laid paper that ``work`` holds the most of; None where it holds more of something else, or was made from none."""
+    """The laid paper that ``work`` holds the most of, and the two beside each other with their items' numbers set aside;
+    None where it holds more of something else, or was made from none."""
     laid = [p for pattern in LAID for p in sorted(home.glob(pattern))]
     found = made_from(work, [*laid, *(p for pattern in ELSE for p in sorted(home.glob(pattern)))])
-    return found[0] if found and found[0][1] in laid else None
+    if not found or (paper := found[0][1]) not in laid:
+        return None
+    return compared(paper.read_bytes(), work, _unnumbered), paper
 
 
 def gone(came: Compared, paper: bytes, work: bytes) -> list[Paragraph]:
     """The paragraphs of ``paper`` plainly dropped from ``work``, in its order: their words are nowhere in it, and fewer
     paragraphs are in their place now, or the one there is another of the paper's own, moved up under this one's number.
     Where as much new text stands there, code cannot tell a drop from this matter's own facts, and says nothing."""
-    theirs, ours = (Counter(_bare(p.text) for p in paragraphs(data) or []) for data in (paper, work))
+    every = {(p.part, p.n): p for p in paragraphs(paper) or []}
+    theirs, ours = (Counter(_bare(p.text) for p in paras) for paras in (every.values(), paragraphs(work) or []))
     pairs = [*came.changed, *came.replaced]
     moved = [was for was, now in pairs if (t := _bare(now.text)) and t != _bare(was.text) and 0 < ours[t] <= theirs[t]]
     order = [name for _prefix, name in PARTS]
-    out = {(p.part, p.n): p for p in [*came.fewer, *moved] if (words := _bare(p.text)) and not ours[words]}
-    return sorted(out.values(), key=lambda p: (order.index(p.part), p.n))
+    out = {(p.part, p.n) for p in [*came.fewer, *moved] if (words := _bare(p.text)) and not ours[words]}
+    return [every[at] for at in sorted(out, key=lambda at: (order.index(at[0]), at[1]))]
 
 
 @dataclass
