@@ -266,8 +266,12 @@ def _reply_went(row: dict[str, Any]) -> bool:
 
 def _what_it_saved(row: dict[str, Any]) -> str:
     names = [str(f.get("name") or "") for f in row.get("files") or [] if isinstance(f, dict)]
-    counts = row.get("counts") if isinstance(row.get("counts"), dict) else {}
-    counts = {**counts, "notices": row.get("notices_count"), "pages_read": row.get("pages")}
+    kept = row.get("counts")
+    counts = {
+        **(kept if isinstance(kept, dict) else {}),
+        "notices": row.get("notices_count"),
+        "pages_read": row.get("pages"),
+    }
     said = [n for n in names if n] + [f"{n} {k}".replace("_", " ") for k, n in counts.items() if n]
     return ", ".join(said) or "no file named on its row"
 
