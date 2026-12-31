@@ -404,11 +404,11 @@ def signature_block(firm: Any) -> str:
     if not who.get("signer"):
         return "(no signature row selected)"
     layout = (getattr(firm, "variant", None) or {}).get("layout")
-    numbered = layout in ("numbered", "namec")
+    numbered = layout in ("numbered", "boxed")
     shape = (
         "a script signature line in the signer's name, then the same name printed with the bar number, then "
         "the title, then the line naming the client the firm represents, then the typist's initials"
-        if layout == "namec"
+        if layout == "boxed"
         else "a script signature line in the signer's name, then the same name printed, then the title"
         if numbered
         else "the signer's printed name, then the title"

@@ -1,6 +1,6 @@
 /**
  * A client contact with no date of birth sends the Operator to the matter's
- * documents, not back to the firm (2026-10-27, Nameo 984511).
+ * documents, not back to the firm (2026-10-27).
  *
  * A string gate on a skill body, for the reason the allowance gate gives: the
  * seat reads SKILL.md at turn time and acts on what it says. The chronology

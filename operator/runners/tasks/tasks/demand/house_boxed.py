@@ -1,8 +1,8 @@
-"""Render a demand in the firm's NAMEC layout (``layout: namec``).
+"""Render a demand in the firm's BOXED layout (``layout: boxed``).
 
 On 2026-11-10 Craig Ashton sent the firm two letters as "best practice" for
 the Operator to learn from; the firm's office manager relayed that every demand
-the Operator writes should look like the first, the S. Namec letter (a
+the Operator writes should look like the first (a
 time-limited policy-limits demand, built on Doug Mead's Word template and
 finished by Craig). That letter is this layout:
 
@@ -15,7 +15,7 @@ finished by Craig). That letter is this layout:
 * a red banner box: the demand's title, the statute line, and the expiry over
   two lines. Code writes it, never the model: a POLICY-LIMITS title and the
   statute line, or, when the request named a figure (``terms.demand_figure``),
-  "$75,000 DEMAND - SEVENTY-FIVE THOUSAND DOLLARS" and no statute line;
+  "$40,000 DEMAND - FORTY THOUSAND DOLLARS" and no statute line;
 * "Dear ...:", the centered PREAMBLE heading and the blue C.C.P. 999.1 box
   (the letter's date and its deadline, both code-written);
 * the preamble's lettered sub-sections, then the Roman-numbered sections
@@ -30,7 +30,7 @@ finished by Craig). That letter is this layout:
 
 The demand figure: the letter's DEMAND section writes the token
 ``[DEMAND FIGURE]`` where the amount goes, and the renderer writes "FULL
-AVAILABLE POLICY LIMITS" or the figure ("$75,000.00") in its place. A letter
+AVAILABLE POLICY LIMITS" or the figure ("$40,000.00") in its place. A letter
 with no token is refused: the amount is code's, so a letter that wrote its
 own could contradict the banner.
 
@@ -215,7 +215,7 @@ def long_date(d: date) -> str:
 
 
 # ---- the writer -------------------------------------------------------------------
-class NamecWriter(HouseWriter):
+class BoxedWriter(HouseWriter):
     def __init__(self, reference: Path) -> None:
         super().__init__(reference, KINDS)
         self.base = {k: _flags(v) for k, v in self.proto.items()}
@@ -324,7 +324,7 @@ def _fill(text: str, ctx: dict[str, str]) -> str:
     return text
 
 
-def _header(w: NamecWriter, front: dict[str, str], variant: dict[str, Any], figure: int | None) -> None:
+def _header(w: BoxedWriter, front: dict[str, str], variant: dict[str, Any], figure: int | None) -> None:
     letter = _parse_date(front["date"])
     if letter is None:
         raise RenderError(f"the letter's date {front['date']!r} is not a date (Month D, YYYY)")
@@ -357,7 +357,7 @@ def _header(w: NamecWriter, front: dict[str, str], variant: dict[str, Any], figu
 class _Body:
     """The letter body, line by line, into the writer."""
 
-    def __init__(self, w: NamecWriter, sign: dict[str, str], headings: list[str] | None = None) -> None:
+    def __init__(self, w: BoxedWriter, sign: dict[str, str], headings: list[str] | None = None) -> None:
         self.w, self.sig = w, sign
         #: A section title is written in its authored form when it is one.
         self.canon = {fold_dashes(h): h for h in headings or []}
@@ -484,7 +484,7 @@ def place_figure(body: str, figure: int | None) -> str:
 
 def figure_text(figure: int | None) -> str:
     """How the letter's DEMAND section writes the amount: ``FULL AVAILABLE
-    POLICY LIMITS`` or ``$75,000.00`` (the firm writes the cents)."""
+    POLICY LIMITS`` or ``$40,000.00`` (the firm writes the cents)."""
     if figure is None:
         return POLICY_LIMITS
     dollars, cents = divmod(int(figure), 100)
@@ -513,7 +513,7 @@ def render(
     signature line prints (the attorney's own short form), else ``signer``."""
     front, body, notes = parse(md, FRONT_KEYS)
     body = place_figure(body, figure)
-    w = NamecWriter(reference)
+    w = BoxedWriter(reference)
     w.slots({"sf_office": str(variant["sf_office"])})
     _header(w, front, variant, figure)
     client = client_label or front["client"]

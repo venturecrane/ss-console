@@ -72,7 +72,7 @@ class Lane:
 
 
 def lanes(mp: pytest.MonkeyPatch | None) -> dict[str, Lane]:
-    import demand_namec_testkit
+    import demand_boxed_testkit
     import demand_numbered_testkit
     import demand_testkit
     import drafting_testkit
@@ -92,8 +92,8 @@ def lanes(mp: pytest.MonkeyPatch | None) -> dict[str, Lane]:
             firm_cli("tasks.demand.firm"),
             {
                 "kit": demand_testkit.make_inputs,
-                "namec": demand_namec_testkit.make_namec_inputs,
-                "namec_by_attorney": lambda r: demand_namec_testkit.make_namec_inputs(r, default=False),
+                "boxed": demand_boxed_testkit.make_boxed_inputs,
+                "boxed_by_attorney": lambda r: demand_boxed_testkit.make_boxed_inputs(r, default=False),
                 "numbered": demand_numbered_testkit.make_numbered_inputs,
             },
         ),

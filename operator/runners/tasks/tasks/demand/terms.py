@@ -2,13 +2,13 @@
 (Law 18: the model never decides either one).
 
 * **The figure.** A demand is SUM-CERTAIN only when the request names a dollar
-  figure for the demand itself ("a $75,000 demand", "demand $75K", "Demand
-  type: $75,000"); otherwise it is a POLICY-LIMITS demand. The rule is the
+  figure for the demand itself ("a $40,000 demand", "demand $40K", "Demand
+  type: $40,000"); otherwise it is a POLICY-LIMITS demand. The rule is the
   firm's own: the house skeleton already said "a fixed dollar demand replaces
   'Policy Limits' in the banner only when the attorney names one", and the
-  firm's two best-practice letters of 2026-11-10 differ on exactly that (the
-  Namec letter demands the policy limits, the Namem letter $75,000), with
-  limits undisclosed in both files. A figure that is not tied to the word
+  firm's two best-practice letters of 2026-11-10 differ on exactly that (one
+  demands the policy limits, the other a figure), with limits undisclosed in
+  both files. A figure that is not tied to the word
   "demand" (a medical total, a lien) is not the demand. Two different demand
   figures in one request hold the job: which one the attorney meant is a
   question for the firm, never a guess.
@@ -16,8 +16,8 @@
   attorney the firm has authored a demand signature for (a "Requesting
   attorney:" or "Signing attorney:" line first, as the firm's request template
   writes it, then any full name in the text); else the matter's responsible
-  attorney, as before. The Namem letter (2026-11-10) was Craig Ashton's on a
-  matter whose responsible attorney is Chris Price.
+  attorney, as before. One of those two letters was signed by an attorney other
+  than its matter's responsible one.
 """
 
 from __future__ import annotations
@@ -26,10 +26,10 @@ import re
 from typing import Iterable, Mapping
 
 _NUM = r"\$?\s?(?P<num>\d{1,3}(?:,\d{3})+|\d+)(?P<dec>\.\d{2})?\s?(?P<k>[kK]\b|thousand\b|[mM]\b|million\b)?"
-#: "$75,000 demand", "$75K sum-certain demand", "75K DEMAND"
+#: "$40,000 demand", "$40K sum-certain demand", "40K DEMAND"
 _BEFORE = re.compile(_NUM + r"\s*(?:(?:sum[- ]certain|time[- ]limited|settlement|total)\s+)*demand\b", re.I)
-#: "demand of $75,000", "demand for $75K", "demand in the amount of $75,000",
-#: "Demand type: $75,000", "demand: $75,000", "demand $75,000"
+#: "demand of $40,000", "demand for $40K", "demand in the amount of $40,000",
+#: "Demand type: $40,000", "demand: $40,000", "demand $40,000"
 _AFTER = re.compile(
     r"\bdemand(?:\s+type)?\s*(?::|of|for|at|in the (?:sum|amount) of|amount:?|figure:?)?\s*" + _NUM, re.I
 )
@@ -71,7 +71,7 @@ def demand_figure(request: str) -> int | None:
 
 
 def money(cents: int) -> str:
-    """``$75,000`` (no cents when whole), ``$75,000.50``."""
+    """``$40,000`` (no cents when whole), ``$40,000.50``."""
     dollars, rest = divmod(int(cents), 100)
     return f"${dollars:,}" + (f".{rest:02d}" if rest else "")
 
@@ -114,8 +114,8 @@ def _under_thousand(n: int) -> str:
 
 
 def words(cents: int) -> str:
-    """The figure in words, as the firm's banner writes it: 7500000 ->
-    ``SEVENTY-FIVE THOUSAND DOLLARS``; odd cents -> ``... DOLLARS AND 50/100``."""
+    """The figure in words, as the firm's banner writes it: 4000000 ->
+    ``FORTY THOUSAND DOLLARS``; odd cents -> ``... DOLLARS AND 50/100``."""
     dollars, rest = divmod(int(cents), 100)
     if dollars == 0:
         text = "ZERO"

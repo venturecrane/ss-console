@@ -57,6 +57,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..demand.firm import LAYOUTS
 from . import accept as accept_mod
 from .frame_make import make_frame
 from ..drafting.firm import ENV_DIR as INPUTS_ENV
@@ -330,9 +331,7 @@ def add_parser(sub: Any) -> None:
     p.add_argument("--kind", required=True, type=kind_arg, help="a registry kind, or a kind the firm's papers name")
     p.add_argument("--example", action="store_true", help="stock the paper whole, as a wording and voice example")
     p.add_argument("--set-type", default=None, help="an example's kind of discovery set (requests_for_admission)")
-    p.add_argument(
-        "--layout", default="house", choices=("house", "numbered", "namec"), help="a demand's writer layout"
-    )
+    p.add_argument("--layout", default="house", choices=LAYOUTS, help="a demand's writer layout")
     p.add_argument("--docx", required=True, help="the firm's filed paper, a .docx from the matter's file")
     p.add_argument("--source-file-id", required=True, help="the paper's file id in the case system")
     p.add_argument("--source-matter-id", default=None, help="the matter the paper sits on in the case system")
