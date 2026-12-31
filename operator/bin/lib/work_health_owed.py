@@ -265,7 +265,7 @@ _TODO = {
 }
 
 
-def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, list[dict]]]:
+def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, Any]]:
     """The seat's open owed items and owed served-set jobs, no lookback; None
     when they could not be read. Never raises."""
     try:
@@ -279,7 +279,7 @@ def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, list[dic
         return None
     owed = [r for r in page.get("entries") or [] if isinstance(r, dict)]
     tasks = [r for r in owed_tasks(page) if isinstance(r, dict)]
-    return {"owed": owed, "owed_jobs": tasks}
+    return {"owed": owed, "owed_jobs": tasks, "finished": page.get("finished") or {}}
 
 
 def owed_refs(open_owed: Optional[dict]) -> frozenset[str]:

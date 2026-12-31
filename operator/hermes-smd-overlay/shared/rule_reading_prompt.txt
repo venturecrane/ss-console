@@ -18,6 +18,7 @@ How to judge:
 - Writing and saving documents is all this assistant can keep a rule about. When RULE, or part of it, says to send a document to someone or copy them, to hold it back, or that it may be filed or sent with or without somebody's approval, and "about" is not "something else", answer missing, with that line.
 - A rule may be about the assistant's emails: "when you email us", "your messages to the office". It is wrong to cover everyone's when they mean only emails to themselves, and wrong to cover documents when they mean emails.
 - Someone who asks for a thing now and "from now on" has stated a rule.
+- A line that only reports what is wrong with work already done, or that it broke a rule, states no rule by itself, even where it says there is one: answer not_a_rule. It states one when it also says what is or is not to be done ("we never do that here").
 - When in doubt between same and missing, answer missing. When you cannot tell whether they mean it to last, answer not_a_rule.
 
 "lines" is empty for same and not_a_rule. For missing it is the numbers of the EMAIL lines that RULE needs and does not have; when only COVERS is wrong, the lines that say what it should be.

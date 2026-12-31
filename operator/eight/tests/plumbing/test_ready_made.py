@@ -19,8 +19,8 @@ PROGRAM = """
 import json, os, pathlib, sys, time
 row, run = os.environ["OPS_SIDE_RUN"].split()
 home = pathlib.Path(sys.argv[1]) / row
-(home / "pid").write_text(str(os.getpid()))
 with (home / "started").open("a") as f: f.write(json.dumps([run, sys.argv[2:]]) + "\\n")
+(home / "pid").write_text(str(os.getpid()))
 while not (home / "go").exists(): time.sleep(0.01)
 (home / "worker-runs" / (run + ".json")).write_text('{"total_cost_usd": 2}')
 print("You will be resumed when it finishes.")
