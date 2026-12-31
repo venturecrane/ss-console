@@ -65,6 +65,31 @@ def test_a_word_that_means_something_else_in_that_file_is_not(tool: ModuleType) 
     assert _left(tool, "import a\n\na.open_job(1)\n", meanings={"operator/b.py": ({"job"}, set())}) == []
 
 
+#: A module that answers for each call of a contract, and for nothing else.
+DOOR = "{0}\n\ndef __getattr__(call):\n    if call not in {1}:\n        raise AttributeError(call)\n    return call\n"
+CONTRACT = 'CALLS: dict[str, int] = {"open_job": 1}\nOTHER = {"shut_job": 1}\n'
+RENAMED = "def open_task(): ...\n\n\ndef shut_task(): ...\n"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"operator/door.py": DOOR.format(CONTRACT, "CALLS")},
+        {"operator/door.py": DOOR.format("from kept.calls import CALLS", "CALLS"), "operator/kept/calls.py": CONTRACT},
+        {"operator/door.py": DOOR.format("from kept import CALLS as C", "C"), "operator/kept/__init__.py": CONTRACT},
+    ],
+)
+def test_a_call_a_module_answers_from_its_contract_is_defined_and_no_other_name_is(
+    tool: ModuleType, files: dict[str, str]
+) -> None:
+    """FALSIFIER: count the keys of every dictionary, or leave the door out of what is defined."""
+    uses = {"operator/a.py": RENAMED, "operator/b.py": "import door\n\ndoor.open_job()\ndoor.shut_job()\n"}
+    (left,) = tool.gone(files | uses, {"a", "b", "door", "kept", "operator"}, {})
+    assert left.startswith("operator/b.py:4: shut_job ")
+    shut = {path: text.replace("def __getattr__(", "def answer(") for path, text in files.items()}
+    assert len(tool.gone(shut | uses, {"a", "b", "door", "kept", "operator"}, {})) == 2
+
+
 def test_this_tree_has_none(tool: ModuleType) -> None:
     root = TOOL.parents[2]
     assert tool.gone(*tool.python_files(root), tool.other_meanings()) == []

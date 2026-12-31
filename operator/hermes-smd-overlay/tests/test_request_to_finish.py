@@ -273,7 +273,7 @@ def test_a_request_is_filed_once_and_answered_once(
     work_kind, extra, cap, seat, monkeypatch, tmp_path
 ) -> None:
     """FALSIFIER: let run_job take a request row down the walled run and ``never`` fails; drop the staged seat
-    from handover_from_worker and the document is filed before any finish."""
+    from handed_from_worker and the document is filed before any finish."""
     owed_id, homes, claims, end = _run(work_kind, seat, monkeypatch, tmp_path, extra, NEW, cap)
     assert end == "delivered" and seat.filed == ["file-new-1"] and seat.replies == 1
     again = finish_from.finish(

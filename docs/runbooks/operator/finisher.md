@@ -551,7 +551,7 @@ that person's own session, and where the text says the lead is resumed or the Su
 what was printed and runs the command again: no program does it.
 
 The result is staged before anything is filed (`document_deliverables/support/handed_staged.py`):
-`handover_from_worker` runs code's check on the lead's result first (`result_check.py`, writing
+`handed_from_worker` runs code's check on the lead's result first (`result_check.py`, writing
 `~/workrunner/<row id>/check.json`), then holds each filing as a dry sitting holds it and captures the row's
 delivery, which sends the Operator's one reply, without calling it. Each held filing is kept on disk as it is
 held (`staged/held.json`, under an id stable for that document), so a stage cut short and run again keeps every
@@ -651,7 +651,7 @@ Answers are cached in
 The person who holds the row runs the finish, one command:
 
 ```bash
-cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/tasks/.venv/bin/python -m document_deliverables.support.seat_task <row id> --finish-from ~/workrunner/<row id>/staged --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
+~/dev/ss-console/operator/ops-machine/run task <row id> --finish-from ~/workrunner/<row id>/staged --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
 ```
 
 The finish (`document_deliverables/support/handed_finish.py`) goes through `finish_from.py`'s checked route: refused
@@ -709,7 +709,7 @@ The check and the finish, by hand, for a request of one task (one of several is 
 "Finishing a request by hand"):
 
     python -m document_deliverables.support.handed_from_worker <row> <result.json> --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
-    python -m document_deliverables.support.seat_task <row> --finish-from ~/workrunner/<row>/staged --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
+    ~/dev/ss-console/operator/ops-machine/run task <row> --finish-from ~/workrunner/<row>/staged --seat-app hermes-<slug> --repo ~/dev/ss-console --home ~/workrunner
 
 ### Sections and tables held to the firm's form
 
@@ -734,6 +734,7 @@ A message of the signing attorney's, in any request's thread (a new document, a 
     python -m workspace_broker.preference_purge --attorney "<name>" --kind <kind> [--id <rule id>]            # what would go
     python -m workspace_broker.preference_purge --attorney "<name>" --kind <kind> [--id <rule id>] --confirm  # spool it
     python -m workspace_broker.preference_purge --attorney "<name>" --kind <kind> --probe                     # nonzero while any remain
+    # a rule kept for everybody at the firm: --everyone in place of --attorney, always with --id <rule id>
 
 #### Which words a rule needs
 
@@ -965,8 +966,24 @@ So no script in the image names a module or a folder of the checkout's packages.
 asks the checkout's launcher, `operator/ops-machine/run <name>` (`supervisor`,
 `take`, `task`, `library-keeper` and the rest; the file lists them), which moves
 with the packages. A renamed package changes that one file and needs no deploy.
+The programs run on the venv made from the checkout's pins, `runners/tasks/.venv`. While that one is
+not made, or its install failed or was put off, they run on the venv the checkout had until
+2026-12-30 (in `runners/jobs`), as long as that one holds the same pins, and each run says so in its
+log (`jobs venv not at the checkout's pins`).
 A checkout without a launcher runs nothing: the Supervisor's look pages SMD once
 (`monitor_no_launcher`) and a claim waits `needs_smd:workrunner_checkout_stuck`.
+
+**A change that moves folders is merged with no program due or running.** Most changes reach a workspace
+between requests, and a request that is running keeps the checkout where it is, for up to a day. The
+library keeper does not: it starts at minute 23 of each hour, runs for up to 20 minutes, and loads some
+of its code late, so a pull that moves a folder under it ends that pass. A request older than a day is
+moved under in the same way. So before the merge of such a change:
+
+1. On the workspace, no request runs: the listing (above, "Where every request stands") has no `open` line.
+2. No program is due before the pull: the merge lands between minutes 45 and 15 of the hour, and the
+   workspace pulls at its next look, within five minutes.
+3. After it, the next look in `~/logs/monitor.log` says neither `Traceback` nor `not at the checkout's pins`. The second
+   means the new venv is not made yet: requests go on meanwhile, and the line above it says why.
 
 The schedule is the image's own file (`crontab` on smd-ops, `crontab-workspace` on a
 client workspace). Every boot writes it whole to `~/.crontab` (`bin/ops-schedule

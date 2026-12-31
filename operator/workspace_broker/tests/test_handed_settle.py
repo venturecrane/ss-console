@@ -239,7 +239,7 @@ def test_a_guessed_matter_is_never_read_or_filed_on_until_the_workspace_confirms
 
 
 def test_a_plain_answer_on_a_guessed_row_stages_and_delivers(tmp_path) -> None:
-    """An answer with no file goes through staging too (``handover_staged.stage``): a guessed matter never stops
+    """An answer with no file goes through staging too (``handed_staged.stage``): a guessed matter never stops
     it, as a row with no matter never did on main. Only a filing needs a confirmed matter (the file check)."""
     broker = _broker(tmp_path, FakeMailbox())
     path = broker.audit_db_path

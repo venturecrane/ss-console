@@ -1,5 +1,5 @@
 """A lead cannot stage a copy of a file the matter holds, and a staging a filing cut short is not sent again unchanged
-(matter_copies.py, through handover_from_worker ``stage_result`` and finish_from ``finish``, as bin/ops-monitor runs
+(matter_copies.py, through handed_from_worker ``stage_result`` and finish_from ``finish``, as bin/ops-monitor runs
 them). The seat is a fake that keeps the matter's files; every name, id and byte is invented."""
 
 from __future__ import annotations
@@ -206,7 +206,7 @@ def test_a_changed_staging_after_a_cut_short_filing_files_only_what_did_not_land
     """The live case: the cut-short file was a copy of the matter's own. Staged again unchanged it is refused as the
     copy it is, with where it sits; taken out, the staging passes, the filed letter is carried by its real id and
     filed once, and the finish files only the new file. FALSIFIER: drop ``carried`` from the record in
-    handover_from_worker ``deliver`` and the finish refuses the reply's unfiled letter; hold the carried file again
+    handed_from_worker ``deliver`` and the finish refuses the reply's unfiled letter; hold the carried file again
     and it is filed twice."""
     seat, result = _cut_short(tmp_path, home)
     assert _stage(seat, home, result) == handed_from_worker.CHECK_FAILED
@@ -267,7 +267,7 @@ def test_a_changed_staging_after_a_begun_upload_resumes_the_old_finish_never_a_s
 
 def test_a_second_cut_short_on_a_new_staging_is_fixable_again(tmp_path: Path, home: Path) -> None:
     """The second-time hand-off counts per cut-short staging. FALSIFIER: drop the ``staged ==`` condition from
-    handover_from_worker ``cut_short`` and a new cut short is handed to SMD at its first refusal."""
+    handed_from_worker ``cut_short`` and a new cut short is handed to SMD at its first refusal."""
     seat, result = _cut_short(tmp_path, home)
     seat.files.pop("fi-2")
     for _ in range(2):

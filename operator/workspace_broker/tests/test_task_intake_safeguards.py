@@ -215,6 +215,21 @@ def test_root_submit_still_queues_the_seat_task(seat, switch) -> None:
     assert got["accepted"] is True and len(drafting_t.queued(queue)) == 1 and _rows(db) == []
 
 
+@pytest.mark.parametrize("kind", ["rule_stated", "rule_stated_unrecorded", "rule_not_recorded", "rule_install_failed"])
+def test_a_request_beside_a_rule_is_handed_on_whatever_became_of_the_rule(seat, switch, kind) -> None:
+    """2026-12-30: an email stated a rule and asked for work. The rule's save failed, and SMD's item for it was read as
+    "SMD has this email": the work never reached the workspace. FALSIFIER: count any one of these as holding the email."""
+    from workspace_broker import smd_owed
+
+    broker, db, _yaml, queue = seat
+    switch(True)
+    assert smd_owed.record(db, broker.ledger.append, kind, FIRST, "an invented rule, to record by hand")
+    got = _memo(broker, FIRST)
+    assert got.get("handed_to_workspace") is True, got
+    (row,) = _rows(db)
+    assert row["request_ref"] == FIRST and row["taker"] == "workspace" and not drafting_t.queued(queue)
+
+
 def test_no_row_opens_and_the_owed_item_stays_open_when_another_item_holds_the_email(seat, switch) -> None:
     """Review 2026-12-21: E owes a refused memo AND a help item, with a memo running on the matter. The row
     cannot open (the help item is SMD's), so the memo's owed item must not be closed."""

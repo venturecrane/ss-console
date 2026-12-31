@@ -1,6 +1,6 @@
 """A STAGED hand-over result: the lead's work held on disk, nothing filed and no reply sent, until the finish.
 
-Every hand-over row's result is staged (handover_from_worker ``stage_result``, after code's check, result_check):
+Every hand-over row's result is staged (handed_from_worker ``stage_result``, after code's check, result_check):
 every filing is HELD the way a dry sitting holds it (dry_sitting.py ``DrySeat``) and the seat's delivery, which
 sends the Operator's one reply, is captured and never called here. The finish (handed_finish.py, reached only
 through finish_from.py) files it.
@@ -199,12 +199,14 @@ def would_reply(record: dict[str, Any]) -> str:
 
 
 def finish_command(owed_id: str, seat: StagedSeat, home: Path) -> str:
-    """The one command that files a checked staged hand-over, run as ops on the workspace from its checkout."""
+    """The one command that files a checked staged hand-over, run as ops on the workspace. It names the checkout's
+    launcher, which has gone by this name before and since the folders moved: it is kept in the row and read later, on
+    whatever commit the checkout is by then."""
     repo = Path(str(getattr(seat.inner, "repo", "") or Path.home() / "dev" / "ss-console"))
-    run = ["runners/tasks/.venv/bin/python", "-m", "document_deliverables.support.seat_task", owed_id]
+    run = [str(repo / "operator" / "ops-machine" / "run"), "task", owed_id]
     run += ["--finish-from", str(home / OUT), "--seat-app", seat_app_of(seat)]
     run += ["--repo", str(repo), "--home", str(home.parent)]
-    return f"cd {shlex.quote(str(repo / 'operator'))} && PYTHONPATH=$PWD:$PWD/runners/tasks {shlex.join(run)}"
+    return shlex.join(run)
 
 
 def inbox_dir() -> Path:

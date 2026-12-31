@@ -1,4 +1,4 @@
-"""CHECK (result_check.py), the third of the four steps, through handover_from_worker ``stage_result``: code's checks
+"""CHECK (result_check.py), the third of the four steps, through handed_from_worker ``stage_result``: code's checks
 on a worker's result before anything is held. Every value is invented: the matter, its pages, the amounts and
 the documents (built with packs/law_ca/tests/revise_support.py)."""
 

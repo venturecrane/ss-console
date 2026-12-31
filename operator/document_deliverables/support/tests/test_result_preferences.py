@@ -652,7 +652,7 @@ def test_the_seats_call_for_a_preference_is_bounded_short_and_carries_its_about(
 def test_a_new_documents_preference_goes_through_the_real_check_and_reaches_the_seat_after_delivery(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """The real path, no model: a new document's result staged through handover_from_worker and result_check, then
+    """The real path, no model: a new document's result staged through handed_from_worker and result_check, then
     after_delivery against a fake seat. FALSIFIER: the check kept nothing from a request that was not a revision."""
     from document_deliverables.support import handed_staged
     from document_deliverables.support.tests import test_result_check as rc

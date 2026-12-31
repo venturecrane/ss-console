@@ -1114,3 +1114,46 @@ def test_the_workspace_and_the_turn_never_keep_one_sentence_under_two_kinds(desk
     kept = desk.recorded(ATTORNEY, COMPEL, seats)
     got = prefer(COMPEL, workspaces)
     assert (got["already_recorded"], got["proposal_id"]) == (True, kept) and len(desk.store()) == 1
+
+
+@pytest.mark.parametrize(
+    ("kind", "said"),
+    [
+        ("demand_letter", {}),
+        (wording_rules_store.OPERATOR_EMAILS, {"about": wording_rules_store.ABOUT_EMAILS}),
+    ],
+)
+def test_smd_takes_back_one_rule_kept_for_everyone_and_leaves_the_rest(desk, kind: str, said: dict) -> None:
+    """FALSIFIER: the removal asked for an attorney's name, so a rule kept for everybody could never be removed."""
+    other = desk.recorded(ATTORNEY, "Always state the date of loss first.", imid=ID2)
+    text = "When you email us, start a new paragraph for each topic." if said else RULE
+    wrong = desk.recorded(PARALEGAL, text, kind, **said)
+    ask = {"kind": kind, "everyone": True}
+    purge = {"action": preference_purge.VERB, **ask}
+    assert smd._root(desk.broker, **purge, confirm=True)["accepted"] is False, "never every rule at once"
+    assert smd._root(desk.broker, **purge, id=wrong, attorney="Avery Quill")["accepted"] is False
+    assert smd._root(desk.broker, **purge, id=wrong)["ids"] == {"voice": [wrong]}
+    assert set(desk.store()) == {other, wrong}, "a dry run removes nothing"
+    assert smd._root(desk.broker, **purge, id=wrong, confirm=True)["accepted"] is True
+    probe = {"action": preference_purge.PROBE, **ask, "id": wrong}
+    assert smd._root(desk.broker, **probe)["remaining"] == [wrong]
+    desk.install()
+    assert smd._root(desk.broker, **probe)["remaining"] == [] and set(desk.store()) == {other}
+
+
+def test_a_rule_named_under_another_kind_or_owner_is_never_called_gone(desk) -> None:
+    """FALSIFIER: the id was looked for among the kind's rules alone, so the probe said gone of a rule still kept."""
+    everyone, both = desk.recorded(), (preference_purge.VERB, preference_purge.PROBE)
+    for ask in ({"everyone": True, "kind": "memo"}, {"attorney": "Avery Quill", "kind": "demand_letter"}):
+        for action in both:
+            said = smd._root(desk.broker, action=action, **ask, id=everyone, confirm=True)
+            assert said["accepted"] is False and everyone in said["reason"], said
+    assert set(desk.store()) == {everyone}
+
+    # Not installed yet: the removal says so instead of doing nothing, and the probe counts it.
+    desk.email(ATTORNEY, "Hi,", "Always state the date of loss first.", imid=ID2)
+    coming = desk.state("Always state the date of loss first.", "demand_letter")["proposal_id"]
+    ask = {"everyone": True, "kind": "demand_letter", "id": coming}
+    assert "not installed yet" in smd._root(desk.broker, action=both[0], **ask, confirm=True)["reason"]
+    assert smd._root(desk.broker, action=both[1], **ask)["remaining"] == [coming]
+    assert smd._root(desk.broker, action=both[1], **{**ask, "kind": "memo"})["accepted"] is False

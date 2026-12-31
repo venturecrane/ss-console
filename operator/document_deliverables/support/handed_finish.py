@@ -23,7 +23,7 @@
 5. THE THREAD IS READ AGAIN AFTER FILING AND BEFORE THE FIRST REPLY (the seat sends the first recorded reply on
    any retry): a new email in the conversation since the lead last read the thread (row_tools
    ``new_mail``) ends ``filed_new_firm_email_before_reply``, nothing sent, ``finish/awaiting-message``
-   written. The lead is resumed with it; its next reply (handover_from_worker, a message only, ``message.json``)
+   written. The lead is resumed with it; its next reply (handed_from_worker, a message only, ``message.json``)
    covers both, the files stay filed once, and the finish asks for that reply. A seat that does not take the
    lead's own reply (``handover_row`` ``supports`` without ``message``) files nothing: ``finish_seat_older``.
 6. The record the finish sends is kept (``<home>/finish/record-sent.json``) before the seat's delivery is asked,
@@ -107,7 +107,7 @@ def finish_handed(
     return _deliver(seat, home, owed_id, out, record)
 
 
-#: The lock a stage holds across writing its result (handover_from_worker ``stage_result``) and the finish holds
+#: The lock a stage holds across writing its result (handed_from_worker ``stage_result``) and the finish holds
 #: from reading the row and check.json through making finish/, so the two never interleave.
 STAGE_LOCK = ".stage.lock"
 
@@ -162,7 +162,7 @@ def _begin(
     return record, first, row["row"]
 
 
-#: Every row's result is checked by code before it is staged (handover_from_worker ``stage_result``).
+#: Every row's result is checked by code before it is staged (handed_from_worker ``stage_result``).
 #: What code's check of the staged result wrote (document_deliverables/support/result_check.py): ``ok`` and the sorted
 #: sha256s of the files it checked.
 CHECK_JSON = "check.json"
@@ -212,7 +212,7 @@ def answered_since(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
 
 
 #: In ``finish/``: the documents are filed and a new firm email came before the reply; the lead's next reply, staged
-#: as ``<home>/message.json`` (handover_from_worker), covers both. Removed when the reply is asked for.
+#: as ``<home>/message.json`` (handed_from_worker), covers both. Removed when the reply is asked for.
 AWAITING = "awaiting-message"
 MESSAGE_JSON = "message.json"
 #: The ending that sends the lead back: filed once, nothing sent, a new email from the firm to answer as well.

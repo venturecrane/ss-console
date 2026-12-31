@@ -58,8 +58,9 @@ def stated(seat, monkeypatch):  # noqa: F811
     )
     asked: list = []
 
-    def broker(payload):
+    def broker(payload, timeout=None):
         asked.append(payload)
+        state["timeouts"][payload["action"]] = timeout
         if payload["action"] == stated_rules.VERB:
             return state["stated"] or {
                 "ok": True,
@@ -469,6 +470,17 @@ def test_the_undo_is_offered_only_when_there_is_a_rule_to_undo(stated):
     assert [p["sender"] for p in state["asked"] if p["action"] == stated_rules.VERB_LIST][
         -1
     ] == SENDER
+
+
+def test_a_save_and_an_undo_are_given_the_time_their_mailbox_reads_may_take(stated):
+    """FALSIFIER: give them the 15 s of any other ask, and a slow mailbox makes a rule read as not recorded while its
+    save goes on (2026-12-30)."""
+    mod, state = stated
+    _say(mod, RULES[0])
+    _undo(mod)
+    for verb in (stated_rules.VERB, stated_rules.VERB_UNDO):
+        assert state["timeouts"][verb] >= 5 * 15.0
+    assert state["timeouts"][stated_rules.VERB_LIST] is None  # made on every turn: never slowed
 
 
 def test_done_is_said_only_once_the_rule_is_gone(stated):

@@ -558,7 +558,7 @@ def test_the_bar_judges_and_debits_a_chronology_with_none_of_the_older_route(tmp
 @pytest.mark.parametrize(
     ("module", "never"),
     [
-        ("sitting_work_kinds", {"handover_from_worker", "result_check"}),
+        ("sitting_work_kinds", {"handed_from_worker", "result_check"}),
         ("row_tools", {"row_library", "row_files", "thread_lines"}),
     ],
 )

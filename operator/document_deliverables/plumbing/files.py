@@ -88,10 +88,14 @@ def _own(home: Path, row: Row) -> None:
     mark = home / OF_MATTER
     if mark.is_file() and mark.read_text(encoding="utf-8") == row.matter_id:
         return
-    for old in (home / CASE_FILES, home / AS_FETCHED, home / PAGES):
-        shutil.rmtree(old, ignore_errors=True)
-    (home / LISTING).unlink(missing_ok=True)
+    clear(home)
     whole(mark, row.matter_id)  # last: cut short before it, the clearing is done again
+
+
+def clear(home: Path, *more: str) -> None:
+    for old in (CASE_FILES, AS_FETCHED, PAGES, *more):
+        shutil.rmtree(home / old, ignore_errors=True)
+    (home / LISTING).unlink(missing_ok=True)
 
 
 def listing(seat: Seat, home: Path, row: Row, say: Say) -> bool:

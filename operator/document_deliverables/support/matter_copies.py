@@ -1,5 +1,5 @@
 """What a staged result may not file because the matter already holds it, or because it is the very staging a
-filing cut short (result_check ``run``, given an :class:`Against` by handover_from_worker ``stage_result`` and by
+filing cut short (result_check ``run``, given an :class:`Against` by handed_from_worker ``stage_result`` and by
 row_tools ``check``).
 
 1. A NEW FILE THE MATTER ALREADY HOLDS is refused (``copy_of_matter_file``), naming the file and the folder it sits
@@ -41,7 +41,7 @@ if TYPE_CHECKING:
 COPY = "copy_of_matter_file"
 UNCHANGED = "restage_unchanged_after_cut_short"
 #: Whether the matter holds a new file could not be read (its listing, or the bytes of a file of that size): the
-#: result waits whole and is checked again next tick (handover_from_worker ``MATTER_UNREAD``), never filed blind.
+#: result waits whole and is checked again next tick (handed_from_worker ``MATTER_UNREAD``), never filed blind.
 UNREAD = "matter_files_unread"
 #: A note, never a refusal: a new file filed as new although whether the matter held it could not be read.
 IDENTITY_UNPROVEN = "matter_identity_unproven"
@@ -121,7 +121,7 @@ NOTHING = Against(list, lambda _fid: None)
 
 def on_seat(seat: SeatCall | None, row: dict[str, Any], home: Path) -> Against:
     """What a result in ``home`` is checked against: with a seat, the matter now and what a filing cut short left
-    (handover_from_worker ``cut_short``); with none (a replay), nothing."""
+    (handed_from_worker ``cut_short``); with none (a replay), nothing."""
     from document_deliverables.support.handed_from_worker import (
         cut_short,
     )  # it stages through result_check, which reads this

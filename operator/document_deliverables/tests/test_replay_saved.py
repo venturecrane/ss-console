@@ -1,5 +1,5 @@
 """The replay of saved requests can fail, touches nothing it reads, and prints no name. Each request is held by the code
-that held the real ones (``handover_from_worker.stage_result``). Every value is invented."""
+that held the real ones (``handed_from_worker.stage_result``). Every value is invented."""
 
 from __future__ import annotations
 

@@ -13,6 +13,7 @@ import pytest
 
 from bin.lib import work_health as wh
 from bin.lib import work_health_workspace_eight as eight
+from bin.lib import work_health_workspace_preferences as prefs
 from bin.lib import work_health_workspace_tasks as tasks
 
 NOW = datetime(2026, 12, 24, 18, 0, tzinfo=timezone.utc)
@@ -172,8 +173,34 @@ def test_the_shell_half_run_for_real(tmp_path: Path) -> None:
     py.parent.mkdir(parents=True)
     py.write_text('#!/bin/sh\necho "$PWD $PYTHONPATH $*"\n')
     py.chmod(0o755)
+    assert run().stdout == "LISTED\n"  # a python, and no stamp: a venv whose making never ended
+    (py.parents[1] / ".jobs-pins.sha256").write_text("invented\n")
     said = run().stdout.splitlines()[0]
     top = f"{tmp_path}/dev/ss-console/operator"
     assert said.endswith(
         f"{top} {top}:{top}/runners/tasks:{top}/runners/jobs -m eight.record --seat-app hermes-example-firm"
     )
+
+
+def test_a_request_smd_closed_with_a_reason_is_no_longer_listed(tmp_path: Path) -> None:
+    """2026-12-30: two requests closed in work-health-closed.yaml were still listed an hour later."""
+    contracts = tmp_path / "operator" / "contracts"
+    contracts.mkdir(parents=True)
+
+    def close(seat: str) -> None:
+        entry = f"  - seat: {seat}\n    job: {ROW}\n    reason: nothing was asked\n"
+        (contracts / wh.CLOSED_PATH.name).write_text(f"closed:\n{entry}")
+
+    given = "".join(f"EIGHT {r} confirm 60 person:still_wrong -\n" for r in (ROW, OTHER))
+    kept = f"PREFERENCE {int(NOW.timestamp())} {ROW} not_kept\n"
+    close("another-firm")
+    assert sorted((i.kind, i.job) for i in _look(tmp_path, given + kept)[0]) == [
+        (eight.GIVEN_KIND, ROW),
+        (eight.GIVEN_KIND, OTHER),
+        (prefs.KIND, ROW),
+    ]
+    close("example-firm")
+    assert [i.job for i in _look(tmp_path, given + kept)[0]] == [OTHER]
+    # One still open is listed all the same: closing it here stops nothing on the workspace.
+    (still,) = _look(tmp_path, f"EIGHT {ROW} worker {3 * HOUR} open -\n")[0]
+    assert (still.kind, still.job) == (eight.STALLED_KIND, ROW)

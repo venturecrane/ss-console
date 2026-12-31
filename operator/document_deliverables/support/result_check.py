@@ -1,6 +1,6 @@
 """CHECK, the third of the job runner's four steps: code's checks on a worker's result before anything is held.
 
-Called first thing in handover_from_worker ``stage_result``, the only way a ``staged/`` folder is made, so a
+Called first thing in handed_from_worker ``stage_result``, the only way a ``staged/`` folder is made, so a
 staged result proves this check passed. It writes ``<home>/check.json`` every time:
 ``{"ok", "repeat", "sha256": [the sorted sha256 of every file checked, the bytes that are held], "findings":
 [{"code", "fixable", "file"?, "part"?, "paragraph"?, "claim"?, "bill"?, "row"?, "page"?,
@@ -705,7 +705,7 @@ def crashed(home: Path) -> None:
 
 
 def _held(home: Path, files: list[File]) -> list[dict[str, Any]]:
-    """Each file's checked bytes in ``<home>/checked/<sha256>/<its code name>``, as handover_from_worker files them."""
+    """Each file's checked bytes in ``<home>/checked/<sha256>/<its code name>``, as handed_from_worker files them."""
     out = []
     for f in files:
         path = home / CHECKED / hashlib.sha256(f.data).hexdigest() / f.name

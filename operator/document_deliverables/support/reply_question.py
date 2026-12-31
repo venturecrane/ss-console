@@ -23,12 +23,12 @@ the next is :data:`BOUND` (``fixable`` false), which the monitor takes to SMD wi
 ``to_smd``): nothing filed or sent, no more paid.
 
 A text never read waits as the facts do: :data:`NOT_READ` (``fixable`` false: nothing filed or sent, the lead not
-sent back, tried again next tick, handover_from_worker) until the check is set aside, on a row where no reply was
+sent back, tried again next tick, handed_from_worker) until the check is set aside, on a row where no reply was
 ever found asking (verify_wait's bound passed:
 ``verify_unreached``; or ``verify_crashed``); then it is filed and sent unread, with the note :data:`UNREAD` in
 check.json and the cause in the record. A purse with no room for it is that note at once (``Question.unread``),
 never a wait: undelivered work is the worse miss. A changed reply is read again; the reply restaged after a new
-email is read the same way (handover_from_worker ``restage_message``).
+email is read the same way (handed_from_worker ``restage_message``).
 
 NOT ASKED. An empty message (the seat words its own sentence), and the one reply that may ask, which code can
 prove: an answer that files nothing on a row with no case set and no finish begun, whose last case search found no

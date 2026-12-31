@@ -56,10 +56,16 @@ which, repo, op, args = sys.argv[1:]
 args = json.loads(args)
 say = lambda line: print(line, file=sys.stderr)
 if which == "adapter":
-    from document_deliverables.support import seat_calls
+    try:
+        from document_deliverables.support import seat_calls
+    except ModuleNotFoundError:  # the older version of the two, from before the folder moved
+        from workrunner_adapters import seat_calls
     print(json.dumps(seat_calls.RealSeat("hermes-example", Path(repo), log=say)(op, args)))
 else:
-    from document_deliverables.plumbing.seat import RealSeat
+    try:
+        from document_deliverables.plumbing.seat import RealSeat
+    except ModuleNotFoundError:
+        from eight.plumbing.seat import RealSeat
     print(json.dumps(RealSeat("hermes-example", Path(repo), log=say).call(op, **args)))
 """
 

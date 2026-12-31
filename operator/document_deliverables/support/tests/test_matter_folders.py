@@ -1,5 +1,5 @@
 """A lead's new file goes into the folder the matter already has, never a second one of the same name
-(matter_folders.py, through handover_from_worker ``stage_result`` and finish_from ``finish``). The seat is a fake
+(matter_folders.py, through handed_from_worker ``stage_result`` and finish_from ``finish``). The seat is a fake
 that keeps the matter's folders and files; every name, id and byte is invented."""
 
 from __future__ import annotations

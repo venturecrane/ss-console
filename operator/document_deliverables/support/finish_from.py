@@ -71,7 +71,7 @@ BEGUN = "finish-begun"
 UPLOAD_WAIT = "finish_upload_pending"
 #: A filing the finish could not prove landed, written as the finish ends with it (``CUT_SHORT``, ``UNPROVEN``): the
 #: filing's place, name, kind and sha256. While it stands, a newer staging of the row carries what did land and files
-#: only the rest (handover_from_worker ``stage_result``, matter_copies.py).
+#: only the rest (handed_from_worker ``stage_result``, matter_copies.py).
 CUT_MARK = "cut-short.json"
 #: The work runner's claims on this workspace (bin/ops-finisher-claim ``CLAIMS``): one record per job,
 #: ``<job>.json``, whose ``state`` says whether a sitting may be on the job now or next tick.

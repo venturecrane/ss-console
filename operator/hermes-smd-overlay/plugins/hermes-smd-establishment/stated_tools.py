@@ -136,9 +136,15 @@ _UNDO_DESCRIPTION = (
 )
 
 
+def ask(payload: dict[str, Any]) -> dict[str, Any]:
+    """One request of the broker by either tool, with the time a save takes."""
+    plugin = sys.modules[__name__.rpartition(".")[0]]
+    return plugin._broker_request(payload, timeout=stated_rules.SAVE_SECONDS)
+
+
 def _undo(args: dict[str, Any], **kwargs: Any) -> str:
     plugin = sys.modules[__name__.rpartition(".")[0]]
-    return stated_rules.undo_tool(args, kwargs, plugin._ADMIN_STASH, plugin._broker_request)
+    return stated_rules.undo_tool(args, kwargs, plugin._ADMIN_STASH, ask)
 
 
 def register(ctx: Any) -> None:

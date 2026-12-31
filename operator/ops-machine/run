@@ -22,9 +22,9 @@
 #   tasks-venv                make the programs' venv, or bring it to the pins
 # Questions (one answer on stdout):
 #   ready                     exit 0 when this checkout can run a task under this image; else 1, one line why
-#   lane-check <kind>         exit 0 when the venv holds what the kind's lane imports
+#   lane-check <kind>         exit 0 when the python a program would run with now holds what the kind's lane imports
 #   take-wall                 the wall in seconds of a hand-over row
-#   path python|venv|lock|pins|stamp
+#   path python|venv|lock|pins|stamp   (python: what a program would run with now, choose below)
 #   says guide|tool           what a task file tells an agent to read, and its one tool
 #   in-use                    a fragment of the command line of anything running from the venv
 # Exit 2 for a name it does not know.
@@ -38,16 +38,36 @@ home="$op/runners/tasks"
 venv="${OPS_TASKS_VENV:-$home/.venv}"
 PY="${OPS_PY:-$venv/bin/python}"
 pins="$op/requirements/jobs.txt"
-stamp="$venv/.jobs-pins.sha256"
+stamp_name=.jobs-pins.sha256
+stamp="$venv/$stamp_name"
 lane="$op/document_deliverables/support/tasks_python.py"
+# Where the programs' venv was until 2026-12-30. A workspace has one until slice F of
+# docs/plans/product-definition/code-names.md removes it.
+was="$op/runners/jobs/.venv"
+
+# The sha256 of a file, by no python of ours: one that was part made is not asked.
+sha_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
+# current <venv>: it holds the checkout's pins, by the stamp the last step of its making writes. A python that is there
+# says only that the making began.
+current() { [ -x "$1/bin/python" ] && [ -s "$1/$stamp_name" ] && [ "$(cat "$1/$stamp_name")" = "$(sha_of "$pins")" ]; }
+# choose: PY, the python the programs run with. The venv, when it is current. While it is not, the one it replaced, when
+# that one is: a venv that could not be made, or whose making was put off because something runs, never stops a request
+# (2026-12-30). An image script that puts the making off says nothing, so it is said here, in the program's own log.
+choose() {
+  [ -z "${OPS_PY:-}" ] || return 0
+  ! current "$venv" || return 0
+  local on="on what is there"
+  if [ -z "${OPS_TASKS_VENV:-}" ] && current "$was"; then PY="$was/bin/python" on="on the one before it, $was"; fi
+  echo "$(date -u +%FT%TZ) jobs venv not at the checkout's pins (its install failed or was put off): running $on" >&2
+}
 
 # module <module> [args]: from the operator tree, with the task runner's own folder on the path.
-module() { cd "$op" || exit 1; PYTHONPATH="$op:$home" exec "$PY" -m "$@"; }
+module() { choose; cd "$op" || exit 1; PYTHONPATH="$op:$home" exec "$PY" -m "$@"; }
 # plain <args>: the operator tree alone on the path, as a step's child sees it, so the task runner it reads is the
 # venv's own install and a stale copy there is not hidden.
 plain() { cd "$op" || exit 1; PYTHONPATH="$op" exec "$PY" "$@"; }
 # The saved cases' tools run where there is no venv yet too.
-case_python() { [ -n "${OPS_PY:-}" ] || [ -x "$PY" ] || PY=python3; }
+case_python() { choose 2>/dev/null; [ -n "${OPS_PY:-}" ] || [ -x "$PY" ] || PY=python3; }
 
 # --- the venv --------------------------------------------------------------------------------------------------------
 # The pinned third-party set with its hashes (--require-hashes), then our own packages with no dependencies of their
@@ -61,13 +81,6 @@ case_python() { [ -n "${OPS_PY:-}" ] || [ -x "$PY" ] || PY=python3; }
 # inside the checkout, this changes nothing and says so. uv reinstalls editables on every run, which would replace
 # packages under a job whose steps are starting.
 
-# The sha256 of a file, by the venv's own python when there is one, else the system's.
-sha_of() {
-  local py="$venv/bin/python"
-  [ -x "$py" ] || py=python3
-  "$py" -I -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$1"
-}
-
 # Whether the venv already is what this would make: its pins the checkout's, our packages read from the checkout, and
 # every module any lane imports importable, the pinned third-party ones too (tasks_python.py's NEEDED, so they have one
 # home), and no copy of a package of ours installed in it: a venv that lost a module or holds a copy is repaired here,
@@ -75,7 +88,7 @@ sha_of() {
 # a copy installed in it is inside the tree too and is still not the checkout. The copy check runs every time the pins
 # match; when they do not, the refresh below looks for copies before it installs.
 healthy() {
-  [ -x "$venv/bin/python" ] && [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$(sha_of "$pins")" ] || return 1
+  current "$venv" || return 1
   "$venv/bin/python" -I -c '
 import sys
 from pathlib import Path
@@ -160,15 +173,19 @@ case "$name" in
   case-replay) case_python; cd "$home" && exec "$PY" "$@" ;;
   tasks-venv) tasks_venv ;;
   ready) ready ;;
-  lane-check) plain -m document_deliverables.support.tasks_python --check-kind "${1:-unknown}" ;;
+  # Of the python the task is about to run with (choose), which is its steps' python too: a step's child is its driver's own
+  # sys.executable. When that is the venv before this one the task starts, and this one is made all the same: the
+  # Supervisor's look asks for its stamp, not for this.
+  lane-check) choose; plain -m document_deliverables.support.tasks_python --check-kind "${1:-unknown}" ;;
   take-wall)
+    choose
     plain -c 'import sys
 from pathlib import Path
 from document_deliverables.runs.core.declaration import load
 print(load(Path("packs/general/kinds/as_asked/kind.toml")).wall_s)' ;;
   path)
     case "${1:-}" in
-      python) echo "$PY" ;;
+      python) choose 2>/dev/null; echo "$PY" ;;
       venv) echo "$venv" ;;
       lock) echo "$home/.venv.lock" ;;
       pins) echo "$pins" ;;

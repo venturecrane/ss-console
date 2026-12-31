@@ -14,7 +14,7 @@ prepared, the job runner's agent, code's check, the finish. This driver is the f
    its thread, read by id from the Operator's mailbox up to the claim, the hold, the firm's base and examples for
    the row's document class, its rules and the documents already delivered. The matter is not pulled: the lead
    lists, fetches and reads what it needs (row_tools). Every seat call here is a read, made through the staged
-   seat (handover_staged ``hold``), so nothing is filed from the claim;
+   seat (handed_staged ``hold``), so nothing is filed from the claim;
 3. writes the row's runaway stop and conversation, and ends ``to_monitor``: bin/ops-workrunner-run leaves its one
    task for the conversation's lead (bin/ops-monitor).
 
