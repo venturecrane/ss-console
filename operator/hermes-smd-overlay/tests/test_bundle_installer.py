@@ -483,7 +483,7 @@ def test_the_new_names_image_over_a_layout_three_pointer_and_back_again(tmp_path
     assert run(s3, tmp_path).via == "seat pointer"
 
     back = run(s3, tmp_path, spec=old)  # the image is put back under the new pointer
-    assert (back.version, back.layout, current(tmp_path)) == (V1, 3, V1)
+    assert (back.version, back.layout, current(tmp_path)) == (V1, 4, V1)
     assert f"names jobs {V2}, layout 5; this image mounts layout 4" in back.reasons[0]
 
 
