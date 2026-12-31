@@ -33,6 +33,7 @@ from typing import Any, Optional
 
 from bin.lib import work_health as wh
 from bin.lib import work_health_paused as paused_wh
+from bin.lib.workspace_python import run_in_checkout
 from document_deliverables.plumbing import AWAITING, PAUSED
 
 GIVEN_KIND = "role_request_given_to_smd"
@@ -50,10 +51,7 @@ UNREADABLE = "unreadable"
 GAP = "requests worked by the workspace's roles not checked: the listing did not run."
 #: The listing, from the workspace's checkout and jobs venv, as the structure listing runs. ``$1`` is the seat's app:
 #: without it a request no agent has begun may be left out. ``document_deliverables.record`` prints its own ``EIGHTLISTED`` last.
-COMMAND = (
-    'r="$HOME/dev/ss-console/operator"; py="$r/runners/tasks/.venv/bin/python"; [ -x "$py" ] && '
-    '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m document_deliverables.record --seat-app "${1:-}" 2>/dev/null); '
-)
+COMMAND = run_in_checkout("record", '--seat-app "${1:-}"')
 _LINE = re.compile(
     r"EIGHT ([0-9A-HJKMNP-TV-Z]{26}) ([a-z-]{1,40}) (-?[0-9]{1,12}) "
     r"(open|filed|closed(?::[a-z0-9_:.-]{1,160})?|(?:person|stopped):[a-z0-9_:.-]{1,160}) (run|-)"

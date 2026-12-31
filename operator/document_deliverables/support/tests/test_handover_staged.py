@@ -7,7 +7,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
+import shlex
 import sqlite3
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -108,6 +111,24 @@ def _staged(tmp: Path) -> dict[str, Any]:
 
 def _finish(tmp: Path, seat: FakeSeat) -> str:
     return finish_from.finish(OWED, out=_out(tmp), home_root=tmp / "workrunner", seat=seat, claims=tmp / "claims")
+
+
+def test_the_kept_command_runs_the_finish_by_the_checkouts_launcher(tmp_path: Path) -> None:
+    """Read later, by a person, on whatever commit the checkout is by then. FALSIFIER: write a module or a venv in it."""
+    assert _stage(tmp_path, RowSeat()) == handover_staged.ENDING
+    kept = _staged(tmp_path)["finish"]
+    assert not re.search(r"\.venv| -m |PYTHONPATH|document_deliverables", kept)
+    words = shlex.split(kept)
+    assert words[0] == words[words.index("--repo") + 1] + "/operator/ops-machine/run"
+    words[0] = str(Path(__file__).resolve().parents[3] / "ops-machine" / "run")
+    python = tmp_path / "python"
+    python.write_text('#!/bin/sh\necho "$@"\n')
+    python.chmod(0o755)
+    env = {"HOME": str(tmp_path), "PATH": "/usr/bin:/bin", "OPS_PY": str(python)}
+    ran = subprocess.run(words, capture_output=True, text=True, env=env, check=True)  # noqa: S603 - this tree's launcher
+    assert ran.stdout.startswith(
+        f"-m document_deliverables.support.seat_job {OWED} --finish-from {_out(tmp_path)} --seat-app "
+    )
 
 
 def test_a_staged_revision_holds_its_filing_and_never_files_or_replies(tmp_path: Path) -> None:

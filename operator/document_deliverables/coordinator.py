@@ -15,7 +15,7 @@ from functools import partial
 
 from records_contract import first_copy
 
-from document_deliverables import agents, changes, finish, reply, save
+from document_deliverables import PYTHON, agents, changes, finish, reply, save
 from document_deliverables.asks import AGAIN, CHANGES, CHECKER, LEAD, LINE, RULES, SINCE, WORKER, ending, verdict
 from document_deliverables.finish import Route
 from document_deliverables.plumbing import LISTING, PAUSED, WORKED_FROM, Seat, files, library, ready_made, take
@@ -35,7 +35,7 @@ class Elsewhere(Exception):
 
 
 def brief(rec: Record, tools: str, page: str, own: str, *given: tuple[str, str]) -> str:
-    where = {"repo": rec.place.repo, "home": rec.home, "row": rec.row, "work": rec.work}
+    where = {"repo": rec.place.repo, "home": rec.home, "row": rec.row, "work": rec.work, "python": PYTHON}
     parts = [f"Read {agents.PAGES / page} and do what it says, for request {rec.row}.", tools.format(**where),
              own.format(**where), *(f"\n--- {title} ---\n{text}" for title, text in given)]  # fmt: skip
     return "\n".join(parts)

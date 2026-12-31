@@ -86,7 +86,7 @@ def test_old_news_is_judged_by_the_message_that_states_the_terms(tmp_path, monke
 @pytest.mark.parametrize("other", [{"date": "2026-10-04"}, {"row": 1}], ids=["day", "row"])
 def test_old_news_the_readers_do_not_settle_is_smds_alone(tmp_path, monkeypatch, capsys, other):
     seat = _seat(tmp_path, monkeypatch)
-    seat.sb.matter(M1, "200123", rows=[KEPT], details="Entered 9/1/26 from the offer letters.")
+    seat.sb.matter(M1, "915260", rows=[KEPT], details="Entered 9/1/26 from the offer letters.")
     assert _read(seat, capsys, "e1", _thread(9), 9, _split("e1", 1, **other)) == 0
     assert seat.sb.writes == [] and _held(seat) != []
 
@@ -105,7 +105,7 @@ def test_one_offer_quoted_by_three_emails_that_share_no_paper_is_told_once(
     """FALSIFIER: ask for a shared paper, and every reply in the thread emails the firm and SMD again."""
     seat = _seat(tmp_path, monkeypatch)
     _since(seat)
-    seat.sb.matter(M1, "200123", rows=[row], details="Firm notes")
+    seat.sb.matter(M1, "915260", rows=[row], details="Firm notes")
     got = [_read(seat, capsys, "e1", carrier_email(OFFER, 5), 5, both(_offer("e1") | {"row": named}))]
     got += [
         _read(seat, capsys, f"r{d}", _thread(d), d, both(_offer(f"r{d}", 1) | {"row": named})) for d in (7, 9)
@@ -116,7 +116,7 @@ def test_one_offer_quoted_by_three_emails_that_share_no_paper_is_told_once(
 def test_another_offer_of_the_same_sum_is_still_told(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
     _since(seat)
-    seat.sb.matter(M1, "200123", rows=[KEPT], details="Firm notes")
+    seat.sb.matter(M1, "915260", rows=[KEPT], details="Firm notes")
     got = [_read(seat, capsys, f"e{d}", carrier_email(OFFER, d), d, both(_offer(f"e{d}", 0, f"2026-10-{d:02d}")))
            for d in (5, 9)]  # fmt: skip
     assert got == [1, 1] and len(_held(seat)) == 2
@@ -128,7 +128,7 @@ def test_an_offer_the_firm_heard_of_is_not_told_again_when_the_readers_then_diff
     seat = _seat(tmp_path, monkeypatch)
     _since(seat)
     if tab == "kept":
-        seat.sb.matter(M1, "200123", rows=[KEPT], details="Firm notes")
+        seat.sb.matter(M1, "915260", rows=[KEPT], details="Firm notes")
     split = _split("e2", 1, date="2026-10-04")
     got = [
         _read(seat, capsys, "e1", carrier_email(OFFER, 5), 5, both(_offer("e1"))),
@@ -209,7 +209,7 @@ def test_a_second_set_aside_of_the_same_sum_in_its_own_email_reaches_smd(tmp_pat
 def test_two_insurers_offers_alike_in_sum_and_day_both_reach_smd(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
     _since(seat)
-    seat.sb.matter(M1, "200123", rows=[KEPT], details="Firm notes")
+    seat.sb.matter(M1, "915260", rows=[KEPT], details="Firm notes")
     for fid, payer in (("e1", "Sample Mutual"), ("e2", "Other Mutual")):
         _read(seat, capsys, fid, carrier_email(OFFER, 5), 5, both(_offer(fid) | {"payer": payer}))
     assert [h["file_id"] for h in _held(seat)] == ["e1", "e2"]
@@ -328,7 +328,7 @@ def test_a_demand_and_the_email_that_sent_it_are_read_together_and_the_email_add
 def test_an_offer_with_its_nearby_email_that_cannot_be_entered_is_told_to_the_firm_once(tmp_path, monkeypatch, capsys):
     """FALSIFIER: take a nearby email for a paper the firm heard of when it was new, and it hears of neither."""
     seat = _seat(tmp_path, monkeypatch)
-    seat.sb.matter(M1, "200123", rows=[KEPT], details="Ours.")
+    seat.sb.matter(M1, "915260", rows=[KEPT], details="Ours.")
     _save(seat, "o1", carrier_email(OFFER, 5), name="Offer")
     _save(seat, "e1", carrier_email(OFFER, 5))
     said = event([("o1", 0), ("e1", 0)], OFFER, "offer", 15000, "2026-10-05")

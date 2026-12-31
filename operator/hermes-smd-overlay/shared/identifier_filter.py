@@ -606,7 +606,7 @@ class ProvenanceRegister:
     def matter_numbers(self) -> frozenset[str]:
         """The BARE-DIGIT matter numbers seeded via :meth:`add_record`. Feeds
         the register-anchored extraction pass in :func:`check` (ss#2458): a
-        firm whose matter numbers are bare digit runs ("201537", "4853") is
+        firm whose matter numbers are bare digit runs ("979788", "4013") is
         invisible to ``_CASE_RE`` — no shape can see a bare number at
         acceptable precision (dates, amounts, zips and page counts all
         collide) — so the scan is anchored to MEMBERSHIP in this set instead,

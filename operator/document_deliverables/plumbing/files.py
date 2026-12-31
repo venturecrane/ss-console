@@ -18,18 +18,7 @@ from tasks import case_turn  # pyright: ignore[reportMissingImports] - the task 
 from tasks.matter.store import PageStore  # pyright: ignore[reportMissingImports] - the task runner
 from records_contract import first_copy
 
-from document_deliverables.plumbing import (
-    CASE_FILES,
-    CUT_OFF,
-    LISTING,
-    NOTHING_SENT,
-    PAGES,
-    UNREACHABLE,
-    WORKED_FROM,
-    Row,
-    Seat,
-    ops,
-)
+from document_deliverables.plumbing import CASE_FILES, CUT_OFF, LISTING, NOTHING_SENT, PAGES, UNREACHABLE, WORKED_FROM, Row, Seat, ops  # fmt: skip
 from document_deliverables.plumbing.thread import Say, again, fitted, read_json, text_of, whole
 
 FOUND = "case-files/matters.txt"

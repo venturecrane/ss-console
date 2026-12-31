@@ -111,7 +111,7 @@ def test_two_claims_check_refresh_and_check_again_under_one_lock(tmp_path: Path)
 def test_the_check_sees_the_venv_as_a_steps_child_does(tmp_path: Path) -> None:
     """A step's child gets PYTHONPATH the operator tree alone (document_deliverables/runs/core/executor.py CHILD_ENV), so the
     task runner it reads is the venv's install: the check is run the same way, never with the checkout's
-    runners/jobs on the path, which would hide a stale installed copy of it."""
+    runners/tasks on the path, which would hide a stale installed copy of it."""
     seen = tmp_path / "seen"
     python = f'case "$*" in *--check-kind*) echo "$PYTHONPATH" > {seen}; exit 0 ;; esac'
     root = _claim(tmp_path, "path", python=python, venv_fix="exit 1")
@@ -183,6 +183,57 @@ def test_the_workspaces_own_waits_are_mailed_once_whichever_cause_an_offer_meets
     assert _real_claim(tmp_path, "report", now=t + 30002).split()[-2] == "needs_smd:example_needed"
 
 
+#: The driver of a task, as far as its first step: the real executor's child, asked what it is and for a lane's modules.
+FIRST_STEP = """import subprocess, sys
+from document_deliverables.runs.core import executor
+from document_deliverables.support.lane_python import NEEDED
+ask = "import importlib, sys; print(sys.executable); [importlib.import_module(n) for n in sys.argv[1:]]"
+argv = [*executor.CHILD_ARGV[:2], "-c", ask, *NEEDED["handover"]]
+done = subprocess.run(argv, env=dict(executor.CHILD_ENV), capture_output=True, text=True)
+print(done.stdout.strip(), done.returncode, file=open(r"{out}", "w"))
+"""
+
+
+def _claim_on_the_old_venv(root: Path) -> Path:
+    """A claim on a checkout that just pulled the move: no venv at the new place, no package index, and a real one whole
+    at the old place, with the real launcher, lane check and executor. Returns the old venv."""
+    repo, venv, fake = _venv_repo(root)
+    op = repo / "operator"
+    for part in ("core", "ports"):
+        real = BIN.parents[1] / "document_deliverables" / "runs" / part
+        shutil.copytree(real, op / "document_deliverables" / "runs" / part, dirs_exist_ok=True)
+    (op / "document_deliverables/support/seat_job.py").write_text(FIRST_STEP.replace("{out}", str(root / "step")))
+    (op / "document_deliverables/support/worker_cli.py").write_text("no_subscription\n")
+    old = op / "runners" / "tasks" / ".venv"
+    venv.rename(old)
+    _stamped(repo, old)
+    claims = root / "home" / "finisher" / "claims"
+    claims.mkdir(parents=True)
+    (claims / f"{JOB}.json").write_text(json.dumps({"job": JOB, "kind": "records", "attempt": 1}))
+    (root / "home" / ".ops-secrets").write_text("FLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
+    _exe(fake / "ops-coordinator-take", f'echo "$@" >> {root}/claim.log')
+    _exe(fake / "ops-tasks-venv", f"echo ran >> {root}/venv.log; exit 1")
+    _exe(fake / "git", GIT_ON_MAIN)
+    return old
+
+
+def test_a_new_request_starts_on_the_old_venv_and_the_check_judged_its_steps_own_python(tmp_path: Path) -> None:
+    """FALSIFIER: check the new venv alone, and it waits an hour at a time for an install that keeps failing."""
+    old = _claim_on_the_old_venv(tmp_path)
+    assert _run(tmp_path)[0] == "held"  # the driver ran (this one prints no ending)
+    assert (tmp_path / "step").read_text().split() == [f"{old}/bin/python", "0"]  # and its step had every module
+
+
+def test_an_old_venv_its_steps_could_not_run_on_starts_nothing(tmp_path: Path) -> None:
+    """The stamp is right and a module the steps import is gone. FALSIFIER: take the stamp for the answer."""
+    old = _claim_on_the_old_venv(tmp_path)
+    shutil.rmtree(tmp_path / "repo/operator/connectors/_contract/records_contract")
+    assert _run(tmp_path) == ["waiting", "needs_smd:workrunner_stale_install"]
+    assert not (tmp_path / "step").exists() and (tmp_path / "venv.log").read_text().split() == ["ran"]
+    log = next((tmp_path / "home/logs").glob("workrunner-*")).read_text()
+    assert f"in {old}/bin/python: " in log  # the python it judged
+
+
 # -- ops-tasks-venv itself ------------------------------------------------------------------------------
 
 
@@ -198,14 +249,16 @@ def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, P
     (op / "requirements").mkdir(parents=True)
     (op / "requirements" / "jobs.txt").write_text("pyyaml==6.0.2 --hash=sha256:aa\n")
     (op / "document_deliverables" / "support").mkdir(parents=True)
-    (op / "document_deliverables" / "support" / "__init__.py").write_text("")
+    for package in ("", "runs", "support"):
+        (op / "document_deliverables" / package).mkdir(exist_ok=True)
+        (op / "document_deliverables" / package / "__init__.py").write_text("")
     shutil.copy2(lane_python.__file__, op / "document_deliverables" / "support" / "lane_python.py")
     (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
     shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
     ours = {"tasks": "runners/tasks", "jobs": "runners/jobs", "smokeball_connector": "connectors/smokeball",
             "records_contract": "connectors/_contract", "operator_connector_sdk": "connectors/_sdk"}  # fmt: skip
     paths = [str(site)]
-    (op / "pyproject.toml").write_text('[tool.hatch.build.targets.wheel]\npackages = ["workrunner_adapters"]\n')
+    (op / "pyproject.toml").write_text('[tool.hatch.build.targets.wheel]\npackages = ["document_deliverables"]\n')
     for pkg, where in ours.items():
         (op / where).mkdir(parents=True, exist_ok=True)  # each project declares its package, as a checkout does
         (op / where / "pyproject.toml").write_text(f'[tool.hatch.build.targets.wheel]\npackages = ["{pkg}"]\n')

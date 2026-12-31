@@ -434,12 +434,13 @@ def imports(path: Path) -> list[str]:
 
 
 def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
-    """Nor of any trade's own pack. FALSIFIER: import anything of document_deliverables.support or packs, in any module, at the top
-    or inside a function, or by way of what it imports."""
+    """Nor of any trade's own pack. FALSIFIER: import anything of document_deliverables.support or packs, in any module, at the
+    top or inside a function, or by way of what it imports."""
     root = Path(str(save.__file__)).parent
-    code = [p for p in root.rglob("*.py") if root / "tests" not in p.parents]
+    beside = ("tests", "runs", "support", "pickup")
+    code = [p for p in root.rglob("*.py") if p.relative_to(root).parts[0] not in beside]
     assert len(code) > 15
-    old = ("document_deliverables.support.", "packs.")
+    old = ("document_deliverables.support.", "document_deliverables.runs.", "packs.")
     assert {str(p): bad for p in code if (bad := [n for n in imports(p) if f"{n}.".startswith(old)])} == {}
     tell = "import sys, document_deliverables.coordinator, document_deliverables.supervisor, document_deliverables.tool; print(*sys.modules)"
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
@@ -448,7 +449,7 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
     ours = {n.partition(".")[0] for p in code for n in imports(p)} - set(sys.stdlib_module_names)
     assert ours == {
         "bin",  # bin/lib/seat_names.py alone: the names a seat says two ways
-        "eight",
+        "document_deliverables",
         "tasks",
         "workspace_broker",  # the Knowledge Base's one choice of what applies, for a seat with no verb for it yet
         "records_contract",

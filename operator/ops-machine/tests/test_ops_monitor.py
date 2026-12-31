@@ -4,6 +4,7 @@ jobs venv brought up to date only while nothing runs on them. The Supervisor is 
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -83,7 +84,7 @@ def _lines(p: Path) -> list[str]:
 
 def _looks(t: Path) -> int:
     """How many times the Supervisor was run."""
-    return _lines(t / "py").count("eight.supervisor --model model-x")
+    return _lines(t / "py").count("document_deliverables.supervisor --model model-x")
 
 
 def _paged(t: Path, code: str) -> int:
@@ -168,7 +169,7 @@ def test_the_agents_settings_turn_off_the_repos_hooks_and_leave_only_the_notes_f
         rx = re.escape(glob).replace(r"\*\*/", "(.*/)?").replace(r"\*\*", ".*").replace(r"\*", "[^/]*")
         return re.fullmatch(rx, path) is not None
 
-    got = json.loads((BIN.parents[1] / "eight" / "settings.json").read_text())
+    got = json.loads((BIN.parents[1] / "document_deliverables" / "settings.json").read_text())
     assert got["disableAllHooks"] is True
     edits = [r[5:-1] for r in got["permissions"]["deny"] if r.startswith(("Edit(", "Write("))]
     note = "~/.claude/projects/-home-ops-dev-ss-console/memory/note_invented.md"
@@ -189,7 +190,7 @@ def test_the_agents_settings_leave_out_every_page_written_for_smds_own_sessions(
         return re.fullmatch(rx, path) is not None
 
     repo = BIN.parents[2]
-    globs = json.loads((BIN.parents[1] / "eight" / "settings.json").read_text())["claudeMdExcludes"]
+    globs = json.loads((BIN.parents[1] / "document_deliverables" / "settings.json").read_text())["claudeMdExcludes"]
     tracked = subprocess.run(["git", "ls-files"], cwd=repo, capture_output=True, text=True, check=True).stdout.split(
         "\n"
     )
@@ -199,7 +200,7 @@ def test_the_agents_settings_leave_out_every_page_written_for_smds_own_sessions(
     # The workspace's checkout, and a rehearsal's copy of it, which Claude Code sees by its real path.
     for checkout in ("/home/ops/dev/ss-console", "/home/ops/rehearsal/ss-console"):
         assert [p for p in pages if not any(hits(f"{checkout}/{p}", g) for g in globs)] == []
-        assert not any(hits(f"{checkout}/operator/eight/pages/lead.md", g) for g in globs)
+        assert not any(hits(f"{checkout}/operator/document_deliverables/pages/lead.md", g) for g in globs)
     assert not any(hits("/home/ops/.claude/projects/-home-ops-dev-ss-console/memory/MEMORY.md", g) for g in globs)
 
 
@@ -250,7 +251,7 @@ INSTALLER = """#!/bin/sh
 echo "$1 ${{FLY_API_TOKEN:-none}}" >> {t}/installs
 [ {rc} -eq 0 ] || exit {rc}
 {py} -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' \\
-  "$1/operator/requirements/jobs.txt" > "$1/operator/runners/jobs/.venv/.jobs-pins.sha256"
+  "$1/operator/requirements/jobs.txt" > "$1/operator/runners/tasks/.venv/.jobs-pins.sha256"
 """
 IDLE = "/usr/sbin/cron -f\n"
 
@@ -260,7 +261,7 @@ def _behind(t: Path, rc: int = 0) -> tuple[dict, Path, Path]:
     network, that stamps the checkout's pins when it works, and a process list with nothing of ours in it."""
     made = _env(t)
     op = Path(made["OPS_REPO"]) / "operator"
-    pins, venv = op / "requirements" / "jobs.txt", op / "runners" / "jobs" / ".venv"
+    pins, venv = op / "requirements" / "jobs.txt", op / "runners" / "tasks" / ".venv"
     pins.parent.mkdir()
     pins.write_text("invented==2\n")
     venv.mkdir(parents=True)
@@ -303,8 +304,8 @@ def test_the_venv_is_left_alone_while_anything_runs_on_it_and_tried_on_the_next_
     made, venv, _pins = _behind(tmp_path)
     running = (
         f"/bin/bash /opt/ops/bin/ops-coordinator-run {ROW} 1\n",
-        f"{venv}/bin/python -m workrunner_adapters.row_tools recipe-run {ROW}\n",
-        "runners/jobs/.venv/bin/python -m workrunner_adapters.seat_job new\n",  # a hand filing, by its short path
+        f"{venv}/bin/python -m document_deliverables.support.row_tools recipe-run {ROW}\n",
+        "runners/tasks/.venv/bin/python -m document_deliverables.support.seat_job new\n",  # a hand filing, by its short path
         "",  # a process list that could not be read
     )
     for said in running:
@@ -357,6 +358,94 @@ def test_an_install_that_hangs_is_stopped_and_the_tick_goes_on(tmp_path: Path) -
     assert "(exit 124)" in _log(made)
 
 
+# The pull that moves the programs' venv, 2026-12-30: the image's own script, the checkout's launcher, and the venv the
+# checkout had before, which nothing but the launcher can turn to.
+HALF_MADE = """#!/bin/sh
+mkdir -p "$1/operator/runners/tasks/.venv/bin"
+printf '#!/bin/sh\\necho half >> {t}/half\\nexit 1\\n' > "$1/operator/runners/tasks/.venv/bin/python"
+chmod +x "$1/operator/runners/tasks/.venv/bin/python"
+exit 1
+"""
+OLD_KEEPER = "/x/operator/runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper run\n"
+
+
+def _just_pulled(t: Path, old_at: str = "invented==2\n") -> tuple[dict, Path]:
+    """(a workspace whose checkout moved and has no venv at the new place, the old venv). ``old_at``: the pins the old
+    one was made from."""
+    made, venv, _pins = _behind(t)
+    shutil.rmtree(venv)
+    old = venv.parents[1] / "jobs" / ".venv"
+    _exe(old / "bin" / "python", PY.format(t=t))
+    (old / ".jobs-pins.sha256").write_text(hashlib.sha256(old_at.encode()).hexdigest() + "\n")
+    del made["OPS_PY"]
+    return made, old
+
+
+@pytest.mark.parametrize("why", ["failed", "half made", "put off", "hung"])
+def test_a_waiting_request_is_started_whatever_became_of_the_new_venv(tmp_path: Path, why: str) -> None:
+    """No package index, a full disk part way, the library keeper on the old venv, an install past its bound: each time the
+    request is started, and the log says on what. FALSIFIER: run the programs with the new venv's python alone."""
+    made, old = _just_pulled(tmp_path)
+    tool = {"half made": HALF_MADE.format(t=tmp_path), "hung": "#!/bin/sh\nsleep 60\n"}.get(why, "#!/bin/sh\nexit 2\n")
+    _exe(tmp_path / "bin" / "jobs-venv", tool)
+    made["OPS_WORKRUNNER_REFRESH_SECONDS"] = "1"
+    if why == "put off":
+        (tmp_path / "ps-out").write_text(IDLE + OLD_KEEPER)
+    _request(made)
+    _tick(made)
+    assert _looks(tmp_path) == 1 and _lines(tmp_path / "half") == []
+    assert _paged(tmp_path, "monitor_supervisor_failed") == 0
+    assert f"running on the one before it, {old}" in _log(made)
+    _tick(made)
+    assert _looks(tmp_path) == 2  # and at the next look, inside the hour a failed install is not tried again
+
+
+@pytest.mark.parametrize("why", ["failed", "put off"])
+def test_the_new_venv_is_made_at_the_next_chance_though_the_old_one_passes_the_check(tmp_path: Path, why: str) -> None:
+    """The hour after a failed install, or the keeper's end, and requests go over to it. FALSIFIER: ask whether the python in
+    use passes, not whether the new venv is there."""
+    made, old = _just_pulled(tmp_path)
+    new, tool = old.parents[1] / "tasks" / ".venv", tmp_path / "bin" / "jobs-venv"
+    _exe(tool, "#!/bin/sh\nexit 2\n")
+    if why == "put off":
+        (tmp_path / "ps-out").write_text(IDLE + OLD_KEEPER)
+    _request(made)
+    _tick(made)
+    launcher = Path(made["OPS_REPO"]) / "operator" / "ops-machine" / "run"
+    assert subprocess.run([str(launcher), "lane-check", "memo"], env=made, check=False).returncode == 0  # noqa: S603 - this tree's launcher
+    makes = INSTALLER.format(t=tmp_path, rc=0, py=sys.executable).split("\n", 1)
+    _exe(tmp_path / "made" / "python", f"#!/bin/sh\necho $3 >> {tmp_path}/new\n")
+    _exe(tool, f'{makes[0]}\nmkdir -p "{new}/bin"\ncp {tmp_path}/made/python "{new}/bin/python"\n{makes[1]}')
+    if why == "put off":
+        (tmp_path / "ps-out").write_text(IDLE)
+    else:
+        _tick(made)
+        assert _installs(tmp_path) == 0  # inside the hour
+        failed = Path(made["HOME"]) / "state" / "monitor" / "venv-failed"
+        os.utime(failed, (time.time() - 3700,) * 2)
+    _tick(made)
+    assert _installs(tmp_path) == 1 and _lines(tmp_path / "new") == ["--model"]
+
+
+def test_the_old_venv_is_left_as_soon_as_the_new_one_is_whole(tmp_path: Path) -> None:
+    made, old = _just_pulled(tmp_path)
+    new = old.parents[1] / "tasks" / ".venv"
+    _exe(new / "bin" / "python", f"#!/bin/sh\necho $3 >> {tmp_path}/new\n")
+    _request(made)
+    _tick(made)
+    assert _lines(tmp_path / "new") == ["--model"] and _looks(tmp_path) == 0 and "before it" not in _log(made)
+
+
+def test_an_old_venv_made_from_other_pins_is_never_run(tmp_path: Path) -> None:
+    """It may lack what the checkout now imports. FALSIFIER: take it because its python is there."""
+    made, _old = _just_pulled(tmp_path, old_at="invented==1\n")
+    _exe(tmp_path / "bin" / "jobs-venv", "#!/bin/sh\nexit 2\n")
+    _request(made)
+    _tick(made)
+    assert _looks(tmp_path) == 0 and _paged(tmp_path, "monitor_supervisor_failed") == 1
+    assert "running on what is there" in _log(made)
+
+
 def test_a_runs_own_settings_are_written_by_no_agent_whichever_name_the_folder_has() -> None:
     """The runs' folder is ``jobs`` until the workspace is renamed, then ``tasks``. FALSIFIER: drop either."""
     deny = json.loads((BIN.parent / "finisher" / "settings.json").read_text())["permissions"]["deny"]
@@ -366,27 +455,36 @@ def test_a_runs_own_settings_are_written_by_no_agent_whichever_name_the_folder_h
 
 
 def test_the_eight_components_agents_reach_the_seat_through_their_one_tool_only() -> None:
-    """By operator/eight/settings.json. FALSIFIER: drop the deny of eight.save, or of the
+    """By operator/document_deliverables/settings.json. FALSIFIER: drop the deny of document_deliverables.save, or of the
     adapters, and an agent can save and reply by itself beside the one finish."""
     from fnmatch import fnmatchcase
 
-    got = json.loads((BIN.parents[1] / "eight" / "settings.json").read_text())
+    got = json.loads((BIN.parents[1] / "document_deliverables" / "settings.json").read_text())
     deny = [r[5:-1] for r in got["permissions"]["deny"] if r.startswith("Bash(")]
     allow = [r[5:-1] for r in got["permissions"]["allow"] if r.startswith("Bash(")]
-    assert len(allow) == 2 and all(a.endswith("python -m eight.tool *") for a in allow)
-    py = "cd /home/ops/dev/ss-console/operator && runners/jobs/.venv/bin/python"
+    # The one tool, by the folder's old name and its new one, with the workspace's python in its old place and its new.
+    pythons = ("python", "runners/jobs/.venv/bin/python", "runners/tasks/.venv/bin/python")
+    tool = {f"{p} -m {name}.tool *" for p in pythons for name in ("eight", "document_deliverables")}
+    assert set(allow) == tool and len(allow) == len(tool)
+    py = "cd /home/ops/dev/ss-console/operator && runners/tasks/.venv/bin/python"
     for verb in ("thread", "library", "ready"):
-        assert not any(fnmatchcase(f"{py} -m eight.tool {verb} {ROW}", d) for d in deny)
+        assert not any(fnmatchcase(f"{py} -m document_deliverables.tool {verb} {ROW}", d) for d in deny)
     for words in (
         *(
-            f"-m eight.{m} {ROW}"
+            f"-m {package}.{m} {ROW}"
+            for package in ("eight", "document_deliverables")
             for m in ("coordinator", "supervisor", "finish", "save", "reply", "record", "plumbing.take")
         ),
         f"-m workrunner_adapters.row_tools thread {ROW}",
+        f"-m document_deliverables.support.row_tools thread {ROW}",
         "-c 'from eight import finish'",
         "-c 'from eight.plumbing import seat'",
-        "-m tasks.seat",
         "eight/save.py",
+        "-c 'from document_deliverables import finish'",
+        "-c 'from document_deliverables.plumbing import seat'",
+        "document_deliverables/save.py",
+        "-m jobs.seat",
+        "-m tasks.seat",
     ):
         assert any(fnmatchcase(f"{py} {words}", d) for d in deny), words
     assert any(fnmatchcase("fly ssh console -a hermes-x", d) for d in deny)

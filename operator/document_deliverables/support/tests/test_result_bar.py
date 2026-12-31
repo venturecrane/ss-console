@@ -523,9 +523,7 @@ OLD_ROUTE = ("result_check", "handover_job", "seat_job")
 
 def loaded(code: str, *args: str, stdin: str = "") -> tuple[str, set[str]]:
     """What the code prints in a process of its own, and the modules of ours it has loaded by its end."""
-    tell = (
-        "print('LOADED', *(m.partition('.')[2] for m in sys.modules if m.startswith('document_deliverables.support.')))"
-    )
+    tell = "print('LOADED', *(m.rpartition('.support.')[2] for m in sys.modules if m.startswith('document_deliverables.support.')))"
     env = {**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)}
     run = subprocess.run(  # noqa: S603 - this python, on code written in the tests below
         [sys.executable, "-c", f"import sys\n{code}\n{tell}", *args],

@@ -51,7 +51,7 @@ def _args(fn: Any) -> str:
 def _today(module: str) -> Any:
     """Today's own module; skipped only once its file is deleted, never because it did not import."""
     operator, file = Path(__file__).resolve().parents[3], module.replace(".", "/") + ".py"
-    if not any((root / file).exists() for root in (operator, operator / "runners" / "jobs")):
+    if not any((root / file).exists() for root in (operator, operator / "runners" / "tasks")):
         pytest.skip(f"{module} is gone")
     return importlib.import_module(module)
 
@@ -74,8 +74,9 @@ def test_each_call_that_changes_anything_is_asked_from_one_place() -> None:
     """FALSIFIER: ask for a send or a delivery from a second module."""
     assert {op for op, o in OPS.items() if not o.read} == set(WRITES)
     asks: dict[str, set[str]] = {op: set() for op in WRITES}
-    for path in Path(ops.__file__).parents[1].rglob("*.py"):
-        if "tests" in path.parts:
+    system = Path(ops.__file__).parents[1]
+    for path in system.rglob("*.py"):
+        if "tests" in path.parts or path.relative_to(system).parts[0] in ("runs", "support", "pickup"):
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Attribute) and node.attr in WRITES and ast.unparse(node.value) == "ops":
@@ -85,7 +86,10 @@ def test_each_call_that_changes_anything_is_asked_from_one_place() -> None:
 
 def test_every_call_has_one_way_to_the_seat() -> None:
     own = {n for n, f in vars(ops).items() if isinstance(f, FunctionType | partial) and not n.startswith("_")}
-    assert own == set(OPS)
+    assert own <= set(OPS)
+    assert {op for op in OPS if callable(getattr(ops, op))} == set(OPS)
+    assert {op: getattr(ops, op).keywords["op"] for op in set(OPS) - own} == {op: op for op in set(OPS) - own}
+    assert not hasattr(ops, "no_such_call")
     told = {
         n
         for n, f in vars(reads).items()

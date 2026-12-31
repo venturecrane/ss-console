@@ -1,6 +1,6 @@
 """What a lead's run really spent when it left no result (killed, or the machine stopped under it): its session
 transcript's usage since the run began, the lead's own messages and its workers', priced by the console's one
-table (runners/jobs budget.Pricing over adapter/cost_telemetry/anthropic_pricing.json). bin/ops-monitor asks it.
+table (runners/tasks budget.Pricing over adapter/cost_telemetry/anthropic_pricing.json). bin/ops-monitor asks it.
 
     python -m document_deliverables.support.lead_spend run <session id> --since <ISO UTC> [--projects ~/.claude/projects]
     python -m document_deliverables.support.lead_spend rows <row home>...

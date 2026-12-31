@@ -48,6 +48,7 @@ from typing import Any, Optional
 
 from bin.lib import seat_bound
 from bin.lib import work_health as wh
+from bin.lib.workspace_python import run_in_checkout
 from bin.lib import work_health_workspace_disk as disk
 
 BAD_KIND = "library_example_operator_written"
@@ -68,11 +69,8 @@ _KINDS = re.compile(r"^STOCKKINDS ([0-9]{1,6}) ([0-9]{1,6}) ([0-9]{1,8})$")
 
 def command(seat_app: str) -> str:
     """The health reading, from the workspace's checkout and jobs venv, as the voice listing runs."""
-    return (
-        'r="$HOME/dev/ss-console/operator"; py="$r/runners/tasks/.venv/bin/python"; [ -x "$py" ] && '
-        '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m document_deliverables.support.stock_keeper health '
-        f'"$HOME/workrunner" --seat-app {shlex.quote(seat_app)} 2>/dev/null); echo STOCKEND'
-    )
+    asked = f'health "$HOME/workrunner" --seat-app {shlex.quote(seat_app)}'
+    return run_in_checkout("support.stock_keeper", asked) + "echo STOCKEND"
 
 
 def parse(text: str) -> Optional[dict[str, Any]]:

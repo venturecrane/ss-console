@@ -18,11 +18,7 @@ from tasks.seat_env import SEAT_TOKEN
 from document_deliverables.record import Place, Record
 
 PAGES = Path(__file__).resolve().parent / "pages"
-OPS_JOB, CLAUDE, SETTINGS = (
-    "/opt/ops/bin/ops-job",
-    "/opt/ops/bin/claude",
-    "operator/document_deliverables/settings.json",
-)
+OPS_JOB, CLAUDE, SETTINGS = "/opt/ops/bin/ops-job", "/opt/ops/bin/claude", "operator/document_deliverables/settings.json"  # fmt: skip
 LEAST_USD = 0.50  # bin/ops-monitor's runaway stop: with less than this left, nothing is started
 
 

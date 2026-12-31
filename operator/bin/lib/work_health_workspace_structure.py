@@ -31,6 +31,7 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 
 from bin.lib import work_health as wh
+from bin.lib.workspace_python import run_in_checkout
 
 KIND = "draft_held_on_firm_structure"
 PASSED_KIND = "draft_filed_past_firm_structure"
@@ -42,11 +43,7 @@ HELD_AFTER = timedelta(hours=2)
 GAP = "rows held on the firm's structure not checked: the listing did not run."
 #: The listing, from the workspace's checkout and jobs venv, as the voice listing runs. ``held`` prints its own
 #: ``STRUCTURELISTED`` last: a run that stops early prints none.
-COMMAND = (
-    'r="$HOME/dev/ss-console/operator"; py="$r/runners/tasks/.venv/bin/python"; [ -x "$py" ] && '
-    '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m document_deliverables.support.result_structure held '
-    '"$HOME/workrunner" 2>/dev/null); '
-)
+COMMAND = run_in_checkout("support.result_structure", 'held "$HOME/workrunner"')
 _LINE = re.compile(r"^STRUCTURE ([0-9A-Za-z_.-]{1,80}) ([a-z0-9_]{1,80})$")
 _GAP = re.compile(r"^STOCKGAP ([0-9A-Za-z_.-]{1,80}) ([0-9A-Za-z_.-]{1,80})$")
 

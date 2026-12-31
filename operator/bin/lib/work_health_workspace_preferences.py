@@ -20,6 +20,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from bin.lib import work_health as wh
+from bin.lib.workspace_python import run_in_checkout
 
 KIND = "signer_preference_not_kept"
 RANK = 23
@@ -28,11 +29,7 @@ WITHIN = timedelta(days=2)
 GAP = "signers' preferences not checked: the listing did not run."
 #: The listing, from the workspace's checkout and jobs venv, as the structure listing runs. ``listed`` prints its own
 #: ``PREFERENCESLISTED`` last: a run that stops early prints none.
-COMMAND = (
-    'r="$HOME/dev/ss-console/operator"; py="$r/runners/tasks/.venv/bin/python"; [ -x "$py" ] && '
-    '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m document_deliverables.support.result_preferences listed '
-    '"$HOME/workrunner" 2>/dev/null); '
-)
+COMMAND = run_in_checkout("support.result_preferences", 'listed "$HOME/workrunner"')
 _LINE = re.compile(r"^PREFERENCE ([0-9]{1,12}) ([0-9A-Za-z_.-]{1,80}) ([a-z_]{1,40})$")
 _SAYS = {
     "not_kept": "was not handed over, or was not taken by the seat",

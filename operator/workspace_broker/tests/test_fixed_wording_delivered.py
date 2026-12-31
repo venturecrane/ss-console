@@ -435,8 +435,8 @@ def test_a_held_set_the_firm_is_not_told_of_says_nothing_in_the_reply() -> None:
 
 
 def test_a_notice_and_a_note_are_their_recorded_words_and_the_sign_off() -> None:
-    notice = {"state": "delivered", "notice": True, "text": "New offer on matter 200123: $25,000."}
-    assert fixed_wording.render("negotiation_job", notice) == ["New offer on matter 200123: $25,000.\n\nThanks,"]
+    notice = {"state": "delivered", "notice": True, "text": "New offer on matter 915260: $25,000."}
+    assert fixed_wording.render("negotiation_job", notice) == ["New offer on matter 915260: $25,000.\n\nThanks,"]
     assert fixed_wording.render("negotiation_job", {**notice, "notice": False}) == []
     assert fixed_wording.render("note_job", {"state": "delivered", "text": "Hi,\n\nFiled.\n"}) == [
         "Hi,\n\nFiled.\n\nThanks,"
@@ -495,7 +495,7 @@ def test_a_notice_reworded_or_rounded_is_refused(tmp_path: Path) -> None:
     box = FakeMailbox()
     binding = {"kind": "negotiation_job", "job_id": notice}
     bound = _call(_broker(tmp_path, box, NEG_YAML), "msgraph_reply_bind", binding)
-    assert bound["fixed_wording"] == ["New offer on matter 200123.\n\nThanks,"]
+    assert bound["fixed_wording"] == ["New offer on matter 915260.\n\nThanks,"]
     with pytest.raises(BindingRefused):
         _call(_broker(tmp_path, box, NEG_YAML), "msgraph_reply_bound", binding, payload={"comment": "New offer."})
     out = _call(

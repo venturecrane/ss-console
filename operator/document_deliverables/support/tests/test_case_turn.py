@@ -41,7 +41,7 @@ def listing(monkeypatch: pytest.MonkeyPatch) -> Iterator[Callable[..., subproces
     monkeypatch.setattr(case_turn, "LOOK_EVERY_S", 0.05)
 
     def start(**env: str) -> subprocess.Popen[str]:
-        where = {**os.environ, **env, "PYTHONPATH": str(REPO / "operator" / "runners" / "jobs")}
+        where = {**os.environ, **env, "PYTHONPATH": str(REPO / "operator" / "runners" / "tasks")}
         argv = [sys.executable, "-c", HOLD]
         p = subprocess.Popen(argv, env=where, stdout=subprocess.PIPE, text=True)  # noqa: S603 - this test's own lines
         made.append(p)

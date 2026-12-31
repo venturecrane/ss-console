@@ -199,12 +199,14 @@ def would_reply(record: dict[str, Any]) -> str:
 
 
 def finish_command(owed_id: str, seat: StagedSeat, home: Path) -> str:
-    """The one command that files a checked staged hand-over, run as ops on the workspace from its checkout."""
+    """The one command that files a checked staged hand-over, run as ops on the workspace. It names the checkout's
+    launcher, which has gone by this name before and since the folders moved: it is kept in the row and read later, on
+    whatever commit the checkout is by then."""
     repo = Path(str(getattr(seat.inner, "repo", "") or Path.home() / "dev" / "ss-console"))
-    run = ["runners/tasks/.venv/bin/python", "-m", "document_deliverables.support.seat_job", owed_id]
+    run = [str(repo / "operator" / "ops-machine" / "run"), "task", owed_id]
     run += ["--finish-from", str(home / OUT), "--seat-app", seat_app_of(seat)]
     run += ["--repo", str(repo), "--home", str(home.parent)]
-    return f"cd {shlex.quote(str(repo / 'operator'))} && PYTHONPATH=$PWD:$PWD/runners/tasks {shlex.join(run)}"
+    return shlex.join(run)
 
 
 def inbox_dir() -> Path:

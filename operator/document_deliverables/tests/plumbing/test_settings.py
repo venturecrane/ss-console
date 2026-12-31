@@ -136,10 +136,9 @@ def unread(monitor: dict[str, Any]) -> list[str]:
     """The keys no program asks for: ``conf <key>`` in bin/ops-supervisor, or a ``.get`` of the ``monitor`` block."""
     tick = (cost.OPERATOR / "ops-machine" / "bin" / "ops-supervisor").read_text(encoding="utf-8")
     asked = set(re.findall(r"\$\(conf (\w+)\)", tick))
-    for at in ("eight", "workrunner_adapters"):
-        for path in (cost.OPERATOR / at).rglob("*.py"):
-            if "tests" not in path.parts:
-                asked |= set(re.findall(r'monitor\b.*\.get\("(\w+)"\)', path.read_text(encoding="utf-8")))
+    for path in (cost.OPERATOR / "document_deliverables").rglob("*.py"):
+        if "tests" not in path.parts:
+            asked |= set(re.findall(r'monitor\b.*\.get\("(\w+)"\)', path.read_text(encoding="utf-8")))
     return sorted(set(monitor) - asked)
 
 

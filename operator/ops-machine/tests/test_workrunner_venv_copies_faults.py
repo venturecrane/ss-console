@@ -13,7 +13,7 @@ import importlib.util
 
 import pytest
 
-from workrunner_adapters import lane_python
+from document_deliverables.support import lane_python
 
 
 def _helpers():  # type: ignore[no-untyped-def]
@@ -233,7 +233,7 @@ def test_the_real_trees_projects_are_the_ones_the_venv_check_knows() -> None:
     and not first on a workspace."""
     packages, names = lane_python.our_projects()
     assert packages == {
-        "adapter", "bin", "eight", "jobs", "packs", "rehearsal", "safety_substrate", "tasks", "workrunner",
+        "adapter", "bin", "document_deliverables", "eight", "jobs", "packs", "rehearsal", "safety_substrate", "tasks", "workrunner",
         "workrunner_adapters", "workspace_broker", "operator_connector_sdk", "records_contract", "reference_connector", "ga4_connector",
         "msgraph_mail_connector", "smokeball_connector", "wordpress_connector", "youtube_public_connector",
     }  # fmt: skip

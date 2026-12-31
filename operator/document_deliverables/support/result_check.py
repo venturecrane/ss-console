@@ -95,13 +95,8 @@ from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import code_checks
 from document_deliverables.support import (
-    attorney_marks,
-    exhibit_check,
-    library_lead,
-    result_bar,
-    result_format,
-    result_structure,
-)
+    attorney_marks, exhibit_check, library_lead, result_bar, result_format, result_structure,
+)  # fmt: skip
 from document_deliverables.support import result_sweep as rs
 from document_deliverables.support.result_cites import _HEAD, Saved, cite_findings
 from document_deliverables.support.result_sums import PAID, SUMS, file_sums, sum_findings
@@ -109,7 +104,9 @@ from document_deliverables.support.row_home import CASE_FILES, File, row_kind
 from document_deliverables.support.lead_seat import MESSAGE
 from workspace_broker.note_identifiers import _SSN_RE as _SSN  # the seat's own full-number pattern, one home
 from document_deliverables.support.seat_home import write_whole
-from document_deliverables.support import check_questions, check_refuse, fetched_pages, look_only, verify_gate
+from document_deliverables.support import (
+    check_questions, check_refuse, fetched_pages, look_only, verify_gate,
+)  # fmt: skip
 from document_deliverables.support import lead_says, matter_copies, reply_question, revision_base
 from document_deliverables.support.result_drafts import filed_as_new, word
 

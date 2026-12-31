@@ -67,6 +67,8 @@ export const TOUCH_RULES = [
   // builds and checks them through the Document Deliverables System, its
   // adapters and the pickup that claims each task: every one reaches a client.
   { cls: 'client-work', re: /^operator\/packs\// },
+  { cls: 'client-work', re: /^operator\/document_deliverables\// },
+  // What it was before 2026-12-30, which a change from before then still names.
   { cls: 'client-work', re: /^operator\/workrunner(_adapters)?\// },
   { cls: 'client-work', re: /^operator\/eight\// },
   { cls: 'client-work', re: /^operator\/ops-machine\/finisher\// },

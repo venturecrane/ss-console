@@ -252,7 +252,7 @@ def test_on_a_workspace_a_scanned_page_is_read_from_the_seats_page_store(
     root = tmp_path / "seat-store"
     stored(root, data, 1, f"HANDWRITING: no\n{caption}")
     asked: list[str] = []
-    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[3] / "runners" / "jobs")}
+    env = {**os.environ, "PYTHONPATH": str(Path(__file__).resolve().parents[3] / "runners" / "tasks")}
 
     def seat(op: str, args: dict) -> dict:
         """The seat's own op script, run against the store as the seat holds it."""

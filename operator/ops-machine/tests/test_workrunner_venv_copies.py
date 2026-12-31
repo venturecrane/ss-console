@@ -22,7 +22,7 @@ from document_deliverables.support import lane_python
 BIN = Path(__file__).resolve().parents[1] / "bin"
 OPERATOR = Path(__file__).resolve().parents[2]
 PROJECTS = {  # pyproject folder under operator: (its distribution's name, its packages), as a checkout declares
-    ".": ("smd-operator", ["workrunner", "workrunner_adapters", "packs"]),
+    ".": ("smd-operator", ["document_deliverables", "workrunner", "packs"]),
     "runners/tasks": ("tasks", ["tasks"]),
     "runners/jobs": ("jobs", ["jobs"]),
     "connectors/_sdk": ("operator-connector-sdk", ["operator_connector_sdk"]),
@@ -59,6 +59,9 @@ def _checkout(tmp: Path, site: Path) -> Path:
                 (root / top / f"{rest.replace('.', '/')}.py").write_text("")
         if folder != ".":
             roots.append(str(root))
+    for package in ("runs", "support"):
+        (op / "document_deliverables" / package).mkdir()
+        (op / "document_deliverables" / package / "__init__.py").write_text("")
     shutil.copy2(lane_python.__file__, op / "document_deliverables" / "support" / "lane_python.py")
     (op.parent / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
     shutil.copy2(BIN.parent / "run", op.parent / "operator" / "ops-machine")  # every checkout holds its launcher

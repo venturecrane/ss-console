@@ -64,6 +64,7 @@ from bin.lib import work_health_workspace_eight as eight
 from bin.lib import work_health_workspace_preferences as prefs
 from bin.lib import work_health_workspace_stock as stock
 from bin.lib import work_health_workspace_structure as structure
+from bin.lib.workspace_python import run_in_checkout
 
 KIND = "hand_work_waiting"
 #: A request that has ended, by its row: SMD closing it with a reason ends its line. One still open is listed whatever
@@ -80,11 +81,7 @@ VOICE_KIND = "delivered_without_voice"
 #: workspace's own checkout (document_deliverables/support/handed.py ``unvoiced``), as its job runner runs it. Ids and codes
 #: only; nothing of the record is printed. ``VOICELISTED`` follows only when it ran: without it the reading says the
 #: voice was not checked, never that no row lacked one.
-NO_VOICE = (
-    'r="$HOME/dev/ss-console/operator"; py="$r/runners/tasks/.venv/bin/python"; [ -x "$py" ] && '
-    '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m document_deliverables.support.handed unvoiced "$HOME/workrunner" '
-    "2>/dev/null && echo VOICELISTED); "
-)
+NO_VOICE = run_in_checkout("support.handed", 'unvoiced "$HOME/workrunner"', " && echo VOICELISTED")
 _VOICE = re.compile(r"^NOVOICE ([0-9]{1,12}) ([0-9A-Za-z_.-]{1,80}) ([0-9a-z_,]{1,200})$")
 #: One line per task file: ``TASK <mtime epoch> <out|-> <file name>``. Names and times only. ``$1`` is the seat's app.
 #: ``out``: answered, or its row (the id in ``pending-<stamp>-<row>[-person].md``) settled after it was left.

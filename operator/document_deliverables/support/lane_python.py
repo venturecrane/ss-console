@@ -25,7 +25,7 @@ THE CHECKOUT'S OWN SOURCE is the folder a project of this checkout builds a pack
 e.g. operator/document_deliverables/runs, operator/connectors/smokeball/smokeball_connector), never merely a path under the
 checkout: the jobs venv itself lives in the operator tree (runners/tasks/.venv), so "under the checkout" took
 every copy installed in it for the checkout's own code, and on the firm's workspace (2026-12-08) hid real
-copies of workrunner and document_deliverables.support from every check (``in_checkout``).
+copies of this folder's packages from every check (``in_checkout``).
 
 tests/test_lane_python.py derives each lane's contract modules from the pack's own imports, so NEEDED is the
 one place they are written.
@@ -51,7 +51,7 @@ PINS_STAMP = ".jobs-pins.sha256"
 #: Our own packages: never a copy installed beside the checkout.
 OURS = ("tasks", "smokeball_connector", "records_contract")
 #: The runner itself, as a step's child imports it (PYTHONPATH the operator tree): read from the checkout.
-FRAME = ("workrunner", "workrunner_adapters")
+FRAME = ("document_deliverables.runs", "document_deliverables.support")
 #: Where this checkout's distributables declare their packages: the operator project and each runner and
 #: connector beside it. A package any of them builds is ours, and no copy of it belongs in a venv.
 PROJECTS = ("pyproject.toml", "runners/*/pyproject.toml", "connectors/*/pyproject.toml")
@@ -343,7 +343,7 @@ def _copies_missing() -> list[str]:
 
 def _copied(name: str, module: object, where: Places) -> bool:
     """Whether one of our own packages was read from outside this checkout's source (an installed copy)."""
-    if name.split(".")[0] not in (*OURS, *FRAME):
+    if name.split(".")[0] not in {ours.split(".")[0] for ours in (*OURS, *FRAME)}:
         return False
     path = getattr(module, "__file__", None)
     if not isinstance(path, str):

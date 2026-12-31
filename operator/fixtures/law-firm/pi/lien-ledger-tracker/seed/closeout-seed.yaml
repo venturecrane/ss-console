@@ -25,7 +25,7 @@
 # on that question is the thing the contract exists to prevent.
 #
 # NOT REPRESENTED HERE, ON PURPOSE. Real A&P matter numbers are bare digits
-# (201537, 4853) which do NOT match the connector's _MATTER_NUMBER_RE, so its
+# (979788, 4013) which do NOT match the connector's _MATTER_NUMBER_RE, so its
 # cross-matter write guard cannot fire on that tenant at all. That is a defect
 # with its own issue, not a shape this seed should imitate; the sandbox uses the
 # hyphenated format so the guard behaves here the way it is meant to.

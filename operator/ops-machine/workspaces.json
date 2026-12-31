@@ -81,7 +81,12 @@
               "{row}",
               "status"
             ],
-            "accept": ["{python}", "-m", "document_deliverables.support.result_bar", "{home_root}/{row}"],
+            "accept": [
+              "{python}",
+              "-m",
+              "document_deliverables.support.result_bar",
+              "{home_root}/{row}"
+            ],
             "share_of_limit": 0.5,
             "limit_usd": 450,
             "limit_for": {

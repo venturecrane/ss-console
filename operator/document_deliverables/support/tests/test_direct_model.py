@@ -364,7 +364,7 @@ def test_the_apis_own_reason_reaches_the_runs_log(tmp_path: Path) -> None:
 
 
 class Wrapper:
-    """``sudo -n workrunner-agent`` as the client runs it: what it answers each argv."""
+    """``sudo -n walled-agent`` as the client runs it: what it answers each argv."""
 
     def __init__(self, answers: dict[str, tuple[int, str]]) -> None:
         self.answers, self.argv = answers, []
@@ -385,7 +385,7 @@ def test_the_wrapper_client_sends_each_op_to_the_root_wrapper_and_reads_its_answ
     assert client.ready()
     got = client.messages.create(model="m", max_tokens=1, messages=[])
     assert got.content[0].text == "{}" and got.usage.input_tokens == 1
-    assert run.argv[-1][0][:3] == ["sudo", "-n", "/opt/ops/bin/workrunner-agent"]
+    assert run.argv[-1][0][:3] == ["sudo", "-n", "/opt/ops/bin/walled-agent"]
     assert json.loads(run.argv[-1][1]) == {"model": "m", "max_tokens": 1, "messages": []}, "the body on stdin"
     assert [r.custom_id for r in client.messages.batches.results("msgbatch_x")] == ["c0", "c1"]
     with pytest.raises(WA.api_error("HTTP 529").__class__) as raised:

@@ -33,7 +33,7 @@ def _helpers():  # type: ignore[no-untyped-def]
 
 _h = _helpers()
 _check, _checkout, jobs_venv_run = _h._check, _h._checkout, _h.jobs_venv_run
-OURS = ("workrunner", "workrunner_adapters")  # what the workspace's venv held
+OURS = ("document_deliverables", "workrunner")  # its package by this name, and by one the workspace's venv held
 
 
 def _uv(*args: str) -> None:
@@ -52,7 +52,7 @@ def _venv_in_checkout(tmp: Path) -> tuple[Path, Path, Path]:
     _uv("venv", "-q", "--python", sys.executable, str(venv))
     site = next((venv / "lib").glob("python3*/site-packages"))
     _checkout(tmp, site)
-    listed = ", ".join(f'"{p}"' for p in ("workrunner", "workrunner_adapters", "packs"))
+    listed = ", ".join(f'"{p}"' for p in ("document_deliverables", "workrunner", "packs"))
     (op / "pyproject.toml").write_text(
         '[project]\nname = "smd-operator"\nversion = "0.0.0"\n\n'
         '[build-system]\nrequires = ["hatchling"]\nbuild-backend = "hatchling.build"\n\n'
@@ -107,17 +107,17 @@ def test_a_link_to_the_source_is_not_a_copy_and_a_link_elsewhere_in_the_checkout
     (site / "workrunner").symlink_to(op / "workrunner", target_is_directory=True)
     assert _check(venv, op, "--copies").stdout.strip() == ""
     assert _check(venv, op, "--check-all").returncode == 0
-    built = op / "build" / "lib" / "document_deliverables" / "support"
+    built = op / "build" / "lib" / "document_deliverables"
     built.mkdir(parents=True)
     (built / "__init__.py").write_text("")
-    (site / "document_deliverables" / "support").symlink_to(built, target_is_directory=True)
-    assert _check(venv, op, "--copies").stdout.strip() == f"path {site / 'workrunner_adapters'}"
+    (site / "document_deliverables").symlink_to(built, target_is_directory=True)
+    assert _check(venv, op, "--copies").stdout.strip() == f"path {site / 'document_deliverables'}"
     assert _check(venv, op, "--check-all").returncode == 1
 
 
-def _source_files(op: Path) -> list[Path]:
-    """Every file of the checkout's own source of workrunner (what an uninstall must never reach)."""
-    return sorted(p for p in (op / "workrunner").rglob("*") if p.is_file())
+def _source_files(op: Path, package: str) -> dict[Path, str]:
+    """Every file of the checkout's own source of one of our packages (what an uninstall must never reach)."""
+    return {p: p.read_text() for p in (op / package).rglob("*.py")}
 
 
 @pytest.mark.parametrize("linked", ["workrunner", "document_deliverables/runs/core"], ids=["top-level", "nested"])
@@ -127,14 +127,15 @@ def test_an_uninstall_that_would_delete_through_a_link_into_the_source_is_held(t
     distribution would delete every file its record lists through that link, the source among them. So it is
     listed as a conflict, never `dist`, ops-tasks-venv stops on it, and every source file is still there."""
     op, venv, site = _venv_in_checkout(tmp_path)
-    for rel in ("core/__init__.py", "core/runner.py", "api.py"):
-        (op / "workrunner" / rel).parent.mkdir(parents=True, exist_ok=True)
-        (op / "workrunner" / rel).write_text("SOURCE = True\n")
+    package = linked.partition("/")[0]
+    for rel in ("runs/core/__init__.py", "runs/core/runner.py", "api.py"):
+        (op / package / rel).parent.mkdir(parents=True, exist_ok=True)
+        (op / package / rel).write_text("SOURCE = True\n")
     _uv("pip", "install", "-q", "--python", str(venv / "bin" / "python"), "--no-deps", str(op))
     shutil.rmtree(site / linked)
     (site / linked).symlink_to(op / linked, target_is_directory=True)
-    before = _source_files(op)
-    assert len(before) == 4
+    before = _source_files(op, package)
+    assert len(before) >= 4
 
     listed = _check(venv, op, "--copies").stdout.splitlines()
     assert listed and all(line.startswith("conflict ") for line in listed), listed
@@ -144,5 +145,4 @@ def test_an_uninstall_that_would_delete_through_a_link_into_the_source_is_held(t
     assert done.returncode == 1 and "installed copies remain" in done.stderr, done.stdout + done.stderr
     uv_log = tmp_path / "uv.log"
     assert not uv_log.exists() or "uninstall" not in uv_log.read_text()  # uv was asked nothing to remove
-    assert _source_files(op) == before
-    assert all(path.read_text() == "SOURCE = True\n" for path in before if path.name != "__init__.py")
+    assert _source_files(op, package) == before

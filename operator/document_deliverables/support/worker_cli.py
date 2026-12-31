@@ -18,7 +18,7 @@ machine that holds no client papers):
 - ``--strict-mcp-config`` with no config: no MCP server. ``--no-session-persistence``.
 
 ``WalledWorker``: on a client workspace the agent runs the way the finisher
-does, through ``sudo -n /opt/ops/bin/workrunner-agent`` (ops-machine/bin): as
+does, through ``sudo -n /opt/ops/bin/walled-agent`` (ops-machine/bin): as
 the unix user ``finisher``, with the finisher's proven flags (print mode,
 ``--permission-mode default`` with path-scoped allow-lists, the finisher's
 settings), under the wrapper's own wall clock and turn cap. Which credential it
@@ -85,7 +85,7 @@ PAID_ROUTE = True
 
 Builder = Callable[[WorkTask], list[str]]
 PROGRAM = ("claude", "-p")
-WALLED_AGENT = ("sudo", "-n", "/opt/ops/bin/workrunner-agent")
+WALLED_AGENT = ("sudo", "-n", "/opt/ops/bin/walled-agent")
 WALLED_GRACE_S = 180
 #: The pre-subscription wrapper's own ceiling on the budget it is given (``metered_walled_command``).
 WALLED_MAX_USD = 50.0
@@ -105,7 +105,7 @@ ACCOUNT_REFUSED = re.compile(
 )
 #: The walled wrapper's own first word when the run's output held a credential: nothing was copied back.
 CREDENTIAL_IN_OUTPUT = "CREDENTIAL_IN_OUTPUT"
-#: What a wrapper that takes a run's model answers to ``--takes-model`` (bin/workrunner-agent).
+#: What a wrapper that takes a run's model answers to ``--takes-model`` (bin/walled-agent).
 TAKES_MODEL = "TAKES_MODEL"
 #: The walled wrapper's own first word when it refused for want of the account's token (exit 2, nothing run).
 NO_SUBSCRIPTION = "NO_SUBSCRIPTION"
@@ -115,7 +115,7 @@ NO_SUBSCRIPTION = "NO_SUBSCRIPTION"
 OFFLINE = str(Path(__file__).resolve().parent / "offline")
 #: The same script as the walled agent sees it: the image's root-owned copy (ops-machine/Dockerfile), which
 #: the ``finisher`` user may run and not change.
-WALLED_OFFLINE = "/opt/ops/finisher/offline"
+WALLED_OFFLINE = "/opt/ops/walled/offline"
 #: Programs that read and cannot start another program: allowed as they are.
 BASH_PLAIN = ("cd", "ls", "cat", "head", "tail", "wc", "grep", "file", "diff", "pdftotext", "pdfinfo")
 #: Programs that can start another (python3, find -exec, sed's e command, sort --compress-program) or
@@ -201,7 +201,7 @@ def named_model(task: WorkTask) -> list[str]:
 
 
 def _walled_model(task: WorkTask) -> list[str]:
-    """The wrapper's optional fifth argument: the model, when the task names one (bin/workrunner-agent)."""
+    """The wrapper's optional fifth argument: the model, when the task names one (bin/walled-agent)."""
     model = task.get("model")
     return [str(model)] if model else []
 

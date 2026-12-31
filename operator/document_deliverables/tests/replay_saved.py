@@ -1,7 +1,7 @@
 """The save and reply (``finish.Route.finish``) run on copies of this workspace's own saved requests, against the fake
 seat: no model, no money, no network, no real seat. Codes and counts are printed, never a name or a word of anyone's.
 
-    cd operator && PYTHONPATH=$PWD:$PWD/runners/task runners/tasks/.venv/bin/python -m document_deliverables.tests.replay_saved [<root>]
+    cd operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/tasks/.venv/bin/python -m document_deliverables.tests.replay_saved [<root>]
 
 A saved request is a folder of ``<root>`` (``~/workrunner`` when none is given), in either of two shapes:
 

@@ -7,6 +7,7 @@
  * with the packages, says where they are (2026-12-30).
  */
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
@@ -53,7 +54,14 @@ function baked(): string[] {
 }
 
 /** What names a program of the checkout, read off the tree as it is: a new or a renamed module is covered unasked. */
-const PACKAGES = ['eight', 'workrunner', 'workrunner_adapters']
+const SYSTEM = 'document_deliverables'
+/** Each name a program of it is called by, and the folder it is in: its own, and the three it had until 2026-12-30. */
+const PACKAGES: Record<string, string> = {
+  [SYSTEM]: SYSTEM,
+  eight: SYSTEM,
+  workrunner: `${SYSTEM}/runs`,
+  workrunner_adapters: `${SYSTEM}/support`,
+}
 function forbidden(): RegExp[] {
   const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   const children = (dir: string) =>
@@ -66,21 +74,19 @@ function forbidden(): RegExp[] {
         (e) => e.isFile() && e.name.endsWith('.py') && !/^(__init__|conftest)\.py$/.test(e.name)
       )
       .map((e) => e.name)
-  const all = PACKAGES.join('|')
+  const all = Object.keys(PACKAGES).join('|')
   return [
     // a folder of theirs by its path, or a module as python is told it
     new RegExp(`operator/(?:${all})\\b`),
     new RegExp(`(?:-m|import|from)\\s+["']?(?:${all})\\b(?!\\s*:)`),
     // a child of one of them: eight/pages, workrunner_adapters.seat_job
-    ...PACKAGES.map((pkg) => {
-      const names = new Set(children(join(OP, pkg)).flatMap((n) => [n, n.replace(/\.\w+$/, '')]))
+    ...Object.entries(PACKAGES).map(([pkg, at]) => {
+      const names = new Set(children(join(OP, at)).flatMap((n) => [n, n.replace(/\.\w+$/, '')]))
       return new RegExp(`(?<![\\w-])${pkg}[./](?:${[...names].map(esc).join('|')})\\b`)
     }),
     // one of their files by its bare name
-    new RegExp(
-      `(?<![\\w-])(?:${[...new Set(PACKAGES.flatMap((p) => modules(join(OP, p))))].map(esc).join('|')})\\b`
-    ),
-    /\bworkrunner_adapters\b/,
+    new RegExp(`(?<![\\w-])(?:${[...new Set(modules(join(OP, SYSTEM)))].map(esc).join('|')})\\b`),
+    /\b(?:workrunner_adapters|document_deliverables)\b/,
     /\brunners\/(?:jobs|tasks)\b/,
     /\bcandidates\.py\b/,
     /\bpacks\/\w+/,
@@ -110,6 +116,8 @@ describe('the image names no module and no folder of the checkout', () => {
 
   it.each([
     'exec "$PY" -m eight.supervisor "$@"',
+    'exec "$PY" -m document_deliverables.supervisor "$@"',
+    '# the roles (document_deliverables/pages) say so',
     'python3 "$REPO/operator/eight/plumbing/take.py"',
     '# the roles (eight/pages) say so',
     'from workrunner.core.declaration import load',
@@ -148,15 +156,15 @@ describe('the launcher', () => {
     })
     return { rc: r.status, out: r.stdout.trim(), err: r.stderr.trim() }
   }
-  const both = `${OP}:${OP}/runners/jobs`
+  const both = `${OP}:${OP}/runners/tasks`
 
   it.each([
-    ['supervisor', 'eight.supervisor'],
-    ['take', 'eight.plumbing.take'],
-    ['task', 'workrunner_adapters.seat_job'],
-    ['hand-over', 'workrunner_adapters.handover_stops'],
-    ['library-keeper', 'workrunner_adapters.stock_keeper'],
-    ['case-class', 'workrunner_adapters.case_class'],
+    ['supervisor', 'document_deliverables.supervisor'],
+    ['take', 'document_deliverables.plumbing.take'],
+    ['task', 'document_deliverables.support.seat_job'],
+    ['hand-over', 'document_deliverables.support.handover_stops'],
+    ['library-keeper', 'document_deliverables.support.stock_keeper'],
+    ['case-class', 'document_deliverables.support.case_class'],
   ])('%s runs its module, which is there, with its words as given', (name, module) => {
     expect(run([name, 'a b', '--x']).out).toBe(`${both}|${OP}|-m ${module} a b --x`)
     expect(existsSync(join(OP, `${module.replaceAll('.', '/')}.py`))).toBe(true)
@@ -164,7 +172,7 @@ describe('the launcher', () => {
 
   it('the lane check sees the operator tree alone, as a step does', () => {
     expect(run(['lane-check', 'memo']).out).toBe(
-      `${OP}|${OP}|-m workrunner_adapters.lane_python --check-kind memo`
+      `${OP}|${OP}|-m document_deliverables.support.lane_python --check-kind memo`
     )
   })
 
@@ -195,9 +203,66 @@ describe('the launcher', () => {
     expect(at('stamp').startsWith(at('venv'))).toBe(true)
     // what the Supervisor looks for in the process list is in that python's own path
     expect(at('python')).toContain(run(['in-use']).out)
+    // and a run begun before the venv moved, which is on the old one until it ends
+    expect('/home/ops/dev/ss-console/operator/runners/jobs/.venv/bin/python').toContain(
+      run(['in-use']).out
+    )
     expect(existsSync(run(['path', 'pins']).out)).toBe(true)
     expect(existsSync(join(OP, '..', run(['says', 'guide']).out))).toBe(true)
   })
+
+  /** A checkout with these venvs, each python saying which it is; a stamp of "" is a venv whose making never ended. */
+  function checkout(venvs: Record<string, string>): string {
+    const d = mkdtempSync(join(tmpdir(), 'ops-run-venvs-'))
+    dirs.push(d)
+    mkdirSync(join(d, 'operator', 'requirements'), { recursive: true })
+    writeFileSync(join(d, 'operator', 'requirements', 'jobs.txt'), 'invented==2\n')
+    for (const [name, stamp] of Object.entries(venvs)) {
+      const venv = join(d, 'operator', 'runners', name, '.venv')
+      mkdirSync(join(venv, 'bin'), { recursive: true })
+      writeFileSync(join(venv, 'bin', 'python'), `#!/bin/sh\necho "${name} $*"\n`)
+      chmodSync(join(venv, 'bin', 'python'), 0o755)
+      if (stamp)
+        writeFileSync(
+          join(venv, '.jobs-pins.sha256'),
+          createHash('sha256').update(stamp).digest('hex') + '\n'
+        )
+    }
+    return d
+  }
+  const NOW = 'invented==2\n'
+  const BEFORE = 'invented==1\n'
+
+  // MUTATION: choose by whether a python is there, and the first case where a making failed part way is lost.
+  it.each([
+    [{ tasks: NOW, jobs: NOW }, 'tasks', false],
+    [{ tasks: NOW }, 'tasks', false],
+    [{ jobs: NOW }, 'jobs', true],
+    [{ tasks: '', jobs: NOW }, 'jobs', true],
+    [{ tasks: BEFORE, jobs: NOW }, 'jobs', true],
+    [{ tasks: BEFORE, jobs: BEFORE }, 'tasks', true],
+    [{ tasks: BEFORE }, 'tasks', true],
+  ])(
+    '%j: the programs run on %s, and it is said when it is not the one made for them: %s',
+    (venvs, on, said) => {
+      const env = { OPS_REPO: checkout(venvs), OPS_PY: '' }
+      for (const name of ['supervisor', 'task', 'library-keeper', 'hand-over', 'take']) {
+        const r = run([name, 'x'], env)
+        expect(r.out).toMatch(new RegExp(`^${on} -m \\S+ x$`))
+        expect(r.err.split('\n').filter(Boolean)).toHaveLength(said ? 1 : 0)
+      }
+      expect(run(['path', 'python'], env)).toMatchObject({
+        out: expect.stringContaining(`/runners/${on}/.venv/bin/python`),
+        err: '',
+      })
+      // the check is of the python the task will run with; where a venv is made is the new place always
+      expect(run(['lane-check', 'memo'], env).out).toMatch(
+        new RegExp(`^${on} -m \\S+ --check-kind memo$`)
+      )
+      for (const what of ['venv', 'stamp', 'lock'])
+        expect(run(['path', what], env).out).toContain('/runners/tasks/')
+    }
+  )
 
   it('a checkout that cannot run a task says why, in one line', () => {
     const d = mkdtempSync(join(tmpdir(), 'ops-run-old-'))
@@ -207,6 +272,11 @@ describe('the launcher', () => {
       rc: 1,
       out: 'checkout has no lane check (older than it)',
     })
+  })
+
+  it('says one tool, which is there', () => {
+    const [, , module] = run(['says', 'tool']).out.split(' ')
+    expect(existsSync(join(OP, `${module.replaceAll('.', '/')}.py`))).toBe(true)
   })
 
   // MUTATION: drop a name here, or ask in a script for one it does not have: the first image that asks finds out.
@@ -284,6 +354,22 @@ describe('a script with a new name', () => {
     }
     return given
   }
+
+  // MUTATION: take one spelling of a denied folder out of the walled agent's settings.
+  it("the walled agent's settings deny each folder of its own under both its user's names and both words", () => {
+    const file = join(OPS, 'finisher', 'settings.json')
+    const deny = (JSON.parse(readFileSync(file, 'utf8')) as { permissions: { deny: string[] } })
+      .permissions.deny
+    const other = (r: string, a: string, b: string) =>
+      r.includes(a) ? r.replace(a, b) : r.replace(b, a)
+    const own = deny.filter((r) => /\/home\/(walled|finisher)\//.test(r))
+    expect(own.length).toBeGreaterThanOrEqual(16)
+    for (const rule of own) {
+      expect(deny).toContain(other(rule, '/home/walled/', '/home/finisher/'))
+      expect(deny).toContain(other(rule, '/jobs/', '/tasks/'))
+      expect(deny).toContain(other(rule, 'Write(', 'Edit('))
+    }
+  })
 
   // MUTATION: take the old spelling out of its alias. sudo matches the path as typed, never where a link leads.
   it('sudo lets each spelling through, as typed, to the same user, and nothing beside them', () => {

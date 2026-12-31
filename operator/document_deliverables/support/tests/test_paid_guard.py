@@ -117,7 +117,7 @@ def test_every_module_that_builds_a_real_worker_is_guarded_or_is_the_paid_route(
     assert unguarded == []
 
 
-AGENT = PACKAGE.parent / "ops-machine" / "bin" / "walled-agent"
+AGENT = PACKAGE.parents[1] / "ops-machine" / "bin" / "walled-agent"
 
 
 @pytest.mark.parametrize(

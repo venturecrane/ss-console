@@ -45,11 +45,14 @@ operator/requirements/connector-smokeball.txt
 # from building a seat image meanwhile. The Dockerfile must not COPY it;
 # test_every_file_the_seat_image_copies_is_on_the_image_path_list would not catch
 # that, because an artifact path is allowed as a COPY source.
+operator/document_deliverables/**
+# Its three old folders, each a stand-in for its name until slice F, and what the base-commit walk still reads.
 operator/workrunner/**
 operator/workrunner_adapters/**
 operator/eight/**
 operator/packs/**
 operator/ops-machine/finisher/**
+operator/ops-machine/tests/**
 # The client workspaces' own scripts (operator/ops-machine/bin): installed on a workspace by
 # bin/ops-workspace update, never in a seat image. Listed for their tests (operator-substrate-paths.txt);
 # here so a change to one builds no seat image.

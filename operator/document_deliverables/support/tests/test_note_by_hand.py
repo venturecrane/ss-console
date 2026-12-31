@@ -193,7 +193,7 @@ def _broker(answer: dict[str, Any] | None):
 
 
 #: The task runner from this checkout, which the seat's jobs python has installed.
-JOBS_ROOT = Path(__file__).resolve().parents[3] / "runners" / "jobs"
+JOBS_ROOT = Path(__file__).resolve().parents[3] / "runners" / "tasks"
 TASKS_PYTHON = "seat-jobs-python"  # stands for the seat layout's TASKS_PYTHON
 
 

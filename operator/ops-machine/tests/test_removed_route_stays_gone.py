@@ -61,7 +61,7 @@ def named(node: Any) -> list[str]:
 
 @pytest.mark.parametrize("module", REMOVED)
 def test_the_module_is_gone(module: str) -> None:
-    roots = ("operator", "operator/runners/jobs", "operator/connectors/_contract")
+    roots = ("operator", "operator/runners/tasks", "operator/connectors/_contract")
     paths = [REPO / root / module.replace(".", "/") for root in roots]
     assert not [p for p in paths if p.with_suffix(".py").exists() or (p / "__init__.py").exists()]
 

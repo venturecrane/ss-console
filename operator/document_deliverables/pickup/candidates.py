@@ -223,7 +223,7 @@ LITIGATION = WaitingLane(
 WAITING_LANES = (CHRON, NEGOTIATION, DEMAND, LITIGATION)
 #: Every such lane's keys -> the work runner's kind for each (the two-switch check reads it).
 LANE_KINDS = {key: kind for lane in WAITING_LANES for key, kind in lane.kinds.items()}
-DEFAULT_WORKSPACES = Path(__file__).resolve().parents[1] / "workspaces.json"
+DEFAULT_WORKSPACES = OPERATOR / "ops-machine" / "workspaces.json"
 
 
 def _meta(row: dict[str, Any]) -> dict[str, Any]:

@@ -1,6 +1,5 @@
-"""The work runner: one runner for every kind of work, with no client or kind code in it.
+"""The old name of ``document_deliverables.runs`` (document_deliverables/support/old_names.py)."""
 
-The plan is docs/plans/job-runner/piece-1-frame.md. Plug-ins import only
-``workrunner.api``; ``core`` and ``ports`` import only the standard library and
-each other.
-"""
+from document_deliverables.support.old_names import stand_in
+
+stand_in(__name__, "document_deliverables.runs")

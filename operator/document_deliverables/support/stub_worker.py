@@ -295,7 +295,7 @@ def _replacements(answers: Answers) -> list[tuple[Any, str, Any]]:
     out: list[tuple[Any, str, Any]] = [(wrapper_api, "WrapperClient", _ShutClient)]
     out.append((direct_model, "for_workspace", for_workspace))
     for name, module in list(sys.modules.items()):
-        if not name.startswith("workrunner_adapters") or module is None or name == __name__:
+        if not name.startswith("document_deliverables.support") or module is None or name == __name__:
             continue
         for attr in ("walled", "CliWorker"):
             if hasattr(module, attr):

@@ -166,10 +166,10 @@ def test_identifier_shapes_are_refused_on_every_seat(plain_seat, query):
 
 
 def test_a_read_bare_matter_number_is_refused(plain_seat):
-    provenance.record_records(SID, [{"matterNumber": "201537", "dates": []}])
-    result = _search(query="verdicts like 201537 in Arizona")
+    provenance.record_records(SID, [{"matterNumber": "979788", "dates": []}])
+    result = _search(query="verdicts like 979788 in Arizona")
     assert result is not None and search_egress.KIND_REGISTER in result["message"]
-    assert "201537" not in result["message"]
+    assert "979788" not in result["message"]
 
 
 def test_a_read_date_alone_is_not_refused(plain_seat):

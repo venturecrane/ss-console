@@ -2,7 +2,7 @@
 
 The kind lives only in tmp_path, beside the reference kinds; a job of it runs
 to ``finished`` through the real runner (child processes, outbox, read-back).
-Every file under operator/workrunner/ hashes the same before and after, so
+Every file under operator/document_deliverables/runs/ hashes the same before and after, so
 nothing in the runner was written to make it run.
 """
 
