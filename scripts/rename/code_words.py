@@ -236,12 +236,47 @@ def outside_and_defined(text: str, modules: set[str]) -> tuple[set[str], set[str
     return outside, defined
 
 
+def answered(files: dict[str, str]) -> set[str]:
+    """The names a module's own ``__getattr__`` answers: the text keys of each dictionary it looks the asked name up in,
+    written in that module or in the one it is imported from. The keys of any other dictionary define nothing."""
+    trees = {path: ast.parse(text) for path, text in files.items() if "def __getattr__(" in text}
+    names: set[str] = set()
+    for path, tree in trees.items():
+        for door in (n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "__getattr__"):
+            asked = door.args.args[0].arg
+            looked = {
+                right.id
+                for n in ast.walk(door)
+                if isinstance(n, ast.Compare) and isinstance(n.left, ast.Name) and n.left.id == asked
+                for op, right in zip(n.ops, n.comparators, strict=True)
+                if isinstance(op, (ast.In, ast.NotIn)) and isinstance(right, ast.Name)
+            }
+            homes = [(tree, name) for name in looked]
+            for n in tree.body:
+                if isinstance(n, ast.ImportFrom) and n.module and not n.level:
+                    ends = tuple(f"/{n.module.replace('.', '/')}{end}" for end in (".py", "/__init__.py"))
+                    wanted = [a.name for a in n.names if (a.asname or a.name) in looked]
+                    homes += [(ast.parse(files[p]), w) for w in wanted for p in files if f"/{p}".endswith(ends)]
+            names |= {key for home, name in homes for key in _keys(home, name)}
+    return names
+
+
+def _keys(tree: ast.Module, name: str) -> set[str]:
+    """The text keys of the dictionary the module writes out under ``name``."""
+    found: set[str] = set()
+    for n in tree.body:
+        targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AnnAssign) else []
+        if any(isinstance(t, ast.Name) and t.id == name for t in targets) and isinstance(n.value, ast.Dict):
+            found |= {k.value for k in n.value.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+    return found
+
+
 def gone(files: dict[str, str], modules: set[str], meanings: dict[str, tuple[set[str], set[str]]]) -> list[str]:
     """Every use of an old name that nothing defines any more while its new name is defined: the definition was
     changed here and a use of it came in from a branch that had not heard. It fails only when that line runs, so
     ``--check`` says it. A name on an object of other software's (a scheduler's job) is not one."""
     parsed = {path: outside_and_defined(text, modules) for path, text in files.items()}
-    defined = {name for _outside, own in parsed.values() for name in own}
+    defined = {name for _outside, own in parsed.values() for name in own} | answered(files)
     found = []
     for path, text in files.items():
         outside, meaning = parsed[path][0], meanings.get(path, (set(), set()))
