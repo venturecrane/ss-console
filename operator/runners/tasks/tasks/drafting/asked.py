@@ -14,18 +14,13 @@ hand-filing tool makes it before it files (``filed_answers``):
   it answers nothing); on a form, an interrogatory restated with its response
   label after it (``forms.checks.structure``).
 
-``gaps`` gives both differences. A number asked and not answered is wrong
-content, never delivered: the lane writes it into the set's audit as a
-MISSING_ITEM finding (``rows``), the item repair drafts that one response,
-and a gap left after the repairs holds the set with its numbers in the reason
-(``repair_budget``). A response to an unasked number is an UNASKED finding,
-and a restatement in other words than the served text a NOT_VERBATIM one,
-the same way; a form set's rows name the dotted number in their text. A form
-heading is read with or without its colon, and a number the form itself says
-not to answer after a "No" (8.1's "do not answer 8.2 through 8.8", read from
-the catalogue's own text) is not a gap. What this cannot see: a checked number the
-form reader itself missed (then the asked list is short, and only a second
-read of the served form finds it).
+``gaps`` gives both differences, and ``problems`` says them in words: a paper
+with a number asked and not answered, or a response to a number not asked, is
+wrong content and is not filed. A form heading is read with or without its
+colon, and a number the form itself says not to answer after a "No" (8.1's "do
+not answer 8.2 through 8.8", read from the catalogue's own text) is not a gap.
+What this cannot see: a checked number the form reader itself missed (then the
+asked list is short, and only a second read of the served form finds it).
 """
 
 from __future__ import annotations
@@ -37,13 +32,6 @@ from typing import Any, Mapping
 from . import response_headings
 
 FORM = "form_interrogatories"
-#: A finding row's claim names its request the way ``compose.row_item`` reads it.
-_ROW_LABEL = {"special_interrogatories": "SI", "requests_for_admission": "RFA", "requests_for_production": "RFP"}
-#: The verdict a missing response is written under (``compose.EXTRA_VERDICTS``).
-MISSING = "MISSING_ITEM"
-#: Code's row for a response to a number the served set does not ask.
-UNASKED = "UNASKED"
-NOT_VERBATIM = "NOT_VERBATIM"
 
 
 @dataclass(frozen=True)
@@ -138,8 +126,7 @@ def _skipped(text: str, cat: Any) -> set[str]:
 
 
 def form_structure(text: str, checked: list[str], cat: Any) -> list[Any]:
-    """``forms.checks.structure`` as both the review's form hold and ``gaps``
-    read a form response (one function, so they cannot disagree): a heading
+    """``forms.checks.structure`` as ``gaps`` reads a form response: a heading
     with or without its colon (``_form_heads``), and no "missing" or "no
     response" finding on a number the form itself says to skip after a plain
     "No" (``_skipped``)."""
@@ -195,4 +182,4 @@ def problems(text: str, unit: Mapping[str, Any]) -> list[str]:
     return out
 
 
-__all__ = ["form_structure", "FORM", "MISSING", "NOT_VERBATIM", "UNASKED", "Gaps", "asked", "gaps", "problems", "rows"]
+__all__ = ["form_structure", "FORM", "Gaps", "asked", "gaps", "problems"]

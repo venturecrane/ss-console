@@ -1,31 +1,11 @@
-"""The quality check stops holding a draft on what code can repair or answer.
-
-Eleven real discovery requests (10-08 to 12-01) ended with a draft that
-failed its own audit after its repairs, so a person drafted by hand. Three
-changes, each with a falsifier here:
-
-1. Code repairs a response's restatements, and settles
-   the audit rows it can answer exactly (``repair_code``): a restatement off
-   the served request only in case, spacing or punctuation is set back to it
-   (never one with a word changed), a NOT_VERBATIM or MISSING_ITEM row code
-   finds untrue is settled (a heading with nothing under it is no response). Before, both went to the
-   model and, unrepaired, held the job.
-2. A model repair is handed only the requests its findings sit on and can
-   change only those (``repair_items``). Before, a set's whole section went
-   and came back, and a request the model reworded unasked was read again.
-3. A quotation inside a restated served request is the other side's words,
-   not a quotation of our record (``audit_accept.unquote_served``).
+"""Every number a served set asks has a response, and nothing else does (``asked``).
 
 Every name, number and sentence is invented.
 """
 
 from __future__ import annotations
 
-
-from tasks.drafting import asked, repair_code
-from test_drafting_uncoded_rule_stop import _checker, pricing
-
-__all__ = ["_checker", "pricing"]  # fixtures, used by name
+from tasks.drafting import asked
 
 SPECIAL = "special_interrogatories"
 LABEL = "SPECIAL INTERROGATORY"
@@ -48,66 +28,12 @@ def _doc(restated: dict[int, str], headings: dict[int, int] | None = None) -> st
     )
 
 
-# ---- 1. code repairs and settles ---------------------------------------------------------------
-
-
-def test_a_restatement_off_only_in_case_spacing_or_punctuation_is_set_back_keeping_its_lines():
-    doc = _doc(
-        {
-            1: "State the date of the incident",
-            2: "IDENTIFY each witness to the INCIDENT, including:\n(a) name;  (b) address",
-            3: "Describe each injury YOU claim.",
-        }
-    )
-    out, fixed = repair_code.restore(doc, SERVED)
-    assert fixed == [1, 2]
-    assert "State the date of the INCIDENT." in out
-    assert "including:\n(a) name;  (b) address." in out  # its own line break and spacing kept
-    assert repair_code.restore(out, SERVED) == (out, [])  # idempotent
-
-
-def test_a_restatement_with_a_word_added_dropped_or_changed_is_never_rewritten():
-    """2026-12-02 review: the served request says NOT; the draft dropped it
-    and admits. Set back, the document would admit the opposite. FALSIFIER: a
-    similarity threshold, which set this one back."""
-    served = {
-        "set_type": "requests_for_admission",
-        "count": 1,
-        "requests": {1: "Admit that YOU were NOT wearing a seatbelt."},
-    }
-    doc = "# RESPONSES\n\nREQUEST FOR ADMISSION NO. 1:\nAdmit that YOU were wearing a seatbelt.\n\nRESPONSE TO REQUEST FOR ADMISSION NO. 1:\nAdmit.\n"
-    assert repair_code.restore(doc, served) == (doc, [])
-    doc2 = _doc({1: "Describe each injury YOU claim.", 2: "Something else entirely.", 3: SERVED["requests"][3]})
-    assert repair_code.restore(doc2, SERVED) == (doc2, [])
-
-
 def test_a_response_heading_numbered_for_another_request_is_never_renumbered_and_is_a_gap():
     """2026-12-02 review: the answer under "NO. 3" may be request 3's. FALSIFIER:
     renumber it to the request above, and request 3's answer reads as 2's."""
     doc = _doc({n: t for n, t in SERVED["requests"].items()}, headings={2: 3})
-    assert not hasattr(repair_code, "align")
-    assert repair_code.restore(doc, SERVED) == (doc, [])
     g = asked.gaps(doc, SERVED)
     assert g is not None and g.missing == ("2",)
-
-
-def _audit(*rows: str) -> str:
-    return "# Audit v1\n\nTallies: {}\n\n## AUDIT: RESPONSES\n\n" + "\n".join(rows) + "\n"
-
-
-# ---- 3. the other side's quotations --------------------------------------------------------------
-
-
-# ---- 2. a repair changes only the requests its findings sit on ------------------------------------
-
-
-# ---- end to end, through the real response lane ---------------------------------------------------
-
-
-# ---- the repair guard's two misreads (newfacts.py, 2026-12-01) ------------------------------------
-
-
-# ---- every asked number answered, by code (asked.py) ----------------------------------------------
 
 
 def test_every_asked_number_has_a_response_and_no_response_answers_an_unasked_one():

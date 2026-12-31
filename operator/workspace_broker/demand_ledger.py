@@ -67,7 +67,6 @@ from . import task_intake, task_measures
 from .audit_ledger import _iso_utc, _ulid
 from .cycle_window import cycle_window
 from .work_kind_ledger import ReplyOnce, SpendMeter, StateRecord, require_cents
-from .work_kind_take import guard_release, release_table
 
 STATES = ("submitted", "running", "held", "delivered", "failed")
 TERMINAL = frozenset({"delivered", "failed"})
@@ -83,6 +82,12 @@ AUDIT_TYPE = {
     "delivered": "DEMAND_TASK_DELIVERED",
     "failed": "DEMAND_TASK_FAILED",
 }
+#: The note on a demand that waits, ``submitted`` with its ``task_for_workspace: <key>`` reason
+#: (``tasks.work_kind_proof``): never a second DEMAND_TASK_SUBMITTED, which the firm would read as a second start.
+WORK_KIND_HELD_AUDIT_TYPE = "DEMAND_TASK_KIND_HELD"
+#: Written by nothing since 2026-12-31, when the firm's workspace stopped taking a demand's row off the seat (it is
+#: handed the whole request instead). They stay named so past Record entries read.
+RETIRED_AUDIT_TYPES = ("DEMAND_TASK_RELEASED", "DEMAND_TASK_PROGRESS")
 _ALLOWED_NEXT = {
     "submitted": {"running", "held", "failed"},
     "running": {"held", "delivered", "failed"},
@@ -91,10 +96,6 @@ _ALLOWED_NEXT = {
     # A resume: a person asked for it through the root-only verb, with a reason.
     "failed": {"running"},
 }
-#: The release edge (``work_kind_take.release_table``, 2026-12-11): the firm's workspace gives a demand it took
-#: back to the lane gate's wait, ``submitted`` with its ``task_for_workspace: <key>`` note. Off the table above, and illegal, word for word, for any row the
-#: workspace did not take: the old route's running row carries no ``workrunner`` reason.
-RELEASE_EDGE = ("running", "submitted")
 DELIVERABLES = ("gap_audit", "demand")
 ALLOWANCE_KEY = "demand_allowance_per_cycle"
 SKILL_NAME = "demand-letter-drafter"
@@ -388,12 +389,10 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
 
     # -- the runner's report -----------------------------------------------
     def _next(self) -> dict[str, Any]:
-        """The lane's table of moves plus the release edge (``work_kind_take``)."""
-        return release_table(_ALLOWED_NEXT, RELEASE_EDGE)
+        return _ALLOWED_NEXT
 
     def _guard(self, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
         require_cents(fields)
-        guard_release(task_id, cur, state, fields, RELEASE_EDGE)
 
     def _apply(
         self, conn: sqlite3.Connection, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
@@ -433,10 +432,11 @@ __all__ = [
     "AUDIT_TYPE",
     "DELIVERABLES",
     "PROJECTION",
-    "RELEASE_EDGE",
+    "RETIRED_AUDIT_TYPES",
     "SKILL_NAME",
     "STATES",
     "TERMINAL",
+    "WORK_KIND_HELD_AUDIT_TYPE",
     "DemandLedger",
     "EnvelopeError",
     "SubmitRefused",

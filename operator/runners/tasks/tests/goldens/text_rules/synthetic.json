@@ -94,40 +94,12 @@
       }
     ]
   },
-  "tasks.proof.checks.dates_not_in(letter, sources)": {
-    "out": [
-      {
-        "__date": "2024-03-15"
-      },
-      {
-        "__date": "2099-12-31"
-      },
-      {
-        "__date": "2024-04-09"
-      }
-    ]
-  },
-  "tasks.proof.checks.extraction_vocabulary(garbled)": {
-    "out": []
-  },
-  "tasks.proof.checks.extraction_vocabulary(letter)": {
-    "out": []
-  },
-  "tasks.proof.checks.fmt_cents": {
-    "out": ["$0.00", "$0.05", "$1.00", "$1,234,567.89", "$-3.50"]
-  },
   "tasks.proof.checks.future(dates(letter))": {
     "out": [
       {
         "__date": "2099-12-31"
       }
     ]
-  },
-  "tasks.proof.checks.money(garbled)": {
-    "out": []
-  },
-  "tasks.proof.checks.money(letter)": {
-    "out": [1234567, 120000, 25000000]
   },
   "tasks.proof.checks.money_in_sources(garbled)": {
     "out": {
@@ -138,9 +110,6 @@
     "out": {
       "__set": [100, 120000, 1234567, 202400, 209900, 25000000, 850000]
     }
-  },
-  "tasks.proof.checks.money_not_in(letter, sources)": {
-    "out": [25000000]
   },
   "tasks.proof.checks.sentinels(garbled)": {
     "out": []

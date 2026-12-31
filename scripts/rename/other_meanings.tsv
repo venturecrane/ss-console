@@ -353,7 +353,6 @@ operator/workspace_broker/task_intake.py	job	mixed	KIND_JOB_REQUEST	a firm perso
 operator/workspace_broker/tests/test_agentmail_calendar.py	lane	all		send lane skill:calendar
 operator/workspace_broker/tests/test_agentmail_send.py	lane	all		the reply path for email
 operator/workspace_broker/tests/test_broker_context.py	lane	all		send lane: staff send-as
-operator/workspace_broker/tests/test_demand_take.py	lane	mixed	test_the_release_edge_is_refused_for_a_demand_the_old_lane_runs	the seat's own runner, as against the workspace
 operator/workspace_broker/tests/test_drafting_limit_seat.py	lane	mixed	lanes, LANE_DRAFTING_COST	the send lane of the cost emails
 operator/workspace_broker/tests/test_drafting_revise_units_notes.py	lane	all		"the Word lane": the program path that rewrites Word files
 operator/workspace_broker/tests/test_drafting_stopped_notes.py	job	mixed	handover_job	a whole request (the hand-over row, its id in job_id); the Product Definition says a request holds one or more tasks

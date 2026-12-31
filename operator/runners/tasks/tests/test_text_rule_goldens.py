@@ -114,9 +114,7 @@ def synthetic(tmp: Path) -> dict[str, Any]:
     calls: dict[str, Callable[[], Any]] = {}
     one_text = [
         ("tasks.proof.checks", "system_vocabulary"),
-        ("tasks.proof.checks", "extraction_vocabulary"),
         ("tasks.proof.checks", "sentinels"),
-        ("tasks.proof.checks", "money"),
         ("tasks.proof.checks", "money_in_sources"),
         ("tasks.proof.checks", "dates"),
         ("tasks.proof.review", "complete"),
@@ -127,12 +125,9 @@ def synthetic(tmp: Path) -> dict[str, Any]:
         for label, text in (("letter", LETTER), ("garbled", GARBLED)):
             calls[f"{mod}.{fn}({label})"] = lambda mod=mod, fn=fn, text=text: kit.target(mod, fn)(text)
     checks = kit.module("tasks.proof.checks")
-    calls["tasks.proof.checks.money_not_in(letter, sources)"] = lambda: checks.money_not_in(LETTER, SOURCES)
-    calls["tasks.proof.checks.dates_not_in(letter, sources)"] = lambda: checks.dates_not_in(LETTER, SOURCES)
     calls["tasks.proof.checks.future(dates(letter))"] = lambda: checks.future(
         checks.dates(LETTER), dt.date(2026, 11, 1)
     )
-    calls["tasks.proof.checks.fmt_cents"] = lambda: [checks.fmt_cents(c) for c in (0, 5, 100, 123456789, -250)]
     calls["tasks.proof.review.parse(review)"] = lambda: kit.target("tasks.proof.review", "parse")(REVIEW, (1, 2, 3, 4))
     cit = kit.module("tasks.drafting.citations")
     calls["tasks.drafting.citations.kind_of"] = lambda: [

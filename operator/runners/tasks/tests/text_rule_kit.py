@@ -23,15 +23,10 @@ from typing import Any, Callable
 #: (module, function). Only checkers whose arguments are plain values.
 TARGETS: tuple[tuple[str, str], ...] = (
     ("tasks.proof.checks", "system_vocabulary"),
-    ("tasks.proof.checks", "extraction_vocabulary"),
     ("tasks.proof.checks", "sentinels"),
-    ("tasks.proof.checks", "money"),
     ("tasks.proof.checks", "money_in_sources"),
-    ("tasks.proof.checks", "money_not_in"),
     ("tasks.proof.checks", "dates"),
-    ("tasks.proof.checks", "dates_not_in"),
     ("tasks.proof.checks", "future"),
-    ("tasks.proof.checks", "fmt_cents"),
     ("tasks.proof.review", "parse"),
     ("tasks.proof.review", "complete"),
     ("tasks.drafting.citations", "kind_of"),

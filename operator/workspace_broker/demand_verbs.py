@@ -46,7 +46,6 @@ from records_contract import both_names
 
 from . import task_measures
 from . import delivery_proof, handed, page_store_meta, review_findings_meta, run_meta
-from .demand_take import take_action
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .demand_ledger import (
@@ -54,6 +53,7 @@ from .demand_ledger import (
     AUDIT_TYPE,
     SKILL_NAME,
     STATES,
+    WORK_KIND_HELD_AUDIT_TYPE,
     DemandLedger,
     EnvelopeError,
     SubmitRefused,
@@ -62,6 +62,7 @@ from .demand_ledger import (
 )
 from .drafting_intake import operator_library_number
 from .medchron_ledger import admins_from_customer_yaml, cycle_from_customer_yaml, skill_settings
+from .work_kind_take import WORK_KIND_HELD, note_kind
 
 #: A person asked the runner to re-run a failed job. NOT a transition (the
 #: daemon records ``running`` when it actually starts), so not RUNNING.
@@ -308,11 +309,12 @@ class DemandVerbs:
         findings = review_findings_meta.take(fields)  # audit-only: a review hold's every finding
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py): the workspace's take and end
         row = self._db.record(task_id, state, dict(fields))
-        # A same-state note writes no row (the runner's lost-wake note), except the lane gate's wait and the
-        # workspace's progress, which have rows of their own; the release edge has its own (demand_take.py).
-        action = take_action(row, state, fields, AUDIT_TYPE)
-        if action is None:
-            return {"ok": True, "job": DemandLedger.project(row)}
+        action = AUDIT_TYPE[state]
+        if row.get("prev_state") == state:
+            # A same-state note writes no row (the runner's lost-wake note), except the note that a demand waits.
+            if note_kind("submitted", state, fields, row) != WORK_KIND_HELD:
+                return {"ok": True, "job": DemandLedger.project(row)}
+            action = WORK_KIND_HELD_AUDIT_TYPE
         meta: dict[str, Any] = {
             "task_id": task_id,
             "state": state,
@@ -320,8 +322,6 @@ class DemandVerbs:
             "reason": row["reason"],
             "folder_id": row["folder_id"],
         }
-        if isinstance(fields.get("stage"), str):
-            meta["stage"] = fields["stage"][:60]  # the workspace's stage note: the ledger keeps no stage column
         delivery = fields.get("delivery")
         if isinstance(delivery, dict):
             meta["files"] = [

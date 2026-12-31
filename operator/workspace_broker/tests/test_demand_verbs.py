@@ -272,6 +272,29 @@ def test_a_same_state_note_writes_no_audit_row(seat) -> None:
     assert audit_types(db) == before
 
 
+def test_the_note_that_a_demand_waits_has_a_row_of_its_own(seat) -> None:
+    """The hourly work-health reads the wait from it. A second DEMAND_TASK_SUBMITTED would read as a second start."""
+    broker, db, *_ = seat
+    task = submit(broker)["task_id"]
+    held = {"reason": "task_for_workspace: demand-letter-drafter"}
+    call(broker, "demand_task_record", uid=0, task_id=task, state="submitted", fields=held)
+    call(broker, "demand_task_record", uid=0, task_id=task, state="submitted", fields={"reason": "wake lost"})
+    assert audit_types(db) == ["DEMAND_TASK_SUBMITTED", "DEMAND_TASK_KIND_HELD"]
+
+
+@pytest.mark.parametrize("reason", ["", "workrunner: taken by the firm's workspace (demand-letter-drafter)"])
+def test_a_running_demand_never_goes_back_to_waiting_and_its_progress_writes_no_row(seat, reason) -> None:
+    broker, db, *_ = seat
+    task = submit(broker)["task_id"]
+    call(broker, "demand_task_record", uid=0, task_id=task, state="running", fields={"reason": reason})
+    before = audit_types(db)
+    call(broker, "demand_task_record", uid=0, task_id=task, state="running", fields={"cents": 40})
+    with pytest.raises(ValueError, match="illegal transition running -> submitted"):
+        held = {"reason": "task_for_workspace: demand-letter-drafter"}
+        call(broker, "demand_task_record", uid=0, task_id=task, state="submitted", fields=held)
+    assert audit_types(db) == before
+
+
 def test_file_to_is_the_matter_or_the_authored_library(seat) -> None:
     """FALSIFIER: drop the file_to check and a demand files on any matter."""
     broker, _db, yaml_path, _q = seat
