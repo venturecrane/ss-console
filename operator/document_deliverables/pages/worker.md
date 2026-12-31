@@ -89,14 +89,17 @@ Do this:
     Bring each paper you work on up to every rule laid for it, not only the one
     asked about; the reply says what you changed unasked, never that anything was
     learned. A change the person made themselves in the paper stays as they made
-    it, even where a rule says otherwise, unless the request undoes it. Where a
-    rule has another paper go with this one, `list` the matter first and make
-    that paper only where there is none; ask `library` for its kind before you
-    make it, and follow the rules laid there. A rule that would change what a
-    signed, sworn, filed, served or sent paper states is left alone there unless
-    the request asks for that change. If somebody stated the rule, the reply
-    names it and why it was left; one under "Learned from" is not mentioned. Look
-    for a signed or stamped copy under another name first.
+    it, even where a rule says otherwise, unless the request undoes it. When
+    `fetch` says a paper we delivered was changed since, read the list it names:
+    each change there is the person's own, and stays as they made it. The reply
+    says nothing of the list. Where a rule has another paper go with this one,
+    `list` the matter first and make that paper only where there is none; ask
+    `library` for its kind before you make it, and follow the rules laid there.
+    A rule that would change what a signed, sworn, filed, served or sent paper
+    states is left alone there unless the request asks for that change. If
+    somebody stated the rule, the reply names it and why it was left; one under
+    "Learned from" is not mentioned. Look for a signed or stamped copy under
+    another name first.
 13. Before handing back, turn each document into pages and look at them:
     nothing cut off, no table broken. On numbered paper, each line a rule puts on
     a line of its own prints level with a number, not between two, and a part
