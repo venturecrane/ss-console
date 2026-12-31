@@ -631,7 +631,5 @@
     "load.per_job_cap_usd",
     "load.per_task_cap_usd"
   ],
-  "records/kit": ["<file>"],
-  "demand/crabtree": ["<file>"],
-  "demand/crabtree_by_attorney": ["<file>"]
+  "records/kit": ["<file>"]
 }

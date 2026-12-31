@@ -13,6 +13,10 @@ per email; a later text from the same turn is added after the first, never in it
 have read it), each at most :data:`TEXT_MAX` characters. With no such row nothing is kept and nothing is said.
 Once the row is open the note is kept even if the option was switched off since: the turn's text was not sent.
 
+AN EMAIL THE TURN HANDED OVER keeps its note the same way (:func:`hold`), on SMD's own item too where the workspace
+has none. Code closes a note with one line for each part of the email SMD itself has (:func:`put`), so the lead leaves
+that part alone.
+
 Every change re-reads the envelope inside one ``BEGIN IMMEDIATE`` transaction, so an email added to the row at
 the same moment (``task_intake._add``) or the lead's matter (``handover_settle.set_matter``) is never written
 over.
@@ -56,6 +60,7 @@ from typing import Any
 from records_contract import both_names
 
 from . import handed, task_intake, rule_said, smd_owed
+from .email_ref import is_email
 
 logger = logging.getLogger(__name__)
 
@@ -86,21 +91,31 @@ STILL_OPEN_WHY = (
 )
 
 
-def _holding_row(conn: sqlite3.Connection, request_ref: str) -> sqlite3.Row | None:
+def _holding_row(
+    conn: sqlite3.Connection, request_ref: str, graph_id: str = "", anyone: bool = False
+) -> sqlite3.Row | None:
+    """The open row of the workspace's that holds the email; ``anyone``: or one back with SMD, or SMD's own item of an
+    email the turn handed over."""
     rows = conn.execute(
-        "SELECT id, kind, request_ref, envelope_json, reason FROM smd_owed"
-        " WHERE taker = ? AND reason != '' AND closed_at IS NULL ORDER BY created_at",
-        (handed.TAKER_WORKSPACE,),
+        "SELECT id, kind, request_ref, request_graph_id, envelope_json, reason, taker FROM smd_owed"
+        " WHERE closed_at IS NULL AND (reason != '' OR kind = ?) ORDER BY reason = '', created_at",
+        (smd_owed.KIND_HANDED,),
     ).fetchall()
-    return next((row for row in rows if task_intake._holds(row, request_ref)), None)
+    for row in rows:
+        theirs = row["reason"] and row["taker"] == handed.TAKER_WORKSPACE
+        if (anyone or theirs) and (task_intake._holds(row, request_ref) or is_email(row, request_ref, graph_id)):
+            return row
+    return None
 
 
 #: What an edit returns to close the row as well (:func:`answered`).
 CLOSE = "close"
 
 
-def _change(db_path: str | None, request_ref: str, edit: Any, *, switch: bool = True) -> bool:
-    """Apply ``edit(envelope, row)`` to the open workspace row holding ``request_ref``, read and written inside one
+def _change(
+    db_path: str | None, request_ref: str, edit: Any, *, switch: bool = True, graph_id: str = "", anyone: bool = False
+) -> bool:
+    """Apply ``edit(envelope, row, conn)`` to the open workspace row holding ``request_ref``, read and written inside one
     ``BEGIN IMMEDIATE``: truthy writes the envelope, :data:`CLOSE` also closes the row. True when the row is there;
     False with no row, a failed write, or (``switch``) the option off. Never raises."""
     if not (db_path and request_ref) or (switch and not handed.whole_email_on()):
@@ -109,12 +124,12 @@ def _change(db_path: str | None, request_ref: str, edit: Any, *, switch: bool = 
         conn = smd_owed._connect(db_path)
         try:
             conn.execute("BEGIN IMMEDIATE")
-            row = _holding_row(conn, request_ref)
+            row = _holding_row(conn, request_ref, graph_id, anyone)
             if row is None:
                 conn.rollback()
                 return False
             env = task_intake._json(row["envelope_json"])
-            changed = edit(env, row)
+            changed = edit(env, row, conn)
             if changed == CLOSE:  # the record stays, out of the one-row-per-email index (see the module)
                 env[ANSWERED_REASON_KEY] = row["reason"]
                 conn.execute(
@@ -144,7 +159,7 @@ def opened(db_path: str | None, request_ref: str, now: datetime | None = None, *
     ``at_bound``: the read bound's offer opened this row for the email (:func:`answered` may close it)."""
     at = (now or datetime.now(timezone.utc)).isoformat()
 
-    def edit(env: dict[str, Any], _row: Any) -> bool:
+    def edit(env: dict[str, Any], _row: Any, _conn: Any) -> bool:
         turns = env.get(OPEN_KEY)
         env[OPEN_KEY] = {**(turns if isinstance(turns, dict) else {}), request_ref: at}
         if at_bound:
@@ -221,7 +236,7 @@ def answered(db_path: str | None, request_ref: str) -> bool:
     if db_path and request_ref:
         _mark(db_path, request_ref)
 
-    def edit(env: dict[str, Any], row: Any) -> bool | str:
+    def edit(env: dict[str, Any], row: Any, _conn: Any) -> bool | str:
         turns = env.get(OPEN_KEY)
         if isinstance(turns, dict):
             env[OPEN_KEY] = {k: v for k, v in turns.items() if k != request_ref}
@@ -243,33 +258,68 @@ def verb(db_path: str | None, kind: str, request_ref: str, request: dict[str, An
         return {"ok": True, "open": opened(db_path, request_ref)}
     if kind == smd_owed.KIND_SEAT_ANSWERED:
         return {"ok": answered(db_path, request_ref)}
-    return {"ok": True, "noted": keep(db_path, request_ref, str(request.get("text") or ""))}
+    graph_id = str(request.get("request_graph_id") or "")
+    return {"ok": True, "noted": keep(db_path, request_ref, str(request.get("text") or ""), graph_id)}
 
 
-def keep(db_path: str | None, request_ref: str, text: str) -> bool:
+def put(env: dict[str, Any], request_ref: str, body: str, parts: list[str]) -> bool:
+    """Add ``body`` to email ``request_ref``'s note in a row's envelope, after what is there and never twice, and close
+    the note with ``parts``, the lines naming what SMD answers (``email_handed.smds_parts``), which the cut at
+    :data:`TEXT_MAX` never takes. True when the note changed."""
+    from . import email_handed  # imports this module: read at call time
+
+    notes = [n for n in env.get(KEY) or [] if isinstance(n, dict)]
+    mine = next((n for n in notes if n.get("request_ref") == request_ref), None)
+    before = str((mine or {}).get("text") or "")
+    lines = before.splitlines()
+    told = [line for line in lines if line.startswith(email_handed.SMDS_PART)]
+    said = "\n".join(line for line in lines if line not in told).strip()
+    if body and body not in said:
+        said = f"{said}\n\n{body}" if said else body
+    after = "\n\n".join(p for p in (said[:TEXT_MAX], "\n".join(dict.fromkeys([*told, *parts]))) if p)
+    if after == before:
+        return False
+    if mine is None:
+        notes.append({"request_ref": request_ref, "text": after})
+    else:
+        mine["text"] = after
+    env[KEY] = notes
+    return True
+
+
+def _write(env: dict[str, Any], row: Any, conn: sqlite3.Connection, ref: str, body: str, graph_id: str) -> bool:
+    from . import email_handed
+
+    own = str(row["request_graph_id"] or "") if row["request_ref"] == ref else ""
+    return put(env, ref, body, email_handed.smds_parts(conn, ref, graph_id or own) if row["reason"] else [])
+
+
+def hold(db_path: str | None, request_ref: str, text: str, graph_id: str = "") -> bool:
+    """The turn handed email ``request_ref`` over (``email_handed.hand_over_email``): its note goes on the email's open
+    row, whoever has it. The turn runs on, so its open mark stays. False with no such row or a failed write."""
+    body = rule_said.out_of_note(db_path, request_ref, text)
+
+    def edit(env: dict[str, Any], row: Any, conn: Any) -> bool:
+        return _write(env, row, conn, request_ref, body, graph_id)
+
+    return _change(db_path, request_ref, edit, switch=False, graph_id=graph_id, anyone=True)
+
+
+def keep(db_path: str | None, request_ref: str, text: str, graph_id: str = "") -> bool:
     """The seat's turn on email ``request_ref`` ended: keep its note (if any; a later text goes after the first)
     on its open workspace row and clear the turn's open mark. True when the row is there, whatever the switch now
     says; False with no such row or a failed write. Never raises."""
-    body = rule_said.out_of_note(db_path, request_ref, str(text or "").strip())[:TEXT_MAX]
+    body = rule_said.out_of_note(db_path, request_ref, str(text or "").strip())
 
-    def edit(env: dict[str, Any], _row: Any) -> bool:
-        changed = False
+    def edit(env: dict[str, Any], row: Any, conn: Any) -> bool:
         turns = env.get(OPEN_KEY)
+        ended = False
         if isinstance(turns, dict) and request_ref in turns:
+            ended = True
             env[OPEN_KEY] = {k: v for k, v in turns.items() if k != request_ref}
-            changed = True
-        notes = [n for n in env.get(KEY) or [] if isinstance(n, dict)]
-        mine = next((n for n in notes if n.get("request_ref") == request_ref), None)
-        if body and mine is None:
-            env[KEY] = [*notes, {"request_ref": request_ref, "text": body}]
-            changed = True
-        elif body and mine is not None and body not in str(mine.get("text") or ""):
-            mine["text"] = f"{mine.get('text') or ''}\n\n{body}"[:TEXT_MAX]
-            env[KEY] = notes
-            changed = True
-        return changed
+        return _write(env, row, conn, request_ref, body, graph_id) or ended
 
-    return _change(db_path, request_ref, edit, switch=False)
+    return _change(db_path, request_ref, edit, switch=False, graph_id=graph_id)
 
 
 def still_open(envelope: Any, now: datetime | None = None) -> bool:
@@ -300,5 +350,5 @@ def hold_reply(row: Any) -> None:
 
 __all__ = [
     "ANSWERED_WHY", "BOUND_KEY", "KEY", "OPEN_KEY", "STILL_OPEN", "STILL_OPEN_WHY", "TEXT_MAX", "TURN_LIMIT",
-    "answered", "hold_reply", "keep", "opened", "still_open", "verb",
+    "answered", "hold", "hold_reply", "keep", "opened", "put", "still_open", "verb",
 ]  # fmt: skip

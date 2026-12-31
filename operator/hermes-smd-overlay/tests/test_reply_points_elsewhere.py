@@ -5,7 +5,7 @@ substance, that the change was SMD's to make, that an answer had to come from
 SMD, and that he could also write to an SMD address. Each phrase came from text
 the code told the model to say. The owner's rule (2026-11-20): the Operator never
 says it passed something to SMD or to people, never points the firm elsewhere,
-and owns the follow-up with ``reply_could_not.LOOK_INTO``.
+and leaves the answer to whoever finishes the email.
 
 These tests read the sentences the code itself sends or tells the model to send
 to a firm person about an operations request, the firm's outcome letters and
@@ -77,13 +77,11 @@ def test_the_instrument_passes_the_owners_sentence_and_lookalikes(text: str) -> 
         ops_request.UNKNOWN_REPLY,
     ],
 )
-def test_every_operations_answer_says_the_owners_sentence(text: str) -> None:
-    """The model is told to send the owner's sentence and nothing that names who
-    decides, says it was passed on, gives an address or asks the person to send
-    it themselves."""
-    quoted = text.split('"')[1]
-    assert quoted == reply_could_not.LOOK_INTO and not names_smd(quoted)
-    assert "do not give an address" in text and "themselves" not in text
+def test_every_operations_answer_says_nothing_to_the_person(text: str) -> None:
+    """The model is given nothing to send: not who decides, not that it was
+    passed on, and no holding line; and never asks the person to send it on."""
+    assert reply_could_not.LOOK_INTO not in text
+    assert "who decides it, or that it was passed on" in text and "themselves" not in text
 
 
 @pytest.mark.parametrize("kind", ["done", "declined"])

@@ -28,12 +28,8 @@
   only when your seat facts' help section offers this reader a
   `document-drafter` request; without it, say nothing about drafts.
 - When the guide does not answer what the reader asked about working with you,
-  do not guess: note `not_in_guide`. The reply must contain its sentence
-  exactly, as its own paragraph ("Let me research that and get back to you in
-  this thread."); answer anything else the email asked in other paragraphs;
-  never describe how the work is done, and never say the question went to
-  anyone. When its `say` is `none`, say nothing about that
-  question; answer the rest of the email.
+  do not guess: note `not_in_guide` and follow its `instruction`. Never say the
+  question was noted or went to anyone.
 
 ## The guide
 

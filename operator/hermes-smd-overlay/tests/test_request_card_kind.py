@@ -178,6 +178,7 @@ def _request(n: int) -> dict:
         "request_text": "Invented request words.",
         "reply_opening": None,
         "opening_at": None,
+        "turn_ended_at": (NOW - timedelta(minutes=119)).timestamp(),
     }
 
 

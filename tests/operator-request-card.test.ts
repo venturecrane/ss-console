@@ -512,6 +512,15 @@ describe('the email', () => {
     expect(text).not.toMatch(new RegExp(String.fromCharCode(0x2014)))
   })
 
+  it('a no_reply card labels its words as the note the Operator left, never as something said', () => {
+    const note = 'Moved the file. Which depositions are left is not answered.'
+    const card = { card_key: `${HASH}:no_reply`, kind: 'no_reply', reply_text: note }
+    const text = cardText(SLUG, parsed(card))
+    expect(text).toContain(`THE OPERATOR'S NOTE (not sent)`)
+    expect(text).toContain(`  ${note}`)
+    expect(text).not.toContain('WHAT THE OPERATOR SAID')
+  })
+
   it('a card from an older seat still reads: openings and the raw tool list', () => {
     const text = cardText(SLUG, parsed())
     expect(text).toContain(`WHO: ${WHO},`)

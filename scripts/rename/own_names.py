@@ -118,7 +118,7 @@ class Tree:
             self.says |= defined
             if path not in self.held:
                 ours |= {name for name in defined if not words.means_other(name, meaning)}
-        self.ours = ours | self.modules
+        self.ours, self.says = ours | self.modules, self.says | self.modules
         #: What a call by keyword can mean: each function's own parameters, each class's fields, and which take any.
         self.left: dict[str, set[str]] = {}  # each parameter that every function of the name keeps
         self.given: dict[str, dict[str, str]] = {}  # each parameter that every function of the name changed
@@ -309,6 +309,7 @@ HEARS_BOTH = {
     "test_a_paused_task_said_in_the_names_before_is_the_same_task",
     "test_a_request_the_seat_stored_under_the_names_before_is_billed_the_same",
     "test_a_task_anchor_is_heard_by_either_name", "test_a_wake_queued_before_the_restart_is_answered_once_whichever_way_it_was_worded",
+    "test_a_part_the_release_before_named_is_said_in_this_ones_word_once",
     "test_a_state_file_the_release_before_wrote_still_knows_a_reported_item",
     "test_a_watch_the_release_before_armed_asks_the_broker_in_this_ones_words", "test_an_index_says_the_name_its_table_has",
 }  # fmt: skip

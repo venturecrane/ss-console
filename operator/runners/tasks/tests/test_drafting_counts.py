@@ -156,7 +156,7 @@ def test_a_set_continuing_from_an_earlier_set_keeps_its_first_number():
 
 
 def test_the_request_number_is_kept_only_from_the_emails_own_words():
-    email = "Please draft RFAs, about 40 RFAs, and SROGs to the defense on matter 200999."
+    email = "Please draft RFAs, about 40 RFAs, and SROGs to the defense on matter 947142."
     answer = json.dumps(
         [
             {"set": "requests_for_admission", "number": 40, "quote": "about 40 RFAs"},
@@ -179,7 +179,7 @@ def test_the_ask_is_spent_once_and_only_when_a_number_sits_near_a_set(tmp_path):
     assert counts.asked(run)["requests_for_admission"].number == 40
     assert counts.asked(run)["requests_for_admission"].number == 40
     assert len(run.calls) == 1 and run.calls[0]["stage"] == counts.ASK_STAGE
-    quiet = Run(tmp_path / "q", "Draft RFAs for the 11/23 hearing on matter 200999.")
+    quiet = Run(tmp_path / "q", "Draft RFAs for the 11/23 hearing on matter 947142.")
     (tmp_path / "q").mkdir()
     assert counts.asked(quiet) == {} and quiet.calls == []
     dark = Run(tmp_path / "d", "Draft about 40 RFAs.", data={})

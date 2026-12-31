@@ -56,7 +56,7 @@ LIVE = """
         schedule: '0 8,12,16 * * 1-5'
         pre_run: pre_run.py
         wake_policy: pre_run_decides"""
-NOTICE = {"matter_id": "m-1", "matter_number": "200123", "status": "entered", "text": "New offer on matter 200123."}
+NOTICE = {"matter_id": "m-1", "matter_number": "915260", "status": "entered", "text": "New offer on matter 915260."}
 
 
 def _yaml(scheduled="true", recipients=ADMIN, budget="25", cron=LIVE, seed="2026-10-09T07:00:00-07:00") -> str:
@@ -219,7 +219,7 @@ def test_a_delivery_writes_one_notice_per_offer_once(seat):
     assert (
         status["kind"] == "notice"
         and status["message"] == NOTICE["text"]
-        and status["subject"] == "New offer, matter 200123"
+        and status["subject"] == "New offer, matter 915260"
     )
     assert audit_types(db)[-1] == "NEGOTIATION_TASK_DELIVERED"
 
@@ -279,6 +279,6 @@ def test_roots_status_carries_the_seats_settings_for_a_run_with_no_task(seat):
 
 
 def test_an_acceptance_is_not_called_a_new_offer_in_its_subject():
-    row = {"matter_number": "200123", "text": "Acceptance on matter 200123.\nSample Mutual accepted our demand."}
-    assert negotiation_ledger.subject(row) == "Acceptance, matter 200123"
-    assert negotiation_ledger.subject({**row, "text": "New offer on matter 200123."}) == "New offer, matter 200123"
+    row = {"matter_number": "915260", "text": "Acceptance on matter 915260.\nSample Mutual accepted our demand."}
+    assert negotiation_ledger.subject(row) == "Acceptance, matter 915260"
+    assert negotiation_ledger.subject({**row, "text": "New offer on matter 915260."}) == "New offer, matter 915260"

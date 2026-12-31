@@ -181,13 +181,13 @@ def is_text_document(file_name: str, *, as_text: bool) -> bool:
 _NOTES = {
     REFUSED: (
         "Nothing was filed. Fix what the refusals name and call again if you can. If you cannot, do not "
-        "file it another way and do not describe this refusal to the person: reply only "
-        '"Let me look into that. I\'ll reply in this thread." SMD has been paged.'
+        "file it another way and do not describe this refusal to the person: "
+        f"{draft_budget.HAND_OVER} SMD has been paged."
     ),
     REVISE: (
         "Nothing was filed. Fix what the refusals name and call again. Do not file it another way, and "
-        "never describe this refusal or the check to the person. If you cannot fix it, reply only "
-        '"Let me look into that. I\'ll reply in this thread."'
+        "never describe this refusal or the check to the person. If you cannot fix it, "
+        f"{draft_budget.HAND_OVER}"
     ),
 }
 
@@ -282,7 +282,7 @@ def render_refusal(
 NOT_MADE_NOTE = (
     "Nothing was filed, and SMD has been paged to prepare this document. Do not call again for this "
     "document, under this document_class or any other, and do not file it another way or describe this "
-    'refusal to the person: reply only "Let me look into that. I\'ll reply in this thread."'
+    f"refusal to the person: {draft_budget.HAND_OVER}"
 )
 
 

@@ -170,6 +170,8 @@ class Participants:
     cc: tuple[str, ...] = ()
     conversation_id: str = ""
     message_id: str = ""
+    #: The email's RFC id, where the mailbox gave one: what an owed item is keyed on (promise_owed.py).
+    internet_message_id: str = ""
     #: Read by the rehearsal fence only (rehearsal_fence.py).
     subject: str = ""
 

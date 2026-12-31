@@ -57,9 +57,11 @@ def test_a_planted_no_reply_request_is_handed_over_once_and_smd_is_not_alarmed(l
     _plant()
     asked: list[str] = []
     poster = _Poster()
-    landed, store = _tick(ledger, poster, lambda ref: asked.append(ref) or True)
+    landed, store = _tick(ledger, poster, lambda ref, **_ids: asked.append(ref) or True)
     assert asked == [IMID] and poster.calls == [] and landed == 0
-    _tick(ledger, poster, lambda ref: asked.append(ref) or True, store=store)  # the next tick
+    _tick(
+        ledger, poster, lambda ref, **_ids: asked.append(ref) or True, store=store
+    )  # the next tick
     assert asked == [IMID] and poster.calls == []
 
 
@@ -69,7 +71,7 @@ def test_a_late_seat_reply_that_arrives_first_means_no_hand_over(ledger) -> None
     ledger.reply(10, vid="graph-noreply-1")
     asked: list[str] = []
     poster = _Poster()
-    _tick(ledger, poster, lambda ref: asked.append(ref) or True)
+    _tick(ledger, poster, lambda ref, **_ids: asked.append(ref) or True)
     assert asked == []
     assert [c[2]["kind"] for c in poster.calls if c[2]["kind"] == "no_reply"] == []
 
@@ -77,14 +79,14 @@ def test_a_late_seat_reply_that_arrives_first_means_no_hand_over(ledger) -> None
 def test_a_hand_over_that_fails_falls_back_to_smds_alarm(ledger) -> None:
     _plant()
     poster = _Poster()
-    _tick(ledger, poster, lambda _ref: False)
+    _tick(ledger, poster, lambda _ref, **_ids: False)
     assert [c[2]["kind"] for c in poster.calls] == ["no_reply"]
 
 
 def test_a_hand_over_that_raises_falls_back_to_smds_alarm(ledger) -> None:
     _plant()
 
-    def boom(_ref: str) -> bool:
+    def boom(_ref: str, **_ids) -> bool:
         raise OSError("broker socket gone")
 
     poster = _Poster()
@@ -130,7 +132,7 @@ def test_a_slow_broker_stops_the_offers_and_the_rest_go_to_smd(ledger) -> None:
     clock = {"t": 0.0}
     asked: list[str] = []
 
-    def slow(ref: str) -> bool:
+    def slow(ref: str, **_ids) -> bool:
         asked.append(ref)
         clock["t"] += rc.TICK_BUDGET_SECONDS  # the first offer eats the whole budget
         return True
@@ -152,9 +154,9 @@ def test_a_held_request_with_no_task_is_handed_over_and_not_posted(ledger) -> No
     ledger.row("REPLY_HELD", 40, message_id="graph-noreply-1", reason="fabrication")
     asked: list[str] = []
     poster = _Poster()
-    landed, store = _tick(ledger, poster, lambda ref: asked.append(ref) or True)
+    landed, store = _tick(ledger, poster, lambda ref, **_ids: asked.append(ref) or True)
     assert asked == [IMID] and poster.calls == [] and landed == 0
-    _tick(ledger, poster, lambda ref: asked.append(ref) or True, store=store)
+    _tick(ledger, poster, lambda ref, **_ids: asked.append(ref) or True, store=store)
     assert asked == [IMID] and poster.calls == []  # handed means done
 
 
@@ -169,7 +171,7 @@ def test_a_held_request_not_handed_is_not_posted_and_is_offered_again(
     ledger.row("REPLY_HELD", 40, message_id="graph-noreply-1", reason="identity")
     asked: list[str] = []
 
-    def refuse(ref: str) -> bool:
+    def refuse(ref: str, **_ids) -> bool:
         asked.append(ref)
         return False
 
@@ -185,7 +187,7 @@ def test_a_hold_queued_for_release_still_alarms_smd_when_not_handed(ledger) -> N
     _plant()
     ledger.row("REPLY_HELD", 40, message_id="graph-noreply-1", held_for_release=True)
     poster = _Poster()
-    _tick(ledger, poster, lambda _ref: False)
+    _tick(ledger, poster, lambda _ref, **_ids: False)
     assert [c[2]["kind"] for c in poster.calls] == ["no_reply"]
     assert "held" not in poster.calls[0][2]
 
@@ -215,7 +217,7 @@ def test_a_request_the_broker_answered_after_a_held_reply_is_neither_carded_nor_
     _broker_reply(ledger, 20)
     asked: list[str] = []
     poster = _Poster()
-    _tick(ledger, poster, lambda ref: asked.append(ref) or True)
+    _tick(ledger, poster, lambda ref, **_ids: asked.append(ref) or True)
     assert asked == [] and [c for c in poster.calls if c[2]["kind"] == "no_reply"] == []
 
 
@@ -231,5 +233,5 @@ def test_a_broker_send_that_did_not_answer_this_email_still_hands_it_over(ledger
     _plant()
     _broker_reply(ledger, 20, **extra)
     asked: list[str] = []
-    _tick(ledger, _Poster(), lambda ref: asked.append(ref) or True)
+    _tick(ledger, _Poster(), lambda ref, **_ids: asked.append(ref) or True)
     assert asked == [IMID]

@@ -22,7 +22,7 @@ below; `migrations/0085_operator_stop_clears.sql`; overlay
 Two distinct defects, one mechanical and one operational:
 
 1. **The trip (mechanical).** Real inbound client mail drove multi-matter
-   turns. The agent passed matter **numbers** (10006, 202248, 200285) to
+   turns. The agent passed matter **numbers** (93003, 980404, 976820) to
    `/matters/{id}` paths; Smokeball 404'd three times in one burst; Hermes'
    MCP-client circuit - which is **derivative**, bumping on any error result
    (`mcp_tool.py:3446`, pinned by the overlay's `test_connector_signatures.py`)

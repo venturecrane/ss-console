@@ -25,7 +25,7 @@ class _Fake:
 
     def __init__(self, calendars: dict[str, list[dict]], numbers: dict[str, str] | None = None, lag: int = 0) -> None:
         self.calendars = {m: list(rows) for m, rows in calendars.items()}
-        self.numbers = numbers or {M1: "200213", M2: "200214"}
+        self.numbers = numbers or {M1: "932101", M2: "932102"}
         self.lag = lag
         self.deleted: dict[str, int] = {}  # event id -> reads until it shows deleted
         self.refuse: dict[str, int] = {}  # event id -> HTTP status the DELETE answers
@@ -72,7 +72,7 @@ def test_prepare_reads_vendor_facts_and_deletes_nothing() -> None:
     assert out["events"][0] == {
         "event_id": "e1",
         "matter_id": M1,
-        "matter_number": "200213",
+        "matter_number": "932101",
         "subject": "Old deadline",
         "start_time": "2026-01-05T00:00:00Z",
     }
@@ -105,7 +105,7 @@ def test_prepare_pages_past_500() -> None:
     assert offsets == [0, event_delete._PAGE]
 
 
-@pytest.mark.parametrize("bad", [[], None, "x", ["10006"], [""]])
+@pytest.mark.parametrize("bad", [[], None, "x", ["93003"], [""]])
 def test_prepare_refuses_bad_matter_lists_before_any_call(bad) -> None:
     fake = _Fake({})
     with pytest.raises(EventDeletionRefused):
@@ -182,7 +182,7 @@ def test_a_hand_composed_manifest_deletes_nothing() -> None:
         {
             "event_id": "e1",
             "matter_id": M1,
-            "matter_number": "200213",
+            "matter_number": "932101",
             "subject": "Lunch",
             "start_time": "2026-01-05T00:00:00Z",
         }
@@ -197,7 +197,7 @@ def test_an_event_on_another_matter_is_skipped() -> None:
         {
             "event_id": "e1",
             "matter_id": M1,
-            "matter_number": "200213",
+            "matter_number": "932101",
             "subject": "Old deadline",
             "start_time": "2026-01-05T00:00:00Z",
         }
@@ -218,7 +218,7 @@ def test_recurring_event_is_never_deleted_even_if_listed() -> None:
     entry = {
         "event_id": "r1",
         "matter_id": M1,
-        "matter_number": "200213",
+        "matter_number": "932101",
         "subject": "Old deadline",
         "start_time": "2026-01-05T00:00:00Z",
     }
@@ -250,7 +250,7 @@ def test_over_the_cap_refuses_before_any_call() -> None:
     [
         [],
         None,
-        [{"event_id": "e1", "matter_id": "10006"}],
+        [{"event_id": "e1", "matter_id": "93003"}],
         [{"event_id": "../x", "matter_id": M1}],
         [{"event_id": "e1", "matter_id": M1}, {"event_id": "e1", "matter_id": M1}],
     ],

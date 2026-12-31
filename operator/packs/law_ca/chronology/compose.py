@@ -140,7 +140,7 @@ def _run(ctx: Ctx, key: str, reads: list[Any], version: str) -> tuple[dict[str, 
     return reply, (ctx.kept(made) if made is not None else None), common.usage(reply)
 
 
-#: The last lines of a repair's problems: it ends with a file, or with its reason (201146, 2026-12-10: a repair
+#: The last lines of a repair's problems: it ends with a file, or with its reason (2026-12-10: a repair
 #: ran 10 turns and 44 seconds and left nothing, and the hold said only that no file was written).
 REPAIR_ENDING = (
     f"End with {ANSWER}. If you cannot make it, write reason.txt in the same folder instead, one line saying what "

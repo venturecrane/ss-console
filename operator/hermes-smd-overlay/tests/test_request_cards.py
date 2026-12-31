@@ -134,6 +134,11 @@ def _request(minutes_ago: float = 60, **overrides) -> dict:
     return row
 
 
+def _ended(minutes_ago: float = 60) -> dict:
+    """The request, its turn over by itself soon after: a job it started is then what the turn left the email to."""
+    return _request(minutes_ago, turn_ended_at=_epoch(minutes_ago - 1))
+
+
 def _decide(ledger: _Ledger, requests, done=(), now=NOW) -> list[dict]:
     conn = ledger.ro()
     try:
@@ -345,22 +350,22 @@ def test_a_held_reply_with_no_task_is_carded_held(ledger) -> None:
 def test_a_held_reply_with_a_task_or_a_sent_reply_gets_no_no_reply_card(ledger) -> None:
     ledger.row("REPLY_HELD", 40, message_id=VID, reason="fabrication")
     ledger.task("drafting_tasks", "running", 10)
-    assert "no_reply" not in _kinds(_decide(ledger, [_request(45)]))
+    assert "no_reply" not in _kinds(_decide(ledger, [_ended(45)]))
     other = _Ledger(ledger.path.parent / "audit2.db")
     other.row("REPLY_HELD", 40, message_id=VID, reason="fabrication")
     other.reply(20)
-    assert "no_reply" not in _kinds(_decide(other, [_request(45)]))
+    assert "no_reply" not in _kinds(_decide(other, [_ended(45)]))
 
 
 def test_a_queued_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> None:
     ledger.task("demand_tasks", "running", 10)
-    assert _decide(ledger, [_request(60)]) == []
+    assert _decide(ledger, [_ended(60)]) == []
     ledger.conn.execute(
         "UPDATE demand_tasks SET state='failed', updated_at=?, reason=?",
         (_ts(5), "Quote check failed: page 4 of the records"),
     )
     ledger.conn.commit()
-    cards = _decide(ledger, [_request(60)])
+    cards = _decide(ledger, [_ended(60)])
     assert _kinds(cards) == ["task_done"]
     assert cards[0]["task"] == {
         "work_kind": "demand",
@@ -383,10 +388,10 @@ def test_a_drafting_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -> 
     """FALSIFIER: drop "drafting" from WORK_KINDS and a queued drafting job
     neither suppresses the no-reply alarm nor cards when it ends."""
     ledger.task("drafting_tasks", "running", 10)
-    assert _decide(ledger, [_request(60)]) == []
+    assert _decide(ledger, [_ended(60)]) == []
     ledger.conn.execute("UPDATE drafting_tasks SET state='delivered', updated_at=?", (_ts(4),))
     ledger.conn.commit()
-    cards = _decide(ledger, [_request(60)])
+    cards = _decide(ledger, [_ended(60)])
     assert _kinds(cards) == ["task_done"]
     assert cards[0]["task"] == {
         "work_kind": "drafting",
@@ -421,10 +426,10 @@ def test_a_litigation_task_suppresses_the_alarm_and_cards_when_it_ends(ledger) -
     neither suppresses the no-reply alarm nor cards when it ends."""
     _litigation_table(ledger)
     _litigation_task(ledger, "running", 10)
-    assert _decide(ledger, [_request(60)]) == []
+    assert _decide(ledger, [_ended(60)]) == []
     ledger.conn.execute("UPDATE litigation_tasks SET state='delivered', updated_at=?", (_ts(4),))
     ledger.conn.commit()
-    cards = _decide(ledger, [_request(60)])
+    cards = _decide(ledger, [_ended(60)])
     assert _kinds(cards) == ["task_done"]
     assert cards[0]["task"] == {
         "work_kind": "litigation",
@@ -466,7 +471,7 @@ def test_a_records_task_suppresses_the_alarm_and_cards_with_its_matter(ledger) -
         ),
     )
     ledger.conn.commit()
-    assert _decide(ledger, [_request(60)]) == []
+    assert _decide(ledger, [_ended(60)]) == []
     # Its reply waits for SMD: carded at once as held, with the reason, so SMD
     # knows to review (the console's states are delivered, failed and held).
     ledger.conn.execute(
@@ -474,7 +479,7 @@ def test_a_records_task_suppresses_the_alarm_and_cards_with_its_matter(ledger) -
         (_ts(8),),
     )
     ledger.conn.commit()
-    held = _decide(ledger, [_request(60)])
+    held = _decide(ledger, [_ended(60)])
     assert _kinds(held) == ["task_done"]
     assert held[0]["task"] == {
         "work_kind": "records",
@@ -486,7 +491,7 @@ def test_a_records_task_suppresses_the_alarm_and_cards_with_its_matter(ledger) -
     # SMD released it: the delivered card follows the held one.
     ledger.conn.execute("UPDATE records_tasks SET state='delivered', updated_at=?", (_ts(4),))
     ledger.conn.commit()
-    cards = _decide(ledger, [_request(60)], done={held[0]["card_key"]})
+    cards = _decide(ledger, [_ended(60)], done={held[0]["card_key"]})
     assert _kinds(cards) == ["task_done"]
     assert cards[0]["task"]["work_kind"] == "records" and cards[0]["task"]["state"] == "delivered"
     assert cards[0]["card_key"] != held[0]["card_key"]
@@ -522,7 +527,7 @@ def test_every_drafting_reason_leaves_as_a_console_valid_token_or_nothing(ledger
     text after it never leaves the seat. FALSIFIER: send job["reason"] raw and
     the console refuses the card (and the tail can name a document)."""
     ledger.task("drafting_tasks", "held", 3, reason=reason)
-    cards = _decide(ledger, [_request(60)])
+    cards = _decide(ledger, [_ended(60)])
     assert _kinds(cards) == ["task_done"]
     token = cards[0]["task"]["reason"]
     assert token is None or _CONSOLE_TOKEN_RE.match(token), token
@@ -555,7 +560,7 @@ def test_a_seat_with_only_the_older_task_tables_still_decides(tmp_path) -> None:
             "reason TEXT)"
         )
     led.task("demand_tasks", "delivered", 3)
-    assert _kinds(_decide(led, [_request(60)])) == ["task_done"]
+    assert _kinds(_decide(led, [_ended(60)])) == ["task_done"]
 
 
 def test_late_reply_after_the_alarm_is_still_carded(ledger) -> None:
@@ -908,10 +913,10 @@ def test_a_resumed_task_cards_its_new_ending(ledger) -> None:
     first ending's key is already done."""
     _attempt_column(ledger)
     ledger.task("demand_tasks", "failed", 30)
-    first = _decide(ledger, [_request(60)])
+    first = _decide(ledger, [_ended(60)])
     assert _kinds(first) == ["task_done"] and first[0]["task"]["state"] == "failed"
     _end(ledger, "delivered", 2, attempt=2)
-    second = _decide(ledger, [_request(60)], done={first[0]["card_key"]})
+    second = _decide(ledger, [_ended(60)], done={first[0]["card_key"]})
     assert _kinds(second) == ["task_done"]
     assert second[0]["task"]["state"] == "delivered"
     assert second[0]["card_key"] == rc.task_done_key(VID, "delivered", 2)
@@ -925,18 +930,18 @@ def test_a_same_state_note_does_not_card_one_ending_twice(ledger) -> None:
     rewrites updated_at) re-sends the delivered card."""
     _attempt_column(ledger)
     ledger.task("demand_tasks", "delivered", 30)
-    first = _decide(ledger, [_request(60)])
+    first = _decide(ledger, [_ended(60)])
     ledger.conn.execute("UPDATE demand_tasks SET updated_at=?", (_ts(1),))
     ledger.conn.commit()
-    assert _decide(ledger, [_request(60)], done={first[0]["card_key"]}) == []
+    assert _decide(ledger, [_ended(60)], done={first[0]["card_key"]}) == []
 
 
 def test_a_task_that_fails_again_after_a_resume_cards_again(ledger) -> None:
     _attempt_column(ledger)
     ledger.task("demand_tasks", "failed", 30)
-    first = _decide(ledger, [_request(60)])
+    first = _decide(ledger, [_ended(60)])
     _end(ledger, "failed", 5, attempt=2)
-    again = _decide(ledger, [_request(60)], done={first[0]["card_key"]})
+    again = _decide(ledger, [_ended(60)], done={first[0]["card_key"]})
     assert _kinds(again) == ["task_done"]
     assert again[0]["card_key"] == rc.task_done_key(VID, "failed", 2)
 
@@ -944,7 +949,7 @@ def test_a_task_that_fails_again_after_a_resume_cards_again(ledger) -> None:
 def _decide_at(ledger: _Ledger, done: set[str], done_at: dict[str, float]) -> list[dict]:
     conn = ledger.ro()
     try:
-        return rc.decide([_request(60)], conn, done, NOW, done_at=done_at)
+        return rc.decide([_ended(60)], conn, done, NOW, done_at=done_at)
     finally:
         conn.close()
 
@@ -973,7 +978,7 @@ def test_a_legacy_card_does_not_cover_a_later_resumed_ending(ledger) -> None:
 def test_a_legacy_card_without_a_landing_time_covers_everything(ledger) -> None:
     _attempt_column(ledger)
     ledger.task("demand_tasks", "delivered", 2)
-    assert _decide(ledger, [_request(60)], done={rc.card_key(VID, "task_done")}) == []
+    assert _decide(ledger, [_ended(60)], done={rc.card_key(VID, "task_done")}) == []
 
 
 def test_a_ledger_without_the_attempt_column_reads_as_attempt_one(ledger) -> None:
@@ -1198,6 +1203,7 @@ def test_a_follow_up_on_a_held_task_is_carded_at_once_with_the_persons_words(led
     # carried what the person said and nothing said the job was held.
     _hold_medchron(ledger, 30)
     first = _thread(120, VID, IMID, "I would like a med chron run on client Dana Example.")
+    first["turn_ended_at"] = _epoch(119)
     follow = _thread(
         10, "graph-msg-2", "<def@firm.example>", "Just leave it out of the chronology."
     )

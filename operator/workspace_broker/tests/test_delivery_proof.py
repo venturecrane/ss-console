@@ -185,7 +185,7 @@ def _held_row(db: str, ts: str, meta: dict) -> None:
 
 def test_reply_status_counts_the_holds_in_that_tasks_own_wake_since_the_watch(tmp_path):
     """A held reply claims no bound row; the watch pages on this count
-    (A&P 201167, 2026-10-20). FALSIFIER: drop "holds" from the verb."""
+    (A&P, 2026-10-20). FALSIFIER: drop "holds" from the verb."""
     broker = _broker(tmp_path)
     db = str(broker.audit_db_path)
     mine = {"wake_kind": "negotiation_task", "wake_task_id": "01N", "reason": "output_checklist"}

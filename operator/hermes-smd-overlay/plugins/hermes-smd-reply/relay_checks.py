@@ -45,6 +45,7 @@ from shared import (
     rules_by_hand,
     spec_gate,
     turn_says,
+    whole_email,
 )
 
 from . import binding, held_notice, limit_check, notice, relay, task_reply, working_drafts
@@ -192,6 +193,12 @@ def duplicate_and_code_sent(
         _plugin._held("duplicate_reply", origin)
         # The reply already went out (or is queued): this draft is a copy of
         # an answer the person has, not something left for review.
+        _plugin._discard_drafts([draft_id])
+        return None
+    if bound is None and whole_email.with_workspace(getattr(origin, "message_id", "")):
+        # (0d) Someone else finishes this email and sends its one reply (``shared.whole_email``): a draft made all the
+        # same, past the refusal at the call, is no second one.
+        _plugin._held("duplicate_reply", origin)
         _plugin._discard_drafts([draft_id])
         return None
     if bound is not None and task_reply.code_sent(session_id, bound.as_request()):

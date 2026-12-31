@@ -20,9 +20,8 @@ What this module does, all by code:
   email to a running draft, but the thread also holds filed documents of that
   class): the email is submitted as well, so the filed documents are revised
   or held for SMD (``also_submit``). The reply then says the submit's sentence.
-* The broker holding an email for SMD's hand (``HAND_CODES``): the one sentence
-  SMD's own follow-up gets, "Let me look into that. I'll reply in this thread.",
-  only when the broker recorded it as work SMD owes; else nothing about it.
+* The broker holding an email for SMD's hand (``HAND_CODES``): nothing is said
+  about it; the person's next message is the changed document.
 * An addition to a draft whose job had already ended DELIVERED (2026-12-02,
   ``submit_delivered``): the email is about the filed document, so code submits
   it with that job's matter and class (the broker revises it in place, or holds
@@ -57,8 +56,6 @@ HAND_CODES = frozenset(
         "revision_partly_filed",
     }
 )
-#: What the Operator says when the follow-up is SMD's: it owns it, names no one.
-LOOK_INTO_SAY = "Let me look into that. I'll reply in this thread."
 #: An addition's results after which the email was about the running draft too.
 _CARRIED = frozenset({"applied", "compose_started"})
 
@@ -161,20 +158,10 @@ def queued_say(resp: dict[str, Any], acknowledgment: Callable[..., str], none: s
     )
 
 
-def hand_say(code: str, smd_told: bool, none: str) -> str | None:
-    """The sentence for an SMD-hand hold, ``none`` when it was not recorded as
-    owed, or None for any other code."""
-    if code not in HAND_CODES:
-        return None
-    return LOOK_INTO_SAY if smd_told else none
-
-
 __all__ = [
     "HAND_CODES",
-    "LOOK_INTO_SAY",
     "NEXT_SUBMIT",
     "also_submit",
-    "hand_say",
     "queued_say",
     "reach_underway",
     "submit_delivered",

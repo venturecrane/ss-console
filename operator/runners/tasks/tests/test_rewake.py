@@ -1,6 +1,6 @@
 """`jobs rewake`: one stopped DELIVER turn started again under a new id.
 
-The A&P 201167 alert (2026-10-20) was held by the send check, nothing went,
+The A&P alert (2026-10-20) was held by the send check, nothing went,
 and re-arming its wake did nothing because the gateway drops a reused
 handoff_id. These pin the supported re-send: a numbered id, the same stored
 task, a fresh reply watch that pages again if the re-send also goes unsent,

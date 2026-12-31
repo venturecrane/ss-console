@@ -338,9 +338,7 @@ def test_on_a_switched_seat_a_class_less_ask_with_no_matter_asks_nothing(broker_
     _email()
     out = json.loads(mod.drafting_task_submit({}))
     assert (
-        out["code"] == "matter_number_missing"
-        and out["say"] == mod.drafting_filed.LOOK_INTO_SAY
-        and client.envelopes == []
+        out["code"] == "matter_number_missing" and out["say"] == "none" and client.envelopes == []
     )
 
 
@@ -681,7 +679,7 @@ def test_an_smd_side_refusal_the_broker_recorded_is_the_normal_acknowledgment(
         "accepted": False,
         "code": code,
         "say": "none",
-        "instruction": mod.NONE_INSTRUCTION,
+        "instruction": mod.HAND_OVER_INSTRUCTION,
         "forbid": {"matter": "4417", "words": ["discovery responses", "responses"]},
     }
 
@@ -738,11 +736,8 @@ def test_a_second_matter_in_one_email_is_looked_into_never_sent_back(drafting, m
         matter_number="1002",
         document_class="mediation_brief",
     )
-    assert out == {
-        "accepted": False,
-        "code": "second_matter",
-        "say": "Let me look into that. I'll reply in this thread.",
-    }
+    assert out["accepted"] is False and out["code"] == "second_matter"
+    assert out["say"] == "none" and out["instruction"] == mod.HAND_OVER_INSTRUCTION
     assert TASK not in raw
 
 

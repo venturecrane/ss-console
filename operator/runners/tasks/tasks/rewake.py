@@ -1,7 +1,7 @@
 """`jobs rewake <job_id> --by WHO --why WHY [--lane WORK_KIND] [--again]`: start
 one finished job's DELIVER turn again, so the email it owed goes out.
 
-The case it exists for (A&P 201167, 2026-10-20): a negotiation alert's turn
+The case it exists for (A&P, 2026-10-20): a negotiation alert's turn
 ended with its reply held by the outgoing-email check, nothing was sent, and
 the reply watch paged twenty minutes later. Setting the stored wake back to
 pending did nothing: ``dispatch_wakes`` posted the same ``handoff_id``

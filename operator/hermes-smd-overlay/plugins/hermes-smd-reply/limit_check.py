@@ -3,9 +3,9 @@
 The Operator told an attorney "I cannot attach files to this reply" and then
 "my document reader cannot open that format ... This is a limit of how I read
 files". The owner's rule: the Operator never states a limit of its own to a
-person; it says ``reply_could_not.LOOK_INTO`` and SMD does the work, paged by
-that sentence's ``looking_into`` code on the sent row. A reply to anyone but
-SMD that states one is held with the sentence to use, under the same redraft
+person; it sends nothing and hands the email over
+(``shared.silence.HAND_OVER``). A reply to anyone but
+SMD that states one is held with that instruction, under the same redraft
 cap as step 5a, counted on its own (``turn_says.limit_hold``); past it the hold
 stands and pages SMD.
 

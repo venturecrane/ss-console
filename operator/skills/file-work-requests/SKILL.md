@@ -123,8 +123,8 @@ Read the matter number and/or the client's name from HER words.
 3. Both: they must agree on one matter.
 
 Exactly one matter: go on. None, several, or the two facts disagreeing: write
-nothing for it and write "Let me look into that. I'll reply in this thread." as
-its own paragraph in its place. Never ask which one, and never guess it.
+nothing for it and hand the email over: send no reply to it, do the other acts it asks
+for, and call `hand_over_email` with a short note of what you did and what is left. Never ask which one, and never guess it.
 
 ### 2. The letters
 

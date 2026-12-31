@@ -300,11 +300,10 @@ def _pass(
         # Once per request: an owed row SMD closed by hand is not opened again.
         if pid in ever_owed:
             continue
-        ref = sorted(refs)[0] if refs else ""
-        line = detail(pid, *asks[pid])
-        if smd_owed.record(
-            db_path, append, KIND, ref, line, alert_detail=alert_detail(pid), envelope={"proposal_id": pid}
-        ):
+        rfc, graph_id = (next((r for r in sorted(refs) if ("@" in r) is wanted), "") for wanted in (True, False))
+        line, told = detail(pid, *asks[pid]), alert_detail(pid)
+        fields: dict[str, Any] = {"envelope": {"proposal_id": pid}, "request_graph_id": graph_id}
+        if smd_owed.record(db_path, append, KIND, rfc or graph_id, line, alert_detail=told, **fields):
             counts["owed"] += 1
     # A request withdrawn because its card never left the seat stays owed: SMD
     # never saw it, and the person was told the Operator would look into it.

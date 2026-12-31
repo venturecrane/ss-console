@@ -684,12 +684,12 @@ def test_a_question_not_in_the_guide_is_handed_to_smd_with_the_fixed_sentence(
     _turn("s-1", "m-1")
     raw = plugin._help_note_handler({"kind": "not_in_guide"}, session_id="s-1")
     out = json.loads(raw)
-    assert out == {"recorded": True, "say": plugin.help_guide.NOT_IN_GUIDE_SAY}
+    assert out["recorded"] is True and out["say"] == "none"
     assert sent[0]["action"] == "smd_owed_record" and sent[0]["kind"] == "help_question"
     assert sent[0]["request_ref"]
     told["smd_told"] = False
     again = json.loads(plugin._help_note_handler({"kind": "not_in_guide"}, session_id="s-1"))
-    assert again["say"] == "none"
+    assert again["say"] == "none" and again["instruction"] != out["instruction"]
     told["smd_told"] = True
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(raw) == ("ok", None)

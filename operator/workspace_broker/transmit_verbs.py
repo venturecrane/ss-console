@@ -496,13 +496,16 @@ def msgraph(broker: BrokerContext, action: str, request: dict[str, Any], _pid: i
         # a second time. Refused (and so audited) before anything is fetched.
         if db_path and bound_replies.claimed_for_graph_id(str(db_path), str(payload.get("message_id") or "")):
             raise MsGraphRefused("that email has already had its bound reply; this reply would answer it twice")
+        # The turn handed this email over: whoever has it sends its one reply (email_handed.hand_over_email).
+        if handed.handed(str(db_path) if db_path else None, str(payload.get("message_id") or "")):
+            raise MsGraphRefused("that email was handed over; its reply is not this turn's to send")
         sent = promised(payload)
         words = f"{payload.get('comment') or ''}\n{_text_of(payload.get('html'))}"
         rule_said.answered(str(db_path) if db_path else None, str(payload.get("message_id") or ""), words)
         return sent
 
     # Imported here, as hand_reply is above: the module reads the overlay's classifier (promise_owed.py).
-    from . import promise_owed, rule_said
+    from . import handed, promise_owed, rule_said
 
     # The owed row is written last before the vendor call, after the bound-reply check, so a refused reply owes nothing.
     promised = promise_owed.guarded(broker, action, request, ops.reply)

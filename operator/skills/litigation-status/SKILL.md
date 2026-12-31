@@ -188,8 +188,8 @@ It has a tool of its own, `staff_reassign`, and it takes two emails: the ask, an
    for, each value with the person's exact words copied from the email: who the cases move
    `from` and `to`, `attorneys` when only one attorney's cases move, `litigation_only`,
    `statuses`, `all_events`, `when`. People write as they please, so read what they mean:
-   "dana is taking over pat's litigation files, leave 200456 with pat" is from Pat, to
-   Dana, litigation only, leaving 200456. **Every case they want left alone goes in
+   "dana is taking over pat's litigation files, leave 935993 with pat" is from Pat, to
+   Dana, litigation only, leaving 935993. **Every case they want left alone goes in
    `leave`**, however they put it, and the only cases to move go in `keep_to`; `case` is
    just the case's number or its client's name. A limit no field has ("not the ones in
    trial") goes in `other_limit_words`. Never drop a limit, and never ask the person to
@@ -216,9 +216,9 @@ for this seat.
 
 1. **Read the scope** from the sender's own words: every case, the sender's own files,
    the attorneys named, the paralegals named, or both. When the email names someone and
-   you cannot tell whether it asks for a list at all, submit nothing and write "Let me
-   look into that. I'll reply in this thread." as its own paragraph in its place; answer
-   the rest of the email as usual. Never ask.
+   you cannot tell whether it asks for a list at all, submit nothing and hand the email over:
+   send no reply to it, do the other acts it asks for, and call `hand_over_email` with a
+   short note of what you did and what is left. Never ask.
    **What the list shows.** When the email names the things it wants on the list, and they
    are the complaint, service or answers and nothing about discovery, pass `columns: court`
    with those exact words in `columns_words`; otherwise leave it out, and the list has

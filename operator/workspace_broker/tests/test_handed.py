@@ -174,12 +174,13 @@ def test_the_database_refuses_a_second_hand_over_row_for_an_email(ledger, proofs
         conn.close()
 
 
-def test_an_email_smd_already_owes_by_hand_is_not_handed_over(ledger, proofs) -> None:
+def test_a_part_smd_owes_by_hand_does_not_keep_the_email_from_being_handed_over(ledger, proofs) -> None:
+    """SMD being on one part says nothing of who sends the email's reply (2026-12-30)."""
     db, append, _pages = ledger
     _refuse(db, append, code="filing_target")
     proofs("change_to_filed")
     _refuse(db, append)
-    assert [r["taker"] for r in _rows(db)] == ["", ""]
+    assert [r["taker"] for r in _rows(db)] == ["", "workspace"]
 
 
 def test_a_could_not_is_final_for_that_email(ledger, proofs) -> None:

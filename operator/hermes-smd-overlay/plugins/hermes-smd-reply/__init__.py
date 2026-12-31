@@ -125,7 +125,6 @@ from shared.customer_config import CustomerConfig, CustomerConfigError
 from shared.pending_acts import PENDING_ACTS
 from shared.recipient_classifier import RecipientClass, classify_recipients_typed
 from shared.secrets import get_secret
-from shared.tool_registration import register_wrapped_tool
 from shared.workspace_broker import request as _broker_request
 
 from . import (
@@ -539,7 +538,7 @@ def _held(reason: str, origin: inbound.InboundOrigin, **extra: Any) -> None:
     # reads and NEVER into the row, which records rule names only.
     detail = extra.pop("_detail", "")
     recipient, device = _reply_recipient(origin)
-    # ss-console 2026-10-20 (A&P 201167): a job's wake turn whose reply is held
+    # ss-console 2026-10-20 (A&P): a job's wake turn whose reply is held
     # names the job, so the daemon's reply watch can page on the hold itself
     # instead of twenty minutes later on the absence of a send. The session id
     # alone is hermes' own and cannot be traced back to the wake.
@@ -2197,8 +2196,8 @@ def _end_of_turn_text(
     line, else the text reply."""
     if _deliver_job_reply(session_id) != "none":
         return
-    if origin is not None and getattr(origin, "message_id", ""):
-        _TEXT_SEEN.claim(origin.message_id)
+    if email := turn_over.closing(origin, response):
+        _TEXT_SEEN.claim(email)
     try:
         act = _deliver_owed_act(session_id, pending=pending, origin=origin)
     except Exception as exc:  # noqa: BLE001
@@ -2285,7 +2284,7 @@ def _end_of_turn(session_id: str, email: str, origin: Any, attempted: bool, *res
     try:
         _end_of_turn_settle(session_id, origin, attempted, *rest)
     finally:
-        turn_over.note(email, session_id, attempted or _REPLIED.committed(email))
+        turn_over.note(email, session_id, attempted or _REPLIED.committed(email), rest[-1])
 
 
 def on_turn_end(**kwargs: Any) -> None:
@@ -2499,18 +2498,8 @@ def register(ctx) -> None:
     _LIMITER = relay.RateLimiter()
     _start_held_release()
     _INFRA_READY = True
-    # The verified reply binding's one tool (binding.py). It names an email,
-    # never a person; the broker decides who that is.
-    register_wrapped_tool(
-        ctx,
-        name=binding.TOOL_NAME,
-        toolset="reply",
-        schema=binding.TOOL_SCHEMA,
-        handler=binding.handle_tool,
-        requires_env=["SMD_WORKSPACE_BROKER_SOCKET"],
-        description=binding.TOOL_DESCRIPTION,
-        emoji="",
-    )
+    binding.register(ctx)
+    turn_over.register(ctx)  # the one act that leaves an email to someone else
     ctx.register_hook("pre_llm_call", on_pre_llm_call)
     ctx.register_hook("pre_tool_call", on_pre_tool_call)
     ctx.register_hook("post_tool_call", on_post_tool_call)

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from shared import inbound, provenance, reply_could_not, work_kind_proofs
+from shared import inbound, provenance, silence, work_kind_proofs
 from tests.conftest import FakePluginContext, load_plugin, write_seat_yaml
 from tests.email_turn import email_arrived, open_email
 
@@ -155,13 +155,11 @@ def test_on_a_switched_seat_an_email_turn_keeps_every_other_call(
     assert _call(fence, tool, args) is None
 
 
-def test_the_refusal_names_the_submit_and_leaves_only_the_promise(fence) -> None:
-    """After the refusal the model can submit, or send the promise; the promise is a could-not reply, so the
-    broker sends it only with its hand-over written."""
+def test_the_refusal_names_the_submit_and_else_hands_the_email_over(fence) -> None:
+    """After the refusal the model can submit, or leave the email unanswered, which hands it over."""
     assert "drafting_task_submit" in fence.REFUSAL
     assert "document_class out" in fence.REFUSAL
-    assert reply_could_not.LOOK_INTO in fence.REFUSAL
-    assert reply_could_not.classify(reply_could_not.LOOK_INTO)
+    assert silence.HAND_OVER in fence.REFUSAL
     assert "Nothing was made or filed" in fence.REFUSAL
 
 

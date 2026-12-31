@@ -340,7 +340,7 @@ def test_atoms_are_bounded_and_deduplicated(tmp_path):
 
 # ---------------------------------------------------------------------------
 # Bare-digit matter numbers (ss#2458). A&P's numbers are plain digit runs
-# ("201537", "4853"); before the second acceptance branch, _record_entries
+# ("979788", "4013"); before the second acceptance branch, _record_entries
 # dropped every such record AT SEEDING and the handoff delivered nothing for
 # that firm. The branch is safe at this seam only: the value was produced by
 # the writer's own connector pull and is consumed by structured add_record
@@ -352,13 +352,13 @@ def test_a_bare_digit_record_is_accepted(tmp_path):
     _write(
         tmp_path,
         records=[
-            {"matterNumber": "201537", "dates": ["2026-08-29"]},
-            {"matterNumber": "4853", "dates": ["2026-09-02"]},
+            {"matterNumber": "979788", "dates": ["2026-08-29"]},
+            {"matterNumber": "4013", "dates": ["2026-09-02"]},
         ],
     )
     assert _take(tmp_path)["records"] == [
-        {"matterNumber": "201537", "dates": ["2026-08-29"]},
-        {"matterNumber": "4853", "dates": ["2026-09-02"]},
+        {"matterNumber": "979788", "dates": ["2026-08-29"]},
+        {"matterNumber": "4013", "dates": ["2026-09-02"]},
     ]
 
 

@@ -290,18 +290,6 @@ def test_a_seat_that_authors_held_notice_keeps_its_own_cap(mod: Any) -> None:  #
     )
 
 
-def test_the_hand_off_sentence_is_a_required_block(mod: Any) -> None:  # noqa: F811
-    """SMD learns of the question from the broker's record, not the reply's
-    wording (owner's ruling, 2026-11-19), so the sentence need not read as a
-    could-not reply; it must still go exactly, as its own paragraph."""
-    help_guide = load_plugin("hermes-smd-initiation").help_guide
-    assert "operator_help_note" in mod.relay_checks.SAY_TOOLS
-    origin = _email()
-    _note(mod, "operator_help_note", {"recorded": True, "say": help_guide.NOT_IN_GUIDE_SAY})
-    assert _check(mod, origin, text=help_guide.NOT_IN_GUIDE_SAY) is True
-    assert _check(mod, origin, text="I'm not sure. " + help_guide.NOT_IN_GUIDE_SAY) is False
-
-
 def test_tier_one_holds_a_firm_reply_on_a_turn_with_no_say(mod: Any) -> None:  # noqa: F811
     """Review 2026-11-19: 13 of 32 real leaks were on turns with no fixed
     sentence, where the check never ran. FALSIFIER: run it only on say turns."""

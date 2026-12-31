@@ -18,7 +18,7 @@ from dataclasses import replace
 
 import pytest
 
-from shared import act_broker, firm_question, reply_reader, rule_dispatch, smd_owed
+from shared import act_broker, firm_question, reply_reader, rule_dispatch, silence, smd_owed
 from shared.inbound import SESSION_INBOUND_ORIGIN, SESSION_TAINT
 from shared.pending_acts import PENDING_ACTS, WHICH_QUESTION
 from tests.conftest import load_plugin
@@ -36,8 +36,8 @@ ACT = "7f3a2c1d"
 OTHER = "0b91ee42"
 RULE = "5e1f00aa"
 LINES = {
-    ACT: 'Delete 1 calendar event on matter 200213 ("Old deadline"). Should I go ahead?',
-    OTHER: 'Delete 1 calendar event on matter 200977 ("Status hearing"). Should I go ahead?',
+    ACT: 'Delete 1 calendar event on matter 932101 ("Old deadline"). Should I go ahead?',
+    OTHER: 'Delete 1 calendar event on matter 943883 ("Status hearing"). Should I go ahead?',
 }
 
 #: Wording that tells a person how to write to the Operator (Product Definition: they never learn how).
@@ -186,9 +186,9 @@ SIGNED = (
     "Sure, thanks!\n\nDana Whitfield\nPartner | Example Law, LLP\n(555) 010-0199\n"
     "This email may be privileged.\n\n"
     "From: Operator <ops@firm.com>\nSent: Thursday, August 21, 2026 6:04 PM\n"
-    f"To: Sarah Quill <{PARALEGAL}>; Dana Whitfield <{SECOND_ADMIN}>\nSubject: RE: 200213\n\n"
+    f"To: Sarah Quill <{PARALEGAL}>; Dana Whitfield <{SECOND_ADMIN}>\nSubject: RE: 932101\n\n"
     f"[act {ACT}] {LINES[ACT]}\n\n"
-    f"From: Sarah Quill <{PARALEGAL}>\nSubject: 200213\n\nPlease take the old deadline off.\n"
+    f"From: Sarah Quill <{PARALEGAL}>\nSubject: 932101\n\nPlease take the old deadline off.\n"
 )
 
 
@@ -432,9 +432,9 @@ def test_a_tag_over_somebody_elses_words_is_not_our_question(plugin):
 @pytest.mark.parametrize(
     "quoted",
     [
-        f'> [act {ACT}] Delete 1 calendar event on\n> matter 200213 ("Old\n> deadline"). Should I go\n> ahead?\n',
-        f"> *[act {ACT}]* Delete 1 calendar event  on matter 200213 (\u201cOld deadline\u201d). Should I go ahead?\n",
-        f'> Hi Nolan,\n>\n> [act\n> {ACT}] Delete 1 calendar event on matter 200213 ("Old deadline"). Should I\u00a0go ahead?\n',
+        f'> [act {ACT}] Delete 1 calendar event on\n> matter 932101 ("Old\n> deadline"). Should I go\n> ahead?\n',
+        f"> *[act {ACT}]* Delete 1 calendar event  on matter 932101 (\u201cOld deadline\u201d). Should I go ahead?\n",
+        f'> Hi Nolan,\n>\n> [act\n> {ACT}] Delete 1 calendar event on matter 932101 ("Old deadline"). Should I\u00a0go ahead?\n',
     ],
 )
 def test_a_mail_apps_wrapping_never_turns_a_real_yes_away(plugin, quoted):
@@ -490,7 +490,7 @@ def test_a_clear_yes_over_a_later_message_puts_the_act_to_them_again(plugin):
     mod, state = plugin
     state["pending"] = [_act()]
     state["reader"].says = {ACT: YES}
-    words = "Yes, go ahead and delete that old deadline on 200213."
+    words = "Yes, go ahead and delete that old deadline on 932101."
     context = _turn(mod, ADMIN, _quoting(words, "The memo is filed.", _act()["readback"]))
     assert LINES[ACT] in context and _released() is None
     assert PENDING_ACTS.owed(SESSION) == [_act()["readback"]]
@@ -635,18 +635,18 @@ def firm(plugin):
 
 def test_on_a_firm_seat_the_act_can_be_put_to_the_administrator_again(firm):
     """FALSIFIER: exempt only an act this session proposed. The re-ask is then held for asking, and at its cap the
-    model is told to send the look-into line, which the other check refuses: the administrator hears nothing."""
+    model is told to say nothing, which leaves the act unput: the administrator hears nothing."""
     mod, state, send = firm
     state["pending"] = [_act()]
     state["reader"].says = {ACT: YES}
     block = _act()["readback"]
     _turn(mod, ADMIN, "ok, thanks")
-    assert block in send(firm_question.LOOK_INTO), "the act's own sentence is owed"
+    assert block in send("Understood."), "the act's own sentence is owed"
     extra = f"Happy to.\n\n{block}\n\nWhich calendar do you use?"
     refused = send(extra)
     assert "Which calendar do you use?" in refused and block in refused
     capped = send(extra, attempt=firm_question.MAX_REDRAFTS + 1)
-    assert block in capped and firm_question.LOOK_INTO not in capped
+    assert block in capped and silence.HAND_OVER not in capped
     # What it is told to send goes, as does the sentence among statements, in either part.
     for body in (block, f"Happy to. {block}", f"Nothing is deleted yet.\n\n{block}\n\nThanks,"):
         assert send(body) == ""
@@ -671,7 +671,7 @@ def test_on_a_firm_seat_the_reply_may_ask_which_act_they_mean(firm):
     state["reader"].says = {ACT: "unclear", OTHER: "unclear"}
     note = _turn(mod, ADMIN, "yes, thanks")
     assert WHICH_QUESTION in note and note.count(LINES[ACT]) == 1
-    two = "Two deletions wait: the old deadline on 200213 and the status hearing on 200977."
+    two = "Two deletions wait: the old deadline on 932101 and the status hearing on 943883."
     assert send(f"{two} {WHICH_QUESTION}") == ""
     assert send(f"{two}\n\n{WHICH_QUESTION} Or would you like me to delete both?")
     assert send(f"{two}\n\nWhich matter is urgent?")

@@ -463,7 +463,10 @@ in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while 
 - Nothing sits unseen: the hourly triage lists a row the workspace has not started an hour after it opened as
   a MISS (`handover_not_started`), and a hand-work task left in `~/inbox` two hours untaken, or taken and
   eight hours with no outbox file, as a MISS (`hand_work_waiting`, `bin/lib/work_health_workspace_tasks.py`).
-- A request with no reply and no task at 30 minutes (reason `no_reply`) is handed to the workspace by the gateway's
+- An email the Operator's turn hands over with `hand_over_email` is one row, `email_handed` (reason
+  `could_not_reply`), whatever a task or SMD already has of it. Its note ends with a line `SMD answers: <item>` for
+  each part SMD has; the lead leaves that part alone.
+- A request with no reply at 30 minutes, and no task or SMD item its finished turn left it to (reason `no_reply`), is handed to the workspace by the gateway's
   request-card ticker (`shared/request_cards.py`) instead of sending SMD the NO REPLY alarm; the alarm goes
   out only when the row could not open. A reply the seat sends late, after the row opened, refuses the
   workspace's answer at send, so the firm never gets two.

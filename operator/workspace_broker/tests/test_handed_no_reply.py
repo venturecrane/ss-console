@@ -6,6 +6,7 @@ in ``handover_return.HandedLedger``. Every value is invented.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from types import SimpleNamespace
 
@@ -47,12 +48,15 @@ def test_off_nothing_is_written_and_the_caller_alarms_smd(ledger, proofs) -> Non
     assert _rows(db) == [] and pages == []
 
 
-def test_an_email_smd_already_owes_by_hand_is_not_handed_over(ledger, proofs) -> None:
+def test_an_email_with_a_part_smd_owes_is_handed_over_and_says_so(ledger, proofs) -> None:
     db, append, _pages = ledger
     proofs(handed.NO_REPLY)
     smd_owed.record(db, append, smd_owed.KIND_HELP, OTHER, "a question")  # unfamiliar_request is off: by hand
-    assert smd_owed.hand_over_no_reply(db, OTHER) is False
-    assert [r["kind"] for r in _rows(db)] == [smd_owed.KIND_HELP]
+    assert smd_owed.hand_over_no_reply(db, OTHER) is True
+    _question, row = _rows(db)
+    assert row["kind"] == handed.KIND_NO_REPLY
+    (note,) = json.loads(row["envelope_json"])["seat_notes"]
+    assert note["text"] == f"SMD answers: {smd_owed.KIND_HELP}"
 
 
 def test_a_failed_write_is_not_handed_over(tmp_path, proofs) -> None:

@@ -268,7 +268,7 @@ task before anything is filed (`exhibit_missing`). Fix the response by hand and
 file it with the built exhibits.
 
 Any reply to a delivery that filed exhibits is held for SMD
-(`prior_exhibits_by_smd`, an owed item; the firm hears "Let me look into that.")
+(`prior_exhibits_by_smd`, an owed item; the firm hears nothing until it is done)
 (the seat's exhibit change step, `drafting/exhibit_change.py`, went with the seat's drafting run, 2026-12-14): make the change
 to the responses, the exhibits and the Index by hand. On a seat whose firm's
 workspace takes the class's revisions (the seat closes
@@ -284,7 +284,7 @@ number ("form interrogatories, set two", "2nd set"), read from the part of the
 email before what the change rests on ("based on the amended RFA responses").
 When the matter's deliveries came in several requests and the email names
 none, or several alike, it is held for SMD (`prior_which_delivery`, an owed
-item; the firm hears "Let me look into that."). It is never drafted afresh:
+item; the firm hears nothing until it is done). It is never drafted afresh:
 make the change to the filed document by hand, or ask the attorney to reply
 in that delivery's thread, which revises it in place.
 

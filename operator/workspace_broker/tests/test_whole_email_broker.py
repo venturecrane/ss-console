@@ -342,7 +342,8 @@ def test_a_later_stop_of_an_email_the_seat_answered_is_handed_over(ledger, switc
     assert _verb(db, **ask)["handed"] is True
     assert _verb(db, kind=smd_owed.KIND_SEAT_ANSWERED, request_ref=REQUEST) == {"ok": True}
     conn = sqlite3.connect(db)
-    assert handed.held_for(conn, REQUEST, smd_owed.RULE_KINDS) == ""
+    conn.row_factory = sqlite3.Row
+    assert handed.held_for(conn, REQUEST) is False
     conn.close()
     if later == "alarm":
         assert _verb(db, kind=smd_owed.KIND_NO_REPLY, request_ref=REQUEST)["handed"] is True

@@ -27,7 +27,7 @@ import hashlib
 import httpx
 import pytest
 
-from smokeball_connector import server
+from smokeball_connector import draft_budget, server
 from smokeball_connector.extract import _docx_text
 from smokeball_connector.render import (
     TemplateContentRefused,
@@ -508,7 +508,7 @@ def test_refusal_status_pages_smd_only_on_a_final_outcome(monkeypatch, draft, di
     out = server.render_docx_draft("m-104", "Draft", draft)
     assert out["fileId"] is None
     assert out["status"] == status and out["reason"] == reason
-    assert "Let me look into that. I'll reply in this thread." in out["note"]
+    assert draft_budget.HAND_OVER in out["note"]
 
 
 def test_template_refusals_carry_the_same_shape(monkeypatch) -> None:
@@ -516,4 +516,4 @@ def test_template_refusals_carry_the_same_shape(monkeypatch) -> None:
     out = server.render_docx_template("m-104", "Skeleton", "Matter 2026-PI-104, $6,240.00 billed.\n")
     assert out["fileId"] is None
     assert out["status"] == "revise" and out["reason"] == "content_gate"
-    assert "Let me look into that. I'll reply in this thread." in out["note"]
+    assert draft_budget.HAND_OVER in out["note"]

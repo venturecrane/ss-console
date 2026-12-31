@@ -32,7 +32,7 @@
  * 2026-12-29: the ban on "surface and ask" and its spellings covers every page of
  * every skill a law-firm seat loads. Code holds a reply that asks the firm
  * something (`shared/firm_question.py`), so a skill that says to ask ends in
- * "Let me look into that". The reply templates themselves are read by
+ * no reply at all. The reply templates themselves are read by
  * `operator/bin/tests/test_skill_replies_ask_nothing.py`.
  */
 

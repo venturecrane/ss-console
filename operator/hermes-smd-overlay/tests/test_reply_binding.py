@@ -287,7 +287,7 @@ def test_a_draft_to_anyone_else_is_held(lane) -> None:
 
 def test_a_hold_in_a_tasks_wake_names_the_task(lane) -> None:
     """The daemon's reply watch pages on this row instead of twenty minutes
-    later (A&P 201167, 2026-10-20). FALSIFIER: drop the wake_task stamp in _held."""
+    later (A&P, 2026-10-20). FALSIFIER: drop the wake_task stamp in _held."""
     mod, d1, _broker, _ = lane
     _wake(mod)
     _bind(mod, {"task_id": TASK})
@@ -1049,7 +1049,7 @@ def test_a_negotiation_notice_wake_sends_one_new_message(lane, monkeypatch) -> N
     out = _bind(mod, {"task_id": TASK})
     assert out["bound"] is True and out["mode"] == "new_message"
     assert broker.binds == [{"kind": "negotiation_task", "task_id": TASK}]
-    _draft(mod, [ADMIN], body="New offer on matter 200123.")
+    _draft(mod, [ADMIN], body="New offer on matter 915260.")
     assert broker.bound_sends == [
         {"binding": {"kind": "negotiation_task", "task_id": TASK}, "session_id": WAKE}
     ]
@@ -1064,7 +1064,7 @@ def test_a_negotiation_send_is_audited_under_its_own_work_kind(lane, monkeypatch
     _new_message_broker(mod, monkeypatch, broker)
     _negotiation_wake(mod)
     assert _bind(mod, {"task_id": TASK})["bound"] is True
-    _draft(mod, [ADMIN], body="New offer on matter 200123.")
+    _draft(mod, [ADMIN], body="New offer on matter 915260.")
     sent = [m for a, m in d1.events() if a == "REPLY_SENT"]
     assert len(sent) == 1 and sent[0]["in_reply_to"] == f"negotiation-scheduled:{TASK}"
 
@@ -1201,7 +1201,7 @@ def test_a_scheduled_note_wake_sends_one_new_message(lane, monkeypatch) -> None:
     out = _bind(mod, {"task_id": TASK})
     assert out["bound"] is True and out["mode"] == "new_message" and out["subject"] == SUBJECT
     assert broker.binds == [{"kind": "note_task", "task_id": TASK}]
-    _draft(mod, [ADMIN], body="The hearing on matter 200123 moved to Friday.")
+    _draft(mod, [ADMIN], body="The hearing on matter 915260 moved to Friday.")
     assert broker.bound_sends == [
         {"binding": {"kind": "note_task", "task_id": TASK}, "session_id": WAKE}
     ]

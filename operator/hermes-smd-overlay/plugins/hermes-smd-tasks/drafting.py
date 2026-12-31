@@ -27,9 +27,9 @@ model relayed mechanics, or promised what the job would do. The sentences:
 * refused for a FIRM cause (``FIRM_SAY``): one plain sentence each;
 * the same email already started this kind of draft: the acknowledgment on the
   same matter; on another matter (nothing is queued for it, since the email
-  and the kind are the ledger's key) "Let me look into that. I'll reply in
-  this thread.", whose ``looking_into`` stamp records it as work SMD owes: the
-  firm is never asked to send a matter in its own email (2026-12-03);
+  and the kind are the ledger's key) nothing is said and the email is handed
+  over (``shared.silence.HAND_OVER``): the firm is never asked to send a matter
+  in its own email (2026-12-03);
 * refused on SMD's side (owner's ruling, 2026-11-19: our failure is not the
   attorney's problem, and he is not told of it): the NORMAL acknowledgment, but
   only when the broker answered ``smd_told: true``, i.e. it recorded the
@@ -37,9 +37,8 @@ model relayed mechanics, or promised what the job would do. The sentences:
   (``workspace_broker/smd_owed.py``; the hourly triage lists it until SMD
   closes it). Otherwise, and whenever the broker did not answer or the refusal
   is the overlay's own, ``say: "none"`` with ``instruction`` and ``forbid``:
-  nothing is said about this request, the rest of the email is answered, and
-  the relay refuses a reply that mentions the request anyway. An email that
-  asked only this gets no reply and is listed as unanswered.
+  nothing is said about this request, the relay refuses a reply that mentions
+  it anyway, and the email is handed over unanswered (``silence.HAND_OVER``).
 * an addition (``drafting_task_add_to_request``) to a draft whose job has
   failed or was stopped (owner's ruling, 2026-11-20): the same rule. The
   revise sentence only when the broker answered ``smd_told: true`` (it
@@ -47,9 +46,8 @@ model relayed mechanics, or promised what the job would do. The sentences:
   ``none``; never a word that anything broke.
 
 * an email about documents ALREADY FILED on the matter (2026-11-24,
-  ``drafting_filed.py``): revised, or held for SMD's hand with "Let me look
-  into that. I'll reply in this thread.", and carried to any draft of the same
-  class still running on the matter.
+  ``drafting_filed.py``): revised, or held for SMD's hand with nothing said,
+  and carried to any draft of the same class still running on the matter.
 
 No job id reaches the model from these tools; the id stays in the logs and the
 broker's rows.
@@ -68,6 +66,7 @@ from shared import (
     email_adapter,
     msgraph_attachments,
     request_index,
+    silence,
     work_kind_proofs,
 )
 from shared.tasks_client import TasksBrokerClient, TasksBrokerError
@@ -162,10 +161,6 @@ NEW_ASK_INSTRUCTION = (
     "This email asks for a new document, not a change to the draft in progress: submit it as its own "
     "request with drafting_task_submit."
 )
-#: An addition that could not be carried (2026-12-03: never "please reply again"):
-#: the Operator owns the follow-up, and the reply's ``looking_into`` stamp
-#: records it as work SMD owes (``shared.reply_could_not.LOOK_INTO``).
-_NOT_ADDED = drafting_filed.LOOK_INTO_SAY
 
 
 #: The firm's own causes for a refused submit (ss-console
@@ -188,14 +183,13 @@ FIRM_SAY = {
 }
 #: The overlay's own limits on a request's Word documents (the broker's socket
 #: takes one line of at most 1 MiB): the firm is never asked to send the
-#: request again (2026-12-03). The Operator owns the follow-up, and the reply's
-#: ``looking_into`` stamp records the request as work SMD owes.
-LOOK_INTO_CODES = frozenset({"too_many_attachments", "attachments_too_large"})
+#: request again (2026-12-03); the email is handed over (``silence.HAND_OVER``).
+HAND_OVER_CODES = frozenset({"too_many_attachments", "attachments_too_large"})
 #: The same request email already queued a draft of this kind (ss-console
 #: ``drafting_verbs.REFUSAL_DUPLICATE_CODE``, keyed on the email and the class,
 #: never the matter). On the same matter it is the same request, answered with
 #: the acknowledgment; on another matter nothing was queued for it, and the
-#: Operator owns the follow-up (:data:`drafting_filed.LOOK_INTO_SAY`).
+#: email is handed over (``silence.HAND_OVER``).
 DUPLICATE_CODE = "already_queued"
 #: The relay's "no fixed sentence for this point" say (``shared.turn_says.SAY_NONE``).
 SAY_NONE = "none"
@@ -203,6 +197,10 @@ SAY_NONE = "none"
 NONE_INSTRUCTION = (
     "Say nothing about this request in your reply: do not acknowledge it, refuse it or explain it. "
     "Answer anything else the email asked."
+)
+#: ... and when nobody has it on record: the whole email is left for whoever finishes it.
+HAND_OVER_INSTRUCTION = (
+    "This request was not taken here and nobody has it yet: " + silence.HAND_OVER
 )
 
 
@@ -261,11 +259,8 @@ def refusal_say(code: str, klass: str, number: str, *, smd_told: bool = False) -
     """A refused submit's say: a firm cause's own sentence; on SMD's side (every
     other code, an unknown one included) the normal acknowledgment when the
     broker recorded the request as owed, else ``none``."""
-    hand = drafting_filed.hand_say(code, smd_told, SAY_NONE)
-    if hand is not None:
-        return hand  # SMD revises the filed documents: the Operator owns the follow-up
-    if code in LOOK_INTO_CODES:
-        return drafting_filed.LOOK_INTO_SAY
+    if code in drafting_filed.HAND_CODES or code in HAND_OVER_CODES:
+        return SAY_NONE  # the person's next message is the finished document
     template = FIRM_SAY.get(code)
     if template is None:
         return acknowledgment(klass, number) if smd_told else SAY_NONE
@@ -286,10 +281,16 @@ def _refused_say(code: str, klass: str, number: str, *, smd_told: bool = False) 
     say = refusal_say(code, klass, number, smd_told=smd_told)
     out: dict[str, Any] = {"accepted": False, "code": code, "say": say}
     if say == SAY_NONE:
-        # Nothing is said about this request; the relay refuses a reply that
-        # mentions it anyway (``forbid``), and the rest of the email is answered.
-        out.update(instruction=NONE_INSTRUCTION, forbid=_forbid(klass, number))
+        out.update(_nothing_said(klass, number, held=smd_told or code == demand.HANDED))
     return json.dumps(out, ensure_ascii=False)
+
+
+def _nothing_said(klass: str, number: str, *, held: bool) -> dict[str, Any]:
+    """What goes with a ``none``: nothing is said about this request, and the relay
+    refuses a reply that mentions it anyway (``forbid``). ``held``: someone has it
+    on record, so the rest of the email is answered; else the email is handed over."""
+    instruction = NONE_INSTRUCTION if held else HAND_OVER_INSTRUCTION
+    return {"instruction": instruction, "forbid": _forbid(klass, number)}
 
 
 def _say(result: str, resp: dict[str, Any]) -> str:
@@ -307,9 +308,8 @@ def _say(result: str, resp: dict[str, Any]) -> str:
     if queued is not None:
         return queued  # a closed-door addition: queued as a revision, or SMD's
     if result == "job_ended" and state == "held":
-        # Not carried, and never handed back to the firm (2026-12-03): the
-        # Operator owns the follow-up, like every addition not added.
-        return _NOT_ADDED
+        # Not carried, and never handed back to the firm (2026-12-03).
+        return SAY_NONE
     if result == "job_ended" and state == "failed":
         # Our failure is not the attorney's problem (owner's ruling, 2026-11-20):
         # the revise acknowledgment, true because the broker recorded the
@@ -322,9 +322,9 @@ def _say(result: str, resp: dict[str, Any]) -> str:
             f"Received. What you wrote was not added to the {doc}, because changes to a draft in progress come "
             "from the person who asked for it."
         )
-    # Held, another thread's draft, and every other addition not carried: the
-    # Operator owns the follow-up (2026-12-03); the firm is never handed it back.
-    return _NOT_ADDED
+    # Another thread's draft, and every other addition not carried: the email is
+    # handed over, never handed back to the firm (2026-12-03).
+    return SAY_NONE
 
 
 def _added_result(result: str, resp: dict[str, Any]) -> str:
@@ -345,12 +345,10 @@ def _added_result(result: str, resp: dict[str, Any]) -> str:
     else:
         out["say"] = _say(result, resp)
     if out["say"] == SAY_NONE:
-        # Nothing is said about this addition; the relay refuses a reply that
-        # mentions the document anyway, and the rest of the email is answered.
         number = _number(resp.get("matter_number"))
-        out.update(
-            instruction=NONE_INSTRUCTION, forbid=_forbid(str(resp.get("document_class")), number)
-        )
+        thanks = resp.get("email_kind") == drafting_filed.THANKS
+        held = thanks or resp.get("smd_told") is True
+        out.update(_nothing_said(str(resp.get("document_class")), number, held=held))
     if result == "job_ended" and resp.get("state") == "failed":
         # The shape the audit plugin records as a shortfall, as the status read's is.
         out.update({"status": "refused", "reason": "drafting_job_failed"})
@@ -432,13 +430,10 @@ def _duplicate(resp: dict[str, Any], klass: str, number: str) -> str:
     """The same email already queued a draft of this kind. On the same matter it
     is the same request: the sentence true for that job (a revision, or a draft
     already filed or on hold). On another matter nothing was queued: the
-    Operator owns the follow-up, never a request to send it again."""
+    email is handed over, never a request to send it again."""
     queued = _number(resp.get("queued_matter_number"))
     if queued != number:
-        say = drafting_filed.LOOK_INTO_SAY
-        return json.dumps(
-            {"accepted": False, "code": "second_matter", "say": say}, ensure_ascii=False
-        )
+        return _refused_say("second_matter", klass, number)
     mode, state = str(resp.get("queued_mode") or ""), str(resp.get("queued_state") or "")
     say = duplicate_say(klass, number, mode, state)
     return json.dumps(
@@ -546,16 +541,8 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     # spelling of a listed class is that class, judged under it) or hands it over with no class.
     number = _number(args.get("matter_number"))
     if not number:
-        # A reply to the firm asks nothing (``shared.firm_question``): the owner's
-        # sentence, whose send records the request as work owed.
-        return json.dumps(
-            {
-                "accepted": False,
-                "code": "matter_number_missing",
-                "say": drafting_filed.LOOK_INTO_SAY,
-            },
-            ensure_ascii=False,
-        )
+        # A reply to the firm asks nothing (``shared.firm_question``).
+        return _refused_say("matter_number_missing", klass, number)
     if not origin.internet_message_id:
         return _refused_say("request_ref_unavailable", klass, number)
     if not (origin.reply_text or "").strip():

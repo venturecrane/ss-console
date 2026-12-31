@@ -460,7 +460,7 @@ def check_reply_watches(d: Any) -> None:
         if int(resp.get("holds") or 0) > 0 and d.clock() >= armed + HELD_GRACE_SECONDS:
             # The send check held the turn's reply and nothing followed within
             # the grace (a redraft goes in seconds): page now, not at the
-            # deadline (A&P 201167, 2026-10-20). `jobs rewake` re-sends it.
+            # deadline (A&P, 2026-10-20). `jobs rewake` re-sends it.
             alert(d, task_id, "reply_unproven", "the reply was held by the outgoing-email check and none followed")
             w.update(done=True, outcome="held")
             d._write_state(task_id, reply_watch=w)
