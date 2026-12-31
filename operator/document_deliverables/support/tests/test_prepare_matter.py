@@ -296,6 +296,31 @@ def test_with_no_privilege_settings_every_saved_email_is_walled(tmp_path: Path) 
     assert json.loads((home / "prepared" / "record.json").read_text())["claim_number"] is None
 
 
+@pytest.mark.parametrize(
+    ("error", "sent", "said_as", "times"),
+    [("DemandConfigError", True, "unread", 1), ("missing", True, "missing", 1), (None, True, "", 0),
+     ("DemandConfigError", False, "unread", 2)],
+)  # fmt: skip
+def test_smd_is_told_once_when_the_privilege_settings_do_not_load(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: str | None, sent: bool, said_as: str, times: int
+) -> None:
+    """Settings missing or unread wall every saved email: SMD is told once, and again after a page that did not go."""
+
+    class Unread(Seat):
+        def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
+            got = super().__call__(op, args)
+            return {**got, "privilege_error": error} if op == "matter_record" else got
+
+    said: list[str] = []
+    monkeypatch.setattr(PM, "smd_page", lambda words: said.append(words) or sent)
+    home = _row(tmp_path, {"e1 Records.eml": _eml("clinic@clinic.example", "intake@firm.example")})
+    _go(home, FakeClient(), Unread(RECORD, None))
+    (home / "prepared" / "READY").unlink()  # a sitting that stopped before its end: the next one reads again
+    _go(home, FakeClient(), Unread(RECORD, None))
+    assert _file(home, "Records.eml")["walled"] is True
+    assert said == [f"monitor {home.name} privilege_settings_{said_as}"] * times
+
+
 def test_record_json_carries_the_seats_record(tmp_path: Path) -> None:
     home = _row(tmp_path, {"f1 Notes.pdf": fake_pdf(PAGE)})
     _go(home, FakeClient())
@@ -718,6 +743,39 @@ def test_the_seat_reads_the_timezone_with_the_connectors_one_reader() -> None:
     from document_deliverables.support import seat_matter_record as SMR
 
     assert "authored_timezone()" in SMR.RECORD_SCRIPT and '"timezone": timezone' in SMR.RECORD_SCRIPT
+
+
+@pytest.mark.parametrize(
+    ("text", "privilege", "error"),
+    [
+        (None, None, "missing"),
+        ("firm: [", None, "DemandConfigError"),
+        ("firm: {slug: example, display_name: Example}\nattorneys: {}\n"
+         "privilege: {firm_domains: [firm.example], consumer_domains: [mail.example]}\n",
+         {"firm_domains": ["firm.example"], "consumer_domains": ["mail.example"]}, None),
+    ],
+)  # fmt: skip
+def test_the_seat_tells_settings_that_fail_from_none_set_and_needs_no_papers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str],
+    text: str | None, privilege: Any, error: str | None,
+) -> None:  # fmt: skip
+    """The seat's own program, run here with its case system read replaced."""
+    import sys
+
+    from document_deliverables.support.seat_matter_record import RECORD_SCRIPT
+    from tasks import seat, workspace_take
+    from tasks.demand import facts
+
+    if text is not None:
+        (tmp_path / "demand-firm.yaml").write_text(text)
+    monkeypatch.setenv("TASKS_DEMAND_INPUTS", str(tmp_path))
+    monkeypatch.setattr(workspace_take, "daemon_env", lambda _b: None)
+    monkeypatch.setattr(seat, "open_seat", lambda _s: None)
+    monkeypatch.setattr(facts, "read", lambda _s, _m: {})
+    monkeypatch.setattr(sys, "argv", ["-c", "m-1", "matter_number"])
+    exec(compile(RECORD_SCRIPT, "record_script", "exec"), {})  # noqa: S102 - our own constant
+    got = json.loads(capsys.readouterr().out.split("@@SEAT@@", 1)[1])
+    assert (got["privilege"], got["privilege_error"]) == (privilege, error)
 
 
 class RowSeat(Seat):

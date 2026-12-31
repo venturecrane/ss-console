@@ -176,14 +176,16 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def page(words: str) -> None:
+def page(words: str) -> bool:
+    """SMD paged; False when it did not go."""
     if not (url := os.environ.get("OPS_HC_URL")):
         print(f"no OPS_HC_URL; not paged: {words}")
-        return
+        return False
     cmd = ["curl", "-fsS", "-m", "10", "--retry", "3", "--data-raw", words, "--config", "-"]  # the url, on its stdin
     got = subprocess.run(cmd, input=f'url = "{url}/fail"', text=True, stdout=subprocess.DEVNULL, check=False)  # noqa: S603 - no shell: fixed curl flags and our own code words
     if got.returncode:
         print(f"page failed: {words}")
+    return got.returncode == 0
 
 
 if __name__ == "__main__":

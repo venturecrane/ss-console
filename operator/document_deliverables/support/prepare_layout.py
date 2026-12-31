@@ -206,6 +206,7 @@ def read_record(seat: Any, matter: str, work: Path) -> dict[str, Any]:
         parties = json.loads((work / "parties.json").read_text(encoding="utf-8")).get("parties") or []
     record = {k: (got.get("record") or {}).get(k) for k in FIELDS}
     return {"matter": matter, "read": bool(got), **record, "parties": parties, "_privilege": got.get("privilege"),
+            "_privilege_error": got.get("privilege_error"),
             "_timezone": firm_timezone(got.get("timezone")),
             "_errors": [str(x) for x in got.get("errors") or []]}  # fmt: skip
 
