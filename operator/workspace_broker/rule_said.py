@@ -57,37 +57,16 @@ def quoted(text: str) -> str:
     return words[:-1] if words.endswith(".") and not words.endswith("..") else words
 
 
-def _every(kinds: list[str]) -> str:
-    if set(kinds) >= set(wording_rules_store.KINDS):
-        return "every document"
-    said = [f"every {wording_rules_store.kind_words(k)[0]}" for k in wording_rules_store.in_order(kinds)]
-    return said[0] if len(said) == 1 else ", ".join(said[:-1]) + " and " + said[-1]
-
-
 def documents(kinds: list[str]) -> set[str]:
     """``kinds`` as two rules are weighed: every kind is every document, so also the ones a rule names itself."""
-    every = set(kinds) >= set(wording_rules_store.KINDS)
-    return {*kinds, wording_rules_store.NAMED_IN_RULE} if every else set(kinds)
+    every = wording_rules_store.EVERY in kinds or set(kinds) >= set(wording_rules_store.KINDS)
+    return {*wording_rules_store.KINDS, *kinds, wording_rules_store.NAMED_IN_RULE} if every else set(kinds)
 
 
-def set_sentence(text: str, subject: dict[str, Any], me: str | None = None) -> str:
-    """The rule as it was recorded: the Operator's emails, or whose documents, which kinds, written to whom,
-    and their own words, which alone say the kind when the rule names it itself. ``me``: the roster's name for the
-    person the sentence is said to."""
-    kinds, attorney = list(subject.get("doc_kinds") or []), subject.get("attorney")
-    to = f" written to {wording_rules_store.READER_WORDS[subject['reader']]}" if subject.get("reader") else ""
-    named = kinds == [wording_rules_store.NAMED_IN_RULE]
-    if kinds == [wording_rules_store.OPERATOR_EMAILS]:
-        whose = "in my emails to everyone here"
-    elif attorney:
-        whole = named or set(kinds) >= set(wording_rules_store.KINDS)
-        what = "documents" if whole else wording_rules_store.kinds_said(kinds)
-        whose = f"for {'your' if attorney == me else attorney + chr(39) + 's'} {what}{to}"
-    elif named:
-        whose = f"for documents{to}, for everyone here" if to else "for everyone here"
-    else:
-        whose = f"for {_every(kinds)}{to}, for everyone here"
-    return f'Got it. From now on, {whose}: "{quoted(text)}". {CORRECT_ME}'
+def set_sentence(text: str) -> str:
+    """The rule as it is kept, whole, so the person can put it right."""
+    rule = " ".join(str(text).split())
+    return f"Got it. From now on: {rule}{'.' if rule[-1:].isalnum() else ''} {CORRECT_ME}"
 
 
 def of_emails(rule: dict[str, Any]) -> bool:
@@ -118,6 +97,7 @@ def reach(rule: dict[str, Any]) -> dict[str, Any]:
         "set_types": sorted(rule.get("set_types") or []),
         "attorney": fold(str(rule.get("attorney") or "")),
         "reader": str(rule.get("reader") or ""),
+        **({"matter": fold(str(rule["matter"]))} if rule.get("matter") else {}),
     }
 
 
@@ -203,6 +183,18 @@ def note(db_path: str, email: dict[str, str], sender: str, rule: dict[str, Any],
         conn.close()
 
 
+def said_of(db_path: str, rule_id: str, graph_id: str) -> str:
+    """The sentence kept for this email about the rule as it was recorded, or ``""``."""
+    conn = _connect(db_path)
+    try:
+        row = conn.execute(
+            "SELECT sentence FROM rule_said WHERE rule_id = ? AND graph_id = ? AND what = ?", (rule_id, graph_id, SET)
+        ).fetchone()
+    finally:
+        conn.close()
+    return str(row["sentence"]) if row else ""
+
+
 def undone(db_path: str, sender: str = "") -> list[dict[str, Any]]:
     """The rules taken back in the last :data:`KEEP_S`, newest first; ``sender``'s own askings when named."""
     conn = _connect(db_path)
@@ -210,21 +202,6 @@ def undone(db_path: str, sender: str = "") -> list[dict[str, Any]]:
         rows = conn.execute(
             "SELECT * FROM rule_said WHERE what = ? AND at >= ? AND (? = '' OR sender = ?) ORDER BY at DESC",
             (UNDONE, time.time() - KEEP_S, sender, sender),
-        ).fetchall()
-    finally:
-        conn.close()
-    return [dict(r) for r in rows]
-
-
-def stated_in(db_path: str, sender: str, graph_ids: list[str]) -> list[dict[str, Any]]:
-    """The rules ``sender`` stated in these emails, newest first, each with whether it was taken back (``gone``)."""
-    conn = _connect(db_path)
-    try:
-        marks = ",".join("?" * len(graph_ids))
-        rows = conn.execute(
-            "SELECT s.*, EXISTS (SELECT 1 FROM rule_said u WHERE u.rule_id = s.rule_id AND u.what = ?) AS gone "  # noqa: S608 - marks is one "?" per id; every value is bound
-            f"FROM rule_said s WHERE s.what = ? AND s.sender = ? AND s.graph_id IN ({marks}) ORDER BY s.at DESC",
-            (UNDONE, SET, sender, *graph_ids),
         ).fetchall()
     finally:
         conn.close()
@@ -375,9 +352,9 @@ __all__ = [
     "overtaken",
     "quoted",
     "reach",
+    "said_of",
     "set_sentence",
     "someone_elses",
-    "stated_in",
     "undone",
     "undone_sentence",
 ]

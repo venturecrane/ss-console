@@ -8,8 +8,8 @@ WHY. A sentence an attorney wrote in a revision request is kept as their rule fo
 module removes them through the intake's ``_put_and_converge``, as every rule installs, so
 the vault, the live store and ``wording.json`` converge without them.
 
-ROOT RE-CHECKS. Only a rule this property holds whose ``applied_by`` is :data:`APPLIED_AS`
-is withdrawn: a run naming any other rule (one the firm confirmed, one SMD recorded by hand)
+ROOT RE-CHECKS. Only a rule this property holds whose ``applied_by`` is :data:`APPLIED_AS`,
+or an item learned from past work, whoever kept it, is withdrawn: a run naming any other rule (one the firm confirmed, one SMD recorded by hand)
 is refused whole and nothing is written. An id already gone is a retry: it is said so.
 Every other rule is left byte for byte. Ids only in what this returns.
 """
@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import re
 from typing import Any
+
+from shared import wording_rules_store
 
 #: The installed rule's mark (``workspace_broker/preference_marker.py`` ``APPLIED_AS``).
 APPLIED_AS = "operator:stated-in-revision"
@@ -57,7 +59,13 @@ def check(sub: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]]:
 def drop(adjustments: list[Any], ids: list[str]) -> tuple[list[Any] | None, list[str]]:
     """(the adjustments without ``ids``, notes), or (None, why) when one is not a rule stated in a revision."""
     by_id = {a.get("id"): a for a in adjustments if isinstance(a, dict)}
-    other = [i for i in ids if i in by_id and by_id[i].get("applied_by") != APPLIED_AS]
+    other = [
+        i
+        for i in ids
+        if i in by_id
+        and by_id[i].get("applied_by") != APPLIED_AS
+        and not wording_rules_store.learned(by_id[i])
+    ]
     if other:
         return None, [
             f"rule {i} was not stated in a revision request; nothing was withdrawn" for i in other

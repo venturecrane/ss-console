@@ -297,9 +297,9 @@ class EstablishmentStore:
     # the broker's dispatch and the seat's plugin see one object.
     # ------------------------------------------------------------------
 
-    def propose(self, request: dict[str, Any], *, replacing: frozenset[str] = frozenset()) -> dict[str, Any]:
+    def propose(self, request: dict[str, Any], **row: Any) -> dict[str, Any]:
         """The recorder's (``rule_record_verbs``), in process; no wire verb reaches it."""
-        return self._rules.propose(request, replacing=replacing)
+        return self._rules.propose(request, **row)
 
     def lapse_notified(self, request: dict[str, Any]) -> dict[str, Any]:
         return self._rules.lapse_notified(request)
@@ -768,7 +768,7 @@ class EstablishmentStore:
         if self.pending is None or result.get("status") != STATUS_INSTALLED:
             return
         try:
-            proposal_id = self.pending.mark_installed(run_id)
+            proposal_id = self.pending.mark_installed(run_id, ended=result.get("ended"))
         except sqlite3.Error:
             logger.warning("run %s installed but the proposal could not be stamped", run_id)
             return

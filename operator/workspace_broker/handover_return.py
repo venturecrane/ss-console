@@ -51,7 +51,6 @@ from . import (
     answered_since,
     handover,
     handover_chron,
-    handover_correct,
     handed_record,
     handover_settle,
     handover_tasks,
@@ -63,6 +62,8 @@ from . import (
 )
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
+from .delivered_record import attorney_of as attorney_of
+from .delivered_record import handed_on_matter
 
 CREATE_SQL = (
     "CREATE TABLE IF NOT EXISTS handover_deliveries ("
@@ -138,7 +139,7 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
             return []
         # A drafting request naming no class: every class's (None). A class "" of any other lane: none.
         scope = None if env.get("lane") == "drafting" and not klass else klass
-        for f in _handed_on_matter(db_path, matter, str(env.get("lane") or ""), scope, owed_id):
+        for f in handed_on_matter(db_path, matter, str(env.get("lane") or ""), scope, owed_id):
             out.setdefault(f["file_id"], f)
         ledger = DraftingLedger(db_path, "")
         tasks = [task] if _ULID.match(task) else []
@@ -151,39 +152,6 @@ def _delivered_files(db_path: str, env: dict[str, Any], klass: str = "", owed_id
         pass  # what was read so far
     # Of every class (a drafting request naming none): the ten newest hand-over files first, then seat jobs'.
     return list(out.values())[: 10 if env.get("lane") == "drafting" and not klass else None]
-
-
-def _handed_on_matter(db_path: str, matter: str, lane: str, klass: str | None, owed_id: str) -> list[dict[str, Any]]:
-    """Every document an earlier hand-over made for a task of the same lane and matter, newest first by when its bytes
-    were delivered or last corrected (``handed_correct``), of the same document class
-    (``klass`` None: of any; a task's own, or its row's from before tasks), each
-    ``{role, file_id, name, size, sha256}`` as its delivery read it back; [] when none or unread."""
-    conn = _connect(db_path)
-    try:
-        rows = conn.execute(
-            "SELECT o.envelope_json, o.document_class, d.files_json, d.delivered_at FROM handover_deliveries d "
-            "JOIN smd_owed o ON o.id = d.owed_id WHERE d.owed_id != ?",
-            (owed_id,),
-        ).fetchall()
-    except sqlite3.Error:
-        return []  # no hand-over delivered yet on this seat: its table is not there
-    finally:
-        conn.close()
-    out = []
-    for r in rows:
-        env = _envelope(r["envelope_json"])
-        tasks = {t["id"]: t for t in _tasks(db_path, env)}
-        first = next(iter(tasks.values()))
-        for f in json.loads(r["files_json"] or "[]"):
-            t = tasks.get(f.get("task"), first) if isinstance(f, dict) else first
-            of = t.get("document_class", "") if handover.TASKS in env else r["document_class"]
-            if t["lane"] != lane or t["matter_id"] != matter or klass not in (None, of):
-                continue
-            if isinstance(f, dict) and f.get("file_id") and f.get("name"):
-                at = handover_correct.recorded_at(f, r["delivered_at"])
-                out.append((at, {"role": "draft", "file_id": str(f["file_id"]), "name": str(f["name"]),
-                                 "size": f.get("bytes"), "sha256": f.get("sha256")}))  # fmt: skip
-    return [f for _at, f in sorted(out, key=lambda x: x[0], reverse=True)]
 
 
 def _inferred(env: dict[str, Any]) -> bool:

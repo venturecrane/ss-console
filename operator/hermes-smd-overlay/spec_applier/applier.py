@@ -62,7 +62,6 @@ import json
 import logging
 import os
 import re
-from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -71,6 +70,7 @@ from zoneinfo import ZoneInfo
 from config_applier.applier import atomic_write
 from shared import layout_reach, layout_rules, wording_rules, wording_rules_store
 from shared.ids import iso_utc, sha256
+from spec_applier.render import render_spec
 
 logger = logging.getLogger(__name__)
 
@@ -106,19 +106,6 @@ MAX_ADJUSTMENT_TEXT_BYTES = 2000
 #: An adjustment id is the proposal id the firm confirmed: eight lowercase hex
 #: characters, short enough to quote in an email and long enough not to collide.
 _ADJUSTMENT_ID = re.compile(r"\A[0-9a-f]{8}\Z")
-
-#: Heading the rendered adjustments block opens with.
-ADJUSTMENTS_HEADING = "## Adjustments"
-
-#: The sentence that tells the reading model what the block below it is and how
-#: it ranks against the body above it. Rendered verbatim, every time, because
-#: the model reads only the file — it never sees the vault entry that produced
-#: it, so the precedence rule has to be IN the bytes.
-ADJUSTMENTS_PREAMBLE = (
-    "Standing instructions from the people you work for, in effect from the date shown. Each "
-    "applies on top of everything above; where an adjustment and the text above "
-    "disagree, the adjustment is their later instruction and wins."
-)
 
 #: Ownership + permissions of everything this package installs. The dir is
 #: traversable and the files readable by the agent uid; NOTHING here is
@@ -274,54 +261,6 @@ class ParsedSpec:
     @property
     def rel_path(self) -> str:
         return f"{CLASSES_SUBDIR}/{self.output_class}/{self.prop}.md"
-
-
-def _bullet(adj: dict, zone: ZoneInfo | None) -> str:
-    """One adjustment's line: who said it, when (the firm's own date when the
-    seat has a zone, else the stored UTC time, as before), and the set types it
-    is limited to, or that it is for no document, so a chat turn never reads a
-    scoped rule as unscoped."""
-    who = f"instructed by {adj['instructed_by']}"
-    applied_by = adj.get("applied_by")
-    if applied_by:
-        who = f"{who}, applied by {applied_by}"
-    when = wording_rules.stated_on(adj["at"], zone) or adj["at"]
-    limit = ""
-    if adj.get("set_types"):
-        words = [wording_rules_store.SET_TYPE_WORDS[t] for t in adj["set_types"]]
-        said = words[0] if len(words) == 1 else ", ".join(words[:-1]) + " and " + words[-1]
-        limit = f"; for responses to {said} only"
-    if adj.get("doc_kinds") == [wording_rules_store.OPERATOR_EMAILS]:
-        limit = "; for the Operator's own emails to people here, never a document"
-    return f"- [rule {adj['id']}] ({who}, {when}{limit}): {adj['text']}"
-
-
-def render_spec(body: str, adjustments: Sequence[dict], zone: ZoneInfo | None = None) -> str:
-    """The bytes installed for one property, assembled from its two sources.
-
-    Body, then one blank line, then the adjustments block. With no adjustments
-    the result is the body unchanged, byte for byte — which is why every spec
-    installed before this existed keeps its exact digest. ``zone`` is the
-    firm's (``wording_rules.firm_zone``); with none each rule shows its stored
-    time, the bytes rendered before the zone was read.
-
-    IMPORTED BY THE INTAKE, deliberately. The intake checks a proposed
-    adjustment against the byte ceiling before it writes the vault, and it has
-    to measure the same string this function produces. Two renderers would
-    drift, and the drift would show up as a seat that accepted a rule the
-    applier then refused — the firm's confirmed sentence sitting in the vault
-    and never reaching the file the model reads.
-    """
-    block = ""
-    if adjustments:
-        lines = [ADJUSTMENTS_HEADING, "", ADJUSTMENTS_PREAMBLE, ""]
-        lines.extend(_bullet(adj, zone) for adj in adjustments)
-        block = "\n".join(lines) + "\n"
-    if not block:
-        return body
-    if not body:
-        return block
-    return body.rstrip("\n") + "\n\n" + block
 
 
 def parse_and_verify(
@@ -758,8 +697,8 @@ def _install_layouts(
             or spec.prop != layout_rules.LAYOUT_PROPERTY
         ):
             continue
-        if not spec.adjustments:
-            continue
+        if not any(map(layout_reach.compiles, spec.adjustments)):
+            continue  # nothing learned, and no one-matter rule, is ever a setting
         doc = layout_reach.compile_adjustments(spec.adjustments, reach_on)
         blob = json.dumps(doc, indent=2, sort_keys=True).encode("utf-8") + b"\n"
         rel = layout_rules.layout_rel_path(spec.output_class)
@@ -894,8 +833,6 @@ def apply(
 
 
 __all__ = [
-    "ADJUSTMENTS_HEADING",
-    "ADJUSTMENTS_PREAMBLE",
     "CLASSES_SUBDIR",
     "MANIFEST_NAME",
     "MAX_ADJUSTMENTS",

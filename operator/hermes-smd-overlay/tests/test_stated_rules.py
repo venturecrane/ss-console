@@ -43,8 +43,13 @@ RULES = (
 #: The broker's sentences (rule_said.py), as a stand-in broker returns them.
 SAY = 'Got it. From now on, for every discovery set, for everyone here: "x". If that\'s not what you want, just tell me.'
 DONE = 'Done. "x" no longer applies.'
+#: The rule in the Operator Agent's one line; the store keeps this beside their words.
+RULE = "Put it the way they asked."
 #: What the Operator Agent read, declared in the tool's fields.
-DECLARED = {"about": "wording", "doc_kinds": ["discovery_set"], "whose": "everyone"}
+DECLARED = {"about": "wording", "kinds": ["discovery_set"], "whose": "everyone"}
+Reading = rule_reading.Reading
+RIGHT, WHY = Reading(rule_reading.RIGHT), "The heading says never; say so."
+WRONG = Reading(rule_reading.WRONG, why=WHY)
 
 
 @pytest.fixture
@@ -52,6 +57,7 @@ def stated(seat, monkeypatch):  # noqa: F811
     mod, state = seat()
     state.update(
         rules=[],
+        held=[],
         undo=[{"ok": True, "accepted": True, "say": DONE}],
         stated=None,
         status={"ok": True, "result": {"status": "installed"}},
@@ -69,6 +75,8 @@ def stated(seat, monkeypatch):  # noqa: F811
                 "run_id": "r-1",
                 "say": SAY,
             }
+        if payload["action"] == stated_rules.VERB_HELD:
+            return {"ok": True, "held": state["held"]}
         if payload["action"] == stated_rules.VERB_STATUS:
             return state["status"]
         if payload["action"] == stated_rules.VERB_LIST:
@@ -80,26 +88,32 @@ def stated(seat, monkeypatch):  # noqa: F811
     monkeypatch.setattr(mod, "_broker_request", broker)
     monkeypatch.setattr(stated_rules, "POLL_DELAYS", (0.0, 0.0))
     state["asked"] = asked
-    state["reads"] = [(rule_reading.SAME, [])]  # one answer a call, the last one kept
+    state["reads"] = [RIGHT]  # one answer a call, the last one kept
     state["read"] = []
 
-    def read(own_text, text, declared):
-        state["read"].append((text, declared))
+    def read(own_text, item, theirs):
+        state["read"].append((own_text, item, theirs))
         return state["reads"].pop(0) if len(state["reads"]) > 1 else state["reads"][0]
 
     monkeypatch.setattr(rule_reading, "read", read)
     return mod, state
 
 
-def _again(mod, quote, **args):
+def _again(mod, proof, **args):
     """The tool called on the turn that is open."""
-    return json.loads(mod._propose({**DECLARED, "quote": quote, **args}, session_id=SESSION))
+    given = {**DECLARED, "rule": RULE, "proof": proof, **args}
+    return json.loads(mod._propose(given, session_id=SESSION))
 
 
-def _say(mod, quote, admin=True, message=REQUEST, **args):
+def _say(mod, proof, admin=True, message=REQUEST, **args):
     mod.on_pre_llm_call(session_id=SESSION, sender_id=SENDER, user_message=message)
     mod._ADMIN_STASH[SESSION]["is_admin"] = admin
-    return _again(mod, quote, **args)
+    return _again(mod, proof, **args)
+
+
+def _silent(out):
+    """Nothing about rules may be said, and no later work promised."""
+    return out["say"] == "none" and out["forbid"] == {"promise": True}
 
 
 def _records(state):
@@ -110,12 +124,13 @@ def test_a_stated_rule_is_recorded_and_installed_before_the_sentence(stated):
     mod, state = stated
     answers = [_say(mod, rule) for rule in RULES]
     sent = _records(state)
-    assert [p["text"] for p in sent] == [[" ".join(r.split())] for r in RULES], (
-        "their words, not the model's"
+    assert [p["proof"] for p in sent] == [[" ".join(r.split())] for r in RULES], (
+        "their words, beside the one line"
     )
     for p in sent:
         assert p["sender"] == SENDER, "the verified sender, never the model's"
-        assert p["message_id"] == MSG and p["doc_kinds"] == ["discovery_set"]
+        assert p["message_id"] == MSG and p["kinds"] == ["discovery_set"]
+        assert (p["rule"], p["how"], p["read"]) == (RULE, "stated", "right")
     assert answers == [{"say": SAY}] * 3
     assert [p["run_id"] for p in state["asked"] if p["action"] == stated_rules.VERB_STATUS] == [
         "r-1"
@@ -128,7 +143,7 @@ def test_the_sentence_waits_for_the_install(stated):
     mod, state = stated
     state["status"] = {"ok": True}  # the intake has not answered within the window
     out = _say(mod, RULES[1])
-    assert out["say"].startswith("I haven't set this up") and out["forbid"] == {"promise": True}
+    assert _silent(out)
     [owed] = state["owed"]
     assert owed["kind"] == smd_owed.KIND_RULE_UNRECORDED and "not installed" in owed["detail"]
 
@@ -152,8 +167,8 @@ def test_anyone_the_seat_answers_states_a_rule(stated):
     assert _say(mod, RULES[0], admin=False) == {"say": SAY} and len(_records(state)) == 1
 
 
-def test_a_rule_read_as_theirs_and_refused_tells_the_person_and_smd(stated):
-    """FALSIFIER: the broker's plain no ended in silence, so the rule was lost."""
+def test_a_rule_read_as_theirs_and_refused_is_smds_and_the_reply_says_nothing(stated):
+    """FALSIFIER: the broker's plain no was nobody's, so the rule was lost."""
     mod, state = stated
     state["stated"] = {
         "ok": True,
@@ -162,7 +177,7 @@ def test_a_rule_read_as_theirs_and_refused_tells_the_person_and_smd(stated):
         "reason": "that email is a forward",
     }
     out = _say(mod, RULES[1])
-    assert out["say"].startswith("I haven't set this up as a standing rule: \"Always ask about EDR")
+    assert _silent(out)
     [owed] = state["owed"]
     assert owed["kind"] == smd_owed.KIND_RULE and "forward" in owed["detail"]
 
@@ -179,12 +194,11 @@ def test_only_a_failed_write_pages_smd_and_the_reply_promises_nothing(stated, an
     mod, state = stated
     if isinstance(answer, Exception):
         state["asked"].clear()
-        mod._broker_request = lambda payload: (_ for _ in ()).throw(answer)
+        mod._broker_request = lambda payload, timeout=None: (_ for _ in ()).throw(answer)
     else:
         state["stated"] = answer
     out = _say(mod, RULES[1])
-    assert out["say"].startswith("I haven't set this up") and out["forbid"] == {"promise": True}
-    assert "SMD" not in out["say"]
+    assert _silent(out)
     [owed] = state["owed"]
     # A paging kind: the silent rule_stated item sat unseen on 2026-12-08. rule_owed_close closes it by
     # this prefix once the rule from that email installs.
@@ -210,7 +224,9 @@ def test_a_quote_that_is_not_their_words_is_never_recorded(stated):
         {"whose": "Avery Quill", "reader": "adjuster", "about": "layout"},
         {"about": "something_else"},
         {"about": "files"},
-        {"doc_kinds": []},
+        {"kinds": []},
+        {"kinds": ["complaint"], "matter": "9001"},
+        {"kinds": ["every_document"]},
     ],
 )
 def test_what_the_agent_declares_reaches_the_broker_as_it_was_declared(stated, declared):
@@ -218,7 +234,7 @@ def test_what_the_agent_declares_reaches_the_broker_as_it_was_declared(stated, d
     mod, state = stated
     _say(mod, RULES[0], **declared)
     [sent] = _records(state)
-    want = {**DECLARED, "reader": None, **declared}
+    want = {**DECLARED, **declared}
     assert {k: sent[k] for k in want} == want
 
 
@@ -243,13 +259,13 @@ OUR_EMAILS = "When you email us, start each new topic in a new paragraph."
 def test_a_rule_for_our_emails_to_everyone_is_recorded_as_one(stated, admin):
     """FALSIFIER: the broker had no home for it, and they were told it was not set up."""
     mod, state = stated
-    how = {"about": stated_rules.ABOUT_EMAILS, "doc_kinds": [], "whose": "everyone"}
+    how = {"about": stated_rules.ABOUT_EMAILS, "kinds": [], "whose": "everyone"}
     assert _say(mod, OUR_EMAILS, admin=admin, message=OUR_EMAILS, **how) == {"say": SAY}
     [sent] = _records(state)
-    want = {**how, "doc_kinds": [wording_rules_store.OPERATOR_EMAILS], "text": [OUR_EMAILS]}
+    want = {**how, "kinds": [wording_rules_store.OPERATOR_EMAILS], "proof": [OUR_EMAILS]}
     assert {k: sent[k] for k in want} == want
-    [(_text, declared)] = state["read"]
-    shown = rule_reading.message([OUR_EMAILS], OUR_EMAILS, declared)
+    [(_own, item, _theirs)] = state["read"]
+    shown = rule_reading.message([OUR_EMAILS], item, [])
     assert "the Operator's emails to everyone here" in shown and "email thread" not in shown
 
 
@@ -286,47 +302,51 @@ def test_a_rule_of_any_length_reaches_the_broker(stated, rule):
     """FALSIFIER: a rule had to have twelve letters and three words to be theirs."""
     mod, state = stated
     assert _say(mod, rule, message=f"Thanks.\n\n{rule}") == {"say": SAY}
-    assert [p["text"] for p in _records(state)] == [[rule]]
+    assert [p["proof"] for p in _records(state)] == [[rule]]
 
 
 LIST = "Hi,\n\nPlease never:\n- open with bills\n- use bold\n\nThanks"
 
 
-def test_the_pieces_are_read_joined_and_sent_in_their_order(stated):
+def test_the_rule_and_its_proof_are_read_against_the_whole_email(stated):
     mod, state = stated
-    pieces = ["Please never:", "use bold"]
-    assert _say(mod, pieces, message=LIST) == {"say": SAY}
-    [(text, declared)] = state["read"]
-    assert text == "Please never: use bold" and declared["doc_kinds"] == ["discovery_set"]
-    assert [p["text"] for p in _records(state)] == [pieces]
+    pieces = ["use bold", "Please never:"]  # each is theirs: the order is nobody's concern now
+    assert _say(mod, pieces, message=LIST, rule="Never  use\nbold.") == {"say": SAY}
+    [(own, item, theirs)] = state["read"]
+    assert own.strip() == LIST and theirs == []
+    assert (item["rule"], item["proof"]) == ("Never use bold.", pieces)
+    assert [p["proof"] for p in _records(state)] == [pieces]
+
+
+def test_the_reading_is_shown_the_senders_own_items_and_nobody_elses(stated):
+    mod, state = stated
+    mine = {**HELD, "own": True}
+    state["rules"] = [mine, {**HELD, "id": "0a0a0a0a", "own": False}, {**HELD, "id": "0b0b0b0b"}]
+    state["reads"] = [Reading(rule_reading.REPLACES, "9f9f9f9f")]
+    assert _say(mod, RULES[0]) == {"say": SAY}
+    [(_own, _item, theirs)] = state["read"]
+    assert theirs == [mine]
+    assert [p["read"] for p in _records(state)] == ["replaces 9f9f9f9f"]
 
 
 @pytest.mark.parametrize(
-    "quote",
-    [
-        " ",
-        [],
-        ["Please never:", " "],
-        ["use bold", "Please never:"],
-        ["Please never:", "use italics"],
-    ],
+    "proof",
+    [" ", [], ["Please never:", " "], ["Please never:", "use italics"], [None]],
 )
-def test_a_piece_that_is_not_theirs_in_order_is_never_read_or_recorded(stated, quote):
+def test_a_piece_that_is_not_theirs_is_never_read_or_recorded(stated, proof):
     mod, state = stated
-    out = _say(mod, quote, message=LIST)
-    assert out["say"] == "none" and "call establish_propose again" in out["instruction"]
+    out = _say(mod, proof, message=LIST)
+    assert _silent(out) and "call establish_propose again" in out["instruction"]
     assert _records(state) == [] and state["read"] == [] and state["owed"] == []
 
 
-def test_missing_words_go_back_once_with_their_lines_and_are_then_recorded(stated):
+def test_a_wrong_reading_goes_back_once_with_why_and_is_then_recorded(stated):
     """FALSIFIER: "use bold", under "Please never:", was recorded as the opposite rule."""
     mod, state = stated
-    state["reads"] = [(rule_reading.MISSING, ["Please never:"]), (rule_reading.SAME, [])]
+    state["reads"] = [WRONG, RIGHT]
     out = _say(mod, ["use bold"], message=LIST)
-    assert out["say"] == "none" and "Please never:" in out["instruction"]
-    assert out["forbid"] == {"promise": True} and _records(state) == []
-    # The agent may never call again: SMD has the rule already, and the agent has the sentence that says so.
-    assert 'I haven\'t set this up as a standing rule: "use bold".' in out["instruction"]
+    assert _silent(out) and WHY in out["instruction"] and _records(state) == []
+    # The agent may never call again: SMD has the rule already.
     [owed] = state["owed"]
     assert owed["kind"] == smd_owed.KIND_RULE and "use bold" not in owed["detail"]
     assert _again(mod, ["Please never:", "use bold"]) == {"say": SAY} and len(state["owed"]) == 1
@@ -334,65 +354,151 @@ def test_missing_words_go_back_once_with_their_lines_and_are_then_recorded(state
     assert f"({sent['sent_back']})" in owed["detail"], "the item the broker closes when it installs"
 
 
-@pytest.mark.parametrize("quote", [["use bold", "Please never:"], ["Please never - use bold"]])
-def test_a_rule_sent_back_and_quoted_wrong_is_told_to_the_person_and_smd(stated, quote):
-    """FALSIFIER: the rule had been read as theirs, and the second quote's slip ended it in silence."""
+def test_the_standing_half_of_a_sentence_is_the_same_rule_tried_again(stated):
+    """ "This one 14 point, and going forward the claim number on top": the second try gives part of the first."""
     mod, state = stated
-    state["reads"] = [(rule_reading.MISSING, ["Please never:"])]
+    line = "Make this one 14 point, and going forward put the claim number on top."
+    half = "going forward put the claim number on top"
+    state["reads"] = [WRONG, RIGHT]
+    _say(mod, [line], message=line)
+    assert _again(mod, [half]) == {"say": SAY}
+    [sent] = _records(state)
+    assert sent["proof"] == [half] and sent["sent_back"]
+
+
+def test_a_rule_sent_back_and_then_misquoted_is_smds(stated):
+    """FALSIFIER: the rule had been read as theirs, and the second try's slip lost it."""
+    mod, state = stated
+    state["reads"] = [WRONG]
     _say(mod, ["use bold"], message=LIST)
-    out = _again(mod, quote)
-    assert out["say"] == 'I haven\'t set this up as a standing rule: "use bold".'
+    assert _silent(_again(mod, ["Please never - use bold"]))
     assert _records(state) == [] and len({o["detail"] for o in state["owed"]}) == 1
 
 
-def test_each_rule_of_an_email_goes_back_once_of_its_own(stated):
+def test_each_of_three_rules_of_one_email_has_its_own_try(stated):
     mod, state = stated
-    state["reads"] = [(rule_reading.MISSING, ["Please never:"])]
-    assert _say(mod, ["open with bills"], message=LIST)["say"] == "none"
-    assert _again(mod, ["use bold"])["say"] == "none"
-    assert len({o["detail"] for o in state["owed"]}) == 2, "one item a rule"
-    assert _again(mod, ["Please never:", "use bold"])["say"].startswith(
-        "I haven't set this up as a standing rule"
-    )
+    three = [["Please never:", "open with bills"], ["Please never:", "use bold"], ["Thanks"]]
+    state["reads"] = [WRONG] * 3 + [RIGHT]
+    _say(mod, three[0], message=LIST)
+    for proof in three[1:]:
+        assert _silent(_again(mod, proof)) and _records(state) == []
+    assert len({o["detail"] for o in state["owed"]}) == 3, "one item a rule"
+    assert [_again(mod, proof) for proof in three] == [{"say": SAY}] * 3
+    assert len({p["sent_back"] for p in _records(state)}) == 3
 
 
-@pytest.mark.parametrize(
-    ("reads", "kind"),
-    [
-        ([(rule_reading.MISSING, ["Please never:"])] * 2, smd_owed.KIND_RULE),
-        ([(rule_reading.UNREAD, [])], smd_owed.KIND_RULE_UNRECORDED),
-    ],
-)
-def test_a_rule_that_could_not_be_read_whole_goes_to_smd_and_the_reply_says_it_is_not_set_up(
-    stated, reads, kind
-):
+@pytest.mark.parametrize("reads", [[WRONG, WRONG], [Reading(rule_reading.NOT_A_RULE)]])
+def test_a_final_no_is_the_brokers_to_close_and_the_reply_says_nothing(stated, reads):
     mod, state = stated
     state["reads"] = list(reads)
+    state["stated"] = {"ok": True, "accepted": True, "declined": True}
     out = _say(mod, ["use bold"], message=LIST)
     if len(reads) > 1:
         out = _again(mod, ["use bold"])
-    assert out == {
-        "say": 'I haven\'t set this up as a standing rule: "use bold".',
-        "forbid": {"promise": True},
-    }
-    assert _records(state) == [] and {o["kind"] for o in state["owed"]} == {kind}
-    assert len({o["detail"] for o in state["owed"]}) == 1, (
-        "the broker keeps one item of the same words"
-    )
-    assert state["owed"][0]["detail"].startswith("rule stated;")
-    blocks = (out["say"], turn_says.PROMISE_ENTRY)
-    reply = f"Hi Pat,\n\n{out['say']}\n\nThanks,"
-    assert turn_says.block_problem(blocks, reply) == ""
-    assert not reply_could_not.stated_limit(reply) and turn_says.tier1_problem(reply, "") == ""
+    assert _silent(out)
+    [sent] = _records(state)
+    assert sent["read"] == reads[-1].said and sent.get("why", "") == reads[-1].why
+    assert len(state["owed"]) == len(reads) - 1, "the broker opens SMD's item, once"
 
 
-def test_a_one_time_ask_is_kept_for_smd_and_the_reply_says_nothing_of_rules(stated):
+def test_a_rule_the_turn_could_not_have_read_is_held_and_nobody_is_paged(stated):
+    """FALSIFIER: a model that did not answer ended the rule, paged SMD, and told the person so."""
     mod, state = stated
-    state["reads"] = [(rule_reading.NOT_A_RULE, [])]
-    out = _say(mod, ["use bold"], message=LIST)
-    assert out["say"] == "none" and "the request it is" in out["instruction"]
-    assert out["forbid"] == {"promise": True} and _records(state) == []
-    assert [o["kind"] for o in state["owed"]] == [smd_owed.KIND_RULE]
+    state["reads"] = [Reading(rule_reading.UNREAD)]
+    state["stated"] = {"ok": True, "accepted": True, "held": "9c9c9c9c"}
+    assert _silent(_say(mod, RULES[0]))
+    [sent] = _records(state)
+    assert "read" not in sent and sent["proof"] == [RULES[0]] and state["owed"] == []
+
+
+def test_a_rule_in_force_with_no_sentence_leaves_the_reply_silent_and_pages_nobody(stated):
+    mod, state = stated
+    state["stated"] = {"ok": True, "accepted": True, "already_recorded": True, "say": ""}
+    assert _silent(_say(mod, RULES[0])) and state["owed"] == []
+
+
+def test_a_rule_neither_read_nor_held_pages_smd(stated):
+    mod, state = stated
+    state["reads"] = [Reading(rule_reading.UNREAD)]
+    state["stated"] = {"ok": False, "error": "internal"}
+    assert _silent(_say(mod, RULES[0]))
+    assert [o["kind"] for o in state["owed"]] == [smd_owed.KIND_RULE_UNRECORDED]
+
+
+# -- what the broker holds, read by the sweeper ------------------------------------------------------------------
+
+
+def _held(n, **request):
+    given = {"message_id": MSG, "rule": f"Rule {n}.", "proof": [f"rule {n}"], "how": "learned"}
+    return {
+        "id": f"9c00000{n}",
+        "request": {**DECLARED, **given, **request},
+        "own_text": f"Always rule {n}.",
+        "theirs": [HELD],
+    }
+
+
+@pytest.fixture
+def sweep(stated, monkeypatch):
+    """One pass of the plugin's own sweeper, as its thread runs it."""
+    mod, state = stated
+    tool = importlib.import_module(f"{mod.__name__}.stated_tools")
+    started: list = []
+    monkeypatch.setattr(
+        tool.lapse_sweeper, "start_sweeper_thread", lambda **kw: started.append(kw["sweep"])
+    )
+    mod.start_lapse_sweeper()
+    return started[0], state
+
+
+@pytest.mark.parametrize(
+    "reading",
+    [RIGHT, WRONG, Reading(rule_reading.NOT_A_RULE), Reading(rule_reading.SAME_AS, "9f9f9f9f")],
+)
+def test_the_sweeper_reads_what_is_held_and_hands_the_answer_back(sweep, reading):
+    once, state = sweep
+    state["held"], state["reads"] = [_held(1), _held(2, how="stated")], [reading]
+    once()
+    assert [(own, item["rule"], theirs) for own, item, theirs in state["read"]] == [
+        ("Always rule 1.", "Rule 1.", [HELD]),
+        ("Always rule 2.", "Rule 2.", [HELD]),
+    ]
+    sent = _records(state)
+    assert [(p["held"], p["how"], p["read"]) for p in sent] == [
+        ("9c000001", "learned", reading.said),
+        ("9c000002", "stated", reading.said),
+    ]
+    assert all(p.get("why", "") == reading.why for p in sent), "nobody is there to try again"
+    assert state["owed"] == [], "what SMD is told of it is the broker's"
+
+
+def test_what_the_sweeper_cannot_read_stays_held(sweep):
+    once, state = sweep
+    state["held"], state["reads"] = [_held(1), _held(2)], [Reading(rule_reading.UNREAD), RIGHT]
+    once()
+    assert [p["held"] for p in _records(state)] == ["9c000002"] and state["owed"] == []
+
+
+@pytest.mark.parametrize("held", [None, "x", [{"id": "9c"}], [3]])
+def test_a_list_the_sweeper_cannot_use_ends_the_pass_quietly(sweep, held):
+    once, state = sweep
+    state["held"] = held
+    once()
+    assert _records(state) == [] and state["owed"] == []
+
+
+def test_one_held_rule_the_broker_refuses_does_not_stop_the_next(sweep):
+    once, state = sweep
+    state["held"], state["stated"] = [_held(1), _held(2)], {"ok": False, "error": "busy"}
+    once()
+    assert len(_records(state)) == 2 and state["owed"] == []
+
+
+def test_one_pass_reads_no_more_than_its_share(sweep):
+    once, state = sweep
+    state["held"] = [_held(n) for n in range(8)]
+    once()
+    assert len(state["read"]) == stated_rules.HELD_PER_PASS
 
 
 def test_every_seat_offers_the_rule_tool_and_the_undo(seat):  # noqa: F811
@@ -409,9 +515,11 @@ def test_every_seat_offers_the_rule_tool_and_the_undo(seat):  # noqa: F811
 
     mod.register(Ctx())
     fields = set(tools["establish_propose"]["schema"]["parameters"]["properties"])
-    assert fields == {"quote", "about", "doc_kinds", "whose", "reader"}
-    kinds = tools["establish_propose"]["schema"]["parameters"]["properties"]["doc_kinds"]
-    assert kinds["items"]["enum"][-1] == "named_in_the_rule" in kinds["description"]
+    assert fields == {"rule", "proof", "about", "kinds", "whose", "reader", "matter"}
+    kinds = tools["establish_propose"]["schema"]["parameters"]["properties"]["kinds"]
+    assert "enum" not in kinds["items"], "any kind of document may be named"
+    named = {*wording_rules_store.KINDS, wording_rules_store.EVERY}
+    assert all(k in kinds["description"] for k in named)
     about = tools["establish_propose"]["schema"]["parameters"]["properties"]["about"]
     assert (
         set(about["enum"]) > {"wording", "layout", "files"} and "'files': " in about["description"]
@@ -421,17 +529,19 @@ def test_every_seat_offers_the_rule_tool_and_the_undo(seat):  # noqa: F811
 
 def test_a_turn_with_no_verified_sender_records_nothing(stated):
     mod, state = stated
-    out = json.loads(mod._propose({**DECLARED, "quote": RULES[0]}, session_id="sess-unknown"))
+    out = json.loads(
+        mod._propose({**DECLARED, "rule": RULE, "proof": [RULES[0]]}, session_id="sess-unknown")
+    )
     assert out["say"] == "none" and _records(state) == [] and state["owed"] == []
 
 
-def test_a_rule_the_broker_leaves_to_smd_is_owed_once_and_the_person_is_told(stated):
+def test_a_rule_the_broker_leaves_to_smd_is_owed_once(stated):
     mod, state = stated
     state["stated"] = {
         "ok": True, "accepted": False, "technical": False, "to_smd": True, "reason": "two kinds",
     }  # fmt: skip
     out = _say(mod, RULES[1])
-    assert out["say"].startswith("I haven't set this up") and out["forbid"] == {"promise": True}
+    assert _silent(out)
     [owed] = state["owed"]
     assert owed["kind"] == smd_owed.KIND_RULE and owed["detail"].startswith("rule stated;")
 
@@ -467,6 +577,8 @@ def test_the_undo_is_offered_only_when_there_is_a_rule_to_undo(stated):
     offer = _context(mod)
     assert '9f9f9f9f: "Always open with the total" (demand letters; theirs to undo)' in offer
     assert "0a0a0a0a" in offer and "set by someone else" in offer
+    state["rules"] = [{**HELD, "how": "learned"}]
+    assert "(demand letters; learned from past work; theirs to undo)" in _context(mod)
     assert [p["sender"] for p in state["asked"] if p["action"] == stated_rules.VERB_LIST][
         -1
     ] == SENDER

@@ -1,0 +1,269 @@
+"""The firm's rules, and what was learned from it, marked one by one by the Checker, and what a request teaches kept.
+
+The approved plan's examples 7 and 9 and its named risk 1, the three marks and their grades, and the Worker's hand-back
+of what the conversation taught. Written before the code. The Checker's line is
+``RULE <id>: FOLLOWED | NOT FOLLOWED | DOES NOT APPLY, <where it looked>``. Every value is invented."""
+
+from __future__ import annotations
+
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import pytest
+
+from eight.plumbing import library, thread
+from eight.tests.plumbing.fake_seat import REQUESTER, SIGNER
+from eight.tests.stand import Stand
+from eight.tests.stand import stand as own
+from tasks import wording_rules_store
+
+__all__ = ["own"]  # the fixture
+KIND, OTHER_KIND = "widget_note", "gadget_list"
+STATED, LEARNED, ELSEWHERE = "ab000001", "cd000002", "ef000003"
+STATED_SAYS, LEARNED_SAYS = "Number every page.", "Put each party on its own line."
+RIGHT = "\nVERDICT: RIGHT"
+#: The steps every request has: any other the Checker's page is given in is the work going back to it.
+ORDINARY = ("lead", "worker", "checker")
+
+
+def rule(rid: str, says: str, *, how: str = "", kinds: tuple[str, ...] = (KIND,), **more: Any) -> dict[str, Any]:
+    """One installed record; one with no ``how`` is as every record was before there was a second sort."""
+    learned = {"how": "learned", "attorney": SIGNER, "proof": [says]} if how == "learned" else {}
+    seen = {"evidence": [{"kind": "said", "file": "F-901", "email": "M-9", "at": "2026-03-05"}]} if learned else {}
+    kept = {"rule_id": rid, "text": says, "wording": [says], "doc_kinds": [*kinds], "property": "voice"}
+    return {**kept, "at": "2026-03-04T10:00:00Z", "stated_on": "2026-03-04", **learned, **seen, **more}
+
+
+FIRMS = rule(STATED, STATED_SAYS)
+LESSON = rule(LEARNED, LEARNED_SAYS, how="learned")
+
+
+def makes(own: Stand, *rules: dict[str, Any], who: str = "", **more: Any) -> list[str]:
+    """The Worker lays the Library for this kind of paper, as its page says, and makes one; what rules.txt said."""
+    own.seat.firm_files[library.WORDING] = json.dumps({"rules": list(rules)})
+    said: list[str] = []
+
+    def work() -> None:
+        row = thread.still_ours(own.seat, own.row_home)
+        assert not isinstance(row, str)
+        ok, lines = library.lay(own.seat, own.row_home, row, KIND, who, settings={})  # type: ignore[arg-type]
+        assert ok, lines
+        said.append((own.row_home / "library" / KIND / "rules.txt").read_text())
+        own.back("new_document", "It is there.", {"path": own.work(), "folder_name": "Work"}, **more)
+
+    own.does["worker"] = work
+    return said
+
+
+def marks(*lines: str, verdict: str = RIGHT) -> Callable[[], str]:
+    return lambda: "\n".join(["Good.", *lines]) + verdict
+
+
+def went_back(own: Stand) -> list[str]:
+    """What the Checker was told each time the work went back to it, beside its one ordinary look and any fix's."""
+    first = own.steps().index("checker")
+    return [m for s, m in own.ran[first + 1 :] if "pages/checker.md" in m and not s.startswith("confirm")]
+
+
+class Again(dict[str, Callable[[], Any]]):
+    """``Stand.does`` that also answers for a step it does not name: the look asked for again, whatever it is called."""
+
+    again: Callable[[], Any] = staticmethod(lambda: "Good." + RIGHT)
+
+    def __contains__(self, step: object) -> bool:
+        return dict.__contains__(self, step) or step not in (*ORDINARY, "fix", "confirm")
+
+    def __missing__(self, _step: str) -> Callable[[], Any]:
+        return self.again
+
+
+# -- what the rules file shows --------------------------------------------------------------------------------------------
+
+
+def test_every_record_is_printed_with_its_id_and_the_learned_ones_last_under_their_own_heading(own: Stand) -> None:
+    said = makes(own, LESSON, FIRMS)
+    assert own.go() == "filed"
+    lines = said[0].splitlines()
+    [stated] = [n for n, line in enumerate(lines) if STATED_SAYS in line]
+    [learned] = [n for n, line in enumerate(lines) if LEARNED_SAYS in line]
+    [heading] = [n for n, line in enumerate(lines) if wording_rules_store.LEARNED_HEADING in line]
+    assert STATED in lines[stated] and LEARNED in lines[learned]
+    assert stated < heading < learned, "a stated rule never stands under the heading of the learned ones"
+
+
+def test_the_heading_is_there_only_when_something_was_learned(own: Stand) -> None:
+    said = makes(own, FIRMS)
+    own.go()
+    assert STATED in said[0] and wording_rules_store.LEARNED_HEADING not in said[0]
+
+
+def test_another_attorneys_lesson_is_not_shown(own: Stand) -> None:
+    said = makes(own, {**LESSON, "attorney": "Blair Example"}, FIRMS)
+    own.go()
+    assert STATED in said[0] and LEARNED not in said[0] and LEARNED_SAYS not in said[0]
+
+
+# -- example 7: a rule the Checker wrote nothing of ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(("left_out", "marked"), [(STATED, LEARNED), (LEARNED, STATED)])
+def test_example_7_a_rule_with_no_line_goes_back_to_the_checker_once_and_the_reply_still_goes(
+    own: Stand, left_out: str, marked: str
+) -> None:
+    """It still writes nothing the second time: no third look, and the client is answered."""
+    makes(own, FIRMS, LESSON)
+    own.does["checker"] = marks(f"RULE {marked}: FOLLOWED, page 1")
+    assert own.go() == "filed"
+    [told] = went_back(own)
+    assert left_out in told
+    assert own.replies() == ["It is there."] and len(own.seat.files()) == 1 and "fix" not in own.steps()
+
+
+def test_a_line_for_every_rule_sends_nothing_back(own: Stand) -> None:
+    """The control for example 7."""
+    makes(own, FIRMS, LESSON)
+    own.does["checker"] = marks(f"RULE {STATED}: FOLLOWED, page 1", f"RULE {LEARNED}: DOES NOT APPLY, no caption")
+    assert own.go() == "filed" and went_back(own) == [] and own.steps() == [*ORDINARY]
+
+
+def test_an_id_named_in_passing_is_not_a_line(own: Stand) -> None:
+    makes(own, FIRMS)
+    own.does["checker"] = marks(f"I opened the rules file, {STATED} among them.")
+    assert own.go() == "filed" and len(went_back(own)) == 1
+
+
+def test_a_rule_kept_for_other_kinds_of_paper_needs_no_line(own: Stand) -> None:
+    said = makes(own, FIRMS, rule(ELSEWHERE, "Spell out dates.", kinds=(OTHER_KIND,)))
+    own.does["checker"] = marks(f"RULE {STATED}: FOLLOWED, page 1")
+    assert own.go() == "filed" and went_back(own) == [] and "Spell out dates." in said[0]
+
+
+def test_what_the_second_look_finds_counts_as_the_first_looks_would(own: Stand) -> None:
+    makes(own, FIRMS)
+    own.does = Again(own.does)
+    own.does["checker"] = marks()
+    own.does.again = marks(f"WRONG RULE {STATED}: NOT FOLLOWED, page 2 has no number", verdict="\nVERDICT: WRONG")
+    own.does["fix"] = own.does["worker"]
+    own.does["confirm"] = marks(f"RULE {STATED}: FOLLOWED, page 2")
+    assert own.go() == "filed" and own.steps().count("fix") == 1 and own.replies() == ["It is there."]
+
+
+# -- the three marks and what each is worth --------------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("mark", ["FOLLOWED", "NOT FOLLOWED", "DOES NOT APPLY"])
+@pytest.mark.parametrize("record", [FIRMS, LESSON], ids=["stated", "learned"])
+def test_only_a_stated_rule_not_followed_sends_the_work_back(own: Stand, record: dict[str, Any], mark: str) -> None:
+    """By the mark itself, whatever the last line says: a stated rule not followed is WRONG, a learned one COULD BE BETTER."""
+    makes(own, record)
+    own.does["checker"] = marks(f"RULE {record['rule_id']}: {mark}, page 2")
+    own.does["fix"] = own.does["worker"]
+    own.does["confirm"] = marks(f"RULE {record['rule_id']}: FOLLOWED, page 2")
+    assert own.go() == "filed" and own.replies() == ["It is there."] and went_back(own) == []
+    assert ("fix" in own.steps()) is (record is FIRMS and mark == "NOT FOLLOWED")
+
+
+def test_the_pages_name_the_marks_their_grades_and_the_worker_hands_back_rules() -> None:
+    pages = Path(library.__file__).parents[1] / "pages"
+    checker, worker = (" ".join((pages / f"{p}.md").read_text().split()) for p in ("checker", "worker"))
+    assert all(mark in checker for mark in ("FOLLOWED", "NOT FOLLOWED", "DOES NOT APPLY", "COULD BE BETTER"))
+    assert '"rules": [' in worker and '"preferences"' not in worker
+
+
+# -- what the request taught -----------------------------------------------------------------------------------------------
+
+TAUGHT = {
+    "stated": {"how": "stated", "rule": "Send a checklist with every widget note.", "proof": ["Every note gets a checklist."],
+               "message_id": "M-901", "about": "wording", "kinds": [KIND], "whose": "everyone"},
+    "learned": {"how": "learned", "rule": LEARNED_SAYS, "proof": ["Each party goes on its own line."],
+                "message_id": "M-901", "about": "wording", "kinds": [KIND], "whose": "sender",
+                "evidence": [{"kind": "said", "file": "F-901"}]},
+}  # fmt: skip
+
+
+def route(own: Stand, answer: Callable[[], dict[str, Any]]) -> list[tuple[dict[str, Any], int]]:
+    """The seat's one route for a rule, answering as told: each thing handed to it, and how many replies had gone."""
+    taken: list[tuple[dict[str, Any], int]] = []
+
+    def op(**given: Any) -> dict[str, Any]:
+        taken.append((given, len(own.seat.replies)))
+        return answer()
+
+    own.seat._op_handover_rule = op  # type: ignore[attr-defined]
+    return taken
+
+
+def test_a_stated_rule_is_handed_over_before_the_reply_and_a_lesson_after_it(own: Stand) -> None:
+    makes(own, rules=[TAUGHT["learned"], TAUGHT["stated"]])
+    taken = route(own, lambda: {"ok": True, "accepted": True, "held": "ab12cd34"})
+    assert own.go() == "filed" and own.replies() == ["It is there."]
+    assert [(given["how"], replies) for given, replies in taken] == [("stated", 0), ("learned", 1)]
+    for given, _replies in taken:
+        said = TAUGHT[given["how"]]
+        assert {k: given.get(k) for k in said} == said, "what the Worker wrote, unchanged"
+        assert given["owed_id"] == own.row_home.name
+
+
+@pytest.mark.parametrize("fails", ["refused", "no answer"])
+@pytest.mark.parametrize("how", ["stated", "learned"])
+def test_a_route_that_takes_nothing_never_stops_or_changes_the_reply(own: Stand, how: str, fails: str) -> None:
+    def answer() -> dict[str, Any]:
+        if fails == "no answer":
+            raise OSError("connection reset")
+        return {"ok": True, "accepted": False, "reason": "not in what they wrote"}
+
+    makes(own, rules=[TAUGHT[how]])
+    taken = route(own, answer)
+    assert own.go() == "filed" and own.replies() == ["It is there."] and len(own.seat.files()) == 1
+    assert taken, "it was handed over"
+
+
+# -- example 9: nothing said, nothing kept ----------------------------------------------------------------------------------
+
+
+def test_example_9_a_request_with_no_rule_and_no_correction_is_as_before(own: Stand) -> None:
+    said = makes(own)
+    taken = route(own, lambda: {"ok": True, "accepted": True, "held": "ab12cd34"})
+    assert own.go() == "filed" and own.go() == "filed"
+    assert own.steps() == [*ORDINARY] and own.sent() == ["send_file"] and own.replies() == ["It is there."]
+    assert taken == [] and "NO RULES recorded" in said[0] and "Learned from" not in said[0]
+
+
+# -- risk 1: a workspace one version behind ---------------------------------------------------------------------------------
+
+
+def _old_shown(wording: bytes, kind: str, person: str) -> list[str]:
+    """What ``library._rules`` read out of ``wording.json`` for this kind before ``how`` and ``evidence`` were known: the
+    firm's and the person's own, by kind, whatever else the record says."""
+    shown = []
+    for kept in json.loads(wording)["rules"]:
+        parts = kept.get("wording") or [kept.get("text")]
+        kinds, who = kept.get("doc_kinds") or wording_rules_store.KINDS, kept.get("attorney")
+        if (not who or who.casefold() == person.casefold()) and (kind in kinds):
+            shown += [" ".join(str(p).split()) for p in parts if p]
+    return shown
+
+
+def test_risk_1_a_workspace_one_version_behind_is_never_shown_a_candidate() -> None:
+    """The seat's own code puts the records in the store; the old workspace reads it. One unexplained edit is refused at
+    the store's door, so there is nothing for the old reader to mistake for a rule."""
+    from shared import wording_rules
+
+    base = {"doc_kinds": [KIND], "instructed_by": REQUESTER, "at": "2026-03-04T10:00:00Z"}
+    lesson = {**base, "attorney": SIGNER, "how": "learned"}
+    edit = {"kind": "edit", "file": "F-901", "at": "2026-03-04"}
+    arriving = [
+        {**base, "id": STATED, "text": STATED_SAYS},
+        {**lesson, "id": LEARNED, "text": LEARNED_SAYS, "evidence": [{**edit, "kind": "said", "email": "M-901"}]},
+        {**lesson, "id": ELSEWHERE, "text": "Single-space it.", "evidence": [edit]},  # the candidate
+    ]
+    kept: list[Any] = []
+    for item in arriving:
+        added, _notes, _ended = wording_rules.merge(kept, item, 50)
+        kept = added if added is not None else kept
+    doc = wording_rules.compile_adjustments({"voice": kept})
+    assert doc is not None
+    assert _old_shown(wording_rules.render(doc), KIND, SIGNER) == [STATED_SAYS, LEARNED_SAYS]
+    assert _old_shown(wording_rules.render(doc), KIND, "Blair Example") == [STATED_SAYS]

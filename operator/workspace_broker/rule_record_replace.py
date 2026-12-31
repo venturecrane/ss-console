@@ -116,7 +116,9 @@ def _named(pending: Any, p: dict[str, Any], rule_id: str, store: rule_store_read
             f"rule {rule_id} is not an installed rule of {key}, so it cannot be replaced; nothing was recorded"
         )
     row = pending.get(rule_id)
-    if row is not None and (row["instructed_by"] != p["sender"] or not _same_words(row["text"], p)):
+    # One read a second time (``held``) says in its own words what the old one is to be from now on.
+    same = bool(p.get("held")) or row is None or _same_words(row["text"], p)
+    if row is not None and (row["instructed_by"] != p["sender"] or not same):
         raise RecordRefused(
             f"rule {rule_id} was stated by someone else or in other words; a rule replaces only the same "
             "person's same sentence. Nothing was recorded"

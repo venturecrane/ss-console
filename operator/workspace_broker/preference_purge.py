@@ -1,4 +1,4 @@
-"""Remove the rules an attorney stated in their revision requests, as SMD (2026-12-22).
+"""Remove what an attorney's documents are held to that a person stated or that was learned, as SMD (2026-12-22).
 
     python -m workspace_broker.preference_purge --attorney "<roster name>" --kind <kind> [--id <rule id>]
         # a dry run: the ids it would remove
@@ -8,14 +8,15 @@
     ... --everyone --kind <kind> --id <rule id>                          # one rule kept for everybody at the firm
 
 Root only, on the seat, the way ``rule_retire`` runs (its docstring names the interpreter). Only rules
-recorded by ``preference_record`` (the installed rule's ``applied_by`` is ``preference_marker.APPLIED_AS``)
+kept by ``rule_record_stated``, stated and learned alike (``applied_by`` is ``preference_marker.APPLIED_AS``),
 are removed: the broker finds them in the installed wording store and spools one ``firm_retire`` run per
 property carrying ``withdraw``, and the root intake re-checks the mark and removes them
 (``establish_intake/withdraw.py``). Once the store shows them gone, the probe's read-back deletes their
 rows in the broker's rule store (which hold the sentence) and writes one ``PREFERENCE_PURGED`` audit row,
 ids and the kind only. A person who takes back a rule they stated themselves comes the same way (``rule_undo``): the
 row then names them (``asked_by``) and the Operator, not SMD. A rule whose install failed is in no store but the broker's rows: the live run
-deletes those rows at once (``preference_record.failed``), with the same audit row. Layers: ``.claude/rules/removal-layers.md``.
+deletes those rows at once (:func:`waiting`), with the same audit row, and every row not yet kept: held for its second
+reading, a candidate, or SMD's to record (``rule_held.with_words``). Layers: ``.claude/rules/removal-layers.md``.
 
 Exit status: 0 done or a clean dry run, 1 the probe found some still kept, 2 refused, 3 the broker could not
 be reached.
@@ -27,24 +28,28 @@ import argparse
 import json
 import logging
 import os
+import re
 import secrets
 import sys
 import time
 from typing import Any
 
-from . import ops_close, preference_marker, preference_record, rule_record_verbs, rule_store_read
+from . import ops_close, preference_marker, rule_held, rule_reach_said, rule_record_verbs, rule_store_read
 from .broker_context import BrokerContext
+from .rule_record_words import RecordRefused
 
 VERB, PROBE = "preference_purge", "preference_purge_probe"
 VERBS = (VERB, PROBE)
 ACTION_TYPE = "PREFERENCE_PURGED"
 SCOPE = "firm_retire"
-WITHDRAWN_BY = preference_record.RECORDED_BY
+WITHDRAWN_BY = rule_reach_said.RECORDED_BY
 WATCH_MAX_AGE_S = 2 * 60 * 60
 _WATCH = """CREATE TABLE IF NOT EXISTS preference_purge_watch (
   run_id TEXT PRIMARY KEY, ids TEXT NOT NULL, kind TEXT NOT NULL, spooled_at REAL NOT NULL, done_at REAL)"""
 #: Who took the rule back, when a person did in their own email (``rule_undo``); "" when SMD removed it.
 _ASKED_BY = "ALTER TABLE preference_purge_watch ADD COLUMN asked_by TEXT NOT NULL DEFAULT ''"
+
+_KIND = re.compile(r"^[a-z0-9_]{1,40}$")
 
 logger = logging.getLogger(__name__)
 
@@ -53,10 +58,15 @@ class Refused(ValueError):
     """Nothing was removed, and why."""
 
 
+def _matches(rule: dict[str, Any], attorney: str, kind: str) -> bool:
+    fold = rule_reach_said.fold
+    return fold(rule.get("attorney")) == fold(attorney) and kind in (rule.get("doc_kinds") or [])
+
+
 def _asked(request: dict[str, Any]) -> tuple[str, str, str]:
     attorney, kind = (" ".join(str(request.get(k) or "").split()) for k in ("attorney", "kind"))
     rule_id = str(request.get("id") or "").strip().lower()
-    if not preference_record._KIND.match(kind):
+    if not _KIND.match(kind):
         raise Refused("kind must be given")
     if bool(attorney) == (request.get("everyone") is True):
         raise Refused("give the attorney whose rules they are, or everyone, not both")
@@ -74,11 +84,37 @@ def kept(attorney: str, kind: str, rule_id: str = "") -> dict[str, list[str]]:
     for r in rules:
         if not isinstance(r, dict) or (rule_id and r.get("rule_id") != rule_id):
             continue
-        ours = r.get("applied_by") == preference_marker.APPLIED_AS and preference_record._matches(r, attorney, kind)
+        ours = r.get("applied_by") == preference_marker.APPLIED_AS and _matches(r, attorney, kind)
         if rule_id and not ours:
             raise Refused(f"rule {rule_id} is installed, but not as one of theirs for that kind; nothing was removed")
         if ours:
             out.setdefault(str(r.get("property") or ""), []).append(str(r.get("rule_id")))
+    return out
+
+
+def waiting(broker: BrokerContext, attorney: str, kind: str) -> dict[str, str]:
+    """Each rule kept this way and in no store: ``pending`` or ``failed`` once committed, else ``held``."""
+    pending = rule_record_verbs._store(broker).pending
+    held = [r for r in rule_held.with_words(pending) if _matches(r["subject"] or {}, attorney, kind)]
+    out = {r["proposal_id"]: "held" for r in held}
+    conn = pending._connect()
+    try:
+        committed = conn.execute(
+            "SELECT proposal_id FROM pending_rules WHERE scope=? AND consumed_at IS NOT NULL AND installed_at IS NULL "
+            "AND declined_at IS NULL AND replaced_by IS NULL",
+            (rule_record_verbs.SCOPE,),
+        ).fetchall()
+    finally:
+        conn.close()
+    for (proposal_id,) in committed:
+        row = pending.get(str(proposal_id)) or {}
+        if not _matches(row.get("subject") or {}, attorney, kind):
+            continue
+        mark = preference_marker.mark_of(broker.audit_db_path, proposal_id=proposal_id)
+        if mark is None:
+            raise RecordRefused("the audit log cannot be read now")
+        if mark:
+            out[str(proposal_id)] = rule_record_verbs._install_state(broker, row, settle=False)
     return out
 
 
@@ -125,7 +161,7 @@ def _spool(store: Any, prop: str, ids: list[str], kind: str, asked_by: str = "")
         "phase": "install",
         "scope": SCOPE,
         "run_id": run_id,
-        "output_class": preference_record.OUTPUT_CLASS,
+        "output_class": rule_reach_said.OUTPUT_CLASS,
         "property": prop,
         "withdraw": {"ids": ids, "withdrawn_by": asked_by or WITHDRAWN_BY, "at": at},
         "created_at": time.time(),
@@ -175,29 +211,29 @@ def purge_verb(
 def _waiting(broker: BrokerContext, attorney: str, kind: str, rule_id: str) -> dict[str, str]:
     """The rules asked about that no store holds yet, and whether each is pending or failed. Refused when the id named is waiting as somebody else's or
     another kind's, so "none left" is never said of a rule that is still on its way."""
-    found = preference_record.waiting(broker, attorney, kind)
+    found = waiting(broker, attorney, kind)
     if not rule_id:
         return found
     row = (rule_record_verbs._store(broker).pending.get(rule_id) or {}) if rule_id not in found else {}
-    if row.get("subject") and not preference_record._matches(row["subject"], attorney, kind):
+    if row.get("subject") and not _matches(row["subject"], attorney, kind):
         raise Refused(f"rule {rule_id} is on record, but not as one of theirs for that kind")
     return {i: state for i, state in found.items() if i == rule_id}
 
 
 def _failed(broker: BrokerContext, attorney: str, kind: str, rule_id: str) -> list[str]:
-    """Those whose install failed. Refused when the one rule named is still on its way: it would install after."""
+    """Those no store holds or will: not yet kept, or their install failed. Refused when the one rule named is still on its way: it would install after."""
     waits = _waiting(broker, attorney, kind, rule_id)
     if waits.get(rule_id) == "pending":
         raise Refused(f"rule {rule_id} is not installed yet; ask again once it is")
-    return sorted(i for i, state in waits.items() if state == "failed")
+    return sorted(i for i, state in waits.items() if state in ("failed", "held"))
 
 
 def _drop(broker: BrokerContext, store: Any, ids: list[str], kind: str, asked_by: str = "") -> None:
-    """Rules whose install failed: their rows (the sentence) deleted now, one audit row, ids and the kind only."""
+    """Rules in no store: their rows (the sentence) deleted now, one audit row, ids and the kind only."""
     conn = _connect(store.pending)
     try:
         with conn:
-            conn.executemany("DELETE FROM pending_rules WHERE proposal_id=?", [(i,) for i in ids])
+            rule_held.forget(conn, ids, asked_by or WITHDRAWN_BY)
     finally:
         conn.close()
     meta = {"run_id": "", "ids": ids, "kind": kind, "install_failed": True, **_by(asked_by)}
@@ -245,7 +281,7 @@ def read_back(broker: BrokerContext) -> list[str]:
             if not _settle(conn, run_id):
                 continue
             with conn:
-                conn.executemany("DELETE FROM pending_rules WHERE proposal_id=?", [(i,) for i in ids])
+                rule_held.forget(conn, ids, asked_by or WITHDRAWN_BY)
             meta = {"run_id": run_id, "ids": ids, "kind": kind, **_by(asked_by)}
             broker.ledger.append({"action_type": ACTION_TYPE, **_actor(asked_by), "metadata": json.dumps(meta)})
             done.append(run_id)

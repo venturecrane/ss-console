@@ -27,6 +27,7 @@ except ImportError:  # the runner's copy of the same file (rule_said)
     from tasks import wording_rules_store  # type: ignore[no-redef]
 
 _KIND = re.compile(r"\A[a-z0-9_]{1,40}\Z")
+STATED, LEARNED = wording_rules_store.STATED, wording_rules_store.LEARNED
 MAX_KINDS = 10
 MAX_ATTORNEY_CHARS = 120
 
@@ -58,8 +59,8 @@ def _set_types(raw: Any, kinds: list[str] | None) -> list[str]:
 
 
 def reach_of(subject_raw: dict[str, Any]) -> dict[str, Any]:
-    """``{doc_kinds?, attorney?, reader?, set_types?}`` from a proposal's subject,
-    each only when given."""
+    """``{doc_kinds?, attorney?, reader?, matter?, set_types?}`` from a proposal's
+    subject, each only when given."""
     out: dict[str, Any] = {}
     kinds = subject_raw.get("doc_kinds")
     if kinds is not None:
@@ -94,6 +95,13 @@ def reach_of(subject_raw: dict[str, Any]) -> dict[str, Any]:
         if "doc_kinds" not in out:
             raise EstablishmentValidationError("subject.reader needs subject.doc_kinds beside it")
         out["reader"] = reader
+    matter = subject_raw.get("matter")
+    if matter is not None:
+        if not isinstance(matter, str) or not matter.strip() or len(matter) > MAX_ATTORNEY_CHARS or "\n" in matter:
+            raise EstablishmentValidationError("subject.matter must be one line naming the matter")
+        if "doc_kinds" not in out:
+            raise EstablishmentValidationError("subject.matter needs subject.doc_kinds beside it")
+        out["matter"] = " ".join(matter.split())
     if subject_raw.get("set_types") is not None:
         out["set_types"] = _set_types(subject_raw["set_types"], out.get("doc_kinds"))
     return out
@@ -114,7 +122,7 @@ def firm_subject(subject_raw: dict[str, Any]) -> dict[str, Any]:
 
 
 #: The reach fields an adjustment carries from its row's subject.
-REACH_KEYS = ("doc_kinds", "attorney", "reader", "set_types")
+REACH_KEYS = ("doc_kinds", "attorney", "reader", "matter", "set_types")
 
 
 def canon_subject(subject: Any) -> dict[str, Any]:
@@ -133,6 +141,9 @@ def adjustment_for(
     replaces: list[str] | tuple[str, ...] = (),
     refers_to: str = "",
     applied_as: str = "",
+    how: str = "",
+    proof: list[str] | tuple[str, ...] = (),
+    evidence: list[dict[str, str]] | tuple[dict[str, str], ...] = (),
 ) -> dict[str, Any]:
     """The committed adjustment for a confirmed rule row. The reach the person was
     shown and confirmed is carried from the row unchanged; absent on a rule without.
@@ -146,7 +157,9 @@ def adjustment_for(
     can compare that piece with a bare one it replaces. ``applied_as`` (2026-12-22):
     what the installed rule says applied it, in place of the committing
     address, for a rule the seat recorded from a signer's revision request
-    (``preference_marker.APPLIED_AS``), so the rule itself carries the mark."""
+    (``preference_marker.APPLIED_AS``), so the rule itself carries the mark.
+    ``proof``, ``how`` and ``evidence`` (2026-12-30): the person's own words for
+    it, whether it was learned rather than stated, and where it was learned."""
     subject = row["subject"]
     return {
         "id": row["proposal_id"],
@@ -158,15 +171,20 @@ def adjustment_for(
         **{k: subject[k] for k in REACH_KEYS if k in subject},
         **({"replaces": list(replaces)} if replaces else {}),
         **({"refers_to": refers_to} if refers_to else {}),
+        **({"how": how} if how == LEARNED else {}),
+        **({"proof": list(proof)} if proof else {}),
+        **({"evidence": list(evidence)} if evidence else {}),
     }
 
 
 __all__ = [
+    "LEARNED",
     "MAX_ATTORNEY_CHARS",
     "MAX_KINDS",
     "REACH_KEYS",
     "SET_TYPES",
     "SET_TYPE_KINDS",
+    "STATED",
     "adjustment_for",
     "canon_subject",
     "firm_subject",

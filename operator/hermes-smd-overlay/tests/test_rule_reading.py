@@ -6,16 +6,23 @@ import json
 
 import pytest
 
-from shared import reply_reader, rule_reading, stated_rules
+from shared import reply_reader, rule_reading, stated_rules, wording_rules_store
 from tests.reply_reader import rule_run
 
 OWN = "Hi,\n\nThings I do not want in demand letters\n- Bold headings\n"
-DECLARED = {
+ITEM = {
+    "rule": "Do not bold the headings.",
+    "proof": ["Things I do not want in demand letters", "- Bold headings"],
     "about": "layout",
-    "doc_kinds": ["demand_letter"],
+    "kinds": ["demand_letter"],
     "whose": "sender",
     "reader": "adjuster",
 }
+THEIRS = [
+    {"id": "9a000001", "text": "Date it on the right.", "how": "stated"},
+    {"id": "9a000002", "text": "Use short headings.", "how": "learned"},
+]
+UNREAD = rule_reading.Reading(rule_reading.UNREAD)
 
 
 @pytest.fixture
@@ -23,8 +30,10 @@ def model(monkeypatch):
     """``reply_reader.call`` with the test's own answer; ``asked`` keeps what it was given."""
 
     class Model:
-        says: object = {"answer": "same", "lines": []}
-        asked: list = []
+        says: object = {"answer": "right", "why": ""}
+
+        def __init__(self):
+            self.asked: list = []
 
         def call(self, message, prompt):
             self.asked.append((message, prompt))
@@ -33,52 +42,69 @@ def model(monkeypatch):
             return self.says if isinstance(self.says, str) else json.dumps(self.says)
 
     made = Model()
-    made.asked = []
     monkeypatch.setattr(reply_reader, "call", made.call)
     return made
 
 
-def test_the_model_sees_their_lines_the_rule_and_what_it_covers(model):
-    assert rule_reading.read(OWN, "Bold headings", DECLARED) == (rule_reading.SAME, [])
-    [(message, prompt)] = model.asked
-    assert prompt == rule_reading.PROMPT
-    email, rest = message.split("\n\nRULE\n")
-    rule, covers = rest.split("\n\nCOVERS\n")
-    assert email == ("EMAIL\n1: Hi,\n2: Things I do not want in demand letters\n3: - Bold headings")
-    assert rule == "Bold headings"
-    assert json.loads(covers) == {
+def _shown(model) -> dict[str, str]:
+    """The parts of what the model was last shown, by name."""
+    parts = model.asked[-1][0].split("\n\n")
+    return dict(p.split("\n", 1) for p in parts)
+
+
+def test_the_model_sees_the_email_the_rule_its_proof_and_only_that_persons_items(model):
+    assert rule_reading.read(OWN, ITEM, THEIRS) == rule_reading.Reading(rule_reading.RIGHT)
+    assert model.asked[0][1] == rule_reading.PROMPT
+    shown = _shown(model)
+    assert set(shown) == {"EMAIL", "HOW", "RULE", "PROOF", "COVERS", "THEIR ITEMS"}
+    assert shown["EMAIL"] == "Hi,\nThings I do not want in demand letters\n- Bold headings"
+    assert (shown["HOW"], shown["RULE"]) == ("stated", ITEM["rule"])
+    assert shown["PROOF"] == "- Things I do not want in demand letters\n- - Bold headings"
+    assert json.loads(shown["COVERS"]) == {
         "about": "how they are written",
         "documents": "demand letters",
         "whose": "the sender's own",
         "written to": "an adjuster",
+        "matters": "every matter",
     }
+    want = "1: (stated) Date it on the right.\n2: (learned) Use short headings."
+    assert shown["THEIR ITEMS"] == want
 
 
-def test_the_model_is_told_when_only_the_rules_words_say_which_documents(model):
-    rule_reading.read(OWN, "Bold headings", {**DECLARED, "doc_kinds": ["named_in_the_rule"]})
-    [(message, prompt)] = model.asked
-    covers = json.loads(message.split("\n\nCOVERS\n")[1])
-    assert (
-        covers["documents"] in prompt.read_text("utf-8")
-        and covers["documents"] == "the documents the rule itself names"
-    )
+def test_every_part_the_model_is_shown_is_named_in_its_prompt(model):
+    rule_reading.read("", {**ITEM, "how": "learned", "matter": "9001"}, [])
+    prompt = rule_reading.PROMPT.read_text("utf-8")
+    shown = _shown(model)
+    assert all(f"- {name}:" in prompt for name in shown)
+    assert shown["HOW"] == "learned" and shown["THEIR ITEMS"] == "(none)"
+    assert json.loads(shown["COVERS"])["matters"] == "this one alone"
+    assert "changed the document and wrote nothing" in shown["EMAIL"]
+    emails = wording_rules_store.kinds_said([wording_rules_store.OPERATOR_EMAILS])
+    assert emails in prompt
 
 
 @pytest.mark.parametrize("about", ["files", "something_else"])
 def test_the_model_is_told_a_rule_is_not_about_how_they_are_written(model, about):
     """FALSIFIER: "save each and email a copy to Robin", declared as files, was kept and no copy ever went."""
-    rule_reading.read(OWN, "Bold headings", {**DECLARED, "about": about})
-    [(message, _prompt)] = model.asked
-    said = json.loads(message.split("\n\nCOVERS\n")[1])["about"]
+    rule_reading.read(OWN, {**ITEM, "about": about}, [])
+    said = json.loads(_shown(model)["COVERS"])["about"]
     assert said == rule_reading.ABOUT[about] != "how they are written"
 
 
-def test_missing_gives_the_lines_as_they_wrote_them(model):
-    model.says = {"answer": "missing", "lines": [2]}
-    assert rule_reading.read(OWN, "Bold headings", DECLARED) == (
-        rule_reading.MISSING,
-        ["Things I do not want in demand letters"],
-    )
+@pytest.mark.parametrize(
+    ("says", "want"),
+    [
+        ("not_a_rule", ("not_a_rule", "", "")),
+        ("same_as 1", ("same_as", "9a000001", "")),
+        ("replaces 2", ("replaces", "9a000002", "")),
+        ("wrong", ("wrong", "", "Say it is for memos.")),
+    ],
+)
+def test_each_answer_it_may_give_comes_back_with_the_item_it_names(model, says, want):
+    model.says = {"answer": says, "why": "Say it  is\nfor memos."}
+    got = rule_reading.read(OWN, ITEM, THEIRS)
+    assert (got.answer, got.rule_id, got.why) == want
+    assert got.said == " ".join(w for w in want[:2] if w), "as the broker is handed it"
 
 
 @pytest.mark.parametrize(
@@ -86,28 +112,41 @@ def test_missing_gives_the_lines_as_they_wrote_them(model):
     [
         RuntimeError("at its cap"),
         "yes",
-        {"answer": "yes", "lines": []},
-        {"answer": "missing", "lines": []},
-        {"answer": "missing", "lines": [4]},
-        {"answer": "missing", "lines": [0]},
-        {"answer": "missing", "lines": ["2"]},
-        {"lines": [1]},
+        {"answer": "yes"},
+        {"answer": "same", "lines": []},
+        {"answer": "wrong", "why": " "},
+        {"answer": "same_as"},
+        {"answer": "same_as 0"},
+        {"answer": "same_as 3"},
+        {"answer": "replaces 9a000001"},
+        {"answer": "replaces 1 and 2"},
+        {"answer": ["right"]},
+        {"why": "x"},
     ],
 )
-def test_anything_but_a_whole_answer_is_unread(model, says):
+def test_anything_but_a_whole_answer_about_their_own_items_is_unread(model, says):
     model.says = says
-    assert rule_reading.read(OWN, "Bold headings", DECLARED) == (rule_reading.UNREAD, [])
+    assert rule_reading.read(OWN, ITEM, THEIRS) == UNREAD
+
+
+@pytest.mark.parametrize(("n", "want"), [(1, "not_a_rule"), (2, "replaces")])
+def test_a_learned_item_never_replaces_a_stated_one(model, n, want):
+    model.says = {"answer": f"replaces {n}"}
+    assert rule_reading.read(OWN, {**ITEM, "how": "learned"}, THEIRS).answer == want
 
 
 def test_an_email_past_the_limit_is_not_sent_to_the_model(model):
     long = "a" * (reply_reader.MAX_REPLY_CHARS + 1)
-    assert rule_reading.read(long, "a", DECLARED)[0] == rule_reading.UNREAD and model.asked == []
+    assert rule_reading.read(long, ITEM, []) == UNREAD and model.asked == []
 
 
 def test_every_saved_case_is_one_the_operator_could_send():
-    """Its pieces stand in the email in order, and a missing one names lines the pieces do not all have."""
+    """Its proof is their words, and the answer wanted is one the reader may give for the items it shows."""
+    ids = [case["id"] for case in rule_run.cases()]
+    assert len(set(ids)) == len(ids)
     for case in rule_run.cases():
         email = "\n".join(case["email"])
-        assert stated_rules.own_words(case["quote"], email), case["id"]
-        assert bool(case.get("lines")) == (case["want"] == rule_reading.MISSING), case["id"]
-        assert all(1 <= n <= len(case["email"]) for n in case.get("lines", [])), case["id"]
+        assert all(stated_rules.own_words(p, email) for p in case["proof"]), case["id"]
+        answer = json.dumps({"answer": case["want"], "why": case["why"]})
+        got = rule_reading.checked(answer, rule_run.theirs(case), case.get("how"))
+        assert got.said == rule_run.wanted(case), case["id"]

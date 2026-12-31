@@ -64,34 +64,6 @@ def pieces_of(own: str, raw: Any) -> list[str]:
     return pieces
 
 
-def _places(own: str, text: str) -> list[tuple[int, int]]:
-    """Where the pieces ``text`` was joined from stand in ``own``, in order; none when they do not all stand there."""
-    own, words, at = fold(own), fold(text).split(), 0
-    places: list[tuple[int, int]] = []
-    while words:
-        ends = range(len(words), 0, -1)
-        found, end = next(((f, n) for n in ends if (f := _find(own, " ".join(words[:n]), at))), (None, 0))
-        if found is None:
-            return []
-        places.append(found.span())
-        words, at = words[end:], found.end()
-    return places
-
-
-def same_rule(own: str, quote: str, recorded: str) -> bool:
-    """Whether ``quote`` and ``recorded``, each the joined pieces of a rule in the email ``own``, are one rule: every
-    piece of the one stands within the other's, where it stands in the email."""
-    quote, recorded = (text.strip().rstrip(".!") for text in (quote, recorded))
-    if stands_in(recorded, [quote]):
-        return True
-    one, other = _places(own, quote), _places(own, recorded)
-
-    def within(inner: list[tuple[int, int]], outer: list[tuple[int, int]]) -> bool:
-        return bool(inner) and all(any(a <= start and end <= b for a, b in outer) for start, end in inner)
-
-    return within(one, other) or within(other, one)
-
-
 def stated_at(received: str) -> str:
     """The email's received time as the store's UTC stamp, ``""`` when it cannot
     be read (the commit then stamps now: an empty ``at`` refuses the spec)."""
@@ -113,7 +85,6 @@ __all__ = [
     "RecordRefused",
     "fold",
     "pieces_of",
-    "same_rule",
     "stands_in",
     "stated_at",
 ]

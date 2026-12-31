@@ -32,7 +32,7 @@ from datetime import datetime, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from shared import layout_rules, logic_in_code, seat_config, wording_rules_store
+from shared import layout_reach, layout_rules, logic_in_code, seat_config, wording_rules_store
 
 #: The output class whose rules a job lane reads for wording.
 RULE_CLASS = wording_rules_store.RULE_CLASS
@@ -45,7 +45,7 @@ MAX_ATTORNEY_CHARS = 120
 
 
 def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list[str]]:
-    """``({doc_kinds, attorney, reader, set_types, replaces}, errors)``, each only when present.
+    """``({doc_kinds, attorney, reader, matter, set_types, replaces, how, ...}, errors)``, each only when present.
 
     ``doc_kinds`` is a non-empty list of distinct well-formed kinds
     (:data:`shared.wording_rules_store.KIND_SLUG`), known to this release or not; ``attorney`` is a non-empty name;
@@ -55,6 +55,7 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
     is :func:`_set_types`; ``replaces``, the rules a restatement replaces, is
     :func:`_replaces`, and ``refers_to`` :func:`_refers_to` (not reach, but
     checked here so the intake and the applier check them the same way).
+    ``matter`` is one line; how it came to be kept is :func:`_source`.
     """
     out: dict[str, Any] = {}
     errors: list[str] = []
@@ -96,7 +97,118 @@ def reach_fields(item: dict[str, Any], where: str) -> tuple[dict[str, Any], list
         out["replaces"] = replaces
     if refers_to:
         out["refers_to"] = refers_to
+    source, source_errors = _source(item, out, where)
+    out.update(source)
+    return out, errors + source_errors
+
+
+#: The most learned items one property holds, of its whole ceiling.
+LEARNED_CAP = 20
+#: What an ``evidence`` entry says: something a person said, or a change they made to our work.
+EVIDENCE_KINDS = ("said", "edit")
+_EVIDENCE_KEYS = ("kind", "file", "email", "request", "at")
+#: The most entries one record keeps; a later one adds nothing it does not already show.
+MAX_EVIDENCE = 50
+MAX_PROOF_BYTES = 2000
+
+
+def _line(value: Any, cap: int = 500) -> bool:
+    return (
+        isinstance(value, str)
+        and bool(value.strip())
+        and len(value) <= cap
+        and not re.search(r"[\r\n]", value)
+    )
+
+
+def _source(
+    item: dict[str, Any], reach: dict[str, Any], where: str
+) -> tuple[dict[str, Any], list[str]]:
+    """``({matter, how, proof, evidence}, errors)``: the one matter it is for, whether it was stated or
+    learned, the person's own words, and where it came from. A learned item is one named attorney's, for named
+    kinds of document: only a person stating a rule makes it wider."""
+    out: dict[str, Any] = {}
+    errors: list[str] = []
+    if (matter := item.get("matter")) is not None:
+        if not _line(matter, MAX_ATTORNEY_CHARS) or item.get("doc_kinds") is None:
+            errors.append(f"{where}.matter: must be one line, on a rule that names its doc_kinds")
+        else:
+            out["matter"] = " ".join(matter.split())
+    if (proof := item.get("proof")) not in (None, []):
+        if (
+            not isinstance(proof, list)
+            or any(not _line(p, MAX_PROOF_BYTES) for p in proof)
+            or len(" ".join(proof).encode("utf-8")) > MAX_PROOF_BYTES
+        ):
+            errors.append(f"{where}.proof: must be a non-empty list of lines")
+        else:
+            out["proof"] = list(proof)
+    if (evidence := item.get("evidence")) not in (None, []):
+        if (
+            not isinstance(evidence, list)
+            or len(evidence) > MAX_EVIDENCE
+            or any(_evidence_problem(e) for e in evidence)
+        ):
+            errors.append(
+                f"{where}.evidence: must be a list of {{kind, file or email[, request, at]}}"
+            )
+        else:
+            out["evidence"] = [dict(e) for e in evidence]
+    how = item.get("how")
+    if how not in (None, wording_rules_store.STATED, wording_rules_store.LEARNED):
+        errors.append(f"{where}.how: must be stated or learned")
+    elif how == wording_rules_store.LEARNED:
+        out["how"] = how
+        wide = {wording_rules_store.EVERY, wording_rules_store.OPERATOR_EMAILS}
+        if not item.get("attorney") or wide & set(reach.get("doc_kinds") or wide):
+            errors.append(f"{where}.how: a learned item names its attorney and its kinds")
+        if not item.get("evidence"):
+            errors.append(f"{where}.how: a learned item says where it was learned")
     return out, errors
+
+
+def _evidence_problem(entry: Any) -> bool:
+    return (
+        not isinstance(entry, dict)
+        or bool(set(entry) - set(_EVIDENCE_KEYS))
+        or entry.get("kind") not in EVIDENCE_KINDS
+        or not (entry.get("file") or entry.get("email"))
+        or any(v is not None and not _line(v) for v in entry.values())
+    )
+
+
+def _instance(entry: dict[str, Any]) -> tuple[Any, ...]:
+    """One instance: the same file, or the same email about it, read twice, is one."""
+    return entry.get("kind"), entry.get("file"), entry.get("email")
+
+
+def visible(adjustment: dict[str, Any]) -> bool:
+    """Whether a learned item may be installed: a person said it, or it was seen twice. Until then it is a
+    candidate, which the broker holds and no reader is ever shown."""
+    if not wording_rules_store.learned(adjustment):
+        return True
+    evidence = adjustment.get("evidence") or []
+    return any(e["kind"] == "said" for e in evidence) or len({_instance(e) for e in evidence}) > 1
+
+
+def add_evidence(
+    adjustments: list[Any], adjustment: dict[str, Any]
+) -> tuple[list[Any] | None, bool]:
+    """``(the list, whether anything was added)`` when the rule ``adjustment`` names is already kept: its
+    evidence, with the instances it lacks after the ones it has, and nothing else of it changed. ``(None, False)``
+    when no rule has that id."""
+    held = next(
+        (a for a in adjustments if isinstance(a, dict) and a.get("id") == adjustment["id"]), None
+    )
+    if held is None:
+        return None, False
+    had = list(held.get("evidence") or [])
+    seen = {_instance(e) for e in had}
+    new = [e for e in adjustment.get("evidence") or [] if _instance(e) not in seen]
+    room = new[: max(0, MAX_EVIDENCE - len(had))]
+    if not room:
+        return list(adjustments), False
+    return [{**a, "evidence": had + room} if a is held else a for a in adjustments], True
 
 
 def _refers_to(item: dict[str, Any], where: str) -> tuple[str, str]:
@@ -189,6 +301,33 @@ def _same_words(old: Any, new: dict[str, Any]) -> bool:
     return bool(was) and was in (fold_text(text), fold_text(own))
 
 
+def merge(
+    adjustments: list[Any], adjustment: dict[str, Any], cap: int
+) -> tuple[list[Any] | None, list[str], list[str]]:
+    """``(the property's list, notes, ids ended)`` with ``adjustment`` in it, or ``(None, refusals, [])``.
+
+    Idempotent: a run that comes back (a result the broker never collected), or the
+    same thing said or seen again, adds the evidence the kept rule lacks and nothing
+    else, so the firm's sentence is never rendered twice (:func:`add_evidence`).
+    ``ended``: the learned items a stated rule took the place of at the ceiling.
+    """
+    told, more = add_evidence(adjustments, adjustment)
+    if told is not None:
+        note = "its evidence was added" if more else "nothing changed"
+        return told, [f"this adjustment was already in effect; {note}"], []
+    added, refused = append_rule(adjustments, adjustment, cap)
+    if added is None:
+        return None, refused, []
+    left = {a.get("id") for a in added if isinstance(a, dict)} | set(
+        adjustment.get("replaces") or ()
+    )
+    return (
+        added,
+        [],
+        [a["id"] for a in adjustments if isinstance(a, dict) and a.get("id") not in left],
+    )
+
+
 def append_rule(
     adjustments: list[Any], adjustment: dict[str, Any], cap: int
 ) -> tuple[list[Any] | None, list[str]]:
@@ -196,11 +335,22 @@ def append_rule(
 
     The rules ``adjustment`` replaces leave first (:func:`_drop_replaced`), and
     the ceiling of ``cap`` is counted after, so a restatement on a full property
-    records and a new rule past the ceiling does not.
+    records and a new rule past the ceiling does not. Learned items take at most
+    :data:`LEARNED_CAP` of it, and the oldest of them leaves for a stated rule that
+    finds the property full: what somebody said is never refused for what was noticed.
     """
     kept, problems = _drop_replaced(adjustments, adjustment)
     if problems:
         return None, problems
+    if wording_rules_store.learned(adjustment):
+        if not visible(adjustment):
+            return None, ["was seen once and nobody said it; it stays a candidate"]
+        if sum(map(wording_rules_store.learned, kept)) >= LEARNED_CAP:
+            return None, [f"already carries {LEARNED_CAP} learned items, the most it holds"]
+    elif len(kept) >= cap:
+        old = [a for a in kept if wording_rules_store.learned(a)]
+        oldest = min(old, key=lambda a: str(a.get("at") or ""), default=None)
+        kept = [a for a in kept if a is not oldest]
     if len(kept) >= cap:
         return None, [
             f"already carries {len(kept)} standing adjustments, the ceiling of {cap}; "
@@ -217,9 +367,12 @@ def _drop_replaced(
     ROOT RE-CHECKS (2026-12-02): the broker's word alone never deletes a rule
     the firm confirmed. Each replaced rule found in this property must be the
     same person's and say the same words (:func:`_same_words`), else the whole
-    run is refused. One no longer there is not an error: a retry, or a rule
-    another restatement already replaced. The rules a replaced rule itself replaced are carried on to the new
-    one's ``replaces``, so a hand list naming any of them still finds it.
+    run is refused. One that carries its proof may say it in other words: the seat
+    read both against that person's email (``shared/rule_reading.py``). A learned
+    item never takes a stated rule's place. One no longer there is not an error: a
+    retry, or a rule another restatement already replaced. The rules a replaced rule
+    itself replaced are carried on to the new one's ``replaces``, so a hand list
+    naming any of them still finds it.
     """
     gone = set(adjustment.get("replaces") or ())
     if not gone:
@@ -234,7 +387,9 @@ def _drop_replaced(
             continue
         if str(old.get("instructed_by") or "").strip().casefold() != who:
             problems.append(f"rule {old['id']} was stated by someone else; it is not replaced")
-        elif not _same_words(old.get("text"), adjustment):
+        elif wording_rules_store.learned(adjustment) and not wording_rules_store.learned(old):
+            problems.append(f"rule {old['id']} was stated; a learned item does not replace it")
+        elif not adjustment.get("proof") and not _same_words(old.get("text"), adjustment):
             problems.append(f"rule {old['id']} says something else; it is not replaced")
         carried.extend(str(r) for r in old.get("replaces") or ())
     if problems:
@@ -285,12 +440,16 @@ def stated_on(at: Any, zone: ZoneInfo | None) -> str | None:
     return f"{day:%B} {day.day}, {day.year}"
 
 
-def _wording(prop: str, text: str) -> list[str]:
+def _wording(prop: str, adj: dict[str, Any]) -> list[str]:
     """What the rule says in words: the whole sentence for a voice rule, and for a
     format rule the clauses the layout compiler left as prose (the rest is applied
-    by code, and saying it to the model too would apply it twice)."""
-    if prop != layout_rules.LAYOUT_PROPERTY:
+    by code, and saying it to the model too would apply it twice). One that carries
+    its proof, or never compiles, is said whole unless code applies all of it."""
+    text = str(adj.get("text") or "")
+    if prop != layout_rules.LAYOUT_PROPERTY or not layout_reach.compiles(adj):
         return [text]
+    if adj.get("proof"):
+        return [] if layout_reach.every_clause_compiled(adj) else [text]
     return [c["text"] for c in layout_rules.compile_rule(text)["prose"]]
 
 
@@ -302,7 +461,7 @@ def _rule(prop: str, adj: dict[str, Any], zone: ZoneInfo | None = None) -> dict[
     rule = {
         "rule_id": str(adj.get("id") or ""),
         "text": text,
-        "wording": _wording(prop, text),
+        "wording": _wording(prop, adj),
         "doc_kinds": list(kinds),
         "attorney": adj.get("attorney"),
         "reader": adj.get("reader"),
@@ -318,6 +477,9 @@ def _rule(prop: str, adj: dict[str, Any], zone: ZoneInfo | None = None) -> dict[
         rule["set_types"] = list(adj["set_types"])
     if adj.get("replaces"):
         rule["aliases"] = list(adj["replaces"])
+    for key in ("how", "matter", "proof", "evidence"):
+        if adj.get(key):
+            rule[key] = adj[key]
     if (day := stated_on(adj.get("at"), zone)) is not None:
         rule["stated_on"] = day
     return rule
@@ -371,12 +533,17 @@ def reach_required(output_class: str, adjustment: dict[str, Any] | None) -> list
 
 
 __all__ = [
+    "EVIDENCE_KINDS",
+    "LEARNED_CAP",
+    "MAX_EVIDENCE",
     "MAX_ATTORNEY_CHARS",
     "MAX_REPLACES",
     "PROPERTIES",
     "RULE_CLASS",
     "SWITCH",
+    "add_evidence",
     "append_rule",
+    "merge",
     "compile_adjustments",
     "firm_zone",
     "fold_text",
@@ -385,4 +552,5 @@ __all__ = [
     "render",
     "stated_on",
     "switched_on",
+    "visible",
 ]

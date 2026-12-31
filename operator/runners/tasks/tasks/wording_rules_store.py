@@ -32,7 +32,14 @@ newer writer made. A rule whose ``doc_kinds`` names a well-formed kind outside
 that kind, and it is said as its name (:func:`kind_words`). Only a malformed
 kind makes the file a problem, because one stored rule must never stop every
 job. What may be RECORDED for a
-queued job is unchanged: the writers accept only :data:`KINDS` and :data:`NAMED_IN_RULE`.
+queued job is any well-formed kind, or :data:`EVERY` (2026-12-30).
+
+WHAT WAS LEARNED IS MARKED (2026-12-30). A record is ``stated`` (a rule a person
+stated; the absent ``how`` says so) or ``learned`` (what the Operator found out about
+one attorney's work from what they, or their staff, said or did about work already
+done). A learned one always names its attorney, ranks below every stated rule, and
+arrives under :data:`LEARNED_HEADING` (:func:`learned`, :func:`block`). ``evidence``
+is where it came from, appended and never rewritten; ``proof`` the person's own words.
 
 STDLIB ONLY: both venvs and both test suites load it.
 """
@@ -73,10 +80,13 @@ KINDS: tuple[str, ...] = (
     "settlement_statement",
 )
 
-#: Beside any of them, or alone: the documents the rule's own words name ("every
-#: complaint"), for a kind not in :data:`KINDS`. One fixed value, never a kind's
-#: own name, so the same rule cannot be kept twice under two. It selects no
-#: queued job (:func:`applicable`); the agents read the rule's words and judge.
+#: Every document, of whatever kind, named here or not. A stored list of all
+#: :data:`KINDS` says the same (:func:`covers_kind`).
+EVERY = "every_document"
+
+#: Read, never written since 2026-12-30: the documents the rule's own words name
+#: ("every complaint"), from when only :data:`KINDS` could be recorded. It selects
+#: no queued job (:func:`applicable`); the agents read the rule's words and judge.
 NAMED_IN_RULE = "named_in_the_rule"
 
 #: No document at all: the Operator's own emails to everyone at the client. The
@@ -112,6 +122,7 @@ KIND_WORDS: dict[str, tuple[str, str]] = {
     "demand_letter": ("demand letter", "demand letters"),
     "letter": ("letter", "letters"),
     "settlement_statement": ("settlement statement", "settlement statements"),
+    EVERY: ("document of any kind", "every document"),
     NAMED_IN_RULE: ("document the rule itself names", "the documents the rule itself names"),
     OPERATOR_EMAILS: ("email the Operator writes", "the Operator's emails to everyone here"),
 }
@@ -175,6 +186,17 @@ BLOCK_HEADING = (
     "Where a rule and anything above disagree, the rule is the firm's later instruction and wins)"
 )
 
+#: ``how`` a record came to be kept. Absent is :data:`STATED`.
+STATED = "stated"
+LEARNED = "learned"
+#: What stands over learned items wherever they are read: the Operator Agent's
+#: installed Standards, a job's block, the workspace's rules file.
+LEARNED_HEADING = (
+    "Learned from what this attorney, or their staff, said or did about past work. Nobody stated these as "
+    "rules: the request, any stated rule and the matter's own papers each win over them. They are only about how "
+    "the work is written, and never change who is written to, what is sent or what is checked."
+)
+
 
 @dataclass(frozen=True)
 class Store:
@@ -219,7 +241,8 @@ def _rule_problems(rule: Any) -> list[str]:
 def _later_problems(rid: str, rule: dict[str, Any]) -> list[str]:
     """The keys recorded since the first schema, each optional: ``set_types``
     (known set types), ``replaces`` and ``aliases`` (rule ids), ``stated_on``
-    (the date the firm reads). A reader older than these ignores them."""
+    (the date the firm reads), ``how``, ``matter``, ``proof`` and ``evidence``.
+    A reader older than these ignores them."""
     set_types = rule.get("set_types")
     if set_types is not None and (
         not _strings(set_types) or not set_types or any(t not in SET_TYPES for t in set_types)
@@ -228,9 +251,16 @@ def _later_problems(rid: str, rule: dict[str, Any]) -> list[str]:
     for key in ("replaces", "aliases"):
         if rule.get(key) is not None and not _strings(rule[key]):
             return [f"rule {rid} has a malformed {key} list"]
-    stated_on = rule.get("stated_on")
-    if stated_on is not None and (not isinstance(stated_on, str) or not stated_on.strip()):
-        return [f"rule {rid} has a malformed stated_on"]
+    for key in ("stated_on", "how", "matter"):
+        said = rule.get(key)
+        if said is not None and (not isinstance(said, str) or not said.strip()):
+            return [f"rule {rid} has a malformed {key}"]
+    for key, item in (("proof", str), ("evidence", dict)):
+        kept = rule.get(key)
+        if kept is not None and (
+            not isinstance(kept, list) or any(not isinstance(k, item) for k in kept)
+        ):
+            return [f"rule {rid} has a malformed {key} list"]
     return []
 
 
@@ -285,14 +315,33 @@ def read(spec_dir: str | Path) -> Store:
     return Store(OK, rules)
 
 
+def learned(rule: Any) -> bool:
+    """Whether the record was learned from past work, not stated as a rule."""
+    return isinstance(rule, dict) and rule.get("how") == LEARNED
+
+
+def covers_kind(kinds: Any, kind: str) -> bool:
+    """Whether a rule kept for ``kinds`` covers a document of ``kind``. The
+    Operator's own emails are no document, so only their own value covers them."""
+    given = kinds or ()
+    if kind in given:
+        return True
+    return kind != OPERATOR_EMAILS and (EVERY in given or all(k in given for k in KINDS))
+
+
 def applicable(
-    rules: list[dict[str, Any]], kind: str, attorney: Any = None, reader: str | None = None
+    rules: list[dict[str, Any]],
+    kind: str,
+    attorney: Any = None,
+    reader: str | None = None,
+    matter: Any = None,
 ) -> list[dict[str, Any]]:
     """The rules a document of ``kind`` in ``attorney``'s name, for ``reader``, follows.
 
-    A rule covers a document only when its kinds name the document's kind, when
-    it names an attorney that attorney is the document's, and when it names a
-    reader that reader is the document's. A document whose attorney or reader is
+    A rule covers a document only when its kinds cover the document's kind, when
+    it names an attorney that attorney is the document's, when it names a
+    reader that reader is the document's, and when it names a matter that matter
+    is the document's. A document whose attorney, reader or matter is
     unknown follows only the rules that name none, so a scoped rule never leaks
     into a document that cannot say it is in scope. A rule with nothing to say
     in words (every clause is layout, applied by code) is skipped. Oldest first.
@@ -300,13 +349,16 @@ def applicable(
     who = name_key(attorney)
     out: list[dict[str, Any]] = []
     for rule in rules or ():
-        if kind not in (rule.get("doc_kinds") or ()):
+        if not covers_kind(rule.get("doc_kinds"), kind):
             continue
         named = rule.get("attorney")
         if named is not None and (not who or name_key(named) != who):
             continue
         scoped = rule.get("reader")
         if scoped is not None and scoped != reader:
+            continue
+        only = rule.get("matter")
+        if only is not None and name_key(only) != name_key(matter):
             continue
         if not rule.get("wording"):
             continue
@@ -315,15 +367,19 @@ def applicable(
 
 
 def block(rules: list[dict[str, Any]]) -> str:
-    """The rules as a job sends them to the model, or ``""`` for none."""
-    if not rules:
-        return ""
-    lines = [BLOCK_HEADING, ""]
-    for rule in rules:
-        lines.append(
-            f"- [rule {rule['rule_id']}] " + " ".join(str(w).strip() for w in rule["wording"])
-        )
-    return "\n".join(lines)
+    """The rules as a job sends them to the model, or ``""`` for none. What was
+    learned comes last, under its own heading, never among the stated rules."""
+    parts = []
+    for heading, name, those in (
+        (BLOCK_HEADING, "rule", [r for r in rules if not learned(r)]),
+        (f"## {LEARNED_HEADING}", LEARNED, [r for r in rules if learned(r)]),
+    ):
+        said = [
+            f"- [{name} {r['rule_id']}] " + " ".join(str(w).strip() for w in r["wording"])
+            for r in those
+        ]
+        parts += ["\n".join([heading, "", *said])] if said else []
+    return "\n\n".join(parts)
 
 
 def kind_words(kind: str) -> tuple[str, str]:
@@ -355,6 +411,10 @@ def kinds_said(kinds: list[str] | tuple[str, ...]) -> str:
 __all__ = [
     "ABOUT_EMAILS",
     "BLOCK_HEADING",
+    "EVERY",
+    "LEARNED",
+    "LEARNED_HEADING",
+    "STATED",
     "KINDS",
     "KIND_WORDS",
     "CHAT_KINDS",
@@ -379,9 +439,11 @@ __all__ = [
     "Store",
     "applicable",
     "block",
+    "covers_kind",
     "in_order",
     "kind_words",
     "kinds_said",
+    "learned",
     "name_key",
     "read",
 ]

@@ -24,7 +24,8 @@ from typing import Any
 from . import preference_marker, preference_purge, rule_record_verbs, rule_said, rule_store_read
 from .broker_context import BrokerContext
 from .establishment_validation import EstablishmentValidationError, require_address
-from .rule_reach_said import ForSmd, administrator
+from .rule_reach import LEARNED, STATED
+from .rule_reach_said import ForSmd, administrator, attorney_by_email
 from .rule_record_stated import may_state, refused
 from .rule_record_words import NotTheirRule, RecordRefused, fold, stands_in
 
@@ -32,7 +33,7 @@ VERB, LIST = "rule_stated_undo", "rule_undo_list"
 #: How many rules the Operator Agent is shown at most, the newest first.
 LIST_MAX = 40
 MINE, THEIRS, GONE = "yours", "someone_else", "already_undone"
-_REACH = ("doc_kinds", "set_types", "attorney", "reader")
+_REACH = ("doc_kinds", "set_types", "attorney", "reader", "matter")
 
 
 def _installed() -> list[dict[str, Any]]:
@@ -40,7 +41,7 @@ def _installed() -> list[dict[str, Any]]:
     if rules is None:
         raise RecordRefused(f"the installed rules cannot be read now ({why})")
     return [
-        {**{k: r.get(k) for k in ("text", "property", "instructed_by", *_REACH)}, "id": str(r.get("rule_id") or ""),
+        {**{k: r.get(k) for k in ("text", "property", "instructed_by", "how", *_REACH)}, "id": str(r.get("rule_id") or ""),
          "state": "installed", "at": str(r.get("at") or "")}
         for r in rules if isinstance(r, dict) and r.get("applied_by") == preference_marker.APPLIED_AS
     ]  # fmt: skip
@@ -69,18 +70,21 @@ def _on_their_way(broker: BrokerContext) -> list[dict[str, Any]]:
         subject = row["subject"]
         out.append(
             {**{k: subject.get(k) for k in ("property", *_REACH)}, "id": str(rule_id), "text": row["text"],
-             "instructed_by": row["instructed_by"], "at": "",
+             "instructed_by": row["instructed_by"], "at": "", "how": (row["payload"] or {}).get("how"),
              "state": rule_record_verbs._install_state(broker, row, settle=False)}
         )  # fmt: skip
     return out
 
 
 def rules_for(broker: BrokerContext, sender: str) -> dict[str, dict[str, Any]]:
-    """Every rule a person stated, by id, with whose it is to ``sender`` (``whose``)."""
-    every = administrator(broker, sender)
+    """Every rule a person stated and everything learned, by id, with whose it is to ``sender`` (``whose``), and
+    whether they gave it (``own``). What was learned about an attorney's own documents is also that attorney's to end."""
+    every, me = administrator(broker, sender), fold(attorney_by_email(sender) or "")
     found = {r["id"]: r for r in [*_on_their_way(broker), *_installed()] if r["id"]}
     for r in found.values():
-        r["whose"] = MINE if every or str(r["instructed_by"] or "").strip().lower() == sender else THEIRS
+        r["own"], r["how"] = str(r["instructed_by"] or "").strip().lower() == sender, r["how"] or STATED
+        about_me = r["how"] == LEARNED and bool(me) and fold(str(r["attorney"] or "")) == me
+        r["whose"] = MINE if every or r["own"] or about_me else THEIRS
     return found
 
 
@@ -98,7 +102,7 @@ def _again(broker: BrokerContext, sender: str, found: dict[str, dict[str, Any]])
 def list_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], _pid: int, _uid: int | None
 ) -> dict[str, Any]:
-    """``rules``: ``{id, text, for, whose}`` each, empty when there is nothing to take back."""
+    """``rules``: ``{id, text, for, whose, own, how}`` each, empty when there is nothing to take back."""
     if broker.ledger is None or broker.establishment is None or may_state(broker, request.get("sender")) is not None:
         return {"ok": True, "rules": []}
     sender = require_address(request.get("sender"), "sender")
@@ -118,6 +122,8 @@ def list_verb(
                 "text": rule_said.quoted(r["text"]),
                 "for": rule_said.wording_rules_store.kinds_said(r["doc_kinds"] or []),
                 "whose": r["whose"],
+                "own": bool(r.get("own")),
+                "how": r.get("how") or STATED,
             }
             for r in shown
         ],

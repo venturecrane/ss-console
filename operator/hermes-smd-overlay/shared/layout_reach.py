@@ -21,6 +21,13 @@ EXISTING RULES ARE NOT REWRITTEN. A rule confirmed before its kinds were
 recorded compiles exactly as :func:`shared.layout_rules.compile_adjustments`
 always compiled it, so every rule installed on a seat keeps the kinds it has.
 
+NOT EVERY RECORD COMPILES (:func:`compiles`). What was learned from past work is
+never a setting code applies, and a rule for one matter is in words alone, since
+a setting reaches every matter: neither is in ``layout.json`` at all.
+
+A RULE THAT CARRIES ITS PROOF (2026-12-30) compiles from the person's own words,
+not from the sentence written about them, and always for its recorded kinds.
+
 THE SWITCH is the seat's ``logic_in_code.wording_rules``, the one the wording
 path uses. Off, every other rule compiles as
 :func:`shared.layout_rules.compile_adjustments` compiles it, byte for byte.
@@ -57,14 +64,37 @@ def compiled_as_switch(installed_manifest: dict[str, Any]) -> bool:
     return bool(installed_manifest.get(MANIFEST_KEY, False)) == switched_on()
 
 
+def compiles(adj: Any) -> bool:
+    """Whether a record's words may become layout settings at all."""
+    return (
+        isinstance(adj, dict) and not wording_rules_store.learned(adj) and adj.get("matter") is None
+    )
+
+
+def setting_words(adj: dict[str, Any]) -> str:
+    """The words a setting is read from: the person's own when the record keeps them, else its text."""
+    return " ".join(adj.get("proof") or ()) or str(adj.get("text") or "")
+
+
+def every_clause_compiled(adj: dict[str, Any]) -> bool:
+    """Whether code applies the whole of a rule that carries its proof, for every document it covers."""
+    kinds = adj.get("doc_kinds") or ()
+    if not compiles(adj) or not kinds or not set(kinds) <= set(layout_rules.DOC_CLASSES):
+        return False
+    body = _scoped_rule(adj)
+    return bool(body["compiled"]) and not body["prose"]
+
+
 def _laid_out(kinds: Any) -> list[str]:
     recorded = kinds if isinstance(kinds, (list, tuple)) else ()
+    if wording_rules_store.EVERY in recorded:
+        return list(layout_rules.DOC_CLASSES)
     return [k for k in layout_rules.DOC_CLASSES if k in recorded]
 
 
 def _scoped_rule(adj: dict[str, Any]) -> dict[str, Any]:
     """One rule compiled for the kinds it recorded, laid-out kinds only."""
-    text, at = str(adj.get("text") or ""), str(adj.get("at") or "")
+    text, at = setting_words(adj), str(adj.get("at") or "")
     kinds = _laid_out(adj.get("doc_kinds"))
     if kinds:
         return layout_rules.compile_rule(text, at, doc_classes=kinds)
@@ -79,16 +109,17 @@ def compile_adjustments(adjustments: Any, reach_on: bool) -> dict[str, Any]:
     A rule that recorded no kinds compiles as
     :func:`shared.layout_rules.compile_adjustments` does it. One that recorded
     its kinds compiles for them and nothing else: always when none of them is
-    laid out or its words name some of them, and otherwise only when on.
+    laid out, its words name some of them or it carries its proof, and otherwise
+    only when on.
     """
     rules: list[dict[str, Any]] = []
     for adj in adjustments or ():
-        if not isinstance(adj, dict):
+        if not compiles(adj):
             continue
         rule_id, text = str(adj.get("id") or ""), str(adj.get("text") or "")
         kinds = adj.get("doc_kinds")
         named = wording_rules_store.NAMED_IN_RULE in (kinds or ())
-        if kinds and (reach_on or named or not _laid_out(kinds)):
+        if kinds and (reach_on or named or adj.get("proof") or not _laid_out(kinds)):
             body = _scoped_rule(adj)
         else:
             body = layout_rules.compile_rule(text, str(adj.get("at") or ""))
@@ -107,5 +138,8 @@ __all__ = [
     "NO_LAID_OUT_KIND",
     "compile_adjustments",
     "compiled_as_switch",
+    "compiles",
+    "every_clause_compiled",
+    "setting_words",
     "switched_on",
 ]
