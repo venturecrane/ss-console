@@ -137,8 +137,7 @@ class SettingsNames:
     def stored_refusal(self, seat: str, running: str, image: str) -> str:
         """Why ``seat``, which has booted ``running``, must not be put on ``image``: its stored names
         (stored_names.py)."""
-        ran = [running, *self.store.images_put_on(seat)]
-        return stored_names.refusal(self.store, self.r2, ran, image)
+        return stored_names.refusal(self.store, self.r2, seat, running, image)
 
     def _image_lacks(self, image: str) -> str:
         caps, where = capabilities_of(self.store, self.r2, image)

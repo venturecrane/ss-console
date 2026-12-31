@@ -157,9 +157,6 @@ export TASKS_DATA_DIR="${_jv_new}"
 # a link to the new one. The release before this one renames them back the same way
 # and leaves its link under the new name: that link is no folder and is taken away.
 # Only where a lane is authored: elsewhere these are words the agent may use itself.
-# The hand-over switch in the authored file must read the same under its new name as
-# under the old one: if not, the file keeps its old name and no lane boots.
-_jv_switch() { ${SMD_LAYOUT_HERMES_PYTHON} -I -m shared.work_kind_proofs "$1" 2>/dev/null || echo unread; }
 for _jv_old in "${_jv_new}"/{jobs,demand-jobs,drafting-jobs,litigation-jobs,negotiation-jobs,lane-proofs,lane-holds,lane-proofs.yaml,lane-proofs.runtime.json}; do
   if [ -z "${SMD_AUTHORED_KINDS//,/}" ] || [ -n "${_jv_refused}" ]; then break; fi
   _jv_n="${_jv_old##*/}"
@@ -168,15 +165,9 @@ for _jv_old in "${_jv_new}"/{jobs,demand-jobs,drafting-jobs,litigation-jobs,nego
   for _jv_said in "${_jv_n}" "${_jv_n}.link"; do if [ -L "${_jv_said}" ]; then rm -f "${_jv_said}"; fi; done
   if [ -L "${_jv_old}" ] || [ ! -e "${_jv_old}" ]; then
     :
-  elif [ "${_jv_old##*/}" = lane-proofs.yaml ]; then
-    _jv_said="$(_jv_switch "${_jv_old}")"
-    if [ ! -e "${_jv_n}" ]; then cp -p "${_jv_old}" "${_jv_n}.tmp" && mv "${_jv_n}.tmp" "${_jv_n}"; fi
-    if [ "$(_jv_switch "${_jv_n}")" = "${_jv_said}" ]; then
-      rm -f "${_jv_old}"
-      log "jobs volume: ${_jv_old##*/} is ${_jv_n##*/} now; the hand-over switch reads the same (${_jv_said})"
-    else
-      _jv_refused="the hand-over switch reads one way in ${_jv_old} (${_jv_said}) and another in ${_jv_n}"
-    fi
+  elif [ "${_jv_old##*/}" = lane-proofs.yaml ] && [ -e "${_jv_n}" ]; then
+    # The authored file is the vault's, fetched again below: the one under this release's name stands.
+    rm -f "${_jv_old}"
   elif [ -e "${_jv_n}" ] && ! rmdir "${_jv_n}" 2>/dev/null; then
     rmdir "${_jv_old}" 2>/dev/null || _jv_refused="both ${_jv_old} and ${_jv_n} hold something"
   elif mv "${_jv_old}" "${_jv_n}"; then
@@ -222,7 +213,7 @@ if [ -z "${_jv_refused}" ] && [ -d "${TASKS_DATA_DIR}" ] && [ ! -e "${_jv_state}
     log "WARN: could not write ${_jv_state}; the self-test's tasks-volume-move-counts-equal check fails on a seat that authors a lane"
   fi
 fi
-unset -f _jv_files _jv_held _jv_switch
+unset -f _jv_files _jv_held
 unset _rd _smd_tasks_run_dirs _SMD_JV _jv_old _jv_new _jv_refused _jv_outcome _jv_before _jv_after _jv_n _jv_said _jv_state
 # <<< jobs-volume
 # The store of paid page text (wave 5, tasks/textcache.py and tasks/matter/store.py):

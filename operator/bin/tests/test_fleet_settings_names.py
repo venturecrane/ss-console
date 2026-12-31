@@ -15,6 +15,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ from bin.lib.fleet import cli
 from bin.lib.fleet.r2 import bundle_manifest_key, bundle_pointer_key, image_key
 from bin.lib.fleet.rollout import ImagePlan
 from bin.lib.fleet.runner import Result, ToolingError
-from bin.lib.fleet.stored_names import SETTLES
+from bin.lib.fleet.stored_names import NEWEST, SETTLES
 from bin.lib.fleet.settings_names import SettingsNames, declares
 from bin.lib.fleet.smoke import Check
 from bin.tests import test_fleet_bundle_align as image_tests
@@ -69,7 +70,8 @@ class ImageWorld:
         _caps(self.r2, DIGEST, **(READS if image else {}))
         _caps(self.r2, OLD_DIGEST, **(READS if from_image else {}))
         back = f"registry.fly.io/hermes-{SEAT}:deployment-OLD"
-        self.w.store.insert_release(release(release_id="img-old", image_ref=back, image_digest=OLD_DIGEST))
+        was = {"release_id": "img-old", "image_digest": OLD_DIGEST, "created_at": "2026-10-18T00:00:00Z"}
+        self.w.store.insert_release(release(image_ref=back, **was))
         for sha, reads in ((image_tests.FLOOR, bundle), (image_tests.OLD, old_bundle)):
             version = image_tests.VERSIONS[sha]
             key = bundle_manifest_key("jobs", version)
@@ -180,6 +182,86 @@ def test_a_seat_that_ever_stored_the_new_names_takes_only_an_image_that_can_move
     out = w.run()
     assert (out.state == "done") is goes, out.detail
     assert goes or ("stored names" in out.detail and w.ev.log == [])
+
+
+def _image(w: ImageWorld, n: int, built: str | None, caps: dict[str, Any] | None) -> str:
+    """Image ``n``: its release recorded at ``built`` (None: never recorded), its build's list ``caps`` (None: none)."""
+    digest = "sha256:" + f"{n:064x}"
+    ref = f"registry.fly.io/hermes-{SEAT}:rel-{n}@{digest}"
+    if built:
+        rel = release(release_id=f"img-{n}", image_ref=ref.split("@")[0], image_digest=digest, created_at=built)
+        w.w.store.insert_release(rel)
+    if caps is not None:
+        _caps(w.r2, digest, **caps)
+    return ref
+
+
+def _was_on(w: ImageWorld, *images: tuple[str, str]) -> None:
+    """The seat's rollouts, oldest first: each image, and when it was put on."""
+    for n, (image, at) in enumerate(images):
+        w.w.store.rollouts[f"ro-{n}"] = {
+            "customer_slug": SEAT, "from_image": images[max(n - 1, 0)][0],
+            "to_image": image, "started_at": at,
+        }  # fmt: skip
+
+
+TODAY = {"paths": [SETTLES]}  # the image the seats run before the release that hears both spellings
+
+
+def test_the_newest_set_is_the_one_an_image_built_here_undoes() -> None:
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "connectors/_contract"))
+    from records_contract import both_names
+
+    assert NEWEST == both_names.IMAGE["undoes"]
+
+
+def test_the_first_release_that_hears_both_can_be_put_back_on_todays_image() -> None:
+    """The seat ran an image long ago whose build recorded no list. It is older than the image to go back to, which
+    so knows every name it can have written. MUTATION: count every unreadable image as the newest, and the rollback is
+    refused."""
+    w = ImageWorld(raw=OLD)
+    old = _image(w, 1, "2026-01-01T00:00:00Z", None)
+    today = _image(w, 2, "2026-02-01T00:00:00Z", TODAY)
+    hears = _image(w, 3, "2026-03-01T00:00:00Z", {**TODAY, "stored_names": BEFORE})
+    _was_on(w, (old, "2026-04-01"), (today, "2026-04-02"), (hears, "2026-04-03"))
+    assert w.w.roll.names.stored_refusal(SEAT, hears, today) == ""
+
+
+@pytest.mark.parametrize("built", [None, "2026-02-01T00:00:00Z", "2026-02-02T00:00:00Z"])
+def test_an_unreadable_image_not_known_to_be_older_counts_as_the_newest(built: str | None) -> None:
+    """Never recorded as a release, recorded in the same second, or later. MUTATION: count it as nothing, as before."""
+    w = ImageWorld(raw=OLD)
+    today = _image(w, 2, "2026-02-01T00:00:00Z", TODAY)
+    unread = _image(w, 1, built, None)
+    _was_on(w, (unread, "2026-04-01"), (today, "2026-04-02"))
+    why = w.w.roll.names.stored_refusal(SEAT, today, today)
+    assert "stored names" in why and unread in why
+
+
+def test_an_image_seen_on_the_seat_before_the_target_was_built_is_older_than_it() -> None:
+    """One a provision put there, never recorded as a release: the first rollout to find it says how old it is."""
+    w = ImageWorld(raw=OLD)
+    today = _image(w, 2, "2026-02-01T00:00:00Z", TODAY)
+    _was_on(w, (_image(w, 1, None, None), "2026-01-15T00:00:00Z"), (today, "2026-04-02"))
+    assert w.w.roll.names.stored_refusal(SEAT, today, today) == ""
+
+
+def test_an_image_put_on_more_than_ten_rollouts_ago_still_counts() -> None:
+    w = ImageWorld(raw=OLD)
+    today = _image(w, 1, "2026-02-01T00:00:00Z", TODAY)
+    after = _image(w, 2, "2026-02-02T00:00:00Z", {**TODAY, "stored_names": AFTER})
+    hears = [_image(w, 10 + n, "2026-02-03T00:00:00Z", {**TODAY, "stored_names": BEFORE}) for n in range(12)]
+    _was_on(w, (after, "2026-03-01"), *((one, f"2026-04-{n + 1:02}") for n, one in enumerate(hears)))
+    assert after in w.w.roll.names.stored_refusal(SEAT, hears[-1], today)
+
+
+def test_an_image_that_undoes_the_newest_names_is_taken_with_no_history_read() -> None:
+    """So a history that cannot be read never holds back the release that puts a seat right."""
+    w = ImageWorld(raw=OLD)
+    hears = _image(w, 1, None, {"stored_names": BEFORE})
+    assert w.w.roll.names.stored_refusal(SEAT, "unread", hears) == "" and w.w.store.histories_read == 0
+    today = _image(w, 2, "2026-02-01T00:00:00Z", TODAY)
+    assert w.w.roll.names.stored_refusal(SEAT, "unread", today) != "" and w.w.store.histories_read == 1
 
 
 @pytest.mark.parametrize("lacks", ["from_image", "old_bundle"])
