@@ -35,8 +35,8 @@ Rules:
   step somebody must take first, a deadline or a condition left out is WRONG.
 - Where the request says our work breaks a rule, putting right the same fault in
   our other papers the plan names is part of what was asked. One of them left
-  with it, or changed beyond what that rule and the rules it points to plainly
-  set, is WRONG.
+  with it, except one the plan leaves as it is, or changed beyond what that rule and the rules it points to plainly
+  set or another rule laid for that paper calls for, is WRONG.
 - Each file and paper names as its `task` the one it was made for, by the ids
   `thread` shows.
 - Where `thread` shows tasks, go through the emails for everything asked.
@@ -55,7 +55,8 @@ Rules:
   asked for by the request or by a WRONG, or corrects something the client's
   file, or a rule the work must follow, shows was wrong and the reply says so. One that was not is WRONG. Each
   comparison opens with how many paragraphs were changed: many changes that
-  nobody asked for are WRONG, however small each one is.
+  neither the request nor a rule laid for the paper calls for are WRONG, however
+  small each one is.
 - A total of money the work or the reply adds up that is not under "totals" in
   the hand-back is WRONG. Code adds up the ones that are, and lists each TOTAL
   it cannot vouch for: look at each. One that is wrong, or reads differently in
@@ -81,10 +82,20 @@ Rules:
   instruction. One that is not is WRONG.
 - For question 4: go through rules.txt one rule at a time. Each has its id in
   brackets. Except for those under "For other kinds of document", write one line
-  for each, stated or learned: its id, FOLLOWED, NOT FOLLOWED or DOES NOT APPLY,
-  and where you looked in each finished paper and what is there. DOES NOT APPLY
+  for each rule, stated or learned, for each finished paper it is laid for,
+  naming the paper: its id, FOLLOWED, NOT FOLLOWED or DOES NOT APPLY, and where
+  you looked and what is there. DOES NOT APPLY
   is for a rule about something this paper does not have, or for another reader
-  or matter: say which. A rule with no such line was not checked. It comes
+  or matter: say which. DOES NOT APPLY is also the mark for a rule another rule
+  wins over, in the order rules.txt gives: say which one wins. And for one that
+  would change what a signed, sworn, filed, served or sent paper states, when
+  the request did not ask for that change: say which paper; a reply that does
+  not name a stated one and why is WRONG, and one that mentions a learned one is
+  too. And for the place where the person's own change to the paper departs from
+  the rule: say it is their own change. The rest of the paper is still held to
+  the rule. A rule that has another paper go with this
+  one is FOLLOWED where that paper is on the matter already, and a second one
+  nobody asked for is WRONG. A rule with no such line was not checked. It comes
   back to you once.
   A stated rule NOT FOLLOWED is WRONG. One under "Learned from" is COULD BE
   BETTER: nobody stated it, and a stated rule, the request and this matter's own
