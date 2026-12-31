@@ -13,6 +13,7 @@ import pytest
 
 from bin.lib import work_health as wh
 from bin.lib import work_health_workspace_eight as eight
+from bin.lib import work_health_workspace_preferences as prefs
 from bin.lib import work_health_workspace_tasks as tasks
 
 NOW = datetime(2026, 12, 24, 18, 0, tzinfo=timezone.utc)
@@ -111,6 +112,12 @@ def test_an_open_request_is_left_alone_while_its_run_goes_on(tmp_path: Path) -> 
     assert not any(c[1:3] == ["ssh", "console"] for c in calls)  # never woken
 
 
+def test_a_request_waiting_for_the_firms_yes_is_never_an_item(tmp_path: Path) -> None:
+    """The seat's own line says it. FALSIFIER: read it as the seat's own hold, and SMD is told to mend the seat."""
+    for word in ("awaiting_approval", "seat_error_awaiting_approval"):
+        assert _look(tmp_path, f"EIGHT {ROW} - {50 * HOUR} stopped:{word} -\n") == ([], {})
+
+
 def test_a_listing_that_did_not_run_is_a_gap_never_none(tmp_path: Path) -> None:
     items, gaps = _look(tmp_path, f"EIGHT {ROW} worker 60 person:cost_limit -\n", listed=False)
     assert items == [] and gaps == {"example-firm": [eight.GAP]}
@@ -167,3 +174,27 @@ def test_the_shell_half_run_for_real(tmp_path: Path) -> None:
     said = run().stdout.splitlines()[0]
     top = f"{tmp_path}/dev/ss-console/operator"
     assert said.endswith(f"{top} {top}:{top}/runners/jobs -m eight.record --seat-app hermes-example-firm")
+
+
+def test_a_request_smd_closed_with_a_reason_is_no_longer_listed(tmp_path: Path) -> None:
+    """2026-12-30: two requests closed in work-health-closed.yaml were still listed an hour later."""
+    contracts = tmp_path / "operator" / "contracts"
+    contracts.mkdir(parents=True)
+
+    def close(seat: str) -> None:
+        entry = f"  - seat: {seat}\n    job: {ROW}\n    reason: nothing was asked\n"
+        (contracts / wh.CLOSED_PATH.name).write_text(f"closed:\n{entry}")
+
+    given = "".join(f"EIGHT {r} confirm 60 person:still_wrong -\n" for r in (ROW, OTHER))
+    kept = f"PREFERENCE {int(NOW.timestamp())} {ROW} not_kept\n"
+    close("another-firm")
+    assert sorted((i.kind, i.job) for i in _look(tmp_path, given + kept)[0]) == [
+        (eight.GIVEN_KIND, ROW),
+        (eight.GIVEN_KIND, OTHER),
+        (prefs.KIND, ROW),
+    ]
+    close("example-firm")
+    assert [i.job for i in _look(tmp_path, given + kept)[0]] == [OTHER]
+    # One still open is listed all the same: closing it here stops nothing on the workspace.
+    (still,) = _look(tmp_path, f"EIGHT {ROW} worker {3 * HOUR} open -\n")[0]
+    assert (still.kind, still.job) == (eight.STALLED_KIND, ROW)

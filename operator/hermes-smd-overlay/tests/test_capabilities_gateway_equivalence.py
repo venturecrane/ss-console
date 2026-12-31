@@ -48,6 +48,12 @@ def _medchron_today() -> set[str]:
     )
 
 
+def _authored(plugin, work_kinds, doc: dict) -> set[str]:
+    """Every tool of the kinds of work the seat authors, the two about drafting cost only with a limit."""
+    tools = {name for kind in work_kinds for name in plugin.WORK_KIND_TOOLS[kind]}
+    return tools if "drafting_cost_limit" in doc else tools - set(plugin.drafting_usage.TOOLS)
+
+
 def _registered(plugin_name: str) -> set[str]:
     ctx = FakePluginContext()
     load_plugin(plugin_name).register(ctx)
@@ -89,10 +95,7 @@ def test_each_seat_loads_exactly_its_authored_surface(seat, name):
     work_kinds = capabilities.authored_lanes(doc)
     smokeball = capabilities.authors_connector(doc, "smokeball")
     work_kinds_plugin = load_plugin("hermes-smd-tasks")
-    expected = set()
-    for work_kind in work_kinds:
-        expected |= set(work_kinds_plugin.WORK_KIND_TOOLS[work_kind])
-    assert _registered("hermes-smd-tasks") == offered(expected)
+    assert _registered("hermes-smd-tasks") == offered(_authored(work_kinds_plugin, work_kinds, doc))
     escalation = _registered("hermes-smd-escalation")
     assert (CASEWORK <= escalation) is smokeball
     assert not (CASEWORK & escalation) or smokeball
@@ -108,9 +111,12 @@ def test_each_seat_loads_exactly_its_authored_surface(seat, name):
 def test_ashton_price_loads_exactly_what_it_loads_today(seat):
     doc = seat("ashton-price")
     # Every lane, the records lane included (ADR 0102 amendment 4, switched on
-    # 2026-11-03 after the release that carried it).
+    # 2026-11-03 after the release that carried it), and the two about what
+    # drafting has cost (the firm's limit, 2026-12-30).
     assert capabilities.authored_lanes(doc) == list(capabilities.WORK_KINDS)
-    assert _registered("hermes-smd-tasks") == offered(_medchron_today())
+    assert _registered("hermes-smd-tasks") == offered(
+        _medchron_today() | set(load_plugin("hermes-smd-tasks").drafting_usage.TOOLS)
+    )
     assert _registered("hermes-smd-escalation") == set(load_plugin("hermes-smd-escalation").TOOLS)
     assert gate._route_served("smokeball") is True
     assert _destructive_line(doc, as_today=False) == _destructive_line(doc, as_today=True)
@@ -156,10 +162,7 @@ def test_a_seat_with_work_kinds_and_no_smokeball_loads_only_its_work_kinds(
     work_kinds = capabilities.authored_lanes(doc)
     assert work_kinds, "the derived seat authors at least one lane"
     assert capabilities.authors_connector(doc, "smokeball") is False
-    expected = set().union(
-        *(set(work_kinds_plugin.WORK_KIND_TOOLS[work_kind]) for work_kind in work_kinds)
-    )
-    assert _registered("hermes-smd-tasks") == offered(expected)
+    assert _registered("hermes-smd-tasks") == offered(_authored(work_kinds_plugin, work_kinds, doc))
     assert not (CASEWORK & _registered("hermes-smd-escalation"))
     assert gate._route_served("smokeball") is False
     assert _destructive_line(doc, as_today=False) is False

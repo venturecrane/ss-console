@@ -1873,6 +1873,19 @@ matter_file_delivery:
   # A positive N holds replies until SMD has released N (python -m shared.matter_file_review).
   review_first: 0
 
+# ---- DRAFTING COST LIMIT ----
+# Drafting is billed at its AI cost, up to this amount in each billing cycle (the 15th
+# to the 14th, chronology_package_cycle_anchor_day). It holds new drafting only: work
+# underway, included work and changes to a delivered document never wait, and
+# limits.mode above still lets every request past its own limits. Never published to
+# a seat on an image older than 546e31b61: that image refuses this file.
+drafting_cost_limit:
+  per_cycle_usd: 3500 # new drafting waits for a firm administrator's yes at this total
+  tell_at_usd: 2800 # the administrators are told once at this total
+  ask_step_usd: 1000 # how much more the email at the limit asks for
+  work_kinds: [medchron, demand, drafting]
+  copy_to: [team@smd.services] # copied on both emails
+
 # ---- LOGIC IN CODE (ADR 0104) ----
 # library_setup: "set up the document library" (the welcome letter's promise of
 # 2026-08-21) lists the firm's own documents of every kind the drafting job makes

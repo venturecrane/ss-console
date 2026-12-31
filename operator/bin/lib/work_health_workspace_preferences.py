@@ -78,7 +78,7 @@ def items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh
             f"Read that row's preferences (ops {ws['slug']}, preferences.json and finish/preferences.json in its home, "
             "or result.json in its work folder) and keep the rule the firm's way, or fix what stopped it."
         )
-        item = wh.item(ws["seat"], KIND, f"{ws['app']}:{row}:{code}", since, what, todo)
+        item = wh.item(ws["seat"], KIND, f"{ws['app']}:{row}:{code}", since, what, todo, job=row)
         item.rank = RANK
         out.append(item)
     return out

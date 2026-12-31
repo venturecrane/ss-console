@@ -427,6 +427,8 @@
     "decisions.cases:wall/pair/multi_matter+mismatch_withheld_annotated",
     "decisions.cases:wall/pair/volume_refusal+mismatch_withheld_annotated",
     "decisions.wall.wrap:matter_gate.multi_matter_mode",
+    "firm_config.cases:demand/crabtree",
+    "firm_config.cases:demand/crabtree_by_attorney",
     "wire.direct:demand_job_resume",
     "wire.direct:drafting_job_resume",
     "wire.direct:handover_answered",

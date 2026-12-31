@@ -737,6 +737,7 @@ A message of the signing attorney's, in any request's thread (a new document, a 
     python -m workspace_broker.preference_purge --attorney "<name>" --kind <kind> [--id <rule id>]            # what would go
     python -m workspace_broker.preference_purge --attorney "<name>" --kind <kind> [--id <rule id>] --confirm  # spool it
     python -m workspace_broker.preference_purge --attorney "<name>" --kind <kind> --probe                     # nonzero while any remain
+    # a rule kept for everybody at the firm: --everyone in place of --attorney, always with --id <rule id>
 
 #### Which words a rule needs
 

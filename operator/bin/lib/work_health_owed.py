@@ -203,6 +203,11 @@ _NOT_STARTED_TODO = (
     "(conversation_id)? Fix what stopped it; the tick takes the row on its next run. If it will not run before its "
     "deadline ({due}), the seat ends it and pages."
 )
+#: New drafting the seat holds until the firm approves a higher amount for the cycle (workspace_broker/
+#: drafting_usage_seat.py). Its own kind: nobody waits on SMD, so it is never a miss and never a reminder.
+KIND_AWAITING = "waiting_on_firm"
+_AWAITING = "Drafting asked for at {at} waits for the firm to approve a higher amount for this billing cycle. Request email {ref}."
+_AWAITING_TODO = "Nothing: it starts by itself once the firm approves, or when the next cycle begins."
 _TODO = {
     "drafting_waiting": (
         "Make the change by hand on the draft that job filed (runbook drafting-deliver-by-smd), or resume the job "
@@ -341,6 +346,8 @@ def _line(
         "due": hhmm(due) if due is not None else "(no deadline recorded)",
     }
     late = (now - ts) if now is not None else timedelta(0)
+    if taker == "workspace" and md.get("hold_at"):
+        return item(seat, KIND_AWAITING, f"owed:{owed_id}", ts, _AWAITING.format(**fill), _AWAITING_TODO, job=owed_id)
     if (
         reason
         and taker == "workspace"
@@ -428,6 +435,7 @@ __all__ = [
     "CODE",
     "INTERNAL_KINDS",
     "KIND",
+    "KIND_AWAITING",
     "KIND_NOT_STARTED",
     "KIND_RULE_TASK",
     "KIND_STAGED",

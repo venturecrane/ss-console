@@ -1173,6 +1173,12 @@ _RAW_TOOL_ACTION_CLASS_MAP: dict[str, ActionClass] = {
     # The administrator's choice from that list: it queues the job that makes and
     # files the firm's library file (an internal write on the firm's own record).
     "library_setup_choose": ActionClass.INTERNAL_WRITE,
+    # A firm's drafting cost limit (hermes-smd-tasks/drafting_usage.py, ss-console
+    # drafting_usage_verbs.py). The first asks for the figures, which the broker
+    # words and sends to the person who asked: READ. The second records what an
+    # administrator allows, checked by the broker against the email itself: INTERNAL_WRITE.
+    "drafting_usage": ActionClass.READ,
+    "drafting_cost_approve": ActionClass.INTERNAL_WRITE,
     # The litigation status job (hermes-smd-tasks/litigation.py, ss-console
     # litigation_verbs.py). Submit queues a job on the Machine's own runner,
     # which files the status workbook on the firm's filing matter:

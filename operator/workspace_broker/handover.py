@@ -214,6 +214,7 @@ COLUMNS = {
     "claimed_at": "ALTER TABLE smd_owed ADD COLUMN claimed_at TEXT NOT NULL DEFAULT ''",
     # When the workspace staged its finished result for SMD's check (``handover_settle.stage``).
     "staged_at": "ALTER TABLE smd_owed ADD COLUMN staged_at TEXT NOT NULL DEFAULT ''",
+    "hold_at": "ALTER TABLE smd_owed ADD COLUMN hold_at TEXT NOT NULL DEFAULT ''",
 }
 INDEX_SQL = "CREATE UNIQUE INDEX IF NOT EXISTS smd_owed_handover_email ON smd_owed (request_ref) WHERE reason != ''"
 _STAMP = "%Y-%m-%dT%H:%M:%S."
@@ -463,7 +464,10 @@ def sweep(db_path: str, append: Callable[[dict[str, Any]], Any] | None, now: dat
     late = [
         str(r["id"])
         for r in rows
-        if r.get("taker") == TAKER_WORKSPACE and r.get("deadline_at") and str(r["deadline_at"]) <= due
+        if r.get("taker") == TAKER_WORKSPACE
+        and r.get("deadline_at")
+        and str(r["deadline_at"]) <= due
+        and not r.get("hold_at")  # it waits on the firm's yes, and its deadline starts when it is released
     ]
     return [owed_id for owed_id in late if end_could_not(db_path, append, owed_id, "deadline")]
 
@@ -482,6 +486,9 @@ def sweep_verb(
             handover_mail.fill(broker.audit_db_path, handover_mail.resolver(broker.msgraph))
         except Exception:  # never stops the clock: the ids are filled on a later sweep
             logger.exception("handover: the request ids could not be filled")
+    from . import drafting_usage_mail
+
+    drafting_usage_mail.tick(broker)
     _ops_reconcile(broker)
     return {"ok": True, "ended": sweep(broker.audit_db_path, ledger.append if ledger is not None else None)}
 

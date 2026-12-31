@@ -101,6 +101,8 @@ LANE_SKILL_PREFIX = "skill:"
 #: The broker's own staff send-as mail (approval emails, notices to the
 #: approver). Never accepted off the wire: only ``send_as_transport`` names it.
 LANE_SEND_AS = "send_as"
+#: The two emails about a firm's drafting cost limit (``drafting_usage_mail.py``), the broker's own like ``send_as``.
+LANE_DRAFTING_COST = "drafting_cost"
 _SKILL_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 
 MESSAGE_KINDS = ("graph_message", "agentmail_message")
@@ -291,6 +293,10 @@ def seat_facts(customer_path: Path) -> SeatFacts:
     lanes = {
         LANE_ESCALATION: _escalation_lane(data.get("escalation")),
         LANE_SEND_AS: frozenset(staff),
+        # The firm's own administrators, only while the firm has a limit (``drafting_usage.BLOCK``).
+        LANE_DRAFTING_COST: frozenset(
+            a for a in admins if "drafting_cost_limit" in data and domain_of(a) not in SMD_DOMAINS
+        ),
         **_skill_lanes(data.get("personas"), frozenset(inbound_exact)),
         # A space-mode seat's people, exactly (space_people.py): a routine's
         # email to a person, or to both, when Telegram is not bound. Empty on
@@ -450,6 +456,7 @@ __all__ = [
     "FENCE_REHEARSAL",
     "FENCE_UNVERIFIABLE",
     "TASK_KINDS",
+    "LANE_DRAFTING_COST",
     "LANE_ESCALATION",
     "LANE_SEND_AS",
     "LANE_SKILL_PREFIX",

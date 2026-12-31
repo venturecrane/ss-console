@@ -48,21 +48,21 @@ const bash = (command: string, env?: Record<string, string>) => run({ command },
 
 describe('client-data-guard: blocks document work on a laptop', () => {
   it.each([
-    'python3 operator/customers/ashton-price/tools/medchron/download.py 201504',
-    'cd tools/medchron && SMD_MC_DATA=/tmp/x python3 download.py 201504',
-    './mint_small.sh 201504',
-    'bash run_seat.sh list 201504',
-    'ls ~/smd-medchron-data/irma',
+    'python3 operator/customers/ashton-price/tools/medchron/download.py 999001',
+    'cd tools/medchron && SMD_MC_DATA=/tmp/x python3 download.py 999001',
+    './mint_small.sh 999001',
+    'bash run_seat.sh list 999001',
+    'ls ~/smd-medchron-data/sample',
     'du -sh /Users/scottdurgan/smd-filereview-data',
     'export SMD_MC_DATA=$HOME/work && python3 assemble.py',
     'fly ssh sftp get -a hermes-ashton-price /opt/data/x.pdf',
-    'operator/bin/seat-probe.sh ashton-price download 201504',
+    'operator/bin/seat-probe.sh ashton-price download 999001',
   ])('blocks: %s', (cmd) => {
     expect(bash(cmd)).toBe(2)
   })
 
   it('blocks a write into a data folder', () => {
-    expect(run({ file_path: path.join(tmp, 'smd-medchron-data', 'irma', 'notes.md') })).toBe(2)
+    expect(run({ file_path: path.join(tmp, 'smd-medchron-data', 'sample', 'notes.md') })).toBe(2)
   })
 })
 
@@ -97,7 +97,7 @@ describe('client-data-guard: the tools that take documents OFF a laptop', () => 
   })
 
   it.each([
-    'bash operator/ops-machine/move-to-ops.sh ~/smd-medchron-data x ./a; cat ~/smd-medchron-data/irma/a.pdf',
+    'bash operator/ops-machine/move-to-ops.sh ~/smd-medchron-data x ./a; cat ~/smd-medchron-data/sample/a.pdf',
     'bash operator/ops-machine/move-to-ops.sh ~/smd-medchron-data x ./a && ls ~/smd-medchron-data',
     'bash operator/ops-machine/move-to-ops.sh $(ls ~/smd-medchron-data)',
     'cp ~/smd-medchron-data/a.pdf /tmp # operator/ops-machine/move-to-ops.sh',
@@ -109,7 +109,7 @@ describe('client-data-guard: the tools that take documents OFF a laptop', () => 
 describe('client-data-guard: deleting documents from a laptop', () => {
   it.each([
     'rm -rf /Users/scottdurgan/smd-medchron-data/_parity-check-2026-10-14',
-    'rm ~/smd-filereview-data/irma/a.pdf ~/smd-filereview-data/irma/b.pdf',
+    'rm ~/smd-filereview-data/sample/a.pdf ~/smd-filereview-data/sample/b.pdf',
   ])('allows: %s', (cmd) => {
     expect(bash(cmd)).toBe(0)
   })
@@ -129,12 +129,12 @@ describe('client-data-guard: workspace and break-glass', () => {
   it('allows everything on a workspace (marker present)', () => {
     const marker = path.join(tmp, 'marker')
     fs.writeFileSync(marker, 'ashton-price\n')
-    expect(bash('python3 download.py 201504', { SMD_OPS_WORKSPACE_MARKER: marker })).toBe(0)
+    expect(bash('python3 download.py 999001', { SMD_OPS_WORKSPACE_MARKER: marker })).toBe(0)
   })
 
   it('allows with a stated reason and audits it', () => {
     expect(
-      bash('python3 download.py 201504', {
+      bash('python3 download.py 999001', {
         SS_ALLOW_CLIENT_DATA_ON_LAPTOP: 'workspace down, client waiting',
       })
     ).toBe(0)
