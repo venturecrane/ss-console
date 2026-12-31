@@ -148,9 +148,10 @@ def test_new_items_written_elsewhere_hide_none_that_was_dropped(
 def test_a_set_put_in_a_new_order_is_still_known_as_the_librarys_and_no_kept_item_is_listed(work: Work) -> None:
     """FALSIFIER: look for the paper it was started from with the numbers aside too: items this alike are then no sign."""
     order = random.Random(7)
-    near = [f"Produce all documents that relate in any way to the {a} of the {b}." for a in (
-        "sale", "repair", "rental", "theft", "paint") for b in ("van", "truck", "boat", "sled", "barge", "tram")]  # fmt: skip
-    drop = set(order.sample(near, 5))
+    acts = ("sale", "repair", "rental", "inspection", "theft", "paint")
+    things = ("van", "truck", "boat", "sled", "barge", "tram", "cart", "dray", "skiff", "lorry")
+    near = [f"Produce all documents that relate in any way to the {a} of the {b}." for a in acts for b in things]
+    drop = set(order.sample(near, 9))
     kept = [x for x in near if x not in drop]
     work.laid(as_set("a number before it", near))
     said = work.owed(as_set("a number before it", order.sample(kept, len(kept))))
