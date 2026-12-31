@@ -7,19 +7,24 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import re
 import signal
 import subprocess
+import time
 import uuid
 from pathlib import Path
 from typing import Any
 
 from document_deliverables.plumbing import SEAT_APP, cost
+from tasks import ledger
 from tasks.seat_env import SEAT_TOKEN
 from document_deliverables.record import Place, Record
 
 PAGES = Path(__file__).resolve().parent / "pages"
 OPS_JOB, CLAUDE, SETTINGS = "/opt/ops/bin/ops-job", "/opt/ops/bin/claude", "operator/document_deliverables/settings.json"  # fmt: skip
 LEAST_USD = 0.50  # bin/ops-monitor's runaway stop: with less than this left, nothing is started
+#: The last line asked for (asks.py): words that end with it are the whole answer, also where a tool is called after them.
+CLOSED = re.compile(r"^\W*(?:VERDICT|LEAD|REPLY): .*\s*\Z", re.M)
 
 
 class CostLimit(Exception):
@@ -69,6 +74,15 @@ def words(got: dict[str, Any] | None) -> str:
     return str(got["result"])
 
 
+def all_said(rec: Record, run: dict[str, Any], got: dict[str, Any] | None) -> str:
+    """Every message the run ended a turn with: its result is the last alone, and a command that ends late wakes an agent
+    for one more. Where its transcript does not lead to that result, the result, and the step is named in ``last_only``."""
+    last = words(got)
+    if not (said := ledger.session_said(run["sid"], run.get("since", ""), last, CLOSED)):
+        rec.save(last_only=[*rec.state.get("last_only", []), run["step"]])
+    return "\n\n".join([*said[:-1], last])
+
+
 def run(rec: Record, step: str, message: str, once: bool = False) -> str:
     """The step's words. A run of this step that finished after its Coordinator died is taken, not paid for again.
     ``once``: it is never run a second time, whatever became of the first."""
@@ -79,12 +93,13 @@ def run(rec: Record, step: str, message: str, once: bool = False) -> str:
             cost.settle_agent(out, last["sid"])
         rec.save(run={**last, "taken": True})
         with contextlib.suppress(*[] if once else [Stopped]):
-            return words(got)
+            return all_said(rec, last, got)
     if (money := cost.reserve(rec.home, "eight", 0.5, least=LEAST_USD)) is None:
         raise CostLimit
     (out, limit), sid = money, str(uuid.uuid4())
-    rec.save(run={"step": step, "sid": sid, "out": str(out)})
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    rec.save(run={"step": step, "sid": sid, "out": str(out), "since": since})
     launch(rec.place, message, limit, sid, out, rec.lock)
     if (got := answer(out)) is not None:
         rec.save(run={**rec.state["run"], "taken": True})
-    return words(got)
+    return all_said(rec, rec.state["run"], got)

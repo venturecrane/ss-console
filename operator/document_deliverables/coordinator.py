@@ -147,7 +147,7 @@ class Coordinator:
 
     def checked(self, step: str, *given: tuple[str, str]) -> tuple[str, bool]:
         """The Checker's words, and whether the work is right: no finding listed WRONG at the first check, no stated rule
-        marked NOT FOLLOWED. A first check that has no line of a rule goes back to it once for those lines alone."""
+        NOT FOLLOWED, no verdict of WRONG, an earlier one too. Rules it left out at first go back to it once, alone."""
         said, more, first = self.step(step, "checker.md", CHECKER, *given), "", step.startswith("checker")
         if first and (left := changes.rules(self.rec, said)[0]):
             asked = (("What you wrote", said), ("The rules with no line", "\n".join(left)))
@@ -160,8 +160,8 @@ class Coordinator:
         found = f"{said}\n{more}"
         broken = [f"WRONG: rule {r} was stated and is not followed" for r in changes.rules(self.rec, found)[1]]
         listed = first and re.search(r"^(?:[\s>*`_#+•-]|\d+[.)])*WRONG\b", found, re.M)  # whatever its last line says
-        wrong = listed or broken or verdict(more) == "verdict: wrong" or not self.right(step, said)
-        return "\n".join([found, *broken]), not wrong
+        ruled = listed or broken or "verdict: wrong" in map(verdict, found.splitlines())
+        return "\n".join([found, *broken]), not ruled and self.right(step, said)
 
     def right(self, step: str, said: str) -> bool:
         """The verdict, the whole of the last line; when that is neither, the Checker is asked once for the line alone."""
