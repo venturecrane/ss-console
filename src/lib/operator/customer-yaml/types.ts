@@ -1143,13 +1143,12 @@ export const RETIRED_TOP_LEVEL_FIELDS = ['voice_library', 'voice_cohorts'] as co
 export const SEAT_KINDS = ['customer', 'proving', 'sandbox', 'internal', 'preprod', 'demo'] as const
 export type SeatKind = (typeof SEAT_KINDS)[number]
 
-/** Which SKU this seat is. Implied today only by which template it was copied from. */
+/** The values a file published before 2026-12-30 may still give `seat.product`, which nothing reads. */
 export const SEAT_PRODUCTS = ['operator', 'hosted-agent'] as const
-export type SeatProduct = (typeof SEAT_PRODUCTS)[number]
 
 /**
  * Which packaged role this seat fills (ADR 0090). Orthogonal to
- * `product` (posture) and to surfaces (interface). Absent means no role, which
+ * surfaces (interface). Absent means no role, which
  * is every seat authored before ADR 0090; the package lives at
  * `operator/roles/<role>/`.
  */
@@ -1158,7 +1157,6 @@ export type SeatRole = (typeof SEAT_ROLES)[number]
 
 export interface Seat {
   kind: SeatKind
-  product: SeatProduct
   /** Present only when authored (ADR 0090); absent means no role. */
   role?: SeatRole
 }
@@ -1412,7 +1410,7 @@ export interface CustomerYaml {
   escalation: Escalation
   /** Reply-channel send-rate policy (#2070); null when unauthored (platform defaults apply on-box). */
   send_policy: SendPolicy | null
-  /** What this seat IS. Kind and product only — state is derived, never authored. */
+  /** What this seat IS. Kind and role only — state is derived, never authored. */
   seat: Seat | null
   /** People on a multi-person seat (ADR 0091). Present only when authored. */
   people?: SeatPerson[]

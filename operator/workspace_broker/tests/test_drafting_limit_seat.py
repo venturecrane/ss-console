@@ -115,7 +115,7 @@ def test_without_the_block_costs_are_kept_and_nothing_else_happens(tmp_path, mon
     firm = Firm(tmp_path, monkeypatch, limit="")
     assert firm.spend(99999)["kept"] == [ONE]
     owe(firm.folder, TWO, "drafting", claimed="")
-    row = firm.call("handover_row", root=True, owed_id=TWO)["row"]
+    row = firm.call("handed_row", root=True, owed_id=TWO)["row"]
     assert row["claimed_at"] and "seat_paused" not in row
     mail.tick(firm.broker)
     ref = firm.writes("Where are we on drafting this month?")
@@ -132,7 +132,7 @@ def test_without_the_block_costs_are_kept_and_nothing_else_happens(tmp_path, mon
 
 def _read(firm: Firm, rid: str) -> str:
     """How the workspace's read of a row is answered: its word, "" for one it may begin."""
-    got = firm.call("handover_row", root=True, owed_id=rid)
+    got = firm.call("handed_row", root=True, owed_id=rid)
     assert got["ok"] is True
     assert bool(got["row"]["claimed_at"]) is ("seat_paused" not in got["row"])
     return got["row"].get("seat_paused", "")

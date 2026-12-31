@@ -759,10 +759,10 @@ DELIVERY_PROOF_CODES = frozenset(
 #: ``INTERNAL_KINDS``.
 SMD_TASK_KINDS = frozenset(("rule_stated", "rule_needs_person"))
 
-#: The job lanes that write a delivery-proof row (``delivery_proof.LANES``):
+#: The job lanes that write a delivery-proof row (``delivery_proof.WORK_KINDS``):
 #: every lane in operator/contracts/work-kinds.yaml. An event's tool is
 #: ``<lane>_job``, the lane's own status tool's prefix.
-DELIVERY_PROOF_WORK_KINDS = frozenset(work_kinds.JOB_LANES)
+DELIVERY_PROOF_WORK_KINDS = frozenset(work_kinds.WORK_KINDS)
 
 #: The ``tool`` a delivery-proof event carries when its lane is not one above.
 PROOF_TOOL = "delivery_proof"
@@ -1339,7 +1339,7 @@ def _request_by_task(conn: sqlite3.Connection, job_ids: set[str]) -> dict[str, s
     out: dict[str, str] = {}
     if not job_ids:
         return out
-    for work_kind in request_cards.JOB_LANES:
+    for work_kind in request_cards.WORK_KINDS:
         try:
             rows = request_cards._work_kind_rows(conn, work_kind, "0000-00-00T00:00:00")
         except sqlite3.OperationalError as exc:
@@ -1737,7 +1737,7 @@ def build_payload(
     sticky_stop_reason: str | None = None,
     sticky_stop_condition: str | None = None,
     scheduler_ok: bool | None = None,
-    scheduler_job_count: int | None = None,
+    scheduler_routine_count: int | None = None,
     scheduler_max_overdue_seconds: int | None = None,
     connector_check_ok: bool | None = None,
     connectors: dict[str, dict] | None = None,
@@ -1765,8 +1765,8 @@ def build_payload(
     image_ref: str | None = None,
     config_digest: str | None = None,
     skills_version: str | None = None,
-    jobs_running: int | None = None,
-    jobs_queued: int | None = None,
+    tasks_running: int | None = None,
+    tasks_queued: int | None = None,
     wakes_pending: int | None = None,
     bundles: dict[str, str] | None = None,
     firm_inputs: dict[str, dict[str, str | None]] | None = None,
@@ -1804,8 +1804,8 @@ def build_payload(
         payload["sticky_stop_condition"] = sticky_stop_condition
     if scheduler_ok is not None:
         payload["scheduler_ok"] = 1 if scheduler_ok else 0
-    if scheduler_job_count is not None:
-        payload["scheduler_job_count"] = scheduler_job_count
+    if scheduler_routine_count is not None:
+        payload["scheduler_routine_count"] = scheduler_routine_count
     if scheduler_max_overdue_seconds is not None:
         payload["scheduler_max_overdue_seconds"] = scheduler_max_overdue_seconds
     # Connector health (ADR 0080). Same is-not-None discipline: an empty map
@@ -1933,10 +1933,10 @@ def build_payload(
         payload["config_digest"] = config_digest
     if skills_version:
         payload["skills_version"] = skills_version
-    if jobs_running is not None:
-        payload["jobs_running"] = jobs_running
-    if jobs_queued is not None:
-        payload["jobs_queued"] = jobs_queued
+    if tasks_running is not None:
+        payload["tasks_running"] = tasks_running
+    if tasks_queued is not None:
+        payload["tasks_queued"] = tasks_queued
     if wakes_pending is not None:
         payload["wakes_pending"] = wakes_pending
     # ADR 0100 W3: which copy of each capability bundle runs ("image" or a
@@ -2408,7 +2408,7 @@ class HeartbeatEmitter:
             sticky_stop_reason=stop_reason,
             sticky_stop_condition=stop_condition,
             scheduler_ok=sched.ok if sched is not None else None,
-            scheduler_job_count=sched.job_count if sched is not None else None,
+            scheduler_routine_count=sched.job_count if sched is not None else None,
             scheduler_max_overdue_seconds=(
                 sched.max_overdue_seconds if sched is not None else None
             ),
@@ -2438,8 +2438,8 @@ class HeartbeatEmitter:
             image_ref=fleet.image_ref if fleet is not None else None,
             config_digest=fleet.config_digest if fleet is not None else None,
             skills_version=fleet.skills_version if fleet is not None else None,
-            jobs_running=fleet.jobs_running if fleet is not None else None,
-            jobs_queued=fleet.jobs_queued if fleet is not None else None,
+            tasks_running=fleet.tasks_running if fleet is not None else None,
+            tasks_queued=fleet.tasks_queued if fleet is not None else None,
             wakes_pending=fleet.wakes_pending if fleet is not None else None,
             bundles=fleet.bundles if fleet is not None else None,
             firm_inputs=fleet.firm_inputs if fleet is not None else None,

@@ -16,13 +16,13 @@ from .medchron import config as config_mod
 from . import stop_request, verdict as verdict_mod
 
 
-def _report_of(job_dir: Path) -> str:
+def _report_of(task_dir: Path) -> str:
     """The litigation job's ``report`` as its job file names it (``status``
     when absent or unreadable: the status run then refuses the file itself)."""
     import json
 
     try:
-        data = json.loads((job_dir / "job.json").read_text(encoding="utf-8"))
+        data = json.loads((task_dir / "job.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return "status"
     return str(data.get("report") or "status") if isinstance(data, dict) else "status"
@@ -31,7 +31,7 @@ def _report_of(job_dir: Path) -> str:
 def _litigation_run(args: argparse.Namespace, run_cls, lit_rehearse, lit_firm):
     """The run ``jobs litigate`` asked for: the real job, or a rehearsal
     (read-only seat, its own state dir, an optional read limit, a report)."""
-    jd = Path(args.job_dir)
+    jd = Path(args.task_dir)
     kw = {"inputs_dir": args.inputs, "pricing": args.pricing, "log": lambda m: print(m, file=sys.stderr)}
     if not args.rehearse:
         if args.read_limit is not None or args.read_matters or args.offline:
@@ -102,7 +102,7 @@ def _cmd_litigate(args: argparse.Namespace) -> int:
     if args.rehearse and not Path(args.rehearse).is_file():
         # a rehearsal writes its report on every exit path, a setup failure included
         Path(args.rehearse).write_text(json.dumps({"rehearsal": {"verdict": json.loads(payload)}}), encoding="utf-8")
-    verdict_mod.write(Path(args.job_dir), payload)
+    verdict_mod.write(Path(args.task_dir), payload)
     print(payload)
     return v.exit_code
 
@@ -120,7 +120,7 @@ def _cmd_d12_seed(args: argparse.Namespace) -> int:
     from .litigation.discovery12.run import Discovery12Run
     from .litigation.rehearse import ReadOnlySeat
 
-    jd = Path(args.job_dir)
+    jd = Path(args.task_dir)
     finals = json.loads(Path(args.finals).read_text(encoding="utf-8"))
     if not isinstance(finals, list):
         print(json.dumps({"error": "--finals is not a list of case records"}))
@@ -168,7 +168,7 @@ def _dispatch(args: argparse.Namespace) -> int:
     if args.cmd == "litigate":
         # No Machine-stop checkpoint in these runners (a seat restart drains
         # them as before); SMD's job stop still lands at their next model call.
-        stop_request.arm_smd(args.job_dir)
+        stop_request.arm_smd(args.task_dir)
     try:
         return int(args.fn(args))
     except stop_request.StopRequested as stop:
@@ -180,8 +180,8 @@ def _add_litigate(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     """``litigate`` (one litigation job) and ``litigate-d12-seed`` (the discovery
     breakdown's saved records from a delivered job)."""
     lt = sub.add_parser("litigate", help="run one litigation status job, inventory to read-back")
-    lt.add_argument("job_dir")
-    lt.add_argument("--inputs", default=None, help="the litigation inputs dir (default: JOBS_LITIGATION_INPUTS)")
+    lt.add_argument("task_dir")
+    lt.add_argument("--inputs", default=None, help="the litigation inputs dir (default: TASKS_LITIGATION_INPUTS)")
     lt.add_argument("--pricing", default=None)
     lt.add_argument("--redo", default="", help="comma-separated stages to reopen (a resume request)")
     lt.add_argument("--state-dir", default=None, help="the persistent state dir (default: the lane's, on the volume)")
@@ -204,7 +204,7 @@ def _add_litigate(sub: "argparse._SubParsersAction[argparse.ArgumentParser]") ->
     )
     lt.set_defaults(fn=_cmd_litigate)
     sd = sub.add_parser("litigate-d12-seed", help="save a delivered discovery breakdown's corrected case results")
-    sd.add_argument("job_dir", help="the delivered discovery12 job the results came from")
+    sd.add_argument("task_dir", help="the delivered discovery12 job the results came from")
     sd.add_argument("--finals", required=True, help="the case records (final.json shape), corrections applied")
     sd.add_argument("--provenance", required=True, help="who corrected what, saved with every record")
     sd.add_argument("--hand", default="", help="matter numbers read by hand (each needs its own provenance)")

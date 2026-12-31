@@ -27,23 +27,23 @@ _DEFAULT_TIMEOUT_SECONDS = 5.0
 SAVE_SECONDS = 40.0
 
 
-class JobsBrokerError(RuntimeError):
+class TasksBrokerError(RuntimeError):
     """A jobs broker request failed (broker unreachable, refused, or malformed)."""
 
 
-class JobsBrokerClient:
+class TasksBrokerClient:
     def __init__(
         self, *, socket_path: str | None = None, timeout: float = _DEFAULT_TIMEOUT_SECONDS
     ) -> None:
         self._socket_path = socket_path or os.environ.get(SOCKET_ENV, "")
         self._timeout = timeout
         if not self._socket_path:
-            raise JobsBrokerError(f"{SOCKET_ENV} is unset; cannot reach the broker")
+            raise TasksBrokerError(f"{SOCKET_ENV} is unset; cannot reach the broker")
 
     def submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """Returns the broker's answer: ``accepted`` with a ``job_id`` and the
         allowance remainder, or ``accepted: False`` with a prose ``reason``."""
-        return self._save({"action": "medchron_job_submit", "envelope": envelope})
+        return self._save({"action": "medchron_task_submit", "envelope": envelope})
 
     def status(self, job_id: str | None = None, matter_id: str | None = None) -> dict[str, Any]:
         """One job by id, or a MATTER's cumulative delivered coverage, or the
@@ -53,7 +53,7 @@ class JobsBrokerClient:
         exactly the payload it always sent. The broker refuses both at once
         rather than preferring one silently.
         """
-        payload: dict[str, Any] = {"action": "medchron_job_status"}
+        payload: dict[str, Any] = {"action": "medchron_task_status"}
         if job_id:
             payload["job_id"] = job_id
         if matter_id:
@@ -80,10 +80,10 @@ class JobsBrokerClient:
     # -- the demand job (ss-console operator/workspace_broker/demand_verbs.py) --
     def demand_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """``accepted`` with a ``job_id``, or ``accepted: False`` with a ``reason``."""
-        return self._save({"action": "demand_job_submit", "envelope": envelope})
+        return self._save({"action": "demand_task_submit", "envelope": envelope})
 
     def demand_status(self, job_id: str | None = None) -> dict[str, Any]:
-        payload: dict[str, Any] = {"action": "demand_job_status"}
+        payload: dict[str, Any] = {"action": "demand_task_status"}
         if job_id:
             payload["job_id"] = job_id
         return self._request(payload)
@@ -94,14 +94,14 @@ class JobsBrokerClient:
     # -- the drafting job (ss-console operator/workspace_broker/drafting_verbs.py) --
     def drafting_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """``accepted`` with a ``job_id``, or ``accepted: False`` with a ``reason``."""
-        return self._save({"action": "drafting_job_submit", "envelope": envelope})
+        return self._save({"action": "drafting_task_submit", "envelope": envelope})
 
     def drafting_add_to_request(self, **fields: Any) -> dict[str, Any]:
         """A requester's later words for a running job. ``result`` says what happened."""
-        return self._save({"action": "drafting_job_add_to_request", **fields})
+        return self._save({"action": "drafting_task_add_to_request", **fields})
 
     def drafting_status(self, job_id: str | None = None) -> dict[str, Any]:
-        payload: dict[str, Any] = {"action": "drafting_job_status"}
+        payload: dict[str, Any] = {"action": "drafting_task_status"}
         if job_id:
             payload["job_id"] = job_id
         return self._request(payload)
@@ -128,7 +128,7 @@ class JobsBrokerClient:
     # -- the litigation status job (ss-console operator/workspace_broker/litigation_verbs.py) --
     def litigation_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """``accepted`` with a ``job_id``, or ``accepted: False`` with a ``reason``."""
-        return self._save({"action": "litigation_job_submit", "envelope": envelope})
+        return self._save({"action": "litigation_task_submit", "envelope": envelope})
 
     def staff_reassign(self, action: str, values: dict[str, Any]) -> dict[str, Any]:
         """Moving a colleague's cases (ss-console litigation_moves.py): ``staff_reassign_submit``
@@ -137,19 +137,19 @@ class JobsBrokerClient:
 
     def litigation_status(self, job_id: str) -> dict[str, Any]:
         """One job's state, stage and counts (never matter facts)."""
-        return self._request({"action": "litigation_job_status", "job_id": job_id})
+        return self._request({"action": "litigation_task_status", "job_id": job_id})
 
     # -- a matter-records request (ss-console operator/workspace_broker/records_verbs.py) --
     def records_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """``accepted`` with a ``job_id`` and the ``ack`` sentence to relay, or
         ``accepted: False`` with a ``reason`` (``already_queued`` /
         ``already_done`` when this email already has a job)."""
-        return self._save({"action": "records_job_submit", "envelope": envelope})
+        return self._save({"action": "records_task_submit", "envelope": envelope})
 
     # -- the negotiation watch (ss-console operator/workspace_broker/negotiation_verbs.py) --
     def negotiation_status(self, job_id: str) -> dict[str, Any]:
         """A notice's composed message and subject, or a job's state and counts."""
-        return self._request({"action": "negotiation_job_status", "job_id": job_id})
+        return self._request({"action": "negotiation_task_status", "job_id": job_id})
 
     # -- the turn's thread (ss-console operator/workspace_broker/thread_recent.py) --
     def thread_recent(self, graph_message_id: str) -> dict[str, Any]:
@@ -168,20 +168,20 @@ class JobsBrokerClient:
         return str(answer.get("dispatch_ref") or "")
 
     def list_all(self) -> list[dict[str, Any]]:
-        return list(self._request({"action": "medchron_job_list"}).get("jobs") or [])
+        return list(self._request({"action": "medchron_task_list"}).get("jobs") or [])
 
     def list_with_credits(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """The jobs and SMD's page credits (2026-10-29) from one read, so the
         console's cycle figure subtracts the same credits the seat does."""
-        resp = self._request({"action": "medchron_job_list"})
+        resp = self._request({"action": "medchron_task_list"})
         return list(resp.get("jobs") or []), list(resp.get("credits") or [])
 
     # -- the help review (ss-console operator/workspace_broker/help_signals.py) --
-    def help_job_signals(self, days: int = 7) -> dict[str, Any]:
+    def help_task_signals(self, days: int = 7) -> dict[str, Any]:
         """Held and failed jobs in the window: lane, state, hold class and
         request ref per row, never matter content. Raises when the broker or
         the ledger cannot answer, so "could not look" never reads as "none"."""
-        return self._request({"action": "help_job_signals", "days": days})
+        return self._request({"action": "help_task_signals", "days": days})
 
     def _save(self, payload: dict[str, Any]) -> dict[str, Any]:
         return self._request(payload, wait=max(self._timeout, SAVE_SECONDS))
@@ -193,13 +193,13 @@ class JobsBrokerClient:
                 self._socket_path, encoded, timeout=wait or self._timeout
             )
         except OSError as exc:
-            raise JobsBrokerError(f"broker socket error: {exc}") from exc
+            raise TasksBrokerError(f"broker socket error: {exc}") from exc
         try:
             resp = json.loads(bytes(buf).decode("utf-8") or "{}")
         except ValueError as exc:
-            raise JobsBrokerError("broker returned malformed JSON") from exc
+            raise TasksBrokerError("broker returned malformed JSON") from exc
         if not isinstance(resp, dict) or resp.get("ok") is not True:
             err = resp.get("error") if isinstance(resp, dict) else "unknown"
             msg = resp.get("message") if isinstance(resp, dict) else ""
-            raise JobsBrokerError(f"broker refused: {err}: {msg}")
+            raise TasksBrokerError(f"broker refused: {err}: {msg}")
         return resp

@@ -189,7 +189,7 @@ TENANT_SOURCE_READ_TOOLS: frozenset[str] = frozenset(
         # sends it verbatim; it is the tenant's record relayed by the broker,
         # not a sentence the Operator composed. A job's counts carry no
         # identifier, so seeding from them certifies nothing.
-        "negotiation_job_status",
+        "negotiation_task_status",
         "mcp_smokeball_list_matter_types",
         "mcp_smokeball_get_stage_sets",
         "mcp_smokeball_get_stage_to_matter_mappings",

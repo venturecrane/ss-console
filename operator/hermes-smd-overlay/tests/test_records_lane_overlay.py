@@ -1,6 +1,6 @@
 """The overlay's half of a request for papers from a matter's file (ADR 0102).
 
-* ``records_job_submit`` (hermes-smd-lanes/records.py) hands the request on from
+* ``records_task_submit`` (hermes-smd-tasks/records.py) hands the request on from
   the email that opened the turn, and the turn says nothing about it.
 * The in-turn stage tool is refused on every seat.
 * A held files reply is sent by the gateway's review sweeper once SMD releases it.
@@ -71,9 +71,9 @@ def _clear() -> None:
 def records(monkeypatch):
     from tests.conftest import load_plugin
 
-    mod = load_plugin("hermes-smd-lanes").records
+    mod = load_plugin("hermes-smd-tasks").records
     client = _Client(HANDED)
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client)
     _clear()
     yield mod, client
     _clear()
@@ -115,7 +115,7 @@ def _ask(text: str = "Please send me the MRI report on 900201.", **kw) -> None:
 
 
 def _submit(mod, args=None) -> dict:
-    return json.loads(mod.records_job_submit(args or {}, session_id=SESSION))
+    return json.loads(mod.records_task_submit(args or {}, session_id=SESSION))
 
 
 # ---- the tool -------------------------------------------------------------
@@ -302,7 +302,7 @@ def test_an_email_with_no_words_of_its_own_submits_nothing(records) -> None:
 
 def test_the_schema_has_no_requester_field_and_only_a_matter(records) -> None:
     mod, _ = records
-    schema = mod.TOOLS["records_job_submit"][1]
+    schema = mod.TOOLS["records_task_submit"][1]
     assert set(schema["properties"]) == {"matter_number"}
     assert schema["required"] == [] and schema["additionalProperties"] is False
 
@@ -320,7 +320,7 @@ def test_an_ask_for_every_document_of_a_kind_is_the_records_tool_s(records) -> N
     listing the files in the turn. FALSIFIER: the pre-2026-11-24 description
     named only records "named" on a matter and said nothing of listing files."""
     mod, client = records
-    description = mod.TOOLS["records_job_submit"][0]
+    description = mod.TOOLS["records_task_submit"][0]
     assert "named or by kind (every parent statement" in description
     assert "Never search, list, read or name the matter's files in the turn" in description
     _ask(text=EVERY_KIND_ASK)
@@ -333,10 +333,10 @@ def test_an_ask_for_every_document_of_a_kind_is_the_records_tool_s(records) -> N
 def test_the_work_kind_registry_and_action_class() -> None:
     from tests.conftest import load_plugin
 
-    plugin = load_plugin("hermes-smd-lanes")
-    assert capabilities.JOB_LANES["records"] == "matter-records"
-    assert set(plugin.WORK_KIND_TOOLS["records"]) == {"records_job_submit"}
-    assert classify_tool("records_job_submit").action_class is ActionClass.INTERNAL_WRITE
+    plugin = load_plugin("hermes-smd-tasks")
+    assert capabilities.WORK_KINDS["records"] == "matter-records"
+    assert set(plugin.WORK_KIND_TOOLS["records"]) == {"records_task_submit"}
+    assert classify_tool("records_task_submit").action_class is ActionClass.INTERNAL_WRITE
 
 
 # ---- the withdrawn in-turn stage tool -------------------------------------
@@ -348,7 +348,7 @@ def test_the_stage_tool_is_refused_on_a_seat_and_stages_nothing(lane, monkeypatc
     monkeypatch.setattr(mod, "IN_TURN_STAGING", False)
     _email()
     told = _stage_call(mod, spool, [("R.pdf", b"%PDF-1.4 x")])
-    assert "NOT staged" in told and "records_job_submit" in told
+    assert "NOT staged" in told and "records_task_submit" in told
     assert mod.matter_file_reply.staged("s1") is None
     assert sent == [] and rev.rows() == []
 

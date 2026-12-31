@@ -27,7 +27,7 @@ def _ledgers(of: type = WorkKindLedger) -> set[type]:
         if module.name.endswith("_ledger"):
             importlib.import_module(f"workspace_broker.{module.name}")
     below = {c for sub in of.__subclasses__() for c in _ledgers(sub)}
-    return below | ({of} if "JOBS" in vars(of) and of is not WorkKindLedger else set())
+    return below | ({of} if "TASKS" in vars(of) and of is not WorkKindLedger else set())
 
 
 LEDGERS = sorted(_ledgers(), key=lambda c: c.__name__)
@@ -168,7 +168,7 @@ def test_the_daily_list_of_requests_reads_the_same_rows_after_a_rename(db, capsy
         digest.print_jobs(db, noon - 60, noon + 60)
         said.append(capsys.readouterr().out)
     assert said[0] == said[1]
-    assert "JOBS CREATED OR UPDATED THAT DAY: 0" not in said[0]
+    assert "TASKS CREATED OR UPDATED THAT DAY: 0" not in said[0]
     assert "NOT READ" not in said[0]
 
 
@@ -179,7 +179,7 @@ def test_a_task_opened_before_the_rename_is_claimed_and_finished_after_it(tmp_pa
     ledger = MedchronLedger(str(path), tmp_path / "queue")
     with sqlite3.connect(path) as conn:
         conn.execute(
-            f"INSERT INTO {ledger.JOBS} (id, created_at, updated_at, state, matter_id, matter_number, envelope_digest) "  # noqa: S608 - the ledger's own table
+            f"INSERT INTO {ledger.TASKS} (id, created_at, updated_at, state, matter_id, matter_number, envelope_digest) "  # noqa: S608 - the ledger's own table
             "VALUES ('01OPEN', 'then', 'then', 'submitted', 'm', '1', 'd')"
         )
     conn = sqlite3.connect(path)

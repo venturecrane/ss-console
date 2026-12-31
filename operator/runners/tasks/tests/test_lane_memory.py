@@ -16,8 +16,8 @@ from typing import Any
 import pytest
 
 from tasks import daemon, demand_work_kind, drafting_work_kind, litigation_work_kind, negotiation_work_kind
-from tasks.medchron import lane as medchron_lane
-from tasks.work_kind_memory import LANE_ENVS, authored_bytes, env_words
+from tasks.medchron import lane as medchron_work_kind
+from tasks.work_kind_memory import WORK_KIND_ENVS, authored_bytes, env_words
 
 MIB = 1024 * 1024
 
@@ -57,15 +57,15 @@ def test_demand_value_reaches_every_work_kind_that_can_create_the_shared_cgroup(
     # Drafting, litigation and negotiation each create the demand cgroup at
     # THEIR OWN cap when they run before the demand lane; a demand-only export
     # would let a 1 GiB default land in a cgroup authored at 512 MiB.
-    assert set(LANE_ENVS["demand"]) == {
+    assert set(WORK_KIND_ENVS["demand"]) == {
         demand_work_kind.MEMORY_ENV,
         drafting_work_kind.MEMORY_ENV,
         litigation_work_kind.MEMORY_ENV,
         negotiation_work_kind.MEMORY_ENV,
     }
-    assert LANE_ENVS["medchron"] == (medchron_lane.MEMORY_MAX_ENV,)
+    assert WORK_KIND_ENVS["medchron"] == (medchron_work_kind.MEMORY_MAX_ENV,)
     words = env_words(_doc({"demand": 512}))
-    assert sorted(words) == sorted(f"{n}={512 * MIB}" for n in LANE_ENVS["demand"])
+    assert sorted(words) == sorted(f"{n}={512 * MIB}" for n in WORK_KIND_ENVS["demand"])
 
 
 def test_cli_prints_the_words_the_entrypoint_passes(tmp_path: Path) -> None:
@@ -87,10 +87,10 @@ def test_cli_prints_nothing_for_a_missing_file(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "lane_mod", [demand_work_kind, drafting_work_kind, litigation_work_kind, negotiation_work_kind]
+    "kind_mod", [demand_work_kind, drafting_work_kind, litigation_work_kind, negotiation_work_kind]
 )
 def test_built_work_kinds_carry_the_authored_caps(
-    lane_mod: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    kind_mod: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     # What the entrypoint's `env NAME=BYTES ...` hands the daemon is what each
     # built lane holds as memory_max, the value _cgroup_preexec writes.
@@ -100,14 +100,14 @@ def test_built_work_kinds_carry_the_authored_caps(
     monkeypatch.setenv(daemon.SOCKET_ENV, str(tmp_path / "broker.sock"))
     monkeypatch.setenv("CUSTOMER_SLUG", "fixture-seat")
     monkeypatch.setenv(daemon.RUN_DIR_ENV, str(tmp_path))
-    monkeypatch.setenv(lane_mod.QUEUE_ENV, str(tmp_path / "queue"))
+    monkeypatch.setenv(kind_mod.QUEUE_ENV, str(tmp_path / "queue"))
     d = daemon.build()
-    assert medchron_lane.build_lane(d).memory_max == 1024 * MIB
-    work_kind = lane_mod.build_lane(d)
+    assert medchron_work_kind.build_work_kind(d).memory_max == 1024 * MIB
+    work_kind = kind_mod.build_work_kind(d)
     assert work_kind is not None and work_kind.memory_max == 512 * MIB
 
 
-# ---- seat check lane-memory-caps-leave-gateway-reserve, executed ----
+# ---- seat check kind-memory-caps-leave-gateway-reserve, executed ----
 # The check is operator/templates/work-kind-memory-caps-probe.py: the boot smoke
 # ships its text over ssh and the in-image self-test runs /app's copy. It runs
 # here as a seat would, with SMD_SEAT_ROOT pointing its seat paths at a tmp tree.
@@ -159,7 +159,7 @@ def test_smoke_fails_an_authored_cap_that_does_not_fit(tmp_path: Path) -> None:
 
 def test_smoke_counts_the_shared_cgroup_when_only_litigation_is_staged(tmp_path: Path) -> None:
     # FALSIFIER: the litigation lane writes the demand cgroup (litigation_work_kind.MEMORY_ENV
-    # is in LANE_ENVS["demand"]), so a seat staging only litigation-firm.yaml must
+    # is in WORK_KIND_ENVS["demand"]), so a seat staging only litigation-firm.yaml must
     # count the 1024 MiB default; 1024 - 512 leaves 512, so this exits non-zero.
     cfg = tmp_path / "var/lib/smd-config"
     (cfg / "litigation").mkdir(parents=True)

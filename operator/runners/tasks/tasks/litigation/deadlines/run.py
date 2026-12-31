@@ -1,4 +1,4 @@
-"""`jobs litigate <job_dir>` for a deadlines report: one job, resumable.
+"""`jobs litigate <task_dir>` for a deadlines report: one job, resumable.
 
     pull -> book -> check -> file -> report
 
@@ -65,7 +65,7 @@ def review(blob: bytes, expected: dict[str, int]) -> list[str]:
 class DeadlinesRun(RunPlumbing):
     def __init__(
         self,
-        job_dir: Path,
+        task_dir: Path,
         *,
         inputs_dir: str | None = None,
         seat_factory: Callable[[], Any] | None = None,
@@ -73,7 +73,7 @@ class DeadlinesRun(RunPlumbing):
         today: Callable[[], dt.date] | None = None,
         readback_pause: float | None = None,
     ) -> None:
-        self.job = task_mod.load(job_dir)
+        self.job = task_mod.load(task_dir)
         if self.job.report != "deadlines":
             raise task_mod.LitigationTaskError("not a deadlines report job")
         self.firm = firm_mod.load(inputs_dir)

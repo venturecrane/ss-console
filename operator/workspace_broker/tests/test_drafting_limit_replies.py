@@ -140,7 +140,7 @@ def test_the_workspace_is_told_what_was_delivered_in_the_thread(firm):
         files = f'[{{"file_id": "F{n}", "name": "{name}", "bytes": 4}}]' if name else "[]"
         deliver(firm.folder, rid, "2027-01-19T00:00:00Z", form, files)
     owe(firm.folder, TWO, "drafting", claimed="", thread="T-1")
-    row = firm.call("handover_row", root=True, owed_id=TWO)["row"]
+    row = firm.call("handed_row", root=True, owed_id=TWO)["row"]
     assert row["delivered_in_thread"] == [
         {"file_id": "F4", "name": "Brief.docx", "delivered_at": "2027-01-19T00:00:00Z"}
     ]
@@ -149,7 +149,7 @@ def test_the_workspace_is_told_what_was_delivered_in_the_thread(firm):
     _beside(firm.folder, ours, told.append)
     assert any("already delivered 1 document(s) of ours in this conversation" in line for line in told)
     firm.settings("")
-    assert "delivered_in_thread" not in firm.call("handover_row", root=True, owed_id=TWO)["row"]
+    assert "delivered_in_thread" not in firm.call("handed_row", root=True, owed_id=TWO)["row"]
 
 
 def test_a_document_delivered_after_a_request_began_is_no_earlier_draft(firm):
@@ -158,7 +158,7 @@ def test_a_document_delivered_after_a_request_began_is_no_earlier_draft(firm):
     other = ONE[:-1] + "4"
     owe(firm.folder, other, "drafting", claimed="2027-01-19T01:00:00Z", thread="T-1")
     deliver(firm.folder, other, "2027-01-19T02:00:00Z", "new_document", '[{"file_id": "F4", "name": "Brief.docx"}]')
-    assert firm.call("handover_row", root=True, owed_id=TWO)["row"]["delivered_in_thread"] == []
+    assert firm.call("handed_row", root=True, owed_id=TWO)["row"]["delivered_in_thread"] == []
 
 
 def test_two_reports_at_once_send_one_email(firm, monkeypatch):

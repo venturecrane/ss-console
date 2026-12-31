@@ -15,7 +15,7 @@ no answer. By calling each REAL checker:
   chronology entry table, as a PDF, as RTF and as HTML).
 
 ``allowed-changes.json`` names the paths that may differ (none today).
-``JOBS_WRITE_KIT_GOLDENS=1`` rewrites the answers for the stored inputs.
+``TASKS_WRITE_KIT_GOLDENS=1`` rewrites the answers for the stored inputs.
 """
 
 from __future__ import annotations

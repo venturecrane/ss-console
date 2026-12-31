@@ -35,7 +35,6 @@ SMD = "scott@smd.services"
 GUIDE_YAML = f"""
 seat:
   kind: internal
-  product: operator
   role: guide
 sender_enrollment:
   enabled: true
@@ -573,9 +572,7 @@ def test_only_the_gateway_may_ask_for_a_code(tmp_path: Path, store_dir: Path) ->
 
 # -- the demo seat (ADR 0106 amendment 2026-11-10): seat.kind demo opts in too --
 
-DEMO_YAML = GUIDE_YAML.replace(
-    "  kind: internal\n  product: operator\n  role: guide", "  kind: demo\n  product: operator"
-)
+DEMO_YAML = GUIDE_YAML.replace("  kind: internal\n  role: guide", "  kind: demo")
 
 
 def test_the_demo_seat_enrolls_a_rep_and_no_other_kind_does(tmp_path: Path, store_dir: Path) -> None:

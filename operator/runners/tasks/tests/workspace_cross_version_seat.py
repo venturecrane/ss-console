@@ -42,7 +42,7 @@ def _layout() -> dict[str, str]:
     return {k: str(ROOT) + v for k, v in vars(seat_layout).items() if isinstance(v, str) and v.startswith("/")}
 
 
-def _first(at: dict[str, str], *names: str) -> str:
+def _first(at: dict[str, Any], *names: str) -> Any:
     return next(at[n] for n in names if n in at)
 
 
@@ -67,7 +67,13 @@ def _queues() -> dict[str, Path]:
 
     at = _layout()
     run = Path(_first(at, "TASKS_RUN", "JOBS_RUN"))
-    return {kind: run / work_kinds.LANE_QUEUE_DIR[kind] for kind in work_kinds.QUEUED_LANES}
+    names = vars(work_kinds)  # the constants' names moved on 2026-12-30; the released version has the older ones
+    folders = _first(names, "KIND_QUEUE_DIR", "LANE_QUEUE_DIR")
+    return {kind: run / folders[kind] for kind in _first(names, "QUEUED_KINDS", "QUEUED_LANES")}
+
+
+#: The runner's settings began JOBS_ until bundle layout 4 (2026-12-30): each is set in both, so either release reads its own.
+WORDS = ("TASKS", "JOBS")
 
 
 def _environment(at: dict[str, str]) -> None:
@@ -76,10 +82,10 @@ def _environment(at: dict[str, str]) -> None:
     os.environ |= {
         "CUSTOMER_SLUG": "example",
         "SMD_WORKSPACE_BROKER_SOCKET": str(ROOT / "b.sock"),
-        "SMD_JOBS_RUN_DIR": run,
-        "JOBS_DATA_DIR": _first(at, "TASKS_DATA", "JOBS_DATA"),
+        **{f"SMD_{word}_RUN_DIR": run for word in WORDS},
+        **{f"{word}_DATA_DIR": _first(at, "TASKS_DATA", "JOBS_DATA") for word in WORDS},
         **{f"SMD_{kind.upper()}_QUEUE_DIR": str(at) for kind, at in _queues().items()},
-        "JOBS_NEGOTIATION_STATE_DIR": f"{run}/negotiation/state",
+        **{f"{word}_NEGOTIATION_STATE_DIR": f"{run}/negotiation/state" for word in WORDS},
         "SMD_STICKY_STOP_DB_PATH": str(ROOT / "sticky.db"),
     }
 
@@ -125,7 +131,7 @@ def _wire(at: dict[str, str], broker: Any, smokeball: Any) -> None:
     )
     seat = Seat.__new__(Seat)
     seat.sb = smokeball
-    plan_by_workspace.open_seat = lambda _lane: smokeball
+    plan_by_workspace.open_seat = lambda _work_kind: smokeball
     seat_view.bind_layout = lambda _seat, _design: smokeball
     scan.arrivals.open_matters = lambda _seat, _statuses: [dict(m) for m in smokeball.matters.values()]
     doc_text.fetch = seat._fetch
@@ -140,7 +146,7 @@ def _seed(at: dict[str, str], broker: Any, smokeball: Any) -> dict[str, str]:
 
     smokeball.matter()
     smokeball.add_file("f0", "Intake", b"intake", "2026-09-01T00:00:00Z", ext=".pdf")
-    arrivals.commit("negotiation", M1, smokeball.list_files(M1), data=Path(os.environ["JOBS_NEGOTIATION_STATE_DIR"]))
+    arrivals.commit("negotiation", M1, smokeball.list_files(M1), data=Path(os.environ["TASKS_NEGOTIATION_STATE_DIR"]))
     body = carrier_email("We are authorized to offer $15,000 to resolve all claims.")
     smokeball.add_file("f1", "Offer 10-05", body, "2026-10-05T17:00:00Z")
     slot = broker.negotiation._db.submit({**ENV, "message_ref": "scheduled:2026-12-07T08"})
@@ -158,6 +164,11 @@ def _seed_kinds(broker: Any) -> dict[str, str]:
     return {op: KITS[kind].submit(broker, seat) for op, kind in KINDS.items()}
 
 
+def _table(ledger: Any) -> str:
+    """A ledger's table of tasks: the constant's name moved on 2026-12-30, and the released version has the older one."""
+    return _first(vars(ledger), "TASKS", "JOBS")
+
+
 def _states(broker: Any) -> list[tuple[str, str]]:
     """Every row of every kind of work's ledger, by the names the booted version gives its tables: id and state."""
     from workspace_broker.demand_ledger import DemandLedger
@@ -169,7 +180,12 @@ def _states(broker: Any) -> list[tuple[str, str]]:
     ledgers = (DraftingLedger, MedchronLedger, DemandLedger, NegotiationLedger, LitigationLedger)
     with sqlite3.connect(f"file:{broker.audit_db_path}?mode=ro", uri=True) as db:
         held = {name for (name,) in db.execute("SELECT name FROM sqlite_master WHERE type IN ('table', 'view')")}
-        return [row for at in ledgers if at.JOBS in held for row in db.execute(f"SELECT {at.ID}, state FROM {at.JOBS}")]  # noqa: S608 - the ledgers' own names
+        return [
+            row
+            for at in ledgers
+            if _table(at) in held
+            for row in db.execute(f"SELECT {at.ID}, state FROM {_table(at)}")  # noqa: S608 - the ledgers' own names
+        ]
 
 
 def _seen(broker: Any, smokeball: Any, mailbox: Any, slot: str) -> dict[str, Any]:

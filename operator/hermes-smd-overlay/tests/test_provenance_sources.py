@@ -435,17 +435,17 @@ _EXPECTED_NON_SEEDING: frozenset[str] = frozenset(
         # ss-console #2614: broker-authored counts and states of the chronology
         # runner's jobs (documents read, pages, cents, a folder id). Not a
         # record the agent could quote from; nothing here seeds a claim.
-        "medchron_job_status",
+        "medchron_task_status",
         "medchron_allowance",
         # 2026-11-19: document ids and a count the broker computed.
         "medchron_update_files",
-        "demand_job_status",
+        "demand_task_status",
         "demand_allowance",
-        "drafting_job_status",
+        "drafting_task_status",
         "drafting_allowance",
         # What became of the reply the broker sent about drafting cost: never a figure.
         "drafting_usage",
-        "litigation_job_status",
+        "litigation_task_status",
         "connector_get_status",
         "connector_list_bindings",
         # Credential / identity metadata, carrying no tenant content.

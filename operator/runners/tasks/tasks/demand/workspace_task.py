@@ -75,7 +75,7 @@ BINDING = wt.Binding(
 
 def build() -> Any:
     """The demand lane as the seat runs it, or None when the seat runs none."""
-    return demand_work_kind.build_lane(daemon_mod.build())
+    return demand_work_kind.build_work_kind(daemon_mod.build())
 
 
 def take(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
@@ -115,7 +115,7 @@ def limits(d: Any, job_id: str, firm: Any) -> dict[str, Any]:
     b = firm.data["budget"]
     cents_used, remaining = d.broker.month_state(job_id)
     return {
-        "cap_usd": float(b["per_job_cap_usd"]) + cost_approval.approved_usd(d.job_dir(job_id)),
+        "cap_usd": float(b["per_job_cap_usd"]) + cost_approval.approved_usd(d.task_dir(job_id)),
         "monthly_budget_usd": float(b["monthly_budget_usd"]),
         "month_cents_used": int(cents_used),
         "allowance_remaining": int(remaining),

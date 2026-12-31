@@ -71,11 +71,11 @@ def _job(v, db, *, pages: int, cents: int, created_at: str, number: str = "2026-
         "incident": {"date": "2026-01-15", "source": "administrator_request"},
         "requested_by": "admin@example.test",
     }
-    j = call(v, "medchron_job_submit", envelope=env)["job_id"]
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=j, state="running", fields={})
+    j = call(v, "medchron_task_submit", envelope=env)["job_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields={})
     call(
         v,
-        "medchron_job_record",
+        "medchron_task_record",
         peer_uid=ROOT,
         job_id=j,
         state="delivered",
@@ -237,7 +237,7 @@ def test_only_root_may_credit(verbs, pid, uid):
 def test_the_task_list_carries_credits_for_the_console(verbs):
     v, db = verbs
     _credit_at(v, db, OCT, pages=856, by="Scott", why="SMD's miss")
-    out = call(v, "medchron_job_list", peer_pid=1, peer_uid=AGENT_UID)
+    out = call(v, "medchron_task_list", peer_pid=1, peer_uid=AGENT_UID)
     assert [set(c) for c in out["credits"]] == [{"id", "created_at", "applies_at", "pages", "job_id"}]
     assert out["credits"][0]["pages"] == 856
 
@@ -255,14 +255,14 @@ def test_an_existing_ledger_gains_the_credits_table(tmp_path):
 
 
 def test_task_status_carries_the_tasks_smd_page_credit(verbs):
-    """`medchron_job_status(job_id)` exposes `smd_page_credit_pages` (int, 0
+    """`medchron_task_status(job_id)` exposes `smd_page_credit_pages` (int, 0
     when none): what the Operator reads to decide the waiver sentence."""
     v, db = verbs
     credited = _job(v, db, pages=900, cents=10, created_at=OCT)
     other = _job(v, db, pages=100, cents=10, created_at=OCT, number="OTHER")
-    assert call(v, "medchron_job_status", job_id=credited)["job"]["smd_page_credit_pages"] == 0
+    assert call(v, "medchron_task_status", job_id=credited)["job"]["smd_page_credit_pages"] == 0
     _credit_at(v, db, OCT, pages=451, by="Scott", why="SMD's miss", job_id=credited)
     _credit_at(v, db, OCT, pages=7, by="Scott", why="unlinked")
-    assert call(v, "medchron_job_status", job_id=credited)["job"]["smd_page_credit_pages"] == 451
-    assert call(v, "medchron_job_status", job_id=other)["job"]["smd_page_credit_pages"] == 0
-    assert call(v, "medchron_job_status", job_id="NOPE")["job"] is None
+    assert call(v, "medchron_task_status", job_id=credited)["job"]["smd_page_credit_pages"] == 451
+    assert call(v, "medchron_task_status", job_id=other)["job"]["smd_page_credit_pages"] == 0
+    assert call(v, "medchron_task_status", job_id="NOPE")["job"] is None

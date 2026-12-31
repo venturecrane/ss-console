@@ -44,6 +44,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from records_contract.older_names import by_older_name
+
 from .broker_context import BrokerContext
 from . import audit_verbs, casework_verbs, establish_verbs, send_as_acts, transmit_verbs, workspace_verbs
 from . import dispatch_read, drafting_usage_verbs
@@ -191,7 +193,7 @@ VERBS: tuple[Verb, ...] = (
     # SMD records that a stopped drafting job gets no hand filing, and why (2026-12-02).
     Verb("hand_filing_none_append", _only(ROOT), audit_verbs.hand_filing_none_append),
     # Every job's measurements and the limits it ran under (task_measures.py).
-    Verb("job_measures_record", _only(ROOT), task_measures.record_verb),
+    Verb("task_measures_record", _only(ROOT), task_measures.record_verb),
     Verb("escalation_event_append", _only(AGENT), _escalation),
     # Case-manager casework ledger (proposals, verdicts, task writes).
     Verb("casework_event_append", _only(AGENT), casework_verbs.append_casework_event),
@@ -240,65 +242,65 @@ VERBS: tuple[Verb, ...] = (
     # The open owed items, no lookback: the seat's smd_owed runtime read (triage).
     Verb("smd_owed_open", ROOT_OR_AGENT, smd_owed.open_verb),
     # The hand-over's clock on the seat: each lane daemon's tick ends rows past their deadline (handover.py).
-    Verb("handover_sweep", _only(ROOT), handover.sweep_verb),
+    Verb("handed_sweep", _only(ROOT), handover.sweep_verb),
     # The hand-over's return from the firm's workspace (handover_return.py): root's tasks.handover_seat.
-    Verb("handover_row", _only(ROOT), handover_return.verb),
-    Verb("handover_mail", _only(ROOT), handover_return.verb),
-    Verb("handover_deliver", _only(ROOT), handover_return.verb),
-    Verb("handover_end", _only(ROOT), handover_return.verb),
-    Verb("handover_stage", _only(ROOT), handover_return.verb),
-    Verb("handover_stop_open", _only(ROOT), handover_return.verb),
-    Verb("handover_answered", _only(ROOT), handover_return.verb),
+    Verb("handed_row", _only(ROOT), handover_return.verb),
+    Verb("handed_mail", _only(ROOT), handover_return.verb),
+    Verb("handed_deliver", _only(ROOT), handover_return.verb),
+    Verb("handed_end", _only(ROOT), handover_return.verb),
+    Verb("handed_stage", _only(ROOT), handover_return.verb),
+    Verb("handed_stop_open", _only(ROOT), handover_return.verb),
+    Verb("handed_answered", _only(ROOT), handover_return.verb),
     # The workspace sets the matter on a row that has none, by the pair root read from the seat's connector.
-    Verb("handover_matter", _only(ROOT), handover_settle.verb),
+    Verb("handed_matter", _only(ROOT), handover_settle.verb),
     # A delivered file SMD corrected on the matter: the delivery takes its new sha256 (handover_correct.py).
-    Verb("handover_correct", _only(ROOT), handover_correct.verb),
+    Verb("handed_correct", _only(ROOT), handover_correct.verb),
     # What each request's drafting cost, from the firm's workspace (drafting_usage_verbs.py).
     Verb("usage_report", _only(ROOT), drafting_usage_verbs.report_verb),
     # The firm's reply to a job's one fixed question, read for the firm's workspace (firm_answer.py).
     Verb("firm_answer_thread", _only(ROOT), firm_answer.verb),
     Verb("firm_answer_file", _only(ROOT), firm_answer.verb),
     # ss#2614 routine 11; compound gates per medchron_verbs.py.
-    Verb("medchron_job_submit", GATEWAY_OR_ROOT, task_intake.straight_to_workspace(_medchron)),
-    Verb("medchron_job_status", GATEWAY_ROOT_OR_AGENT, _medchron_status),
+    Verb("medchron_task_submit", GATEWAY_OR_ROOT, task_intake.straight_to_workspace(_medchron)),
+    Verb("medchron_task_status", GATEWAY_ROOT_OR_AGENT, _medchron_status),
     Verb("medchron_allowance", GATEWAY_ROOT_OR_AGENT, _medchron),
-    Verb("medchron_job_list", ROOT_OR_AGENT, _medchron),
+    Verb("medchron_task_list", ROOT_OR_AGENT, _medchron),
     # An update's new documents, computed from the listing and the coverage
     # record (medchron_progress.update_files). Read-only.
     Verb("medchron_update_files", GATEWAY_ROOT_OR_AGENT, _medchron),
     # The help review's job outcomes (ss-console#3423 increment 3): lane, state,
     # hold class and request ref per held/failed job, read-only, no matter content.
     # The agent uid (the initiation plugin's review tool) and root may read it.
-    Verb("help_job_signals", GATEWAY_ROOT_OR_AGENT, help_signals.help_job_signals),
+    Verb("help_task_signals", GATEWAY_ROOT_OR_AGENT, help_signals.help_task_signals),
     # The weekly records chase (letter 416 #10): the records orders the Operator
     # placed (committed acts), read-only, no facility or client. Agent uid and root.
     Verb("records_orders_placed", ROOT_OR_AGENT, records_order_acts.records_orders_placed),
-    Verb("medchron_job_record", _only(ROOT), _medchron),
+    Verb("medchron_task_record", _only(ROOT), _medchron),
     Verb("medchron_backfill_covered", _only(ROOT), _medchron),
     # Keeps a pre-2026-10-29 job's units from its job dir. Root only, no agent tool.
     Verb("medchron_units_backfill", _only(ROOT), _medchron),
     Verb("medchron_covered_recompute", _only(ROOT), _medchron),
-    Verb("medchron_job_resume", _only(ROOT), _medchron),
+    Verb("medchron_task_resume", _only(ROOT), _medchron),
     # SMD's page credit against the allowance (2026-10-29). Root only.
     Verb("medchron_allowance_credit", _only(ROOT), _medchron),
     # The demand job's request edge (demand_verbs.py); same compound gates as
     # the chronology. Submit's requester and message ref come from the turn's
     # verified inbound (the overlay), never the model. Resume has no agent tool.
-    Verb("demand_job_submit", GATEWAY_OR_ROOT, task_intake.straight_to_workspace(demand_verbs.demand_dispatch)),
-    Verb("demand_job_status", GATEWAY_ROOT_OR_AGENT, _demand_status),
+    Verb("demand_task_submit", GATEWAY_OR_ROOT, task_intake.straight_to_workspace(demand_verbs.demand_dispatch)),
+    Verb("demand_task_status", GATEWAY_ROOT_OR_AGENT, _demand_status),
     Verb("demand_allowance", GATEWAY_ROOT_OR_AGENT, demand_verbs.demand_dispatch),
-    Verb("demand_job_record", _only(ROOT), demand_verbs.demand_dispatch),
-    Verb("demand_job_resume", _only(ROOT), demand_verbs.demand_dispatch),
+    Verb("demand_task_record", _only(ROOT), demand_verbs.demand_dispatch),
+    Verb("demand_task_resume", _only(ROOT), demand_verbs.demand_dispatch),
     # A NEW job for a finished one, same envelope (digest-checked). Root only.
-    Verb("demand_job_rerun", _only(ROOT), demand_verbs.demand_dispatch),
+    Verb("demand_task_rerun", _only(ROOT), demand_verbs.demand_dispatch),
     # The drafting job's request edge (drafting_verbs.py): the demand lane's
     # gates exactly, minus the re-run. Resume has no agent tool.
-    Verb("drafting_job_submit", GATEWAY_OR_ROOT, task_intake.straight_to_workspace(drafting_verbs.drafting_dispatch)),
-    Verb("drafting_job_status", GATEWAY_ROOT_OR_AGENT, _drafting_status),
+    Verb("drafting_task_submit", GATEWAY_OR_ROOT, task_intake.straight_to_workspace(drafting_verbs.drafting_dispatch)),
+    Verb("drafting_task_status", GATEWAY_ROOT_OR_AGENT, _drafting_status),
     Verb("drafting_allowance", GATEWAY_ROOT_OR_AGENT, drafting_verbs.drafting_dispatch),
-    Verb("drafting_job_record", _only(ROOT), drafting_verbs.drafting_dispatch),
-    Verb("drafting_job_resume", _only(ROOT), drafting_verbs.drafting_dispatch),
-    Verb("drafting_job_add_to_request", GATEWAY_OR_ROOT, drafting_verbs.drafting_dispatch),
+    Verb("drafting_task_record", _only(ROOT), drafting_verbs.drafting_dispatch),
+    Verb("drafting_task_resume", _only(ROOT), drafting_verbs.drafting_dispatch),
+    Verb("drafting_task_add_to_request", GATEWAY_OR_ROOT, drafting_verbs.drafting_dispatch),
     # "Set up our ..." (library_setup_verbs.py): the drafting lane's second kind
     # of job. Its status and record ride the drafting verbs above.
     Verb("library_setup_submit", GATEWAY_OR_ROOT, library_setup_verbs.dispatch),
@@ -322,12 +324,12 @@ VERBS: tuple[Verb, ...] = (
     # scheduled run from the cron pre_run's agent uid or root, never the
     # gateway). No allowance verb: the lane is metered by the firm's monthly
     # budget, read on root's status. Resume and close have no agent tool.
-    Verb("litigation_job_submit", GATEWAY_ROOT_OR_AGENT, _litigation_submit),
-    Verb("litigation_job_status", GATEWAY_ROOT_OR_AGENT, _litigation_status),
-    Verb("litigation_job_record", _only(ROOT), litigation_verbs.litigation_dispatch),
-    Verb("litigation_job_resume", _only(ROOT), litigation_verbs.litigation_dispatch),
+    Verb("litigation_task_submit", GATEWAY_ROOT_OR_AGENT, _litigation_submit),
+    Verb("litigation_task_status", GATEWAY_ROOT_OR_AGENT, _litigation_status),
+    Verb("litigation_task_record", _only(ROOT), litigation_verbs.litigation_dispatch),
+    Verb("litigation_task_resume", _only(ROOT), litigation_verbs.litigation_dispatch),
     # SMD's close of a held job it finished by hand: root only, no agent tool.
-    Verb("litigation_job_close", _only(ROOT), litigation_verbs.litigation_dispatch),
+    Verb("litigation_task_close", _only(ROOT), litigation_verbs.litigation_dispatch),
     # Moving a colleague's cases (litigation_moves.py): what a person asked for, and the yes to the list. The
     # gateway's tool calls or root.
     Verb("staff_reassign_submit", GATEWAY_OR_ROOT, litigation_moves.dispatch),
@@ -335,14 +337,14 @@ VERBS: tuple[Verb, ...] = (
     # The negotiation watch's request edge (negotiation_verbs.py): scheduled
     # only, so submit is the cron pre_run's agent uid or root, never a turn.
     # Status serves the completion turn a notice's message. Resume has no tool.
-    Verb("negotiation_job_submit", ROOT_OR_AGENT, negotiation_verbs.negotiation_dispatch),
-    Verb("negotiation_job_status", GATEWAY_ROOT_OR_AGENT, _negotiation_status),
-    Verb("negotiation_job_record", _only(ROOT), negotiation_verbs.negotiation_dispatch),
-    Verb("negotiation_job_resume", _only(ROOT), negotiation_verbs.negotiation_dispatch),
+    Verb("negotiation_task_submit", ROOT_OR_AGENT, negotiation_verbs.negotiation_dispatch),
+    Verb("negotiation_task_status", GATEWAY_ROOT_OR_AGENT, _negotiation_status),
+    Verb("negotiation_task_record", _only(ROOT), negotiation_verbs.negotiation_dispatch),
+    Verb("negotiation_task_resume", _only(ROOT), negotiation_verbs.negotiation_dispatch),
     # Papers from a matter's file by email (records_verbs.py, ADR 0102): a staff
     # member's request, from the turn of the email that asked alone. It goes to
     # the firm's workspace; the seat has no records job.
-    Verb("records_job_submit", _only(GATEWAY), task_intake.straight_to_workspace(records_verbs.records_dispatch)),
+    Verb("records_task_submit", _only(GATEWAY), task_intake.straight_to_workspace(records_verbs.records_dispatch)),
     # SMD notes (note_verbs.py, 2026-10-15): SMD has the Operator tell a firm
     # colleague something in her own thread. The dry run, root only.
     Verb("note_preview", _only(ROOT), note_verbs.preview_verb),
@@ -357,7 +359,7 @@ VERBS: tuple[Verb, ...] = (
     # A code-sent job's reply sent by the broker itself (task_notes.py,
     # 2026-11-06): a held, failed or waiting drafting job's note, or any reply
     # whose DELIVER wake was lost. Root only: the runner daemon, never a turn.
-    Verb("job_note_send", _only(ROOT), task_notes.send_verb),
+    Verb("task_note_send", _only(ROOT), task_notes.send_verb),
     # The mailbox keeper (mailbox_keeper_verbs.py, Class N, 2026-11-13): trash
     # settled SMD Ops alert threads and send the one daily list, all decided in
     # code. The cron pre_run's agent uid or root (the $0 dry-run rehearsal). The
@@ -489,8 +491,14 @@ def check_auth(broker: BrokerContext, action: str, auth: frozenset[str], peer_pi
         raise _refusal(action, auth)
 
 
+#: What each verb was called before 2026-12-30, which the firm's workspace and a skill of the release before still say
+#: (old name -> the verb).
+OLDER: dict[str, str] = by_older_name(TABLE)
+
+
 def dispatch(broker: BrokerContext, request: dict[str, Any], peer_pid: int, peer_uid: int | None) -> dict[str, Any]:
     action = request.get("action")
+    action = OLDER.get(action, action) if isinstance(action, str) else action
     verb = TABLE.get(action) if isinstance(action, str) else None
     if verb is not None:
         check_auth(broker, verb.name, verb.auth, peer_pid, peer_uid)

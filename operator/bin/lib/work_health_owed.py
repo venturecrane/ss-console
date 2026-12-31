@@ -229,7 +229,7 @@ _TODO = {
         "Close it in work-health-closed.yaml (job: {owed}) if it is answered another way."
     ),
     "drafting_refused": (
-        "Fix the cause, or draft and file it by hand: open it as a job (workspace_broker.smd_owed open-job {owed}, "
+        "Fix the cause, or draft and file it by hand: open it as a job (workspace_broker.smd_owed open-task {owed}, "
         "runbook drafting-deliver-by-smd), then record it with jobs.drafting.deliver_by_smd {owed} (it emails the "
         "attorney only with --notify, once the files are on the matter). Close it in "
         "work-health-closed.yaml (job: {owed}) if it is answered another way."

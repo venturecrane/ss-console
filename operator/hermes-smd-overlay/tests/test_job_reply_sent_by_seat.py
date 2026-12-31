@@ -86,7 +86,7 @@ def seat(monkeypatch, tmp_path):
     monkeypatch.setattr(mod, "_REPLIED", mod.relay.RepliedOnce(), raising=False)
     monkeypatch.setattr(mod, "_DECIDED", mod.relay.DecidedOnce(), raising=False)
     monkeypatch.setattr(mod, "_YAML_PATH", yaml_path, raising=False)
-    monkeypatch.setattr(mod, "_JOB_REPLIES", mod.task_reply.JobReplies(), raising=False)
+    monkeypatch.setattr(mod, "_JOB_REPLIES", mod.task_reply.TaskReplies(), raising=False)
     monkeypatch.setattr(mod.msgraph_broker, "bind_reply", broker.bind_reply)
     monkeypatch.setattr(mod.msgraph_broker, "send_bound_reply", broker.send_bound_reply)
     return mod, d1, broker
@@ -325,7 +325,7 @@ def test_the_seat_reads_whether_a_chronology_task_is_a_redo(monkeypatch) -> None
     monkeypatch.setattr(workspace_broker, "request", request)
     assert mod.task_reply.redo_row(("medchron_job", "R")) is True
     assert mod.task_reply.redo_row(("medchron_job", "P")) is False
-    assert asked[0] == {"action": "medchron_job_status", "job_id": "R"}
+    assert asked[0] == {"action": "medchron_task_status", "job_id": "R"}
 
 
 def test_a_chronology_the_work_runner_delivered_is_code_sent(monkeypatch) -> None:

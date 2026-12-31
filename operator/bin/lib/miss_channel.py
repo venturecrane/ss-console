@@ -66,7 +66,7 @@ class State:
         except (OSError, ValueError):
             return cls()
         raw = doc.get("jobs") if isinstance(doc.get("jobs"), dict) else {}
-        jobs = {str(j): {k: str(v) for k, v in e.items() if k in JOB_FIELDS or str(k).startswith((STAGE_OF, RELEASE_OF))}
+        jobs = {str(j): {k: str(v) for k, v in e.items() if k in TASK_FIELDS or str(k).startswith((STAGE_OF, RELEASE_OF))}
                 for j, e in raw.items() if isinstance(e, dict)}  # fmt: skip
         return cls(set(doc.get("seen") or []), set(doc.get("asked") or []), jobs)
 
@@ -118,7 +118,7 @@ class State:
         return True
 
 
-JOB_FIELDS = ("kind", "request", "at")
+TASK_FIELDS = ("kind", "request", "at")
 STAGE_OF = "stage:"
 RELEASE_OF = "release:"
 #: Longer than any window the collector reads (7 days), so a job's first

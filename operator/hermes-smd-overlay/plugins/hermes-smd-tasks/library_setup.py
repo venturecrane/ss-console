@@ -22,7 +22,7 @@ import logging
 from typing import Any
 
 from shared import inbound_bodies, reply_reader
-from shared.tasks_client import JobsBrokerClient, JobsBrokerError
+from shared.tasks_client import TasksBrokerClient, TasksBrokerError
 
 from .demand import STRING, _origin, _refuse, _schema
 
@@ -59,8 +59,8 @@ def library_setup_submit(args: dict[str, Any], session_id: str = "", **_: Any) -
         if value:
             envelope[key] = value
     try:
-        resp = JobsBrokerClient().library_setup_submit(envelope)
-    except JobsBrokerError as exc:
+        resp = TasksBrokerClient().library_setup_submit(envelope)
+    except TasksBrokerError as exc:
         return _refuse(f"the request could not be queued: {exc}")
     if not resp.get("accepted"):
         out = {"accepted": False, "reason": resp.get("reason")}
@@ -100,14 +100,14 @@ def library_setup_choose(_args: dict[str, Any], session_id: str = "", **_: Any) 
         return _refuse(
             "a choice is read only from the turn of the email that made it; nothing was made"
         )
-    client = JobsBrokerClient()
+    client = TasksBrokerClient()
     who = {"requested_by": origin.sender_address, "request_ref": origin.internet_message_id}
     try:
         resp = client.library_setup_choose(who)
         if resp.get("asked"):
             read = _read(resp["asked"], origin)
             resp = client.library_setup_choose({**who, **read})
-    except JobsBrokerError as exc:
+    except TasksBrokerError as exc:
         return _refuse(f"the choice could not be recorded: {exc}")
     logger.info("library_setup_choose: queued %s (%s)", resp.get("job_ids"), resp.get("reason_key"))
     out = {"accepted": bool(resp.get("accepted")), "live": resp.get("live", True)}

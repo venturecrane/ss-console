@@ -249,7 +249,7 @@ def _unrecorded_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, 
     (``tasks/medchron/unrecorded.detail``)."""
     out: list[Item] = []
     for task_id, (ts, md) in led.unrecorded.items():
-        if now - ts > timedelta(hours=cfg.ended_job_hours) or (closed and (seat, task_id) in closed):
+        if now - ts > timedelta(hours=cfg.ended_task_hours) or (closed and (seat, task_id) in closed):
             continue
         if task_id in led.ended and led.ended[task_id] >= ts:
             continue
@@ -315,7 +315,7 @@ def _left_off_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, cl
             job=task_id,
         )
         for task_id, (ts, said) in led.left_off.items()
-        if now - ts <= timedelta(hours=cfg.ended_job_hours) and not (closed and (seat, task_id) in closed)
+        if now - ts <= timedelta(hours=cfg.ended_task_hours) and not (closed and (seat, task_id) in closed)
     ]
 
 
@@ -440,7 +440,7 @@ def delivery_proof_items(
             continue
         if reason_token(md.get("code")) == "smd_owed":
             continue  # work SMD owes a person, listed by work_health_sources.smd_owed_items
-        if now - ts > timedelta(hours=cfg.ended_job_hours):
+        if now - ts > timedelta(hours=cfg.ended_task_hours):
             continue
         if _proof_closed(task_id, ts, md, led):
             continue

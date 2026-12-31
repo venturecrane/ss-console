@@ -98,10 +98,10 @@ def work_kind_lists(tmp_path, monkeypatch):
     from drafting_testkit import make_inputs as drafting_inputs
 
     monkeypatch.setenv(
-        "JOBS_DRAFTING_INPUTS",
+        "TASKS_DRAFTING_INPUTS",
         str(drafting_inputs(tmp_path / "drafting", attorneys=[{"email": "lead@firm.example", "block": LEAD_BLOCK}])),
     )
-    monkeypatch.setenv("JOBS_DEMAND_INPUTS", str(demand_inputs(tmp_path / "demand")))
+    monkeypatch.setenv("TASKS_DEMAND_INPUTS", str(demand_inputs(tmp_path / "demand")))
     cy = tmp_path / "customer.yaml"
     cy.write_text(
         "form_letters:\n  signers:\n    Example Lawyer:\n      name: Example A. Lawyer\n      initials: EAL\n",
@@ -326,7 +326,7 @@ def test_a_former_record_beside_an_active_one_is_left_out_and_the_draft_validate
     tool = _tool()
     rows = _staff_page()
     assert (len(rows), len({tool.full_name(r) for r in rows})) == (37, 34)
-    monkeypatch.setenv("JOBS_DEMAND_INPUTS", str(work_kind_lists / "demand2"))
+    monkeypatch.setenv("TASKS_DEMAND_INPUTS", str(work_kind_lists / "demand2"))
     from demand_testkit import make_inputs as demand_inputs
 
     demand_inputs(work_kind_lists / "demand2")
@@ -376,7 +376,7 @@ def _probe(seat_root: Path) -> tuple[int, str]:
     import sys
 
     probe = RUNNER.parents[1] / "templates" / "attorney-roster-agrees-probe.py"
-    env = {k: v for k, v in os.environ.items() if not k.startswith(("JOBS_", "SMD_"))}
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("TASKS_", "SMD_"))}
     env["SMD_SEAT_ROOT"] = str(seat_root)
     done = subprocess.run([sys.executable, str(probe)], env=env, capture_output=True, text=True, check=False)  # noqa: S603 - the repo-authored seat probe, run as the self-test runs it
     return done.returncode, done.stdout.strip()

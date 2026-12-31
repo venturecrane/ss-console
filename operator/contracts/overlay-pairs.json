@@ -4,7 +4,7 @@
       "adapterPath": "operator/adapter/audit_log.py",
       "overlayPath": "plugins/hermes-smd-audit/emit.py",
       "syncNote": "audit_log.py holds the list of action types the console accepts; emit.py holds the seat's writer and no such list (the seat's is plugins/hermes-smd-audit/schemas.py). A new action type changes audit_log.py alone: the workspace broker writes most straight to the hash-chained ledger, and those stay consoleOnly in audit-action-vocabulary.json. Task names follow work_kinds.py's rule: older JOB names and today's TASK names are both accepted. New metadata keys and counted filing statuses in emit.py need no change here: audit_log.py stores metadata whole and never reads its keys. The writer and its AuditWriteError differ on purpose: only the seat's tallies losses.",
-      "sha256": "d4d2aca11729d8a919062630750973057ede38ba70dc58f963384dafcc7126f3",
+      "sha256": "bfff4707a82aabe89bf9e1fd6cda2fc4742b871b6cfaa19760d24583987fca6c",
       "overlaySha256": "6538b3a5fd1843483e72410ae9d294d3d0e764066e50dde9d9f86b56ece833cc"
     },
     {
@@ -32,8 +32,8 @@
       "adapterPath": "operator/customers/_template/presets/couples/customer.yaml",
       "overlayPath": "tests/fixtures/roles/couples/customer.yaml",
       "syncNote": "2026-11-09: machine.size raised to shared-cpu-2x on both twins (seat CPU floor; captain-mark watchdog loop). Twins changed together.",
-      "sha256": "1778f9c0b1bdf2b82210d1a0d3da02357f2d8c52ddb77933942d41b8c2960646",
-      "overlaySha256": "1778f9c0b1bdf2b82210d1a0d3da02357f2d8c52ddb77933942d41b8c2960646"
+      "sha256": "1285b732bd87c1a475a405a9fa63a8569cb84b3daa7aa8e371cdea4fe704caa3",
+      "overlaySha256": "1285b732bd87c1a475a405a9fa63a8569cb84b3daa7aa8e371cdea4fe704caa3"
     }
   ]
 }

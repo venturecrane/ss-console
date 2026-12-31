@@ -31,8 +31,8 @@ describe('smd-guide seat config (ADR 0105)', () => {
     expect(codes(seat)).toEqual([])
   })
 
-  it('is SMD-internal, the operator product, the guide role', () => {
-    expect(seat.seat).toEqual({ kind: 'internal', product: 'operator', role: 'guide' })
+  it('is SMD-internal, the guide role', () => {
+    expect(seat.seat).toEqual({ kind: 'internal', role: 'guide' })
   })
 
   it('enables exactly the role package skills', () => {

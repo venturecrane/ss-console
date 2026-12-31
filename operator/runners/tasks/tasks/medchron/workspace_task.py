@@ -103,7 +103,7 @@ def hold_allowance(d: Any, job_id: str, *, by: str, pages: int, left: int, over:
 
 def approved(d: Any, job_id: str) -> int:
     """The pages SMD approved past the allowance for this job (``allowance-approval.json``)."""
-    return allowance.approved_pages(d.job_dir(job_id))
+    return allowance.approved_pages(d.task_dir(job_id))
 
 
 def run(d: Any, act: Callable[[Any], Any]) -> int:
@@ -129,9 +129,9 @@ def main(argv: list[str] | None = None) -> int:
         "approve-standing": lambda d: allowance.approve_standing(d, a.job_id, need=a.need, pages=a.pages, left=a.left),
     }
     wt.daemon_env(BINDING)
-    from . import lane as lane_mod
+    from . import lane as kind_mod
 
-    return run(lane_mod.build(), acts[a.verb])
+    return run(kind_mod.build(), acts[a.verb])
 
 
 __all__ = [

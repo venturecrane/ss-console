@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -75,7 +76,7 @@ def _unanswered(broker: Any, ref: str = IMID, graph_id: str = GRAPH_ID) -> str:
 
 
 def _end(broker: Any, owed: str, **more: Any) -> dict[str, Any]:
-    return broker.handle({"action": "handover_deliver", "owed_id": owed, "form": "nothing_asked", **more}, **ROOT)
+    return broker.handle({"action": "handed_deliver", "owed_id": owed, "form": "nothing_asked", **more}, **ROOT)
 
 
 def _closes(tmp_path: Path, box: FakeMailbox) -> str:
@@ -98,7 +99,7 @@ def test_a_thank_you_closes_its_row_and_nobody_is_written_to_or_paged(tmp_path: 
     assert _end(broker, owed) == {"ok": True, "delivered": True}
     row = _row(broker.audit_db_path)
     assert row["closed_why"] == "handover_nothing_asked" and row["taker"] == handover.TAKER_WORKSPACE
-    sent = broker.handle({"action": "job_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
+    sent = broker.handle({"action": "task_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
     assert sent["outcome"] == "refused" and box.replies() == [] and box.bodies == []
     later = datetime.now(timezone.utc) + timedelta(days=3)
     assert handover.sweep(broker.audit_db_path, lambda _r: "row", later) == []  # nothing left for SMD to be told
@@ -205,11 +206,43 @@ def test_an_email_with_nothing_of_ours_before_it_is_refused(tmp_path: Path) -> N
     assert _closes(tmp_path, box) == "no_earlier_message"
 
 
-def test_a_row_the_seat_took_as_a_request_never_closes_as_nothing_asked(tmp_path: Path) -> None:
+def _taken_as(broker: Any, reason: str, code: str = "", envelope: str = "") -> str:
+    owed = _unanswered(broker)
+    conn = sqlite3.connect(str(broker.audit_db_path))
+    try:
+        with conn:
+            conn.execute(
+                "UPDATE smd_owed SET reason = ?, refusal_code = ?, envelope_json = ? WHERE id = ?",
+                (reason, code, envelope or None, owed),
+            )
+    finally:
+        conn.close()
+    return owed
+
+
+#: One task the seat accepted for the email, as its row holds it.
+TASK = json.dumps({"tasks": [{"id": "t1", "lane": "drafting", "matter_id": None, "envelope": {}}]})
+
+
+@pytest.mark.parametrize("reason, code, envelope", [
+    (handover.REQUEST, "", ""), (handover.COULD_NOT_REPLY, "cannot_attach", ""),
+    (handover.COULD_NOT_REPLY, "looking_into", TASK), (handover.NO_REPLY, "", TASK),
+])  # fmt: skip
+def test_a_row_the_seat_took_as_a_request_never_closes_as_nothing_asked(
+    tmp_path: Path, reason: str, code: str, envelope: str
+) -> None:
     """ "Please draft the memo" has no question mark: the seat's own record that it was a request is the fact."""
     broker = _broker(tmp_path, _box("Please draft the memo."))
-    assert smd_owed.owe_not_fulfilled(broker.audit_db_path, lambda _r: "row", GRAPH_ID, "looking_into") is True
-    assert _end(broker, _row(broker.audit_db_path, GRAPH_ID)["id"]) == {"ok": False, "error": "a_request"}
+    assert _end(broker, _taken_as(broker, reason, code, envelope)) == {"ok": False, "error": "a_request"}
+
+
+@pytest.mark.parametrize("ours, code", [("The memo is filed.", ""), ("Shall I file it?", "answers_our_question")])
+def test_our_own_look_into_it_does_not_make_an_email_a_request(tmp_path: Path, ours: str, code: str) -> None:
+    """FALSIFIER (2026-12-30): "Yes that's fine." got "Let me look into that", and the lead's "nothing asked" was
+    refused for our own sentence. The other facts still hold it: a yes to a question of ours is one to act on."""
+    broker = _broker(tmp_path, _box("Yes that's fine.", ours=ours))
+    got = _end(broker, _taken_as(broker, handover.COULD_NOT_REPLY, "looking_into"))
+    assert (got["ok"], got.get("error", "")) == (not code, code)
 
 
 def test_of_two_emails_in_one_thread_only_the_thank_you_closes(tmp_path: Path) -> None:
@@ -219,7 +252,7 @@ def test_of_two_emails_in_one_thread_only_the_thank_you_closes(tmp_path: Path) -
     box.thread.append(asked)
     broker = _broker(tmp_path, box)
     thanks, other = _unanswered(broker), _unanswered(broker, asked["internetMessageId"], asked["id"])
-    broker.handle({"action": "handover_row", "owed_id": thanks}, **ROOT)  # claimed: what a delivery would cover from
+    broker.handle({"action": "handed_row", "owed_id": thanks}, **ROOT)  # claimed: what a delivery would cover from
     assert _end(broker, thanks)["ok"] is True
     assert _row(broker.audit_db_path, asked["internetMessageId"])["closed_at"] is None and other != thanks
 
@@ -237,4 +270,4 @@ def test_the_ending_files_and_says_nothing_and_the_seat_says_it_takes_it(tmp_pat
     broker = _broker(tmp_path, _box("Thanks."))
     owed = _unanswered(broker)
     assert _end(broker, owed, message="You are welcome.")["error"] == "unworded"
-    assert nothing_asked.FORM in broker.handle({"action": "handover_row", "owed_id": owed}, **ROOT)["supports"]
+    assert nothing_asked.FORM in broker.handle({"action": "handed_row", "owed_id": owed}, **ROOT)["supports"]

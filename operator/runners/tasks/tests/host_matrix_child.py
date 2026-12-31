@@ -1,6 +1,6 @@
 """The job child the host matrix runs (``host_matrix_kit.py``).
 
-It IS the runner: ``python host_matrix_child.py <subcommand> <job_dir> ...``
+It IS the runner: ``python host_matrix_child.py <subcommand> <task_dir> ...``
 calls the real ``tasks.__main__.main`` with the lane's own subcommand and
 arguments, so the real CLI arms the stop checkpoints, catches what it catches,
 writes ``verdict.json`` through ``verdict.write`` and exits with the code the
@@ -25,18 +25,18 @@ PROOF_FILES = [{"name": "x.docx", "file_id": "f1", "size": 10, "sha256": "a" * 6
 PROOF = {"readback": "confirmed", "files": PROOF_FILES, "review": "passed", "review_cents": 0}
 
 
-def _usage(job_dir: Path, lane: str) -> None:
+def _usage(task_dir: Path, lane: str) -> None:
     """One paid call's receipt, through the real usage ledger the lane's spend reads."""
     from tasks import ledger, spend
 
-    paths = spend.ledgers(job_dir, lane)
-    path = paths[0] if paths else job_dir / "data" / spend.LEDGER_NAME
+    paths = spend.ledgers(task_dir, lane)
+    path = paths[0] if paths else task_dir / "data" / spend.LEDGER_NAME
     ledger.Ledger(path).record(
         "read", "claude-opus-5", {"input_tokens": 1_000_000, "output_tokens": 0}, effort=None, cache=False, batch=False
     )
 
 
-def _wait_for_stop(job_dir: Path) -> None:
+def _wait_for_stop(task_dir: Path) -> None:
     """A run still working when the Machine stops: the real checkpoint raises
     in an armed runner; an unarmed one is terminated by the lane's drain."""
     from tasks import stop_request
@@ -47,9 +47,9 @@ def _wait_for_stop(job_dir: Path) -> None:
     # run armed the checkpoint (``host_matrix_kit.machine_stopping`` sets the
     # drain deadline from it); written whole, so it is never read half-done.
     armed = stop_request._Armed.path is not None  # what the real CLI armed for this subcommand
-    tmp = job_dir / ".host-matrix-running.tmp"
+    tmp = task_dir / ".host-matrix-running.tmp"
     tmp.write_text("armed" if armed else "unarmed")
-    tmp.replace(job_dir / ".host-matrix-running")
+    tmp.replace(task_dir / ".host-matrix-running")
     end = time.monotonic() + 30
     while time.monotonic() < end:
         stop_request.check("host matrix")
@@ -57,28 +57,28 @@ def _wait_for_stop(job_dir: Path) -> None:
     raise SystemExit(9)
 
 
-def _smd_stop_now(job_dir: Path) -> None:
+def _smd_stop_now(task_dir: Path) -> None:
     """SMD stops the job while it runs (``jobs stop``'s own writer), then the
     run keeps going until the lane's grace ends it."""
     from tasks import smd_stop
 
-    smd_stop.request(job_dir, by="smd@example.test", why="host matrix stop", at=1_700_000_000.0)
+    smd_stop.request(task_dir, by="smd@example.test", why="host matrix stop", at=1_700_000_000.0)
     end = time.monotonic() + 30
     while time.monotonic() < end:
         time.sleep(0.05)
     raise SystemExit(9)
 
 
-def _before(job_dir: Path, lane: str) -> None:
+def _before(task_dir: Path, lane: str) -> None:
     """The endings that never reach a verdict."""
     if ENDING == "no_verdict_usage":
-        _usage(job_dir, lane)
+        _usage(task_dir, lane)
         sys.stdout.flush()
         os._exit(1)
     if ENDING == "machine_stop":
-        _wait_for_stop(job_dir)
+        _wait_for_stop(task_dir)
     if ENDING == "stopped_by_smd_running":
-        _smd_stop_now(job_dir)
+        _smd_stop_now(task_dir)
     if ENDING == "broker_down_mid_run":
         # The broker goes away while the job runs: the lane cannot record its ending.
         sock = Path(os.environ["HOST_MATRIX_SOCKET"])
@@ -122,8 +122,8 @@ class _Run:
     lane = ""
     make: Any = None
 
-    def __init__(self, job_dir: Any = None, *a: Any, **kw: Any) -> None:
-        self.job_dir = Path(job_dir) if job_dir is not None else Path(sys.argv[2])
+    def __init__(self, task_dir: Any = None, *a: Any, **kw: Any) -> None:
+        self.task_dir = Path(task_dir) if task_dir is not None else Path(sys.argv[2])
 
     def reopen(self, stages: Any) -> None:
         return None
@@ -135,8 +135,8 @@ class _Run:
         return None
 
     def run(self) -> Any:
-        _before(self.job_dir, self.lane)
-        return type(self).make(self.job_dir)
+        _before(self.task_dir, self.lane)
+        return type(self).make(self.task_dir)
 
 
 def _patch(sub: str) -> None:

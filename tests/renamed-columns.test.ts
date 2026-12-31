@@ -330,7 +330,7 @@ describe('the writers fill the new columns', () => {
         why: 'never_proven',
       },
     ]
-    const submits = WORK_KINDS.map((kind) => `${kind}_job_submit`)
+    const submits = WORK_KINDS.map((kind) => `${kind}_task_submit`)
     const expected: Record<string, unknown>[] = []
     const record = async (over: Partial<RequestCard>, stored: Record<string, unknown>) => {
       const cardKey = `k${String(expected.length).padStart(5, '0')}`

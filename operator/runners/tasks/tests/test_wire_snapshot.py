@@ -12,9 +12,9 @@ running code only:
 * ``verbs``, the per-verb union the wire census reads, must equal the union of
   the two.
 
-``JOBS_WRITE_WIRE=1`` rewrites the direct part and the union (the cells' rows
+``TASKS_WRITE_WIRE=1`` rewrites the direct part and the union (the cells' rows
 are written by the matrix under the same switch; run it first).
-``JOBS_GOLDENS_OUT=<dir>`` writes them to ``<dir>/wire.json`` instead (the
+``TASKS_GOLDENS_OUT=<dir>`` writes them to ``<dir>/wire.json`` instead (the
 integrity job, ``operator/bin/goldens/golden-integrity.py``).
 ``operator/bin/goldens/wire-census.py`` (a CI step) checks that every
 ``"action": "<verb>"`` the runner's source names is in this file.
@@ -38,22 +38,22 @@ DIRECT = (
     "attachment_put",
     "demand_allowance",
     "drafting_allowance",
-    "demand_job_resume",
-    "drafting_job_resume",
+    "demand_task_resume",
+    "drafting_task_resume",
     "firm_answer_file",
     "firm_answer_thread",
-    "handover_answered",
-    "handover_correct",
-    "handover_deliver",
-    "handover_end",
-    "handover_mail",
-    "handover_matter",
-    "handover_row",
-    "handover_stage",
-    "handover_stop_open",
-    "handover_sweep",
-    "job_measures_record",
-    "job_note_send",
+    "handed_answered",
+    "handed_correct",
+    "handed_deliver",
+    "handed_end",
+    "handed_mail",
+    "handed_matter",
+    "handed_row",
+    "handed_stage",
+    "handed_stop_open",
+    "handed_sweep",
+    "task_measures_record",
+    "task_note_send",
     "library_edit_status",
     "library_edit_submit",
     "library_setup_accept_status",
@@ -63,11 +63,11 @@ DIRECT = (
     "medchron_allowance",
     "medchron_allowance_credit",
     "medchron_covered_recompute",
-    "medchron_job_list",
-    "medchron_job_resume",
-    "medchron_job_submit",
+    "medchron_task_list",
+    "medchron_task_resume",
+    "medchron_task_submit",
     "medchron_units_backfill",
-    "negotiation_job_submit",
+    "negotiation_task_submit",
     "note_preview",
     "note_send",
     "preference_record",
@@ -85,7 +85,7 @@ def direct(tmp_path: Path, monkeypatch: Any) -> dict[str, list[dict[str, Any]]]:
 
     monkeypatch.setenv("SMD_MATTER_FILE_REVIEW_DIR", str(tmp_path / "review"))
     queues = {
-        work_kind: tmp_path / "run" / work_kinds.LANE_QUEUE_DIR[work_kind] for work_kind in work_kinds.QUEUED_LANES
+        work_kind: tmp_path / "run" / work_kinds.KIND_QUEUE_DIR[work_kind] for work_kind in work_kinds.QUEUED_KINDS
     }
     b = build_broker(tmp_path, tmp_path / "audit" / "audit.db", queues)
     # The matrix's own seat clock, so a verb that answers a month answers the same one every day

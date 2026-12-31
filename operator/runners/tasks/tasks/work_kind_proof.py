@@ -7,7 +7,7 @@ SMD hears about the request immediately so the proof happens within hours, not
 a day. Evidence: about 45 of A&P's 52 defects from 09-01 to 10-13 happened in a
 lane's first one to three live uses (ss-console PR "lane-proof gate").
 
-A LANE KEY names a kind of job: the skill that queues it, plus the document
+A WORK_KIND KEY names a kind of job: the skill that queues it, plus the document
 class for the drafting lane, whose classes are different jobs (the first
 discovery set, 2026-10-12, failed in ways the mediation brief never had):
 ``medical-chronology-maintainer``, ``demand-letter-drafter``,
@@ -34,7 +34,7 @@ THE HOLD. ``Daemon.claim_next`` asks :func:`admits` before claiming each
 envelope. An unproven one is skipped (the lane keeps claiming proven jobs
 behind it) and stays ``submitted``/``queued``: not ``held``, which on most
 ledgers can only move to ``failed``. The ledger row gets one same-state note,
-``lane_unproven: <key>``, which is what the overlay's request cards page SMD
+``task_for_workspace: <key>``, which is what the overlay's request cards page SMD
 on. When the lane is proven, the note is cleared BEFORE the job is claimed (a
 reason left on a delivered row once told a requester false things,
 2026-10-08), and the job runs exactly as it would have.
@@ -59,7 +59,9 @@ logger = logging.getLogger("tasks.daemon")
 AUTHORED_NAME = "lane-proofs.yaml"
 RUNTIME_NAME = "lane-proofs.runtime.json"
 HOLDS_DIR = "lane-holds"
-HOLD_PREFIX = "lane_unproven: "
+HOLD_PREFIX = "task_for_workspace: "
+#: Both words of it: the one above, and the one on rows noted before 2026-12-30.
+HOLD_PREFIXES = (HOLD_PREFIX, "lane_unproven: ")
 #: The reason on a waiting job's row while the client has the Operator paused (:func:`seat_paused`). It writes no
 #: audit row, so the ops machine's pickup never offers the job (workspace_broker/work_kind_take.py ``note_kind``).
 SEAT_PAUSED = "seat_paused"
@@ -69,8 +71,8 @@ SEAT_PAUSED = "seat_paused"
 #: restart resumes it, and with no ``finished_at`` no wipe ends it.
 WORKSPACE_STATE = "workrunner"
 
-#: The skill that queues each daemon lane's jobs (the lane's ``LANE``).
-SKILLS = {lane: work_kinds.LANE_SKILL[lane] for lane in work_kinds.QUEUED_LANES}
+#: The skill that queues each daemon lane's jobs (the lane's ``WORK_KIND``).
+SKILLS = {lane: work_kinds.KIND_SKILL[lane] for lane in work_kinds.QUEUED_KINDS}
 KEY_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}(?:\.[a-z0-9_]{1,40})?$")
 _CLASS_RE = re.compile(r"^[a-z_]{1,40}$")
 UPDATE_CLASS = "update_delivered"
@@ -82,7 +84,7 @@ REVISE_PREFIX = "revise_"
 AMENDED_CLASS = "amended_discovery_response"
 #: Responses with the exhibit PDFs built and filed (``drafting/exhibit_stage.py``).
 EXHIBITS_CLASS = "discovery_response_exhibits"
-#: A drafting-lane "set up our ..." job (``library_setup_work_kind``): its own proof,
+#: A drafting-kind "set up our ..." job (``library_setup_work_kind``): its own proof,
 #: never a document class's. A dark one (``live`` false) sends and writes
 #: nothing, so it is admitted without one; a live one waits for its proof.
 LIBRARY_SETUP_CLASS = "library_setup"
@@ -93,7 +95,7 @@ LIBRARY_ACCEPT_CLASS = "library_setup_accept"
 VERIFY_RE = re.compile(r"^vfy_[0-9A-HJKMNP-TV-Z]{26}$")
 
 
-def lane_key(lane: str, envelope: dict[str, Any]) -> str:
+def work_kind_key(lane: str, envelope: dict[str, Any]) -> str:
     """The kind of job an envelope asks for. A drafting envelope with no
     readable class is ``document-drafter.unknown``: never proven, so held."""
     skill = SKILLS.get(lane)
@@ -249,7 +251,7 @@ def append_event(run_dir: Path, event: dict[str, Any]) -> dict[str, Any]:
 
 
 def _hold_path(d: Any, job_id: str) -> Path:
-    return Path(d.run_dir) / HOLDS_DIR / f"{d.LANE}-{job_id}.json"
+    return Path(d.run_dir) / HOLDS_DIR / f"{d.WORK_KIND}-{job_id}.json"
 
 
 def holds(run_dir: Path) -> list[dict[str, Any]]:
@@ -305,7 +307,7 @@ def nothing_takes(d: Any, env: dict[str, Any]) -> bool:
     """Whether this queued job is taken by nothing: no run of its own on the seat (``runs_on_seat``) and no
     workspace that takes its kind (``work_kind_takers``, generated from the workspace's switched-on kinds). It waits
     for good, whatever is repaired, so SMD is told it needs a hand finish."""
-    return not runs_on_seat(d, env) and work_kind_takers.nothing_takes(lane_key(d.LANE, env))
+    return not runs_on_seat(d, env) and work_kind_takers.nothing_takes(work_kind_key(d.WORK_KIND, env))
 
 
 def hand_finish_note(key: str, proofs: Proofs) -> str:
@@ -350,7 +352,7 @@ def _wait_out_pause(d: Any, job_id: str, state: str, row: dict[str, Any]) -> Non
     except Exception as exc:  # noqa: BLE001 - retried next tick; the job waits either way
         logger.warning("could not note the pause on %s: %s", job_id, exc)
         return
-    logger.info("%s job %s waits: the Operator is paused", d.LANE, job_id)
+    logger.info("%s job %s waits: the Operator is paused", d.WORK_KIND, job_id)
 
 
 def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
@@ -364,9 +366,9 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     except (OSError, ValueError):
         env = {}
     env = env if isinstance(env, dict) else {}
-    if d.LANE == "drafting" and env.get("kind") == LIBRARY_SETUP_CLASS and env.get("live") is False:
+    if d.WORK_KIND == "drafting" and env.get("kind") == LIBRARY_SETUP_CLASS and env.get("live") is False:
         return True  # dark: it reads and counts, and nothing reaches anyone
-    key = lane_key(d.LANE, env)
+    key = work_kind_key(d.WORK_KIND, env)
     proofs = load(Path(d.run_dir))
     marker = _hold_path(d, job_id)
     state = str(row.get("state") or "")
@@ -380,7 +382,7 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
                 logger.warning("could not clear the lane hold on %s, not claiming yet: %s", job_id, exc)
                 return False
             marker.unlink(missing_ok=True)
-            logger.info("%s job %s released: lane %s is proven", d.LANE, job_id, key)
+            logger.info("%s job %s released: lane %s is proven", d.WORK_KIND, job_id, key)
         return True
     stranded = nothing_takes(d, env)
     if not marker.is_file():
@@ -401,12 +403,12 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
             return False
         marker.parent.mkdir(mode=0o700, exist_ok=True)
         marker.write_text(
-            json.dumps({"lane": d.LANE, "job_id": job_id, "key": key, "why": why, "held_at": d.clock()}),
+            json.dumps({"lane": d.WORK_KIND, "job_id": job_id, "key": key, "why": why, "held_at": d.clock()}),
             encoding="utf-8",
         )
-        logger.warning("%s job %s HELD: lane %s is not proven on this seat (%s)", d.LANE, job_id, key, why)
+        logger.warning("%s job %s HELD: lane %s is not proven on this seat (%s)", d.WORK_KIND, job_id, key, why)
         if not stranded:
-            # A waiting job of a lane in task_notes.LANES pages SMD once; the
+            # A waiting job of a lane in task_notes.WORK_KINDS pages SMD once; the
             # requester is told nothing (task_notes, Captain 2026-11-06).
             from . import task_notes
 
@@ -436,13 +438,13 @@ def claim_move(src: Path, dst: Path) -> bool:
 TAKERS = frozenset({"workrunner"})
 #: The hand-over switch (workspace_broker/handover.py ``SWITCH_KEY``, ``REASONS``; the broker reads it,
 #: this file only checks it, and workspace_broker/tests/test_handover.py keeps the two in step).
-HANDOVER_KEY = "handover_reasons"
-HANDOVER_REASONS = frozenset(
+HANDED_KEY = "handover_reasons"
+HANDED_REASONS = frozenset(
     {"change_to_filed", "could_not_reply", "unfamiliar_request", "job_stopped", "no_reply", "request"}
 )
 #: How a hand-over is made (handover.py ``OPTIONS_KEY``, ``OPTIONS``; kept in step the same way).
-HANDOVER_OPTIONS_KEY = "handover_options"
-HANDOVER_OPTIONS = frozenset({"whole_email", "tasks"})
+HANDED_OPTIONS_KEY = "handover_options"
+HANDED_OPTIONS = frozenset({"whole_email", "tasks"})
 #: The reasons ``whole_email`` needs beside it (handover.py ``WHOLE_EMAIL_NEEDS``, kept in step the same way):
 #: without ``request`` a lane submit after the bound's hand-over would run the job on the seat while the lead
 #: does the email too; without ``no_reply`` the bound has no row to open.
@@ -452,7 +454,7 @@ WHOLE_EMAIL_NEEDS = frozenset({"request", "no_reply"})
 def closed_head(closed: dict[str, str]) -> str:
     """How a revoked lane's waiting job is paged: the work runner's, or a closed kind. Never asked for a job
     nothing takes (``nothing_takes``), whose ``taken_by`` may outlive the workspace kind it named."""
-    return "waiting for the work runner" if closed.get("taken_by") == "workrunner" else "waiting"
+    return "waiting for the Document Deliverables System" if closed.get("taken_by") == "workrunner" else "waiting"
 
 
 def closed_note(closed: dict[str, str]) -> str:
@@ -479,19 +481,19 @@ def validate(path: Path) -> list[str]:
         return [f"unreadable: {type(exc).__name__}: {exc}"]
     if not isinstance(doc, dict):
         return ["the file is not a mapping"]
-    known = ("schema", "lanes", "revoked", HANDOVER_KEY, HANDOVER_OPTIONS_KEY)
+    known = ("schema", "lanes", "revoked", HANDED_KEY, HANDED_OPTIONS_KEY)
     problems = [f"unknown top-level key {k!r}" for k in doc if k not in known]
     if doc.get("schema") != 1:
         problems.append("schema must be 1")
-    reasons = doc.get(HANDOVER_KEY, [])
-    if not isinstance(reasons, list) or not set(reasons) <= HANDOVER_REASONS:
-        problems.append(f"{HANDOVER_KEY} must be a list of {sorted(HANDOVER_REASONS)}")
-    options = doc.get(HANDOVER_OPTIONS_KEY, [])
-    if not isinstance(options, list) or not set(options) <= HANDOVER_OPTIONS:
-        problems.append(f"{HANDOVER_OPTIONS_KEY} must be a list of {sorted(HANDOVER_OPTIONS)}")
+    reasons = doc.get(HANDED_KEY, [])
+    if not isinstance(reasons, list) or not set(reasons) <= HANDED_REASONS:
+        problems.append(f"{HANDED_KEY} must be a list of {sorted(HANDED_REASONS)}")
+    options = doc.get(HANDED_OPTIONS_KEY, [])
+    if not isinstance(options, list) or not set(options) <= HANDED_OPTIONS:
+        problems.append(f"{HANDED_OPTIONS_KEY} must be a list of {sorted(HANDED_OPTIONS)}")
     elif "whole_email" in options and not (isinstance(reasons, list) and WHOLE_EMAIL_NEEDS <= set(reasons)):
         problems.append(
-            f"{HANDOVER_OPTIONS_KEY}: whole_email needs {' and '.join(sorted(WHOLE_EMAIL_NEEDS))} in {HANDOVER_KEY}"
+            f"{HANDED_OPTIONS_KEY}: whole_email needs {' and '.join(sorted(WHOLE_EMAIL_NEEDS))} in {HANDED_KEY}"
             " too, or a job could run on the seat while the workspace also answers the email"
         )
     work_kinds, revoked = doc.get("lanes"), doc.get("revoked")
@@ -514,12 +516,13 @@ def validate(path: Path) -> list[str]:
 
 __all__ = [
     "AUTHORED_NAME",
-    "HANDOVER_KEY",
-    "HANDOVER_OPTIONS",
-    "HANDOVER_OPTIONS_KEY",
+    "HANDED_KEY",
+    "HANDED_OPTIONS",
+    "HANDED_OPTIONS_KEY",
     "WHOLE_EMAIL_NEEDS",
-    "HANDOVER_REASONS",
+    "HANDED_REASONS",
     "HOLD_PREFIX",
+    "HOLD_PREFIXES",
     "WORKSPACE_STATE",
     "closed_head",
     "closed_note",
@@ -533,7 +536,7 @@ __all__ = [
     "admits",
     "append_event",
     "holds",
-    "lane_key",
+    "work_kind_key",
     "load",
     "read_events",
     "seat_paused",

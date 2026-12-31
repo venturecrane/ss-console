@@ -136,11 +136,11 @@ describe('matter-inbox-router: the demand class', () => {
   it('submits and never drafts in the turn', () => {
     expect(bullet()).toContain(`<<SKILLS_DIR>>/${DEMAND}/SKILL.md`)
     expect(bullet()).toContain('REQUEST mode')
-    expect(bullet()).toContain('demand_job_submit')
+    expect(bullet()).toContain('demand_task_submit')
     expect(bullet()).toContain('NEVER draft, outline, summarize or value anything in this turn')
     const skill = flat(read(DEMAND_SKILL))
     expect(skill).toContain('**This skill never drafts in the turn.**')
-    expect(skill).toContain('`demand_job_submit`')
+    expect(skill).toContain('`demand_task_submit`')
     expect(skill).toContain('`reply_bind`')
     // The acknowledgment states only what is true, and never a time.
     expect(skill).toContain("I'll reply in this thread when they're filed.")
@@ -205,7 +205,7 @@ describe('matter-inbox-router: the document drafting class', () => {
 
   it('is reachable on the email channel, queued and never drafted', () => {
     expect(bullet()).toContain(`<<SKILLS_DIR>>/${SLUG}/SKILL.md`)
-    expect(bullet()).toContain('`drafting_job_submit`')
+    expect(bullet()).toContain('`drafting_task_submit`')
     expect(bullet()).toContain('NEVER draft, outline, summarize or value anything in this turn')
     expect(flat(classTable(read(ROUTER)))).toContain('Document drafting request')
     const rubric = flat(read(RUBRIC))
@@ -218,7 +218,7 @@ describe('matter-inbox-router: the document drafting class', () => {
     expect(bullet()).toContain('Admin-classed')
     expect(bullet()).toContain("you never pass who asked or the request's words")
     expect(bullet()).toContain('A demand is NEVER this class')
-    expect(bullet()).not.toContain('demand_job_submit')
+    expect(bullet()).not.toContain('demand_task_submit')
   })
 
   it('takes a drafted memo DOCUMENT, never a note in the record', () => {
@@ -290,7 +290,7 @@ describe('matter-inbox-router: the litigation status class', () => {
 
   it('is reachable on the email channel, queued and never read in the turn', () => {
     expect(bullet()).toContain(`<<SKILLS_DIR>>/${SLUG}/SKILL.md`)
-    expect(bullet()).toContain('`litigation_job_submit`')
+    expect(bullet()).toContain('`litigation_task_submit`')
     expect(bullet()).toContain("NEVER read, list, summarize or date any matter's court papers")
     expect(flat(classTable(read(ROUTER)))).toContain('Litigation status request')
     const rubric = flat(read(RUBRIC))
@@ -606,7 +606,7 @@ describe('matter-inbox-router: the chronology hold answer class', () => {
   it('is reachable on the email channel and runs the ANSWER mode, never general mail', () => {
     expect(bullet()).toContain(`<<SKILLS_DIR>>/${CHRONOLOGY}/SKILL.md`)
     expect(bullet()).toContain('ANSWER mode')
-    expect(bullet()).toContain('`medchron_job_status`')
+    expect(bullet()).toContain('`medchron_task_status`')
     expect(flat(classTable(read(ROUTER)))).toContain('Chronology hold answer')
     const rubric = flat(read(RUBRIC))
     expect(rubric).toContain('**chronology hold answer**')

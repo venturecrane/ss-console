@@ -46,7 +46,7 @@ class Request:
         self.broker, self.owed = mail._seat(tmp, self.box)
         self.acts: list[str] = []
         self.then: dict[str, Callable[[], None]] = {}
-        assert self.ask({"action": "handover_matter", "owed_id": self.owed, "id": MATTER, "number": "900201"})["ok"]
+        assert self.ask({"action": "handed_matter", "owed_id": self.owed, "id": MATTER, "number": "900201"})["ok"]
         blobs = [pdf(1), pdf(2), pdf(3)]
         papers = [
             {"file_id": self.file.add(n, f"Visit {n}", b), "pages": "", "sha256": hashlib.sha256(b).hexdigest()}
@@ -113,7 +113,7 @@ def test_a_two_day_pause_that_lands_while_the_papers_are_made_ready_loses_none(a
     than that ends with SMD (``papers_refused``) and the client never gets them."""
     asked.then["attachment_put"] = asked.pause
     assert asked.deliver() == {"ok": False, "error": "seat_paused"}
-    assert "handover_deliver" not in asked.acts and asked.open() and asked.box.went == []
+    assert "handed_deliver" not in asked.acts and asked.open() and asked.box.went == []
     then = time.time() - 2 * 24 * 3600
     for kept in (tmp_path / "attachment-spool").iterdir():
         os.utime(kept, (then, then))
@@ -124,9 +124,9 @@ def test_a_two_day_pause_that_lands_while_the_papers_are_made_ready_loses_none(a
 
 def test_a_pause_as_the_row_closes_sends_nothing_until_resume_then_one_email(asked: Request) -> None:
     """The row is closed and its reply is not sent: the state a mail outage leaves, over the real claim."""
-    asked.then["handover_deliver"] = asked.pause
+    asked.then["handed_deliver"] = asked.pause
     assert asked.deliver() == {**SENT, "reply": "failed"}
-    assert not asked.open() and "job_note_send" not in asked.acts and asked.box.went == []
+    assert not asked.open() and "task_note_send" not in asked.acts and asked.box.went == []
     assert asked.deliver() == {"ok": False, "error": "seat_paused"} and asked.acts == []
     asked.resume()
     assert asked.deliver() == {**SENT, "delivered": False, "already": True}

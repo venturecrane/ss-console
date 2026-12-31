@@ -3,7 +3,7 @@ check, then every write it would make (``enter_by_workspace``'s ``plan``). Write
 
 In this order, each refusal writing nothing:
 
-1. THE SAME RUN. The seat works the run out again (``view.job_view``: the files to read, their bytes, the
+1. THE SAME RUN. The seat works the run out again (``view.task_view``: the files to read, their bytes, the
    tabs of their matters); what the workspace saw (``seen``) must be it, or ``Changed`` (it reads again).
 2. THE FLOOR. Every planned file is in the record, read, failed or left for later, and nothing else; every matter with one
    that was read has its readers' lists, and no other matter has. Otherwise ``Refused``.
@@ -182,9 +182,9 @@ def plan(lane: Any, job_id: str, env: dict[str, Any], fields: dict[str, Any], sc
     seat = plan_by_workspace.open_seat(lane)
     firm = firm_of(env)
     # The plan read's kept reads, read only: the listings come back from them, and what the check below rests
-    # on (the planned documents, their matters' tabs) is read fresh (``view.job_view``, ``plan_budget``).
+    # on (the planned documents, their matters' tabs) is read fresh (``view.task_view``, ``plan_budget``).
     ck = plan_budget.Checkpoint(plan_budget.root_of(lane, job_id), write=False)
-    v = view_mod.job_view(lane, env, seat, scratch, ck)
+    v = view_mod.task_view(lane, env, seat, scratch, ck)
     if v.seen != fields["seen"]:
         raise Changed(
             "what this run reads changed since the workspace read it (its files or tabs); read the plan again"

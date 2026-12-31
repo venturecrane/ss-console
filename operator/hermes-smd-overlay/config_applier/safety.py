@@ -216,8 +216,7 @@ _LIVE_WRITABLE_PREFIXES: tuple[str, ...] = (
     # live 2026-07-14 when a cadence flip silently blocked a refire flip bundled
     # with it).
     "personas.*.skills.*.settings",
-    # The seat descriptor (ss ADR 0083 seam PR) — kind and product, what this
-    # Operator IS. Nothing in the running agent reads it; it exists for the
+    # The seat descriptor (ss ADR 0083 seam PR) — what this Operator IS. Nothing in the running agent reads it; it exists for the
     # console and for blast-radius decisions on the publishing side. Listed here
     # not because it needs to apply live but because it must not REJECT a diff:
     # one non-writable path rejects the whole apply, so an SMD relabel bundled
@@ -251,7 +250,7 @@ _LIVE_WRITABLE_PREFIXES: tuple[str, ...] = (
     # it (ss workspace_broker/drafting_usage.py) from the live file this applier
     # writes, on each use, so a changed amount is complete on its own. Turning the
     # block on is NOT: the gateway picks the two email tools when it starts
-    # (hermes-smd-lanes ``register``), so publish the block, then restart the
+    # (hermes-smd-tasks ``register``), so publish the block, then restart the
     # gateway once in a quiet moment, or drafting waits for a yes nothing can take.
     "drafting_cost_limit",
 )

@@ -7,7 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from shared.smd_addresses import is_smd_address
-from shared.work_kinds import JOB_LANES, LANE_SKILL
+from shared.work_kinds import KIND_SKILL, WORK_KINDS
 
 BLOCK = "drafting_cost_limit"
 _CYCLE_DAY = "chronology_package_cycle_anchor_day"
@@ -28,12 +28,12 @@ def errors_for(cfg: dict[str, Any]) -> list[str]:
             "per_cycle_usd, tell_at_usd and ask_step_usd must be dollars above zero, tell_at_usd not above "
             "per_cycle_usd"
         )
-    if not (isinstance(kinds, list) and kinds and all(k in JOB_LANES for k in kinds)):
-        out.append(f"work_kinds must list one or more of {', '.join(JOB_LANES)}")
+    if not (isinstance(kinds, list) and kinds and all(k in WORK_KINDS for k in kinds)):
+        out.append(f"work_kinds must list one or more of {', '.join(WORK_KINDS)}")
     if not (isinstance(copy_to, list) and all(isinstance(c, str) and "@" in c for c in copy_to)):
         out.append("copy_to must be a list of email addresses")
     if not _has_cycle_day(cfg):
-        out.append(f"needs the firm's billing cycle: {_CYCLE_DAY} on {LANE_SKILL['medchron']}")
+        out.append(f"needs the firm's billing cycle: {_CYCLE_DAY} on {KIND_SKILL['medchron']}")
     if all(is_smd_address(a) for a in admins):
         out.append(
             "needs an administrator on scope.admins who is not at SMD, to approve more drafting"
@@ -45,7 +45,7 @@ def _has_cycle_day(cfg: dict[str, Any]) -> bool:
     """Without the day the seat would bill the calendar month. Its reader takes the first listing of the skill."""
     for persona in cfg.get("personas") or []:
         for skill in (persona.get("skills") if isinstance(persona, dict) else None) or []:
-            if isinstance(skill, dict) and skill.get("name") == LANE_SKILL["medchron"]:
+            if isinstance(skill, dict) and skill.get("name") == KIND_SKILL["medchron"]:
                 day = (skill.get("settings") or {}).get(_CYCLE_DAY)
                 return skill.get("enabled") is not False and type(day) is int
     return False

@@ -17,17 +17,17 @@ from typing import Any
 
 
 #: ``drafting/outcome.py``'s code for a finisher filing that sent and did not record.
-FINISHER_PARTIAL = "finisher_partial"
+HAND_FINISH_PARTIAL = "finisher_partial"
 
 
 def refuse_partial(job_id: str, row: dict[str, Any]) -> None:
-    """``drafting_job_resume``'s refusal of a ``finisher_partial`` job: a new
+    """``drafting_task_resume``'s refusal of a ``finisher_partial`` job: a new
     version is on the matter, and the lane run again would file a second one
     and send a second reply."""
-    if str(row.get("reason") or "").startswith(f"{FINISHER_PARTIAL}:"):
+    if str(row.get("reason") or "").startswith(f"{HAND_FINISH_PARTIAL}:"):
         raise ValueError(
             f"job {job_id} has a finisher filing on the matter that is not recorded; "
-            "read the matter and record it by hand (deliver_by_smd), never drafting_job_resume"
+            "read the matter and record it by hand (deliver_by_smd), never drafting_task_resume"
         )
 
 
@@ -58,11 +58,11 @@ def smd_started(request: dict[str, Any], revise_of: str, peer_uid: int | None, w
     "" for the attorney's own request (and the broker's release of one that waited)."""
     if not revise_of or peer_uid != 0 or waited:
         return ""
-    return f"smd:{who(request, 'drafting_job_submit with revise_of')}"
+    return f"smd:{who(request, 'drafting_task_submit with revise_of')}"
 
 
 #: ``smd:`` and a short name or address, nothing else (the audit row carries no text).
 _SMD_WHO = re.compile(r"smd:[\w.@+-][\w .@+-]{0,119}")
 
 
-__all__ = ["FINISHER_PARTIAL", "refuse_partial", "smd_started", "take_finished_by", "who"]
+__all__ = ["HAND_FINISH_PARTIAL", "refuse_partial", "smd_started", "take_finished_by", "who"]

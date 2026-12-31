@@ -113,7 +113,7 @@ def _demand_data(tmp_path: Path) -> tuple[Path, Path]:
 
 
 def test_demand_transcribe_live_holds_a_few_pages_not_the_file(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.delenv("JOBS_TEXTCACHE_DIR", raising=False)
+    monkeypatch.delenv("TASKS_TEXTCACHE_DIR", raising=False)
     data, src = _demand_data(tmp_path)
     page = _one_page_b64(src)
     doorway = _Live()
@@ -126,7 +126,7 @@ def test_demand_transcribe_live_holds_a_few_pages_not_the_file(tmp_path: Path, m
 
 
 def test_demand_transcribe_queued_holds_one_group(tmp_path: Path, monkeypatch) -> None:
-    monkeypatch.delenv("JOBS_TEXTCACHE_DIR", raising=False)
+    monkeypatch.delenv("TASKS_TEXTCACHE_DIR", raising=False)
     data, src = _demand_data(tmp_path)
     page = _one_page_b64(src)
     monkeypatch.setattr(page_images, "GROUP_B64_BUDGET", 5 * page)
@@ -141,7 +141,7 @@ def test_demand_twins_found_one_page_at_a_time_are_read_once(tmp_path: Path, mon
     whether that reading landed before or after the repeat was rendered."""
     import pymupdf
 
-    monkeypatch.delenv("JOBS_TEXTCACHE_DIR", raising=False)
+    monkeypatch.delenv("TASKS_TEXTCACHE_DIR", raising=False)
     data = tmp_path / "data"
     (data / "text").mkdir(parents=True)
     doc = pymupdf.open()
@@ -183,11 +183,11 @@ class _Counting:
 
 
 def test_chronology_vision_holds_a_few_pages_not_the_file(
-    job_dir: Path, firm_config_path: Path, data_root: Path, monkeypatch
+    task_dir: Path, firm_config_path: Path, data_root: Path, monkeypatch
 ) -> None:
-    monkeypatch.delenv("JOBS_TEXTCACHE_DIR", raising=False)
+    monkeypatch.delenv("TASKS_TEXTCACHE_DIR", raising=False)
     client = _Counting("HANDWRITING: no\nInvented page text.")
-    sr = _sr(job_dir, firm_config_path, data_root, client)
+    sr = _sr(task_dir, firm_config_path, data_root, client)
     _seed_scan(sr, {"s1": ("example pooled scan.pdf", _noise_scan())})
     page = _one_page_b64(sr.slug_dir / "raw" / "s1.pdf")
     peak = _peak(lambda: vision_stage.run(sr))
@@ -196,11 +196,11 @@ def test_chronology_vision_holds_a_few_pages_not_the_file(
 
 
 def test_chronology_vision_queued_holds_one_group(
-    job_dir: Path, firm_config_path: Path, data_root: Path, monkeypatch
+    task_dir: Path, firm_config_path: Path, data_root: Path, monkeypatch
 ) -> None:
-    monkeypatch.delenv("JOBS_TEXTCACHE_DIR", raising=False)
+    monkeypatch.delenv("TASKS_TEXTCACHE_DIR", raising=False)
     client = Scripted(lambda p: _msg("unused"))
-    sr = _sr(job_dir, firm_config_path, data_root, client)
+    sr = _sr(task_dir, firm_config_path, data_root, client)
     _seed_scan(sr, {"s1": ("example pooled scan.pdf", _noise_scan())})
     page = _one_page_b64(sr.slug_dir / "raw" / "s1.pdf")
     monkeypatch.setattr(page_images, "GROUP_B64_BUDGET", 5 * page)
@@ -281,7 +281,7 @@ def test_demand_a_group_still_in_the_queue_stops_before_the_next_is_sent(tmp_pat
     """The first group's batch is still processing when the wait ends: the job
     stops resumably and sends nothing more, as it did when every page was one
     batch. Nothing about the waiting group is written as read."""
-    monkeypatch.delenv("JOBS_TEXTCACHE_DIR", raising=False)
+    monkeypatch.delenv("TASKS_TEXTCACHE_DIR", raising=False)
     data, src = _demand_data(tmp_path)
     monkeypatch.setattr(page_images, "GROUP_B64_BUDGET", 5 * _one_page_b64(src))
 

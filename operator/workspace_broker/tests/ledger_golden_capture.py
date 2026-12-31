@@ -9,10 +9,10 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from ledger_golden_kit import GOLDENS, LANES, Lane, Seat, as_recorded, module, normal, settle, stored
+from ledger_golden_kit import GOLDENS, WORK_KINDS, Lane, Seat, as_recorded, module, normal, settle, stored
 
 #: Every lane with a ledger golden set: the job lanes and the note ledger.
-ALL = (*LANES, "note")
+ALL = (*WORK_KINDS, "note")
 NOTE_TABLES = ("note_jobs",)
 #: The Pacific month edges (PDT ends 2026-11-01; PST ends 2026-12-01).
 EDGES = (
@@ -24,7 +24,7 @@ EDGES = (
 
 
 def tables_of(name: str) -> tuple[str, ...]:
-    return NOTE_TABLES if name == "note" else LANES[name].tables
+    return NOTE_TABLES if name == "note" else WORK_KINDS[name].tables
 
 
 def open_today(name: str, db: Path, queue: Path) -> Any:
@@ -151,7 +151,7 @@ def _attempt(lane: Lane, root: Path, mp: Any, path: list[str], target: str) -> t
 
 
 def transitions(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
-    work_kind = LANES[name]
+    work_kind = WORK_KINDS[name]
     states = tuple(module(work_kind).STATES)
     seat = Seat(tmp / "start", mp)
     start = _state(seat, work_kind, work_kind.submit(seat.broker, 1))
@@ -206,7 +206,7 @@ def reply_once(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
     if name == "note":
         led, jid = _note_task(seat)
     else:
-        work_kind = LANES[name]
+        work_kind = WORK_KINDS[name]
         jid = work_kind.submit(seat.broker, 1)
         for step in ("running", "delivered"):
             seat.call(request(work_kind, jid, step))
@@ -226,7 +226,7 @@ def reply_once(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
 
 
 def month(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
-    work_kind = LANES[name]
+    work_kind = WORK_KINDS[name]
     if work_kind.month is None:
         return {"not_applicable": "this lane has no month read"}
     seat = Seat(tmp, mp)
@@ -275,7 +275,7 @@ def verbs(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
     if name == "note":
         _led, jid = _note_task(seat)
     else:
-        jid = LANES[name].submit(seat.broker, 1)
+        jid = WORK_KINDS[name].submit(seat.broker, 1)
     out: dict[str, Any] = {}
     for verb in _verb_names(name):
         for caller in ("root", "gateway"):

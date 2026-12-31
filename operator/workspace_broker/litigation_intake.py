@@ -7,7 +7,7 @@ Three sources, all authored, none from the model:
   settings), ``scope.admins``, and whether the weekday cron row is live
   (uncommented) for the skill.
 * the firm's ``litigation-firm.yaml`` (private, staged from the engagements
-  repo; the runner reads ``$JOBS_LITIGATION_INPUTS``, root:jobs, which
+  repo; the runner reads ``$TASKS_LITIGATION_INPUTS``, root:tasks, which
   the broker's uid cannot open, so entrypoint-litigation.sh installs a copy
   for the broker at ``$SMD_LITIGATION_FIRM_CONFIG``, root:workspace-broker
   0640): the monthly budget the broker

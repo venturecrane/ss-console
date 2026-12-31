@@ -94,7 +94,7 @@ def submit(broker, **over):
     # the idempotency key, so two jobs need two emails.
     if "request_ref" not in over and "matter" in over:
         over["request_ref"] = f"<{over['matter']['number']}@mail.firm.example>"
-    return call(broker, "demand_job_submit", envelope=_envelope(**over))
+    return call(broker, "demand_task_submit", envelope=_envelope(**over))
 
 
 def audit_types(db: str) -> list[str]:
@@ -160,7 +160,7 @@ def test_a_spent_allowance_refuses(seat) -> None:
     yaml_path.write_text(YAML.format(allowance=1))
     first = submit(broker)
     # Only a job that paid counts against the allowance.
-    call(broker, "demand_job_record", uid=0, job_id=first["job_id"], state="running", fields={"cents": 500})
+    call(broker, "demand_task_record", uid=0, job_id=first["job_id"], state="running", fields={"cents": 500})
     out = submit(broker, matter={"id": OTHER_MATTER, "number": "900202"})
     assert out["accepted"] is False and "spent" in out["reason"]
 
@@ -174,7 +174,7 @@ def test_a_malformed_envelope_refuses_by_field(seat) -> None:
 # -- gates --------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("action", ["demand_job_record", "demand_job_resume"])
+@pytest.mark.parametrize("action", ["demand_task_record", "demand_task_resume"])
 def test_the_runner_verbs_are_root_only(seat, action) -> None:
     broker, *_ = seat
     with pytest.raises(PermissionError):
@@ -184,14 +184,14 @@ def test_the_runner_verbs_are_root_only(seat, action) -> None:
 def test_submit_is_not_reachable_from_an_agent_uid_child(seat) -> None:
     broker, *_ = seat
     with pytest.raises(PermissionError):
-        call(broker, "demand_job_submit", pid=9999, envelope=_envelope())
+        call(broker, "demand_task_submit", pid=9999, envelope=_envelope())
 
 
 def test_the_agent_sees_the_projection_and_root_the_row(seat) -> None:
     broker, *_ = seat
     task = submit(broker)["job_id"]
-    agent = call(broker, "demand_job_status", pid=9999, job_id=task)["job"]
-    root = call(broker, "demand_job_status", pid=9999, uid=0, job_id=task)["job"]
+    agent = call(broker, "demand_task_status", pid=9999, job_id=task)["job"]
+    root = call(broker, "demand_task_status", pid=9999, uid=0, job_id=task)["job"]
     assert "request_ref" not in agent and root["request_ref"] == "<CA1x2y3z@mail.firm.example>"
 
 
@@ -201,10 +201,10 @@ def test_the_agent_sees_the_projection_and_root_the_row(seat) -> None:
 def test_record_moves_the_row_and_pins_the_audit_type(seat) -> None:
     broker, db, *_ = seat
     task = submit(broker)["job_id"]
-    call(broker, "demand_job_record", uid=0, job_id=task, state="running", fields={})
+    call(broker, "demand_task_record", uid=0, job_id=task, state="running", fields={})
     out = call(
         broker,
-        "demand_job_record",
+        "demand_task_record",
         uid=0,
         job_id=task,
         state="delivered",
@@ -213,15 +213,15 @@ def test_record_moves_the_row_and_pins_the_audit_type(seat) -> None:
     assert out["job"]["state"] == "delivered" and out["job"]["files"][0]["name"] == "Demand.X.docx"
     assert audit_types(db)[-2:] == ["DEMAND_TASK_RUNNING", "DEMAND_TASK_DELIVERED"]
     with pytest.raises(ValueError):
-        call(broker, "demand_job_record", uid=0, job_id=task, state="running", fields={})
+        call(broker, "demand_task_record", uid=0, job_id=task, state="running", fields={})
 
 
 def test_allowance_reports_cents_used_without_the_excluded_task(seat) -> None:
     broker, *_ = seat
     a = submit(broker)["job_id"]
     b = submit(broker, matter={"id": OTHER_MATTER, "number": "900202"})["job_id"]
-    call(broker, "demand_job_record", uid=0, job_id=a, state="running", fields={"cents": 300})
-    call(broker, "demand_job_record", uid=0, job_id=b, state="running", fields={"cents": 450})
+    call(broker, "demand_task_record", uid=0, job_id=a, state="running", fields={"cents": 300})
+    call(broker, "demand_task_record", uid=0, job_id=b, state="running", fields={"cents": 450})
     full = call(broker, "demand_allowance", uid=0)
     assert full["cents_used"] == 750 and full["used"] == 2 and full["remaining"] == 23
     assert call(broker, "demand_allowance", uid=0, exclude_job_id=b)["cents_used"] == 300
@@ -231,11 +231,11 @@ def test_resume_writes_the_marker_for_a_failed_task_only(seat) -> None:
     broker, _db, _y, queue = seat
     task = submit(broker)["job_id"]
     with pytest.raises(ValueError):
-        call(broker, "demand_job_resume", uid=0, job_id=task, reason="fixed the cap")
-    call(broker, "demand_job_record", uid=0, job_id=task, state="failed", fields={"reason": "cap"})
+        call(broker, "demand_task_resume", uid=0, job_id=task, reason="fixed the cap")
+    call(broker, "demand_task_record", uid=0, job_id=task, state="failed", fields={"reason": "cap"})
     with pytest.raises(ValueError):
-        call(broker, "demand_job_resume", uid=0, job_id=task, reason="")
-    assert call(broker, "demand_job_resume", uid=0, job_id=task, reason="cap raised")["queued"] is True
+        call(broker, "demand_task_resume", uid=0, job_id=task, reason="")
+    assert call(broker, "demand_task_resume", uid=0, job_id=task, reason="cap raised")["queued"] is True
     marker = json.loads((queue / f".resume-{task}.json").read_text())
     assert marker == {"job_id": task, "reason": "cap raised"}
     # A request, not a transition: its own audit type, never RUNNING.
@@ -248,7 +248,7 @@ def test_the_runners_check_excludes_its_own_task(seat) -> None:
     broker, _db, yaml_path, _q = seat
     yaml_path.write_text(YAML.format(allowance=1))
     task = submit(broker)["job_id"]
-    call(broker, "demand_job_record", uid=0, job_id=task, state="running", fields={})
+    call(broker, "demand_task_record", uid=0, job_id=task, state="running", fields={})
     assert call(broker, "demand_allowance", uid=0)["remaining"] == 0
     assert call(broker, "demand_allowance", uid=0, exclude_job_id=task)["remaining"] == 1
 
@@ -256,7 +256,7 @@ def test_the_runners_check_excludes_its_own_task(seat) -> None:
 def test_a_new_request_after_a_held_task_is_accepted(seat) -> None:
     broker, *_ = seat
     task = submit(broker)["job_id"]
-    call(broker, "demand_job_record", uid=0, job_id=task, state="held", fields={"reason": "premise"})
+    call(broker, "demand_task_record", uid=0, job_id=task, state="held", fields={"reason": "premise"})
     out = submit(broker, request_ref="<followup@mail.firm.example>")
     assert out["accepted"] is True and out["job_id"] != task
     assert submit(broker)["accepted"] is False  # the first email, again
@@ -265,9 +265,9 @@ def test_a_new_request_after_a_held_task_is_accepted(seat) -> None:
 def test_a_same_state_note_writes_no_audit_row(seat) -> None:
     broker, db, *_ = seat
     task = submit(broker)["job_id"]
-    call(broker, "demand_job_record", uid=0, job_id=task, state="running", fields={})
+    call(broker, "demand_task_record", uid=0, job_id=task, state="running", fields={})
     before = audit_types(db)
-    out = call(broker, "demand_job_record", uid=0, job_id=task, state="running", fields={"reason": "wake lost"})
+    out = call(broker, "demand_task_record", uid=0, job_id=task, state="running", fields={"reason": "wake lost"})
     assert out["job"]["reason"] == "wake lost"
     assert audit_types(db) == before
 
@@ -314,8 +314,8 @@ def test_cents_used_is_the_pacific_calendar_month(seat) -> None:
     broker, db, *_ = seat
     a = submit(broker)["job_id"]
     b = submit(broker, matter={"id": OTHER_MATTER, "number": "900202"})["job_id"]
-    call(broker, "demand_job_record", uid=0, job_id=a, state="running", fields={"cents": 300})
-    call(broker, "demand_job_record", uid=0, job_id=b, state="running", fields={"cents": 450})
+    call(broker, "demand_task_record", uid=0, job_id=a, state="running", fields={"cents": 300})
+    call(broker, "demand_task_record", uid=0, job_id=b, state="running", fields={"cents": 450})
     conn = sqlite3.connect(db)
     conn.execute("UPDATE demand_spend SET at=? WHERE job_id=?", ("2026-11-01T05:00:00.000Z", a))
     conn.execute("UPDATE demand_spend SET at=? WHERE job_id=?", ("2026-11-01T08:00:00.000Z", b))
@@ -338,7 +338,7 @@ def test_a_review_holds_every_finding_reaches_the_audit_row_and_the_reason_stays
     never stores the findings, the transition's audit row carries all of them."""
     broker, db, *_ = seat
     task = submit(broker)["job_id"]
-    call(broker, "demand_job_record", uid=0, job_id=task, state="running", fields={})
+    call(broker, "demand_task_record", uid=0, job_id=task, state="running", fields={})
     findings = [
         {"code": f"{n} invented check", "finding": f"finding {n}: " + "x" * 400, "cite": f"p. {n}", "by": "model"}
         for n in range(1, 6)
@@ -346,7 +346,7 @@ def test_a_review_holds_every_finding_reaches_the_audit_row_and_the_reason_stays
     summary = "review_held: the pre-delivery review found 5 must-fix finding(s) (invented check x5); nothing was filed"
     out = call(
         broker,
-        "demand_job_record",
+        "demand_task_record",
         uid=0,
         job_id=task,
         state="failed",

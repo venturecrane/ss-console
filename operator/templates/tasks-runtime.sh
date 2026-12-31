@@ -11,22 +11,22 @@
 # The seat's bundle installer calls `import-check` too, so the import list a
 # bundle must pass on a seat is the one it passed at build.
 #
-#   jobs-runtime.sh connectors           every connector under $SRC/connectors
-#   jobs-runtime.sh image-connectors     every connector the bundle does not carry (the image)
-#   jobs-runtime.sh connector <name>     one connector venv (the bundle: smokeball)
-#   jobs-runtime.sh jobs                 the jobs runner venv (the bundle only, since W5)
-#   jobs-runtime.sh import-check <py>    the import list + antiword, against <py>
+#   tasks-runtime.sh connectors           every connector under $SRC/connectors
+#   tasks-runtime.sh image-connectors     every connector the bundle does not carry (the image)
+#   tasks-runtime.sh connector <name>     one connector venv (the bundle: smokeball)
+#   tasks-runtime.sh tasks                 the jobs runner venv (the bundle only, since W5)
+#   tasks-runtime.sh import-check <py>    the import list + antiword, against <py>
 #
 # SRC (default /app) is where connectors/, runners/ and requirements/ are read
 # from; the bundle build points it at the merge's checkout. PRICING_JSON, when
 # set, is copied to /opt/tasks/anthropic_pricing.json (the image COPYs it
-# there itself). JOBS_RUNTIME_OPT (default /opt) exists only so the equivalence
+# there itself). TASKS_RUNTIME_OPT (default /opt) exists only so the equivalence
 # test (operator/bin/tests/test_jobs_runtime.py) can run this off a real /opt.
 # POSIX sh: the image runs it with /bin/sh, as the RUN lines it replaced did.
 set -eu
 
 SRC="${SRC:-/app}"
-OPT="${JOBS_RUNTIME_OPT:-/opt}"
+OPT="${TASKS_RUNTIME_OPT:-/opt}"
 
 # Each connector under $SRC/connectors/ (except the `_sdk` and `_contract` libraries) is
 # a Python stdio MCP server, installed into its OWN venv so connectors never
@@ -88,8 +88,8 @@ import_check() {
 # shares it, ADR 0102), the Smokeball connector and the runner, so the daemon and the
 # driver child never share a dependency closure with the Hermes or broker venv.
 # runners/jobs is the stand-in: the firm's workspace still calls `python -m jobs.x`.
-# root:root a+rX: the jobs uid executes it and can write nothing in it.
-jobs() {
+# root:root a+rX: the tasks uid executes it and can write nothing in it.
+tasks() {
   if [ -n "${PRICING_JSON:-}" ]; then
     mkdir -p "${OPT}/tasks"
     cp "$PRICING_JSON" "${OPT}/tasks/anthropic_pricing.json"
@@ -99,7 +99,7 @@ jobs() {
     --require-hashes -r "${SRC}/requirements/jobs.txt"
   uv pip install --python "${OPT}/tasks/.venv/bin/python" --no-cache --no-deps \
     "${SRC}/connectors/_sdk" "${SRC}/connectors/_contract" "${SRC}/connectors/smokeball" "${SRC}/runners/tasks" "${SRC}/runners/jobs"
-  [ -x "${OPT}/tasks/.venv/bin/tasks" ] || { echo "FATAL: the jobs runner produced no console-script"; exit 1; }
+  [ -x "${OPT}/tasks/.venv/bin/tasks" ] || { echo "FATAL: the task runner produced no console-script"; exit 1; }
   import_check "${OPT}/tasks/.venv/bin/python"
   chown -R root:root "${OPT}/tasks"
   chmod -R a+rX "${OPT}/tasks"
@@ -108,8 +108,8 @@ jobs() {
 case "${1:-}" in
   connectors) connectors ;;
   image-connectors) connectors "${BUNDLED_CONNECTORS}" ;;
-  connector) [ $# -eq 2 ] || { echo "usage: jobs-runtime.sh connector <name>" >&2; exit 2; }; connector "$2" ;;
-  jobs) jobs ;;
-  import-check) [ $# -eq 2 ] || { echo "usage: jobs-runtime.sh import-check <python>" >&2; exit 2; }; import_check "$2" ;;
-  *) echo "usage: jobs-runtime.sh connectors | image-connectors | connector <name> | jobs | import-check <python>" >&2; exit 2 ;;
+  connector) [ $# -eq 2 ] || { echo "usage: tasks-runtime.sh connector <name>" >&2; exit 2; }; connector "$2" ;;
+  tasks) tasks ;;
+  import-check) [ $# -eq 2 ] || { echo "usage: tasks-runtime.sh import-check <python>" >&2; exit 2; }; import_check "$2" ;;
+  *) echo "usage: tasks-runtime.sh connectors | image-connectors | connector <name> | tasks | import-check <python>" >&2; exit 2 ;;
 esac

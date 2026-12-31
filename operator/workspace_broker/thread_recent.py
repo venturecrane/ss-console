@@ -290,7 +290,9 @@ def _one(label: str, row: sqlite3.Row) -> dict[str, Any]:
 _UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
 
 
-def _lane(conn: sqlite3.Connection, table: str, label: str, sql: str, args: tuple[str, str]) -> list[dict[str, Any]]:
+def _work_kind(
+    conn: sqlite3.Connection, table: str, label: str, sql: str, args: tuple[str, str]
+) -> list[dict[str, Any]]:
     """One lane's newest deliveries, or none when its read fails (an older
     table without a column this read names): one lane never costs the rest."""
     try:
@@ -314,7 +316,7 @@ def delivered_for_refs(db_path: str, refs: list[str], since: str) -> list[dict[s
             f
             for table, label, sql in _DELIVERING
             if table in tables
-            for f in _lane(conn, table, label, sql, (since, wanted))
+            for f in _work_kind(conn, table, label, sql, (since, wanted))
         ]
     finally:
         conn.close()

@@ -4,7 +4,7 @@ A drafting job asks who the attorney is three times (before anything is paid,
 the caption's attorney block, the library file), and a demand once per stage
 that signs; each asks :func:`roster_for` with the job's RUN, so every read in
 one job sees the same roster even if the firm-inputs applier swaps a new one in
-mid-job. The run, never the seat: the roster is a file on disk, and asking a
+mid-task. The run, never the seat: the roster is a file on disk, and asking a
 run for its seat builds the case-system client, which a render-only resume with
 nothing accepted never needed (the library resolver defers it behind a LazyStore).
 """

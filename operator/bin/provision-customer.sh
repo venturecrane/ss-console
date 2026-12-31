@@ -264,7 +264,7 @@ if . "${BIN_DIR}/lib/firm-config-currency.sh" && assert_engagements_checkout_pre
   # <<< medchron-firm-validate
   log "R2 upload OK (medchron-firm.yaml)"
 else
-  assert_lane_not_on_main "operator/customers/${SLUG}/medchron/firm.yaml"; log "No medchron firm config for ${SLUG} (${MEDCHRON_FIRM_YAML}); the chronology runner will refuse jobs"
+  assert_kind_not_on_main "operator/customers/${SLUG}/medchron/firm.yaml"; log "No medchron firm config for ${SLUG} (${MEDCHRON_FIRM_YAML}); the chronology runner will refuse jobs"
 fi
 
 # ---------- Step 2c: stage the chronology runner's install-level tree (2026-09-04) ----------
@@ -341,7 +341,7 @@ fi
 # shellcheck source=../templates/_work-kinds.generated.sh
 . "${REPO_ROOT}/operator/templates/_work-kinds.generated.sh"
 # shellcheck disable=SC1090,SC2086 # the stage files are named above; the lane list splits on purpose
-for _stage in ${SMD_FIRM_INPUT_DIR_LANES} marketing work-kind-proofs; do source "${BIN_DIR}/lib/stage-${_stage}-inputs.sh"; done
+for _stage in ${SMD_FIRM_INPUT_DIR_KINDS} marketing work-kind-proofs; do source "${BIN_DIR}/lib/stage-${_stage}-inputs.sh"; done
 
 # ---------- Step 3: render fly.toml ----------
 # One renderer, shared with `fleet release` (lib/render-fly-toml.sh).

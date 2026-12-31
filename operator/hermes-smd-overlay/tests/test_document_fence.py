@@ -1,4 +1,4 @@
-"""The document fence (``hermes-smd-lanes/document_fence.py``): on a seat that hands requests over, an email
+"""The document fence (``hermes-smd-tasks/document_fence.py``): on a seat that hands requests over, an email
 turn's tool call carrying a whole document the model wrote is refused and told to submit; every other call, every
 other turn and every other seat is as before. All values are invented."""
 
@@ -33,7 +33,7 @@ def _clear() -> None:
 @pytest.fixture
 def fence():
     _clear()
-    yield load_plugin("hermes-smd-lanes").document_fence
+    yield load_plugin("hermes-smd-tasks").document_fence
     _clear()
 
 
@@ -124,11 +124,11 @@ KEPT = [
     ("record_preference", {"text": "Use the firm's caption."}),
     # every submit, and the SMD note's status read
     (
-        "drafting_job_submit",
+        "drafting_task_submit",
         {"matter_id": "m-1", "matter_number": "2026-PI-0001", "document_class": "mediation_brief"},
     ),
     ("library_setup_submit", {"kind": "mediation brief"}),
-    ("note_job_status", {"job_id": "01J"}),
+    ("note_task_status", {"job_id": "01J"}),
     # an empty document argument is not a document (the connector refuses it on its own)
     (
         "mcp_smokeball_render_docx_draft",
@@ -158,7 +158,7 @@ def test_on_a_switched_seat_an_email_turn_keeps_every_other_call(
 def test_the_refusal_names_the_submit_and_leaves_only_the_promise(fence) -> None:
     """After the refusal the model can submit, or send the promise; the promise is a could-not reply, so the
     broker sends it only with its hand-over written."""
-    assert "drafting_job_submit" in fence.REFUSAL
+    assert "drafting_task_submit" in fence.REFUSAL
     assert "document_class out" in fence.REFUSAL
     assert reply_could_not.LOOK_INTO in fence.REFUSAL
     assert reply_could_not.classify(reply_could_not.LOOK_INTO)
@@ -266,7 +266,7 @@ def _connector_params() -> dict[str, set[str]]:
 
 
 def test_each_document_argument_is_one_a_connector_takes() -> None:
-    fence_mod = load_plugin("hermes-smd-lanes").document_fence
+    fence_mod = load_plugin("hermes-smd-tasks").document_fence
     params = _connector_params()
     taken = set().union(*params.values())
     assert set(fence_mod.DOCUMENT_ARGS) <= taken
@@ -282,7 +282,7 @@ def test_each_document_argument_is_one_a_connector_takes() -> None:
     ],
 )
 def test_the_kept_connector_tools_take_no_document_argument(tool) -> None:
-    fence_mod = load_plugin("hermes-smd-lanes").document_fence
+    fence_mod = load_plugin("hermes-smd-tasks").document_fence
     params = _connector_params()
     assert tool in params
     assert not params[tool] & set(fence_mod.DOCUMENT_ARGS)
@@ -294,7 +294,7 @@ def test_the_work_kinds_plugin_registers_the_fence(monkeypatch, tmp_path, lanes)
     monkeypatch.setenv(
         "SMD_CUSTOMER_YAML_PATH", str(write_seat_yaml(tmp_path / "customer.yaml", lanes=lanes))
     )
-    plugin = load_plugin("hermes-smd-lanes")
+    plugin = load_plugin("hermes-smd-tasks")
     ctx = FakePluginContext()
     plugin.register(ctx)
     assert plugin.document_fence.on_pre_tool_call in ctx.registered["pre_tool_call"]

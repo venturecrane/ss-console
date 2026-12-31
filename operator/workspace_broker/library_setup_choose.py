@@ -3,7 +3,7 @@ the made file to the root writer.
 
 ``library_setup_choose`` (gateway or root), in two calls. What the person meant is
 read in the gateway (``shared.reply_reader``, from the overlay's
-``hermes-smd-lanes/library_setup.py``); this side reads no words. It says what is
+``hermes-smd-tasks/library_setup.py``); this side reads no words. It says what is
 open, and checks and records what was read:
 
 1. asked with no ``answers``, it returns ``asked``: one item for each kind listed in

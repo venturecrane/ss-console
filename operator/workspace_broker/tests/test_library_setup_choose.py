@@ -45,11 +45,11 @@ def _thread(conversations: dict[str, str]):
 
 def _list(broker, ref="<setup1@mail.firm.example>", donors=None, **over) -> str:
     jid = submit(broker, request_ref=ref, **over)["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     report = {"setup_outcome": "candidates", "candidates": CANDIDATES, **({"chart_donors": donors} if donors else {})}
     call(
         broker,
-        "drafting_job_record",
+        "drafting_task_record",
         pid=1,
         uid=0,
         job_id=jid,
@@ -236,7 +236,7 @@ def test_a_choice_whose_document_could_not_be_used_leaves_the_kind_open(live, en
     _list(broker)
     jid = choose(broker, "2")["job_id"]
     for state, fields in (("running", {}), ("delivered", {"cents": 0, "report": {"setup_outcome": ending}})):
-        call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state=state, fields=fields)
+        call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state=state, fields=fields)
     assert "Already chosen" not in ask(broker)["asked"][0]["text"]
     assert choose(broker, "keep")["say"] == W.chosen_library([("memo", None)])
     assert [p["kind"] for p in choose(broker, "point")["point"]] == ["memo"]
@@ -276,7 +276,7 @@ def test_an_unreadable_switch_queues_a_dark_task_that_holds(live):
 def _accept_running(broker) -> str:
     _list(broker)
     jid = choose(broker)["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     return jid
 
 
@@ -337,7 +337,7 @@ def test_the_hunts_chart_donors_ride_the_choice_and_the_chart_source_rides_the_a
     finally:
         conn.close()
     assert json.loads(raw)["chart_donors"] == [{"file_id": "d-1", "matter_id": "m-3", "sha256": "d" * 64}]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     data = b"made file bytes"
     chart = {"from": "firm_memo", "file_id": "d-1", "sha256": "d" * 64}
     filed = {"file_id": "lib-1", "version": "v1", "sha256": hashlib.sha256(data).hexdigest()}
@@ -374,9 +374,9 @@ def test_the_read_back_names_the_document_kind_and_who(live, outcome):
 
     broker, db, *_ = live
     jid = _accept_running(broker)
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="delivered",
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered",
          fields={"cents": 0, "report": {"setup_outcome": outcome}})  # fmt: skip
-    (text,) = fixed_wording.render("drafting_job", reply_binding.job_ledger(broker, "drafting_job").read(jid))
+    (text,) = fixed_wording.render("drafting_job", reply_binding.task_ledger(broker, "drafting_job").read(jid))
     values = {"saved": "May 8, 2026", "matter": "1001", "file_id": "f-new", **W.names("memo")}
     assert text.startswith(W.say("done_firm", **values))
     assert (W.say("done_pending") in text) is (outcome == "accepted_pending")

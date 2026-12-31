@@ -54,21 +54,21 @@ def _sets(ref: str, text: str = "Draft special interrogatories to each defendant
 
 def _failed(broker, ref=ASKED, reason="stopped_by_smd: SMD took the sets over by hand") -> str:
     """A failed job. By default SMD stopped it to file its sets by hand."""
-    jid = call(broker, "drafting_job_submit", envelope=_sets(ref))["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    jid = call(broker, "drafting_task_submit", envelope=_sets(ref))["job_id"]
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     fields = {"cents": 0, "reason": reason}
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="failed", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="failed", fields=fields)
     return jid
 
 
 def _delivered(broker, writer, ref=ASKED, drafts=5) -> str:
-    jid = call(broker, "drafting_job_submit", envelope=_sets(ref))["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    jid = call(broker, "drafting_task_submit", envelope=_sets(ref))["job_id"]
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     files = [
         {"name": f"Special Interrogatories Set {i}.docx", "size": 2000 + i, "role": "draft"} for i in range(drafts)
     ]
     fields = {"cents": 300, "folder_id": "folder-sets", "delivery": {"files": files, "cents": 300}}
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
     meta = {
         "lane": "drafting",
         "job_id": jid,
@@ -92,7 +92,7 @@ def test_a_comment_in_the_thread_of_sets_smd_filed_by_hand_never_redrafts_them(t
     comment queues a fresh draft that pulls the whole file again (11:25, 502 files)."""
     broker, db, queue, _writer = _seat(tmp_path)
     failed = _failed(broker)
-    out = call(broker, "drafting_job_submit", envelope=_sets(COMMENT, "The interrogatories need follow-ups."))
+    out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT, "The interrogatories need follow-ups."))
     assert out["accepted"] is False and out["code"] == "prior_filed_by_smd"
     assert out["smd_told"] is True  # recorded as work SMD owes, so the overlay says it owns it
     assert not [p for p in queue.glob("*.json") if p.name != f"{failed}.json"]
@@ -103,7 +103,7 @@ def test_a_comment_in_the_thread_of_sets_smd_filed_by_hand_never_redrafts_them(t
 def test_a_request_in_another_thread_still_drafts(tmp_path) -> None:
     broker, _db, _queue, _writer = _seat(tmp_path)
     _failed(broker)
-    out = call(broker, "drafting_job_submit", envelope=_sets(OTHER))
+    out = call(broker, "drafting_task_submit", envelope=_sets(OTHER))
     assert out["accepted"] and out["mode"] == "draft"
 
 
@@ -112,7 +112,7 @@ def test_the_failed_tasks_own_email_asked_again_still_drafts(tmp_path) -> None:
     same request read again is that request, not a comment on filed documents."""
     broker, _db, _queue, _writer = _seat(tmp_path)
     _failed(broker)
-    out = call(broker, "drafting_job_submit", envelope=_sets(ASKED))
+    out = call(broker, "drafting_task_submit", envelope=_sets(ASKED))
     assert out["accepted"] and out["mode"] == "draft"
 
 
@@ -122,19 +122,19 @@ def test_a_comment_on_several_delivered_sets_revises_them_never_a_redraft(tmp_pa
     2026-11-26 the propounded runner revises them (test_drafting_route_propounded)."""
     broker, _db, queue, writer = _seat(tmp_path)
     prior = _delivered(broker, writer, drafts=5)
-    out = call(broker, "drafting_job_submit", envelope=_sets(COMMENT))
+    out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT))
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
     assert len(json.loads((queue / f"{out['job_id']}.json").read_text())["revise"]["units"]) == 5
 
 
 def test_the_hold_names_the_draft_still_running_on_the_matter(tmp_path) -> None:
-    """The overlay carries the comment to it (``underway_job_id``).
+    """The overlay carries the comment to it (``underway_task_id``).
     FALSIFIER: drop ``also`` from the hand refusal and it reaches nothing."""
     broker, _db, _queue, _writer = _seat(tmp_path)
     _failed(broker)
-    running = call(broker, "drafting_job_submit", envelope=_sets(OTHER))["job_id"]
-    out = call(broker, "drafting_job_submit", envelope=_sets(COMMENT))
-    assert out["code"] == "prior_filed_by_smd" and out["underway_job_id"] == running
+    running = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["job_id"]
+    out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT))
+    assert out["code"] == "prior_filed_by_smd" and out["underway_task_id"] == running
 
 
 def test_a_revision_is_queued_beside_a_fresh_draft_of_the_class_and_names_it(tmp_path) -> None:
@@ -143,18 +143,18 @@ def test_a_revision_is_queued_beside_a_fresh_draft_of_the_class_and_names_it(tmp
     document he was reading is never changed."""
     broker, _db, queue, writer = _seat(tmp_path)
     prior = _delivered(broker, writer, drafts=1)
-    running = call(broker, "drafting_job_submit", envelope=_sets(OTHER))["job_id"]
-    out = call(broker, "drafting_job_submit", envelope=_sets(COMMENT, "Add follow-up questions."))
+    running = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["job_id"]
+    out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT, "Add follow-up questions."))
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
-    assert out["underway_job_id"] == running
+    assert out["underway_task_id"] == running
     assert json.loads((queue / f"{out['job_id']}.json").read_text())["revise"]["prior_job_id"] == prior
 
 
 def test_a_second_revision_in_flight_still_holds_the_next(tmp_path) -> None:
     broker, _db, _queue, writer = _seat(tmp_path)
     _delivered(broker, writer, drafts=1)
-    assert call(broker, "drafting_job_submit", envelope=_sets(COMMENT))["mode"] == "revise"
-    again = call(broker, "drafting_job_submit", envelope=_sets(LATER))
+    assert call(broker, "drafting_task_submit", envelope=_sets(COMMENT))["mode"] == "revise"
+    again = call(broker, "drafting_task_submit", envelope=_sets(LATER))
     # Never "underway" (the running revision reads only its own email, 2026-11-26)
     # and never SMD's by hand: it waits for that revision (``drafting_waiting``, 2026-12-02).
     assert again["accepted"] is True and again["state"] == "waiting" and "smd_told" not in again
@@ -162,7 +162,7 @@ def test_a_second_revision_in_flight_still_holds_the_next(tmp_path) -> None:
 
 def _add(broker, job_id, ref, thread, **over):
     req = {"job_id": job_id, "request_ref": ref, "requested_by": "admin@firm.example", "thread_refs": thread}
-    return call(broker, "drafting_job_add_to_request", **{**req, "words": "Add follow-ups.", **over})
+    return call(broker, "drafting_task_add_to_request", **{**req, "words": "Add follow-ups.", **over})
 
 
 def test_about_filed_reaches_a_running_draft_from_another_thread_only_through_a_filed_task(tmp_path) -> None:
@@ -173,7 +173,7 @@ def test_about_filed_reaches_a_running_draft_from_another_thread_only_through_a_
     broker, _db, _queue, _writer = _seat(tmp_path)
     broker.drafting.add_wait_seconds = 0.2  # no daemon here: past the checks it is not_confirmed
     _failed(broker)
-    running = call(broker, "drafting_job_submit", envelope=_sets(OTHER))["job_id"]
+    running = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["job_id"]
     got = _add(broker, running, COMMENT, [ASKED, COMMENT], about_filed=True)
     assert got["result"] == "not_confirmed"  # every check passed; it asked the runner
     assert _add(broker, running, COMMENT, [ASKED, COMMENT])["result"] == "other_thread"
@@ -191,7 +191,7 @@ def test_an_addition_in_a_thread_that_holds_filed_documents_says_so(tmp_path) ->
     broker, _db, _queue, _writer = _seat(tmp_path)
     broker.drafting.add_wait_seconds = 0.2
     _failed(broker)
-    redraft = call(broker, "drafting_job_submit", envelope=_sets(OTHER))["job_id"]
+    redraft = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["job_id"]
     got = _add(broker, redraft, COMMENT, [ASKED, OTHER, COMMENT])
     assert got["filed_in_thread"] is True and got["matter_number"] == "900201" and got["matter_id"]
     alone = _add(broker, redraft, COMMENT, [OTHER, COMMENT])
@@ -211,14 +211,14 @@ def test_a_request_for_more_sets_in_the_thread_drafts_them_after_a_hand_filing(t
     route and the new sets wait for a person instead of being drafted."""
     broker, _db, _queue, _writer = _seat(tmp_path)
     _failed(broker)
-    out = call(broker, "drafting_job_submit", envelope=_sets(COMMENT, MORE_SETS))
-    assert out["accepted"] and out["mode"] == "draft" and "underway_job_id" not in out
+    out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT, MORE_SETS))
+    assert out["accepted"] and out["mode"] == "draft" and "underway_task_id" not in out
 
 
 def test_a_request_for_more_sets_beside_several_delivered_sets_drafts_them(tmp_path) -> None:
     broker, _db, _queue, writer = _seat(tmp_path)
     _delivered(broker, writer, drafts=5)
-    out = call(broker, "drafting_job_submit", envelope=_sets(COMMENT, MORE_SETS))
+    out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT, MORE_SETS))
     assert out["accepted"] and out["mode"] == "draft"
 
 
@@ -234,7 +234,7 @@ def test_a_party_already_served_is_not_a_new_ask() -> None:
 def test_the_follow_up_comment_still_holds_for_smd(tmp_path) -> None:
     broker, _db, _queue, _writer = _seat(tmp_path)
     _failed(broker)
-    out = call(broker, "drafting_job_submit", envelope=_sets(COMMENT, FOLLOW_UPS))
+    out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT, FOLLOW_UPS))
     assert out["accepted"] is False and out["code"] == "prior_filed_by_smd"
 
 
@@ -243,7 +243,7 @@ def test_a_retry_after_an_unfiled_failure_drafts_afresh(tmp_path) -> None:
     FALSIFIER: drop ``_smd_filed`` and "please try again" waits for a person."""
     broker, _db, _queue, _writer = _seat(tmp_path)
     _failed(broker, reason="runner_error: the render step failed")
-    out = call(broker, "drafting_job_submit", envelope=_sets(COMMENT, "Please try again."))
+    out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT, "Please try again."))
     assert out["accepted"] and out["mode"] == "draft"
 
 
@@ -253,7 +253,7 @@ def test_a_hand_filing_proof_makes_the_failed_task_smds(tmp_path) -> None:
     meta = {"lane": "drafting", "job_id": jid, "files": [{"file_id": "s-0", "size": 10, "sha256": "d" * 64}]}
     row = {"action_type": "DELIVERY_PROVEN", "actor": "workspace-broker", "actor_role": "broker"}
     writer.append({**row, "metadata": json.dumps(meta)})
-    out = call(broker, "drafting_job_submit", envelope=_sets(COMMENT, FOLLOW_UPS))
+    out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT, FOLLOW_UPS))
     assert out["code"] == "prior_filed_by_smd"
 
 
@@ -263,6 +263,6 @@ def test_more_sets_never_reach_a_running_draft_as_its_words(tmp_path) -> None:
     broker, _db, _queue, _writer = _seat(tmp_path)
     broker.drafting.add_wait_seconds = 0.2
     _failed(broker)
-    running = call(broker, "drafting_job_submit", envelope=_sets(OTHER))["job_id"]
+    running = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["job_id"]
     got = _add(broker, running, COMMENT, [ASKED, COMMENT], about_filed=True, words=MORE_SETS)
     assert got["result"] == "new_ask"

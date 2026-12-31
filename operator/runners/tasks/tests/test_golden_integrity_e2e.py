@@ -144,7 +144,7 @@ def test_an_introduced_set_runs_its_own_tests_and_a_present_set_is_held_to_the_b
     planted = 'return f"${c // 100:,}.{c % 100:02d}"'
     assert planted in text
     checks.write_text(text.replace(planted, 'return f"USD {c // 100:,}.{c % 100:02d}"'), encoding="utf-8")
-    env = {**_env(root), "JOBS_WRITE_KIT_GOLDENS": "1"}
+    env = {**_env(root), "TASKS_WRITE_KIT_GOLDENS": "1"}
     subprocess.run(
         [sys.executable, "-m", "pytest", "-c", "runners/tasks/pyproject.toml", "runners/tasks/tests/test_text_rule_goldens.py",
          "-q", "-p", "no:cacheprovider", "-k", "not planted"],

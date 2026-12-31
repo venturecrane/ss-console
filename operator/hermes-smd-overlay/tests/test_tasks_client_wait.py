@@ -10,20 +10,20 @@ import re
 import pytest
 
 from shared import broker_socket, tasks_client
-from shared.tasks_client import SAVE_SECONDS, JobsBrokerClient, JobsBrokerError
+from shared.tasks_client import SAVE_SECONDS, TasksBrokerClient, TasksBrokerError
 
 #: Each saving call, what it is given, and the broker verb it must send.
 SAVES = {
-    "submit": (({},), "medchron_job_submit"),
-    "demand_submit": (({},), "demand_job_submit"),
-    "drafting_submit": (({},), "drafting_job_submit"),
-    "drafting_add_to_request": ((), "drafting_job_add_to_request"),
+    "submit": (({},), "medchron_task_submit"),
+    "demand_submit": (({},), "demand_task_submit"),
+    "drafting_submit": (({},), "drafting_task_submit"),
+    "drafting_add_to_request": ((), "drafting_task_add_to_request"),
     "library_setup_submit": (({},), "library_setup_submit"),
     "library_setup_choose": (({},), "library_setup_choose"),
     "drafting_usage": (("drafting_usage_approve", {}), "drafting_usage_approve"),
-    "litigation_submit": (({},), "litigation_job_submit"),
+    "litigation_submit": (({},), "litigation_task_submit"),
     "staff_reassign": (("staff_reassign_go", {}), "staff_reassign_go"),
-    "records_submit": (({},), "records_job_submit"),
+    "records_submit": (({},), "records_task_submit"),
 }
 
 
@@ -39,7 +39,7 @@ def slow_broker(monkeypatch):
         ).encode()
 
     monkeypatch.setattr(broker_socket, "send_frame", send)
-    return JobsBrokerClient(socket_path="/tmp/none.sock")
+    return TasksBrokerClient(socket_path="/tmp/none.sock")
 
 
 @pytest.mark.parametrize("name", sorted(SAVES))
@@ -49,7 +49,7 @@ def test_a_request_the_broker_is_slow_to_save_is_answered(slow_broker, name):
 
 
 def test_a_read_still_gives_up_soon(slow_broker):
-    with pytest.raises(JobsBrokerError):
+    with pytest.raises(TasksBrokerError):
         slow_broker.drafting_status("01J")
 
 
@@ -67,5 +67,5 @@ def test_a_caller_that_asked_for_longer_keeps_it(monkeypatch):
         "send_frame",
         lambda _p, _f, *, timeout: waits.append(timeout) or b'{"ok": true}',
     )
-    JobsBrokerClient(socket_path="/tmp/none.sock", timeout=90).drafting_submit({})
+    TasksBrokerClient(socket_path="/tmp/none.sock", timeout=90).drafting_submit({})
     assert waits == [90]

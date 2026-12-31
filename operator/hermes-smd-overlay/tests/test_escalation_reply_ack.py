@@ -408,7 +408,7 @@ def test_only_the_list_whose_message_the_reply_names_is_read(env, monkeypatch, n
         def thread_answered_ref(self, _message):
             return named
 
-    monkeypatch.setattr(casework_rules, "JobsBrokerClient", Client)
+    monkeypatch.setattr(casework_rules, "TasksBrokerClient", Client)
     _two_lists(env, 1)
     _reply(env, 1)
     out = _call(env)

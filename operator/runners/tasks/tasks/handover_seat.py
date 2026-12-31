@@ -19,9 +19,9 @@ Root only, with the broker's socket in the daemon's own variable (``daemon.SOCKE
 layout). Each subcommand is one broker verb of
 ``workspace_broker/handover_return.py``:
 
-* ``row``: the open hand-over row the workspace works from (``handover_row``);
+* ``row``: the open hand-over row the workspace works from (``handed_row``);
 * ``mail``: the request email and its thread up to the claim, read by id from the Operator's mailbox
-  (``handover_mail``); text, for the workspace's job home only;
+  (``handed_mail``); text, for the workspace's job home only;
 * ``attach``: ``{"owed_id", "attach": [{"file_id", "pages"?, "sha256"}]}``, whether the one reply can carry these
   papers of the matter's file (``handover_attach.prepare``): nothing is spooled or sent; what cannot go is answered as
   one plain sentence each, for the workspace to act on before it keeps its reply;
@@ -32,19 +32,19 @@ layout). Each subcommand is one broker verb of
   that answered, and files and sends nothing, as does ``nothing_asked``, for an email that asked for nothing): first every named file read back by id on its
   task's matter and its sha256 confirmed (:func:`unproven`: a file not there at that sha ends the row could-not,
   paged, and nothing is recorded or replied), then the delivery recorded and the row closed
-  (``handover_deliver``), then the Operator's one reply sent in code by the broker itself
-  (``job_note_send``, kind ``handover_job``): no model, no gateway turn, once per hand-over. A row
+  (``handed_deliver``), then the Operator's one reply sent in code by the broker itself
+  (``task_note_send``, kind ``handover_job``): no model, no gateway turn, once per hand-over. A row
   already delivered still asks for its reply, which answers ``already_sent`` when it went;
 * ``matter``: ``{"owed_id", "number", "id"}``, the workspace's matter for a row with none: the number is looked
   up through the seat's own connector (:func:`matter_lookup`) and an id that is not that number's is refused
-  (``matter_mismatch``) before the broker is asked (``handover_matter``);
-* ``end``: the row ended could-not with one code of the closed list, back to SMD, paged (``handover_end``);
+  (``matter_mismatch``) before the broker is asked (``handed_matter``);
+* ``end``: the row ended could-not with one code of the closed list, back to SMD, paged (``handed_end``);
 * ``answered``: whether a reply went out in the row's thread after its claim, read before the finish files or
-  sends anything; ``answered <row> reclaim`` moves the claim to now (``handover_answered``);
-* ``stage``: the row staged for SMD's check, its deadline moved to the staged one (``handover_stage``), only while it
+  sends anything; ``answered <row> reclaim`` moves the claim to now (``handed_answered``);
+* ``stage``: the row staged for SMD's check, its deadline moved to the staged one (``handed_stage``), only while it
   holds no task but those named;
 * ``stop-open``: row g, ``{"job_id", "kind", "stop_code", "request_ref", "matter_number", "handover"}``
-  (``handover_stop_open``).
+  (``handed_stop_open``).
 * ``answers``: every message received in a job's request thread after its one fixed question was asked,
   for the firm's workspace to read the firm's answer from (``firm_answer_thread``,
   ``workspace_broker/firm_answer.py``); text, for the workspace's job home only;
@@ -55,7 +55,7 @@ layout). Each subcommand is one broker verb of
   ``workspace_broker/preference_record.py``): the broker checks it is theirs against the mailbox and the roster.
 * ``correct``: ``{"owed_id", "files": [{"file_id", "bytes", "sha256"}]}``, files SMD corrected on the matter after the
   request delivered them: each is read back by id on its task's matter at its new sha256 first (:func:`_correct`; one
-  not there refuses, and the row is as it was), then recorded on the delivery (``handover_correct``). Sends and files
+  not there refuses, and the row is as it was), then recorded on the delivery (``handed_correct``). Sends and files
   nothing.
 * ``usage-report``: ``{"requests": [...]}``, what each request's runs cost (``usage_report``,
   ``workspace_broker/drafting_usage_verbs.py``).
@@ -151,7 +151,7 @@ def matter_sha() -> ShaOf:
 
     connector_env()
     seat = ClientSeat()
-    scratch = Path(tempfile.mkdtemp(prefix="handover-readback-"))
+    scratch = Path(tempfile.mkdtemp(prefix="handed-readback-"))
     return lambda matter_id, file_id: remote_sha_settled(seat, matter_id, file_id, scratch)
 
 
@@ -167,7 +167,7 @@ def unproven(
     owed = str(args.get("owed_id") or "")
     if not files:
         return ""
-    row = request({"action": "handover_row", "owed_id": owed})
+    row = request({"action": "handed_row", "owed_id": owed})
     if not row.get("ok"):
         return "" if row.get("error") == "already_delivered" else f"row_{row.get('error') or 'unread'}"
     try:
@@ -175,7 +175,7 @@ def unproven(
     except Exception:  # noqa: BLE001 - could not look is never "not there": refused, and nothing is ended
         return "no_matter_read"
     if not _all_there(row["row"], files, read):
-        request({"action": "handover_end", "owed_id": owed, "code": "work_not_finished"})
+        request({"action": "handed_end", "owed_id": owed, "code": "work_not_finished"})
         return "unproven_on_matter"
     return ""
 
@@ -191,7 +191,7 @@ def _correct(
 ) -> dict[str, Any]:
     """Corrected files of a delivered request recorded on its delivery, once each is proven on the matter at its new
     sha256. The matter is the one the delivery's own entry was filed on, as the broker answers it, never the caller's."""
-    ask = {"action": "handover_correct", "owed_id": args.get("owed_id"), "files": args.get("files")}
+    ask = {"action": "handed_correct", "owed_id": args.get("owed_id"), "files": args.get("files")}
     held = request({**ask, "look": True})
     if not held.get("ok"):
         return held
@@ -241,7 +241,7 @@ def _matter(
         return {"ok": False, "error": "matter_not_found"}
     if found != claimed:
         return {"ok": False, "error": "matter_mismatch"}
-    return request({"action": "handover_matter", "owed_id": args.get("owed_id"), "id": found, "number": number})
+    return request({"action": "handed_matter", "owed_id": args.get("owed_id"), "id": found, "number": number})
 
 
 #: What every delivery names to the broker (a ``chronology``: its debit, handover_return).
@@ -270,7 +270,7 @@ def _deliver(
         ready = handover_attach.prepare(request, args, handover_attach.spool(request), client_of)
         if ready.get("error") == handover_attach.NOT_SPOOLED:
             # The broker refuses a set with a paper it does not hold, and drops the others' copies in that same call.
-            request({"action": "handover_deliver", **{k: args.get(k) for k in DELIVERS}, "attach": ready["files"]})
+            request({"action": "handed_deliver", **{k: args.get(k) for k in DELIVERS}, "attach": ready["files"]})
             return {"ok": False, "error": ready["error"]}
         # A row already delivered took its papers then: only its reply is asked for again.
         if not ready["ok"] and ready["error"] != "already_delivered":
@@ -282,13 +282,13 @@ def _deliver(
     )
     if replies and (held := _held()):
         return {"ok": False, "error": held}
-    got = request({"action": "handover_deliver", **{k: args.get(k) for k in DELIVERS}, **given})
+    got = request({"action": "handed_deliver", **{k: args.get(k) for k in DELIVERS}, **given})
     if not got.get("ok"):
         return {"ok": False, "error": str(got.get("error") or "refused")}
     # A quiet ending says nothing of the work; the broker may still owe one sentence about a standing rule.
     if not replies and got.get("reply_owed") is not True:
         return {"ok": True, "delivered": got.get("delivered") is True, "already": False, "reply": "none"}
-    send = {"action": "job_note_send", "kind": "handover_job", "job_id": str(args.get("owed_id") or "")}
+    send = {"action": "task_note_send", "kind": "handover_job", "job_id": str(args.get("owed_id") or "")}
     sent = {"outcome": "failed"} if _held() else request(send)
     return {
         "ok": True,
@@ -314,7 +314,7 @@ def _reply_ask(
 def _row(request: Callable[[dict[str, Any]], dict[str, Any]], owed: str) -> dict[str, Any]:
     """The broker's own answer, and in an open row why the seat holds now (``seat_paused``), when it does. Said inside
     the row, never as a refusal: the workspace ends a request whose row it is refused."""
-    got = request({"action": "handover_row", "owed_id": owed})
+    got = request({"action": "handed_row", "owed_id": owed})
     held = _held() if got.get("ok") else ""
     return {**got, "row": {**got["row"], "seat_paused": held}} if held else got
 
@@ -323,7 +323,7 @@ def _stage(request: Callable[[dict[str, Any]], dict[str, Any]], owed: str, tasks
     """The request's drafts put in place, unless the seat holds now: then the broker is not asked."""
     if held := _held():
         return {"ok": False, "error": held}
-    return request({"action": "handover_stage", "owed_id": owed, "tasks": tasks})
+    return request({"action": "handed_stage", "owed_id": owed, "tasks": tasks})
 
 
 def _of_file(
@@ -348,7 +348,7 @@ def _of_file(
         return request({"action": "preference_record", **named})
     if argv[0] == "usage-report":
         return request({"action": "usage_report", "requests": args.get("requests")})
-    return request({"action": "handover_stop_open", **args})
+    return request({"action": "handed_stop_open", **args})
 
 
 def run(
@@ -362,11 +362,11 @@ def run(
     if len(argv) == 2 and argv[0] == "row":
         return _row(request, argv[1])
     if len(argv) in (2, 3) and argv[0] == "answered" and argv[2:] in ([], ["reclaim"]):
-        return request({"action": "handover_answered", "owed_id": argv[1], "reclaim": argv[2:] == ["reclaim"]})
+        return request({"action": "handed_answered", "owed_id": argv[1], "reclaim": argv[2:] == ["reclaim"]})
     if len(argv) >= 2 and argv[0] == "stage":
         return _stage(request, argv[1], argv[2:])
     if len(argv) == 2 and argv[0] == "mail":
-        return request({"action": "handover_mail", "owed_id": argv[1]})
+        return request({"action": "handed_mail", "owed_id": argv[1]})
     if len(argv) == 3 and argv[0] == "answers":
         return request({"action": "firm_answer_thread", "request_ref": argv[1], "since": argv[2]})
     if len(argv) == 3 and argv[0] == "answer-file":
@@ -376,7 +376,7 @@ def run(
         ask = {"graph_message_id": argv[1], "attachment_id": argv[2], "offset": int(argv[3])}
         return request({"action": "firm_answer_file", **ask})
     if len(argv) == 3 and argv[0] == "end":
-        return request({"action": "handover_end", "owed_id": argv[1], "code": argv[2]})
+        return request({"action": "handed_end", "owed_id": argv[1], "code": argv[2]})
     if len(argv) == 2 and argv[0] in ("deliver", "attach", "stop-open", "matter", "prefer", "correct", "usage-report"):
         return _of_file(argv, request, sha_of, matter_of, client_of)
     return {"ok": False, "error": "usage"}

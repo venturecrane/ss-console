@@ -4,7 +4,7 @@
 Run with the hermes venv python (stdlib only). The boot smoke sends this file's
 text to the Machine over ssh; the in-image self-test runs the image's copy at
 /app/firm-inputs-current-probe.py. One program, two transports
-(operator/templates/seat-checks.sh, check id ``jobs-firm-inputs-current``).
+(operator/templates/seat-checks.sh, check id ``tasks-firm-inputs-current``).
 
 WHY. A lane's live path (``/var/lib/smd-config/<lane>``, and the chronology's
 ``medchron-firm.yaml``) is a symlink to a versioned copy, swapped live by the

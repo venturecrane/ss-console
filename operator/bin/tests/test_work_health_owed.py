@@ -64,11 +64,11 @@ def test_an_owed_item_survives_the_acknowledgment_a_later_reply_and_a_later_ok_c
         _row("REPLY_SENT", at + timedelta(seconds=20), in_reply_to="v-1"),
         _row("INBOUND_RECEIVED", at + timedelta(hours=2), vendor_message_id="v-2", trust_class="internal"),
         _row("REPLY_SENT", at + timedelta(hours=2, seconds=30), in_reply_to="v-2"),
-        _row("TOOL_CALL", at + timedelta(hours=3), tool="drafting_job_submit", status="ok"),
+        _row("TOOL_CALL", at + timedelta(hours=3), tool="drafting_task_submit", status="ok"),
     ]
     items = _all(rows)
     (owed,) = [i for i in items if i.job == OWED]
-    assert "refused on our side" in owed.what and REF in owed.what and "open-job" in owed.todo
+    assert "refused on our side" in owed.what and REF in owed.what and "open-task" in owed.todo
     # No second line for the same row (the delivery-proof reader skips it).
     assert len([i for i in items if OWED in i.key]) == 1
     # Emailed once: listed again next hour, as still open, never new.

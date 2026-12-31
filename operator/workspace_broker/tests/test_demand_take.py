@@ -11,12 +11,12 @@ import pytest
 
 from workspace_broker.tests.test_demand_verbs import audit_types, call, seat, submit  # noqa: F401 - the fixture, used by name
 
-HOLD = "lane_unproven: demand-letter-drafter"
+HOLD = "task_for_workspace: demand-letter-drafter"
 TAKEN = "workrunner: taken by the firm's workspace (demand-letter-drafter)"
 
 
 def _record(broker, job: str, state: str, **fields):
-    return call(broker, "demand_job_record", uid=0, job_id=job, state=state, fields=fields)
+    return call(broker, "demand_task_record", uid=0, job_id=job, state=state, fields=fields)
 
 
 def _last_meta(db: str) -> dict:
@@ -61,5 +61,5 @@ def test_a_release_must_return_the_demand_to_its_wait_note(seat) -> None:
     broker, *_ = seat
     task = submit(broker)["job_id"]
     _record(broker, task, "running", reason=TAKEN)
-    with pytest.raises(ValueError, match="lane_unproven"):
+    with pytest.raises(ValueError, match="task_for_workspace"):
         _record(broker, task, "submitted", reason="workspace gave it back")

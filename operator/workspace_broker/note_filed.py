@@ -7,7 +7,7 @@ for another request, is no evidence for this note's numbers. A delivery is a
 seat job's ``DELIVERY_PROVEN`` row, or a handed-over request's own record
 (``handover_deliveries``). There a sha vouches only while it is the newest
 recorded for its file over every hand-over's delivery: a version a later
-delivery, or SMD's correction (``handover_correct``), replaced vouches no more.
+delivery, or SMD's correction (``handed_correct``), replaced vouches no more.
 The job's request email is placed in a thread by asking the seat's own
 mailbox which conversation it is in (``thread_of``: its Graph id, or its RFC
 id, to its ``conversationId``). Until 2026-12-04 it read the agent's request
@@ -36,8 +36,8 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 #: Each lane's job's request email: every lane's jobs are ``<lane>_jobs`` in
 #: the audit db, keyed ``id`` (the records lane's ``job_id``). The lanes are
-#: ``work_kinds.JOB_LANES``, their one home (``work-kinds.yaml``).
-_TASKS_TABLE = {lane: f"{lane}_tasks" for lane in work_kinds.JOB_LANES}
+#: ``work_kinds.WORK_KINDS``, their one home (``work-kinds.yaml``).
+_TASKS_TABLE = {lane: f"{lane}_tasks" for lane in work_kinds.WORK_KINDS}
 _IDENT = re.compile(r"^[a-z_]+$")
 #: The jobs table's key column, read from its own schema (``LaneLedger.ID``).
 _KEY_SQL = "SELECT name FROM pragma_table_info(?) WHERE pk=1"

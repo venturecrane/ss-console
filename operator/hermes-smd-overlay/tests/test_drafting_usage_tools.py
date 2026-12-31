@@ -1,4 +1,4 @@
-"""What drafting has cost, and whether more may be spent (hermes-smd-lanes/drafting_usage.py).
+"""What drafting has cost, and whether more may be spent (hermes-smd-tasks/drafting_usage.py).
 
 The model reads the email; the broker works out every figure and sends the one reply about cost. Here: when the tools
 are offered, what goes to the broker, what the turn is told, and what still answers the rest of a mixed email."""
@@ -12,7 +12,7 @@ import pytest
 from shared import answered_messages, whole_email
 from shared.action_classes import ActionClass, classify_tool
 from shared.reply_could_not import LOOK_INTO
-from shared.tasks_client import JobsBrokerError
+from shared.tasks_client import TasksBrokerError
 from tests.conftest import FakePluginContext, load_plugin, write_seat_yaml
 from tests.test_litigation_tools import IMID, _clear, _email
 from tests.test_reply import relay_mod  # noqa: F401 - fixture reuse
@@ -38,8 +38,8 @@ class _Broker:
 
 @pytest.fixture
 def tools(monkeypatch):
-    mod, client = load_plugin("hermes-smd-lanes").drafting_usage, _Broker()
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
+    mod, client = load_plugin("hermes-smd-tasks").drafting_usage, _Broker()
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client)
     _clear()
     answered_messages._reset_for_tests()
     yield mod, client
@@ -53,7 +53,7 @@ def _offered(monkeypatch, tmp_path, lanes, block) -> set[str]:
         path.write_text(path.read_text() + f"drafting_cost_limit: {json.dumps(block)}\n")
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(path))
     ctx = FakePluginContext()
-    load_plugin("hermes-smd-lanes").register(ctx)
+    load_plugin("hermes-smd-tasks").register(ctx)
     return set(ctx.tools)
 
 
@@ -104,7 +104,7 @@ def test_a_sent_reply_ends_the_email_only_when_it_asks_nothing_else(tools, outco
         {"ok": True, "outcome": "email_not_found", "sent": False},
         # Approved, and the mailbox refused the reply: the person has been told nothing.
         {"ok": True, "outcome": "approved", "sent": False, "reason": "$1,300 could not be sent"},
-        JobsBrokerError("broker socket error: timed out"),
+        TasksBrokerError("broker socket error: timed out"),
     ],
 )
 def test_an_unsent_answer_gives_no_figure_and_hands_the_question_on(tools, answer):

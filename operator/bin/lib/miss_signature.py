@@ -66,7 +66,7 @@ TOKEN = {
 }
 SLUG = re.compile(r"\A[a-z0-9_.-]{1,200}\Z")
 _IMG = re.compile(r"\Aimg:([0-9a-f]{7,40})(?:\+|\Z)")
-_JOBS = re.compile(r"(?:\A|\+)jobs:[0-9]{12}-([0-9a-f]{8})\Z")
+_TASKS = re.compile(r"(?:\A|\+)jobs:[0-9]{12}-([0-9a-f]{8})\Z")
 _SHA = re.compile(r"\A[0-9a-f]{7,40}\Z")
 
 Ancestor = Callable[[str, str], Optional[bool]]
@@ -216,7 +216,7 @@ def release_parts(release: str) -> tuple[Optional[str], Optional[str]]:
     """(image commit, jobs bundle commit prefix), each None when absent."""
     rel = release or ""
     img = _IMG.match(rel)
-    tasks = _JOBS.search(rel)
+    tasks = _TASKS.search(rel)
     return (img.group(1) if img else None, tasks.group(1) if tasks else None)
 
 

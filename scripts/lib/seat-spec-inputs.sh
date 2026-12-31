@@ -29,7 +29,7 @@
 #   tasks-bundle-pointer.json   vaults/<slug>/bundles/jobs-pointer.json, present
 #                       only on a seat that mounts a tasks bundle at boot; the
 #                       compiler then counts the bundle's guaranteed paths
-#                       (operator/templates/jobs-bundle-paths.txt) as provided.
+#                       (operator/templates/tasks-bundle-paths.txt) as provided.
 #                       Absent or unreadable means "no bundle": the image alone
 #                       must provide, so a failed read can only refuse.
 #   tasks-bundle-manifest.json   the manifest that pointer names

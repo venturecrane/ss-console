@@ -1,4 +1,4 @@
-"""Which held chronology a root ``medchron_job_resume`` may take, and on what terms.
+"""Which held chronology a root ``medchron_task_resume`` may take, and on what terms.
 
 Split out of ``medchron_verbs.py`` (2026-12-06) when the dollar-limit resume
 took that module over the size ceiling: these rules are one decision, "may
@@ -124,7 +124,7 @@ WORKSPACE_OVERAGE_FIELD = "allowance_overage"
 def workspace_record(
     fields: dict[str, Any], state: str, read: Callable[[str], dict[str, Any] | None], job_id: str
 ) -> dict[str, Any] | None:
-    """The work-runner fields a ``medchron_job_record`` may carry, checked against
+    """The work-runner fields a ``medchron_task_record`` may carry, checked against
     the row before the move: its debit date (``medchron_take.debit_now``) and
     SMD's approved overage (``workspace_overage``, returned for the audit row).
     Reads the row only when one of them is there."""
@@ -140,7 +140,7 @@ def workspace_record(
 def workspace_overage(fields: dict[str, Any], state: str, row: dict[str, Any] | None) -> dict[str, Any] | None:
     """SMD's approved overage on a job the firm's workspace took and held on the
     page allowance (``tasks.medchron.allowance approve``, 2026-12-07), popped
-    from a ``medchron_job_record``'s fields. The workspace job has no daemon to
+    from a ``medchron_task_record``'s fields. The workspace job has no daemon to
     resume and never leaves ``running`` (the ops machine's pickup re-offers only
     a ``workrunner`` row), so the approval rides a same-state record from the
     wait (``workrunner: waiting on page allowance approval``) to another
@@ -148,14 +148,14 @@ def workspace_overage(fields: dict[str, Any], state: str, row: dict[str, Any] | 
     ``allowance_overage_approved`` the resume writes for the old route: the
     record the overage is billed from. None when the record carries none;
     refused when malformed or off that move."""
-    from .medchron_take import WORKRUNNER_PREFIX, WORKSPACE_WAITING
+    from .medchron_take import DOCUMENT_DELIVERABLES_PREFIX, WORKSPACE_WAITING
 
     raw = fields.pop(WORKSPACE_OVERAGE_FIELD, None)
     if raw is None:
         return None
     if not isinstance(raw, dict):
         raise ValueError(f"{WORKSPACE_OVERAGE_FIELD} must be an object with pages and by")
-    if state != "running" or not str(fields.get("reason") or "").startswith(WORKRUNNER_PREFIX):
+    if state != "running" or not str(fields.get("reason") or "").startswith(DOCUMENT_DELIVERABLES_PREFIX):
         raise ValueError(f"{WORKSPACE_OVERAGE_FIELD} rides only a record that keeps the job in the workspace")
     cur = row or {}
     if cur.get("state") != "running" or not str(cur.get("reason") or "").startswith(WORKSPACE_WAITING):

@@ -34,7 +34,7 @@ WHO IS WRITING. Decided from the process, never from anything the model sends:
   sets it for every script it runs, and the boot/connect webhook reconciler sets
   its own. A process with neither is refused;
 * the jobs runner is exempt when BOTH hold: it runs as the ``jobs``
-  uid AND the daemon stamped ``JOBS_DAEMON_JOB_ID`` on the job. It cannot
+  uid AND the daemon stamped ``TASKS_DAEMON_TASK_ID`` on the job. It cannot
   reach the broker socket by design, and its daemon records each job as
   ``MEDCHRON_TASK_*`` rows (a delivery names the folder and every file). A person
   running as jobs by hand has no marker and is treated like anyone else.
@@ -67,8 +67,8 @@ ACTION_TYPE = "SMOKEBALL_WRITE"
 #: job (it stamps JOBS_JOB_MARKER_ENV in the job's filtered environment,
 #: operator/runners/tasks/tasks/daemon.py). A person running as jobs by
 #: hand has no marker and must name themselves like anyone else.
-EXEMPT_USER = "jobs"
-TASKS_TASK_MARKER_ENV = "JOBS_DAEMON_JOB_ID"
+EXEMPT_USER = "tasks"
+TASKS_TASK_MARKER_ENV = "TASKS_DAEMON_TASK_ID"
 _READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 #: Above the broker's 5 s sqlite busy timeout (workspace_broker/audit_ledger.py),
 #: so a slow lock is waited out rather than refused after the row landed.
@@ -83,7 +83,7 @@ class WriteNotRecorded(RuntimeError):
 #: tasks/proof_mode.py): the lane's real pipeline on a real matter, which
 #: must reach no firm record. Checked here, below every runner, so a runner
 #: that forgets its own stop still cannot write.
-PROOF_RUN_ENV = "JOBS_PROOF_RUN"
+PROOF_RUN_ENV = "TASKS_PROOF_RUN"
 
 
 class ProofRunWriteRefused(WriteNotRecorded):

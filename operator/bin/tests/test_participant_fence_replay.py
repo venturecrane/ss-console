@@ -113,7 +113,7 @@ def test_the_incident_is_refused_naming_the_attorney(seat, held, table) -> None:
     _row(conn, "2026-10-07T21:22:13Z", "TOOL_CALL_COMPLETED", {"session_id": "20261007_212208_x"})
     _send(conn, "2026-10-07T21:23:15Z", [ALICE, BRUNO], session="20261007_212208_x")
     (v,) = _verdicts(conn, seat, FakeMail())
-    assert v.path == "job_wake:medchron_job" and v.anchor == {"kind": "medchron_job", "job_id": JOB}
+    assert v.path == "task_wake:medchron_job" and v.anchor == {"kind": "medchron_job", "job_id": JOB}
     assert v.decision == "participants" and v.refused == [BRUNO]
 
 

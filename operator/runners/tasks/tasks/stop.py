@@ -23,7 +23,7 @@ written but the lane has not recorded the stop within ``--wait`` seconds (the
 request stays: the lane records it, and never starts the job again).
 
 NEVER AN OPERATOR ACT. There is no broker verb and no agent tool for this. The
-job dirs are root:jobs and the jobs uid's 0700; the Operator's agent uid has no
+job dirs are root:tasks and the tasks uid's 0700; the Operator's agent uid has no
 path to them, and this command refuses any caller that is not uid 0.
 """
 
@@ -44,8 +44,8 @@ from .work_kind_proof_cli import QUEUES
 #: Each lane's job dirs and child pid file under the run dir (each lane's
 #: ``jobs`` property and ``run_child`` pidfile; the chronology's predate the
 #: other lanes and carry no prefix).
-LANES: dict[str, tuple[str, str]] = {
-    lane: (work_kinds.LANE_JOBS_DIR[lane], work_kinds.LANE_CHILD_PID[lane]) for lane in work_kinds.QUEUED_LANES
+WORK_KINDS: dict[str, tuple[str, str]] = {
+    lane: (work_kinds.KIND_TASKS_DIR[lane], work_kinds.KIND_CHILD_PID[lane]) for lane in work_kinds.QUEUED_KINDS
 }
 DEFAULT_WAIT_SECONDS = 90.0
 POLL_SECONDS = 1.0
@@ -72,7 +72,7 @@ def _say(label: str, lane: str, jd: Path, st: dict) -> None:
 
 def _parse(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="python -m tasks.stop", description="SMD stops a job for good, in any state.")
-    p.add_argument("lane", choices=sorted(LANES))
+    p.add_argument("lane", choices=sorted(WORK_KINDS))
     p.add_argument("job_id")
     p.add_argument("--by", required=True, help="who at SMD is stopping it")
     p.add_argument("--why", required=True, help="why, in a sentence (kept in the ledger reason)")
@@ -163,7 +163,7 @@ def main(
         print(refused)
         return 1
     run_dir = Path(args.run_dir or os.environ.get(RUN_DIR_ENV) or DEFAULT_RUN_DIR)
-    tasks_name, pid_name = LANES[args.lane]
+    tasks_name, pid_name = WORK_KINDS[args.lane]
     jd = run_dir / tasks_name / args.job_id
     queue = run_dir / QUEUES[args.lane]
     queued = (queue / f"{args.job_id}.json").is_file()

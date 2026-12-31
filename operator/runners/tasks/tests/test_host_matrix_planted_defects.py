@@ -20,25 +20,25 @@ def _differs(tmp_path: Any, monkeypatch: Any, cell: str) -> list[str]:
     return diffs(want, got)
 
 
-def test_the_unplanted_cell_matches(tmp_path, monkeypatch, real_lane_gate):
+def test_the_unplanted_cell_matches(tmp_path, monkeypatch, real_work_kind_gate):
     """The control: with nothing planted the same cell is equal to its golden."""
     assert _differs(tmp_path, monkeypatch, "litigation/delivered") == []
 
 
-def test_a_wrong_wake_text_fails_the_golden(tmp_path, monkeypatch, real_lane_gate):
-    from tasks.litigation_work_kind import LitigationLane
+def test_a_wrong_wake_text_fails_the_golden(tmp_path, monkeypatch, real_work_kind_gate):
+    from tasks.litigation_work_kind import LitigationWorkKind
 
-    real = LitigationLane._compose_wake
+    real = LitigationWorkKind._compose_wake
 
     def wrong(self: Any, *a: Any, **k: Any) -> str:
         return real(self, *a, **k).replace("Outcome:", "Result:")
 
-    monkeypatch.setattr(LitigationLane, "_compose_wake", wrong)
+    monkeypatch.setattr(LitigationWorkKind, "_compose_wake", wrong)
     found = _differs(tmp_path, monkeypatch, "litigation/delivered")
     assert any("wake" in d for d in found), found
 
 
-def test_a_skipped_ledger_record_fails_the_golden(tmp_path, monkeypatch, real_lane_gate):
+def test_a_skipped_ledger_record_fails_the_golden(tmp_path, monkeypatch, real_work_kind_gate):
     from tasks.litigation_work_kind import LitigationBroker
 
     real = LitigationBroker.record
@@ -51,7 +51,7 @@ def test_a_skipped_ledger_record_fails_the_golden(tmp_path, monkeypatch, real_la
     assert any(".wire" in d or ".audit" in d for d in found), found
 
 
-def test_a_child_env_that_grew_a_name_fails_the_golden(tmp_path, monkeypatch, real_lane_gate):
+def test_a_child_env_that_grew_a_name_fails_the_golden(tmp_path, monkeypatch, real_work_kind_gate):
     from tasks import daemon
 
     monkeypatch.setattr(daemon, "CHILD_ENV_PASS", (*daemon.CHILD_ENV_PASS, "NOT_PASSED_TO_ANY_CHILD"))
@@ -60,7 +60,7 @@ def test_a_child_env_that_grew_a_name_fails_the_golden(tmp_path, monkeypatch, re
 
 
 @pytest.mark.parametrize("cell", ["litigation/wake_lost"])
-def test_a_lost_wake_left_unrecorded_fails_the_golden(tmp_path, monkeypatch, real_lane_gate, cell):
+def test_a_lost_wake_left_unrecorded_fails_the_golden(tmp_path, monkeypatch, real_work_kind_gate, cell):
     from tasks import daemon
 
     monkeypatch.setattr(daemon, "WAKE_MAX_ATTEMPTS", 99)

@@ -3,7 +3,7 @@
 The broker queues this job only for a choice it checked in code (the verified
 sender is the Named Administrator who asked, the reply names exactly one of the
 listed documents, the list is the newest; ``workspace_broker/library_setup_
-choose.py``). This job, the jobs uid's child, then:
+choose.py``). This job, the tasks uid's child, then:
 
 1. reads the seat's switch again (unreadable holds; off does nothing);
 2. downloads the chosen document and requires the bytes the hunt listed (a file
@@ -159,7 +159,7 @@ def contract_of(choice: dict[str, Any]) -> str:
 
 def run(
     job: dict[str, Any],
-    job_dir: Path,
+    task_dir: Path,
     *,
     client: Any = None,
     inputs_dir: str | None = None,
@@ -204,8 +204,8 @@ def run(
         filed = file_mod.file_library(limited, kind, job.get("attorney_name") or None, made.data, pause)
     except Exception as exc:  # noqa: BLE001 - any filing fault holds for SMD; never retried blind
         return _held("filing_unproven", why=type(exc).__name__)
-    (Path(job_dir) / "data").mkdir(parents=True, exist_ok=True)
-    (Path(job_dir) / "data" / MADE_NAME).write_bytes(made.data)
+    (Path(task_dir) / "data").mkdir(parents=True, exist_ok=True)
+    (Path(task_dir) / "data" / MADE_NAME).write_bytes(made.data)
     return {
         "outcome": "filed",
         "live": True,

@@ -13,7 +13,7 @@ import json
 import pytest
 from tasks import budget, requeue, resume
 from jobs_testkit import PRICING
-from test_drafting_lane import FakeClient, _lane, _submit
+from test_drafting_lane import FakeClient, _work_kind, _submit
 
 # One million Opus input tokens at 500 cents per million: $5.00.
 ROW = {"model": "claude-opus-5", "in": 1_000_000, "out": 0, "stage": "draft"}
@@ -54,7 +54,7 @@ def _last(client: FakeClient) -> tuple[str, dict]:
 
 def _killed_out_of_retries(tmp_path):
     """A killed runner, requeued until its retries are spent, then recorded."""
-    work_kind, client = _lane(tmp_path, script=KILLED)
+    work_kind, client = _work_kind(tmp_path, script=KILLED)
     jid = _submit(work_kind, client)
     assert work_kind.tick() == "requeued"
     work_kind._write_state(jid, infra_requeues=requeue.MAX_REQUEUES, retry_after=0)
@@ -77,7 +77,7 @@ def test_a_runner_killed_without_a_verdict_runs_again_instead_of_failing(tmp_pat
     nothing about the request or the file: the job stays claimed, its ledger
     row gets a running note, and it runs again after the delay.
     MUTATION: drop ``_requeue_killed`` and the first tick records failed."""
-    work_kind, client = _lane(tmp_path, script=KILLED)
+    work_kind, client = _work_kind(tmp_path, script=KILLED)
     jid = _submit(work_kind, client)
     assert work_kind.tick() == "requeued"
     state, fields = _last(client)
@@ -93,7 +93,7 @@ def test_a_killed_runner_waits_out_its_delay_before_the_next_try(tmp_path):
     """Review 2026-12-03: the back-off cleared the retry delay on "requeued",
     so every retry fired within seconds. MUTATION: clear retry_after on a
     requeue in ``back_off._run_backing_off`` and the next tick runs again."""
-    work_kind, client = _lane(tmp_path, script=KILLED)
+    work_kind, client = _work_kind(tmp_path, script=KILLED)
     jid = _submit(work_kind, client)
     assert work_kind.tick() == "requeued"
     assert float(work_kind._daemon_state(jid).get("retry_after") or 0) > work_kind.clock()
@@ -112,13 +112,13 @@ def test_a_runner_killed_after_every_retry_fails_naming_the_retries(tmp_path):
 
 def test_a_crash_with_a_positive_exit_is_never_retried(tmp_path):
     """A runner that exited by itself decided; only a signal is retried."""
-    work_kind, client = _lane(tmp_path, script=CRASHED)
+    work_kind, client = _work_kind(tmp_path, script=CRASHED)
     _submit(work_kind, client)
     assert work_kind.tick() == "failed"
 
 
 def test_a_crash_without_a_verdict_records_its_ledger_spend(tmp_path):
-    work_kind, client = _lane(tmp_path, script=CRASHED)
+    work_kind, client = _work_kind(tmp_path, script=CRASHED)
     _submit(work_kind, client)
     assert work_kind.tick() == "failed"
     assert _last(client)[1]["cents"] == 500
@@ -126,7 +126,7 @@ def test_a_crash_without_a_verdict_records_its_ledger_spend(tmp_path):
 
 def test_a_failed_verdict_reporting_zero_records_the_ledger_spend(tmp_path):
     """MUTATION: apply the ledger only when there is no verdict and this reads 0."""
-    work_kind, client = _lane(tmp_path, script=FAILED_AT_ZERO)
+    work_kind, client = _work_kind(tmp_path, script=FAILED_AT_ZERO)
     _submit(work_kind, client)
     assert work_kind.tick() == "failed"
     assert _last(client)[1]["cents"] == 500
@@ -134,7 +134,7 @@ def test_a_failed_verdict_reporting_zero_records_the_ledger_spend(tmp_path):
 
 def test_a_verdict_above_the_ledger_keeps_its_own_figure(tmp_path):
     """MUTATION: replace the verdict's figure with the ledger's and this reads 500."""
-    work_kind, client = _lane(tmp_path, script=FAILED_ABOVE_LEDGER)
+    work_kind, client = _work_kind(tmp_path, script=FAILED_ABOVE_LEDGER)
     _submit(work_kind, client)
     assert work_kind.tick() == "failed"
     assert _last(client)[1]["cents"] == 1250
@@ -142,7 +142,7 @@ def test_a_verdict_above_the_ledger_keeps_its_own_figure(tmp_path):
 
 def test_an_unreadable_price_table_keeps_the_reported_figure(tmp_path, monkeypatch):
     monkeypatch.setenv(budget.PRICING_ENV, str(tmp_path / "absent.json"))
-    work_kind, client = _lane(tmp_path, script=FAILED_ABOVE_LEDGER)
+    work_kind, client = _work_kind(tmp_path, script=FAILED_ABOVE_LEDGER)
     _submit(work_kind, client)
     assert work_kind.tick() == "failed"
     assert _last(client)[1]["cents"] == 1250
@@ -151,10 +151,10 @@ def test_an_unreadable_price_table_keeps_the_reported_figure(tmp_path, monkeypat
 def test_config_missing_on_a_task_that_already_spent_records_that_spend(tmp_path):
     """A resumed job whose inputs went missing keeps the spend of its earlier
     attempt. MUTATION: record 0 there and this reads 0."""
-    work_kind, client = _lane(tmp_path, inputs=False)
+    work_kind, client = _work_kind(tmp_path, inputs=False)
     jid = _submit(work_kind, client)
     assert work_kind.tick() == "deferred"
-    data = work_kind.job_dir(jid) / "data"
+    data = work_kind.task_dir(jid) / "data"
     data.mkdir(parents=True, exist_ok=True)
     (data / "usage-ledger.jsonl").write_text(json.dumps(ROW) + "\n")
     work_kind._write_state(jid, retry_after=0)

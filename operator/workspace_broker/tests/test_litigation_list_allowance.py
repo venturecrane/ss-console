@@ -187,9 +187,9 @@ def test_the_reader_takes_zero_and_refuses_what_it_cannot_read():
 def test_roots_status_view_carries_the_allowance_and_a_turns_does_not(tmp_path):
     broker, _v, _l, db = _seat(tmp_path, NOW)
     _row(db, "2026-10-16T09:00:00.000Z", "delivered")
-    root = broker.handle({"action": "litigation_job_status"}, peer_pid=1, peer_uid=0)
+    root = broker.handle({"action": "litigation_task_status"}, peer_pid=1, peer_uid=0)
     assert root["list_allowance"]["used"] == 1 and root["list_allowance"]["remaining"] == 39
-    turn = broker.handle({"action": "litigation_job_status"}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID)
+    turn = broker.handle({"action": "litigation_task_status"}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID)
     assert "list_allowance" not in turn
 
 
@@ -208,7 +208,7 @@ def _submit(broker, *, uid, pid, **extra):
         "scope": {"all": True},
         "asked": {"report": "status", "report_words": "litigation status list"},
     }
-    return broker.handle({"action": "litigation_job_submit", "envelope": env, **extra}, peer_pid=pid, peer_uid=uid)
+    return broker.handle({"action": "litigation_task_submit", "envelope": env, **extra}, peer_pid=pid, peer_uid=uid)
 
 
 def test_only_root_may_mark_a_list_quoted_and_the_mark_rides_the_row(tmp_path):

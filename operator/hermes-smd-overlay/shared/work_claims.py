@@ -132,9 +132,9 @@ def unsupported_claim(text: Any, read_live: Callable[[], list[dict[str, Any]]]) 
 
 def default_live_reader() -> list[dict[str, Any]]:
     """The seat's own ledgers, through the capability broker."""
-    from shared.tasks_client import JobsBrokerClient
+    from shared.tasks_client import TasksBrokerClient
 
-    work_kinds = JobsBrokerClient()
+    work_kinds = TasksBrokerClient()
     return live_work(
         (
             work_kinds.list_all,

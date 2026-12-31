@@ -48,7 +48,7 @@ GOOD: dict[str, Any] = {
     "fly_region": "iad",
     "model": "synthetic-model",
     "machine": {"size": "shared-cpu-2x", "memory_mb": 2048, "work_memory_mb": {"medchron": 1024}},
-    "seat": {"kind": "demo", "role": "marketing", "product": "operator", "timezone": "America/Phoenix"},
+    "seat": {"kind": "demo", "role": "marketing", "timezone": "America/Phoenix"},
     "users": [{"email": "principal@example.com", "role": "principal", "full_name": "Pat Example"}],
     "personas": [
         {

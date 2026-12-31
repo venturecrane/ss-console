@@ -1,4 +1,4 @@
-"""The "set up our ..." tool (hermes-smd-lanes/library_setup.py): who asked comes
+"""The "set up our ..." tool (hermes-smd-tasks/library_setup.py): who asked comes
 from the verified email, never the model; the model gives only the kind and an
 attorney's name; a dark answer carries nothing to say; a live one carries the
 broker's sentence as given. Made-up firm."""
@@ -30,7 +30,7 @@ class _Client:
 def setup(monkeypatch):
     from tests.conftest import load_plugin
 
-    mod = load_plugin("hermes-smd-lanes").library_setup
+    mod = load_plugin("hermes-smd-tasks").library_setup
     holder: dict = {}
 
     def make(answer: dict) -> _Client:
@@ -38,7 +38,7 @@ def setup(monkeypatch):
         holder["client"] = client
         return client
 
-    monkeypatch.setattr(mod, "JobsBrokerClient", lambda: holder["client"])
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: holder["client"])
     _clear()
     yield mod, make
     _clear()
@@ -132,14 +132,14 @@ def test_the_schema_has_no_requester_field_and_the_tool_is_an_internal_write(set
 
 
 def test_the_fake_clients_methods_are_the_real_clients():
-    """The fakes below stand in for ``JobsBrokerClient``: a method they have and
+    """The fakes below stand in for ``TasksBrokerClient``: a method they have and
     it lacks would pass here and raise on a seat (the 2026-11-07 lesson)."""
     import inspect
 
-    from shared.tasks_client import JobsBrokerClient
+    from shared.tasks_client import TasksBrokerClient
 
     for name in ("library_setup_submit", "library_setup_choose"):
-        real = inspect.signature(getattr(JobsBrokerClient, name))
+        real = inspect.signature(getattr(TasksBrokerClient, name))
         assert list(real.parameters) == ["self", "envelope"], (name, real)
 
 
@@ -170,7 +170,7 @@ def choose(monkeypatch):
     ``{kind: answer}``, resting on the email's first line (None: unread), and what it was asked is kept."""
     from tests.conftest import load_plugin
 
-    mod = load_plugin("hermes-smd-lanes").library_setup
+    mod = load_plugin("hermes-smd-tasks").library_setup
 
     def run(first: dict, then: dict | None = None, answers: dict | None = None):
         client = _ChooseClient(first, then or {})
@@ -183,7 +183,7 @@ def choose(monkeypatch):
                 return reply_reader.Reading(own=own, unread=True)
             return reply_reader.Reading({k: (a, (1,)) for k, a in answers.items()}, own)
 
-        monkeypatch.setattr(mod, "JobsBrokerClient", lambda: client)
+        monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client)
         monkeypatch.setattr(mod.reply_reader, "read", read)
         return json.loads(mod.library_setup_choose({"kind": "memo", "choice": 1})), client
 
@@ -270,5 +270,5 @@ def test_a_turn_no_email_opened_chooses_nothing(choose):
 def test_the_agent_is_never_told_to_ask_the_firm_a_question():
     from tests.conftest import load_plugin
 
-    told, *_ = load_plugin("hermes-smd-lanes").library_setup.TOOLS["library_setup_choose"]
+    told, *_ = load_plugin("hermes-smd-tasks").library_setup.TOOLS["library_setup_choose"]
     assert "ask which" not in told and "could not tell which document they mean" in told

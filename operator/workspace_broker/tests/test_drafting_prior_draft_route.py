@@ -36,16 +36,16 @@ def test_an_amend_or_supplement_ask_in_a_deliverys_thread_is_still_a_revision(tm
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     prior = _deliver_set(broker, writer, FIRST, [0, 1, 2])
     env = _envelope(request_ref=REPLY, document_class=RESPONSE, request_text=ask)
-    out = call(broker, "drafting_job_submit", envelope=env)
+    out = call(broker, "drafting_task_submit", envelope=env)
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
     assert _queued(queue, out["job_id"])["revise"]["units"]
 
 
 def _deliver_naming_prior(broker, writer, ref: str, prior_job: str, prior_name: str = PRIOR_NAME) -> str:
     """A delivered response job that filed the production set (d-9) and named the special set's prior draft."""
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=ref, document_class=RESPONSE))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=ref, document_class=RESPONSE))
     jid = out["job_id"]
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
     name = "Responses to Requests for Production, Set One.docx"
     rows = [
         {"set": "Responses to Requests for Production, Set One", "drafted_by": "operator", "status": "filed",
@@ -55,7 +55,7 @@ def _deliver_naming_prior(broker, writer, ref: str, prior_job: str, prior_name: 
     ]  # fmt: skip
     delivery = {"files": [{"name": name, "size": 1002, "role": "draft"}], "cents": 300, "served_sets": rows}
     fields = {"cents": 300, "folder_id": "folder-0002", "delivery": delivery}
-    call(broker, "drafting_job_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
     meta = {"lane": "drafting", "job_id": jid, "files": [{"file_id": "d-9", "size": 1002, "sha256": "9" * 64}]}
     writer.append({"action_type": "DELIVERY_PROVEN", "actor": "workspace-broker", "actor_role": "broker",
                    "metadata": json.dumps(meta)})  # fmt: skip
@@ -68,7 +68,7 @@ def test_a_change_in_reply_reaches_the_named_prior_draft_filed_by_another_task(t
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     older = _deliver_set(broker, writer, ELSEWHERE, [1, 2])  # filed the special set (d-1) and a production (d-2)
     named = _deliver_naming_prior(broker, writer, FIRST, older)
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY, document_class=RESPONSE))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY, document_class=RESPONSE))
     assert out["accepted"] and out["revise_of"] == named
     rev = _queued(queue, out["job_id"])["revise"]
     got = {u["file_id"]: u["prior_job_id"] for u in rev["units"]}
@@ -81,7 +81,7 @@ def test_a_named_prior_draft_its_task_did_not_file_refuses_for_smd(tmp_path) -> 
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     older = _deliver_set(broker, writer, ELSEWHERE, [2])
     _deliver_naming_prior(broker, writer, FIRST, older)
-    out = call(broker, "drafting_job_submit", envelope=_envelope(request_ref=REPLY, document_class=RESPONSE))
+    out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=REPLY, document_class=RESPONSE))
     assert out["accepted"] is False and out["code"] == "prior_unidentified"
 
 

@@ -28,7 +28,7 @@ import tempfile
 from pathlib import Path
 
 OPERATOR = Path(__file__).resolve().parents[2]
-JOBS = OPERATOR / "runners" / "tasks" / "tasks"
+TASKS = OPERATOR / "runners" / "tasks" / "tasks"
 OUT = OPERATOR / "runners" / "tasks" / "tests" / "goldens" / "host_matrix_coverage.json"
 
 #: The host files, and the functions in them that decide an ending, a wake or a
@@ -74,7 +74,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--python", default=sys.executable)
     ap.add_argument("--out", default=str(OUT))
     a = ap.parse_args(argv)
-    include = ",".join(str(JOBS / h) for h in HOSTS)
+    include = ",".join(str(TASKS / h) for h in HOSTS)
     with tempfile.TemporaryDirectory() as tmp:
         data = Path(tmp) / ".coverage"
         env_cmd = [a.python, "-m", "coverage", "run", "--branch", f"--data-file={data}", f"--include={include}"]
@@ -94,7 +94,7 @@ def main(argv: list[str] | None = None) -> int:
     }
     total = {"lines": 0, "covered": 0, "branches": 0, "branches_covered": 0}
     for h in HOSTS:
-        path = JOBS / h
+        path = TASKS / h
         f = files.get(
             str(path.resolve()),
             {"missing_lines": [], "executed_lines": [], "missing_branches": [], "executed_branches": []},

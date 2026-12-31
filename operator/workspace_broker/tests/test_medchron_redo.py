@@ -37,7 +37,7 @@ def _block(old, **over):
 
 
 def _deliver(v, job_id, *, sha, pages=300, extra=None):
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=job_id, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, job_id=job_id, state="running", fields={})
     delivery = {
         "files": [{"name": "Dana Sample - Medical Chronology 09-01-26.docx", "file_id": f"f-{sha[0]}", "sha256": sha}],
         "cited_sources": {"sample": {f"d-{sha[0]}": SHA_SRC}},
@@ -45,7 +45,7 @@ def _deliver(v, job_id, *, sha, pages=300, extra=None):
     }
     return call(
         v,
-        "medchron_job_record",
+        "medchron_task_record",
         peer_uid=ROOT,
         job_id=job_id,
         state="delivered",
@@ -60,7 +60,7 @@ def _deliver(v, job_id, *, sha, pages=300, extra=None):
 
 
 def _delivered(v):
-    first = call(v, "medchron_job_submit", envelope=run_envelope(request_ref="msg-original"))
+    first = call(v, "medchron_task_submit", envelope=run_envelope(request_ref="msg-original"))
     assert first["accepted"], first
     _deliver(v, first["job_id"], sha=SHA_OLD)
     return first["job_id"]
@@ -81,7 +81,7 @@ def _redo(old, **over):
 
 def _submit_redo(v, old, peer_uid=ROOT, envelope=None, **over):
     return call(
-        v, "medchron_job_submit", peer_uid=peer_uid, envelope=envelope or {"cap_usd": 150}, redo=_redo(old, **over)
+        v, "medchron_task_submit", peer_uid=peer_uid, envelope=envelope or {"cap_usd": 150}, redo=_redo(old, **over)
     )
 
 
@@ -114,9 +114,9 @@ def test_a_redo_is_refused_from_the_gateway_and_the_agent(verbs):
     v, _db, queue = verbs
     old = _delivered(v)
     for env in ({"cap_usd": 150}, {"redo_of": old}):
-        got = call(v, "medchron_job_submit", peer_uid=AGENT_UID, envelope=env, redo=_redo(old))
+        got = call(v, "medchron_task_submit", peer_uid=AGENT_UID, envelope=env, redo=_redo(old))
         assert got["accepted"] is False and got["reason"].startswith("redo_refused:not_root: "), got
-    got = call(v, "medchron_job_submit", peer_uid=AGENT_UID, envelope={**run_envelope(), "redo_of": old})
+    got = call(v, "medchron_task_submit", peer_uid=AGENT_UID, envelope={**run_envelope(), "redo_of": old})
     assert got["accepted"] is False and "SMD's act" in got["reason"], got
     assert not [p for p in queue.glob("*.json") if p.stem != old]
 
@@ -124,7 +124,7 @@ def test_a_redo_is_refused_from_the_gateway_and_the_agent(verbs):
 def test_a_plain_run_on_the_delivered_matter_is_still_refused(verbs):
     v, _db, _queue = verbs
     _delivered(v)
-    got = call(v, "medchron_job_submit", peer_uid=ROOT, envelope=run_envelope())
+    got = call(v, "medchron_task_submit", peer_uid=ROOT, envelope=run_envelope())
     assert got["accepted"] is False and "update" in got["reason"]
 
 
@@ -133,11 +133,11 @@ def test_a_redo_must_name_a_delivered_row_for_the_same_matter_and_client(verbs):
     old = _delivered(v)
     other = call(
         v,
-        "medchron_job_submit",
+        "medchron_task_submit",
         envelope=run_envelope(matter={"id": "m-8", "number": "2026-PI-888", "title": "Other v. Other"}),
     )["job_id"]
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=other, state="running", fields={})
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=other, state="failed", fields={"reason": "x"})
+    call(v, "medchron_task_record", peer_uid=ROOT, job_id=other, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, job_id=other, state="failed", fields={"reason": "x"})
     # Not delivered.
     assert _submit_redo(v, other)["reason"].startswith("redo_refused:not_delivered: ")
     # A document the delivered job did not file.
@@ -187,9 +187,9 @@ def test_a_redo_that_holds_or_fails_never_debits_the_firms_pages(verbs):
         got = _submit_redo(v, old, handled=handled)
         assert got.get("accepted"), got
         redo = got["job_id"]
-        call(v, "medchron_job_record", peer_uid=ROOT, job_id=redo, state="running", fields={})
+        call(v, "medchron_task_record", peer_uid=ROOT, job_id=redo, state="running", fields={})
         fields = {"reason": "stopped", "pages": 320, "documents": 3, "cents": 500}
-        call(v, "medchron_job_record", peer_uid=ROOT, job_id=redo, state=ending, fields=fields)
+        call(v, "medchron_task_record", peer_uid=ROOT, job_id=redo, state=ending, fields=fields)
         conn = v._db._connect()
         conn.execute("UPDATE medchron_tasks SET state='failed' WHERE id=?", (redo,))
         conn.commit()
@@ -277,7 +277,7 @@ def test_a_redo_names_the_newest_whole_chronology_only(verbs):
     old = _delivered(v)
     # An update delivered after it: the run is no longer the newest, and the
     # update is not a whole chronology.
-    upd = call(v, "medchron_job_submit", envelope=update_envelope(ids=("d-3",)))["job_id"]
+    upd = call(v, "medchron_task_submit", envelope=update_envelope(ids=("d-3",)))["job_id"]
     _deliver(v, upd, sha="e" * 64)
     assert _submit_redo(v, old)["reason"].startswith("redo_refused:not_newest: ")
     got = _submit_redo(v, upd, old_sha256="e" * 64)
@@ -311,7 +311,7 @@ def test_the_redos_delivery_supersedes_every_live_row_for_those_clients(verbs):
     v, _db, _queue = verbs
     old = _delivered(v)
     # An older live delivered row for the same clients (a delivery recorded before).
-    other = call(v, "medchron_job_submit", envelope=run_envelope(matter={"id": "m-8", "number": "x", "title": "x"}))[
+    other = call(v, "medchron_task_submit", envelope=run_envelope(matter={"id": "m-8", "number": "x", "title": "x"}))[
         "job_id"
     ]
     _deliver(v, other, sha="f" * 64)
@@ -333,8 +333,8 @@ def test_a_chronology_delivered_after_the_redone_one_is_never_superseded(verbs):
     v, _db, _queue = verbs
     old = _delivered(v)
     redo = _submit_redo(v, old)["job_id"]
-    assert call(v, "medchron_job_status", job_id=redo)["job"]["redo_newer"] is None
-    newer = call(v, "medchron_job_submit", envelope=run_envelope(matter={"id": "m-8", "number": "x", "title": "x"}))[
+    assert call(v, "medchron_task_status", job_id=redo)["job"]["redo_newer"] is None
+    newer = call(v, "medchron_task_submit", envelope=run_envelope(matter={"id": "m-8", "number": "x", "title": "x"}))[
         "job_id"
     ]
     _deliver(v, newer, sha="f" * 64)
@@ -342,7 +342,7 @@ def test_a_chronology_delivered_after_the_redone_one_is_never_superseded(verbs):
     conn.execute("UPDATE medchron_tasks SET matter_id='m-7', created_at='2099-01-01T00:00:00Z' WHERE id=?", (newer,))
     conn.commit()
     conn.close()
-    assert call(v, "medchron_job_status", job_id=redo)["job"]["redo_newer"] == newer
+    assert call(v, "medchron_task_status", job_id=redo)["job"]["redo_newer"] == newer
     _deliver(v, redo, sha=SHA_NEW, extra=_block(old))
     assert v._db.read(old)["superseded_by"] == redo
     assert v._db.read(newer)["superseded_by"] is None
@@ -356,7 +356,7 @@ def test_the_redos_delivery_supersedes_the_old_row_for_every_update_reader(verbs
     assert v._db.read(old)["superseded_by"] == redo
     assert delivered_files(v._db, "m-7") == {"f-b": SHA_NEW}
     assert delivered_cited(v._db, "m-7") == {"sample": {"d-b": SHA_SRC}}
-    upd = call(v, "medchron_job_submit", envelope=update_envelope(ids=("d-3",)))
+    upd = call(v, "medchron_task_submit", envelope=update_envelope(ids=("d-3",)))
     assert upd["accepted"], upd
     queued = json.loads((queue / f"{upd['job_id']}.json").read_text())
     assert queued["delivered_files"] == {"f-b": SHA_NEW}
@@ -372,7 +372,7 @@ def test_a_second_delivered_record_supersedes_once_and_writes_no_credit(verbs):
     before = v._db.allowance(1000)["used"]
     redo = _submit_redo(v, old)["job_id"]
     _deliver(v, redo, sha=SHA_NEW, pages=320, extra=_block(old))
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=redo, state="delivered", fields={"pages": 320})
+    call(v, "medchron_task_record", peer_uid=ROOT, job_id=redo, state="delivered", fields={"pages": 320})
     assert v._db.list_credits() == []
     assert v._db.allowance(1000)["used"] == before
     assert v._db.read(old)["superseded_by"] == redo
@@ -382,8 +382,8 @@ def test_the_status_read_names_a_redo_for_the_seat(verbs):
     v, _db, _queue = verbs
     old = _delivered(v)
     redo = _submit_redo(v, old)["job_id"]
-    assert call(v, "medchron_job_status", job_id=redo)["job"]["redo_of"] == old
-    assert not call(v, "medchron_job_status", job_id=old)["job"].get("redo_of")
+    assert call(v, "medchron_task_status", job_id=redo)["job"]["redo_of"] == old
+    assert not call(v, "medchron_task_status", job_id=old)["job"].get("redo_of")
 
 
 def test_the_redo_reply_is_one_fixed_sentence_with_both_counts(verbs):
@@ -474,7 +474,7 @@ def test_pages_before_must_be_the_delivered_chronology_not_another_filed_file(ve
     """S3: the hash a redo names is the delivered chronology's own, never the
     records review's or the billing worksheet's that the same job filed."""
     v, _db, _queue = verbs
-    first = call(v, "medchron_job_submit", envelope=run_envelope(request_ref="msg-original"))["job_id"]
+    first = call(v, "medchron_task_submit", envelope=run_envelope(request_ref="msg-original"))["job_id"]
     review = {"name": "Dana Sample - Records Review 09-01-26.docx", "file_id": "f-r", "sha256": SHA_NEW}
     _deliver(v, first, sha=SHA_OLD, extra={"files": [
         {"name": "Dana Sample - Medical Chronology 09-01-26.docx", "file_id": "f-a", "sha256": SHA_OLD}, review,
@@ -490,7 +490,7 @@ def test_a_redo_waits_while_an_update_on_the_matter_is_unfinished_and_the_other_
     redo of the matter is."""
     v, _db, _queue = verbs
     old = _delivered(v)
-    update = call(v, "medchron_job_submit", envelope=update_envelope())
+    update = call(v, "medchron_task_submit", envelope=update_envelope())
     assert update["accepted"], update
     got = _submit_redo(v, old)
     assert got["accepted"] is False and got["reason"].startswith("redo_refused:update_active: "), got
@@ -500,10 +500,10 @@ def test_a_redo_waits_while_an_update_on_the_matter_is_unfinished_and_the_other_
     _state(v, update["job_id"], "failed")
     redo = _submit_redo(v, old)
     assert redo["accepted"], redo
-    again = call(v, "medchron_job_submit", envelope=update_envelope(ids=("d-10",)))
+    again = call(v, "medchron_task_submit", envelope=update_envelope(ids=("d-10",)))
     assert again["accepted"] is False and redo["job_id"] in again["reason"] and "redoing" in again["reason"], again
     _state(v, redo["job_id"], "failed")
-    assert call(v, "medchron_job_submit", envelope=update_envelope(ids=("d-11",)))["accepted"]
+    assert call(v, "medchron_task_submit", envelope=update_envelope(ids=("d-11",)))["accepted"]
 
 
 def test_an_update_naming_the_replaced_chronology_is_refused(verbs):
@@ -518,7 +518,7 @@ def test_an_update_naming_the_replaced_chronology_is_refused(verbs):
     def update(fid, ids):
         env = update_envelope(ids=ids)
         env["update"]["chronology_file_id"] = fid
-        return call(v, "medchron_job_submit", envelope=env)
+        return call(v, "medchron_task_submit", envelope=env)
 
     stale = update("f-a", ("d-12",))
     assert stale["accepted"] is False and "f-a" in stale["reason"] and "not the one the firm holds" in stale["reason"]
@@ -550,20 +550,20 @@ def test_the_base_record_is_root_only_and_says_when_smd_filed_by_hand(verbs):
     it cited); a hand delivery says so on its record."""
     v, _db, _queue = verbs
     old = _delivered(v)
-    base = call(v, "medchron_job_status", peer_uid=ROOT, job_id=old, redo_base=True)["job"]["redo_base"]
+    base = call(v, "medchron_task_status", peer_uid=ROOT, job_id=old, redo_base=True)["job"]["redo_base"]
     assert base["file_id"] == "f-a" and base["sha256"] == SHA_OLD and base["matter_id"] == "m-7"
     assert base["client_keys"] == ["dana sample"] and base["document_ids"] == ["d-1"]
     assert base["hand_delivered"] is False and base["cited_sources"] == {"sample": {"d-a": SHA_SRC}}
-    assert "redo_base" not in call(v, "medchron_job_status", peer_uid=AGENT_UID, job_id=old, redo_base=True)["job"]
-    hand = call(v, "medchron_job_submit", envelope=run_envelope(matter={"id": "m-8", "number": "2026-PI-888"}))[
+    assert "redo_base" not in call(v, "medchron_task_status", peer_uid=AGENT_UID, job_id=old, redo_base=True)["job"]
+    hand = call(v, "medchron_task_submit", envelope=run_envelope(matter={"id": "m-8", "number": "2026-PI-888"}))[
         "job_id"
     ]
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=hand, state="running", fields={})
-    call(v, "medchron_job_record", peer_uid=ROOT, job_id=hand, state="delivered", fields={
+    call(v, "medchron_task_record", peer_uid=ROOT, job_id=hand, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, job_id=hand, state="delivered", fields={
         "delivery": {"files": [{"name": "Dana Sample - Medical Chronology 09-02-26.docx", "file_id": "f-h", "sha256": SHA_NEW}]},
         "run": {"v": 1, "event": "hand_delivery", "by": "smd"},
     })  # fmt: skip
-    got = call(v, "medchron_job_status", peer_uid=ROOT, job_id=hand, redo_base=True)["job"]["redo_base"]
+    got = call(v, "medchron_task_status", peer_uid=ROOT, job_id=hand, redo_base=True)["job"]["redo_base"]
     assert got["hand_delivered"] is True
 
 
@@ -601,10 +601,10 @@ def test_an_envelope_keeps_its_other_incident_dates_and_refuses_a_bad_one(verbs)
     v, _db, queue = verbs
     env = run_envelope()
     env["incident"] = {**env["incident"], "dates": ["2025-06-30"]}
-    got = call(v, "medchron_job_submit", envelope=env)
+    got = call(v, "medchron_task_submit", envelope=env)
     assert got["accepted"], got
     assert json.loads((queue / f"{got['job_id']}.json").read_text())["incident"]["dates"] == ["2025-06-30"]
     env = run_envelope(matter={"id": "m-9", "number": "2026-PI-999"})
     env["incident"] = {**env["incident"], "dates": ["June 30"]}
-    got = call(v, "medchron_job_submit", envelope=env)
+    got = call(v, "medchron_task_submit", envelope=env)
     assert got["accepted"] is False and "incident.dates" in got["reason"], got

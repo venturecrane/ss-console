@@ -131,15 +131,15 @@
    ],
    [
     "pre_tool_call",
-    "hermes-smd-lanes"
-   ],
-   [
-    "pre_tool_call",
     "hermes-smd-reply"
    ],
    [
     "pre_tool_call",
     "hermes-smd-space-gate"
+   ],
+   [
+    "pre_tool_call",
+    "hermes-smd-tasks"
    ],
    [
     "pre_tool_call",
@@ -168,32 +168,52 @@
     "toolset": "corrections"
    },
    "demand_allowance": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "demand_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "demand_job_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "demand_task_status": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "demand_task_submit": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "drafting_allowance": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "drafting_job_add_to_request": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "drafting_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "drafting_job_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "drafting_task_add_to_request": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "drafting_task_status": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "drafting_task_submit": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "escalation_append": {
     "plugin": "hermes-smd-escalation",
@@ -228,20 +248,28 @@
     "toolset": "establishment"
    },
    "library_setup_choose": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "library_setup_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "litigation_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "litigation_job_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "litigation_task_status": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "litigation_task_submit": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "mail_list_attachments": {
     "plugin": "hermes-smd-mail-attachments",
@@ -256,24 +284,36 @@
     "toolset": "mail"
    },
    "medchron_allowance": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "medchron_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "medchron_job_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "medchron_task_status": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "medchron_task_submit": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "medchron_update_files": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "negotiation_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "negotiation_task_status": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "operations_request": {
     "plugin": "hermes-smd-establishment",
@@ -304,8 +344,12 @@
     "toolset": "relationship"
    },
    "records_job_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "records_task_submit": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "reply_bind": {
     "plugin": "hermes-smd-reply",
@@ -324,12 +368,12 @@
     "toolset": "email"
    },
    "staff_reassign": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "staff_reassign_move": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "voice_note_transcribe": {
     "plugin": "hermes-smd-voice-notes",
@@ -541,15 +585,15 @@
    ],
    [
     "pre_tool_call",
-    "hermes-smd-lanes"
-   ],
-   [
-    "pre_tool_call",
     "hermes-smd-reply"
    ],
    [
     "pre_tool_call",
     "hermes-smd-space-gate"
+   ],
+   [
+    "pre_tool_call",
+    "hermes-smd-tasks"
    ],
    [
     "pre_tool_call",
@@ -578,32 +622,52 @@
     "toolset": "corrections"
    },
    "demand_allowance": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "demand_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "demand_job_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "demand_task_status": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "demand_task_submit": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "drafting_allowance": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "drafting_job_add_to_request": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "drafting_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "drafting_job_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "drafting_task_add_to_request": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "drafting_task_status": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "drafting_task_submit": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "escalation_append": {
     "plugin": "hermes-smd-escalation",
@@ -638,20 +702,28 @@
     "toolset": "establishment"
    },
    "library_setup_choose": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "library_setup_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "litigation_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "litigation_job_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "litigation_task_status": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "litigation_task_submit": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "mail_list_attachments": {
     "plugin": "hermes-smd-mail-attachments",
@@ -666,24 +738,36 @@
     "toolset": "mail"
    },
    "medchron_allowance": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "medchron_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "medchron_job_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "medchron_task_status": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "medchron_task_submit": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "medchron_update_files": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "negotiation_job_status": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "negotiation_task_status": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "operations_request": {
     "plugin": "hermes-smd-establishment",
@@ -714,8 +798,12 @@
     "toolset": "relationship"
    },
    "records_job_submit": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
+   },
+   "records_task_submit": {
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "reply_bind": {
     "plugin": "hermes-smd-reply",
@@ -734,12 +822,12 @@
     "toolset": "email"
    },
    "staff_reassign": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "staff_reassign_move": {
-    "plugin": "hermes-smd-lanes",
-    "toolset": "lanes"
+    "plugin": "hermes-smd-tasks",
+    "toolset": "tasks"
    },
    "voice_note_transcribe": {
     "plugin": "hermes-smd-voice-notes",
@@ -955,10 +1043,6 @@
    ],
    [
     "pre_tool_call",
-    "hermes-smd-lanes"
-   ],
-   [
-    "pre_tool_call",
     "hermes-smd-record-store"
    ],
    [
@@ -968,6 +1052,10 @@
    [
     "pre_tool_call",
     "hermes-smd-space-gate"
+   ],
+   [
+    "pre_tool_call",
+    "hermes-smd-tasks"
    ],
    [
     "pre_tool_call",
@@ -1317,10 +1405,6 @@
    ],
    [
     "pre_tool_call",
-    "hermes-smd-lanes"
-   ],
-   [
-    "pre_tool_call",
     "hermes-smd-record-store"
    ],
    [
@@ -1330,6 +1414,10 @@
    [
     "pre_tool_call",
     "hermes-smd-space-gate"
+   ],
+   [
+    "pre_tool_call",
+    "hermes-smd-tasks"
    ],
    [
     "pre_tool_call",
@@ -1683,10 +1771,6 @@
    ],
    [
     "pre_tool_call",
-    "hermes-smd-lanes"
-   ],
-   [
-    "pre_tool_call",
     "hermes-smd-record-store"
    ],
    [
@@ -1696,6 +1780,10 @@
    [
     "pre_tool_call",
     "hermes-smd-space-gate"
+   ],
+   [
+    "pre_tool_call",
+    "hermes-smd-tasks"
    ],
    [
     "pre_tool_call",
@@ -2061,15 +2149,15 @@
    ],
    [
     "pre_tool_call",
-    "hermes-smd-lanes"
-   ],
-   [
-    "pre_tool_call",
     "hermes-smd-reply"
    ],
    [
     "pre_tool_call",
     "hermes-smd-space-gate"
+   ],
+   [
+    "pre_tool_call",
+    "hermes-smd-tasks"
    ],
    [
     "pre_tool_call",
@@ -2407,10 +2495,6 @@
    ],
    [
     "pre_tool_call",
-    "hermes-smd-lanes"
-   ],
-   [
-    "pre_tool_call",
     "hermes-smd-record-store"
    ],
    [
@@ -2420,6 +2504,10 @@
    [
     "pre_tool_call",
     "hermes-smd-space-gate"
+   ],
+   [
+    "pre_tool_call",
+    "hermes-smd-tasks"
    ],
    [
     "pre_tool_call",
@@ -2769,15 +2857,15 @@
    ],
    [
     "pre_tool_call",
-    "hermes-smd-lanes"
-   ],
-   [
-    "pre_tool_call",
     "hermes-smd-reply"
    ],
    [
     "pre_tool_call",
     "hermes-smd-space-gate"
+   ],
+   [
+    "pre_tool_call",
+    "hermes-smd-tasks"
    ],
    [
     "pre_tool_call",

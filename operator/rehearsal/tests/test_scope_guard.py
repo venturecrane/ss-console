@@ -92,7 +92,7 @@ def test_reserved_domains_are_nameable_in_prose_but_never_drivable() -> None:
 @pytest.mark.parametrize("kind", sorted(scope.REFUSED_SEAT_KINDS))
 def test_a_client_or_production_seat_is_refused_by_kind(kind: str) -> None:
     with pytest.raises(scope.ScopeViolation) as excinfo:
-        scope.assert_seat_drivable("some-seat", {"seat": {"kind": kind, "product": "operator"}})
+        scope.assert_seat_drivable("some-seat", {"seat": {"kind": kind}})
     assert kind in str(excinfo.value)
 
 
@@ -106,7 +106,7 @@ def test_an_unclassified_seat_is_refused_rather_than_permitted() -> None:
 
 @pytest.mark.parametrize("kind", sorted(scope.DRIVABLE_SEAT_KINDS))
 def test_a_rig_seat_is_allowed(kind: str) -> None:
-    scope.assert_seat_drivable("rig", {"seat": {"kind": kind, "product": "operator"}})
+    scope.assert_seat_drivable("rig", {"seat": {"kind": kind}})
 
 
 def test_the_real_client_seats_in_this_repo_are_all_refused() -> None:

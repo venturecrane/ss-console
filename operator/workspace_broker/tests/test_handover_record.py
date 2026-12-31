@@ -1,4 +1,4 @@
-"""The Record says a handed-over request was started and its documents filed (``handover_record.py``), once each and
+"""The Record says a handed-over request was started and its documents filed (``handed_record.py``), once each and
 only when true. Real intake, claim, delivery, reply and ledgers; every value is invented."""
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import pytest
 
 from shared import runtime_read
 
-from workspace_broker import handover, handover_record, handover_return, handover_settle, smd_owed
+from workspace_broker import handover, handed_record, handover_return, handover_settle, smd_owed
 from workspace_broker.chain import verify_chain
 from workspace_broker.handover_return import Refused
 from workspace_broker.tests import test_litigation_verbs as lv
@@ -34,14 +34,14 @@ from workspace_broker.tests.test_request_tasks import (  # noqa: F401 - pytest f
     _want,
     on,
 )
-from workspace_broker.work_kinds import LANE_SKILL
+from workspace_broker.work_kinds import KIND_SKILL
 
 #: What the seat serves the portal for one handed-over request; tests/activity-handed-request.test.ts reads the lines
 #: the portal shows for exactly this.
 SERVED = Path(__file__).resolve().parents[3] / "tests/fixtures/record-handed-request.json"
 ROOT = {"peer_pid": 1, "peer_uid": 0}
 TASK = "01JAAAAAAAAAAAAAAAAAAAAAAA"
-OURS = (handover_record.STARTED, handover_record.FILED)
+OURS = (handed_record.STARTED, handed_record.FILED)
 
 
 @pytest.fixture
@@ -84,7 +84,7 @@ def test_the_first_claim_is_one_start_of_its_kind_on_its_matter(db, lane) -> Non
     for _ in range(3):
         handover_return.read_row(db, owed)
     said = {"owed_id": owed, "work_kind": lane, "tasks": 1}
-    assert _entries(db) == [(handover_record.STARTED, LANE_SKILL[lane], HARLAN, said)]
+    assert _entries(db) == [(handed_record.STARTED, KIND_SKILL[lane], HARLAN, said)]
 
 
 def test_released_held_staged_and_taken_again_is_still_one_start(db) -> None:
@@ -93,14 +93,14 @@ def test_released_held_staged_and_taken_again_is_still_one_start(db) -> None:
     handover_return.answered(db, owed, reclaim=True)
     handover_settle.stage(db, owed)
     handover_return.read_row(db, owed)
-    assert _actions(db) == [handover_record.STARTED]
+    assert _actions(db) == [handed_record.STARTED]
 
 
 def test_a_request_of_no_kind_the_seat_has_is_a_start_with_none(db) -> None:
     assert smd_owed.owe_not_fulfilled(db, lambda _r: "row", GRAPH_ID, "looking_into") is True
     (row,) = _rows(db)
     handover_return.read_row(db, row["id"])
-    assert _entries(db) == [(handover_record.STARTED, None, None, {"owed_id": row["id"], "work_kind": "", "tasks": 1})]
+    assert _entries(db) == [(handed_record.STARTED, None, None, {"owed_id": row["id"], "work_kind": "", "tasks": 1})]
 
 
 def test_a_matter_that_is_only_the_seats_guess_is_not_said(db) -> None:
@@ -125,9 +125,9 @@ def test_a_stopped_seat_tasks_request_has_its_start_already_and_its_filing_is_st
     handover_return.read_row(db, row["id"])
     assert _entries(db) == []
     _deliver(db, row["id"], _file(None))
-    lane = {v: k for k, v in handover.TASK_KINDS.items()}.get(kind, "")
+    work_kind = {v: k for k, v in handover.TASK_KINDS.items()}.get(kind, "")
     ((action, skill, _m, said),) = _entries(db)
-    assert (action, skill, said["work_kind"]) == (handover_record.FILED, LANE_SKILL.get(lane), lane)
+    assert (action, skill, said["work_kind"]) == (handed_record.FILED, KIND_SKILL.get(work_kind), work_kind)
 
 
 # -- the filing ---------------------------------------------------------------------------------------
@@ -141,7 +141,7 @@ def test_a_delivery_that_filed_documents_is_one_entry_with_how_many(db, n) -> No
     assert _deliver(db, owed, *files)["delivered"] is True
     assert _deliver(db, owed, *files)["code"] == "already_delivered"
     said = {"owed_id": owed, "work_kind": "drafting", "files": n, "task": handover.FIRST_TASK}
-    assert _entries(db)[1:] == [(handover_record.FILED, "document-drafter", HARLAN, said)]
+    assert _entries(db)[1:] == [(handed_record.FILED, "document-drafter", HARLAN, said)]
 
 
 def test_a_chronology_and_its_page_debit_are_written_with_the_entry(db) -> None:
@@ -149,7 +149,7 @@ def test_a_chronology_and_its_page_debit_are_written_with_the_entry(db) -> None:
     handover_return.read_row(db, owed)
     with pytest.raises(Refused):
         _deliver(db, owed, _file(None))  # no page record: nothing recorded, so nothing said
-    assert _actions(db) == [handover_record.STARTED]
+    assert _actions(db) == [handed_record.STARTED]
     _deliver(db, owed, _file(None), chron=CHRON)
     assert _entries(db)[1][1] == "medical-chronology-maintainer" and len(_rows(db, "medchron_tasks")) == 1
 
@@ -162,7 +162,7 @@ def test_a_request_claimed_before_this_release_still_says_what_it_filed(db) -> N
     conn.close()
     handover_return.read_row(db, owed)
     _deliver(db, owed, _file(None))
-    assert _actions(db) == [handover_record.FILED]
+    assert _actions(db) == [handed_record.FILED]
 
 
 def test_an_answer_a_quiet_ending_and_a_could_not_file_nothing_and_say_nothing(db, monkeypatch) -> None:
@@ -176,7 +176,7 @@ def test_an_answer_a_quiet_ending_and_a_could_not_file_nothing_and_say_nothing(d
         owed = _open(db, ref=ref)
         handover_return.read_row(db, owed)
         end(owed)
-    assert _actions(db) == [handover_record.STARTED] * 3
+    assert _actions(db) == [handed_record.STARTED] * 3
 
 
 # -- one email, several documents -----------------------------------------------------------------------
@@ -190,7 +190,7 @@ def test_several_documents_are_one_start_and_one_filing_for_each_matter_and_kind
     memo, demand = handover_return.read_row(db, row["id"])["tasks"]
     _deliver(db, row["id"], _file(memo["id"], 1), _file(demand["id"], 2), _file(memo["id"], 3))
     start, *filings = _entries(db)
-    assert start == (handover_record.STARTED, None, None, {"owed_id": row["id"], "work_kind": "", "tasks": 2})
+    assert start == (handed_record.STARTED, None, None, {"owed_id": row["id"], "work_kind": "", "tasks": 2})
     assert [(e[1], e[2], e[3]["files"], e[3]["task"]) for e in filings] == [
         ("document-drafter", HARLAN, 2, memo["id"]),
         ("demand-letter-drafter", ORTEGA, 1, demand["id"]),
@@ -267,7 +267,7 @@ def test_a_delivery_stands_whole_when_its_entry_cannot_be_written(db, caplog) ->
     assert len(_rows(db, "medchron_tasks")) == 1 and "was not written" in caplog.text
     _mend(db)
     assert _deliver(db, owed, _file(None), chron=CHRON)["code"] == "already_delivered"
-    assert _actions(db) == [handover_record.STARTED] and verify_chain(_rows(db, "audit_log"))["ok"] is True
+    assert _actions(db) == [handed_record.STARTED] and verify_chain(_rows(db, "audit_log"))["ok"] is True
 
 
 @pytest.mark.parametrize("harm", ["DROP TABLE audit_log", "ROLLBACK trigger", "corrupt page"])
@@ -302,7 +302,7 @@ def test_a_delivery_that_fails_is_never_said_filed(db, monkeypatch) -> None:
     monkeypatch.setattr(handover_return, "_rule_reply_unsent", broken)
     with pytest.raises(sqlite3.OperationalError):
         _deliver(db, owed, _file(None))
-    assert _actions(db) == [handover_record.STARTED] and _rows(db)[0]["closed_at"] is None
+    assert _actions(db) == [handed_record.STARTED] and _rows(db)[0]["closed_at"] is None
 
 
 # -- through the broker's own verbs, to what the portal is served -----------------------------------------
@@ -322,23 +322,23 @@ def _verb(broker, action: str, **ask) -> dict:
 
 def _finish(broker, owed: str, *files: dict) -> dict:
     ask = {"owed_id": owed, "form": "new_document", "files": list(files), "message": "The memo is on the matter."}
-    return _verb(broker, "handover_deliver", **ask)
+    return _verb(broker, "handed_deliver", **ask)
 
 
 def _reply(broker, owed: str) -> dict:
-    return _verb(broker, "job_note_send", kind="handover_job", job_id=owed)
+    return _verb(broker, "task_note_send", kind="handover_job", job_id=owed)
 
 
 def test_a_handed_request_from_claim_to_reply_as_the_portal_is_served_it(firm) -> None:
     broker, box, db = firm
     owed = _open(db)
-    assert _verb(broker, "handover_row", owed_id=owed)["ok"] is True
+    assert _verb(broker, "handed_row", owed_id=owed)["ok"] is True
     assert _finish(broker, owed, _file(None, 1), _file(None, 2)) == {"ok": True, "delivered": True}
     assert _reply(broker, owed)["outcome"] == "sent" and len(box.replies()) == 1
     rows = _rows(db, "audit_log")
     assert verify_chain(rows)["ok"] is True
     page = runtime_read._read_audit_log(db, None, 50)["entries"][::-1]
-    after = next(i for i, e in enumerate(page) if e["action"] == handover_record.STARTED)
+    after = next(i for i, e in enumerate(page) if e["action"] == handed_record.STARTED)
     fixed = [{**e, "id": f"entry-{n}", "ts": "2026-12-30T18:00:00.000Z"} for n, e in enumerate(page[after:])]
     assert fixed == json.loads(SERVED.read_text())["entries"]
 
@@ -346,7 +346,7 @@ def test_a_handed_request_from_claim_to_reply_as_the_portal_is_served_it(firm) -
 def test_a_reply_that_fails_leaves_the_documents_said_filed_once(firm) -> None:
     broker, box, db = firm
     owed = _open(db)
-    _verb(broker, "handover_row", owed_id=owed)
+    _verb(broker, "handed_row", owed_id=owed)
     box.post_status = 503
     _finish(broker, owed, _file(None))
     assert _reply(broker, owed)["outcome"] != "sent"
@@ -361,7 +361,7 @@ def test_a_record_that_refuses_an_entry_still_finishes_the_request_and_answers_o
     broker, box, db = firm
     owed = _open(db)
     _break(db, on_action)
-    assert _verb(broker, "handover_row", owed_id=owed)["ok"] is True
+    assert _verb(broker, "handed_row", owed_id=owed)["ok"] is True
     assert _finish(broker, owed, _file(None)) == {"ok": True, "delivered": True}
     assert _reply(broker, owed)["outcome"] == "sent" and len(box.replies()) == 1
     assert _actions(db) == [a for a in OURS if a != on_action]
@@ -374,7 +374,7 @@ def test_a_record_locked_past_the_wait_is_asked_again_and_the_request_is_answere
     broker, box, db = firm
     owed = _open(db)
     if at == "delivery":
-        _verb(broker, "handover_row", owed_id=owed)
+        _verb(broker, "handed_row", owed_id=owed)
     before = (_rows(db), _actions(db))
     real = smd_owed._connect
 
@@ -391,7 +391,7 @@ def test_a_record_locked_past_the_wait_is_asked_again_and_the_request_is_answere
     other.rollback()
     other.close()
     assert (_rows(db), _actions(db)) == before
-    _verb(broker, "handover_row", owed_id=owed)
+    _verb(broker, "handed_row", owed_id=owed)
     assert _finish(broker, owed, _file(None))["delivered"] is True
     assert _reply(broker, owed)["outcome"] == "sent" and len(box.replies()) == 1
     assert _actions(db) == list(OURS)

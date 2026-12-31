@@ -455,10 +455,10 @@ def test_payload_sends_scheduler_fields_including_falsy_values():
         uptime_seconds=None,
         version=None,
         scheduler_ok=False,
-        scheduler_job_count=0,
+        scheduler_routine_count=0,
     )
     assert p["scheduler_ok"] == 0
-    assert p["scheduler_job_count"] == 0
+    assert p["scheduler_routine_count"] == 0
     assert "scheduler_max_overdue_seconds" not in p
     p2 = hb.build_payload(
         heartbeat_ts="2026-07-24T00:00:00Z",
@@ -468,7 +468,7 @@ def test_payload_sends_scheduler_fields_including_falsy_values():
         version=None,
     )
     assert "scheduler_ok" not in p2
-    assert "scheduler_job_count" not in p2
+    assert "scheduler_routine_count" not in p2
 
 
 def test_tick_carries_scheduler_check_result():
@@ -478,7 +478,7 @@ def test_tick_carries_scheduler_check_result():
     em._tick()
     p = _last_payload(calls)
     assert p["scheduler_ok"] == 1
-    assert p["scheduler_job_count"] == 4
+    assert p["scheduler_routine_count"] == 4
     assert p["scheduler_max_overdue_seconds"] == 1234
 
 
@@ -502,7 +502,7 @@ def test_scheduler_check_crash_debounces_then_reports_not_omits():
     em._tick()  # failure 3 -> debounce reached, report ok=0
     p = _last_payload(calls)
     assert p["scheduler_ok"] == 0
-    assert p["scheduler_job_count"] == 7  # last-good count carried
+    assert p["scheduler_routine_count"] == 7  # last-good count carried
     assert "scheduler_max_overdue_seconds" not in p
 
 
@@ -2013,7 +2013,7 @@ def test_no_index_or_no_match_links_nothing_and_leaves_no_hint(tmp_path):
 
 def test_a_status_miss_pages_as_no_such_task(tmp_path):
     def build(led):
-        _call(led, _ts(2), "demand_job_status", "error", error_type="no such job")
+        _call(led, _ts(2), "demand_task_status", "error", error_type="no such job")
 
     facts = _shortfalls(tmp_path, build)
     assert facts.count == 1 and facts.events[0]["code"] == "no_such_job"
@@ -2900,7 +2900,7 @@ def test_an_unknown_work_kind_rides_as_the_proof_tool(tmp_path):
 
 
 def test_the_proof_vocabulary_matches_the_broker_list():
-    """Pinned to ss-console ``workspace_broker/delivery_proof.py`` CODES / LANES
+    """Pinned to ss-console ``workspace_broker/delivery_proof.py`` CODES / WORK_KINDS
     at ss-console#3152 (the six *_held/stage_refused codes at ss-console#3176). A code added there and not here rides as
     ``proof:other`` (paged, but unnamed); update both together."""
     assert hb.DELIVERY_PROOF_CODES == {
@@ -2983,7 +2983,6 @@ _GUIDE_YAML = """
 customer_id: smd-guide
 seat:
   kind: internal
-  product: operator
   role: guide
 sender_enrollment:
   enabled: true

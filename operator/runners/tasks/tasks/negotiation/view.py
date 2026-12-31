@@ -2,7 +2,7 @@
 the matters, their tabs and who is known on them, and each document to read with its text (``doc_text``).
 Read only. Two ways to choose the documents:
 
-* A RUN (``job_view``): the slot's new files by each matter's cursor (``scan``): the offer papers,
+* A RUN (``task_view``): the slot's new files by each matter's cursor (``scan``): the offer papers,
   at most ``scan.MAX_DOCS``, and the other new emails, for a look alone (``look``), at most ``look.MOST``.
 * GIVEN DOCUMENTS (``given_view``), for a hold-and-check run only, with no job: exactly the files named
   (``--files``), or every file the lane's state holds for SMD or keeps new (``--held``: ``held.json`` and
@@ -214,7 +214,7 @@ def _fill(
     return v
 
 
-def job_view(
+def task_view(
     lane: Any,
     env: dict[str, Any],
     seat: Any,
@@ -332,7 +332,7 @@ def given_view(
             skipped.append((mid, type(exc).__name__))
             continue
         if hits:
-            cursor, moved = arrivals.cursor(scan_mod.LANE, mid, data=state), state_mod.moves(state).get(mid) or []
+            cursor, moved = arrivals.cursor(scan_mod.WORK_KIND, mid, data=state), state_mod.moves(state).get(mid) or []
             matters[mid] = scan_mod.Matter(row, files, cursor, moved=set(moved))
             found += [(mid, f) for f in hits]
     found.sort(key=lambda x: scan_mod.saved_key(x[1]))
@@ -343,7 +343,7 @@ def given_view(
 
 
 def env_of_seat(lane: Any) -> dict[str, Any]:
-    """What a run's envelope would carry, from the broker's root view (``negotiation_job_status``
+    """What a run's envelope would carry, from the broker's root view (``negotiation_task_status``
     ``settings``), for a hold-and-check run that has no job."""
     return {**lane.broker.settings(), "seed_saved_before": ""}
 
@@ -431,7 +431,7 @@ __all__ = [
     "held_ids",
     "held_index",
     "in_order",
-    "job_view",
+    "task_view",
     "read_doc",
     "refresh_tabs",
     "shown",

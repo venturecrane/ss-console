@@ -71,7 +71,7 @@ def audited(firm: Firm, action: str) -> dict[str, Any]:
 
 
 def record(firm: Firm, job: str, state: str, **fields: Any) -> dict[str, Any]:
-    req = {"action": "litigation_job_record", "job_id": job, "state": state, "fields": fields}
+    req = {"action": "litigation_task_record", "job_id": job, "state": state, "fields": fields}
     return firm.broker.handle(req, peer_pid=1, peer_uid=0)
 
 
@@ -206,7 +206,7 @@ def test_a_move_queued_before_moves_waited_for_a_yes_never_starts(firm: Firm) ->
     assert [json.loads(m)["code"] for (m,) in told] == ["job_stopped"]  # SMD is told once
     with pytest.raises(ValueError, match="nobody was shown its list"):
         firm.broker.handle(
-            {"action": "litigation_job_resume", "job_id": task, "reason": "again"}, peer_pid=1, peer_uid=0
+            {"action": "litigation_task_resume", "job_id": task, "reason": "again"}, peer_pid=1, peer_uid=0
         )
     assert firm.ask(MOVE_ALL, ALL)["accepted"] is True  # and nothing waits behind it
 
@@ -217,9 +217,9 @@ def test_the_seat_ends_such_a_move_and_tries_it_again_only_if_the_broker_was_awa
 ) -> None:
     task = firm.ask(MOVE_ALL, ALL)["job_id"]
     work_kind = firm.lane
-    work_kind.job_dir(task).mkdir(parents=True)
+    work_kind.task_dir(task).mkdir(parents=True)
     spec = {k: v for k, v in json.loads(firm.job(task)["reassign_json"]).items() if k != "approved"}
-    (work_kind.job_dir(task) / "envelope.json").write_text(json.dumps({"report": "reassign", "reassign": spec}))
+    (work_kind.task_dir(task) / "envelope.json").write_text(json.dumps({"report": "reassign", "reassign": spec}))
     if answers:
         conn = sqlite3.connect(firm.db)
         conn.execute("UPDATE litigation_tasks SET reassign_json=? WHERE id=?", (json.dumps(spec), task))
@@ -231,7 +231,7 @@ def test_the_seat_ends_such_a_move_and_tries_it_again_only_if_the_broker_was_awa
                 record(firm, task, "running")
         raise BrokerError("refused")
 
-    monkeypatch.setattr(work_kind, "_write_job", lambda _id: work_kind.job_dir(task))
+    monkeypatch.setattr(work_kind, "_write_job", lambda _id: work_kind.task_dir(task))
     monkeypatch.setattr(work_kind.broker, "record", refused)
     monkeypatch.setattr(work_kind.broker, "status", lambda _id: firm.job(task), raising=False)
     assert work_kind._start(task) is None
@@ -242,7 +242,7 @@ def test_an_older_yes_is_not_resumed_after_a_newer_request(firm: Firm) -> None:
     old = firm.yes(firm.list_for(MOVE_ALL, ALL))["job_id"]
     record(firm, old, "running")
     record(firm, old, "failed", reason="unexpected: the seat went away")
-    resume = {"action": "litigation_job_resume", "job_id": old, "reason": "the seat is back"}
+    resume = {"action": "litigation_task_resume", "job_id": old, "reason": "the seat is back"}
     assert firm.broker.handle(resume, peer_pid=1, peer_uid=0)["ok"] is True
     firm.list_for(LOPEZ, LOPEZ_ASKED)
     with pytest.raises(ValueError, match="was asked for since"):
@@ -289,7 +289,7 @@ def test_a_list_that_came_without_its_cases_is_an_ordinary_stop(firm: Firm) -> N
     record(firm, task, "held", reason="awaiting_go: the list of 4 case(s) waits for a yes")
     sent = len(firm.box.bodies)
     out = firm.broker.handle(
-        {"action": "job_note_send", "kind": "litigation_job", "job_id": task}, peer_pid=1, peer_uid=0
+        {"action": "task_note_send", "kind": "litigation_job", "job_id": task}, peer_pid=1, peer_uid=0
     )
     assert out["outcome"] == "not_owed" and out["stop_class"] == "held" and len(firm.box.bodies) == sent
 
@@ -335,7 +335,7 @@ def test_the_workspaces_run_with_no_verdict_sends_its_writes(tmp_path) -> None:
     def silent(*_a: Any, **_k: Any) -> Any:
         return SimpleNamespace(stdout="", returncode=-9)
 
-    out = litigation_sitting.run_child(tmp_path, r.job.job_dir, "01J", "", 60.0, silent, {})
+    out = litigation_sitting.run_child(tmp_path, r.job.task_dir, "01J", "", 60.0, silent, {})
     assert out["reason"].startswith("no_verdict") and [w["path"] for w in out["writes"]] == [f"/matters/{mid(1)}"]
 
 

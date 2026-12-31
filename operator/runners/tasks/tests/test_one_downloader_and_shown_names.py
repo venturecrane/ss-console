@@ -66,7 +66,7 @@ def test_each_work_kind_mints_by_its_own_declared_policy(sleeps: list[float]) ->
     assert sleeps == [5.0] and said == ["MINT FAIL (boom); retrying once"]
     sleeps.clear()
     said.clear()
-    got = matter_pull.mint(_Seat(mint_fails=2), "m", ["a"], said.append, matter_pull.LANES)
+    got = matter_pull.mint(_Seat(mint_fails=2), "m", ["a"], said.append, matter_pull.WORK_KINDS)
     assert got == {"a": {"id": "a", "error": "mint failed twice"}}
     assert sleeps == [2.0, 4.0] and len(said) == 2
     assert matter_pull.mint(_Seat(mint_fails=1), "m", ["a"], said.append)["a"]["url"]

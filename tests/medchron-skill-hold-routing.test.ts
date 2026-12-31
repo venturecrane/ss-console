@@ -42,7 +42,7 @@ describe('medical-chronology-maintainer: DELIVER replies through the bound reply
 
   it('sends nothing on a failed or held task and reads the task once', () => {
     expect(flat).toMatch(
-      /outcome is `failed` or `held`[^]*Send NOTHING to anyone[^]*`medchron_job_status`/
+      /outcome is `failed` or `held`[^]*Send NOTHING to anyone[^]*`medchron_task_status`/
     )
   })
 
@@ -126,7 +126,7 @@ describe('medical-chronology-maintainer: a refused submission never leaves the k
 
   it('reads the task a duplicate refusal names instead of escalating', () => {
     expect(run).toMatch(
-      /duplicate refusal that names a job[^]*`medchron_job_status` with that `job_id`/
+      /duplicate refusal that names a job[^]*`medchron_task_status` with that `job_id`/
     )
   })
 

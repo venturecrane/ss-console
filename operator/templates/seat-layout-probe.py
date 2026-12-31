@@ -15,7 +15,7 @@ THREE THINGS, against the image's /app/seat-layout.generated.json:
 
 1. Each declared path with an ``expect`` holds: ``present`` exists with its
    ``kind``; ``absent`` does not exist; ``lazy`` may be missing but has its kind
-   when it exists. A ``when: lanes`` path is judged only on a seat that runs a
+   when it exists. A ``when: work_kinds`` path is judged only on a seat that runs a
    job lane, decided the way the self-test decides it (shared.capabilities).
 2. Each install tree whose interpreter is on the seat imports its own generated
    ``seat_layout`` and agrees with the image on every id both declare. A tree
@@ -33,7 +33,7 @@ this checkout's probe against it.
 JSON, for a before/after comparison around a release. It judges nothing.
 
 FALSIFIER: move a declared directory, plant /opt/data/customer.yaml, give one
-tree's module a different value, or start a process with JOBS_DATA_DIR pointing
+tree's module a different value, or start a process with TASKS_DATA_DIR pointing
 elsewhere, and this exits 1 naming it. operator/templates/tests/test_selftest.py
 plants each one.
 
@@ -77,7 +77,7 @@ def _work_kinds_run(paths: dict) -> bool:
     try:
         done = subprocess.run(  # noqa: S603 - the seat's own interpreter and module
             # nosemgrep: python.lang.security.audit.dangerous-subprocess-use-tainted-env-args.dangerous-subprocess-use-tainted-env-args - fixed argv and no shell; the one env-derived token, SMD_SEAT_ROOT, is unset on a seat and set only by the self-test fixtures to a tmp tree
-            [f"{ROOT}{HERMES_PYTHON3}", "-I", "-m", "shared.capabilities", "lanes", f"{ROOT}{yaml_path}"],
+            [f"{ROOT}{HERMES_PYTHON3}", "-I", "-m", "shared.capabilities", "work-kinds", f"{ROOT}{yaml_path}"],
             capture_output=True,
             text=True,
             timeout=TIMEOUT_S,
@@ -109,7 +109,7 @@ def check_paths(paths: dict) -> list[str]:
     for pid, spec in paths.items():
         if not spec.get("expect"):
             continue
-        if spec.get("when") == "lanes":
+        if spec.get("when") == "work_kinds":
             work_kinds = _work_kinds_run(paths) if work_kinds is None else work_kinds
             if not work_kinds:
                 continue

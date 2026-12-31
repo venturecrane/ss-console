@@ -557,7 +557,7 @@ class FakeSeat:
 
         tasks = self._tasks(row)
         made = {f.get("task") or tasks[0]["id"] for f in record.get("files") or []}
-        if record["form"] == "answer" or not any(t["lane"] == own.LANE and t["id"] in made for t in tasks):
+        if record["form"] == "answer" or not any(t["lane"] == own.WORK_KIND and t["id"] in made for t in tasks):
             return ""
         try:
             own.pages(record.get(_block_name()))

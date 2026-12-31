@@ -183,7 +183,7 @@ def subject_of(ref: str) -> str:
 
 
 def gate(
-    job_dir: Path,
+    task_dir: Path,
     rec: dict[str, Any],
     files: list[dict[str, Any]],
     *,
@@ -198,7 +198,7 @@ def gate(
     if not notify:
         return {"email": NO_EMAIL}
     try:
-        env = json.loads((Path(job_dir) / "envelope.json").read_text(encoding="utf-8"))
+        env = json.loads((Path(task_dir) / "envelope.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise Refused(f"--notify needs the job's envelope ({exc}); nothing was written") from exc
     matter_id = matter_id_of(env)

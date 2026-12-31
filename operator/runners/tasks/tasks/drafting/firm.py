@@ -107,7 +107,7 @@ from .forms import policy as form_policy
 from .rulebook import book as phrase_book
 from .verify import config as verify_config
 
-ENV_DIR = "JOBS_DRAFTING_INPUTS"
+ENV_DIR = "TASKS_DRAFTING_INPUTS"
 DEFAULT_DIR = seat_layout.DRAFTING_INPUTS
 CONFIG_NAME = "drafting-firm.yaml"
 

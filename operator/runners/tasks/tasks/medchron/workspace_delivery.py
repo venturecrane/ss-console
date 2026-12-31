@@ -29,7 +29,7 @@ from ..work_kind_proof import WORKSPACE_STATE
 from ..proof import readback
 from . import allowance
 
-WORKRUNNER = WORKSPACE_STATE
+DOCUMENT_DELIVERABLES = WORKSPACE_STATE
 #: The code a delivery past the allowance with no approval is refused under.
 OVER_ALLOWANCE = "over_allowance_unapproved"
 
@@ -39,7 +39,7 @@ def _already_covered(d: Any, env: dict[str, Any], read: dict[str, int]) -> list[
     matter_id = str((env.get("matter") or {}).get("id") or "")
     if not matter_id:
         raise Refused("the job's envelope names no matter id; an update's new pages cannot be checked")
-    got = hand_delivery.client(d)._request({"action": "medchron_job_status", "matter_id": matter_id})
+    got = hand_delivery.client(d)._request({"action": "medchron_task_status", "matter_id": matter_id})
     before = set((got.get("matter") or {}).get("covered_document_ids") or [])
     return sorted(before & set(read))
 
@@ -49,7 +49,7 @@ def _within_allowance(d: Any, job_id: str, pages: int) -> None:
     the pages SMD approved for this job; refused under ``OVER_ALLOWANCE`` otherwise."""
     state = d.broker.allowance(exclude_job_id=job_id)
     left = int(state.get("remaining") or 0) if state.get("authored") else 0
-    approved = allowance.approved_pages(d.job_dir(job_id))
+    approved = allowance.approved_pages(d.task_dir(job_id))
     if pages > left + approved:
         raise Refused(
             f"{OVER_ALLOWANCE}: the delivery read {pages:,} pages and the cycle has {left:,} left with "
@@ -66,8 +66,8 @@ def row(
         job_id,
         noun="chronology",
         recordable=frozenset(),
-        resumable_daemon=frozenset({WORKRUNNER}),
-        refused_why="the work runner records a delivery only for a job the firm's workspace took",
+        resumable_daemon=frozenset({DOCUMENT_DELIVERABLES}),
+        refused_why="the Document Deliverables System records a delivery only for a job the firm's workspace took",
         requester_keys=("requested_by", "request_ref"),
         reply_kind="medchron_job",
         finishable=same,
@@ -76,14 +76,14 @@ def row(
     if got.get("state") == "delivered":
         return got  # this tool's own write, cut short: the checks below held when it landed
     reason = str(got.get("reason") or "")
-    if not reason.startswith(WORKRUNNER):
+    if not reason.startswith(DOCUMENT_DELIVERABLES):
         raise Refused(f"job {job_id} is running but not in the firm's workspace (no workrunner reason)")
     if reason.startswith(allowance.WORKSPACE_WAITING):
         raise Refused(f"job {job_id} waits on SMD's approval of pages past the allowance; nothing was written")
     cents = int(got.get("cents") or 0)
     if cents > 0 and cents != st.get("cents"):
         raise Refused(
-            f"job {job_id} carries a cost the work runner did not record ({cents:,} cents); its delivery "
+            f"job {job_id} carries a cost the Document Deliverables System did not record ({cents:,} cents); its delivery "
             "would replace it. Nothing was written"
         )
     twice = _already_covered(d, env, fields["delivery"]["pages_read"]) if update else []
@@ -102,7 +102,7 @@ def gate(d: Any, job_id: str, files: list[dict[str, Any]], *, notify: bool, seat
     if not notify:
         return {"email": hand_notify.NO_EMAIL}
     try:
-        env = json.loads((d.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        env = json.loads((d.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise Refused(f"--notify needs the job's envelope ({exc}); nothing was written") from exc
     matter_id = hand_notify.matter_id_of(env)
@@ -118,7 +118,7 @@ def gate(d: Any, job_id: str, files: list[dict[str, Any]], *, notify: bool, seat
             raise Refused(f"{label} is not on matter {matter_id} in Smokeball now; nothing was written")
         if on.get("size") is not None and int(on.get("size") or 0) != int(f["bytes"]):
             raise Refused(f"{label} is {on.get('size')} bytes on the matter, not {f['bytes']}; nothing was written")
-        got = readback.remote_sha_settled(seat, matter_id, str(f["file_id"]), d.job_dir(job_id) / ".readback")
+        got = readback.remote_sha_settled(seat, matter_id, str(f["file_id"]), d.task_dir(job_id) / ".readback")
         if got != f["sha256"]:
             raise Refused(
                 f"{label} does not read back at the record's sha256 ({got or 'no download'}); nothing was written"

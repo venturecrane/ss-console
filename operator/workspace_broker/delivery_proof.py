@@ -40,7 +40,7 @@ from . import bound_replies, work_kinds
 AUDIT_TYPE = "DELIVERY_PROOF_FAILED"
 PROVEN_TYPE = "DELIVERY_PROVEN"
 #: Every job lane writes a delivery-proof row (operator/contracts/work-kinds.yaml).
-LANES = frozenset(work_kinds.JOB_LANES)
+WORK_KINDS = frozenset(work_kinds.WORK_KINDS)
 #: Mirrors ``tasks/proof/gate.py`` CODES: the wire vocabulary.
 CODES = frozenset(
     {
@@ -106,8 +106,8 @@ def append_alert(
 ) -> str:
     """Write one DELIVERY_PROOF_FAILED row; returns its id ("" without a ledger).
     Also the broker's own entry point (a bound reply its send could not find)."""
-    if lane not in LANES:
-        raise ValueError(f"lane must be one of {sorted(LANES)}")
+    if lane not in WORK_KINDS:
+        raise ValueError(f"lane must be one of {sorted(WORK_KINDS)}")
     if code not in CODES:
         raise ValueError(f"code must be one of {sorted(CODES)}")
     if broker.ledger is None:
@@ -172,8 +172,8 @@ def record_verb(
     the review cost. The ledger row says delivered; this row says why that is
     believed."""
     work_kind = str(request.get("lane") or "")
-    if work_kind not in LANES:
-        raise ValueError(f"lane must be one of {sorted(LANES)}")
+    if work_kind not in WORK_KINDS:
+        raise ValueError(f"lane must be one of {sorted(WORK_KINDS)}")
     review = str(request.get("review") or "")
     if review not in ("passed", "released", "code_only"):
         raise ValueError("review must be passed, released or code_only")
@@ -208,7 +208,7 @@ def record_verb(
 
 
 def resume_extras(request: dict[str, Any]) -> dict[str, Any]:
-    """What a root-only ``*_job_resume`` may add to its marker for a job the
+    """What a root-only ``*_task_resume`` may add to its marker for a job the
     pre-delivery review held: ``release_review`` (SMD read the findings and
     files the work as it stands, the findings in the attorney notes) or
     ``redo_review`` (review afresh after a fix). Both are SMD acts: the resume
@@ -355,9 +355,9 @@ def _workspace_answered(broker: BrokerContext, kind: str, ident: str) -> bool:
     from . import reply_binding  # reply_binding imports this module
 
     try:
-        row = reply_binding.job_ledger(broker, kind).read(ident) or {}
+        row = reply_binding.task_ledger(broker, kind).read(ident) or {}
         ref = str(row.get("request_ref") or "")
-        return bool(ref) and bound_replies.no_reply_handover_answered(str(broker.audit_db_path), ref)
+        return bool(ref) and bound_replies.no_reply_handed_answered(str(broker.audit_db_path), ref)
     except (OSError, sqlite3.Error, ValueError, KeyError):
         return False
 
@@ -370,7 +370,7 @@ def _expected_key(broker: BrokerContext, kind: str, ident: str) -> str:
     from . import reply_binding  # reply_binding imports this module
 
     try:
-        row = reply_binding.job_ledger(broker, kind).read(ident)
+        row = reply_binding.task_ledger(broker, kind).read(ident)
     except (OSError, sqlite3.Error, ValueError, KeyError) as exc:
         logger.warning("delivery_reply_status: the %s ledger row for %s is unreadable: %s", kind, ident, exc)
         return ""
@@ -382,7 +382,7 @@ def _expected_key(broker: BrokerContext, kind: str, ident: str) -> str:
 __all__ = [
     "AUDIT_TYPE",
     "CODES",
-    "LANES",
+    "WORK_KINDS",
     "PROVEN_TYPE",
     "VERBS",
     "alert_verb",

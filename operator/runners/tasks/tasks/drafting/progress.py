@@ -11,7 +11,7 @@ THE NOTE. The child writes its stage as it starts (``run.py``: ``current`` in
 estimate's ``expected_finish`` when it has one, and a pull's n of N files
 (``matter/pull.py``: ``data/pull-progress.json``). The daemon, root and owner of
 the job dir, reads those on its heartbeat (every 30 seconds while the child
-runs) and records a progress note with ``drafting_job_record`` in ``running``
+runs) and records a progress note with ``drafting_task_record`` in ``running``
 (``workspace_broker/drafting_progress.py``): when the stage or the progress has
 moved, and at least every ``REFRESH_SECONDS`` while the job runs. The broker
 writes a ``DRAFTING_TASK_PROGRESS`` audit row only when the stage or the count
@@ -66,11 +66,11 @@ def timings(state: dict[str, Any]) -> dict[str, float]:
     return out
 
 
-def current(job_dir: Path) -> dict[str, Any]:
+def current(task_dir: Path) -> dict[str, Any]:
     """The note's fields from the job dir: ``stage`` (the one started last),
     ``progress`` ("n/N" while a pull runs), ``expected_finish``, and
     ``stage_seconds``. Empty when nothing has started."""
-    data = job_dir / "data"
+    data = task_dir / "data"
     state = _read(data / "state.json")
     out: dict[str, Any] = {}
     cur = state.get("current")
@@ -91,10 +91,10 @@ def current(job_dir: Path) -> dict[str, Any]:
     return out
 
 
-def final_fields(job_dir: Path) -> dict[str, Any]:
+def final_fields(task_dir: Path) -> dict[str, Any]:
     """What an ending record keeps on the row: the stage timings and the
     expected finish (never ``stage``/``progress``: the job is not running)."""
-    note = current(job_dir)
+    note = current(task_dir)
     return {k: note[k] for k in ("stage_seconds", "expected_finish") if k in note}
 
 
@@ -102,7 +102,7 @@ def report(lane: Any, job_id: str, sent: dict[str, dict[str, Any]], clock: Calla
     """Send the note when it moved, or ``REFRESH_SECONDS`` after the last one.
     A refusal (the job ended meanwhile, the broker away) is logged and the next
     heartbeat tries again; a heartbeat never raises."""
-    note = current(lane.job_dir(job_id))
+    note = current(lane.task_dir(job_id))
     if "stage" not in note:
         return
     last = sent.get(job_id) or {}

@@ -4,7 +4,7 @@
 /** The job lanes, generated from operator/contracts/work-kinds.yaml. */
 
 /** Job lane -> the skill whose being enabled authors it. */
-export const LANE_SKILL = {
+export const KIND_SKILL = {
   medchron: 'medical-chronology-maintainer',
   demand: 'demand-letter-drafter',
   drafting: 'document-drafter',
@@ -15,7 +15,7 @@ export const LANE_SKILL = {
 } as const
 
 /** Lane -> what a person calls its work in a card email. */
-export const LANE_EMAIL_LABEL = {
+export const KIND_EMAIL_LABEL = {
   medchron: 'chronology',
   demand: 'demand',
   drafting: 'drafting',
@@ -24,13 +24,13 @@ export const LANE_EMAIL_LABEL = {
 } as const
 
 /** Lanes with firm inputs in the vault. */
-export const FIRM_INPUT_LANES: readonly string[] = ['medchron', 'demand', 'drafting', 'litigation']
+export const FIRM_INPUT_KINDS: readonly string[] = ['medchron', 'demand', 'drafting', 'litigation']
 
 /** Firm-input lanes whose inputs are one file, <lane>-firm.yaml. */
-export const FIRM_INPUT_FILE_LANES: readonly string[] = ['medchron']
+export const FIRM_INPUT_FILE_KINDS: readonly string[] = ['medchron']
 
 /** Firm-input lane -> the runner module whose validate() judges its inputs. */
-export const LANE_FIRM_MODULE = {
+export const KIND_FIRM_MODULE = {
   medchron: 'tasks.medchron.config',
   demand: 'tasks.demand.firm',
   drafting: 'tasks.drafting.firm',

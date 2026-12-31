@@ -19,7 +19,7 @@ from typing import Any
 
 from shared import answered_messages
 from shared.reply_could_not import LOOK_INTO
-from shared.tasks_client import JobsBrokerClient, JobsBrokerError
+from shared.tasks_client import TasksBrokerClient, TasksBrokerError
 
 from .demand import _origin, _schema
 
@@ -56,10 +56,10 @@ def _ask(action: str, args: dict[str, Any], session_id: str, **values: Any) -> s
         return _said(False, "no_email", NOT_SENT)
     more = args.get("asks_more") is True
     try:
-        resp = JobsBrokerClient().drafting_usage(
+        resp = TasksBrokerClient().drafting_usage(
             action, {"message_ref": ref, "asks_more": more, **values}
         )
-    except JobsBrokerError:  # a reply that did go is the broker's to know: it refuses a second one
+    except TasksBrokerError:  # a reply that did go is the broker's to know: it refuses a second one
         return _said(False, "not_confirmed", NOT_SENT)
     outcome = str(resp.get("outcome") or "")
     if resp.get("sent") is True:

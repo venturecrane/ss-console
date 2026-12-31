@@ -16,7 +16,7 @@ lost by it:
 * THE FINGERPRINT RULE. A job pauses for a release only when the release does
   not change that kind of job's own code. The marker's ``drain`` value is
   ``{"<lane>": "<target fingerprint>"}`` from the target bundle's manifest
-  (``lane_fingerprints``, written by scripts/ci-publish-bundle.sh); the seat
+  (``work_kind_fingerprints``, written by scripts/ci-publish-bundle.sh); the seat
   compares it with its own and pauses only on equality. A seat on an image
   older than this ignores the key and the release waits as before.
 * A PAUSED JOB IS IDLE ONLY FOR A MATCHING TARGET (:func:`paused_reasons`).
@@ -40,14 +40,14 @@ from typing import Any, Callable, Mapping
 
 import yaml
 
-from bin.lib.work_kinds import LANE_CHILD_PID, QUEUED_LANES
+from bin.lib.work_kinds import KIND_CHILD_PID, QUEUED_KINDS
 
 from .runner import ToolingError
 
 REPO = Path(__file__).resolve().parents[4]
 DRAIN_WORK_KINDS = REPO / "operator" / "fleet" / "drain-work-kinds.yaml"
 FINGERPRINT_RE = re.compile(r"^[0-9a-f]{8,128}$")
-PIDFILE_WORK_KIND = {pidfile: lane for lane, pidfile in LANE_CHILD_PID.items()}
+PIDFILE_WORK_KIND = {pidfile: lane for lane, pidfile in KIND_CHILD_PID.items()}
 # The chronology's heartbeat predates the lane prefix, as its child pid file does.
 HEARTBEAT_WORK_KIND = {"heartbeat.json": "medchron"}
 HEARTBEAT_SUFFIX = "-heartbeat.json"
@@ -66,15 +66,16 @@ def load_work_kinds(path: Path = DRAIN_WORK_KINDS) -> frozenset[str]:
         return frozenset()
     if not isinstance(work_kinds, list) or not all(isinstance(x, str) for x in work_kinds):
         raise ToolingError(f"{path}: `lanes` must be a list of lane names")
-    unknown = sorted(set(work_kinds) - set(QUEUED_LANES))
+    unknown = sorted(set(work_kinds) - set(QUEUED_KINDS))
     if unknown:
         raise ToolingError(f"{path}: {unknown} are not queued lanes of operator/contracts/work-kinds.yaml")
     return frozenset(work_kinds)
 
 
-def lane_fingerprints(manifest: Mapping[str, Any] | None) -> dict[str, str]:
-    """The ``lane_fingerprints`` a bundle manifest carries; {} for an older bundle (no drain)."""
-    raw = (manifest or {}).get("lane_fingerprints")
+def work_kind_fingerprints(manifest: Mapping[str, Any] | None) -> dict[str, str]:
+    """The ``work_kind_fingerprints`` a bundle manifest carries (``lane_fingerprints`` in one published before
+    2026-12-30); {} for an older bundle (no drain)."""
+    raw = (manifest or {}).get("work_kind_fingerprints", (manifest or {}).get("lane_fingerprints"))
     if not isinstance(raw, dict):
         return {}
     return {
@@ -138,7 +139,7 @@ def paused_tasks(facts: Mapping[str, Any]) -> tuple[list[dict[str, str]], list[s
         if isinstance(found, list):
             raw.extend(found)
         elif found:
-            bad.append(f"cannot evaluate a paused-job record: {found!r}"[:200])
+            bad.append(f"cannot evaluate a paused-task record: {found!r}"[:200])
     seen: dict[str, dict[str, str]] = {}
     for entry in raw:
         task = _paused_entry(entry)
@@ -172,7 +173,7 @@ def _without_tasks(facts: Mapping[str, Any], lanes: set[str]) -> dict[str, Any]:
     return rest
 
 
-def running_lanes(facts: Mapping[str, Any]) -> set[str | None]:
+def running_kinds(facts: Mapping[str, Any]) -> set[str | None]:
     """The lanes with a running job: a live child, or a heartbeat naming one (None: a file no lane owns)."""
     out: set[str | None] = {
         work_kind_of_child(c.get("file", "")) for c in facts.get("children") or [] if c.get("alive")
@@ -193,7 +194,7 @@ def drain_for(
     ``allowed`` lane the ``target`` names a fingerprint for, and ``judge``
     (the gate's own judgement) finds the seat idle once those jobs are taken out.
     """
-    work_kinds = running_lanes(facts)
+    work_kinds = running_kinds(facts)
     if not work_kinds or not all(lane in allowed and (target or {}).get(lane) for lane in work_kinds):
         return {}
     named = {lane for lane in work_kinds if lane is not None}

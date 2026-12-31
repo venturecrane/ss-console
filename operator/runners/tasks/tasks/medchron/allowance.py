@@ -13,13 +13,13 @@ record that puts the job back ``running`` in the workspace, and wakes no daemon.
 
 Root only, on the seat, with the jobs venv's python: the same uid and
 environment as the runner daemon (``SMD_WORKSPACE_BROKER_SOCKET``,
-``CUSTOMER_SLUG``, ``SMD_JOBS_RUN_DIR``), like ``deliver_by_smd``.
+``CUSTOMER_SLUG``, ``SMD_TASKS_RUN_DIR``), like ``deliver_by_smd``.
 
 WHY (2026-10-28). A unit whose pages do not fit what is left of the cycle's
 allowance holds before its first paid stage (``limits.check_before_first_paid``)
 and the firm hears nothing (a held chronology sends nothing, ``watch.wake_owed``).
 Until now SMD's page said only ``limit_held`` with the hold sentence, and there
-was no way to act on it: ``medchron_job_resume`` refuses a limit hold, so the
+was no way to act on it: ``medchron_task_resume`` refuses a limit hold, so the
 job sat held until the cycle turned. The alert now carries the figures a
 decision needs, and these two commands are the decision:
 
@@ -61,7 +61,7 @@ waits in this hold meanwhile.
   paid call, recorded no projection: it is checked only for the limit no longer
   being reached, and may hold again at no cost), then resumes the job at the stage
   it held (finished stages and their paid work are kept) through the broker's
-  ``medchron_job_resume`` with ``limit_raised_by``. The runner re-checks both
+  ``medchron_task_resume`` with ``limit_raised_by``. The runner re-checks both
   limits before every paid stage and call.
 """
 
@@ -93,31 +93,31 @@ class Refused(RuntimeError):
 
 
 # ---- the approval file the driver reads --------------------------------------
-def _approvals(job_dir: Path) -> list[dict[str, Any]]:
+def _approvals(task_dir: Path) -> list[dict[str, Any]]:
     try:
-        data = json.loads((Path(job_dir) / APPROVAL_FILE).read_text(encoding="utf-8"))
+        data = json.loads((Path(task_dir) / APPROVAL_FILE).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     rows = data.get("approvals") if isinstance(data, dict) else None
     return [r for r in rows or [] if isinstance(r, dict)]
 
 
-def approved_pages(job_dir: Path) -> int:
+def approved_pages(task_dir: Path) -> int:
     """Every page SMD approved past the allowance for this job, summed. An
     unreadable file is no approval: the page check stays as the firm set it."""
     total = 0
-    for r in _approvals(job_dir):
+    for r in _approvals(task_dir):
         p = r.get("pages")
         if isinstance(p, int) and not isinstance(p, bool) and p > 0:
             total += p
     return total
 
 
-def write_approval(job_dir: Path, *, pages: int, by: str, attempt: int, at: str | None = None) -> Path:
-    rows = _approvals(job_dir)
+def write_approval(task_dir: Path, *, pages: int, by: str, attempt: int, at: str | None = None) -> Path:
+    rows = _approvals(task_dir)
     stamp = at or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     rows.append({"pages": int(pages), "by": by, "at": stamp, "attempt": int(attempt)})
-    p = Path(job_dir) / APPROVAL_FILE
+    p = Path(task_dir) / APPROVAL_FILE
     p.write_text(json.dumps({"approvals": rows}, sort_keys=True), encoding="utf-8")
     return p
 
@@ -133,7 +133,7 @@ def _figures(outcomes: list[Any]) -> dict[str, int] | None:
 
 def _envelope(d: Any, job_id: str) -> dict[str, Any]:
     try:
-        env = json.loads((d.job_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        env = json.loads((d.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return env if isinstance(env, dict) else {}
@@ -158,7 +158,7 @@ def on_hold(d: Any, job_id: str, outcomes: list[Any], reason: str) -> str | None
     """For ``watch.settle``: the alert detail for a page-allowance hold, with
     its figures kept in the daemon state for ``approve``'s default. None for
     any other hold, which pages exactly as it did."""
-    if getattr(d, "LANE", "") != "medchron" or not reason.startswith(ALLOWANCE_SETTING):
+    if getattr(d, "WORK_KIND", "") != "medchron" or not reason.startswith(ALLOWANCE_SETTING):
         return None
     fig = _figures(outcomes)
     if fig is None:
@@ -290,7 +290,7 @@ def _cost_figures(d: Any, job_id: str) -> dict[str, int] | None:
     (``limits.LimitHold.cost``); None for a hold written before they existed."""
     from .. import verdict as verdict_mod
 
-    for o in verdict_mod.read(d.job_dir(job_id), ""):
+    for o in verdict_mod.read(d.task_dir(job_id), ""):
         fig = o.get("cost") if isinstance(o, dict) and o.get("outcome") == "held" else None
         if isinstance(fig, dict) and all(isinstance(fig.get(k), int) for k in ("projected_cents", "spent_cents")):
             return {"projected_cents": int(fig["projected_cents"]), "spent_cents": int(fig["spent_cents"])}
@@ -319,7 +319,7 @@ def plan_resume_limit(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
     return {
         "job_id": job_id,
         "resume": {
-            "action": "medchron_job_resume",
+            "action": "medchron_task_resume",
             "job_id": job_id,
             "reason": f"dollar limit raised by SMD; resumed at the held stage ({by.strip()})",
             "redo": [],
@@ -355,7 +355,7 @@ def plan_approve(d: Any, job_id: str, *, by: str, pages: int | None) -> dict[str
         "job_id": job_id,
         "decision": {"decision": "approved", "pages": n, "by": by.strip(), "attempt": attempt},
         "resume": {
-            "action": "medchron_job_resume",
+            "action": "medchron_task_resume",
             "job_id": job_id,
             "reason": f"allowance overage approved by SMD: {n:,} pages ({by.strip()})",
             "redo": [],
@@ -379,7 +379,7 @@ def _plan_workspace_approve(
     row, and only moves the job back to running; a larger one writes, and bills, only
     the difference. One job's pages are never billed twice (a release keeps the file,
     ``workspace_take.keep_only``, bound by ``workspace_task.BINDING``)."""
-    have = approved_pages(d.job_dir(job_id))
+    have = approved_pages(d.task_dir(job_id))
     if have >= n:
         reason = f"workrunner: allowance overage already approved: {have:,} pages"
         return {"job_id": job_id, "already": True, "approved_pages": have, "record": ("running", {"reason": reason})}
@@ -420,7 +420,7 @@ def approve_standing(d: Any, job_id: str, *, need: int, pages: int, left: int) -
         raise Refused("this seat's chronology does not carry limits.mode: proceed")
     if not isinstance(need, int) or isinstance(need, bool) or need <= 0:
         raise Refused("the pages past the allowance must be a positive integer")
-    if approved_pages(d.job_dir(job_id)) >= need:
+    if approved_pages(d.task_dir(job_id)) >= need:
         raise Already(f"job {job_id}'s approvals already cover {need:,} pages past the allowance")
     try:
         workspace_task.hold_allowance(d, job_id, by="workrunner", pages=pages, left=left, over=need)
@@ -431,7 +431,7 @@ def approve_standing(d: Any, job_id: str, *, need: int, pages: int, left: int) -
         d, job_id, n=need, by=STANDING_BY, attempt=attempt, actor="code", who="by the firm's standing setting"
     )
     apply_approve(d, p)
-    return {"ok": True, "job_id": job_id, "approved_pages": approved_pages(d.job_dir(job_id))}
+    return {"ok": True, "job_id": job_id, "approved_pages": approved_pages(d.task_dir(job_id))}
 
 
 def apply_approve(d: Any, p: dict[str, Any]) -> None:
@@ -444,7 +444,7 @@ def apply_approve(d: Any, p: dict[str, Any]) -> None:
         d.broker.record(p["job_id"], *p["record"])
         return
     task_id, dec = p["job_id"], p["decision"]
-    jd = d.job_dir(task_id)
+    jd = d.task_dir(task_id)
     path = jd / APPROVAL_FILE
     before = path.read_text(encoding="utf-8") if path.is_file() else None
     at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -471,7 +471,7 @@ def plan_decline(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
     row, st = _check_held(d, job_id, by)
     from .. import verdict as verdict_mod
 
-    outcomes = verdict_mod.read(d.job_dir(job_id), "")
+    outcomes = verdict_mod.read(d.task_dir(job_id), "")
     kept = max(
         (
             int(o.get("pages") or 0)
@@ -585,13 +585,13 @@ def main(argv: list[str] | None = None) -> int:
     c_ap.add_argument("--dry-run", action="store_true")
     sub.add_parser("approved", help="print the pages SMD approved past the allowance for a job").add_argument("job_id")
     a = ap.parse_args(argv)
-    from . import lane as lane_mod
+    from . import lane as kind_mod
 
-    d = lane_mod.build()
+    d = kind_mod.build()
     if a.cmd == "credit":
         return _main_credit(d, a)
     if a.cmd == "approved":
-        jd = d.job_dir(a.job_id)
+        jd = d.task_dir(a.job_id)
         print(json.dumps({"job_id": a.job_id, "approved_pages": approved_pages(jd), "approvals": _approvals(jd)}))
         return 0
     plans = {"approve": lambda: plan_approve(d, a.job_id, by=a.by, pages=a.pages)}

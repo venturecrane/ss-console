@@ -185,12 +185,12 @@ def _spend_cents(items: list[dict[str, Any]]) -> int:
 
 
 def _wipe_old(d: Any, now: float) -> None:
-    root = proofs_root(d.run_dir, d.LANE)
+    root = proofs_root(d.run_dir, d.WORK_KIND)
     if root.is_dir():
         for attempt in root.iterdir():
             if attempt.is_dir() and now - attempt.stat().st_mtime > KEEP_HOURS * 3600:
                 shutil.rmtree(attempt, ignore_errors=True)
-    kept = kept_dir(d.run_dir, d.LANE)
+    kept = kept_dir(d.run_dir, d.WORK_KIND)
     if kept.is_dir():
         for env in kept.glob("*.json"):
             if now - env.stat().st_mtime > KEPT_DAYS * 86400:
@@ -201,13 +201,13 @@ def kept_dir(run_dir: Path, lane: str) -> Path:
     return Path(run_dir) / KEPT_DIR / lane
 
 
-def keep(run_dir: Path, lane: str, job_dir: Path, job_id: str) -> Path:
+def keep(run_dir: Path, lane: str, task_dir: Path, job_id: str) -> Path:
     """Copy a finished job's envelope where a proof run still finds it after
     the job dir is wiped (``source_envelope``), for ``KEPT_DAYS``. Root-only,
     like the queue it stands in for. Refuses a job with no envelope."""
     if not _ULID.match(job_id):
         raise ValueError(f"{job_id!r} is not a job id")
-    src = Path(job_dir) / job_id / "envelope.json"
+    src = Path(task_dir) / job_id / "envelope.json"
     if not src.is_file():
         raise FileNotFoundError(f"no envelope in {src.parent}")
     dest_dir = kept_dir(run_dir, lane)
@@ -242,7 +242,7 @@ def run_pending(d: Any) -> bool:
         logger.error("unreadable proof marker %s: %s", marker.name, exc)
         marker.unlink(missing_ok=True)
         return True
-    root = proofs_root(d.run_dir, d.LANE) / attempt
+    root = proofs_root(d.run_dir, d.WORK_KIND) / attempt
     env = source_envelope(d, task_id)
     if env is not None and not _runs_on_seat(d, env):
         why = "this lane has no run of its own on the seat for this job; the firm's workspace does it"
@@ -277,8 +277,8 @@ def source_envelope(d: Any, job_id: str) -> Path | None:
     The second is how SMD proves a lane before the firm next asks for it: a
     real request's own envelope, run again without filing, no ledger row and
     no allowance used (2026-10-13, the lead's proactive-proof ask)."""
-    kept = kept_dir(d.run_dir, d.LANE) / f"{job_id}.json"
-    for candidate in (d.queue / f"{job_id}.json", d.job_dir(job_id) / "envelope.json", kept):
+    kept = kept_dir(d.run_dir, d.WORK_KIND) / f"{job_id}.json"
+    for candidate in (d.queue / f"{job_id}.json", d.task_dir(job_id) / "envelope.json", kept):
         if candidate.is_file():
             return candidate
     return None
@@ -294,7 +294,7 @@ def _traversable(d: Any, root: Path) -> None:
 
     gid = grp.getgrnam(d.child_uid).gr_gid
     top = Path(d.run_dir) / PROOFS_DIR
-    for p in (top, top / d.LANE, root):
+    for p in (top, top / d.WORK_KIND, root):
         os.chown(p, 0, gid)
         # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions - root-owned, group execute-only: the tightest mode that lets the child traverse to its own dir (the jobs/ tree's mode).
         os.chmod(p, 0o710)
@@ -305,16 +305,16 @@ def _run(d: Any, marker: Path, root: Path, job_id: str) -> bool:
     st = p._daemon_state(job_id)
     if not st.get("claimed"):
         p._write_state(job_id, claimed=True, state="submitted", claimed_at=d.clock(), attempts=0, proof=True)
-    logger.info("%s proof run of %s starting in %s", d.LANE, job_id, root)
+    logger.info("%s proof run of %s starting in %s", d.WORK_KIND, job_id, root)
     try:
         result = p.run_job(job_id)
     except Exception as exc:  # a proof that cannot start is a failed proof, reported
-        logger.exception("%s proof run of %s could not run", d.LANE, job_id)
+        logger.exception("%s proof run of %s could not run", d.WORK_KIND, job_id)
         _finish(root, job_id, d, {"status": "failed", "why": f"{type(exc).__name__}: {str(exc)[:300]}"})
         marker.unlink(missing_ok=True)
         return True
     if result in RETRY_RESULTS:
-        logger.info("%s proof run of %s: %s; the marker stays for the next tick", d.LANE, job_id, result)
+        logger.info("%s proof run of %s: %s; the marker stays for the next tick", d.WORK_KIND, job_id, result)
         return True
     passed, items = judge(verdict_mod.every(root / job_id))
     _finish(
@@ -341,14 +341,14 @@ def _finish(root: Path, job_id: str, d: Any, body: dict[str, Any]) -> None:
         pass
     root.mkdir(parents=True, exist_ok=True)
     doc = {
-        "lane": d.LANE,
-        "key": work_kind_proof.lane_key(d.LANE, env if isinstance(env, dict) else {}),
+        "lane": d.WORK_KIND,
+        "key": work_kind_proof.work_kind_key(d.WORK_KIND, env if isinstance(env, dict) else {}),
         "job_id": job_id,
         "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(d.clock())),
         **body,
     }
     (root / RESULT).write_text(json.dumps(doc, indent=1), encoding="utf-8")
-    logger.warning("%s proof run of %s: %s", d.LANE, job_id, body.get("status"))
+    logger.warning("%s proof run of %s: %s", d.WORK_KIND, job_id, body.get("status"))
 
 
 def results(run_dir: Path) -> list[dict[str, Any]]:

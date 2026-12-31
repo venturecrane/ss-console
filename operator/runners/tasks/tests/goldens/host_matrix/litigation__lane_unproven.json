@@ -57,7 +57,7 @@
           "job_id": "<ULID1>",
           "matters_reread": null,
           "matters_total": null,
-          "reason": "lane_unproven: litigation-status",
+          "reason": "task_for_workspace: litigation-status",
           "stage": null,
           "state": "queued",
           "trigger": "request"
@@ -71,7 +71,7 @@
         "metadata": {
           "attempt": 1,
           "code": "job_stopped",
-          "detail": "queued (queued): lane_unproven: litigation-status; the requester was not told (by design: SMD only, while the lane is refined)",
+          "detail": "queued (queued): task_for_workspace: litigation-status; the requester was not told (by design: SMD only, while the lane is refined)",
           "job_id": "<ULID1>",
           "lane": "litigation"
         },
@@ -84,7 +84,7 @@
     "job_files": {},
     "log": [
       "WARNING tasks.daemon litigation job <ULID1> HELD: lane litigation-status is not proven on this seat (lane-proofs.yaml absent)",
-      "WARNING tasks.daemon litigation job <ULID1>: proof alert job_stopped raised (queued (queued): lane_unproven: litigation-status; the requester was not told (by design: SMD only, while the lane is refined))"
+      "WARNING tasks.daemon litigation job <ULID1>: proof alert job_stopped raised (queued (queued): task_for_workspace: litigation-status; the requester was not told (by design: SMD only, while the lane is refined))"
     ],
     "readers": {
       "busy_probe": {
@@ -204,7 +204,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_status",
+          "action": "litigation_task_status",
           "job_id": "<ULID1>"
         }
       },
@@ -221,7 +221,7 @@
             "job_id": "<ULID1>",
             "matters_reread": null,
             "matters_total": null,
-            "reason": "lane_unproven: litigation-status",
+            "reason": "task_for_workspace: litigation-status",
             "reply_sent_at": null,
             "report": "status",
             "requester": "admin@firm.example",
@@ -233,9 +233,9 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_record",
+          "action": "litigation_task_record",
           "fields": {
-            "reason": "lane_unproven: litigation-status"
+            "reason": "task_for_workspace: litigation-status"
           },
           "job_id": "<ULID1>",
           "state": "queued"
@@ -254,7 +254,7 @@
             "job_id": "<ULID1>",
             "matters_reread": null,
             "matters_total": null,
-            "reason": "lane_unproven: litigation-status",
+            "reason": "task_for_workspace: litigation-status",
             "reply_sent_at": null,
             "report": "status",
             "requester": "admin@firm.example",
@@ -283,7 +283,7 @@
               "measures_json": null,
               "over_allowance_ref": null,
               "plan_json": null,
-              "reason": "lane_unproven: litigation-status",
+              "reason": "task_for_workspace: litigation-status",
               "reassign_json": null,
               "reply_key": null,
               "reply_sent_at": null,
@@ -305,7 +305,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_status",
+          "action": "litigation_task_status",
           "job_id": "<ULID1>"
         }
       },
@@ -318,7 +318,7 @@
           "action": "delivery_proof_alert",
           "attempt": 1,
           "code": "job_stopped",
-          "detail": "queued (queued): lane_unproven: litigation-status; the requester was not told (by design: SMD only, while the lane is refined)",
+          "detail": "queued (queued): task_for_workspace: litigation-status; the requester was not told (by design: SMD only, while the lane is refined)",
           "job_id": "<ULID1>",
           "lane": "litigation"
         }
@@ -458,8 +458,8 @@
       {
         "argv": [
           "setpriv",
-          "--reuid=jobs",
-          "--regid=jobs",
+          "--reuid=tasks",
+          "--regid=tasks",
           "--init-groups",
           "--no-new-privs",
           "nice",
@@ -475,14 +475,6 @@
           "ANTHROPIC_API_KEY": "value-of-ANTHROPIC_API_KEY",
           "CUSTOMER_SLUG": "example",
           "HOME": "<TMP>/seat/run/litigation-jobs/<ULID1>",
-          "JOBS_DAEMON_JOB_ID": "<ULID1>",
-          "JOBS_DATA_DIR": "value-of-JOBS_DATA_DIR",
-          "JOBS_LIMITS_FILE": "<TMP>/seat/run/litigation-jobs/<ULID1>/limits-stood.json",
-          "JOBS_LITIGATION_INPUTS": "<TMP>/seat/inputs/litigation",
-          "JOBS_LITIGATION_STATE_DIR": "<TMP>/seat/state/litigation",
-          "JOBS_LITIGATION_TEXTCACHE_DIR": "<TMP>/litigation-textcache",
-          "JOBS_PRICING_JSON": "<TMP>/seat/pricing.json",
-          "JOBS_SEAT": "client",
           "MEDCHRON_FIRM_CONFIG": "value-of-MEDCHRON_FIRM_CONFIG",
           "PATH": "/usr/bin:/bin",
           "SMOKEBALL_ACCOUNT_ID": "value-of-SMOKEBALL_ACCOUNT_ID",
@@ -492,7 +484,14 @@
           "SMOKEBALL_CLIENT_SECRET": "value-of-SMOKEBALL_CLIENT_SECRET",
           "SMOKEBALL_ENVIRONMENT": "value-of-SMOKEBALL_ENVIRONMENT",
           "SMOKEBALL_REFRESH_TOKEN_FILE": "value-of-SMOKEBALL_REFRESH_TOKEN_FILE",
-          "SMOKEBALL_REGION": "value-of-SMOKEBALL_REGION"
+          "SMOKEBALL_REGION": "value-of-SMOKEBALL_REGION",
+          "TASKS_DAEMON_TASK_ID": "<ULID1>",
+          "TASKS_DATA_DIR": "value-of-TASKS_DATA_DIR",
+          "TASKS_LIMITS_FILE": "<TMP>/seat/run/litigation-jobs/<ULID1>/limits-stood.json",
+          "TASKS_LITIGATION_INPUTS": "<TMP>/seat/inputs/litigation",
+          "TASKS_LITIGATION_STATE_DIR": "<TMP>/seat/state/litigation",
+          "TASKS_PRICING_JSON": "<TMP>/seat/pricing.json",
+          "TASKS_SEAT": "client"
         },
         "job_id": "<ULID1>",
         "lane": "litigation",
@@ -601,7 +600,7 @@
             "job_id": "<ULID1>",
             "matters_reread": null,
             "matters_total": null,
-            "reason": "lane_unproven: litigation-status",
+            "reason": "task_for_workspace: litigation-status",
             "reply_sent_at": null,
             "report": "status",
             "requester": "admin@firm.example",
@@ -630,7 +629,7 @@
               "measures_json": null,
               "over_allowance_ref": null,
               "plan_json": null,
-              "reason": "lane_unproven: litigation-status",
+              "reason": "task_for_workspace: litigation-status",
               "reassign_json": null,
               "reply_key": null,
               "reply_sent_at": null,
@@ -652,7 +651,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_status",
+          "action": "litigation_task_status",
           "job_id": "<ULID1>"
         }
       },
@@ -681,7 +680,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_record",
+          "action": "litigation_task_record",
           "fields": {
             "reason": ""
           },
@@ -722,7 +721,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_status",
+          "action": "litigation_task_status",
           "exclude_job_id": "<ULID1>"
         }
       },
@@ -759,7 +758,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_status",
+          "action": "litigation_task_status",
           "exclude_job_id": "<ULID1>"
         }
       },
@@ -788,7 +787,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_record",
+          "action": "litigation_task_record",
           "fields": {},
           "job_id": "<ULID1>",
           "state": "running"
@@ -849,7 +848,7 @@
           "ok": true
         },
         "request": {
-          "action": "litigation_job_record",
+          "action": "litigation_task_record",
           "fields": {
             "cents": 500,
             "files": [

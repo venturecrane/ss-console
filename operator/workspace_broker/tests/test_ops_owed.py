@@ -486,7 +486,7 @@ def test_two_asks_are_owed_separately_and_close_separately(tmp_path):
 
 
 def test_the_work_kind_tick_reads_the_thread_through_the_mailbox(tmp_path, monkeypatch):
-    """``handover_sweep`` (each lane daemon's minute tick) runs the thread half
+    """``handed_sweep`` (each lane daemon's minute tick) runs the thread half
     with the seat's mailbox: the lookup it is given is the mailbox's own."""
     from workspace_broker import handover, msgraph_lookup
 

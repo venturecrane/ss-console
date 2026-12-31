@@ -182,7 +182,7 @@ def test_a_pointer_that_reads_back_wrong_stops_the_deploy_and_is_restored() -> N
 
 def test_a_rollback_restores_the_previous_pointer_before_it_redeploys_the_from_image() -> None:
     """FALSIFIER: restore after the rollback deploy (or not at all) and the from-image boots the new bundle."""
-    w, ev, r2 = _world(Check("fail", "FAILED: jobs-bundle-built-for-image"), Check("pass", "re-smoke green"))
+    w, ev, r2 = _world(Check("fail", "FAILED: tasks-bundle-built-for-image"), Check("pass", "re-smoke green"))
     out = _one(w)
     assert out.state == "rolled_back", out.detail
     assert ev.log == [

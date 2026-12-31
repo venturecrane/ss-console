@@ -4,7 +4,7 @@ One version writes the record with several documents done and one kept for anoth
 same data folder and must plan only the documents that are new to it. A record it could not find would plan every
 document in the matter again, or take a new one as already handled.
 
-The old version is the tree ``$JOBS_CROSS_VERSION_AS_RELEASED`` names, exactly as that commit holds it
+The old version is the tree ``$TASKS_CROSS_VERSION_AS_RELEASED`` names, exactly as that commit holds it
 (``bin/goldens/cross-version-hosts.py`` extracts it and runs this file); unset, both sides are this tree."""
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ from typing import Any
 
 import pytest
 
-OLD_ENV = "JOBS_CROSS_VERSION_AS_RELEASED"
+OLD_ENV = "TASKS_CROSS_VERSION_AS_RELEASED"
 NEW = Path(__file__).resolve().parents[3]
 OLD = Path(os.environ.get(OLD_ENV) or NEW)
 ROOTS = ("runners/tasks", "runners/jobs", "connectors/_sdk", "connectors/_contract", "connectors/smokeball", "")
@@ -32,7 +32,7 @@ from jobs.negotiation import scan, state
 act, files = json.loads(sys.argv[1])
 folder = state.state_dir()
 if act == "write":
-    arrivals.commit(state.LANE, "m1", files, data=folder)
+    arrivals.commit("negotiation", "m1", files, data=folder)
     state.dump(folder / state.RETRYING, {"m1": {"number": "1", "title": "Doe v. Roe", "files": {"again": ["k1"]}}})
     state.dump(folder / state.ATTEMPTS, {"again": 1})
     state.dump(folder / state.QUIET, {"m1": ["again"]})
@@ -66,7 +66,8 @@ def _in(tree: Path, data: Path, act: str, files: list[dict[str, str]]) -> Any:
     settings = {
         "PATH": os.environ["PATH"],
         "PYTHONPATH": os.pathsep.join(str(tree / root) for root in ROOTS),
-        "JOBS_DATA_DIR": str(data),
+        "TASKS_DATA_DIR": str(data),
+        "JOBS_DATA_DIR": str(data),  # its old name, which the older release reads
     }
     done = subprocess.run(  # noqa: S603 - this test's own script over a fixed argv
         [sys.executable, "-c", RUN, json.dumps([act, files])],

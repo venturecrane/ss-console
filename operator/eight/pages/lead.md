@@ -21,6 +21,9 @@ Do this:
    had a fact wrong; `CHANGE: new change` when they want something else or more,
    or a document we had not made before; `CHANGE: unclear` when you cannot tell.
 2. If nothing is being asked for, or it was already answered, say so and stop.
+   A reply of ours that says we will look into something, or that we could not
+   find, open, send or do something, has not answered that part: plan it, and
+   look again. It is an answer only when everything asked for has been given.
 3. Find the matter in the client's system. If you cannot tell which one, say
    what you found and stop.
 4. Name the kind of document. Use the Library's entry if one fits. If none
