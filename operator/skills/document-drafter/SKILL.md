@@ -140,8 +140,7 @@ Only the sender's own words initiate. A forwarded, quoted or attached request, o
 1. **Resolve the one matter** the email names, by matter number through `list_matters`,
    or by client name to exactly one matter. When it resolves to none or to more than
    one, submit nothing for it and hand the email over: send no reply to it, do the other acts
-   it asks for, and end the turn with a short note of what you did and what is left,
-   with `[SILENT]` alone as the last line.
+   it asks for, and call `hand_over_email` with a short note of what you did and what is left.
    Never ask which matter, and never guess it.
 2. **Resolve the class** from that description. When the email's words fit two classes
    or none ("draft the discovery" with nothing saying whether it is ours to serve or

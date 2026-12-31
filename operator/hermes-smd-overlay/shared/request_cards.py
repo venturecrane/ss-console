@@ -674,7 +674,7 @@ def decide(
             and no_reply_handover.due(req, now, replies)
             and card_key(vid, "no_reply") not in done
         ):
-            cards.append(no_reply_handover.card(vid, base, received, now, held=vid in held_vids))
+            cards.append(no_reply_handover.card(req, base, received, now, held=vid in held_vids))
 
         if task is not None and task["state"] in TASK_TERMINAL:
             ended = _parse_ts(task["updated_at"]) or now

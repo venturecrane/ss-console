@@ -163,13 +163,30 @@ describe('records is delivery of documents, never a question about them (tie-bre
 describe('the Operator never tells a colleague a limit of its own (2026-11-24)', () => {
   const router = readFileSync(ROUTER, 'utf8')
 
-  it('sends nothing and ends on a note, which hands the email over', () => {
+  it('sends nothing and hands the email over with one call', () => {
     expect(router).toMatch(
-      /^8\. \*\*What you cannot finish, you hand over by sending nothing\.\*\* [^\n]*send no reply to that email, not even about the parts you did/m
+      /^8\. \*\*What you cannot finish, you hand over with one call\.\*\* [^\n]*send no reply to that email, not even about the parts you did[^\n]*call `hand_over_email` with a short note[^\n]*\(a yes, a thank you\) is not handed over/m
     )
-    expect(router).toMatch(
-      /`\[SILENT\]` alone as the last line[^\n]*\(a yes, a thank you\) is not handed over/
+  })
+
+  // "Let me look into that" went to people because skills and tools ordered it (2026-12-30). Only the
+  // detector, for a reply that says it unasked, may hold it; letters only, so a wrapped line still reads.
+  it('no instruction tells the Operator to send a holding line', () => {
+    const letters = (text: string) => text.toLowerCase().replace(/[^a-z]/g, '')
+    const files = readdirSync('operator', { recursive: true, encoding: 'utf8' }).filter(
+      (f) =>
+        !/(^|\/)tests\//.test(f) &&
+        /^((skills|templates)\/.*\.md|(connectors\/.*_connector|hermes-smd-overlay\/(plugins|shared))\/.*\.py)$/.test(
+          f
+        )
     )
+    const holding = files.filter((f) =>
+      letters(readFileSync(`operator/${f}`, 'utf8').replaceAll("\\'", "'")).includes(
+        letters("Let me look into that. I'll reply in this thread")
+      )
+    )
+    expect(files.length).toBeGreaterThan(200)
+    expect(holding).toEqual(['hermes-smd-overlay/shared/reply_could_not.py'])
   })
 })
 

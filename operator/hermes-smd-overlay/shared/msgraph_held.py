@@ -347,7 +347,7 @@ def _card(vid: str, entry: dict[str, Any], said: str, now: datetime) -> dict:
         "subject": rc._clip(entry.get("subject"), 200) or "(no subject)",
         "request_text": said,
     }
-    return no_reply_handover.card(vid, base, received, now, held=False)
+    return no_reply_handover.card({"vendor_message_id": vid}, base, received, now, held=False)
 
 
 __all__ = [

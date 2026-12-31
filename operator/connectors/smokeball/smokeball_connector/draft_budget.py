@@ -153,11 +153,11 @@ class Clock:
         return box["value"]
 
 
-#: What the Operator does with an email whose document this tool will not file: nothing is sent, and the silent
-#: turn hands the email over (the overlay's ``shared.silence.HAND_OVER``, which this package cannot import).
+#: What the Operator does with an email whose document this tool will not file: nothing is sent, and one tool
+#: call hands the email over (the overlay's ``shared.silence.HAND_OVER``, which this package cannot import).
 HAND_OVER = (
-    "send the person no reply to this email, finish anything else it asks for, then end the turn with a short note "
-    "of what you did and what is left, and [SILENT] alone as the last line."
+    "send the person no reply to this email, finish anything else it asks for, then call hand_over_email with a "
+    "short note of what you did and what is left, and end the turn."
 )
 
 

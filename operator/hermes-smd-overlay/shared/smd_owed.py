@@ -4,8 +4,8 @@ A question left out of a reply (the help guide's ``not_in_guide``) is answered o
 if SMD is certain to learn of it. The broker writes the record in its own database in the
 same call (``workspace_broker/smd_owed.py``, verb ``smd_owed_record``), and the
 hourly triage lists it until SMD closes it. :func:`record` is True only when the
-broker said it was written; on False the caller has the whole email left
-unanswered, which hands it over (``shared.silence.HAND_OVER``).
+broker said it was written; on False the caller has the whole email
+handed over (``shared.silence.HAND_OVER``).
 
 Never raises.
 """

@@ -1292,8 +1292,8 @@ def add_file(
     or with no extension, is refused here (``status: "refused"``, ``reason: "text_document"``,
     nothing filed, SMD paged): an attorney cannot work in it, and filing one
     after ``render_docx_draft`` refused routes around that refusal. If you
-    cannot file the Word document, send the person no reply and end the turn
-    on a note of what is left, with [SILENT] alone as its last line.
+    cannot file the Word document, send the person no reply and call
+    ``hand_over_email`` with a note of what is left.
 
     **Never hand-encode text to base64.** Model-written base64 fails outright or,
     worse, decodes to subtly corrupted text — a rehearsal filed a brief reading
@@ -1646,8 +1646,8 @@ def render_docx_draft(
     **It always answers inside the tool's time limit.** A stage that runs too
     long is stopped and named in ``outOfTime`` (``reason: out_of_time``):
     nothing was filed, so call this once more with the same draft. If that call
-    also comes back without a filed file, send the attorney no reply and end the
-    turn on a note of what is left, with [SILENT] alone as its last line. Never file a .txt in
+    also comes back without a filed file, send the attorney no reply and call
+    ``hand_over_email`` with a note of what is left. Never file a .txt in
     place of the Word document he asked for, never tell him the render timed
     out, and never ask him to paste the text into his template. ``status:
     link_not_visible`` (with ``outOfTime`` or ``filingError``) means the filing

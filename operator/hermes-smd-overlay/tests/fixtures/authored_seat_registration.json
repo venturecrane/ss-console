@@ -247,6 +247,10 @@
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
+   "hand_over_email": {
+    "plugin": "hermes-smd-reply",
+    "toolset": "reply"
+   },
    "library_setup_choose": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
@@ -701,6 +705,10 @@
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
+   "hand_over_email": {
+    "plugin": "hermes-smd-reply",
+    "toolset": "reply"
+   },
    "library_setup_choose": {
     "plugin": "hermes-smd-tasks",
     "toolset": "tasks"
@@ -1115,6 +1123,10 @@
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
+   "hand_over_email": {
+    "plugin": "hermes-smd-reply",
+    "toolset": "reply"
+   },
    "mail_list_attachments": {
     "plugin": "hermes-smd-mail-attachments",
     "toolset": "mail"
@@ -1476,6 +1488,10 @@
    "establish_undo": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
+   },
+   "hand_over_email": {
+    "plugin": "hermes-smd-reply",
+    "toolset": "reply"
    },
    "mail_list_attachments": {
     "plugin": "hermes-smd-mail-attachments",
@@ -1867,6 +1883,10 @@
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
+   "hand_over_email": {
+    "plugin": "hermes-smd-reply",
+    "toolset": "reply"
+   },
    "mail_list_attachments": {
     "plugin": "hermes-smd-mail-attachments",
     "toolset": "mail"
@@ -2217,6 +2237,10 @@
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
    },
+   "hand_over_email": {
+    "plugin": "hermes-smd-reply",
+    "toolset": "reply"
+   },
    "invite_code_issue": {
     "plugin": "hermes-smd-enrollment",
     "toolset": "enrollment"
@@ -2566,6 +2590,10 @@
    "establish_undo": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
+   },
+   "hand_over_email": {
+    "plugin": "hermes-smd-reply",
+    "toolset": "reply"
    },
    "invite_code_issue": {
     "plugin": "hermes-smd-enrollment",
@@ -2924,6 +2952,10 @@
    "establish_undo": {
     "plugin": "hermes-smd-establishment",
     "toolset": "establishment"
+   },
+   "hand_over_email": {
+    "plugin": "hermes-smd-reply",
+    "toolset": "reply"
    },
    "mail_list_attachments": {
     "plugin": "hermes-smd-mail-attachments",

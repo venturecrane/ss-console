@@ -125,7 +125,6 @@ from shared.customer_config import CustomerConfig, CustomerConfigError
 from shared.pending_acts import PENDING_ACTS
 from shared.recipient_classifier import RecipientClass, classify_recipients_typed
 from shared.secrets import get_secret
-from shared.tool_registration import register_wrapped_tool
 from shared.workspace_broker import request as _broker_request
 
 from . import (
@@ -2239,7 +2238,7 @@ def _send_held_line(session_id: str, origin: Any) -> str:
             return "off"
         if _REPLIED.committed(message_id) or answered_messages.answered(message_id):
             return "answered"
-        if _HOLD_COUNTS.count(message_id) == 0:
+        if turn_over.left(message_id) or _HOLD_COUNTS.count(message_id) == 0:
             return "not_held"
         if _email_adapter(cfg) != "agentmail":
             # Built for the AgentMail reply transport (the seats that author
@@ -2346,7 +2345,7 @@ def _deliver_text_reply(
     text = response if isinstance(response, str) else ""
     if whole_email.keep_as_note(origin, text):
         return "with_workspace"  # the workspace's lead sends the email's one reply; the text is its note
-    if silence.is_silent(text):
+    if turn_over.left(origin.message_id) or silence.is_silent(text):
         return "silent"
     message_id = origin.message_id
     if attempted is None:
@@ -2499,18 +2498,8 @@ def register(ctx) -> None:
     _LIMITER = relay.RateLimiter()
     _start_held_release()
     _INFRA_READY = True
-    # The verified reply binding's one tool (binding.py). It names an email,
-    # never a person; the broker decides who that is.
-    register_wrapped_tool(
-        ctx,
-        name=binding.TOOL_NAME,
-        toolset="reply",
-        schema=binding.TOOL_SCHEMA,
-        handler=binding.handle_tool,
-        requires_env=["SMD_WORKSPACE_BROKER_SOCKET"],
-        description=binding.TOOL_DESCRIPTION,
-        emoji="",
-    )
+    binding.register(ctx)
+    turn_over.register(ctx)  # the one act that leaves an email to someone else
     ctx.register_hook("pre_llm_call", on_pre_llm_call)
     ctx.register_hook("pre_tool_call", on_pre_tool_call)
     ctx.register_hook("post_tool_call", on_post_tool_call)

@@ -97,9 +97,11 @@ _ROWS_SQL = (
 )
 #: A request for a matter's papers the workspace did not take (the broker's kind, the same name).
 KIND_RECORDS = "records_not_handed"
+#: A request only SMD can decide, whose decision is its answer (the broker's kind, the same name).
+KIND_OPS = "ops_request"
 _WITH_SMD_SQL = (
-    "SELECT 1 FROM smd_owed WHERE kind = ? AND closed_at IS NULL"
-    " AND request_ref != '' AND request_ref IN (?, ?) LIMIT 1"
+    "SELECT 1 FROM smd_owed WHERE kind IN (?, ?) AND closed_at IS NULL"
+    " AND request_ref != '' AND request_ref IN (?, ?, ?, ?) LIMIT 1"
 )
 
 
@@ -195,12 +197,14 @@ def holder_of(held: dict[str, dict], req: dict) -> dict | None:
 
 def with_smd(conn: sqlite3.Connection, req: dict) -> bool:
     """Whether SMD already owes this email's papers by hand (``workspace_broker/smd_owed.py``
-    ``KIND_RECORDS``, open): recording it paged SMD and the turn said nothing, so a NO REPLY card would
-    be a second page for one ask. Closed with no reply sent, the alarm may fire. A seat without the
+    ``KIND_RECORDS`` or ``KIND_OPS``, open): recording it paged SMD and the turn said nothing, so a NO REPLY card
+    would be a second page for one ask, and a hand-over a second answer to it. The row is under any of the email's
+    ids, and an operations row drops the RFC id's brackets (``workspace_broker/ops_owed.py`` ``ask_refs``). Closed with no reply sent, the alarm may fire. A seat without the
     table has none."""
-    refs = (str(req.get("internet_message_id") or ""), str(req.get("vendor_message_id") or ""))
+    ids = (str(req.get("internet_message_id") or ""), str(req.get("vendor_message_id") or ""))
+    refs = (*ids, *(i.strip("<>") for i in ids))
     try:
-        found = conn.execute(_WITH_SMD_SQL, (KIND_RECORDS, *refs)).fetchone()
+        found = conn.execute(_WITH_SMD_SQL, (KIND_RECORDS, KIND_OPS, *refs)).fetchone()
     except sqlite3.OperationalError as exc:
         if "no such table" in str(exc):
             return False

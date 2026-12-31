@@ -124,8 +124,7 @@ Read the matter number and/or the client's name from HER words.
 
 Exactly one matter: go on. None, several, or the two facts disagreeing: write
 nothing for it and hand the email over: send no reply to it, do the other acts it asks
-for, and end the turn with a short note of what you did and what is left, with
-`[SILENT]` alone as the last line. Never ask which one, and never guess it.
+for, and call `hand_over_email` with a short note of what you did and what is left. Never ask which one, and never guess it.
 
 ### 2. The letters
 

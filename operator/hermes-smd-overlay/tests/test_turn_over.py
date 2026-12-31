@@ -253,44 +253,39 @@ def test_a_turn_at_work_beside_the_workspace_keeps_its_open_mark_fresh(
 LEFT = "Filed the two letters on the matter. The third could not be opened and is still to be made."
 
 
-@pytest.mark.parametrize("held_first", [False, True], ids=["silent", "a reply was held first"])
-def test_a_turn_that_leaves_its_email_open_hands_it_over_once_with_its_note(
-    seat, monkeypatch, held_first
+@pytest.mark.parametrize("text", [f"{LEFT}\n\n[SILENT]", LEFT], ids=["silent", "a note alone"])
+def test_a_turn_that_says_nothing_leaves_its_closing_text_for_whoever_the_check_hands_it_to(
+    seat, monkeypatch, text
 ) -> None:
-    """2026-12-30: the hand-over was a sentence sent to the person. FALSIFIER: drop ``turn_note`` from the request
-    index, and whoever answers the email is not told what the turn already did."""
+    """FALSIFIER: drop ``turn_note`` from the request index, and whoever answers is not told what the turn did."""
     notes: list[tuple[str, str]] = []
     monkeypatch.setattr(smd_owed, "seat_note", lambda ref, text: notes.append((ref, text)))
     seat.mail("m1")
-    if held_first:
-        seat.audit("REPLY_HELD", message_id="m1", session_id="s-m1", codes=["limit_named"])
-    seat.end_turn("m1", f"{LEFT}\n\n[SILENT]")
+    seat.end_turn("m1", text)
     for minutes in (2, 3, 45):  # every later tick finds the email already handed over
         assert seat.check(timedelta(minutes=minutes)) == ["<m1@firm.example>"]
     assert notes == [("<m1@firm.example>", LEFT)]
 
 
-def test_an_act_question_code_sends_does_not_answer_an_email_its_turn_left_open(seat) -> None:
-    """FALSIFIER: stamp it by its words alone, and the rest of the email reads as answered."""
-    stamps = []
-    for mid, text in (("m1", f"{LEFT}\n[SILENT]"), ("m2", TEXT), ("m3", "[SILENT]")):
-        seat.mail(mid)
-        origin = inbound.SESSION_INBOUND_ORIGIN.bound_this_turn(f"s-{mid}")
-        assert seat.mod.turn_over.closing(origin, text) == mid
-        stamps.append(seat.mod.turn_over.owing(origin, {}))
-    assert stamps == [{"could_not": "looking_into"}, {}, {}]
+def test_a_note_is_gone_from_the_request_index_after_seven_days(seat, monkeypatch) -> None:
+    seat.mail("m1")
+    seat.end_turn("m1", LEFT)
+    assert ri.read_request("m1")["turn_note"] == LEFT
+    later = datetime.now(timezone.utc).timestamp() + 7.1 * 86400
+    monkeypatch.setattr(ri.time, "time", lambda: later)
+    assert ri.record_inbound(vendor_message_id="m2", internet_message_id="<m2@x>", sender=SENDER)
+    assert ri.read_request("m1")["turn_note"] is None
 
 
 @pytest.mark.parametrize(
-    ("text", "note", "left"),
+    ("text", "note"),
     [
-        (f"{LEFT}\n\n[SILENT]", LEFT, True),
-        (f"{LEFT}\nNO_REPLY\n", LEFT, True),
-        ("[SILENT]", "", False),
-        (TEXT, TEXT, False),
-        ("[SILENT]\n" + TEXT, "[SILENT]\n" + TEXT, False),
-        (None, "", False),
+        (f"{LEFT}\n\n[SILENT]", LEFT),
+        (f"{LEFT}\nNO_REPLY\n", LEFT),
+        ("[SILENT]", ""),
+        (TEXT, TEXT),
+        (None, ""),
     ],
 )
-def test_the_closing_note_is_what_stands_above_the_silence(text, note, left) -> None:
-    assert silence.closing_note(text) == (note, left)
+def test_the_note_is_the_closing_text_without_its_silence_line(text, note) -> None:
+    assert silence.without_mark(text) == note

@@ -102,6 +102,7 @@ ACTS_FOR_THE_FIRM = frozenset(
         "establish_submit",
         "establish_undo",
         "operations_request",
+        "hand_over_email",  # an email left to the firm's workspace or SMD, with the turn's note
         "couples_settings_change",
         "reminder_set",
     }

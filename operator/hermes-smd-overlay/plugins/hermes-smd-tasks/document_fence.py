@@ -13,7 +13,7 @@ refused, and the refusal names the submit. The test is the ARGUMENT, never a too
 else stays open: the reply itself (``body``/``text``), filing or copying a file a tool fetched (``content_base64``,
 ``download_url``, ``file_ids``), a firm form filled from the firm's own words (``render_firm_form_letter``), a
 matter note, the record stores, an SMD note, and every submit. After the refusal the model can still submit the
-request or end its turn with no reply, which hands the email over (``shared.silence.HAND_OVER``).
+request or hand the email over (``shared.silence.HAND_OVER``).
 
 Not refused: a turn no email opened (a cron or wake turn, a call with no session, which is how root
 and SMD's own tools reach the connector), and every turn on a seat that does not hand requests over.

@@ -54,19 +54,21 @@ def due(req: dict, now: datetime, replies: list[dict] | None = None) -> bool:
     return any(now - datetime.fromtimestamp(t, tz=timezone.utc) >= w for t, w in waits)
 
 
-def card(vid: str, base: dict, received: datetime, now: datetime, *, held: bool) -> dict:
-    """The ``no_reply`` card of request ``vid``. ``held`` (one of its replies was
+def card(req: dict, base: dict, received: datetime, now: datetime, *, held: bool) -> dict:
+    """The ``no_reply`` card of request ``req``. ``held`` (one of its replies was
     held or failed, so SMD already has the shortfall alert) marks it ``held``:
-    the hand-over still reads it, and it is never POSTed (:func:`offer`)."""
+    the hand-over still reads it, and it is never POSTed (:func:`offer`). The turn's
+    closing note is its ``reply_text`` (the console says it was not sent), so SMD reads what is left."""
     from shared import request_cards as rc
 
     made = {
-        "card_key": rc.card_key(vid, "no_reply"),
+        "card_key": rc.card_key(str(req["vendor_message_id"]), "no_reply"),
         "kind": "no_reply",
         **base,
         "event_at": rc._iso(now),
         "minutes": rc._minutes(received, now),
         "reply_opening": None,
+        "reply_text": rc._clip(req.get("turn_note"), rc._TEXT_MAX),
         "matter": None,
         "tools": [],
         "replies": 0,
