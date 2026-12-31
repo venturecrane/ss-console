@@ -929,8 +929,8 @@ tables became `*_tasks` and the task folder `/opt/data/tasks`. Each image, once
 at boot, renames what it finds to the names it uses, so a rollback renames them
 back. The release before it already could, which is why the volume epoch stayed
 at 3. The release tool reads that from the image itself
-(`operator/bin/lib/fleet/stored_names.py`): a seat on an image that can do this
-is never put on one that cannot, forward or back. The recovery from there is
+(`operator/bin/lib/fleet/stored_names.py`): a seat that was ever on an image
+that can do this is never put on one that cannot, forward or back. The recovery from there is
 the volume snapshot.
 
 **Putting a seat back by hand on an image from before 2026-12-31.** Put the
