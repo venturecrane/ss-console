@@ -220,7 +220,9 @@ def render(
             lines.append(f"       To do: {it.todo}")
         for it in seat_old:
             seen = state[state_key(it.key)].first
-            lines.append(f"  {it.what} (open {span(now - seen)})")
+            # A new line names the id in its To do; an earlier one has none, and closing it needs the id.
+            ref = f"; job {it.job}" if it.job and it.job not in it.what else ""
+            lines.append(f"  {it.what} (open {span(now - seen)}{ref})")
         lines.append("")
     lines += _footer(seats, gaps, now, resolved, footnoted)
     subject = f"{SUBJECT_PREFIX}: {total} need attention ({len(listed_new)} new)"
