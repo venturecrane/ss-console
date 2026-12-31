@@ -252,8 +252,7 @@ def lay(seat: Seat, home: Path, row: Row, kind: str = "", who: str = "", *, sett
 
 
 def _lay(seat: Seat, home: Path, row: Row, kind: str, who: str, named: Any, got: Any, folder: Path) -> list[str]:
-    files = _need(ops.firm_files(seat, names=[ROSTER]), "THE FIRM'S PEOPLE")["files"]
-    people = people_of(files.get(ROSTER))
+    people = people_of(_need(ops.firm_files(seat, names=[ROSTER]), "THE FIRM'S PEOPLE")["files"].get(ROSTER))
     whose = _whose(seat, home, row, who, people)
     if who and whose.hold:
         raise _NotRead(f"--for MATCHED NO ONE PERSON ({whose.hold}); the firm's people: {', '.join(people or {})}")

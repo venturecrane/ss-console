@@ -11,15 +11,17 @@ import json
 import shutil
 import time
 from collections.abc import Callable
+from email.utils import parseaddr
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 from records_contract import first_copy
-from tasks.wording_rules_store import learned
+from tasks.wording_rules_store import ABOUT_EMAILS, learned
+from workspace_broker.knowledge_for import people_of, who_is
 
 from document_deliverables import attach, reply, save, strip
-from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, cost, files, later, ops, ready_made, seat, thread  # fmt: skip
+from document_deliverables.plumbing import OPS, PAUSED, STAGED, Row, Seat, cost, files, later, library, ops, ready_made, seat, thread  # fmt: skip
 from document_deliverables.record import Record
 from document_deliverables.save import Stop, asked
 
@@ -246,9 +248,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         thread.whole(home / "delivered.json", json.dumps({"owed_id": self.rec.row, "at": time.time(), "from": "eight"}))
 
     def _teach(self) -> None:
-        """What the client's emails taught, each given to the seat, which judges and keeps it (rule_record_stated.py), as
-        after the reply: nothing waits for it, and nobody is written to about it. One not settled (not kept, and
-        SMD should have it) is asked for once more; one then lost unseen is on SMD's hourly list (result_preferences.py)."""
+        """What the client's emails taught, each given to the seat to judge and keep (rule_record_stated.py), after the
+        reply: nobody is written to about it. One not settled is asked for once more, then SMD's (result_preferences.py)."""
         given, done = reply.as_checked(self.rec, "rules") or [], dict(self.rec.state.get("rules") or {})
         for n, r in [*enumerate(given if isinstance(given, list) else [given], 1)] * 2:
             if done.get(str(n)):
@@ -258,9 +259,22 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
                 named = {k: r[k] for a in OPS["handover_rule"].args.split()[1:] if (k := a.rstrip("?")) in r or k == a}
                 got = ops.handover_rule(self.seat, owed_id=self.rec.row, **named | {"after_reply": True})
                 done[str(n)] = got["ok"] and any((got["accepted"], got.get("to_smd"), got.get("technical"), learned(r)))
+                done[str(n)] |= got.get("error") == "usage" and self._older(r)  # the seat has no such command
             self.rec.save(rules=done)
         if lost := [{"answer": int(n), "code": "not_kept"} for n, settled in done.items() if not settled]:
             thread.whole(self.rec.home / "preferences-dropped.json", json.dumps(lost))
+
+    def _older(self, r: dict[str, Any]) -> bool:
+        """Whether a seat not restarted since this release took the rule: one stated, by its writer, for a kind. SMD has
+        what it cannot say. Goes when every seat is past this release (docs/plans/product-definition/alignment.md)."""
+        people = people_of(asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER])
+        name, _all = who_is(parseaddr(thread._after(self.rec.home)["requester"])[1], people or {})
+        about, kinds = ("emails", ["emails"]) if r["about"] == ABOUT_EMAILS else (r["about"], r["kinds"])
+        if {*r} & {"reader", "matter"} or learned(r) or r.get("whose", "sender") not in ("sender", "everyone", name):
+            return False
+        ask = partial(ops.handover_prefer, self.seat, owed_id=self.rec.row, quote=r["proof"], signer=name, about=about)
+        kept = [ask(kind=k).get("accepted") is True for k in kinds]  # one for everyone, as its writer's alone
+        return bool(kept) and all(kept) and (about == "emails" or r.get("whose") != "everyone")
 
 
 def _id(m: dict[str, Any]) -> str:

@@ -128,6 +128,7 @@ class FakeSeat:
         self.unsendable: dict[str, str] = {}  # row -> why its reply will never go
         self._sent_at_close: dict[str, int] = {}
         self.taught: list[dict[str, Any]] = []  # each rule given, as given
+        self.preferred: list[dict[str, Any]] = []  # each given as a seat one release behind takes it
         self.takes_usage, self.usage = True, dict[str, dict[str, Any]]()  # False: a seat not updated yet
         self.supports = [*handover_settle.SUPPORTS]  # without "attach": a person who may not be sent papers
         self.shows_tasks = True  # False: a seat not updated yet, whose stage takes the row alone
@@ -677,6 +678,11 @@ class FakeSeat:
         self.taught.append({**given, "after_reply": after_reply})
         self._did(kept=rule)
         return {"ok": True, "accepted": True, "held": f"held-{len(self.taught)}"}
+
+    def _op_handover_prefer(self, owed_id: str, quote: list[str], kind: str, signer: str, about: str) -> dict[str, Any]:
+        self.preferred.append({"owed_id": owed_id, "quote": quote, "kind": kind, "signer": signer, "about": about})
+        self._did(kept=quote)
+        return {"ok": True, "accepted": True}
 
 
 def killed_everywhere(

@@ -115,9 +115,8 @@ def knowledge_for(seat: RealSeat, work: str, person: str = "", subject: str = ""
     held = firm_files(seat, [ROSTER, *rels.values()])["files"]
     rules = {part: knowledge.rules_of(held[rel]) for part, rel in rels.items()}
     choose = partial(knowledge.select, rules, knowledge.people_of(held[ROSTER]) or {})
-    return knowledge.whole(
-        asked, choose, lambda a: seat.connector("ways_before", f"{seat_layout.DATA}/agent-state.db", a)["ways"]
-    )
+    notes = f"{seat_layout.DATA}/agent-state.db"
+    return knowledge.whole(asked, choose, lambda a: seat.connector("ways_before", notes, a)["ways"])
 
 
 def responsible_attorney(seat: RealSeat, matter_id: str) -> Answer:

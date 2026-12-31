@@ -12,7 +12,7 @@ import pytest
 
 from document_deliverables.plumbing import CASE_FILES, Row, files
 from document_deliverables.reply import with_acts
-from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW, Killed
+from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW, SIGNER, Killed
 from document_deliverables.tests.stand import Stand, stand
 from document_deliverables.tests.test_strip import word
 
@@ -621,6 +621,89 @@ def test_one_the_seat_does_not_take_is_told_to_smd_once(
     monkeypatch.setattr(stand.seat, "_op_handover_rule", lambda **_: answer)
     stand.does["worker"] = taught(stand, given)
     assert stand.go() == "filed" and stand.replies() == ["It is noted."] and dropped(stand) == told[given["how"]]
+
+
+def behind(stand: Stand, monkeypatch: pytest.MonkeyPatch, takes: bool = True) -> list[int]:
+    """The seat as it is until it is restarted: no ``rule``. How many replies had gone at each ``prefer``."""
+    gone, real = list[int](), stand.seat._op_handover_prefer
+
+    def prefer(**given: Any) -> dict[str, Any]:
+        gone.append(len(stand.replies()))
+        return real(**given) if takes else {"ok": True, "accepted": False, "reason": "not theirs", "technical": False}
+
+    monkeypatch.setattr(stand.seat, "_op_handover_rule", lambda **_: {"ok": False, "error": "usage"})
+    monkeypatch.setattr(stand.seat, "_op_handover_prefer", prefer)
+    return gone
+
+
+@pytest.mark.parametrize(
+    ("more", "asks"),
+    [
+        ({"kinds": ["memo"], "whose": "sender"}, [("memo", "wording")]),
+        (
+            {"kinds": ["memo", "mediation_brief"], "about": "layout"},
+            [("memo", "layout"), ("mediation_brief", "layout")],
+        ),
+        ({"kinds": ["every_document"], "about": "files", "whose": SIGNER}, [("every_document", "files")]),
+        ({"kinds": [], "about": "your_emails", "whose": "everyone"}, [("emails", "emails")]),
+    ],
+    ids=["one kind", "two kinds", "every document", "our emails"],
+)
+def test_a_seat_not_restarted_yet_is_given_the_rule_as_it_takes_one(
+    stand: Stand, more: dict[str, Any], asks: list[tuple[str, str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: ``usage`` is a refusal, and what was stated before a seat's restart is lost."""
+    gone = behind(stand, monkeypatch)
+    stand.does["worker"] = taught(stand, {**STATED, **more})
+    assert stand.go() == "filed" and dropped(stand) == [] and gone == [1] * len(asks), "after the reply, once a kind"
+    said = {"owed_id": ROW, "quote": STATED["proof"], "signer": SIGNER}
+    assert stand.seat.preferred == [{**said, "kind": k, "about": a} for k, a in asks]
+
+
+@pytest.mark.parametrize(
+    "more",
+    [{"reader": "client"}, {"matter": "1001"}, {"whose": "Somebody Else"}, {"how": "learned"}],
+    ids=["one reader", "one matter", "another person", "learned"],
+)
+def test_what_that_seat_has_no_words_for_is_told_to_smd(
+    stand: Stand, more: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: give it all the same, and a rule for one reader is kept for every one."""
+    gone = behind(stand, monkeypatch)
+    stand.does["worker"] = taught(stand, {**STATED, "kinds": ["memo"], **more})
+    assert stand.go() == "filed" and gone == [] and dropped(stand) == [1]
+
+
+def test_one_for_everyone_is_kept_there_as_its_writers_and_the_rest_is_smds(
+    stand: Stand, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    behind(stand, monkeypatch)
+    stand.does["worker"] = taught(stand, {**STATED, "kinds": ["memo"], "whose": "everyone"})
+    assert stand.go() == "filed" and dropped(stand) == [1]
+    assert {(p["kind"], p["signer"]) for p in stand.seat.preferred} == {("memo", SIGNER)}
+
+
+def test_a_seat_that_takes_neither_leaves_it_to_smd(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:
+    behind(stand, monkeypatch, takes=False)
+    stand.does["worker"] = taught(stand, {**STATED, "kinds": ["memo"]})
+    assert stand.go() == "filed" and stand.replies() == ["It is noted."] and dropped(stand) == [1]
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        {"ok": True, "accepted": True, "held": "a"},
+        {"ok": True, "accepted": False, "reason": "not their words"},
+        {"ok": False, "error": "seat_unreachable"},
+    ],
+    ids=["kept", "refused", "unreachable"],
+)
+def test_a_seat_that_knows_the_command_is_never_given_the_older_one(
+    stand: Stand, answer: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(stand.seat, "_op_handover_rule", lambda **_: answer)
+    stand.does["worker"] = taught(stand, {**STATED, "kinds": ["memo"]})
+    assert stand.go() == "filed" and stand.seat.preferred == [] and dropped(stand) == [1] * (not answer.get("accepted"))
 
 
 def test_one_with_no_answer_is_asked_again_once(stand: Stand, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -31,6 +31,8 @@ class Op(NamedTuple):
 #: by itself: for a write, a lost answer is NOT "nothing happened": look first. ``save.py`` and ``reply.py`` alone ask
 #: for the ones that save, reply or end a request.
 READ, ONCE = True, False
+TAUGHT = "owed_id rule proof about how message_id? kinds? whose? reader? matter? evidence? after_reply?"
+KEPT = {"standards": list, "unread": list, "relationships": list}
 OPS: dict[str, Op] = {
     # THE REQUEST. The first read of its row is the claim, made once. supports: what the seat does for it. row: id kind
     # reason refusal_code request_ref document_class matter_number matter_id inferred_matter_id inferred_matter_number
@@ -63,13 +65,8 @@ OPS: dict[str, Op] = {
     # its sha256 ENDS the row
     "handover_deliver": Op("record", ONCE, {"delivered": bool, "already": bool, "reply": str}, "record", "deliver"),
     # What an email taught, for the seat to judge and keep; safe again. after_reply: nobody is written to about it
-    "handover_rule": Op(
-        "owed_id rule proof about how message_id? kinds? whose? reader? matter? evidence? after_reply?",
-        ONCE,
-        {"accepted": bool},
-        "record",
-        "rule",
-    ),  # fmt: skip
+    "handover_rule": Op(TAUGHT, ONCE, {"accepted": bool}, "record", "rule"),
+    "handover_prefer": Op("owed_id quote kind signer about", ONCE, {"accepted": bool}, "record", "prefer"),  # _older
     "usage_report": Op("requests", ONCE, {"kept": list, "unknown": list, "refused": list}, "record", "usage-report"),
     # THE CLIENT'S SYSTEM, READ. words: 1-120 characters. matters: number id title caption status
     "cases": Op("words", READ, {"more": bool, "matters": list}, "connector", "cases"),
@@ -99,15 +96,12 @@ OPS: dict[str, Op] = {
     "library": Op("kind dest", READ, {"files": list, "kinds": list, "attorneys": list}),
     # files: {name: text or null}. A name is a path in the seat's settings; null: not there, never "could not be read"
     "firm_files": Op("names", READ, {"files": dict}),
-    # name: "" for none
-    "responsible_attorney": Op("matter_id", READ, {"name": str}),
+    "responsible_attorney": Op("matter_id", READ, {"name": str}),  # name: "" for none
     # notes: {name: [state, text]}, a name without ".txt". state: the note's sha256, "none", or why it was not taken
     "working_notes": Op("names", READ, {"notes": dict}),
     # WHAT WAS KEPT THAT APPLIES to a piece of work, the Knowledge Base's one answer (workspace_broker/knowledge_for.py says
     # what each item holds). person: a name or an address; scheduled: whom a scheduled run writes to, in its place
-    "knowledge_for": Op(
-        "work person? subject? scheduled?", READ, {"standards": list, "unread": list, "relationships": list}
-    ),
+    "knowledge_for": Op("work person? subject? scheduled?", READ, KEPT),
 }
 
 # WHAT AN ERROR CODE MEANS. A code in none of these is the seat REFUSING: asking again changes nothing.

@@ -75,6 +75,16 @@ Counts are files that use the word, on 2026-12-27, leaving out archives, past re
 
 The database row was read from `migrations/`, not from the live database.
 
+## Kept for a seat one release behind, and when it goes
+
+A workspace runs new code the moment it merges, and a seat keeps its old image until it restarts. Each of these is only for that gap. Written 2026-12-31. Remove all of them once every seat reports a release with the seat command `rule` in it.
+
+| What                                                                                                     | Where                                                                 |
+| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| A stated rule given by the older command `prefer`, when the seat answers `usage` to `rule`               | `_older` in `operator/document_deliverables/finish.py`, and its call  |
+| What applies to the work, chosen on the workspace, when the seat has no `workspace_broker.knowledge_for` | `knowledge_for` in `operator/document_deliverables/plumbing/reads.py` |
+| The seat taking `prefer` from a workspace that is the one behind                                         | `_as_a_rule` in `operator/runners/tasks/tasks/handover_seat.py`       |
+
 ## Handbook pages that describe today, not the definition
 
 Their words are aligned. What they describe is still true of the running system, so each changes with the behavior, in the Document Deliverables System's map.

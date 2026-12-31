@@ -64,7 +64,7 @@ def _today(module: str) -> Any:
 WRITES = {
     **dict.fromkeys(("make_folder", "send_file", "send_version"), {"save"}),
     "handover_deliver": {"reply"},
-    **dict.fromkeys(("handover_stage", "handover_answered", "handover_rule"), {"finish"}),
+    **dict.fromkeys(("handover_stage", "handover_answered", "handover_rule", "handover_prefer"), {"finish"}),
     "handover_matter": {"files"},
     "usage_report": set(),  # document_deliverables/support/usage_report.py alone, a program of the firm's settings
 }
@@ -108,6 +108,7 @@ def test_every_call_has_one_way_to_the_seat() -> None:
         "handover_attach": ("record", "attach"),
         "handover_deliver": ("record", "deliver"),
         "handover_rule": ("record", "rule"),
+        "handover_prefer": ("record", "prefer"),
         "usage_report": ("record", "usage-report"),
         "cases": ("connector", "cases"),
         **{op: ("write", op) for op in ("make_folder", "send_file", "send_version")},
@@ -158,6 +159,7 @@ def test_todays_door_takes_what_the_contract_says() -> None:
             "matter_listing",
             "usage_report",
             "handover_rule",
+            "handover_prefer",
         }
     }
     assert {op: _args(getattr(today.RealSeat, f"op_{op}")) for op in held} == {op: o.args for op, o in held.items()}

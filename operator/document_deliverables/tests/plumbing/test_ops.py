@@ -99,6 +99,7 @@ def test_the_fake_seats_answers_have_the_shapes(tmp_path: Path) -> None:
         "handover_matter": {"owed_id": ROW, "number": "1001", "id": MATTER},
         "handover_stage": {"owed_id": ROW},
         "handover_rule": {"owed_id": ROW, "rule": "r", "proof": ["p"], "about": "wording", "how": "stated"},
+        "handover_prefer": {"owed_id": ROW, "quote": ["p"], "kind": "memo", "signer": "s", "about": "wording"},
         "handover_attach": {"owed_id": ROW, "attach": [{"file_id": fid, "pages": "", "sha256": sha(b"other")}]},
         "handover_deliver": {"record": {"owed_id": ROW, "form": "answer", "message": "Yes."}},
         "library": {"kind": "", "dest": str(tmp_path)},
@@ -297,6 +298,7 @@ def test_a_seat_one_version_behind_gives_the_same_answer_from_its_files(ways: Wa
     assert told(ways(ASKER)) == ["New topic, new paragraph.", "Short replies."]
     assert told(ways("avery quill", work="memo")) == ["Number the pages.", "Short replies."]
     assert told(ways("", work="memo")) == []
+    assert told(ways("", work="memo", scheduled=True)) == [], "a Routine starts there too"
     file.write_text("{")
     assert ways(ASKER)["unread"] == ["wording"] and told(ways(ASKER)) == ["Short replies."]
 
