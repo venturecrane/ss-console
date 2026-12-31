@@ -32,8 +32,8 @@ The matter's files are pulled into the job's home on the workspace volume
   what is not kept is counted by kind in ``skipped_attachments``, and an
   attachment that could not be read is listed unread.
 - A Word file (.docx): in ``documents``, beside the records and not among
-  them (a file of the records has pages), its text in ``text``; a .doc or
-  .rtf is listed unread (``word_format_not_read``).
+  them (a file of the records has pages), its text in ``text``; a real .doc
+  or .rtf is listed unread (``word_format_not_read``).
 - Every file is listed under a name no other file has: a second file of one
   name gets " (2)" before its extension (the kind keys pages by name).
 - The same bytes twice (an attachment forwarded in a thread, a PDF also saved
@@ -70,7 +70,7 @@ from collections.abc import Callable, Iterable, Iterator, Sequence
 from pathlib import Path
 from typing import Any, Protocol
 
-from records_contract import exhibits as EX
+from records_contract import case_words, exhibits as EX
 from document_deliverables.support import page_reading as PR
 
 MANIFEST = "manifest.json"
@@ -482,13 +482,15 @@ def is_pdf(path: Path) -> bool:
     return bool(_pdf_head().is_pdf(path))
 
 
-def ending(path: Path, known: Iterable[str]) -> str:
-    """A known ending as it is, else ``.pdf`` when the bytes are a PDF's (``pdf_head.ending``)."""
-    return str(_pdf_head().ending(path, frozenset(known)))
+def ending(path: Path, known: frozenset[str]) -> str:
+    """A known ending as it is, else ``.pdf`` when the bytes are a PDF's (``pdf_head.ending``), ``.docx`` when they are
+    a .docx's."""
+    ext = str(_pdf_head().ending(path, frozenset(known)))
+    return WORD if ext not in known and case_words.is_docx(path) else ext
 
 
 #: The endings the layout routes by their name: a PDF, a picture, a Word file, an email. Any other ending, or none,
-#: is a PDF when its bytes are one.
+#: is a PDF or a .docx when its bytes are one.
 KNOWN = frozenset({PDF, *IMAGES, WORD, *OLD_WORD, *EMAILS})
 
 
@@ -610,7 +612,7 @@ class _Layout:
         return pages
 
     def word(self, path: Path, name: str, file_id: str) -> None:
-        if path.suffix.lower() in OLD_WORD:
+        if path.suffix.lower() in OLD_WORD and not case_words.is_docx(path):  # a .docx is often named .doc
             self.unread_file(name, file_id, WORD_NOT_READ)
             return
         try:
