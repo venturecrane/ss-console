@@ -62,6 +62,10 @@ def make_folder(seat: Seat, *, matter_id: str, name: str, parent_id: str = "") -
     return _ask(seat, "make_folder", matter_id=matter_id, name=name, parent_id=parent_id)
 
 
+def library(seat: Seat, *, kind: str, dest: str) -> Answer:
+    return _ask(seat, "library", kind=kind, dest=dest)
+
+
 send_file, send_version = partial(_ask, op="send_file"), partial(_ask, op="send_version")
 matter_listing, matter_folders = partial(_ask, op="matter_listing"), partial(_ask, op="matter_folders")
 cases, responsible_attorney = partial(_ask, op="cases"), partial(_ask, op="responsible_attorney")
@@ -70,4 +74,4 @@ person_ways, handover_mail, read_sha = (partial(_ask, op=op) for op in ("person_
 page_readings = partial(_ask, op="page_readings")
 handover_attach, handover_deliver = partial(_ask, op="handover_attach"), partial(_ask, op="handover_deliver")
 answer_thread, answer_file = partial(_ask, op="answer_thread"), partial(_ask, op="answer_file")
-handover_matter, library = partial(_ask, op="handover_matter"), partial(_ask, op="library")
+handover_matter = partial(_ask, op="handover_matter")
