@@ -23,7 +23,7 @@ from bin.lib import work_health as wh  # noqa: E402 - the path is set just above
 from bin.lib import work_health_owed as owed_wh  # noqa: E402 - the path is set just above
 from bin.lib import work_health_revoked as revoked_wh  # noqa: E402 - the path is set just above
 from bin.lib import work_health_sources as src  # noqa: E402 - the path is set just above
-from bin.lib.seat_names import heard_reason  # noqa: E402 - the path is set just above
+from bin.lib.seat_names import ENDED_TASK, heard_reason  # noqa: E402 - the path is set just above
 
 KEY = "document-drafter.revise_discovery_response"
 OLD, NEW = f"lane_unproven: {KEY}", f"task_for_workspace: {KEY}"
@@ -87,7 +87,7 @@ def test_a_runs_own_code_is_heard_too():
 
 @pytest.mark.parametrize("word", ["job", "task"])
 def test_an_addition_to_an_ended_draft_is_known_by_either_word(word):
-    assert mx._ADDITION.search(f"addition to the memo for matter 77; {word} 01JJOB had ended failed")
+    assert ENDED_TASK.search(f"addition to the memo for matter 77; {word} 01JJOB had ended failed")
 
 
 def test_the_watch_reads_a_waiting_task_the_same():

@@ -74,6 +74,9 @@ TASK_TABLE = {
     "medchron_job": ("medchron_tasks", "medchron_jobs"),
     "drafting_job": ("drafting_tasks", "drafting_jobs"),
 }
+#: A task's id in its entry, by the known key, then the one a renamed seat writes: Hermes' own ``task_id`` is on no
+#: entry of these names. ``bin/lib/seat_names.py`` has the pair; a test holds this to it.
+TASK_ID_KEYS = ("job_id", "task_id")
 _RULE_TAG = re.compile(r"\[rule ([0-9a-f]{6,32})\]")
 _OPS_TAG = re.compile(r"\[ops ([0-9a-f]{6,32})\]")
 _WAKE_WINDOW = timedelta(seconds=180)
@@ -154,6 +157,10 @@ def _meta(raw: Any) -> dict[str, Any]:
     return parsed if isinstance(parsed, dict) else {}
 
 
+def _task_id(meta: dict[str, Any]) -> Any:
+    return next((meta[k] for k in TASK_ID_KEYS if k in meta), None)
+
+
 def _table(conn: sqlite3.Connection, sql: str) -> list[sqlite3.Row]:
     try:
         return conn.execute(sql).fetchall()
@@ -201,8 +208,8 @@ def read_ledger(conn: sqlite3.Connection, since: str) -> Ledger:
                     graph_message_id=str(meta.get("graph_message_id") or ""),
                 )
             )
-        elif _TASK_EVENT.match(at) and isinstance(meta.get("job_id"), str):
-            events.append((when, _TASK_KIND[at.split("_", 1)[0]], meta["job_id"]))
+        elif _TASK_EVENT.match(at) and isinstance(task := _task_id(meta), str):
+            events.append((when, _TASK_KIND[at.split("_", 1)[0]], task))
         elif at == "INBOUND_RECEIVED" and isinstance(meta.get("vendor_message_id"), str):
             inbound.append((when, meta["vendor_message_id"]))
     jobs = {(kind, str(r["id"])): dict(r) for kind, names in TASK_TABLE.items() for r in _task_rows(conn, names)}

@@ -27,6 +27,7 @@ import {
   type RuntimeReadAudit,
   type RuntimeReadActor,
 } from '../operator/runtime-read'
+import { withKnownCreditNames } from '../operator/request-card-wire-names'
 
 export type ChronologyTaskState = 'submitted' | 'running' | 'held' | 'delivered' | 'failed'
 
@@ -108,7 +109,7 @@ export interface ChronologyCreditRow {
  * count is missing: a malformed credit is dropped, never guessed at. */
 export function parseCreditRow(raw: unknown): ChronologyCreditRow | null {
   if (typeof raw !== 'object' || raw === null) return null
-  const r = raw as Record<string, unknown>
+  const r = withKnownCreditNames(raw as Record<string, unknown>)
   const id = asText(r['id'])
   const appliesAt = asText(r['applies_at'])
   const pages = asCount(r['pages'])
