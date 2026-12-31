@@ -250,7 +250,7 @@ class LitigationVerbs:
         return month, self._db.spend_between(start, end, exclude)
 
     def _status(self, request: dict[str, Any], *, full: bool) -> dict[str, Any]:
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         if task_id:
             row = self._db.read(task_id)
             if row is None:
@@ -261,7 +261,7 @@ class LitigationVerbs:
             return {"ok": True, "job": task}
         out: dict[str, Any] = {"ok": True, "jobs": [LitigationLedger.project(r) for r in self._db.recent(20)]}
         if full:
-            exclude = str(request.get("exclude_job_id") or "")
+            exclude = str(request.get("exclude_task_id") or "")
             month, cents = self.month_cents(exclude)
             budget = monthly_budget_cents(firm_config(self.firm_config_path))
             out.update({"month": month, "month_cents": cents, "monthly_budget_cents": budget})
@@ -343,12 +343,12 @@ class LitigationVerbs:
         except (_Refused, ScopeRefused, litigation_asked.Unasked, NotTheirWords) as exc:
             return _refusal(str(exc))
         except SubmitRefused as exc:
-            return _refusal(f"{exc}; nothing new was queued", **({"job_id": exc.job_id} if exc.job_id else {}))
+            return _refusal(f"{exc}; nothing new was queued", **({"task_id": exc.task_id} if exc.task_id else {}))
         self._audit_submitted(task_id, valid, cents, over_allowance_ref=over)
         return {
             "ok": True,
             "accepted": True,
-            "job_id": task_id,
+            "task_id": task_id,
             "state": "queued",
             "trigger": valid["trigger"],
             "report": valid.get("report") or "status",
@@ -438,14 +438,14 @@ class LitigationVerbs:
         return firm, cents
 
     def _audit_submitted(
-        self, job_id: str, valid: dict[str, Any], cents: int, *, over_allowance_ref: Any = None
+        self, task_id: str, valid: dict[str, Any], cents: int, *, over_allowance_ref: Any = None
     ) -> None:
         scope = valid["scope"]
         people = scope.get("people") or {}
         self._audit(
             AUDIT_TYPE["queued"],
             {
-                "job_id": job_id,
+                "task_id": task_id,
                 "trigger": valid["trigger"],
                 "scope": "all"
                 if scope.get("all")
@@ -470,11 +470,11 @@ class LitigationVerbs:
 
     # -- the runner's report and a person's resume ---------------------------------
     def _record(self, request: dict[str, Any]) -> dict[str, Any]:
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         state = str(request.get("state") or "")
         fields = request.get("fields")
         if not task_id or state not in STATES or not isinstance(fields, dict):
-            raise ValueError("litigation_task_record requires job_id, a known state, and a fields object")
+            raise ValueError("litigation_task_record requires task_id, a known state, and a fields object")
         # Audit-only metadata (a lost deliver wake, recorded in the job's
         # current state), never a column, as the chronology lane keeps it
         # (2026-10-30: a litigation job's lost wake was refused twice).
@@ -489,7 +489,7 @@ class LitigationVerbs:
             return {"ok": True, "job": LitigationLedger.project(row)}
         projected = LitigationLedger.project(row)
         meta: dict[str, Any] = {
-            "job_id": task_id,
+            "task_id": task_id,
             "state": row["state"],
             "trigger": row["trigger"],
             "cents": row["cents"],
@@ -512,10 +512,10 @@ class LitigationVerbs:
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
         """Write the resume marker the runner daemon reads; the row moves when
         the daemon actually starts (it records ``running``)."""
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         reason = str(request.get("reason") or "").strip()
         if not task_id:
-            raise ValueError("litigation_task_resume requires job_id")
+            raise ValueError("litigation_task_resume requires task_id")
         if not reason:
             raise ValueError(
                 "litigation_task_resume requires a reason: what was fixed, and why the done stages still hold"
@@ -547,13 +547,15 @@ class LitigationVerbs:
         marker = self._db.queue_dir / f".resume-{task_id}.json"
         marker.write_text(
             json.dumps(
-                both_names.stored({"job_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}),
+                both_names.stored(
+                    {"task_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}
+                ),
                 sort_keys=True,
             ),
             encoding="utf-8",
         )
-        self._audit(RESUME_AUDIT_TYPE, {"job_id": task_id, "reason": reason[:500]})
-        return {"ok": True, "job_id": task_id, "queued": True}
+        self._audit(RESUME_AUDIT_TYPE, {"task_id": task_id, "reason": reason[:500]})
+        return {"ok": True, "task_id": task_id, "queued": True}
 
     def _close(self, request: dict[str, Any]) -> dict[str, Any]:
         """SMD's close of a held job it finished by hand: the row moves
@@ -562,11 +564,11 @@ class LitigationVerbs:
         ``close_reason``). Nothing else is written: no queue file, no resume
         marker, no wake, so no completion turn exists to answer the requester,
         and the reply binding refuses a failed job if anything asks."""
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         reason = str(request.get("reason") or "").strip()
         source_ref = str(request.get("source_ref") or "").strip()
         if not task_id:
-            raise ValueError("litigation_task_close requires job_id")
+            raise ValueError("litigation_task_close requires task_id")
         if not reason:
             raise ValueError("litigation_task_close requires a reason: what SMD did, and how the requester was told")
         if not CLOSE_REF.match(source_ref):
@@ -579,7 +581,7 @@ class LitigationVerbs:
         if row["state"] != "held":
             raise ValueError(f"job {task_id} is {row['state']}; only a held job is closed by SMD")
         meta = {
-            "job_id": task_id,
+            "task_id": task_id,
             "state": "failed",
             "prev_state": "held",
             "trigger": row["trigger"],
@@ -588,7 +590,7 @@ class LitigationVerbs:
             "source_ref": source_ref,
         }
         if request.get("dry_run") is True:
-            return {"ok": True, "dry_run": True, "job_id": task_id, "from_state": "held", "audit": meta}
+            return {"ok": True, "dry_run": True, "task_id": task_id, "from_state": "held", "audit": meta}
         after = self._db.close(task_id, reason, source_ref)
         self._audit(AUDIT_TYPE["failed"], meta)
         return {"ok": True, "dry_run": False, "job": LitigationLedger.project(after), "audit": meta}
@@ -603,14 +605,14 @@ def litigation_dispatch(
     try:
         return verbs.handle(action, request, peer_uid, from_gateway=pid == broker.gateway_pid)
     except UnapprovedMove as exc:  # it ends here, once, and SMD is told; the runner that asked is refused
-        task_id = str(request["job_id"])
+        task_id = str(request["task_id"])
         if (verbs._db.read(task_id) or {}).get("state") != "failed":
-            verbs._record({"job_id": task_id, "state": "failed", "fields": {"reason": f"envelope_invalid: {exc}"}})
+            verbs._record({"task_id": task_id, "state": "failed", "fields": {"reason": f"envelope_invalid: {exc}"}})
             delivery_proof.append_alert(
                 broker,
-                lane="litigation",
-                job_id=task_id,
-                code="job_stopped",
+                work_kind="litigation",
+                task_id=task_id,
+                code="task_stopped",
                 detail=f"{exc}; the requester was not told",
             )
         raise

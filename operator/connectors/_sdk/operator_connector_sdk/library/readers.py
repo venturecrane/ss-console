@@ -79,8 +79,8 @@ VARIANT_READERS: dict[str, dict[str, str]] = {
     "demand_letter": {"litigation": "opposing_counsel"},
 }
 
-DEMAND_TASK = "demand_job"
-DRAFTING_TASK = "drafting_job"
+DEMAND_TASK = "demand_task"
+DRAFTING_TASK = "drafting_task"
 CHAT_TOOL = "chat_tool"
 
 #: The profile names a record may carry.

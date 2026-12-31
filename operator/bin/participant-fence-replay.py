@@ -66,17 +66,17 @@ REPLY_VERBS = frozenset({"msgraph_reply", "agentmail_reply", "msgraph_reply_boun
 #: A task's entry under its older name (JOB) or today's (TASK). This file runs alone on a seat, so it
 #: cannot import the rule (``work_kinds.current_action``).
 _TASK_EVENT = re.compile(r"^(DEMAND|MEDCHRON|DRAFTING)_(?:JOB|TASK)_[A-Z_]+$")
-_TASK_KIND = {"DEMAND": "demand_job", "MEDCHRON": "medchron_job", "DRAFTING": "drafting_job"}
+_TASK_KIND = {"DEMAND": "demand_task", "MEDCHRON": "medchron_task", "DRAFTING": "drafting_task"}
 #: Each kind's table by the name a renamed seat gives it, then the older one. Where a seat has both, one is a view
 #: of the other, so the first found holds every row.
 TASK_TABLE = {
-    "demand_job": ("demand_tasks", "demand_jobs"),
-    "medchron_job": ("medchron_tasks", "medchron_jobs"),
-    "drafting_job": ("drafting_tasks", "drafting_jobs"),
+    "demand_task": ("demand_tasks", "demand_jobs"),
+    "medchron_task": ("medchron_tasks", "medchron_jobs"),
+    "drafting_task": ("drafting_tasks", "drafting_jobs"),
 }
-#: A task's id in its entry, by the known key, then the one a renamed seat writes: Hermes' own ``task_id`` is on no
+#: A task's id in its entry, by today's key, then the one before: Hermes' own ``task_id`` is on no
 #: entry of these names. ``bin/lib/seat_names.py`` has the pair; a test holds this to it.
-TASK_ID_KEYS = ("job_id", "task_id")
+TASK_ID_KEYS = ("task_id", "job_id")
 _RULE_TAG = re.compile(r"\[rule ([0-9a-f]{6,32})\]")
 _OPS_TAG = re.compile(r"\[ops ([0-9a-f]{6,32})\]")
 _WAKE_WINDOW = timedelta(seconds=180)
@@ -144,7 +144,7 @@ class Ledger:
     session_start: dict[str, datetime]
     task_events: list[tuple[datetime, str, str]]
     inbound: list[tuple[datetime, str]]
-    jobs: dict[tuple[str, str], dict[str, Any]]
+    tasks: dict[tuple[str, str], dict[str, Any]]
     rules: dict[str, dict[str, Any]]
     tokens: set[str] = field(default_factory=set)
 
@@ -212,7 +212,7 @@ def read_ledger(conn: sqlite3.Connection, since: str) -> Ledger:
             events.append((when, _TASK_KIND[at.split("_", 1)[0]], task))
         elif at == "INBOUND_RECEIVED" and isinstance(meta.get("vendor_message_id"), str):
             inbound.append((when, meta["vendor_message_id"]))
-    jobs = {(kind, str(r["id"])): dict(r) for kind, names in TASK_TABLE.items() for r in _task_rows(conn, names)}
+    tasks = {(kind, str(r["id"])): dict(r) for kind, names in TASK_TABLE.items() for r in _task_rows(conn, names)}
     # The proposal rows the sweep has since deleted live on in their own audit
     # rows (who asked, by id); the table's row wins where it still exists.
     proposed = _table(
@@ -225,7 +225,7 @@ def read_ledger(conn: sqlite3.Connection, since: str) -> Ledger:
         if isinstance(m.get("proposal_id"), str)
     }
     rules.update({str(r["proposal_id"]): dict(r) for r in _table(conn, "SELECT * FROM pending_rules")})
-    return Ledger(sends, starts, events, inbound, jobs, rules, tokens)
+    return Ledger(sends, starts, events, inbound, tasks, rules, tokens)
 
 
 def routine_lane(fence: ModuleType, facts: Any, skill: str) -> str:
@@ -265,7 +265,7 @@ def derive(
         if wake is not None:
             # The fence hears a task's kind and id by either name (``parse_anchor``); one uploaded from an older tree
             # hears this one.
-            return f"task_wake:{wake[0]}", {"kind": wake[0], "job_id": wake[1]}, None
+            return f"task_wake:{wake[0]}", {"kind": wake[0], "task_id": wake[1]}, None
         email = _latest_before(ledger.inbound, start, _INBOUND_WINDOW)
         if email is not None:
             key = "graph_message_id" if channel_kind == "graph_message" else "message_id"
@@ -312,7 +312,7 @@ def resolver(fence: ModuleType, mail: Mail, ledger: Ledger, channel_kind: str) -
             if home.sender != requester:
                 raise unverifiable("the rule's origin was sent by someone else")
             return home
-        row = ledger.jobs.get((anchor.kind, anchor.ident)) or {}
+        row = ledger.tasks.get((anchor.kind, anchor.ident)) or {}
         ref, requester = str(row.get("request_ref") or ""), str(row.get("requester") or "").strip().lower()
         if not ref or "@" not in requester:
             raise unverifiable("the job records no request email or no requester address")

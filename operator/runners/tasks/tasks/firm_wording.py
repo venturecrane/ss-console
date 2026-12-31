@@ -243,9 +243,9 @@ def refreeze(data: Path, attorney: str, state: dict[str, Any]) -> bool:
     return True
 
 
-def demand_kind(job: Any) -> str | None:
+def demand_kind(task: Any) -> str | None:
     """A demand job's kind for the rules, or None when it drafts no letter."""
-    return DEMAND_KIND if job.wants("demand") else None
+    return DEMAND_KIND if task.wants("demand") else None
 
 
 def freeze_or_hold(
@@ -346,7 +346,7 @@ def hold_reason(exc: StoreUnusable) -> str:
     return f"rule_store_unusable: the firm's installed wording rules cannot be trusted ({exc}); nothing was spent"
 
 
-def alert_unusable(d: Any, job_id: str) -> None:
+def alert_unusable(d: Any, task_id: str) -> None:
     """Before the child runs, switched on: an untrustworthy store goes on SMD's desk."""
     if not switched_on():
         return
@@ -354,7 +354,7 @@ def alert_unusable(d: Any, job_id: str) -> None:
     if store.status == wording_rules_store.UNUSABLE:
         from .proof import watch
 
-        watch.alert(d, job_id, UNUSABLE_CODE, store.reason)
+        watch.alert(d, task_id, UNUSABLE_CODE, store.reason)
 
 
 __all__ = [

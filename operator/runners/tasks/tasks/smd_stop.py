@@ -135,13 +135,13 @@ def reason_of(req: dict[str, Any]) -> str:
     return f"{REASON_PREFIX} by {req.get('by') or 'unknown'}: {req.get('why') or 'no reason given'}"[:500]
 
 
-def finish(d: Any, job_id: str, code: int, out: str) -> bool:
+def finish(d: Any, task_id: str, code: int, out: str) -> bool:
     """True when SMD stopped this job and it is now recorded ``stopped_by_smd``.
 
     False when there is no stop request, or when the job reached a real ending
     before the stop landed (delivered, held, refused): that work happened and
     is recorded as itself by the lane's own report."""
-    jd = d.task_dir(job_id)
+    jd = d.task_dir(task_id)
     req = read(jd)
     if req is None:
         return False
@@ -150,7 +150,7 @@ def finish(d: Any, job_id: str, code: int, out: str) -> bool:
         isinstance(o, dict) and (str(o.get("outcome")) in FINISHED or str(o.get("verdict")) in FINISHED)
         for o in outcomes
     ):
-        logger.warning("%s job %s reached its own ending before SMD's stop; recorded as that", d.WORK_KIND, job_id)
+        logger.warning("%s job %s reached its own ending before SMD's stop; recorded as that", d.WORK_KIND, task_id)
         return False
     from .broker_client import BrokerError
 
@@ -158,15 +158,17 @@ def finish(d: Any, job_id: str, code: int, out: str) -> bool:
     recorded = True
     try:
         d.broker.record(
-            job_id,
+            task_id,
             "failed",
             {**_fields(req, cents, unknown), **run_record.fields_for(d, "stop", by="smd", code="stopped_by_smd")},
         )
     except (BrokerError, ValueError) as exc:
         recorded = False
-        logger.error("could not record SMD's stop of %s job %s: %s (the state file keeps it)", d.WORK_KIND, job_id, exc)
-    _write_stopped(d, job_id, req, code=code, cents=cents, unknown=unknown, recorded=recorded)
-    logger.warning("%s job %s stopped by SMD (exit %s); final, never resumed", d.WORK_KIND, job_id, code)
+        logger.error(
+            "could not record SMD's stop of %s job %s: %s (the state file keeps it)", d.WORK_KIND, task_id, exc
+        )
+    _write_stopped(d, task_id, req, code=code, cents=cents, unknown=unknown, recorded=recorded)
+    logger.warning("%s job %s stopped by SMD (exit %s); final, never resumed", d.WORK_KIND, task_id, code)
     return True
 
 
@@ -186,7 +188,7 @@ def _fields(req: dict[str, Any], cents: int | None, unknown: str | None = None) 
 
 def _write_stopped(
     d: Any,
-    job_id: str,
+    task_id: str,
     req: dict[str, Any],
     *,
     code: int | None,
@@ -197,7 +199,7 @@ def _write_stopped(
     # Said only when the figure could not be read, so a priced stop's state is unchanged.
     said = {} if cents is not None else {"stopped_spend_unknown": unknown or "not read"}
     d._write_state(
-        job_id,
+        task_id,
         **said,
         state=STATE,
         finished_at=d.clock(),
@@ -279,7 +281,7 @@ def take_unclaimed(d: Any, *, running: str | None = None) -> list[str]:
     :data:`RETRY_SECONDS`; it cannot run meanwhile (its envelope is out of the
     queue, ``claim_next`` refuses its dir, and ``run_child`` refuses to start it)."""
     try:
-        tasks = Path(d.jobs)
+        tasks = Path(d.tasks)
         if not tasks.is_dir():
             return []
         ended = _ended_states()
@@ -298,59 +300,59 @@ def take_unclaimed(d: Any, *, running: str | None = None) -> list[str]:
         return []
 
 
-def _record_unclaimed(d: Any, job_id: str, st: dict[str, Any]) -> bool:
+def _record_unclaimed(d: Any, task_id: str, st: dict[str, Any]) -> bool:
     """The record and the state written as one step under the job's lock. A seat-writer confirm holding it
     (review of #4493, 2026-12-09) is not waited for: the sweep tries again next second, and the confirm
     itself refuses a job SMD stopped (``workspace_write``)."""
     from . import task_lock
 
     try:
-        with task_lock.held(d.task_dir(job_id), wait=False):
-            return _record_stopped(d, job_id, st)
+        with task_lock.held(d.task_dir(task_id), wait=False):
+            return _record_stopped(d, task_id, st)
     except task_lock.Busy:
-        logger.warning("%s job %s: a confirm holds it; SMD's stop is recorded once it ends", d.WORK_KIND, job_id)
+        logger.warning("%s job %s: a confirm holds it; SMD's stop is recorded once it ends", d.WORK_KIND, task_id)
         return False
 
 
-def _record_stopped(d: Any, job_id: str, st: dict[str, Any]) -> bool:
+def _record_stopped(d: Any, task_id: str, st: dict[str, Any]) -> bool:
     from . import work_kind_proof
     from .broker_client import BrokerError
 
-    jd = d.task_dir(job_id)
+    jd = d.task_dir(task_id)
     req = read(jd) or {"by": "unknown", "why": "unreadable stop request"}
     cents, unknown = spend.priced(jd, d.WORK_KIND)
     try:
         d.broker.record(
-            job_id,
+            task_id,
             "failed",
             {**_fields(req, cents, unknown), **run_record.fields_for(d, "stop", by="smd", code="stopped_by_smd")},
         )
         recorded = True
     except (BrokerError, ValueError) as exc:
         try:
-            row = d.broker.status(job_id)
+            row = d.broker.status(task_id)
         except (BrokerError, ValueError):
             row = None
         if row is None or str(row.get("state") or "") not in LEDGER_ENDED:
-            logger.error("could not record SMD's stop of %s job %s: %s; trying again", d.WORK_KIND, job_id, exc)
-            d._write_state(job_id, stop_retry_after=d.clock() + RETRY_SECONDS)
+            logger.error("could not record SMD's stop of %s job %s: %s; trying again", d.WORK_KIND, task_id, exc)
+            d._write_state(task_id, stop_retry_after=d.clock() + RETRY_SECONDS)
             return False
         # The row already ended (delivered, or failed and refusing a note):
         # there is nothing left to record, only the state to close.
         recorded = False
-        logger.warning("%s job %s: its ledger row is already %s; closed here", d.WORK_KIND, job_id, row.get("state"))
-    _write_stopped(d, job_id, req, code=None, cents=cents, unknown=unknown, recorded=recorded)
-    work_kind_proof.set_aside_hold(d, job_id, jd / HOLD_KEPT)
+        logger.warning("%s job %s: its ledger row is already %s; closed here", d.WORK_KIND, task_id, row.get("state"))
+    _write_stopped(d, task_id, req, code=None, cents=cents, unknown=unknown, recorded=recorded)
+    work_kind_proof.set_aside_hold(d, task_id, jd / HOLD_KEPT)
     logger.warning(
         "%s job %s stopped by SMD while not running (was %s); final, never claimed",
         d.WORK_KIND,
-        job_id,
+        task_id,
         st.get("state") or "queued",
     )
     return True
 
 
-def stale_envelope(d: Any, job_id: str, row: dict[str, Any]) -> str | None:
+def stale_envelope(d: Any, task_id: str, row: dict[str, Any]) -> str | None:
     """Why ``claim_next`` must not claim this queued envelope, or None.
 
     An envelope runs only for a ledger row that has not ended, in a job dir
@@ -365,10 +367,10 @@ def stale_envelope(d: Any, job_id: str, row: dict[str, Any]) -> str | None:
     ``finished_at`` beside its final state. Without this the take's leftover
     queue copy was claimed: its held reason overwritten, and on a proven lane
     the held job run again."""
-    jd = d.task_dir(job_id)
+    jd = d.task_dir(task_id)
     if read(jd) is not None:
         return "SMD stopped it"
-    st = d._daemon_state(job_id) if jd.is_dir() else {}
+    st = d._daemon_state(task_id) if jd.is_dir() else {}
     if st.get("state") in _ended_states() | {"held"} and st.get("finished_at") is not None:
         return f"it already ended {st.get('state')} on this seat"
     state = str(row.get("state") or "")
@@ -380,17 +382,17 @@ def stale_envelope(d: Any, job_id: str, row: dict[str, Any]) -> str | None:
     return f"its ledger row is {state}"
 
 
-def set_aside_queue_copy(d: Any, job_id: str, why: str) -> bool:
+def set_aside_queue_copy(d: Any, task_id: str, why: str) -> bool:
     """An ended job leaves nothing in the queue: the copy the firm's workspace's take keeps there
     (``workspace_take.take``) is set aside. Every way a taken job ends calls this. True when one was."""
-    queued = Path(d.queue) / f"{job_id}.json"
+    queued = Path(d.queue) / f"{task_id}.json"
     if not queued.is_file():
         return False
-    set_aside(d, queued, job_id, why)
+    set_aside(d, queued, task_id, why)
     return True
 
 
-def set_aside(d: Any, env_path: Path, job_id: str, why: str) -> None:
+def set_aside(d: Any, env_path: Path, task_id: str, why: str) -> None:
     """Move a refused envelope and its lane hold out of the way, logged in one line."""
     from . import work_kind_proof
 
@@ -400,10 +402,10 @@ def set_aside(d: Any, env_path: Path, job_id: str, why: str) -> None:
 
     Path(env_path).replace(aside / Path(env_path).name)
     retention.mark_set_aside(aside / Path(env_path).name)
-    holds_aside = Path(d.run_dir) / work_kind_proof.HOLDS_DIR / ENDED_DIR / f"{d.WORK_KIND}-{job_id}.json"
-    if work_kind_proof.set_aside_hold(d, job_id, holds_aside):
+    holds_aside = Path(d.run_dir) / work_kind_proof.HOLDS_DIR / ENDED_DIR / f"{d.WORK_KIND}-{task_id}.json"
+    if work_kind_proof.set_aside_hold(d, task_id, holds_aside):
         retention.mark_set_aside(holds_aside)
-    logger.warning("%s job %s not claimed: %s; its envelope is set aside in %s", d.WORK_KIND, job_id, why, aside)
+    logger.warning("%s job %s not claimed: %s; its envelope is set aside in %s", d.WORK_KIND, task_id, why, aside)
 
 
 __all__ = [

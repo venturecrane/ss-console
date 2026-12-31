@@ -49,7 +49,7 @@ def next_step(rt: Runtime, claim: Claim) -> str | None:
     cursor on the last step decided and the walk carries on from there.
     """
     while True:
-        cursor = store.job(rt.store.conn, claim.job_id)["cursor_step"]
+        cursor = store.task(rt.store.conn, claim.task_id)["cursor_step"]
         if cursor == DONE_CURSOR:
             return None
         step_id = claim.decl.first_step() if cursor is None else str(cursor)
@@ -59,9 +59,9 @@ def next_step(rt: Runtime, claim: Claim) -> str | None:
 
 def _pre_hash(rt: Runtime, claim: Claim, step_id: str) -> str:
     step = claim.decl.step(step_id)
-    inputs = _inputs(rt, claim.job_id)
+    inputs = _inputs(rt, claim.task_id)
     reads = {name: inputs.get(name) for name in step.reads}
-    after = {a: result_hash_of(rt.store.conn, claim.job_id, a) or "" for a in step.after}
+    after = {a: result_hash_of(rt.store.conn, claim.task_id, a) or "" for a in step.after}
     return hashing.step_input_hash(step.rev, reads, after)
 
 
@@ -71,7 +71,7 @@ def _reuse(rt: Runtime, claim: Claim, step_id: str) -> bool:
     row = rt.store.conn.execute(
         "SELECT generation, source, fingerprints_json FROM step_results "
         "WHERE job_id = ? AND step = ? AND input_hash = ?",
-        (claim.job_id, step_id, _pre_hash(rt, claim, step_id)),
+        (claim.task_id, step_id, _pre_hash(rt, claim, step_id)),
     ).fetchone()
     if row is None:
         return False
@@ -84,16 +84,16 @@ def _reuse(rt: Runtime, claim: Claim, step_id: str) -> bool:
         return False
     now = rt.now()
     with rt.store.tx() as conn:
-        store.fence(conn, claim.job_id, claim.epoch)
+        store.fence(conn, claim.task_id, claim.epoch)
         following = claim.decl.next_after(step_id)
         conn.execute(
             "UPDATE jobs SET cursor_step = ?, attempt = 0 WHERE id = ? AND lease_epoch = ?",
-            (following if following is not None else DONE_CURSOR, claim.job_id, claim.epoch),
+            (following if following is not None else DONE_CURSOR, claim.task_id, claim.epoch),
         )
-        events.append(conn, claim.job_id, "step_reused", now, {"step": step_id})
+        events.append(conn, claim.task_id, "step_reused", now, {"step": step_id})
         if following is None:
-            needs = effects.act_ids(conn, claim.job_id, claim.generation)
-            responses.stage_here_it_is(conn, claim.job_id, needs, now=now)
+            needs = effects.act_ids(conn, claim.task_id, claim.generation)
+            responses.stage_here_it_is(conn, claim.task_id, needs, now=now)
     return True
 
 
@@ -121,16 +121,16 @@ def _reads_the_same(rt: Runtime, entry: dict[str, Any]) -> bool:
     return True
 
 
-def result_hash_of(conn: sqlite3.Connection, job_id: int, step_id: str) -> str | None:
+def result_hash_of(conn: sqlite3.Connection, task_id: int, step_id: str) -> str | None:
     row = conn.execute(
         "SELECT result_hash FROM step_results WHERE job_id = ? AND step = ? ORDER BY committed_at DESC, rowid DESC",
-        (job_id, step_id),
+        (task_id, step_id),
     ).fetchone()
     return None if row is None else str(row[0])
 
 
-def _inputs(rt: Runtime, job_id: int) -> dict[str, Any]:
-    return json.loads(store.job(rt.store.conn, job_id)["inputs_json"])
+def _inputs(rt: Runtime, task_id: int) -> dict[str, Any]:
+    return json.loads(store.task(rt.store.conn, task_id)["inputs_json"])
 
 
 def begin_attempt(rt: Runtime, claim: Claim, step_id: str) -> StepRun:
@@ -139,12 +139,12 @@ def begin_attempt(rt: Runtime, claim: Claim, step_id: str) -> StepRun:
     input_hash = _pre_hash(rt, claim, step_id)
     now = rt.now()
     with rt.store.tx() as conn:
-        store.fence(conn, claim.job_id, claim.epoch)
-        number = int(store.job(conn, claim.job_id)["attempt"]) + 1
-        conn.execute("UPDATE jobs SET attempt = ? WHERE id = ?", (number, claim.job_id))
+        store.fence(conn, claim.task_id, claim.epoch)
+        number = int(store.task(conn, claim.task_id)["attempt"]) + 1
+        conn.execute("UPDATE jobs SET attempt = ? WHERE id = ?", (number, claim.task_id))
         cur = conn.execute(
             "INSERT INTO attempts (job_id, generation, step, number, input_hash, started_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (claim.job_id, claim.generation, step_id, number, input_hash, now),
+            (claim.task_id, claim.generation, step_id, number, input_hash, now),
         )
     return StepRun(claim=claim, step=step, number=number, input_hash=input_hash, attempt_id=int(cur.lastrowid or 0))
 
@@ -158,20 +158,20 @@ def on_done(rt: Runtime, run: StepRun, result: Any, verdict: dict[str, Any] | No
     now = rt.now()
     claim = run.claim
     with rt.store.tx() as conn:
-        store.fence(conn, claim.job_id, claim.epoch)
+        store.fence(conn, claim.task_id, claim.epoch)
         commit_result(conn, run, result, source="step", now=now)
         _ids, held = effects.stage_step_effects(rt, conn, run, now=now)
         following = claim.decl.next_after(run.step.id)
         conn.execute(
             "UPDATE jobs SET cursor_step = ?, attempt = 0 WHERE id = ? AND lease_epoch = ?",
-            (following if following is not None else DONE_CURSOR, claim.job_id, claim.epoch),
+            (following if following is not None else DONE_CURSOR, claim.task_id, claim.epoch),
         )
         if following is None:
             # Every act of the generation, so "Here it is." follows each one's read-back.
-            needs = effects.act_ids(conn, claim.job_id, claim.generation)
-            responses.stage_here_it_is(conn, claim.job_id, needs, now=now)
-    crashpoint.hit("step_committed", claim.job_id)
-    effects.send_outbox(rt, claim.job_id)
+            needs = effects.act_ids(conn, claim.task_id, claim.generation)
+            responses.stage_here_it_is(conn, claim.task_id, needs, now=now)
+    crashpoint.hit("step_committed", claim.task_id)
+    effects.send_outbox(rt, claim.task_id)
     return "release" if held else "continue"
 
 
@@ -181,7 +181,7 @@ def commit_result(conn: sqlite3.Connection, run: StepRun, result: Any, *, source
         "INSERT OR REPLACE INTO step_results (job_id, step, input_hash, generation, result_json, result_hash, "
         "fingerprints_json, source, committed_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
-            run.job_id,
+            run.task_id,
             run.step.id,
             run.input_hash,
             run.claim.generation,
@@ -193,7 +193,7 @@ def commit_result(conn: sqlite3.Connection, run: StepRun, result: Any, *, source
         ),
     )
     conn.execute("UPDATE attempts SET ended_at = ?, outcome = 'done' WHERE id = ?", (now, run.attempt_id))
-    events.append(conn, run.job_id, "step_committed", now, {"step": run.step.id})
+    events.append(conn, run.task_id, "step_committed", now, {"step": run.step.id})
 
 
 def on_attempt_failed(rt: Runtime, run: StepRun, why: str) -> Next:
@@ -211,24 +211,24 @@ def on_attempt_failed(rt: Runtime, run: StepRun, why: str) -> Next:
     claim = run.claim
     now = rt.now()
     with rt.store.tx() as conn:
-        store.fence(conn, claim.job_id, claim.epoch)
+        store.fence(conn, claim.task_id, claim.epoch)
         conn.execute("UPDATE attempts SET ended_at = ?, outcome = ? WHERE id = ?", (now, why, run.attempt_id))
         event = FAILED_EVENTS.get(why, "step_retry")
-        events.append(conn, claim.job_id, event, now, {"step": run.step.id, "why": why})
+        events.append(conn, claim.task_id, event, now, {"step": run.step.id, "why": why})
         stop_code = _help_code(conn, run, why)
         if stop_code is not None:
-            conn.execute("UPDATE jobs SET attempt = 0 WHERE id = ? AND lease_epoch = ?", (claim.job_id, claim.epoch))
+            conn.execute("UPDATE jobs SET attempt = 0 WHERE id = ? AND lease_epoch = ?", (claim.task_id, claim.epoch))
             help.open_help(
-                rt, conn, claim.job_id, step=run.step.id, stop_code=stop_code, tried=why, now=now, epoch=claim.epoch
+                rt, conn, claim.task_id, step=run.step.id, stop_code=stop_code, tried=why, now=now, epoch=claim.epoch
             )
             return "release"
         delay = retry_delay(claim.decl.retry_backoff_s, run.number)
         if delay <= 0:
             return "continue"
         conn.execute(
-            "UPDATE jobs SET run_after = ? WHERE id = ? AND lease_epoch = ?", (now + delay, claim.job_id, claim.epoch)
+            "UPDATE jobs SET run_after = ? WHERE id = ? AND lease_epoch = ?", (now + delay, claim.task_id, claim.epoch)
         )
-        store.transition(conn, claim.job_id, "queued", "requeued", now=now, epoch=claim.epoch, bump_epoch=True)
+        store.transition(conn, claim.task_id, "queued", "requeued", now=now, epoch=claim.epoch, bump_epoch=True)
     return "release"
 
 
@@ -242,11 +242,11 @@ def _help_code(conn: sqlite3.Connection, run: StepRun, why: str) -> str | None:
         # The attempts since the step's count last started (jobs.attempt counts them), this one included.
         recent = conn.execute(
             "SELECT outcome FROM attempts WHERE job_id = ? AND step = ? AND id <= ? ORDER BY id DESC LIMIT ?",
-            (run.job_id, run.step.id, run.attempt_id, run.number),
+            (run.task_id, run.step.id, run.attempt_id, run.number),
         ).fetchall()
         if sum(1 for r in recent if r[0] == "check_failed") >= CHECK_FAILURES_BEFORE_HELP:
             return "check_failed"
-    max_attempts = int(store.job(conn, run.job_id)["max_attempts"])
+    max_attempts = int(store.task(conn, run.task_id)["max_attempts"])
     return "attempts_exhausted" if run.number >= max_attempts else None
 
 
@@ -260,7 +260,7 @@ def _met(run: StepRun) -> list[dict[str, Any]]:
 
 
 def ctx_inputs(rt: Runtime, run: StepRun) -> dict[str, Any]:
-    inputs = _inputs(rt, run.job_id)
+    inputs = _inputs(rt, run.task_id)
     return {name: inputs[name] for name in run.step.reads if name in inputs}
 
 
@@ -269,7 +269,7 @@ def ctx_result_of(rt: Runtime, run: StepRun, step_id: str) -> Any:
         raise CtxRefused(f"step {run.step.id!r} does not come after {step_id!r}")
     row = rt.store.conn.execute(
         "SELECT result_json FROM step_results WHERE job_id = ? AND step = ? ORDER BY committed_at DESC, rowid DESC",
-        (run.job_id, step_id),
+        (run.task_id, step_id),
     ).fetchone()
     if row is None:
         raise CtxRefused(f"step {step_id!r} has no saved result")
@@ -282,7 +282,7 @@ def ctx_saved(rt: Runtime, run: StepRun) -> Any:
     and an unchanged step in a later generation is reused whole by the memo before it runs at all."""
     row = rt.store.conn.execute(
         "SELECT value_json FROM checkpoints WHERE job_id = ? AND step = ? AND input_hash = ?",
-        (run.job_id, run.step.id, run.input_hash),
+        (run.task_id, run.step.id, run.input_hash),
     ).fetchone()
     return None if row is None else json.loads(row[0])
 
@@ -296,20 +296,20 @@ def ctx_save(rt: Runtime, run: StepRun, value: Any) -> None:
     now = rt.now()
     canonical = hashing.canonical(value)
     with rt.store.tx() as conn:
-        store.fence(conn, run.job_id, run.claim.epoch)
+        store.fence(conn, run.task_id, run.claim.epoch)
         held = conn.execute(
             "SELECT value_json FROM checkpoints WHERE job_id = ? AND step = ? AND input_hash = ?",
-            (run.job_id, run.step.id, run.input_hash),
+            (run.task_id, run.step.id, run.input_hash),
         ).fetchone()
         if held is not None and held[0] == canonical:
             return
         mark = conn.execute(
-            "SELECT COALESCE(MAX(id), 0) FROM calls WHERE job_id = ? AND step = ?", (run.job_id, run.step.id)
+            "SELECT COALESCE(MAX(id), 0) FROM calls WHERE job_id = ? AND step = ?", (run.task_id, run.step.id)
         ).fetchone()[0]
         conn.execute(
             "INSERT OR REPLACE INTO checkpoints (job_id, step, input_hash, value_json, saved_at, call_mark) "
             "VALUES (?, ?, ?, ?, ?, ?)",
-            (run.job_id, run.step.id, run.input_hash, canonical, now, int(mark)),
+            (run.task_id, run.step.id, run.input_hash, canonical, now, int(mark)),
         )
 
 

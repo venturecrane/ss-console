@@ -41,7 +41,7 @@ def test_no_fault_set_is_a_no_op(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.mark.parametrize("order", [_ONE_THEN_TWO, _TWO_THEN_ONE])
-def test_a_job_named_kill_lands_whatever_the_interleaving(order: str) -> None:
+def test_a_task_named_kill_lands_whatever_the_interleaving(order: str) -> None:
     """The flake this design removes: a process-wide ordinal ``step_committed:2`` meant job 2 in one
     order and job 1 in the other. ``<point>:<job>:<ordinal>`` means the same commit in both."""
     assert _run(order, {crashpoint.ENV: "step_committed:2:1"}) == crashpoint.KILL_CODE
@@ -55,7 +55,7 @@ def test_a_malformed_fault_is_refused_not_ignored() -> None:
         crashpoint.parse("lunch:1:1")
 
 
-def test_record_lists_every_point_per_job(tmp_path: Path) -> None:
+def test_record_lists_every_point_per_task(tmp_path: Path) -> None:
     log = tmp_path / "points.log"
     body = _ONE_THEN_TWO + "crashpoint.hit('step_committed', 1)\n"
     assert _run(body, {crashpoint.ENV: "record", crashpoint.LOG_ENV: str(log)}) == 0

@@ -356,7 +356,7 @@ def _added_result(result: str, resp: dict[str, Any]) -> str:
 
 
 def _add_to_request(
-    origin: Any, job_id: str, *, about_filed: bool = False, then: Any = None
+    origin: Any, task_id: str, *, about_filed: bool = False, then: Any = None
 ) -> str:
     """The verified email's own words, by code, to the job they are about. The
     words and the thread come from the seat's request index row for this email;
@@ -380,7 +380,7 @@ def _add_to_request(
         return _added_result("too_long", {})  # the index cut it; never say the whole of it landed
     try:
         resp = TasksBrokerClient().drafting_add_to_request(
-            job_id=job_id,
+            task_id=task_id,
             request_ref=origin.internet_message_id,
             requested_by=origin.sender_address,
             thread_refs=thread,
@@ -400,7 +400,7 @@ def drafting_task_add_to_request(args: dict[str, Any], session_id: str = "", **_
     origin = _origin(session_id)
     if origin is None or not origin.sender_address or not origin.internet_message_id:
         return _added_result("no_email_this_turn", {})
-    task_id = str(args.get("job_id") or "").strip()
+    task_id = str(args.get("task_id") or "").strip()
     if not task_id:
         return _added_result("no_such_job", {})
 
@@ -414,12 +414,12 @@ def drafting_task_add_to_request(args: dict[str, Any], session_id: str = "", **_
     return _add_to_request(origin, task_id, then=filed_too)
 
 
-def _task_of(job_id: str) -> dict[str, Any] | None:
+def _task_of(task_id: str) -> dict[str, Any] | None:
     """The broker's status row for a job, or None when it cannot be read."""
-    if not job_id:
+    if not task_id:
         return None
     try:
-        task = TasksBrokerClient().drafting_status(job_id).get("job")
+        task = TasksBrokerClient().drafting_status(task_id).get("job")
     except TasksBrokerError:
         logger.exception("drafting_task_add_to_request: the delivered draft could not be read")
         return None
@@ -498,7 +498,7 @@ def _not_accepted(origin: Any, resp: dict[str, Any], klass: str, number: str, ca
     """The tool's answer when the broker accepted nothing: each with its closed ``code``, said of the class the broker
     judged it under (another spelling of a listed class, or the class this email was refused before)."""
     klass = str(resp.get("document_class") or klass)
-    if resp.get("underway") and resp.get("job_id") and carry:
+    if resp.get("underway") and resp.get("task_id") and carry:
         # This email collided with a draft still running: it is about that
         # draft, and the reply must say whether its words got there. The
         # job's id stays here; the model is never handed it.
@@ -506,7 +506,7 @@ def _not_accepted(origin: Any, resp: dict[str, Any], klass: str, number: str, ca
             {
                 "accepted": False,
                 "code": "underway",
-                **json.loads(_add_to_request(origin, resp["job_id"])),
+                **json.loads(_add_to_request(origin, resp["task_id"])),
             },
             ensure_ascii=False,
         )
@@ -562,7 +562,7 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     if not resp.get("accepted"):
         return _not_accepted(origin, resp, klass, number, carry)
     logger.info(
-        "drafting_task_submit: queued %s (%s)", resp.get("job_id"), resp.get("mode") or "draft"
+        "drafting_task_submit: queued %s (%s)", resp.get("task_id"), resp.get("mode") or "draft"
     )
     revising = resp.get("mode") == "revise"
     queued_class = str(resp.get("document_class") or klass)
@@ -579,7 +579,7 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
 
 
 def drafting_task_status(args: dict[str, Any], **_: Any) -> str:
-    task_id = str(args.get("job_id") or "").strip() or None
+    task_id = str(args.get("task_id") or "").strip() or None
     resp = TasksBrokerClient().drafting_status(task_id)
     if not task_id:
         return json.dumps({"jobs": resp.get("jobs") or []}, ensure_ascii=False)
@@ -655,7 +655,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "are taken from the email itself, never from you. It answers with `result`, and `say` is what the "
         "reply states, as given. `applied` is the only result that means the words reached the job.",
         _schema(
-            {"job_id": {"type": "string", "description": "The running drafting job."}}, ["job_id"]
+            {"task_id": {"type": "string", "description": "The running drafting job."}}, ["task_id"]
         ),
         drafting_task_add_to_request,
     ),
@@ -663,7 +663,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "A drafting job by id (state, document class, delivery folder, filed file roles), or the last twenty. "
         "A job's id is for your tool calls only: never write it in a reply (the seat refuses a reply "
         "that carries one).",
-        _schema({"job_id": STRING}),
+        _schema({"task_id": STRING}),
         drafting_task_status,
     ),
     "drafting_allowance": (

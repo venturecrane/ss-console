@@ -23,7 +23,7 @@ from records_contract import both_names
 
 from .work_kinds import both_actions
 
-# The rule every lane shares lives in ``lane_take``; these names are its, kept here
+# The rule every lane shares lives in ``work_kind_take``; these names are its, kept here
 # for the chronology's readers.
 from .work_kind_take import DEBIT_NOW as DEBIT_NOW
 from .work_kind_take import WAITING_PREFIX as WAITING_PREFIX
@@ -49,7 +49,7 @@ PROGRESS_AUDIT_TYPE = "MEDCHRON_TASK_PROGRESS"
 #: The lane gate's note on a waiting chronology, ``task_for_workspace: <key>`` or its clearing (""), written
 #: in the same ``submitted`` state (``tasks/work_kind_proof.py``). Under MEDCHRON_TASK_SUBMITTED it showed the
 #: firm a second "Started a medical chronology package"; this row is kept off its feed. The drafting
-#: lane's twin is ``drafting_work_kind_held.LANE_HELD_AUDIT_TYPE``.
+#: lane's twin is ``drafting_work_kind_held.WORK_KIND_HELD_AUDIT_TYPE``.
 WORK_KIND_HELD_AUDIT_TYPE = "MEDCHRON_TASK_KIND_HELD"
 
 
@@ -98,18 +98,18 @@ class WorkspaceRelease:
     """The release edge, mixed into ``MedchronLedger`` ahead of the shared ledger."""
 
     def _next(self) -> dict[str, Any]:
-        """The lane's table of moves plus the release edge (``lane_take``)."""
+        """The lane's table of moves plus the release edge (``work_kind_take``)."""
         return release_table(self._rules()._ALLOWED_NEXT, RELEASE_EDGE)  # type: ignore[attr-defined]
 
-    def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
-        guard_release(job_id, cur, state, fields, RELEASE_EDGE)
+    def _guard(self, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
+        guard_release(task_id, cur, state, fields, RELEASE_EDGE)
 
-    def was_released(self, job_id: str) -> bool:
+    def was_released(self, task_id: str) -> bool:
         """The workspace handed this job back before: a RELEASED row of it is on the ledger (the same
         database file, ``audit_log``), so its next take is not a new start."""
         conn = self._connect()  # type: ignore[attr-defined]
         try:
-            hit = conn.execute(_RELEASED_SQL, (*both_actions(RELEASED_AUDIT_TYPE), job_id)).fetchone()
+            hit = conn.execute(_RELEASED_SQL, (*both_actions(RELEASED_AUDIT_TYPE), task_id)).fetchone()
         except sqlite3.OperationalError:
             return False  # no audit table on this file yet: nothing was released
         finally:
@@ -117,7 +117,7 @@ class WorkspaceRelease:
         return hit is not None
 
 
-_RELEASED_SQL = f"SELECT 1 FROM audit_log WHERE action_type IN (?, ?) AND {both_names.sql('job_id')}=? LIMIT 1"  # noqa: S608 - the names are the contract's own
+_RELEASED_SQL = f"SELECT 1 FROM audit_log WHERE action_type IN (?, ?) AND {both_names.sql('task_id')}=? LIMIT 1"  # noqa: S608 - the names are the contract's own
 
 
 __all__ = [

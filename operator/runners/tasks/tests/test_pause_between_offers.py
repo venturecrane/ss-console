@@ -92,7 +92,7 @@ def test_a_pause_between_two_offers_holds_the_second_and_enters_it_once_after_re
     assert (code, said["retry"]) == (PARTWAY, True)
     assert len(seat.tab.writes) == 2 and len(seat.tab.offers()) == 1
     assert seat.notices(task) == [] and seat.wakes() == [] and seat.row(task)["state"] == "running"
-    kept = seat.lane._daemon_state(task)[enter_apply.WRITES]
+    kept = seat.work_kind._daemon_state(task)[enter_apply.WRITES]
     assert [e["status"] for g in kept.values() for e in g["entries"]] == ["written"]
     assert seat.enter(task, rec, capsys, dry=dry)[0] == PARTWAY and len(seat.tab.writes) == 2  # still paused
     level(seat.tab.db, "OK")

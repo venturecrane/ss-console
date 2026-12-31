@@ -15,7 +15,7 @@ go to the live seat through an ALLOWLIST (:data:`LIVE_READS`), each cut at ``as_
 absent or served in its earlier bytes by sha (the case's ``after_as_of``, recovered with rehearse_earlier), else the
 case is marked "cannot be rerun"; Library entries and rules recorded after it are left out. Filings, versions,
 the matter set, the quiet ending and the reply land in the case folder, answered as the seat answers them
-(tasks/handover_seat.py, workspace_broker/handover_settle.py). Every other op, and any op added later, is refused
+(tasks/handover_seat.py, workspace_broker/handed_settle.py). Every other op, and any op added later, is refused
 ``not_in_rehearsal``. Ids and codes only in what it logs.
 """
 
@@ -213,9 +213,7 @@ class ReplaySeat:
             return bad
         if code == QUIET and not self._answered_last():
             return {"ok": False, "error": "not_answered"}
-        self._close(
-            "handover_already_answered" if code == QUIET else f"could_not:{code}", QUIET if code == QUIET else ""
-        )
+        self._close("handed_already_answered" if code == QUIET else f"could_not:{code}", QUIET if code == QUIET else "")
         return {"ok": True}
 
     def _close(self, why: str, form: str) -> None:
@@ -468,7 +466,7 @@ class ReplaySeat:
         if form == QUIET:
             if files or message is not None or not self._answered_by(str(record.get("answered_by") or "")):
                 return {"ok": False, "error": "unworded" if files or message is not None else "not_answered"}
-            self._close("handover_already_answered", QUIET)
+            self._close("handed_already_answered", QUIET)
             return {"ok": True, "delivered": True, "already": False, "reply": "none"}
         if form == rehearse_quiet.NOTHING_ASKED:
             return rehearse_quiet.close(self, files, message)
@@ -500,7 +498,7 @@ class ReplaySeat:
         )
         (sent / "delivery.json").write_text(json.dumps({"form": form, "files": files}, indent=1), encoding="utf-8")
         st = self.state()
-        st["closed"] = {"why": "handover_delivered", "form": form, "files": len(files)}
+        st["closed"] = {"why": "handed_delivered", "form": form, "files": len(files)}
         n = len(st["sent"]) + 1  # sent after the claim, a second apart, so a later read sees it
         at = (self.as_of + timedelta(seconds=n)).strftime("%Y-%m-%dT%H:%M:%SZ")
         st["sent"].append({"id": f"rh-sent-{n}", "sender": self.mailbox, "received_at": at, "recipients": [

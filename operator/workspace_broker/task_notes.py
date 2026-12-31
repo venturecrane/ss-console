@@ -44,13 +44,13 @@ VERBS: tuple[str, ...] = ("task_note_send",)
 REASON_MAX = 300
 
 
-def _row(broker: BrokerContext, kind: str, job_id: str) -> dict[str, Any] | None:
+def _row(broker: BrokerContext, kind: str, task_id: str) -> dict[str, Any] | None:
     if not broker.audit_db_path:
         return None
     try:
-        return reply_binding.task_ledger(broker, kind).read(job_id)
+        return reply_binding.task_ledger(broker, kind).read(task_id)
     except Exception:  # an unreadable row answers "refused", never raises
-        logger.exception("the %s %s row could not be read for its note", kind, job_id)
+        logger.exception("the %s %s row could not be read for its note", kind, task_id)
         return None
 
 
@@ -58,10 +58,10 @@ def send_verb(
     broker: BrokerContext, _action: str, request: dict[str, Any], pid: int, uid: int | None
 ) -> dict[str, Any]:
     kind = str(request.get("kind") or "")
-    task_id = str(request.get("job_id") or "").strip()
-    if kind not in reply_text.CODE_SENT_KINDS and kind != "litigation_job":
-        raise ValueError(f"task_note_send sends only {sorted(reply_text.CODE_SENT_KINDS)} and litigation_job replies")
-    binding = {"kind": kind, "job_id": task_id}
+    task_id = str(request.get("task_id") or "").strip()
+    if kind not in reply_text.CODE_SENT_KINDS and kind != "litigation_task":
+        raise ValueError(f"task_note_send sends only {sorted(reply_text.CODE_SENT_KINDS)} and litigation_task replies")
+    binding = {"kind": kind, "task_id": task_id}
     row = _row(broker, kind, task_id)
     about = {
         "state": str((row or {}).get("state") or ""),
@@ -75,7 +75,7 @@ def send_verb(
 
     if about["stop_class"]:
         return answer("not_owed", "a stopped job's requester is told nothing; SMD is paged")
-    if kind == "litigation_job" and not litigation_asks.asks(kind, row):
+    if kind == "litigation_task" and not litigation_asks.asks(kind, row):
         return answer("not_owed", "only a staff reassignment's question is sent here")
     try:
         v = reply_binding.verify(broker, binding)

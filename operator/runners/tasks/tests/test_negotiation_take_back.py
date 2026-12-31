@@ -75,14 +75,14 @@ def sb(tmp_path, monkeypatch) -> Smokeball:
     monkeypatch.setattr(lt, "SLEEP", lambda _s: None)
     monkeypatch.setattr(plan_by_workspace, "open_seat", lambda _work_kind: SimpleNamespace(client=vendor))
     monkeypatch.setenv("SMD_DIRECT_WRITE_ACTOR", "pat")
-    vendor.lane = SimpleNamespace(state_dir=str(tmp_path), broker=SimpleNamespace(settings=dict, recent=list))  # type: ignore[attr-defined]
+    vendor.work_kind = SimpleNamespace(state_dir=str(tmp_path), broker=SimpleNamespace(settings=dict, recent=list))  # type: ignore[attr-defined]
     vendor.tab(0, [DEMAND, FIRST, WRONG], f"{HEAD} Latest: Sample Mutual offer of $11,000 (3/4/31).")
     return vendor
 
 
 def go(sb: Any, *argv: str, confirm: str | None = None) -> int:
     how = ["--confirm", confirm] if confirm else ["--dry-run"]
-    return T.run(sb.lane, T.parse([argv[0], "--matter", M1, "--by", "pat", *argv[1:], *how]))
+    return T.run(sb.work_kind, T.parse([argv[0], "--matter", M1, "--by", "pat", *argv[1:], *how]))
 
 
 def shown(sb: Any, capsys: Any, *argv: str) -> dict[str, Any]:
@@ -91,7 +91,7 @@ def shown(sb: Any, capsys: Any, *argv: str) -> dict[str, Any]:
 
 
 def kept(sb: Any) -> list[dict[str, Any]]:
-    return state_mod.load(state_mod.state_dir(sb.lane.state_dir) / state_mod.TAKEN_BACK, {}).get(M1, [])
+    return state_mod.load(state_mod.state_dir(sb.work_kind.state_dir) / state_mod.TAKEN_BACK, {}).get(M1, [])
 
 
 def test_the_dry_run_prints_what_goes_and_its_confirm_clears_it_and_corrects_the_summary(sb, capsys):
@@ -283,10 +283,10 @@ def test_nothing_is_taken_back_while_a_run_is_entering_and_could_put_it_back(sb,
     seat = Watch(tmp_path / "seat", monkeypatch)
     monkeypatch.setattr(plan_by_workspace, "open_seat", lambda _work_kind: seat.sb)
     task, rec, dry, down = cut_short(seat, capsys, monkeypatch)
-    entering = seat.lane.broker.recent
+    entering = seat.work_kind.broker.recent
     monkeypatch.setattr(plan_by_workspace, "open_seat", lambda _work_kind: SimpleNamespace(client=sb))
     monkeypatch.setattr(T.seat_view, "bind_layout", BIND)
-    sb.lane.broker.recent = entering
+    sb.work_kind.broker.recent = entering
     sb.tabs[0][DETAILS_KEY] = HEAD
     assert go(sb, *args) == 2
     err = capsys.readouterr().err
@@ -298,7 +298,7 @@ def test_nothing_is_taken_back_while_a_run_is_entering_and_could_put_it_back(sb,
 def test_what_was_taken_back_leaves_with_its_matter(sb, capsys):
     p = shown(sb, capsys, "row", "--row", "3")
     go(sb, "row", "--row", "3", confirm=p["digest"])
-    state = state_mod.state_dir(sb.lane.state_dir)
+    state = state_mod.state_dir(sb.work_kind.state_dir)
     assert state_mod.purge_matter(state, M1)["taken_back"] == 1 and kept(sb) == []
 
 

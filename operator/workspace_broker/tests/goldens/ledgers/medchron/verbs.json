@@ -131,14 +131,14 @@
   },
   "medchron_covered_recompute | root | empty": {
     "error": "ValueError",
-    "message": "medchron_covered_recompute requires job_id",
+    "message": "medchron_covered_recompute requires task_id",
     "ok": false
   },
   "medchron_covered_recompute | root | known job": {
     "dry_run": false,
-    "job_id": "01KTJ0BX000000000000000001",
     "ok": true,
-    "outcome": "not_delivered"
+    "outcome": "not_delivered",
+    "task_id": "01KTJ0BX000000000000000001"
   },
   "medchron_task_list | gateway | empty": {
     "error": "PermissionError",
@@ -212,12 +212,12 @@
   },
   "medchron_task_record | root | empty": {
     "error": "ValueError",
-    "message": "medchron_task_record requires job_id, a known state, and a fields object",
+    "message": "medchron_task_record requires task_id, a known state, and a fields object",
     "ok": false
   },
   "medchron_task_record | root | known job": {
     "error": "ValueError",
-    "message": "medchron_task_record requires job_id, a known state, and a fields object",
+    "message": "medchron_task_record requires task_id, a known state, and a fields object",
     "ok": false
   },
   "medchron_task_resume | gateway | empty": {
@@ -232,7 +232,7 @@
   },
   "medchron_task_resume | root | empty": {
     "error": "ValueError",
-    "message": "medchron_task_resume requires job_id",
+    "message": "medchron_task_resume requires task_id",
     "ok": false
   },
   "medchron_task_resume | root | known job": {
@@ -374,14 +374,14 @@
   },
   "medchron_units_backfill | root | empty": {
     "error": "ValueError",
-    "message": "medchron_units_backfill requires job_id",
+    "message": "medchron_units_backfill requires task_id",
     "ok": false
   },
   "medchron_units_backfill | root | known job": {
     "dry_run": false,
-    "job_id": "01KTJ0BX000000000000000001",
     "ok": true,
-    "outcome": "no_dob"
+    "outcome": "no_dob",
+    "task_id": "01KTJ0BX000000000000000001"
   },
   "medchron_update_files | gateway | empty": {
     "error": "ValueError",

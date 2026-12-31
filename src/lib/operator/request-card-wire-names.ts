@@ -3,9 +3,9 @@
  *
  * The Product Definition calls a piece of work a task; a seat says so on its
  * cards once its image is released, and the others keep the old words. Here a
- * card in the new words is turned into the one everything past this file
- * already reads and stores, so one request event is one card however it is
- * said: a seat that sends a card again after its release gets "duplicate", and
+ * card's fields take the new names, which everything past this file reads. Its
+ * kind and its key are what the table already stores and stay in the old words,
+ * so one request event is one card however it is said: a seat that sends a card again after its release gets "duplicate", and
  * SMD gets one email, not two.
  *
  * The table's own check allows both names of the two kinds (migration 0161).
@@ -14,24 +14,24 @@
 type Fields = Record<string, unknown>
 type Names = Readonly<Record<string, string>>
 
-/** The new word (left) and the one read past this file (right). */
+/** The word said (left) and the one read past this file (right). */
 const KINDS: Names = { task_done: 'job_done', task_for_workspace: 'lane_unproven' }
-const REASONS: Names = { task_stopped: 'job_stopped' }
-const BODY: Names = { task: 'job', work_kind: 'lane', handed: 'handover' }
-const IN_TASK: Names = { work_kind: 'lane' }
-const IN_WORK_KIND: Names = { task_work_kind: 'job_lane', held_task: 'held_job' }
-const IN_HANDED: Names = { work_kind: 'lane' }
-const IN_CREDIT: Names = { task_id: 'job_id' }
+const REASONS: Names = { job_stopped: 'task_stopped' }
+const BODY: Names = { job: 'task', lane: 'work_kind', handover: 'handed' }
+const IN_TASK: Names = { lane: 'work_kind' }
+const IN_WORK_KIND: Names = { job_lane: 'task_work_kind', held_job: 'held_task' }
+const IN_HANDED: Names = { lane: 'work_kind' }
+const IN_CREDIT: Names = { job_id: 'task_id' }
 
 /** A card key is `<request hash>:<kind>` and, for some kinds, more after another colon. */
 const KEY_RE = /^([0-9a-f]{64}:)(task_done|task_for_workspace)(?=:|$)/
 
-/** `v` with its new field names given as the known ones. A field already there under its known name stands. */
+/** `v` with each field said by another name given as the known one. A field already there under its known name stands. */
 function named(v: Fields, names: Names): Fields {
   const out = { ...v }
-  for (const [now, known] of Object.entries(names)) {
-    if (now in out && !(known in out)) out[known] = out[now]
-    delete out[now]
+  for (const [said, known] of Object.entries(names)) {
+    if (said in out && !(known in out)) out[known] = out[said]
+    delete out[said]
   }
   return out
 }
@@ -59,11 +59,11 @@ export function withKnownCardNames(sent: Fields): Fields {
       (_all, hash: string, kind: string) => hash + KINDS[kind]
     )
   }
-  if (isFields(body.job)) body.job = named(body.job, IN_TASK)
-  if (isFields(body.lane)) body.lane = named(body.lane, IN_WORK_KIND)
-  if (isFields(body.handover)) {
-    const handed = named(body.handover, IN_HANDED)
-    body.handover = { ...handed, reason: word(handed.reason, REASONS) }
+  if (isFields(body.task)) body.task = named(body.task, IN_TASK)
+  if (isFields(body.work_kind)) body.work_kind = named(body.work_kind, IN_WORK_KIND)
+  if (isFields(body.handed)) {
+    const handed = named(body.handed, IN_HANDED)
+    body.handed = { ...handed, reason: word(handed.reason, REASONS) }
   }
   return body
 }

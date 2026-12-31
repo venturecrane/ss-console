@@ -39,7 +39,7 @@ def submit(
             found = conn.execute("SELECT id FROM jobs WHERE submit_key = ?", (submit_key,)).fetchone()
             if found is not None:
                 return int(found[0])
-        job_id = store.insert_job(
+        task_id = store.insert_task(
             conn,
             submit_key=submit_key,
             kind=kind,
@@ -52,6 +52,6 @@ def submit(
             cost_cap=cost_cap_micros if cost_cap_micros is not None else (known.decl.cap_micros if known else 0),
             now=now,
         )
-        responses.stage_got_it(conn, job_id, now=now)
-    crashpoint.hit("after_submit", job_id)
-    return job_id
+        responses.stage_got_it(conn, task_id, now=now)
+    crashpoint.hit("after_submit", task_id)
+    return task_id

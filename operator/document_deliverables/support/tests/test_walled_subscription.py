@@ -116,7 +116,7 @@ from document_deliverables.runs.core.runner import Runner
 from document_deliverables.runs.core.runtime import Runtime
 from document_deliverables.runs.standins.clock import SystemClock
 from document_deliverables.runs.standins.kit import standin_ports
-from document_deliverables.support import seat_job, sitting_end, worker_cli
+from document_deliverables.support import seat_task, sitting_end, worker_cli
 from document_deliverables.support.accounts import WallAccounts
 
 tmp = Path(sys.argv[1])
@@ -141,7 +141,7 @@ intake.submit(st, registry, kind="drafted", inputs={}, routine_id="r", reply_to=
 runner = Runner(Runtime(st, registry, ports, tmp), slots=1)
 runner.start()
 end = time.monotonic() + 60
-while time.monotonic() < end and str(store.job(st.conn, 1)["state"]) in ("queued", "running"):
+while time.monotonic() < end and str(store.task(st.conn, 1)["state"]) in ("queued", "running"):
     runner.tick()
     if work.deferral(st.conn, 1) is not None:
         break
@@ -151,10 +151,10 @@ while time.monotonic() < end and str(store.job(st.conn, 1)["state"]) in ("queued
         runner.wait_io(0.05)
 runner.close()
 print(json.dumps({
-    "state": str(store.job(st.conn, 1)["state"]),
+    "state": str(store.task(st.conn, 1)["state"]),
     "deferral": work.deferral(st.conn, 1),
     "ending": sitting_end.deferred_ending(st.conn, 1, "m", "m"),
-    "seat_ending": seat_job.ending(st.conn, 1, "m"),
+    "seat_ending": seat_task.ending(st.conn, 1, "m"),
     "spent": spend.spend_of(st.conn, 1),
     "notional": [json.loads(r[0])["usage"].get("subscription_notional_micros") for r in st.conn.execute(
         "SELECT reply_json FROM calls WHERE job_id = 1 AND settled IS NOT NULL")],
@@ -204,7 +204,7 @@ def test_a_walled_run_names_its_account_carries_no_key_and_costs_nothing_metered
     assert KEY not in call["env"]  # handed nothing of the client's key, though ops held it
 
 
-def test_a_usage_limit_on_every_subscription_account_defers_the_job_as_a_usage_limit(tmp_path: Path) -> None:
+def test_a_usage_limit_on_every_subscription_account_defers_the_task_as_a_usage_limit(tmp_path: Path) -> None:
     out = _run(tmp_path, ["C", "B"], USED="C B")
     assert [c["argv"][2] for c in _calls(tmp_path)] == ["C", "B"]
     assert out["marked"] == ["C", "B"]  # each account marked used up, as the shim's own watcher marks it
@@ -218,7 +218,7 @@ def test_a_usage_limit_on_one_account_goes_on_the_next(tmp_path: Path) -> None:
     assert [c["argv"][2] for c in _calls(tmp_path)] == ["C", "B"]
 
 
-def test_with_no_subscription_account_nothing_runs_and_the_job_waits_on_smd(tmp_path: Path) -> None:
+def test_with_no_subscription_account_nothing_runs_and_the_task_waits_on_smd(tmp_path: Path) -> None:
     out = _run(tmp_path, [], LISTED="")  # the subscription wrapper, holding no token
     assert _calls(tmp_path) == []  # never run, so never on the client's key either
     assert out["state"] == "queued" and out["deferral"]["code"] == "no_subscription", out
@@ -272,7 +272,7 @@ def test_an_installed_subscription_wrapper_is_asked_for_its_accounts_and_runs_on
     assert call["argv"][2:] == ["B", "1500"] and KEY not in call["env"]
 
 
-def test_an_installed_pre_subscription_wrapper_runs_the_job_as_before_and_nothing_waits(tmp_path: Path) -> None:
+def test_an_installed_pre_subscription_wrapper_runs_the_task_as_before_and_nothing_waits(tmp_path: Path) -> None:
     # The workspace's image is older than its checkout: the job runs on the old path, metered on the firm's
     # key through sudo as yesterday, rather than wait on SMD's image release.
     out = _run(tmp_path, [], WRAPPER="old")

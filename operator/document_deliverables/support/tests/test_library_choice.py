@@ -44,7 +44,7 @@ def test_a_request_that_names_another_of_the_firms_attorneys_takes_that_attorney
     assert lc.decide("Lee Park", ask, ROSTER) == lc.Whose("ann roe", "Ann Roe", lc.FROM_REQUEST)
 
 
-def test_an_attorney_the_roster_does_not_list_or_an_unreadable_roster_holds_the_job() -> None:
+def test_an_attorney_the_roster_does_not_list_or_an_unreadable_roster_holds_the_task() -> None:
     assert lc.decide("Pat Para", PARALEGAL_ASK, ROSTER).hold == "attorney_not_rostered"
     assert lc.decide("Lee Park", PARALEGAL_ASK, b"{not json").hold == "roster_unreadable"
 

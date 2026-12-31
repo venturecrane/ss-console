@@ -46,15 +46,15 @@ DEFAULT_AUDIT_DB = seat_layout.AUDIT_VOLUME_DB
 #: job has no request thread of the kind a hand reply answers. None of the three
 #: is looked for here; ``--job`` still names them.
 _TABLES = {
-    "demand_job": "demand_tasks",
-    "drafting_job": "drafting_tasks",
-    "litigation_job": "litigation_tasks",
+    "demand_task": "demand_tasks",
+    "drafting_task": "drafting_tasks",
+    "litigation_task": "litigation_tasks",
 }
 _ID_TABLES = {
     **_TABLES,
-    "medchron_job": "medchron_tasks",
-    "negotiation_job": "negotiation_tasks",
-    "note_job": "note_tasks",
+    "medchron_task": "medchron_tasks",
+    "negotiation_task": "negotiation_tasks",
+    "note_task": "note_tasks",
 }
 #: Literal queries, one per ledger (no SQL is composed from input): a job that
 #: ended (delivered or held, the broker's REPLYABLE_DEMAND_STATES) with no reply
@@ -115,7 +115,7 @@ def resolve_task(text: str, *, path: Path | None = None) -> dict[str, str]:
         raise ReviewError(
             f"job {ident} is {'in more than one ledger; name it as <kind>:<id>' if found else 'on no ledger of this seat'}"
         )
-    return {"kind": found[0], "job_id": ident}
+    return {"kind": found[0], "task_id": ident}
 
 
 def _thread_refs(message_id: str, requests_path: str | None) -> set[str]:
@@ -140,7 +140,7 @@ def _thread_refs(message_id: str, requests_path: str | None) -> set[str]:
     return ids | {i.strip("<>") for i in ids} | {f"<{i.strip('<>')}>" for i in ids}
 
 
-_BOUND_ID = both_names.sql("job_id")
+_BOUND_ID = both_names.sql("task_id")
 #: The jobs the broker bound a reply for to one email.
 _BOUND_SQL = (
     f"SELECT {_BOUND_ID} FROM audit_log WHERE action_type='REPLY_BINDING' "  # noqa: S608 - the names are the contract's own
@@ -176,7 +176,7 @@ def unreplied_tasks(
                 continue  # that lane is not on this seat
             for r in conn.execute(_OWED_SQL[kind]):
                 if str(r["request_ref"] or "") in refs or str(r["id"]) in bound:
-                    out.append({"kind": kind, "job_id": str(r["id"]), "state": str(r["state"])})
+                    out.append({"kind": kind, "task_id": str(r["id"]), "state": str(r["state"])})
         return out
     except sqlite3.Error as exc:
         raise ReviewError(f"the seat's job ledgers could not be read: {exc}") from exc
@@ -184,8 +184,8 @@ def unreplied_tasks(
         conn.close()
 
 
-def named(job: dict[str, Any]) -> str:
-    return f"{job.get('kind')}:{job.get('job_id')}"
+def named(task: dict[str, Any]) -> str:
+    return f"{task.get('kind')}:{task.get('task_id')}"
 
 
 __all__ = [

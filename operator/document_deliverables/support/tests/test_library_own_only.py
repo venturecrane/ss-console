@@ -218,7 +218,7 @@ class _Demand(_Seat):
         if op != "handover_row":
             return got
         row = {k: v for k, v in got["row"].items() if k != "document_class"}
-        return got | {"row": row | {"envelope": {"lane": "demand"}}}
+        return got | {"row": row | {"envelope": {"work_kind": "demand"}}}
 
 
 def test_a_demand_rows_variant_is_paired_by_its_folder_whatever_name_the_lead_asked_by(

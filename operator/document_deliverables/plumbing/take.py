@@ -48,7 +48,7 @@ def take(seat: Seat, home: Path, settings: dict[str, Any]) -> str:
     could not name the first time is written once it can."""
     if (home / "delivered.json").exists():
         return DELIVERED
-    got = ops.handover_row(seat, owed_id=home.name)
+    got = ops.handed_row(seat, owed_id=home.name)
     if not got["ok"]:
         return CLOSED.get(got["error"], f"handover_row_{got['error']}")
     row = got["row"]

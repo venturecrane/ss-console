@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 import yaml
 from lifecycle_matrix import Life
-from test_medchron_workspace_job import BY, REC, _billed, _fill, _newest, _scene, _waiting
+from test_medchron_workspace_task import BY, REC, _billed, _fill, _newest, _scene, _waiting
 
 from tasks.medchron import allowance, deliver_by_smd as dbs, workspace_task as wj
 from workspace_broker.task_measures import KEY, MODE
@@ -35,27 +35,27 @@ def test_with_the_setting_the_overage_is_approved_once_by_the_setting_and_billed
         _set_overage(life, "proceed")
         jid = _waiting(life)
         _fill(life, 2)
-        wj.take(life.lane, jid, by=BY)
-        first = allowance.approve_standing(life.lane, jid, need=3, pages=5, left=2)
+        wj.take(life.work_kind, jid, by=BY)
+        first = allowance.approve_standing(life.work_kind, jid, need=3, pages=5, left=2)
         newest = _newest(life, jid)
         with pytest.raises(wj.Already):  # a replay (a sitting run again) writes nothing
-            allowance.approve_standing(life.lane, jid, need=3, pages=5, left=2)
+            allowance.approve_standing(life.work_kind, jid, need=3, pages=5, left=2)
         after_replay = list(_billed(life, jid))
-        allowance.approve_standing(life.lane, jid, need=5, pages=7, left=2)  # more pages: only the difference
+        allowance.approve_standing(life.work_kind, jid, need=5, pages=7, left=2)  # more pages: only the difference
         seven = {**REC, "read": [{"file_id": "d1", "pages": [1, 2, 3, 4, 5, 6, 7]}]}
-        dbs.apply(life.lane, dbs.plan(life.lane, jid, seven, update=False, by=dbs.DOCUMENT_DELIVERABLES))
+        dbs.apply(life.work_kind, dbs.plan(life.work_kind, jid, seven, update=False, by=dbs.DOCUMENT_DELIVERABLES))
         return {
             "first": first,
             "newest": newest,
             "after_replay": after_replay,
             "billed": _billed(life, jid),
-            "approved": wj.approved(life.lane, jid),
+            "approved": wj.approved(life.work_kind, jid),
             "state": life.client().status(jid)["state"],
         }
 
     got = _scene(tmp_path, monkeypatch, body)
     standing = allowance.STANDING_BY
-    assert got["first"] == {"ok": True, "job_id": got["first"]["job_id"], "approved_pages": 3}
+    assert got["first"] == {"ok": True, "task_id": got["first"]["task_id"], "approved_pages": 3}
     atype, meta = got["newest"]
     assert atype == "MEDCHRON_TASK_PROGRESS" and meta["reason"].startswith(
         "workrunner: allowance overage approved by the firm's standing setting"
@@ -75,10 +75,14 @@ def test_without_the_setting_it_is_refused_and_nothing_is_written(
         _set_overage(life, value)
         jid = _waiting(life)
         _fill(life, 2)
-        wj.take(life.lane, jid, by=BY)
+        wj.take(life.work_kind, jid, by=BY)
         with pytest.raises(allowance.Refused):
-            allowance.approve_standing(life.lane, jid, need=3, pages=5, left=2)
-        return {"billed": _billed(life, jid), "approved": wj.approved(life.lane, jid), "row": life.client().status(jid)}
+            allowance.approve_standing(life.work_kind, jid, need=3, pages=5, left=2)
+        return {
+            "billed": _billed(life, jid),
+            "approved": wj.approved(life.work_kind, jid),
+            "row": life.client().status(jid),
+        }
 
     got = _scene(tmp_path, monkeypatch, body)
     assert got["billed"] == [] and got["approved"] == 0

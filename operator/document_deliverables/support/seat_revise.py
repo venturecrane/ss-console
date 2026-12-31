@@ -62,7 +62,7 @@ def laid_names(named: dict[str, str]) -> dict[str, str] | None:
     return out if len({v.casefold() for v in out.values()}) == len(out) else None
 
 
-def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path, *, partial: bool = False) -> dict[str, Any]:
+def lay_out_delivered(seat: SeatCall, task: dict[str, Any], inputs: Path, *, partial: bool = False) -> dict[str, Any]:
     """A revision's delivered documents fetched by id as the firm has them now.
 
     Returns {"folder_id", "files": {file id: {"name", "base_sha256"}}}, or {"error": code} when they
@@ -71,7 +71,7 @@ def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path, *, part
     names; the size and role kept here say which is which and what each weighs, and the kind reads a file's
     size and pages through the Doorway (doc_pages.py ``pdf_facts``) before it cuts anything.
     """
-    revise, kept = job["revise"], inputs / KEPT
+    revise, kept = task["revise"], inputs / KEPT
     if kept.exists():
         return json.loads(kept.read_text())
     named = delivered_of(revise)
@@ -82,7 +82,7 @@ def lay_out_delivered(seat: SeatCall, job: dict[str, Any], inputs: Path, *, part
         return {"error": AMBIGUOUS}
     folder = inputs / "delivered"
     folder.mkdir(parents=True, exist_ok=True)
-    got = seat("pull_files", {"matter_id": job["matter_id"], "files": laid, "dest": str(folder), "partial": partial})
+    got = seat("pull_files", {"matter_id": task["matter_id"], "files": laid, "dest": str(folder), "partial": partial})
     if not got.get("ok"):
         return {"error": f"revise_{got.get('error') or 'not_pulled'}"}
     shas, roles, came = got["sha256"], roles_of(revise), deliveries_of(revise)
@@ -112,7 +112,7 @@ def forms_of(revise: dict[str, Any]) -> dict[str, dict[str, str]]:
     for r in revise.get("forms") or []:
         if isinstance(r, dict) and r.get("name"):
             out[Path(str(r["name"])).name] = {
-                "delivery": str(r.get("prior_job_id") or revise.get("prior_job_id") or "")
+                "delivery": str(r.get("prior_task_id") or revise.get("prior_task_id") or "")
             }
     return out
 
@@ -126,9 +126,9 @@ def deliveries_of(revise: dict[str, Any]) -> dict[str, dict[str, str]]:
         rows.append(revise["notes"])
     for r in rows:
         if r.get("file_id"):
-            job = str(r.get("prior_job_id") or revise.get("prior_job_id") or "")
+            task = str(r.get("prior_task_id") or revise.get("prior_task_id") or "")
             out[str(r["file_id"])] = {
-                "delivery": job,
+                "delivery": task,
                 "folder_id": str(r.get("folder_id") or revise.get("folder_id") or ""),
             }
     return out

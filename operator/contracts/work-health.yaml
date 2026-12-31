@@ -73,7 +73,7 @@ page_store_cold_tasks: 3
 # it is "stuck". Measured from the A&P ledger 2026-08-31..2026-10-13: drafting
 # runs 1-43 min (one 248), demand 1-130 min (one 944), negotiation <=23 min,
 # medchron 4-550 min (one 1754).
-lanes:
+work_kinds:
   demand:
     label: demand letter
     queue_minutes: 15

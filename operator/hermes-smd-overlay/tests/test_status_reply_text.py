@@ -14,16 +14,16 @@ import json
 
 import pytest
 
-JOB = "01M5ABCDEFGHJKMNPQRSTVWXYZ"
+TASK = "01M5ABCDEFGHJKMNPQRSTVWXYZ"
 TEXT = "The ranked list is filed in the firm's Operator Library.\n\nNothing has been sent to anyone outside the firm."
 
 
 class _Client:
-    def __init__(self, job: dict) -> None:
-        self.job = job
+    def __init__(self, task: dict) -> None:
+        self.task = task
 
     def _one(self, *_a, **_k):
-        return {"ok": True, "job": dict(self.job)}
+        return {"ok": True, "job": dict(self.task)}
 
     status = demand_status = drafting_status = litigation_status = _one
     negotiation_status = note_status = _one
@@ -43,16 +43,16 @@ WORK_KINDS = [
 ]
 
 
-@pytest.mark.parametrize(("sub", "tool", "job"), WORK_KINDS, ids=[t for _s, t, _j in WORK_KINDS])
+@pytest.mark.parametrize(("sub", "tool", "task"), WORK_KINDS, ids=[t for _s, t, _j in WORK_KINDS])
 def test_the_status_tool_keeps_the_brokers_reply_text(
-    sub: str, tool: str, job: dict, monkeypatch
+    sub: str, tool: str, task: dict, monkeypatch
 ) -> None:
     from tests.conftest import load_plugin
 
     pkg = load_plugin("hermes-smd-tasks")
     mod = getattr(pkg, sub) if sub else pkg
-    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Client(job))
-    out = json.loads(getattr(mod, tool)({"job_id": JOB}))
+    monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Client(task))
+    out = json.loads(getattr(mod, tool)({"task_id": TASK}))
     assert out["job"]["reply_text"] == TEXT
 
 
@@ -64,4 +64,4 @@ def test_a_held_wordings_choices_survive_the_projection(monkeypatch) -> None:
     monkeypatch.setattr(
         mod, "TasksBrokerClient", lambda: _Client({"state": "held", "reply_texts": texts})
     )
-    assert json.loads(mod.litigation_task_status({"job_id": JOB}))["job"]["reply_texts"] == texts
+    assert json.loads(mod.litigation_task_status({"task_id": TASK}))["job"]["reply_texts"] == texts

@@ -127,10 +127,10 @@ def _each_once(rows: list[dict[str, Any]], key: str) -> list[dict[str, Any]]:
     return rows
 
 
-def parse(rec: Any, job_id: str, env: dict[str, Any]) -> dict[str, Any]:
+def parse(rec: Any, task_id: str, env: dict[str, Any]) -> dict[str, Any]:
     """The record's values, checked (``Refused`` when it is not one)."""
     rec = both_names.file_fields(rec)
-    if not isinstance(rec, dict) or str(rec.get("job") or "") != job_id:
+    if not isinstance(rec, dict) or str(rec.get("task") or "") != task_id:
         raise Refused("the record names this job")
     seen = str(rec.get("seen") or "")
     if not re.fullmatch(r"[0-9a-f]{16,64}", seen):

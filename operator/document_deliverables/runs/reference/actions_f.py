@@ -41,16 +41,16 @@ class BatchWorker:
         self._on_run = on_run
 
     def run(self, idem_key: str, task: WorkTask) -> WorkerReply:
-        job_id, generation, _ = spend.parse_call_idem_key(idem_key)
+        task_id, generation, _ = spend.parse_call_idem_key(idem_key)
         key = call_key_of(idem_key)
         before = int(
             self._conn.execute(
-                "SELECT COUNT(*) FROM worker_runs WHERE job_id = ? AND call_key = ?", (job_id, key)
+                "SELECT COUNT(*) FROM worker_runs WHERE job_id = ? AND call_key = ?", (task_id, key)
             ).fetchone()[0]
         )
         self._conn.execute(
             "INSERT INTO worker_runs (job_id, generation, call_key, ceiling) VALUES (?, ?, ?, ?)",
-            (job_id, generation, key, int(task["limits"]["max_cost_micros"])),
+            (task_id, generation, key, int(task["limits"]["max_cost_micros"])),
         )
         if self._on_run is not None:
             self._on_run()  # the run is with the worker now: the harness may act (D42)
@@ -68,16 +68,16 @@ def drain_in_call(driver: Driver, action: DrainInCall, index: int) -> None:
     drain_core.request(driver.store, now=driver.clock.now())
 
 
-def worker_runs(db: sqlite3.Connection, job_id: int, call_key: str, generation: int = 1) -> int:
+def worker_runs(db: sqlite3.Connection, task_id: int, call_key: str, generation: int = 1) -> int:
     row = db.execute(
         "SELECT COUNT(*) FROM worker_runs WHERE job_id = ? AND call_key = ? AND generation = ?",
-        (job_id, call_key, generation),
+        (task_id, call_key, generation),
     ).fetchone()
     return int(row[0])
 
 
-def ceilings(db: sqlite3.Connection, job_id: int) -> set[int]:
-    return {int(r[0]) for r in db.execute("SELECT ceiling FROM worker_runs WHERE job_id = ?", (job_id,))}
+def ceilings(db: sqlite3.Connection, task_id: int) -> set[int]:
+    return {int(r[0]) for r in db.execute("SELECT ceiling FROM worker_runs WHERE job_id = ?", (task_id,))}
 
 
 def has_runs_table(db: sqlite3.Connection) -> bool:

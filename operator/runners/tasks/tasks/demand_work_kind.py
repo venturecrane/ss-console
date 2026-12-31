@@ -65,28 +65,28 @@ class DemandBroker:
     def __init__(self, client: BrokerClient) -> None:
         self.client = client
 
-    def status(self, job_id: str) -> dict[str, Any] | None:
-        return self.client._request({"action": "demand_task_status", "job_id": job_id}).get("job")
+    def status(self, task_id: str) -> dict[str, Any] | None:
+        return self.client._request({"action": "demand_task_status", "task_id": task_id}).get("job")
 
-    def record(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
+    def record(self, task_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
         return self.client._request(
-            {"action": "demand_task_record", "job_id": job_id, "state": state, "fields": fields}
+            {"action": "demand_task_record", "task_id": task_id, "state": state, "fields": fields}
         )
 
-    def month_state(self, exclude_job_id: str) -> tuple[int, int]:
+    def month_state(self, exclude_task_id: str) -> tuple[int, int]:
         """(the Pacific calendar month's demand spend in cents, the demands
         left this cycle), both with this job excluded, so a resume is metered
         against neither its own cents nor its own reservation. A missing or
         malformed field raises: the lane defers rather than run unmetered."""
-        resp = self.client._request({"action": "demand_allowance", "exclude_job_id": exclude_job_id})
+        resp = self.client._request({"action": "demand_allowance", "exclude_task_id": exclude_task_id})
         cents, remaining = resp.get("cents_used"), resp.get("remaining")
         for name, v in (("cents_used", cents), ("remaining", remaining)):
             if not isinstance(v, int) or isinstance(v, bool) or v < 0:
                 raise BrokerError(f"demand_allowance carried no {name}; the job cannot be metered")
         return int(cents), int(remaining)  # type: ignore[arg-type]
 
-    def month_cents(self, exclude_job_id: str) -> int:
-        return self.month_state(exclude_job_id)[0]
+    def month_cents(self, exclude_task_id: str) -> int:
+        return self.month_state(exclude_task_id)[0]
 
 
 def demand_runner_cmd() -> list[str]:
@@ -112,15 +112,15 @@ class DemandWorkKind(Daemon):
         return self.queue_dir
 
     # -- one job (the host runs it: ``Daemon.run_job``) ---------------------------
-    def _write_job(self, job_id: str) -> Path:
-        jd = self.task_dir(job_id)
+    def _write_task(self, task_id: str) -> Path:
+        jd = self.task_dir(task_id)
         env = both_names.read_json(jd / "envelope.json")
         doc = {
             **env,
-            "job_id": job_id,
+            "task_id": task_id,
             "kind": "demand",
             "slug": self.customer_slug,
-            **dict(zip(("month_cents_used", "allowance_remaining"), self.broker.month_state(job_id))),
+            **dict(zip(("month_cents_used", "allowance_remaining"), self.broker.month_state(task_id))),
         }
         (jd / "data").mkdir(exist_ok=True)
         self._seed_from_superseded(jd, str(env.get("supersedes") or ""))
@@ -144,37 +144,37 @@ class DemandWorkKind(Daemon):
         carried = seed.seed(jd, old)
         logger.info("demand re-run %s seeded from %s: %s", jd.name, old_id, ", ".join(carried) or "nothing")
 
-    def _before_start(self, job_id: str) -> str | None:
+    def _before_start(self, task_id: str) -> str | None:
         from .demand import firm as demand_firm
 
         try:
             demand_firm.load(self.inputs_dir)
         except demand_firm.DemandConfigError as exc:
-            logger.warning("demand inputs not usable yet, deferring %s: %s", job_id, exc)
+            logger.warning("demand inputs not usable yet, deferring %s: %s", task_id, exc)
             return "deferred"
         return None
 
-    def _work_kind_env(self, job_id: str) -> dict[str, str]:
+    def _work_kind_env(self, task_id: str) -> dict[str, str]:
         out = page_store_mod.child_env()
         if self.inputs_dir:
             out[INPUTS_ENV] = str(pin_env(self.inputs_dir))
         return out
 
-    def _before_child(self, job_id: str) -> None:
-        firm_wording.alert_unusable(self, job_id)
+    def _before_child(self, task_id: str) -> None:
+        firm_wording.alert_unusable(self, task_id)
 
-    def _after_ending(self, job_id: str) -> None:
-        library_edit_handoff.hand_over(self, job_id)  # a firm's own save of its library file (piece 4)
+    def _after_ending(self, task_id: str) -> None:
+        library_edit_handoff.hand_over(self, task_id)  # a firm's own save of its library file (piece 4)
 
-    def _report(self, job_id: str, code: int, out: str) -> str:
-        outcomes = verdict_mod.read(self.task_dir(job_id), out)
+    def _report(self, task_id: str, code: int, out: str) -> str:
+        outcomes = verdict_mod.read(self.task_dir(task_id), out)
         v = outcomes[0] if outcomes and isinstance(outcomes[0], dict) else None
         if v is None:
             state, v = "failed", {"reason": f"no_verdict: the runner exited {code} without a verdict", "stage": None}
         else:
             state = {"delivered": "delivered", "held": "held"}.get(str(v.get("outcome")), "failed")
         reported = int(round(float(v.get("dollars") or 0) * 100))
-        fields: dict[str, Any] = {"cents": spend.recorded_cents(self.task_dir(job_id), self.WORK_KIND, reported)}
+        fields: dict[str, Any] = {"cents": spend.recorded_cents(self.task_dir(task_id), self.WORK_KIND, reported)}
         if v.get("reason"):
             fields["reason"] = str(v["reason"])[:500]
         if isinstance(v.get("findings"), list) and v["findings"]:
@@ -187,29 +187,29 @@ class DemandWorkKind(Daemon):
                 "coverage_report": bool(v.get("coverage_report")),
                 "cents": fields["cents"],
             }
-            edit = library_edit_handoff.delivery_note(self.task_dir(job_id) / "data")
+            edit = library_edit_handoff.delivery_note(self.task_dir(task_id) / "data")
             if edit is not None:
                 fields["delivery"]["library_edit"] = edit
         fields.update(
-            page_store_mod.task_fields(self.task_dir(job_id))
+            page_store_mod.task_fields(self.task_dir(task_id))
         )  # the job's page-store counts, for its audit row
-        state, fields = proof_watch.settle(self, job_id, outcomes or [v], state, fields)
+        state, fields = proof_watch.settle(self, task_id, outcomes or [v], state, fields)
         try:
-            self.broker.record(job_id, state, fields)
+            self.broker.record(task_id, state, fields)
         except BrokerError as exc:
-            logger.error("could not record %s for %s: %s (the state file keeps it)", state, job_id, exc)
+            logger.error("could not record %s for %s: %s (the state file keeps it)", state, task_id, exc)
         now = self.clock()
-        self._write_state(job_id, state=state, finished_at=now, reason=fields.get("reason"))
+        self._write_state(task_id, state=state, finished_at=now, reason=fields.get("reason"))
         task = self._compose_wake(
-            job_id,
+            task_id,
             state,
             {**fields, "files": v.get("files") or [], "coverage_report": bool(v.get("coverage_report"))},
             stage=v.get("stage"),
         )
-        self._write_state(job_id, wake={"pending": True, "attempts": 0, "task": task})
+        self._write_state(task_id, wake={"pending": True, "attempts": 0, "task": task})
         return state
 
-    def _compose_wake(self, job_id: str, state: str, fields: dict[str, Any], *, stage: str | None = None) -> str:
+    def _compose_wake(self, task_id: str, state: str, fields: dict[str, Any], *, stage: str | None = None) -> str:
         """The DELIVER turn's task. Only code-authored and broker-authored text
         rides it: the outcome word, the matter number and the requester from
         the envelope, the folder id, the files the read-back saw (named by this
@@ -220,7 +220,7 @@ class DemandWorkKind(Daemon):
         the names and the reason for a person."""
         env: dict[str, Any] = {}
         try:
-            env = both_names.read_json(self.task_dir(job_id) / "envelope.json")
+            env = both_names.read_json(self.task_dir(task_id) / "envelope.json")
         except (OSError, ValueError):
             pass
         # By ROLE, never by file name: the demand's file name carries the
@@ -230,7 +230,7 @@ class DemandWorkKind(Daemon):
             "; ".join(f"{f.get('role') or 'file'} ({f.get('size')} bytes)" for f in fields.get("files") or []) or "none"
         )
         lines = [
-            f"Run the {SKILL} skill's DELIVER mode for demand job {job_id}.",
+            f"Run the {SKILL} skill's DELIVER mode for demand job {task_id}.",
             load_line(SKILL),
             "Kind: demand.",
             f"Outcome: {state}.",
@@ -283,7 +283,7 @@ def start_work_kind(d: Daemon, *, stop: Callable[[], bool], poll_seconds: float)
         return None
     t = threading.Thread(target=work_kind.run_forever, args=(stop, poll_seconds), name="demand-kind", daemon=True)
     t.start()
-    logger.info("demand lane up: queue=%s jobs=%s", work_kind.queue, work_kind.jobs)
+    logger.info("demand lane up: queue=%s jobs=%s", work_kind.queue, work_kind.tasks)
     return t
 
 

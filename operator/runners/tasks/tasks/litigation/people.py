@@ -129,7 +129,7 @@ def ids_of(people: Iterable[Person]) -> frozenset[str]:
     return frozenset(i for p in people for i in p.ids)
 
 
-def in_scope(view: dict[str, Any], job: Any, people_ids: frozenset[str] = frozenset()) -> bool:
+def in_scope(view: dict[str, Any], task: Any, people_ids: frozenset[str] = frozenset()) -> bool:
     """THE scope rule, for the status list and the deadlines report alike.
     ``view``: ``staff_id``, ``assisting_ids`` and ``roles`` (``arrivals``).
 
@@ -137,11 +137,11 @@ def in_scope(view: dict[str, Any], job: Any, people_ids: frozenset[str] = frozen
     people; or one matching EACH id side the job names (the responsible
     attorney among the attorney ids, one Person Assisting among the paralegal
     ids)."""
-    if job.scope_all:
+    if task.scope_all:
         return True
-    if getattr(job, "people", None) is not None:
+    if getattr(task, "people", None) is not None:
         return bool(set(view.get("roles") or {}) & people_ids)
-    staff_ids, paralegal_ids = job.attorney_staff_ids, job.paralegal_staff_ids
+    staff_ids, paralegal_ids = task.attorney_staff_ids, task.paralegal_staff_ids
     if not staff_ids and not paralegal_ids:
         return False
     if staff_ids and view.get("staff_id") not in staff_ids:
@@ -149,10 +149,10 @@ def in_scope(view: dict[str, Any], job: Any, people_ids: frozenset[str] = frozen
     return not paralegal_ids or bool(set(view.get("assisting_ids") or ()) & set(paralegal_ids))
 
 
-def check_roles_listed(job: Any, originating: Iterable[bool], listed: int) -> None:
+def check_roles_listed(task: Any, originating: Iterable[bool], listed: int) -> None:
     """The loud check: a people job over a matter list where NO row carries an
     originating key holds rather than under-counting every person's files."""
-    if getattr(job, "people", None) is None or listed == 0:
+    if getattr(task, "people", None) is None or listed == 0:
         return
     if not any(originating):
         raise LitigationHold(
@@ -187,7 +187,9 @@ def _save_tags(path: Path | None, kept: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
-def staff_tags(job: Any, get: Callable[..., Any], matter_ids: Iterable[str], path: Path | None) -> dict[str, list[str]]:
+def staff_tags(
+    task: Any, get: Callable[..., Any], matter_ids: Iterable[str], path: Path | None
+) -> dict[str, list[str]]:
     """``{matter id: [staff ids tagged as Staff]}`` for a people scope over
     ``matter_ids`` (every open matter: a matter a person is only tagged on is
     otherwise invisible); ``{}`` for any other scope, with no call made.
@@ -197,7 +199,7 @@ def staff_tags(job: Any, get: Callable[..., Any], matter_ids: Iterable[str], pat
     so it is no one's open file: kept under ``not_found``, never a hold. Holds
     ``staff_tags_unlisted`` when any other matter's tags stay unread after
     every retry, or when no matter read carries a tags list."""
-    if getattr(job, "people", None) is None:
+    if getattr(task, "people", None) is None:
         return {}
     ids = list(dict.fromkeys(str(m) for m in matter_ids))
     kept = _load_tags(path)

@@ -17,11 +17,11 @@ from tasks.proof.watch import REPLY_DEADLINE_SECONDS
 from test_upload_daemon import _envelope, _FakeGate, _wake_daemon
 
 
-def _submit(d, broker, job_id):
+def _submit(d, broker, task_id):
     """A real request: it has a requester, so a reply is owed and watched."""
-    broker.rows[job_id] = {"state": "submitted"}
-    env = {**_envelope(job_id), "requested_by": "staff@example.com", "request_ref": "msg-1"}
-    (d.queue / f"{job_id}.json").write_text(json.dumps(env))
+    broker.rows[task_id] = {"state": "submitted"}
+    env = {**_envelope(task_id), "requested_by": "staff@example.com", "request_ref": "msg-1"}
+    (d.queue / f"{task_id}.json").write_text(json.dumps(env))
 
 
 def _stopped(tmp_path):
@@ -141,7 +141,7 @@ def test_a_rewake_after_an_smd_reply_in_the_thread_is_refused_in_one_line(tmp_pa
     assert rewake.rewake(d.run_dir, "medchron", "01A", "scott", "why", False, clock=d.clock, thread=thread) == 1
     out = capsys.readouterr().out.strip().splitlines()
     assert out == [f"refused: {ANSWERED}"]
-    assert thread.asked == [("medchron_job", "01A")]
+    assert thread.asked == [("medchron_task", "01A")]
     assert d._daemon_state("01A")["wake"].get("resend") is None and "rewakes" not in d._daemon_state("01A")
 
 
@@ -164,7 +164,9 @@ def test_a_rewake_in_a_clear_thread_still_re_arms(tmp_path):
 def _cli_args(d):
     from types import SimpleNamespace
 
-    return SimpleNamespace(run_dir=str(d.run_dir), lane="medchron", job_id="01A", by="scott", why="why", again=False)
+    return SimpleNamespace(
+        run_dir=str(d.run_dir), work_kind="medchron", task_id="01A", by="scott", why="why", again=False
+    )
 
 
 def test_the_cli_asks_the_broker_about_the_thread(tmp_path, monkeypatch):
@@ -185,7 +187,7 @@ def test_the_cli_asks_the_broker_about_the_thread(tmp_path, monkeypatch):
     assert rewake._run(_cli_args(d)) == 1
     assert asked == [
         "/tmp/sock",
-        {"action": "delivery_reply_status", "kind": "medchron_job", "job_id": "01A", "thread": True},
+        {"action": "delivery_reply_status", "kind": "medchron_task", "task_id": "01A", "thread": True},
     ]
 
 
@@ -253,7 +255,7 @@ def test_a_drafting_deliver_wake_into_an_answered_thread_is_not_sent(tmp_path, c
     d.tick()
     gate.close()
     assert gate.requests == []
-    assert [c["kind"] for c in calls] == ["drafting_job"]  # asked once, then closed
+    assert [c["kind"] for c in calls] == ["drafting_task"]  # asked once, then closed
     wake = d._daemon_state("01A")["wake"]
     assert wake["pending"] is False and wake["outcome"] == "refused: thread_answered"
     assert any("DELIVER wake not sent" in r.getMessage() for r in caplog.records)

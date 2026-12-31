@@ -222,8 +222,8 @@
             "cents": 0,
             "reason": "stopped_by_smd: by smd@example.test: matrix stop"
           },
-          "job_id": "<ULID1>",
-          "state": "failed"
+          "state": "failed",
+          "task_id": "<ULID1>"
         }
       }
     ]

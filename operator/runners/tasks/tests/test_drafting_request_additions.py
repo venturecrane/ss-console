@@ -11,12 +11,12 @@ import json
 import os
 from pathlib import Path
 
-from drafting_testkit import envelope, make_inputs, make_job
+from drafting_testkit import envelope, make_inputs, make_task
 from tasks import request_additions as ra
 from tasks import smd_stop
 from tasks.drafting_work_kind import DraftingBroker, DraftingWorkKind
 
-JOB = "01DRAFTJ0B000000000000000A"
+TASK = "01DRAFTJ0B000000000000000A"
 WORDS = "All appropriate topics, including those listed."
 
 
@@ -46,27 +46,27 @@ def _work_kind(tmp_path: Path) -> DraftingWorkKind:
     )
 
 
-def _claimed(lane: DraftingWorkKind) -> Path:
+def _claimed(work_kind: DraftingWorkKind) -> Path:
     """A job past its claim, with the job file the lane stamps and paid stages done."""
-    jd = lane.task_dir(JOB)
+    jd = work_kind.task_dir(TASK)
     jd.mkdir(parents=True)
-    (jd / "envelope.json").write_text(json.dumps(envelope(JOB, cls="discovery_set")))
-    make_job(jd, cls="discovery_set", job_id=JOB)
+    (jd / "envelope.json").write_text(json.dumps(envelope(TASK, cls="discovery_set")))
+    make_task(jd, cls="discovery_set", task_id=TASK)
     (jd / "data").mkdir()
     (jd / "data" / "state.json").write_text(json.dumps({"transcribe": {"status": "done"}}))
-    lane._write_state(JOB, claimed=True, state="submitted")
+    work_kind._write_state(TASK, claimed=True, state="submitted")
     return jd
 
 
-def _mark(lane: DraftingWorkKind, ref: str = "<later-1@firm.example>", words: str = WORDS) -> str:
+def _mark(work_kind: DraftingWorkKind, ref: str = "<later-1@firm.example>", words: str = WORDS) -> str:
     key = ra.key_of(ref)
-    marker = {"job_id": JOB, "key": key, "by": "admin@firm.example", "at": "2026-11-05T17:01:00Z", "words": words}
-    (lane.queue / ra.marker_name(JOB, key)).write_text(json.dumps(marker))
+    marker = {"task_id": TASK, "key": key, "by": "admin@firm.example", "at": "2026-11-05T17:01:00Z", "words": words}
+    (work_kind.queue / ra.marker_name(TASK, key)).write_text(json.dumps(marker))
     return key
 
 
-def _answer(lane: DraftingWorkKind, key: str) -> dict:
-    return json.loads((lane.queue / ra.answer_name(JOB, key)).read_text())
+def _answer(work_kind: DraftingWorkKind, key: str) -> dict:
+    return json.loads((work_kind.queue / ra.answer_name(TASK, key)).read_text())
 
 
 def test_a_repeat_after_the_door_closed_still_says_it_was_applied(tmp_path) -> None:
@@ -83,7 +83,7 @@ def test_a_repeat_after_the_door_closed_still_says_it_was_applied(tmp_path) -> N
 def test_an_ended_task_is_refused_and_no_stop_lands(tmp_path) -> None:
     work_kind = _work_kind(tmp_path)
     jd = _claimed(work_kind)
-    work_kind._write_state(JOB, state="delivered")
+    work_kind._write_state(TASK, state="delivered")
     was = (jd / "envelope.json").read_bytes()
     key = _mark(work_kind)
     ra.take(work_kind)
@@ -96,11 +96,11 @@ def test_an_ended_task_is_refused_and_no_stop_lands(tmp_path) -> None:
 def test_a_held_task_is_ended_but_a_seat_pause_hold_is_not(tmp_path) -> None:
     work_kind = _work_kind(tmp_path)
     _claimed(work_kind)
-    work_kind._write_state(JOB, state="held")
+    work_kind._write_state(TASK, state="held")
     key = _mark(work_kind)
     ra.take(work_kind)
     assert _answer(work_kind, key)["result"] == "job_ended"
-    work_kind._write_state(JOB, held_paused=True)
+    work_kind._write_state(TASK, held_paused=True)
     key = _mark(work_kind)
     ra.take(work_kind)
     assert _answer(work_kind, key)["result"] == "applied"
@@ -118,7 +118,7 @@ def test_a_stopped_task_is_ended(tmp_path) -> None:
 def test_a_task_with_no_files_left_is_ended_and_an_unreadable_marker_is_dropped(tmp_path) -> None:
     work_kind = _work_kind(tmp_path)
     key = _mark(work_kind)
-    (work_kind.queue / ra.marker_name(JOB, "bad")).write_text("{not json")
+    (work_kind.queue / ra.marker_name(TASK, "bad")).write_text("{not json")
     ra.take(work_kind)
     assert _answer(work_kind, key)["result"] == "job_ended"
     assert not list(work_kind.queue.glob(f"{ra.MARKER_PREFIX}*"))
@@ -140,11 +140,11 @@ def test_the_work_kind_takes_them_while_its_child_runs(tmp_path) -> None:
         "else:\n"
         "    sys.exit(9)\n",
     ]
-    (work_kind.queue / f"{JOB}.json").write_text(json.dumps(envelope(JOB, cls="discovery_set")))
+    (work_kind.queue / f"{TASK}.json").write_text(json.dumps(envelope(TASK, cls="discovery_set")))
     work_kind.claim_next()
     key = _mark(work_kind)
-    work_kind._report = lambda job_id, code, out: str(code)  # type: ignore[method-assign]
-    assert work_kind.run_job(JOB) == "0"
+    work_kind._report = lambda task_id, code, out: str(code)  # type: ignore[method-assign]
+    assert work_kind.run_task(TASK) == "0"
     assert _answer(work_kind, key)["result"] == "applied"
 
 

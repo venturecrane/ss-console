@@ -111,7 +111,7 @@ def test_the_record_carries_the_voice_by_ids_and_codes() -> None:
     v = voice.select([], SROG, "ann field").to_json()
     base = {
         "schema_version": 1,
-        "path": "drafting_job",
+        "path": "drafting_task",
         "kind": RESPONSE,
         "resolution": {},
         "base": {},

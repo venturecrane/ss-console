@@ -1,4 +1,4 @@
-# The negotiation watch's one slot: the law pack's negotiation job (packs/law_ca/negotiation/job.py). Readers,
+# The negotiation watch's one slot: the law pack's negotiation job (packs/law_ca/negotiation/task.py). Readers,
 # each working alone (one direct model call each where the workspace can make one), return the finished list of
 # every offer, demand and acceptance of each matter with a new document, quoting the words; the kind stages the
 # lists, and the seat's writer holds each entry to the papers, counts the votes

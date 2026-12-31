@@ -14,7 +14,7 @@ from document_deliverables.plumbing import files, thread
 from document_deliverables.tests.plumbing.fake_seat import AFTER, BEFORE, MATTER, ROW, Killed, killed_everywhere, sha
 from document_deliverables.tests.stand import Stand
 from document_deliverables.tests.stand import stand as own
-from tasks import handover_attach
+from tasks import handed_attach
 
 __all__ = ["own"]  # the fixture
 WORDS = "Here is what you asked for."
@@ -177,7 +177,7 @@ def test_a_paper_the_client_changed_is_fetched_again(own: Stand) -> None:
 
 
 @pytest.mark.parametrize("op", ["handover_attach", "handover_deliver"])
-@pytest.mark.parametrize("code", [handover_attach.LATER, handover_attach.NOT_SPOOLED])
+@pytest.mark.parametrize("code", [handed_attach.LATER, handed_attach.NOT_SPOOLED])
 def test_not_now_is_asked_again_and_the_worker_is_not_troubled(own: Stand, op: str, code: str) -> None:
     fid = own.seat.add_file("Letter.pdf", PAPER)
     sends(own, fid)
@@ -210,7 +210,7 @@ def test_a_paper_changed_between_the_look_and_the_send_is_never_sent(own: Stand)
     assert own.smds() == "save_refused_attach_refused" and not own.seat.deliveries
 
 
-@pytest.mark.parametrize("code", [handover_attach.LATER, handover_attach.NOT_SPOOLED, "timeout_expired"])
+@pytest.mark.parametrize("code", [handed_attach.LATER, handed_attach.NOT_SPOOLED, "timeout_expired"])
 def test_a_seat_put_back_to_older_code_is_never_given_the_kept_reply(own: Stand, code: str) -> None:
     """FALSIFIER: the older seat drops ``attach`` unsaid and answers "delivered"."""
     sends(own, own.seat.add_file("Letter.pdf", PAPER))

@@ -63,7 +63,7 @@ _NOTE_SQL = "UPDATE medchron_tasks SET stage=?, updated_at=? WHERE id=? AND stat
 _NOTE_FINISH_SQL = "UPDATE medchron_tasks SET stage=?, expected_finish=?, updated_at=? WHERE id=? AND state='running'"
 
 
-def apply_note(ledger: Any, job_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+def apply_note(ledger: Any, task_id: str, fields: dict[str, Any]) -> dict[str, Any]:
     """A stage note in ONE statement that cannot move a row's state: it lands
     only while the row is running, and a row that is not refuses it."""
     stage = check_note("stage", fields["stage"])
@@ -72,18 +72,18 @@ def apply_note(ledger: Any, job_id: str, fields: dict[str, Any]) -> dict[str, An
     try:
         if "expected_finish" in fields:
             finish = check_note("expected_finish", fields["expected_finish"])
-            cur = conn.execute(_NOTE_FINISH_SQL, (stage, finish, now, job_id))
+            cur = conn.execute(_NOTE_FINISH_SQL, (stage, finish, now, task_id))
         else:
-            cur = conn.execute(_NOTE_SQL, (stage, now, job_id))
+            cur = conn.execute(_NOTE_SQL, (stage, now, task_id))
         conn.commit()
         landed = cur.rowcount == 1
-        row = conn.execute("SELECT * FROM medchron_tasks WHERE id=?", (job_id,)).fetchone()
+        row = conn.execute("SELECT * FROM medchron_tasks WHERE id=?", (task_id,)).fetchone()
     finally:
         conn.close()
     if row is None:
-        raise ValueError(f"no such job {job_id}")
+        raise ValueError(f"no such job {task_id}")
     if not landed:
-        raise ValueError(f"job {job_id} is {row['state']}; a stage note lands only on a running job")
+        raise ValueError(f"job {task_id} is {row['state']}; a stage note lands only on a running job")
     return dict(row)
 
 
@@ -168,7 +168,7 @@ def person_cover(ledger: Any, envelope: dict[str, Any], stale_before: str) -> li
         out.append(
             {
                 "client_name": str(u.get("client_name") or ""),
-                "job_id": hit[0] if hit else None,
+                "task_id": hit[0] if hit else None,
                 "job_state": hit[1] if hit else None,
                 "job_clients": names,
             }
@@ -182,17 +182,17 @@ def same_person(ledger: Any, envelope: dict[str, Any], stale_before: str) -> tup
     covered is not a duplicate: ``medchron_verbs`` refuses it naming which
     client matched and which did not, so the rest can be submitted alone."""
     cover = person_cover(ledger, envelope, stale_before)
-    if cover and all(c["job_id"] for c in cover):
-        return str(cover[0]["job_id"]), str(cover[0]["job_state"])
+    if cover and all(c["task_id"] for c in cover):
+        return str(cover[0]["task_id"]), str(cover[0]["job_state"])
     return None
 
 
-def _where(job_id: Any, state: Any) -> str:
+def _where(task_id: Any, state: Any) -> str:
     return {
-        "submitted": f"already queued as job {job_id} and has not started yet",
-        "running": f"already running as job {job_id}",
-        "held": f"already submitted as job {job_id}, which is HELD and waiting on a decision",
-    }.get(str(state), f"already submitted as job {job_id} (state {state})")
+        "submitted": f"already queued as job {task_id} and has not started yet",
+        "running": f"already running as job {task_id}",
+        "held": f"already submitted as job {task_id}, which is HELD and waiting on a decision",
+    }.get(str(state), f"already submitted as job {task_id} (state {state})")
 
 
 def duplicate_refusal(twin: tuple[str, str] | None, cover: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -205,13 +205,13 @@ def duplicate_refusal(twin: tuple[str, str] | None, cover: list[dict[str, Any]])
     not (``uncovered_clients``), so the Operator submits those alone and says
     the truth about each: a covered client's chronology is under way, an
     uncovered client's is not until it is submitted."""
-    covered = [c for c in cover if c["job_id"]]
-    uncovered = [c["client_name"] for c in cover if not c["job_id"]]
+    covered = [c for c in cover if c["task_id"]]
+    uncovered = [c["client_name"] for c in cover if not c["task_id"]]
     # Matched by surname and birth date only, so the job is named with the
     # clients IT was submitted for, never asserted to be this request's client.
     each = "; ".join(
         f"a chronology for a client with the surname and date of birth of {c['client_name']} is "
-        f"{_where(c['job_id'], c['job_state'])} (submitted for {', '.join(c['job_clients'] or ['a client not recorded'])})"
+        f"{_where(c['task_id'], c['job_state'])} (submitted for {', '.join(c['job_clients'] or ['a client not recorded'])})"
         for c in covered
     )
     if twin is None:
@@ -232,7 +232,7 @@ def duplicate_refusal(twin: tuple[str, str] | None, cover: list[dict[str, Any]])
         "ok": True,
         "accepted": False,
         "reason": f"{reason}; nothing new was queued and the allowance was not charged twice",
-        "job_id": twin_id,
+        "task_id": twin_id,
         "job_state": twin_state,
     }
     if covered:
@@ -246,14 +246,14 @@ _CLIENTS_SQL = (
 )
 
 
-def with_clients(ledger: Any, jobs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def with_clients(ledger: Any, tasks: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Each projected job with ``clients``: the names its kept units carry,
     or (a job submitted before units were kept) the names its row recorded."""
     from . import medchron_identity
 
-    ids = [str(j["id"]) for j in jobs if j.get("id")]
+    ids = [str(j["id"]) for j in tasks if j.get("id")]
     if not ids:
-        return jobs
+        return tasks
     conn = ledger._connect()
     try:
         medchron_identity.ensure(conn)
@@ -265,7 +265,7 @@ def with_clients(ledger: Any, jobs: list[dict[str, Any]]) -> list[dict[str, Any]
     for task_id, keys, raw in rows:
         kept = [str(u["client_name"]) for u in _units(raw) if u.get("client_name")]
         names[str(task_id)] = kept or _keys(keys)
-    return [{**j, "clients": names.get(str(j.get("id")), [])} for j in jobs]
+    return [{**j, "clients": names.get(str(j.get("id")), [])} for j in tasks]
 
 
 def _keys(raw: Any) -> list[str]:

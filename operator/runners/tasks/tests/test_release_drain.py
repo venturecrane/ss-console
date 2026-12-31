@@ -66,25 +66,29 @@ def _fingerprints(tmp_path, monkeypatch):
     return p
 
 
-def _marker(lane: Any, drain: Any = None, until: float | None = None) -> None:
-    doc: dict[str, Any] = {"until": until if until is not None else lane.clock() + 600, "by": "fleet", "reason": "r"}
+def _marker(work_kind: Any, drain: Any = None, until: float | None = None) -> None:
+    doc: dict[str, Any] = {
+        "until": until if until is not None else work_kind.clock() + 600,
+        "by": "fleet",
+        "reason": "r",
+    }
     if drain is not None:
         doc["drain"] = drain
-    (lane.run_dir / quiesce.NAME).write_text(json.dumps(doc))
+    (work_kind.run_dir / quiesce.NAME).write_text(json.dumps(doc))
 
 
-def _with(lane: Any, tmp_path: Path, mode: str) -> list[str]:
+def _with(work_kind: Any, tmp_path: Path, mode: str) -> list[str]:
     script = tmp_path / "release-child" / "child.py"
     script.parent.mkdir(exist_ok=True)
     script.write_text(CHILD)
     (script.parent / "child-mode").write_text(mode)
-    own = lane.runner_cmd
-    lane.runner_cmd = [os.environ.get("PYTHON", sys.executable), str(script)]
+    own = work_kind.runner_cmd
+    work_kind.runner_cmd = [os.environ.get("PYTHON", sys.executable), str(script)]
     return own
 
 
-def _hb(lane: Any) -> dict[str, Any]:
-    return json.loads((lane.run_dir / f"{lane.HEARTBEAT}.json").read_text())
+def _hb(work_kind: Any) -> dict[str, Any]:
+    return json.loads((work_kind.run_dir / f"{work_kind.HEARTBEAT}.json").read_text())
 
 
 # ---- the marker read -------------------------------------------------------------------
@@ -134,7 +138,7 @@ def test_which_work_kinds_pause():
     """The lanes whose checkpoints were read for this (the report names each)."""
     from tasks import drafting_work_kind, litigation_work_kind, negotiation_work_kind
     from tasks.demand_work_kind import DemandWorkKind
-    from tasks.medchron.lane import MedchronWorkKind
+    from tasks.medchron.work_kind import MedchronWorkKind
 
     assert drafting_work_kind.DraftingWorkKind.DRAINS_FOR_RELEASE
     # The chronology lane runs no child since 2026-12-12 (``MedchronWorkKind.RUNS_ON_SEAT``), so nothing of it pauses.
@@ -172,7 +176,7 @@ def _start_paused(tmp_path: Path, make: Any) -> tuple[Any, Any, str, list[str]]:
     work_kind.poll_requests = poll
     assert work_kind.tick() == "interrupted"
     work_kind.poll_requests = real
-    jid = next(d.name for d in work_kind.jobs.iterdir() if (d / "daemon.json").is_file())
+    jid = next(d.name for d in work_kind.tasks.iterdir() if (d / "daemon.json").is_file())
     return work_kind, client, jid, own
 
 
@@ -190,7 +194,7 @@ def test_the_paused_task_waits_under_the_marker_then_resumes(tmp_path, make):
     work_kind, client, jid, own = _start_paused(tmp_path, make)
     st = work_kind._daemon_state(jid)
     assert st.get("claimed") and st.get("state") not in daemon_mod.TERMINAL
-    assert st[release_drain.FIELD]["fingerprint"] == FP and st[release_drain.FIELD]["lane"] == work_kind.WORK_KIND
+    assert st[release_drain.FIELD]["fingerprint"] == FP and st[release_drain.FIELD]["work_kind"] == work_kind.WORK_KIND
     assert (work_kind.task_dir(jid) / stop_request.NAME).is_file()
     # No failed, no held: nothing the firm or triage reads as a failure. A lane
     # with progress notes adds exactly one: the pause, a note the broker applies
@@ -242,7 +246,7 @@ def test_without_a_matching_drain_the_task_runs_on_and_the_release_waits(tmp_pat
 
     work_kind.poll_requests = poll
     assert work_kind.tick() != "interrupted"  # exit 0: the child ran to its own end
-    jid = next(d.name for d in work_kind.jobs.iterdir() if (d / "daemon.json").is_file())
+    jid = next(d.name for d in work_kind.tasks.iterdir() if (d / "daemon.json").is_file())
     assert not (work_kind.task_dir(jid) / stop_request.NAME).exists()
     assert not work_kind._daemon_state(jid).get(release_drain.FIELD)
 
@@ -272,11 +276,11 @@ class _WorkKind:
         if self.on_poll is not None:
             self.on_poll(self.polls)
 
-    def _beat(self, job_id: str, stop: threading.Event) -> None:
+    def _beat(self, task_id: str, stop: threading.Event) -> None:
         stop.wait()
 
 
-def _run(tmp_path: Path, lane: _WorkKind, mode: str) -> tuple[int, Path]:
+def _run(tmp_path: Path, work_kind: _WorkKind, mode: str) -> tuple[int, Path]:
     jd = tmp_path / "jobs" / "J1"
     jd.mkdir(parents=True)
     script = tmp_path / "rc" / "child.py"
@@ -285,7 +289,7 @@ def _run(tmp_path: Path, lane: _WorkKind, mode: str) -> tuple[int, Path]:
     (script.parent / "child-mode").write_text(mode)
     with (tmp_path / "log").open("a") as log:
         code, _ = child_mod.run_child(
-            lane, "J1", [sys.executable, str(script), str(jd)], cwd=jd, env=dict(os.environ), log=log,
+            work_kind, "J1", [sys.executable, str(script), str(jd)], cwd=jd, env=dict(os.environ), log=log,
             pidfile=tmp_path / "child.pid", preexec=None,
         )  # fmt: skip
     return code, jd
@@ -371,16 +375,16 @@ class _Settled:
         self.release_drains = {"J1": FP}
         self.state: dict[str, Any] = {"state": "running"}
 
-    def task_dir(self, job_id: str) -> Path:
-        return self.root / job_id
+    def task_dir(self, task_id: str) -> Path:
+        return self.root / task_id
 
-    def _daemon_state(self, job_id: str) -> dict[str, Any]:
+    def _daemon_state(self, task_id: str) -> dict[str, Any]:
         return self.state
 
-    def _write_state(self, job_id: str, **kw: Any) -> None:
+    def _write_state(self, task_id: str, **kw: Any) -> None:
         self.state.update(kw)
 
-    def _note_paused(self, job_id: str) -> None:
+    def _note_paused(self, task_id: str) -> None:
         self.state["noted"] = True
 
     def clock(self) -> float:
@@ -403,7 +407,7 @@ def test_a_paused_task_whose_next_turn_defers_is_no_longer_paused(tmp_path):
     """FALSIFIER: only ``start_run`` cleared it, so a deferral kept the seat busy for the release."""
     work_kind, _client, jid, _own = _start_paused(tmp_path, _drafting)
     (work_kind.run_dir / quiesce.NAME).unlink()
-    work_kind.run_job = lambda job_id: "deferred"
+    work_kind.run_task = lambda task_id: "deferred"
     assert work_kind.tick() == "deferred"
     assert not work_kind._daemon_state(jid).get(release_drain.FIELD)
     work_kind.heartbeat(running=None)
@@ -411,7 +415,7 @@ def test_a_paused_task_whose_next_turn_defers_is_no_longer_paused(tmp_path):
 
 
 def test_a_task_dir_listing_that_fails_does_not_stop_the_heartbeat():
-    class Jobs:
+    class Tasks:
         def is_dir(self) -> bool:
             return True
 
@@ -420,7 +424,7 @@ def test_a_task_dir_listing_that_fails_does_not_stop_the_heartbeat():
 
     class D:
         WORK_KIND = "medchron"
-        jobs = Jobs()
+        tasks = Tasks()
 
     assert release_drain.listed(D(), daemon_mod.TERMINAL) == []
 

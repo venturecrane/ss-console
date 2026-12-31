@@ -105,7 +105,7 @@ def test_dark_the_task_is_queued_to_count_and_the_turn_answers_as_today(seat, sw
     yaml_path.write_text(_yaml(switch=switch))
     out = submit(broker)
     assert out["accepted"] is True and out["live"] is False and "say" not in out
-    record = json.loads((queue / f"{out['job_id']}.json").read_text())
+    record = json.loads((queue / f"{out['task_id']}.json").read_text())
     assert record["kind"] == "library_setup" and record["live"] is False
     assert record["library_matter_number"] == "OPS-LIBRARY" and record["setup_kind"] == "memo"
     assert "request_text" not in record
@@ -117,7 +117,7 @@ def test_live_the_answer_carries_the_wording_files_acknowledgement(seat):
     yaml_path.write_text(_yaml(switch=ON))
     out = submit(broker)
     assert out["live"] is True and out["say"] == W.ack("memo")
-    assert json.loads((queue / f"{out['job_id']}.json").read_text())["live"] is True
+    assert json.loads((queue / f"{out['task_id']}.json").read_text())["live"] is True
     named = submit(broker, attorney="Blair  Sample", request_ref="<setup2@mail.firm.example>")
     assert named["say"] == W.ack("memo", "Blair Sample")
 
@@ -150,7 +150,7 @@ def test_a_second_setup_of_the_same_kind_waits_for_the_first(seat):
     broker, *_ = seat
     first = submit(broker)
     again = submit(broker, request_ref="<setup2@mail.firm.example>")
-    assert again["accepted"] is False and again["job_id"] == first["job_id"]
+    assert again["accepted"] is False and again["task_id"] == first["task_id"]
     assert again["reason"] == W.say("refused_underway", **W.names("memo"))
     other = submit(broker, attorney="Blair Sample", request_ref="<setup3@mail.firm.example>")
     assert other["accepted"] is True
@@ -175,27 +175,27 @@ REPORT = {
 
 
 def _ran(broker, state="delivered", report=REPORT, **over):
-    jid = submit(broker, **over)["job_id"]
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state=state, fields={"cents": 0, "report": report})
+    jid = submit(broker, **over)["task_id"]
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="running", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state=state, fields={"cents": 0, "report": report})
     return jid
 
 
 def test_the_work_kind_reads_and_records_a_setup_task_through_the_drafting_verbs(seat):
     broker, *_ = seat
     jid = _ran(broker, state="observed")
-    task = call(broker, "drafting_task_status", job_id=jid)["job"]
+    task = call(broker, "drafting_task_status", task_id=jid)["job"]
     assert task["task_kind"] == "library_setup" and task["state"] == "observed"
     assert task["report"]["candidates"][0]["file_id"] == "f-old"
     with pytest.raises(Exception):
-        call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields={})
+        call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="delivered", fields={})
 
 
 def test_a_delivered_setup_replies_in_the_wording_files_words(seat):
     broker, *_ = seat
     jid = _ran(broker)
-    row = reply_binding.task_ledger(broker, "drafting_job").read(jid)
-    (text,) = fixed_wording.render("drafting_job", row)
+    row = reply_binding.task_ledger(broker, "drafting_task").read(jid)
+    (text,) = fixed_wording.render("drafting_task", row)
     assert text.splitlines()[0] == W.say("lead_firm", **W.names("memo"))
     assert "1. Matter 1002, saved November 7, 2023, file f-old" in text
     assert "2. Saved May 8, 2026, file f-new" in text
@@ -205,8 +205,8 @@ def test_a_delivered_setup_replies_in_the_wording_files_words(seat):
 def test_an_observed_setup_is_never_replied_on(seat):
     broker, *_ = seat
     jid = _ran(broker, state="observed")
-    row = reply_binding.task_ledger(broker, "drafting_job").read(jid)
-    assert row["state"] not in reply_binding.replyable_states("drafting_job")
+    row = reply_binding.task_ledger(broker, "drafting_task").read(jid)
+    assert row["state"] not in reply_binding.replyable_states("drafting_task")
 
 
 def test_a_held_setup_is_smds_and_silent(seat):
@@ -214,8 +214,8 @@ def test_a_held_setup_is_smds_and_silent(seat):
 
     broker, *_ = seat
     jid = _ran(broker, state="held", report={"hold": "could_not_look"})
-    row = reply_binding.task_ledger(broker, "drafting_job").read(jid)
-    assert stop_note.held_silent("drafting_job", row)
+    row = reply_binding.task_ledger(broker, "drafting_task").read(jid)
+    assert stop_note.held_silent("drafting_task", row)
 
 
 def test_a_drafting_tasks_id_still_reads_the_drafting_row(seat, tmp_path):

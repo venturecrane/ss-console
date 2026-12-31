@@ -4,7 +4,7 @@
  *
  * tests/fixtures/record-handed-request.json is what the seat serves for one such
  * request, taken through the broker's own verbs
- * (operator/workspace_broker/tests/test_handover_record.py holds it to that).
+ * (operator/workspace_broker/tests/test_handed_record.py holds it to that).
  */
 
 import { readFileSync } from 'node:fs'

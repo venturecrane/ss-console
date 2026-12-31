@@ -36,7 +36,7 @@ YN = {True: "y", False: "n"}
 
 #: Where a row's matter text can be: the prepared matter, saved pages, the request, the files ``row_tools fetch`` laid out.
 SOURCES = ("prepared", "pages", "inputs", "case-files")
-#: A real row's staged result (handover_staged), then a result handed by name.
+#: A real row's staged result (handed_staged), then a result handed by name.
 RESULTS = ("staged/staged.json", "result.json")
 
 

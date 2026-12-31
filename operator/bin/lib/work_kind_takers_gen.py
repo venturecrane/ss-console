@@ -83,7 +83,7 @@ def constants() -> list[tuple[str, str, tuple[str, ...]]]:
     enabled = {k for ws in spaces for k in ((ws.get("workrunner") or {}).get("enabled_kinds") or [])}
     kinds = _module(
         "_candidates_for_work_kind_takers", OPERATOR / "document_deliverables" / "pickup" / "candidates.py"
-    ).LANE_KINDS
+    ).TASK_KINDS
     return [(*_WORKSPACE, workspace_keys(enabled, dict(kinds))), (*_SEAT, seat_run_keys())]
 
 

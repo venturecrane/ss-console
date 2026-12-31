@@ -11,7 +11,7 @@ import pytest
 
 from records_contract import wordxml
 from packs.law_ca.tests import revise_support as docs
-from document_deliverables.support import check_refuse, handover_from_worker, result_check, verify_gate
+from document_deliverables.support import check_refuse, handed_from_worker, result_check, verify_gate
 from document_deliverables.support.tests import test_result_check as rc
 
 
@@ -57,7 +57,7 @@ def test_the_filing_check_after_the_lead_passed_its_format_finding_is_read(
     _lead(home, result)  # the lead checked twice: the format finding is now a note
     reads.clear()
     end, _seat = rc._stage(tmp_path, home, rc._row(), result, monkeypatch)
-    assert end != handover_from_worker.CHECK_FAILED, rc._check(home)
+    assert end != handed_from_worker.CHECK_FAILED, rc._check(home)
     assert reads == ["owed-1"]  # the check before filing reads the facts too
 
 

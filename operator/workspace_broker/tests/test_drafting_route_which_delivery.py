@@ -31,16 +31,16 @@ THREADS = {FORM: "conv-form", RFA: "conv-rfa", NEW: "conv-new"}
 def _deliver(broker, writer, ref: str, names: list[str], *, klass: str = RESPONSE, tag: str = "x") -> str:
     """A delivered job of ``klass`` filing one document per name, proven by file id."""
     out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=ref, document_class=klass))
-    jid = out["job_id"]
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    jid = out["task_id"]
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="running", fields={})
     files = [{"name": n, "size": 1000 + i, "role": "draft"} for i, n in enumerate(names)]
     rows = [{"set": n[:-5], "status": "filed", "document": n} for n in names]
     delivery = {"files": files, "cents": 300, "served_sets": rows}
     fields = {"cents": 300, "folder_id": f"folder-{tag}", "delivery": delivery}
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="delivered", fields=fields)
     meta = {
-        "lane": "drafting",
-        "job_id": jid,
+        "work_kind": "drafting",
+        "task_id": jid,
         "files": [{"file_id": f"{tag}-{i}", "size": 1000 + i, "sha256": "0" * 64} for i in range(len(names))],
     }
     row = {"action_type": "DELIVERY_PROVEN", "actor": "workspace-broker", "actor_role": "broker"}
@@ -71,7 +71,7 @@ def test_two_requests_and_the_email_names_one_revises_that_one(tmp_path) -> None
     text = "Please revise the responses to form interrogatories set 2, based on the amended RFA responses."
     out = _ask(broker, text)
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == form, out
-    assert [u["file_id"] for u in _queued(queue, out["job_id"])["revise"]["units"]] == ["form-0"]
+    assert [u["file_id"] for u in _queued(queue, out["task_id"])["revise"]["units"]] == ["form-0"]
 
 
 HAND = "<hand@mail.firm.example>"
@@ -101,7 +101,7 @@ def test_the_live_shape_revises_the_delivery_holding_the_named_set(tmp_path) -> 
     )
     out = _ask(broker, text)
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == form, out
-    assert "form-0" in [u["file_id"] for u in _queued(queue, out["job_id"])["revise"]["units"]]
+    assert "form-0" in [u["file_id"] for u in _queued(queue, out["task_id"])["revise"]["units"]]
 
 
 def test_a_set_named_by_its_ordinal_picks_that_set(tmp_path) -> None:
@@ -113,7 +113,7 @@ def test_a_set_named_by_its_ordinal_picks_that_set(tmp_path) -> None:
     for said in ("2nd set", "second set"):
         out = _ask(broker, f"Please revise the form interrogatory responses, {said}: fix the caption.")
         assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == second, (said, out)
-        call(broker, "drafting_task_record", pid=1, uid=0, job_id=out["job_id"], state="failed", fields={})
+        call(broker, "drafting_task_record", pid=1, uid=0, task_id=out["task_id"], state="failed", fields={})
 
 
 def test_two_requests_and_the_email_names_neither_is_refused_to_smd_never_queued_fresh(tmp_path) -> None:
@@ -142,7 +142,7 @@ def test_one_request_delivered_is_revised_as_before(tmp_path) -> None:
 def test_new_paper_served_is_still_a_fresh_draft(tmp_path) -> None:
     broker, queue, _form, _rfa = _two_requests(tmp_path)
     out = _ask(broker, "Defendant served special interrogatories, set one; please prepare responses.")
-    assert out["accepted"] and out["mode"] == "draft" and "revise" not in _queued(queue, out["job_id"]), out
+    assert out["accepted"] and out["mode"] == "draft" and "revise" not in _queued(queue, out["task_id"]), out
 
 
 def test_more_documents_asked_for_stay_a_new_task_not_a_refusal(tmp_path) -> None:
@@ -152,7 +152,7 @@ def test_more_documents_asked_for_stay_a_new_task_not_a_refusal(tmp_path) -> Non
     broker, queue, _form, _rfa = _two_requests(tmp_path)
     text = "Please revise the caption. Also prepare special interrogatories to the school district."
     out = _ask(broker, text)
-    assert out["accepted"] and out["mode"] == "draft" and "revise" not in _queued(queue, out["job_id"]), out
+    assert out["accepted"] and out["mode"] == "draft" and "revise" not in _queued(queue, out["task_id"]), out
 
 
 def test_a_redraft_of_filed_propounded_sets_revises_the_set_it_names(tmp_path) -> None:
@@ -168,7 +168,7 @@ def test_a_redraft_of_filed_propounded_sets_revises_the_set_it_names(tmp_path) -
         broker, "Please redraft the special interrogatories we served: tighten the definitions.", "discovery_set"
     )
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == special, out
-    assert [u["file_id"] for u in _queued(queue, out["job_id"])["revise"]["units"]] == ["special-0"]
+    assert [u["file_id"] for u in _queued(queue, out["task_id"])["revise"]["units"]] == ["special-0"]
     out = _ask(broker, "Please redraft the discovery we sent.", "discovery_set")
     assert out["accepted"] is False and out["code"] == "prior_which_delivery", out
 
@@ -192,15 +192,15 @@ def test_a_change_naming_kinds_of_paper_reaches_every_filed_paper_of_them_on_the
     _deliver(broker, writer, RFA, others, klass="discovery_set", tag="hand")
     out = _reply_in_form_thread(broker, "Please correct all RFP, RFA and SROG: the caption has the wrong court.")
     assert out["accepted"] and out["mode"] == "revise", out
-    units = [u["file_id"] for u in _queued(queue, out["job_id"])["revise"]["units"]]
+    units = [u["file_id"] for u in _queued(queue, out["task_id"])["revise"]["units"]]
     assert sorted(units) == ["hand-0", "hand-1", "srog-0", "srog-1"], units
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=out["job_id"], state="failed", fields={})
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=out["task_id"], state="failed", fields={})
     for text in ("Please fix the caption.", "Please correct the SROG based on the RFA we served."):
         out = _reply_in_form_thread(broker, text)
         assert out["accepted"] and out["mode"] == "revise", (text, out)
-        units = [u["file_id"] for u in _queued(queue, out["job_id"])["revise"]["units"]]
+        units = [u["file_id"] for u in _queued(queue, out["task_id"])["revise"]["units"]]
         assert sorted(units) == ["srog-0", "srog-1"], (text, units)
-        call(broker, "drafting_task_record", pid=1, uid=0, job_id=out["job_id"], state="failed", fields={})
+        call(broker, "drafting_task_record", pid=1, uid=0, task_id=out["task_id"], state="failed", fields={})
 
 
 def test_the_propounded_sets_class_routes_by_the_same_rule(tmp_path) -> None:

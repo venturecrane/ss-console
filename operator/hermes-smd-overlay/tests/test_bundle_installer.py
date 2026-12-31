@@ -403,8 +403,8 @@ def test_cli_prints_the_dir_to_mount_or_nothing(tmp_path, monkeypatch, capsys, c
     kw = {"client_factory": lambda: s3, "require_root": False, "owner_uid": UID}
     caplog.set_level(logging.INFO, logger="bundle_installer")
     assert cli.main(["jobs"], import_check=Checks(), **kw) == 0
-    assert capsys.readouterr().out == f"{V1}\t{store(tmp_path) / V1}\tlayout 5, via seat pointer\n"
-    assert f"jobs bundle {V1} installed (layout 5, via seat pointer)" in caplog.text
+    assert capsys.readouterr().out == f"{V1}\t{store(tmp_path) / V1}\tlayout 6, via seat pointer\n"
+    assert f"jobs bundle {V1} installed (layout 6, via seat pointer)" in caplog.text
     del s3.objects[pointer_key(SLUG, "jobs")]
     assert cli.main(["jobs"], import_check=Checks(), **kw) == 0
     assert capsys.readouterr().out == ""
@@ -425,7 +425,7 @@ def test_cli_a_crash_is_the_image_not_a_failed_boot(tmp_path, monkeypatch, capsy
 
 # ---------------------------------------------------------------------------
 # The layout rule (ADR 0103): a seat never runs an image with a bundle of
-# another layout. The image's spec is layout 5 (the tasks/ root at /opt/tasks);
+# another layout. The image's spec is layout 6 (the tasks/ root at /opt/tasks);
 # every manifest from before the key existed is layout 1 (medchron/ root).
 # ---------------------------------------------------------------------------
 
@@ -453,26 +453,27 @@ def test_a_seat_pointer_of_another_layout_installs_the_latest_of_the_images_layo
     d = run(s3, tmp_path)
     assert (d.source, d.version, d.path) == ("installed", V2, store(tmp_path) / V2)
     assert (d.layout, d.via) == (TASKS.layout, "layout-latest")
-    assert d.describe() == "layout 5, via layout-latest"
-    assert f"names jobs {V1}, layout 1; this image mounts layout 5" in d.reasons[0]
+    assert d.describe() == "layout 6, via layout-latest"
+    assert f"names jobs {V1}, layout 1; this image mounts layout 6" in d.reasons[0]
     assert current(tmp_path) == V2
     assert tarball_key("jobs", V1) not in s3.gets, "the other layout's tarball is never downloaded"
     # The seat pointer is untouched: the release tick still owns it.
     assert json.loads(s3.objects[pointer_key(SLUG, "jobs")])["version"] == V1
 
 
-def test_the_new_names_image_over_a_layout_three_pointer_and_back_again(tmp_path):
-    """The release of layout 5 and its rollback, on one volume: each image runs only a bundle that
+def test_the_new_names_image_over_the_layout_before_and_back_again(tmp_path):
+    """The release of a new layout and its rollback, on one volume: each image runs only a bundle that
     says its own names, whichever the seat pointer and the on-disk current name.
 
-    FALSIFIER: leave the number at 3 and the first image mounts the bundle that reads JOBS_*."""
-    old = dataclasses.replace(TASKS, layout=4)
+    FALSIFIER: leave the number as it was and the first image mounts the bundle that says the names before."""
+    before = TASKS.layout - 1
+    old = dataclasses.replace(TASKS, layout=before)
     s3 = FakeS3()
-    publish(s3, V1, layout=4, latest=True)  # what every seat runs before the release
+    publish(s3, V1, layout=before, latest=True)  # what every seat runs before the release
     assert (run(s3, tmp_path, spec=old).version, current(tmp_path)) == (V1, V1)
     publish(s3, V2, seat=False, latest=True)
 
-    new = run(s3, tmp_path)  # the image goes first; the pointer still names layout 4
+    new = run(s3, tmp_path)  # the image goes first; the pointer still names the layout before
     assert (new.version, new.layout, new.via, current(tmp_path)) == (
         V2,
         TASKS.layout,
@@ -483,8 +484,11 @@ def test_the_new_names_image_over_a_layout_three_pointer_and_back_again(tmp_path
     assert run(s3, tmp_path).via == "seat pointer"
 
     back = run(s3, tmp_path, spec=old)  # the image is put back under the new pointer
-    assert (back.version, back.layout, current(tmp_path)) == (V1, 4, V1)
-    assert f"names jobs {V2}, layout 5; this image mounts layout 4" in back.reasons[0]
+    assert (back.version, back.layout, current(tmp_path)) == (V1, before, V1)
+    assert (
+        f"names jobs {V2}, layout {TASKS.layout}; this image mounts layout {before}"
+        in back.reasons[0]
+    )
 
 
 def test_a_seat_pointer_of_the_images_layout_is_installed_whatever_latest_says(tmp_path):
@@ -505,7 +509,7 @@ def test_another_layout_with_no_latest_mounts_the_on_disk_current_of_the_images_
     publish(s3, V2, layout=1)
     d = run(s3, tmp_path)
     assert (d.source, d.version, d.via) == ("on-disk", V1, "on-disk current")
-    assert "nothing published at fleet/bundles/jobs/layout-5/latest.json" in d.reasons[0]
+    assert "nothing published at fleet/bundles/jobs/layout-6/latest.json" in d.reasons[0]
     assert current(tmp_path) == V1
 
 
@@ -537,7 +541,7 @@ def test_nothing_of_the_images_layout_anywhere_runs_the_image_with_the_loud_line
     publish(s3, V2, layout=1)
     d = run(s3, tmp_path)
     assert d.path is None and d.source == "image"
-    assert f"on-disk {V1} is layout 1, this image mounts layout 5" in d.reasons[0]
+    assert f"on-disk {V1} is layout 1, this image mounts layout 6" in d.reasons[0]
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     monkeypatch.setenv("CUSTOMER_SLUG", SLUG)
     monkeypatch.setenv("R2_BUCKET_CONFIG", BUCKET)
@@ -567,7 +571,7 @@ def test_a_latest_naming_another_layout_is_refused_not_mounted(tmp_path):
     ).encode()  # fmt: skip
     publish(s3, V1, layout=1)
     d = run(s3, tmp_path)
-    assert d.path is None and f"jobs {V2} is layout 1; this image mounts layout 5" in d.reasons[0]
+    assert d.path is None and f"jobs {V2} is layout 1; this image mounts layout 6" in d.reasons[0]
     assert not (store(tmp_path) / V2).exists()
 
 

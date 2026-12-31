@@ -18,7 +18,7 @@ from typing import Any
 
 from records_contract import both_names
 
-from . import delivery_proof, handover, handover_return, library_stock_verbs, seat_config
+from . import delivery_proof, handed, handed_return, library_stock_verbs, seat_config
 from . import drafting_usage as rules
 from . import drafting_usage_store as store
 from .broker_context import BrokerContext
@@ -46,7 +46,7 @@ class Seat:
 
 
 def now() -> str:
-    return handover.stamp(datetime.now(timezone.utc))
+    return handed.stamp(datetime.now(timezone.utc))
 
 
 def read(broker: BrokerContext, at: str = "") -> Seat | None:
@@ -89,15 +89,15 @@ def library_kinds() -> frozenset[str]:
 def page_once(broker: BrokerContext, code: str, about: str, detail: str) -> None:
     """SMD told, once a month for one ``code`` and ``about``. Never raises: what it is told of goes on all the same."""
     try:
-        since = handover.stamp(datetime.now(timezone.utc) - timedelta(days=31))
+        since = handed.stamp(datetime.now(timezone.utc) - timedelta(days=31))
         with closing(sqlite3.connect(str(broker.audit_db_path), timeout=5.0)) as conn:
             told = conn.execute(
                 "SELECT 1 FROM audit_log WHERE action_type = ? AND ts >= ? "  # noqa: S608 - the field's name is this file's own word
-                f"AND json_extract(metadata, '$.code') = ? AND {both_names.sql('job_id')} = ?",
+                f"AND json_extract(metadata, '$.code') = ? AND {both_names.sql('task_id')} = ?",
                 (delivery_proof.AUDIT_TYPE, since, code, about),
             ).fetchone()
         if told is None:
-            delivery_proof.append_alert(broker, lane="drafting", job_id=about, code=code, detail=detail)
+            delivery_proof.append_alert(broker, work_kind="drafting", task_id=about, code=code, detail=detail)
     except Exception:
         logger.exception("drafting usage: SMD could not be paged (%s)", code)
 
@@ -110,7 +110,7 @@ def unread(broker: BrokerContext, exc: Exception) -> None:
 def row(broker: BrokerContext, db: str, owed_id: str) -> dict[str, Any]:
     """The request's row as the workspace reads it: claimed, or not begun and with :data:`AWAITING`. Where the firm has
     a limit it also carries ``delivered_in_thread``, the documents of ours its thread held before it began."""
-    owed, held, more = handover_return.read_open(db, owed_id), False, {}
+    owed, held, more = handed_return.read_open(db, owed_id), False, {}
     try:
         if limit := read(broker):
             kinds, before = store.work_kinds(owed), owed["claimed_at"] or limit.at
@@ -125,8 +125,8 @@ def row(broker: BrokerContext, db: str, owed_id: str) -> dict[str, Any]:
         unread(broker, exc)
     if held or owed["hold_at"]:
         since = (owed["hold_at"] or now()) if held else ""
-        due = owed["deadline_at"] if held else handover.deadline_from(reason=owed["reason"])
+        due = owed["deadline_at"] if held else handed.deadline_from(reason=owed["reason"])
         with closing(store.connect(db)) as conn, conn:
             conn.execute("UPDATE smd_owed SET hold_at = ?, deadline_at = ? WHERE id = ?", (since, due, owed["id"]))
-    got = handover_return.read_row(db, owed_id, claim=not held)
+    got = handed_return.read_row(db, owed_id, claim=not held)
     return {**got, **more, **({"seat_paused": AWAITING} if held else {})}

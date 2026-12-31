@@ -67,7 +67,7 @@ const WorkKindDecl = z.object({
   scheduled: z.boolean().optional(),
   request_card: z.boolean().optional(),
 })
-const WorkKindsFile = z.object({ lanes: z.record(z.string(), WorkKindDecl) })
+const WorkKindsFile = z.object({ work_kinds: z.record(z.string(), WorkKindDecl) })
 
 export interface WorkKind {
   key: string
@@ -78,7 +78,7 @@ export interface WorkKind {
 
 export function parseWorkKinds(text: string): WorkKind[] {
   const file = WorkKindsFile.parse(parseYaml(text))
-  return Object.entries(file.lanes).map(([key, d]) => ({
+  return Object.entries(file.work_kinds).map(([key, d]) => ({
     key,
     skill: d.skill,
     scheduled: d.scheduled === true,

@@ -21,9 +21,9 @@ import pytest
 
 from document_deliverables.runs.core import kept
 from document_deliverables.runs.ports.model import ModelReply
-from document_deliverables.support import direct_model, dry_sitting, seat_chron_job, seat_job
+from document_deliverables.support import direct_model, dry_sitting, seat_chron_task, seat_task
 from document_deliverables.support.stub_worker import Answers, elapsed_stages
-from document_deliverables.support.tests.chron_fakes import JOB
+from document_deliverables.support.tests.chron_fakes import TASK
 from document_deliverables.support.tests.test_dry_sitting import FixtureSeat, FixtureTools, _same_documents
 from document_deliverables.support.tests.test_real_kind_case import KindAgents
 
@@ -50,12 +50,12 @@ class StandInDirect:
         return 1_000
 
     def call(self, idem_key: str, request: dict[str, Any]) -> ModelReply:
-        job, call_key = int(idem_key.split(":")[0]), ":".join(idem_key.split(":")[3:-1])
+        task, call_key = int(idem_key.split(":")[0]), ":".join(idem_key.split(":")[3:-1])
         files: dict[str, bytes] = {}
         name = ""
         for b in request["messages"][0]["content"]:
             if b["type"] == "image":
-                files[name] = kept.read_kept(self.state_dir, job, b["kept"])
+                files[name] = kept.read_kept(self.state_dir, task, b["kept"])
                 continue
             m = _BLOCK.match(b["text"])
             assert m is not None
@@ -73,7 +73,7 @@ class StandInDirect:
 
 
 def _args(out: Path, answers_from: Path, elapsed: str | None) -> argparse.Namespace:
-    base = {"job_id": JOB, "out": str(out), "cap_usd": 450.0, "worker": "stub", "ask_file": None, "revise": False}
+    base = {"task_id": TASK, "out": str(out), "cap_usd": 450.0, "worker": "stub", "ask_file": None, "revise": False}
     base |= {k: None for k in ("matter", "matter_number", "client", "birth_date", "chronology_file_id")}
     return argparse.Namespace(**base, answers_from=str(answers_from), batch_window_elapsed=elapsed)
 
@@ -88,7 +88,7 @@ def _recorded(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[BatchedSeat, 
     real = BatchedSeat()
     with monkeypatch.context() as m:
         m.setattr(direct_model, "for_workspace", for_workspace)
-        end = seat_job.run_job(JOB, home_root=tmp / "real", seat=real, make_worker=lambda: KindAgents("new"),
+        end = seat_task.run_task(TASK, home_root=tmp / "real", seat=real, make_worker=lambda: KindAgents("new"),
                                cap_usd=20.0)  # fmt: skip
     assert end == "delivered", end
     return real, ports
@@ -97,10 +97,10 @@ def _recorded(tmp: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[BatchedSeat, 
 def test_a_stub_sitting_runs_every_batch_window_out_and_each_step_asks_its_calls_directly(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FixtureTools)
+    monkeypatch.setattr(seat_chron_task.chron_records, "Poppler", FixtureTools)
     real, ports = _recorded(tmp_path, monkeypatch)
     assert sum(p.batched for p in ports) > 1, "the recording run made batch rounds"
-    line = dry_sitting.run_with_worker(_args(tmp_path / "dry", tmp_path / "real" / JOB, "all"), BatchedSeat())
+    line = dry_sitting.run_with_worker(_args(tmp_path / "dry", tmp_path / "real" / TASK, "all"), BatchedSeat())
     assert line["ending"] == "delivered", line
     stub = line["stub"]
     elapsed = stub["window_elapsed_by_stage"]
@@ -110,9 +110,9 @@ def test_a_stub_sitting_runs_every_batch_window_out_and_each_step_asks_its_calls
 
 
 def test_without_the_option_no_window_runs_out(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FixtureTools)
+    monkeypatch.setattr(seat_chron_task.chron_records, "Poppler", FixtureTools)
     real, _ports = _recorded(tmp_path, monkeypatch)
-    line = dry_sitting.run_with_worker(_args(tmp_path / "dry", tmp_path / "real" / JOB, None), BatchedSeat())
+    line = dry_sitting.run_with_worker(_args(tmp_path / "dry", tmp_path / "real" / TASK, None), BatchedSeat())
     assert line["ending"] == "delivered" and "window_elapsed_by_stage" not in line["stub"], line
     _same_documents(real, tmp_path / "dry")
 
@@ -126,6 +126,6 @@ def test_the_option_names_stages_as_the_firms_setting_does() -> None:
     assert answers.elapsed_for({"stage": "images"}) and not answers.elapsed_for({"stage": "facts"})
     assert answers.report()["window_elapsed_by_stage"] == {"cite": 1}
     parsed = dry_sitting.build_parser().parse_args(
-        [JOB, "--dry", "--seat-app", "x", "--repo", "/r", "--out", "/o", "--batch-window-elapsed", "vision,write"]
+        [TASK, "--dry", "--seat-app", "x", "--repo", "/r", "--out", "/o", "--batch-window-elapsed", "vision,write"]
     )
     assert parsed.batch_window_elapsed == "vision,write"

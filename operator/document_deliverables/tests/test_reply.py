@@ -41,7 +41,7 @@ def test_a_quiet_endings_one_sentence_that_did_not_go_is_asked_again_or_smds(
     monkeypatch: pytest.MonkeyPatch, said: str, code: str
 ) -> None:
     """The seat may owe a sentence about a standing rule. FALSIFIER: the answer unread, the sentence was lost."""
-    monkeypatch.setattr(reply.ops, "handover_deliver", lambda *a, **k: {"ok": True, "delivered": True, "reply": said})
+    monkeypatch.setattr(reply.ops, "handed_deliver", lambda *a, **k: {"ok": True, "delivered": True, "reply": said})
     if not code:
         return reply.quiet(FakeSeat(), ROW)
     with pytest.raises(save.Stop) as stopped:

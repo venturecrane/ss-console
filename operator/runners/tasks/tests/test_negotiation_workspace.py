@@ -54,7 +54,7 @@ def test_a_taken_run_goes_back_to_waiting_and_the_old_route_cannot_use_the_edge(
     task = seat.submit()
     seat.take(task)
     assert seat.row(task)["state"] == "running" and seat.row(task)["reason"].startswith("workrunner")
-    wj.release(seat.lane, task, by="workrunner")
+    wj.release(seat.work_kind, task, by="workrunner")
     assert seat.row(task)["state"] == "queued" and seat.row(task)["reason"].startswith("task_for_workspace: ")
     assert seat.client.audit_types()[-1] == "NEGOTIATION_TASK_RELEASED"
     other = seat.ledger.read_task(task)
@@ -72,7 +72,7 @@ def test_the_take_and_its_end_carry_their_run_record_to_the_audit_row(tmp_path, 
     seat = _seeded(tmp_path, monkeypatch)
     task = seat.submit()
     seat.take(task)
-    wj.end(seat.lane, task, by="workrunner", code="no_capacity", cents=30)
+    wj.end(seat.work_kind, task, by="workrunner", code="no_capacity", cents=30)
     rows = [json.loads(r["metadata"]) for r in seat.client.audit]
     assert rows[-2]["run"]["event"] == "start" and rows[-1]["run"]["event"] == "stop"
     assert seat.row(task)["state"] == "failed" and seat.row(task)["cents"] == 30
@@ -147,7 +147,7 @@ def test_a_write_cut_short_after_one_row_finishes_with_the_same_confirm_once(tmp
     assert code == PARTWAY, out
     assert seat.notices(task) == [] and len(seat.sb.tabs[M1][0]["rows"]) == 1
     with pytest.raises(Refused):  # an entry begun holds the take: only its own confirm finishes it
-        wj.release(seat.lane, task, by="workrunner")
+        wj.release(seat.work_kind, task, by="workrunner")
     code, out = seat.enter(task, rec, capsys, dry=dry)
     assert code == DONE, out
     rows = seat.sb.tabs[M1][0]["rows"]
@@ -188,8 +188,8 @@ def test_a_confirm_cut_short_after_the_delivered_record_finishes_with_no_second_
     dry = seat.dry(task, rec, capsys)
     calls = []
 
-    def cut(lane, path, job_id, why):
-        calls.append(job_id)
+    def cut(work_kind, path, task_id, why):
+        calls.append(task_id)
         if len(calls) == 1:
             raise OSError("the volume answered EIO")
 
@@ -197,8 +197,8 @@ def test_a_confirm_cut_short_after_the_delivered_record_finishes_with_no_second_
     code, _out = seat.enter(task, rec, capsys, dry=dry)
     assert code == PARTWAY and seat.row(task)["state"] == "delivered"
     (nid,) = seat.wakes()
-    sent = seat.lane._daemon_state(nid)["wake"]
-    seat.lane._write_state(nid, wake={**sent, "pending": False, "outcome": "sent"})  # the daemon sent it
+    sent = seat.work_kind._daemon_state(nid)["wake"]
+    seat.work_kind._write_state(nid, wake={**sent, "pending": False, "outcome": "sent"})  # the daemon sent it
     code, out = seat.enter(task, rec, capsys, dry=dry)
     assert code == DONE, out
     assert [n["id"] for n in seat.notices(task)] == [nid] and seat.wakes() == [] and len(seat.sb.writes) == 1
@@ -339,7 +339,7 @@ def test_a_run_whose_envelope_names_no_firm_domain_decides_nothing(tmp_path, mon
     seat = _seeded(tmp_path, monkeypatch)
     _one_offer(seat)
     task, plan = _ready(seat, capsys)
-    env_path = seat.lane.task_dir(task) / "envelope.json"
+    env_path = seat.work_kind.task_dir(task) / "envelope.json"
     env = json.loads(env_path.read_text())
     env_path.write_text(json.dumps({**env, "firm_domains": []}))
     code, out = seat.enter(
@@ -359,7 +359,7 @@ def test_a_crash_between_the_delivered_record_and_the_wake_files_finishes_with_t
     task, plan = _ready(seat, capsys)
     rec = seat.record(task, plan, both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     dry = seat.dry(task, rec, capsys)
-    real, calls = seat.lane._notice_wake, []
+    real, calls = seat.work_kind._notice_wake, []
 
     def cut(nid: str) -> None:
         calls.append(nid)
@@ -367,7 +367,7 @@ def test_a_crash_between_the_delivered_record_and_the_wake_files_finishes_with_t
             raise OSError("the volume answered EIO")
         real(nid)
 
-    monkeypatch.setattr(seat.lane, "_notice_wake", cut)
+    monkeypatch.setattr(seat.work_kind, "_notice_wake", cut)
     code, _out = seat.enter(task, rec, capsys, dry=dry)
     assert code == PARTWAY and seat.row(task)["state"] == "delivered" and seat.wakes() == []
     code, out = seat.enter(task, rec, capsys, dry=dry)
@@ -390,7 +390,7 @@ def test_a_matter_whose_contacts_name_nobody_still_enters_what_the_readers_agree
 
 
 def _given(seat, capsys, ids):
-    code = pbw.run_given(seat.lane, ids, "workrunner")
+    code = pbw.run_given(seat.work_kind, ids, "workrunner")
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert code == 0, out
     return out
@@ -408,7 +408,7 @@ def test_a_hold_and_check_plans_and_decides_given_files_with_no_task_and_writes_
         event([("f2", 0)], OFFER2, "offer", 22500, "2026-10-09"),
     )
     rec = seat.record("dry-sitting-negotiation-1", plan, reads)
-    code = ebw.dry_given(seat.lane, "dry-sitting-negotiation-1", rec, "workrunner")
+    code = ebw.dry_given(seat.work_kind, "dry-sitting-negotiation-1", rec, "workrunner")
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert code == DONE and out["dry_run"] is True and out["digest"]
     assert [(o["file_id"], o["status"], o["row"]) for o in out["outcomes"]] == [("f1", "enter", 1), ("f2", "enter", 2)]
@@ -466,7 +466,7 @@ def test_the_held_index_names_each_held_files_matter_and_failed_reads_and_fetche
         {"held:v2:f1": 2, "f7": 1, "f9": 1},  # an earlier release's counter, and a failed read of a file not kept
     )
     state_mod.dump(seat.state / state_mod.RETRYING, {m2: {"number": "915261", "title": "", "files": {"f7": []}}})
-    assert pbw.run_ids(seat.lane, "workrunner") == 0
+    assert pbw.run_ids(seat.work_kind, "workrunner") == 0
     out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     got = [(r["file_id"], r["matter_id"], r["held"], r["attempts"]) for r in out["held"]]
     assert got == [
@@ -520,10 +520,10 @@ def _workspace_argv(**kw):
 @pytest.mark.parametrize(
     "kw, want",
     [
-        ({"job": "01HZZZZZZZZZZZZZZZZZZZNEGO"}, ("job", "01HZZZZZZZZZZZZZZZZZZZNEGO")),  # Monday's slot
-        ({"job": "x", "files": ["f1", "f2"]}, ("files", ["f1", "f2"])),  # the capped rehearsal's slot
-        ({"job": "x", "held": True}, ("ids", None)),  # the hold-and-check's held index
-        ({"job": "01HZZZZZZZZZZZZZZZZZZZNEGO", "dry": True}, ("job", "01HZZZZZZZZZZZZZZZZZZZNEGO")),  # a dry read
+        ({"task": "01HZZZZZZZZZZZZZZZZZZZNEGO"}, ("job", "01HZZZZZZZZZZZZZZZZZZZNEGO")),  # Monday's slot
+        ({"task": "x", "files": ["f1", "f2"]}, ("files", ["f1", "f2"])),  # the capped rehearsal's slot
+        ({"task": "x", "held": True}, ("ids", None)),  # the hold-and-check's held index
+        ({"task": "01HZZZZZZZZZZZZZZZZZZZNEGO", "dry": True}, ("job", "01HZZZZZZZZZZZZZZZZZZZNEGO")),  # a dry read
     ],
 )
 def test_every_argv_the_workspace_sends_is_accepted_by_the_seats_parser(monkeypatch, kw, want):
@@ -531,23 +531,23 @@ def test_every_argv_the_workspace_sends_is_accepted_by_the_seats_parser(monkeypa
     is an argparse refusal (exit 2 with a usage line), each reaches the read it names."""
     seen = []
     monkeypatch.setattr(pbw.workspace_take, "daemon_env", lambda b: None)
-    monkeypatch.setattr(pbw, "build", lambda: "lane")
+    monkeypatch.setattr(pbw, "build", lambda: "work_kind")
     monkeypatch.setattr(
-        pbw.workspace_plan, "run", lambda lane, job, r, by, dry=False: seen.append(("job", job, by)) or 0
+        pbw.workspace_plan, "run", lambda work_kind, task, r, by, dry=False: seen.append(("job", task, by)) or 0
     )
-    monkeypatch.setattr(pbw, "run_given", lambda lane, ids, by: seen.append(("files", ids, by)) or 0)
-    monkeypatch.setattr(pbw, "run_ids", lambda lane, by: seen.append(("ids", None, by)) or 0)
+    monkeypatch.setattr(pbw, "run_given", lambda work_kind, ids, by: seen.append(("files", ids, by)) or 0)
+    monkeypatch.setattr(pbw, "run_ids", lambda work_kind, by: seen.append(("ids", None, by)) or 0)
     assert pbw.main(_workspace_argv(**kw)) == 0
     assert seen == [(*want, "workrunner")]
 
 
-def _refusal(seat, capsys, job, by="workrunner", lane="seat"):
+def _refusal(seat, capsys, task, by="workrunner", work_kind="seat"):
     """The seat's plan read as Monday's slot sends it, its one line, and what the workspace makes of it."""
     import subprocess
 
     from document_deliverables.support import seat_negotiation, sitting
 
-    code = pbw.workspace_plan.run(seat.lane if lane == "seat" else None, job, pbw.READER, by=by)
+    code = pbw.workspace_plan.run(seat.work_kind if work_kind == "seat" else None, task, pbw.READER, by=by)
     line = capsys.readouterr().out.strip().splitlines()[-1]
     out = json.loads(line)
 
@@ -557,7 +557,7 @@ def _refusal(seat, capsys, job, by="workrunner", lane="seat"):
         def _root(self, argv, stdin=b""):
             return subprocess.CompletedProcess(argv, code, (line + "\n").encode(), b"")
 
-    got = Ops().op_negotiation_plan(job)
+    got = Ops().op_negotiation_plan(task)
     return code, out, got, sitting.read_ending("plan", got["error"])
 
 
@@ -566,14 +566,14 @@ def test_each_plan_refusal_reaches_the_ending_as_its_fixed_code(tmp_path, monkey
     waiting = seat.submit()
     cases = {
         "bad_by": _refusal(seat, capsys, waiting, by="someone"),
-        "no_lane": _refusal(seat, capsys, waiting, lane=None),
+        "no_lane": _refusal(seat, capsys, waiting, work_kind=None),
     }
     cases["no_job"] = _refusal(seat, capsys, "01HZZZZZZZZZZZZZZZZZZNOJOB")
     (seat.queue / f"{waiting}.json").rename(seat.tmp / "set-aside.json")  # waiting, its queue envelope gone
     cases["no_envelope"] = _refusal(seat, capsys, waiting)
     (seat.tmp / "set-aside.json").rename(seat.queue / f"{waiting}.json")
     seat.take(waiting)
-    wj.end(seat.lane, waiting, by="workrunner", code="no_capacity")
+    wj.end(seat.work_kind, waiting, by="workrunner", code="no_capacity")
     cases["not_waiting"] = _refusal(seat, capsys, waiting)  # ended: what a replay of a past slot meets
     for code, (rc, out, got, ending) in cases.items():
         assert rc == 2 and out["code"] == code, (code, out)
@@ -604,7 +604,7 @@ def test_a_taken_slot_keeps_its_envelope_for_the_plan(tmp_path, monkeypatch, cap
     _one_offer(seat)
     task = seat.submit()
     seat.take(task)
-    assert pbw.workspace_take.envelope(seat.lane, task)
+    assert pbw.workspace_take.envelope(seat.work_kind, task)
     assert seat.plan(task, capsys)["planned"] == ["f1"]
 
 
@@ -615,7 +615,7 @@ def test_a_scans_text_is_each_kept_transcription_of_every_scanned_page(tmp_path,
     from tasks.negotiation import doc_text
 
     root, sha = tmp_path / "store", "a" * 64
-    kept = store.PageStore(root, lane="negotiation", log=lambda _m: None)
+    kept = store.PageStore(root, work_kind="negotiation", log=lambda _m: None)
     for way in ("aaaaaaaaaaa1", "bbbbbbbbbbb2"):
         for n in (1, 2):
             kept.put(sha, n, way, f"{way} page {n}", M1, stop_reason="end_turn")
@@ -650,11 +650,11 @@ def test_a_dry_read_plans_an_ended_task_and_a_plain_read_refuses_it_with_its_rea
     _one_offer(seat)
     task = seat.submit()
     seat.take(task)
-    wj.end(seat.lane, task, by="workrunner", code="no_capacity", cents=0)
-    code = pbw.workspace_plan.run(seat.lane, task, pbw.READER, by="workrunner")
+    wj.end(seat.work_kind, task, by="workrunner", code="no_capacity", cents=0)
+    code = pbw.workspace_plan.run(seat.work_kind, task, pbw.READER, by="workrunner")
     refused = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert code == pbw.workspace_plan.REFUSED and refused["code"] == "not_waiting"
-    code = pbw.workspace_plan.run(seat.lane, task, pbw.READER, by="workrunner", dry=True)
+    code = pbw.workspace_plan.run(seat.work_kind, task, pbw.READER, by="workrunner", dry=True)
     plan = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
     assert code == 0 and plan["planned"] == ["f1"]
     assert seat.row(task)["state"] == "failed"  # read only: the row never moved

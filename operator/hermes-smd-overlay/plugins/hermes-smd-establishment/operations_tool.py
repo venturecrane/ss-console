@@ -41,7 +41,7 @@ _OPERATIONS_TOOL_SCHEMA: dict[str, Any] = {
                 "SMD reads their original message too; this is the subject line."
             ),
         },
-        "lane": {
+        "work_kind": {
             "type": "string",
             "enum": list(capabilities.WORK_KINDS),
             "description": "When the ask is about a document a job makes: that job's lane.",
@@ -62,7 +62,7 @@ _OPERATIONS_TOOL_SCHEMA: dict[str, Any] = {
 def concern_fields(args: dict[str, Any]) -> dict[str, Any]:
     """What the request is about when it is about a job's document; the broker validates."""
     out: dict[str, Any] = {}
-    for key in ("lane", "matter_number"):
+    for key in ("work_kind", "matter_number"):
         value = str(args.get(key) or "").strip()
         if value:
             out[key] = value

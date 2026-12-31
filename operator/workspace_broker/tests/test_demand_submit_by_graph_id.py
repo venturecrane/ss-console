@@ -136,7 +136,7 @@ def test_root_resolves_the_email_and_queues_it(tmp_path: Path) -> None:
     broker = _broker(tmp_path, FakeMailbox())
     out = _submit(broker)
     assert out["accepted"] is True
-    row = DemandLedger(broker.audit_db_path, tmp_path / "q").read(out["job_id"])
+    row = DemandLedger(broker.audit_db_path, tmp_path / "q").read(out["task_id"])
     assert row["request_ref"] == IMID and row["requester"] == ADMIN
 
 

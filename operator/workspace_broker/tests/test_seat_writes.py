@@ -15,7 +15,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from document_deliverables.plumbing import Row, thread
-from workspace_broker import audit_verbs, handover_return, seat_note, seat_writes, smd_owed
+from workspace_broker import audit_verbs, handed_return, seat_note, seat_writes, smd_owed
 from workspace_broker.tests import broker_kit
 
 EMAIL, EMAIL_2 = "AAMkINVENTED-one=", "AAMkINVENTED-two="
@@ -65,7 +65,7 @@ class Seat:
 
     def told(self, owed: str) -> str:
         """The note as the Lead's own thread lays it out."""
-        raw = handover_return.read_row(self.broker.audit_db_path, owed)
+        raw = handed_return.read_row(self.broker.audit_db_path, owed)
         return thread._notes(Row(owed, raw["request_ref"], "", "", raw=raw))
 
 
@@ -74,7 +74,7 @@ def seat(tmp_path, monkeypatch) -> Seat:
     (tmp_path / "proofs").mkdir()
     (tmp_path / "proofs" / "kind-proofs.yaml").write_text(
         "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons: [request, no_reply, could_not_reply]\n"
-        "handover_options: [whole_email]\n",
+        "handed_options: [whole_email]\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(tmp_path / "proofs"))
@@ -190,9 +190,9 @@ def test_a_look_into_rows_turn_holds_the_workspaces_reply_until_it_ends(seat: Se
     """The seat's word names the row as the row does: by the transport's id, which is no RFC id."""
     owed = seat.looks_into(EMAIL, M_A)
     db = seat.broker.audit_db_path
-    assert handover_return.read_row(db, owed)["seat_turn_open"] is False
+    assert handed_return.read_row(db, owed)["seat_turn_open"] is False
     assert broker_kit._call(seat.broker, action="smd_owed_record", kind="seat_turn", request_ref=EMAIL)["open"] is True
-    assert handover_return.read_row(db, owed)["seat_turn_open"] is True
+    assert handed_return.read_row(db, owed)["seat_turn_open"] is True
     ended = {"action": "smd_owed_record", "kind": "seat_note", "request_ref": EMAIL, "text": ""}
     assert broker_kit._call(seat.broker, **ended)["noted"] is True
-    assert handover_return.read_row(db, owed)["seat_turn_open"] is False
+    assert handed_return.read_row(db, owed)["seat_turn_open"] is False

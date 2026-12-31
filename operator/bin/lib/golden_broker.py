@@ -55,9 +55,9 @@ ABSENT = (
 GATEWAY_PID = 999_999_999
 
 
-def queue_env(lane: str) -> str:
+def queue_env(work_kind: str) -> str:
     """The variable ``Broker.__init__`` reads a lane's queue dir from."""
-    return f"SMD_{lane.upper()}_QUEUE_DIR"
+    return f"SMD_{work_kind.upper()}_QUEUE_DIR"
 
 
 def broker_env(root: Path, audit_db: Path, queues: dict[str, Path], *, slug: str, socket_path: Path) -> dict[str, str]:

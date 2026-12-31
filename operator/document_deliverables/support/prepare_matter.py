@@ -238,7 +238,7 @@ def _store_pages(entries: list[dict[str, Any]], stores: Any, skip: set[str]) -> 
 def chronology_gate(seat: Any, row: dict[str, Any], records: Path, entries: list[dict[str, Any]], cap_usd: float) -> tuple[str | None, set[str]]:  # fmt: skip
     """A chronology's pages against the seat's page allowance, read as the chronology reads it (chron_facts):
     (the failing code or None, the file ids a delivery already covers)."""
-    args = {"job": str(row.get("id") or ""), "matter_id": str(row["matter_id"]), "request_ref": "", "cap_usd": cap_usd}
+    args = {"task": str(row.get("id") or ""), "matter_id": str(row["matter_id"]), "request_ref": "", "cap_usd": cap_usd}
     facts = asked(seat, "chron_facts", args, "chron_facts")  # an outage raises Unreachable: nothing is paid
     if not facts.get("ok"):
         return WAITING, set()
@@ -253,7 +253,7 @@ def chronology_gate(seat: Any, row: dict[str, Any], records: Path, entries: list
 
 def _prepare(reader: Reader, matter_dir: Path, out: Path, records: Path, seat: Any, row: dict[str, Any],
              tools: CR.PdfTools, deadline: float | None, cap_usd: float) -> Outcome:  # fmt: skip
-    chronology = str((row.get("envelope") or {}).get("lane") or "") == "medchron"
+    chronology = str((row.get("envelope") or {}).get("work_kind") or "") == "medchron"
     entries = lay_out(matter_dir, records, tools, own_records=not chronology)
     record = read_record(seat, reader.matter, reader.work)
     (reader.work / WALL).write_text(json.dumps(wall_inputs(record)), encoding="utf-8")  # the worker's reads wall too

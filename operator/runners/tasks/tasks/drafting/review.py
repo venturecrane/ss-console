@@ -497,7 +497,7 @@ def decide(
     ``review_held`` (failed, resumable, nothing filed)."""
     from ..demand.review import decide as shared
 
-    status, rec = shared(data, task_dir, fresh, lane="drafting")
+    status, rec = shared(data, task_dir, fresh, work_kind="drafting")
     log(f"  review: {rec['must_fix']} must-fix, {rec['should_fix']} should-fix, {rec['notes']} note(s): {status}")
     if status == "held":
         raise DraftingFailed(held_reason(rec))
@@ -505,7 +505,7 @@ def decide(
 
 
 def save(data: Path, findings: list[Finding], model: str = "") -> dict[str, Any]:
-    return R.save(data, findings, model=model, lane="drafting")
+    return R.save(data, findings, model=model, work_kind="drafting")
 
 
 def load(data: Path) -> dict[str, Any] | None:

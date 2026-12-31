@@ -56,14 +56,14 @@ from . import plan_budget, view as view_mod
 from .workspace_task import BINDING, build
 
 
-def open_seat(lane: Any) -> Any:
+def open_seat(work_kind: Any) -> Any:
     """The seat's client for this run (the Smokeball connector's own, as the old route's child opens it,
     with the daemon's Smokeball settings: ``workspace_task.BINDING.env``). One that cannot be opened now
     is ``Transient``: the same command again goes on, and SMD sees it waiting."""
     from ..seat import open_seat as open_
 
     try:
-        return open_(lane.customer_slug)
+        return open_(work_kind.customer_slug)
     except Exception as exc:
         raise Transient(f"the seat's Smokeball client could not be opened ({type(exc).__name__})") from exc
 
@@ -75,21 +75,21 @@ def firm_of(env: dict[str, Any], seat: Any) -> Any:
 
 
 def read(
-    lane: Any, job_id: str, env: dict[str, Any], *, budget_s: float | None = None, keep: bool = True
+    work_kind: Any, task_id: str, env: dict[str, Any], *, budget_s: float | None = None, keep: bool = True
 ) -> dict[str, Any]:
     """A run's plan (``workspace_plan.Reader``). ``keep``: the job's reads kept on the seat under its own dir and
     read back on its next try (``plan_budget.Checkpoint``; a dry read keeps nothing). ``budget_s``: the try
     stops cleanly once it is spent (``plan_budget.BudgetSpent``, exit 3 with ``resume``), so every try advances
     and none is killed mid-call. Progress lines on stderr either way."""
-    ck = plan_budget.Checkpoint(plan_budget.root_of(lane, job_id) if keep else None)
+    ck = plan_budget.Checkpoint(plan_budget.root_of(work_kind, task_id) if keep else None)
     pace = plan_budget.Pace(budget_s, kept=ck.count)
     pace.line("start", budget_s=budget_s or 0, kept_before=ck.count())
     try:
         with pace.bounding():
-            seat = open_seat(lane)
+            seat = open_seat(work_kind)
             firm = pace.step("open", lambda: firm_of(env, seat))
-            with retention.workspace_scratch(lane, f"plan-{job_id}") as tmp:
-                v = view_mod.task_view(lane, env, seat, Path(tmp), ck, pace)
+            with retention.workspace_scratch(work_kind, f"plan-{task_id}") as tmp:
+                v = view_mod.task_view(work_kind, env, seat, Path(tmp), ck, pace)
     except Exception as exc:
         if plan_budget.spent(exc) and not isinstance(exc, plan_budget.BudgetSpent):
             raise plan_budget.BudgetSpent("reading", ck.count()) from None
@@ -100,7 +100,7 @@ def read(
         **view_mod.to_json(v, firm),
         "per_job_cap_usd": env.get("per_job_cap_usd"),
         "monthly_budget_usd": env.get("monthly_budget_usd"),
-        "month_cents_used": lane.broker.month_cents(job_id),
+        "month_cents_used": work_kind.broker.month_cents(task_id),
     }
 
 
@@ -112,24 +112,24 @@ def reader_for(budget_s: float | None, dry: bool) -> workspace_plan.Reader:
     return workspace_plan.Reader(binding=BINDING, read=functools.partial(read, budget_s=budget_s, keep=not dry))
 
 
-def given(lane: Any, ids: list[str] | None) -> dict[str, Any]:
+def given(work_kind: Any, ids: list[str] | None) -> dict[str, Any]:
     """A hold-and-check run's plan: given documents, no job."""
-    env = view_mod.env_of_seat(lane)
-    seat = open_seat(lane)
+    env = view_mod.env_of_seat(work_kind)
+    seat = open_seat(work_kind)
     firm = firm_of(env, seat)
-    with retention.workspace_scratch(lane, "plan-given") as tmp:
-        v = view_mod.given_view(lane, env, seat, Path(tmp), ids)
+    with retention.workspace_scratch(work_kind, "plan-given") as tmp:
+        v = view_mod.given_view(work_kind, env, seat, Path(tmp), ids)
     return view_mod.to_json(v, firm)
 
 
-def _gate(lane: Any, by: str) -> None:
+def _gate(work_kind: Any, by: str) -> None:
     """A read with no job: by the work runner, on a seat that runs the lane (``workspace_plan.SHARED``)."""
     if by != workspace_write.DOCUMENT_DELIVERABLES:
         raise workspace_plan.PlanRefused(
             "bad_by",
             f"only the Document Deliverables System reads this way (--by {workspace_write.DOCUMENT_DELIVERABLES})",
         )
-    if lane is None:
+    if work_kind is None:
         raise workspace_plan.PlanRefused("no_lane", f"this seat runs no {BINDING.noun} lane")
 
 
@@ -138,22 +138,22 @@ def _refused(exc: BaseException) -> int:
     return workspace_plan.REFUSED
 
 
-def run_ids(lane: Any, by: str) -> int:
+def run_ids(work_kind: Any, by: str) -> int:
     """The held set's ids, matters and failed reads from the lane's state, one line; no seat is opened."""
     try:
-        _gate(lane, by)
-        held = view_mod.held_index(view_mod.state_mod.state_dir(getattr(lane, "state_dir", None)))
+        _gate(work_kind, by)
+        held = view_mod.held_index(view_mod.state_mod.state_dir(getattr(work_kind, "state_dir", None)))
     except (Refused, OSError, ValueError) as exc:
         return _refused(exc)
     print(json.dumps({"ok": True, "held": held, "max_docs": view_mod.scan_mod.MAX_DOCS}, sort_keys=True))
     return workspace_plan.DONE
 
 
-def run_given(lane: Any, ids: list[str] | None, by: str) -> int:
+def run_given(work_kind: Any, ids: list[str] | None, by: str) -> int:
     """One read for a hold-and-check run, one line (the exits of ``workspace_plan.run``)."""
     try:
-        _gate(lane, by)
-        out = given(lane, ids)
+        _gate(work_kind, by)
+        out = given(work_kind, ids)
     except Transient as exc:
         print(json.dumps({"ok": False, "retry": True, "reason": str(exc)}))
         return workspace_plan.RETRY
@@ -167,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="tasks.negotiation.plan_by_workspace", description=(__doc__ or "").split("\n\n")[0]
     )
-    ap.add_argument("job_id", nargs="?", default=None)
+    ap.add_argument("task_id", nargs="?", default=None)
     ap.add_argument(
         "--by", required=True, help=f"'{workspace_write.DOCUMENT_DELIVERABLES}': the Document Deliverables System"
     )
@@ -178,16 +178,16 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--dry", action="store_true", help="with a job id: a dry sitting's read, any job, never taken")
     a = ap.parse_args(argv)
-    if sum(x is not None and x is not False for x in (a.job_id, a.files, a.held or None)) != 1:
+    if sum(x is not None and x is not False for x in (a.task_id, a.files, a.held or None)) != 1:
         ap.error("give exactly one of: a job id, --files, --held")
     if a.ids_only and not a.held:
         ap.error("--ids-only goes with --held")
     workspace_take.daemon_env(BINDING)
     if a.ids_only:
         return run_ids(build(), a.by.strip())
-    if a.job_id:
+    if a.task_id:
         reader = reader_for(plan_budget.budget_from_env(), a.dry)
-        return workspace_plan.run(build(), a.job_id, reader, by=a.by.strip(), dry=a.dry)
+        return workspace_plan.run(build(), a.task_id, reader, by=a.by.strip(), dry=a.dry)
     ids = None if a.held else [x.strip() for x in str(a.files).split(",") if x.strip()]
     return run_given(build(), ids, a.by.strip())
 

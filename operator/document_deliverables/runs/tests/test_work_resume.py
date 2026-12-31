@@ -25,7 +25,7 @@ class Partial(Harness):
         self.stops = stops
         self.seen: list[tuple[str, list[str], bool]] = []
 
-    def _job(self, task: WorkTask) -> WorkerReply:
+    def _task(self, task: WorkTask) -> WorkerReply:
         brief = task["brief"].replace(RESUME_NOTE, "").split()
         key = brief[-1]
         out = Path(task["out_dir"])
@@ -69,7 +69,7 @@ def test_a_stopped_run_never_redoes_a_finished_run_of_its_step(tmp_path: Path) -
 
 def test_a_run_that_came_back_as_its_answer_leaves_nothing_to_resume(tmp_path: Path) -> None:
     class Run:
-        job_id = 7
+        task_id = 7
 
     class Rt:
         state_dir = tmp_path

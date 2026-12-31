@@ -241,7 +241,7 @@ def asked(run: Any) -> dict[str, Asked]:
     if p.is_file():
         got = json.loads(p.read_text(encoding="utf-8"))
         return {k: Asked(int(v["number"]), str(v["quote"])) for k, v in got.items()}
-    request = str(run.job.request_text or "")
+    request = str(run.task.request_text or "")
     if not enabled(run.firm.data) or not might_state(request):
         return {}
     r = run.doorway.call(

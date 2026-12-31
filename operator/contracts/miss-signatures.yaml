@@ -14,7 +14,7 @@
 #
 # REMOVED SITES (2026-12-21). Many comments below name the seat's own runs as
 # they were on 2026-12-02: drafting/run.py, drafting/converge.py,
-# repair_budget.py, demand/run.py, demand/draft.py, demand/job.py, the
+# repair_budget.py, demand/run.py, demand/draft.py, demand/task.py, the
 # chronology's dag.py, dag_update.py, decisions.py and medchron/redo_hold.py,
 # negotiation/run.py and stages/merge.py. Those runs were removed (#4576,
 # #4586, #4659); their codes stay listed so a past job's row still reads as a known
@@ -181,10 +181,10 @@ codes:
       # route's own check (records_contract.file_marks).
       internal_mark_in_file,
       # A request ended without a lane ending: a code-sent job stopped on our
-      # side (proof/gate.py CODES job_stopped), a second reply held by the
+      # side (proof/gate.py CODES task_stopped), a second reply held by the
       # reply relay (hermes-smd-reply duplicate_reply), a job closed on purpose
       # because a later one replaced it (work_health._CLOSED_REASONS superseded).
-      job_stopped,
+      task_stopped,
       duplicate_reply,
       superseded,
     ]
@@ -461,7 +461,7 @@ sub_codes:
       audit_incomplete: 'the class AuditIncomplete (demand/draft.py)'
       gap_audit_error: 'the class GapAuditError (demand/gapaudit.py)'
       pull_error: 'the class PullError (demand/pull.py)'
-      config_error: 'the class DemandConfigError or DemandJobError (demand/firm.py, job.py)'
+      config_error: 'the class DemandConfigError (demand/firm.py)'
       model_api: "a model API class (requeue.MODEL_API's names)"
     words:
       render_error: '\Acrashed: rendererror\b'
