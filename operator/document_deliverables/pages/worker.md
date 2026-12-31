@@ -221,7 +221,10 @@ Beside these, where there are any:
     your_emails is how the Operator's emails to everyone there read, and is
     always for everyone.
   - "kinds": `["every_document"]` when a stated rule is for all of them. One
-    that is learned is only for the kind it was learned on.
+    that is learned is only for the kind it was learned on. A stated rule is
+    kept for every kind of work whose maker must see it to follow it: one that
+    has a paper go with other work names the kinds of that work, as `library`
+    names them, as well as the paper's own.
   - "whose": sender is the person who wrote it or, for staff, the person whose
     document it is about. Everyone only when they said so.
   - Only where they limited it: "reader" (client, adjuster, opposing_counsel,

@@ -98,8 +98,10 @@ Rules:
   nobody asked for is WRONG. Read each stated rule for this, even where it says
   so in passing, and read the stated ones under "For other kinds of document"
   for it too: where that paper is neither made here nor on the matter, the
-  rule is NOT FOLLOWED, whatever else of it was kept, and a reply saying the
-  paper was not asked for does not answer it. A rule with no such line was not checked. It comes
+  rule is NOT FOLLOWED, whatever else of it was kept, and that is WRONG: write
+  it as a WRONG line of its own naming the paper and the rule, since a rule
+  listed for another kind has no line here. A reply saying the paper was not
+  asked for does not answer it. A rule with no such line was not checked. It comes
   back to you once.
   A stated rule NOT FOLLOWED is WRONG. One under "Learned from" is COULD BE
   BETTER: nobody stated it, and a stated rule, the request and this matter's own
