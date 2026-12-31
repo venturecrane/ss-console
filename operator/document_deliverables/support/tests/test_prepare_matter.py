@@ -773,7 +773,7 @@ def test_the_seat_tells_settings_that_fail_from_none_set_and_needs_no_papers(
     monkeypatch.setattr(seat, "open_seat", lambda _s: None)
     monkeypatch.setattr(facts, "read", lambda _s, _m: {})
     monkeypatch.setattr(sys, "argv", ["-c", "m-1", "matter_number"])
-    exec(compile(RECORD_SCRIPT, "record_script", "exec"), {})  # noqa: S102 - our own constant
+    exec(compile(RECORD_SCRIPT, "record_script", "exec"), {})  # noqa: S102 - runs the constant the seat runs, never outside text
     got = json.loads(capsys.readouterr().out.split("@@SEAT@@", 1)[1])
     assert (got["privilege"], got["privilege_error"]) == (privilege, error)
 
