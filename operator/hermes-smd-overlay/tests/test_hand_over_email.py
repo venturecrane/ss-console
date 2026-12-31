@@ -268,7 +268,7 @@ def test_a_document_and_a_question_are_one_row_and_nothing_from_the_seat(
     joins the same row, at the call. FALSIFIER: keep the note for the turn's end, which a dead turn never has."""
     mod, sent = seat
     _mail()
-    proofs = tmp_path / "proofs" / "lane-proofs.yaml"
+    proofs = tmp_path / "proofs" / "kind-proofs.yaml"
     proofs.write_text(proofs.read_text() + "  - request\n")
     assert broker_owed.record(
         broker.audit_db_path,
