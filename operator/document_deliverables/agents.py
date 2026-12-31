@@ -9,11 +9,13 @@ import json
 import os
 import signal
 import subprocess
+import time
 import uuid
 from pathlib import Path
 from typing import Any
 
 from document_deliverables.plumbing import SEAT_APP, cost
+from tasks import ledger
 from tasks.seat_env import SEAT_TOKEN
 from document_deliverables.record import Place, Record
 
@@ -69,6 +71,16 @@ def words(got: dict[str, Any] | None) -> str:
     return str(got["result"])
 
 
+def all_said(rec: Record, run: dict[str, Any], got: dict[str, Any] | None) -> str:
+    """Every message the run ended a turn with: its result is the last alone, and a command that ends late wakes an agent
+    for one more. Where there are several, ``parts`` in the state keeps them apart for what reads them line by line."""
+    last, step = words(got), run["step"]
+    if not (said := ledger.session_said(run["sid"], run.get("since", ""), last)):
+        print(f"{rec.row} {step}: its transcript does not lead to its result, which is all that is kept")
+    rec.save(parts={**rec.state.get("parts", {}), step: [*said[:-1], last] if len(said) > 1 else []})
+    return "\n\n".join([*said[:-1], last])
+
+
 def run(rec: Record, step: str, message: str, once: bool = False) -> str:
     """The step's words. A run of this step that finished after its Coordinator died is taken, not paid for again.
     ``once``: it is never run a second time, whatever became of the first."""
@@ -79,12 +91,13 @@ def run(rec: Record, step: str, message: str, once: bool = False) -> str:
             cost.settle_agent(out, last["sid"])
         rec.save(run={**last, "taken": True})
         with contextlib.suppress(*[] if once else [Stopped]):
-            return words(got)
+            return all_said(rec, last, got)
     if (money := cost.reserve(rec.home, "eight", 0.5, least=LEAST_USD)) is None:
         raise CostLimit
     (out, limit), sid = money, str(uuid.uuid4())
-    rec.save(run={"step": step, "sid": sid, "out": str(out)})
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    rec.save(run={"step": step, "sid": sid, "out": str(out), "since": since})
     launch(rec.place, message, limit, sid, out, rec.lock)
     if (got := answer(out)) is not None:
         rec.save(run={**rec.state["run"], "taken": True})
-    return words(got)
+    return all_said(rec, rec.state["run"], got)

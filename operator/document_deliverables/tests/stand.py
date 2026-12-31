@@ -45,6 +45,31 @@ print(json.dumps({{"total_cost_usd": cost, "result": said, "is_error": said == "
 """
 
 
+#: What wakes an agent that has ended its turn: a command it left running has finished.
+NOTICE = ("notice", "<task-notification>an invented command finished</task-notification>")
+
+
+def session(home: Path, sid: str, *said: tuple[str, str], at: str = "2099-01-01T00:00:00.000Z", **more: Any) -> Path:
+    """A session's transcript as Claude Code writes it, one line a block: ``("notice", text)`` is a notice that wakes the
+    agent, and any other is its message, by why it stopped."""
+    path = home / ".claude" / "projects" / "-invented" / f"{sid}.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = [] if path.exists() else [{"type": "user", "message": {"role": "user", "content": "Do it."}}]
+    for n, (stop, text) in enumerate(said):
+        if stop == "notice":
+            rows.append({"type": "queue-operation", "operation": "dequeue"})
+            rows.append({"type": "user", "message": {"content": text}, "origin": {"kind": "task-notification"}})
+            continue
+        blocks: list[dict[str, Any]] = [{"type": "thinking", "thinking": "Hm."}, {"type": "text", "text": text}]
+        blocks += [{"type": "tool_use", "name": "Bash", "input": {}}] if stop == "tool_use" else []
+        whole = {"id": f"msg_{n}", "role": "assistant", "model": "model-x", "stop_reason": stop, **more}
+        rows += [{"type": "assistant", "message": {**whole, "content": [b]}} for b in blocks]
+        rows += [{"type": "user", "message": {"content": [{"type": "tool_result"}]}}] if stop == "tool_use" else []
+    with path.open("a", encoding="utf-8") as f:
+        f.writelines(json.dumps({**r, "timestamp": at}, ensure_ascii=False) + "\n" for r in rows)
+    return path
+
+
 class Wire:
     """``fly ssh console`` to the fake seat: a real command line in, the broker's one line of answer out."""
 
@@ -98,7 +123,7 @@ class Stand:
         monkeypatch.setenv("HOME", str(self.home))
         monkeypatch.setenv("OPS_WORKSPACE_SLUG", "x")
         monkeypatch.setenv("FLY_API_TOKEN", "invented")
-        for name in ("OPS_HC_URL", "OPS_REHEARSAL_CASE"):
+        for name in ("OPS_HC_URL", "OPS_REHEARSAL_CASE", "CLAUDE_CONFIG_DIR"):
             monkeypatch.delenv(name, raising=False)
         self.root, self.patch, self.real = root, monkeypatch, agents.launch
         monkeypatch.setattr(agents, "launch", self.launch)
@@ -115,13 +140,16 @@ class Stand:
     def rec(self) -> Record:
         return Record(self.place, ROW)
 
-    def launch(self, _place: Place, message: str, _usd: float, _sid: str, out: Path, *_a: Any) -> None:
+    def launch(self, _place: Place, message: str, _usd: float, sid: str, out: Path, *_a: Any) -> None:
         step = self.rec.state["step"]
         self.ran.append((step, message))
         page = next(p for p in ("lead", "worker", "checker") if f"pages/{p}.md" in message)
         said = {"lead": "1. Do it.\nLEAD: PLAN", "worker": "Done.", "checker": "Good.\nVERDICT: RIGHT"}[page]
-        if step in self.does and isinstance(told := self.does[step](), str):
+        if step in self.does and isinstance(told := self.does[step](), str | list):
             said = told
+        turns = [said] if isinstance(said, str) else said
+        said = turns[-1]
+        session(self.home, sid, *[x for t in turns for x in (("end_turn", t), NOTICE)][:-1])
         out.write_text(json.dumps({"total_cost_usd": 0.01, "result": said, "is_error": False}) + "\n")
 
     def shim(self, *says: tuple[str, float]) -> None:

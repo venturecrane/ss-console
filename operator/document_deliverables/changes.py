@@ -10,6 +10,7 @@ from typing import Any
 from records_contract.money import total_wrong
 from records_contract.word_compare import compared, made_from, text_of
 
+from document_deliverables.asks import RIGHT, verdict
 from document_deliverables.plumbing import CASE_FILES, files, library, ready_made
 from document_deliverables.plumbing.thread import read_json, whole
 from document_deliverables.record import Record
@@ -20,16 +21,30 @@ MARKED = re.compile(r"^[^\w\n]*(?:\d+[.)][^\w\n]*)?(?:(?:WRONG|COULD BE BETTER)[
                     r"(FOLLOWED|NOT FOLLOWED|DOES NOT APPLY)\b[^\w\n]*\w", re.M)  # fmt: skip
 
 
-def rules(rec: Record, said: str) -> tuple[list[str], list[str]]:
-    """Of the rules laid out for the work: those with fewer lines in ``said`` than papers of a kind they were laid for, or
-    with none where no paper's kind was laid, and those a person stated that any line marks NOT FOLLOWED."""
+def parts(rec: Record, step: str) -> list[str]:
+    """The step's words, each message by itself."""
+    return rec.state.get("parts", {}).get(step) or [rec.state["said"][step]]
+
+
+def says(rec: Record, step: str) -> bool | None:
+    """Whether the step's one message passes the work: not where it lists a finding WRONG (at a check of a fix it may be
+    quoting), marks a stated rule NOT FOLLOWED or ends so. None: no verdict, which the look at rules alone may leave out."""
+    said, first = rec.state["said"][step], not step.startswith("confirm")
+    if (first and re.search(r"^(?:[\s>*`_#+•-]|\d+[.)])*WRONG\b", said, re.M)) or rules(rec, [said])[1]:
+        return False
+    return {"verdict: wrong": False, RIGHT: True}.get(verdict(said), step.startswith("rules") or None)
+
+
+def rules(rec: Record, said: list[str]) -> tuple[list[str], list[str]]:
+    """Of the rules laid out for the work: those with fewer lines, in any one message, than papers of a kind they were laid
+    for, or with none where no paper's kind was laid, and those a person stated that any line marks NOT FOLLOWED."""
     chose = [(c, c.get("kind") == library.slot(f.get("kind"))) for f in _handed(rec) for c in rec.chosen([f])]
     chose = chose or [(c, False) for c in rec.chosen([])]  # an answer with no document is held to what was laid
     laid = {r: how for c, _own in chose for r, how in (c.get("rules") or {}).items()}
     owed = [r for c, own in chose if own for r in c.get("rules") or {}] if any(own for _c, own in chose) else [*laid]
-    marks = [(rid.casefold(), mark) for rid, mark in MARKED.findall(said)]
-    broken = [r for r, how in laid.items() if how == "stated" and (r, "NOT FOLLOWED") in marks]
-    return [r for r in laid if sum(r == rid for rid, _mark in marks) < owed.count(r)], broken
+    marks = [[(rid.casefold(), mark) for rid, mark in MARKED.findall(m)] for m in said]
+    broken = [r for r, how in laid.items() if how == "stated" and any((r, "NOT FOLLOWED") in m for m in marks)]
+    return [r for r in laid if max(sum(r == rid for rid, _mark in m) for m in marks) < owed.count(r)], broken
 
 
 def _handed(rec: Record) -> list[dict[str, Any]]:

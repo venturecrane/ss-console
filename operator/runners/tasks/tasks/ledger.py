@@ -18,6 +18,7 @@ Best-effort by design: a ledger failure must never kill a paid call.
 from __future__ import annotations
 
 import json
+import os
 import sys
 import threading
 import time
@@ -136,6 +137,15 @@ def read_rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
+#: Why the API stopped a message that ends a turn. One that calls a tool stops for ``tool_use``; one cut off says nothing.
+TURN_ENDS = ("end_turn", "stop_sequence", "max_tokens")
+
+
+def projects_dir() -> Path:
+    """Where Claude Code keeps its sessions' transcripts on this machine."""
+    return Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "projects"
+
+
 def session_rows(projects: Path, session: str, since: str = "") -> list[dict[str, Any]] | None:
     """An agent session's paid messages at or after ``since``, each a row ``budget.Pricing`` prices, by its own
     transcript and those of the agents it started, in any project folder. None when there is no transcript."""
@@ -154,6 +164,48 @@ def session_rows(projects: Path, session: str, since: str = "") -> list[dict[str
                 row = {"model": model, **usage_dict(SimpleNamespace(**usage))}
                 used[str(message.get("id") or f"{path}:{n}")] = row
     return list(used.values()) if found else None
+
+
+def session_usd(prices: Path, session: str, since: str = "", projects: Path | None = None) -> dict[str, float] | None:
+    """What a session cost by model, by :func:`session_rows`. None when there is no transcript, or it used a model
+    without a price: that is never nothing."""
+    out: dict[str, float] = {}
+    try:
+        price, rows = Pricing.load(prices).price_row, session_rows(projects or projects_dir(), session, since)
+        for row in rows or []:
+            out[row["model"]] = out.get(row["model"], 0.0) + price(row)
+    except (BudgetError, KeyError, ValueError, TypeError, AttributeError):
+        return None
+    return None if rows is None else out
+
+
+def session_said(session: str, since: str, last: str, projects: Path | None = None) -> list[str]:
+    """Each message an agent session ended a turn with at or after ``since``, in order, up to ``last``, the one its
+    result gives, by its own transcript. None that calls a tool, which is what it says between two looks; nothing of the
+    agents it started or of Claude Code's own notices. Empty when there is no transcript, it cannot be read, or it does
+    not hold ``last``."""
+    said: list[str] = []
+    for path in sorted((projects or projects_dir()).glob(f"*/{session}.jsonl")):
+        try:
+            lines = path.read_text(encoding="utf-8", errors="replace").split("\n")  # a text may hold U+2028 as it is
+        except OSError:
+            return []
+        for line in lines:
+            try:
+                rec = json.loads(line)
+                message = rec["message"]
+                ends, blocks = message["stop_reason"] in TURN_ENDS, message["content"]
+                text = "\n".join(b["text"] for b in blocks if b["type"] == "text")
+            except (ValueError, KeyError, TypeError):
+                continue
+            own = (
+                rec.get("type") == "assistant" and not rec.get("isSidechain") and message.get("model") != "<synthetic>"
+            )
+            if own and ends and text.strip() and str(rec.get("timestamp") or "")[:19] >= since[:19]:
+                said.append(text)
+    while said and said[-1].strip() != last.strip():
+        said.pop()
+    return said
 
 
 def report(path: Path, pricing: Pricing) -> str:
