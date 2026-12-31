@@ -348,7 +348,7 @@ def test_two_never_send_at_once(files: Files) -> None:
 @pytest.mark.parametrize(
     ("answer", "said"),
     [
-        ({"ok": True, "kept": [ROW], "unknown": [], "refused": []}, "USAGE sent 1\n"),
+        ({"ok": True, "kept": [ROW], "unknown": []}, "USAGE sent 1\n"),
         ({"ok": False, "error": "usage"}, "USAGE unsent\n"),  # an older seat, which does not have the call
         ({"ok": True}, "USAGE unsent\n"),
     ],
