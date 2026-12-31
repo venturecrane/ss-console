@@ -162,6 +162,8 @@ for _jv_old in "${_jv_new}"/{tasks,demand-tasks,drafting-tasks,litigation-tasks,
   # The link is made first, beside, and takes the name last: a boot cut off between finishes at the next one.
   if [ -L "${_jv_old}.link" ] && [ ! -e "${_jv_old}" ] && [ -e "${_jv_n}" ]; then mv "${_jv_old}.link" "${_jv_old}"; fi
   if [ -z "${SMD_AUTHORED_KINDS//,/}" ] || [ -n "${_jv_refused}" ] || [ -L "${_jv_old}" ] || [ ! -e "${_jv_old}" ]; then continue; fi
+  # The next release leaves its own link under this name, to the folder about to take it: it is no folder of the seat's.
+  if [ -L "${_jv_n}" ]; then rm -f "${_jv_n}"; fi
   if [ "${_jv_old%tasks}" != "${_jv_old}" ]; then ln -sfn "${_jv_n##*/}" "${_jv_old}.link"; fi
   # The authored file is the vault's, fetched again below: the one under this release's name stands.
   if [ "${_jv_old##*/}" = kind-proofs.yaml ] && [ -e "${_jv_n}" ]; then

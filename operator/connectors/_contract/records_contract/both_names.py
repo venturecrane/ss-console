@@ -16,6 +16,10 @@ import re
 from pathlib import Path
 from typing import Any
 
+#: The stored names an image writes, and the newest it hears and can move back at its boot: 1 is the known ones, 2 the
+#: new. An image's build records both (``templates/gen-image-capabilities.py``), and the release tool puts no seat back
+#: on an image that undoes less than one the seat has run wrote (``bin/lib/fleet/stored_names.py``).
+IMAGE = {"writes": 1, "undoes": 2}
 #: The key of a field in a Record entry, a queued request, an envelope or a saved row: the new name, and the known one.
 FIELDS = {
     "task_id": "job_id",
@@ -133,6 +137,7 @@ def sql(name: str, column: str = "metadata") -> str:
 __all__ = [
     "FIELDS",
     "FILE_FIELDS",
+    "IMAGE",
     "SHARED",
     "SWITCHES",
     "TASK_KINDS",
