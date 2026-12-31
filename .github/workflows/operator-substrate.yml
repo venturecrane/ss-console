@@ -143,7 +143,7 @@ jobs:
       # records_contract, so the records contract goes in beside the overlay as
       # it does in the seat's Hermes venv (stdlib only). The connector SDK's
       # library package goes in too: the workspace route chooses a task's
-      # examples and attorney through it (workrunner_adapters/library_choice.py),
+      # examples and attorney through it (document_deliverables/support/library_choice.py),
       # as the workspace's jobs venv has it; the parts it uses are stdlib only.
       - &overlay-shared
         name: Install the overlay's shared package (the filters the gateway runs)
@@ -314,7 +314,7 @@ jobs:
 
   # The pytest suites, in three parts by directory. Balanced on the pytest step
   # of run 52207864201 (2026-12-28 UTC, 764 s at four workers): about 288, 243
-  # and 233 s; workrunner_adapters/tests alone is 285. A new test directory goes
+  # and 233 s; document_deliverables/support/tests alone is 285. A new test directory goes
   # in the lightest part and in operator/pytest.ini; the conformance test fails
   # when it is in neither or in two.
   substrate-tests:
@@ -328,9 +328,9 @@ jobs:
       matrix:
         include:
           - part: 1
-            suites: workrunner_adapters/tests workrunner/tests ops-machine/finisher/tests
+            suites: document_deliverables/support/tests document_deliverables/runs/tests ops-machine/tests
           - part: 2
-            suites: skills eight/tests templates/tests tests
+            suites: skills document_deliverables/tests templates/tests tests
           - part: 3
             suites: >-
               workspace_broker/tests bin/tests templates/drafting/tests packs/law_ca/tests packs/general/tests
@@ -363,7 +363,7 @@ jobs:
         run: python3 -m pip install --quiet httpx==0.28.1 lxml==6.1.3 pydantic==2.13.5 mcp==2.2.0
 
       # The connector SDK: the workspace route chooses a task's attorney and
-      # examples through its library package (workrunner_adapters/
+      # examples through its library package (document_deliverables/support/
       # library_choice.py), and the pack holds each document to the falling
       # order in library/pick.py, as the workspace's jobs venv has them
       # (ops-machine/bin/ops-tasks-venv). Its package imports the MCP server
@@ -490,8 +490,8 @@ jobs:
           uv pip install --python /tmp/jobsv/bin/python --no-deps ./connectors/_sdk ./connectors/_contract ./connectors/smokeball ./runners/tasks ./runners/jobs
           # No pinned distribution may ship a top-level folder named like one of
           # our packages: on a workspace the jobs venv refresh stops on it and
-          # every task waits (workrunner_adapters/lane_python.py, --pin-collisions).
-          /tmp/jobsv/bin/python -I workrunner_adapters/lane_python.py --pin-collisions
+          # every task waits (document_deliverables/support/lane_python.py, --pin-collisions).
+          /tmp/jobsv/bin/python -I document_deliverables/support/lane_python.py --pin-collisions
           uv pip install --python /tmp/jobsv/bin/python pytest pytest-xdist==3.8.0
           mapfile -t files < <(python3 bin/runner-half.py "$HALF")
           [ "${#files[@]}" -gt 0 ] || { echo "::error::half $HALF has no test files"; exit 1; }
@@ -521,18 +521,18 @@ jobs:
             sudo apt-get update -qq
             sudo apt-get install -y -qq --no-install-recommends poppler-utils
             PYTHONPATH="$PWD" /tmp/jobsv/bin/python -m pytest -q -rs -p no:cacheprovider \
-              workrunner_adapters/tests/test_chron_cuts.py workrunner_adapters/tests/test_chron_records.py \
-              workrunner_adapters/tests/test_doc_pages.py \
-              workrunner_adapters/tests/test_direct_model.py workrunner_adapters/tests/test_chron_page_store.py \
-              workrunner_adapters/tests/test_form_sets_fill.py \
-              workrunner_adapters/tests/test_exhibit_tool.py workrunner_adapters/tests/test_pdf_by_bytes.py \
-              workrunner_adapters/tests/test_fetch_by_id.py workrunner_adapters/tests/test_case_turn.py \
-              workrunner_adapters/tests/test_exhibit_complete.py workrunner_adapters/tests/test_page_reading_ink.py \
-              workrunner_adapters/tests/test_stock_keeper.py workrunner_adapters/tests/test_result_verify.py \
-              workrunner_adapters/tests/test_stock_keeper_kinds.py workrunner_adapters/tests/test_library_find.py \
-              workrunner_adapters/tests/test_stock_reader.py \
-              workrunner_adapters/tests/test_verify_reader.py workrunner_adapters/tests/test_verify_statements.py \
-              workrunner_adapters/tests/test_verify_pictures.py workrunner_adapters/tests/test_fetched_pages.py
+              document_deliverables/support/tests/test_chron_cuts.py document_deliverables/support/tests/test_chron_records.py \
+              document_deliverables/support/tests/test_doc_pages.py \
+              document_deliverables/support/tests/test_direct_model.py document_deliverables/support/tests/test_chron_page_store.py \
+              document_deliverables/support/tests/test_form_sets_fill.py \
+              document_deliverables/support/tests/test_exhibit_tool.py document_deliverables/support/tests/test_pdf_by_bytes.py \
+              document_deliverables/support/tests/test_fetch_by_id.py document_deliverables/support/tests/test_case_turn.py \
+              document_deliverables/support/tests/test_exhibit_complete.py document_deliverables/support/tests/test_page_reading_ink.py \
+              document_deliverables/support/tests/test_stock_keeper.py document_deliverables/support/tests/test_result_verify.py \
+              document_deliverables/support/tests/test_stock_keeper_kinds.py document_deliverables/support/tests/test_library_find.py \
+              document_deliverables/support/tests/test_stock_reader.py \
+              document_deliverables/support/tests/test_verify_reader.py document_deliverables/support/tests/test_verify_statements.py \
+              document_deliverables/support/tests/test_verify_pictures.py document_deliverables/support/tests/test_fetched_pages.py
           fi
 
       # Every broker verb the runner's source names is frozen in the wire

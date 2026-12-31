@@ -1,4 +1,4 @@
-"""Exhibit pages as the pieces a PDF of them is cut from (workrunner_adapters/exhibit_tool.py and doc_pages.py)."""
+"""Exhibit pages as the pieces a PDF of them is cut from (document_deliverables/support/exhibit_tool.py and doc_pages.py)."""
 
 from __future__ import annotations
 

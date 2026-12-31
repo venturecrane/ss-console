@@ -7,26 +7,26 @@ supersedes: docs/adr/0051-operator-durable-task-execution-substrate.md (tenets 1
 amends: docs/adr/0050-operator-task-execution-framework.md
 related-adr: docs/adr/0050-operator-task-execution-framework.md, docs/adr/0051-operator-durable-task-execution-substrate.md, docs/adr/0103-the-jobs-runner.md, docs/adr/0104-logic-in-code-six-mechanisms.md, docs/adr/0007-per-customer-machine-isolation.md
 enforced_by:
-  - operator/workrunner/tests/test_lead_scenarios.py
-  - operator/workrunner/tests/test_a_scenarios.py
-  - operator/workrunner/tests/test_b_scenarios.py
-  - operator/workrunner/tests/test_c_scenarios.py
-  - operator/workrunner/tests/test_c_names_nothing.py
-  - operator/workrunner/tests/test_c_second_kind_by_declaration_only.py
-  - operator/workrunner/tests/test_store.py
-  - operator/workrunner/tests/test_scenario_table.py
-  - operator/workrunner/tests/test_e_scenarios.py
-  - operator/workrunner/tests/test_kept_files.py
-  - operator/workrunner/tests/test_reference_kinds.py
-  - operator/workrunner/reference/selfcheck.py
-  - operator/workrunner/reference/in_image.sh
+  - operator/document_deliverables/runs/tests/test_lead_scenarios.py
+  - operator/document_deliverables/runs/tests/test_a_scenarios.py
+  - operator/document_deliverables/runs/tests/test_b_scenarios.py
+  - operator/document_deliverables/runs/tests/test_c_scenarios.py
+  - operator/document_deliverables/runs/tests/test_c_names_nothing.py
+  - operator/document_deliverables/runs/tests/test_c_second_kind_by_declaration_only.py
+  - operator/document_deliverables/runs/tests/test_store.py
+  - operator/document_deliverables/runs/tests/test_scenario_table.py
+  - operator/document_deliverables/runs/tests/test_e_scenarios.py
+  - operator/document_deliverables/runs/tests/test_kept_files.py
+  - operator/document_deliverables/runs/tests/test_reference_kinds.py
+  - operator/document_deliverables/runs/reference/selfcheck.py
+  - operator/document_deliverables/runs/reference/in_image.sh
 ---
 
 # ADR 0108: The work runner
 
 - **Status:** Accepted (2026-12-05)
 - **Decider:** Captain (the order to rebuild the job runner from the ground up); mechanism by the agent
-- **Supersedes:** ADR 0051 tenets 1, 2, 3 and 7; ADR 0103 decisions 1 and 2 for new work only. The old runner (`operator/runners/jobs/`) stands, and keeps those decisions, until piece 7 of the map (`docs/plans/job-runner/map.md`) removes it.
+- **Supersedes:** ADR 0051 tenets 1, 2, 3 and 7; ADR 0103 decisions 1 and 2 for new work only. The old runner (`operator/runners/jobs/`) stands, and keeps those decisions, until piece 7 of the map (`docs/plans/document-deliverables/map.md`) removes it.
 - **Keeps:** ADR 0051 tenets 4 (lease fencing) and 5 (cost enforced before the spend).
 - **Amends:** ADR 0050: fulfils its 2026-06-23 amendment, which asked for a synthetic reference suite that proves the rails before any real job rides them.
 
@@ -36,7 +36,7 @@ enforced_by:
 
 ## Context
 
-On the client seat, 84 jobs ran between 2026-11-06 and 2026-12-05 and 5 were delivered first time (`.claude/bin/kinds`, measured 2026-12-05). The plan for piece 1 (`docs/plans/job-runner/piece-1-frame.md`) names what the old runner does with a job killed mid-step: a claim is two writes with nothing joining them, state is a bare file write that a kill can tear, a finished stage is skipped on its status alone with its input hash never compared, nothing is remembered inside a stage, and nothing stops two daemons running at once. Every kind of work after the first was added by code in the runner's own package, so the runner grew with each lane instead of carrying them.
+On the client seat, 84 jobs ran between 2026-11-06 and 2026-12-05 and 5 were delivered first time (`.claude/bin/kinds`, measured 2026-12-05). The plan for piece 1 (`docs/plans/document-deliverables/piece-1-frame.md`) names what the old runner does with a job killed mid-step: a claim is two writes with nothing joining them, state is a bare file write that a kill can tear, a finished stage is skipped on its status alone with its input hash never compared, nothing is remembered inside a stage, and nothing stops two daemons running at once. Every kind of work after the first was added by code in the runner's own package, so the runner grew with each lane instead of carrying them.
 
 ## Decision
 
@@ -98,7 +98,7 @@ The answer key (`operator/workrunner/reference/scenarios/`) is a table of made-u
 
 This section records later decisions; the record above is left as it was decided.
 
-- **Seat, then workspace, then seat (the Captain, 2026-12-08).** The firm's seat takes the request, the firm's ops workspace does the whole job, and the work comes back through the seat, which files it on the matter and replies as the Operator. As built, the seat sends no acknowledgement for a request it hands over (`docs/plans/job-runner/map.md`). Since 2026-12-15 a chronology, demand or drafting request is handed to the workspace at intake, before any job is written (#4679, `operator/workspace_broker/job_intake.py`).
+- **Seat, then workspace, then seat (the Captain, 2026-12-08).** The firm's seat takes the request, the firm's ops workspace does the whole job, and the work comes back through the seat, which files it on the matter and replies as the Operator. As built, the seat sends no acknowledgement for a request it hands over (`docs/plans/document-deliverables/map.md`). Since 2026-12-15 a chronology, demand or drafting request is handed to the workspace at intake, before any job is written (#4679, `operator/workspace_broker/job_intake.py`).
 - **The firm's own key (2026-12-11, #4548).** Agents that code starts on a client workspace run on that client's own API key. Hand work on a failed job, started through `ops-start`, runs on SMD's subscription (the Captain, 2026-12-14; `operator/ops-machine/bin/claude`).
 - **One lead per conversation (2026-12-16, #4722, #4724).** On the workspace, `operator/ops-machine/bin/ops-monitor` runs one lead agent per email conversation, briefed by `operator/ops-machine/finisher/lead-brief.md`, with a worker of its own. Code stages and checks the result, files once, reads it back and sends the lead's one reply (`operator/workrunner_adapters/handover_finish.py`). This route does not run on the frame decided above; the frame carries colleagues' document requests, the negotiation watch and any job queued on a seat.
 - **The runaway stop (the Captain, 2026-12-15).** The cost choke point's ask for the client's consent is replaced, on the lead route, by a runaway stop alone: $200 a request, a kind's own larger cap kept (`operator/workrunner_adapters/handover_job.py` `DEFAULT_CAP_USD`). Reaching it pages SMD; the firm is asked nothing.

@@ -20,7 +20,7 @@ from packs.law_ca.chronology import (
     table,
 )
 from packs.law_ca.tests import chron_support as cs
-from workrunner.api import Done, NeedHelp
+from document_deliverables.runs.api import Done, NeedHelp
 
 HEADINGS = ("Findings", "Diagnoses")
 VISITS = [
@@ -256,7 +256,7 @@ def test_an_update_into_a_delivered_short_form_keeps_its_visits_and_numbers_exhi
 
 
 def test_the_kind_declares_compose_before_file_and_its_stop() -> None:
-    from workrunner.core import declaration
+    from document_deliverables.runs.core import declaration
 
     decl = declaration.load(cs.KIND / "kind.toml")
     order = list(decl.order)

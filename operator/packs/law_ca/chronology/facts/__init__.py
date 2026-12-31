@@ -1,7 +1,7 @@
 """The visit-first fact list: each visit's pages read as rows, the rows merged, the entry written from them and
 checked by code. Ported from the old route (``runners/tasks/tasks/medchron/visits/`` and
 ``stages/compose_facts.py``), which scored 1 key fact missing of 816 and 3 wrong of 778 sentences on two keyed
-matters (2026-12-05). The plan: ``docs/plans/job-runner/chronology-facts.md``.
+matters (2026-12-05). The plan: ``docs/plans/document-deliverables/chronology-facts.md``.
 
 Pure functions a kind's steps call between its runs; nothing here runs an agent, reads a run's files or files
 anything. In order:

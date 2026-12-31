@@ -67,7 +67,7 @@ def note(monkeypatch):
 @pytest.fixture
 def ways(tmp_path):
     """The workspace's read for one person: the seat's program itself, on this store and a database of notes."""
-    from eight.plumbing.scripts import PROGRAMS
+    from document_deliverables.plumbing.scripts import PROGRAMS
 
     notes = tmp_path / "agent-state.db"
     conn = sqlite3.connect(notes)
@@ -149,7 +149,7 @@ def test_a_document_rule_and_an_email_rule_in_one_email_are_each_kept_in_their_p
 
 
 def test_the_older_route_to_the_workspace_lists_no_email_rule(desk) -> None:
-    from workrunner_adapters import firm_rules
+    from document_deliverables.support import firm_rules
 
     desk.email(ADMIN, RULE, TOPICS)
     desk.state(RULE, "demand_letter")

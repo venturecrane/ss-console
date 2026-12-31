@@ -184,7 +184,7 @@ def test_a_new_document_delivered_with_no_voice_kept_is_a_miss_for_a_day(tmp_pat
 
 def test_the_voice_listing_prints_nothing_on_a_workspace_with_no_checkout(tmp_path: Path) -> None:
     """The shell half run for real: with no checkout or venv in the home it prints nothing and never fails the
-    listing (the judging itself is handed.unvoiced, tested in workrunner_adapters/tests/test_handed.py)."""
+    listing (the judging itself is handed.unvoiced, tested in document_deliverables/support/tests/test_handed.py)."""
     home = tmp_path / "home"
     (home / "workrunner").mkdir(parents=True)
     argv = ["bash", "-c", tasks.NO_VOICE + "echo LISTED"]

@@ -27,7 +27,7 @@ from . import seat_bound
 #: Where the locks are: the account's home as the system has it, not ``HOME`` (a rehearsal's is its case's), or the
 #: tests' own.
 DIR_ENV = "SMD_CASE_TURNS_DIR"
-#: The rehearsal switch (workrunner_adapters/rehearse_seat.py ``ENV``): a rehearsal holds the second turn or none.
+#: The rehearsal switch (document_deliverables/support/rehearse_seat.py ``ENV``): a rehearsal holds the second turn or none.
 REHEARSAL_ENV = "OPS_REHEARSAL_CASE"
 #: Longer than the longest listing measured (214 s), so two running end before a third gives up on them; with that
 #: listing after it, 454 s, inside the ten minutes a lead's shell gives a command.

@@ -13,7 +13,7 @@ The Captain, 2026-12-30: "I'd rather just put the effort in now to get it done a
 | B0    | Everything that listens to an Operator hears the new names beside the old. **Done:** #5059, live 2026-12-30, with migration 0161                                                                                                                                                                                               | the console and our own tools                   |
 | B     | Everything in the seat image and bundle. Says the new names and hears both; what is stored does not move                                                                                                                                                                                                                       | one restart of each Operator                    |
 | C     | One image update each of the client's workspace and smd-ops: a launcher in the checkout, the crontab installed whole at boot, `ops-idle-stop` reading its list from that crontab. **Done:** #5060, live 2026-12-30 (the client's workspace 1:52 PM MST, smd-ops 1:53 PM MST)                                                   | the workspace and smd-ops                       |
-| D     | `eight`, `workrunner`, `workrunner_adapters` and `ops-machine/finisher` become `operator/document_deliverables`                                                                                                                                                                                                                | the workspace, by itself at its first idle pull |
+| D     | `eight`, `workrunner`, `workrunner_adapters` and `ops-machine/finisher` become `operator/document_deliverables`. **Built** 2026-12-30: moved by `scripts/rename/move_document_deliverables.py`                                                                                                                                 | the workspace, by itself at its first idle pull |
 | E     | The stored names still left, at boot, with a way back to B                                                                                                                                                                                                                                                                     | one restart of each Operator                    |
 | F     | Every reader of both names, the links and the rename tool come out                                                                                                                                                                                                                                                             | the next ordinary release                       |
 
@@ -34,9 +34,19 @@ Order: A now. B and C are built side by side. D merges only after B is live and 
 
 **The end check** is one test over every tracked file that fails on an old name, with no list of excused files: only fixed paths (migrations, archives, reviews, saved test inputs) and fixed forms (GitHub Actions' `jobs:`, cron job, Stripe ids).
 
+## Slice D, as built
+
+- **Where things are.** `operator/document_deliverables` is the system; `runs` was `workrunner`, `support` was `workrunner_adapters`, `pickup` was `ops-machine/finisher/candidates.py`. The plans moved to `docs/plans/document-deliverables`.
+- **The old names still answer.** `operator/eight`, `workrunner` and `workrunner_adapters` are one line each (`support/old_names.py`): the same module under both names, for a session or a run begun before a pull. They go in slice F.
+- **Left for the next image of the workspace:** `ops-machine/finisher/settings.json`, `sudoers` and `offline`. The Dockerfile copies them by that path, and a merge does not rebuild a Machine's image. Nothing else is in that folder.
+- **What a deployed image asks of a checkout** is read off the image's own files by `tests/ops-image-checkout.test.ts`: every path, every program it asks the launcher for, and every setting must be there after a pull.
+- **The programs' venv** is `runners/tasks/.venv`, made by the first tick after the pull. `runners/jobs/.venv` stays on a workspace's disk until slice F removes it.
+- **Not moved:** `~/workrunner`, `~/finisher`, `state/monitor/eight`, `needs_smd:*`, `workrunner_*` and the settings keys. They are stored names, slice E.
+- **To run the move again** on a newer main: merge main, `git add -A`, `move_document_deliverables.py --apply`, `git add -A`, `ruff format`, then `--check` and `code_words.py --check`. By hand: an edit main made to `operator/eight/README.md` or to one of the three old `__init__.py` files belongs in the new one, and a file the script spares (its `SPARED`) is read by eye. A file that says both names on purpose is not rewritten: the script names it, and `--check` fails until a person has read it.
+
 ## Slice E: the stored names that move
 
-Design only (2026-12-30). Nothing below is built on the seat side. The programs outside the seat already hear both spellings: `operator/bin/lib/seat_names.py` and `src/lib/operator/request-card-wire-names.ts` hold the pairs, and `operator/bin/tests/test_stored_names_heard.py`, `workrunner_adapters/tests/test_stored_names_read.py` and `eight/tests/plumbing/test_stored_names.py` hold the readers.
+Design only (2026-12-30). Nothing below is built on the seat side. The programs outside the seat already hear both spellings: `operator/bin/lib/seat_names.py` and `src/lib/operator/request-card-wire-names.ts` hold the pairs, and `operator/bin/tests/test_stored_names_heard.py`, and in `operator/document_deliverables`, `support/tests/test_stored_names_read.py` and `tests/plumbing/test_stored_names.py`, hold the readers.
 
 ### Three rules
 

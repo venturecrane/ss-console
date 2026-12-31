@@ -27,7 +27,7 @@ works); this module binds them to the negotiation watch:
   (``workspace_write.busy``): only its own confirm finishes it.
 
 WHY (2026-12-08). The weekday watch missed real offers, demands and a carrier's acceptances
-(``docs/plans/job-runner/remaining-kinds.md``, "Negotiation"). It moves onto the rebuilt job runner
+(``docs/plans/document-deliverables/remaining-kinds.md``, "Negotiation"). It moves onto the rebuilt job runner
 in the firm's workspace, where the readers each list every matter's events and code counts the entries
 they give alike (``votes``); the seat keeps the writes, the cursor and what the firm is emailed.
 """

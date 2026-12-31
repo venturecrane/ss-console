@@ -7,7 +7,7 @@ workspace takes it (``running``, a ``workrunner`` reason), notes its stage while
 back to wait (``litigation_ledger.RELEASE_EDGE``).
 
 Before this the litigation ledger audited transitions only, so the lane gate's note wrote no row and the ops
-machine's pickup (``ops-machine/finisher/candidates.py``, ``LITIGATION``) could not see a job waiting for the
+machine's pickup (``document_deliverables/pickup/candidates.py``, ``LITIGATION``) could not see a job waiting for the
 workspace. Each of those three acts gets its own row: never a second LITIGATION_TASK_SUBMITTED, and never a
 row for any other same-state note (the lost-wake note keeps its own handling in ``litigation_verbs``).
 """

@@ -1,6 +1,6 @@
 """Requests worked by the workspace's roles, in the hourly triage (bin/lib/work_health_workspace_eight.py, read in
 work_health_workspace_tasks.py's listing). `fly` is replaced by a fake runner; every id, code and time is invented. The
-lines themselves come from eight.record.listed, tested in eight/tests/test_eight.py."""
+lines themselves come from document_deliverables.record.listed, tested in document_deliverables/tests/test_eight.py."""
 
 from __future__ import annotations
 
@@ -150,11 +150,13 @@ def test_a_line_that_is_not_ids_and_codes_is_refused_counted_and_never_echoed(tm
 
 
 def test_the_listing_is_asked_for_the_seats_own_app(tmp_path: Path) -> None:
-    """Without the app, a request no agent has begun may be left out (eight/record.py)."""
+    """Without the app, a request no agent has begun may be left out (document_deliverables/record.py)."""
     calls: list = []
     _look(tmp_path, "", calls=calls)
     (listing,) = [c[-1] for c in calls if c[1:3] == ["ssh", "console"]]
-    assert "-m eight.record --seat-app" in listing and listing.rstrip("'\"").endswith("tasks hermes-example-firm")
+    assert "-m document_deliverables.record --seat-app" in listing and listing.rstrip("'\"").endswith(
+        "tasks hermes-example-firm"
+    )
 
 
 def test_the_shell_half_run_for_real(tmp_path: Path) -> None:
@@ -167,13 +169,17 @@ def test_the_shell_half_run_for_real(tmp_path: Path) -> None:
         return subprocess.run(argv, env=env, capture_output=True, text=True, check=False)  # noqa: S603 - runs our own listing in tmp_path
 
     assert (run().returncode, run().stdout) == (0, "LISTED\n")
-    py = tmp_path / "dev/ss-console/operator/runners/jobs/.venv/bin/python"
+    py = tmp_path / "dev/ss-console/operator/runners/tasks/.venv/bin/python"
     py.parent.mkdir(parents=True)
     py.write_text('#!/bin/sh\necho "$PWD $PYTHONPATH $*"\n')
     py.chmod(0o755)
+    assert run().stdout == "LISTED\n"  # a python, and no stamp: a venv whose making never ended
+    (py.parents[1] / ".jobs-pins.sha256").write_text("invented\n")
     said = run().stdout.splitlines()[0]
     top = f"{tmp_path}/dev/ss-console/operator"
-    assert said.endswith(f"{top} {top}:{top}/runners/jobs -m eight.record --seat-app hermes-example-firm")
+    assert said.endswith(
+        f"{top} {top}:{top}/runners/tasks:{top}/runners/jobs -m eight.record --seat-app hermes-example-firm"
+    )
 
 
 def test_a_request_smd_closed_with_a_reason_is_no_longer_listed(tmp_path: Path) -> None:

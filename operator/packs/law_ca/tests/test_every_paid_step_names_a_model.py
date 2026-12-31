@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from workrunner.core import declaration
+from document_deliverables.runs.core import declaration
 
 PACKS = Path(__file__).resolve().parents[2]
 KINDS = sorted(PACKS.glob("*/kinds/*/kind.toml"))

@@ -385,7 +385,7 @@ def run(
 #: How long one broker answer may take. A file piece reads the whole attachment from the mailbox before it answers,
 #: so a slow mailbox needs longer than any other verb, and so do a delivery, whose reply may carry papers, and a report
 #: of costs, which may send an email; all stay inside the workspace's own bound on one seat call
-#: (workrunner_adapters/seat_calls.py ``TIMEOUT_S``, 900 s).
+#: (document_deliverables/support/seat_calls.py ``TIMEOUT_S``, 900 s).
 BROKER_TIMEOUT_S = 120.0
 FILE_TIMEOUT_S = 600.0
 

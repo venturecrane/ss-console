@@ -18,7 +18,7 @@ from test_pause_slots import stop
 
 from tasks import filing, workspace_take
 from tasks.workspace_seat import SeatLimitUnread, SeatNotPermitted, SeatPaused
-from workrunner_adapters import litigation_sitting as ls, seat_take
+from document_deliverables.support import litigation_sitting as ls, seat_take
 
 
 class PausedOps(_SeatOps):

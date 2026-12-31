@@ -1,8 +1,8 @@
-"""The hand-over's return, seat side (docs/plans/job-runner/map.md).
+"""The hand-over's return, seat side (docs/plans/document-deliverables/map.md).
 
 The firm's workspace takes an open hand-over row (``handover.py``), does the work, and reports back here
 through four root-only verbs, each run by root's ``tasks.handover_seat`` command, which the workspace
-driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
+driver calls over the seat's own ssh (``document_deliverables/support/seat_calls.py``):
 
 * ``handed_row``: one open hand-over row with what the workspace lays out as inputs: the request
   email's id, the matter, the stop, the deadline, the envelope the seat recorded (the request's own
@@ -28,7 +28,7 @@ driver calls over the seat's own ssh (``workrunner_adapters/seat_calls.py``):
   (``handover.COULD_NOT``), goes back to SMD and pages (``handover.end_could_not``). What the agent saw
   never reaches the seat: only the code.
 * ``handed_stage``: the workspace finished the row and STAGED it for SMD's check
-  (workrunner_adapters/handover_staged.py): nothing filed, nothing sent. The row stays open and the
+  (document_deliverables/support/handover_staged.py): nothing filed, nothing sent. The row stays open and the
   workspace's; ``staged_at`` is set once and its deadline moves to ``handover.STAGED_DEADLINE`` from then, so
   the seat's 3-hour clock never ends a result that only waits on the check. A row not open, or not the
   workspace's, is refused.

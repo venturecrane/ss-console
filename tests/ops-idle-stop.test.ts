@@ -251,7 +251,7 @@ describe('ops-idle-stop', () => {
     ...REAL_IDLE_PS,
     '50 1 sh /bin/sh -c /opt/ops/bin/ops-supervisor >> /home/ops/logs/monitor.log 2>&1',
     '51 50 ops-supervisor /bin/bash /opt/ops/bin/ops-supervisor',
-    '52 51 python python -m workrunner_adapters.still_ours held ROW',
+    '52 51 python python -m document_deliverables.support.still_ours held ROW',
     '53 51 git git fetch origin main',
     '54 1 ops-claude-fail /bin/bash /opt/ops/bin/ops-claude-failover',
   ]
@@ -405,7 +405,7 @@ describe('ops-idle-stop', () => {
       ps: [
         ...IDLE_PS,
         '40 14 ops-library-kee /bin/bash /opt/ops/bin/ops-library-keeper',
-        '41 40 python /home/ops/dev/ss-console/operator/runners/jobs/.venv/bin/python -m workrunner_adapters.stock_keeper run /home/ops/workrunner',
+        '41 40 python /home/ops/dev/ss-console/operator/runners/tasks/.venv/bin/python -m document_deliverables.support.stock_keeper run /home/ops/workrunner',
       ],
       lastBusyAgoSec: 70 * MIN,
     })
