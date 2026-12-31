@@ -549,6 +549,19 @@ def test_a_page_nobody_named_does_not_start_to_print_a_layer_that_was_off(tmp_pa
         assert np.count_nonzero(np.abs(a - b) > 64) < 100 and "NOT TO SHOW" not in now[1].get_text()
 
 
+def test_a_note_that_cannot_be_copied_is_not_lost_from_a_page_nobody_named(tmp_path: Path) -> None:
+    """An answer to a note is left out of a copied page: such a page is a picture, so it still shows it."""
+    doc = typed(1)
+    page = doc.new_page(width=612, height=792)
+    first, answer = page.add_text_annot((300, 300), "a note").xref, page.add_text_annot((300, 340), "its answer").xref
+    doc.xref_set_key(answer, "IRT", f"{first} 0 R")
+    got = do(tmp_path, saved(doc), {"1": [{"box": share(PLACE), "why": WHY}]})
+    assert got.ok and "Page 2 would not have printed" in got.said
+    with pymupdf.open("pdf", got.data) as new:
+        for y in (300, 340):
+            assert min(new[1].get_pixmap(clip=(300, y, 320, y + 20), colorspace=pymupdf.csGRAY).samples) < 128
+
+
 # -- where it is, and how much of it -----------------------------------------------------------------------------------
 
 
