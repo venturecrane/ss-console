@@ -24,6 +24,7 @@ DAY, EARLIER, NOWHERE = (
 )
 CASE = "2031-XY-417"
 HAND, DRAFT = "hand_over_email", "mcp_msgraph_mail_create_draft"
+NOTE = "mcp_smokeball_create_memo"
 
 
 def _long(day) -> str:
@@ -42,7 +43,7 @@ def gate():
 
     def check(text: str, tool: str = HAND, **args) -> bool:
         """Whether it goes through."""
-        body = {HAND: "note", DRAFT: "body"}.get(tool, "body_text")
+        body = {HAND: "note", DRAFT: "body", NOTE: "text"}.get(tool, "body_text")
         call = {"tool_name": tool, "args": {body: text, **args}, "session_id": SID}
         run = trust.outbound.check_outbound_draft
         if "send" in tool:

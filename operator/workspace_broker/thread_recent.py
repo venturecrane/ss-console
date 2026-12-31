@@ -16,7 +16,9 @@ replies) and what was filed for it were invisible to it.
   forward or a reply to someone else is not something said to them), oldest
   first, each its sent time, its recipients, the start of its OWN text (Graph's
   ``bodyPreview`` cut at the first quoted-history marker, then to
-  :data:`PREVIEW_CHARS`) and the names of its attachments;
+  :data:`PREVIEW_CHARS`) and the names of its attachments; and ``said``, its whole own text by line, given only
+  when the send's own audit row says it went (``""`` otherwise: anyone with the mailbox can put a message in Sent).
+  Code alone reads it (the overlay's ``firm_captions``); the block shown to the model never holds it;
 * ``filed``: the jobs delivered for a request email in that conversation
   within the window, in every lane whose job ends in a deliverable (a draft,
   a demand, a chronology, the litigation status list, a matter's records), each its time, what it is, its matter number, whose
@@ -76,6 +78,11 @@ _SENT_AS = (
     "SELECT json_extract(metadata, '$.dispatch_ref') FROM audit_log WHERE action_type = 'CONFIRM_SEND_DISPATCHED'"
     " AND json_extract(metadata, '$.vendor_message_id') = ? AND json_extract(metadata, '$.outcome') = 'sent' LIMIT 1"
 )
+_ALL_SENT_AS = (
+    "SELECT json_extract(metadata, '$.vendor_message_id') FROM audit_log WHERE action_type = 'CONFIRM_SEND_DISPATCHED'"
+    " AND json_extract(metadata, '$.outcome') = 'sent'"
+    " AND json_extract(metadata, '$.vendor_message_id') IN (SELECT value FROM json_each(?))"
+)
 WINDOW_DAYS = 14
 MAX_ATTACHMENTS = 10
 MAX_REFS = 50
@@ -112,10 +119,26 @@ def _addresses(m: dict[str, Any]) -> list[str]:
     return out
 
 
-def _sent(ops: Any, conversation_id: str, since: str, sender: str) -> list[dict[str, Any]]:
+def _confirmed(broker: BrokerContext, message_ids: list[str]) -> set[str]:
+    """Those of ``message_ids`` whose own audit row says the broker sent them; none when the rows cannot be read."""
+    wanted = [i for i in message_ids if i]
+    if not broker.audit_db_path or not wanted:
+        return set()
+    try:
+        conn = sqlite3.connect(f"file:{broker.audit_db_path}?mode=ro", uri=True, timeout=1)
+        try:
+            return {str(r[0]) for r in conn.execute(_ALL_SENT_AS, (json.dumps(wanted),))}
+        finally:
+            conn.close()
+    except sqlite3.Error as exc:
+        logger.warning("thread_recent: the sends' audit rows were not read (%s)", type(exc).__name__)
+        return set()
+
+
+def _sent(broker: BrokerContext, ops: Any, conversation_id: str, since: str, sender: str) -> list[dict[str, Any]]:
     path = (
         ops._mail_path("mailFolders", SENT_ITEMS_FOLDER, "messages")
-        + "?$select=id,sentDateTime,conversationId,bodyPreview,toRecipients,ccRecipients"
+        + "?$select=id,internetMessageId,sentDateTime,conversationId,bodyPreview,toRecipients,ccRecipients,uniqueBody"
         + f"&$expand=attachments($select=name)&$top=25&$orderby="
         + urllib.parse.quote("sentDateTime desc", safe="")
         + "&$filter="
@@ -130,8 +153,10 @@ def _sent(ops: Any, conversation_id: str, since: str, sender: str) -> list[dict[
         if isinstance(m, dict) and str(m.get("conversationId") or "") == conversation_id and sender in _addresses(m)
     ]
     rows.sort(key=lambda m: str(m.get("sentDateTime") or ""), reverse=True)
+    rows = rows[:MAX_SENT]
+    went = _confirmed(broker, [str(m.get("internetMessageId") or "") for m in rows])
     out: list[dict[str, Any]] = []
-    for m in rows[:MAX_SENT]:
+    for m in rows:
         att = m.get("attachments")
         files = [
             str(a.get("name"))[:200]
@@ -144,6 +169,7 @@ def _sent(ops: Any, conversation_id: str, since: str, sender: str) -> list[dict[
                 "to": _addresses(m),
                 "text": own_words(str(m.get("bodyPreview") or "")),
                 "files": files,
+                "said": _own_text(m) if str(m.get("internetMessageId") or "") in went else "",
             }
         )
     return list(reversed(out))
@@ -453,7 +479,7 @@ def recent(broker: BrokerContext, request: dict[str, Any], *, now: datetime | No
     sender = normalize_address(found.get("sender") or "")
     moment = now or datetime.now(timezone.utc)
     since = (moment - timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    sent, sent_err = _section("sent", lambda: _sent(ops, conversation_id, since, sender))
+    sent, sent_err = _section("sent", lambda: _sent(broker, ops, conversation_id, since, sender))
     filed, filed_err = _section("filed", lambda: _filed(broker, ops, conversation_id, since))
     return {
         "ok": True,

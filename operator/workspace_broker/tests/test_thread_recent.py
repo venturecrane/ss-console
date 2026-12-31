@@ -467,3 +467,27 @@ def test_thread_recent_is_the_gateways_only(tmp_path: Path) -> None:
     broker, _box = _seat(tmp_path)
     with pytest.raises(PermissionError):
         _ask(broker, pid=rb.GATEWAY_PID + 1)
+
+
+@pytest.mark.parametrize(
+    ("outcome", "row_for", "said"), [("sent", "ours", True), ("failed", "ours", False), ("sent", "other", False)]
+)
+def test_our_own_words_are_given_whole_only_for_a_send_on_record(tmp_path: Path, outcome, row_for, said) -> None:
+    """A message in Sent that the broker's own record does not say it sent may be anyone's with the mailbox."""
+    broker, box = _seat(tmp_path)
+    words = "Filed.\n" + "x" * 600 + "\nSpecials come to $41,515.00."
+    box.sent = [
+        _msg("OURS", 1, "Filed.", internetMessageId="<ours@x>", uniqueBody={"contentType": "text", "content": words})
+    ]
+    meta = {"vendor_message_id": f"<{row_for}@x>", "outcome": outcome}
+    row = {"action_type": "CONFIRM_SEND_DISPATCHED", "actor": "operator", "metadata": json.dumps(meta)}
+    broker.ledger.append(row)
+    assert _ask(broker)["sent"][0]["said"] == (words if said else "")
+
+
+def test_with_no_audit_rows_to_read_the_messages_are_still_shown(tmp_path: Path) -> None:
+    broker, box = _seat(tmp_path)
+    box.sent = [_msg("OURS", 1, NOTE, internetMessageId="<ours@x>", uniqueBody={"content": NOTE})]
+    broker.audit_db_path = str(tmp_path / "gone" / "audit.db")
+    sent = _ask(broker)["sent"]
+    assert [(s["text"], s["said"]) for s in sent] == [(NOTE, "")]

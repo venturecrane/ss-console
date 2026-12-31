@@ -16,6 +16,10 @@ that thread. :func:`render` turns them into a short block the model reads with
 the rule: never contradict them; if the thing asked is already done, say so in
 one line.
 
+What a message of ours said in full (``said``: only of one the broker's own record
+says it sent) goes to ``shared.firm_captions``, for the gates that ask what this
+turn has read. The block never shows it.
+
 Code builds the block; the model only reads it. A broker that cannot answer
 adds no block: the turn goes on exactly as before, and the relay's question
 check (``relay_checks.question_held``) still stands.
@@ -26,7 +30,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from shared import inbound
+from shared import firm_captions, inbound
 from shared.silence import HAND_OVER
 from shared.tasks_client import TasksBrokerClient
 
@@ -123,7 +127,14 @@ def context_for(session_id: str, user_message: Any, client: Any = None) -> str:
         if origin is None or not origin.conversation_id or not origin.message_id:
             return ""
         broker = client if client is not None else TasksBrokerClient()
-        return render(broker.thread_recent(origin.message_id))
+        firm_captions.note_sent(origin.message_id, [])
+        answer = broker.thread_recent(origin.message_id)
+        block = render(answer)
+        if block:
+            firm_captions.note_sent(
+                origin.message_id, [s.get("said") for s in answer.get("sent") or []]
+            )
+        return block
     except Exception as exc:  # noqa: BLE001 - no block is the old behaviour, never a failed turn
         logger.warning("thread_recent: no thread context this turn (%s)", type(exc).__name__)
         return ""

@@ -138,6 +138,42 @@ def _unverified_money(body: str, allowed_money: Iterable[str] | None) -> list[st
     return sorted({raw for raw, canon in found if canon not in allowed})
 
 
+def untraced_refusal(kinds: str, values: Iterable[str] = (), *, nothing_read: bool = False) -> str:
+    """What the model is told when a value in its text was found in nothing it read, whichever check found it.
+
+    WHY IT SAYS WHOSE CHECK IT IS (2026-12-31). The refusal comes back as the tool's own answer, and a person was
+    told their record system would not take a figure that stood in our own email. The kinds come before the values:
+    the seat's heartbeat carries the first 200 characters of a refusal away from the seat, and no value may be
+    among them. An SSN, an A-number and a receipt number are named by kind alone.
+
+    ``nothing_read``: nothing was read this session, so the way out is to read or to stop, never to take the values
+    out (a digest went out on 2026-08-24 with every matter number replaced by "unavailable")."""
+    found = list(dict.fromkeys(values))
+    message = (
+        "Refused: this is the Operator's own check, made before anything was written or sent. The firm's systems "
+        f"refused nothing. Not traceable to anything read this session: {kinds}. A value passes once you have read "
+        "where it comes from: the record that holds it, or the email in this thread that does."
+    )
+    if found:
+        message += f" Not found: {'; '.join(found[:5])}{' and more' if len(found) > 5 else ''}."
+    if nothing_read:
+        message += (
+            " Nothing has been read from the firm's records this session. Do NOT send a version with the unverified "
+            "values taken out: a report that names no records is not a deliverable. Read the sources and include each "
+            "value exactly as it appears there, or stop without sending and state that this run failed and needs "
+            "attention."
+        )
+    else:
+        message += (
+            " Re-read that record or email and use the value exactly as it appears there, or remove the unverified "
+            "value if nothing holds it."
+        )
+    return message + (
+        " Do not guess, derive, or reformat it. Never tell the person that their system refused it or would not take "
+        "it, and never mention this check to them."
+    )
+
+
 #: Per-pattern remedy text for a Tier-2 refusal, keyed by the
 #: ``citation_filter.PATTERNS`` labels. The old refusal named neither the kind
 #: nor a fix, so a model that hit it retried blindly: on the Ashton and Price
@@ -346,19 +382,15 @@ def evaluate(
         if first.remedy:
             detail = f"{detail} {first.remedy}"
         if first.marker_id == _PROVENANCE_EXEMPT_MARKER:
-            missing = _unverified_money(body, allowed_money)
-            detail = (
-                f"{first.reason} Not traceable to anything read this session: "
-                f"{', '.join(missing[:5])}"
-                f"{' and more' if len(missing) > 5 else ''}. Re-read the source "
-                "record that carries the figure, or remove it."
+            reason = untraced_refusal(first.marker_id, _unverified_money(body, allowed_money))
+        else:
+            reason = (
+                f"Refused: draft body contains a banned fabrication marker "
+                f"({first.marker_id}: {detail})"
             )
         return GateDecision(
             allowed=False,
-            reason=(
-                f"Refused: draft body contains a banned fabrication marker "
-                f"({first.marker_id}: {detail})"
-            ),
+            reason=reason,
             audit_action=AUDIT_BLOCK,
             tier="tier1_marker",
             marker_hits=hit_ids,
@@ -384,4 +416,5 @@ __all__ = [
     "AUDIT_BLOCK",
     "GateDecision",
     "evaluate",
+    "untraced_refusal",
 ]

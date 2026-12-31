@@ -641,7 +641,8 @@ def _content_floor(
 
 def _provenance(session_id: str, origin: Any) -> tuple[Any, Any]:
     """``(allowed_captions, allowed_money)``: what this session read off its
-    records, and the captions the firm wrote in the email this reply answers."""
+    records, the captions the firm wrote in the email this reply answers, and the money
+    in that email and in what we had sent in its thread."""
     # Provenance exemption — the SAME one the drafting path applies
     # (hermes-smd-trust/outbound.py). Case captions the agent READ from a
     # system of record this session are quotable; without them the two
@@ -672,6 +673,7 @@ def _provenance(session_id: str, origin: Any) -> tuple[Any, Any]:
     # The firm's own caption, in the email this reply answers (its subject,
     # body, quoted thread): not a fabrication (2026-12-15, shared.firm_captions).
     allowed_captions = firm_captions.quotable(allowed_captions, session_id, origin.message_id)
+    allowed_money = firm_captions.money_read(allowed_money, session_id)
     return allowed_captions, allowed_money
 
 
