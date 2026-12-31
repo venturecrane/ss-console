@@ -64,6 +64,11 @@ def read_json(path: Path, none: Any) -> Any:
         return none
 
 
+def text_of(path: Path) -> str:
+    """The file's words, "" where there is no file."""
+    return path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
+
+
 def fitted(name: str) -> str:
     """``name`` as one plain file name, cut to fit on disk with its ending kept: a real one was longer than allowed."""
     plain = Path(name.replace("\0", "")).name or "file"

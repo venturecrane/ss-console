@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from eight.plumbing import Seat, cost, ops
-from eight.plumbing.thread import ROW_ID, whole
+from eight.plumbing.thread import ROW_ID, text_of, whole
 
 STANDALONE, ROUTINE = "standalone", "routine"
 TAKEN, DELIVERED = "to_monitor", "already_delivered"
@@ -33,8 +33,7 @@ def _record(home: Path) -> Path:
 
 def route(home: Path) -> str:
     """``standalone`` for a request taken here, ``routine <entry>`` for a scheduled run, else ""."""
-    path = _record(home) / ROUTE
-    return path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+    return text_of(_record(home) / ROUTE).strip()
 
 
 def routine(home: Path) -> str:
@@ -63,8 +62,7 @@ def take(seat: Seat, home: Path, settings: dict[str, Any]) -> str:
 
 def conversation(home: Path) -> str:
     """The email conversation the request is in, as one word. One not known is a conversation of its own."""
-    path = home / CONVERSATION
-    return (path.read_text(encoding="utf-8").strip() if path.is_file() else "") or home.name
+    return text_of(home / CONVERSATION).strip() or home.name
 
 
 def main(argv: list[str] | None = None) -> int:

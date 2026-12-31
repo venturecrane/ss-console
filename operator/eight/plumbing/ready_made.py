@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from eight.plumbing import cost
-from eight.plumbing.thread import whole
+from eight.plumbing.thread import text_of, whole
 
 FOLDER, LOCK = "ready", "ready/lock"
 TRIES, ASK_S = 3, 900.0
@@ -104,8 +104,7 @@ def _begun(home: Path) -> list[dict[str, Any]]:
     cut short, or is still going)."""
     out = []
     for path in (home / FOLDER).glob("*.run"):
-        end = path.with_suffix(".end")
-        code = end.read_text(encoding="utf-8").strip() if end.is_file() else ""
+        code = text_of(path.with_suffix(".end")).strip()
         kept = json.loads(path.read_text(encoding="utf-8"))
         out.append({**kept, "run": path.stem, "worked": code == "0" if code else None})
     return sorted(out, key=lambda r: r["at"])
@@ -176,8 +175,7 @@ def _said(home: Path, entry: dict[str, Any], run: dict[str, Any], settings: dict
     if "status" in entry:
         text = _ask(entry["status"], home, settings).stdout
     else:
-        out = home / FOLDER / f"{run['run']}.out"
-        text = out.read_text(encoding="utf-8", errors="replace") if out.is_file() else ""
+        text = text_of(home / FOLDER / f"{run['run']}.out")
     lines = [line.strip() for line in text.splitlines() if line.strip()]
     return f"It says: {lines[-1]}" if lines else "It left no word."
 

@@ -17,7 +17,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from eight.plumbing.thread import whole
+from eight.plumbing.thread import text_of, whole
 
 LIMIT, RUNS = "cap_usd", "worker-runs"
 #: What a request may cost where the firm's settings name no ``limit_usd``: today's (handover_job.py ``DEFAULT_CAP_USD``).
@@ -125,8 +125,7 @@ def beside(home: Path, kinds: Iterable[str]) -> float:
     conversation: half of what that lead's newest run was given (``runs/<n>.given``), less what runs of these kinds on
     its requests (``homes``) took since it began (``runs/<n>.since``). No bound where none ran; 0 when it does not read."""
     try:
-        at = home / "conversation"
-        key = re.sub(r"[^a-z0-9:]", "", at.read_text(encoding="utf-8")) if at.exists() else ""
+        key = re.sub(r"[^a-z0-9:]", "", text_of(home / "conversation"))
         lead = home.parent.parent / "state" / "monitor" / f"lead-{key or home.name}"
         newest = max((int(p.stem) for p in (lead / "runs").glob("*.given") if p.stem.isdigit()), default=None)
         if newest is None:

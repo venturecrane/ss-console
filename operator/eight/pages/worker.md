@@ -123,6 +123,20 @@ and say what you changed. Code lists every change to the Checker. A line that
 says the work was not saved also says what to do: do that, even if it means
 starting over.
 
+## Papers that came in after the work was saved
+
+The documents are saved and the reply is written. The papers named to you came
+in, or changed, after the matter was last listed. `fetch` and read each; your
+note says what the work took from one that changed. Read nothing else. Make no
+document and change none.
+
+Go through the reply sentence by sentence. Put right, in the fewest words, each
+one a paper makes untrue: a paper said not to be there that now is, a date, a
+count. Leave the rest word for word. If a saved document now says something a
+paper shows is wrong, say so near the top: which document, what it says, what
+the paper shows, and that it was made without that paper. Step 16 holds for
+every word you add. If nothing is touched, change nothing.
+
 ## The hand-back
 
 One JSON file. New documents:

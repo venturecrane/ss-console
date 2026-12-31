@@ -17,6 +17,7 @@ from tasks.wording_rules_store import KINDS, NAMED_IN_RULE, OPERATOR_EMAILS
 from operator_connector_sdk.library import pick, roster, voice  # pyright: ignore[reportMissingImports] - the jobs venv's
 
 from eight.plumbing import LIBRARY, REQUEST_DIR, RULES, Row, Seat, later, ops
+from eight.plumbing.thread import text_of
 
 SETTING, SPECS, ROSTER = "firm_standard_attorney", "specs/", f"{Path(roster.DEFAULT_DIR).name}/{roster.FILE_NAME}"
 WORDING, LAYOUT = (f"{SPECS}classes/work_product/{n}.json" for n in ("wording", "layout"))
@@ -80,8 +81,7 @@ def _whose(seat: Seat, home: Path, row: Row, who: str, people: dict[str, set[str
     if who and people:
         fits = [n for n in people if _fits(who, n)]
         return one(fits[0], "named with --for") if len(fits) == 1 else Whose(hold="not_one_person")
-    path = home / REQUEST_DIR / "request.txt"
-    head, _, body = (path.read_text(encoding="utf-8", errors="replace") if path.is_file() else "").partition("\n")
+    head, _, body = text_of(home / REQUEST_DIR / "request.txt").partition("\n")
     wrote = set(re.findall(r"[^\s<>:,;]+@[^\s<>,;]+", head.casefold()))
     if sender := next((n for n, emails in people.items() if emails & wrote), ""):
         return one(sender, "the person who sent it")

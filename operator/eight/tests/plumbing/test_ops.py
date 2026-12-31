@@ -54,8 +54,7 @@ def test_each_call_has_its_function_and_sends_what_the_contract_names(op: str) -
         assert [n + "?" * (p.default is not p.empty) for n, p in takes.items()][1:] == OPS[op].args.split()
     seat = Says({"ok": False, "error": "a_refusal"})
     assert getattr(ops, op)(seat, **needed(op)) == {"ok": False, "error": "a_refusal"}
-    said = {"make_folder": {"parent_id": ""}, "handover_prefer": {"about": "wording"}}
-    assert seat.asked == [(op, needed(op) | said.get(op, {}))]  # any other optional one left alone is not sent
+    assert seat.asked == [(op, needed(op))]  # an optional one left alone is not sent
 
 
 def test_a_claim_moved_says_when_and_nothing_else() -> None:

@@ -37,6 +37,11 @@ WORKER = f"""
 Leave the documents in {{work}}/, your note of where each fact came from in {{work}}/sources.md, and the hand-back, in the
 form your page ends with, in {{work}}/result.json. Code saves and sends it.
 {_CAN_GO}"""
+SINCE = """
+Do only the part of your page headed "Papers that came in after the work was saved". The papers are the rows of
+{home}/saves/since.json, the documents are named in {work}/result.json, and your note is {work}/sources.md.
+If the reply changes, write the whole of it, as it is to go, in {work}/corrected-reply.txt, and change no other file.
+End with one last line, this and no more: REPLY: AS IT IS or REPLY: CORRECTED"""
 CHECKER = """
 The work is {work}/result.json (the reply, and the path of each document), with the Worker's sources in sources.md.
 Change nothing. Start a line with WRONG for a finding that is WRONG and stands, and for nothing else.

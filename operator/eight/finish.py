@@ -2,7 +2,7 @@
 work readied, saved once (save.py), replied to once (reply.py).
 
 In this order: what was written since the Lead read is looked for, once; the documents are stripped and accepted; the
-request is staged, saved, read back and replied to. An email that comes after the first receipt is the next request's."""
+request is staged, saved, read back, looked over (reply.py) and replied to. An email after a receipt is the next one's."""
 
 from __future__ import annotations
 
@@ -93,12 +93,6 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         self.rec.save(tasks=[t["id"] for t in row.raw["tasks"]])  # the Lead's: no `thread` of another agent adds to it
         return "ok" if thread.lay(self.seat, self.rec.home, row, lambda _line: None) else "mailbox_unread"
 
-    def busy(self) -> bool:
-        return ready_made.awaited(self.rec.home, self.settings)
-
-    def reserve(self, least: float) -> tuple[Path, float] | None:
-        return cost.reserve(self.rec.home, "eight", 0.5, least=least)
-
     # -- the endings that send nothing ---------------------------------------------------------------------------------
 
     def quiet(self, answered_by: str = "") -> str:
@@ -126,33 +120,28 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
 
     def sent_back(self, by: str = SAID) -> str:
         """What the last try told the Worker to fix; "" when it is SMD's. ``by`` FOR_SMD: whatever it said."""
-        said = self.rec.home / by
-        return said.read_text(encoding="utf-8") if said.is_file() else ""
-
-    def nothing_made(self) -> bool:
-        """The Worker's own word that it could not make the document: a hand-back with no files that is no answer."""
-        result = self.rec.result()
-        return bool(result) and result.get("form") != "answer" and not result.get("files")
+        return thread.text_of(self.rec.home / by)
 
     def _saved(self) -> dict[str, Any]:
         """The reply's record, every file it names saved and read back."""
         home, owed = self.rec.home, self.rec.row
         row = self._row()
-        if save.began(home):
+        if save.began(home) or (home / reply.SINCE).exists():
             plan = save.load(home / save.PLAN)
         else:
             self._nothing_new(row)
             plan = self._readied(row)
-            ids = self.rec.state.get("tasks", []) if "tasks" in row.supports else []
-            if (got := ops.handover_stage(self.seat, owed_id=owed, tasks=ids)).get("error") == "new_task":
+            ids = "tasks" in row.supports and self.rec.state.get("tasks")
+            got = ops.handover_stage(self.seat, owed_id=owed, **({"tasks": ids} if ids else {}))
+            if got.get("error") == "new_task":
                 raise Stop(NEW_EMAIL)  # one was put on the request since: the Lead has not read it
             asked(got)  # from here the seat puts nothing more on it and lets nobody set another matter
             if any(t["matter_id"] != was["matter_id"] for t, was in zip(self._row().raw["tasks"], row.raw["tasks"])):
                 raise Stop("seat_error_matter_set_meanwhile")  # nothing is saved: the next try takes it as it is
             save.keep(home / save.PLAN, plan)
         done = save.save_all(home, self.seat, plan)
-        return {**plan["accepted"], "owed_id": owed, "form": plan["form"], "files": done, "answer": [],
-                "message": plan["message"]}  # fmt: skip
+        record = {"owed_id": owed, "form": plan["form"], "files": done, "answer": [], "message": plan["message"]}
+        return reply.true_now(self.rec, self.seat, row, plan["accepted"] | record)
 
     def _nothing_new(self, row: Row) -> None:
         """No email, and no reply of ours, that the Lead has not read: one goes back to it. A reply it has read is no bar:

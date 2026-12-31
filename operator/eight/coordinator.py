@@ -20,8 +20,8 @@ from pathlib import Path
 
 from records_contract import first_copy
 
-from eight import agents, changes, finish
-from eight.asks import AGAIN, CHECKER, LEAD, LINE, WORKER, ending
+from eight import agents, changes, finish, reply, save
+from eight.asks import AGAIN, CHECKER, LEAD, LINE, SINCE, WORKER, ending
 from eight.finish import Route
 from eight.plumbing import PAUSED, Seat, files, ready_made, take
 from eight.plumbing.seat import error_code
@@ -85,15 +85,16 @@ class Coordinator:
     def step(self, name: str, page: str, own: str, *given: tuple[str, str]) -> str:
         said = self.rec.state["said"]
         if name not in said:
-            self.wait(self.route.busy)  # left going, and the work needs it
+            self.wait(lambda: ready_made.awaited(self.rec.home, self.route.settings))  # the work needs what is going
             self.rec.save(step=name, stopped="")
             code = self.settled(self.route.ours)
             if code != "ok":
                 raise ForSmd(code, "The Operator would not give the request to the workspace.")
             told = brief(self.rec, self.route.TOOLS, page, own, *given)
-            words = agents.run(self.rec, self.route, name, told)
+            words = agents.run(self.rec, name, told)
             self.rec.save(said={**said, name: words})
-        if page == "worker.md" and self.route.nothing_made():
+        made = self.rec.result() if page == "worker.md" else {}
+        if made and made.get("form") != "answer" and not made.get("files"):  # the Worker's own word that it could not
             raise ForSmd("not_made", "The Worker could not make the document. Its words are in the record.")
         return self.rec.state["said"][name]
 
@@ -176,7 +177,10 @@ class Coordinator:
             if told := self.rec.state.get("refused"):
                 self.fix(plan, told, " refused")
             self.rec.save(step="finish", stopped="")
-            code = self.settled(self.route.finish)
+            if (code := self.settled(self.route.finish)) == reply.PAPERS_SINCE:
+                written = ("The reply, as it is to go", save.load(self.rec.home / save.PLAN)["message"])
+                self.step(reply.LAST_LOOK, "worker.md", SINCE, written)
+                code = self.settled(self.route.finish)
             if told or not (back := self.route.sent_back()):
                 return code
             self.rec.save(refused=back)

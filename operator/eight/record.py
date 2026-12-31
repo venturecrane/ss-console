@@ -22,7 +22,7 @@ from typing import Any
 
 from eight import save
 from eight.plumbing import PAUSED, cost, ready_made, take
-from eight.plumbing.thread import ROW_ID, read_json, whole
+from eight.plumbing.thread import ROW_ID, read_json, text_of, whole
 
 ROW = re.compile(ROW_ID.pattern + "$")
 SLUG_FILE = Path("/etc/smd-ops-workspace")
@@ -30,8 +30,7 @@ SLUG_FILE = Path("/etc/smd-ops-workspace")
 
 def slug() -> str:
     """The workspace's name, as bin/ops-monitor reads it."""
-    given = os.environ.get("OPS_WORKSPACE_SLUG", "")
-    return given or (SLUG_FILE.read_text(encoding="utf-8").strip() if SLUG_FILE.is_file() else "")
+    return os.environ.get("OPS_WORKSPACE_SLUG", "") or text_of(SLUG_FILE).strip()
 
 
 @dataclass

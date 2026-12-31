@@ -365,7 +365,7 @@ def test_a_long_wait_for_a_run_reads_the_request_every_ten_minutes(own: Stand, m
     own.makes()
     waits, reads, asked = [0], list[int](), finish.Route.ours
 
-    def busy(_self: finish.Route) -> bool:
+    def going(_home: Path, _settings: dict[str, Any]) -> bool:
         waits[0] += 1
         return waits[0] <= 35
 
@@ -373,7 +373,7 @@ def test_a_long_wait_for_a_run_reads_the_request_every_ten_minutes(own: Stand, m
         reads.append(waits[0])
         return asked(self)
 
-    monkeypatch.setattr(finish.Route, "busy", busy)
+    monkeypatch.setattr(coordinator.ready_made, "awaited", going)
     monkeypatch.setattr(finish.Route, "ours", ours)
     assert own.go() == "filed"
     assert [n for n in reads if n < 36] == [10, 20, 30]

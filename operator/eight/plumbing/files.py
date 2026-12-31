@@ -20,7 +20,7 @@ from tasks.matter.store import PageStore  # pyright: ignore[reportMissingImports
 from records_contract import first_copy
 
 from eight.plumbing import CASE_FILES, CUT_OFF, LISTING, NOTHING_SENT, PAGES, UNREACHABLE, Row, Seat, ops
-from eight.plumbing.thread import Say, again, fitted, read_json, whole
+from eight.plumbing.thread import Say, again, fitted, read_json, text_of, whole
 
 FOUND = "case-files/matters.txt"
 OF_MATTER = "case-files/of-matter"  # which matter the files here are of
@@ -266,8 +266,7 @@ def _few(text: str) -> bool:
 
 
 def _by_agent(page: Path) -> bool:
-    head = page.read_text(encoding="utf-8", errors="replace").partition("\n")[0] if page.is_file() else ""
-    return head.endswith(f"| {BY_AGENT} ===")
+    return text_of(page).partition("\n")[0].endswith(f"| {BY_AGENT} ===")
 
 
 def save(home: Path, row: Row, fid: str, page: str, reading: Path, say: Say) -> bool:

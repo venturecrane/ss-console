@@ -31,6 +31,14 @@ sees one Operator. When the work is done it saves each document once in the
 client's system, a later draft as a new version of the file it came from, sends
 one reply in the same conversation, and never sends a second.
 
+Between the last save and the reply it lists the matter once more. When a paper
+of anyone else's has come in or changed since an agent last listed it, another
+request's saved work included, the Worker reads those papers and puts right what
+they make untrue in the reply, once (`reply.py` `true_now`). A document already
+saved stays as it is: when a paper shows it is wrong, the reply says so. An email
+that comes during that look is the next request's. If the list cannot be had, the
+reply goes as it was written, and `last_look` in the request's record says why.
+
 The reply can carry papers that are already in the matter's file. The Worker
 names each one, with its pages, and before the reply is kept the seat says
 whether each can go (`attach.py`). One that cannot goes back to the Worker once,
