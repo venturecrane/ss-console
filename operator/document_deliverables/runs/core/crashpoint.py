@@ -39,32 +39,32 @@ _counts: dict[tuple[str, int], int] = {}
 
 def parse(spec: str) -> tuple[str, int, int]:
     """(point, job, ordinal) of a ``<point>:<job>:<ordinal>`` spec. Anything else is refused, never ignored."""
-    point, job, ordinal = spec.split(":")
-    if point not in POINTS or not job.isdigit() or not ordinal.isdigit() or int(ordinal) < 1:
+    point, task, ordinal = spec.split(":")
+    if point not in POINTS or not task.isdigit() or not ordinal.isdigit() or int(ordinal) < 1:
         raise ValueError(f"{ENV}={spec!r} is not <point>:<job>:<ordinal>")
-    return point, int(job), int(ordinal)
+    return point, int(task), int(ordinal)
 
 
-def hit(point: str, job_id: int) -> None:
+def hit(point: str, task_id: int) -> None:
     if point not in POINTS:
         raise ValueError(f"{point!r} is not a crash point")
     spec = os.environ.get(ENV, "")
     if not spec:
         return
-    n = _counts[(point, job_id)] = _counts.get((point, job_id), 0) + 1
+    n = _counts[(point, task_id)] = _counts.get((point, task_id), 0) + 1
     if spec == "record":
         with open(os.environ[LOG_ENV], "a", encoding="utf-8") as fh:
-            fh.write(f"{point}:{job_id}:{n}\n")
+            fh.write(f"{point}:{task_id}:{n}\n")
         return
-    if parse(spec) == (point, job_id, n):
+    if parse(spec) == (point, task_id, n):
         os._exit(KILL_CODE)
 
 
-def arm(point: str, job_id: int, ordinal: int) -> None:
+def arm(point: str, task_id: int, ordinal: int) -> None:
     """Arm a kill at the ordinal-th time ``job_id`` reaches ``point`` from now on (the harness's KillAt)."""
-    os.environ[ENV] = f"{point}:{job_id}:{ordinal}"
+    os.environ[ENV] = f"{point}:{task_id}:{ordinal}"
     parse(os.environ[ENV])
-    _counts[(point, job_id)] = 0
+    _counts[(point, task_id)] = 0
 
 
 def reset() -> None:

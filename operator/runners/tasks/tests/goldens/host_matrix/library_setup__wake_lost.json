@@ -101,9 +101,9 @@
           "TASKS_PRICING_JSON": "<TMP>/seat/pricing.json",
           "TASKS_SEAT": "client"
         },
-        "job_id": "<ULID1>",
-        "lane": "drafting",
-        "pidfile": "<TMP>/seat/run/drafting-child.pid"
+        "pidfile": "<TMP>/seat/run/drafting-child.pid",
+        "task_id": "<ULID1>",
+        "work_kind": "drafting"
       }
     ],
     "daemon": {
@@ -124,7 +124,7 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [],
     "readers": {
@@ -227,7 +227,7 @@
         },
         "request": {
           "action": "drafting_task_status",
-          "job_id": "<ULID1>"
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -257,8 +257,8 @@
         "request": {
           "action": "drafting_task_record",
           "fields": {},
-          "job_id": "<ULID1>",
-          "state": "running"
+          "state": "running",
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -301,8 +301,8 @@
               "setup_outcome": "proposed"
             }
           },
-          "job_id": "<ULID1>",
-          "state": "delivered"
+          "state": "delivered",
+          "task_id": "<ULID1>"
         }
       }
     ]
@@ -331,7 +331,7 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": ["WARNING tasks.daemon wake for <ULID1> failed (status 500), attempt 1/5"],
     "readers": {
@@ -406,7 +406,7 @@
       {
         "reply": {
           "channel": "agentmail",
-          "expected_key": "drafting_job:<ULID1>:1:delivered",
+          "expected_key": "drafting_task:<ULID1>:1:delivered",
           "holds": 0,
           "ok": true,
           "replies": [],
@@ -414,8 +414,8 @@
         },
         "request": {
           "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "drafting_job",
+          "kind": "drafting_task",
+          "task_id": "<ULID1>",
           "thread": true
         }
       }
@@ -445,7 +445,7 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": ["WARNING tasks.daemon wake for <ULID1> failed (status 500), attempt 2/5"],
     "readers": {
@@ -520,7 +520,7 @@
       {
         "reply": {
           "channel": "agentmail",
-          "expected_key": "drafting_job:<ULID1>:1:delivered",
+          "expected_key": "drafting_task:<ULID1>:1:delivered",
           "holds": 0,
           "ok": true,
           "replies": [],
@@ -528,8 +528,8 @@
         },
         "request": {
           "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "drafting_job",
+          "kind": "drafting_task",
+          "task_id": "<ULID1>",
           "thread": true
         }
       }
@@ -559,7 +559,7 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": ["WARNING tasks.daemon wake for <ULID1> failed (status 500), attempt 3/5"],
     "readers": {
@@ -634,7 +634,7 @@
       {
         "reply": {
           "channel": "agentmail",
-          "expected_key": "drafting_job:<ULID1>:1:delivered",
+          "expected_key": "drafting_task:<ULID1>:1:delivered",
           "holds": 0,
           "ok": true,
           "replies": [],
@@ -642,8 +642,8 @@
         },
         "request": {
           "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "drafting_job",
+          "kind": "drafting_task",
+          "task_id": "<ULID1>",
           "thread": true
         }
       }
@@ -673,7 +673,7 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": ["WARNING tasks.daemon wake for <ULID1> failed (status 500), attempt 4/5"],
     "readers": {
@@ -748,7 +748,7 @@
       {
         "reply": {
           "channel": "agentmail",
-          "expected_key": "drafting_job:<ULID1>:1:delivered",
+          "expected_key": "drafting_task:<ULID1>:1:delivered",
           "holds": 0,
           "ok": true,
           "replies": [],
@@ -756,8 +756,8 @@
         },
         "request": {
           "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "drafting_job",
+          "kind": "drafting_task",
+          "task_id": "<ULID1>",
           "thread": true
         }
       }
@@ -805,7 +805,7 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [
       "WARNING tasks.daemon wake for <ULID1> failed (status 500), attempt 5/5",
@@ -883,7 +883,7 @@
       {
         "reply": {
           "channel": "agentmail",
-          "expected_key": "drafting_job:<ULID1>:1:delivered",
+          "expected_key": "drafting_task:<ULID1>:1:delivered",
           "holds": 0,
           "ok": true,
           "replies": [],
@@ -891,8 +891,8 @@
         },
         "request": {
           "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "drafting_job",
+          "kind": "drafting_task",
+          "task_id": "<ULID1>",
           "thread": true
         }
       },
@@ -933,8 +933,8 @@
               "wake_failed": true
             }
           },
-          "job_id": "<ULID1>",
-          "state": "delivered"
+          "state": "delivered",
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -977,13 +977,13 @@
         },
         "request": {
           "action": "drafting_task_status",
-          "job_id": "<ULID1>"
+          "task_id": "<ULID1>"
         }
       },
       {
         "reply": {
           "job_reason": "",
-          "key": "drafting_job:<ULID1>:1:delivered",
+          "key": "drafting_task:<ULID1>:1:delivered",
           "ok": true,
           "outcome": "failed",
           "state": "delivered",
@@ -992,8 +992,8 @@
         },
         "request": {
           "action": "task_note_send",
-          "job_id": "<ULID1>",
-          "kind": "drafting_job"
+          "kind": "drafting_task",
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -1006,8 +1006,8 @@
           "attempt": 1,
           "code": "wake_lost",
           "detail": "the DELIVER wake failed every attempt (status 500); nobody was told",
-          "job_id": "<ULID1>",
-          "lane": "drafting"
+          "task_id": "<ULID1>",
+          "work_kind": "drafting"
         }
       }
     ]
@@ -1040,7 +1040,7 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [],
     "readers": {

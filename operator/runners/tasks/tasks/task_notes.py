@@ -68,9 +68,9 @@ logger = logging.getLogger("tasks.daemon")
 #: Each lane whose stops page here: its reply kind and the verb that reads its
 #: job row ("" reads it through the lane's own ``broker.status``).
 WORK_KINDS = {
-    "drafting": ("drafting_job", "drafting_task_status"),
-    "medchron": ("medchron_job", ""),
-    "litigation": ("litigation_job", "litigation_task_status"),
+    "drafting": ("drafting_task", "drafting_task_status"),
+    "medchron": ("medchron_task", ""),
+    "litigation": ("litigation_task", "litigation_task_status"),
 }
 #: The lanes whose delivered reply the broker sends in code on a lost wake
 #: (broker ``reply_text.CODE_SENT_KINDS``).
@@ -86,15 +86,15 @@ REASON_MAX = 300
 LITIGATION_FIRM_HOLDS = frozenset({"nothing_in_scope", "staff_unresolved", "requester_unresolved"})
 
 
-def stop_class(row: dict[str, Any], lane: str = "") -> str:
+def stop_class(row: dict[str, Any], work_kind: str = "") -> str:
     """The class the page names (mirrors broker ``stop_note``; the broker's own
     answer is the rule for what is sent, this only labels the page)."""
     state = str(row.get("state") or "")
     reason = str(row.get("reason") or "")
-    if state == "held" and lane == "litigation":
+    if state == "held" and work_kind == "litigation":
         from .proof import holds
 
-        cls = holds.classify(lane, reason)[0]
+        cls = holds.classify(work_kind, reason)[0]
         return f"held_firm_cause, {cls}" if cls in LITIGATION_FIRM_HOLDS else "held"
     if state == "failed":
         return "review_held" if reason.startswith(("review_held", "refused: review_held")) else "failed"
@@ -105,46 +105,46 @@ def stop_class(row: dict[str, Any], lane: str = "") -> str:
     return state or "unknown"
 
 
-def _paged_already(lane: str, row: dict[str, Any]) -> bool:
+def _paged_already(work_kind: str, row: dict[str, Any]) -> bool:
     """The stop already raised its own alert when it was recorded
     (``proof/watch.settle``): a hold whose class pages under its own code, or a
     reason that starts with a code settle pages. One page per stop (Law 11)."""
     from .proof import holds, watch
 
     reason = str(row.get("reason") or "")
-    if row.get("state") == "held" and holds.classify(lane, reason)[1] is not None:
+    if row.get("state") == "held" and holds.classify(work_kind, reason)[1] is not None:
         return True
     return any(reason.startswith((c, f"refused: {c}")) for c in watch._REASON_CODES)
 
 
-def _page_hand_finish(d: Any, job_id: str, kind: str, row: dict[str, Any], why: str) -> None:
+def _page_hand_finish(d: Any, task_id: str, kind: str, row: dict[str, Any], why: str) -> None:
     """The page for a job nothing takes: the lane gate's words first, under a key of its own, so an earlier page
     that it was waiting does not stand in for this one."""
     from .proof import watch
 
     state = str(row.get("state") or "?")
     detail = f"{state} ({stop_class(row, d.WORK_KIND)}): {why}; {NOT_TOLD}"
-    watch.alert(d, job_id, "job_stopped", detail[:ALERT_MAX], unit=f"{kind}:{job_id}:{state}:hand_finish")
+    watch.alert(d, task_id, "task_stopped", detail[:ALERT_MAX], unit=f"{kind}:{task_id}:{state}:hand_finish")
 
 
-def _page_stopped(d: Any, job_id: str, kind: str, row: dict[str, Any], why: str, recorded: dict[str, Any]) -> None:
+def _page_stopped(d: Any, task_id: str, kind: str, row: dict[str, Any], why: str, recorded: dict[str, Any]) -> None:
     from .proof import watch
 
     work_kind = getattr(d, "WORK_KIND", "")
     if recorded and _paged_already(work_kind, {**row, **{k: v for k, v in recorded.items() if v}}):
         return
     state = str(row.get("state") or "?")
-    attempt = row.get("attempt") or watch._attempt(d, job_id)
-    key = f"{kind}:{job_id}:{attempt}:{state}"  # broker reply_binding.reply_key
+    attempt = row.get("attempt") or watch._attempt(d, task_id)
+    key = f"{kind}:{task_id}:{attempt}:{state}"  # broker reply_binding.reply_key
     reason = str(row.get("reason") or why)[:REASON_MAX]
-    nxt = _drafting_next(d, job_id, row) if work_kind == "drafting" else ""
+    nxt = _drafting_next(d, task_id, row) if work_kind == "drafting" else ""
     head, tail = f"{state} ({stop_class(row, work_kind)}): ", f"; {NOT_TOLD}"
     if nxt:
         # The reason first, then what SMD does next, inside what the broker keeps
         # of an alert (ALERT_MAX); the full detail is in smd-needs.json.
         tail = f"; next: {nxt}{tail}"
         reason = reason[: max(60, ALERT_MAX - len(head) - len(tail))]
-    watch.alert(d, job_id, "job_stopped", f"{head}{reason}{tail}", unit=key)
+    watch.alert(d, task_id, "task_stopped", f"{head}{reason}{tail}", unit=key)
 
 
 def owed_sets(rows: Any) -> list[str]:
@@ -162,7 +162,7 @@ def owed_sets(rows: Any) -> list[str]:
     return out
 
 
-def tell_owed(d: Any, job_id: str, rows: Any) -> bool:
+def tell_owed(d: Any, task_id: str, rows: Any) -> bool:
     """A delivered response job with sets SMD still owes: page SMD once per
     owed list (``served_owed``), naming each. Work health lists it until SMD
     records each set and the attorney is told (``drafting/deliver_by_smd.py
@@ -176,7 +176,7 @@ def tell_owed(d: Any, job_id: str, rows: Any) -> bool:
         return False
     detail = f"{len(owed)} owed by SMD: " + "; ".join(owed)
     unit = "owed:" + hashlib.sha256("|".join(owed).encode("utf-8")).hexdigest()[:12]
-    return watch.alert(d, job_id, "served_owed", detail[:ALERT_MAX], unit=unit)
+    return watch.alert(d, task_id, "served_owed", detail[:ALERT_MAX], unit=unit)
 
 
 #: What the broker keeps of an alert's detail (``workspace_broker.delivery_proof.DETAIL_MAX``).
@@ -205,7 +205,7 @@ DRAFTING_NEXT = {
 }
 
 
-def _drafting_next(d: Any, job_id: str, row: dict[str, Any]) -> str:
+def _drafting_next(d: Any, task_id: str, row: dict[str, Any]) -> str:
     """What SMD does next for a drafting stop before spend, about 80
     characters with the rule count in the job dir's smd-needs.json; "" for
     every other stop (a held ``request_incomplete`` pages SMD with its reason; the firm is told nothing)."""
@@ -214,7 +214,7 @@ def _drafting_next(d: Any, job_id: str, row: dict[str, Any]) -> str:
         return ""
     line = DRAFTING_NEXT[code]
     try:
-        note = json.loads((Path(d.task_dir(job_id)) / "smd-needs.json").read_text(encoding="utf-8"))
+        note = json.loads((Path(d.task_dir(task_id)) / "smd-needs.json").read_text(encoding="utf-8"))
         rules = len((note.get("wording_rules") or {}).get("rules") or [])
         line += f" (smd-needs.json, {rules} rules)"
     except (OSError, ValueError, AttributeError, TypeError):
@@ -226,30 +226,30 @@ def _drafting_next(d: Any, job_id: str, row: dict[str, Any]) -> str:
 ASKED_HOLDS = frozenset({"awaiting_go", "case_unresolved", "staff_unresolved"})
 
 
-def asks(lane: str, row: dict[str, Any]) -> bool:
+def asks(work_kind: str, row: dict[str, Any]) -> bool:
     """A staff reassignment's question to the person who asked: the broker sends it, and SMD is paged only when it
     did not go."""
     from .proof import holds
 
-    if lane != "litigation" or row.get("state") != "held" or row.get("report") != "reassign":
+    if work_kind != "litigation" or row.get("state") != "held" or row.get("report") != "reassign":
         return False
-    return holds.classify(lane, row.get("reason"))[0] in ASKED_HOLDS
+    return holds.classify(work_kind, row.get("reason"))[0] in ASKED_HOLDS
 
 
-def _send_reply(d: Any, job_id: str, kind: str, why: str) -> str:
+def _send_reply(d: Any, task_id: str, kind: str, why: str) -> str:
     """The broker sends the job's reply in code: a delivered job whose turn is gone, or a reassignment's question."""
     from .broker_client import BrokerError
     from .proof import watch
 
     try:
-        resp = watch._client(d)._request({"action": "task_note_send", "kind": kind, "job_id": job_id})
+        resp = watch._client(d)._request({"action": "task_note_send", "kind": kind, "task_id": task_id})
     except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-        logger.error("%s job %s: could not ask for its reply (%s): %s", d.WORK_KIND, job_id, why, exc)
+        logger.error("%s job %s: could not ask for its reply (%s): %s", d.WORK_KIND, task_id, why, exc)
         return FAILED
     return str(resp.get("outcome") or FAILED)
 
 
-def tell(d: Any, job_id: str, *, why: str, recorded: dict[str, Any] | None = None, hand_finish: bool = False) -> str:
+def tell(d: Any, task_id: str, *, why: str, recorded: dict[str, Any] | None = None, hand_finish: bool = False) -> str:
     """A stopped job (held, failed, waiting): page SMD once and send the
     requester NOTHING. A delivered job (a lost wake): have the broker send its
     reply in code. Returns the outcome (``sent``, ``already_sent``,
@@ -263,31 +263,31 @@ def tell(d: Any, job_id: str, *, why: str, recorded: dict[str, Any] | None = Non
 
     name = getattr(d, "WORK_KIND", "")
     work_kind = WORK_KINDS.get(name) or (
-        (work_kinds.KIND_TASK_KIND.get(name, f"{name}_job"), "") if hand_finish else None
+        (work_kinds.KIND_TASK_KIND.get(name, f"{name}_task"), "") if hand_finish else None
     )
     if work_kind is None or watch.in_proof_run(d):
         return NOT_OWED
     kind, status_verb = work_kind
     try:
         if status_verb:
-            row = watch._client(d)._request({"action": status_verb, "job_id": job_id}).get("job") or {}
+            row = watch._client(d)._request({"action": status_verb, "task_id": task_id}).get("job") or {}
         else:
-            row = d.broker.status(job_id) or {}
+            row = d.broker.status(task_id) or {}
     except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-        logger.error("%s job %s: could not read the job (%s): %s", d.WORK_KIND, job_id, why, exc)
-        watch.alert(d, job_id, "job_stopped", f"{why}; the job could not be read; nothing was sent: {exc}")
+        logger.error("%s job %s: could not read the job (%s): %s", d.WORK_KIND, task_id, why, exc)
+        watch.alert(d, task_id, "task_stopped", f"{why}; the job could not be read; nothing was sent: {exc}")
         return FAILED
     if row.get("state") == "delivered":
-        outcome = _send_reply(d, job_id, kind, why) if d.WORK_KIND in DELIVERED_IN_CODE else NOT_OWED
-    elif asks(name, row) and (outcome := _send_reply(d, job_id, kind, why)) in ("sent", "already_sent"):
+        outcome = _send_reply(d, task_id, kind, why) if d.WORK_KIND in DELIVERED_IN_CODE else NOT_OWED
+    elif asks(name, row) and (outcome := _send_reply(d, task_id, kind, why)) in ("sent", "already_sent"):
         pass
     elif hand_finish:
-        _page_hand_finish(d, job_id, kind, row, why)
+        _page_hand_finish(d, task_id, kind, row, why)
         outcome = NOT_OWED
     else:
-        _page_stopped(d, job_id, kind, row, why, recorded or {})
+        _page_stopped(d, task_id, kind, row, why, recorded or {})
         outcome = NOT_OWED
-    logger.info("%s job %s: %s (%s)", d.WORK_KIND, job_id, outcome, why)
+    logger.info("%s job %s: %s (%s)", d.WORK_KIND, task_id, outcome, why)
     return outcome
 
 

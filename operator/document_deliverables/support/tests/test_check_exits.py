@@ -52,7 +52,7 @@ def test_a_row_a_person_holds_is_noted_never_a_silent_pass(tmp_path: Path, world
     (tmp_path / "inbox").mkdir()
     (tmp_path / "inbox" / "task-hand.md").write_text("Look at owed-7 by hand.")
     model = Model(lambda u, r: {"findings": []})
-    _unread(run(home, [file_of(doc(*LETTER))], model, CLAIMS, lane="drafting"), check_exits.HELD)
+    _unread(run(home, [file_of(doc(*LETTER))], model, CLAIMS, work_kind="drafting"), check_exits.HELD)
     assert model.calls == []
 
 
@@ -113,7 +113,7 @@ def test_the_lead_reads_the_note_and_verify_skipped_in_check_json(tmp_path: Path
     result = {"form": "new_document", "message": "Attached is Opposition.docx",
               "files": [{"path": str(letter), "name": "Opposition.docx"}], **CLAIMS}  # fmt: skip
     result_check.run(
-        home, {"id": "owed-7", "matter_id": "m-1", "envelope": {"lane": "drafting"}}, result, owed="owed-7"
+        home, {"id": "owed-7", "matter_id": "m-1", "envelope": {"work_kind": "drafting"}}, result, owed="owed-7"
     )
     got = json.loads((home / result_check.CHECK_JSON).read_text())
     assert "verify" in got["skipped"]

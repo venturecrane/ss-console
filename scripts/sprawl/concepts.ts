@@ -203,8 +203,8 @@ function python(files: SourceFile[], ...roots: string[]): SourceFile[] {
 const RUNNER = 'operator/runners/tasks/tasks/'
 const BROKER = 'operator/workspace_broker/'
 
-/** A method `run_job` or `tick` defined on a class (indented `def name(self`). */
-const HOST_LOOP = /^\s+def (run_job|tick)\(self\b/
+/** A method `run_task` or `tick` defined on a class (indented `def name(self`). */
+const HOST_LOOP = /^\s+def (run_task|tick)\(self\b/
 
 /** A function that reads a task's verdict: read_verdict, read_verdicts, finished_verdict,
  * or a bare `read(` in a file that names verdict.json. */
@@ -215,8 +215,8 @@ function readsVerdicts(code: string[]): boolean {
   return code.some((l) => /^def read\(/.test(l)) && code.some((l) => l.includes('verdict.json'))
 }
 
-/** A task ledger: a method recording a task's transition, `def record(self, job_id`. */
-const LEDGER_RECORD = /^\s+def record\(self, job_id\b/
+/** A task ledger: a method recording a task's transition, `def record(self, task_id`. */
+const LEDGER_RECORD = /^\s+def record\(self, task_id\b/
 
 /** A kind's firm-settings loader: it declares its own `*ConfigError` and a `def load(`. */
 function loadsFirmSettings(code: string[]): boolean {
@@ -295,7 +295,7 @@ function joinSites(files: SourceFile[]): string[] {
 export const CONCEPTS: Concept[] = [
   {
     id: 'kind-host-loops',
-    rule: 'Non-test Python file under operator/runners/tasks/tasks/ defining a `run_job(self` or `tick(self` method.',
+    rule: 'Non-test Python file under operator/runners/tasks/tasks/ defining a `run_task(self` or `tick(self` method.',
     target: '1 task host plus per-kind hooks',
     instances: (files) =>
       matching(python(files, RUNNER), (code) => code.some((l) => HOST_LOOP.test(l))),
@@ -308,7 +308,7 @@ export const CONCEPTS: Concept[] = [
   },
   {
     id: 'kind-ledger-classes',
-    rule: 'Non-test Python file under operator/workspace_broker/ defining a `record(self, job_id` method.',
+    rule: 'Non-test Python file under operator/workspace_broker/ defining a `record(self, task_id` method.',
     target: '1 ledger class plus per-kind rules',
     instances: (files) =>
       matching(python(files, BROKER), (code) => code.some((l) => LEDGER_RECORD.test(l))),

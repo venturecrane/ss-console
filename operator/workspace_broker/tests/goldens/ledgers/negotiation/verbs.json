@@ -11,12 +11,12 @@
   },
   "negotiation_task_record | root | empty": {
     "error": "ValueError",
-    "message": "negotiation_task_record requires job_id, a known state, and a fields object",
+    "message": "negotiation_task_record requires task_id, a known state, and a fields object",
     "ok": false
   },
   "negotiation_task_record | root | known job": {
     "error": "ValueError",
-    "message": "negotiation_task_record requires job_id, a known state, and a fields object",
+    "message": "negotiation_task_record requires task_id, a known state, and a fields object",
     "ok": false
   },
   "negotiation_task_resume | gateway | empty": {
@@ -31,12 +31,12 @@
   },
   "negotiation_task_resume | root | empty": {
     "error": "ValueError",
-    "message": "negotiation_task_resume requires job_id and a reason",
+    "message": "negotiation_task_resume requires task_id and a reason",
     "ok": false
   },
   "negotiation_task_resume | root | known job": {
     "error": "ValueError",
-    "message": "negotiation_task_resume requires job_id and a reason",
+    "message": "negotiation_task_resume requires task_id and a reason",
     "ok": false
   },
   "negotiation_task_status | gateway | empty": {
@@ -46,7 +46,6 @@
         "created_at": "2026-10-20T17:00:00.000Z",
         "docs_failed": null,
         "docs_read": null,
-        "job_id": "01KTJ0BX000000000000000001",
         "kind": "job",
         "matters_seeded": null,
         "matters_total": null,
@@ -55,6 +54,7 @@
         "reply_sent_at": null,
         "stage": null,
         "state": "queued",
+        "task_id": "01KTJ0BX000000000000000001",
         "trigger": "scheduled",
         "updated_at": "2026-10-20T17:00:00.000Z"
       }
@@ -67,7 +67,6 @@
       "created_at": "2026-10-20T17:00:00.000Z",
       "docs_failed": null,
       "docs_read": null,
-      "job_id": "01KTJ0BX000000000000000001",
       "kind": "job",
       "matters_seeded": null,
       "matters_total": null,
@@ -76,6 +75,7 @@
       "reply_sent_at": null,
       "stage": null,
       "state": "queued",
+      "task_id": "01KTJ0BX000000000000000001",
       "trigger": "scheduled",
       "updated_at": "2026-10-20T17:00:00.000Z"
     },
@@ -88,7 +88,6 @@
         "created_at": "2026-10-20T17:00:00.000Z",
         "docs_failed": null,
         "docs_read": null,
-        "job_id": "01KTJ0BX000000000000000001",
         "kind": "job",
         "matters_seeded": null,
         "matters_total": null,
@@ -97,6 +96,7 @@
         "reply_sent_at": null,
         "stage": null,
         "state": "queued",
+        "task_id": "01KTJ0BX000000000000000001",
         "trigger": "scheduled",
         "updated_at": "2026-10-20T17:00:00.000Z"
       }
@@ -111,7 +111,6 @@
       "created_at": "2026-10-20T17:00:00.000Z",
       "docs_failed": null,
       "docs_read": null,
-      "job_id": "01KTJ0BX000000000000000001",
       "kind": "job",
       "matters_seeded": null,
       "matters_total": null,
@@ -144,6 +143,7 @@
       },
       "stage": null,
       "state": "queued",
+      "task_id": "01KTJ0BX000000000000000001",
       "trigger": "scheduled",
       "updated_at": "2026-10-20T17:00:00.000Z"
     },

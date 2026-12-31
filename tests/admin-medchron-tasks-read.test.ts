@@ -349,7 +349,7 @@ describe('monthTotals with page credits', () => {
       created_at: '2026-08-20T00:00:00Z',
       applies_at: '2026-08-20T00:00:00Z',
       pages: 300,
-      job_id: null,
+      task_id: null,
       ...over,
     })!
   const one = [parseTaskRow(row({ cents: 10 }))!]
@@ -376,7 +376,7 @@ describe('monthTotals with page credits', () => {
     const late = credit({
       created_at: '2026-09-01T09:00:00Z',
       applies_at: '2026-08-29T10:00:00.000Z',
-      job_id: '01J',
+      task_id: '01J',
     })
     expect(monthTotals(one, monthOf('2026-08'), [late]).pagesUsed).toBe(600)
     expect(monthTotals(one, monthOf('2026-09'), [late]).pagesCredited).toBe(0)
@@ -384,10 +384,10 @@ describe('monthTotals with page credits', () => {
 
   it("reads a credit's task by either name, and a name nobody knows as no task", () => {
     const credit = { id: 'C1', created_at: 'x', applies_at: '2026-08-20T00:00:00Z', pages: 5 }
-    const today = parseCreditRow({ ...credit, job_id: 'T1' })
+    const today = parseCreditRow({ ...credit, task_id: 'T1' })
     expect(today?.taskId).toBe('T1')
-    expect(parseCreditRow({ ...credit, task_id: 'T1' })).toEqual(today)
-    expect(parseCreditRow({ ...credit, task_id: 'T2', job_id: 'T1' })).toEqual(today)
+    expect(parseCreditRow({ ...credit, job_id: 'T1' })).toEqual(today)
+    expect(parseCreditRow({ ...credit, task_id: 'T1', job_id: 'T2' })).toEqual(today)
     expect(parseCreditRow({ ...credit, undertaking_id: 'T1' })?.taskId).toBeNull()
   })
 
@@ -409,7 +409,7 @@ describe('monthTotals with page credits', () => {
               created_at: 'x',
               applies_at: '2026-08-20T00:00:00Z',
               pages: 300,
-              job_id: null,
+              task_id: null,
             },
             { id: 'bad', pages: -1 },
           ],

@@ -137,7 +137,7 @@ is declared once in `operator/contracts/work-kinds.yaml` (its skill, its run-dir
 names, whether it has a request card, firm inputs, a wake word and so on);
 `python3 operator/bin/gen-work-kinds.py` writes it into each Python install tree,
 the console's TypeScript and a shell file, and `--check` runs in
-`operator/bin/tests/test_job_lanes_generation.py`. Adding a kind starts there. A
+`operator/bin/tests/test_task_work_kinds_generation.py`. Adding a kind starts there. A
 Python helper that two processes or several skills carry as a whole file (each
 seat process has its own virtualenv, and a skill folder ships alone) is declared
 with its one source and every copy in `operator/contracts/skill-shared-modules.yaml`,

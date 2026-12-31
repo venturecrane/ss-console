@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from document_deliverables.support import case_folder, rehearse_job
+from document_deliverables.support import case_folder, rehearse_task
 from document_deliverables.support.tests.chron_fakes import MATTER, FakeTools
 
 STAND_IN = Path(__file__).parent / "chron_kind"
@@ -43,7 +43,7 @@ def _case(tmp: Path, *, update: bool = False) -> Path:
 
 
 def _args(tmp: Path, case: Path) -> object:
-    return rehearse_job.build_parser().parse_args(
+    return rehearse_task.build_parser().parse_args(
         ["--kind", "medical_chronology", "--case", str(case), "--out", str(tmp / "out"), "--state", str(tmp / "state"),
          "--worker-cmd", f"{sys.executable} {tmp / 'agent.py'}", "--pages-left", "100"]
     )  # fmt: skip
@@ -77,7 +77,7 @@ def test_a_case_runs_to_its_end_files_only_into_its_out_folder_and_is_scored(
 
 def test_without_a_case_the_document_rehearsal_still_needs_its_arguments() -> None:
     with pytest.raises(SystemExit):
-        rehearse_job.main(["--out", "o", "--state", "s"])
+        rehearse_task.main(["--out", "o", "--state", "s"])
 
 
 JOINT = {"matter": "FX-0412", "id_prefixed": True, "clients": [
@@ -92,7 +92,7 @@ def test_one_client_of_a_joint_case_runs_with_the_others_as_co_clients(
     monkeypatch.setattr(case_folder, "PACK_KINDS", STAND_IN)
     case = _case(tmp_path)
     (case / "client.json").write_text(json.dumps(JOINT))
-    args = rehearse_job.build_parser().parse_args(
+    args = rehearse_task.build_parser().parse_args(
         ["--kind", "medical_chronology", "--case", str(case), "--out", str(tmp_path / "out"), "--state",
          str(tmp_path / "state"), "--worker-cmd", f"{sys.executable} {tmp_path / 'agent.py'}", "--pages-left", "100",
          "--client", "dana  WHITCOMBE"]

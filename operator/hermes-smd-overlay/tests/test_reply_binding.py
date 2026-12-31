@@ -19,7 +19,7 @@ from tests.conftest import load_plugin
 ADMIN = "admin@firm.example"
 OTHER = "someone@firm.example"
 GRAPH_ID = "AAMkSOURCEMESSAGE0001="
-JOB = "01J0000000000000000000000Z"
+TASK = "01J0000000000000000000000Z"
 OTHER_TASK = "01J0000000000000000000000Y"
 WAKE = "wake-1"
 CRON = "cron_abc123def456_20261006_120000"
@@ -74,7 +74,7 @@ class _FakeBroker:
                 "reason": "that email has already been answered from this mailbox",
             }
         # A drafting job's bind carries its words on every seat (task_reply).
-        words = {"fixed_wording": [DRAFTING_WORDS]} if req.get("kind") == "drafting_job" else {}
+        words = {"fixed_wording": [DRAFTING_WORDS]} if req.get("kind") == "drafting_task" else {}
         return {"ok": True, "bound": True, "sender": ADMIN, "graph_message_id": GRAPH_ID, **words}
 
     def send_bound_reply(self, req, comment, *, html="", session_id="", matter_ref=None):
@@ -127,12 +127,12 @@ def lane(monkeypatch, tmp_path):
     return mod, d1, broker, yaml_path
 
 
-def _wake(mod, session: str = WAKE, job: str = JOB, sender: str = "webhook:handoff") -> None:
+def _wake(mod, session: str = WAKE, task: str = TASK, sender: str = "webhook:handoff") -> None:
     mod.on_pre_llm_call(
         session_id=session,
         sender_id=sender,
         user_message=(
-            f"Run the demand-letter-drafter skill's DELIVER mode for demand job {job}.\n"
+            f"Run the demand-letter-drafter skill's DELIVER mode for demand job {task}.\n"
             "Kind: demand."
         ),
     )
@@ -171,10 +171,10 @@ def _held(d1) -> list[dict]:
 def test_a_demand_wake_replies_through_the_bound_verb(lane) -> None:
     mod, d1, broker, _ = lane
     _wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     _draft(mod, [ADMIN])
     assert broker.bound_sends == [
-        {"binding": {"kind": "demand_job", "job_id": JOB}, "session_id": WAKE}
+        {"binding": {"kind": "demand_task", "task_id": TASK}, "session_id": WAKE}
     ]
     assert broker.plain_sends == []
     sent = [m for a, m in d1.events() if a == "REPLY_SENT"]
@@ -202,19 +202,19 @@ def test_a_turn_that_is_neither_wake_nor_schedule_cannot_bind(lane) -> None:
 def test_a_wake_from_another_route_is_not_a_handoff(lane) -> None:
     mod, _d1, _broker, _ = lane
     _wake(mod, sender="webhook:agentmail")
-    assert _bind(mod, {"job_id": JOB})["bound"] is False
+    assert _bind(mod, {"task_id": TASK})["bound"] is False
 
 
 def test_a_demand_wake_cannot_answer_another_task(lane) -> None:
     mod, _d1, _broker, _ = lane
-    _wake(mod, job=JOB)
-    out = _bind(mod, {"job_id": OTHER_TASK})
+    _wake(mod, task=TASK)
+    out = _bind(mod, {"task_id": OTHER_TASK})
     assert out["bound"] is False and "cannot answer another job" in out["reason"]
 
 
 def test_a_scheduled_turn_cannot_bind_a_demand_task(lane) -> None:
     mod, _d1, _broker, _ = lane
-    assert _bind(mod, {"job_id": JOB}, session=CRON)["bound"] is False
+    assert _bind(mod, {"task_id": TASK}, session=CRON)["bound"] is False
 
 
 def test_an_email_opened_turn_cannot_bind(lane) -> None:
@@ -224,7 +224,7 @@ def test_an_email_opened_turn_cannot_bind(lane) -> None:
         WAKE, inbound.InboundOrigin(sender_address=OTHER, message_id="graph-in-1", inbox_id="op@x")
     )
     inbound.SESSION_INBOUND_ORIGIN.note_turn_prompt(WAKE, "graph-in-1")
-    out = _bind(mod, {"job_id": JOB})
+    out = _bind(mod, {"task_id": TASK})
     assert out["bound"] is False and "an email opened this turn" in out["reason"]
     assert mod.binding.SESSION_BINDINGS.get(WAKE) is None
 
@@ -260,7 +260,7 @@ def test_a_refused_binding_binds_nothing(lane) -> None:
     mod, _d1, broker, _ = lane
     broker.bound = False
     _wake(mod)
-    out = _bind(mod, {"job_id": JOB})
+    out = _bind(mod, {"task_id": TASK})
     assert out["bound"] is False and "already been answered" in out["reason"]
     _draft(mod, [ADMIN])
     assert broker.bound_sends == []
@@ -279,38 +279,38 @@ def test_without_a_binding_a_wake_turn_sends_nothing(lane) -> None:
 def test_a_draft_to_anyone_else_is_held(lane) -> None:
     mod, d1, broker, _ = lane
     _wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     _draft(mod, [OTHER])
     assert broker.bound_sends == []
     assert any(m["reason"] == "recipient_mismatch" for m in _held(d1))
 
 
-def test_a_hold_in_a_jobs_wake_names_the_job(lane) -> None:
+def test_a_hold_in_a_tasks_wake_names_the_task(lane) -> None:
     """The daemon's reply watch pages on this row instead of twenty minutes
     later (A&P, 2026-10-20). FALSIFIER: drop the wake_task stamp in _held."""
     mod, d1, _broker, _ = lane
     _wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     _draft(mod, [OTHER])
     rows = _held(d1)
     assert rows
-    assert [(m.get("wake_kind"), m.get("wake_job_id")) for m in rows] == [
-        ("demand_job", JOB)
+    assert [(m.get("wake_kind"), m.get("wake_task_id")) for m in rows] == [
+        ("demand_task", TASK)
     ] * len(rows)
 
 
-def test_a_hold_outside_a_jobs_wake_names_no_job(lane) -> None:
+def test_a_hold_outside_a_tasks_wake_names_no_task(lane) -> None:
     mod, d1, _broker, _ = lane
     _bind(mod, {"graph_message_id": GRAPH_ID}, session=CRON)
     _draft(mod, [OTHER], session=CRON)
     rows = _held(d1)
-    assert rows and not any("wake_job_id" in m for m in rows)
+    assert rows and not any("wake_task_id" in m for m in rows)
 
 
 def test_the_fabrication_floor_still_holds_a_bound_reply(lane) -> None:
     mod, d1, broker, _ = lane
     _wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     _draft(
         mod,
         [ADMIN],
@@ -343,7 +343,7 @@ def test_a_colleague_gets_a_reply_naming_money_or_a_contract(lane, body) -> None
     FALSIFIER: floor a tainted bound turn's colleague again and nothing is sent."""
     mod, d1, broker, _ = lane
     _wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     SESSION_TAINT.mark(WAKE, TRUST_CLASS_UNKNOWN_EXTERNAL)
     _draft(mod, [ADMIN], body=body)
     assert not _held(d1) and len(broker.bound_sends) == 1
@@ -352,7 +352,7 @@ def test_a_colleague_gets_a_reply_naming_money_or_a_contract(lane, body) -> None
 def test_a_colleague_gets_the_settlement_figure_the_turn_read(lane) -> None:
     mod, d1, broker, _ = lane
     _wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     SESSION_TAINT.mark(WAKE, TRUST_CLASS_UNKNOWN_EXTERNAL)
     provenance.record_read(WAKE, "The carrier will settle for $61,300.00.")
     _draft(mod, [ADMIN], body="Their settlement figure is $61,300.00, for the full release.")
@@ -364,7 +364,7 @@ def test_the_same_words_to_someone_outside_the_firm_are_held(lane, monkeypatch) 
     mod, d1, broker, _ = lane
     monkeypatch.setattr(mod, "classify_recipients_typed", lambda *a: mod.RecipientClass.CLIENT)
     _wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     _draft(mod, [ADMIN], body="She will pay the deposit once the contract is countersigned.")
     assert broker.bound_sends == []
     assert _held(d1)[0]["reason"] == "content_sensitive"
@@ -374,7 +374,7 @@ def test_a_colleague_gets_the_reply_with_its_dash_fixed_and_its_capitals_kept(la
     """The gate and the relay in turn, on one args dict, as a live draft meets them."""
     mod, d1, broker, _ = lane
     _wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     args = {
         "to": [ADMIN],
         "subject": "Re: demand prep",
@@ -393,7 +393,7 @@ def test_a_colleague_gets_the_reply_with_its_dash_fixed_and_its_capitals_kept(la
 def test_an_unfilled_facts_marker_never_reaches_a_colleague(lane) -> None:
     mod, d1, broker, _ = lane
     _wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     _draft(mod, [ADMIN], body="Here is what I found.\n\n[[FILE FACTS]]\n")
     assert broker.bound_sends == []
     assert _held(d1)[0]["rules"] == "facts_marker"
@@ -402,7 +402,7 @@ def test_an_unfilled_facts_marker_never_reaches_a_colleague(lane) -> None:
 def test_a_made_up_figure_to_a_colleague_is_still_held(lane) -> None:
     mod, d1, broker, _ = lane
     _wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     SESSION_TAINT.mark(WAKE, TRUST_CLASS_UNKNOWN_EXTERNAL)
     _draft(mod, [ADMIN], body="The carrier offered $48,250.00 this morning.")
     assert broker.bound_sends == [] and _held(d1)
@@ -412,7 +412,7 @@ def test_an_untainted_bound_turn_keeps_the_colleague_carve_out(lane, monkeypatch
     mod, _d1, _broker, _ = lane
     seen = _spy_floor(mod, monkeypatch)
     _wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     _draft(mod, [ADMIN])
     assert seen == [True]
 
@@ -430,7 +430,7 @@ def test_a_rate_held_bound_reply_is_never_queued_for_release(lane, monkeypatch) 
     mod, d1, broker, _ = lane
     _rate_hold_everything(mod, monkeypatch)
     _wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     _draft(mod, [ADMIN])
     assert broker.bound_sends == []
     assert mod._HELD_STORE.pending_count() == 0
@@ -453,7 +453,7 @@ def test_another_transport_holds_a_bound_reply(lane) -> None:
     mod, d1, broker, yaml_path = lane
     yaml_path.write_text(_SEAT_YAML.format(adapter="agentmail"))
     _wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     _draft(mod, [ADMIN])
     assert broker.bound_sends == []
     assert any(m["reason"] == "bound_reply_unsupported" for m in _held(d1))
@@ -465,14 +465,14 @@ def test_another_transport_holds_a_bound_reply(lane) -> None:
 def test_the_tool_takes_exactly_one_email(lane) -> None:
     mod, _d1, broker, _ = lane
     assert json.loads(mod.binding.handle_tool({}))["bound"] is False
-    both = {"job_id": JOB, "graph_message_id": GRAPH_ID}
+    both = {"task_id": TASK, "graph_message_id": GRAPH_ID}
     assert json.loads(mod.binding.handle_tool(both))["bound"] is False
     assert broker.binds == []
 
 
 def test_the_schema_offers_no_recipient(lane) -> None:
     props = load_plugin("hermes-smd-reply").binding.TOOL_SCHEMA["properties"]
-    assert set(props) == {"job_id", "graph_message_id", "internet_message_id"}
+    assert set(props) == {"task_id", "graph_message_id", "internet_message_id"}
 
 
 def test_reply_bind_is_classified(lane) -> None:
@@ -508,7 +508,7 @@ def test_a_demand_wake_refuses_a_binding_by_email_id(lane) -> None:
     mod, _d1, _broker, _ = lane
     _wake(mod)
     out = _bind(mod, {"internet_message_id": "<req@firm.example>"})
-    assert out["bound"] is False and f"bind with job_id={JOB}" in out["reason"]
+    assert out["bound"] is False and f"bind with task_id={TASK}" in out["reason"]
     out = _bind(mod, {"graph_message_id": GRAPH_ID})
     assert out["bound"] is False
 
@@ -546,7 +546,7 @@ def test_other_turns_are_untouched_by_the_wake_guard(lane) -> None:
     [
         {"internet_message_id": "<req@firm.example>"},
         {"graph_message_id": GRAPH_ID},
-        {"job_id": OTHER_TASK},
+        {"task_id": OTHER_TASK},
     ],
 )
 def test_a_wake_bind_by_email_id_is_refused_before_the_broker(lane, args) -> None:
@@ -558,7 +558,8 @@ def test_a_wake_bind_by_email_id_is_refused_before_the_broker(lane, args) -> Non
     verdict = mod.on_pre_tool_call(tool_name="reply_bind", args=args, session_id=WAKE)
     assert verdict is not None and verdict["action"] == "block"
     assert (
-        verdict["message"] == f"this is demand job {JOB}'s wake; call reply_bind with job_id={JOB}"
+        verdict["message"]
+        == f"this is demand job {TASK}'s wake; call reply_bind with task_id={TASK}"
     )
 
 
@@ -566,30 +567,31 @@ def test_a_wake_bind_by_its_own_task_id_passes_the_guard(lane) -> None:
     mod, _d1, _broker, _ = lane
     _wake(mod)
     assert (
-        mod.on_pre_tool_call(tool_name="reply_bind", args={"job_id": JOB}, session_id=WAKE) is None
+        mod.on_pre_tool_call(tool_name="reply_bind", args={"task_id": TASK}, session_id=WAKE)
+        is None
     )
 
 
 # -- a drafting job's wake: the demand wake's rules, its own kind
 
 
-def _drafting_wake(mod, session: str = WAKE, job: str = JOB) -> None:
+def _drafting_wake(mod, session: str = WAKE, task: str = TASK) -> None:
     mod.on_pre_llm_call(
         session_id=session,
         sender_id="webhook:handoff",
         user_message=(
-            f"Run the document-drafter skill's DELIVER mode for drafting job {job}.\n"
+            f"Run the document-drafter skill's DELIVER mode for drafting job {task}.\n"
             "Kind: drafting.\nDocument class: memo."
         ),
     )
 
 
-def _verdict(kind: str, job: str = JOB) -> str:
+def _verdict(kind: str, task: str = TASK) -> str:
     """A broker 'bound' answer for ``kind``, as handle_tool would return it."""
     return json.dumps(
         {
             "bound": True,
-            "binding": {"kind": kind, "job_id": job},
+            "binding": {"kind": kind, "task_id": task},
             "sender": ADMIN,
             "graph_message_id": GRAPH_ID,
         }
@@ -601,11 +603,11 @@ def test_a_drafting_wake_replies_through_a_drafting_binding(lane) -> None:
     looks the drafting job up on the demand ledger."""
     mod, d1, broker, _ = lane
     _drafting_wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
-    assert broker.binds == [{"kind": "drafting_job", "job_id": JOB}]
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
+    assert broker.binds == [{"kind": "drafting_task", "task_id": TASK}]
     _draft(mod, [ADMIN])
     assert broker.bound_sends == [
-        {"binding": {"kind": "drafting_job", "job_id": JOB}, "session_id": WAKE}
+        {"binding": {"kind": "drafting_task", "task_id": TASK}, "session_id": WAKE}
     ]
     # The broker's words, not the draft's (task_reply).
     assert broker.comments == [DRAFTING_WORDS]
@@ -615,18 +617,18 @@ def test_a_drafting_wake_replies_through_a_drafting_binding(lane) -> None:
 
 def test_a_demand_wake_still_binds_a_demand_task(lane) -> None:
     mod, _d1, broker, _ = lane
-    _drafting_wake(mod, session="other-wake", job=OTHER_TASK)
+    _drafting_wake(mod, session="other-wake", task=OTHER_TASK)
     _wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
-    assert broker.binds == [{"kind": "demand_job", "job_id": JOB}]
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
+    assert broker.binds == [{"kind": "demand_task", "task_id": TASK}]
 
 
 def test_a_drafting_wake_cannot_answer_another_task(lane) -> None:
     mod, _d1, _broker, _ = lane
     _drafting_wake(mod)
-    out = _bind(mod, {"job_id": OTHER_TASK})
+    out = _bind(mod, {"task_id": OTHER_TASK})
     assert out["bound"] is False
-    assert out["reason"] == f"this wake is for drafting job {JOB}; it cannot answer another job"
+    assert out["reason"] == f"this wake is for drafting job {TASK}; it cannot answer another job"
 
 
 def test_a_demand_binding_is_refused_in_a_drafting_wake(lane) -> None:
@@ -634,24 +636,24 @@ def test_a_demand_binding_is_refused_in_a_drafting_wake(lane) -> None:
     comparison in record_from_result and the demand binding is taken."""
     mod, _d1, _broker, _ = lane
     _drafting_wake(mod)
-    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("demand_job")))
+    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("demand_task")))
     assert out["bound"] is False
-    assert out["reason"] == f"this wake is for drafting job {JOB}; it cannot answer another job"
+    assert out["reason"] == f"this wake is for drafting job {TASK}; it cannot answer another job"
     assert mod.binding.SESSION_BINDINGS.get(WAKE) is None
 
 
 def test_a_drafting_binding_is_refused_in_a_demand_wake(lane) -> None:
     mod, _d1, _broker, _ = lane
     _wake(mod)
-    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("drafting_job")))
+    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("drafting_task")))
     assert out["bound"] is False
-    assert out["reason"] == f"this wake is for demand job {JOB}; it cannot answer another job"
+    assert out["reason"] == f"this wake is for demand job {TASK}; it cannot answer another job"
     assert mod.binding.SESSION_BINDINGS.get(WAKE) is None
 
 
 def test_a_scheduled_turn_cannot_bind_a_drafting_task(lane) -> None:
     mod, _d1, _broker, _ = lane
-    out = json.loads(mod.binding.record_from_result(CRON, _verdict("drafting_job")))
+    out = json.loads(mod.binding.record_from_result(CRON, _verdict("drafting_task")))
     assert out["bound"] is False
     assert out["reason"] == "a drafting job's reply binds only from that job's own completion wake"
 
@@ -662,7 +664,7 @@ def test_a_drafting_wake_refuses_a_binding_by_email_id(lane) -> None:
     out = _bind(mod, {"internet_message_id": "<req@firm.example>"})
     assert out["bound"] is False
     assert out["reason"] == (
-        f"this is drafting job {JOB}'s wake; bind with job_id={JOB}, never the email's id"
+        f"this is drafting job {TASK}'s wake; bind with task_id={TASK}, never the email's id"
     )
 
 
@@ -681,7 +683,7 @@ def test_a_drafting_wake_may_call_no_send_tool(lane, tool) -> None:
     _drafting_wake(mod)
     verdict = mod.on_pre_tool_call(tool_name=tool, args={}, session_id=WAKE)
     assert verdict is not None and verdict["action"] == "block"
-    assert f"drafting job {JOB}'s completion wake" in verdict["message"]
+    assert f"drafting job {TASK}'s completion wake" in verdict["message"]
 
 
 @pytest.mark.parametrize(
@@ -689,7 +691,7 @@ def test_a_drafting_wake_may_call_no_send_tool(lane, tool) -> None:
     [
         {"internet_message_id": "<req@firm.example>"},
         {"graph_message_id": GRAPH_ID},
-        {"job_id": OTHER_TASK},
+        {"task_id": OTHER_TASK},
     ],
 )
 def test_a_drafting_wake_bind_by_email_id_is_refused_before_the_broker(lane, args) -> None:
@@ -698,7 +700,7 @@ def test_a_drafting_wake_bind_by_email_id_is_refused_before_the_broker(lane, arg
     verdict = mod.on_pre_tool_call(tool_name="reply_bind", args=args, session_id=WAKE)
     assert verdict is not None and verdict["action"] == "block"
     assert verdict["message"] == (
-        f"this is drafting job {JOB}'s wake; call reply_bind with job_id={JOB}"
+        f"this is drafting job {TASK}'s wake; call reply_bind with task_id={TASK}"
     )
 
 
@@ -708,7 +710,8 @@ def test_the_bound_reply_path_stays_open_in_a_drafting_wake(lane) -> None:
     for tool in ("reply_bind", "mcp_msgraph_mail_create_draft", "drafting_task_status"):
         assert mod.on_pre_tool_call(tool_name=tool, args={}, session_id=WAKE) is None, tool
     assert (
-        mod.on_pre_tool_call(tool_name="reply_bind", args={"job_id": JOB}, session_id=WAKE) is None
+        mod.on_pre_tool_call(tool_name="reply_bind", args={"task_id": TASK}, session_id=WAKE)
+        is None
     )
 
 
@@ -716,14 +719,14 @@ def test_the_bound_reply_path_stays_open_in_a_drafting_wake(lane) -> None:
 # recognised, and the Operator emailed the requester AND the matter's attorney
 
 
-def _chronology_wake(mod, session: str = WAKE, job: str = JOB) -> None:
+def _chronology_wake(mod, session: str = WAKE, task: str = TASK) -> None:
     # The runner's own first line (ss-console operator/runners/tasks/tasks/daemon.py).
     mod.on_pre_llm_call(
         session_id=session,
         sender_id="webhook:handoff",
         user_message=(
             "Run the medical-chronology-maintainer skill's DELIVER mode for chronology job "
-            f"{job}.\nRequester: admin@firm.example."
+            f"{task}.\nRequester: admin@firm.example."
         ),
     )
 
@@ -743,17 +746,17 @@ def test_a_chronology_wake_may_call_no_send_tool(lane, tool) -> None:
     _chronology_wake(mod)
     verdict = mod.on_pre_tool_call(tool_name=tool, args={}, session_id=WAKE)
     assert verdict is not None and verdict["action"] == "block"
-    assert f"chronology job {JOB}'s completion wake" in verdict["message"]
+    assert f"chronology job {TASK}'s completion wake" in verdict["message"]
 
 
 def test_a_chronology_wake_replies_through_a_chronology_binding(lane) -> None:
     mod, d1, broker, _ = lane
     _chronology_wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
-    assert broker.binds == [{"kind": "medchron_job", "job_id": JOB}]
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
+    assert broker.binds == [{"kind": "medchron_task", "task_id": TASK}]
     _draft(mod, [ADMIN])
     assert broker.bound_sends == [
-        {"binding": {"kind": "medchron_job", "job_id": JOB}, "session_id": WAKE}
+        {"binding": {"kind": "medchron_task", "task_id": TASK}, "session_id": WAKE}
     ]
     sent = [m for a, m in d1.events() if a == "REPLY_SENT"]
     assert len(sent) == 1 and sent[0]["in_reply_to"] == GRAPH_ID
@@ -767,16 +770,16 @@ def test_a_chronology_wake_refuses_a_binding_by_email_id(lane) -> None:
     )
     assert verdict is not None and verdict["action"] == "block"
     assert verdict["message"] == (
-        f"this is chronology job {JOB}'s wake; call reply_bind with job_id={JOB}"
+        f"this is chronology job {TASK}'s wake; call reply_bind with task_id={TASK}"
     )
 
 
 def test_a_demand_binding_is_refused_in_a_chronology_wake(lane) -> None:
     mod, _d1, _broker, _ = lane
     _chronology_wake(mod)
-    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("demand_job")))
+    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("demand_task")))
     assert out["bound"] is False
-    assert out["reason"] == f"this wake is for chronology job {JOB}; it cannot answer another job"
+    assert out["reason"] == f"this wake is for chronology job {TASK}; it cannot answer another job"
 
 
 # -- a litigation status job's wake. A REQUEST-trigger wake is fenced exactly
@@ -791,7 +794,7 @@ def _litigation_wake(
     mod,
     trigger: str = "request",
     session: str = WAKE,
-    job: str = JOB,
+    task: str = TASK,
     sender: str = "webhook:handoff",
 ) -> None:
     # The lane's own wake (ss-console litigation_work_kind.py, the frozen interface).
@@ -799,7 +802,7 @@ def _litigation_wake(
         session_id=session,
         sender_id=sender,
         user_message=(
-            f"Run the litigation-status skill's DELIVER mode for litigation job {job}.\n"
+            f"Run the litigation-status skill's DELIVER mode for litigation job {task}.\n"
             "Kind: litigation.\n"
             f"Trigger: {trigger}.\n"
             "Outcome: delivered.\n"
@@ -829,12 +832,12 @@ def _new_message_broker(mod, monkeypatch, broker) -> None:
     monkeypatch.setattr(mod.msgraph_broker, "bind_reply", bind_reply)
 
 
-def _new_message_verdict(kind: str = "litigation_job", job: str = JOB) -> str:
+def _new_message_verdict(kind: str = "litigation_task", task: str = TASK) -> str:
     return json.dumps(
         {
             "bound": True,
             "mode": "new_message",
-            "binding": {"kind": kind, "job_id": job},
+            "binding": {"kind": kind, "task_id": task},
             "sender": ADMIN,
             "graph_message_id": "",
         }
@@ -853,11 +856,11 @@ def test_a_litigation_request_wake_replies_through_a_litigation_binding(lane) ->
     demand ledger, which has no such job."""
     mod, d1, broker, _ = lane
     _litigation_wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
-    assert broker.binds == [{"kind": "litigation_job", "job_id": JOB}]
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
+    assert broker.binds == [{"kind": "litigation_task", "task_id": TASK}]
     _draft(mod, [ADMIN])
     assert broker.bound_sends == [
-        {"binding": {"kind": "litigation_job", "job_id": JOB}, "session_id": WAKE}
+        {"binding": {"kind": "litigation_task", "task_id": TASK}, "session_id": WAKE}
     ]
     sent = [m for a, m in d1.events() if a == "REPLY_SENT"]
     assert len(sent) == 1 and sent[0]["in_reply_to"] == GRAPH_ID
@@ -874,15 +877,15 @@ def test_a_litigation_wake_may_call_no_send_tool(lane, trigger, tool) -> None:
         tool_name=tool, args={"to": [ADMIN], "subject": SUBJECT}, session_id=WAKE
     )
     assert verdict is not None and verdict["action"] == "block"
-    assert f"litigation job {JOB}'s completion wake" in verdict["message"]
+    assert f"litigation job {TASK}'s completion wake" in verdict["message"]
 
 
 def test_a_demand_binding_is_refused_in_a_litigation_wake(lane) -> None:
     mod, _d1, _broker, _ = lane
     _litigation_wake(mod)
-    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("demand_job")))
+    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("demand_task")))
     assert out["bound"] is False
-    assert out["reason"] == f"this wake is for litigation job {JOB}; it cannot answer another job"
+    assert out["reason"] == f"this wake is for litigation job {TASK}; it cannot answer another job"
 
 
 def test_a_scheduled_wake_sends_one_new_message_through_the_binding(lane, monkeypatch) -> None:
@@ -893,12 +896,12 @@ def test_a_scheduled_wake_sends_one_new_message_through_the_binding(lane, monkey
     mod, d1, broker, _ = lane
     _new_message_broker(mod, monkeypatch, broker)
     _litigation_wake(mod, trigger="scheduled")
-    out = _bind(mod, {"job_id": JOB})
+    out = _bind(mod, {"task_id": TASK})
     assert out["bound"] is True and out["mode"] == "new_message" and out["subject"] == SUBJECT
-    assert broker.binds == [{"kind": "litigation_job", "job_id": JOB}]
+    assert broker.binds == [{"kind": "litigation_task", "task_id": TASK}]
     _draft(mod, [ADMIN], body="40 matters; 6 re-read this run; 2 new flags.")
     assert broker.bound_sends == [
-        {"binding": {"kind": "litigation_job", "job_id": JOB}, "session_id": WAKE}
+        {"binding": {"kind": "litigation_task", "task_id": TASK}, "session_id": WAKE}
     ]
     assert len([m for a, m in d1.events() if a == "REPLY_SENT"]) == 1
 
@@ -907,7 +910,7 @@ def test_a_scheduled_wake_sends_only_once(lane, monkeypatch) -> None:
     mod, d1, broker, _ = lane
     _new_message_broker(mod, monkeypatch, broker)
     _litigation_wake(mod, trigger="scheduled")
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     _draft(mod, [ADMIN], call="c1")
     _draft(mod, [ADMIN], call="c2")
     assert len(broker.bound_sends) == 1
@@ -919,11 +922,11 @@ def test_two_scheduled_runs_each_send(lane, monkeypatch) -> None:
     empty email id and the second day's run is held as a duplicate."""
     mod, _d1, broker, _ = lane
     _new_message_broker(mod, monkeypatch, broker)
-    _litigation_wake(mod, trigger="scheduled", session="day-1", job=JOB)
-    _litigation_wake(mod, trigger="scheduled", session="day-2", job=OTHER_TASK)
-    assert _bind(mod, {"job_id": JOB}, session="day-1")["bound"] is True
+    _litigation_wake(mod, trigger="scheduled", session="day-1", task=TASK)
+    _litigation_wake(mod, trigger="scheduled", session="day-2", task=OTHER_TASK)
+    assert _bind(mod, {"task_id": TASK}, session="day-1")["bound"] is True
     _draft(mod, [ADMIN], session="day-1", call="c1")
-    assert _bind(mod, {"job_id": OTHER_TASK}, session="day-2")["bound"] is True
+    assert _bind(mod, {"task_id": OTHER_TASK}, session="day-2")["bound"] is True
     _draft(mod, [ADMIN], session="day-2", call="c2")
     assert len(broker.bound_sends) == 2
 
@@ -932,7 +935,7 @@ def test_a_scheduled_wake_draft_to_anyone_else_is_held(lane, monkeypatch) -> Non
     mod, d1, broker, _ = lane
     _new_message_broker(mod, monkeypatch, broker)
     _litigation_wake(mod, trigger="scheduled")
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     _draft(mod, [OTHER])
     assert broker.bound_sends == []
     assert [m for a, m in d1.events() if a == "REPLY_SENT"] == []
@@ -948,14 +951,14 @@ def test_a_new_message_binding_is_refused_in_a_request_wake(lane) -> None:
     assert mod.binding.SESSION_BINDINGS.get(WAKE) is None
 
 
-@pytest.mark.parametrize("kind", ["demand_job", "drafting_job", "medchron_job"])
+@pytest.mark.parametrize("kind", ["demand_task", "drafting_task", "medchron_task"])
 def test_a_new_message_binding_is_refused_for_any_other_task(lane, kind) -> None:
     mod, _d1, _broker, _ = lane
     mod.on_pre_llm_call(
         session_id=WAKE,
         sender_id="webhook:handoff",
         user_message=(
-            f"Run the document-drafter skill's DELIVER mode for drafting job {JOB}.\n"
+            f"Run the document-drafter skill's DELIVER mode for drafting job {TASK}.\n"
             "Trigger: scheduled."
         ),
     )
@@ -976,7 +979,7 @@ def test_a_reply_binding_is_refused_in_a_scheduled_wake(lane) -> None:
     the elif and a scheduled wake could answer whatever email the broker named."""
     mod, _d1, _broker, _ = lane
     _litigation_wake(mod, trigger="scheduled")
-    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("litigation_job")))
+    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("litigation_task")))
     assert out["bound"] is False and "scheduled wake" in out["reason"]
     assert mod.binding.SESSION_BINDINGS.get(WAKE) is None
 
@@ -996,7 +999,7 @@ def test_an_unknown_mode_binds_nothing(lane, trigger) -> None:
     mode it does not understand as an ordinary reply."""
     mod, _d1, _broker, _ = lane
     _litigation_wake(mod, trigger=trigger)
-    verdict = json.loads(_verdict("litigation_job"))
+    verdict = json.loads(_verdict("litigation_task"))
     verdict["mode"] = "forward"
     out = mod.binding.record_from_result(WAKE, json.dumps(verdict))
     assert out is not None and json.loads(out)["bound"] is False
@@ -1014,7 +1017,7 @@ def test_the_scheduled_trigger_is_litigation_only(lane) -> None:
     mod.on_pre_llm_call(
         session_id=WAKE,
         sender_id="webhook:handoff",
-        user_message=f"Run the DELIVER mode for drafting job {JOB}.\nTrigger: scheduled.",
+        user_message=f"Run the DELIVER mode for drafting job {TASK}.\nTrigger: scheduled.",
     )
     assert mod.binding.TURN_SOURCES.scheduled(WAKE) is False
 
@@ -1024,12 +1027,12 @@ def test_the_scheduled_trigger_is_litigation_only(lane) -> None:
 # ONE channel is the broker's new_message binding.
 
 
-def _negotiation_wake(mod, session: str = WAKE, job: str = JOB) -> None:
+def _negotiation_wake(mod, session: str = WAKE, task: str = TASK) -> None:
     mod.on_pre_llm_call(
         session_id=session,
         sender_id="webhook:handoff",
         user_message=(
-            f"Run the negotiation-watch skill's DELIVER mode for negotiation job {job}.\n"
+            f"Run the negotiation-watch skill's DELIVER mode for negotiation job {task}.\n"
             "Kind: negotiation.\n"
             "Trigger: scheduled.\n"
             "Outcome: notice."
@@ -1043,48 +1046,48 @@ def test_a_negotiation_notice_wake_sends_one_new_message(lane, monkeypatch) -> N
     mod, d1, broker, _ = lane
     _new_message_broker(mod, monkeypatch, broker)
     _negotiation_wake(mod)
-    out = _bind(mod, {"job_id": JOB})
+    out = _bind(mod, {"task_id": TASK})
     assert out["bound"] is True and out["mode"] == "new_message"
-    assert broker.binds == [{"kind": "negotiation_job", "job_id": JOB}]
+    assert broker.binds == [{"kind": "negotiation_task", "task_id": TASK}]
     _draft(mod, [ADMIN], body="New offer on matter 915260.")
     assert broker.bound_sends == [
-        {"binding": {"kind": "negotiation_job", "job_id": JOB}, "session_id": WAKE}
+        {"binding": {"kind": "negotiation_task", "task_id": TASK}, "session_id": WAKE}
     ]
     assert len([m for a, m in d1.events() if a == "REPLY_SENT"]) == 1
 
 
-def test_a_negotiation_send_is_audited_under_its_own_lane(lane, monkeypatch) -> None:
+def test_a_negotiation_send_is_audited_under_its_own_work_kind(lane, monkeypatch) -> None:
     """FALSIFIER: the new-message key was the constant "litigation-scheduled:",
     so the first live negotiation notice's REPLY_SENT read in_reply_to
     "litigation-scheduled:<notice>" (2026-10-10)."""
     mod, d1, broker, _ = lane
     _new_message_broker(mod, monkeypatch, broker)
     _negotiation_wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     _draft(mod, [ADMIN], body="New offer on matter 915260.")
     sent = [m for a, m in d1.events() if a == "REPLY_SENT"]
-    assert len(sent) == 1 and sent[0]["in_reply_to"] == f"negotiation-scheduled:{JOB}"
+    assert len(sent) == 1 and sent[0]["in_reply_to"] == f"negotiation-scheduled:{TASK}"
 
 
 def test_a_scheduled_litigation_send_keeps_its_key(lane, monkeypatch) -> None:
     mod, d1, broker, _ = lane
     _new_message_broker(mod, monkeypatch, broker)
     _litigation_wake(mod, trigger="scheduled")
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     _draft(mod, [ADMIN])
     sent = [m for a, m in d1.events() if a == "REPLY_SENT"]
-    assert len(sent) == 1 and sent[0]["in_reply_to"] == f"litigation-scheduled:{JOB}"
+    assert len(sent) == 1 and sent[0]["in_reply_to"] == f"litigation-scheduled:{TASK}"
 
 
 def test_two_notices_each_send_once(lane, monkeypatch) -> None:
     mod, _d1, broker, _ = lane
     _new_message_broker(mod, monkeypatch, broker)
-    _negotiation_wake(mod, session="offer-1", job=JOB)
-    _negotiation_wake(mod, session="offer-2", job=OTHER_TASK)
-    assert _bind(mod, {"job_id": JOB}, session="offer-1")["bound"] is True
+    _negotiation_wake(mod, session="offer-1", task=TASK)
+    _negotiation_wake(mod, session="offer-2", task=OTHER_TASK)
+    assert _bind(mod, {"task_id": TASK}, session="offer-1")["bound"] is True
     _draft(mod, [ADMIN], session="offer-1", call="c1")
     _draft(mod, [ADMIN], session="offer-1", call="c1b")
-    assert _bind(mod, {"job_id": OTHER_TASK}, session="offer-2")["bound"] is True
+    assert _bind(mod, {"task_id": OTHER_TASK}, session="offer-2")["bound"] is True
     _draft(mod, [ADMIN], session="offer-2", call="c2")
     assert len(broker.bound_sends) == 2
 
@@ -1097,13 +1100,13 @@ def test_a_negotiation_wake_may_call_no_send_tool(lane, tool) -> None:
         tool_name=tool, args={"to": [ADMIN], "subject": SUBJECT}, session_id=WAKE
     )
     assert verdict is not None and verdict["action"] == "block"
-    assert f"negotiation job {JOB}'s completion wake" in verdict["message"]
+    assert f"negotiation job {TASK}'s completion wake" in verdict["message"]
 
 
 def test_a_negotiation_wake_answers_no_email(lane) -> None:
     mod, _d1, _broker, _ = lane
     _negotiation_wake(mod)
-    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("negotiation_job")))
+    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("negotiation_task")))
     assert out["bound"] is False and "scheduled wake" in out["reason"]
 
 
@@ -1114,14 +1117,14 @@ def test_a_negotiation_wake_answers_no_email(lane) -> None:
 # and binds the broker's ONE new message. Nothing else either way.
 
 
-def _note_wake(mod, session: str = WAKE, job: str = JOB, scheduled: bool = False) -> None:
+def _note_wake(mod, session: str = WAKE, task: str = TASK, scheduled: bool = False) -> None:
     # The runner's own wake (ss-console operator/runners/tasks/tasks/note_by_smd.py).
     trigger = "\nTrigger: scheduled." if scheduled else ""
     mod.on_pre_llm_call(
         session_id=session,
         sender_id="webhook:handoff",
         user_message=(
-            f"Run the smd-note skill's DELIVER mode for note job {job}.\nKind: note.{trigger}"
+            f"Run the smd-note skill's DELIVER mode for note job {task}.\nKind: note.{trigger}"
         ),
     )
 
@@ -1131,11 +1134,11 @@ def test_a_note_wake_replies_through_a_note_binding(lane) -> None:
     job id binds as a demand job, which the broker looks up on the wrong ledger."""
     mod, d1, broker, _ = lane
     _note_wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
-    assert broker.binds == [{"kind": "note_job", "job_id": JOB}]
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
+    assert broker.binds == [{"kind": "note_task", "task_id": TASK}]
     _draft(mod, [ADMIN])
     assert broker.bound_sends == [
-        {"binding": {"kind": "note_job", "job_id": JOB}, "session_id": WAKE}
+        {"binding": {"kind": "note_task", "task_id": TASK}, "session_id": WAKE}
     ]
     sent = [m for a, m in d1.events() if a == "REPLY_SENT"]
     assert len(sent) == 1 and sent[0]["in_reply_to"] == GRAPH_ID
@@ -1148,7 +1151,7 @@ def test_a_note_wake_may_call_no_send_tool(lane, tool) -> None:
     _note_wake(mod)
     verdict = mod.on_pre_tool_call(tool_name=tool, args={"to": [ADMIN]}, session_id=WAKE)
     assert verdict is not None and verdict["action"] == "block"
-    assert f"note job {JOB}'s completion wake" in verdict["message"]
+    assert f"note job {TASK}'s completion wake" in verdict["message"]
 
 
 @pytest.mark.parametrize(
@@ -1156,7 +1159,7 @@ def test_a_note_wake_may_call_no_send_tool(lane, tool) -> None:
     [
         {"internet_message_id": "<req@firm.example>"},
         {"graph_message_id": GRAPH_ID},
-        {"job_id": OTHER_TASK},
+        {"task_id": OTHER_TASK},
     ],
 )
 def test_a_note_wake_bind_by_email_id_is_refused_before_the_broker(lane, args) -> None:
@@ -1164,14 +1167,16 @@ def test_a_note_wake_bind_by_email_id_is_refused_before_the_broker(lane, args) -
     _note_wake(mod)
     verdict = mod.on_pre_tool_call(tool_name="reply_bind", args=args, session_id=WAKE)
     assert verdict is not None and verdict["action"] == "block"
-    assert verdict["message"] == f"this is note job {JOB}'s wake; call reply_bind with job_id={JOB}"
+    assert (
+        verdict["message"] == f"this is note job {TASK}'s wake; call reply_bind with task_id={TASK}"
+    )
 
 
 def test_a_note_wake_bind_by_its_own_task_id_passes_the_guard(lane) -> None:
     mod, _d1, _broker, _ = lane
     _note_wake(mod)
     for tool, args in (
-        ("reply_bind", {"job_id": JOB}),
+        ("reply_bind", {"task_id": TASK}),
         ("mcp_msgraph_mail_create_draft", {}),
     ):
         assert mod.on_pre_tool_call(tool_name=tool, args=args, session_id=WAKE) is None, tool
@@ -1180,9 +1185,9 @@ def test_a_note_wake_bind_by_its_own_task_id_passes_the_guard(lane) -> None:
 def test_a_demand_binding_is_refused_in_a_note_wake(lane) -> None:
     mod, _d1, _broker, _ = lane
     _note_wake(mod)
-    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("demand_job")))
+    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("demand_task")))
     assert out["bound"] is False
-    assert out["reason"] == f"this wake is for note job {JOB}; it cannot answer another job"
+    assert out["reason"] == f"this wake is for note job {TASK}; it cannot answer another job"
 
 
 def test_a_scheduled_note_wake_sends_one_new_message(lane, monkeypatch) -> None:
@@ -1193,15 +1198,15 @@ def test_a_scheduled_note_wake_sends_one_new_message(lane, monkeypatch) -> None:
     _new_message_broker(mod, monkeypatch, broker)
     _note_wake(mod, scheduled=True)
     assert mod.binding.TURN_SOURCES.scheduled(WAKE) is True
-    out = _bind(mod, {"job_id": JOB})
+    out = _bind(mod, {"task_id": TASK})
     assert out["bound"] is True and out["mode"] == "new_message" and out["subject"] == SUBJECT
-    assert broker.binds == [{"kind": "note_job", "job_id": JOB}]
+    assert broker.binds == [{"kind": "note_task", "task_id": TASK}]
     _draft(mod, [ADMIN], body="The hearing on matter 915260 moved to Friday.")
     assert broker.bound_sends == [
-        {"binding": {"kind": "note_job", "job_id": JOB}, "session_id": WAKE}
+        {"binding": {"kind": "note_task", "task_id": TASK}, "session_id": WAKE}
     ]
     sent = [m for a, m in d1.events() if a == "REPLY_SENT"]
-    assert len(sent) == 1 and sent[0]["in_reply_to"] == f"note-scheduled:{JOB}"
+    assert len(sent) == 1 and sent[0]["in_reply_to"] == f"note-scheduled:{TASK}"
 
 
 def test_a_reply_mode_note_wake_refuses_a_new_message(lane) -> None:
@@ -1211,7 +1216,7 @@ def test_a_reply_mode_note_wake_refuses_a_new_message(lane) -> None:
     mod, _d1, _broker, _ = lane
     _note_wake(mod)
     assert mod.binding.TURN_SOURCES.scheduled(WAKE) is False
-    out = json.loads(mod.binding.record_from_result(WAKE, _new_message_verdict("note_job")))
+    out = json.loads(mod.binding.record_from_result(WAKE, _new_message_verdict("note_task")))
     assert out["bound"] is False and "scheduled run's own wake" in out["reason"]
     assert mod.binding.SESSION_BINDINGS.get(WAKE) is None
 
@@ -1220,7 +1225,7 @@ def test_a_scheduled_note_wake_answers_no_email(lane) -> None:
     """No email asked for a new-message note, so it answers none."""
     mod, _d1, _broker, _ = lane
     _note_wake(mod, scheduled=True)
-    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("note_job")))
+    out = json.loads(mod.binding.record_from_result(WAKE, _verdict("note_task")))
     assert out["bound"] is False and "scheduled wake" in out["reason"]
     assert mod.binding.SESSION_BINDINGS.get(WAKE) is None
 
@@ -1240,7 +1245,7 @@ def test_a_scheduled_note_wake_may_call_no_send_tool(lane, tool) -> None:
     _note_wake(mod, scheduled=True)
     verdict = mod.on_pre_tool_call(tool_name=tool, args={"to": [ADMIN]}, session_id=WAKE)
     assert verdict is not None and verdict["action"] == "block"
-    assert f"note job {JOB}'s completion wake" in verdict["message"]
+    assert f"note job {TASK}'s completion wake" in verdict["message"]
 
 
 # -- the duplicate guard: a bound reply is keyed on its binding, not the email
@@ -1257,7 +1262,7 @@ def _email_turn(mod, session: str, message_id: str = GRAPH_ID) -> None:
     inbound.SESSION_INBOUND_ORIGIN.note_turn_prompt(session, message_id)
 
 
-def test_an_ack_to_the_request_does_not_suppress_the_jobs_delivery(lane) -> None:
+def test_an_ack_to_the_request_does_not_suppress_the_tasks_delivery(lane) -> None:
     """FALSIFIER: key the guard on origin.message_id for a bound reply (the old
     code) and the delivery is held as duplicate_reply."""
     mod, d1, broker, _ = lane
@@ -1265,18 +1270,18 @@ def test_an_ack_to_the_request_does_not_suppress_the_jobs_delivery(lane) -> None
     _draft(mod, [ADMIN], session="mail-1", call="ack", body="Drafting could not start yet.")
     assert broker.plain_sends == [{"message_id": GRAPH_ID}]
     _drafting_wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     _draft(mod, [ADMIN], call="deliver")
     assert broker.bound_sends == [
-        {"binding": {"kind": "drafting_job", "job_id": JOB}, "session_id": WAKE}
+        {"binding": {"kind": "drafting_task", "task_id": TASK}, "session_id": WAKE}
     ]
     assert not any(m["reason"] == "duplicate_reply" for m in _held(d1))
 
 
-def test_two_drafts_in_one_job_wake_send_once(lane) -> None:
+def test_two_drafts_in_one_task_wake_send_once(lane) -> None:
     mod, d1, broker, _ = lane
     _drafting_wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     _draft(mod, [ADMIN], call="c1")
     _draft(mod, [ADMIN], call="c2")
     assert len(broker.bound_sends) == 1
@@ -1293,7 +1298,7 @@ def test_two_replies_to_one_email_in_ordinary_turns_hold_the_second(lane) -> Non
     assert [m["reason"] for m in _held(d1)] == ["duplicate_reply"]
 
 
-def test_a_held_ack_does_not_block_the_jobs_delivery_after_a_restart(lane) -> None:
+def test_a_held_ack_does_not_block_the_tasks_delivery_after_a_restart(lane) -> None:
     """The guard behaves the same with or without a fresh process: a new
     RepliedOnce (a restart) and a carried-over one both let the delivery out."""
     mod, _d1, broker, _ = lane
@@ -1301,7 +1306,7 @@ def test_a_held_ack_does_not_block_the_jobs_delivery_after_a_restart(lane) -> No
     _draft(mod, [ADMIN], session="mail-1", call="ack")
     mod._REPLIED = mod.relay.RepliedOnce()
     _drafting_wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     _draft(mod, [ADMIN], call="deliver")
     assert len(broker.bound_sends) == 1
 
@@ -1311,7 +1316,7 @@ def test_an_ordinary_turn_after_a_bound_delivery_still_holds(lane) -> None:
     for ordinary turns is no weaker than before."""
     mod, d1, broker, _ = lane
     _drafting_wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     _draft(mod, [ADMIN], call="deliver")
     _email_turn(mod, "mail-1")
     _draft(mod, [ADMIN], session="mail-1", call="c1")
@@ -1435,7 +1440,7 @@ def test_a_reply_queued_for_release_keeps_its_draft(drafts, monkeypatch) -> None
 def test_a_bound_delivery_discards_its_working_draft(drafts) -> None:
     mod, _d1, broker, _, discarded = drafts
     _drafting_wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     _graph_draft(mod, [ADMIN], "draft-w", session=WAKE)
     assert len(broker.bound_sends) == 1
     assert discarded == ["draft-w"]
@@ -1541,7 +1546,7 @@ def test_the_bind_hands_the_model_the_fixed_wording(lane, monkeypatch) -> None:
     mod, _d1, broker, _ = lane
     _held_wording_broker(mod, monkeypatch, broker)
     _litigation_wake(mod)
-    out = _bind(mod, {"job_id": JOB})
+    out = _bind(mod, {"task_id": TASK})
     assert out["bound"] is True and out["fixed_wording"] == [HELD_TEXT]
     assert out["held_wording"] == [HELD_TEXT]
     assert "exactly the fixed_wording text" in out["message"]
@@ -1551,7 +1556,7 @@ def _bind_returning(mod, monkeypatch, **keys) -> dict:
     verdict = {"ok": True, "bound": True, "sender": ADMIN, "graph_message_id": GRAPH_ID, **keys}
     monkeypatch.setattr(mod.msgraph_broker, "bind_reply", lambda _req: verdict)
     _litigation_wake(mod)
-    return _bind(mod, {"job_id": JOB})
+    return _bind(mod, {"task_id": TASK})
 
 
 def test_a_delivered_row_in_observe_tells_the_model_nothing_about_wording(
@@ -1585,13 +1590,13 @@ def test_a_refused_held_wording_is_told_with_the_exact_text_and_the_retry_goes(
     mod, d1, broker, _ = lane
     _held_wording_broker(mod, monkeypatch, broker)
     _litigation_wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     told = _draft_told(mod, IMPROVISED, "c1")
     assert broker.bound_sends == []
     assert HELD_TEXT in told and "exactly the text below" in told
     assert "Escalate" not in told and "Do not resend" not in told
     assert [m["reason"] for m in _held(d1)] == ["fixed_wording"]
-    assert [m["wake_job_id"] for m in _held(d1)] == [JOB]
+    assert [m["wake_task_id"] for m in _held(d1)] == [TASK]
     assert not [a for a, _m in d1.events() if a == "REPLY_FAILED"]
     # The retry with the exact text goes out in the same turn.
     retold = _draft_told(mod, HELD_TEXT, "c2")
@@ -1642,13 +1647,13 @@ _FIRM_WORDS = (
 )
 
 
-def test_a_drafting_delivery_reply_naming_the_job_never_goes_out(lane) -> None:
+def test_a_drafting_delivery_reply_naming_the_task_never_goes_out(lane) -> None:
     """Since 2026-11-05 a drafting job's reply is the broker's words whatever
     the model drafts (task_reply): the attorney never reads "The job searched
     his reports", and nothing is held for a redraft that cannot change it."""
     mod, d1, broker, _ = lane
     _drafting_wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     _draft(mod, [ADMIN], body=_TASK_WORDS)
     assert broker.comments == [DRAFTING_WORDS] and not _held(d1)
 
@@ -1658,7 +1663,7 @@ def test_the_same_reply_in_the_firms_terms_goes(lane) -> None:
     employment sense of "the job" a personal injury file holds."""
     mod, d1, broker, _ = lane
     _drafting_wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     _draft(mod, [ADMIN], body=_FIRM_WORDS)
     assert not _held(d1) and len(broker.bound_sends) == 1
 
@@ -1666,7 +1671,7 @@ def test_the_same_reply_in_the_firms_terms_goes(lane) -> None:
 def test_a_demand_delivery_reply_meets_the_same_rule(lane) -> None:
     mod, d1, broker, _ = lane
     _wake(mod)
-    _bind(mod, {"job_id": JOB})
+    _bind(mod, {"task_id": TASK})
     _draft(mod, [ADMIN], body="The demand job filed the letter to matter 900201.")
     assert broker.bound_sends == [] and "system_vocabulary" in json.dumps(_held(d1))
 
@@ -1675,11 +1680,11 @@ def test_only_a_tasks_bound_reply_is_a_task_reply() -> None:
     mod = load_plugin("hermes-smd-reply")
     assert mod._is_job_reply(None) is False
     note = mod.binding.Binding(
-        sender=ADMIN, request=(("kind", "note_job"), ("job_id", JOB)), graph_message_id=GRAPH_ID
+        sender=ADMIN, request=(("kind", "note_task"), ("task_id", TASK)), graph_message_id=GRAPH_ID
     )
     drafting = mod.binding.Binding(
         sender=ADMIN,
-        request=(("kind", "drafting_job"), ("job_id", JOB)),
+        request=(("kind", "drafting_task"), ("task_id", TASK)),
         graph_message_id=GRAPH_ID,
     )
     # An SMD note's words are SMD's, recorded verbatim: never this rule's.

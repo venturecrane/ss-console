@@ -11,7 +11,7 @@ import sqlite3
 import pytest
 
 from shared import reply_could_not, request_answers
-from workspace_broker import handover, promise_owed, smd_owed
+from workspace_broker import handed, promise_owed, smd_owed
 from workspace_broker.tests.test_reply_binding import (
     YAML,
     AGENT_UID,
@@ -187,16 +187,16 @@ def test_a_plain_reply_goes_even_with_the_owed_store_broken(tmp_path, monkeypatc
 
 
 def test_on_a_switched_seat_the_promise_is_the_emails_hand_over_row(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.COULD_NOT_REPLY}))
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.COULD_NOT_REPLY}))
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
     _reply(broker, PROMISE)
     ((kind, ref, why),) = _owed(broker)
-    assert (kind, ref, why) == (smd_owed.KIND_NOT_FULFILLED, IMID, handover.COULD_NOT_REPLY)
+    assert (kind, ref, why) == (smd_owed.KIND_NOT_FULFILLED, IMID, handed.COULD_NOT_REPLY)
 
 
 def test_on_an_unswitched_seat_the_promise_is_smds_owed_item(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset())
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset())
     box = FakeMailbox()
     broker = _broker(tmp_path, box)
     _reply(broker, PROMISE)
@@ -312,7 +312,7 @@ def _from(address: str) -> FakeMailbox:
 
 
 def _switch_on(monkeypatch) -> None:
-    monkeypatch.setattr(handover, "switched_on", lambda *_a, **_k: True, raising=False)
+    monkeypatch.setattr(handed, "switched_on", lambda *_a, **_k: True, raising=False)
 
 
 def test_a_promise_to_smds_own_address_is_sent_and_owes_nothing(tmp_path, monkeypatch) -> None:

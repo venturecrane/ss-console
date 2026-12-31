@@ -748,7 +748,7 @@ REPLY_TRACE_INCOMPLETE_CODE = "reply_sent:trace_incomplete"
 DELIVERY_PROOF_CODES = frozenset(
     """proof_missing readback_unproven readback_mismatch review_missing review_held dry_run_reported wake_lost
     reply_unproven reply_not_in_sent_items gate_held update_held upload_held stage_refused redo_held
-    limit_held identity_held repair_unconverged job_stopped library_edit_refused layout_rule_unplaced
+    limit_held identity_held repair_unconverged task_stopped library_edit_refused layout_rule_unplaced
     spend_unrecorded ending_unrecorded served_owed smd_owed drafting_limit_unread
     drafting_email_failed""".split()
 )
@@ -1216,8 +1216,8 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
     ``job_id`` is read only to join to the request, and never rides either.
     """
     rows = conn.execute(
-        f"SELECT id, ts, {both_names.sql('lane')} AS lane,"  # noqa: S608 - the names are the contract's own
-        f" json_extract(metadata,'$.code') AS code, {both_names.sql('job_id')} AS job_id"
+        f"SELECT id, ts, {both_names.sql('work_kind')} AS work_kind,"  # noqa: S608 - the names are the contract's own
+        f" json_extract(metadata,'$.code') AS code, {both_names.sql('task_id')} AS task_id"
         " FROM audit_log WHERE action_type = 'DELIVERY_PROOF_FAILED'"
         " AND substr(ts,1,19) >= ? AND substr(ts,1,19) <= ?"
         # SMD's own task to record a rule (an smd_owed row of SMD_TASK_KINDS): nobody waits on it.
@@ -1227,12 +1227,12 @@ def _proof_events(conn: sqlite3.Connection, horizon: str, cutoff: str) -> list[d
     ).fetchall()
     out: list[dict] = []
     for row_id, ts, work_kind, code, task_id in rows:
-        kind_text = work_kind.strip() if isinstance(work_kind, str) else ""
+        kind = work_kind.strip() if isinstance(work_kind, str) else ""
         out.append(
             _shortfall_event(
                 ts=ts,
                 cls="failed",
-                tool=(f"{kind_text}_job" if kind_text in DELIVERY_PROOF_WORK_KINDS else PROOF_TOOL),
+                tool=f"{kind}_task" if kind in DELIVERY_PROOF_WORK_KINDS else PROOF_TOOL,
                 routine=None,
                 code=_proof_code(code),
                 key=_event_key("failed", row_id),
@@ -1332,13 +1332,13 @@ def _request_by_session(conn: sqlite3.Connection, horizon: str) -> dict[str, str
     return out
 
 
-def _request_by_task(conn: sqlite3.Connection, job_ids: set[str]) -> dict[str, str]:
+def _request_by_task(conn: sqlite3.Connection, task_ids: set[str]) -> dict[str, str]:
     """job id -> its ``request_ref``, across every job lane this seat runs. A
     lane table the seat does not have is not an error."""
     from shared import request_cards
 
     out: dict[str, str] = {}
-    if not job_ids:
+    if not task_ids:
         return out
     for work_kind in request_cards.WORK_KINDS:
         try:
@@ -1349,7 +1349,7 @@ def _request_by_task(conn: sqlite3.Connection, job_ids: set[str]) -> dict[str, s
             raise
         for row in rows:
             ref, task_id = row[0], row[-1]
-            if task_id in job_ids and isinstance(ref, str) and ref:
+            if task_id in task_ids and isinstance(ref, str) and ref:
                 out[str(task_id)] = ref
     return out
 

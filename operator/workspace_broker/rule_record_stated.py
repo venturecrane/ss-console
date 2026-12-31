@@ -37,7 +37,7 @@ import time
 from typing import Any
 
 from . import (
-    handover_mail,
+    handed_mail,
     preference_purge,
     rule_email,
     rule_held,
@@ -254,7 +254,7 @@ def _of_a_row(broker: BrokerContext, request: dict[str, Any], pid: int) -> dict[
     if broker.msgraph is None:
         raise RecordRefused("this seat has no mailbox to read the request from")
     out = refused("no email was named")
-    for gid in handover_mail.from_the_requester(str(broker.audit_db_path or ""), broker.msgraph, request["owed_id"]):
+    for gid in handed_mail.from_the_requester(str(broker.audit_db_path or ""), broker.msgraph, request["owed_id"]):
         out = record_verb(broker, VERB, {**request, "message_id": gid}, pid, 0)
         if out["accepted"] or out["technical"] or out["to_smd"]:
             break

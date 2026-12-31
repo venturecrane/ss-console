@@ -55,7 +55,7 @@ code, so no seat release is needed:
 Every op answers ``{"ok": bool, ...}`` with an ``error`` code when not ok, and
 is logged as its op and that code only. A medical chronology's own are in seat_chron.py; an SMD
 note's (``note_preview``, ``note_send`` and the reads a hand note takes) in seat_notes.py; a
-hand-over's in seat_handover.py; the firm's answer to a
+hand-over's in seat_handed.py; the firm's answer to a
 job's fixed question in seat_answers.py; a matter's listing, parties and page readings (``order_listing``, ``matter_parties``,
 ``page_readings``) in seat_order.py.
 """
@@ -105,7 +105,7 @@ from document_deliverables.support.seat_errors import (
     workspace_mark,
 )
 from document_deliverables.support.seat_errors import logged_run, shown_name, transient as transient, why_not_read
-from document_deliverables.support.seat_handover import HANDOVER_READS, HandoverOps
+from document_deliverables.support.seat_handed import HANDED_READS, HandedOps
 from document_deliverables.support.seat_negotiation import NEGOTIATION_READS, NegotiationOps
 from document_deliverables.support.seat_notes import NOTE_READS, NoteOps
 from document_deliverables.support.seat_order import ORDER_READS, OrderOps
@@ -135,7 +135,7 @@ READS = (
     | DEMAND_READS
     | NOTE_READS
     | LITIGATION_READS
-    | HANDOVER_READS
+    | HANDED_READS
     | ANSWER_READS
     | ORDER_READS
     | MATTER_RECORD_READS
@@ -245,7 +245,7 @@ class RealSeat(
     LitigationOps,
     NoteOps,
     VoiceOps,
-    HandoverOps,
+    HandedOps,
     DraftingLeverOps,
     AnswerOps,
     OrderOps,
@@ -273,7 +273,7 @@ class RealSeat(
         if not seat_app.startswith("hermes-"):
             raise ValueError("the seat app is hermes-<slug>")
         self.app, self.slug, self.repo, self.log = seat_app, seat_app[len("hermes-") :], repo, log
-        #: Where read-backs download, emptied after each: the job's own (seat_job ``main``), so two jobs
+        #: Where read-backs download, emptied after each: the job's own (seat_task ``main``), so two jobs
         #: filing at once never remove each other's download.
         self.scratch = scratch or Path(tempfile.mkdtemp(prefix="workrunner-readback-"))
         self.layout = layout(repo)
@@ -328,7 +328,7 @@ class RealSeat(
         if SENTINEL not in text:
             return {"ok": False, "error": NO_PAYLOAD}
         value = json.loads(text.split(SENTINEL, 1)[1].strip().splitlines()[0])
-        return value if isinstance(value, dict) else {"ok": False, "error": NO_PAYLOAD}
+        return dict(known_fields(value)) if isinstance(value, dict) else {"ok": False, "error": NO_PAYLOAD}
 
     # -- the ops --------------------------------------------------------------------------------------
 
@@ -347,25 +347,25 @@ class RealSeat(
             return None
         raise SeatUnreachable("no answer from the seat")
 
-    def op_envelope(self, job: str) -> dict[str, Any]:
-        data = self._read_file(f"{self.layout['DRAFTING_QUEUE']}/{job}.json")
+    def op_envelope(self, task: str) -> dict[str, Any]:
+        data = self._read_file(f"{self.layout['DRAFTING_QUEUE']}/{task}.json")
         if data is None:
             return {"ok": False, "error": "not_queued"}  # proven absent: the queue file is not there
-        return {"ok": True, "job": known_fields(json.loads(data))}
+        return {"ok": True, "task": known_fields(json.loads(data))}
 
-    def op_kept_envelope(self, job: str, envelope_op: str = "envelope") -> dict[str, Any]:
+    def op_kept_envelope(self, task: str, envelope_op: str = "envelope") -> dict[str, Any]:
         """The copy a job's dir keeps once the seat claimed it, for the queue ``envelope_op`` reads (the
         document queue's, or a lane's). A dry sitting's read (``DrySeat``, a past request replayed), or one a
         real caller follows with the seat's own claim check (the lane's take: the workspace holds it). Never a
         plain real read: a job the seat already ran is never run or filed again (review of #4608)."""
-        from document_deliverables.support.lane_queues import LANE_QUEUES
+        from document_deliverables.support.work_kind_queues import WORK_KIND_QUEUES
 
-        if envelope_op in LANE_QUEUES:
-            return self.lane_kept_envelope(LANE_QUEUES[envelope_op], job)
-        data = self._read_task_file(f"{self.layout['TASKS_RUN']}/drafting-jobs/{job}/envelope.json")
+        if envelope_op in WORK_KIND_QUEUES:
+            return self.work_kind_kept_envelope(WORK_KIND_QUEUES[envelope_op], task)
+        data = self._read_task_file(f"{self.layout['TASKS_RUN']}/drafting-tasks/{task}/envelope.json")
         if data is None:
             return {"ok": False, "error": "not_queued"}
-        return {"ok": True, "job": known_fields(json.loads(data))}
+        return {"ok": True, "task": known_fields(json.loads(data))}
 
     def op_matter_attorney(self, matter_id: str, request: str) -> dict[str, Any]:
         """Whose examples, base and rules the job takes (library_choice.decide): the matter's responsible
@@ -561,13 +561,13 @@ class RealSeat(
         finally:
             shutil.rmtree(scratch, ignore_errors=True)
 
-    def op_stop(self, job: str) -> dict[str, Any]:
+    def op_stop(self, task: str) -> dict[str, Any]:
         argv = [
             self.layout["TASKS_PYTHON"],
             "-m",
             "tasks.stop",
             "drafting",
-            job,
+            task,
             "--by",
             BY,
             "--why",
@@ -613,10 +613,10 @@ class RealSeat(
             self._root(["rm", "-f", path])
 
     def op_measures(
-        self, lane: str, job: str, limits: dict[str, Any], measures: dict[str, Any] | None = None
+        self, work_kind: str, task: str, limits: dict[str, Any], measures: dict[str, Any] | None = None
     ) -> dict[str, Any]:
-        """A job's limits as they stood (and measurements), on its seat row (job_measures.py)."""
-        argv = [self.layout["TASKS_PYTHON"], "-m", "tasks.task_measures", lane, job]
+        """A job's limits as they stood (and measurements), on its seat row (task_measures.py)."""
+        argv = [self.layout["TASKS_PYTHON"], "-m", "tasks.task_measures", work_kind, task]
         argv += ["--limits", json.dumps(limits, sort_keys=True)]
         done = self._root(argv + (["--measures", json.dumps(measures, sort_keys=True)] if measures else []))
         try:
@@ -627,17 +627,17 @@ class RealSeat(
             return {"ok": True, "written": bool(got.get("written"))}
         return {"ok": False, "error": f"measures_exit_{done.returncode}"}
 
-    def op_deliver(self, job: str, record: dict[str, Any], confirm: str | None, notify: bool = True) -> dict[str, Any]:
+    def op_deliver(self, task: str, record: dict[str, Any], confirm: str | None, notify: bool = True) -> dict[str, Any]:
         """The job's delivery recorded (dry run, or confirm with its digest). ``notify`` (the default) arms the
         delivery email; off, the delivery is recorded and nothing is sent (the caller sends its own line)."""
-        path = f"/tmp/workrunner-record-{job}.json"
+        path = f"/tmp/workrunner-record-{task}.json"
         with self._placed(path, json.dumps(record).encode()) as placed:
             if not placed:
                 return {"ok": False, "error": "record_not_placed"}
-            return self._deliver(job, path, confirm, notify)
+            return self._deliver(task, path, confirm, notify)
 
-    def _deliver(self, job: str, path: str, confirm: str | None, notify: bool = True) -> dict[str, Any]:
-        argv = [self.layout["TASKS_PYTHON"], "-m", "tasks.drafting.deliver_by_smd", job, path, "--by", BY]
+    def _deliver(self, task: str, path: str, confirm: str | None, notify: bool = True) -> dict[str, Any]:
+        argv = [self.layout["TASKS_PYTHON"], "-m", "tasks.drafting.deliver_by_smd", task, path, "--by", BY]
         argv += ["--notify"] if notify else []
         done = self._root(argv + (["--confirm", confirm] if confirm else ["--dry-run"]))
         if done.returncode != 0:  # a call cut off before it answered is the seat out of reach (seat_take)
@@ -659,7 +659,7 @@ class RealSeat(
             return {"ok": False, "error": "no_request_email"}
         return got
 
-    def op_ask(self, job: str, request_ref: str, text: str, approved_by: str, confirm: str | None) -> dict[str, Any]:
+    def op_ask(self, task: str, request_ref: str, text: str, approved_by: str, confirm: str | None) -> dict[str, Any]:
         """The fixed question as an SMD note in the request's thread, through the broker's ``note_preview``
         and ``note_send`` (seat_notes.py, workspace_broker/note_send.py): the dry run's digest, or the send.
 

@@ -996,15 +996,15 @@ def test_a_papers_words_cannot_draw_a_paper_boundary(tmp_path: Path) -> None:
     assert "keep me" in text and text.count(mark) == 6  # the two boundary lines and the header naming them, twice each
 
 
-def test_any_job_outside_the_readers_own_group_is_other_work(tmp_path: Path) -> None:
+def test_any_task_outside_the_readers_own_group_is_other_work(tmp_path: Path) -> None:
     """FALSIFIER: a work-runner job runs as ``bash .../ops-job <python> -m ...``, which the reader did not count as
     other work, so it could start beside a job."""
-    job = (
+    task = (
         "/bin/bash /opt/ops/bin/ops-job /venv/bin/python -m document_deliverables.support.invented --seat-app hermes-x"
     )
-    assert R.others_running(tmp_path, ps=lambda: f"4242 {job}\n")
+    assert R.others_running(tmp_path, ps=lambda: f"4242 {task}\n")
     assert R.others_running(tmp_path, ps=lambda: "4242 /opt/ops/bin/ops-job sleep 9\n")
-    assert not R.others_running(tmp_path, ps=lambda: f"{os.getpgrp()} {job}\n")  # the reader's own group
+    assert not R.others_running(tmp_path, ps=lambda: f"{os.getpgrp()} {task}\n")  # the reader's own group
     assert not R.others_running(tmp_path, ps=lambda: "4242 /usr/bin/python3 -m http.server\n")
 
 

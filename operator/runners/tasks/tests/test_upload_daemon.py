@@ -14,7 +14,7 @@ import pytest
 from tasks import daemon as daemon_mod, resume as resume_mod, wake_grace
 from tasks.proof import readback
 from tasks.daemon import BrokerError, memory_cap_mode, sticky_level
-from scripted_lane import ScriptedChronologyWorkKind as MedchronWorkKind
+from scripted_work_kind import ScriptedChronologyWorkKind as MedchronWorkKind
 from jobs_testkit import FIRM_CONFIG
 
 
@@ -66,22 +66,22 @@ class FakeBroker:
         self.allowance_calls: list[str | None] = []
         self.proof_requests: list[dict] = []
 
-    def status(self, job_id):
+    def status(self, task_id):
         if self.down:
             raise BrokerError("down")
-        return self.rows.get(job_id)
+        return self.rows.get(task_id)
 
-    def allowance(self, exclude_job_id=None):
-        self.allowance_calls.append(exclude_job_id)
+    def allowance(self, exclude_task_id=None):
+        self.allowance_calls.append(exclude_task_id)
         if self.down:
             raise BrokerError("down")
         return dict(self.month)
 
-    def record(self, job_id, state, fields):
+    def record(self, task_id, state, fields):
         if self.down:
             raise BrokerError("down")
-        self.records.append((job_id, state, fields))
-        self.rows.setdefault(job_id, {})["state"] = state
+        self.records.append((task_id, state, fields))
+        self.rows.setdefault(task_id, {})["state"] = state
         return {"ok": True}
 
     def _request(self, req):
@@ -126,7 +126,7 @@ BROKER_SUBMIT_ENVELOPE = {
     "allowance_remaining_pages": 40,
     "cap_usd": 25.0,
     "incident": {"date": "2026-01-15", "source": "administrator_request"},
-    "job_id": "01Q",
+    "task_id": "01Q",
     "matter": {"id": "m-1", "number": "2026-PI-102", "title": "Example v. Example"},
     "requested_by": "admin@example.test",
     "submitted_at": "2026-09-09T17:11:01.062Z",
@@ -142,9 +142,9 @@ BROKER_SUBMIT_ENVELOPE = {
 }
 
 
-def _envelope(job_id: str) -> dict:
+def _envelope(task_id: str) -> dict:
     return {
-        "job_id": job_id,
+        "task_id": task_id,
         "matter": {"id": "m-1", "number": "2026-PI-102", "title": ""},
         "units": [
             {
@@ -193,9 +193,9 @@ def _daemon(tmp_path: Path, script: str = OK_RUNNER, **kw) -> tuple[MedchronWork
     return d, broker
 
 
-def _submit(d: MedchronWorkKind, broker: FakeBroker, job_id: str) -> None:
-    broker.rows[job_id] = {"state": "submitted"}
-    (d.queue / f"{job_id}.json").write_text(json.dumps(_envelope(job_id)))
+def _submit(d: MedchronWorkKind, broker: FakeBroker, task_id: str) -> None:
+    broker.rows[task_id] = {"state": "submitted"}
+    (d.queue / f"{task_id}.json").write_text(json.dumps(_envelope(task_id)))
 
 
 def test_daemon_quarantines_an_envelope_without_a_ledger_row(tmp_path):
@@ -237,7 +237,7 @@ def test_sticky_level_reads_the_worst_row_and_fails_toward_unknown(tmp_path):
 def test_daemon_resumes_a_task_after_a_crash(tmp_path):
     d, broker = _daemon(tmp_path)
     _submit(d, broker, "01A")
-    jd = d.jobs / "01A"
+    jd = d.tasks / "01A"
     jd.mkdir(parents=True)
     (jd / "crash-once").write_text("")
     assert d.tick() == "failed"  # exit 137, no verdict
@@ -250,12 +250,12 @@ def test_daemon_resumes_a_task_after_a_crash(tmp_path):
     assert d2._daemon_state("01A")["attempts"] == 2
 
 
-def _wake_sent(d: MedchronWorkKind, job_id: str) -> None:
+def _wake_sent(d: MedchronWorkKind, task_id: str) -> None:
     """The job's DELIVER wake went out (the next tick sends it, minutes after
     the job ends): a workdir whose wake is still owed is never wiped."""
-    st = d._daemon_state(job_id)
+    st = d._daemon_state(task_id)
     if st.get("wake"):
-        d._write_state(job_id, wake={**st["wake"], "pending": False})
+        d._write_state(task_id, wake={**st["wake"], "pending": False})
 
 
 def test_daemon_wipes_terminal_tasks_after_the_hold_and_never_live_ones(tmp_path):
@@ -263,27 +263,27 @@ def test_daemon_wipes_terminal_tasks_after_the_hold_and_never_live_ones(tmp_path
     _submit(d, broker, "01A")
     d.tick()
     _wake_sent(d, "01A")
-    assert (d.jobs / "01A").exists()
+    assert (d.tasks / "01A").exists()
     d._now["t"] += 71 * 3600
-    assert d.wipe_expired() == [] and (d.jobs / "01A").exists()
+    assert d.wipe_expired() == [] and (d.tasks / "01A").exists()
     d._now["t"] += 2 * 3600
-    assert d.wipe_expired() == ["01A"] and not (d.jobs / "01A").exists()
+    assert d.wipe_expired() == ["01A"] and not (d.tasks / "01A").exists()
     _submit(d, broker, "01B")
     d.claim_next()
     d._now["t"] += 1000 * 3600
-    assert d.wipe_expired() == [] and (d.jobs / "01B").exists()
+    assert d.wipe_expired() == [] and (d.tasks / "01B").exists()
 
 
 # ---- retention: a job that stopped and waited is not kept forever (ss#2912) ----
 
 
-def _parked(d: MedchronWorkKind, broker: FakeBroker, job_id: str, state: str = "held") -> None:
+def _parked(d: MedchronWorkKind, broker: FakeBroker, task_id: str, state: str = "held") -> None:
     """A job that ran, stopped, and is waiting for a person: `finished_at` is
     stamped (it always was) but the state is not terminal."""
-    _submit(d, broker, job_id)
+    _submit(d, broker, task_id)
     d.tick()
-    _wake_sent(d, job_id)
-    d._write_state(job_id, state=state, finished_at=d.clock())
+    _wake_sent(d, task_id)
+    d._write_state(task_id, state=state, finished_at=d.clock())
 
 
 def test_a_parked_task_is_wiped_after_its_own_longer_window(tmp_path):
@@ -298,11 +298,11 @@ def test_a_parked_task_is_wiped_after_its_own_longer_window(tmp_path):
     """
     d, broker = _daemon(tmp_path, wipe_hours=72, held_wipe_hours=24 * 7)
     _parked(d, broker, "01A")
-    assert (d.jobs / "01A").exists()
+    assert (d.tasks / "01A").exists()
     d._now["t"] += 4 * 24 * 3600
-    assert d.wipe_expired() == [] and (d.jobs / "01A").exists(), "a hold gets longer than the terminal window"
+    assert d.wipe_expired() == [] and (d.tasks / "01A").exists(), "a hold gets longer than the terminal window"
     d._now["t"] += 4 * 24 * 3600
-    assert d.wipe_expired() == ["01A"] and not (d.jobs / "01A").exists()
+    assert d.wipe_expired() == ["01A"] and not (d.tasks / "01A").exists()
 
 
 def test_wiping_a_held_chronology_closes_its_ledger_row_and_pages_once(tmp_path):
@@ -325,7 +325,7 @@ def test_wiping_a_held_chronology_closes_its_ledger_row_and_pages_once(tmp_path)
     reason = broker.records[0][2]["reason"]
     assert reason.startswith("expired: held past the retention window") and reason.endswith("(held: upload: held)")
     pages = [r for r in broker.proof_requests if r["action"] == "delivery_proof_alert"]
-    assert [(r["job_id"], r["code"]) for r in pages] == [("01A", "upload_held")]
+    assert [(r["task_id"], r["code"]) for r in pages] == [("01A", "upload_held")]
 
 
 def test_a_hold_wiped_before_its_row_could_close_is_closed_by_the_sweep(tmp_path):
@@ -335,8 +335,8 @@ def test_a_hold_wiped_before_its_row_could_close_is_closed_by_the_sweep(tmp_path
     left alone, and a second tick inside the hour lists nothing."""
     d, broker = _daemon(tmp_path, wipe_hours=72, held_wipe_hours=24 * 7)
     d._now["t"] = 1_790_000_000.0  # 2026-09, between the two dates below
-    d.jobs.mkdir(parents=True, exist_ok=True)
-    (d.jobs / "01LIVE").mkdir()
+    d.tasks.mkdir(parents=True, exist_ok=True)
+    (d.tasks / "01LIVE").mkdir()
     old, recent = "2000-01-01T00:00:00.000Z", "2999-01-01T00:00:00.000Z"
     broker.rows.update(
         {
@@ -351,7 +351,7 @@ def test_a_hold_wiped_before_its_row_could_close_is_closed_by_the_sweep(tmp_path
     assert [(j, s) for j, s, _ in broker.records] == [("01DEAD", "failed")]
     assert [r["action"] for r in broker.proof_requests].count("medchron_task_list") == 1
     pages = [r for r in broker.proof_requests if r["action"] == "delivery_proof_alert"]
-    assert [(r["job_id"], r["code"]) for r in pages] == [("01DEAD", "gate_held")]
+    assert [(r["task_id"], r["code"]) for r in pages] == [("01DEAD", "gate_held")]
 
 
 def test_wiping_a_parked_task_takes_its_queue_entry_too(tmp_path):
@@ -381,12 +381,12 @@ def test_a_pending_wake_keeps_its_workdir_for_the_grace_then_pages_and_is_wiped(
     d.tick()
     assert (d._daemon_state("01A").get("wake") or {}).get("pending")
     d._now["t"] += 73 * 3600
-    assert d.wipe_expired() == [] and (d.jobs / "01A").exists()
+    assert d.wipe_expired() == [] and (d.tasks / "01A").exists()
     assert [r for r in broker.proof_requests if r.get("code") == "wake_lost"] == []
     d._now["t"] += retention.WAKE_WIPE_GRACE_HOURS * 3600
-    assert d.wipe_expired() == ["01A"] and not (d.jobs / "01A").exists()
+    assert d.wipe_expired() == ["01A"] and not (d.tasks / "01A").exists()
     pages = [r for r in broker.proof_requests if r.get("code") == "wake_lost"]
-    assert [(r["job_id"], r["code"]) for r in pages] == [("01A", "wake_lost")]
+    assert [(r["task_id"], r["code"]) for r in pages] == [("01A", "wake_lost")]
     d2, broker2 = _daemon(tmp_path / "two", wipe_hours=72)
     _submit(d2, broker2, "01B")
     d2.tick()
@@ -414,15 +414,15 @@ def test_a_live_task_is_never_wiped_however_old(tmp_path):
     _submit(d, broker, "01B")
     d.claim_next()
     d._now["t"] += 1000 * 24 * 3600
-    assert d.wipe_expired() == [] and (d.jobs / "01B").exists()
+    assert d.wipe_expired() == [] and (d.tasks / "01B").exists()
 
 
-def _fail_task(d: MedchronWorkKind, broker: FakeBroker, job_id: str = "01A") -> None:
+def _fail_task(d: MedchronWorkKind, broker: FakeBroker, task_id: str = "01A") -> None:
     """Run a job to a recorded failure, the state a resume acts on."""
-    _submit(d, broker, job_id)
+    _submit(d, broker, task_id)
     d.tick()
-    d._report(job_id, 4, "")  # no verdict -> failed, and finished_at is stamped
-    assert d._daemon_state(job_id)["state"] == "failed"
+    d._report(task_id, 4, "")  # no verdict -> failed, and finished_at is stamped
+    assert d._daemon_state(task_id)["state"] == "failed"
 
 
 def test_a_failed_task_is_not_picked_up_without_a_resume_request(tmp_path):
@@ -438,7 +438,7 @@ def test_a_failed_task_is_not_picked_up_without_a_resume_request(tmp_path):
 def test_a_resume_marker_re_queues_the_task_and_the_daemon_runs_it(tmp_path):
     d, broker = _daemon(tmp_path)
     _fail_task(d, broker)
-    (d.queue / ".resume-01A.json").write_text(json.dumps({"job_id": "01A", "reason": "merge fixed", "redo": []}))
+    (d.queue / ".resume-01A.json").write_text(json.dumps({"task_id": "01A", "reason": "merge fixed", "redo": []}))
     assert d.tick() == "delivered"
     # The tail is the whole claim: a FAILED row moved to running and then
     # delivered, which `_ALLOWED_NEXT` refused outright before ss#2903.
@@ -469,7 +469,7 @@ def test_a_task_held_at_the_audit_gate_stays_parked_until_a_resume_then_runs(tmp
     assert d._report("01A", 3, json.dumps(held)) == "held"
     before = list(broker.records)
     assert d.tick() is None and broker.records == before, "an audit-gate hold must park, not re-run every tick"
-    (d.queue / ".resume-01A.json").write_text(json.dumps({"job_id": "01A", "reason": "loop fixed", "redo": []}))
+    (d.queue / ".resume-01A.json").write_text(json.dumps({"task_id": "01A", "reason": "loop fixed", "redo": []}))
     assert d.tick() == "delivered"
     assert [s for _, s, _ in broker.records][-3:] == ["held", "running", "delivered"]
     assert d._daemon_state("01A")["resumes"] == 1
@@ -478,7 +478,7 @@ def test_a_task_held_at_the_audit_gate_stays_parked_until_a_resume_then_runs(tmp
 def test_a_resume_marker_is_never_mistaken_for_an_envelope(tmp_path):
     """`_queued` skips dotfiles, so a marker must not be claimed as a job."""
     d, _broker = _daemon(tmp_path)
-    (d.queue / ".resume-01Z.json").write_text(json.dumps({"job_id": "01Z", "reason": "x", "redo": []}))
+    (d.queue / ".resume-01Z.json").write_text(json.dumps({"task_id": "01Z", "reason": "x", "redo": []}))
     assert d._queued() == []
     # 01Z has no job dir, so the marker is refused and cleared rather than left
     # to be retried forever.
@@ -494,9 +494,9 @@ def test_a_resume_clears_finished_at_before_the_wipe_can_delete_the_work(tmp_pat
     d, broker = _daemon(tmp_path, wipe_hours=72)
     _fail_task(d, broker)
     d._now["t"] += 100 * 3600  # well past the wipe window
-    (d.queue / ".resume-01A.json").write_text(json.dumps({"job_id": "01A", "reason": "fixed", "redo": []}))
+    (d.queue / ".resume-01A.json").write_text(json.dumps({"task_id": "01A", "reason": "fixed", "redo": []}))
     assert d.tick() == "delivered"
-    assert (d.jobs / "01A").exists(), "the resumed job's workdir was wiped out from under it"
+    assert (d.tasks / "01A").exists(), "the resumed job's workdir was wiped out from under it"
 
 
 def test_a_resume_drops_the_stale_failure_wake(tmp_path):
@@ -508,7 +508,7 @@ def test_a_resume_drops_the_stale_failure_wake(tmp_path):
     assert (d._daemon_state("01A").get("wake") or {}).get("pending") is True
     resume_mod.take_requests(d)  # no marker yet: the wake must survive
     assert (d._daemon_state("01A").get("wake") or {}).get("pending") is True
-    (d.queue / ".resume-01A.json").write_text(json.dumps({"job_id": "01A", "reason": "fixed", "redo": []}))
+    (d.queue / ".resume-01A.json").write_text(json.dumps({"task_id": "01A", "reason": "fixed", "redo": []}))
     assert resume_mod.take_requests(d) == ["01A"]
     assert not (d._daemon_state("01A").get("wake") or {}).get("pending")
 
@@ -525,10 +525,10 @@ print(json.dumps([{"unit": "alpha", "outcome": "delivered", "reason": None, "sta
 """
     d, broker = _daemon(tmp_path, script=script)
     _fail_task(d, broker)
-    marker = {"job_id": "01A", "reason": "condense fixed", "redo": ["condense", "audit"]}
+    marker = {"task_id": "01A", "reason": "condense fixed", "redo": ["condense", "audit"]}
     (d.queue / ".resume-01A.json").write_text(json.dumps(marker))
     assert d.tick() == "delivered"
-    argv = json.loads((d.jobs / "01A" / "argv.json").read_text())
+    argv = json.loads((d.tasks / "01A" / "argv.json").read_text())
     assert "--redo" in argv and "condense,audit" in argv
     # One request buys ONE attempt: a job that fails again parks again.
     assert d._daemon_state("01A")["resume_redo"] == []
@@ -595,8 +595,8 @@ def test_a_stale_verdict_is_never_read_as_this_attempts_outcome(tmp_path):
     _submit(d, broker, "01A")
     assert d.tick() == "failed"
     assert "FIRST ATTEMPT REASON" in broker.records[-1][2]["reason"]
-    assert (d.jobs / "01A" / "verdict.json").is_file()  # the stale file is really there
-    (d.queue / ".resume-01A.json").write_text(json.dumps({"job_id": "01A", "reason": "retry", "redo": []}))
+    assert (d.tasks / "01A" / "verdict.json").is_file()  # the stale file is really there
+    (d.queue / ".resume-01A.json").write_text(json.dumps({"task_id": "01A", "reason": "retry", "redo": []}))
     assert d.tick() == "failed"
     reason = broker.records[-1][2]["reason"]
     assert "exited 9 without a verdict" in reason
@@ -609,7 +609,7 @@ def test_a_runner_that_writes_no_file_still_reports_through_stdout(tmp_path):
     d, broker = _daemon(tmp_path)  # OK_RUNNER prints its verdict and writes no file
     _submit(d, broker, "01A")
     assert d.tick() == "delivered"
-    assert not (d.jobs / "01A" / "verdict.json").exists()
+    assert not (d.tasks / "01A" / "verdict.json").exists()
 
 
 def test_daemon_defers_when_the_broker_is_down_and_child_env_is_allow_listed(tmp_path, monkeypatch):
@@ -856,7 +856,7 @@ def test_a_runner_with_no_verdict_pages_smd_and_wakes_nothing(tmp_path):
     _submit(d, broker, "01C")
     assert d.tick() == "failed"
     assert "wake" not in d._daemon_state("01C")
-    assert [r["code"] for r in broker.proof_requests if r["action"] == "delivery_proof_alert"] == ["job_stopped"]
+    assert [r["code"] for r in broker.proof_requests if r["action"] == "delivery_proof_alert"] == ["task_stopped"]
     task = d._compose_wake("01C", "failed", broker.records[-1][2])
     assert "Outcome: failed." in task and "Held at: runner (no verdict)." in task and "exited 3" not in task
 
@@ -869,7 +869,7 @@ def test_a_task_defers_when_the_allowance_read_fails(tmp_path):
     _submit(d, broker, "01A")
     assert d.claim_next() == "01A"
     broker.down = True
-    assert d.run_job("01A") == "deferred"
+    assert d.run_task("01A") == "deferred"
     assert broker.records == []
     broker.down = False
     assert d.tick() == "delivered"

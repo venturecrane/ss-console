@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from ... import proof_mode
-from .. import deliver, firm as firm_mod, job as task_mod, people
+from .. import deliver, firm as firm_mod, task as task_mod, people
 from ..outcome import REASON, LitigationFailed, LitigationHold, Verdict
 from ..runbase import RunPlumbing
 from ..tools import dump
@@ -73,11 +73,11 @@ class DeadlinesRun(RunPlumbing):
         today: Callable[[], dt.date] | None = None,
         readback_pause: float | None = None,
     ) -> None:
-        self.job = task_mod.load(task_dir)
-        if self.job.report != "deadlines":
+        self.task = task_mod.load(task_dir)
+        if self.task.report != "deadlines":
             raise task_mod.LitigationTaskError("not a deadlines report job")
         self.firm = firm_mod.load(inputs_dir)
-        self.data = self.job.data
+        self.data = self.task.data
         self.data.mkdir(parents=True, exist_ok=True)
         self.log = log
         self._seat_factory, self._seat = seat_factory, None
@@ -93,17 +93,17 @@ class DeadlinesRun(RunPlumbing):
         return book.Rules(d["staff"], self.firm.court_rx, int(self.firm.get("min_court_hits")), self.today)
 
     def names(self) -> dict[str, str]:
-        return book.file_names(self.today, self.job.job_id[-6:])
+        return book.file_names(self.today, self.task.task_id[-6:])
 
     # ---- stages -------------------------------------------------------------------
     def _pull(self) -> None:
-        pull.run(self.seat, self.job, self.data, self.log, people.firm_roster(self.firm))
+        pull.run(self.seat, self.task, self.data, self.log, people.firm_roster(self.firm))
 
     def _book(self) -> None:
         d = self._pulled()
         if not d["matters"]:
             raise LitigationHold("scope_empty: no Open or Pending matters are in this job's scope")
-        built = book.build(d, self.rules(d), self.data / "out", self.names(), self.job.workbooks)
+        built = book.build(d, self.rules(d), self.data / "out", self.names(), self.task.workbooks)
         dump(self.data / "book.json", {"sheets": built["sheets"], "counts": built["counts"],
                                         "files": {k: p.name for k, p in built["files"].items()}})  # fmt: skip
 
@@ -113,7 +113,7 @@ class DeadlinesRun(RunPlumbing):
         findings: list[str] = []
         for key, name in built["files"].items():
             findings += [f"{key}: {f}" for f in review((self.data / "out" / name).read_bytes(), built["sheets"][key])]
-        misses = book.coverage_misses(d["matters"], self.rules(d)) if "deadlines" in self.job.workbooks else []
+        misses = book.coverage_misses(d["matters"], self.rules(d)) if "deadlines" in self.task.workbooks else []
         dump(self.data / "check.json", {"findings": findings, "coverage_misses": misses})
         if findings:
             raise LitigationFailed(f"review_held: {len(findings)} findings in the built workbooks; nothing was filed")
@@ -127,12 +127,12 @@ class DeadlinesRun(RunPlumbing):
         built = json.loads((self.data / "book.json").read_text(encoding="utf-8"))
         pause = deliver.READBACK_PAUSE_SECONDS if self.readback_pause is None else self.readback_pause
         filed = {}
-        for key in self.job.workbooks:
+        for key in self.task.workbooks:
             rec_dir = self.data / f"file-{key}"
             rec_dir.mkdir(exist_ok=True)
             local = self.data / "out" / built["files"][key]
             filed[key] = deliver.file_workbook(
-                self.seat, self.job.file_to_id, self.job.folder_name, local, rec_dir, self.log, pause=pause
+                self.seat, self.task.file_to_id, self.task.folder_name, local, rec_dir, self.log, pause=pause
             )
         dump(self.data / "filed.json", filed)
 
@@ -149,8 +149,8 @@ class DeadlinesRun(RunPlumbing):
     def _roles(self) -> dict[str, str]:
         """The file the status projection shows is role ``workbook``: the
         deadlines workbook when built, else the statute report."""
-        first = self.job.workbooks[0]
-        return {k: ("workbook" if k == first else k) for k in self.job.workbooks}
+        first = self.task.workbooks[0]
+        return {k: ("workbook" if k == first else k) for k in self.task.workbooks}
 
     def _dry_run(self) -> Verdict:
         built = json.loads((self.data / "book.json").read_text(encoding="utf-8"))
@@ -164,12 +164,12 @@ class DeadlinesRun(RunPlumbing):
         filed = json.loads((self.data / "filed.json").read_text(encoding="utf-8"))
         built = json.loads((self.data / "book.json").read_text(encoding="utf-8"))
         keep = ("name", "size", "sha256", "file_id")
-        files = [{"role": self._roles()[k], **{x: filed[k][x] for x in keep}} for k in self.job.workbooks]
+        files = [{"role": self._roles()[k], **{x: filed[k][x] for x in keep}} for k in self.task.workbooks]
         return Verdict(
             "delivered",
             stage="report",
             files=files,
-            folder_id=filed[self.job.workbooks[0]]["folder_id"],
+            folder_id=filed[self.task.workbooks[0]]["folder_id"],
             counts=built["counts"],
             proof={
                 "readback": "confirmed",

@@ -65,7 +65,7 @@ def _served_of(data: Path) -> dict[str, Any]:
     return out
 
 
-def keep(run_dir: Path, job_id: str, data: Path, *, units: bool = True) -> bool:
+def keep(run_dir: Path, task_id: str, data: Path, *, units: bool = True) -> bool:
     """A delivered job's form records and served sets into the lane's store
     (root, ``drafting_work_kind._report``). ``units`` False keeps the served sets
     alone: a set SMD filed by hand (``deliver_by_smd``) is pinned to the request
@@ -75,14 +75,14 @@ def keep(run_dir: Path, job_id: str, data: Path, *, units: bool = True) -> bool:
         return False
     d = Path(run_dir) / STORE
     d.mkdir(parents=True, exist_ok=True)
-    tmp = d / f".{job_id}.json.tmp"
-    doc = {"job_id": job_id, "matter_id": _matter_of(data), "units": recs, **served}
+    tmp = d / f".{task_id}.json.tmp"
+    doc = {"task_id": task_id, "matter_id": _matter_of(data), "units": recs, **served}
     tmp.write_text(json.dumps(both_names.stored(doc), indent=1), encoding="utf-8")
-    tmp.replace(d / f"{job_id}.json")
+    tmp.replace(d / f"{task_id}.json")
     return True
 
 
-def purge(run_dir: Path, *, job: str | None = None, matter: str | None = None) -> list[str]:
+def purge(run_dir: Path, *, task: str | None = None, matter: str | None = None) -> list[str]:
     """Remove the store's records for one job or one matter; the names removed."""
     d = Path(run_dir) / STORE
     gone: list[str] = []
@@ -92,7 +92,7 @@ def purge(run_dir: Path, *, job: str | None = None, matter: str | None = None) -
         except ValueError:
             doc = {}
         doc = doc if isinstance(doc, dict) else {}
-        if (job and (p.stem == job or doc.get("job_id") == job)) or (matter and doc.get("matter_id") == matter):
+        if (task and (p.stem == task or doc.get("task_id") == task)) or (matter and doc.get("matter_id") == matter):
             p.unlink()
             gone.append(p.name)
     return gone
@@ -109,11 +109,11 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     pp = sub.add_parser("purge", help="remove a job's or a matter's saved form answers from the lane's store")
     who = pp.add_mutually_exclusive_group(required=True)
-    who.add_argument("--job")
+    who.add_argument("--task", "--job")
     who.add_argument("--matter")
     pp.add_argument("--run-dir", default=os.environ.get(RUN_DIR_ENV) or DEFAULT_RUN_DIR)
     a = ap.parse_args(argv)
-    gone = purge(Path(a.run_dir), job=a.job, matter=a.matter)
+    gone = purge(Path(a.run_dir), task=a.task, matter=a.matter)
     print(f"removed {len(gone)} record(s) from {Path(a.run_dir) / STORE}" + "".join(f"\n  {n}" for n in gone))
     return 0
 
@@ -124,9 +124,9 @@ if __name__ == "__main__":
     sys.exit(main())
 
 
-def hand_to(run_dir: Path, prior_job_id: str, data: Path) -> bool:
+def hand_to(run_dir: Path, prior_task_id: str, data: Path) -> bool:
     """A revise job's copy of the prior job's records (root, ``drafting_work_kind._write_job``)."""
-    src = Path(run_dir) / STORE / f"{prior_job_id}.json"
+    src = Path(run_dir) / STORE / f"{prior_task_id}.json"
     if not src.is_file():
         return False
     Path(data).mkdir(parents=True, exist_ok=True)

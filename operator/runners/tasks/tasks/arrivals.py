@@ -37,7 +37,7 @@ MAX_ROWS = 50_000
 LIST_PAUSE_SECONDS = 0.3
 DATA_ENV = "TASKS_DATA_DIR"
 DEFAULT_DATA_DIR = seat_layout.TASKS_DATA
-_LANE = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
+_WORK_KIND = re.compile(r"^[a-z][a-z0-9_-]{0,39}$")
 _MATTER = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 
 
@@ -268,24 +268,24 @@ def manifest_of(files: list[dict[str, Any]]) -> dict[str, str]:
     return {str(f["id"]): stamp(f) for f in files if f.get("id") and not f.get("deleted")}
 
 
-def work_kind_dir(lane: str, data: str | Path | None = None) -> Path:
-    if not _LANE.match(lane):
-        raise ArrivalsError(f"lane name {lane!r} is not a plain lowercase identifier")
+def work_kind_dir(work_kind: str, data: str | Path | None = None) -> Path:
+    if not _WORK_KIND.match(work_kind):
+        raise ArrivalsError(f"lane name {work_kind!r} is not a plain lowercase identifier")
     root = Path(data) if data else Path(os.environ.get(DATA_ENV) or DEFAULT_DATA_DIR)
-    return root / "arrivals" / lane
+    return root / "arrivals" / work_kind
 
 
-def _path(lane: str, matter_id: str, data: str | Path | None) -> Path:
+def _path(work_kind: str, matter_id: str, data: str | Path | None) -> Path:
     if not _MATTER.match(matter_id):
         raise ArrivalsError(f"matter id {matter_id!r} is not a plain identifier")
-    return work_kind_dir(lane, data) / "manifest" / f"{matter_id}.json"
+    return work_kind_dir(work_kind, data) / "manifest" / f"{matter_id}.json"
 
 
-def cursor(lane: str, matter_id: str, data: str | Path | None = None) -> dict[str, str] | None:
+def cursor(work_kind: str, matter_id: str, data: str | Path | None = None) -> dict[str, str] | None:
     """The lane's last committed manifest for the matter, or None if it has
     never committed one. A cursor that does not parse raises: reading it as
     empty would replay the whole matter as new."""
-    path = _path(lane, matter_id, data)
+    path = _path(work_kind, matter_id, data)
     if not path.exists():
         return None
     try:
@@ -307,7 +307,7 @@ def new_since(files: list[dict[str, Any]], prior: dict[str, str] | None) -> list
 
 def arrivals(
     seat: Any,
-    lane: str,
+    work_kind: str,
     matters: Iterable[dict[str, Any] | str],
     select: Callable[[dict[str, Any]], bool] | None = None,
     data: str | Path | None = None,
@@ -320,16 +320,16 @@ def arrivals(
     for m in matters:
         mid = str(m["id"] if isinstance(m, dict) else m)
         files = listings[mid] if listings is not None and mid in listings else list_files(seat, mid)
-        rows = [f for f in new_since(files, cursor(lane, mid, data)) if select is None or select(f)]
+        rows = [f for f in new_since(files, cursor(work_kind, mid, data)) if select is None or select(f)]
         if rows:
             out[mid] = rows
     return out
 
 
-def commit(lane: str, matter_id: str, files: list[dict[str, Any]], data: str | Path | None = None) -> None:
+def commit(work_kind: str, matter_id: str, files: list[dict[str, Any]], data: str | Path | None = None) -> None:
     """Advance the lane's cursor to ``files`` (the full listing the delivery
     was built from). Atomic: a crash leaves the old cursor whole."""
-    path = _path(lane, matter_id, data)
+    path = _path(work_kind, matter_id, data)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_name(f".{path.name}.tmp")
     tmp.write_text(json.dumps(manifest_of(files), indent=1), encoding="utf-8")

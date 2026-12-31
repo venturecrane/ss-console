@@ -21,7 +21,7 @@ import library_setup_testkit as kit
 from test_drafting_memo_base import _firm_memo
 
 from tasks.firmbase import hunt as H
-from tasks.library_setup import KINDS, LIBRARY, STYLES, accept as A, job as J, plan as P
+from tasks.library_setup import KINDS, LIBRARY, STYLES, accept as A, task as J, plan as P
 
 NOW = datetime(2026, 11, 9, tzinfo=timezone.utc)
 M1, M2 = "aaaaaaaa-0000-0000-0000-000000000001", "bbbbbbbb-0000-0000-0000-000000000002"
@@ -110,10 +110,10 @@ def _firm() -> Firm:
     )  # fmt: skip
 
 
-def _run(job: dict, client: Firm | None = None, **kw) -> tuple[dict, Firm]:
+def _run(task: dict, client: Firm | None = None, **kw) -> tuple[dict, Firm]:
     client = client or _firm()
     base = {"kind": "library_setup", "attorney_named": None, "live": True}
-    out = J.run({**base, **job}, client=client, switch=kit.switch(), now=NOW, pieces=FIRM, **kw)
+    out = J.run({**base, **task}, client=client, switch=kit.switch(), now=NOW, pieces=FIRM, **kw)
     return out, client
 
 

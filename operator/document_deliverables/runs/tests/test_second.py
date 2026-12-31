@@ -94,7 +94,7 @@ def test_a_step_that_ran_nothing_since_the_last_consult_is_not_consulted_again()
     _call(conn, 1, consult=False)
     _call(conn, 2, consult=True)
     row = {"second_json": json.dumps({"call": 2})}
-    run = SimpleNamespace(job_id=1, step=SimpleNamespace(id="draft"))
+    run = SimpleNamespace(task_id=1, step=SimpleNamespace(id="draft"))
     assert not second._ran_since(conn, run, row)  # type: ignore[arg-type]
     _call(conn, 3, consult=True)  # another consult is not the step's own run
     assert not second._ran_since(conn, run, row)  # type: ignore[arg-type]

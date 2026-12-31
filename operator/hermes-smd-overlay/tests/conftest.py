@@ -183,7 +183,7 @@ _hold_timer_threads()
 
 
 def write_seat_yaml(
-    path: Path, *, lanes: Any = (), smokeball: bool = False, skills: Any = ()
+    path: Path, *, work_kinds: Any = (), smokeball: bool = False, skills: Any = ()
 ) -> Path:
     """A minimal customer.yaml authoring ``lanes`` (by enabling each lane's skill),
     any extra ``skills``, and the Smokeball connector when ``smokeball`` is set
@@ -192,7 +192,7 @@ def write_seat_yaml(
 
     from shared import capabilities
 
-    names = [capabilities.WORK_KINDS[work_kind] for work_kind in lanes] + list(skills)
+    names = [capabilities.WORK_KINDS[work_kind] for work_kind in work_kinds] + list(skills)
     doc: dict[str, Any] = {
         "customer_id": "test-seat",
         "personas": [{"name": "operator", "skills": [{"name": n} for n in names]}],
@@ -210,7 +210,7 @@ def authors_everything(monkeypatch, tmp_path_factory) -> Path:
 
     path = write_seat_yaml(
         tmp_path_factory.mktemp("seat") / "customer.yaml",
-        lanes=list(capabilities.WORK_KINDS),
+        work_kinds=list(capabilities.WORK_KINDS),
         smokeball=True,
     )
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(path))

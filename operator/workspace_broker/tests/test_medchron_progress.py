@@ -34,14 +34,14 @@ def _submit(v, **over):
     return call(v, "medchron_task_submit", envelope=envelope(**over))
 
 
-def _record(v, job_id, state, **fields):
-    return call(v, "medchron_task_record", peer_pid=1, peer_uid=ROOT, job_id=job_id, state=state, fields=fields)
+def _record(v, task_id, state, **fields):
+    return call(v, "medchron_task_record", peer_pid=1, peer_uid=ROOT, task_id=task_id, state=state, fields=fields)
 
 
 # ---- duplicate by person ------------------------------------------------------------
 def test_the_same_person_spelled_another_way_while_running_is_refused_by_the_live_task(verbs):
     v, _, _ = verbs
-    first = _submit(v)["job_id"]
+    first = _submit(v)["task_id"]
     _record(v, first, "running")
     again = _submit(
         v,
@@ -49,7 +49,7 @@ def test_the_same_person_spelled_another_way_while_running_is_refused_by_the_liv
         injuries="neck and back",
     )
     assert again["accepted"] is False
-    assert again["job_id"] == first and again["job_state"] == "running"
+    assert again["task_id"] == first and again["job_state"] == "running"
     assert f"already running as job {first}" in again["reason"]
 
 
@@ -57,7 +57,7 @@ def test_a_spelling_that_folds_spaces_and_case_is_one_person(verbs):
     v, _, _ = verbs
     first = _submit(v, units=[{"client_name": "Gamma De La Cruz", "surname": "De La Cruz", "dob": "03/04/1975"}])
     again = _submit(v, units=[{"client_name": "Gamma Delacruz", "surname": "delacruz", "dob": "03/04/1975"}])
-    assert again["accepted"] is False and again["job_id"] == first["job_id"]
+    assert again["accepted"] is False and again["task_id"] == first["task_id"]
     assert again["job_state"] == "submitted"
 
 
@@ -65,7 +65,7 @@ def test_two_clients_on_one_matter_are_both_accepted(verbs):
     v, _, _ = verbs
     a = _submit(v, units=[{"client_name": "Alpha Example", "surname": "Example", "dob": "01/02/1980"}])
     b = _submit(v, units=[{"client_name": "Beta Sample", "surname": "Sample", "dob": "05/06/1990"}])
-    assert a["accepted"] and b["accepted"] and a["job_id"] != b["job_id"]
+    assert a["accepted"] and b["accepted"] and a["task_id"] != b["task_id"]
 
 
 def test_the_same_surname_with_another_birth_date_is_another_person(verbs):
@@ -76,7 +76,7 @@ def test_the_same_surname_with_another_birth_date_is_another_person(verbs):
 
 def test_the_same_person_on_another_matter_or_after_the_task_ended_is_accepted(verbs):
     v, _, _ = verbs
-    first = _submit(v)["job_id"]
+    first = _submit(v)["task_id"]
     assert _submit(v, matter=OTHER_MATTER)["accepted"]
     _record(v, first, "running")
     _record(v, first, "failed", reason="map: a stage failed")
@@ -87,7 +87,7 @@ def test_an_update_is_not_refused_by_the_same_persons_held_run(verbs):
     """The rerouted run: the RUN held because the matter holds a delivery, and
     the DELIVER turn resubmits the UPDATE for the same person."""
     v, _, _ = verbs
-    first = _submit(v)["job_id"]
+    first = _submit(v)["task_id"]
     _record(v, first, "running")
     _record(v, first, "held", reason="rerouted_to_update: the matter already holds a delivered chronology")
     upd = envelope(
@@ -100,7 +100,7 @@ def test_an_update_is_not_refused_by_the_same_persons_held_run(verbs):
 
 def test_a_row_written_before_kind_was_kept_is_left_to_the_work_digest_rule(verbs):
     v, _, _ = verbs
-    first = _submit(v)["job_id"]
+    first = _submit(v)["task_id"]
     conn = sqlite3.connect(v.ledger._db_path)
     conn.execute("UPDATE medchron_tasks SET kind = NULL WHERE id = ?", (first,))
     conn.commit()
@@ -111,12 +111,12 @@ def test_a_row_written_before_kind_was_kept_is_left_to_the_work_digest_rule(verb
 # ---- status: clients, kind, stage ---------------------------------------------------
 def test_a_running_rows_status_names_its_client_kind_and_stage_and_never_its_finish(verbs):
     v, ledger, _ = verbs
-    task = _submit(v)["job_id"]
+    task = _submit(v)["task_id"]
     _record(v, task, "running")
     before = audit_types(ledger._db_path)
     _record(v, task, "running", stage="compose", expected_finish="2026-11-20T03:00:00Z")
     assert audit_types(ledger._db_path) == before, "a stage note writes no audit row"
-    got = call(v, "medchron_task_status", job_id=task)["job"]
+    got = call(v, "medchron_task_status", task_id=task)["job"]
     assert got["clients"] == ["Alpha Example"] and got["kind"] == "run" and got["stage"] == "compose"
     assert "expected_finish" not in got and "dob" not in json.dumps(got)
     listed = call(v, "medchron_task_status")["jobs"][0]
@@ -131,7 +131,7 @@ def test_a_stage_note_never_moves_a_held_row_back_to_running(verbs):
     """MUTATION: route the note through the ordinary transition (held ->
     running is a legal edge) and the late note re-opens the hold."""
     v, _, _ = verbs
-    task = _submit(v)["job_id"]
+    task = _submit(v)["task_id"]
     _record(v, task, "running")
     _record(v, task, "running", stage="compose")
     _record(v, task, "held", reason="review_held: one must-fix")
@@ -149,9 +149,9 @@ def test_twins_are_refused_and_the_refusal_never_claims_the_task_is_the_requeste
     a chronology for a client with that surname and birth date is in flight
     and names whom the job was submitted for, never that it is this client's."""
     v, _, _ = verbs
-    a = _submit(v, units=[{"client_name": "Alpha Example", "surname": "Example", "dob": "01/02/1980"}])["job_id"]
+    a = _submit(v, units=[{"client_name": "Alpha Example", "surname": "Example", "dob": "01/02/1980"}])["task_id"]
     b = _submit(v, units=[{"client_name": "Beta Example", "surname": "Example", "dob": "01/02/1980"}])
-    assert b["accepted"] is False and b["job_id"] == a
+    assert b["accepted"] is False and b["task_id"] == a
     assert "a client with the surname and date of birth of Beta Example" in b["reason"]
     assert "(submitted for Alpha Example)" in b["reason"]
     assert b["clients"][0]["job_clients"] == ["Alpha Example"]
@@ -159,7 +159,7 @@ def test_twins_are_refused_and_the_refusal_never_claims_the_task_is_the_requeste
 
 def test_a_stage_name_outside_the_dags_spelling_is_refused(verbs):
     v, _, _ = verbs
-    task = _submit(v)["job_id"]
+    task = _submit(v)["task_id"]
     _record(v, task, "running")
     with pytest.raises(ValueError, match="stage must match"):
         _record(v, task, "running", stage="Compose; DROP")
@@ -249,10 +249,10 @@ BETA = {"client_name": "Beta Sample", "surname": "Sample", "dob": "05/06/1990", 
 
 def test_two_clients_one_live_names_the_live_one_and_leaves_the_other_to_submit(verbs):
     v, _, _ = verbs
-    live = _submit(v, units=[ALPHA])["job_id"]
+    live = _submit(v, units=[ALPHA])["task_id"]
     both = _submit(v, units=[ALPHA, BETA])
     assert both["accepted"] is False and both["uncovered_clients"] == ["Beta Sample"]
-    assert [(c["client_name"], c["job_id"]) for c in both["clients"]] == [
+    assert [(c["client_name"], c["task_id"]) for c in both["clients"]] == [
         ("Alpha Example", live),
         ("Beta Sample", None),
     ]
@@ -263,12 +263,12 @@ def test_two_clients_one_live_names_the_live_one_and_leaves_the_other_to_submit(
 
 def test_two_clients_both_live_is_refused_naming_both_tasks(verbs):
     v, _, _ = verbs
-    a = _submit(v, units=[ALPHA])["job_id"]
-    b = _submit(v, units=[BETA])["job_id"]
+    a = _submit(v, units=[ALPHA])["task_id"]
+    b = _submit(v, units=[BETA])["task_id"]
     both = _submit(v, units=[ALPHA, BETA])
     assert both["accepted"] is False and "uncovered_clients" not in both
     assert a in both["reason"] and b in both["reason"]
-    assert {c["job_id"] for c in both["clients"]} == {a, b}
+    assert {c["task_id"] for c in both["clients"]} == {a, b}
 
 
 def test_the_update_files_read_needs_the_listing_and_refuses_an_unknown_caller(verbs):
@@ -282,7 +282,7 @@ def test_the_update_files_read_needs_the_listing_and_refuses_an_unknown_caller(v
 # ---- the two documents a date of birth was read from --------------------------------
 def test_the_two_documents_a_birth_date_was_read_from_ride_the_submitted_row(verbs):
     v, ledger, _ = verbs
-    task = _submit(v, dob_sources=["doc-11", "doc-12"])["job_id"]
+    task = _submit(v, dob_sources=["doc-11", "doc-12"])["task_id"]
     conn = sqlite3.connect(ledger._db_path)
     meta = [
         json.loads(m)

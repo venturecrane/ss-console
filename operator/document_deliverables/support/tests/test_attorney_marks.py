@@ -371,7 +371,7 @@ def test_the_lead_names_the_signer_to_library_and_check_prints_the_other_and_kee
     (tmp_path / "result.json").write_text(
         json.dumps({"form": "new_document", "files": [{"path": str(tmp_path / "Letter.docx")}]})
     )
-    row = {"id": ROW, "matter_id": "m-1", "envelope": {"lane": "drafting"}}
+    row = {"id": ROW, "matter_id": "m-1", "envelope": {"work_kind": "drafting"}}
     row_tools.check(home, row, tmp_path / "result.json")
     said = [x for x in capsys.readouterr().out.splitlines() if x.startswith("ATTORNEY in")]
     assert len(said) == 1 and f"full name only: {others} (body 2); signs: {signer or 'Ann Roe'}" in said[0]

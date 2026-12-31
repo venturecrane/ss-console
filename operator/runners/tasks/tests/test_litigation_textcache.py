@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pytest
 
-from litigation_testkit import M1, M2, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, M2, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from tasks import textcache
 from tasks.litigation.run import LitigationRun
 from jobs_testkit import make_pdf
@@ -50,11 +50,11 @@ class CountingSeat(LitSeat):
         return super().fetch(url, dest, expected_size)
 
 
-def _through_extract(tmp_path: Path, job: str, seat: LitSeat, **firm: object) -> tuple[LitigationRun, ScriptedLit]:
+def _through_extract(tmp_path: Path, task: str, seat: LitSeat, **firm: object) -> tuple[LitigationRun, ScriptedLit]:
     client = ScriptedLit()
     r = LitigationRun(
-        make_job(tmp_path / job, job_id=f"01KTJ0BX0000000000000000{job[-2:].upper()}"),
-        inputs_dir=str(make_inputs(tmp_path / f"inputs-{job}", **firm)),
+        make_task(tmp_path / task, task_id=f"01KTJ0BX0000000000000000{task[-2:].upper()}"),
+        inputs_dir=str(make_inputs(tmp_path / f"inputs-{task}", **firm)),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
         seat_factory=lambda: seat,
@@ -130,7 +130,7 @@ def test_a_read_that_opens_an_uncandidated_file_uses_the_cache(tmp_path):
 
 # ---- the store itself ----------------------------------------------------------------------
 def _cache(d: Path, mv: str = "v1", **kw: object) -> textcache.TextCache:
-    return textcache.TextCache(d, method_version=mv, job_id="J", log=lambda m: None, **kw)
+    return textcache.TextCache(d, method_version=mv, task_id="J", log=lambda m: None, **kw)
 
 
 def test_owner_only_files_and_a_method_mismatch_is_a_miss(tmp_path):

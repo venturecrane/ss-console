@@ -36,6 +36,7 @@ from pathlib import Path
 from typing import Optional
 
 from bin.lib.miss_signature import EMPTY, SIG_FIELDS, SLUG, TOKEN, Miss
+from bin.lib.seat_names import heard_reason, kept_code
 
 MARK = "collector: miss-collect"
 TITLE = "FIXES (miss collector)"
@@ -58,6 +59,9 @@ LINE = {
     "queued": re.compile(rf"\A(?:-|(?:save|replay):{_ID}\(waiting-on-workspace\)(?: (?:save|replay):{_ID}\(waiting-on-workspace\))*)\Z"),
     "replayed": re.compile(rf"\A(?:-|{_ID}=\d{{1,3}}@{_REL}(?: {_ID}=\d{{1,3}}@{_REL})*)\Z"),
 }  # fmt: skip
+#: A field of the signature under the name a report's file says it by: files already on smd-ops say it, so it stays.
+_WRITTEN = {"work_kind": "lane"}
+_SIGNED = {_WRITTEN.get(f, f): f for f in SIG_FIELDS}
 _HEAD = re.compile(r"\A- (" + "|".join(HEADS.values()) + r") ([a-z0-9_.-]{1,200}) \((\d{1,9}) misse?s?\)\Z")
 
 
@@ -68,7 +72,7 @@ class Report:
     status: str = "new"
     count: int = 0
     seats: list[str] = field(default_factory=list)
-    jobs: list[str] = field(default_factory=list)
+    tasks: list[str] = field(default_factory=list)
     release: str = "unknown"
     fixed_in: str = ""
     replay: str = "none"
@@ -84,10 +88,11 @@ class Report:
         return f"- {HEADS[self.status]} {self.slug} ({self.count} miss{'es' if self.count != 1 else ''})"
 
     def render(self) -> str:
-        sig = [f"{f}: {self.sig.get(f, EMPTY)}" for f in SIG_FIELDS]
+        signed = self.sig | {"code": kept_code(self.sig.get("code", EMPTY))}
+        sig = [f"{said}: {signed.get(f, EMPTY)}" for said, f in _SIGNED.items()]
         lines = [TITLE, self.headline(), MARK, f"slug: {self.slug}", *sig,
                  f"status: {self.status}", f"count: {self.count}", f"seats: {' '.join(self.seats) or '-'}",
-                 f"jobs: {' '.join(self.jobs[-MAX_IDS:]) or '-'}", f"release: {self.release}",
+                 f"jobs: {' '.join(self.tasks[-MAX_IDS:]) or '-'}", f"release: {self.release}",
                  f"fixed_in: {self.fixed_in or '-'}", f"replay: {self.replay}",
                  f"queued: {' '.join(sorted(set(self.queued))) or '-'}",
                  f"replayed: {' '.join(f'{j}={r}' for j, r in sorted(self.replayed.items())) or '-'}"]  # fmt: skip
@@ -113,16 +118,16 @@ def parse(text: str, name: str = "") -> Optional[Report]:
     kv: dict[str, str] = {}
     for line in lines[3:]:
         key, sep, value = line.partition(": ")
-        ok = sep and (LINE[key].match(value) if key in LINE else key in SIG_FIELDS and _sig_ok(key, value))
+        ok = sep and (LINE[key].match(value) if key in LINE else key in _SIGNED and _sig_ok(_SIGNED[key], value))
         if not ok or key in kv:
             return None
         kv[key] = value
-    if set(kv) != set(LINE) | set(SIG_FIELDS) or not SLUG.match(kv["slug"]):
+    if set(kv) != set(LINE) | set(_SIGNED) or not SLUG.match(kv["slug"]):
         return None
     ids = lambda v: [] if v == "-" else v.split()  # noqa: E731 - one-line local reader
     return Report(
-        slug=kv["slug"], sig={f: kv[f] for f in SIG_FIELDS}, status=kv["status"], count=int(kv["count"]),
-        seats=ids(kv["seats"]), jobs=ids(kv["jobs"]), release=kv["release"],
+        slug=kv["slug"], sig={f: kv[said] for said, f in _SIGNED.items()} | {"code": heard_reason(kv["code"])}, status=kv["status"], count=int(kv["count"]),
+        seats=ids(kv["seats"]), tasks=ids(kv["jobs"]), release=kv["release"],
         fixed_in="" if kv["fixed_in"] == "-" else kv["fixed_in"], replay=kv["replay"], queued=ids(kv["queued"]),
         replayed=dict(p.split("=", 1) for p in ids(kv["replayed"])), name=name,
     )  # fmt: skip

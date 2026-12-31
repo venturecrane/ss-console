@@ -29,7 +29,7 @@ from document_deliverables.support import seat_calls, seat_scripts
 from document_deliverables.support.seat_errors import unreachable
 
 REPO = Path(__file__).resolve().parents[4]
-JOB = "01HZZZZZZZZZZZZZZZZZZGUARD0"
+TASK = "01HZZZZZZZZZZZZZZZZZZGUARD0"
 
 
 def _guard(run: Path) -> str:
@@ -111,10 +111,10 @@ def test_every_route_of_a_workspace_call_carries_the_guard(monkeypatch: pytest.M
     assert base64.b64decode(env["SMD_SEAT_GUARD_B64"]).decode() == seat_bound.GUARD
 
 
-def test_the_jobs_runner_seat_and_a_child_carry_the_mark(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_the_tasks_runner_seat_and_a_child_carry_the_mark(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     """The matter pulls and read-backs go through the task runner's ssh seat (seat-probe.sh); the litigation
     lane's task runner is a child process with a seat of its own. Both carry the workspace's mark."""
-    from tasks import seat as jobs_seat
+    from tasks import seat as tasks_seat
 
     from document_deliverables.support import litigation_sitting
 
@@ -125,7 +125,7 @@ def test_the_jobs_runner_seat_and_a_child_carry_the_mark(monkeypatch: pytest.Mon
         envs.append(kw["env"])
         return subprocess.CompletedProcess(argv, 0, '@@SEAT@@{"documents": []}\n', "")
 
-    monkeypatch.setattr(jobs_seat.subprocess, "run", run)
+    monkeypatch.setattr(tasks_seat.subprocess, "run", run)
     probe = tmp_path / "seat-probe.sh"
     probe.write_text("#!/bin/sh\n")
     seat = _seat()
@@ -134,12 +134,12 @@ def test_the_jobs_runner_seat_and_a_child_carry_the_mark(monkeypatch: pytest.Mon
     assert ssh.mark == seat.mark == seat_bound.WORKSPACE_MARK
     ssh.list_files("m-1")
     assert envs[-1]["SMD_SEAT_CALL"].startswith(seat_bound.CALL_TAG + ":workspace:")
-    jobs_seat.SshSeat("example", probe=str(probe)).list_files("m-1")  # a seat no workspace made: unmarked
+    tasks_seat.SshSeat("example", probe=str(probe)).list_files("m-1")  # a seat no workspace made: unmarked
     assert "SMD_SEAT_CALL" not in envs[-1]
-    env = litigation_sitting.child_env(tmp_path / "home", tmp_path / "job", JOB, str(probe))
+    env = litigation_sitting.child_env(tmp_path / "home", tmp_path / "task", TASK, str(probe))
     assert env[seat_bound.CALL_ENV] == seat_bound.WORKSPACE_MARK
     monkeypatch.setenv(seat_bound.CALL_ENV, env[seat_bound.CALL_ENV])  # the child's own seat, from that
-    jobs_seat.SshSeat("example", probe=str(probe)).list_files("m-1")
+    tasks_seat.SshSeat("example", probe=str(probe)).list_files("m-1")
     assert "SMD_SEAT_CALL" in envs[-1]
 
 
@@ -289,7 +289,7 @@ def test_a_drain_that_never_ends_fails_as_out_of_reach_and_no_later(monkeypatch:
     monkeypatch.setattr(
         subprocess, "run", lambda argv, **_kw: subprocess.CompletedProcess(argv, 75, REFUSED.stdout.encode(), b"")
     )
-    got = _seat()("deliver", {"job": JOB, "record": {}, "confirm": None})
+    got = _seat()("deliver", {"task": TASK, "record": {}, "confirm": None})
     assert got == {"ok": False, "error": "seat_draining"} and unreachable(got["error"])
     assert now[0] <= seat_bound.DRAIN_WAIT_S
     assert seat_bound.DRAIN_WAIT_S > 1800  # longer than the release's own wait for a quiet seat
@@ -356,7 +356,9 @@ def _refusing(monkeypatch: pytest.MonkeyPatch) -> list[float]:
     return now
 
 
-def test_a_refusal_late_in_a_job_stops_waiting_at_its_deadline_not_at_its_wall(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_refusal_late_in_a_task_stops_waiting_at_its_deadline_not_at_its_wall(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Review item d: a hold late in a run waited the full 45 minutes and the job was killed at its wall. With
     95 s left before its deadline it waits what fits (three pauses) and ends out of reach, which the claim runs
     again (RERUN), long before the wall."""
@@ -370,7 +372,7 @@ def test_a_refusal_late_in_a_job_stops_waiting_at_its_deadline_not_at_its_wall(m
     # The deadline the job's driver set reaches every call it and its children make, a RealSeat op included.
     now[0] = start
     monkeypatch.setenv(seat_bound.CALL_DEADLINE_ENV, repr(start + 10))
-    got = _seat()("deliver", {"job": JOB, "record": {}, "confirm": None})
+    got = _seat()("deliver", {"task": TASK, "record": {}, "confirm": None})
     assert got == {"ok": False, "error": "seat_draining"} and unreachable(got["error"]) and now[0] == start
 
 

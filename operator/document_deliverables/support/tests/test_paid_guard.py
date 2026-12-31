@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from document_deliverables.support import paid_guard, rehearse_job, worker_cli
+from document_deliverables.support import paid_guard, rehearse_task, worker_cli
 from document_deliverables.support.paid_guard import PaidRunRefused, client_key_billing, refuse_on_client_key
 from workspace_broker.model_call import KEY_ENV
 
@@ -92,7 +92,7 @@ def test_a_rehearsal_the_fix_was_not_built_from_never_starts_its_agent(machine: 
     argv = ["--kind", "medical_chronology", "--case", str(case), "--out", str(machine / "out"),
             "--state", str(machine / "state"), "--worker-cmd", f"{sys.executable} {agent}", "--timeout-s", "60"]  # fmt: skip
     with pytest.raises(PaidRunRefused, match="refused"):
-        rehearse_job.main(argv)
+        rehearse_task.main(argv)
     assert not ran.exists()
 
 

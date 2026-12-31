@@ -95,9 +95,9 @@ def text_digest(text: str, subject: str | None = None) -> str:
 class NoteExists(ValueError):
     """These words were already recorded on this request email."""
 
-    def __init__(self, job_id: str) -> None:
-        super().__init__(f"these words were already recorded on that email as note job {job_id}")
-        self.job_id = job_id
+    def __init__(self, task_id: str) -> None:
+        super().__init__(f"these words were already recorded on that email as note job {task_id}")
+        self.task_id = task_id
 
 
 class NoteLedger(ReplyOnce):

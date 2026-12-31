@@ -61,10 +61,10 @@
   },
   "drafting_task_add_to_request | gateway | known job": {
     "document_class": "mediation_brief",
-    "job_id": "01KTJ0BX000000000000000001",
     "matter_number": "100001",
     "ok": true,
-    "result": "not_requester"
+    "result": "not_requester",
+    "task_id": "01KTJ0BX000000000000000001"
   },
   "drafting_task_add_to_request | root | empty": {
     "ok": true,
@@ -72,10 +72,10 @@
   },
   "drafting_task_add_to_request | root | known job": {
     "document_class": "mediation_brief",
-    "job_id": "01KTJ0BX000000000000000001",
     "matter_number": "100001",
     "ok": true,
-    "result": "not_requester"
+    "result": "not_requester",
+    "task_id": "01KTJ0BX000000000000000001"
   },
   "drafting_task_record | gateway | empty": {
     "error": "PermissionError",
@@ -89,12 +89,12 @@
   },
   "drafting_task_record | root | empty": {
     "error": "ValueError",
-    "message": "drafting_task_record requires job_id, a known state, and a fields object",
+    "message": "drafting_task_record requires task_id, a known state, and a fields object",
     "ok": false
   },
   "drafting_task_record | root | known job": {
     "error": "ValueError",
-    "message": "drafting_task_record requires job_id, a known state, and a fields object",
+    "message": "drafting_task_record requires task_id, a known state, and a fields object",
     "ok": false
   },
   "drafting_task_resume | gateway | empty": {
@@ -109,7 +109,7 @@
   },
   "drafting_task_resume | root | empty": {
     "error": "ValueError",
-    "message": "drafting_task_resume requires job_id",
+    "message": "drafting_task_resume requires task_id",
     "ok": false
   },
   "drafting_task_resume | root | known job": {

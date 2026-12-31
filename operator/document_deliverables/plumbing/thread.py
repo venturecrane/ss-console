@@ -99,7 +99,7 @@ def still_ours(seat: Seat, home: Path) -> Row | str:
         return "not_here"
     if held_by_person(home):
         return "held_by_person"
-    got = ops.handover_row(seat, owed_id=home.name)
+    got = ops.handed_row(seat, owed_id=home.name)
     if not got["ok"]:
         return str(got["error"])
     raw, keys = got["row"], ("request_ref", "claimed_at", "matter_id")
@@ -121,7 +121,7 @@ def lay(seat: Seat, home: Path, row: Row, say: Say) -> bool:
     fetched, so a slow file never hides the thread."""
     request = home / REQUEST_DIR
     _beside(request, row, say)  # first: a mailbox that cannot be read now still leaves these read
-    mail = ops.handover_mail(seat, owed_id=row.owed_id)
+    mail = ops.handed_mail(seat, owed_id=row.owed_id)
     if not mail["ok"]:
         recorded = str((row.raw.get("envelope") or {}).get("request_text") or "").strip()
         if recorded and not (request / REQUEST).exists():
@@ -187,7 +187,7 @@ def _beside(request: Path, row: Row, say: Say) -> None:
     for t in row.raw["tasks"] if "tasks" in row.supports else []:
         far = ". Your tools do not read it: " if t["matter_id"] not in (None, row.matter_id or t["matter_id"]) else ""
         far += far and ("its ready-made run does" if t["envelope"] else "this request cannot make it, so it is `left`")
-        what = t["lane"].replace("_", " ") or "what the email asks"
+        what = t["work_kind"].replace("_", " ") or "what the email asks"
         say(f"TASK {t['id']}: {what}, on matter {t['matter_id'] or 'not set yet'}{far}")
     if stop:
         say(f"The Operator's own try at this stopped at {stop}: that is about its try, not a limit on yours.")

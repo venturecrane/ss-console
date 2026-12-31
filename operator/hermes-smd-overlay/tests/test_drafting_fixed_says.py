@@ -66,7 +66,7 @@ def test_a_duplicate_answers_with_the_sentence_true_for_the_queued_task(
     answer = {
         "accepted": False,
         "code": "already_queued",
-        "job_id": "01JQUEUEDJOBIDNOTSHOWNXXXX",
+        "task_id": "01JQUEUEDJOBIDNOTSHOWNXXXX",
         "queued_matter_number": "4417",
         "queued_mode": mode,
         "queued_state": state,

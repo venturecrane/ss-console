@@ -17,9 +17,9 @@ from ledger_golden_capture import CAPTURES
 from ledger_golden_kit import GOLDENS, diffs
 
 
-def _differs(tmp_path: Path, mp: Any, lane: str, golden: str) -> list[str]:
-    got = json.loads(json.dumps(CAPTURES[golden](lane, tmp_path, mp), sort_keys=True, default=str))
-    want = json.loads((GOLDENS / lane / f"{golden}.json").read_text(encoding="utf-8"))
+def _differs(tmp_path: Path, mp: Any, work_kind: str, golden: str) -> list[str]:
+    got = json.loads(json.dumps(CAPTURES[golden](work_kind, tmp_path, mp), sort_keys=True, default=str))
+    want = json.loads((GOLDENS / work_kind / f"{golden}.json").read_text(encoding="utf-8"))
     return diffs(want, got)
 
 
@@ -40,7 +40,7 @@ def test_an_illegal_transition_allowed_fails_the_golden(tmp_path, monkeypatch):
 def test_a_reply_once_mark_that_marks_twice_fails_the_golden(tmp_path, monkeypatch):
     from workspace_broker.litigation_ledger import LitigationLedger
 
-    monkeypatch.setattr(LitigationLedger, "mark_replied", lambda self, job_id, key="reply": True)
+    monkeypatch.setattr(LitigationLedger, "mark_replied", lambda self, task_id, key="reply": True)
     found = _differs(tmp_path, monkeypatch, "litigation", "reply_once")
     assert any(d.startswith("rows.") for d in found), found
 

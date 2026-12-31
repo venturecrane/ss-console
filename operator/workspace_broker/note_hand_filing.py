@@ -49,7 +49,7 @@ from .msgraph_ops import MsGraphRefused, MsGraphTransportError
 _UNSETTLED_SQL = (
     "SELECT j.id, j.request_ref FROM drafting_tasks j WHERE j.state='failed' AND j.reason LIKE 'stopped_by_smd%' "  # noqa: S608 - the names are the contract's own
     "AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.action_type IN ('DELIVERY_PROVEN','HAND_FILING_NONE') "
-    f"AND {both_names.sql('lane', 'a.metadata')}='drafting' AND {both_names.sql('job_id', 'a.metadata')}=j.id) "
+    f"AND {both_names.sql('work_kind', 'a.metadata')}='drafting' AND {both_names.sql('task_id', 'a.metadata')}=j.id) "
     "ORDER BY j.created_at DESC LIMIT 50"
 )
 
@@ -109,13 +109,13 @@ def waiting(audit_db: str | None, thread: str, thread_of: Callable[[str], frozen
     return None
 
 
-def refusal(job_id: str) -> str:
+def refusal(task_id: str) -> str:
     """The refusal SMD reads (never the firm): the command's own sentence."""
     return (
-        f"this thread's drafting job {job_id} was stopped by SMD and its hand filing is not recorded; record it "
-        f"first (python -m tasks.drafting.deliver_by_smd {job_id} <record.json>), so a change he asks next "
+        f"this thread's drafting job {task_id} was stopped by SMD and its hand filing is not recorded; record it "
+        f"first (python -m tasks.drafting.deliver_by_smd {task_id} <record.json>), so a change he asks next "
         "revises the filed documents; or, if it gets no hand filing, record why (python -m "
-        f"tasks.drafting.deliver_by_smd {job_id} --no-hand-filing withdrawn|answered_by_email|redone_by_operator). "
+        f"tasks.drafting.deliver_by_smd {task_id} --no-hand-filing withdrawn|answered_by_email|redone_by_operator). "
         "Nothing was recorded"
     )
 

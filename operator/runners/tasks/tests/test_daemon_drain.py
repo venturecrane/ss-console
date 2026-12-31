@@ -26,7 +26,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from tasks import daemon, lanes, quiesce
+from tasks import daemon, work_kind_modules, quiesce
 
 #: What each lane double spends checkpointing after the stop, and the drain
 #: budget the daemon is given (``SMD_DRAIN_SECONDS``).
@@ -37,7 +37,7 @@ _CHILD = r"""
 import inspect, json, os, sys, time
 from pathlib import Path
 
-from tasks import daemon, lanes
+from tasks import daemon, work_kind_modules
 
 run = Path(sys.argv[1])
 CHECKPOINT = float(sys.argv[2])
@@ -61,8 +61,8 @@ def fake_tick(self):
     return None
 
 
-for name in lanes.WORK_KINDS:
-    mod = lanes._module(name)
+for name in work_kind_modules.WORK_KINDS:
+    mod = work_kind_modules._module(name)
     for _n, cls in inspect.getmembers(mod, inspect.isclass):
         if cls.__module__ == mod.__name__ and cls.__dict__.get("WORK_KIND"):
             cls.tick = fake_tick
@@ -87,8 +87,8 @@ def _work_kind_names() -> list[str]:
     import inspect
 
     out = []
-    for name in lanes.WORK_KINDS:
-        mod = lanes._module(name)
+    for name in work_kind_modules.WORK_KINDS:
+        mod = work_kind_modules._module(name)
         out += [
             c.__dict__["WORK_KIND"]
             for _n, c in inspect.getmembers(mod, inspect.isclass)
@@ -108,10 +108,10 @@ def _wait_for(pred, timeout: float) -> bool:
 
 def test_sigterm_drains_every_work_kind_and_exits_stopped(tmp_path: Path) -> None:
     names = _work_kind_names()
-    assert len(names) == len(lanes.WORK_KINDS) == 5 and "medchron" in names
+    assert len(names) == len(work_kind_modules.WORK_KINDS) == 5 and "medchron" in names
     run = tmp_path / "run"
     run.mkdir()
-    env = {k: v for k, v in os.environ.items() if k not in (lanes.AUTHORED_ENV,)}
+    env = {k: v for k, v in os.environ.items() if k not in (work_kind_modules.AUTHORED_ENV,)}
     env.update({q: str(tmp_path / q.lower()) for q in QUEUE_ENVS})
     env.update(SMD_DRAIN_SECONDS=str(DRAIN_SECONDS), SMD_TASKS_POLL_SECONDS="0.05", SMD_TASKS_LOG_LEVEL="WARNING")
     for q in QUEUE_ENVS:
@@ -153,8 +153,8 @@ def test_a_live_quiesce_stops_every_work_kind_claiming(tmp_path: Path, monkeypat
     base = daemon.Daemon(run_dir=tmp_path, broker=object(), runner_cmd=[], customer_slug="example")
     (tmp_path / quiesce.NAME).write_text(json.dumps({"until": time.time() + 600, "by": "machine-stop", "reason": "t"}))
     built = []
-    for name in lanes.WORK_KINDS:
-        work_kind = lanes._module(name).build_work_kind(base)
+    for name in work_kind_modules.WORK_KINDS:
+        work_kind = work_kind_modules._module(name).build_work_kind(base)
         assert work_kind is not None, name
         work_kind.queue.mkdir(parents=True, exist_ok=True)
         env = work_kind.queue / "01JQUIESCED0000000000000000.json"
@@ -162,7 +162,7 @@ def test_a_live_quiesce_stops_every_work_kind_claiming(tmp_path: Path, monkeypat
         assert quiesce.active(work_kind) and work_kind.claim_next() is None, work_kind.WORK_KIND
         assert env.is_file(), f"{work_kind.WORK_KIND} moved a queued envelope while quiesced"
         built.append(work_kind.WORK_KIND)
-    assert len(set(built)) == len(lanes.WORK_KINDS)
+    assert len(set(built)) == len(work_kind_modules.WORK_KINDS)
 
 
 def test_a_boot_under_a_surviving_release_marker_claims_and_resumes_nothing(tmp_path: Path, monkeypatch) -> None:
@@ -179,15 +179,15 @@ def test_a_boot_under_a_surviving_release_marker_claims_and_resumes_nothing(tmp_
     marker = {"until": time.time() + 1800, "by": "fleet:ops@laptop", "reason": "fleet release", "set_at": time.time()}
     (tmp_path / quiesce.NAME).write_text(json.dumps(marker))
     ticked = []
-    for name in lanes.WORK_KINDS:
-        work_kind = lanes._module(name).build_work_kind(base)
+    for name in work_kind_modules.WORK_KINDS:
+        work_kind = work_kind_modules._module(name).build_work_kind(base)
         assert work_kind is not None, name
         if not work_kind.CLAIMS:
             continue
         started: list[str] = []
         # Only the steps that would talk to the broker are stood in for; the
         # claim and resume decisions are the lane's own.
-        monkeypatch.setattr(work_kind, "run_job", lambda job_id, _s=started: _s.append(job_id) or "done")
+        monkeypatch.setattr(work_kind, "run_task", lambda task_id, _s=started: _s.append(task_id) or "done")
         monkeypatch.setattr(work_kind, "dispatch_wakes", lambda: None)
         monkeypatch.setattr(work_kind, "wipe_expired", lambda: [])
         monkeypatch.setattr(work_kind, "poll_requests", lambda: None)

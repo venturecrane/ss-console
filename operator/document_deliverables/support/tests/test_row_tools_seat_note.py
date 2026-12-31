@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from document_deliverables.support import handover_job, row_tools
+from document_deliverables.support import handed_task, row_tools
 from document_deliverables.support.tests.test_row_tools import ROW, ROW_DATA, Seat, _home
 
 NOTE = "Moved the two invented letters into Correspondence."
@@ -24,27 +24,27 @@ def _thread(tmp_path: Path, capsys, row: dict) -> tuple[Path, list[str]]:
 def test_a_row_with_a_seat_note_lays_it_out_and_names_it(tmp_path: Path, capsys) -> None:
     notes = [{"request_ref": "<CAnote-1@mail.firm-invented.law>", "text": NOTE}]
     home, out = _thread(tmp_path, capsys, {**ROW_DATA, "envelope": {"seat_notes": notes}})
-    path = home / "inputs" / "request" / handover_job.SEAT_NOTE_FILE
+    path = home / "inputs" / "request" / handed_task.SEAT_NOTE_FILE
     assert f"SEAT NOTE {path}" in out
     assert path.read_text() == f"Email: <CAnote-1@mail.firm-invented.law>\n\n{NOTE}\n"
     assert NOTE not in "\n".join(out)  # paths only on the lead's screen, never the note's words
 
 
 def test_a_row_without_one_prints_and_writes_what_it_did_before(tmp_path: Path, capsys) -> None:
-    home, out = _thread(tmp_path, capsys, {**ROW_DATA, "envelope": {"lane": "drafting"}})
+    home, out = _thread(tmp_path, capsys, {**ROW_DATA, "envelope": {"work_kind": "drafting"}})
     (tmp_path / "again").mkdir()
     _home_again, before = _thread(tmp_path / "again", capsys, ROW_DATA)
     assert not any(line.startswith("SEAT NOTE") for line in out)
-    assert not (home / "inputs" / "request" / handover_job.SEAT_NOTE_FILE).exists()
+    assert not (home / "inputs" / "request" / handed_task.SEAT_NOTE_FILE).exists()
     assert [line.replace(str(tmp_path / "again"), str(tmp_path)) for line in before] == out
 
 
 def test_while_the_seats_turn_runs_thread_says_so_once(tmp_path: Path, capsys) -> None:
     _home_open, out = _thread(tmp_path, capsys, {**ROW_DATA, "seat_turn_open": True})
-    assert out.count(handover_job.SEAT_TURN_OPEN) == 1
+    assert out.count(handed_task.SEAT_TURN_OPEN) == 1
     (tmp_path / "ended").mkdir()
     _home_ended, ended = _thread(tmp_path / "ended", capsys, {**ROW_DATA, "seat_turn_open": False})
-    assert handover_job.SEAT_TURN_OPEN not in ended
+    assert handed_task.SEAT_TURN_OPEN not in ended
 
 
 def test_seat_waits_while_the_turn_runs_resumes_once_for_a_late_note_then_files(tmp_path: Path, capsys) -> None:
@@ -75,7 +75,7 @@ def test_a_thread_whose_mail_cannot_be_read_still_lays_the_notes_out(tmp_path: P
     home = _home(tmp_path)
     row = {**ROW_DATA, "envelope": {"seat_notes": [{"request_ref": "<CAnote-5@mail.firm-invented.law>", "text": NOTE}]}}
     assert row_tools.run("thread", _MailUnread(row=row), home, ROW, []) == "mail_unread"
-    path = home / "inputs" / "request" / handover_job.SEAT_NOTE_FILE
+    path = home / "inputs" / "request" / handed_task.SEAT_NOTE_FILE
     assert f"SEAT NOTE {path}" in capsys.readouterr().out.splitlines()
     assert row_tools.run("seat", Seat(row=row), home, ROW, []) == "ok"
 

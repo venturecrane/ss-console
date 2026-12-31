@@ -195,8 +195,8 @@ def print_preview(p: dict[str, Any]) -> None:
         print(
             f"FILING NOT RECORDED YET: the live run is refused until it is. {wait.get('why') or wait.get('unreadable')}"
         )
-    if p.get("job_id"):
-        print(f"Already recorded as note job {p['job_id']}; its reply: {p.get('sent') or 'not sent yet'}")
+    if p.get("task_id"):
+        print(f"Already recorded as note job {p['task_id']}; its reply: {p.get('sent') or 'not sent yet'}")
     print(f"digest: {p['digest']}")
     print("Nothing was recorded. To send, rerun without --dry-run and with --confirm <digest>.")
 
@@ -253,7 +253,9 @@ def run(a: argparse.Namespace, call: SeatCall) -> int:
         if found is False
         else ""
     )
-    print(f"note job {out.get('job_id') or '(none recorded)'}: {line}{located if out.get('outcome') == 'sent' else ''}")
+    print(
+        f"note job {out.get('task_id') or '(none recorded)'}: {line}{located if out.get('outcome') == 'sent' else ''}"
+    )
     if out.get("why"):
         print(f"why: {out['why']}")
     return code

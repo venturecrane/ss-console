@@ -455,7 +455,7 @@ def test_a_filing_whose_bytes_do_not_read_back_is_unproven(seat, monkeypatch):
 # ---- the job, both switch states -------------------------------------------------------------
 
 
-def _job(blob: bytes, **over) -> dict:
+def _task(blob: bytes, **over) -> dict:
     choice = {"n": 1, "file_id": "f-1", "matter_id": CLIENT_MATTER, "matter_number": "1001", "saved_on": "2026-05-08"}
     return {
         "mode": "accept",
@@ -472,7 +472,7 @@ def _tenant(blob: bytes) -> kit.LibraryTenant:
 
 def test_live_the_chosen_document_is_made_filed_and_left_for_the_work_kind(firm_brief, seat):
     tenant = _tenant(firm_brief)
-    v = A.run(_job(firm_brief), seat, client=tenant, switch=kit.switch(), pieces=FIRM, spec_dir=seat / "spec",
+    v = A.run(_task(firm_brief), seat, client=tenant, switch=kit.switch(), pieces=FIRM, spec_dir=seat / "spec",
               pause=lambda _s: None)  # fmt: skip
     assert v["outcome"] == "filed", v
     assert tenant.writes == [("add_file", "Template - Mediation Brief.docx")]
@@ -494,7 +494,7 @@ def test_the_allow_list_comes_from_the_real_loader_and_the_seats_firm_identity(s
 def test_live_with_the_real_allow_list_end_to_end(firm_brief, seat):
     tenant = _tenant(firm_brief)
     inputs = kit.drafting_inputs(seat / "inputs", "alex@firm.example")
-    v = A.run(_job(firm_brief), seat, client=tenant, switch=kit.switch(), inputs_dir=inputs, spec_dir=seat / "spec",
+    v = A.run(_task(firm_brief), seat, client=tenant, switch=kit.switch(), inputs_dir=inputs, spec_dir=seat / "spec",
               pause=lambda _s: None)  # fmt: skip
     assert v["outcome"] == "filed", v
 
@@ -502,20 +502,20 @@ def test_live_with_the_real_allow_list_end_to_end(firm_brief, seat):
 @pytest.mark.parametrize("mode,error,outcome", [("observe", None, "observed"), ("enforce", "unparseable", "held")])
 def test_off_or_unreadable_nothing_is_read_made_or_written(firm_brief, seat, mode, error, outcome):
     tenant = _tenant(firm_brief)
-    v = A.run(_job(firm_brief), seat, client=tenant, switch=kit.switch(mode, error), pieces=FIRM)
+    v = A.run(_task(firm_brief), seat, client=tenant, switch=kit.switch(mode, error), pieces=FIRM)
     assert v["outcome"] == outcome and tenant.writes == [] and not (seat / "data").exists()
 
 
 def test_a_document_saved_since_the_list_is_told_and_nothing_is_written(firm_brief, seat):
     tenant = _tenant(firm_brief + b"x")
-    v = A.run(_job(firm_brief), seat, client=tenant, switch=kit.switch(), pieces=FIRM)
+    v = A.run(_task(firm_brief), seat, client=tenant, switch=kit.switch(), pieces=FIRM)
     assert (v["outcome"], v["setup_outcome"]) == ("delivered", A.CHANGED) and tenant.writes == []
 
 
 def test_a_document_that_keeps_words_of_its_case_is_told_and_nothing_is_written(firm_brief, seat):
     leaky = _with_footer(firm_brief, "Gamma Example v. Delta Example")
     tenant = _tenant(leaky)
-    v = A.run(_job(leaky), seat, client=tenant, switch=kit.switch(), pieces=FIRM)
+    v = A.run(_task(leaky), seat, client=tenant, switch=kit.switch(), pieces=FIRM)
     assert (v["outcome"], v["setup_outcome"]) == ("delivered", A.UNUSABLE) and tenant.writes == []
 
 
@@ -528,7 +528,7 @@ def test_a_document_whose_layout_gives_no_places_to_write_is_told_so_not_that_it
     plain.save(buf)
     blob = buf.getvalue()
     tenant = _tenant(blob)
-    v = A.run(_job(blob, setup_kind="memo"), seat, client=tenant, switch=kit.switch(), pieces=FIRM)
+    v = A.run(_task(blob, setup_kind="memo"), seat, client=tenant, switch=kit.switch(), pieces=FIRM)
     assert (v["outcome"], v["setup_outcome"], v["unusable"]) == ("delivered", A.NOT_A_FORM, "plan_refused")
     assert tenant.writes == []
 
@@ -546,7 +546,7 @@ def test_an_accept_whose_plan_raises_what_nobody_named_holds_for_smd(monkeypatch
 
     monkeypatch.setattr(plan, "adopter", boom)
     tenant = _tenant(firm_brief)
-    v = A.run(_job(firm_brief), seat, client=tenant, switch=kit.switch(), pieces=FIRM)
+    v = A.run(_task(firm_brief), seat, client=tenant, switch=kit.switch(), pieces=FIRM)
     assert (v["outcome"], v["hold"]) == ("held", plan.PLAN_ERROR) and tenant.writes == []
 
 
@@ -555,7 +555,7 @@ def test_a_ledger_the_seat_cannot_read_holds_before_any_write(firm_brief, seat):
     (spec / "library").mkdir(parents=True)
     (spec / "library" / "accepted.json").write_text("{}")  # present, and no manifest names it
     tenant = _tenant(firm_brief)
-    v = A.run(_job(firm_brief), seat, client=tenant, switch=kit.switch(), pieces=FIRM, spec_dir=spec)
+    v = A.run(_task(firm_brief), seat, client=tenant, switch=kit.switch(), pieces=FIRM, spec_dir=spec)
     assert (v["outcome"], v["hold"]) == ("held", "ledger_unreadable") and tenant.writes == []
 
 
@@ -649,7 +649,7 @@ def _long(blob: bytes) -> bytes:
 
 
 def _memo_task(chosen: bytes, donors: list[tuple[str, bytes]]) -> dict:
-    task = _job(chosen, setup_kind="memo")
+    task = _task(chosen, setup_kind="memo")
     task["choice"]["chart_donors"] = [
         {"file_id": fid, "matter_id": CLIENT_MATTER, "sha256": hashlib.sha256(b).hexdigest()} for fid, b in donors
     ]

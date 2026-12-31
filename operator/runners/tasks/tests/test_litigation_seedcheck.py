@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from tasks import proof_run
 from tasks.litigation import manifest, seedcheck, update, vocab
 from tasks.litigation.firm import load
@@ -29,9 +29,9 @@ def _pricing(tmp_path: Path, pricing_path: Path) -> None:
     (tmp_path / "pricing.json").write_text(pricing_path.read_text())
 
 
-def _run(tmp_path: Path, client: ScriptedLit, seat: LitSeat, job: str, job_id: str) -> LitigationRun:
+def _run(tmp_path: Path, client: ScriptedLit, seat: LitSeat, task: str, task_id: str) -> LitigationRun:
     return LitigationRun(
-        make_job(tmp_path / job, job_id=job_id),
+        make_task(tmp_path / task, task_id=task_id),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -213,7 +213,7 @@ def test_a_proof_state_is_empty_when_the_work_kind_has_none(tmp_path):
 
 
 def test_the_litigation_twin_reads_the_copied_state(tmp_path):
-    from test_litigation_lane import _work_kind
+    from test_litigation_work_kind import _work_kind
 
     work_kind, _client = _work_kind(tmp_path)
     (Path(work_kind.state_dir) / "matters").mkdir(parents=True)

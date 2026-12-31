@@ -138,7 +138,7 @@ class PollLoop:
     # The seat's authored lane proofs (config_applier.work_kind_proofs): adopted from
     # vaults/<slug>/kind-proofs.yaml on the same tick, isolated from the apply
     # below. None disables it (tests of the customer.yaml path alone).
-    lane_proofs: Any = None
+    work_kind_proofs: Any = None
     _last_etag: str | None = None
     _seeded: bool = False
 
@@ -259,10 +259,10 @@ class PollLoop:
     def _adopt_work_kind_proofs(self) -> None:
         """One lane-proofs step. Isolated like the verifier: a fault here is
         logged, the installed copy stays, and the config apply runs unchanged."""
-        if self.lane_proofs is None:
+        if self.work_kind_proofs is None:
             return
         try:
-            self.lane_proofs.step()
+            self.work_kind_proofs.step()
         except Exception:  # noqa: BLE001 -- the lane proofs step must never cost the config apply
             logger.exception("applier: lane proofs step failed; config apply unaffected")
 
@@ -353,7 +353,7 @@ def build_loop() -> PollLoop:
         audit_client=audit_client_from_env(customer_slug=slug),
         poll_seconds=_poll_seconds_from_env(),
         spec_verifier=_build_spec_verifier(s3_client, bucket, slug, volume),
-        lane_proofs=build_adopter(s3_client, bucket, slug),
+        work_kind_proofs=build_adopter(s3_client, bucket, slug),
     )
 
 

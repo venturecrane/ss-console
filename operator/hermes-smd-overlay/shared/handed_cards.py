@@ -2,7 +2,7 @@
 
 The request cards (``shared/request_cards.py``) learn that a request was answered from the seat's own
 ``REPLY_SENT`` rows, and that its work ended from the seat's lane job tables. A request handed to the
-firm's workspace (``workspace_broker/handover.py``: at intake, reason ``request``; at the no-reply alarm,
+firm's workspace (``workspace_broker/handed.py``: at intake, reason ``request``; at the no-reply alarm,
 reason ``no_reply``; a stopped job; a reply that could not help) has neither: no lane job is written, the
 seat sends nothing of its own on it (``whole_email``), and the workspace's one reply goes out through the
 broker. So from 2026-12-15, when job requests began going to the workspace at intake, such a request
@@ -62,13 +62,13 @@ WINDOW = timedelta(hours=12)
 HOLD_BACK = timedelta(days=8)
 
 KINDS = ("handed", "handed_done", "handed_waiting")
-#: The row reasons (``workspace_broker/handover.py`` ``REASONS``); anything else reads as ``other``.
+#: The row reasons (``workspace_broker/handed.py`` ``REASONS``); anything else reads as ``other``.
 REASONS = frozenset(
     {
         "change_to_filed",
         "could_not_reply",
         "unfamiliar_request",
-        "job_stopped",
+        "task_stopped",
         "no_reply",
         "request",
     }
@@ -76,18 +76,18 @@ REASONS = frozenset(
 #: The lanes a row can name (a job request's envelope ``lane``, or a stopped job's kind): the one list.
 WORK_KINDS = frozenset(work_kinds.WORK_KINDS)
 _STOPPED_KIND_WORK_KIND = {
-    "drafting_job_stopped": "drafting",
-    "medchron_job_stopped": "medchron",
-    "demand_job_stopped": "demand",
+    "drafting_task_stopped": "drafting",
+    "medchron_task_stopped": "medchron",
+    "demand_task_stopped": "demand",
 }
-#: ``closed_why`` of a row the workspace ended (``workspace_broker/handover_settle.closed_why``,
+#: ``closed_why`` of a row the workspace ended (``workspace_broker/handed_settle.closed_why``,
 #: ``handover_return._cover``) -> the ending the card names.
 _ENDINGS = {
-    "handover_delivered": "delivered",
-    "handover_already_answered": "already_answered",
-    "handover_nothing_asked": "nothing_asked",
+    "handed_delivered": "delivered",
+    "handed_already_answered": "already_answered",
+    "handed_nothing_asked": "nothing_asked",
 }
-_COVERED = "handover_covered:"
+_COVERED = "handed_covered:"
 TAKER_WORKSPACE = "workspace"
 TAKER_SMD = "smd"
 
@@ -152,7 +152,9 @@ def rows(conn: sqlite3.Connection, now: datetime) -> list[dict]:
         kind, reason, why = (both_names.heard(str(said or "")) for said in (kind, reason, why))
         also = env.get("also")
         work_kind = (
-            env.get("lane") if env.get("lane") in WORK_KINDS else _STOPPED_KIND_WORK_KIND.get(kind)
+            env.get("work_kind")
+            if env.get("work_kind") in WORK_KINDS
+            else _STOPPED_KIND_WORK_KIND.get(kind)
         )
         out.append(
             {

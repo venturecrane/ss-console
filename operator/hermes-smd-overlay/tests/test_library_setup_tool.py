@@ -13,7 +13,7 @@ from shared import inbound_bodies, reply_reader
 from shared.action_classes import ActionClass, classify_tool
 from tests.test_drafting_tools import ADMIN, IMID, _clear, _email
 
-JOB = "01J0000000000000000000000Y"
+TASK = "01J0000000000000000000000Y"
 
 
 class _Client:
@@ -46,14 +46,14 @@ def setup(monkeypatch):
 
 def test_who_asked_comes_from_the_email_and_the_model_gives_only_kind_and_attorney(setup):
     mod, make = setup
-    client = make({"ok": True, "accepted": True, "job_id": JOB, "live": False})
+    client = make({"ok": True, "accepted": True, "task_id": TASK, "live": False})
     _email("Admin here: set up our memos, please.")
     out = json.loads(
         mod.library_setup_submit(
             {"kind": "memo", "attorney": "  Blair   Sample ", "requested_by": "x@y.z"}
         )
     )
-    assert out == {"accepted": True, "job_id": JOB, "live": False}
+    assert out == {"accepted": True, "task_id": TASK, "live": False}
     env = client.envelopes[0]
     assert set(env) == {"kind", "attorney", "requested_by", "request_ref", "request_text"}
     assert (env["requested_by"], env["request_ref"], env["attorney"]) == (
@@ -66,7 +66,7 @@ def test_who_asked_comes_from_the_email_and_the_model_gives_only_kind_and_attorn
 
 def test_the_document_library_and_a_pointer_travel_and_who_asked_still_comes_from_the_email(setup):
     mod, make = setup
-    client = make({"ok": True, "accepted": True, "job_id": JOB, "live": False})
+    client = make({"ok": True, "accepted": True, "task_id": TASK, "live": False})
     _email("Set up our memos from matter 2024-0113.")
     mod.library_setup_submit({"kind": "memo", "matter": " 2024-0113 ", "requested_by": "x@y.z"})
     mod.library_setup_submit({"kind": "library"})
@@ -81,7 +81,7 @@ def test_live_the_broker_sentence_is_passed_as_given(setup):
         {
             "ok": True,
             "accepted": True,
-            "job_id": JOB,
+            "task_id": TASK,
             "live": True,
             "say": "the broker's own sentence",
         }
@@ -93,7 +93,7 @@ def test_live_the_broker_sentence_is_passed_as_given(setup):
 
 def test_dark_there_is_nothing_to_say_even_if_the_broker_sent_one(setup):
     mod, make = setup
-    make({"ok": True, "accepted": True, "job_id": JOB, "live": False, "say": "never relayed"})
+    make({"ok": True, "accepted": True, "task_id": TASK, "live": False, "say": "never relayed"})
     _email()
     assert "say" not in json.loads(mod.library_setup_submit({"kind": "memo"}))
 
@@ -199,9 +199,15 @@ def _open(**lists: str) -> dict:
 
 def test_the_email_is_read_against_the_open_lists_and_never_the_agents_word(choose):
     _email("2 please\nDana")
-    then = {"ok": True, "accepted": True, "job_id": JOB, "live": True, "say": "the broker's words"}
+    then = {
+        "ok": True,
+        "accepted": True,
+        "task_id": TASK,
+        "live": True,
+        "say": "the broker's words",
+    }
     out, client = choose(_open(memo=NEW), then, {"memo": "2"})
-    assert out == {"accepted": True, "job_id": JOB, "live": True, "say": "the broker's words"}
+    assert out == {"accepted": True, "task_id": TASK, "live": True, "say": "the broker's words"}
     who = {"requested_by": ADMIN, "request_ref": IMID}
     answers = {"memo": {"answer": "2", "said": ["2 please"], "list": NEW}}
     assert client.envelopes == [who, {**who, "reply_text": "2 please\nDana", "answers": answers}]

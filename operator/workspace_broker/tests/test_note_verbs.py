@@ -154,10 +154,10 @@ def test_record_writes_one_note_and_an_audit_row_without_the_text(tmp_path: Path
     assert out["accepted"] is True
     notes = _notes(broker)
     assert [(n["id"], n["text"], n["requester"], n["request_ref"]) for n in notes] == [
-        (out["job_id"], TEXT, COLLEAGUE, rb.GRAPH_ID)
+        (out["task_id"], TEXT, COLLEAGUE, rb.GRAPH_ID)
     ]
     rows = rb._rows(broker, "NOTE_TASK_RECORDED")
-    assert len(rows) == 1 and rows[0]["task_id"] == out["job_id"]
+    assert len(rows) == 1 and rows[0]["task_id"] == out["task_id"]
     assert rows[0]["approved_by"] == "scott@smd.services" and rows[0]["requester_key"]
     assert "900417" not in json.dumps(rows) and "rep letter" not in json.dumps(rows)
 
@@ -212,7 +212,7 @@ def test_the_same_words_on_the_same_email_go_once(tmp_path: Path) -> None:
     first = _record(broker)
     assert _preview(broker)["accepted"] is False
     again = _record(broker, confirm=first["digest"])
-    assert again["accepted"] is False and again["job_id"] == first["job_id"]
+    assert again["accepted"] is False and again["task_id"] == first["task_id"]
     assert len(_notes(broker)) == 1
 
 
@@ -330,7 +330,7 @@ NOTE_FACTS = (
 )
 
 
-HERE_TASK = "01JOBAAAAAAAAAAAAAAAAAAAAA"
+HERE_TASK = "01J0BAAAAAAAAAAAAAAAAAAAAA"
 _TASK_SQL = {
     "drafting": (
         # A delivered job, with the columns the send's hand-filing gate reads (note_hand_filing).
@@ -348,20 +348,20 @@ _TASK_SQL = {
 }
 
 
-def _place(broker, lane: str, job_id: str, request_ref: str, thread: str) -> None:
+def _place(broker, work_kind: str, task_id: str, request_ref: str, thread: str) -> None:
     """A job of ``lane`` whose request email is in ``thread``: its row in the
     audit db's job table, and the request email in the seat's mailbox, found by
     the job's request_ref (its RFC id, else its Graph id)."""
-    create, insert = _TASK_SQL[lane]
+    create, insert = _TASK_SQL[work_kind]
     conn = sqlite3.connect(broker.audit_db_path)
     try:
         conn.execute(create)
-        conn.execute(insert, (job_id, request_ref))
+        conn.execute(insert, (task_id, request_ref))
         conn.commit()
     finally:
         conn.close()
-    rfc = request_ref if request_ref.startswith("<") else f"<req-{job_id}@firm.example>"
-    graph = f"AAMkREQ{job_id}=" if request_ref.startswith("<") else request_ref
+    rfc = request_ref if request_ref.startswith("<") else f"<req-{task_id}@firm.example>"
+    graph = f"AAMkREQ{task_id}=" if request_ref.startswith("<") else request_ref
     _BOXES[broker.audit_db_path].requests.append(
         {
             "id": graph,
@@ -376,17 +376,17 @@ def _place(broker, lane: str, job_id: str, request_ref: str, thread: str) -> Non
     )
 
 
-def _prove(broker, *shas: str, lane: str = "drafting", job_id: str = HERE_TASK, thread: str = "CONV-1") -> None:
+def _prove(broker, *shas: str, work_kind: str = "drafting", task_id: str = HERE_TASK, thread: str = "CONV-1") -> None:
     """A DELIVERY_PROVEN row carrying these shas, as a lane or deliver_by_smd
     writes it, for a job whose request email is in ``thread`` (the answered
     email's conversation is CONV-1)."""
-    _place(broker, lane, job_id, rb.IMID if lane == "drafting" else f"AAMkREQ{job_id}=", thread)
+    _place(broker, work_kind, task_id, rb.IMID if work_kind == "drafting" else f"AAMkREQ{task_id}=", thread)
     files = [{"file_id": f"F{i}", "size": 10, "sha256": s} for i, s in enumerate(shas)]
     broker.ledger.append(
         {
             "action_type": "DELIVERY_PROVEN",
             "actor": "workspace-broker",
-            "metadata": json.dumps({"lane": lane, "job_id": job_id, "files": files}),
+            "metadata": json.dumps({"work_kind": work_kind, "task_id": task_id, "files": files}),
         }
     )
 
@@ -536,11 +536,11 @@ def test_a_proof_of_a_task_in_another_thread_vouches_for_nothing(tmp_path: Path)
     delivery is no evidence for this note; the same sha on a job in this
     email's thread is."""
     broker, _ = _seat(tmp_path)
-    _prove(broker, SHA_A, lane="medchron", job_id="01OTHERMATTERJOBAAAAAAAAAA", thread="CONV-OTHER")
+    _prove(broker, SHA_A, work_kind="medchron", task_id="010THERMATTERJ0BAAAAAAAAAA", thread="CONV-OTHER")
     out = _record_facts(broker)
     assert out["accepted"] is False and "this email's thread" in out["reason"]
     assert _notes(broker) == []
-    _prove(broker, SHA_A, lane="records", job_id="01HEREJOBRECORDSAAAAAAAAAA")
+    _prove(broker, SHA_A, work_kind="records", task_id="01HEREJ0BREC0RDSAAAAAAAAAA")
     assert _record_facts(broker)["accepted"] is True
 
 
@@ -548,7 +548,7 @@ def test_a_proof_of_a_task_in_another_thread_vouches_for_nothing(tmp_path: Path)
 def test_a_proof_whose_thread_cannot_be_placed_vouches_for_nothing(tmp_path: Path, why: str) -> None:
     broker, _ = _seat(tmp_path)
     if why == "request not in the mailbox":  # a Graph-id request, not the answered email itself
-        _prove(broker, SHA_A, lane="records", job_id="01HEREJOBRECORDSAAAAAAAAAA")
+        _prove(broker, SHA_A, work_kind="records", task_id="01HEREJ0BREC0RDSAAAAAAAAAA")
     else:
         _prove(broker, SHA_A)
     conn = sqlite3.connect(broker.audit_db_path)
@@ -599,7 +599,7 @@ def test_the_check_never_opens_the_agents_request_index(tmp_path: Path, monkeypa
     assert _record_facts(broker)["accepted"] is True
 
 
-@pytest.mark.parametrize("bad", ["not json {", json.dumps({"lane": "drafting", "files": ["x", 3]})])
+@pytest.mark.parametrize("bad", ["not json {", json.dumps({"work_kind": "drafting", "files": ["x", 3]})])
 def test_one_unreadable_proof_row_refuses_no_other_note(tmp_path: Path, bad: str) -> None:
     """FALSIFIER (r39, P3b): a row whose metadata is not JSON, or whose files
     are not objects, carries no sha and stops nothing else."""
@@ -785,7 +785,7 @@ def test_the_same_subject_and_words_to_the_same_person_are_recorded_once(tmp_pat
     broker, _ = _new_seat(tmp_path)
     first = _new_record(broker)
     again = _new_preview(broker)
-    assert again["accepted"] is False and first["job_id"] in again["reason"]
+    assert again["accepted"] is False and first["task_id"] in again["reason"]
     assert len(_notes(broker)) == 1
     # A different subject is a different note.
     assert _new_record(broker, subject="Another subject")["accepted"] is True

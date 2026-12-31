@@ -30,7 +30,7 @@ WHY_NOT_READ = {
 
 
 def count_not_read(home: Path, n: int) -> None:
-    """How many papers the job could not read, kept for its ending line (seat_job.py ``main``), whatever its kind."""
+    """How many papers the job could not read, kept for its ending line (seat_task.py ``main``), whatever its kind."""
     (home / "pull.json").write_text(json.dumps({"not_read": n}))
 
 
@@ -86,7 +86,7 @@ def drop_matter_side(home: Path) -> bool:
     return not side.exists()
 
 
-def second_rounds(home: Path, job_id: str) -> int:
+def second_rounds(home: Path, task_id: str) -> int:
     """How many times the second agent sent this seat job's step back to run with its note (workrunner
     core/second.py): ``second=<n>`` on the run's ending line, so a lane leaning on it is seen. 0 when the job
     has no runner state yet, or state from before the second agent."""
@@ -98,7 +98,7 @@ def second_rounds(home: Path, job_id: str) -> int:
         row = conn.execute(
             "SELECT COUNT(*) FROM help_requests h JOIN jobs j ON j.id = h.job_id WHERE j.submit_key = ? "
             "AND h.cleared_by = 'second'",
-            (job_id,),
+            (task_id,),
         ).fetchone()
     except sqlite3.OperationalError:
         return 0  # a state file from before the column

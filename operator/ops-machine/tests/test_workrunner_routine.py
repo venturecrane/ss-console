@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 
 _spec = importlib.util.spec_from_file_location(
-    "handover_claim_helpers", Path(__file__).with_name("test_handover_claim.py")
+    "handover_claim_helpers", Path(__file__).with_name("test_handed_claim.py")
 )
 assert _spec and _spec.loader
 _helpers = importlib.util.module_from_spec(_spec)
@@ -25,7 +25,7 @@ _run, _tasks = _helpers._run, _helpers._tasks
 
 KIND, ENTRY = "invented_rounds", "rounds"
 MINE = {"ready_made": [{"name": "other", "describe": "a request's own"}, {"name": ENTRY, "routine": KIND}]}
-OLD_WAY = f"-m document_deliverables.support.seat_job {ROW}"
+OLD_WAY = f"-m document_deliverables.support.seat_task {ROW}"
 
 
 def _settings(tmp: Path, text: str) -> None:

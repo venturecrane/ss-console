@@ -153,15 +153,15 @@ describe('the handed cards, as the seat posts them', () => {
   it('a malformed handed request is a 400 field, never a partial card', () => {
     const h = card('handed')
     const bad = (handed: unknown) => parseRequestCard({ ...h, handed })
-    expect(bad(undefined)).toEqual({ ok: false, field: 'handover' })
+    expect(bad(undefined)).toEqual({ ok: false, field: 'handed' })
     expect(bad({ ...(h.handed as object), reason: 'Invented Reason' })).toEqual({
       ok: false,
-      field: 'handover',
+      field: 'handed',
     })
     // Only a handed_done card names an ending.
     expect(bad({ ...(h.handed as object), ending: 'delivered' })).toEqual({
       ok: false,
-      field: 'handover',
+      field: 'handed',
     })
     // Another kind carries no handed request.
     const replied = {
@@ -169,11 +169,11 @@ describe('the handed cards, as the seat posts them', () => {
       kind: 'replied',
       card_key: String(h.card_key).replace(':handed', ':replied'),
     }
-    expect(parseRequestCard(replied)).toEqual({ ok: false, field: 'handover' })
+    expect(parseRequestCard(replied)).toEqual({ ok: false, field: 'handed' })
     // A handed card carries no task; a handed_done may.
     expect(parseRequestCard({ ...h, task: card('handed_done').task })).toEqual({
       ok: false,
-      field: 'job',
+      field: 'task',
     })
   })
 })

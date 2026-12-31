@@ -261,20 +261,20 @@ def _write(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def root_of(lane: Any, job_id: str) -> Path | None:
+def root_of(work_kind: Any, task_id: str) -> Path | None:
     """The job's checkpoint folder, when the job has a dir on the seat (it is taken); else None."""
-    task_dir = getattr(lane, "task_dir", None)
+    task_dir = getattr(work_kind, "task_dir", None)
     if task_dir is None:
         return None
-    jd = Path(task_dir(job_id))
+    jd = Path(task_dir(task_id))
     return jd / CHECKPOINT if jd.is_dir() else None
 
 
-def forget(lane: Any, job_id: str) -> None:
+def forget(work_kind: Any, task_id: str) -> None:
     """The job's checkpoint removed: the job ended, or was delivered."""
-    task_dir = getattr(lane, "task_dir", None)
+    task_dir = getattr(work_kind, "task_dir", None)
     if task_dir is not None:
-        shutil.rmtree(Path(task_dir(job_id)) / CHECKPOINT, ignore_errors=True)
+        shutil.rmtree(Path(task_dir(task_id)) / CHECKPOINT, ignore_errors=True)
 
 
 def budget_from_env() -> float | None:

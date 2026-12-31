@@ -68,42 +68,42 @@ BINDING = wt.Binding(
 MARKER = BINDING.marker()
 
 
-def take(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
-    return wt.take(d, job_id, by=by, b=BINDING)
+def take(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
+    return wt.take(d, task_id, by=by, b=BINDING)
 
 
-def progress(d: Any, job_id: str, *, by: str, marker: str, cents: int | None = None) -> dict[str, Any]:
-    return wt.progress(d, job_id, by=by, marker=marker, b=BINDING, cents=cents)
+def progress(d: Any, task_id: str, *, by: str, marker: str, cents: int | None = None) -> dict[str, Any]:
+    return wt.progress(d, task_id, by=by, marker=marker, b=BINDING, cents=cents)
 
 
-def release(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
-    return wt.release(d, job_id, by=by, b=BINDING)
+def release(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
+    return wt.release(d, task_id, by=by, b=BINDING)
 
 
-def end(d: Any, job_id: str, *, by: str, code: str, cents: int | None = None) -> dict[str, Any]:
-    return wt.end(d, job_id, by=by, code=code, b=BINDING, cents=cents)
+def end(d: Any, task_id: str, *, by: str, code: str, cents: int | None = None) -> dict[str, Any]:
+    return wt.end(d, task_id, by=by, code=code, b=BINDING, cents=cents)
 
 
-def hold_allowance(d: Any, job_id: str, *, by: str, pages: int, left: int, over: int) -> dict[str, Any]:
+def hold_allowance(d: Any, task_id: str, *, by: str, pages: int, left: int, over: int) -> dict[str, Any]:
     """The wait for SMD's approval of pages past the allowance: still ``running``."""
     if min(pages, left) < 0 or over <= 0:
         raise Refused("the wait needs pages and left >= 0, and over > 0")
-    row, st = wt.mine(d, job_id, by, BINDING)
+    row, st = wt.mine(d, task_id, by, BINDING)
     reason = f"{WAITING}: the matter's file is {pages:,} pages, {left:,} remain in the allowance, over by {over:,}"
     if row.get("reason") == reason:
-        raise Already(f"job {job_id} already waits on this approval")
+        raise Already(f"job {task_id} already waits on this approval")
     if not wt.ours(row):
-        raise Refused(f"job {job_id} is {row.get('state')}; only a job the workspace runs waits on the allowance")
+        raise Refused(f"job {task_id} is {row.get('state')}; only a job the workspace runs waits on the allowance")
     attempt = int(st.get("attempts") or 0) + 1
     fig = {"pages": pages, "remaining": left, "over": over, "projected_cents": 0, "attempt": attempt}
-    d._write_state(job_id, attempts=attempt, allowance_hold=fig)
-    d.broker.record(job_id, "running", {"reason": reason})
-    return {"ok": True, "job_id": job_id, "waiting": reason}
+    d._write_state(task_id, attempts=attempt, allowance_hold=fig)
+    d.broker.record(task_id, "running", {"reason": reason})
+    return {"ok": True, "task_id": task_id, "waiting": reason}
 
 
-def approved(d: Any, job_id: str) -> int:
+def approved(d: Any, task_id: str) -> int:
     """The pages SMD approved past the allowance for this job (``allowance-approval.json``)."""
-    return allowance.approved_pages(d.task_dir(job_id))
+    return allowance.approved_pages(d.task_dir(task_id))
 
 
 def run(d: Any, act: Callable[[Any], Any]) -> int:
@@ -124,12 +124,12 @@ def main(argv: list[str] | None = None) -> int:
     by = a.by.strip()
     acts = {
         **wt.acts(a, BINDING),
-        "hold-allowance": lambda d: hold_allowance(d, a.job_id, by=by, pages=a.pages, left=a.left, over=a.over),
-        "approved": lambda d: approved(d, a.job_id),
-        "approve-standing": lambda d: allowance.approve_standing(d, a.job_id, need=a.need, pages=a.pages, left=a.left),
+        "hold-allowance": lambda d: hold_allowance(d, a.task_id, by=by, pages=a.pages, left=a.left, over=a.over),
+        "approved": lambda d: approved(d, a.task_id),
+        "approve-standing": lambda d: allowance.approve_standing(d, a.task_id, need=a.need, pages=a.pages, left=a.left),
     }
     wt.daemon_env(BINDING)
-    from . import lane as kind_mod
+    from . import work_kind as kind_mod
 
     return run(kind_mod.build(), acts[a.verb])
 

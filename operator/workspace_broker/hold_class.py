@@ -143,7 +143,7 @@ def _medchron(reason: str) -> tuple[str, str | None]:
     return SMD_FINISHING, "gate_held"
 
 
-def classify(lane: str, reason: str | None) -> tuple[str, str | None]:
+def classify(work_kind: str, reason: str | None) -> tuple[str, str | None]:
     """``(hold class, page code or None)`` for a HELD job's reason.
 
     On the chronology and litigation lanes a reason this module does not know
@@ -152,18 +152,18 @@ def classify(lane: str, reason: str | None) -> tuple[str, str | None]:
     text = str(reason or "").strip()
     if _code(text) in PROOF_PREFIXES or text.startswith(tuple(f"refused: {p}" for p in PROOF_PREFIXES)):
         return SMD_FINISHING, None  # watch.settle pages these under their own code
-    if lane == "litigation":
+    if work_kind == "litigation":
         return _LITIGATION.get(_code(text), (SMD_FINISHING, "gate_held"))
-    if lane == "medchron":
+    if work_kind == "medchron":
         return _medchron(text)
     # Demand, drafting, negotiation and note holds are not classified here yet:
     # their skills carry their own hold wording and their paging is unchanged.
     return SMD_FINISHING, None
 
 
-def wake_line(lane: str, reason: str | None) -> str:
+def wake_line(work_kind: str, reason: str | None) -> str:
     """The DELIVER wake's firm-safe line: a token from ``CLASSES``, nothing else."""
-    return f"Hold class: {classify(lane, reason)[0]}."
+    return f"Hold class: {classify(work_kind, reason)[0]}."
 
 
 __all__ = [

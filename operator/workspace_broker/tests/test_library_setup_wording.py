@@ -21,7 +21,7 @@ from workspace_broker import library_setup_wording as W  # noqa: E402 - after th
 PIECE = (
     "runners/tasks/tasks/library_setup/__init__.py",
     "runners/tasks/tasks/library_setup/cli.py",
-    "runners/tasks/tasks/library_setup/job.py",
+    "runners/tasks/tasks/library_setup/task.py",
     "runners/tasks/tasks/library_setup/roster.py",
     "runners/tasks/tasks/library_setup/accept.py",
     "runners/tasks/tasks/library_setup/file.py",

@@ -257,7 +257,7 @@ def items(
         if last is not None:
             out += task_items(ws, last, now, closed) + voice_items(ws, last, now) + structure.items(ws, last, now)
             rows = prefs.items(ws, last, now) + eight.items(ws, last, now, ws["seat"] in paused)
-            out += [i for i in rows if i.kind not in _ENDED or (i.seat, i.job) not in closed]
+            out += [i for i in rows if i.kind not in _ENDED or (i.seat, i.task) not in closed]
         out += stock.items(ws, cache, now)  # this hour's reading, or the last one taken
     disk.save_cache(cache_path, cache)
     return out, gaps

@@ -72,9 +72,9 @@ def ensure(conn: sqlite3.Connection) -> None:
         conn.execute(COLUMN_SQL)
 
 
-def record(conn: sqlite3.Connection, job_id: str, text: str) -> None:
+def record(conn: sqlite3.Connection, task_id: str, text: str) -> None:
     """The request's words on its row, in the submit's own transaction."""
-    conn.execute("UPDATE drafting_tasks SET request_words=? WHERE id=?", (str(text)[:MAX_WORDS], job_id))
+    conn.execute("UPDATE drafting_tasks SET request_words=? WHERE id=?", (str(text)[:MAX_WORDS], task_id))
 
 
 def _words(text: str) -> set[str]:

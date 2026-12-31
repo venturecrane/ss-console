@@ -17,7 +17,7 @@ from pathlib import Path
 
 import pytest
 
-from document_deliverables.support import lane_python
+from document_deliverables.support import tasks_python
 
 BIN = Path(__file__).resolve().parents[1] / "bin"
 OPERATOR = Path(__file__).resolve().parents[2]
@@ -53,7 +53,9 @@ def _checkout(tmp: Path, site: Path) -> Path:
         for package in packages:
             (root / package).mkdir(exist_ok=True)
             (root / package / "__init__.py").write_text("")
-        for needed in {n for lane in lane_python.NEEDED.values() for n in lane}:  # a module a lane needs in one
+        for needed in {
+            n for work_kind in tasks_python.NEEDED.values() for n in work_kind
+        }:  # a module a lane needs in one
             top, _, rest = needed.partition(".")
             if top in packages and rest:
                 (root / top / f"{rest.replace('.', '/')}.py").write_text("")
@@ -62,16 +64,16 @@ def _checkout(tmp: Path, site: Path) -> Path:
     for package in ("runs", "support"):
         (op / "document_deliverables" / package).mkdir()
         (op / "document_deliverables" / package / "__init__.py").write_text("")
-    shutil.copy2(lane_python.__file__, op / "document_deliverables" / "support" / "lane_python.py")
+    shutil.copy2(tasks_python.__file__, op / "document_deliverables" / "support" / "tasks_python.py")
     (op.parent / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
     shutil.copy2(BIN.parent / "run", op.parent / "operator" / "ops-machine")  # every checkout holds its launcher
     (op / "requirements").mkdir()
     pins = op / "requirements" / "jobs.txt"
     pins.write_text("pyyaml==6.0.2 --hash=sha256:aa\n")
     venv = site.parents[2]
-    (venv / lane_python.PINS_STAMP).write_text(hashlib.sha256(pins.read_bytes()).hexdigest() + "\n")
+    (venv / tasks_python.PINS_STAMP).write_text(hashlib.sha256(pins.read_bytes()).hexdigest() + "\n")
     (site / "_ours_editable.pth").write_text("\n".join(roots) + "\n")
-    for name in {n.split(".")[0] for lane in lane_python.NEEDED.values() for n in lane} - {
+    for name in {n.split(".")[0] for work_kind in tasks_python.NEEDED.values() for n in work_kind} - {
         p for _, ps in PROJECTS.values() for p in ps
     }:
         (site / name).mkdir()
@@ -103,13 +105,13 @@ def _check(venv: Path, op: Path, *args: str, child: bool = False) -> subprocess.
     py = str(venv / "bin" / "python")
     if child:
         env = {"PATH": os.environ["PATH"], "PYTHONPATH": str(op)}
-        argv = [py, "-m", "document_deliverables.support.lane_python", *args]
+        argv = [py, "-m", "document_deliverables.support.tasks_python", *args]
         return subprocess.run(argv, cwd=op, env=env, capture_output=True, text=True, check=False)  # noqa: S603 - the venv's python, fixed arguments
-    argv = [py, "-I", str(op / "document_deliverables" / "support" / "lane_python.py"), *args]
+    argv = [py, "-I", str(op / "document_deliverables" / "support" / "tasks_python.py"), *args]
     return subprocess.run(argv, capture_output=True, text=True, check=False)  # noqa: S603 - the venv's python, fixed arguments
 
 
-def test_a_shadowed_copy_of_ours_fails_the_lane_check_naming_it(tmp_path: Path) -> None:
+def test_a_shadowed_copy_of_ours_fails_the_work_kind_check_naming_it(tmp_path: Path) -> None:
     venv, site = _venv(tmp_path)
     op = _checkout(tmp_path, site)
     assert _check(venv, op, "--check-kind", "medical_chronology", child=True).returncode == 0
@@ -120,14 +122,14 @@ def test_a_shadowed_copy_of_ours_fails_the_lane_check_naming_it(tmp_path: Path) 
     assert f"workrunner (a copy installed at {stale}" in _check(venv, op, "--check-all").stderr
 
 
-def _jobs_venv(tmp: Path, venv: Path, op: Path) -> str:
+def _tasks_venv(tmp: Path, venv: Path, op: Path) -> str:
     """ops-tasks-venv on the real venv, which must succeed; what it printed."""
-    done = jobs_venv_run(tmp, venv, op)
+    done = tasks_venv_run(tmp, venv, op)
     assert done.returncode == 0, done.stdout + done.stderr
     return done.stdout
 
 
-def jobs_venv_run(tmp: Path, venv: Path, op: Path) -> subprocess.CompletedProcess[str]:
+def tasks_venv_run(tmp: Path, venv: Path, op: Path) -> subprocess.CompletedProcess[str]:
     """ops-tasks-venv on the real venv; uv stands in for installs, and uninstalls with the real one."""
     real = shutil.which("uv")
     if real is None:
@@ -144,12 +146,12 @@ def jobs_venv_run(tmp: Path, venv: Path, op: Path) -> subprocess.CompletedProces
 
 
 @pytest.mark.parametrize("owned", [False, True], ids=["a-loose-folder", "an-installed-distribution"])
-def test_ops_jobs_venv_removes_a_copy_and_a_healthy_venv_with_one_is_not_current(tmp_path: Path, owned: bool) -> None:
+def test_ops_tasks_venv_removes_a_copy_and_a_healthy_venv_with_one_is_not_current(tmp_path: Path, owned: bool) -> None:
     venv, site = _venv(tmp_path)
     op = _checkout(tmp_path, site)
-    assert "jobs venv current" in _jobs_venv(tmp_path, venv, op)  # healthy: nothing touched
+    assert "jobs venv current" in _tasks_venv(tmp_path, venv, op)  # healthy: nothing touched
     stale = _plant(site, owned)
-    said = _jobs_venv(tmp_path, venv, op)
+    said = _tasks_venv(tmp_path, venv, op)
     assert "jobs venv ready" in said and "removed installed copy" in said  # not "current" with a copy in it
     assert not stale.exists()
     assert _check(venv, op, "--copies").stdout.strip() == ""

@@ -35,7 +35,7 @@ SMD <request> <the one plain line for SMD>"""
 
 def start(place: Place, row: str) -> None:
     """The request's Coordinator, on its own, under ops-job so the workspace is not stopped beneath it."""
-    cmd = [agents.OPS_JOB, sys.executable, "-m", "document_deliverables.coordinator", row,
+    cmd = [agents.OPS_TASK, sys.executable, "-m", "document_deliverables.coordinator", row,
            "--seat-app", place.seat_app, "--repo", str(place.repo), "--model", place.model]  # fmt: skip
     with (place.home / "logs" / "monitor.log").open("a", encoding="utf-8") as log:
         subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, start_new_session=True)  # noqa: S603 - no shell: fixed program paths, and a row id matched as one

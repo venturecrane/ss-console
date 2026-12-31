@@ -54,7 +54,7 @@ def test_a_chronology_reply_is_marked_on_its_ledger_and_goes_out_once(tmp_path: 
     task = _chronology_task(tmp_path, ["running", "delivered"])
     box = FakeMailbox()
     _ack_in_thread(box)
-    binding = {"kind": "medchron_job", "job_id": task}
+    binding = {"kind": "medchron_task", "task_id": task}
     assert _send(_broker(tmp_path, box), binding)["recipients"] == [ADMIN]
     row = MedchronLedger(_db(tmp_path), tmp_path / "mq").read(task)
     assert row["reply_sent_at"] and row["reply_key"] == "1:delivered"
@@ -74,9 +74,9 @@ def test_a_chronology_the_ledger_shows_replied_sends_nothing(tmp_path: Path) -> 
     box = FakeMailbox()
     _ack_in_thread(box)
     with pytest.raises(BindingRefused, match="already replied"):
-        _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": task})
+        _send(_broker(tmp_path, box), {"kind": "medchron_task", "task_id": task})
     assert box.replies() == []
-    assert not bound_replies.claimed(_db(tmp_path), f"medchron_job:{task}:1:delivered")
+    assert not bound_replies.claimed(_db(tmp_path), f"medchron_task:{task}:1:delivered")
 
 
 def test_a_chronology_reply_graph_refused_clears_its_mark(tmp_path: Path) -> None:
@@ -85,10 +85,10 @@ def test_a_chronology_reply_graph_refused_clears_its_mark(tmp_path: Path) -> Non
     _ack_in_thread(box)
     box.post_status = 403
     with pytest.raises(Exception):
-        _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": task})
+        _send(_broker(tmp_path, box), {"kind": "medchron_task", "task_id": task})
     assert MedchronLedger(_db(tmp_path), tmp_path / "mq").read(task)["reply_key"] is None
     box.post_status = None
-    assert _send(_broker(tmp_path, box), {"kind": "medchron_job", "job_id": task})["recipients"] == [ADMIN]
+    assert _send(_broker(tmp_path, box), {"kind": "medchron_task", "task_id": task})["recipients"] == [ADMIN]
     assert _landed(box) == 1
 
 

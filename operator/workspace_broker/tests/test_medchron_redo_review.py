@@ -24,9 +24,9 @@ from test_medchron_identity import ROOT, call, verbs  # noqa: F401 - verbs is a 
 from test_medchron_redo import _delivered, _submit_redo
 
 
-def _fail(v, job_id):
+def _fail(v, task_id):
     conn = v._db._connect()
-    conn.execute("UPDATE medchron_tasks SET state='failed' WHERE id=?", (job_id,))
+    conn.execute("UPDATE medchron_tasks SET state='failed' WHERE id=?", (task_id,))
     conn.commit()
     conn.close()
 
@@ -56,7 +56,7 @@ def test_a_check_only_redo_runs_every_check_and_queues_nothing(verbs):
     }
     assert len(_rows(v)) == rows and sorted(queue.glob("*.json")) == files
     # The checks still run: a second redo in flight is refused, never "checked".
-    first = _submit_redo(v, old)["job_id"]
+    first = _submit_redo(v, old)["task_id"]
     got = _submit_redo(v, old, staging=f"{old}-0002", check_only=True)
     assert got["accepted"] is False and "checked" not in got and first in got["reason"]
     assert _submit_redo(v, old, check_only="yes")["reason"].startswith("redo_refused:bad_request: ")
@@ -185,7 +185,7 @@ def test_a_graph_id_request_ref_is_looked_up_by_its_graph_id(monkeypatch):
 def test_a_failed_redo_blocks_the_next_until_smd_marks_it_handled(verbs):
     v, _db, _queue = verbs
     old = _delivered(v)
-    first = _submit_redo(v, old)["job_id"]
+    first = _submit_redo(v, old)["task_id"]
     _fail(v, first)
     got = _submit_redo(v, old, staging=f"{old}-0002")
     assert got["accepted"] is False and got["reason"].startswith("redo_refused:in_flight: ") and first in got["reason"]
@@ -197,27 +197,27 @@ def test_a_failed_redo_blocks_the_next_until_smd_marks_it_handled(verbs):
     assert second["accepted"], second
     conn = v._db._connect()
     row = conn.execute("SELECT redo_of, handled_by, why, for_task FROM medchron_redo_handled WHERE task_id=?", (first,))
-    assert tuple(row.fetchone()) == (old, "Sam SMD", "the new form", second["job_id"])
+    assert tuple(row.fetchone()) == (old, "Sam SMD", "the new form", second["task_id"])
     conn.close()
-    _fail(v, second["job_id"])
-    assert medchron_redo.in_flight(v._db, old) == second["job_id"]  # the newer failure still blocks
+    _fail(v, second["task_id"])
+    assert medchron_redo.in_flight(v._db, old) == second["task_id"]  # the newer failure still blocks
 
 
 def test_two_earlier_redos_one_stopped_by_smd_and_one_failed_are_both_named_handled_in_one_submit(verbs):
     v, _db, _queue = verbs
     old = _delivered(v)
-    stopped = _submit_redo(v, old)["job_id"]
+    stopped = _submit_redo(v, old)["task_id"]
     _fail(v, stopped)
     conn = v._db._connect()  # SMD's stop is recorded as failed with its reason (``smd_stop.reason_of``)
     conn.execute("UPDATE medchron_tasks SET reason='stopped_by_smd: by Sam SMD: held old form' WHERE id=?", (stopped,))
     conn.commit()
     conn.close()
-    failed = _submit_redo(v, old, staging=f"{old}-0002", handled=[stopped])["job_id"]
+    failed = _submit_redo(v, old, staging=f"{old}-0002", handled=[stopped])["task_id"]
     _fail(v, failed)
     got = _submit_redo(v, old, staging=f"{old}-0003", handled=[failed])
     assert got["accepted"], got  # the stopped one was marked handled by the submit that named it
-    _fail(v, got["job_id"])
-    named = [stopped, failed, got["job_id"]]  # one submit naming several, some already marked
+    _fail(v, got["task_id"])
+    named = [stopped, failed, got["task_id"]]  # one submit naming several, some already marked
     assert _submit_redo(v, old, staging=f"{old}-0004", handled=named, check_only=True)["checked"]
     last = _submit_redo(v, old, staging=f"{old}-0004", handled=named)
     assert last["accepted"], last

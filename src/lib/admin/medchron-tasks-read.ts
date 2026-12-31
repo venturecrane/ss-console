@@ -119,7 +119,7 @@ export function parseCreditRow(raw: unknown): ChronologyCreditRow | null {
     createdAt: asText(r['created_at']) ?? '',
     appliesAt,
     pages,
-    taskId: asText(r['job_id']),
+    taskId: asText(r['task_id']),
   }
 }
 

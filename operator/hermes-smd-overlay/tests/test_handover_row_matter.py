@@ -31,7 +31,7 @@ from tests.test_request_cards import NOW, _epoch, _Ledger, _Poster
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from workspace_broker import handover_return  # noqa: E402 - after the operator tree is on the path
+from workspace_broker import handed_return  # noqa: E402 - after the operator tree is on the path
 from workspace_broker.tests import broker_kit  # noqa: E402 - the same
 
 LOOK_INTO = "Thanks Greg.\n\nLet me look into that. I'll reply in this thread."
@@ -65,7 +65,7 @@ def _row(broker) -> dict:
         (owed_id,) = [r[0] for r in conn.execute("SELECT id FROM smd_owed WHERE reason != ''")]
     finally:
         conn.close()
-    return handover_return.read_row(broker.audit_db_path, owed_id)
+    return handed_return.read_row(broker.audit_db_path, owed_id)
 
 
 def _could_not(mod, text: str = LOOK_INTO) -> None:
@@ -232,7 +232,7 @@ def test_a_malformed_matter_still_opens_the_row_with_no_matter(broker) -> None:
     finally:
         conn.close()
     assert len(ids) == 4
-    assert all(handover_return.read_row(broker.audit_db_path, i)["matter_id"] == "" for i in ids)
+    assert all(handed_return.read_row(broker.audit_db_path, i)["matter_id"] == "" for i in ids)
 
 
 @pytest.mark.parametrize("ending", ["reply", "none"])

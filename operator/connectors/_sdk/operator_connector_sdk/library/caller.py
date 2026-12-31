@@ -60,8 +60,8 @@ RECORD_SCHEMA_VERSION = 1
 RECORD_NAME = "library-resolution.json"
 
 CHAT_TOOL = "chat_tool"
-DRAFTING_TASK = "drafting_job"
-DEMAND_TASK = "demand_job"
+DRAFTING_TASK = "drafting_task"
+DEMAND_TASK = "demand_task"
 PATHS = (CHAT_TOOL, DRAFTING_TASK, DEMAND_TASK)
 
 #: Where the document's base came from.

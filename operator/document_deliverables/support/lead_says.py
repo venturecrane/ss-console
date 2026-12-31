@@ -178,7 +178,7 @@ SAYS: dict[str, str] = {
     "attorney_identity": "Another attorney's details are in this document: settle each, by fixing it to the signer's "
     "own (from their papers, the firm's roster or this case) or seeing it belongs; a full name alone is most often a "
     "letterhead or a cc.",
-    # -- the quiet endings (lead_seat quiet, workspace_broker/handover_settle) ----------------------------------------
+    # -- the quiet endings (lead_seat quiet, workspace_broker/handed_settle) ----------------------------------------
     "not_answered": "That message is not our reply in this thread after the request: do the work and end READY TO "
     "FILE.",
     "answered_by_missing": "ALREADY ANSWERED names the sent message that answers the request: end OUTCOME: ALREADY "

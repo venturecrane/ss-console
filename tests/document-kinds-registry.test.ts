@@ -26,9 +26,9 @@ interface Kind {
 
 const PRODUCERS = [
   'chat_tool',
-  'drafting_job',
-  'demand_job',
-  'chronology_job',
+  'drafting_task',
+  'demand_task',
+  'chronology_task',
   'workspace_lead',
 ] as const
 
@@ -270,12 +270,12 @@ describe('every copy of the kind list agrees with the registry', () => {
       'cross_complaint',
       'answer',
     ]
-    expect(byProducer('chronology_job')).toEqual(['medical_chronology'])
+    expect(byProducer('chronology_task')).toEqual(['medical_chronology'])
     expect(registry.kinds.find((k) => k.key === 'medical_chronology')?.produced_by).toEqual([
-      'chronology_job',
+      'chronology_task',
     ])
     for (const key of ['pleadings_chart', 'osc_response'])
-      expect(registry.kinds.find((k) => k.key === key)?.produced_by, key).toEqual(['drafting_job'])
+      expect(registry.kinds.find((k) => k.key === key)?.produced_by, key).toEqual(['drafting_task'])
     expect(byProducer('workspace_lead')).toEqual(['complaint', 'cross_complaint', 'answer'])
     expect(KINDS.slice(-TASK_ONLY.length)).toEqual(TASK_ONLY)
     expect(
@@ -287,12 +287,12 @@ describe('every copy of the kind list agrees with the registry', () => {
     ).toBeNull()
   })
 
-  it("the drafting ledger's kinds are exactly the registry's drafting_job kinds, a subset of all", () => {
+  it("the drafting ledger's kinds are exactly the registry's drafting_task kinds, a subset of all", () => {
     // A subset by design: the drafting kind of work makes five kinds; a demand letter
     // is the demand kind of work's and a letter is made only in a chat turn.
     const ledger = members(LEDGER, PY_DOCUMENT_CLASSES, DQ)
     expect(disagreement(ledger, KINDS, 'subset')).toBeNull()
-    expect(disagreement(ledger, byProducer('drafting_job'), 'equal')).toBeNull()
+    expect(disagreement(ledger, byProducer('drafting_task'), 'equal')).toBeNull()
   })
 
   it("the overlay's drafting kind of work copies the ledger's list in its order", () => {
@@ -318,7 +318,7 @@ describe('every copy of the kind list agrees with the registry', () => {
   })
 
   it("the demand kind of work makes the demand letter only, and its variants are the registry's", () => {
-    expect(byProducer('demand_job')).toEqual(['demand_letter'])
+    expect(byProducer('demand_task')).toEqual(['demand_letter'])
     const variants = members('operator/runners/tasks/tasks/demand/firm.py', PY_VARIANTS, DQ)
     const declared = registry.kinds.find((k) => k.key === 'demand_letter')?.variants ?? []
     expect(disagreement(variants, declared, 'ordered')).toBeNull()

@@ -104,7 +104,7 @@ def test_the_rule_chooses_only_among_the_values_tied_for_the_most_examples() -> 
 
 
 def test_the_handed_request_check_and_the_task_settle_a_split_the_same_way(tmp_path: Path) -> None:
-    from packs.general.handover import flow
+    from packs.general.handed import flow
 
     files = {"a.docx": EXAMPLE, "b.docx": EXAMPLE, "c.docx": SINGLE_EXAMPLE, "d.docx": SINGLE_EXAMPLE}
     folder = _folder(tmp_path, files, own={"c.docx", "d.docx"})

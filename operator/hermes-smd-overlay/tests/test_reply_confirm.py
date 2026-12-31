@@ -181,7 +181,7 @@ def _two_calls_one_thread(mod: Any, monkeypatch, second: str) -> list[str]:
             _Cfg(),
             "s1",
             _origin(),
-            SimpleNamespace(job_id="01JINVENTED"),
+            SimpleNamespace(task_id="01JINVENTED"),
             "k2",
             ROUTE,
             TEXT,

@@ -75,20 +75,20 @@ def build() -> Any:
     return demand_work_kind.build_work_kind(daemon_mod.build())
 
 
-def take(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
-    return wt.take(d, job_id, by=by, b=BINDING)
+def take(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
+    return wt.take(d, task_id, by=by, b=BINDING)
 
 
-def progress(d: Any, job_id: str, *, by: str, marker: str, cents: int | None = None) -> dict[str, Any]:
-    return wt.progress(d, job_id, by=by, marker=marker, b=BINDING, cents=cents)
+def progress(d: Any, task_id: str, *, by: str, marker: str, cents: int | None = None) -> dict[str, Any]:
+    return wt.progress(d, task_id, by=by, marker=marker, b=BINDING, cents=cents)
 
 
-def release(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
-    return wt.release(d, job_id, by=by, b=BINDING)
+def release(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
+    return wt.release(d, task_id, by=by, b=BINDING)
 
 
-def end(d: Any, job_id: str, *, by: str, code: str, cents: int | None = None) -> dict[str, Any]:
-    return wt.end(d, job_id, by=by, code=code, b=BINDING, cents=cents)
+def end(d: Any, task_id: str, *, by: str, code: str, cents: int | None = None) -> dict[str, Any]:
+    return wt.end(d, task_id, by=by, code=code, b=BINDING, cents=cents)
 
 
 def _files_of(root: Path) -> dict[str, str]:
@@ -105,21 +105,21 @@ def _files_of(root: Path) -> dict[str, str]:
     return out
 
 
-def limits(d: Any, job_id: str, firm: Any) -> dict[str, Any]:
+def limits(d: Any, task_id: str, firm: Any) -> dict[str, Any]:
     """The job's cap and the month's budget, as the seat's route reads them (``run.DemandRun``)."""
     from . import cost_approval
 
     b = firm.data["budget"]
-    cents_used, remaining = d.broker.month_state(job_id)
+    cents_used, remaining = d.broker.month_state(task_id)
     return {
-        "cap_usd": float(b["per_job_cap_usd"]) + cost_approval.approved_usd(d.task_dir(job_id)),
+        "cap_usd": float(b["per_job_cap_usd"]) + cost_approval.approved_usd(d.task_dir(task_id)),
         "monthly_budget_usd": float(b["monthly_budget_usd"]),
         "month_cents_used": int(cents_used),
         "allowance_remaining": int(remaining),
     }
 
 
-def inputs(d: Any, job_id: str, *, seat_factory: Callable[[], Any] | None = None, dry: bool = False) -> dict[str, Any]:
+def inputs(d: Any, task_id: str, *, seat_factory: Callable[[], Any] | None = None, dry: bool = False) -> dict[str, Any]:
     """What the workspace lays a waiting or taken demand out from (``dry``: any demand the ledger holds, for the
     workspace's $0 dry sitting, which never takes one). Read only. Raises Refused."""
     from operator_connector_sdk.library import roster as roster_mod
@@ -130,22 +130,22 @@ def inputs(d: Any, job_id: str, *, seat_factory: Callable[[], Any] | None = None
     from ..workspace_plan import PlanRefused
 
     try:
-        row = wt.row_of(d, job_id, BINDING)
+        row = wt.row_of(d, task_id, BINDING)
     except Refused as exc:
         raise PlanRefused("no_job", str(exc)) from None
     ours = row.get("state") == "running" and str(row.get("reason") or "").startswith(PREFIX)
     if row.get("state") != WAITING and not ours and not dry:
         raise PlanRefused(
-            "not_waiting", f"job {job_id} is {row.get('state')}; only a waiting demand or the workspace's take is read"
+            "not_waiting", f"job {task_id} is {row.get('state')}; only a waiting demand or the workspace's take is read"
         )
-    env = wt.envelope(d, job_id)
+    env = wt.envelope(d, task_id)
     matter_id = str((env.get("matter") or {}).get("id") or "")
     if not matter_id and dry:
         # A delivered demand's envelope is wiped with its job dir; its ledger row still names the matter. A dry
         # read only (a past request replayed at $0): a real take still reads the envelope alone.
         matter_id = str(row.get("matter_id") or "")
     if not matter_id:
-        raise PlanRefused("no_envelope", f"job {job_id} has no envelope naming its matter")
+        raise PlanRefused("no_envelope", f"job {task_id} has no envelope naming its matter")
     try:
         firm = firm_mod.load(d.inputs_dir)
     except firm_mod.DemandConfigError as exc:
@@ -160,11 +160,11 @@ def inputs(d: Any, job_id: str, *, seat_factory: Callable[[], Any] | None = None
     roster_file = roster_mod.roster_dir() / roster_mod.FILE_NAME
     return {
         "ok": True,
-        "job_id": job_id,
+        "task_id": task_id,
         "facts": facts_mod.read(seat, matter_id),
         "firm": _files_of(Path(root)),
         "roster": roster_file.read_text(encoding="utf-8") if roster_file.is_file() else None,
-        "limits": limits(d, job_id, firm),
+        "limits": limits(d, task_id, firm),
     }
 
 
@@ -178,7 +178,7 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
     # A dry read is the firm's workspace's only (the work runner), as every take is.
     dry = bool(getattr(a, "dry", False)) and a.by.strip() == PREFIX
-    acts = {**wt.acts(a, BINDING), "inputs": lambda d: inputs(d, a.job_id, dry=dry)}
+    acts = {**wt.acts(a, BINDING), "inputs": lambda d: inputs(d, a.task_id, dry=dry)}
     wt.daemon_env(BINDING)
     return run(build(), acts[a.verb])
 

@@ -20,7 +20,7 @@ from document_deliverables.support.seat_errors import SeatUnreachable, unreachab
 from document_deliverables.support.sitting_end import read_ending
 
 REPO = Path(__file__).resolve().parents[4]
-JOB = "01HZZZZZZZZZZZZZZZZZZRESTRT"
+TASK = "01HZZZZZZZZZZZZZZZZZZRESTRT"
 
 
 class Clock:
@@ -66,7 +66,7 @@ def test_a_plan_read_while_the_seat_restarts_for_two_minutes_waits_and_the_slot_
     seat, clock = _seat(monkeypatch, tmp_path)
     plan = _down_until(clock, 120, {"ok": True, "documents": []}, per_try=5)
     monkeypatch.setattr(seat, "op_negotiation_plan", plan)
-    assert seat("negotiation_plan", {"job": JOB}) == {"ok": True, "documents": []}
+    assert seat("negotiation_plan", {"task": TASK}) == {"ok": True, "documents": []}
     assert len(plan.tries) > seat_calls.READ_TRIES and clock.now < seat_calls.RESTART_WAIT_S
 
 
@@ -78,7 +78,7 @@ def test_a_seat_down_past_the_wait_fails_unreachable_and_never_waits_longer(
     seat, clock = _seat(monkeypatch, tmp_path)
     plan = _down_until(clock, 10_000, {"ok": True}, per_try=per_try)
     monkeypatch.setattr(seat, "op_negotiation_plan", plan)
-    got = seat("negotiation_plan", {"job": JOB})
+    got = seat("negotiation_plan", {"task": TASK})
     assert unreachable(got["error"]) and got["ok"] is False
     assert len(plan.tries) <= 1 + len(seat_calls.RESTART_PAUSES)
     assert max(plan.tries) < seat_calls.RESTART_WAIT_S  # no try starts after the wait is spent
@@ -106,7 +106,7 @@ def test_a_take_write_that_never_reached_the_seat_is_sent_again_through_the_rest
     seat, _clock = _seat(monkeypatch, tmp_path)
     root, ran = _rooted([(1, b"", b"Error: machine is starting\n")] * 3)
     monkeypatch.setattr(seat, "_root", root)
-    args = {"job": JOB, "code": "plan_x", "cents": 0} if op.endswith("_end") else {"job": JOB}
+    args = {"task": TASK, "code": "plan_x", "cents": 0} if op.endswith("_end") else {"task": TASK}
     assert seat(op, args)["ok"] and len(ran) == 4
 
 
@@ -124,7 +124,7 @@ def test_a_seat_that_answered_is_never_waited_on_as_a_restart(
     seat, clock = _seat(monkeypatch, tmp_path)
     root, ran = _rooted([(code, out, err)])
     monkeypatch.setattr(seat, "_root", root)
-    got = seat("negotiation_end", {"job": JOB, "code": "plan_x", "cents": 0})
+    got = seat("negotiation_end", {"task": TASK, "code": "plan_x", "cents": 0})
     assert got.get("error") == error and len(ran) == 1 and clock.slept == []
     assert not unreachable(got.get("error"))
 
@@ -141,7 +141,7 @@ def test_any_other_write_is_never_repeated_even_when_it_never_reached_the_seat(
         raise SeatUnreachable("no answer from the seat")
 
     monkeypatch.setattr(seat, "op_negotiation_enter", enter)
-    got = seat("negotiation_enter", {"job": JOB, "record": {}, "confirm": "d" * 64, "plan": "p" * 64})
+    got = seat("negotiation_enter", {"task": TASK, "record": {}, "confirm": "d" * 64, "plan": "p" * 64})
     assert unreachable(got["error"]) and tries == [1] and clock.slept == []
 
 
@@ -156,7 +156,7 @@ def test_a_timed_out_read_keeps_its_three_tries_and_is_not_a_restart(
         raise subprocess.TimeoutExpired("fly", 900)
 
     monkeypatch.setattr(seat, "op_negotiation_plan", slow)
-    assert seat("negotiation_plan", {"job": JOB}) == {"ok": False, "error": "timeout_expired"}
+    assert seat("negotiation_plan", {"task": TASK}) == {"ok": False, "error": "timeout_expired"}
     assert len(tries) == seat_calls.READ_TRIES and not unreachable("timeout_expired")
 
 
@@ -194,7 +194,7 @@ def test_a_read_in_flight_when_the_seat_restarts_times_out_and_is_read_again_onc
     seat, _clock = _seat(monkeypatch, tmp_path)
     script = _scripted(_clock, [(900, TIMEOUT), (5, UNREACHED), (40, TIMEOUT), (5, UNREACHED)])
     monkeypatch.setattr(seat, method, script)
-    assert seat(op, {"job": JOB}) == {"ok": True} and len(script.tries) == 5
+    assert seat(op, {"task": TASK}) == {"ok": True} and len(script.tries) == 5
 
 
 def test_the_live_sequence_two_timeouts_then_the_seat_restarting_is_waited_out(
@@ -204,7 +204,7 @@ def test_the_live_sequence_two_timeouts_then_the_seat_restarting_is_waited_out(
     seat, clock = _seat(monkeypatch, tmp_path)
     script = _scripted(clock, [(900, TIMEOUT), (900, TIMEOUT), (5, UNREACHED), (5, UNREACHED), (5, UNREACHED)])
     monkeypatch.setattr(seat, "op_negotiation_plan", script)
-    assert seat("negotiation_plan", {"job": JOB}) == {"ok": True} and len(script.tries) == 6
+    assert seat("negotiation_plan", {"task": TASK}) == {"ok": True} and len(script.tries) == 6
 
 
 def test_a_timeout_joining_the_restart_wait_is_still_bounded_by_it(
@@ -213,7 +213,7 @@ def test_a_timeout_joining_the_restart_wait_is_still_bounded_by_it(
     seat, clock = _seat(monkeypatch, tmp_path)
     script = _scripted(clock, [(5, UNREACHED)] + [(900, TIMEOUT)] * 9)
     monkeypatch.setattr(seat, "op_negotiation_plan", script)
-    assert seat("negotiation_plan", {"job": JOB}) == {"ok": False, "error": "timeout_expired"}
+    assert seat("negotiation_plan", {"task": TASK}) == {"ok": False, "error": "timeout_expired"}
     assert len(script.tries) == seat_calls.READ_TRIES  # the wait spent: only the tries a read always had
 
 
@@ -224,7 +224,7 @@ def test_a_take_write_that_timed_out_after_the_seat_restarted_is_never_sent_agai
     seat, clock = _seat(monkeypatch, tmp_path)
     script = _scripted(clock, [(5, UNREACHED), (40, TIMEOUT)])
     monkeypatch.setattr(seat, "op_negotiation_end", script)
-    assert seat("negotiation_end", {"job": JOB}) == {"ok": False, "error": "timeout_expired"}
+    assert seat("negotiation_end", {"task": TASK}) == {"ok": False, "error": "timeout_expired"}
     assert len(script.tries) == 2
 
 

@@ -240,7 +240,7 @@ class _SlotSeat(Seat):
         ("medchron", "1", ["medical_chronology"]),
     ],
 )
-def test_library_takes_a_lanes_name_its_kind_or_one_slot(
+def test_library_takes_a_work_kinds_name_its_kind_or_one_slot(
     tmp_path: Path, name: str, found: str, slots: list[str]
 ) -> None:
     """FALSIFIER: ask the seat for the name as it is and ``demand`` holds nothing, while the library holds both."""
@@ -250,8 +250,8 @@ def test_library_takes_a_lanes_name_its_kind_or_one_slot(
     assert row_tools.run("library", _SlotSeat(), home, ROW, [name]) == found
     laid = [home / "library" / s / "examples" for s in slots]
     assert all(any(folder.glob("*.docx")) for folder in laid)
-    lane = {"envelope": {"lane": "medchron" if name == "medchron" else "demand"}}
-    assert result_format.examples_dirs(home, lane) == laid  # the check reads what was asked for
+    work_kind = {"envelope": {"work_kind": "medchron" if name == "medchron" else "demand"}}
+    assert result_format.examples_dirs(home, work_kind) == laid  # the check reads what was asked for
 
 
 def test_a_name_the_library_does_not_hold_prints_the_names_it_does(tmp_path: Path, capsys) -> None:
@@ -602,7 +602,9 @@ def test_thread_says_which_email_each_of_ours_answered(tmp_path: Path, capsys) -
     assert ours == ["", " answers g-any-update", " answers-which-email-unknown"]  # the first: an older seat
 
 
-def test_a_queued_email_whose_job_came_back_to_this_conversation_is_the_leads_to_answer(tmp_path: Path, capsys) -> None:
+def test_a_queued_email_whose_task_came_back_to_this_conversation_is_the_leads_to_answer(
+    tmp_path: Path, capsys
+) -> None:
     """FALSIFIER: leave every queued email out and a request whose own job came back to the workspace, an open row
     of this same conversation, is never answered by anyone."""
     home = _home(tmp_path)
@@ -697,17 +699,17 @@ def test_a_matter_the_operator_only_guessed_is_a_hint_and_nothing_reads_on_it(
     assert not [a for op, a in seat.calls if "m-guess" in json.dumps(a)]
 
 
-def test_every_verb_runs_on_a_row_laid_out_by_the_real_run_job(tmp_path: Path, monkeypatch, capsys) -> None:
+def test_every_verb_runs_on_a_row_laid_out_by_the_real_run_task(tmp_path: Path, monkeypatch, capsys) -> None:
     """FALSIFIER: lay the case's files out under ``<home>/matter`` and every list and fetch crashes on the file of
     that name run_job writes (the case number) on every row it lays out."""
     import subprocess
 
-    from document_deliverables.support import handover_job, lead_seat
+    from document_deliverables.support import handed_task, lead_seat
 
     home = _home(tmp_path)
     seat = Seat(row={**ROW_DATA, "reason": "request", "matter_number": "2026-0001"}, sent=[])
 
-    end = handover_job.run_job(ROW, home_root=home.parent, seat=seat)
+    end = handed_task.run_task(ROW, home_root=home.parent, seat=seat)
     assert end == "to_monitor" and (home / "matter").is_file()
     monkeypatch.setattr(lead_seat, "set_matter", lambda *_a: {"ok": True, "matter_id": "m-1"}, raising=False)
     real = subprocess.Popen  # a started run is this process (alive); ``ps`` reads its start time for the claim

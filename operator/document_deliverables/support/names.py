@@ -2,7 +2,7 @@
 
 A real matter held an email attachment whose name, with the email's own name
 before it, passed the file system's 255-byte limit, and laying out the matter
-crashed (OSError 36). Every layout (rehearse_job.py, seat_calls.py) names its
+crashed (OSError 36). Every layout (rehearse_task.py, seat_calls.py) names its
 files here, once.
 """
 

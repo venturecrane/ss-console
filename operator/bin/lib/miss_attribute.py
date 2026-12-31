@@ -108,7 +108,7 @@ def run(
         for q in reqs:
             q.hand_done = False
     if v.adopt_kinds:
-        mh.adopt_kinds(reqs, {j.job_id: j.kind for j in d.jobs.values()})
+        mh.adopt_kinds(reqs, {j.task_id: j.kind for j in d.tasks.values()})
     sigs = mh.signatures(reqs, misses + extra(d, misses), v.census_always)
     verdicts, _ = mh.judge(reqs, sigs)
     return Run(reqs, sigs, {x.cause: x for x in verdicts})

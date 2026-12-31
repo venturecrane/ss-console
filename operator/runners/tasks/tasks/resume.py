@@ -87,7 +87,7 @@ def take_requests(d: Any) -> list[str]:
     for marker in sorted(d.queue.glob(f"{MARKER_PREFIX}*.json")):
         try:
             req = both_names.read_json(marker)
-            task_id = str(req.get("job_id") or "")
+            task_id = str(req.get("task_id") or "")
         except (OSError, ValueError) as exc:
             logger.error("unreadable resume marker %s: %s", marker.name, exc)
             marker.unlink(missing_ok=True)
@@ -115,17 +115,17 @@ def take_requests(d: Any) -> list[str]:
     return resumed
 
 
-def _requeue(d: Any, job_id: str, env: Any, st: dict[str, Any], req: dict[str, Any], marker: Any) -> None:
+def _requeue(d: Any, task_id: str, env: Any, st: dict[str, Any], req: dict[str, Any], marker: Any) -> None:
     # SMD chose to run a job it once stopped: the old stop is spent. Its
     # state goes back to the ledger's own word for it, ``failed``, which a
     # resume revives; left at ``stopped_by_smd``, ``smd_stop.stale_envelope``
     # sets the re-queued envelope aside and the job never runs (A&P update
     # 01M7WYTT, 2026-11-21: resume accepted, envelope moved to ended).
-    smd_stop.clear(d.task_dir(job_id))
-    (d.queue / f"{job_id}.json").write_text(env.read_text(encoding="utf-8"), encoding="utf-8")
+    smd_stop.clear(d.task_dir(task_id))
+    (d.queue / f"{task_id}.json").write_text(env.read_text(encoding="utf-8"), encoding="utf-8")
     unstopped = {"state": "failed"} if st.get("state") == smd_stop.STATE else {}
     d._write_state(
-        job_id,
+        task_id,
         **unstopped,
         finished_at=None,
         wake=None,
@@ -137,9 +137,9 @@ def _requeue(d: Any, job_id: str, env: Any, st: dict[str, Any], req: dict[str, A
         resume_release=bool(req.get("release_review")),
     )
     if run_record.on(d):
-        d._write_state(job_id, run_pending=run_record.block(run_record.marker_event(req), by=_by(req)))
+        d._write_state(task_id, run_pending=run_record.block(run_record.marker_event(req), by=_by(req)))
     marker.unlink(missing_ok=True)
-    logger.info("resume %s: re-queued, redo=%s", job_id, req.get("redo") or [])
+    logger.info("resume %s: re-queued, redo=%s", task_id, req.get("redo") or [])
 
 
 def _by(req: dict[str, Any]) -> str:
@@ -150,19 +150,19 @@ def _by(req: dict[str, Any]) -> str:
     return by if by in ("firm", "smd", "code") else "smd"
 
 
-def _record_refused(d: Any, job_id: str, req: dict[str, Any]) -> None:
+def _record_refused(d: Any, task_id: str, req: dict[str, Any]) -> None:
     """A same-state note on the row that the asked-for step could not run."""
     try:
-        row = d.broker.status(job_id)
+        row = d.broker.status(task_id)
         state = str((row or {}).get("state") or "")
         if state:
             blk = run_record.block("resume_refused", by=_by(req), code=run_record.marker_event(req))
-            d.broker.record(job_id, state, {"run": blk})
+            d.broker.record(task_id, state, {"run": blk})
     except (BrokerError, ValueError) as exc:
-        logger.warning("could not record the refused resume of %s: %s", job_id, exc)
+        logger.warning("could not record the refused resume of %s: %s", task_id, exc)
 
 
-def start_run(d: Any, job_id: str, base: list[str]) -> list[str]:
+def start_run(d: Any, task_id: str, base: list[str]) -> list[str]:
     """Mark the job running and return the runner argv for this attempt.
 
     One call because the two are the same decision: `resume_redo` is CONSUMED
@@ -176,29 +176,29 @@ def start_run(d: Any, job_id: str, base: list[str]) -> list[str]:
     compared -- and the run would ship a document built by the old code,
     cheaply and with a green row.
     """
-    st = d._daemon_state(job_id)
+    st = d._daemon_state(task_id)
     redo = [str(x) for x in (st.get("resume_redo") or [])]
     # The request that cut the previous attempt is spent: a resumed child that
     # found it would stop at its first checkpoint, every boot.
-    (d.task_dir(job_id) / stop_request.NAME).unlink(missing_ok=True)
-    marker = d.task_dir(job_id) / RELEASE_MARKER
+    (d.task_dir(task_id) / stop_request.NAME).unlink(missing_ok=True)
+    marker = d.task_dir(task_id) / RELEASE_MARKER
     if st.get("resume_release"):
         # The child reads this file, never argv: one marker every lane's runner
         # reads the same way (proof/review.release_requested), and a release
         # is for exactly this attempt.
         marker.write_text(json.dumps({"reason": st.get("resume_reason") or "released by SMD"}), encoding="utf-8")
         d._chown_child(marker)
-        logger.info("resuming %s with its review hold RELEASED by SMD", job_id)
+        logger.info("resuming %s with its review hold RELEASED by SMD", task_id)
     else:
         marker.unlink(missing_ok=True)
-    redo_marker = d.task_dir(job_id) / REDO_MARKER
+    redo_marker = d.task_dir(task_id) / REDO_MARKER
     if "review" in redo:
         redo_marker.write_text("{}", encoding="utf-8")
         d._chown_child(redo_marker)
     else:
         redo_marker.unlink(missing_ok=True)
     d._write_state(
-        job_id,
+        task_id,
         state="running",
         attempts=int(st.get("attempts", 0)) + 1,
         held_paused=False,
@@ -214,11 +214,11 @@ def start_run(d: Any, job_id: str, base: list[str]) -> list[str]:
     redo = [s for s in redo if s != "review"]
     if not redo:
         return base
-    logger.info("resuming %s with --redo %s", job_id, ",".join(redo))
+    logger.info("resuming %s with --redo %s", task_id, ",".join(redo))
     return [*base, "--redo", ",".join(redo)]
 
 
-def cut_short_by_stop(d: Any, job_id: str, code: int, out: str) -> bool:
+def cut_short_by_stop(d: Any, task_id: str, code: int, out: str) -> bool:
     """True when the Machine's stop ended this attempt, so the job must be
     left claimed for the next boot to resume rather than recorded failed.
 
@@ -247,10 +247,10 @@ def cut_short_by_stop(d: Any, job_id: str, code: int, out: str) -> bool:
     SMD's job stop (``smd_stop.py``) is asked first and wins over all of this:
     a job SMD stopped is recorded ``stopped_by_smd`` and never resumed, Machine
     stop or not."""
-    if smd_stop.finish(d, job_id, code, out):
+    if smd_stop.finish(d, task_id, code, out):
         return True
     if code == CHECKPOINT_EXIT:
-        logger.warning("%s job %s checkpointed on the stop request (exit %s); left claimed", d.WORK_KIND, job_id, code)
+        logger.warning("%s job %s checkpointed on the stop request (exit %s); left claimed", d.WORK_KIND, task_id, code)
         return True
     if code in STOP_SIGNALS:
         waited = 0.0
@@ -259,13 +259,13 @@ def cut_short_by_stop(d: Any, job_id: str, code: int, out: str) -> bool:
             waited += 0.1
     if not d.stopping():
         return False
-    outcomes = verdict_mod.read(d.task_dir(job_id), out)
+    outcomes = verdict_mod.read(d.task_dir(task_id), out)
     if any(isinstance(o, dict) and str(o.get("outcome")) in FINISHED_OUTCOMES for o in outcomes):
         return False
     logger.warning(
         "%s job %s cut short by the Machine's stop (exit %s); left claimed for the next boot",
         d.WORK_KIND,
-        job_id,
+        task_id,
         code,
     )
     return True
