@@ -194,17 +194,19 @@ def world(tmp_path, monkeypatch):
             monkeypatch.setattr(mod, "_origin", lambda *a, **k: origin, raising=False)
         out = []
         for tool, args in calls:
-            module = work_kinds.drafting if tool.startswith("drafting") else work_kinds.demand
-            out.append(
-                json.loads(getattr(module, tool)(dict(args), session_id="mail-turn-invented"))
-            )
+            called = getattr(module_of(tool), tool)
+            out.append(json.loads(called(dict(args), session_id="mail-turn-invented")))
         return out
+
+    def module_of(tool: str):
+        return work_kinds.drafting if tool.startswith("drafting") else work_kinds.demand
 
     return {
         "db": db,
         "client": client,
         "switch": switch,
         "turn": turn,
+        "module": module_of,
         "dq": tmp_path / "dq",
         "tmp": tmp_path,
     }

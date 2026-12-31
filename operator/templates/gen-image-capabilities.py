@@ -104,10 +104,12 @@ def verbs_from_table(source: str) -> list[str]:
 
 def also_heard(names: list[str]) -> list[str]:
     """``names``, with what each was called before 2026-12-30. A seat takes its image first and its skills after, so a
-    skill of the release before still says the old ones: the broker takes an old verb as the new one
-    (``workspace_broker/verbs.py`` ``OLDER``), and Hermes answers an old tool name with the new one ("Did you mean")."""
-    older = {re.sub(r"(^|_)task(?=_)", r"\1job", re.sub(r"^handed_", "handover_", name)) for name in names}
-    return sorted(older.union(names))
+    skill of the release before still says the old ones, and this image answers to them: it offers each renamed tool
+    under both names (``shared/tool_registration.py``) and the broker takes an old verb as the new one
+    (``workspace_broker/verbs.py`` ``OLDER``)."""
+    from records_contract.older_names import by_older_name
+
+    return sorted({*names, *by_older_name(names)})
 
 
 def tools_and_classes() -> tuple[list[str], list[str]]:

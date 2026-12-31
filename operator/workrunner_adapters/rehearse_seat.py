@@ -390,10 +390,10 @@ class ReplaySeat:
         return not firm or str(ours[-1].get("received_at")) > str(firm[-1].get("received_at"))
 
     def _answered_by(self, mid: str) -> bool:
-        """The quiet ending's rule: our mailbox sent ``mid`` in the thread after the row's email, and it promises nothing."""
+        """The quiet ending's rule: our mailbox sent ``mid`` in the thread after the row's email."""
         req_at = str(self.mail["request"].get("received_at") or "")
         return any(str(m.get("id")) == mid and not self._firm(m) and str(m.get("received_at")) > req_at
-                   and mid not in self._promises() for m in self.visible())  # fmt: skip
+                   for m in self.visible())  # fmt: skip
 
     # -- the writes, into the case folder ---------------------------------------------------------------
 

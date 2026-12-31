@@ -17,7 +17,7 @@ import pytest
 import webhook_gate as gate
 from bootstrap.permission_words import permission_section
 from shared import capabilities
-from tests.conftest import FakePluginContext, load_plugin
+from tests.conftest import FakePluginContext, load_plugin, offered
 
 CUSTOMERS = Path(__file__).resolve().parents[2] / "customers"
 # Not a seat: an ``_`` scaffold, or a decommissioned seat's
@@ -92,7 +92,7 @@ def test_each_seat_loads_exactly_its_authored_surface(seat, name):
     expected = set()
     for work_kind in work_kinds:
         expected |= set(work_kinds_plugin.WORK_KIND_TOOLS[work_kind])
-    assert _registered("hermes-smd-tasks") == expected
+    assert _registered("hermes-smd-tasks") == offered(expected)
     escalation = _registered("hermes-smd-escalation")
     assert (CASEWORK <= escalation) is smokeball
     assert not (CASEWORK & escalation) or smokeball
@@ -110,7 +110,7 @@ def test_ashton_price_loads_exactly_what_it_loads_today(seat):
     # Every lane, the records lane included (ADR 0102 amendment 4, switched on
     # 2026-11-03 after the release that carried it).
     assert capabilities.authored_lanes(doc) == list(capabilities.WORK_KINDS)
-    assert _registered("hermes-smd-tasks") == _medchron_today()
+    assert _registered("hermes-smd-tasks") == offered(_medchron_today())
     assert _registered("hermes-smd-escalation") == set(load_plugin("hermes-smd-escalation").TOOLS)
     assert gate._route_served("smokeball") is True
     assert _destructive_line(doc, as_today=False) == _destructive_line(doc, as_today=True)
@@ -159,7 +159,7 @@ def test_a_seat_with_work_kinds_and_no_smokeball_loads_only_its_work_kinds(
     expected = set().union(
         *(set(work_kinds_plugin.WORK_KIND_TOOLS[work_kind]) for work_kind in work_kinds)
     )
-    assert _registered("hermes-smd-tasks") == expected
+    assert _registered("hermes-smd-tasks") == offered(expected)
     assert not (CASEWORK & _registered("hermes-smd-escalation"))
     assert gate._route_served("smokeball") is False
     assert _destructive_line(doc, as_today=False) is False

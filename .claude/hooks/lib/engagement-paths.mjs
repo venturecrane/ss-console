@@ -1,7 +1,7 @@
 /**
  * engagement-paths.mjs -- shared path resolution for the Law 2 hook pair.
  *
- * Engagement material (dossiers, correspondence, proposals, agreements) lives
+ * Engagement material (dossiers, proposals, agreements) lives
  * in the PRIVATE repo `venturecrane/engagements`, not here. Only the
  * operational config (`customer.yaml`, `routine-grid.yaml`) and the
  * `_template/` provisioning scaffold remain in ss-console.
@@ -69,12 +69,6 @@ export function suffixOf(p) {
   const norm = String(p).replaceAll('\\', '/')
   const idx = norm.indexOf(CUSTOMERS_MARKER)
   return idx === -1 ? null : norm.slice(idx)
-}
-
-/** The engagement slug a suffix belongs to, or null. */
-export function slugOf(suffix) {
-  const slug = suffix.slice(CUSTOMERS_MARKER.length).split('/')[0]
-  return slug && slug.length > 0 ? slug : null
 }
 
 /**

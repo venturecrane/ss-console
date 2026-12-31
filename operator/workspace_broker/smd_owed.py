@@ -752,10 +752,11 @@ def _write(path: Path, text: str) -> None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m workspace_broker.smd_owed")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    op = sub.add_parser("open-task", help="open a refused drafting request as a failed job")
+    # Each under its earlier name too: this is typed from a runbook or an alert that may be of another release.
+    op = sub.add_parser("open-task", aliases=["open-job"], help="open a refused drafting request as a failed job")
     op.add_argument("owed_id")
     op.add_argument("--db", required=True, help="the broker's audit database (the drafting ledger's)")
-    op.add_argument("--tasks-dir", required=True, help="the jobs daemon's drafting job directory root")
+    op.add_argument("--tasks-dir", "--jobs-dir", required=True, help="the jobs daemon's drafting job directory root")
     args = ap.parse_args(argv)
     try:
         print(open_task(args.db, args.tasks_dir, args.owed_id))

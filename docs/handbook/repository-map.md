@@ -24,7 +24,7 @@ The venture spans two repositories, and moving between them is ordinary work ins
 | Repository | Visibility | What lives there |
 |---|---|---|
 | `venturecrane/ss-console` | Public | This repo: the marketing site, admin portal, client portal, Operator skills, contracts and config, each seat's `customer.yaml`, and the Operator runtime overlay at `operator/hermes-smd-overlay/` (the trust plugin, gates, the Python side of the connectors, bootstrap). |
-| `venturecrane/engagements` | Private | Client material: dossiers, correspondence, proposals, agreements, under the same `operator/customers/<slug>/` prefix used here (ADR 0081). |
+| `venturecrane/engagements` | Private | Client material: dossiers, proposals, agreements, never a copy of an email, under the same `operator/customers/<slug>/` prefix used here (ADR 0081). |
 
 Until 2026-10-22 the overlay was a third repository, `venturecrane/hermes-smd-overlay`, pinned into the seat image by `OVERLAY_REF`, with contract fixtures copied across by hand. ADR 0095 folded it into this repo: the image is built from the local tree, a runtime change is one pull request, and the version a seat reports is the ss-console commit its image was built from. The standalone repo is locked, and is archived once every seat runs a folded image; its history is kept here as the branch `overlay-history`.
 

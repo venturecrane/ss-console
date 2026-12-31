@@ -64,7 +64,7 @@ export function classifyRow(row: Obligation, probe: ProbeResult, now: Date): Ver
   // Scoped to `captured` rows on purpose. A derived GitHub row probes `absent`
   // for as long as its issue is merely open, so alarming on those would page on
   // ordinary backlog that `crane_status` already lists. Captured rows -- the
-  // letter-stated promises -- are the ones nothing else in the venture watches.
+  // promises stated in an email -- are the ones nothing else in the venture watches.
   //
   // And not for a row WAITING ON SOMEONE ELSE. "Open 32 days" about a row in
   // `awaiting_external`, or of kind `external_dependency` (waiting on a third

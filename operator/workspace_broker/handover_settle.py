@@ -16,8 +16,7 @@ through the seat, each in one place here:
   job or intake settled, or a number the row already named, is never replaced;
 * the quiet ending (:data:`QUIET`, a ``handed_deliver`` form): nothing filed, nothing sent. The workspace names
   the message that answered (``answered_by``); the seat confirms only the fact, that the Operator's mailbox sent
-  it in this row's conversation after the row's own request email and it is not a reply stamped could-not or
-  looking-into (``answered_since.sent_in_thread``). Whether it answers is the workspace's judgment;
+  it in this row's conversation after the row's own request email (``answered_since.sent_in_thread``). Whether it answers is the workspace's judgment;
 * the other quiet ending (``nothing_asked``, the same verb): the email asked for nothing (a thank-you), so nothing
   is filed or sent and nobody is paged. The workspace judges the words; the seat checks the facts
   (nothing_asked.py) and the row's ``closed_why`` is ``handover_nothing_asked``;
@@ -281,10 +280,10 @@ def closed_why(form: str) -> str:
     return f"handover_{form}" if form in QUIETS else "handover_delivered"
 
 
-def quiet_ok(conn: sqlite3.Connection, row: Any, form: str, ops: Any, answered_by: Any) -> None:
+def quiet_ok(row: Any, form: str, ops: Any, answered_by: Any) -> None:
     """The quiet ending is accepted for the open ``row``, or ``Refused``: ``unworded`` without the answering
     message's id, ``not_answered`` when that message is not one the Operator's mailbox sent in the row's
-    conversation after its request email, or is stamped could-not or looking-into; ``mailbox_unread`` when the
+    conversation after its request email; ``mailbox_unread`` when the
     thread could not be read (nothing is closed). ``nothing_asked``: its own facts and codes (nothing_asked.py). Any
     other form, or a row missing or closed, passes."""
     from .handover_return import Refused
@@ -298,7 +297,7 @@ def quiet_ok(conn: sqlite3.Connection, row: Any, form: str, ops: Any, answered_b
     if ops is None:
         raise Refused("no_mailbox", "no mailbox to read the thread from")
     try:
-        sent = answered_since.sent_in_thread(conn, row, ops, answered_by.strip())
+        sent = answered_since.sent_in_thread(row, ops, answered_by.strip())
     except Exception as exc:  # could not look is never "answered": refused, nothing closed
         raise Refused("mailbox_unread", "the request's thread could not be read") from exc
     if not sent:

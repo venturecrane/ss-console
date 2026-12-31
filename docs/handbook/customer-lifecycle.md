@@ -41,7 +41,7 @@ sources:
     href: docs/adr/0060-retire-automated-lead-gen-machine.md
 ---
 
-A prospect becomes a client by one of two main paths: an Operator client is won through letters and a proposal, signs an agreement drafted for them, and then starts paying in the portal once their Operator is stood up; a consulting client goes through an assessment, a quote and an e-signed SOW in the admin portal. This page walks both, plus the short path for an Operator bought online, and ends with how an Operator client leaves.
+A prospect becomes a client by one of two main paths: an Operator client is won through emails and a proposal, signs an agreement drafted for them, and then starts paying in the portal once their Operator is stood up; a consulting client goes through an assessment, a quote and an e-signed SOW in the admin portal. This page walks both, plus the short path for an Operator bought online, and ends with how an Operator client leaves.
 
 ## Which track you are on
 
@@ -55,9 +55,9 @@ Who may do what at each step is set in [Who Does What](/admin/playbook/who-does-
 
 ## Track 1: an Operator client
 
-This is the path SMD's one sale took. Everything specific to that client (letters, proposal, agreement, dossier) is in `venturecrane/engagements` under `operator/customers/<slug>/`, the same folder name as the seat ([Handoff Companion](/admin/playbook/handoff-companion)).
+This is the path SMD's one sale took. Everything specific to that client (proposal, agreement, dossier) is in `venturecrane/engagements` under `operator/customers/<slug>/`, the same folder name as the seat ([Handoff Companion](/admin/playbook/handoff-companion)).
 
-**1. Conversation and letters.** The sale is founder-run (ADR 0060): the Captain leads the conversations and the letters. Each letter is archived in the client's `correspondence/` folder. Whenever a letter promises something, the session that read it records the promise in the [obligation register](/admin/playbook/obligation-register) before it closes.
+**1. Conversation and emails.** The sale is founder-run (ADR 0060): the Captain leads the conversations and the emails. Each email stays in the mailbox, which is its record: cite its sender, date and subject, never save a copy. Whenever an email promises something, the session that read it records the promise in the [obligation register](/admin/playbook/obligation-register) before it closes.
 
 **2. Proposal.** A written proposal for that client, kept in the client's folder. The price in it comes from the private pricing record ([Pricing & Economics](/admin/playbook/pricing-economics)).
 
