@@ -38,7 +38,7 @@ def _firm(tmp_path, monkeypatch, matters: int = 6) -> Seat:
     seat = Seat(tmp_path, monkeypatch)
     for n in range(1, matters + 1):
         mid = _mid(n)
-        seat.sb.matter(mid=mid, number=f"20{n:04d}", title=f"{SENTINEL} v. Example {n}")
+        seat.sb.matter(mid=mid, number=f"97{n:04d}", title=f"{SENTINEL} v. Example {n}")
         seat.sb.add_file(f"i{n}", "Intake", b"intake", "2026-09-01T00:00:00Z", mid=mid, ext=".pdf")
         arrivals.commit("negotiation", mid, seat.sb.list_files(mid), data=seat.state)
         body = f"{OFFER} {SENTINEL} {n}"
@@ -227,7 +227,7 @@ def test_a_budget_spent_on_a_matter_is_never_taken_for_a_matter_that_cannot_be_r
     try ends for the budget (and a later one finishes), never as a plan that skipped what it had no time for."""
     seat = Seat(tmp_path, monkeypatch)
     for n in range(1, 4):
-        seat.sb.matter(mid=_mid(n), number=f"20{n:04d}", title=f"Example {n}")
+        seat.sb.matter(mid=_mid(n), number=f"97{n:04d}", title=f"Example {n}")
         seat.sb.add_file(f"i{n}", "Intake", b"intake", "2026-09-01T00:00:00Z", mid=_mid(n), ext=".pdf")
         arrivals.commit("negotiation", _mid(n), seat.sb.list_files(_mid(n)), data=seat.state)
     Clock(seat, monkeypatch)

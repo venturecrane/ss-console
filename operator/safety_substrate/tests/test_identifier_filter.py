@@ -453,8 +453,8 @@ def test_unregistered_bare_digits_produce_zero_hits() -> None:
 
 def test_bare_number_inside_a_longer_digit_run_does_not_match() -> None:
     reg = _bare_digit_register()
-    # 979788 is a substring of 92015378 but not a word-anchored token.
-    result = check("tracking id 92015378, due 2026-09-02", reg)
+    # 979788 is a substring of 99797888 but not a word-anchored token.
+    result = check("tracking id 99797888, due 2026-09-02", reg)
     assert IdKind.PAIR not in {h.kind for h in result.unverified}
 
 

@@ -582,7 +582,7 @@ def group_step(ctx: Ctx) -> Outcome:
                                             "certification pages, not on any visit page")  # fmt: skip
     final = settled_names(final, first, text_of)
     # Every exhibit's final title, whoever proposed it: a records custodian's or copy vendor's name, stamped across
-    # files of several providers, never titles one (958108 exhibit 3, 2026-12-10). Code's first pass stands in;
+    # files of several providers, never titles one (one matter's exhibit 3, 2026-12-10). Code's first pass stands in;
     # when it is a vendor's too, the job holds.
     pages_of = {f: read.any_pages(f) for f in first}
     proposed = {str(v["name"]) for v in verdicts if v.get("name")}

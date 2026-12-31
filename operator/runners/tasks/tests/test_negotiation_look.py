@@ -72,7 +72,7 @@ TODAY = "2026-10-20"
 def _seat(tmp_path: Path, monkeypatch: Any, *others: str) -> Seat:
     seat = Seat(tmp_path, monkeypatch)
     monkeypatch.setattr(view_mod, "today", lambda: TODAY)
-    for mid, number in ((M1, "915260"), *((m, f"20045{n}") for n, m in enumerate(others))):
+    for mid, number in ((M1, "915260"), *((m, f"93019{n}") for n, m in enumerate(others))):
         seat.sb.matter(mid, number)
         arrivals.commit("negotiation", mid, [], data=seat.state)
     return seat

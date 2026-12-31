@@ -379,8 +379,8 @@ class SmokeballClient(UploadHalves):
         empty body). Retries 429 with backoff and refreshes once on a 401.
 
         Refuses a ``/matters/{id}`` path whose id segment is not a UUID before
-        any HTTP is sent. 2026-09-01: the agent passed matter NUMBERS (93003,
-        980404) where the API wants ids; the resulting 404 burst manufactured
+        any HTTP is sent. 2026-09-01: the agent passed matter NUMBERS
+        where the API wants ids; the resulting 404 burst manufactured
         Hermes' derivative "MCP server unreachable" circuit (three business
         errors open it - overlay test_connector_signatures.py pins this), every
         later Smokeball call failed instantly, and the sticky ladder HARD_STOPped

@@ -287,7 +287,7 @@ def test_a_draft_to_anyone_else_is_held(lane) -> None:
 
 def test_a_hold_in_a_jobs_wake_names_the_job(lane) -> None:
     """The daemon's reply watch pages on this row instead of twenty minutes
-    later (A&P 964966, 2026-10-20). FALSIFIER: drop the wake_task stamp in _held."""
+    later (A&P, 2026-10-20). FALSIFIER: drop the wake_task stamp in _held."""
     mod, d1, _broker, _ = lane
     _wake(mod)
     _bind(mod, {"job_id": JOB})

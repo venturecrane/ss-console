@@ -1,8 +1,8 @@
 """The client refuses a /matters/{id} path whose id is not a UUID - before any
 HTTP leaves the process.
 
-Why (2026-09-01, the A&P hard stop): the agent passed matter NUMBERS (93003,
-980404) to id-shaped paths, the vendor 404'd three times in a burst, Hermes'
+Why (2026-09-01, the A&P hard stop): the agent passed matter NUMBERS
+to id-shaped paths, the vendor 404'd three times in a burst, Hermes'
 derivative "MCP server unreachable" circuit opened (three business errors
 manufacture it - see the overlay's test_connector_signatures.py), every
 subsequent Smokeball call failed instantly, and the sticky-stop ladder ran

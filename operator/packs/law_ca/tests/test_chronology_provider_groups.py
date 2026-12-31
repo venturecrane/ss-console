@@ -265,7 +265,7 @@ def _lt(file: str) -> str:
 
 
 def test_unattributed_records_is_never_a_floor() -> None:
-    # 958108 went from 7 exhibits to 6: an accepted agent group was undone because two unattributed files
+    # One matter went from 7 exhibits to 6: an accepted agent group was undone because two unattributed files
     # were taken for a group code had made.
     proposed = {"groups": [{"name": "Clinic C", "files": [
         {"file": "Clinic C.pdf", "evidence": [{"page": 1, "text": "Clinic C, 12 W Elm Street"}]},
@@ -323,7 +323,7 @@ def test_a_name_on_a_page_label_counts_for_an_image_only_file(tmp_path: Path, mo
 
 # -- the rerun at 3fb2ff27c (2026-12-10) ------------------------------------------------------------------------
 #
-# 958108 exhibit 3 was titled with a release-of-information vendor's banner: since 3fb2ff27c the name check read
+# One matter's exhibit 3 was titled with a release-of-information vendor's banner: since 3fb2ff27c the name check read
 # every page of a file, its cover and certification pages too, so a name printed only there passed.
 
 COVER = {("UC.pdf", 1): "SwiftCopy Records Release Services. Certification of records.",
@@ -364,7 +364,7 @@ def test_a_name_on_the_vendors_cover_alone_holds_the_task(tmp_path: Path) -> Non
 
 
 def test_a_visit_citing_a_page_outside_its_row_still_composes_and_files(tmp_path: Path) -> None:
-    # 958108 was held layout_refused on a Medical Summary row: an exhibit now holds every page of its files, so a
+    # One matter was held layout_refused on a Medical Summary row: an exhibit now holds every page of its files, so a
     # page an entry cites outside its row's citations was kept as an exhibit citation the check never allows.
     ctx = s.Ctx(tmp_path)
     assert s.run(ctx, until="exhibits")[0] == "exhibits"
@@ -384,7 +384,7 @@ def test_a_visit_citing_a_page_outside_its_row_still_composes_and_files(tmp_path
 
 
 def test_a_name_stamped_across_several_providers_files_is_a_vendor_and_a_clinic_is_not() -> None:
-    # 958108 exhibit 3: a release-of-information vendor's banner, on 12 of its file's 25 cited pages, so "only on
+    # One matter's exhibit 3: a release-of-information vendor's banner, on 12 of its file's 25 cited pages, so "only on
     # non-clinical pages" was a false premise. A stamp is a property of the vendor: it is on the files of several
     # providers. A clinic's own name across its own files, and named once in another's note, is not one.
     first = {"UC.pdf": "Desert Urgent Care", "PT.pdf": "Mesa PT", "ER.pdf": "Valley ER"}
@@ -441,12 +441,12 @@ def test_a_provider_already_joined_to_one_side_is_not_a_third_provider_for_the_p
 
 
 def test_a_name_on_a_visit_page_label_no_row_cites_still_counts(tmp_path: Path, monkeypatch: Any) -> None:
-    # 958108's chiropractor at 04bca04a6: one cited page of fifteen, its name on page labels of others in its
+    # One matter's chiropractor at 04bca04a6: one cited page of fifteen, its name on page labels of others in its
     # visits; narrowing the check to cited pages sent it back to Unattributed Records.
     ctx = s.Ctx(tmp_path)
     assert s.run(ctx, until="cite")[0] == "cite"
     file = "Palo_Verde_PT_Records.pdf"
-    for e in ctx.results["measure"]["entries"]:  # 958108's shape: code's first pass names no provider for it
+    for e in ctx.results["measure"]["entries"]:  # One matter's shape: code's first pass names no provider for it
         if any(c["file"] == file for c in e["cites"]):
             e["provider"] = ""
     ctx.results["labels"]["labels"][f"{file}#98"] = {"page": 98, "facility": "Desert Spine Chiropractic"}
@@ -470,7 +470,7 @@ def test_a_name_on_a_visit_page_label_no_row_cites_still_counts(tmp_path: Path, 
 
 # -- the burden of evidence is on the name that overrides (seat probe at 2cd12a7fe, 2026-12-10) -----------------
 
-#: 958108's shape: a records vendor's banner on 14 of its file's 25 pages, no address or phone of its own; the
+#: One matter's shape: a records vendor's banner on 14 of its file's 25 pages, no address or phone of its own; the
 #: clinic's name and address printed on its care pages.
 BANNER = "Copyline Release Services"
 CLINIC_PAGES = {
@@ -541,7 +541,7 @@ def _with_copy_name(tmp_path: Path, duplicate: bool) -> s.Ctx:
 
 
 def test_a_recorded_duplicates_name_is_cited_as_its_listed_file(tmp_path: Path) -> None:
-    # 958108 row 184 cited "(FILE: <name> (1).pdf, p. ...)" in all ten paragraphs, a file no step after cite held.
+    # One matter's row 184 cited "(FILE: <name> (1).pdf, p. ...)" in all ten paragraphs, a file no step after cite held.
     cited = _with_copy_name(tmp_path, duplicate=True).results["cite"]
     assert cited["file_alias"] == {"Saguaro_Valley_Imaging (1).pdf": "Saguaro_Valley_Imaging.pdf"}
     assert cited["dropped"] == []
@@ -559,7 +559,7 @@ def test_a_copy_name_that_is_not_a_recorded_duplicate_is_never_mapped_by_its_nam
     assert cited["not_written"]  # the dropped visit is named in the review notes
 
 
-# -- a stored name's double space (958108 row 184, 2026-12-10) ---------------------------------------------------
+# -- a stored name's double space (row 184 of one chronology, 2026-12-10) ----------------------------------------------
 
 STORED = "Mesa Neuro  2-03-26 (1).pdf"  # as the pull stored it: two spaces
 TYPED = "Mesa Neuro 2-03-26 (1).pdf"  # as a citation was written: one
@@ -624,7 +624,7 @@ def test_a_form_title_file_joins_the_printed_sibling_and_the_provider_is_one_exh
 
 LMC = "LMC Hospital"
 FIM = "Family & Internal Medicine - Copper Ridge"
-# 958108 exhibit 1's shape: a hospital (1 file) and a clinic (2 files). Each file prints its own name; the
+# One matter's exhibit 1's shape: a hospital (1 file) and a clinic (2 files). Each file prints its own name; the
 # system's name is printed on every page; the clinic's name also appears once on the hospital's record (a
 # referral), so two names are printed on every member file and the page count decides.
 LARKSPUR = {

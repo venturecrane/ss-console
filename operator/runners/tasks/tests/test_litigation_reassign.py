@@ -250,7 +250,7 @@ def _listed_world(**rows: tuple[str, list[str]]) -> dict[str, Any]:
     w: dict[str, Any] = {"matters": {}, "tasks": {}}
     for n, (main, extra) in enumerate(rows.values(), start=11):
         w["matters"][mid(n)] = (
-            {"id": mid(n), "number": f"2000{n}", "personResponsibleStaffId": ED1, "personAssistingStaffId": main,
+            {"id": mid(n), "number": f"9866{n}", "personResponsibleStaffId": ED1, "personAssistingStaffId": main,
              "personAssistingStaffs": [{"id": i, "href": f"/staff/{i}", "rel": "staff"} for i in extra]},
             {CASE: f"CV-{n}"}, [],
         )  # fmt: skip
@@ -285,7 +285,7 @@ def test_falsifier_a_list_write_that_never_takes_is_not_moved(tmp_path: Path, mo
     check of the main alone would call the matter moved while FROM stays."""
     v = Vendor(_listed_world(a=(DANA, [PAT])), stuck=(mid(11),))
     out = verdict(make_run(tmp_path, v))
-    assert out["counts"]["cases_moved"] == 0 and out["reassign"]["cases_not_moved"] == ["909393"]
+    assert out["counts"]["cases_moved"] == 0 and out["reassign"]["cases_not_moved"] == ["986611"]
     assert out["verdict"] == "held" and out["reason"].startswith("readback_mismatch: 1 of 1 case(s)")
 
 

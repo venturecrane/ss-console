@@ -10,7 +10,7 @@ tab and the email.
 The matter title and the file name are the firm's own spelling of its records,
 so they ride in double quotes: the seat's outgoing-email check reads quoted text
 as quoted, and the firm keeps many titles and file names in capitals. Unquoted,
-those capitals read as shouting and the email was held unsent (964966 on
+those capitals read as shouting and the email was held unsent (A&P on
 2026-10-20; 6 of the seat's last 12 notices had that shape). The tab's row notes
 keep rows.source_phrase's single quotes; the summary parser reads them.
 
