@@ -246,6 +246,13 @@ _FRAGMENT_LEN = 40
 #: on it ("drafting job"), or a job id. Bare "lane", "run", "system" and
 #: "Operator" are never refused (the Operator is the firm's own name for the
 #: seat; a held task's fixed wording names the firm's Operator Library).
+#:
+#: "task" is what we call our work since 2026-12-30, and is more ordinary than
+#: "job" ("each task listed in the job description", "the task's physical
+#: demands", "litigation tasks" in a fee declaration), so it is refused in less:
+#: the task doing what a program does TO something ("the task searched his
+#: reports"), its possession of what a program keeps, one task of a kind.
+_KINDS = r"(?:drafting|chronology|demand|litigation|records|case\s+file|negotiation|status)"
 _SYSTEM_VOCAB = re.compile(
     r"(?i)"
     r"\b(?:the|this|that|our|each|every|a|one)\s+"
@@ -263,6 +270,18 @@ _SYSTEM_VOCAB = re.compile(
     r"listed|lists|cited|cites|could\s+not\s+find|did\s+not\s+find|found\s+no|treated|treats)\b"
     r"|\b(?:drafting|chronology|demand|litigation|records|case\s+file|negotiation)\s+jobs?\b"
     r"|\bjob[\s_-]?ids?\b|\bqueued\s+jobs?\b|\bthe\s+job\s+queue\b|\bunder\s+the\s+job\b|\bjob\s+rule\b"
+    rf"|\b(?:the|this|that|our)\s+(?:{_KINDS}\s+)?task(?:'s|\u2019s)\s+(?:own\s+)?"
+    r"(?:sources?|records?|reports?|files?|runs?|search(?:es)?|reading|outputs?|findings?|answers?|checks?|drafts?)\b"
+    rf"|\b(?:the|this|that|our)\s+(?:{_KINDS}\s+)?task\s+(?:also\s+|only\s+|then\s+|itself\s+)?"
+    r"(?:(?:searched|searches|read|reads|found|finds|filed|files|drafted|drafts|reported|reports|checked|checks|"
+    r"pulled|pulls|quoted|quotes|matched|matches|flagged|flags|skipped|skips|counted|counts|cited|cites|"
+    r"relied\s+on|relies\s+on|looked\s+(?:at|for|in)|looks\s+(?:at|for|in))"
+    r"\s+(?:the|his|her|its|their|this|that|these|those|both|every|all|no|a|an|one|two|three|\d+)\b"
+    r"|could\s+not\s+find\b|did\s+not\s+find\b)"
+    r"|\b(?:drafting|chronology|demand|records|case\s+file|negotiation)\s+task\b|\b(?:the|this|our)\s+litigation\s+task\b"
+    r"|\btask[\s_-]?ids?\b|\bqueued\s+tasks?\b|\bthe\s+task\s+queue\b|\btask\s+rule\b"
+    r"|\bunder\s+the\s+task\b(?!\s+(?:order|force)\b)"
+    r"|\b(?:drafting|chronology|demand|litigation|records)\s+kind\s+of\s+work\b"
     r"|\bthe\s+pipeline\b|\bthe\s+(?:AI|language)\s+model\b|\bthe\s+LLM\b"
     r"|\bthe\s+model\s+(?:read|reads|wrote|writes|found|finds|drafted|drafts|searched|searches|flagged|flags)\b"
     r"|\bcompose\s+stage\b|\bdrafting\s+gate\b|\bcounted\s+by\s+code\b|\bcode\s+counts\b"

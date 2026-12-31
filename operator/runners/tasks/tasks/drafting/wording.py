@@ -27,6 +27,8 @@ from __future__ import annotations
 
 import re
 
+from records_contract import both_names
+
 #: The served papers this module checks (a propounded set): a NOT IN RECORD
 #: slot in one is unfilled, not a marker. Responses and briefs are not checked
 #: here yet: no proof run has measured these rules against them.
@@ -41,7 +43,7 @@ GUIDANCE = re.compile(r"(?i)<!--|\bGUIDANCE\s*(?:\(|:)")
 #: format check reads documents for these): an RFP asks for "the audit trail",
 #: a wage claim says "this job", a product case names "the pipeline".
 DOCUMENT_VOCABULARY = re.compile(
-    r"(?i)\b(job id|record digest|drafting system|drafting gate|language model|audit finding|final audit|"
+    rf"(?i)\b({both_names.phrases('id')}|record digest|drafting system|drafting gate|language model|audit finding|final audit|"
     r"appears in the record as|"
     r"compose stage|repair pass|final pass|=== attorney notes ===)"
 )
@@ -49,7 +51,7 @@ DOCUMENT_VOCABULARY = re.compile(
 #: Phrases, not bare nouns: "on the job" is an injury at work, "the gate" a
 #: premises fact, "the model" a vehicle's, "audit trail" a record.
 VOCABULARY = re.compile(
-    r"(?i)\b(job rule|under the job|job id|pipeline stage|the auditor|final audit|audit finding|audit flagged|"
+    rf"(?i)\b({both_names.phrases('id', 'rule', 'under')}|pipeline stage|the auditor|final audit|audit finding|audit flagged|"
     r"open items from the audit|the drafter|drafting system|drafting gate|final pass|compose stage|repair pass|"
     r"record digest|the digest|digest line|counted by code|code counts|by code(?!\W*(?:of|section|sec|civ|§|\d))|"
     r"language model|a rule of the system)"

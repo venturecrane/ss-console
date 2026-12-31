@@ -18,6 +18,8 @@ import re
 from datetime import date
 from typing import Iterable
 
+from records_contract import both_names
+
 from ..text_rules import SENTINEL_LINE as _SENTINEL
 
 #: The system's own words, which never belong in what a firm reads. Each one
@@ -37,7 +39,7 @@ from ..text_rules import SENTINEL_LINE as _SENTINEL
 #: that gives its diagnoses as codes beside a handwritten entry).
 _SYSTEM = re.compile(
     r"(?i)\b(this chunk|in this chunk|the pipeline|the auditor|the drafter|drafting gate|compose stage|"
-    r"under the job|the job's(?=\s+(?:stage|run|rule|budget|ledger|verdict|folder|cap)\b)|job rule|"
+    rf"{both_names.phrases('under', 'own', 'rule')}|"
     r"counted by code|(?<!diagnoses )(?<!diagnosis )by code(?!\s+(?:of|section|sections|§|(?:only|alone|numbers?)\b))|"
     r"the model(?!\s+(?:year|number|name|of)\b)(?!'s\s+(?:year|number|name)\b)|as an ai)\b"
 )

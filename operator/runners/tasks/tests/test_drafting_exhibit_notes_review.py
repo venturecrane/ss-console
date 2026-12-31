@@ -21,6 +21,24 @@ def _clean(lines: list[str]) -> None:
     assert review._INTERNAL.search(text) is None, text
 
 
+def _said(line: str) -> list[review.Finding]:
+    return [f for f in review._artifact_findings("discovery_response", [], line) if f.check == "9 notes wording"]
+
+
+def test_a_note_that_names_our_work_by_todays_word_is_found():
+    """FALSIFIER: leave today's words out of ``both_names.PHRASES``."""
+    for line in ("Left out by a task rule.", "Both were made under the task.", "Per the task's budget, two were cut."):
+        assert [f.grade for f in _said(line)] == [review.MUST], line
+
+
+def test_a_note_about_a_persons_tasks_passes():
+    for line in (
+        "Request 9 asks for each task he performed; the task's physical demands are not in the record.",
+        "The county's task force worked under the task order.",
+    ):
+        assert _said(line) == [], line
+
+
 def test_the_opening_demand_line_passes():
     from test_drafting_briefpage import CLS, DEMAND, _chart, _md
 

@@ -21,6 +21,8 @@ import threading
 from collections import OrderedDict
 from collections.abc import Callable
 
+from records_contract.both_names import PHRASES
+
 from shared.silence import HAND_OVER
 
 #: A ``say`` that means: no fixed sentence for THIS point (review, 2026-11-19).
@@ -211,8 +213,8 @@ def limit_hold(
 MECHANICS_PHRASES: tuple[str, ...] = (
     "queue",
     "queued",
-    "drafting job",
-    "job id",
+    *PHRASES["drafting"],
+    *PHRASES["id"],
     "this machine",
     "automated drafting",
     "drafting queue",

@@ -129,6 +129,10 @@ def test_a_greeting_a_sign_off_and_an_answer_beside_the_sentence_go(mod: Any) ->
         "The earlier draft was completed outside the automated drafting.",
         "Job 01M7ABCDEF is queued on this Machine.",
         "The drafting queue has it.",
+        # FALSIFIER: name only "drafting job" and "job id" in MECHANICS_PHRASES.
+        "The drafting task is running.",
+        "The task id is 01M7ABCDEF.",
+        "It is task_id 01M7ABCDEF.",
     ],
 )
 def test_a_say_turn_refuses_mechanics_in_the_other_paragraphs(mod: Any, leak: str) -> None:  # noqa: F811
@@ -145,6 +149,8 @@ def test_a_say_turn_refuses_mechanics_in_the_other_paragraphs(mod: Any, leak: st
         "Good job on the brief, the gate code is 4417.",
         "Lane v. Smith is set for hearing; the office is on Maple Lane.",
         "The insurance broker called about the policy.",
+        "The task force report lists each task he did under the task order.",
+        "Her deposition covers the tasks of the position and who assigned the task.",
     ],
 )
 def test_ordinary_legal_email_beside_a_say_is_not_mechanics(mod: Any, ordinary: str) -> None:  # noqa: F811

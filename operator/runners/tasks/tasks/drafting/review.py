@@ -54,6 +54,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
+from records_contract import both_names
+
 from ..proof import review as R
 from . import pleading, render, sets
 from .outcome import DraftingFailed
@@ -161,9 +163,10 @@ def complete(text: str) -> bool:
 _LABEL_ALONE = re.compile(
     r"(?m)^\W*(SPECIAL INTERROGATORY|REQUEST FOR ADMISSION|REQUEST FOR PRODUCTION)\s+NO\.?\s*\d+\s*:?\s*$"
 )
-#: The system's own vocabulary, which never belongs in what an attorney reads.
+#: The system's own vocabulary, which never belongs in what an attorney reads. "the job's" is ours in these notes
+#: whatever follows; "the task's" can be a duty's own, so only before what a program keeps (``both_names.PHRASES``).
 _INTERNAL = re.compile(
-    r"(?i)\b(job rule|under the job|the job's|code counts|counted by code|by code|the pipeline|the auditor|"
+    rf"(?i)\b({both_names.phrases('rule', 'under', 'own')}|the job's|code counts|counted by code|by code|the pipeline|the auditor|"
     r"the drafter|the gate|drafting gate|compose stage|the model)\b"
 )
 _MARKER_ONLY = re.compile(r"^\s*`?\{\{[^{}]*\}\}`?\s*\.?\s*$")
