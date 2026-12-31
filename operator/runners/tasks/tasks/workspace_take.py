@@ -79,7 +79,7 @@ HOLD_NAME = "kind-hold.json"
 HOLD_NAMES = (HOLD_NAME, "lane-hold.json")
 #: The kind of work's proof key in a taken task's state, by the name the state is read under
 #: (``both_names.fields``; the file says ``work_kind_key``).
-KEY_SAVED = "lane_key"
+KEY_SAVED = "lane_key"  # the old name, which the rename tool leaves
 #: Dates a work-runner job's spend on its row (``workspace_broker/lane_take.DEBIT_NOW``).
 DEBIT_NOW = "debit_now"
 _CODE = re.compile(r"\A[a-z][a-z0-9_]{0,47}\Z")
