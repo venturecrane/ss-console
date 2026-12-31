@@ -143,14 +143,14 @@ class PageStore:
         self,
         root: str | Path | None,
         *,
-        lane: str,
+        work_kind: str,
         read_only: bool = False,
         log: Callable[[str], None] = print,
         cap_bytes: int = CAP_BYTES,
         record_to: Path | None = None,
     ) -> None:
         self.root = Path(root) if root else None
-        self.lane = lane
+        self.work_kind = work_kind
         self.read_only = read_only
         self.log = log
         self.cap_bytes = cap_bytes
@@ -293,10 +293,10 @@ class PageStore:
             self._flushed = (self.hits, self.misses, self.repeats)
         try:
             if self.record_to is not None and (hits or misses):  # a job that read no page records nothing
-                record(self.record_to, self.lane, self.on, hits, misses, self.quiet_reason, repeats)
+                record(self.record_to, self.work_kind, self.on, hits, misses, self.quiet_reason, repeats)
             if self.root is not None and not self.read_only and (hits or misses) and (self.root / PAGES).is_dir():
                 with locked(self.root / PAGES):
-                    _add_stats(self.root / PAGES / STATS, self.lane, hits, misses)
+                    _add_stats(self.root / PAGES / STATS, self.work_kind, hits, misses)
         except OSError as exc:
             self.log(f"[page store] WARN: the job's page-store record was not written ({type(exc).__name__})")
 
@@ -334,13 +334,13 @@ def _evict(root: Path, low: int, cap: int) -> int:
     return total
 
 
-def _add_stats(path: Path, lane: str, hits: int, misses: int) -> None:
+def _add_stats(path: Path, work_kind: str, hits: int, misses: int) -> None:
     """Add a run's counts to the store's per-lane stats (called holding the lock)."""
     raw = _read(path) if path.is_file() else None
     stats: dict[str, Any] = raw if isinstance(raw, dict) else {}
-    row = stats.get(lane)
+    row = stats.get(work_kind)
     row = row if isinstance(row, dict) else {}
-    stats[lane] = {"hits": int(row.get("hits") or 0) + hits, "misses": int(row.get("misses") or 0) + misses}
+    stats[work_kind] = {"hits": int(row.get("hits") or 0) + hits, "misses": int(row.get("misses") or 0) + misses}
     write_atomic(path, json.dumps(stats, indent=1, sort_keys=True))
 
 
@@ -349,12 +349,12 @@ def _add_stats(path: Path, lane: str, hits: int, misses: int) -> None:
 RECORD = "page_store.json"
 
 
-def record(path: Path, lane: str, on: bool, hits: int, misses: int, quiet: str = "", repeats: int = 0) -> None:
+def record(path: Path, work_kind: str, on: bool, hits: int, misses: int, quiet: str = "", repeats: int = 0) -> None:
     """Merge one run's counts into a job's ``page_store.json``."""
     old = _read(path) if path.is_file() else None
     old = old if isinstance(old, dict) else {}
     doc = {
-        "work_kind": lane,
+        "work_kind": work_kind,
         "store": "on" if on else "off",
         "hits": int(old.get("hits") or 0) + int(hits),
         "misses": int(old.get("misses") or 0) + int(misses),
@@ -379,10 +379,12 @@ def read_record(task_dir: Path) -> dict[str, Any] | None:
 
 
 def from_env(
-    lane: str, *, read_only: bool = False, log: Callable[[str], None] = print, record_to: Path | None = None
+    work_kind: str, *, read_only: bool = False, log: Callable[[str], None] = print, record_to: Path | None = None
 ) -> PageStore:
     """The store for a lane that reads a page by itself: on when ``TASKS_TEXTCACHE_DIR`` is set."""
-    return PageStore(os.environ.get(ENV) or None, lane=lane, read_only=read_only, log=log, record_to=record_to)
+    return PageStore(
+        os.environ.get(ENV) or None, work_kind=work_kind, read_only=read_only, log=log, record_to=record_to
+    )
 
 
 def enabled() -> bool:

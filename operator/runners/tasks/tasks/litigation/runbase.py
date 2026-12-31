@@ -25,7 +25,7 @@ class RunPlumbing:
     firm's day, frozen when the job first starts so a resume keeps its date."""
 
     data: Path
-    job: Any
+    task: Any
     firm: Any
     _seat_factory: Callable[[], Any] | None = None
     _seat: Any = None
@@ -36,7 +36,7 @@ class RunPlumbing:
             if self._seat_factory is None:
                 from ..seat import open_seat
 
-                self._seat = open_seat(self.job.slug)
+                self._seat = open_seat(self.task.slug)
             else:
                 self._seat = self._seat_factory()
         return self._seat
@@ -155,11 +155,11 @@ class RunBase(RunPlumbing):
     ) -> None:
         """The job's paid session, capped by the job's own caps or else the
         firm's, every request passing ``_before_call`` first."""
-        cap = self.job.per_job_cap_usd or float(self.firm.data["per_job_cap_usd"])
-        monthly = self.job.monthly_budget_usd or float(self.firm.data["monthly_budget_usd"])
+        cap = self.task.per_task_cap_usd or float(self.firm.data["per_job_cap_usd"])
+        monthly = self.task.monthly_budget_usd or float(self.firm.data["monthly_budget_usd"])
         session = paid.open_session(
             self.data,
-            paid.Caps(cap_usd=cap, monthly_budget_usd=monthly, month_cents_used=self.job.month_cents_used),
+            paid.Caps(cap_usd=cap, monthly_budget_usd=monthly, month_cents_used=self.task.month_cents_used),
             pricing=pricing,
             client=client,
             log=log,

@@ -81,7 +81,7 @@ def deliver(home: Path, seat: Seat, record: dict[str, Any]) -> None:
         keep(home / SENT, record)
     record = held or record
     if record.get("attach"):  # a seat put back to older code would send the words without the papers
-        row = ops.handover_row(seat, owed_id=record["owed_id"])
+        row = ops.handed_row(seat, owed_id=record["owed_id"])
         if not row["ok"] and row["error"] != "already_delivered":
             asked(row)
         if row["ok"] and "attach" not in (row.get("supports") or []):
@@ -97,6 +97,6 @@ def quiet(seat: Seat, owed_id: str, answered_by: str = "") -> None:
 
 def _close(seat: Seat, record: dict[str, Any], *fine: str) -> None:
     """A reply that did not go yet is asked for again later (``reply_<why>``); one the seat will never send is SMD's."""
-    said = asked(ops.handover_deliver(seat, record=record)).get("reply") or "none"
+    said = asked(ops.handed_deliver(seat, record=record)).get("reply") or "none"
     if said not in ("sent", "already_sent", *fine):
         raise Stop(f"reply_{said}" if said in ("failed", "unknown") else f"the_reply_was_{said}")

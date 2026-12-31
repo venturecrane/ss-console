@@ -73,10 +73,10 @@ class Sittings:
         self.clock = ManualClock(tmp / "clock.db")
         self.st = store.Store(tmp / "state.db")
         self.ports = standin_ports(tmp / "standins.db", clock=self.clock)
-        self.ports.worker = StandinWorker(self._job)
+        self.ports.worker = StandinWorker(self._task)
         self.reg = Registry([tmp / "kinds"])
 
-    def _job(self, task: Any) -> WorkerReply:
+    def _task(self, task: Any) -> WorkerReply:
         key = str(task["brief"]).replace("read ", "read:")
         self.runs.append(key)
         if key == "read:1" and self.runs.count("read:1") == 1:
@@ -97,18 +97,18 @@ class Sittings:
             )
             payload = {"type": "help_clear", "clearance": "go", "help": hid}
             signals.receive(
-                self.st, job_id=1, idem_key=f"clear-{hid}-{time.time()}", payload=payload, now=self.clock.now()
+                self.st, task_id=1, idem_key=f"clear-{hid}-{time.time()}", payload=payload, now=self.clock.now()
             )
         runner = Runner(Runtime(self.st, self.reg, self.ports, self.tmp), slots=1)
         runner.start()
         for _ in range(400):
             runner.tick()
-            if str(store.job(self.st.conn, 1)["state"]) not in ("queued", "running"):
+            if str(store.task(self.st.conn, 1)["state"]) not in ("queued", "running"):
                 break
             if runner.sessions:
                 runner.wait_io(0.05)
         runner.close()
-        return str(store.job(self.st.conn, 1)["state"])
+        return str(store.task(self.st.conn, 1)["state"])
 
     def last_help(self) -> str:
         row = self.st.conn.execute("SELECT stop_code FROM help_requests WHERE job_id = 1 ORDER BY id DESC").fetchone()

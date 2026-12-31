@@ -21,13 +21,13 @@ ADMIN = "admin@firm.example"
 IMID = "<CA1x2y3z@mail.firm.example>"
 SESSION = "mail-turn-1"
 STATUS = {"report": "status", "report_words": "the litigation status list"}
-JOB = "01J0000000000000000000000Z"
+TASK = "01J0000000000000000000000Z"
 
 
 class _Client:
     def __init__(self, resp: dict | None = None) -> None:
         self.envelopes: list[dict] = []
-        self.resp = resp or {"ok": True, "accepted": True, "job_id": JOB, "state": "queued"}
+        self.resp = resp or {"ok": True, "accepted": True, "task_id": TASK, "state": "queued"}
 
     def litigation_submit(self, envelope):
         self.envelopes.append(envelope)
@@ -106,7 +106,7 @@ def test_the_requester_and_request_come_from_the_email(lit) -> None:
             }
         )
     )
-    assert out["accepted"] is True and out["job_id"] == JOB
+    assert out["accepted"] is True and out["task_id"] == TASK
     env = client.envelopes[0]
     assert set(env) == {"trigger", "requester", "message_ref", "request_text", "scope", "asked"}
     assert env["asked"] == STATUS
@@ -124,7 +124,7 @@ def test_the_schema_has_no_requester_field(lit) -> None:
     asked = {"report", "report_words", "workbooks", "columns", "columns_words"}
     assert set(schema["properties"]) == {"attorneys", "paralegals", "mine", "all"} | asked
     assert schema["required"] == ["report"]
-    assert mod.TOOLS["litigation_task_status"][1]["required"] == ["job_id"]
+    assert mod.TOOLS["litigation_task_status"][1]["required"] == ["task_id"]
 
 
 @pytest.mark.parametrize(
@@ -220,7 +220,7 @@ def test_a_turn_no_email_opened_submits_nothing(lit) -> None:
 def test_a_wake_in_the_emails_session_submits_nothing(lit) -> None:
     mod, client = lit
     _email()
-    _turn(f"Run the litigation-status skill's DELIVER mode for litigation job {JOB}.")
+    _turn(f"Run the litigation-status skill's DELIVER mode for litigation job {TASK}.")
     assert json.loads(mod.litigation_task_submit({}))["accepted"] is False
     assert client.envelopes == []
 
@@ -241,11 +241,11 @@ def test_an_email_whose_words_could_not_be_read_submits_nothing(lit) -> None:
 
 def test_a_broker_refusal_is_relayed_with_the_existing_task(lit, monkeypatch) -> None:
     mod, _ = lit
-    client = _Client({"ok": True, "accepted": False, "reason": "already underway", "job_id": JOB})
+    client = _Client({"ok": True, "accepted": False, "reason": "already underway", "task_id": TASK})
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: client)
     _email()
     out = json.loads(mod.litigation_task_submit({}))
-    assert out == {"accepted": False, "reason": "already underway", "job_id": JOB}
+    assert out == {"accepted": False, "reason": "already underway", "task_id": TASK}
 
 
 def test_a_broker_answer_without_accepted_needs_a_task_id(lit, monkeypatch) -> None:
@@ -282,10 +282,10 @@ def test_the_client_speaks_the_broker_verbs(monkeypatch) -> None:
         client, "_request", lambda payload, wait=0: sent.append(payload) or {"ok": True}
     )
     client.litigation_submit({"x": 1})
-    client.litigation_status(JOB)
+    client.litigation_status(TASK)
     assert sent == [
         {"action": "litigation_task_submit", "envelope": {"x": 1}},
-        {"action": "litigation_task_status", "job_id": JOB},
+        {"action": "litigation_task_status", "task_id": TASK},
     ]
 
 
@@ -293,9 +293,9 @@ class _Status:
     def __init__(self, state: str, nested: bool = True) -> None:
         self.state, self.nested = state, nested
 
-    def litigation_status(self, job_id):
+    def litigation_status(self, task_id):
         task = {
-            "job_id": job_id,
+            "task_id": task_id,
             "state": self.state,
             "stage": "report",
             "cents": 4321,
@@ -313,10 +313,10 @@ def test_status_projects_counts_only(lit, monkeypatch, nested) -> None:
     """FALSIFIER: return the broker row and spend and the requester leave with it."""
     mod, _ = lit
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("delivered", nested))
-    out = json.loads(mod.litigation_task_status({"job_id": JOB}))
+    out = json.loads(mod.litigation_task_status({"task_id": TASK}))
     assert out == {
         "job": {
-            "job_id": JOB,
+            "task_id": TASK,
             "state": "delivered",
             "stage": "report",
             "matters_total": 40,
@@ -331,7 +331,7 @@ def test_status_without_a_task_id_asks_nothing(lit, monkeypatch) -> None:
     mod, _ = lit
 
     class _Never:
-        def litigation_status(self, job_id):
+        def litigation_status(self, task_id):
             raise AssertionError("asked the broker")
 
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Never())
@@ -345,7 +345,7 @@ def test_a_failed_task_status_is_a_shortfall_for_smd(lit, monkeypatch) -> None:
 
     mod, _ = lit
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("failed"))
-    result = mod.litigation_task_status({"job_id": JOB})
+    result = mod.litigation_task_status({"task_id": TASK})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("shortfall", "litigation_job_failed")
     assert "Send the client nothing" in json.loads(result)["message"]
@@ -357,6 +357,6 @@ def test_a_non_failed_task_status_is_an_ordinary_read(lit, monkeypatch, state) -
 
     mod, _ = lit
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status(state))
-    result = mod.litigation_task_status({"job_id": JOB})
+    result = mod.litigation_task_status({"task_id": TASK})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("ok", None)

@@ -35,7 +35,7 @@ def _reply(delivery: dict) -> str:
         "document_class": "discovery_response",
         "delivery_json": json.dumps(delivery),
     }
-    (text,) = fixed_wording.render("drafting_job", row)
+    (text,) = fixed_wording.render("drafting_task", row)
     return text
 
 

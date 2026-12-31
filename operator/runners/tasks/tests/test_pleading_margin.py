@@ -140,7 +140,7 @@ def test_a_cached_litigation_text_is_read_without_its_margin_numbers(tmp_path: P
     from tasks.litigation import extract as lit
     from tasks import textcache
 
-    cache = textcache.TextCache(tmp_path / "tc", method_version="v", job_id="J", log=lambda m: None)
+    cache = textcache.TextCache(tmp_path / "tc", method_version="v", task_id="J", log=lambda m: None)
     assert cache.put_text("ab" * 32, "===== page 1 =====\n" + _leading(BODY), scanned_pages=0, matter_id="m1")
     rec = lit.extract_cached(tmp_path / "m2", {"id": "f1", "sha256": "ab" * 32, "path": "x.pdf"}, None, cache)
     assert QUOTES[0] in _flat(Path(rec["text_path"]).read_text(encoding="utf-8"))

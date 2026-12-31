@@ -59,16 +59,16 @@ _NOTE = "lane_unproven:"
 
 
 #: Lanes whose lane gate's note is its own KIND_HELD row (LANE_HELD in older entries) and was a same-state SUBMITTED row before
-#: (the chronology, until 2026-12-07, ``medchron_take.LANE_HELD_AUDIT_TYPE``; a job still waiting on a
+#: (the chronology, until 2026-12-07, ``medchron_take.WORK_KIND_HELD_AUDIT_TYPE``; a job still waiting on a
 #: seat carries that shape). Another lane's KIND_HELD row is read from its card, as before.
 NOTE_AS_SUBMITTED = frozenset({"medchron"})
 
 
-def row_state(lane: str, state: str, md: dict[str, Any]) -> str:
+def row_state(work_kind: str, state: str, md: dict[str, Any]) -> str:
     """The state a job row says, as ``work_health.jobs_from_rows`` reads it: the chronology's lane note as
     the SUBMITTED note it replaced, and a PROGRESS row that moved the job (it carries ``prev_state``: a
     chronology taken again after a release) as RUNNING. Every other row says its own state."""
-    if state == "KIND_HELD" and lane in NOTE_AS_SUBMITTED:
+    if state == "KIND_HELD" and work_kind in NOTE_AS_SUBMITTED:
         return "SUBMITTED"
     if state == "PROGRESS" and "prev_state" in md:
         return "RUNNING"
@@ -84,19 +84,21 @@ def note_key(reason: Any) -> Optional[str]:
     return key if _KEY.match(key) else None
 
 
-def hold_key(job: Any) -> Optional[str]:
+def hold_key(task: Any) -> Optional[str]:
     """The lane key the job's lane note names (``Job.lane_note``), or None when there
     is none or a row the work runner wrote came after it (the workspace took the job).
     ``job.events`` carry reason tokens only (``work_health.reason_token``)."""
-    for _t, _s, token in reversed(job.events):
+    for _t, _s, token in reversed(task.events):
         if token == "workrunner":
             return None
         if token == "lane_unproven":
-            return job.work_kind_note
+            return task.work_kind_note
     return None
 
 
-def lane_hold(job: Any, holds: Optional[list[dict]], parse_ts: Callable[[Any], Optional[datetime]]) -> Optional[str]:
+def work_kind_hold(
+    task: Any, holds: Optional[list[dict]], parse_ts: Callable[[Any], Optional[datetime]]
+) -> Optional[str]:
     """The lane key a queued job is held on by the lane gate (PR #3148), or None.
 
     Moved from ``work_health._lane_hold`` (2026-12-07). Medchron writes the hold as
@@ -110,22 +112,22 @@ def lane_hold(job: Any, holds: Optional[list[dict]], parse_ts: Callable[[Any], O
     clearing its note, reason "", when the kind is proven again; the job's start) ends the
     hold, as a later take does (2026-12-07, sequence D: a run after a cleared note read as
     held at the gate, never as running)."""
-    tokens = [token for _t, _s, token in job.events]
+    tokens = [token for _t, _s, token in task.events]
     if any(t and (t.startswith("workrunner") or t.startswith("lane_unproven")) for t in tokens):
         newest = tokens[-1] or ""
         return "unproven lane" if newest.startswith("lane_unproven") else None
     for card in holds or []:
         at = parse_ts(card.get("event_at"))
-        if card.get("work_kind") != job.lane or at is None:
+        if card.get("work_kind") != task.work_kind or at is None:
             continue
-        if job.submitted_at - timedelta(minutes=5) <= at <= job.submitted_at + timedelta(minutes=30):
+        if task.submitted_at - timedelta(minutes=5) <= at <= task.submitted_at + timedelta(minutes=30):
             return str(card.get("task_kind") or "unproven lane")
     return None
 
 
 def closed_wait(
     seat: str,
-    job: Any,
+    task: Any,
     name: str,
     work_kind_key: Optional[str],
     closed: set[str],
@@ -135,35 +137,35 @@ def closed_wait(
     """None when the job does not wait on a revoked lane, or on one nothing takes; else its
     line ([] while a wait for the work runner is short). The lane is the job's own note
     (medchron), else the seat's card's key."""
-    key = (hold_key(job) or work_kind_key) if work_kind_key else None
+    key = (hold_key(task) or work_kind_key) if work_kind_key else None
     if key and _KEY.match(key) and work_kind_takers.nothing_takes(key):
-        return [hand_finish_item(seat, job, name, key, job.last[0], now, item)]
+        return [hand_finish_item(seat, task, name, key, task.last[0], now, item)]
     if key not in closed:
         return None
-    line = waiting_item(seat, job, name, str(key), job.last[0], now, item)
+    line = waiting_item(seat, task, name, str(key), task.last[0], now, item)
     return [line] if line else []
 
 
 def hand_finish_item(
-    seat: str, job: Any, name: str, key: str, ts: datetime, now: datetime, item: Callable[..., Any]
+    seat: str, task: Any, name: str, key: str, ts: datetime, now: datetime, item: Callable[..., Any]
 ) -> Any:
     """The line for a queued job of a kind nothing takes, at once: no pickup is coming to wait for."""
     waited = int((now - ts).total_seconds() // 60)
     return item(
         seat,
         "job_held",
-        f"{job.lane}:{job.job_id}:hand_finish",
+        f"{task.work_kind}:{task.task_id}:hand_finish",
         ts,
         f"The {name} needs a hand finish: {key} (waiting {waited} min). Nothing on the seat or in the firm's "
         "workspace takes this kind of job once it is queued, and repairing the seat's switch file does not release it.",
         "Finish it by hand, then withdraw the queued job: operator/bin/work-kind-proof.sh "
-        f'{seat} withdraw {job.lane} {job.job_id} --by <you> --why "<reason>".',
-        job=job.job_id,
+        f'{seat} withdraw {task.work_kind} {task.task_id} --by <you> --why "<reason>".',
+        task=task.task_id,
     )
 
 
 def waiting_item(
-    seat: str, job: Any, name: str, key: str, ts: datetime, now: datetime, item: Callable[..., Any]
+    seat: str, task: Any, name: str, key: str, ts: datetime, now: datetime, item: Callable[..., Any]
 ) -> Optional[Any]:
     """The line for a job waiting for the work runner, or None while the wait is short."""
     if now - ts < timedelta(minutes=PICKUP_MINUTES):
@@ -172,12 +174,12 @@ def waiting_item(
     return item(
         seat,
         "job_held",
-        f"{job.lane}:{job.job_id}:workrunner_waiting",
+        f"{task.work_kind}:{task.task_id}:workrunner_waiting",
         ts,
         f"The {name} is waiting for the Document Deliverables System in the firm's workspace: {key} (waiting {waited} min). "
         "The seat's older route for this kind is closed; nothing runs it there.",
         f"Check that the workspace takes it: {PAGE}.",
-        job=job.job_id,
+        task=task.task_id,
     )
 
 
@@ -188,7 +190,7 @@ __all__ = [
     "closed_wait",
     "hand_finish_item",
     "hold_key",
-    "lane_hold",
+    "work_kind_hold",
     "note_key",
     "revoked_keys",
     "row_state",

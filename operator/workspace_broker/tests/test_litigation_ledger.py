@@ -165,7 +165,7 @@ def test_spend_is_the_delta_and_files_are_metadata_only(ledger) -> None:
 def test_the_projection_omits_the_ref_and_scope(ledger) -> None:
     task = ledger.submit(_env())
     out = LitigationLedger.project(ledger.read(task))
-    assert out["job_id"] == task and out["file"] is None
+    assert out["task_id"] == task and out["file"] is None
     assert "request_ref" not in out and "scope_json" not in out
 
 

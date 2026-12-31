@@ -95,11 +95,11 @@ def test_one_call_carries_its_brief_as_a_cached_system_prompt_and_is_priced_from
     assert [(r["stage"], r["in"], r["out"], r["batch"]) for r in rows] == [("facts", 1000, 200, False)]
 
 
-def test_a_page_picture_is_read_from_the_jobs_kept_files_never_carried_in_the_request(
+def test_a_page_picture_is_read_from_the_tasks_kept_files_never_carried_in_the_request(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     seen: list[tuple[int, str]] = []
-    monkeypatch.setattr(DM.kept_files, "read_kept", lambda d, job, ref: seen.append((job, ref["sha256"])) or b"PNG")
+    monkeypatch.setattr(DM.kept_files, "read_kept", lambda d, task, ref: seen.append((task, ref["sha256"])) or b"PNG")
     picture = {"type": "image", "kept": {"name": "images/00000.png", "sha256": "ab" * 32, "size": 3},
                "media_type": "image/png"}  # fmt: skip
     api = Api()
@@ -238,9 +238,9 @@ def test_eight_stages_each_waiting_a_full_window_trip_no_watcher(tmp_path: Path,
     import tomllib
 
     from bin.lib import work_health as wh
-    from document_deliverables.support import seat_job, sitting
+    from document_deliverables.support import seat_task, sitting
 
-    lanes = {"vision", "labels", "facts", "write", "revise", "measure", "sort", "cite"}
+    work_kinds = {"vision", "labels", "facts", "write", "revise", "measure", "sort", "cite"}
     kind = tomllib.loads((Path(DM.__file__).parents[2] / "packs/law_ca/kinds/medical_chronology/kind.toml").read_text())
     timeout = {s["id"]: int(s["timeout_s"]) for s in kind["step"]}
     notes: list[tuple[float, str]] = []  # (time, marker) of every progress note the seat would get
@@ -252,7 +252,7 @@ def test_eight_stages_each_waiting_a_full_window_trip_no_watcher(tmp_path: Path,
     while todo:
         sittings += 1
         start = clock.t
-        deadline = start + seat_job.WALL_S - sitting.PAUSE_BEFORE_S
+        deadline = start + seat_task.WALL_S - sitting.PAUSE_BEFORE_S
         marker = f"m_{len(EIGHT) - len(todo)}"
         notes.append((clock.t, marker))
 
@@ -260,7 +260,7 @@ def test_eight_stages_each_waiting_a_full_window_trip_no_watcher(tmp_path: Path,
             notes.append((clock.t, sitting.as_marker(f"{marker}_batch_wait_{int(w // 60)}m")))
 
         port = DM.DirectModel(client=Api(ends=False), state_dir=tmp_path / f"s{sittings}", pricing=DM.PRICING,
-                              batch_stages=frozenset(lanes), poll_s=30.0, log=lambda _m: None,
+                              batch_stages=frozenset(work_kinds), poll_s=30.0, log=lambda _m: None,
                               deadline=deadline, on_wait=beat, clock=clock)  # fmt: skip
         while todo:
             stage, step = todo[0]
@@ -279,16 +279,16 @@ def test_eight_stages_each_waiting_a_full_window_trip_no_watcher(tmp_path: Path,
             notes.append((clock.t, marker))
             todo.pop(0)
         walls.append((start, clock.t))
-        notes.append((clock.t, marker))  # the sitting's ending note (seat_chron_job run_chron)
+        notes.append((clock.t, marker))  # the sitting's ending note (seat_chron_task run_chron)
         ended_on.append(marker)
         clock.t += PICKUP_S
     assert len(waited) == 8 and all(w >= DM.BATCH_WINDOW_S or cut[s] for s, w in waited.items()), waited
     assert sum(w >= DM.BATCH_WINDOW_S for w in waited.values()) >= 7 and sittings == 2, (waited, sittings)
     for begun, ended in walls:
-        assert ended - begun < seat_job.WALL_S - 1800, "well inside the wall (held workrunner_wall_clock)"
+        assert ended - begun < seat_task.WALL_S - 1800, "well inside the wall (held workrunner_wall_clock)"
     # The hourly triage: the job's audit rows as the seat writes them (each new note a PROGRESS row), read at
     # every minute of the run; no job_stuck item, ever.
-    job = "01JOBBATCHWAITAAAAAAAAAAAA"
+    task = "01JOBBATCHWAITAAAAAAAAAAAA"
     t0 = datetime(2026, 12, 13, 12, 0, tzinfo=timezone.utc)
     base = notes[0][0]
 
@@ -298,7 +298,7 @@ def test_eight_stages_each_waiting_a_full_window_trip_no_watcher(tmp_path: Path,
     def row(action: str, t: float) -> tuple[float, dict[str, Any]]:
         return t, {"id": f"{action}-{len(notes)}-{t}", "ts": at(t).isoformat().replace("+00:00", "Z"),
                    "action_type": action, "skill_name": None,
-                   "metadata": json.dumps({"job_id": job, "reason": "workrunner: taken"})}  # fmt: skip
+                   "metadata": json.dumps({"job_id": task, "reason": "workrunner: taken"})}  # fmt: skip
 
     rows = [row("MEDCHRON_TASK_SUBMITTED", base - 60), row("MEDCHRON_TASK_RUNNING", base)]
     rows += [row("MEDCHRON_TASK_PROGRESS", t) for t, _m in notes[1:]]
@@ -307,7 +307,7 @@ def test_eight_stages_each_waiting_a_full_window_trip_no_watcher(tmp_path: Path,
     for minute in range(0, int((clock.t - base) // 60) + 1, 5):
         now = base + minute * 60
         seen = [r for t, r in rows if t <= now]
-        stuck = [i for i in wh.job_items("a-seat", seen, cfg, at(now), revoked=set()) if i.kind == "job_stuck"]
+        stuck = [i for i in wh.task_items("a-seat", seen, cfg, at(now), revoked=set()) if i.kind == "job_stuck"]
         assert not stuck, (minute, stuck)
         checked += 1
     assert checked > 12 * 7, "seven hours and more of waiting, read every five minutes"
@@ -315,7 +315,7 @@ def test_eight_stages_each_waiting_a_full_window_trip_no_watcher(tmp_path: Path,
     # triage's limit is far above one window, so the check is on the largest silence against that limit.
     silences = [b - a for (a, _m), (b, _n) in zip(notes, notes[1:])]
     assert max(silences) <= DM.WAIT_BEAT_S + 31.0 + PICKUP_S, max(silences)
-    assert max(silences) < cfg.lanes["medchron"].run_minutes * 60
+    assert max(silences) < cfg.work_kinds["medchron"].run_minutes * 60
     # The pickup's no-progress rule: no sitting ends on the marker the one before ended on.
     assert len(ended_on) == len(set(ended_on)), ended_on
 
@@ -393,7 +393,7 @@ def test_the_wrapper_client_sends_each_op_to_the_root_wrapper_and_reads_its_answ
     assert raised.value.status_code == 529, "a retryable status, as the doorway reads it"
 
 
-def test_the_firms_switch_at_sessions_plans_new_jobs_on_sessions_and_keeps_the_port_for_planned_ones(
+def test_the_firms_switch_at_sessions_plans_new_tasks_on_sessions_and_keeps_the_port_for_planned_ones(
     tmp_path: Path,
 ) -> None:
     ready = WA.WrapperClient(run=Wrapper({"--api-ready": (0, "")}))

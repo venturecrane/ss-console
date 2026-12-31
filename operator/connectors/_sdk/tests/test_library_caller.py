@@ -67,7 +67,7 @@ def _none() -> Resolution:
 
 
 def test_the_record_carries_the_answer_and_the_base_and_nothing_else():
-    rec = build_record("drafting_job", _resolved(), BaseUsed.of(ACCEPTED, DATA, contract="styles"))
+    rec = build_record("drafting_task", _resolved(), BaseUsed.of(ACCEPTED, DATA, contract="styles"))
     assert set(rec) == {"schema_version", "path", "kind", "resolution", "base", "overridden"}
     assert rec["base"] == {"source": ACCEPTED, "sha256": SHA, "name": "", "contract": "styles"}
     assert rec["resolution"]["file"]["sha256"] == SHA
@@ -102,13 +102,13 @@ def test_any_other_answer_starts_nothing():
 
 def test_only_an_accepted_file_overrides_a_pin():
     with pytest.raises(ValueError, match="overrides"):
-        build_record("demand_job", _none(), BaseUsed.of(PINNED, DATA), overridden=BaseUsed.of(PINNED, DATA))
-    rec = build_record("demand_job", _resolved(), BaseUsed.of(ACCEPTED, DATA), overridden=BaseUsed.of(PINNED, b"pin"))
+        build_record("demand_task", _none(), BaseUsed.of(PINNED, DATA), overridden=BaseUsed.of(PINNED, DATA))
+    rec = build_record("demand_task", _resolved(), BaseUsed.of(ACCEPTED, DATA), overridden=BaseUsed.of(PINNED, b"pin"))
     assert rec["overridden"]["source"] == PINNED
 
 
 def test_the_record_is_written_whole_beside_the_task(tmp_path):
-    rec = build_record("demand_job", _none(), BaseUsed.of(PINNED, DATA, name="ref.docx"))
+    rec = build_record("demand_task", _none(), BaseUsed.of(PINNED, DATA, name="ref.docx"))
     path = write_record(tmp_path / "data", rec)
     assert path.name == "library-resolution.json"
     assert json.loads(path.read_text()) == rec
@@ -130,13 +130,13 @@ def _edit(**over):
 
 def test_a_considered_firm_edit_is_one_more_key_and_only_then():
     base = BaseUsed.of(ACCEPTED, DATA, contract="styles")
-    plain = build_record("drafting_job", _resolved(), base)
+    plain = build_record("drafting_task", _resolved(), base)
     assert "firm_edit" not in plain
-    rec = build_record("drafting_job", _resolved(), base, firm_edit=_edit())
+    rec = build_record("drafting_task", _resolved(), base, firm_edit=_edit())
     assert set(rec) - set(plain) == {"firm_edit"} and rec["firm_edit"] == _edit()
     assert record_problems(rec) == [] and record_problems(plain) == []
     refused = build_record(
-        "drafting_job", _resolved(), base, firm_edit=_edit(status="refused", code="words_changed", sha256=None)
+        "drafting_task", _resolved(), base, firm_edit=_edit(status="refused", code="words_changed", sha256=None)
     )
     assert record_problems(refused) == []
 
@@ -147,8 +147,8 @@ def test_a_considered_firm_edit_is_one_more_key_and_only_then():
 )
 def test_a_firm_edit_block_that_does_not_say_what_happened_is_refused(edit):
     with pytest.raises(ValueError):
-        build_record("drafting_job", _resolved(), BaseUsed.of(ACCEPTED, DATA, contract="styles"), firm_edit=edit)
-    rec = build_record("drafting_job", _resolved(), BaseUsed.of(ACCEPTED, DATA, contract="styles"))
+        build_record("drafting_task", _resolved(), BaseUsed.of(ACCEPTED, DATA, contract="styles"), firm_edit=edit)
+    rec = build_record("drafting_task", _resolved(), BaseUsed.of(ACCEPTED, DATA, contract="styles"))
     assert record_problems({**rec, "firm_edit": edit}) != []
 
 
@@ -162,7 +162,7 @@ _ORDER = {
 
 
 def test_the_order_of_layout_precedence_is_added_to_a_written_record_and_only_then(tmp_path):
-    rec = build_record("drafting_job", _resolved(), BaseUsed.of(ACCEPTED, DATA, contract="styles"))
+    rec = build_record("drafting_task", _resolved(), BaseUsed.of(ACCEPTED, DATA, contract="styles"))
     write_record(tmp_path, rec)
     add_to_record(tmp_path, LAYOUT_PRECEDENCE, _ORDER)
     got = json.loads((tmp_path / "library-resolution.json").read_text())
@@ -175,7 +175,7 @@ def test_the_order_of_layout_precedence_is_added_to_a_written_record_and_only_th
     [{}, {**_ORDER, "winners": {"page_margins": {"value": 1}}}, {**_ORDER, "replaced": "x"}, {**_ORDER, "more": 1}],
 )
 def test_an_order_block_that_does_not_name_its_winners_is_refused(tmp_path, block):
-    write_record(tmp_path, build_record("drafting_job", _resolved(), BaseUsed.of(ACCEPTED, DATA, contract="styles")))
+    write_record(tmp_path, build_record("drafting_task", _resolved(), BaseUsed.of(ACCEPTED, DATA, contract="styles")))
     with pytest.raises(ValueError):
         add_to_record(tmp_path, LAYOUT_PRECEDENCE, block)
     with pytest.raises(ValueError):

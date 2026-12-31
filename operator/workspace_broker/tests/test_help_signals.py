@@ -61,7 +61,7 @@ def _ledger(tmp_path: Path, *, tables=("demand_tasks", "medchron_tasks", "litiga
     return path
 
 
-def _job(
+def _task(
     path: Path, table: str, state: str, reason: str | None, ref: str | None, days_ago: float, now: datetime = NOW
 ) -> None:
     conn = sqlite3.connect(path)
@@ -74,18 +74,18 @@ def _job(
 def test_only_held_failed_and_work_kind_unproven_tasks_in_the_window_are_returned(tmp_path):
     """FALSIFIER: drop the state filter and a delivered job reads as a struggle."""
     path = _ledger(tmp_path)
-    _job(path, "demand_tasks", "delivered", None, "<a@x>", 1)
-    _job(path, "demand_tasks", "failed", "runner exited 1", "<b@x>", 1)
-    _job(path, "demand_tasks", "submitted", "lane_unproven:demand", "<c@x>", 2)
-    _job(path, "medchron_tasks", "held", "identity: a record names someone else", "<d@x>", 3)
-    _job(path, "medchron_tasks", "held", "identity: old", "<e@x>", 9)  # outside the window
-    _job(path, "litigation_tasks", "held", "scope_empty: nothing open", "<f@x>", 1)
+    _task(path, "demand_tasks", "delivered", None, "<a@x>", 1)
+    _task(path, "demand_tasks", "failed", "runner exited 1", "<b@x>", 1)
+    _task(path, "demand_tasks", "submitted", "lane_unproven:demand", "<c@x>", 2)
+    _task(path, "medchron_tasks", "held", "identity: a record names someone else", "<d@x>", 3)
+    _task(path, "medchron_tasks", "held", "identity: old", "<e@x>", 9)  # outside the window
+    _task(path, "litigation_tasks", "held", "scope_empty: nothing open", "<f@x>", 1)
 
     out = help_signals.read_rows(str(path), days=7, now=NOW)
     rows = sorted(out["rows"], key=lambda r: r["request_ref"])
     assert [r["request_ref"] for r in rows] == ["<b@x>", "<c@x>", "<d@x>", "<f@x>"]
     by_ref = {r["request_ref"]: r for r in rows}
-    assert by_ref["<b@x>"] == {"lane": "demand", "state": "failed", "hold_class": None, "request_ref": "<b@x>"}
+    assert by_ref["<b@x>"] == {"work_kind": "demand", "state": "failed", "hold_class": None, "request_ref": "<b@x>"}
     assert by_ref["<c@x>"]["hold_class"] == "task_for_workspace"
     assert by_ref["<d@x>"]["hold_class"] == "another_person"
     assert by_ref["<f@x>"]["hold_class"] == "nothing_in_scope"
@@ -94,7 +94,7 @@ def test_only_held_failed_and_work_kind_unproven_tasks_in_the_window_are_returne
 
 def test_no_reason_text_or_matter_leaves_the_verb(tmp_path):
     path = _ledger(tmp_path)
-    _job(path, "medchron_tasks", "held", "identity: a record names Dana Example", "<d@x>", 1)
+    _task(path, "medchron_tasks", "held", "identity: a record names Dana Example", "<d@x>", 1)
     blob = json.dumps(help_signals.read_rows(str(path), days=7, now=NOW))
     assert "Dana" not in blob
     assert "123456" not in blob
@@ -120,7 +120,7 @@ def _holdable_task_work_kinds() -> set[str]:
 
     import workspace_broker
 
-    lanes: set[str] = set()
+    work_kinds: set[str] = set()
     for info in pkgutil.iter_modules(workspace_broker.__path__):
         # nosemgrep: python.lang.security.audit.non-literal-import.non-literal-import - names come from this package's own directory listing
         module = importlib.import_module(f"workspace_broker.{info.name}")
@@ -129,8 +129,8 @@ def _holdable_task_work_kinds() -> set[str]:
         for value in vars(module).values():
             match = re.match(r"\s*CREATE TABLE IF NOT EXISTS (\w+)_tasks \(", value) if isinstance(value, str) else None
             if match:
-                lanes.add(match.group(1))
-    return lanes
+                work_kinds.add(match.group(1))
+    return work_kinds
 
 
 def test_every_task_work_kind_that_can_hold_or_fail_is_read():
@@ -158,7 +158,9 @@ def test_a_failed_library_setup_task_is_counted(tmp_path):
     conn.close()
 
     rows = help_signals.read_rows(str(path), days=7, now=NOW)["rows"]
-    assert sorted((r["lane"], r["state"], r["request_ref"]) for r in rows) == [("library_setup", "failed", "<l@x>")]
+    assert sorted((r["work_kind"], r["state"], r["request_ref"]) for r in rows) == [
+        ("library_setup", "failed", "<l@x>")
+    ]
 
 
 def test_the_window_is_clamped():
@@ -182,13 +184,13 @@ def test_help_task_signals_dispatches_for_the_agent_uid(tmp_path):
     path = _ledger(tmp_path)
     # The verb reads the real clock (no `now` seam), so the job is dated from it:
     # dated from the fixed NOW, it left the 7-day window on 2026-10-31.
-    _job(path, "demand_tasks", "failed", "runner exited 1", "<b@x>", 0.5, now=datetime.now(timezone.utc))
+    _task(path, "demand_tasks", "failed", "runner exited 1", "<b@x>", 0.5, now=datetime.now(timezone.utc))
     broker = Broker.__new__(Broker)
     broker.gateway_pid = 4242
     broker.agent_uid = 1001
     broker.audit_db_path = str(path)
     reply = verbs.dispatch(broker, {"action": "help_task_signals", "days": 7}, 9999, 1001)
     assert reply["ok"] is True and reply["window_days"] == 7
-    assert [r["lane"] for r in reply["rows"]] == ["demand"]
+    assert [r["work_kind"] for r in reply["rows"]] == ["demand"]
     with pytest.raises(PermissionError):
         verbs.dispatch(broker, {"action": "help_task_signals"}, 9999, 2002)

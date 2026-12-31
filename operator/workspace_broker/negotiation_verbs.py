@@ -41,7 +41,7 @@ from records_contract import both_names
 from . import task_measures
 from . import delivery_proof, negotiation_owed, page_store_meta, run_meta
 from .broker_context import BrokerContext
-from .work_kind_take import LANE_HELD, PROGRESS, note_kind, seat_paused
+from .work_kind_take import WORK_KIND_HELD, PROGRESS, note_kind, seat_paused
 from .medchron_ledger import admins_from_customer_yaml
 from .negotiation_intake import (
     cron_row_live,
@@ -91,7 +91,7 @@ HEARTBEAT = "negotiation-heartbeat.json"
 def note_audit_type(state: str, fields: dict[str, Any], row: dict[str, Any]) -> str | None:
     """The row a same-state record writes, or None (``work_kind_take.note_kind``, every lane's rule)."""
     kind = note_kind("queued", state, fields, row)
-    return {LANE_HELD: WORK_KIND_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}.get(kind or "")
+    return {WORK_KIND_HELD: WORK_KIND_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}.get(kind or "")
 
 
 _PACIFIC = ZoneInfo("America/Los_Angeles")
@@ -191,7 +191,7 @@ class NegotiationVerbs:
         return month, self._db.spend_between(start, end, exclude)
 
     def _status(self, request: dict[str, Any], *, full: bool) -> dict[str, Any]:
-        ident = str(request.get("job_id") or "")
+        ident = str(request.get("task_id") or "")
         if ident:
             row = self._db.read(ident)
             if row is None:
@@ -199,7 +199,7 @@ class NegotiationVerbs:
             return {"ok": True, "job": {**NegotiationLedger.project(row), **({"row": row} if full else {})}}
         out: dict[str, Any] = {"ok": True, "jobs": [NegotiationLedger.project(r) for r in self._db.recent(20)]}
         if full:
-            month, cents = self.month_cents(str(request.get("exclude_job_id") or ""))
+            month, cents = self.month_cents(str(request.get("exclude_task_id") or ""))
             out.update({"month": month, "month_cents": cents})
             if request.get("settings") is True:
                 out["settings"] = self.seat_settings()
@@ -254,18 +254,18 @@ class NegotiationVerbs:
         except (EnvelopeError, _Refused) as exc:
             return _refusal(str(exc))
         except SubmitRefused as exc:
-            return _refusal(f"{exc}; nothing new was queued", **({"job_id": exc.job_id} if exc.job_id else {}))
+            return _refusal(f"{exc}; nothing new was queued", **({"task_id": exc.task_id} if exc.task_id else {}))
         self._audit(
             AUDIT_TYPE["queued"],
             {
-                "job_id": task_id,
+                "task_id": task_id,
                 "trigger": "scheduled",
                 "requested_by": requester,
                 "request_ref": valid["message_ref"],
                 "month_cents_used": cents,
             },
         )
-        return {"ok": True, "accepted": True, "job_id": task_id, "state": "queued", "trigger": "scheduled"}
+        return {"ok": True, "accepted": True, "task_id": task_id, "state": "queued", "trigger": "scheduled"}
 
     def _give_way(self, slot: str) -> None:
         """A run still queued or running when the next slot comes is stuck: it is ended ``gave_way`` so the slot runs, and
@@ -278,7 +278,7 @@ class NegotiationVerbs:
         for task_id, state in self._db.open_before(slot):
             fields = {"reason": f"{GAVE_WAY}: {state} when the slot {slot} came"}
             try:
-                self._record({"job_id": task_id, "state": "failed", "fields": fields})
+                self._record({"task_id": task_id, "state": "failed", "fields": fields})
             except ValueError as exc:
                 logger.warning("%s", exc)
                 with contextlib.suppress(ValueError):  # no entry begun, or it ended just now
@@ -318,11 +318,11 @@ class NegotiationVerbs:
 
     # -- the runner's report and a person's resume ---------------------------------
     def _record(self, request: dict[str, Any]) -> dict[str, Any]:
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         state = str(request.get("state") or "")
         fields = request.get("fields")
         if not task_id or state not in STATES or not isinstance(fields, dict):
-            raise ValueError("negotiation_task_record requires job_id, a known state, and a fields object")
+            raise ValueError("negotiation_task_record requires task_id, a known state, and a fields object")
         fields = dict(fields)
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py): the workspace's take, end, delivery
@@ -332,7 +332,7 @@ class NegotiationVerbs:
         if row.get("prev_state") == state and note is None:
             return {"ok": True, "job": NegotiationLedger.project(row), "notice_ids": ids}
         meta: dict[str, Any] = {
-            "job_id": task_id,
+            "task_id": task_id,
             "state": state,
             "cents": row.get("cents"),
             "stage": row.get("stage"),
@@ -345,10 +345,10 @@ class NegotiationVerbs:
         return {"ok": True, "job": NegotiationLedger.project(row), "notice_ids": ids}
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         reason = str(request.get("reason") or "").strip()
         if not task_id or not reason:
-            raise ValueError("negotiation_task_resume requires job_id and a reason")
+            raise ValueError("negotiation_task_resume requires task_id and a reason")
         row = self._db.read_task(task_id)
         if row is None:
             raise ValueError(f"no such job {task_id}")
@@ -365,13 +365,15 @@ class NegotiationVerbs:
         marker = self._db.queue_dir / f".resume-{task_id}.json"
         marker.write_text(
             json.dumps(
-                both_names.stored({"job_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}),
+                both_names.stored(
+                    {"task_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}
+                ),
                 sort_keys=True,
             ),
             encoding="utf-8",
         )
-        self._audit(RESUME_AUDIT_TYPE, {"job_id": task_id, "reason": reason[:500]})
-        return {"ok": True, "job_id": task_id, "queued": True}
+        self._audit(RESUME_AUDIT_TYPE, {"task_id": task_id, "reason": reason[:500]})
+        return {"ok": True, "task_id": task_id, "queued": True}
 
 
 def negotiation_dispatch(

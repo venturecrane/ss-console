@@ -139,7 +139,6 @@
             "files": [],
             "flags_new": null,
             "folder_id": null,
-            "job_id": "<ULID1>",
             "matters_reread": null,
             "matters_total": null,
             "reason": null,
@@ -187,6 +186,7 @@
             },
             "stage": null,
             "state": "queued",
+            "task_id": "<ULID1>",
             "trigger": "request",
             "updated_at": "<TS>"
           },
@@ -194,7 +194,7 @@
         },
         "request": {
           "action": "litigation_task_status",
-          "job_id": "<ULID1>"
+          "task_id": "<ULID1>"
         }
       }
     ]
@@ -304,9 +304,9 @@
           "TASKS_PRICING_JSON": "<TMP>/seat/pricing.json",
           "TASKS_SEAT": "client"
         },
-        "job_id": "<ULID1>",
-        "lane": "litigation",
-        "pidfile": "<TMP>/seat/run/litigation-child.pid"
+        "pidfile": "<TMP>/seat/run/litigation-child.pid",
+        "task_id": "<ULID1>",
+        "work_kind": "litigation"
       }
     ],
     "daemon": {
@@ -330,7 +330,7 @@
       }
     },
     "job_files": {
-      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"job_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
+      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"task_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
     },
     "log": [],
     "readers": {
@@ -408,7 +408,6 @@
               "files": [],
               "flags_new": null,
               "folder_id": null,
-              "job_id": "<ULID1>",
               "matters_reread": null,
               "matters_total": null,
               "reason": null,
@@ -417,6 +416,7 @@
               "requester": "admin@firm.example",
               "stage": null,
               "state": "queued",
+              "task_id": "<ULID1>",
               "trigger": "request",
               "updated_at": "<TS>"
             }
@@ -431,7 +431,7 @@
         },
         "request": {
           "action": "litigation_task_status",
-          "exclude_job_id": "<ULID1>"
+          "exclude_task_id": "<ULID1>"
         }
       },
       {
@@ -445,7 +445,6 @@
               "files": [],
               "flags_new": null,
               "folder_id": null,
-              "job_id": "<ULID1>",
               "matters_reread": null,
               "matters_total": null,
               "reason": null,
@@ -454,6 +453,7 @@
               "requester": "admin@firm.example",
               "stage": null,
               "state": "queued",
+              "task_id": "<ULID1>",
               "trigger": "request",
               "updated_at": "<TS>"
             }
@@ -468,7 +468,7 @@
         },
         "request": {
           "action": "litigation_task_status",
-          "exclude_job_id": "<ULID1>"
+          "exclude_task_id": "<ULID1>"
         }
       },
       {
@@ -481,7 +481,6 @@
             "files": [],
             "flags_new": null,
             "folder_id": null,
-            "job_id": "<ULID1>",
             "matters_reread": null,
             "matters_total": null,
             "reason": null,
@@ -490,6 +489,7 @@
             "requester": "admin@firm.example",
             "stage": null,
             "state": "running",
+            "task_id": "<ULID1>",
             "trigger": "request",
             "updated_at": "<TS>"
           },
@@ -498,8 +498,8 @@
         "request": {
           "action": "litigation_task_record",
           "fields": {},
-          "job_id": "<ULID1>",
-          "state": "running"
+          "state": "running",
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -518,12 +518,12 @@
               "size": 10
             }
           ],
-          "job_id": "<ULID1>",
-          "lane": "litigation",
           "review": "passed",
           "review_cents": 0,
           "review_model": "",
-          "rows": 0
+          "rows": 0,
+          "task_id": "<ULID1>",
+          "work_kind": "litigation"
         }
       },
       {
@@ -542,7 +542,6 @@
             ],
             "flags_new": 0,
             "folder_id": "folder-7",
-            "job_id": "<ULID1>",
             "matters_reread": 0,
             "matters_total": 9,
             "reason": null,
@@ -551,6 +550,7 @@
             "requester": "admin@firm.example",
             "stage": "report",
             "state": "delivered",
+            "task_id": "<ULID1>",
             "trigger": "request",
             "updated_at": "<TS>"
           },
@@ -574,8 +574,8 @@
             "matters_total": 9,
             "stage": "report"
           },
-          "job_id": "<ULID1>",
-          "state": "delivered"
+          "state": "delivered",
+          "task_id": "<ULID1>"
         }
       }
     ]
@@ -596,7 +596,7 @@
         "reply_watch": {
           "attempt": 1,
           "due": "<CLOCK+1231.0>",
-          "kind": "litigation_job",
+          "kind": "litigation_task",
           "state": "delivered"
         },
         "resume_redo": [],
@@ -615,7 +615,7 @@
       }
     },
     "job_files": {
-      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"job_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
+      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"task_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
     },
     "log": [],
     "readers": {
@@ -700,7 +700,7 @@
       {
         "reply": {
           "channel": "agentmail",
-          "expected_key": "litigation_job:<ULID1>:1:delivered",
+          "expected_key": "litigation_task:<ULID1>:1:delivered",
           "holds": 0,
           "ok": true,
           "replies": [],
@@ -708,10 +708,10 @@
         },
         "request": {
           "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "litigation_job",
+          "kind": "litigation_task",
           "requester": "admin@firm.example",
-          "since": "<TS>"
+          "since": "<TS>",
+          "task_id": "<ULID1>"
         }
       }
     ]

@@ -64,8 +64,8 @@ def test_a_scheduled_run_that_is_over_is_fine(tmp_path: Path) -> None:
     assert _look(tmp_path, f"EIGHT {ROW} routine 9000 closed:routine_done -\n") == ([], {})
 
 
-def _seat_line(kind: str, job: str) -> wh.Item:
-    return wh.item("example-firm", kind, f"lane:{job}", NOW, "the seat's line", "look", job=job)
+def _seat_line(kind: str, task: str) -> wh.Item:
+    return wh.item("example-firm", kind, f"lane:{task}", NOW, "the seat's line", "look", task=task)
 
 
 @pytest.mark.parametrize("line", [f"{3 * HOUR} open -", "60 person:routine_unfinished -"])
@@ -89,7 +89,7 @@ def test_the_hourly_check_itself_keeps_the_one_line(tmp_path: Path, monkeypatch:
     monkeypatch.setattr(tasks, "items", lambda *a, **k: (items, gaps))
     out = [_seat_line("job_stuck", ROW), _seat_line("job_stuck", OTHER)]
     tasks.check(_repo(tmp_path), NOW, out, {})
-    assert [(i.kind, i.job) for i in out] == [("job_stuck", OTHER), (eight.STALLED_KIND, ROW)]
+    assert [(i.kind, i.task) for i in out] == [("job_stuck", OTHER), (eight.STALLED_KIND, ROW)]
 
 
 def test_an_open_request_that_has_not_moved_for_two_hours_is_an_item(tmp_path: Path) -> None:
@@ -194,13 +194,13 @@ def test_a_request_smd_closed_with_a_reason_is_no_longer_listed(tmp_path: Path) 
     given = "".join(f"EIGHT {r} confirm 60 person:still_wrong -\n" for r in (ROW, OTHER))
     kept = f"PREFERENCE {int(NOW.timestamp())} {ROW} not_kept\n"
     close("another-firm")
-    assert sorted((i.kind, i.job) for i in _look(tmp_path, given + kept)[0]) == [
+    assert sorted((i.kind, i.task) for i in _look(tmp_path, given + kept)[0]) == [
         (eight.GIVEN_KIND, ROW),
         (eight.GIVEN_KIND, OTHER),
         (prefs.KIND, ROW),
     ]
     close("example-firm")
-    assert [i.job for i in _look(tmp_path, given + kept)[0]] == [OTHER]
+    assert [i.task for i in _look(tmp_path, given + kept)[0]] == [OTHER]
     # One still open is listed all the same: closing it here stops nothing on the workspace.
     (still,) = _look(tmp_path, f"EIGHT {ROW} worker {3 * HOUR} open -\n")[0]
-    assert (still.kind, still.job) == (eight.STALLED_KIND, ROW)
+    assert (still.kind, still.task) == (eight.STALLED_KIND, ROW)

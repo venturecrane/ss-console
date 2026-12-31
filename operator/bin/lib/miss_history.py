@@ -86,7 +86,7 @@ DESIGN_FLOOR = 12
 @dataclass
 class Request:
     id: str
-    jobs: list[str]
+    tasks: list[str]
     kind: str = ""
     stop: str = ""  # "stage/code" or "code", as the census recorded it
     request: str = ""
@@ -166,7 +166,7 @@ def adopt_kinds(requests: list[Request], task_kinds: dict[str, str]) -> None:
     """A request's kind from its job's own SUBMITTED row (document class,
     ``.revise``) where the ledger has one: the census label is coarser."""
     for r in requests:
-        found = next((task_kinds[j] for j in r.jobs if task_kinds.get(j)), "")
+        found = next((task_kinds[j] for j in r.tasks if task_kinds.get(j)), "")
         r.kind = found or r.kind
 
 
@@ -180,15 +180,15 @@ def mark_hand_done(requests: list[Request], actions: set[str]) -> int:
 
 
 def request_misses(
-    req: Request, by_job: dict[str, list[ms.Miss]], by_ref: dict[str, list[ms.Miss]], census_always: bool = False
+    req: Request, by_task: dict[str, list[ms.Miss]], by_ref: dict[str, list[ms.Miss]], census_always: bool = False
 ) -> list[ms.Miss]:
-    out = [m for j in req.jobs for m in by_job.get(j, [])] + list(by_ref.get(req.request, []) if req.request else [])
+    out = [m for j in req.tasks for m in by_task.get(j, [])] + list(by_ref.get(req.request, []) if req.request else [])
     extra = _census_stop(req) if req.stop else None
     if extra is not None and (census_always or not any(m.code == extra.code for m in out)):
         out.append(extra)
     stop = next((m for m in out if m.event in ("stop", "held", "refused")), None)
     if req.hand_done and stop is not None and not any(m.event == "helped" for m in out):
-        out.append(ms.Miss(stop.lane, stop.kind, "helped", stop.stage, stop.code, stop.sub, stop.job, req.id,
+        out.append(ms.Miss(stop.work_kind, stop.kind, "helped", stop.stage, stop.code, stop.sub, stop.task, req.id,
                            by="census"))  # fmt: skip
     return out or [ms.Miss("drafting", req.kind or "drafting", "unrecorded", request=req.id)]
 
@@ -200,8 +200,8 @@ def signatures(
     by_task: dict[str, list[ms.Miss]] = {}
     by_ref: dict[str, list[ms.Miss]] = {}
     for m in misses:
-        if m.job:
-            by_task.setdefault(m.job, []).append(m)
+        if m.task:
+            by_task.setdefault(m.task, []).append(m)
         elif m.request:
             by_ref.setdefault(m.request, []).append(m)
     return {r.id: {m.slug: m for m in request_misses(r, by_task, by_ref, census_always)} for r in requests}
@@ -327,7 +327,7 @@ def split_lines(
 
 def new_lines(count: dict[str, int], sample: dict[str, ms.Miss], reg: ms.Registry) -> list[str]:
     """Every signature the registry does not know, each on its own line, then the total."""
-    new = sorted(s for s, m in sample.items() if m.event != "unrecorded" and not reg.known(m.lane, m.code, m.sub))
+    new = sorted(s for s, m in sample.items() if m.event != "unrecorded" and not reg.known(m.work_kind, m.code, m.sub))
     out = [f"NEW {slug} requests={count[slug]}" for slug in new]
     return out + [f"NEW causes={len(new)} requests={sum(count[s] for s in new)}"]
 
@@ -348,7 +348,7 @@ def derived_lines(misses: list[ms.Miss], codes: tuple[str, ...]) -> list[str]:
 
 def _plant(n: int, code: str, sub: str, cause: str) -> tuple[Request, ms.Miss]:
     task = f"PLANT{n:021d}"
-    m = ms.Miss("drafting", "planted", "stop", "planted", code, sub, job=task, request=f"plant-{n}")
+    m = ms.Miss("drafting", "planted", "stop", "planted", code, sub, task=task, request=f"plant-{n}")
     return Request(f"plant-{n}", [task], "planted", hand={cause}), m
 
 

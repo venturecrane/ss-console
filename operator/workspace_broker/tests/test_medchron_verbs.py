@@ -106,13 +106,13 @@ def test_submit_is_gateway_or_root_only(verbs):
 
 def test_record_is_root_only_and_list_is_agent_or_root(verbs):
     v, _, _ = verbs
-    task_id = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
+    task_id = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
     with pytest.raises(PermissionError):
-        call(v, "medchron_task_record", job_id=task_id, state="running", fields={})
+        call(v, "medchron_task_record", task_id=task_id, state="running", fields={})
     with pytest.raises(PermissionError):
-        call(v, "medchron_task_record", peer_pid=999, peer_uid=AGENT_UID, job_id=task_id, state="running", fields={})
+        call(v, "medchron_task_record", peer_pid=999, peer_uid=AGENT_UID, task_id=task_id, state="running", fields={})
     assert (
-        call(v, "medchron_task_record", peer_pid=1, peer_uid=ROOT, job_id=task_id, state="running", fields={})["job"][
+        call(v, "medchron_task_record", peer_pid=1, peer_uid=ROOT, task_id=task_id, state="running", fields={})["job"][
             "state"
         ]
         == "running"
@@ -185,9 +185,9 @@ def test_allowance_reads_the_skill_settings_and_fails_closed(tmp_path):
     assert allowance_from_customer_yaml(tmp_path / "missing.yaml") is None
 
 
-def _deliver(v, job_id, **fields):
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=job_id, state="running", fields={})
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=job_id, state="delivered", fields=fields)
+def _deliver(v, task_id, **fields):
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=task_id, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=task_id, state="delivered", fields=fields)
 
 
 def test_allowance_counts_the_cycles_pages_and_a_spent_allowance_still_takes_the_request(verbs):
@@ -195,7 +195,7 @@ def test_allowance_counts_the_cycles_pages_and_a_spent_allowance_still_takes_the
     a = call(v, "medchron_allowance")
     assert (a["allowance"], a["used"], a["remaining"], a["authored"]) == (1000, 0, 1000, True)
     assert a["unit"] == "pages" and a["pages_used"] == 0 and a["cents_used"] == 0
-    j1 = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
+    j1 = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
     _deliver(v, j1, documents=60, pages=600, cents=4100, folder_id="f-1")
     a = call(v, "medchron_allowance")
     assert (a["used"], a["remaining"]) == (600, 400)
@@ -207,7 +207,7 @@ def test_allowance_counts_the_cycles_pages_and_a_spent_allowance_still_takes_the
     third = envelope(matter={"id": "m-3", "number": "2026-PI-104", "title": "Third v. Third"})
     r = call(v, "medchron_task_submit", envelope=second)
     assert r["accepted"] and r["allowance_remaining_pages"] == 400 and r["unit"] == "pages"
-    _deliver(v, r["job_id"], documents=45, pages=450, cents=100)
+    _deliver(v, r["task_id"], documents=45, pages=450, cents=100)
     # Used above the allowance (1,050 of 1,000): nothing goes negative, and the
     # request is accepted with 0 pages left, so the runner holds it on the page
     # allowance before anything is read, for SMD to approve the overage the firm
@@ -216,7 +216,7 @@ def test_allowance_counts_the_cycles_pages_and_a_spent_allowance_still_takes_the
     assert (a["used"], a["remaining"]) == (1050, 0)
     r = call(v, "medchron_task_submit", envelope=third)
     assert r["accepted"] is True and r["allowance_remaining_pages"] == 0
-    assert json.loads((queue / f"{r['job_id']}.json").read_text())["allowance_remaining_pages"] == 0
+    assert json.loads((queue / f"{r['task_id']}.json").read_text())["allowance_remaining_pages"] == 0
 
 
 def test_submit_refuses_when_no_allowance_is_authored(verbs, tmp_path):
@@ -259,32 +259,32 @@ def test_a_task_debits_the_month_whenever_it_recorded_cents(verbs):
         and the same matter three times is now a duplicate refusal."""
         return envelope(matter={"id": f"m-{n}", "number": f"2026-PI-{n}", "title": "Example v. Example"})
 
-    held = call(v, "medchron_task_submit", envelope=other(201))["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=held, state="running", fields={})
+    held = call(v, "medchron_task_submit", envelope=other(201))["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=held, state="running", fields={})
     call(
         v,
         "medchron_task_record",
         peer_uid=ROOT,
-        job_id=held,
+        task_id=held,
         state="held",
         fields={"pages": 120, "cents": 350, "reason": "per_job_cap_usd: ..."},
     )
     assert call(v, "medchron_allowance")["used"] == 120  # a HELD job with cents debits
 
-    failed = call(v, "medchron_task_submit", envelope=other(202))["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=failed, state="running", fields={})
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=failed, state="failed", fields={"pages": 30, "cents": 90})
+    failed = call(v, "medchron_task_submit", envelope=other(202))["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=failed, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=failed, state="failed", fields={"pages": 30, "cents": 90})
     assert call(v, "medchron_allowance")["used"] == 150  # a FAILED job with cents debits
 
-    free = call(v, "medchron_task_submit", envelope=other(203))["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=free, state="running", fields={})
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=free, state="held", fields={"pages": 9_000, "cents": 0})
+    free = call(v, "medchron_task_submit", envelope=other(203))["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=free, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=free, state="held", fields={"pages": 9_000, "cents": 0})
     a = call(v, "medchron_allowance")
     assert a["used"] == 150 and a["cents_used"] == 440  # a ZERO-CENT hold does NOT debit
 
     # A hold never carries the page-debit flag: the recorder sets it on a delivery only.
     with pytest.raises(ValueError, match="only on a delivered row"):
-        call(v, "medchron_task_record", peer_uid=ROOT, job_id=free, state="held",
+        call(v, "medchron_task_record", peer_uid=ROOT, task_id=free, state="held",
              fields={"pages": 9_000, "cents": 0, "pages_debit": True})  # fmt: skip
     assert call(v, "medchron_allowance")["used"] == 150
 
@@ -296,7 +296,7 @@ def test_a_task_debits_the_month_whenever_it_recorded_cents(verbs):
     # A chronology read on SMD's subscription is delivered at zero cents by the recorder, which flags it:
     # its pages are the firm's all the same, debited once, and the month's money (cents_used, the firm's
     # month budget) is untouched.
-    sub = call(v, "medchron_task_submit", envelope=other(204))["job_id"]
+    sub = call(v, "medchron_task_submit", envelope=other(204))["task_id"]
     _deliver(v, sub, pages=400, cents=0, documents=12, folder_id="f-sub", pages_debit=True)
     a = call(v, "medchron_allowance")
     assert a["used"] == 550 and a["cents_used"] == 440
@@ -359,20 +359,20 @@ def test_exclude_task_id_leaves_out_exactly_that_row(verbs):
     v, _, _ = verbs
     # Two DIFFERENT matters: one envelope submitted twice is a duplicate and
     # the broker now refuses the second, which is a separate test below.
-    a = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
+    a = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
     b = call(
         v,
         "medchron_task_submit",
         envelope=envelope(matter={"id": "m-2", "number": "2026-PI-103", "title": "Other v. Other"}),
-    )["job_id"]
+    )["task_id"]
     _deliver(v, a, pages=100, cents=500)
     _deliver(v, b, pages=200, cents=700)
     assert call(v, "medchron_allowance")["used"] == 300
-    only_b = call(v, "medchron_allowance", exclude_job_id=a)
+    only_b = call(v, "medchron_allowance", exclude_task_id=a)
     assert only_b["used"] == 200 and only_b["cents_used"] == 700
-    only_a = call(v, "medchron_allowance", exclude_job_id=b)
+    only_a = call(v, "medchron_allowance", exclude_task_id=b)
     assert only_a["used"] == 100 and only_a["cents_used"] == 500
-    assert call(v, "medchron_allowance", exclude_job_id="not-a-job")["used"] == 300
+    assert call(v, "medchron_allowance", exclude_task_id="not-a-job")["used"] == 300
 
 
 def test_exclude_task_id_leaves_out_that_tasks_whole_work_group(verbs):
@@ -381,19 +381,19 @@ def test_exclude_task_id_leaves_out_that_tasks_whole_work_group(verbs):
     refuse the resume for pages it is itself re-reading. Falsifier: the old
     `id <> ?` form returns 300 here, not 200."""
     v, _, _ = verbs
-    first = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=first, state="running", fields={})
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=first, state="failed", fields={"pages": 100, "cents": 500})
-    second = call(v, "medchron_task_submit", envelope=envelope())["job_id"]  # same work, relaunched
+    first = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=first, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=first, state="failed", fields={"pages": 100, "cents": 500})
+    second = call(v, "medchron_task_submit", envelope=envelope())["task_id"]  # same work, relaunched
     other = call(
         v,
         "medchron_task_submit",
         envelope=envelope(matter={"id": "m-2", "number": "2026-PI-103", "title": "Other v. Other"}),
-    )["job_id"]
+    )["task_id"]
     _deliver(v, other, pages=200, cents=700)
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=second, state="running", fields={})
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=second, state="held", fields={"pages": 100, "cents": 40})
-    without_second = call(v, "medchron_allowance", exclude_job_id=second)
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=second, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=second, state="held", fields={"pages": 100, "cents": 40})
+    without_second = call(v, "medchron_allowance", exclude_task_id=second)
     assert without_second["used"] == 200, "attempt one's pages are the same work and must go with attempt two"
     assert without_second["cents_used"] == 700
 
@@ -412,7 +412,7 @@ def test_a_task_debits_the_month_it_was_created_in_not_the_month_its_cents_lande
     import sqlite3
 
     v, _, _ = verbs
-    task = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
+    task = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
     # Backdate the row to the last day of the previous month, then record the
     # cents now: creation in one month, charge in the next.
     conn = sqlite3.connect(v.ledger._db_path)
@@ -442,7 +442,7 @@ def test_the_cycle_window_decides_which_rows_are_debited(verbs):
     import sqlite3
 
     v, _, _ = verbs
-    task = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
+    task = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
     conn = sqlite3.connect(v.ledger._db_path)
     try:
         conn.execute("UPDATE medchron_tasks SET created_at=? WHERE id=?", ("2026-09-10T12:00:00.000Z", task))
@@ -497,28 +497,28 @@ def test_submit_writes_the_row_then_the_queue_file_with_the_remainder(verbs):
     v, ledger, queue = verbs
     r = call(v, "medchron_task_submit", envelope=envelope(request_ref="thread-9"))
     files = list(queue.glob("*.json"))
-    assert [f.stem for f in files] == [r["job_id"]]
+    assert [f.stem for f in files] == [r["task_id"]]
     q = json.loads(files[0].read_text())
     # Both keys, the same integer, for one release: the overlay's pinned tool
     # relays the document key by name and an old broker restarting in the
     # rollout window still reads it.
-    assert q["task_id"] == r["job_id"]
+    assert q["task_id"] == r["task_id"]
     assert q["allowance_remaining_pages"] == 1000 == q["allowance_remaining_documents"]
     assert q["matter"]["number"] == "2026-PI-102" and q["request_ref"] == "thread-9"
     assert files[0].stat().st_mode & 0o777 == 0o640
-    row = call(v, "medchron_task_status", job_id=r["job_id"])["job"]
+    row = call(v, "medchron_task_status", task_id=r["task_id"])["job"]
     assert row["state"] == "submitted" and "matter_id" not in row  # the projection: counts and states only
     assert audit_types(ledger._db_path) == ["MEDCHRON_TASK_SUBMITTED"]
 
 
 def _failed_task(v, **env_over) -> str:
-    j = call(v, "medchron_task_submit", envelope=envelope(**env_over))["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields={})
+    j = call(v, "medchron_task_submit", envelope=envelope(**env_over))["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="running", fields={})
     call(
         v,
         "medchron_task_record",
         peer_uid=ROOT,
-        job_id=j,
+        task_id=j,
         state="failed",
         # Small counts on purpose: the fixture's allowance is 1000 pages, and a
         # realistic 3568 would make the NEXT submit refuse for allowance rather
@@ -534,7 +534,7 @@ def test_a_failed_task_resumes_but_a_delivered_one_never_does(verbs):
     rewind of the row that says it shipped."""
     v, _ledger, queue = verbs
     j = _failed_task(v)
-    out = call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="merge salvage shipped", redo=[])
+    out = call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="merge salvage shipped", redo=[])
     assert out["queued"] is True
     marker = queue / f".resume-{j}.json"
     assert marker.is_file()
@@ -543,10 +543,10 @@ def test_a_failed_task_resumes_but_a_delivered_one_never_does(verbs):
     # trying to run a job whose id is ".resume-...".
     assert marker.name.startswith(".")
     # The ledger edge itself: this raised before ss#2903.
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields={})
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="delivered", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="delivered", fields={})
     with pytest.raises(ValueError):
-        call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields={})
+        call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="running", fields={})
 
 
 def test_resume_refuses_without_a_reason_and_without_a_redo_list(verbs):
@@ -555,20 +555,20 @@ def test_resume_refuses_without_a_reason_and_without_a_redo_list(verbs):
     v, _ledger, _queue = verbs
     j = _failed_task(v)
     with pytest.raises(ValueError, match="reason"):
-        call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="   ", redo=[])
+        call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="   ", redo=[])
     with pytest.raises(ValueError, match="redo"):
-        call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="fixed")
+        call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="fixed")
     with pytest.raises(ValueError, match="redo"):
-        call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="fixed", redo=["ok", ""])
+        call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="fixed", redo=["ok", ""])
 
 
 def test_resume_refuses_a_task_that_is_not_failed_and_one_that_does_not_exist(verbs):
     v, _ledger, _queue = verbs
-    j = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
+    j = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
     with pytest.raises(ValueError, match="not failed"):
-        call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[])
+        call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="x", redo=[])
     with pytest.raises(ValueError, match="no such job"):
-        call(v, "medchron_task_resume", peer_uid=ROOT, job_id="nope", reason="x", redo=[])
+        call(v, "medchron_task_resume", peer_uid=ROOT, task_id="nope", reason="x", redo=[])
 
 
 def test_resume_is_root_only(verbs):
@@ -578,9 +578,9 @@ def test_resume_is_root_only(verbs):
     v, _ledger, _queue = verbs
     j = _failed_task(v)
     with pytest.raises(PermissionError):
-        call(v, "medchron_task_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[])
+        call(v, "medchron_task_resume", peer_uid=AGENT_UID, task_id=j, reason="x", redo=[])
     with pytest.raises(PermissionError):
-        call(v, "medchron_task_resume", peer_pid=GATEWAY_PID, peer_uid=None, job_id=j, reason="x", redo=[])
+        call(v, "medchron_task_resume", peer_pid=GATEWAY_PID, peer_uid=None, task_id=j, reason="x", redo=[])
 
 
 def test_resume_refuses_when_a_twin_already_delivered_the_same_work(verbs):
@@ -589,18 +589,18 @@ def test_resume_refuses_when_a_twin_already_delivered_the_same_work(verbs):
     the stale one uploads onto a matter that already has the package."""
     v, _ledger, queue = verbs
     stale = _failed_task(v)
-    fresh = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=fresh, state="running", fields={})
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=fresh, state="delivered", fields={})
+    fresh = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=fresh, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=fresh, state="delivered", fields={})
     with pytest.raises(ValueError, match="same work"):
-        call(v, "medchron_task_resume", peer_uid=ROOT, job_id=stale, reason="fixed", redo=[])
+        call(v, "medchron_task_resume", peer_uid=ROOT, task_id=stale, reason="fixed", redo=[])
     assert not (queue / f".resume-{stale}.json").exists()
 
 
 def _held_task(v, reason: str, **env) -> str:
-    j = call(v, "medchron_task_submit", envelope=envelope(**env))["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields={})
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="held", fields={"reason": reason, "pages": 10})
+    j = call(v, "medchron_task_submit", envelope=envelope(**env))["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="held", fields={"reason": reason, "pages": 10})
     return j
 
 
@@ -612,11 +612,11 @@ def test_a_task_held_at_the_audit_gate_resumes_through_the_same_verb(verbs):
     existing held -> running edge carries the restart."""
     v, _ledger, queue = verbs
     j = _held_task(v, "audit coverage: a live claim is not finally SUPPORTED; last output: GATE FAIL")
-    out = call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="audit loop now drops a residual", redo=[])
+    out = call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="audit loop now drops a residual", redo=[])
     assert out["queued"] is True and (queue / f".resume-{j}.json").is_file()
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="running", fields={})
     with pytest.raises(PermissionError):
-        call(v, "medchron_task_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[])
+        call(v, "medchron_task_resume", peer_uid=AGENT_UID, task_id=j, reason="x", redo=[])
 
 
 VISIT_CHECK_HOLD = (
@@ -633,14 +633,14 @@ def test_a_task_held_at_the_visit_check_resumes_through_the_same_verb(verbs):
     writing the daemon's marker by hand. Same marker, reason and redo rules."""
     v, _ledger, queue = verbs
     j = _held_task(v, VISIT_CHECK_HOLD)
-    out = call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="date widens to its page", redo=[])
+    out = call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="date widens to its page", redo=[])
     marker = json.loads((queue / f".resume-{j}.json").read_text())
     assert out["queued"] is True and marker["redo"] == [] and marker["reason"] == "date widens to its page"
     with pytest.raises(PermissionError):
-        call(v, "medchron_task_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[])
+        call(v, "medchron_task_resume", peer_uid=AGENT_UID, task_id=j, reason="x", redo=[])
     repeat = VISIT_CHECK_HOLD.replace("a number, drug or negation is not on a page its entry cites", "a visit has")
     other = _held_task(v, repeat, matter={"id": "m-9", "number": "2026-PI-109", "title": "Other v. Other"})
-    assert call(v, "medchron_task_resume", peer_uid=ROOT, job_id=other, reason="re-cut", redo=[])["queued"] is True
+    assert call(v, "medchron_task_resume", peer_uid=ROOT, task_id=other, reason="re-cut", redo=[])["queued"] is True
 
 
 def test_a_visit_check_hold_takes_no_release_and_no_limit_flag(verbs):
@@ -649,9 +649,9 @@ def test_a_visit_check_hold_takes_no_release_and_no_limit_flag(verbs):
     v, _ledger, queue = verbs
     j = _held_task(v, VISIT_CHECK_HOLD)
     with pytest.raises(ValueError, match="not held by the pre-delivery review"):
-        call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], release_review=True)
+        call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="x", redo=[], release_review=True)
     with pytest.raises(ValueError, match="not held on a dollar limit"):
-        call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], limit_raised_by="Scott")
+        call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="x", redo=[], limit_raised_by="Scott")
     assert not (queue / f".resume-{j}.json").exists()
 
 
@@ -668,22 +668,22 @@ def test_a_task_held_on_a_dollar_limit_resumes_once_smd_raised_it(verbs):
     v, _ledger, queue = verbs
     j = _held_task(v, BUDGET_HOLD)
     with pytest.raises(ValueError, match="not failed"):
-        call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="budget raised", redo=[])
+        call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="budget raised", redo=[])
     out = call(
-        v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="budget raised", redo=[], limit_raised_by="Scott"
+        v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="budget raised", redo=[], limit_raised_by="Scott"
     )
     marker = json.loads((queue / f".resume-{j}.json").read_text())
     assert out["queued"] is True and marker["limit_raised_by"] == "Scott" and marker["redo"] == []
     other = _held_task(v, AUDIT_HOLD, matter={"id": "m-9", "number": "2026-PI-109", "title": "Other v. Other"})
     with pytest.raises(ValueError, match="not held on a dollar limit"):
-        call(v, "medchron_task_resume", peer_uid=ROOT, job_id=other, reason="x", redo=[], limit_raised_by="Scott")
+        call(v, "medchron_task_resume", peer_uid=ROOT, task_id=other, reason="x", redo=[], limit_raised_by="Scott")
 
 
 def test_only_root_resumes_a_dollar_hold(verbs):
     v, _ledger, queue = verbs
     j = _held_task(v, BUDGET_HOLD)
     with pytest.raises(PermissionError):
-        call(v, "medchron_task_resume", peer_uid=AGENT_UID, job_id=j, reason="x", redo=[], limit_raised_by="Scott")
+        call(v, "medchron_task_resume", peer_uid=AGENT_UID, task_id=j, reason="x", redo=[], limit_raised_by="Scott")
     assert not (queue / f".resume-{j}.json").exists()
 
 
@@ -698,7 +698,7 @@ def test_a_resumed_hold_delivers_with_no_leftover_reason(verbs):
     that wrote it: the resume clears it, and so does the delivery."""
     v, _ledger, _queue = verbs
     j = _held_task(v, AUDIT_HOLD)
-    rec = lambda state, **f: call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state=state, fields=f)  # noqa: E731 - test-local shorthand
+    rec = lambda state, **f: call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state=state, fields=f)  # noqa: E731 - test-local shorthand
     assert rec("running")["job"]["reason"] is None
     # The falsifier: re-seat the stale reason as the ledger held it on the
     # live seat (written by a note on the running row), then deliver.
@@ -706,13 +706,13 @@ def test_a_resumed_hold_delivers_with_no_leftover_reason(verbs):
     assert rec("running")["job"]["reason"] == AUDIT_HOLD, "a same-state note must not clear the reason"
     row = rec("delivered", documents=3, pages=40, folder_id="f-1")["job"]
     assert row["reason"] is None
-    assert call(v, "medchron_task_status", job_id=j)["job"]["reason"] is None
+    assert call(v, "medchron_task_status", task_id=j)["job"]["reason"] is None
 
 
 def test_a_transition_that_carries_its_own_reason_keeps_it(verbs):
     v, _ledger, _queue = verbs
     j = _held_task(v, AUDIT_HOLD)
-    rec = lambda state, **f: call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state=state, fields=f)  # noqa: E731 - test-local shorthand
+    rec = lambda state, **f: call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state=state, fields=f)  # noqa: E731 - test-local shorthand
     assert rec("running", reason="resumed: audit loop fixed")["job"]["reason"] == "resumed: audit loop fixed"
     assert rec("delivered", reason="delivered with 1 exclusion")["job"]["reason"] == "delivered with 1 exclusion"
 
@@ -720,8 +720,8 @@ def test_a_transition_that_carries_its_own_reason_keeps_it(verbs):
 def test_a_failure_reason_does_not_survive_its_resume(verbs):
     v, _ledger, _queue = verbs
     j = _failed_task(v)
-    assert call(v, "medchron_task_status", job_id=j)["job"]["reason"]
-    row = call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields={})["job"]
+    assert call(v, "medchron_task_status", task_id=j)["job"]["reason"]
+    row = call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="running", fields={})["job"]
     assert row["reason"] is None
 
 
@@ -730,7 +730,7 @@ def test_hold_and_failure_still_record_their_reason(verbs):
     must keep saying why it held."""
     v, _ledger, _queue = verbs
     j = _held_task(v, AUDIT_HOLD)
-    assert call(v, "medchron_task_status", job_id=j)["job"]["reason"] == AUDIT_HOLD
+    assert call(v, "medchron_task_status", task_id=j)["job"]["reason"] == AUDIT_HOLD
 
 
 def test_a_stage_refusal_hold_resumes_through_the_same_verb(verbs):
@@ -741,7 +741,7 @@ def test_a_stage_refusal_hold_resumes_through_the_same_verb(verbs):
     v, _ledger, queue = verbs
     reason = "refused: strip falsifier: the content check cannot fail, so it proves nothing; last output: x"
     j = _held_task(v, reason)
-    out = call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="cited pages now kept (#3460)", redo=[])
+    out = call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="cited pages now kept (#3460)", redo=[])
     assert out["queued"] is True and (queue / f".resume-{j}.json").is_file()
 
 
@@ -756,10 +756,10 @@ def test_an_update_review_hold_resumes_through_the_same_verb(verbs):
         "update left 1 must-fix finding(s) the finisher could not correct against the pages; SMD finishes it: x"
     )
     j = _held_task(v, reason)
-    out = call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="SMD corrected entry N3", redo=[])
+    out = call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="SMD corrected entry N3", redo=[])
     assert out["queued"] is True and (queue / f".resume-{j}.json").is_file()
     with pytest.raises(ValueError, match="not held by the pre-delivery review"):
-        call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], release_review=True)
+        call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="x", redo=[], release_review=True)
 
 
 @pytest.mark.parametrize(
@@ -783,14 +783,14 @@ def test_every_other_hold_still_refuses_a_resume(verbs, reason):
     v, _ledger, queue = verbs
     j = _held_task(v, reason)
     with pytest.raises(ValueError, match="not failed"):
-        call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[])
+        call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="x", redo=[])
     assert not (queue / f".resume-{j}.json").exists()
 
 
 def test_transitions_are_monotonic_and_each_pins_its_audit_type(verbs):
     v, ledger, _ = verbs
-    j = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
-    rec = lambda state, **fields: call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state=state, fields=fields)  # noqa: E731 - test-local shorthand for the verb call; a def adds only a name
+    j = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
+    rec = lambda state, **fields: call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state=state, fields=fields)  # noqa: E731 - test-local shorthand for the verb call; a def adds only a name
     rec("running")
     rec("held", reason="seat paused")
     rec("running")
@@ -815,7 +815,7 @@ def test_transitions_are_monotonic_and_each_pins_its_audit_type(verbs):
         "MEDCHRON_TASK_DELIVERED",
     ]
     with pytest.raises(ValueError):
-        call(v, "medchron_task_record", peer_uid=ROOT, job_id="nope", state="running", fields={})
+        call(v, "medchron_task_record", peer_uid=ROOT, task_id="nope", state="running", fields={})
     with pytest.raises(ValueError):
         rec("failed", pages=-1)
 
@@ -824,7 +824,7 @@ def test_audit_rows_carry_counts_and_ids_never_the_envelope(verbs):
     import sqlite3
 
     v, ledger, _ = verbs
-    j = call(v, "medchron_task_submit", envelope=envelope(injuries="a very private description"))["job_id"]
+    j = call(v, "medchron_task_submit", envelope=envelope(injuries="a very private description"))["task_id"]
     conn = sqlite3.connect(ledger._db_path)
     try:
         (meta, matter_ref, actor) = conn.execute(
@@ -838,13 +838,13 @@ def test_audit_rows_carry_counts_and_ids_never_the_envelope(verbs):
 
 def test_a_same_state_record_is_a_note_with_an_audit_row(verbs):
     v, ledger, _ = verbs
-    j = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields={})
+    j = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="running", fields={})
     call(
         v,
         "medchron_task_record",
         peer_uid=ROOT,
-        job_id=j,
+        task_id=j,
         state="delivered",
         fields={"documents": 3, "pages": 30, "cents": 100},
     )
@@ -853,7 +853,7 @@ def test_a_same_state_record_is_a_note_with_an_audit_row(verbs):
         v,
         "medchron_task_record",
         peer_uid=ROOT,
-        job_id=j,
+        task_id=j,
         state="delivered",
         fields={"wake": {"wake_failed": True, "outcome": "status 404"}},
     )["job"]
@@ -869,7 +869,7 @@ def test_a_same_state_record_is_a_note_with_an_audit_row(verbs):
     assert json.loads(meta)["wake"] == {"wake_failed": True, "outcome": "status 404"}
     # Real transitions stay monotonic.
     with pytest.raises(ValueError):
-        call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields={})
+        call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="running", fields={})
 
 
 def test_submit_sanitizes_selection_to_known_keys(verbs):
@@ -949,9 +949,9 @@ def test_the_same_package_asked_for_twice_is_refused_and_names_the_twin(verbs):
     assert first["accepted"] is True
     second = call(v, "medchron_task_submit", envelope=envelope())
     assert second["accepted"] is False
-    assert second["job_id"] == first["job_id"]
+    assert second["task_id"] == first["task_id"]
     assert second["job_state"] == "submitted"
-    assert first["job_id"] in second["reason"]
+    assert first["task_id"] in second["reason"]
     assert len(list(queue.glob("*.json"))) == 1, "the duplicate must not queue a second job"
 
 
@@ -967,27 +967,27 @@ def test_the_refusal_says_what_is_true_of_THAT_task(verbs, state, phrase):
     """'Already running' about a job that stopped hours ago for a spend decision
     is the kind of confident wrong sentence somebody then relays to a client."""
     v, _, _ = verbs
-    first = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
+    first = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
     if state != "submitted":
-        call(v, "medchron_task_record", peer_uid=ROOT, job_id=first, state="running", fields={})
+        call(v, "medchron_task_record", peer_uid=ROOT, task_id=first, state="running", fields={})
     if state == "held":
-        call(v, "medchron_task_record", peer_uid=ROOT, job_id=first, state="held", fields={"reason": "cap"})
+        call(v, "medchron_task_record", peer_uid=ROOT, task_id=first, state="held", fields={"reason": "cap"})
     again = call(v, "medchron_task_submit", envelope=envelope())
     assert again["accepted"] is False and phrase in again["reason"]
 
 
 def _held(v, env=None) -> str:
-    j = call(v, "medchron_task_submit", envelope=env or envelope())["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="running", fields={})
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=j, state="held", fields={"reason": "upload: short"})
+    j = call(v, "medchron_task_submit", envelope=env or envelope())["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=j, state="held", fields={"reason": "upload: short"})
     return j
 
 
-def _set_updated_at(v, job_id: str, when: str) -> None:
+def _set_updated_at(v, task_id: str, when: str) -> None:
     import sqlite3
 
     conn = sqlite3.connect(v._db._db_path)
-    conn.execute("UPDATE medchron_tasks SET updated_at=? WHERE id=?", (when, job_id))
+    conn.execute("UPDATE medchron_tasks SET updated_at=? WHERE id=?", (when, task_id))
     conn.commit()
     conn.close()
 
@@ -1017,7 +1017,7 @@ def test_a_hold_superseded_by_a_later_delivery_does_not_refuse_a_fresh_request(v
     assert '"into": "delivered_chronology"' in again["reason"]
     upd = envelope(update={"into": "delivered_chronology"}, selection={"include_file_ids": ["d2"]})
     queued = call(v, "medchron_task_submit", envelope=upd)
-    assert queued["accepted"] is True and queued["job_id"] != held
+    assert queued["accepted"] is True and queued["task_id"] != held
     assert len(list(queue.glob("*.json"))) == 2
 
 
@@ -1048,7 +1048,7 @@ def test_a_hold_past_the_retention_window_does_not_refuse_a_fresh_request(verbs)
     held = _held(v)
     _set_updated_at(v, held, "2000-01-01T00:00:00.000Z")
     r = call(v, "medchron_task_submit", envelope=envelope())
-    assert r["accepted"] is True and r["job_id"] != held
+    assert r["accepted"] is True and r["task_id"] != held
 
 
 def test_a_recent_hold_still_refuses(verbs):
@@ -1059,7 +1059,7 @@ def test_a_recent_hold_still_refuses(verbs):
     six_days = datetime.now(UTC) - timedelta(days=6)
     _set_updated_at(v, held, six_days.strftime("%Y-%m-%dT%H:%M:%S.000Z"))
     r = call(v, "medchron_task_submit", envelope=envelope())
-    assert r["accepted"] is False and r["job_id"] == held
+    assert r["accepted"] is False and r["task_id"] == held
 
 
 def test_provenance_does_not_make_it_a_different_task(verbs):
@@ -1067,13 +1067,13 @@ def test_provenance_does_not_make_it_a_different_task(verbs):
     administrator who asks again in the same thread produces a different
     request_ref, and that must not read as a new package."""
     v, _, _ = verbs
-    first = call(v, "medchron_task_submit", envelope=envelope(request_ref="first ask"))["job_id"]
+    first = call(v, "medchron_task_submit", envelope=envelope(request_ref="first ask"))["task_id"]
     again = call(
         v,
         "medchron_task_submit",
         envelope=envelope(requested_by="Other.Admin@Example.test", request_ref="following up"),
     )
-    assert again["accepted"] is False and again["job_id"] == first
+    assert again["accepted"] is False and again["task_id"] == first
 
 
 def _queue_direct(v, env) -> str:
@@ -1089,12 +1089,12 @@ def test_a_finished_package_relaunched_counts_its_pages_once(verbs):
     the submit verb refuses that second RUN (the matter holds a delivery), so
     the second row is written straight to the ledger, as older rows were."""
     v, _, _ = verbs
-    first = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
+    first = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
     _deliver(v, first, pages=10, cents=100)
     assert call(v, "medchron_task_submit", envelope=envelope())["accepted"] is False
-    again = {"job_id": _queue_direct(v, envelope())}
-    assert again["job_id"] != first
-    _deliver(v, again["job_id"], pages=10, cents=100)
+    again = {"task_id": _queue_direct(v, envelope())}
+    assert again["task_id"] != first
+    _deliver(v, again["task_id"], pages=10, cents=100)
     a = call(v, "medchron_allowance")
     assert a["used"] == 10, "the rule before 2026-09-16 read 20 here"
     assert a["cents_used"] == 200
@@ -1105,19 +1105,19 @@ def test_a_relaunch_of_the_same_work_debits_its_pages_once(verbs):
     chronology, three `cents > 0` rows, month read 10,704. Falsifier: the old
     SUM rule returns 7,136 here."""
     v, _, _ = verbs
-    first = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=first, state="running", fields={})
+    first = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=first, state="running", fields={})
     # 356 pages against the fixture's 1,000-page allowance (the live figure was
     # 3,568 of 15,000; same ratio, so the relaunch clears the pre-flight).
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=first, state="failed", fields={"pages": 356, "cents": 900})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=first, state="failed", fields={"pages": 356, "cents": 900})
     relaunch = call(v, "medchron_task_submit", envelope=envelope())
-    assert relaunch["accepted"] is True and relaunch["job_id"] != first
-    _deliver(v, relaunch["job_id"], pages=356, cents=900)
+    assert relaunch["accepted"] is True and relaunch["task_id"] != first
+    _deliver(v, relaunch["task_id"], pages=356, cents=900)
     a = call(v, "medchron_allowance")
     assert a["used"] == 356 and a["pages_used"] == 356, "the SUM rule read 712 here"
     assert a["cents_used"] == 1800
     listed = call(v, "medchron_task_list")
-    assert {j["id"] for j in listed["jobs"]} >= {first, relaunch["job_id"]}, "both rows stay in the ledger"
+    assert {j["id"] for j in listed["jobs"]} >= {first, relaunch["task_id"]}, "both rows stay in the ledger"
 
 
 def test_the_larger_attempt_wins_in_a_group(verbs):
@@ -1125,10 +1125,10 @@ def test_the_larger_attempt_wins_in_a_group(verbs):
     delivered; the work read the file once and the largest attempt is that
     read. Falsifier: a MIN or a first-row rule returns 1,200."""
     v, _, _ = verbs
-    first = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=first, state="running", fields={})
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=first, state="failed", fields={"pages": 120, "cents": 300})
-    second = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
+    first = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=first, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=first, state="failed", fields={"pages": 120, "cents": 300})
+    second = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
     _deliver(v, second, pages=356, cents=900)
     assert call(v, "medchron_allowance")["used"] == 356
 
@@ -1138,7 +1138,7 @@ def test_an_update_with_a_different_selection_is_its_own_debit(verbs):
     work digest, so it debits exactly its own pages on top of the run's.
     Guards over-grouping: a rule that grouped by matter would return 600."""
     v, _, _ = verbs
-    run = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
+    run = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
     _deliver(v, run, pages=600, cents=900)
     update = call(
         v,
@@ -1148,7 +1148,7 @@ def test_an_update_with_a_different_selection_is_its_own_debit(verbs):
         ),
     )
     assert update["accepted"] is True
-    _deliver(v, update["job_id"], pages=40, cents=20)
+    _deliver(v, update["task_id"], pages=40, cents=20)
     assert call(v, "medchron_allowance")["used"] == 640
 
 
@@ -1157,7 +1157,7 @@ def test_a_row_without_a_work_digest_is_its_own_group(verbs):
     never guessed into another row's group: two twins with one digest blanked
     out sum, exactly as before 2026-09-16."""
     v, _, _ = verbs
-    first = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
+    first = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
     _deliver(v, first, pages=100, cents=50)
     second = _queue_direct(v, envelope())
     _deliver(v, second, pages=100, cents=50)
@@ -1200,7 +1200,7 @@ def _submitted(v):
     """One accepted job id, the way the other tests get one."""
     resp = call(v, "medchron_task_submit", peer_uid=AGENT_UID, envelope=envelope())
     assert resp["accepted"], resp
-    return resp["job_id"]
+    return resp["task_id"]
 
 
 def test_a_delivery_records_what_it_covered_and_what_it_did_not(verbs):
@@ -1209,12 +1209,12 @@ def test_a_delivery_records_what_it_covered_and_what_it_did_not(verbs):
     layer did, and an update either re-read the whole file or guessed at a delta."""
     v, _ledger, _queue = verbs
     task_id = _submitted(v)
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=task_id, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=task_id, state="running", fields={})
     resp = call(
         v,
         "medchron_task_record",
         peer_uid=ROOT,
-        job_id=task_id,
+        task_id=task_id,
         state="delivered",
         fields={
             "documents": 4,
@@ -1225,7 +1225,7 @@ def test_a_delivery_records_what_it_covered_and_what_it_did_not(verbs):
     )
     assert resp["ok"], resp
 
-    task = call(v, "medchron_task_status", job_id=task_id)["job"]
+    task = call(v, "medchron_task_status", task_id=task_id)["job"]
     assert task["covered_document_ids"] == ["a", "b"]
     assert task["uncovered_document_ids"] == ["c"]
 
@@ -1235,7 +1235,7 @@ def test_a_task_with_no_record_reads_as_unknown_not_as_nothing_covered(verbs):
     directions, so an absent record stays absent rather than reading empty."""
     v, _ledger, _queue = verbs
     task_id = _submitted(v)
-    task = call(v, "medchron_task_status", job_id=task_id)["job"]
+    task = call(v, "medchron_task_status", task_id=task_id)["job"]
     assert task["covered_document_ids"] is None
     assert task["uncovered_document_ids"] is None
 
@@ -1246,7 +1246,7 @@ def test_a_coverage_payload_that_does_not_add_up_is_refused(verbs):
     stage dropped rows between the coverage gate and this record."""
     v, _ledger, _queue = verbs
     task_id = _submitted(v)
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=task_id, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=task_id, state="running", fields={})
 
     for bad, why in [
         ({"covered": ["a"], "uncovered": ["a"]}, "share"),
@@ -1260,13 +1260,13 @@ def test_a_coverage_payload_that_does_not_add_up_is_refused(verbs):
                 v,
                 "medchron_task_record",
                 peer_uid=ROOT,
-                job_id=task_id,
+                task_id=task_id,
                 state="delivered",
                 fields={"covered": bad},
             )
         assert why in str(exc.value), (bad, str(exc.value))
 
-    assert call(v, "medchron_task_status", job_id=task_id)["job"]["covered_document_ids"] is None
+    assert call(v, "medchron_task_status", task_id=task_id)["job"]["covered_document_ids"] is None
 
 
 # ---- a matter's cumulative coverage, and the backfill (ss#2834) ---------------
@@ -1339,12 +1339,12 @@ def test_failed_rows_contribute_nothing_to_a_matters_coverage(verbs):
     cleanup available and the correct one."""
     v, _ledger, _queue = verbs
     task_id = _submitted(v)
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=task_id, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=task_id, state="running", fields={})
     call(
         v,
         "medchron_task_record",
         peer_uid=ROOT,
-        job_id=task_id,
+        task_id=task_id,
         state="failed",
         fields={"covered": {"covered": ["ghost"], "uncovered": []}},
     )
@@ -1403,7 +1403,7 @@ def test_status_refuses_a_task_id_and_a_matter_id_together(verbs):
     something other than what it asked for, silently."""
     v, _ledger, _queue = verbs
     with pytest.raises(ValueError) as exc:
-        call(v, "medchron_task_status", job_id="01J", matter_id="m")
+        call(v, "medchron_task_status", task_id="01J", matter_id="m")
     assert "not both" in str(exc.value)
 
 
@@ -1480,7 +1480,7 @@ _SHAPE = '"into": "delivered_chronology"'
 
 
 def _delivered_matter(v) -> str:
-    first = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
+    first = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
     _deliver(v, first, pages=10, cents=100)
     return first
 
@@ -1580,11 +1580,11 @@ def test_a_run_on_a_matter_without_a_delivery_is_accepted(verbs):
     v, _, _ = verbs
     other = call(
         v, "medchron_task_submit", envelope=envelope(matter={"id": "m-9", "number": "2026-PI-9", "title": "x"})
-    )["job_id"]
+    )["task_id"]
     _deliver(v, other, pages=1, cents=1)
-    failed = call(v, "medchron_task_submit", envelope=envelope())["job_id"]
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=failed, state="running", fields={})
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=failed, state="failed", fields={"reason": "x"})
+    failed = call(v, "medchron_task_submit", envelope=envelope())["task_id"]
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=failed, state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=failed, state="failed", fields={"reason": "x"})
     r = call(v, "medchron_task_submit", envelope=envelope())
     assert r["accepted"] is True
 
@@ -1613,15 +1613,15 @@ def test_a_held_task_carries_its_firm_safe_hold_class_beside_the_reason(verbs):
     """2026-10-13: the agent words a hold by its class, never by the reason."""
     v, _ledger, _queue = verbs
     j = _held_task(v, "update_held: the delivered chronology does not re-render to itself (3 differing paragraph(s))")
-    task = call(v, "medchron_task_status", job_id=j)["job"]
+    task = call(v, "medchron_task_status", task_id=j)["job"]
     assert task["hold_class"] == "smd_finishing" and task["reason"].startswith("update_held: ")
     j2 = _held_task(v, "update_held: nothing new to add: the 2 new document(s) record no visit")
-    assert call(v, "medchron_task_status", job_id=j2)["job"]["hold_class"] == "already_current"
+    assert call(v, "medchron_task_status", task_id=j2)["job"]["hold_class"] == "already_current"
 
 
 def test_a_task_that_is_not_held_carries_no_hold_class(verbs):
     v, _ledger, _queue = verbs
-    assert "hold_class" not in call(v, "medchron_task_status", job_id=_failed_task(v))["job"]
+    assert "hold_class" not in call(v, "medchron_task_status", task_id=_failed_task(v))["job"]
 
 
 def test_the_broker_hold_classifier_is_the_runners_byte_for_byte():

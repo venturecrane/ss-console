@@ -75,8 +75,8 @@ from .r2 import R2, image_key
 # lane -> what in vaults/<slug>/ shows the seat authors it: the one file of a
 # file lane, the prefix of a dir lane (operator/contracts/work-kinds.yaml).
 WORK_KIND_VAULT_MARKERS: dict[str, str] = {
-    lane: f"{lane}-firm.yaml" if lane in work_kinds.FIRM_INPUT_FILE_KINDS else f"{lane}/"
-    for lane in work_kinds.FIRM_INPUT_KINDS
+    work_kind: f"{work_kind}-firm.yaml" if work_kind in work_kinds.FIRM_INPUT_FILE_KINDS else f"{work_kind}/"
+    for work_kind in work_kinds.FIRM_INPUT_KINDS
 }
 
 
@@ -85,7 +85,7 @@ ACCEPTED_WORK_KIND_INPUTS_PATH = "operator/fleet/work-kind-inputs-accepted.yaml"
 REFUSED_PREFIX = "preflight refused: "
 # One lane refusal as check_lanes words it (any of its three reasons); the seat slug ends it.
 WORK_KIND_REFUSAL_RE = re.compile(
-    r"lane (?P<lane>[a-z]+): (?:the lane's firm-input schema changed|"
+    r"lane (?P<work_kind>[a-z]+): (?:the lane's firm-input schema changed|"
     r"the seat's current image recorded no lane-input digests|"
     r"the seat's staged inputs do not pass this release's validator"
     r"); re-stage with operator/bin/reprovision\.sh \S+"
@@ -99,7 +99,7 @@ def refused_work_kinds(detail: str | None) -> set[str] | None:
     if not detail or not detail.startswith(REFUSED_PREFIX):
         return None
     body = detail[len(REFUSED_PREFIX) :].split(" | ", 1)[0]
-    work_kinds = {m.group("lane") for m in WORK_KIND_REFUSAL_RE.finditer(body)}
+    work_kinds = {m.group("work_kind") for m in WORK_KIND_REFUSAL_RE.finditer(body)}
     if not work_kinds:
         return None
     rest = WORK_KIND_REFUSAL_RE.sub("", body).replace(";", "").strip()
@@ -119,10 +119,10 @@ def accepted_work_kinds(declaration: dict[str, Any] | None) -> set[str]:
     return set()
 
 
-def covers(declarations: list[dict[str, Any]], lane: str) -> dict[str, Any] | None:
+def covers(declarations: list[dict[str, Any]], work_kind: str) -> dict[str, Any] | None:
     for d in declarations:
         work_kinds = accepted_work_kinds(d)
-        if lane in work_kinds or "*" in work_kinds:
+        if work_kind in work_kinds or "*" in work_kinds:
             return d
     return None
 
@@ -213,15 +213,15 @@ def check_work_kinds(
     (work_kind_validate.LaneValidator): True passes the lane with a note, False refuses it, None (it
     could not be asked) leaves the refusal this gate always gave."""
     problems, notes = [], []
-    for lane in authored:
-        want = (target or {}).get(lane)
-        have = (current or {}).get(lane)
+    for work_kind in authored:
+        want = (target or {}).get(work_kind)
+        have = (current or {}).get(work_kind)
         if want and have and want == have:
             continue
-        declaration = covers(declarations or [], lane) if want else None
+        declaration = covers(declarations or [], work_kind) if want else None
         if declaration is not None:
             notes.append(
-                f"lane {lane}: its firm-input digest differs from the seat's image; declared unchanged since "
+                f"lane {work_kind}: its firm-input digest differs from the seat's image; declared unchanged since "
                 f"{str(declaration['since'])[:8]} by {declaration.get('by', '?')} ({declaration.get('date', '?')}): "
                 f"{declaration.get('why', '')}"
             )
@@ -230,12 +230,12 @@ def check_work_kinds(
             # A lane the current image recorded other lanes' digests beside but
             # never ran (casefile, 2026-10-26): no old-schema input can be read
             # by the new image, and its inputs were validated when staged.
-            notes.append(f"lane {lane}: new on this release; staged inputs taken as they are")
+            notes.append(f"lane {work_kind}: new on this release; staged inputs taken as they are")
             continue
-        verdict = validated(lane) if (validated is not None and want and not accept) else None
+        verdict = validated(work_kind) if (validated is not None and want and not accept) else None
         if verdict is True:
             notes.append(
-                f"lane {lane}: its schema module differs from the seat's image; the seat's staged marker passes "
+                f"lane {work_kind}: its schema module differs from the seat's image; the seat's staged marker passes "
                 "this release's own validator (the marker only: pinned files are checked when the lane boots)"
             )
             continue
@@ -246,7 +246,7 @@ def check_work_kinds(
             if not have
             else "the lane's firm-input schema changed"
         )
-        msg = f"lane {lane}: {why}; re-stage with operator/bin/reprovision.sh {seat}"
+        msg = f"lane {work_kind}: {why}; re-stage with operator/bin/reprovision.sh {seat}"
         (notes if accept else problems).append(msg + (" (accepted by --accept-kind-inputs)" if accept else ""))
     return problems, notes
 
@@ -274,13 +274,13 @@ class PreflightChecker:
             WorkKindValidator(ctx.runner, ctx.repo, ctx.r2),
         )
 
-    def authored_lanes(self, seat: str) -> list[str]:
+    def authored_work_kinds(self, seat: str) -> list[str]:
         out = []
-        for lane, marker in WORK_KIND_VAULT_MARKERS.items():
+        for work_kind, marker in WORK_KIND_VAULT_MARKERS.items():
             key = f"vaults/{ids.slug(seat)}/{marker}"
             present = self.r2.exists_prefix(key) if marker.endswith("/") else self.r2.head(key) is not None
             if present:
-                out.append(lane)
+                out.append(work_kind)
         return out
 
     def refusal_now_declared(
@@ -297,12 +297,12 @@ class PreflightChecker:
         sha = release.get("ss_console_sha")
         target_sha = str(sha) if sha else None
         declared = self.declarations.applying(target_sha, current_sha) if self.declarations is not None else []
-        for lane in sorted(work_kinds):
-            if covers(declared, lane) is not None:
+        for work_kind in sorted(work_kinds):
+            if covers(declared, work_kind) is not None:
                 continue
             if (
                 self.work_kind_validator is not None
-                and self.work_kind_validator.validates(seat, lane, target_sha) is True
+                and self.work_kind_validator.validates(seat, work_kind, target_sha) is True
             ):
                 continue
             return False
@@ -340,10 +340,10 @@ class PreflightChecker:
             seat,
             target_work_kinds,
             current_work_kinds,
-            self.authored_lanes(seat),
+            self.authored_work_kinds(seat),
             accept_work_kinds,
             declared,
-            (lambda lane: validator.validates(seat, lane, sha)) if validator is not None else None,
+            (lambda work_kind: validator.validates(seat, work_kind, sha)) if validator is not None else None,
         )
         problems += work_kind_problems
         return Preflight(not problems, problems, notes)

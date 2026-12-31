@@ -27,25 +27,25 @@ NEVER_BOUND = 0  # intake.UNKNOWN_KIND_VERSION; restated so this module stays be
 
 def check_at_claim(rt: Runtime, claim: Claim) -> bool:
     """True when the claim may run its steps on ``claim.decl``; False after opening help (claim released)."""
-    saved = int(store.job(rt.store.conn, claim.job_id)["kind_version"])
+    saved = int(store.task(rt.store.conn, claim.task_id)["kind_version"])
     if saved == claim.decl.version:
         return True
     now = rt.now()
     with rt.store.tx() as conn:
-        store.fence(conn, claim.job_id, claim.epoch)
-        problem = incompatibility(conn, claim.job_id, claim.generation, saved, claim.decl)
+        store.fence(conn, claim.task_id, claim.epoch)
+        problem = incompatibility(conn, claim.task_id, claim.generation, saved, claim.decl)
         if problem is None:
             conn.execute(
                 "UPDATE jobs SET kind_version = ?, max_attempts = ? WHERE id = ? AND lease_epoch = ?",
-                (claim.decl.version, claim.decl.max_attempts, claim.job_id, claim.epoch),
+                (claim.decl.version, claim.decl.max_attempts, claim.task_id, claim.epoch),
             )
-            events.append(conn, claim.job_id, "kind_version_moved", now, {"from": saved, "to": claim.decl.version})
+            events.append(conn, claim.task_id, "kind_version_moved", now, {"from": saved, "to": claim.decl.version})
             return True
         help.open_help(
             rt,
             conn,
-            claim.job_id,
-            step=_cursor_step(conn, claim.job_id),
+            claim.task_id,
+            step=_cursor_step(conn, claim.task_id),
             stop_code="kind_version_incompatible",
             tried=problem,
             now=now,
@@ -54,29 +54,31 @@ def check_at_claim(rt: Runtime, claim: Claim) -> bool:
     return False
 
 
-def incompatibility(conn: sqlite3.Connection, job_id: int, generation: int, saved: int, decl: KindDecl) -> str | None:
+def incompatibility(conn: sqlite3.Connection, task_id: int, generation: int, saved: int, decl: KindDecl) -> str | None:
     """Why a job saved on version ``saved`` cannot go on under ``decl``; None when it can."""
     if saved != NEVER_BOUND and saved not in decl.resumes_from:
         return f"version {decl.version} does not resume from version {saved}"
     declared = {s.id for s in decl.steps}
     rows = conn.execute(
         "SELECT DISTINCT step FROM step_results WHERE job_id = ? AND generation = ? ORDER BY step",
-        (job_id, generation),
+        (task_id, generation),
     ).fetchall()
     gone = [str(r[0]) for r in rows if str(r[0]) not in declared]
     if gone:
         return f"version {decl.version} no longer has steps {gone} that hold saved results"
-    unrun = _unrun_before_cursor(conn, job_id, decl, saved)
+    unrun = _unrun_before_cursor(conn, task_id, decl, saved)
     if unrun is not None:
         return unrun
     try:
-        decl.validate_inputs(json.loads(store.job(conn, job_id)["inputs_json"]))
+        decl.validate_inputs(json.loads(store.task(conn, task_id)["inputs_json"]))
     except ValueError as exc:
         return f"version {decl.version} refuses the job's inputs: {exc}"
     return None
 
 
-def _unrun_before_cursor(conn: sqlite3.Connection, job_id: int, decl: KindDecl, saved: int = NEVER_BOUND) -> str | None:
+def _unrun_before_cursor(
+    conn: sqlite3.Connection, task_id: int, decl: KindDecl, saved: int = NEVER_BOUND
+) -> str | None:
     """Resuming at the cursor skips every step ordered before it, so each must already hold a result.
 
     A new version that adds a step before the job's cursor would otherwise
@@ -86,13 +88,13 @@ def _unrun_before_cursor(conn: sqlite3.Connection, job_id: int, decl: KindDecl, 
     the kind declares that a job saved before it goes on without it, and its
     later steps read no result of it (2026-12-13).
     """
-    cursor = store.job(conn, job_id)["cursor_step"]
+    cursor = store.task(conn, task_id)["cursor_step"]
     if cursor is None:
         return None  # the walk starts from the first step and runs whatever has no result
     if cursor and cursor not in decl.order:
         return f"version {decl.version} no longer has the step {cursor!r} the job stands at"
     before = decl.order if not cursor else decl.order[: decl.order.index(cursor)]
-    held = {str(r[0]) for r in conn.execute("SELECT DISTINCT step FROM step_results WHERE job_id = ?", (job_id,))}
+    held = {str(r[0]) for r in conn.execute("SELECT DISTINCT step FROM step_results WHERE job_id = ?", (task_id,))}
     since = {s.id: s.since for s in decl.steps}
     added = {s for s in before if saved != NEVER_BOUND and since.get(s, 1) > saved}
     missing = [s for s in before if s not in held and s not in added]
@@ -101,19 +103,19 @@ def _unrun_before_cursor(conn: sqlite3.Connection, job_id: int, decl: KindDecl, 
     return None
 
 
-def on_kind_missing(rt: Runtime, job_id: int, epoch: int) -> None:
+def on_kind_missing(rt: Runtime, task_id: int, epoch: int) -> None:
     """At claim, the job's kind has no loadable declaration: help with ``kind_missing`` at the job's
     cursor step (None when it never reached one). The job keeps its state until claimed (risk 6).
     """
     now = rt.now()
     with rt.store.tx() as conn:
-        store.fence(conn, job_id, epoch)
-        kind = str(store.job(conn, job_id)["kind"])
+        store.fence(conn, task_id, epoch)
+        kind = str(store.task(conn, task_id)["kind"])
         help.open_help(
             rt,
             conn,
-            job_id,
-            step=_cursor_step(conn, job_id),
+            task_id,
+            step=_cursor_step(conn, task_id),
             stop_code="kind_missing",
             tried=f"no loadable declaration for kind {kind!r}",
             now=now,
@@ -121,7 +123,7 @@ def on_kind_missing(rt: Runtime, job_id: int, epoch: int) -> None:
         )
 
 
-def _cursor_step(conn: sqlite3.Connection, job_id: int) -> str | None:
+def _cursor_step(conn: sqlite3.Connection, task_id: int) -> str | None:
     """The step the job stands at; None before its first step and after its last."""
-    cursor = store.job(conn, job_id)["cursor_step"]
+    cursor = store.task(conn, task_id)["cursor_step"]
     return str(cursor) if cursor else None

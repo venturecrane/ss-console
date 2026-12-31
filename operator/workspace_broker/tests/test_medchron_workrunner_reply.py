@@ -70,17 +70,17 @@ def _box() -> FakeMailbox:
     return box
 
 
-def _send(broker, job: str, words: str) -> dict:
-    binding = {"kind": "medchron_job", "job_id": job}
+def _send(broker, task: str, words: str) -> dict:
+    binding = {"kind": "medchron_task", "task_id": task}
     return _call(broker, "msgraph_reply_bound", binding, payload={"comment": words}, session_id="sess-1")
 
 
 def test_the_work_runners_delivery_is_bound_with_codes_words_on_an_observe_seat(tmp_path: Path) -> None:
     task = _delivered(tmp_path)
     row = _ledger(tmp_path).read(task)
-    assert reply_text.code_sent("medchron_job", row)
-    assert fixed_wording.render("medchron_job", row, {}) == [EXPECTED_NEW]
-    bound = _call(_broker(tmp_path, _box()), "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
+    assert reply_text.code_sent("medchron_task", row)
+    assert fixed_wording.render("medchron_task", row, {}) == [EXPECTED_NEW]
+    bound = _call(_broker(tmp_path, _box()), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
     assert bound["fixed_wording"] == [EXPECTED_NEW]
 
 
@@ -97,7 +97,7 @@ def test_its_one_reply_is_codes_words_and_a_second_send_is_refused(tmp_path: Pat
 
 def test_an_update_from_the_workspace_says_the_chronology_was_updated(tmp_path: Path) -> None:
     task = _delivered(tmp_path, update=True)
-    text = fixed_wording.render("medchron_job", _ledger(tmp_path).read(task), {})[0]
+    text = fixed_wording.render("medchron_task", _ledger(tmp_path).read(task), {})[0]
     assert text.startswith("The chronology for matter 900201 was updated in its own folder")
     assert '"Doe Medical Chronology.docx"' in text and "$" not in text
 
@@ -107,17 +107,17 @@ def test_an_old_route_delivery_is_unchanged(tmp_path: Path) -> None:
     model reply into a refusal, and add the workspace's lines to its words."""
     task = _delivered(tmp_path, by=None)
     row = _ledger(tmp_path).read(task)
-    assert not reply_text.code_sent("medchron_job", row)
-    text = fixed_wording.render("medchron_job", row, {})[0]
+    assert not reply_text.code_sent("medchron_task", row)
+    text = fixed_wording.render("medchron_task", row, {})[0]
     assert "Files filed in that folder" not in text and "Rows" not in text
-    bound = _call(_broker(tmp_path, _box()), "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
+    bound = _call(_broker(tmp_path, _box()), "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
     assert "fixed_wording" not in bound
     assert _send(_broker(tmp_path, _box()), task, "Received.")["recipients"] == [ADMIN]
 
 
 def test_a_hand_delivery_by_smd_is_not_code_sent(tmp_path: Path) -> None:
     task = _delivered(tmp_path, by="smd")
-    assert not reply_text.code_sent("medchron_job", _ledger(tmp_path).read(task))
+    assert not reply_text.code_sent("medchron_task", _ledger(tmp_path).read(task))
 
 
 def test_the_status_read_marks_only_the_work_runners_delivery(tmp_path: Path) -> None:
@@ -140,6 +140,6 @@ def test_a_record_without_the_counts_omits_their_sentences(tmp_path: Path) -> No
         {"documents": 1, "pages": 9, "cents": 5, "folder_id": "f", "covered": {"covered": [], "uncovered": []},
          "delivery": {"files": FILES[:1], "by": "workrunner"}},
     )  # fmt: skip
-    text = fixed_wording.render("medchron_job", _ledger(tmp_path).read(task), {})[0]
+    text = fixed_wording.render("medchron_task", _ledger(tmp_path).read(task), {})[0]
     assert text.endswith('Files filed in that folder: 1. The chronology is "Doe Medical Chronology.docx".')
     assert "review notes" not in text

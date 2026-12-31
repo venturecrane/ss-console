@@ -130,19 +130,19 @@ def _held(ws: dict[str, str], got: dict[str, Any], since: datetime, hold: str) -
         f"read, as {hold} says. Saving by hand is refused at the same place. The request goes on by itself once the "
         f"seat allows saves and the task about it in that workspace's ~/inbox (ops {ws['slug']}) is ended."
     )
-    return wh.item(ws["seat"], STALLED_KIND, f"{ws['app']}:{got['row']}", since, what, todo, job=got["row"])
+    return wh.item(ws["seat"], STALLED_KIND, f"{ws['app']}:{got['row']}", since, what, todo, task=got["row"])
 
 
 def _paused(ws: dict[str, str], got: dict[str, Any], since: datetime) -> wh.Item:
     what = f"Request {got['row']} on the ops workspace {ws['app']}: "
     key = f"{ws['app']}:{got['row']}"
-    return paused_wh.waits(wh.item(ws["seat"], STALLED_KIND, key, since, what, "", job=got["row"]))
+    return paused_wh.waits(wh.item(ws["seat"], STALLED_KIND, key, since, what, "", task=got["row"]))
 
 
 def once(found: list[wh.Item]) -> list[wh.Item]:
     """``found`` with one line for a job both the seat's reading and the workspace's list: the workspace's."""
-    ours = {i.job for i in found if i.kind in (GIVEN_KIND, STALLED_KIND)}
-    return [i for i in found if not (i.kind in SEAT_KINDS and i.job in ours)]
+    ours = {i.task for i in found if i.kind in (GIVEN_KIND, STALLED_KIND)}
+    return [i for i in found if not (i.kind in SEAT_KINDS and i.task in ours)]
 
 
 def _stalled(ws: dict[str, str], got: dict[str, Any], since: datetime, waited: timedelta) -> wh.Item:
@@ -156,7 +156,7 @@ def _stalled(ws: dict[str, str], got: dict[str, Any], since: datetime, waited: t
         f"~/state/monitor/eight/{got['row']}, and ~/logs/monitor.log says what stopped it. Get it going again, or "
         "finish it by hand, and fix what stopped it."
     )
-    return wh.item(ws["seat"], STALLED_KIND, f"{ws['app']}:{got['row']}", since, what, todo, job=got["row"])
+    return wh.item(ws["seat"], STALLED_KIND, f"{ws['app']}:{got['row']}", since, what, todo, task=got["row"])
 
 
 def _given(ws: dict[str, str], got: dict[str, Any], since: datetime) -> Optional[wh.Item]:
@@ -175,7 +175,7 @@ def _given(ws: dict[str, str], got: dict[str, Any], since: datetime) -> Optional
         f"says why, and its record is ~/state/monitor/eight/{got['row']}. Finish the request if nobody has, and fix "
         "what stopped it."
     )
-    return wh.item(ws["seat"], GIVEN_KIND, f"{ws['app']}:{got['row']}", since, what, todo, job=got["row"])
+    return wh.item(ws["seat"], GIVEN_KIND, f"{ws['app']}:{got['row']}", since, what, todo, task=got["row"])
 
 
 __all__ = ["COMMAND", "GAP", "GIVEN_KIND", "STALLED_KIND", "UNMOVED_AFTER", "WITHIN", "gap", "items", "once", "parse"]

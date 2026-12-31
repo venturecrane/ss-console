@@ -40,7 +40,7 @@ TEXTS = {
 }
 
 
-def test_a_jobs_transcriptions_are_kept_and_the_next_job_reads_them_instead(tmp_path: Path) -> None:
+def test_a_tasks_transcriptions_are_kept_and_the_next_task_reads_them_instead(tmp_path: Path) -> None:
     store = PS.open_store(tmp_path / "store")
     records = _records(tmp_path)
     kept = PS.keep(_labelled(), lambda _r: dict(TEXTS), records, "M-100", store)
@@ -53,7 +53,7 @@ def test_a_jobs_transcriptions_are_kept_and_the_next_job_reads_them_instead(tmp_
     assert page["text"].startswith("HANDWRITING: yes\n") and page["matter_ids"] == ["M-100"], "the seat's raw form"
 
 
-def test_another_lanes_reading_of_the_same_bytes_is_read_in_the_kinds_own_form(tmp_path: Path) -> None:
+def test_another_work_kinds_reading_of_the_same_bytes_is_read_in_the_kinds_own_form(tmp_path: Path) -> None:
     """A variation the change was not built from: the page was read by the seat's own transcription, another method."""
     store = PS.open_store(tmp_path / "store")
     assert store.put(SHA, 1, "abcdef012345", "HANDWRITING: no\nKnee brace fitted.", "M-7", stop_reason="end_turn")

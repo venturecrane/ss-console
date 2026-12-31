@@ -255,13 +255,13 @@ def dealt_with(
     (``failing``), can be. ``ledger`` is the audit db's path. What cannot be read
     counts as no: the email is then tried again, and the gateway itself refuses a
     true duplicate."""
-    from shared import no_reply_handover, request_answers, request_cards, request_index
+    from shared import no_reply_handed, request_answers, request_cards, request_index
 
     at = datetime.fromtimestamp(now, tz=timezone.utc)
     internet_id = str(raw.get("internetMessageId") or "")
     try:
         listed = request_index.read_request(message_id, internet_id)
-        if listed and no_reply_handover.due(listed, at):
+        if listed and no_reply_handed.due(listed, at):
             return True  # the NO REPLY check's, handed over or about to be
         if not listed and not failing:
             return False
@@ -336,7 +336,7 @@ def _outage_card(
 
 
 def _card(vid: str, entry: dict[str, Any], said: str, now: datetime) -> dict:
-    from shared import no_reply_handover
+    from shared import no_reply_handed
     from shared import request_cards as rc
 
     since = datetime.fromtimestamp(float(entry["since"]), tz=timezone.utc)
@@ -347,7 +347,7 @@ def _card(vid: str, entry: dict[str, Any], said: str, now: datetime) -> dict:
         "subject": rc._clip(entry.get("subject"), 200) or "(no subject)",
         "request_text": said,
     }
-    return no_reply_handover.card({"vendor_message_id": vid}, base, received, now, held=False)
+    return no_reply_handed.card({"vendor_message_id": vid}, base, received, now, held=False)
 
 
 __all__ = [

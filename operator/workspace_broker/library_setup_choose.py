@@ -164,7 +164,7 @@ def _insert_accept(
     record = {
         "kind": TASK_KIND,
         "mode": "accept",
-        "job_id": task_id,
+        "task_id": task_id,
         "parent_id": parent["id"],
         "setup_kind": kind,
         "document_class": kind,
@@ -317,10 +317,10 @@ def _record(
             task_ids.append(_insert_accept(db, row, kind, choice, env, live))
             parts.append((kind, choice["n"]))
             if live:
-                audit("LIBRARY_SETUP_CHOSEN", {"job_id": task_ids[-1], "parent_id": row["id"], "n": choice["n"]})
+                audit("LIBRARY_SETUP_CHOSEN", {"task_id": task_ids[-1], "parent_id": row["id"], "n": choice["n"]})
     out: dict[str, Any] = {"ok": True, "accepted": bool(parts), "live": live, "job_ids": task_ids}
     if task_ids:
-        out["job_id"] = task_ids[0]
+        out["task_id"] = task_ids[0]
     if not live:
         return out
     if point:
@@ -395,7 +395,7 @@ def _contract(request: dict[str, Any]) -> str:
 
 def accept_submit(store: Any, db: SetupLedger, request: dict[str, Any]) -> dict[str, Any]:
     """Root only: spool the made file's acceptance for the root writer."""
-    row = db.read(str(request.get("job_id") or ""))
+    row = db.read(str(request.get("task_id") or ""))
     if row is None or row.get("mode") != "accept" or row.get("state") != "running":
         raise ValueError("library_setup_accept_submit names no running accept job")
     if store is None:
@@ -414,10 +414,10 @@ def accept_submit(store: Any, db: SetupLedger, request: dict[str, Any]) -> dict[
     return {"ok": True, "run_id": run_id}
 
 
-def _set_run(db: SetupLedger, job_id: str, run_id: str) -> None:
+def _set_run(db: SetupLedger, task_id: str, run_id: str) -> None:
     conn = db._connect()
     try:
-        conn.execute("UPDATE library_setup_tasks SET run_id=? WHERE id=?", (run_id, job_id))
+        conn.execute("UPDATE library_setup_tasks SET run_id=? WHERE id=?", (run_id, task_id))
         conn.commit()
     finally:
         conn.close()
@@ -425,7 +425,7 @@ def _set_run(db: SetupLedger, job_id: str, run_id: str) -> None:
 
 def accept_status(store: Any, db: SetupLedger, request: dict[str, Any]) -> dict[str, Any]:
     """Root only: the intake's answer for the job's run (one-shot, as every run's)."""
-    row = db.read(str(request.get("job_id") or ""))
+    row = db.read(str(request.get("task_id") or ""))
     if row is None or not row.get("run_id") or store is None:
         raise ValueError("library_setup_accept_status names no spooled accept job")
     try:

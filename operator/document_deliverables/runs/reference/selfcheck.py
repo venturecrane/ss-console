@@ -153,7 +153,7 @@ def cmd_serve(state: Path) -> int:
             say(MARKER)
 
     rt.hooks = Hooks(before_ctx_reply=on_ctx)
-    job_id = intake.submit(
+    task_id = intake.submit(
         rt.store,
         rt.registry,
         kind=SERVE_KIND,
@@ -164,12 +164,12 @@ def cmd_serve(state: Path) -> int:
         submit_key=SERVE_KEY,
     )
     runner = Runner(rt)
-    say(f"serving job {job_id}; recovered {runner.start()}")
+    say(f"serving job {task_id}; recovered {runner.start()}")
     ended = False
     try:
         while True:
             runner.tick()
-            state_now = str(store.job(rt.store.conn, job_id)["state"])
+            state_now = str(store.task(rt.store.conn, task_id)["state"])
             if not ended and state_now in states.TERMINAL and runner.idle():
                 ended = True
                 say(f"ended {state_now}")
@@ -191,17 +191,17 @@ def verify_problems(state: Path) -> list[str]:
         found = db.execute("SELECT id, state FROM jobs WHERE submit_key = ?", (SERVE_KEY,)).fetchone()
         if found is None:
             return ["no served job in this state directory"]
-        job_id, ending = int(found[0]), str(found[1])
+        task_id, ending = int(found[0]), str(found[1])
         out = [] if ending == "finished" else [f"the job is {ending}, not finished"]
         attempts = db.execute(
-            "SELECT outcome FROM attempts WHERE job_id = ? AND step = ? ORDER BY id", (job_id, LONG_STEP)
+            "SELECT outcome FROM attempts WHERE job_id = ? AND step = ? ORDER BY id", (task_id, LONG_STEP)
         ).fetchall()
         if not any(a[0] is None for a in attempts[:-1]) or attempts[-1:] != [("done",)]:
             out.append(f"the long step was not killed mid-way and then done: attempts {[a[0] for a in attempts]}")
-        evs = [r[0] for r in db.execute("SELECT type FROM events WHERE job_id = ? ORDER BY id", (job_id,))]
+        evs = [r[0] for r in db.execute("SELECT type FROM events WHERE job_id = ? ORDER BY id", (task_id,))]
         if "recovered" not in evs:
             out.append("no restart recovered the job")
-        prefix = f"{job_id}:%"
+        prefix = f"{task_id}:%"
         sent = sdb.execute(
             "SELECT which, COUNT(*) FROM responder_sent WHERE idem_key LIKE ? GROUP BY idem_key ORDER BY MIN(seq)",
             (prefix,),

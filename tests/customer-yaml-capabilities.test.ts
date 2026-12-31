@@ -82,7 +82,7 @@ describe.each(SEATS)('seat %s', (slug) => {
     const py = JSON.parse(
       python(
         PY_PRELUDE +
-          'd = json.load(sys.stdin)\nprint(json.dumps({"lanes": c.authored_lanes(d), "smokeball": c.authors_connector(d, "smokeball")}))',
+          'd = json.load(sys.stdin)\nprint(json.dumps({"lanes": c.authored_work_kinds(d), "smokeball": c.authors_connector(d, "smokeball")}))',
         JSON.stringify(doc)
       )
     )

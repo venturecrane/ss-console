@@ -93,7 +93,7 @@ def _litigation(row: dict[str, Any]) -> str | None:
     return None
 
 
-_CLASSIFIERS = {"drafting_job": _drafting, "litigation_job": _litigation}
+_CLASSIFIERS = {"drafting_task": _drafting, "litigation_task": _litigation}
 
 
 def stop_class(kind: str, row: dict[str, Any] | None) -> str | None:

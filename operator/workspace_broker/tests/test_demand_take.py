@@ -15,8 +15,8 @@ HOLD = "task_for_workspace: demand-letter-drafter"
 TAKEN = "workrunner: taken by the firm's workspace (demand-letter-drafter)"
 
 
-def _record(broker, job: str, state: str, **fields):
-    return call(broker, "demand_task_record", uid=0, job_id=job, state=state, fields=fields)
+def _record(broker, task: str, state: str, **fields):
+    return call(broker, "demand_task_record", uid=0, task_id=task, state=state, fields=fields)
 
 
 def _last_meta(db: str) -> dict:
@@ -29,7 +29,7 @@ def _last_meta(db: str) -> dict:
 
 def test_the_wait_the_take_its_progress_and_its_release_each_have_their_own_row(seat) -> None:
     broker, db, *_ = seat
-    task = submit(broker)["job_id"]
+    task = submit(broker)["task_id"]
     _record(broker, task, "submitted", reason=HOLD)  # the lane gate's note (tasks/work_kind_proof.py admits)
     _record(broker, task, "running", reason=TAKEN)  # the take
     _record(broker, task, "running", stage="bills", cents=120)  # a progress note with the cost so far
@@ -47,7 +47,7 @@ def test_the_wait_the_take_its_progress_and_its_release_each_have_their_own_row(
 
 def test_the_release_edge_is_refused_for_a_demand_the_old_lane_runs(seat) -> None:
     broker, db, *_ = seat
-    task = submit(broker)["job_id"]
+    task = submit(broker)["task_id"]
     _record(broker, task, "running")  # the seat's own route claimed it: no workrunner reason
     with pytest.raises(ValueError, match="illegal transition running -> submitted"):
         _record(broker, task, "submitted", reason=HOLD)
@@ -59,7 +59,7 @@ def test_the_release_edge_is_refused_for_a_demand_the_old_lane_runs(seat) -> Non
 
 def test_a_release_must_return_the_demand_to_its_wait_note(seat) -> None:
     broker, *_ = seat
-    task = submit(broker)["job_id"]
+    task = submit(broker)["task_id"]
     _record(broker, task, "running", reason=TAKEN)
     with pytest.raises(ValueError, match="task_for_workspace"):
         _record(broker, task, "submitted", reason="workspace gave it back")

@@ -48,6 +48,7 @@ from typing import Any, Optional
 
 from bin.lib import miss_fixes as mf
 from bin.lib import miss_signature as ms
+from bin.lib.seat_names import kept_code
 from bin.lib.miss_derive import Pass
 
 
@@ -57,7 +58,7 @@ class State:
     asked: set[str] = field(default_factory=set)
     #: job id -> {"kind", "request", "at", "stage:<event>|<code>", "release:<event>|<code>"}:
     #: codes and ids only.
-    jobs: dict[str, dict[str, str]] = field(default_factory=dict)
+    tasks: dict[str, dict[str, str]] = field(default_factory=dict)
 
     @classmethod
     def load(cls, path: Path) -> "State":
@@ -66,13 +67,13 @@ class State:
         except (OSError, ValueError):
             return cls()
         raw = doc.get("jobs") if isinstance(doc.get("jobs"), dict) else {}
-        jobs = {str(j): {k: str(v) for k, v in e.items() if k in TASK_FIELDS or str(k).startswith((STAGE_OF, RELEASE_OF))}
+        tasks = {str(j): {k: str(v) for k, v in e.items() if k in TASK_FIELDS or str(k).startswith((STAGE_OF, RELEASE_OF))}
                 for j, e in raw.items() if isinstance(e, dict)}  # fmt: skip
-        return cls(set(doc.get("seen") or []), set(doc.get("asked") or []), jobs)
+        return cls(set(doc.get("seen") or []), set(doc.get("asked") or []), tasks)
 
     def save(self, path: Path) -> None:
         tmp = path.with_suffix(".tmp")
-        doc = {"seen": sorted(self.seen), "asked": sorted(self.asked), "jobs": self.jobs}
+        doc = {"seen": sorted(self.seen), "asked": sorted(self.asked), "jobs": self.tasks}
         tmp.write_text(json.dumps(doc, sort_keys=True), encoding="utf-8")
         tmp.replace(path)
 
@@ -83,22 +84,22 @@ class State:
         loses rows (the SUBMITTED that names the kind, the PROGRESS that names
         the stage), never gains them. Entries older than :data:`JOB_KEEP_DAYS`
         are dropped."""
-        if not m.job:
+        if not m.task:
             return m
-        was = self.jobs.get(m.job, {})
-        at = f"{STAGE_OF}{m.event}|{m.code}"
+        was = self.tasks.get(m.task, {})
+        at = f"{STAGE_OF}{m.event}|{kept_code(m.code)}"
         kind = was.get("kind") or m.kind
         request = was.get("request") or m.request
         stage = was.get(at) or m.stage
-        rel_at = f"{RELEASE_OF}{m.event}|{m.code}"
+        rel_at = f"{RELEASE_OF}{m.event}|{kept_code(m.code)}"
         first = was.get(rel_at) or (m.release if m.release != ms.UNKNOWN_RELEASE else "")
         entry = {**was, "kind": kind, "request": request, at: stage, rel_at: first, "at": now.strftime("%Y-%m-%d")}
-        self.jobs[m.job] = {k: v for k, v in entry.items() if v}
+        self.tasks[m.task] = {k: v for k, v in entry.items() if v}
         return replace(m, kind=kind, stage=stage, request=request)
 
     def prune(self, now: datetime) -> None:
         cut = (now - timedelta(days=TASK_KEEP_DAYS)).strftime("%Y-%m-%d")
-        self.jobs = {j: e for j, e in self.jobs.items() if e.get("at", "") >= cut}
+        self.tasks = {j: e for j, e in self.tasks.items() if e.get("at", "") >= cut}
 
     def count(self, m: ms.Miss) -> bool:
         """True once per (job, event, code), and once more per later release it
@@ -108,7 +109,7 @@ class State:
         if key not in self.seen:
             self.seen.add(key)
             return True
-        first = self.jobs.get(m.job, {}).get(f"{RELEASE_OF}{m.event}|{m.code}", "")
+        first = self.tasks.get(m.task, {}).get(f"{RELEASE_OF}{m.event}|{kept_code(m.code)}", "")
         if m.release in (ms.UNKNOWN_RELEASE, first):
             return False
         again = f"{key}|{m.release}"
@@ -138,15 +139,15 @@ class Seat:
 def miss_key(m: ms.Miss) -> str:
     """Counted once per job, event and code (review r30 M1): kind, stage and sub
     are read from rows a sliding window can lose, so they are not in the key."""
-    return f"{m.job or m.request or m.at}|{m.event}|{m.code}"
+    return f"{m.task or m.request or m.at}|{m.event}|{kept_code(m.code)}"
 
 
 def _queue(queue: list[dict[str, Any]], op: str, seat: str, m: ms.Miss) -> None:
-    item = {"op": op, "seat": seat, "lane": m.lane, "job": m.job}
+    item = {"op": op, "seat": seat, "lane": m.work_kind, "job": m.task}
     if op == "save":
         item.update({"kind": m.kind, "event": m.event, "stage": m.stage, "code": m.code, "sub": m.sub,
                      "release": m.release})  # fmt: skip
-    if m.job and item not in queue:
+    if m.task and item not in queue:
         queue.append(item)
 
 
@@ -171,7 +172,7 @@ class Run:
         rep = reports.get(m.slug)
         if rep is None:
             rep = reports[m.slug] = mf.Report.of(m)
-            rep.status = "open" if self.reg.known(m.lane, m.code, m.sub) else "new"
+            rep.status = "open" if self.reg.known(m.work_kind, m.code, m.sub) else "new"
             self._bump("opened")
             if rep.status == "new":
                 self._bump("new_cause")
@@ -180,21 +181,21 @@ class Run:
         rep.count += 1
         if seat not in rep.seats:
             rep.seats.append(seat)
-        if m.job and m.job not in rep.jobs:
-            rep.jobs.append(m.job)
+        if m.task and m.task not in rep.tasks:
+            rep.tasks.append(m.task)
         rep.release = m.release if mf.LINE["release"].match(m.release) else ms.UNKNOWN_RELEASE
         fix = self.fix(m.slug)
         if fix and ms.contains(self.git, fix, m.release) is True:
             rep.status = "recurred"
             rep.fixed_in = fix
             self._bump("recurred")
-        if m.job:
+        if m.task:
             _queue(self.queue, "save", seat, m)
-            rep.replay = f"ops-case-replay {m.lane} {m.job}" if self.reg.replay_for(m) else "none"
+            rep.replay = f"ops-case-replay {m.work_kind} {m.task}" if self.reg.replay_for(m) else "none"
 
     def known(self, rep: mf.Report) -> bool:
         sig = {k: ("" if v == ms.EMPTY else v) for k, v in rep.sig.items()}
-        return self.reg.known(sig.get("lane", ""), sig.get("code", ""), sig.get("sub", ""))
+        return self.reg.known(sig.get("work_kind", ""), sig.get("code", ""), sig.get("sub", ""))
 
     def settle(self, rep: mf.Report) -> None:
         """Status from the fix, for a report this run did not mark recurred."""
@@ -211,12 +212,12 @@ class Run:
         """Replay the report's cases once its fix is in a seat's release."""
         if not rep.fixed_in or rep.replay == "none":
             return
-        work_kind = rep.sig["lane"]
+        work_kind = rep.sig["work_kind"]
         for seat in rep.seats:
             s = seats.get(seat)
             if s is None or ms.contains(self.git, rep.fixed_in, s.release) is not True:
                 continue
-            for task in rep.jobs:
+            for task in rep.tasks:
                 key = f"{task}@{rep.fixed_in}"
                 if key not in self.state.asked:
                     self.state.asked.add(key)
@@ -237,7 +238,9 @@ class Run:
                 on_fix.append(code)
         replay_ok = "0" in on_fix and "1" not in on_fix
         real_ok = any(
-            p.lane == rep.sig["lane"] and p.kind == rep.sig["kind"] and ms.contains(self.git, fix, p.release) is True
+            p.work_kind == rep.sig["work_kind"]
+            and p.kind == rep.sig["kind"]
+            and ms.contains(self.git, fix, p.release) is True
             for seat in rep.seats
             for p in seats[seat].passes
         )
@@ -251,7 +254,7 @@ def fold_results(reports: dict[str, mf.Report], results: list[dict[str, Any]]) -
         if not task or not isinstance(code, int) or not mf.LINE["release"].match(rel):
             continue
         for rep in reports.values():
-            if task in rep.jobs:
+            if task in rep.tasks:
                 rep.replayed[task] = f"{code}@{rel}"
 
 
@@ -280,7 +283,7 @@ def run_once(
         run.settle(rep)
         run.ask_replays(rep, seats)
         rep.queued = [f"{q['op']}:{q['job']}(waiting-on-workspace)" for q in queue
-                      if q.get("job") in rep.jobs and q.get("op") in ("save", "replay")]  # fmt: skip
+                      if q.get("job") in rep.tasks and q.get("op") in ("save", "replay")]  # fmt: skip
     for slug, rep in list(reports.items()):
         if run.closable(rep, seats):
             mf.remove(fixes, rep)

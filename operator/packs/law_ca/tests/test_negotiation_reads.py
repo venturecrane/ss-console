@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from packs.law_ca.negotiation import job, reads
+from packs.law_ca.negotiation import task, reads
 from document_deliverables.runs.core import declaration
 
 KIND = Path(__file__).resolve().parents[1] / "kinds" / "negotiation_offers"
@@ -54,11 +54,11 @@ def test_what_is_not_the_lists_asked_for_is_no_answer(raw: Any) -> None:
 def test_the_kind_declares_its_cap_its_stops_and_its_one_effect() -> None:
     decl = declaration.load(KIND / "kind.toml")
     assert decl.cap_micros == 10_000_000
-    assert {job.WORK_FAILED, job.OVER_CAP, "brief_version_unknown"} <= set(decl.stops)
+    assert {task.WORK_FAILED, task.OVER_CAP, "brief_version_unknown"} <= set(decl.stops)
     assert [s.id for s in decl.steps] == ["documents", "read", "stage"]
-    assert [(s.id, s.effects) for s in decl.steps if s.effects] == [("stage", (job.STAGE,))]
+    assert [(s.id, s.effects) for s in decl.steps if s.effects] == [("stage", (task.STAGE,))]
 
 
 def test_the_one_brief_kept_is_the_one_planned_with_and_names_the_file_code_reads() -> None:
-    assert sorted(p.name for p in job.BRIEF_DIR.iterdir()) == [f"read_{job.BRIEFS}.txt", "sift_v1.txt"]
-    assert f"{{out_dir}}/{job.ANSWER}" in (job.BRIEF_DIR / f"read_{job.BRIEFS}.txt").read_text()
+    assert sorted(p.name for p in task.BRIEF_DIR.iterdir()) == [f"read_{task.BRIEFS}.txt", "sift_v1.txt"]
+    assert f"{{out_dir}}/{task.ANSWER}" in (task.BRIEF_DIR / f"read_{task.BRIEFS}.txt").read_text()

@@ -65,7 +65,7 @@ function body(overrides: Record<string, unknown> = {}): Record<string, unknown> 
     replies: 1,
     refused: 0,
     failed: 0,
-    job: null,
+    task: null,
     ...overrides,
   }
 }
@@ -100,7 +100,7 @@ describe('parseRequestCard: the wire contract', () => {
     ['tools', { tools: ['Bad Token'] }],
     ['tools', { tools: Array.from({ length: 41 }, (_, i) => `t${i}`) }],
     ['refused', { refused: '0' }],
-    ['job', { job: { lane: 'demand', state: 'delivered', reason: null } }], // task on a reply card
+    ['task', { task: { work_kind: 'demand', state: 'delivered', reason: null } }], // task on a reply card
     ['request_opening', { request_opening: 42 }],
     ['could_not', { could_not: 'the Testclient records' }], // never free text
     ['could_not', { could_not: 7 }],
@@ -120,11 +120,11 @@ describe('parseRequestCard: the wire contract', () => {
     const base = { card_key: `${HASH}:job_done`, kind: 'job_done' }
     expect(parseRequestCard(body(base)).ok).toBe(false)
     const ok = parseRequestCard(
-      body({ ...base, job: { lane: 'medchron', state: 'failed', reason: 'ocr_timeout' } })
+      body({ ...base, task: { work_kind: 'medchron', state: 'failed', reason: 'ocr_timeout' } })
     )
     expect(ok.ok).toBe(true)
     const badReason = parseRequestCard(
-      body({ ...base, job: { lane: 'medchron', state: 'failed', reason: 'free text here' } })
+      body({ ...base, task: { work_kind: 'medchron', state: 'failed', reason: 'free text here' } })
     )
     expect(badReason.ok).toBe(false)
   })
@@ -132,17 +132,17 @@ describe('parseRequestCard: the wire contract', () => {
   it('a job_done key may carry its task ending, so a resumed task cards again', () => {
     // FALSIFIER: the pre-fix key pattern (`<hash>:job_done` only) refuses these,
     // and a resumed task's real ending never reaches SMD.
-    const job = { lane: 'demand', state: 'delivered', reason: null }
+    const task = { work_kind: 'demand', state: 'delivered', reason: null }
     for (const ending of ['delivered-2', 'failed-1', 'held-12']) {
       const r = parseRequestCard(
-        body({ card_key: `${HASH}:job_done:${ending}`, kind: 'job_done', job })
+        body({ card_key: `${HASH}:job_done:${ending}`, kind: 'job_done', task })
       )
       expect(r.ok).toBe(true)
       if (r.ok) expect(r.card.cardKey.split(':')[0]).toBe(HASH)
     }
     for (const bad of ['running-1', 'delivered-0', 'delivered-x', 'delivered-12345', 'delivered']) {
       const r = parseRequestCard(
-        body({ card_key: `${HASH}:job_done:${bad}`, kind: 'job_done', job })
+        body({ card_key: `${HASH}:job_done:${bad}`, kind: 'job_done', task })
       )
       expect(r.ok).toBe(false)
     }
@@ -150,8 +150,8 @@ describe('parseRequestCard: the wire contract', () => {
 
   it('a held_reply card carries the requester words and a HELD task, and nothing else does (0136)', () => {
     // FALSIFIER: before 0136 the kind is refused outright; a held_reply whose
-    // task is delivered, or that names no task, is refused on `job`.
-    const held = { lane: 'medchron', state: 'held', reason: 'identity', id: HELD }
+    // task is delivered, or that names no task, is refused on `task`.
+    const held = { work_kind: 'medchron', state: 'held', reason: 'identity', id: HELD }
     const r = parseRequestCard(heldReplyBody())
     expect(r.ok).toBe(true)
     if (r.ok) {
@@ -166,9 +166,9 @@ describe('parseRequestCard: the wire contract', () => {
       })
     }
     const bad = [
-      heldReplyBody({ job: null }),
-      heldReplyBody({ job: { ...held, state: 'delivered' } }),
-      heldReplyBody({ job: { ...held, id: 'not-a-ulid' } }),
+      heldReplyBody({ task: null }),
+      heldReplyBody({ task: { ...held, state: 'delivered' } }),
+      heldReplyBody({ task: { ...held, id: 'not-a-ulid' } }),
       body({ card_key: `${HASH}:held_reply` }), // kind replied, key held_reply
     ]
     for (const b of bad) expect(parseRequestCard(b).ok).toBe(false)
@@ -179,7 +179,7 @@ describe('parseRequestCard: the wire contract', () => {
       body({
         card_key: `${HASH}:job_done`,
         kind: 'job_done',
-        job: { lane: 'medchron', state: 'held', reason: null },
+        task: { work_kind: 'medchron', state: 'held', reason: null },
       })
     )
     expect(done.ok && done.card.task?.id).toBeNull()
@@ -189,13 +189,16 @@ describe('parseRequestCard: the wire contract', () => {
     // FALSIFIER: drop `kind` from parseTask and the first card's taskKind is
     // undefined, so recordCard writes NULL and `.claude/bin/kinds` cannot count kinds.
     const base = { card_key: `${HASH}:job_done:delivered-1`, kind: 'job_done' }
-    const job = { lane: 'drafting', state: 'delivered', reason: null }
-    const named = parsed({ ...base, job: { ...job, kind: 'document-drafter.discovery_response' } })
+    const task = { work_kind: 'drafting', state: 'delivered', reason: null }
+    const named = parsed({
+      ...base,
+      task: { ...task, kind: 'document-drafter.discovery_response' },
+    })
     expect(named.task?.taskKind).toBe('document-drafter.discovery_response')
-    expect(parsed({ ...base, job }).task?.taskKind).toBeNull()
-    expect(parsed({ ...base, job: { ...job, kind: null } }).task?.taskKind).toBeNull()
-    // An unknown extra field in `job` is ignored, as before.
-    expect(parsed({ ...base, job: { ...job, attempt_note: 'anything' } }).task).toEqual({
+    expect(parsed({ ...base, task }).task?.taskKind).toBeNull()
+    expect(parsed({ ...base, task: { ...task, kind: null } }).task?.taskKind).toBeNull()
+    // An unknown extra field in `task` is ignored, as before.
+    expect(parsed({ ...base, task: { ...task, attempt_note: 'anything' } }).task).toEqual({
       workKind: 'drafting',
       state: 'delivered',
       reason: null,
@@ -203,9 +206,9 @@ describe('parseRequestCard: the wire contract', () => {
       taskKind: null,
     })
     for (const bad of ['Document Drafter', 'a'.repeat(65), `x.${'y'.repeat(41)}`, '', 7, {}]) {
-      const r = parseRequestCard(body({ ...base, job: { ...job, kind: bad } }))
+      const r = parseRequestCard(body({ ...base, task: { ...task, kind: bad } }))
       expect(r.ok).toBe(false)
-      if (!r.ok) expect(r.field).toBe('job')
+      if (!r.ok) expect(r.field).toBe('task')
     }
   })
 
@@ -228,19 +231,19 @@ function heldReplyBody(overrides: Record<string, unknown> = {}): Record<string, 
     request_opening: WROTE,
     tools: [],
     replies: 0,
-    job: { lane: 'medchron', state: 'held', reason: 'identity', id: HELD },
+    task: { work_kind: 'medchron', state: 'held', reason: 'identity', id: HELD },
     ...overrides,
   })
 }
-function laneBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+function waitingBody(overrides: Record<string, unknown> = {}): Record<string, unknown> {
   return body({
     card_key: `${HASH}:lane_unproven:document-drafter.discovery_set`,
     kind: 'lane_unproven',
     reply_opening: null,
-    lane: {
+    work_kind: {
       key: 'document-drafter.discovery_set',
-      job_lane: 'drafting',
-      held_job: HELD,
+      task_work_kind: 'drafting',
+      held_task: HELD,
       why: 'never_proven',
     },
     ...overrides,
@@ -321,8 +324,8 @@ describe('tasksQueued', () => {
 })
 
 describe('parseRequestCard: the lane_unproven card (0125)', () => {
-  it('accepts a held-job card and an in-turn first-use card', () => {
-    const held = parseRequestCard(laneBody())
+  it('accepts a held-task card and an in-turn first-use card', () => {
+    const held = parseRequestCard(waitingBody())
     expect(held.ok && held.card.unproven).toEqual({
       taskKind: 'document-drafter.discovery_set',
       workKind: 'drafting',
@@ -330,9 +333,14 @@ describe('parseRequestCard: the lane_unproven card (0125)', () => {
       why: 'never_proven',
     })
     const inTurn = parseRequestCard(
-      laneBody({
+      waitingBody({
         card_key: `${HASH}:lane_unproven:file-work-requests`,
-        lane: { key: 'file-work-requests', job_lane: null, held_job: null, why: 'never_proven' },
+        work_kind: {
+          key: 'file-work-requests',
+          task_work_kind: null,
+          held_task: null,
+          why: 'never_proven',
+        },
       })
     )
     expect(inTurn.ok && inTurn.card.unproven?.heldTask).toBeNull()
@@ -343,14 +351,14 @@ describe('parseRequestCard: the lane_unproven card (0125)', () => {
       'the key names a different kind of work',
       { card_key: `${HASH}:lane_unproven:demand-letter-drafter` },
     ],
-    ['no `lane` object', { lane: null }],
+    ['no `work_kind` object', { work_kind: null }],
     [
       'a task id that is not one',
       {
-        lane: {
+        work_kind: {
           key: 'document-drafter.discovery_set',
-          job_lane: 'drafting',
-          held_job: 'x',
+          task_work_kind: 'drafting',
+          held_task: 'x',
           why: 'never_proven',
         },
       },
@@ -358,10 +366,10 @@ describe('parseRequestCard: the lane_unproven card (0125)', () => {
     [
       'a held task with no kind of work',
       {
-        lane: {
+        work_kind: {
           key: 'document-drafter.discovery_set',
-          job_lane: null,
-          held_job: HELD,
+          task_work_kind: null,
+          held_task: HELD,
           why: 'never_proven',
         },
       },
@@ -369,22 +377,22 @@ describe('parseRequestCard: the lane_unproven card (0125)', () => {
     [
       'an unknown why',
       {
-        lane: {
+        work_kind: {
           key: 'document-drafter.discovery_set',
-          job_lane: 'drafting',
-          held_job: HELD,
+          task_work_kind: 'drafting',
+          held_task: HELD,
           why: 'because',
         },
       },
     ],
   ])('refuses %s', (_name, overrides) => {
-    const r = parseRequestCard(laneBody(overrides))
+    const r = parseRequestCard(waitingBody(overrides))
     expect(r.ok).toBe(false)
   })
 
   it('no other card kind may carry a kind of work', () => {
-    const r = parseRequestCard(body({ lane: laneBody().lane }))
-    expect(r.ok === false && r.field).toBe('lane')
+    const r = parseRequestCard(body({ work_kind: waitingBody().work_kind }))
+    expect(r.ok === false && r.field).toBe('work_kind')
   })
 })
 
@@ -411,7 +419,7 @@ describe('the email', () => {
     const task = parsed({
       card_key: `${HASH}:job_done`,
       kind: 'job_done',
-      job: { lane: 'demand', state: 'delivered', reason: null },
+      task: { work_kind: 'demand', state: 'delivered', reason: null },
       subject: 'z'.repeat(150),
     })
     const s = cardSubject(SLUG, task)
@@ -620,12 +628,20 @@ describe('POST /api/internal/operator-request-card', () => {
   describe("a card said in the Product Definition's words (0161)", () => {
     it('sent again after the seat is renamed is the same card: one row, one email', async () => {
       // FALSIFIER: drop the card_key rewrite in request-card-wire-names.ts and there are two of each.
-      expect((await post(laneBody())).status).toBe(200)
+      const before = waitingBody({
+        work_kind: undefined,
+        lane: {
+          key: 'document-drafter.discovery_set',
+          job_lane: 'drafting',
+          held_job: HELD,
+          why: 'never_proven',
+        },
+      })
+      expect((await post(before)).status).toBe(200)
       const [first] = await rows()
-      const again = laneBody({
+      const again = waitingBody({
         card_key: `${HASH}:task_for_workspace:document-drafter.discovery_set`,
         kind: 'task_for_workspace',
-        lane: undefined,
         work_kind: {
           key: 'document-drafter.discovery_set',
           task_work_kind: 'drafting',
@@ -834,30 +850,34 @@ describe('POST /api/internal/operator-request-card', () => {
   })
 
   it('a task card stores its request kind in task_kind; one without stays NULL (2026-12-01)', async () => {
-    // FALSIFIER: write task_kind from card.lane only (as before) and the first
+    // FALSIFIER: write task_kind from card.work_kind only (as before) and the first
     // row's task_kind is NULL.
     const kinded = 'a'.repeat(64)
-    const job = { lane: 'drafting', state: 'delivered', reason: null }
+    const task = { work_kind: 'drafting', state: 'delivered', reason: null }
     const done = { kind: 'job_done', reply_opening: null }
     const k = 'document-drafter.discovery_response'
     expect(
       (
         await post(
-          body({ ...done, card_key: `${kinded}:job_done:delivered-1`, job: { ...job, kind: k } })
+          body({ ...done, card_key: `${kinded}:job_done:delivered-1`, task: { ...task, kind: k } })
         )
       ).status
     ).toBe(200)
     expect(
-      (await post(body({ ...done, card_key: `${HASH}:job_done:delivered-1`, job }))).status
+      (await post(body({ ...done, card_key: `${HASH}:job_done:delivered-1`, task }))).status
     ).toBe(200)
     // A lane_unproven card still writes its own key.
-    expect((await post(laneBody())).status).toBe(200)
+    expect((await post(waitingBody())).status).toBe(200)
     // A malformed kind is a 400 naming the field, and nothing is stored.
     const bad = await post(
-      body({ ...done, card_key: `${'b'.repeat(64)}:job_done`, job: { ...job, kind: 'Not A Key' } })
+      body({
+        ...done,
+        card_key: `${'b'.repeat(64)}:job_done`,
+        task: { ...task, kind: 'Not A Key' },
+      })
     )
     expect(bad.status).toBe(400)
-    expect(await bad.json()).toMatchObject({ field: 'job' })
+    expect(await bad.json()).toMatchObject({ field: 'task' })
     const byKey = Object.fromEntries((await rows()).map((r) => [r.card_key, r.task_kind]))
     expect(byKey).toEqual({
       [`${kinded}:job_done:delivered-1`]: k,
@@ -914,7 +934,11 @@ describe('POST /api/internal/operator-request-card', () => {
         .replace(/[^0-9a-f]/g, 'a')
         .slice(0, 64)}:job_done`
       const res = await post(
-        body({ card_key: key, kind: 'job_done', job: { lane: 'drafting', state, reason: null } })
+        body({
+          card_key: key,
+          kind: 'job_done',
+          task: { work_kind: 'drafting', state, reason: null },
+        })
       )
       expect(res.status, state).toBe(200)
     }
@@ -931,7 +955,11 @@ describe('POST /api/internal/operator-request-card', () => {
         .replace(/[^0-9a-f]/g, 'b')
         .slice(0, 64)}:job_done`
       const res = await post(
-        body({ card_key: key, kind: 'job_done', job: { lane: 'litigation', state, reason: null } })
+        body({
+          card_key: key,
+          kind: 'job_done',
+          task: { work_kind: 'litigation', state, reason: null },
+        })
       )
       expect(res.status, state).toBe(200)
     }
@@ -947,7 +975,7 @@ describe('POST /api/internal/operator-request-card', () => {
       body({
         card_key: `${'d'.repeat(64)}:job_done`,
         kind: 'job_done',
-        job: { lane: 'note', state: 'delivered', reason: null },
+        task: { work_kind: 'note', state: 'delivered', reason: null },
       })
     )
     expect(res.status).toBe(200)
@@ -955,7 +983,7 @@ describe('POST /api/internal/operator-request-card', () => {
       body({
         card_key: `${'e'.repeat(64)}:job_done`,
         kind: 'job_done',
-        job: { lane: 'not-a-lane', state: 'delivered', reason: null },
+        task: { work_kind: 'not-a-kind', state: 'delivered', reason: null },
       })
     )
     expect(unknown.status).toBe(400)
@@ -966,12 +994,12 @@ describe('POST /api/internal/operator-request-card', () => {
     // FALSIFIER: drop migration 0125 and the kind CHECK rejects the INSERT
     // (500); drop 'lane_unproven' from CARD_KINDS and the parse refuses (400).
     const res = await post(
-      laneBody({
+      waitingBody({
         card_key: `${HASH}:lane_unproven:negotiation-watch`,
-        lane: {
+        work_kind: {
           key: 'negotiation-watch',
-          job_lane: 'negotiation',
-          held_job: HELD,
+          task_work_kind: 'negotiation',
+          held_task: HELD,
           why: 'never_proven',
         },
       })
@@ -1010,13 +1038,13 @@ describe('POST /api/internal/operator-request-card', () => {
     const why =
       'Closed 2026-12-07 on the Captain yes: the work runner in the firm workspace takes this kind.'
     const res = await post(
-      laneBody({
+      waitingBody({
         card_key: `${HASH}:lane_unproven:medical-chronology-maintainer`,
         matter: '24-118',
-        lane: {
+        work_kind: {
           key: 'medical-chronology-maintainer',
-          job_lane: 'medchron',
-          held_job: HELD,
+          task_work_kind: 'medchron',
+          held_task: HELD,
           why: 'revoked',
           revoked_why: why,
           revoked_at: '2026-12-07T15:02:11Z',
@@ -1053,12 +1081,12 @@ describe('POST /api/internal/operator-request-card', () => {
     // as the workspace's and this card says the firm's workspace takes the task.
     const why = 'Closed 2026-12-07: the list filed to the wrong folder; fix first.'
     const res = await post(
-      laneBody({
+      waitingBody({
         card_key: `${HASH}:lane_unproven:litigation-status`,
-        lane: {
+        work_kind: {
           key: 'litigation-status',
-          job_lane: 'litigation',
-          held_job: HELD,
+          task_work_kind: 'litigation',
+          held_task: HELD,
           why: 'revoked',
           revoked_why: why,
           revoked_at: '2026-12-07T16:40:00Z',
@@ -1092,12 +1120,12 @@ describe('POST /api/internal/operator-request-card', () => {
 
   it('a taken_by other than workrunner is not the workspace card', async () => {
     const res = await post(
-      laneBody({
+      waitingBody({
         card_key: `${HASH}:lane_unproven:litigation-status`,
-        lane: {
+        work_kind: {
           key: 'litigation-status',
-          job_lane: 'litigation',
-          held_job: HELD,
+          task_work_kind: 'litigation',
+          held_task: HELD,
           why: 'revoked',
           revoked_taken_by: 'someone-else',
         },
@@ -1124,12 +1152,12 @@ describe('POST /api/internal/operator-request-card', () => {
       // "the Document Deliverables System picks it up", neither of which can happen for the kind.
       expect(nothingTakes(key)).toBe(true)
       const res = await post(
-        laneBody({
+        waitingBody({
           card_key: `${HASH}:lane_unproven:${key}`,
-          lane: {
+          work_kind: {
             key,
-            job_lane: workKind,
-            held_job: HELD,
+            task_work_kind: workKind,
+            held_task: HELD,
             why,
             revoked_why: 'finished by the work runner in the workspace',
             revoked_taken_by: 'workrunner',
@@ -1167,9 +1195,9 @@ describe('POST /api/internal/operator-request-card', () => {
     async (key) => {
       expect(nothingTakes(key)).toBe(false)
       await post(
-        laneBody({
+        waitingBody({
           card_key: `${HASH}:lane_unproven:${key}`,
-          lane: { key, job_lane: 'medchron', held_job: HELD, why: 'unreadable' },
+          work_kind: { key, task_work_kind: 'medchron', held_task: HELD, why: 'unreadable' },
         })
       )
       const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
@@ -1184,9 +1212,14 @@ describe('POST /api/internal/operator-request-card', () => {
     // FALSIFIER: print the tallies for lane_unproven again and this card reads
     // "No tools ran" and "Replies sent: 0", which the seat sets by construction.
     const res = await post(
-      laneBody({
+      waitingBody({
         card_key: `${HASH}:lane_unproven:file-work-requests`,
-        lane: { key: 'file-work-requests', job_lane: null, held_job: null, why: 'never_proven' },
+        work_kind: {
+          key: 'file-work-requests',
+          task_work_kind: null,
+          held_task: null,
+          why: 'never_proven',
+        },
       })
     )
     expect(res.status).toBe(200)
@@ -1253,7 +1286,7 @@ describe('POST /api/internal/operator-request-card', () => {
           body({
             ...followup,
             card_key: `${HASH}:followup-${'b'.repeat(16)}`,
-            job: { lane: 'medchron', state: 'held', reason: null },
+            task: { work_kind: 'medchron', state: 'held', reason: null },
           })
         )
       ).status
@@ -1272,7 +1305,7 @@ describe('POST /api/internal/operator-request-card', () => {
       body({
         card_key: `${HASH}:job_done`,
         kind: 'job_done',
-        job: { lane: 'demand', state: 'held', reason: 'quote_check' },
+        task: { work_kind: 'demand', state: 'held', reason: 'quote_check' },
       })
     )
     const dump = JSON.stringify(await rows())

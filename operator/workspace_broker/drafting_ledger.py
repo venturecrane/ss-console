@@ -210,10 +210,10 @@ class SubmitRefused(ValueError):
     it collided with, when there is one."""
 
     def __init__(
-        self, message: str, job_id: str | None = None, *, underway: bool = False, partly_filed: bool = False
+        self, message: str, task_id: str | None = None, *, underway: bool = False, partly_filed: bool = False
     ) -> None:
         super().__init__(message)
-        self.job_id = job_id
+        self.task_id = task_id
         #: The collision is a draft still running on the matter, not this same email.
         self.underway = underway
         #: The collision is this email's own revision, failed after it filed some
@@ -296,7 +296,7 @@ def validate_envelope(req: Any, *, unlisted: bool = False) -> dict[str, Any]:
     return out
 
 
-def queue_record(env: dict[str, Any], job_id: str, revise: dict[str, Any] | None = None) -> dict[str, Any]:
+def queue_record(env: dict[str, Any], task_id: str, revise: dict[str, Any] | None = None) -> dict[str, Any]:
     """The runner's job file, from a validated envelope. Exactly these keys,
     plus ``revise`` (the broker's resolution of the brief to revise) when the
     job revises a delivered brief."""
@@ -309,7 +309,7 @@ def queue_record(env: dict[str, Any], job_id: str, revise: dict[str, Any] | None
     return {
         **extra,
         "kind": "drafting",
-        "job_id": job_id,
+        "task_id": task_id,
         "matter_id": env["matter"]["id"],
         "matter_number": env["matter"]["number"],
         "document_class": env["document_class"],
@@ -356,7 +356,7 @@ def merged_delivery(stored_json: str | None, fields: dict[str, Any]) -> dict[str
 #: by ``proven_files``.
 PROVEN_SQL = (
     "SELECT metadata FROM audit_log WHERE action_type='DELIVERY_PROVEN' "  # noqa: S608 - the names are the contract's own
-    f"AND {both_names.sql('lane')}='drafting' AND {both_names.sql('job_id')}=? "
+    f"AND {both_names.sql('work_kind')}='drafting' AND {both_names.sql('task_id')}=? "
     "ORDER BY rowid DESC LIMIT 1"
 )
 
@@ -455,19 +455,19 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         finally:
             conn.close()
 
-    def proven_files(self, job_id: str) -> list[dict[str, Any]] | None:
+    def proven_files(self, task_id: str) -> list[dict[str, Any]] | None:
         """The delivered job's filed files, each {role, file_id, name, size,
         sha256}: the names and roles from the job's own delivery report, the
         ids and hashes from the LAST ``DELIVERY_PROVEN`` audit row of the job
         (the daemon's read-back by id), paired in manifest order and required
         to agree on size. None when they cannot be paired (never a guess)."""
-        row = self.read(job_id)
+        row = self.read(task_id)
         if row is None or row["state"] != "delivered" or not row.get("delivery_json"):
             return None
         files = (json.loads(row["delivery_json"]) or {}).get("files") or []
         conn = self._connect()
         try:
-            proof = conn.execute(PROVEN_SQL, (job_id,)).fetchone()
+            proof = conn.execute(PROVEN_SQL, (task_id,)).fetchone()
         except sqlite3.OperationalError:
             return None
         finally:
@@ -584,7 +584,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
             # Every check passed: a firm's request goes to the workspace here, with the delivered job its routing
             # found (a revision), so the workspace lays out the documents it revises.
             task_intake.at_create(
-                conn, {"revise_of": (revise or {}).get("prior_job_id"), "matter_id": env["matter"]["id"]}
+                conn, {"revise_of": (revise or {}).get("prior_task_id"), "matter_id": env["matter"]["id"]}
             )
             conn.execute(
                 "INSERT INTO drafting_tasks (id, created_at, updated_at, state, matter_id, matter_number, "
@@ -602,7 +602,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
                     env["requested_by"],
                     env["request_ref"],
                     digest(env),
-                    revise["prior_job_id"] if revise else None,
+                    revise["prior_task_id"] if revise else None,
                 ),
             )
             drafting_new_ask.record(conn, task_id, env["request_text"])
@@ -636,17 +636,17 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         drafting_progress.kept(fields)
         return out
 
-    def _early(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+    def _early(self, task_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any] | None:
         """A progress note, answered without a transition (``drafting_progress``)."""
         if not drafting_progress.is_note(state, fields):
             return None
-        return drafting_progress.apply_note(self, job_id, fields)
+        return drafting_progress.apply_note(self, task_id, fields)
 
-    def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
+    def _guard(self, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
         require_cents(fields)
 
     def _apply(
-        self, conn: sqlite3.Connection, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
+        self, conn: sqlite3.Connection, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
     ) -> None:
         cents = fields.get("cents")
         resumed = cur["state"] == "failed" and state == "running"
@@ -671,10 +671,10 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
                 str(fields.get("folder_id") or "") or None,
                 isinstance(delivery, dict),
                 json.dumps(both_names.stored(delivery), sort_keys=True) if isinstance(delivery, dict) else None,
-                job_id,
+                task_id,
             ),
         )
-        drafting_progress.keep(conn, job_id, fields)  # an ending's timings outlive the run dir
+        drafting_progress.keep(conn, task_id, fields)  # an ending's timings outlive the run dir
 
 
 __all__ = [

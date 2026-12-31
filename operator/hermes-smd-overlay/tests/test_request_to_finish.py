@@ -1,8 +1,8 @@
 """A firm's job request, end to end, at $0: the lane's REAL tool builds the envelope, the broker's intake opens the
 workspace's row, the work runner leaves it for its conversation's lead with no model run, a saved document is laid
-out as the staged result (document_deliverables/support/handover_from_worker.py), and the one finish (finish_from.py, lane
+out as the staged result (document_deliverables/support/handed_from_worker.py), and the one finish (finish_from.py, lane
 handover) files it once and has the Operator reply once, against a seat whose hand-over verbs are the broker's
-own (workspace_broker/handover_return.py) over a real audit database. Drafting (a new draft and a revision),
+own (workspace_broker/handed_return.py) over a real audit database. Drafting (a new draft and a revision),
 demand and chronology. Every value is invented."""
 
 from __future__ import annotations
@@ -18,17 +18,17 @@ from pathlib import Path
 import pytest
 from records_contract import first_copy
 
-from tests.test_job_intake_envelopes import GATEWAY, IMID, _envelope
+from tests.test_task_intake_envelopes import GATEWAY, IMID, _envelope
 
 OPERATOR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(OPERATOR))
 
 from document_deliverables.support import (  # noqa: E402
     finish_from,
-    handover_finish,
-    handover_from_worker,
-    handover_job,
-    handover_staged,
+    handed_finish,
+    handed_from_worker,
+    handed_staged,
+    handed_task,
     result_check,
     row_tools,
 )
@@ -36,9 +36,9 @@ from packs.law_ca.tests import revise_support as docs  # noqa: E402
 from workspace_broker import (  # noqa: E402
     answered_since,
     audit_ledger,
-    handover,
-    handover_return,
-    handover_settle,
+    handed,
+    handed_return,
+    handed_settle,
     task_intake,
 )
 
@@ -80,12 +80,12 @@ class Seat:
     def __call__(self, op: str, args: dict) -> dict:
         try:
             return self._op(op, args)
-        except handover_return.Refused as exc:
+        except handed_return.Refused as exc:
             return {"ok": False, "error": exc.code}
 
     def _op(self, op: str, args: dict) -> dict:
         if op == "handover_row":
-            row = handover_return.read_row(self.db, args["owed_id"])
+            row = handed_return.read_row(self.db, args["owed_id"])
             return {
                 "ok": True,
                 "row": row,
@@ -95,17 +95,17 @@ class Seat:
             new = [m for m in self.mail if m["received_at"] > args["since"]]
             return {"ok": True, "requester": FIRM, "messages": new}
         if op == "handover_stage":
-            return handover_settle.stage(self.db, args["owed_id"], args.get("tasks"))
+            return handed_settle.stage(self.db, args["owed_id"], args.get("tasks"))
         if (
             op == "handover_answered"
         ):  # the finish's read for a reply after the claim, before it files
-            return handover_return.answered(
+            return handed_return.answered(
                 self.db, args["owed_id"], args.get("reclaim") is True, ops=MAILBOX
             )
         if op == "handover_deliver":
             r = args["record"]
             self.records.append(r)
-            got = handover_return.deliver(
+            got = handed_return.deliver(
                 self.db, None, r["owed_id"], r["form"], r["files"], r["answer"], r.get("chronology")
             )
             self.replies += 1 if got.get("delivered") else 0
@@ -139,7 +139,7 @@ def seat(tmp_path, monkeypatch):
     proofs = tmp_path / "proofs"
     proofs.mkdir()
     (proofs / "kind-proofs.yaml").write_text(
-        f"schema: 1\nlanes: {{}}\nrevoked: []\nhandover_reasons:\n  - {handover.REQUEST}\n",
+        f"schema: 1\nlanes: {{}}\nrevoked: []\nhandover_reasons:\n  - {handed.REQUEST}\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(proofs))
@@ -149,20 +149,20 @@ def seat(tmp_path, monkeypatch):
     return Seat(str(tmp_path / "audit.db"))
 
 
-def _intake(lane: str, seat: Seat, monkeypatch, extra: dict) -> str:
+def _intake(work_kind: str, seat: Seat, monkeypatch, extra: dict) -> str:
     """The lane's real tool's envelope through the broker's intake: the row's id."""
-    from tests import test_job_intake_envelopes as t
+    from tests import test_task_intake_envelopes as t
 
     real = t._work_kinds
 
-    def with_matter(lanes):
-        out = real(lanes)
-        module, tool, args = out[lane]
-        out[lane] = (module, tool, {**args, "matter_id": MATTER_ID, **extra})
+    def with_matter(work_kinds):
+        out = real(work_kinds)
+        module, tool, args = out[work_kind]
+        out[work_kind] = (module, tool, {**args, "matter_id": MATTER_ID, **extra})
         return out
 
     monkeypatch.setattr(t, "_work_kinds", with_matter)
-    envelope = _envelope(lane, monkeypatch)
+    envelope = _envelope(work_kind, monkeypatch)
 
     def work_kind_handler(_b, _a, _r, _p, _u):
         task_intake.at_create()  # every lane check passed: where its ledger would write the job
@@ -170,7 +170,7 @@ def _intake(lane: str, seat: Seat, monkeypatch, extra: dict) -> str:
 
     broker = type("B", (), {"audit_db_path": seat.db, "gateway_pid": GATEWAY})()
     got = task_intake.straight_to_workspace(work_kind_handler)(
-        broker, f"{lane}_task_submit", {"envelope": envelope}, GATEWAY, 1
+        broker, f"{work_kind}_task_submit", {"envelope": envelope}, GATEWAY, 1
     )
     assert got["handed_to_workspace"] is True
     conn = sqlite3.connect(seat.db)
@@ -184,7 +184,7 @@ def _intake(lane: str, seat: Seat, monkeypatch, extra: dict) -> str:
     return owed_id
 
 
-def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap, live=LIVE):
+def _run(work_kind, seat, monkeypatch, tmp_path, extra, result_of, cap, live=LIVE):
     # This test is the request's path to its finish; the pack's format check (its own tests, under operator/) needs
     # libraries the overlay's environment does not install, so here it is one that passes.
     real = result_check.flow.checks_for
@@ -193,9 +193,9 @@ def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap, live=LIVE):
         "checks_for",
         lambda *a: dataclasses.replace(real(*a), format=lambda _n, _d, _e: []),
     )
-    owed_id = _intake(lane, seat, monkeypatch, extra)
+    owed_id = _intake(work_kind, seat, monkeypatch, extra)
     homes = tmp_path / "workrunner"
-    end = handover_job.run_job(owed_id, home_root=homes, seat=seat)
+    end = handed_task.run_task(owed_id, home_root=homes, seat=seat)
     assert end == "to_monitor"
     home = homes / owed_id
     assert (home / "cap_usd").read_text().strip() == cap
@@ -203,11 +203,10 @@ def _run(lane, seat, monkeypatch, tmp_path, extra, result_of, cap, live=LIVE):
     saved = tmp_path / "worker" / "result.docx"
     saved.parent.mkdir(exist_ok=True)
     saved.write_bytes(DRAFT)
-    if lane == "medchron":
+    if work_kind == "medchron":
         _measured(home)
     assert (
-        handover_from_worker.stage_result(seat, home, owed_id, result_of(saved))
-        == "staged_for_check"
+        handed_from_worker.stage_result(seat, home, owed_id, result_of(saved)) == "staged_for_check"
     ), (home / "check.json").read_text()
     assert json.loads((home / "check.json").read_text())["ok"] is True  # checked before staged
     assert not list((tmp_path / "inbox").glob("pending-*"))  # nothing left for SMD's session
@@ -262,7 +261,7 @@ def NEW(p: Path) -> dict:
 
 
 @pytest.mark.parametrize(
-    ("lane", "extra", "cap"),
+    ("work_kind", "extra", "cap"),
     [
         ("drafting", {}, "200.00"),
         ("demand", {}, "200.00"),
@@ -271,11 +270,11 @@ def NEW(p: Path) -> dict:
     ],
 )
 def test_a_request_is_filed_once_and_answered_once(
-    lane, extra, cap, seat, monkeypatch, tmp_path
+    work_kind, extra, cap, seat, monkeypatch, tmp_path
 ) -> None:
     """FALSIFIER: let run_job take a request row down the walled run and ``never`` fails; drop the staged seat
-    from handover_from_worker and the document is filed before any finish."""
-    owed_id, homes, claims, end = _run(lane, seat, monkeypatch, tmp_path, extra, NEW, cap)
+    from handed_from_worker and the document is filed before any finish."""
+    owed_id, homes, claims, end = _run(work_kind, seat, monkeypatch, tmp_path, extra, NEW, cap)
     assert end == "delivered" and seat.filed == ["file-new-1"] and seat.replies == 1
     again = finish_from.finish(
         owed_id, out=homes / owed_id / "staged", home_root=homes, seat=seat, claims=claims
@@ -332,7 +331,7 @@ def test_an_older_seat_files_nothing_and_the_row_waits(seat, monkeypatch, tmp_pa
     tick. FALSIFIER: drop the supports check and the files go to a seat that would send its own sentence."""
     seat.supports = []
     _id, _homes, _claims, end = _run("drafting", seat, monkeypatch, tmp_path, {}, NEW, "200.00")
-    assert end == handover_finish.SEAT_OLDER and seat.filed == [] and seat.replies == 0
+    assert end == handed_finish.SEAT_OLDER and seat.filed == [] and seat.replies == 0
 
 
 def _iso(at: float) -> str:
@@ -348,7 +347,7 @@ def test_a_firm_email_between_the_filing_and_the_reply_is_answered_in_one_reply(
     with_reply = lambda p: {**NEW(p), "message": "Draft is filed."}  # noqa: E731
     arrives = _iso(time.time() + 30)  # after the claim and after the lead's last read of the thread
     seat.arrives_on_filing = {"sender": FIRM, "received_at": arrives, "graph_message_id": "AAMkNEW"}
-    real_stage = handover_staged.stage
+    real_stage = handed_staged.stage
 
     def stage_two_minutes_ago(
         *a, **k
@@ -359,11 +358,11 @@ def test_a_firm_email_between_the_filing_and_the_reply_is_answered_in_one_reply(
         read.write_text(json.dumps({"messages": []}))
         return end
 
-    monkeypatch.setattr(handover_staged, "stage", stage_two_minutes_ago)
+    monkeypatch.setattr(handed_staged, "stage", stage_two_minutes_ago)
     owed_id, homes, claims, end = _run(
         "drafting", seat, monkeypatch, tmp_path, {}, with_reply, "200.00"
     )
-    assert end == handover_finish.NEW_EMAIL and seat.filed == ["file-new-1"] and seat.replies == 0
+    assert end == handed_finish.NEW_EMAIL and seat.filed == ["file-new-1"] and seat.replies == 0
     home = homes / owed_id
     again = {
         "form": "new_document",
@@ -374,7 +373,7 @@ def test_a_firm_email_between_the_filing_and_the_reply_is_answered_in_one_reply(
         "messages": [{"received_at": arrives}]
     }  # the lead read the thread again, the new email in it
     (home / "thread" / "after-claim.json").write_text(json.dumps(read))
-    assert handover_from_worker.stage_result(seat, home, owed_id, again) == handover_staged.ENDING
+    assert handed_from_worker.stage_result(seat, home, owed_id, again) == handed_staged.ENDING
     end = finish_from.finish(
         owed_id, out=home / "staged", home_root=homes, seat=seat, claims=claims
     )

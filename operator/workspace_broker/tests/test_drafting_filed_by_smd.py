@@ -54,24 +54,24 @@ def _sets(ref: str, text: str = "Draft special interrogatories to each defendant
 
 def _failed(broker, ref=ASKED, reason="stopped_by_smd: SMD took the sets over by hand") -> str:
     """A failed job. By default SMD stopped it to file its sets by hand."""
-    jid = call(broker, "drafting_task_submit", envelope=_sets(ref))["job_id"]
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    jid = call(broker, "drafting_task_submit", envelope=_sets(ref))["task_id"]
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="running", fields={})
     fields = {"cents": 0, "reason": reason}
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="failed", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="failed", fields=fields)
     return jid
 
 
 def _delivered(broker, writer, ref=ASKED, drafts=5) -> str:
-    jid = call(broker, "drafting_task_submit", envelope=_sets(ref))["job_id"]
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="running", fields={})
+    jid = call(broker, "drafting_task_submit", envelope=_sets(ref))["task_id"]
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="running", fields={})
     files = [
         {"name": f"Special Interrogatories Set {i}.docx", "size": 2000 + i, "role": "draft"} for i in range(drafts)
     ]
     fields = {"cents": 300, "folder_id": "folder-sets", "delivery": {"files": files, "cents": 300}}
-    call(broker, "drafting_task_record", pid=1, uid=0, job_id=jid, state="delivered", fields=fields)
+    call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="delivered", fields=fields)
     meta = {
-        "lane": "drafting",
-        "job_id": jid,
+        "work_kind": "drafting",
+        "task_id": jid,
         "files": [{"file_id": f"s-{i}", "size": 2000 + i, "sha256": "c" * 64} for i in range(drafts)],
     }
     row = {"action_type": "DELIVERY_PROVEN", "actor": "workspace-broker", "actor_role": "broker"}
@@ -124,7 +124,7 @@ def test_a_comment_on_several_delivered_sets_revises_them_never_a_redraft(tmp_pa
     prior = _delivered(broker, writer, drafts=5)
     out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT))
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
-    assert len(json.loads((queue / f"{out['job_id']}.json").read_text())["revise"]["units"]) == 5
+    assert len(json.loads((queue / f"{out['task_id']}.json").read_text())["revise"]["units"]) == 5
 
 
 def test_the_hold_names_the_draft_still_running_on_the_matter(tmp_path) -> None:
@@ -132,7 +132,7 @@ def test_the_hold_names_the_draft_still_running_on_the_matter(tmp_path) -> None:
     FALSIFIER: drop ``also`` from the hand refusal and it reaches nothing."""
     broker, _db, _queue, _writer = _seat(tmp_path)
     _failed(broker)
-    running = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["job_id"]
+    running = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["task_id"]
     out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT))
     assert out["code"] == "prior_filed_by_smd" and out["underway_task_id"] == running
 
@@ -143,11 +143,11 @@ def test_a_revision_is_queued_beside_a_fresh_draft_of_the_class_and_names_it(tmp
     document he was reading is never changed."""
     broker, _db, queue, writer = _seat(tmp_path)
     prior = _delivered(broker, writer, drafts=1)
-    running = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["job_id"]
+    running = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["task_id"]
     out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT, "Add follow-up questions."))
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
     assert out["underway_task_id"] == running
-    assert json.loads((queue / f"{out['job_id']}.json").read_text())["revise"]["prior_task_id"] == prior
+    assert json.loads((queue / f"{out['task_id']}.json").read_text())["revise"]["prior_task_id"] == prior
 
 
 def test_a_second_revision_in_flight_still_holds_the_next(tmp_path) -> None:
@@ -160,8 +160,8 @@ def test_a_second_revision_in_flight_still_holds_the_next(tmp_path) -> None:
     assert again["accepted"] is True and again["state"] == "waiting" and "smd_told" not in again
 
 
-def _add(broker, job_id, ref, thread, **over):
-    req = {"job_id": job_id, "request_ref": ref, "requested_by": "admin@firm.example", "thread_refs": thread}
+def _add(broker, task_id, ref, thread, **over):
+    req = {"task_id": task_id, "request_ref": ref, "requested_by": "admin@firm.example", "thread_refs": thread}
     return call(broker, "drafting_task_add_to_request", **{**req, "words": "Add follow-ups.", **over})
 
 
@@ -173,7 +173,7 @@ def test_about_filed_reaches_a_running_draft_from_another_thread_only_through_a_
     broker, _db, _queue, _writer = _seat(tmp_path)
     broker.drafting.add_wait_seconds = 0.2  # no daemon here: past the checks it is not_confirmed
     _failed(broker)
-    running = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["job_id"]
+    running = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["task_id"]
     got = _add(broker, running, COMMENT, [ASKED, COMMENT], about_filed=True)
     assert got["result"] == "not_confirmed"  # every check passed; it asked the runner
     assert _add(broker, running, COMMENT, [ASKED, COMMENT])["result"] == "other_thread"
@@ -191,7 +191,7 @@ def test_an_addition_in_a_thread_that_holds_filed_documents_says_so(tmp_path) ->
     broker, _db, _queue, _writer = _seat(tmp_path)
     broker.drafting.add_wait_seconds = 0.2
     _failed(broker)
-    redraft = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["job_id"]
+    redraft = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["task_id"]
     got = _add(broker, redraft, COMMENT, [ASKED, OTHER, COMMENT])
     assert got["filed_in_thread"] is True and got["matter_number"] == "900201" and got["matter_id"]
     alone = _add(broker, redraft, COMMENT, [OTHER, COMMENT])
@@ -250,7 +250,7 @@ def test_a_retry_after_an_unfiled_failure_drafts_afresh(tmp_path) -> None:
 def test_a_hand_filing_proof_makes_the_failed_task_smds(tmp_path) -> None:
     broker, _db, _queue, writer = _seat(tmp_path)
     jid = _failed(broker, reason="runner_error: the render step failed")
-    meta = {"lane": "drafting", "job_id": jid, "files": [{"file_id": "s-0", "size": 10, "sha256": "d" * 64}]}
+    meta = {"work_kind": "drafting", "task_id": jid, "files": [{"file_id": "s-0", "size": 10, "sha256": "d" * 64}]}
     row = {"action_type": "DELIVERY_PROVEN", "actor": "workspace-broker", "actor_role": "broker"}
     writer.append({**row, "metadata": json.dumps(meta)})
     out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT, FOLLOW_UPS))
@@ -263,6 +263,6 @@ def test_more_sets_never_reach_a_running_draft_as_its_words(tmp_path) -> None:
     broker, _db, _queue, _writer = _seat(tmp_path)
     broker.drafting.add_wait_seconds = 0.2
     _failed(broker)
-    running = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["job_id"]
+    running = call(broker, "drafting_task_submit", envelope=_sets(OTHER))["task_id"]
     got = _add(broker, running, COMMENT, [ASKED, COMMENT], about_filed=True, words=MORE_SETS)
     assert got["result"] == "new_ask"

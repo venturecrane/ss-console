@@ -169,8 +169,8 @@ def build(files: dict[str, str], module: str, cls: str, db: Path, queue: Path) -
         shutil.rmtree(tmp, ignore_errors=True)
 
 
-def work_kind_steps(lane: str) -> list[dict[str, Any]]:
-    owners, module, cls = WORK_KINDS[lane]
+def work_kind_steps(work_kind: str) -> list[dict[str, Any]]:
+    owners, module, cls = WORK_KINDS[work_kind]
     hist = {owner: history(owner) for owner in owners}
     order: list[str] = []
     for owner in owners:

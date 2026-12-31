@@ -22,22 +22,22 @@ def _doc(*skills: str | dict, connectors: dict | None = None) -> dict:
 
 
 def test_a_work_kind_is_authored_by_enabling_its_skill() -> None:
-    assert cap.authored_lanes(_doc("litigation-status", "inbox-triage")) == ["litigation"]
+    assert cap.authored_work_kinds(_doc("litigation-status", "inbox-triage")) == ["litigation"]
 
 
 def test_a_disabled_skill_authors_nothing() -> None:
-    assert cap.authored_lanes(_doc({"name": "litigation-status", "enabled": False})) == []
+    assert cap.authored_work_kinds(_doc({"name": "litigation-status", "enabled": False})) == []
 
 
 def test_work_kinds_come_back_in_registry_order_whatever_the_persona_order() -> None:
     doc = _doc("smd-note", "medical-chronology-maintainer", "demand-letter-drafter")
-    assert cap.authored_lanes(doc) == ["medchron", "demand", "note"]
+    assert cap.authored_work_kinds(doc) == ["medchron", "demand", "note"]
 
 
 def test_a_seat_with_no_work_kind_skill_runs_no_work_kind() -> None:
-    assert cap.authored_lanes(_doc("couples-checkin", "partner-messages")) == []
-    assert cap.authored_lanes(None) == []
-    assert cap.authored_lanes({"personas": "not-a-list"}) == []
+    assert cap.authored_work_kinds(_doc("couples-checkin", "partner-messages")) == []
+    assert cap.authored_work_kinds(None) == []
+    assert cap.authored_work_kinds({"personas": "not-a-list"}) == []
 
 
 def test_a_connector_capability_is_authored_by_binding_its_backend() -> None:
@@ -120,13 +120,13 @@ def test_the_real_seats_author_what_their_configs_say() -> None:
 
     # Every job lane, records requests included.
     every_work_kind = list(cap.WORK_KINDS)
-    assert cap.authored_lanes(seat("ashton-price")) == every_work_kind
+    assert cap.authored_work_kinds(seat("ashton-price")) == every_work_kind
     assert cap.authors_connector(seat("ashton-price"), "smokeball")
     assert cap.authors_connector(seat("pilot-smokeball"), "smokeball")
     # ap-staging is ring 0, ashton-price's exact twin (ADR 0107): every lane A&P
     # runs, and the Smokeball connector, bound to SMD's staging tenant.
-    assert cap.authored_lanes(seat("ap-staging")) == every_work_kind
+    assert cap.authored_work_kinds(seat("ap-staging")) == every_work_kind
     assert cap.authors_connector(seat("ap-staging"), "smokeball")
     for slug in ("captain-mark", "smd-office", "brokery", "ashton-price-marketing"):
-        assert cap.authored_lanes(seat(slug)) == [], slug
+        assert cap.authored_work_kinds(seat(slug)) == [], slug
         assert not cap.authors_connector(seat(slug), "smokeball"), slug

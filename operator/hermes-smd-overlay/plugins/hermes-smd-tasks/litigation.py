@@ -44,7 +44,7 @@ _ASKED = ("report", "report_words", "workbooks", "columns", "columns_words")
 #: What the status read projects: states and counts. Never spend, never a
 #: matter fact: the completion reply carries counts only.
 _STATUS_KEYS = (
-    "job_id",
+    "task_id",
     "state",
     "stage",
     "matters_total",
@@ -131,21 +131,21 @@ def litigation_task_submit(args: dict[str, Any], session_id: str = "", **_: Any)
     passed = handed(resp, origin)
     if passed is not None:
         return passed
-    accepted = resp.get("accepted") if "accepted" in resp else bool(resp.get("job_id"))
+    accepted = resp.get("accepted") if "accepted" in resp else bool(resp.get("task_id"))
     if not accepted:
         out = {"accepted": False, "reason": resp.get("reason")}
-        if resp.get("job_id"):
-            out["job_id"] = resp["job_id"]
+        if resp.get("task_id"):
+            out["task_id"] = resp["task_id"]
         return json.dumps(out, ensure_ascii=False)
-    logger.info("litigation_task_submit: queued %s", resp.get("job_id"))
+    logger.info("litigation_task_submit: queued %s", resp.get("task_id"))
     return json.dumps(
         {
             "accepted": True,
-            "job_id": resp.get("job_id"),
+            "task_id": resp.get("task_id"),
             "state": resp.get("state"),
             # A factual ticket, no timing (the no-fabricated-content rule).
             "message": (
-                f"Litigation status job {resp.get('job_id')} is queued on this Machine. The "
+                f"Litigation status job {resp.get('task_id')} is queued on this Machine. The "
                 "workbook is filed when it finishes, and the reply goes to this thread."
             ),
         },
@@ -153,23 +153,23 @@ def litigation_task_submit(args: dict[str, Any], session_id: str = "", **_: Any)
     )
 
 
-def _project(job: Any) -> dict[str, Any] | None:
-    if not isinstance(job, dict):
+def _project(task: Any) -> dict[str, Any] | None:
+    if not isinstance(task, dict):
         return None
-    out = {k: job.get(k) for k in _STATUS_KEYS if k in job}
-    f = job.get("file")
+    out = {k: task.get(k) for k in _STATUS_KEYS if k in task}
+    f = task.get("file")
     out["file"] = {"name": f.get("name"), "size": f.get("size")} if isinstance(f, dict) else None
     return out
 
 
 def litigation_task_status(args: dict[str, Any], **_: Any) -> str:
-    task_id = str(args.get("job_id") or "").strip()
+    task_id = str(args.get("task_id") or "").strip()
     if not task_id:
-        return json.dumps({"job": None, "reason": "job_id is required"}, ensure_ascii=False)
+        return json.dumps({"job": None, "reason": "task_id is required"}, ensure_ascii=False)
     resp = TasksBrokerClient().litigation_status(task_id)
     task = _project(resp.get("job") if "job" in resp else resp)
     if task is not None:
-        task.setdefault("job_id", task_id)
+        task.setdefault("task_id", task_id)
     out: dict[str, Any] = {"job": task}
     if task is not None and task.get("state") == "failed":
         # A failed litigation job is SMD's to resolve, never the client's. This
@@ -282,7 +282,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     "litigation_task_status": (
         "A litigation status job by id: its state and stage, and counts (matters, matters re-read "
         "this run, new flags) and the filed workbook's name and size. Never matter facts.",
-        _schema({"job_id": STRING}, ["job_id"]),
+        _schema({"task_id": STRING}, ["task_id"]),
         litigation_task_status,
     ),
 }

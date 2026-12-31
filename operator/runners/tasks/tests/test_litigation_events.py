@@ -12,7 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from tasks.litigation import answerkey, answers, carry, defstatus, gates, parity, read, update, vocab
 from tasks.litigation.run import LitigationRun
 from tasks.litigation.tools import MatterContext
@@ -75,10 +75,10 @@ def _dated(date: str, fid: str = "f1") -> dict:
 
 
 def _run(
-    tmp_path: Path, client: ScriptedLit, seat: LitSeat, job: str = "job", job_id: str = "01KTJ0BX0000000000000000AA"
+    tmp_path: Path, client: ScriptedLit, seat: LitSeat, task: str = "job", task_id: str = "01KTJ0BX0000000000000000AA"
 ):
     return LitigationRun(
-        make_job(tmp_path / job, job_id=job_id),
+        make_task(tmp_path / task, task_id=task_id),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -465,7 +465,7 @@ def test_the_run_prints_a_stored_list_unchanged_and_delivers(tmp_path: Path) -> 
     stored["defendants"][0]["status"] = vocab.D_SETTLED  # asserted, no dated field
     stored.pop("court_dates_read", None)
     path.write_text(json.dumps(stored))
-    v = _run(tmp_path, ScriptedLit(result_fn=good_result), seat, job="j2", job_id="01KTJ0BX0000000000000000BB").run()
+    v = _run(tmp_path, ScriptedLit(result_fn=good_result), seat, task="j2", task_id="01KTJ0BX0000000000000000BB").run()
     assert v.verdict == "delivered", v.reason
     assert v.matters_reread == 0
     d = json.loads(path.read_text())["defendants"][0]
@@ -480,7 +480,7 @@ def test_the_final_values_follow_a_carried_event_and_the_calendar(tmp_path: Path
     assert first.run().verdict == "delivered"
     read3 = json.loads(first._mfile(M1, "read3.json").read_text())["result"]
     # A second job, so the papers are not new since the last list.
-    r = _run(tmp_path, ScriptedLit(result_fn=good_result), seat, job="j2", job_id="01KTJ0BX0000000000000000BB")
+    r = _run(tmp_path, ScriptedLit(result_fn=good_result), seat, task="j2", task_id="01KTJ0BX0000000000000000BB")
     assert r.run().verdict == "delivered"
     d = read3["defendants"][0]
     d["answered"] = {"date": None, "source": None}  # this read left it out; its document has not changed
@@ -512,8 +512,8 @@ def test_an_update_read_returns_changes_and_code_keeps_the_rest(tmp_path: Path) 
         tmp_path,
         ScriptedLit(result_fn=good_result, update_fn=only_the_change),
         seat,
-        job="j2",
-        job_id="01KTJ0BX0000000000000000BB",
+        task="j2",
+        task_id="01KTJ0BX0000000000000000BB",
     ).run()
     assert v.verdict == "delivered", v.reason
     now = json.loads((tmp_path / "state" / "matters" / f"{M1}.json").read_text())

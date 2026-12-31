@@ -40,7 +40,7 @@ def test_the_seat_probe_checks_the_rate_card_is_on_every_work_kind_seat():
     assert entry["env"] == [budget.PRICING_ENV]  # the daemon's env must name the same file
 
 
-def _job(tmp_path: Path) -> Path:
+def _task(tmp_path: Path) -> Path:
     jd = tmp_path / "jobs" / "01JOB"
     (jd / "data").mkdir(parents=True)
     (jd / "data" / spend.LEDGER_NAME).write_text(json.dumps(ROW) + "\n", encoding="utf-8")
@@ -50,10 +50,10 @@ def _job(tmp_path: Path) -> Path:
 def test_a_card_that_will_not_load_is_named_not_dropped(tmp_path, monkeypatch):
     missing = tmp_path / "absent.json"
     monkeypatch.setenv(budget.PRICING_ENV, str(missing))
-    cents, why = spend.priced(_job(tmp_path), "drafting")
+    cents, why = spend.priced(_task(tmp_path), "drafting")
     assert cents is None
     assert why.startswith(f"{spend.UNKNOWN_PRICE_TABLE}: {missing}: ") and "No such file" in why
-    assert spend.priced_cents(_job(tmp_path / "b"), "drafting") is None
+    assert spend.priced_cents(_task(tmp_path / "b"), "drafting") is None
 
 
 def test_a_task_that_made_no_paid_call_spent_nothing_whatever_the_card(tmp_path, monkeypatch):
@@ -67,7 +67,7 @@ def test_a_card_that_loads_prices_the_tasks_ledger(tmp_path, monkeypatch):
     card = tmp_path / "pricing.json"
     card.write_text(json.dumps(PRICING), encoding="utf-8")
     monkeypatch.setenv(budget.PRICING_ENV, str(card))
-    assert spend.priced(_job(tmp_path), "drafting") == (500, None)
+    assert spend.priced(_task(tmp_path), "drafting") == (500, None)
 
 
 class _WorkKind:
@@ -83,8 +83,8 @@ class _WorkKind:
     def task_dir(self, _task_id: str) -> Path:
         return self.jd
 
-    def record(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
-        self.records.append((job_id, state, fields))
+    def record(self, task_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
+        self.records.append((task_id, state, fields))
         return {}
 
     def _write_state(self, _task_id: str, **kw: Any) -> None:
@@ -93,7 +93,7 @@ class _WorkKind:
 
 def test_a_stop_whose_spend_cannot_be_priced_says_so_in_the_ledger_and_the_state(tmp_path, monkeypatch):
     monkeypatch.setenv(budget.PRICING_ENV, str(tmp_path / "absent.json"))
-    jd = _job(tmp_path)
+    jd = _task(tmp_path)
     smd_stop.request(jd, by="scott", why="over the cap SMD set", at=1.0)
     work_kind = _WorkKind(jd)
     monkeypatch.setattr(smd_stop.run_record, "fields_for", lambda *_a, **_k: {})
@@ -110,7 +110,7 @@ def test_a_priced_stop_reads_as_it_always_did(tmp_path, monkeypatch):
     card = tmp_path / "pricing.json"
     card.write_text(json.dumps(PRICING), encoding="utf-8")
     monkeypatch.setenv(budget.PRICING_ENV, str(card))
-    jd = _job(tmp_path)
+    jd = _task(tmp_path)
     smd_stop.request(jd, by="scott", why="duplicate job", at=1.0)
     work_kind = _WorkKind(jd)
     monkeypatch.setattr(smd_stop.run_record, "fields_for", lambda *_a, **_k: {})

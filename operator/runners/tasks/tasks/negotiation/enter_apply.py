@@ -222,25 +222,25 @@ def _for_smd(plan: dict[str, Any], done: dict[str, Any]) -> dict[str, int]:
     return out
 
 
-def _begin(lane: Any, job_id: str) -> bool:
+def _begin(work_kind: Any, task_id: str) -> bool:
     """The run's row says it is entering before anything is written. The ledger decides which came first: a
     run that gave way is refused here and enters nothing, and one marked here no longer gives way. A later
     slot's mark (:data:`FINISH`) stays, so the delivered row still says a slot waits. False when the row is
     already delivered: everything was written, and only what follows the record is left."""
-    row = lane.broker.status(job_id) or {}
+    row = work_kind.broker.status(task_id) or {}
     if str(row.get("reason") or "").startswith(GAVE_WAY):
-        raise Refused(f"job {job_id} gave way to a later slot; nothing was written")
+        raise Refused(f"job {task_id} gave way to a later slot; nothing was written")
     if row.get("state") == "running" and row.get("reason") != FINISH:
-        lane.broker.record(job_id, "running", {"reason": ENTERING})
+        work_kind.broker.record(task_id, "running", {"reason": ENTERING})
     return row.get("state") != "delivered"
 
 
-def _rows(lane: Any, job_id: str, plan: dict[str, Any], done: dict[str, Any]) -> None:
+def _rows(work_kind: Any, task_id: str, plan: dict[str, Any], done: dict[str, Any]) -> None:
     """Every group's rows not in ``done`` yet, and each matter's state and cursor after its own."""
-    env = workspace_take.envelope(lane, job_id)
-    seat = plan_by_workspace.open_seat(lane)
+    env = workspace_take.envelope(work_kind, task_id)
+    seat = plan_by_workspace.open_seat(work_kind)
     layout = seat_view.bind_layout(seat, str(env.get("negotiation_design") or "") or None)
-    state = state_mod.state_dir(getattr(lane, "state_dir", None))
+    state = state_mod.state_dir(getattr(work_kind, "state_dir", None))
     for mp in plan["matters"]:
         for g in mp["groups"]:
             if g["key"] in done:
@@ -251,18 +251,18 @@ def _rows(lane: Any, job_id: str, plan: dict[str, Any], done: dict[str, Any]) ->
                 raise Transient(
                     f"a matter's Negotiation Details could not be written now ({type(exc).__name__})"
                 ) from exc
-            lane._write_state(job_id, **{WRITES: done})
+            work_kind._write_state(task_id, **{WRITES: done})
         _state(state, mp)
 
 
-def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
+def apply(work_kind: Any, task_id: str, plan: dict[str, Any]) -> None:
     """The rows, each matter's state and cursor, then the notices and the delivered record. Run again on a row
     already delivered it goes straight to the record, whose repeat answers the same notices (``report``)."""
     from ..negotiation_work_kind import report
 
-    done = dict(lane._daemon_state(job_id).get(WRITES) or {})
-    if _begin(lane, job_id):
-        _rows(lane, job_id, plan, done)
+    done = dict(work_kind._daemon_state(task_id).get(WRITES) or {})
+    if _begin(work_kind, task_id):
+        _rows(work_kind, task_id, plan, done)
     counts = _counts(plan, done)
     verdict = {
         "verdict": "delivered",
@@ -272,10 +272,10 @@ def apply(lane: Any, job_id: str, plan: dict[str, Any]) -> None:
         "notices": [n for mp in plan["matters"] for n in notices(mp, done)],
         "proof": offer_check.proof(counts, _for_smd(plan, done)),
     }
-    report(lane, job_id, verdict, run=run_record.block(EVENT, by="code", with_release=True))
-    queued = lane.queue / f"{job_id}.json"
+    report(work_kind, task_id, verdict, run=run_record.block(EVENT, by="code", with_release=True))
+    queued = work_kind.queue / f"{task_id}.json"
     if queued.is_file():
-        smd_stop.set_aside(lane, queued, job_id, "delivered by the firm's workspace")
+        smd_stop.set_aside(work_kind, queued, task_id, "delivered by the firm's workspace")
 
 
 __all__ = ["ENTERING", "EVENT", "FINISH", "GAVE_WAY", "TAB_CHANGED", "WRITES", "apply", "notices", "write_group"]

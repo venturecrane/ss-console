@@ -37,14 +37,14 @@ def failed_outcome(exc: BaseException, *, sent: bool) -> str:
     return "timeout after send"
 
 
-def waiting(d: Any, job_id: str, outcome: str) -> bool:
+def waiting(d: Any, task_id: str, outcome: str) -> bool:
     """True when this wake should stay pending without spending an attempt."""
     if not outcome.startswith("unreachable"):
-        d._unreachable_since.pop(job_id, None)
+        d._unreachable_since.pop(task_id, None)
         return False
-    since = d._unreachable_since.setdefault(job_id, d.clock())
+    since = d._unreachable_since.setdefault(task_id, d.clock())
     if d.clock() - since < WAKE_UNREACHABLE_GRACE_SECONDS:
-        logger.info("gateway not reachable yet (%s); wake for %s stays pending", outcome, job_id)
+        logger.info("gateway not reachable yet (%s); wake for %s stays pending", outcome, task_id)
         return True
     return False
 

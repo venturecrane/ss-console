@@ -55,7 +55,7 @@ Handler = Callable[[BrokerContext, str, dict[str, Any], int, "int | None"], dict
 
 #: The job kinds whose reply the seat sends in the broker's words whatever the
 #: seat's switch says (the module docstring, 2026-11-05).
-CODE_SENT_KINDS = frozenset({"drafting_job", "handover_job"})
+CODE_SENT_KINDS = frozenset({"drafting_task", "handed_task"})
 
 
 def code_sent(kind: str, row: dict[str, Any] | None) -> bool:
@@ -68,7 +68,7 @@ def code_sent(kind: str, row: dict[str, Any] | None) -> bool:
     question to the person who asked (``litigation_asks``)."""
     if kind in CODE_SENT_KINDS or litigation_asks.asks(kind, row):
         return True
-    return kind == "medchron_job" and bool(row) and (bool((row or {}).get("redo_of")) or reply_in_code(row))
+    return kind == "medchron_task" and bool(row) and (bool((row or {}).get("redo_of")) or reply_in_code(row))
 
 
 def wording_reads(broker: BrokerContext, kind: str, row: dict[str, Any]) -> dict[str, Any]:
@@ -79,7 +79,7 @@ def wording_reads(broker: BrokerContext, kind: str, row: dict[str, Any]) -> dict
     staff reassignment's list names the hour its question ends, on the seat's clock."""
     if litigation_asks.asks(kind, row) and row.get("ask_id"):
         return {"zone": litigation_asks.zone_of(broker)}
-    if kind != "medchron_job" or row.get("state") != "delivered" or broker.medchron is None:
+    if kind != "medchron_task" or row.get("state") != "delivered" or broker.medchron is None:
         return {}
     try:
         return {
@@ -200,7 +200,7 @@ def check_send(
         raise
 
 
-def texts_for(broker: BrokerContext, kind: str, job_id: str) -> list[str]:
+def texts_for(broker: BrokerContext, kind: str, task_id: str) -> list[str]:
     """The texts job ``job_id``'s reply may be, read from its ledger now."""
     from . import reply_binding
 
@@ -208,7 +208,7 @@ def texts_for(broker: BrokerContext, kind: str, job_id: str) -> list[str]:
         # No audit ledger, so no job ledger to read and nothing the bind could
         # send either. Never open a ledger at a path derived from None.
         return []
-    row = reply_binding.task_ledger(broker, kind).read(job_id)
+    row = reply_binding.task_ledger(broker, kind).read(task_id)
     return fixed_texts(broker, kind, row) if row else []
 
 
@@ -222,7 +222,7 @@ def with_reply_text(kind: str, handler: Handler) -> Handler:
         broker: BrokerContext, action: str, request: dict[str, Any], pid: int, uid: int | None
     ) -> dict[str, Any]:
         out = handler(broker, action, request, pid, uid)
-        task_id = str(request.get("job_id") or "").strip()
+        task_id = str(request.get("task_id") or "").strip()
         task = out.get("job") if isinstance(out, dict) else None
         if not (action.endswith("_task_status") and task_id and isinstance(task, dict)):
             return out

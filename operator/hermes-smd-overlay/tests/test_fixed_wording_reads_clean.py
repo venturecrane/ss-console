@@ -46,7 +46,7 @@ def _files(*pairs: tuple[str, str]) -> str:
 
 ROWS = [
     (
-        "litigation_job",
+        "litigation_task",
         {
             "state": "delivered",
             "folder_name": "Litigation Status",
@@ -61,7 +61,7 @@ ROWS = [
         },
     ),
     (
-        "litigation_job",
+        "litigation_task",
         {
             "state": "delivered",
             "report": "deadlines",
@@ -76,7 +76,7 @@ ROWS = [
         },
     ),
     (
-        "litigation_job",
+        "litigation_task",
         {
             "state": "delivered",
             "report": "reassign",
@@ -95,7 +95,7 @@ ROWS = [
         },
     ),
     (
-        "litigation_job",
+        "litigation_task",
         {
             "state": "delivered",
             "report": "discovery12",
@@ -107,7 +107,7 @@ ROWS = [
         },
     ),
     (
-        "medchron_job",
+        "medchron_task",
         {
             "state": "delivered",
             "matter_number": "900201",
@@ -117,7 +117,7 @@ ROWS = [
         },
     ),
     (
-        "medchron_job",
+        "medchron_task",
         {
             "state": "delivered",
             "matter_number": "900201",
@@ -134,7 +134,7 @@ ROWS = [
         },
     ),
     (
-        "demand_job",
+        "demand_task",
         {
             "state": "delivered",
             "matter_number": "900201",
@@ -148,7 +148,7 @@ ROWS = [
         },
     ),
     (
-        "demand_job",
+        "demand_task",
         {
             "state": "delivered",
             "matter_number": "900201",
@@ -163,16 +163,16 @@ ROWS = [
         },
     ),
     (
-        "demand_job",
+        "demand_task",
         {
             "state": "held",
             "matter_number": "900201",
             "reason": "the file does not say whether this is a pre-suit or a litigation demand: x",
         },
     ),
-    ("demand_job", {"state": "held", "matter_number": "900201", "reason": "filing refused: x"}),
+    ("demand_task", {"state": "held", "matter_number": "900201", "reason": "filing refused: x"}),
     (
-        "drafting_job",
+        "drafting_task",
         {
             "state": "delivered",
             "matter_number": "900201",
@@ -208,9 +208,9 @@ ROWS = [
             ),
         },
     ),
-    ("drafting_job", {"state": "held", "matter_number": "900201", "reason": "gate_refused: x"}),
+    ("drafting_task", {"state": "held", "matter_number": "900201", "reason": "gate_refused: x"}),
     (
-        "drafting_job",
+        "drafting_task",
         {
             "state": "held",
             "matter_number": "900201",

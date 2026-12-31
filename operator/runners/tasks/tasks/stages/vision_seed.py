@@ -42,7 +42,7 @@ def _hashes(slug_dir: Path) -> dict[str, str]:
     }
 
 
-def prior_delivered(jobs: Path, matter_id: str, own_id: str) -> list[str]:
+def prior_delivered(tasks: Path, matter_id: str, own_id: str) -> list[str]:
     """The ids of the delivered jobs on ``matter_id``, newest first.
 
     Called by the DAEMON (root) when it stages an update (``job.yaml``
@@ -54,7 +54,7 @@ def prior_delivered(jobs: Path, matter_id: str, own_id: str) -> list[str]:
 
     out: list[tuple[str, str]] = []
     try:
-        dirs = [jd for jd in jobs.iterdir() if jd.is_dir()]
+        dirs = [jd for jd in tasks.iterdir() if jd.is_dir()]
     except OSError:
         return []
     for jd in dirs:
@@ -71,19 +71,19 @@ def prior_delivered(jobs: Path, matter_id: str, own_id: str) -> list[str]:
     return [name for _, name in out]
 
 
-def delivered_same_matter(job: Any, slug: str) -> list[Path]:
+def delivered_same_matter(task: Any, slug: str) -> list[Path]:
     """The ``slug`` dirs of the delivered jobs the daemon named in
     ``job.yaml``, newest first, read by path (never by listing)."""
-    root = getattr(job, "install_root", None)
+    root = getattr(task, "install_root", None)
     if not root:
         return []
     tasks = Path(root) / work_kinds.KIND_TASKS_DIR["medchron"]
-    return [sd for jid in getattr(job, "prior_delivered", None) or [] if (sd := tasks / jid / "data" / slug).is_dir()]
+    return [sd for jid in getattr(task, "prior_delivered", None) or [] if (sd := tasks / jid / "data" / slug).is_dir()]
 
 
 def seed(sr: StageRun, queue: list[dict[str, Any]]) -> int:
     """Seed this update's checkpoints; returns the pages seeded."""
-    if getattr(sr.job, "update", None) is None:
+    if getattr(sr.task, "update", None) is None:
         return 0
     d = sr.slug_dir
     want = [str(r["id"]) for r in queue if not (d / "partial" / f"{r['id']}.jsonl").is_file()]
@@ -92,7 +92,7 @@ def seed(sr: StageRun, queue: list[dict[str, Any]]) -> int:
     mine = _hashes(d)
     pages = files = 0
     left = set(want)
-    for src in delivered_same_matter(sr.job, d.name):
+    for src in delivered_same_matter(sr.task, d.name):
         theirs = _hashes(src)
         for doc in sorted(left):
             part = src / "partial" / f"{doc}.jsonl"

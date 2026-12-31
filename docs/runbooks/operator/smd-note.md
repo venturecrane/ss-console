@@ -175,7 +175,7 @@ python -m document_deliverables.support.note_by_hand --seat-app hermes-<slug> --
 
 Code: `operator/document_deliverables/support/note_by_hand.py` and `seat_notes.py` (the
 seat calls); corrections `operator/runners/tasks/tasks/handover_seat.py`
-(`correct`) and `operator/workspace_broker/handover_correct.py`; broker
+(`correct`) and `operator/workspace_broker/handed_correct.py`; broker
 `operator/workspace_broker/note_send.py`, `note_verbs.py`, `note_ledger.py`, `note_identifiers.py`. A workspace task's one fixed question
 to the firm goes the same way (`seat_calls.py` `op_ask`). Tests:
 `operator/workspace_broker/tests/test_note_send.py`,

@@ -314,7 +314,7 @@ class RolesCase(Case):
         self.seat.rows[self.row]["envelope"] = {"seat_notes": [{"text": waits}]}  # code adds these to the reply
         self.built = [t for t, m in on.items() if m != matter]  # let through as its run's, or it was not saved there
         if named:
-            asks = [{"id": t, "lane": "", "matter_id": on.get(t, matter) or None, "envelope": {"built": 1} if t in self.built else {}}
+            asks = [{"id": t, "work_kind": "", "matter_id": on.get(t, matter) or None, "envelope": {"built": 1} if t in self.built else {}}
                     for t in sorted(self.tasks, key=self.built.__contains__)]  # fmt: skip
             self.seat.rows[self.row]["envelope"] = {"tasks": asks}
 

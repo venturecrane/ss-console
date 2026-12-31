@@ -103,7 +103,7 @@ def turn_anchor(session_id: str | None = None) -> Anchor | None:
         return origin_anchor(origin)
     wake = TURN_SOURCES.wake_task(resolved)
     if wake is not None:
-        return {"kind": wake[0], "job_id": wake[1]}
+        return {"kind": wake[0], "task_id": wake[1]}
     return None
 
 

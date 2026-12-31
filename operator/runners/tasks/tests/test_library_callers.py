@@ -53,7 +53,7 @@ TASKS = "runners/tasks/tasks"
 #: Each producing path's adapter: the one function in it that calls ``resolve``.
 ADAPTERS = {
     "chat_tool": (f"{CONNECTOR}/library_pick.py", "chat_base"),
-    "drafting_job": (f"{TASKS}/drafting/library_pick.py", "pick_base"),
+    "drafting_task": (f"{TASKS}/drafting/library_pick.py", "pick_base"),
 }
 #: A function that asks an adapter on its callers' behalf and adds to its answer
 #: (the drafting job's ``ranked`` asks ``pick_base`` and decides the order of
@@ -64,7 +64,7 @@ CALLERS = {
     "chat_tool": [(f"{CONNECTOR}/server.py", "_render_with_format")],
     # The seat's drafting run that made drafting_job documents (finish.py, placing.py) went 2026-12-14;
     # the firm frame's gate still reads the file the resolver chose.
-    "drafting_job": [(f"{TASKS}/drafting/firm_frame.py", "at_gate")],
+    "drafting_task": [(f"{TASKS}/drafting/firm_frame.py", "at_gate")],
 }
 #: The functions that write a document's Word bytes.
 ENTRY_POINTS = {
@@ -271,13 +271,13 @@ def graph():
 
 #: A producing path outside the connector and the jobs runner, with where it reads the library instead.
 OUTSIDE = {
-    "chronology_job": (
+    "chronology_task": (
         "the chronology job (packs/law_ca/chronology) is run by the job runner: it reads the seat's "
         "accepted ledger for its kind, base and examples, through document_deliverables/support/seat_scripts.py "
         "LIBRARY_SCRIPT (tested in document_deliverables/support/tests), and its write step makes the document in "
         "that base"
     ),
-    "demand_job": (
+    "demand_task": (
         "a demand request is handed to the firm's workspace at intake, whose roles read its variant's library "
         "slot through the seat's library call (operator/document_deliverables/plumbing/library.py, tested in document_deliverables/tests); the "
         "demand job that made it on the workspace was removed on 2026-12-27"
@@ -503,7 +503,7 @@ def _drafting(monkeypatch, tmp_path) -> tuple[bytes | None, dict]:
     return seen[0], lt.record(run.data)
 
 
-@pytest.mark.parametrize("caller", [_chat, _drafting], ids=["chat_tool", "drafting_job"])
+@pytest.mark.parametrize("caller", [_chat, _drafting], ids=["chat_tool", "drafting_task"])
 @pytest.mark.parametrize("accepted", [False, True], ids=["none_accepted", "resolved"])
 def test_a_caller_starts_from_what_the_resolver_returned(caller, accepted, spec, tmp_path, monkeypatch):
     if accepted:

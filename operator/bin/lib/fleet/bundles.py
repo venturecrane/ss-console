@@ -12,7 +12,7 @@ its heartbeat (``"image"`` when the image's own copy runs instead).
 
 WHO GETS ONE. Only seats whose repo customer.yaml authors a job lane, by the one
 predicate (operator/hermes-smd-overlay/shared/capabilities.py
-``authored_lanes``). The rings are FILTERED to those seats
+``authored_work_kinds``). The rings are FILTERED to those seats
 (:func:`authoring_rings`), not deferred: a deferred seat keeps a release
 incomplete forever (tick.plan_tick), and a seat that authors no lane is never
 going to take a jobs bundle. A seat that authors none is never touched, and its
@@ -157,7 +157,7 @@ def authoring_seats(repo: Path, seats: list[str]) -> set[str]:
         doc = capabilities.read(path)
         if doc is None:
             raise ToolingError(f"cannot read {path}, so cannot tell whether {seat} authors a job lane")
-        if capabilities.authored_lanes(doc):
+        if capabilities.authored_work_kinds(doc):
             out.add(seat)
     return out
 

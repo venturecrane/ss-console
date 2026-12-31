@@ -137,19 +137,19 @@ class Verdict:
     workspace: list[str] = field(default_factory=list)
 
 
-def _work_kind_reasons(lane: dict[str, Any], stale_after: float) -> list[str]:
-    name = lane.get("file", "?")
+def _work_kind_reasons(work_kind: dict[str, Any], stale_after: float) -> list[str]:
+    name = work_kind.get("file", "?")
     out = []
-    if lane.get("running"):
-        out.append(f"{name}: running job {lane['running']}")
-    if int(lane.get("wakes_pending") or 0) > 0:
-        out.append(f"{name}: {lane['wakes_pending']} wake(s) pending")
-    age = lane.get("age_s")
+    if work_kind.get("running"):
+        out.append(f"{name}: running job {work_kind['running']}")
+    if int(work_kind.get("wakes_pending") or 0) > 0:
+        out.append(f"{name}: {work_kind['wakes_pending']} wake(s) pending")
+    age = work_kind.get("age_s")
     # A file the live daemon never wrote is a lane it does not run (ADR 0100: a
     # seat that stopped authoring a lane keeps the old beat on the volume). A
     # running job still shows as its child pid above.
-    leftover = lane.get("written_before_daemon") is True
-    if lane.get("daemon_alive") and not leftover and (age is None or float(age) > stale_after):
+    leftover = work_kind.get("written_before_daemon") is True
+    if work_kind.get("daemon_alive") and not leftover and (age is None or float(age) > stale_after):
         out.append(f"{name}: heartbeat stale ({age}s) with its daemon alive; cannot show it idle")
     return out
 
@@ -399,10 +399,10 @@ class BusyGate:
         if not asked or seat not in self._drain_at:
             return
         took = self.clock() - self._drain_at[seat]
-        tasks = [j for j in drain.paused_tasks(verdict.facts)[0] if j["lane"] in asked]
+        tasks = [j for j in drain.paused_tasks(verdict.facts)[0] if j["work_kind"] in asked]
         if not tasks:
             return  # the job ended on its own after the ask: nothing paused, nothing to say
-        named = ", ".join(f"{j['lane']} job {j['job_id']}" for j in tasks)
+        named = ", ".join(f"{j['work_kind']} job {j['task_id']}" for j in tasks)
         self._pause_note[seat] = f"paused for this release: {named}, idle {took:.0f}s after the pause was asked"
         log(f"{seat}: {self._pause_note[seat]}")
 
@@ -625,7 +625,7 @@ class BusyGate:
         # What the gate can know: it asked, and the probe never showed the job paused.
         # A seat declines (its lane code changes, its jobs bundle cannot pause yet)
         # exactly as it would look with no safe point reached.
-        paused = {j["lane"] for j in drain.paused_tasks(verdict.facts)[0]}
+        paused = {j["work_kind"] for j in drain.paused_tasks(verdict.facts)[0]}
         for work_kind in [x for x in self._drain.get(seat, {}) if x not in paused] if drains else []:
             verdict.reasons.append(
                 f"{work_kind}: the seat did not pause it in {max_wait:.0f}s (no safe point reached, its code "

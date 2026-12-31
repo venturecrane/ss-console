@@ -23,7 +23,7 @@ from workspace_broker.server import Broker
 
 CFG = wh.load_config()
 SEAT = "example-seat"
-JOB = "01M73RVKPTYZP2A1CF3R5P0ERW"
+TASK = "01M73RVKPTYZP2A1CF3R5P0ERW"
 SAID = (
     "its delivered ending is not recorded after 10 tries in 9 min (internal_error); its wake was owed and "
     "went (the firm is told it was delivered); its row says running, so the same work is refused as "
@@ -47,12 +47,12 @@ def _rows(tmp_path: Path) -> list[dict]:
 
 
 def _alert(broker: Broker, code: str, detail: str) -> None:
-    delivery_proof.append_alert(broker, lane="medchron", job_id=JOB, code=code, attempt=1, detail=detail)
+    delivery_proof.append_alert(broker, work_kind="medchron", task_id=TASK, code=code, attempt=1, detail=detail)
 
 
 def _ended(at: datetime, state: str = "DELIVERED") -> dict:
     ts = at.strftime("%Y-%m-%dT%H:%M:%S.000Z")
-    return {"id": 10**6, "ts": ts, "action_type": f"MEDCHRON_TASK_{state}", "metadata": json.dumps({"job_id": JOB})}
+    return {"id": 10**6, "ts": ts, "action_type": f"MEDCHRON_TASK_{state}", "metadata": json.dumps({"task_id": TASK})}
 
 
 def test_an_unrecorded_ending_is_its_own_line_in_the_pages_sentence(tmp_path):
@@ -62,7 +62,7 @@ def test_an_unrecorded_ending_is_its_own_line_in_the_pages_sentence(tmp_path):
     _alert(broker, "ending_unrecorded", SAID)
     now = datetime.now(timezone.utc) + timedelta(minutes=1)
     (it,) = proof.delivery_proof_items(SEAT, _rows(tmp_path), CFG, now)
-    assert it.key.endswith(f"proof:{JOB}:ending_unrecorded")
+    assert it.key.endswith(f"proof:{TASK}:ending_unrecorded")
     assert "ending is not in its record" in it.what and SAID in it.what
     assert "NOT proven delivered" not in it.what
 
@@ -91,7 +91,7 @@ def test_it_never_hides_a_real_proof_failure_of_the_same_task(tmp_path):
 WIPED = (
     "true ending delivered; its ledger row still says running and is not retried after this wipe "
     "(internal_error); its wake was owed and went (the firm is told it was delivered); correct the row "
-    "by hand to delivered; until then the same work is refused as already running as job " + JOB
+    "by hand to delivered; until then the same work is refused as already running as job " + TASK
 )
 
 

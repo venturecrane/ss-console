@@ -13,7 +13,7 @@ from document_deliverables.runs.core import intake, store
 from document_deliverables.runs.core.declaration import DeclarationError, parse
 from document_deliverables.runs.core.registry import Registry
 from document_deliverables.runs.standins.clock import SystemClock
-from document_deliverables.support import firm_answer, seat_job
+from document_deliverables.support import firm_answer, seat_task
 
 APP = "hermes-example"
 
@@ -43,7 +43,7 @@ def test_a_signals_key_is_the_wait_it_answers(tmp_path: Path) -> None:
     (document_deliverables/runs/core/signals.py); a later question's answer has its own."""
     (tmp_path / "state").mkdir()
     st = store.Store(tmp_path / "state" / "state.db")
-    intake.submit(st, Registry([seat_job.PACK_KINDS]), kind=seat_job.NEGOTIATION, inputs={"job": "01JX"},
+    intake.submit(st, Registry([seat_task.PACK_KINDS]), kind=seat_task.NEGOTIATION, inputs={"job": "01JX"},
                   routine_id="r", reply_to=None, now=SystemClock().now(), cost_cap_micros=1)  # fmt: skip
     st.conn.close()
     for value in ("the first", "the first", "said again"):

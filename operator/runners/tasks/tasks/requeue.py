@@ -110,13 +110,13 @@ def _infra(o: dict[str, Any]) -> bool:
     return o.get("exit_code") == INFRA_EXIT or bool(MODEL_API.search(str(o.get("reason") or "")))
 
 
-def stage_exit(d: Any, job_id: str, o: dict[str, Any]) -> int | None:
+def stage_exit(d: Any, task_id: str, o: dict[str, Any]) -> int | None:
     """The exit code the driver recorded for the stage this outcome stopped
     at, from ``<job>/data/<slug>/runs/<unit>/state.json`` (state.state_path,
     under the per-job data root the daemon writes into job.yaml)."""
     if not o.get("unit") or not o.get("stage"):
         return None
-    path = d.task_dir(job_id) / "data" / str(d.customer_slug) / "runs" / str(o["unit"]) / "state.json"
+    path = d.task_dir(task_id) / "data" / str(d.customer_slug) / "runs" / str(o["unit"]) / "state.json"
     try:
         rec = (json.loads(path.read_text(encoding="utf-8")).get("stages") or {}).get(str(o["stage"])) or {}
     except (OSError, ValueError, AttributeError):
@@ -130,7 +130,7 @@ def delay_for(why: str) -> float:
 
 
 def maybe_requeue(
-    d: Any, job_id: str, outcomes: list[Any], state: str, fields: dict[str, Any], stage: str | None
+    d: Any, task_id: str, outcomes: list[Any], state: str, fields: dict[str, Any], stage: str | None
 ) -> bool:
     """Requeue the job instead of recording it when its ending is an
     infrastructure cause and its retries are not spent. Returns True when it
@@ -138,11 +138,11 @@ def maybe_requeue(
     says it was retried (appended to a hold, whose class keys on its prefix)."""
     for o in outcomes:
         if isinstance(o, dict) and str(o.get("outcome")) == "failed" and "exit_code" not in o:
-            o["exit_code"] = stage_exit(d, job_id, o)
+            o["exit_code"] = stage_exit(d, task_id, o)
     why = cause(outcomes, state, fields, stage)
     if why is None:
         return False
-    st = d._daemon_state(job_id)
+    st = d._daemon_state(task_id)
     done = int(st.get("infra_requeues") or 0)
     msg = note(stage, why)
     if done >= MAX_REQUEUES:
@@ -157,13 +157,13 @@ def maybe_requeue(
     try:
         # A same-state note on the running row: legal, an audit row of its own,
         # and what a person reading the ledger sees.
-        run = run_record.fields_for(d, "infra_requeue", stage=stage, code=why, stages=run_record.stages_of(d, job_id))
-        d.broker.record(job_id, "running", {**counts, "reason": msg, **run})
+        run = run_record.fields_for(d, "infra_requeue", stage=stage, code=why, stages=run_record.stages_of(d, task_id))
+        d.broker.record(task_id, "running", {**counts, "reason": msg, **run})
     except BrokerError as exc:
-        logger.warning("could not record the requeue note for %s: %s (the state file keeps it)", job_id, exc)
+        logger.warning("could not record the requeue note for %s: %s (the state file keeps it)", task_id, exc)
     wait = delay_for(why)
     d._write_state(
-        job_id,
+        task_id,
         state="running",
         infra_requeues=done + 1,
         requeue_note=msg,
@@ -171,12 +171,12 @@ def maybe_requeue(
         reason=msg,
     )
     logger.warning(
-        "%s job %s: %s; requeued (%d/%d), runs again in %.0fs", d.WORK_KIND, job_id, msg, done + 1, MAX_REQUEUES, wait
+        "%s job %s: %s; requeued (%d/%d), runs again in %.0fs", d.WORK_KIND, task_id, msg, done + 1, MAX_REQUEUES, wait
     )
     return True
 
 
-def due(d: Any, job_ids: list[str]) -> list[str]:
+def due(d: Any, task_ids: list[str]) -> list[str]:
     """The in-progress jobs whose requeue delay has passed."""
     now = d.clock()
-    return [j for j in job_ids if float(d._daemon_state(j).get("retry_after") or 0) <= now]
+    return [j for j in task_ids if float(d._daemon_state(j).get("retry_after") or 0) <= now]

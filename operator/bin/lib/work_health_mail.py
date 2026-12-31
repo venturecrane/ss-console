@@ -221,7 +221,7 @@ def render(
         for it in seat_old:
             seen = state[state_key(it.key)].first
             # A new line names the id in its To do; an earlier one has none, and closing it needs the id.
-            ref = f"; job {it.job}" if it.job and it.job not in it.what else ""
+            ref = f"; job {it.task}" if it.task and it.task not in it.what else ""
             lines.append(f"  {it.what} (open {span(now - seen)}{ref})")
         lines.append("")
     lines += _footer(seats, gaps, now, resolved, footnoted)

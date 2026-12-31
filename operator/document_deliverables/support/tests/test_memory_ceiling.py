@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import memory_ceiling, seat_job
+from document_deliverables.support import memory_ceiling, seat_task
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -73,15 +73,15 @@ def test_the_group_is_every_process_of_the_drivers_group_read_from_proc(tmp_path
     assert memory_ceiling.group_rss(10, proc=tmp_path) == 150 * page
 
 
-def test_the_driver_starts_the_guard_for_its_job(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_the_driver_starts_the_guard_for_its_task(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     started: list[str] = []
-    monkeypatch.setattr(memory_ceiling, "guard", lambda job, **_: started.append(job))
+    monkeypatch.setattr(memory_ceiling, "guard", lambda task, **_: started.append(task))
 
-    def ran(job_id: str, **_: Any) -> str:
+    def ran(task_id: str, **_: Any) -> str:
         return "delivered"
 
-    monkeypatch.setattr(seat_job, "run_job", ran)
+    monkeypatch.setattr(seat_task, "run_task", ran)
     monkeypatch.setattr("document_deliverables.support.seat_calls.RealSeat", lambda *a, **k: None)
-    job = "01M9E4DAE4XK8806PC35Q27SHN"
-    assert seat_job.main([job, "--seat-app", "hermes-x", "--repo", str(tmp_path), "--home", str(tmp_path)]) == 0
-    assert started == [job]
+    task = "01M9E4DAE4XK8806PC35Q27SHN"
+    assert seat_task.main([task, "--seat-app", "hermes-x", "--repo", str(tmp_path), "--home", str(tmp_path)]) == 0
+    assert started == [task]

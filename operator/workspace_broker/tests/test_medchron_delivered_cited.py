@@ -23,13 +23,13 @@ SHA_B = "b" * 64
 SHA_C = "c" * 64
 
 
-def _deliver(v, job_id, cited):
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=job_id, state="running", fields={})
+def _deliver(v, task_id, cited):
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=task_id, state="running", fields={})
     call(
         v,
         "medchron_task_record",
         peer_uid=ROOT,
-        job_id=job_id,
+        task_id=task_id,
         state="delivered",
         fields={
             "covered": {"covered": ["d-1"], "uncovered": [], "pulled": 1},
@@ -41,13 +41,13 @@ def _deliver(v, job_id, cited):
 def test_an_update_is_queued_with_every_delivered_rows_cited_sources(verbs):
     v, _db, queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    _deliver(v, first["job_id"], {"sample": {"d-1": SHA_A, "d-2": SHA_B}})
+    _deliver(v, first["task_id"], {"sample": {"d-1": SHA_A, "d-2": SHA_B}})
     second = call(v, "medchron_task_submit", envelope=update_envelope(ids=("d-3",)))
     assert second["accepted"], second
-    _deliver(v, second["job_id"], {"sample": {"d-3": SHA_C, "d-2": "not a hash"}})
+    _deliver(v, second["task_id"], {"sample": {"d-3": SHA_C, "d-2": "not a hash"}})
     third = call(v, "medchron_task_submit", envelope=update_envelope(ids=("d-4",)))
     assert third["accepted"], third
-    queued = json.loads((queue / f"{third['job_id']}.json").read_text())
+    queued = json.loads((queue / f"{third['task_id']}.json").read_text())
     assert queued["delivered_cited"] == {"sample": {"d-1": SHA_A, "d-2": SHA_B, "d-3": SHA_C}}
     # Not part of the work: a resubmission is still the same job.
     assert work_digest(queued) == work_digest({k: v for k, v in queued.items() if k != "delivered_cited"})
@@ -56,11 +56,11 @@ def test_an_update_is_queued_with_every_delivered_rows_cited_sources(verbs):
 def test_a_run_and_a_matter_with_no_record_carry_none(verbs):
     v, _db, queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    assert "delivered_cited" not in json.loads((queue / f"{first['job_id']}.json").read_text())
-    _deliver(v, first["job_id"], {})
+    assert "delivered_cited" not in json.loads((queue / f"{first['task_id']}.json").read_text())
+    _deliver(v, first["task_id"], {})
     second = call(v, "medchron_task_submit", envelope=update_envelope())
     assert second["accepted"], second
-    assert "delivered_cited" not in json.loads((queue / f"{second['job_id']}.json").read_text())
+    assert "delivered_cited" not in json.loads((queue / f"{second['task_id']}.json").read_text())
 
 
 def test_an_update_is_queued_with_every_file_a_delivered_row_filed(verbs):
@@ -68,7 +68,7 @@ def test_an_update_is_queued_with_every_file_a_delivered_row_filed(verbs):
     only while it is still the file SMD filed; the hashes outlive the job dir."""
     v, _db, queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=first["job_id"], state="running", fields={})
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=first["task_id"], state="running", fields={})
     files = [
         {"name": "Alpha - Medical Billing Worksheet 09-01-26.docx", "file_id": "w-1", "size": 10, "sha256": SHA_A},
         {"name": "Alpha - Records Review 09-01-26.docx", "file_id": "r-1", "size": 9, "sha256": "not a hash"},
@@ -76,20 +76,20 @@ def test_an_update_is_queued_with_every_file_a_delivered_row_filed(verbs):
     delivery = {"folder_id": "f-1", "files": files}
     covered = {"covered": [], "uncovered": [], "pulled": 0}
     rec = {"covered": covered, "delivery": delivery}
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=first["job_id"], state="delivered", fields=rec)
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=first["task_id"], state="delivered", fields=rec)
     second = call(v, "medchron_task_submit", envelope=update_envelope(ids=("d-3",)))
     assert second["accepted"], second
-    queued = json.loads((queue / f"{second['job_id']}.json").read_text())
+    queued = json.loads((queue / f"{second['task_id']}.json").read_text())
     assert queued["delivered_files"] == {"w-1": SHA_A}
     assert work_digest(queued) == work_digest({k: v for k, v in queued.items() if k != "delivered_files"})
 
 
-def _deliver_form(v, job_id, forms):
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=job_id, state="running", fields={})
+def _deliver_form(v, task_id, forms):
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=task_id, state="running", fields={})
     rec = {"covered": {"covered": [], "uncovered": [], "pulled": 0}, "delivery": {"folder_id": "f-1"}}
     if forms is not None:
         rec["delivery"]["admin_pages"] = forms
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=job_id, state="delivered", fields=rec)
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=task_id, state="delivered", fields=rec)
 
 
 def test_an_update_is_queued_with_the_form_of_the_newest_delivered_row(verbs):
@@ -99,14 +99,14 @@ def test_an_update_is_queued_with_the_form_of_the_newest_delivered_row(verbs):
     a value outside the two is dropped."""
     v, _db, queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    _deliver_form(v, first["job_id"], {"sample": "include"})
+    _deliver_form(v, first["task_id"], {"sample": "include"})
     second = call(v, "medchron_task_submit", envelope=update_envelope(ids=("d-3",)))
     assert second["accepted"], second
-    assert json.loads((queue / f"{second['job_id']}.json").read_text())["delivered_forms"] == {"sample": "include"}
-    _deliver_form(v, second["job_id"], {"sample": "omit", "other": "short"})
+    assert json.loads((queue / f"{second['task_id']}.json").read_text())["delivered_forms"] == {"sample": "include"}
+    _deliver_form(v, second["task_id"], {"sample": "omit", "other": "short"})
     third = call(v, "medchron_task_submit", envelope=update_envelope(ids=("d-4",)))
     assert third["accepted"], third
-    queued = json.loads((queue / f"{third['job_id']}.json").read_text())
+    queued = json.loads((queue / f"{third['task_id']}.json").read_text())
     assert queued["delivered_forms"] == {"sample": "omit"}
     assert work_digest(queued) == work_digest({k: v for k, v in queued.items() if k != "delivered_forms"})
 
@@ -114,7 +114,7 @@ def test_an_update_is_queued_with_the_form_of_the_newest_delivered_row(verbs):
 def test_a_matter_whose_rows_record_no_form_carries_none(verbs):
     v, _db, queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    _deliver_form(v, first["job_id"], None)
+    _deliver_form(v, first["task_id"], None)
     second = call(v, "medchron_task_submit", envelope=update_envelope(ids=("d-3",)))
     assert second["accepted"], second
-    assert "delivered_forms" not in json.loads((queue / f"{second['job_id']}.json").read_text())
+    assert "delivered_forms" not in json.loads((queue / f"{second['task_id']}.json").read_text())

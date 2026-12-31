@@ -25,25 +25,25 @@ class Unreadable(OSError):
     """Nothing is written over a state that does not read: the take and the reply still owed may be in it."""
 
 
-def read(d: Any, job_id: str) -> dict[str, Any]:
-    path = Path(d.task_dir(job_id)) / NAME
+def read(d: Any, task_id: str) -> dict[str, Any]:
+    path = Path(d.task_dir(task_id)) / NAME
     try:
         said = both_names.read_json(path) if path.is_file() else {}
     except (OSError, ValueError) as exc:
         said = type(exc).__name__
     if isinstance(said, dict):
         return said
-    _tell(d, job_id, path)
+    _tell(d, task_id, path)
     return {"state": UNREADABLE}
 
 
-def merge(d: Any, job_id: str, fields: dict[str, Any]) -> dict[str, Any]:
+def merge(d: Any, task_id: str, fields: dict[str, Any]) -> dict[str, Any]:
     """The state with ``fields`` changed, written; :class:`Unreadable`, and the file as it was, when it does not read."""
-    st = read(d, job_id)
+    st = read(d, task_id)
     if st.get("state") == UNREADABLE:
-        raise Unreadable(f"{d.WORK_KIND} task {job_id}: its state file does not read, so nothing was written to it")
+        raise Unreadable(f"{d.WORK_KIND} task {task_id}: its state file does not read, so nothing was written to it")
     st = {**st, **fields}
-    write(d.task_dir(job_id), st)
+    write(d.task_dir(task_id), st)
     return st
 
 
@@ -62,7 +62,7 @@ def write(task_dir: Path, st: dict[str, Any]) -> None:
     part.replace(path)
 
 
-def _tell(d: Any, job_id: str, path: Path) -> None:
+def _tell(d: Any, task_id: str, path: Path) -> None:
     """SMD's one page of this process for the file. Not ``watch.alert``, which keeps what it said in the file."""
     from .broker_client import BrokerError
     from .proof import watch
@@ -70,14 +70,14 @@ def _tell(d: Any, job_id: str, path: Path) -> None:
     if str(path) in _told or watch.in_proof_run(d):
         return
     detail = "the task's state file on the seat does not read, so the seat leaves the task alone; its reply may not have gone"
-    ask = {"action": "delivery_proof_alert", "lane": d.WORK_KIND, "job_id": job_id, "attempt": 1}
+    ask = {"action": "delivery_proof_alert", "work_kind": d.WORK_KIND, "task_id": task_id, "attempt": 1}
     try:
         watch._client(d)._request({**ask, "code": "wake_lost", "detail": detail})
     except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-        logger.error("%s task %s: %s; SMD could not be told: %s", d.WORK_KIND, job_id, detail, exc)
+        logger.error("%s task %s: %s; SMD could not be told: %s", d.WORK_KIND, task_id, detail, exc)
         return
     _told.add(str(path))
-    logger.error("%s task %s: %s", d.WORK_KIND, job_id, detail)
+    logger.error("%s task %s: %s", d.WORK_KIND, task_id, detail)
 
 
 __all__ = ["NAME", "UNREADABLE", "Unreadable", "merge", "read", "write"]

@@ -108,9 +108,9 @@ def _load() -> dict[str, Any]:
 
         out["goldens_kit"] = goldens_kit
     with contextlib.suppress(ImportError):
-        import test_lane_goldens
+        import test_work_kind_goldens
 
-        out["test_lane_goldens"] = test_lane_goldens
+        out["test_lane_goldens"] = test_work_kind_goldens
     with contextlib.suppress(ImportError):
         import test_paid_call_goldens
 
@@ -236,7 +236,7 @@ def cases() -> dict[str, list[str]]:
             out[key] = sorted("/".join(c) if isinstance(c, tuple) else str(c) for c in getattr(m, attr))
     ledgers = _module("ledger_golden_kit")
     if ledgers is not None:
-        kinds = getattr(ledgers, "WORK_KINDS", None) or ledgers.LANES  # the merge-base's copy may say the old name
+        kinds = getattr(ledgers, "WORK_KINDS", None) or ledgers.WORK_KINDS  # the merge-base's copy may say the old name
         out["ledgers.lanes"] = sorted(kinds)
     out.update(decision_cases())
     return out

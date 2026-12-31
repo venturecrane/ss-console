@@ -59,7 +59,7 @@ CREATE_CREDITS_INDEX_SQL = (
 #: payload's ``credits`` list). Counts, times and ids only: ``why`` is free text
 #: a person typed and ``by_name`` is a name, so neither crosses the management
 #: seam (ADR 0052). Byte-pinned to the overlay's ``_MEDCHRON_CREDIT_COLUMNS``.
-CREDIT_PROJECTION = ("id", "created_at", "applies_at", "pages", "job_id")
+CREDIT_PROJECTION = ("id", "created_at", "applies_at", "pages", "task_id")
 
 _IN_WINDOW_SQL = (
     "SELECT COALESCE(SUM(pages), 0) AS pages FROM medchron_page_credits WHERE applies_at >= ? AND applies_at < ?"
@@ -78,7 +78,7 @@ _GROUP_TOTAL_SQL = (
     "SELECT g.id FROM medchron_tasks g WHERE COALESCE(g.work_digest, g.id) IN "
     "(SELECT COALESCE(j.work_digest, j.id) FROM medchron_tasks j WHERE j.id = ?))"
 )
-_LIST_SQL = "SELECT id, created_at, applies_at, pages, task_id AS job_id FROM medchron_page_credits ORDER BY created_at DESC LIMIT ?"
+_LIST_SQL = "SELECT id, created_at, applies_at, pages, task_id AS task_id FROM medchron_page_credits ORDER BY created_at DESC LIMIT ?"
 _INSERT_SQL = (
     "INSERT INTO medchron_page_credits (id, created_at, applies_at, pages, by_name, why, task_id) "
     "VALUES (?, ?, ?, ?, ?, ?, ?)"
@@ -92,21 +92,21 @@ def ensure_schema(conn: sqlite3.Connection) -> None:
     conn.execute(CREATE_CREDITS_INDEX_SQL)
 
 
-def credited(conn: sqlite3.Connection, window: Window, exclude_job_id: str | None = None) -> tuple[int, int]:
+def credited(conn: sqlite3.Connection, window: Window, exclude_task_id: str | None = None) -> tuple[int, int]:
     """(credits against the window's usage, credits that are the excluded job's
     own headroom). Without ``exclude_job_id`` the second figure is 0 and every
     credit in the window reduces usage."""
     total = int(conn.execute(_IN_WINDOW_SQL, (window.start, window.end)).fetchone()["pages"])
-    if not exclude_job_id:
+    if not exclude_task_id:
         return total, 0
-    own = int(conn.execute(_GROUP_IN_WINDOW_SQL, (window.start, window.end, exclude_job_id)).fetchone()["pages"])
+    own = int(conn.execute(_GROUP_IN_WINDOW_SQL, (window.start, window.end, exclude_task_id)).fetchone()["pages"])
     return total - own, own
 
 
-def task_credited(conn: sqlite3.Connection, job_id: str) -> int:
+def task_credited(conn: sqlite3.Connection, task_id: str) -> int:
     """Every page credited to the job's work group, whatever window: the
     figure the delivery reply nets out of what the job consumed."""
-    return int(conn.execute(_GROUP_TOTAL_SQL, (job_id,)).fetchone()["pages"])
+    return int(conn.execute(_GROUP_TOTAL_SQL, (task_id,)).fetchone()["pages"])
 
 
 def insert(
@@ -118,9 +118,9 @@ def insert(
     pages: int,
     by: str,
     why: str,
-    job_id: str | None,
+    task_id: str | None,
 ) -> None:
-    conn.execute(_INSERT_SQL, (credit_id, created_at, applies_at, pages, by, why, job_id))
+    conn.execute(_INSERT_SQL, (credit_id, created_at, applies_at, pages, by, why, task_id))
 
 
 def list_recent(conn: sqlite3.Connection, limit: int = 200) -> list[dict[str, Any]]:
@@ -139,7 +139,7 @@ def validate(request: dict[str, Any]) -> tuple[int, str, str, str | None]:
     why = str(request.get("why") or "").strip()
     if not why:
         raise ValueError("medchron_allowance_credit requires why: what SMD is not charging for, and why")
-    task_id = str(request.get("job_id") or "").strip() or None
+    task_id = str(request.get("task_id") or "").strip() or None
     return pages, by[:120], why[:500], task_id
 
 
@@ -151,11 +151,11 @@ class CreditLedger:
     def _connect(self) -> sqlite3.Connection:  # pragma: no cover - provided by MedchronLedger
         raise NotImplementedError
 
-    def read(self, job_id: str) -> dict[str, Any] | None:  # pragma: no cover - provided by MedchronLedger
+    def read(self, task_id: str) -> dict[str, Any] | None:  # pragma: no cover - provided by MedchronLedger
         raise NotImplementedError
 
     def credit_figures(
-        self, window: Window, debited: int, exclude_job_id: str | None = None
+        self, window: Window, debited: int, exclude_task_id: str | None = None
     ) -> tuple[int, int, dict[str, int]]:
         """(pages used, the excluded job's own headroom, the credit keys the
         allowance answer carries). Used is debited minus credited in the
@@ -165,30 +165,30 @@ class CreditLedger:
         credited to that job's work (0 without ``exclude_job_id``): credits
         land in the job's own window, so the delivery's "consumed" (job pages
         minus these) and the window's "remains" come from one rule."""
-        others, own = self.credited_pages(window, exclude_job_id)
+        others, own = self.credited_pages(window, exclude_task_id)
         keys = {
             "pages_debited": debited,
             "pages_credited": others + own,
-            "job_pages_credited": self.task_credited_pages(exclude_job_id) if exclude_job_id else 0,
+            "job_pages_credited": self.task_credited_pages(exclude_task_id) if exclude_task_id else 0,
         }
         return max(0, debited - others), own, keys
 
-    def credited_pages(self, window: Window, exclude_job_id: str | None = None) -> tuple[int, int]:
+    def credited_pages(self, window: Window, exclude_task_id: str | None = None) -> tuple[int, int]:
         conn = self._connect()
         try:
-            return credited(conn, window, exclude_job_id)
+            return credited(conn, window, exclude_task_id)
         finally:
             conn.close()
 
-    def task_credited_pages(self, job_id: str) -> int:
+    def task_credited_pages(self, task_id: str) -> int:
         conn = self._connect()
         try:
-            return task_credited(conn, job_id)
+            return task_credited(conn, task_id)
         finally:
             conn.close()
 
     def add_credit(
-        self, *, pages: int, by: str, why: str, job_id: str | None, now: str | None = None
+        self, *, pages: int, by: str, why: str, task_id: str | None, now: str | None = None
     ) -> dict[str, Any]:
         """A credit linked to a job applies in the JOB's window (its
         ``created_at``), the window its pages debit; one with no job applies
@@ -196,10 +196,10 @@ class CreditLedger:
         credit_id = _ulid()
         created_at = now or _iso_utc()
         applies_at = created_at
-        if job_id:
-            row = self.read(job_id)
+        if task_id:
+            row = self.read(task_id)
             if row is None:
-                raise ValueError(f"no such job {job_id}; nothing was credited")
+                raise ValueError(f"no such job {task_id}; nothing was credited")
             applies_at = str(row["created_at"])
         conn = self._connect()
         try:
@@ -211,12 +211,12 @@ class CreditLedger:
                 pages=pages,
                 by=by,
                 why=why,
-                job_id=job_id,
+                task_id=task_id,
             )
             conn.commit()
         finally:
             conn.close()
-        return {"id": credit_id, "created_at": created_at, "applies_at": applies_at, "pages": pages, "job_id": job_id}
+        return {"id": credit_id, "created_at": created_at, "applies_at": applies_at, "pages": pages, "task_id": task_id}
 
     def list_credits(self, limit: int = 200) -> list[dict[str, Any]]:
         conn = self._connect()

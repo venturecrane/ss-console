@@ -309,7 +309,7 @@ def ranked(run: Any) -> tuple[dict[str, Any], str, DraftBase]:
     if kept is not None:
         return kept
     made_in, fmt, paper = pick_base(run), run.firm.data["format"], run.paper()
-    prec = layout_facts.for_job(run, made_in.resolution, made_in.replaced)
+    prec = layout_facts.for_task(run, made_in.resolution, made_in.replaced)
     rules = dict(getattr(run, "rule_layout", None) or {})
     if prec is not None:
         prec.into_library = layout_into_library.settle(run, made_in, prec, LazyStore(lambda: open_store(run.seat)))

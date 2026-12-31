@@ -25,7 +25,7 @@ from typing import Any
 from tasks.litigation import book, carry, defstatus, gates, manifest, parity, read, vocab
 from tasks.litigation.run import LitigationRun
 from jobs_testkit import make_pdf
-from litigation_testkit import M1, LitSeat, ScriptedLit, good_result, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, good_result, make_inputs, make_task, matter_docs
 
 TODAY = dt.date(2026, 10, 7)
 KEY = Path(__file__).parent / "litigation_status_answer_key.json"
@@ -162,9 +162,9 @@ def shapes_one(name: str) -> dict[str, Any]:
 
 
 # ---- whole runs ------------------------------------------------------------------------------
-def _run(root: Path, client: ScriptedLit, seat: LitSeat, job: str, job_id: str) -> LitigationRun:
+def _run(root: Path, client: ScriptedLit, seat: LitSeat, task: str, task_id: str) -> LitigationRun:
     return LitigationRun(
-        make_job(root / job, job_id=job_id),
+        make_task(root / task, task_id=task_id),
         inputs_dir=str(make_inputs(root / "inputs")),
         pricing=str(PRICING),
         state_dir=root / "state",

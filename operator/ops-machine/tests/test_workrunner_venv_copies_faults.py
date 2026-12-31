@@ -13,7 +13,7 @@ import importlib.util
 
 import pytest
 
-from document_deliverables.support import lane_python
+from document_deliverables.support import tasks_python
 
 
 def _helpers():  # type: ignore[no-untyped-def]
@@ -27,10 +27,10 @@ def _helpers():  # type: ignore[no-untyped-def]
 
 
 _h = _helpers()
-_check, _checkout, _jobs_venv, _plant, _venv, jobs_venv_run = (
-    _h._check, _h._checkout, _h._jobs_venv, _h._plant, _h._venv, _h.jobs_venv_run
+_check, _checkout, _tasks_venv, _plant, _venv, tasks_venv_run = (
+    _h._check, _h._checkout, _h._tasks_venv, _h._plant, _h._venv, _h.tasks_venv_run
 )  # fmt: skip
-STAMP = lane_python.PINS_STAMP
+STAMP = tasks_python.PINS_STAMP
 
 
 def _uv_log(tmp: Path) -> str:
@@ -85,7 +85,7 @@ def test_a_copy_that_cannot_be_removed_stops_the_refresh_named_before_any_instal
     if not first:
         other.mkdir()
         (other / "__init__.py").write_text("")
-    done = jobs_venv_run(tmp_path, venv, op)
+    done = tasks_venv_run(tmp_path, venv, op)
     assert done.returncode == 1, done.stdout
     assert f"could not remove installed copy: {held}" in done.stdout
     assert f"path {held}" in done.stderr and "not refreshed" in done.stderr
@@ -100,7 +100,7 @@ def test_a_file_an_uninstall_leaves_behind_is_removed_too(tmp_path: Path) -> Non
     op = _checkout(tmp_path, site)
     stale = _plant(site, owned=True)
     (stale / "leftover_cache.json").write_text("{}")
-    said = _jobs_venv(tmp_path, venv, op)
+    said = _tasks_venv(tmp_path, venv, op)
     assert "jobs venv ready" in said and not stale.exists()
     assert _check(venv, op, "--check-kind", "medical_chronology", child=True).returncode == 0
 
@@ -114,20 +114,20 @@ def test_a_third_partys_folder_with_one_of_our_names_is_never_removed(tmp_path: 
     assert _check(venv, op, "--copies").stdout.strip() == f"conflict {site / 'packs'} sloppy"
     check = _check(venv, op, "--check-kind", "medical_chronology", child=True)
     assert check.returncode == 1 and "owned by the distribution sloppy" in check.stderr
-    done = jobs_venv_run(tmp_path, venv, op)
+    done = tasks_venv_run(tmp_path, venv, op)
     assert done.returncode == 1 and "conflict" in done.stderr
     assert (site / "sloppy" / "__init__.py").exists() and (site / "packs").exists()  # nothing of it removed
     assert "uninstall" not in _uv_log(tmp_path)
 
 
-def test_a_refresh_stopped_by_a_conflict_leaves_the_held_job_naming_only_the_conflict(tmp_path: Path) -> None:
+def test_a_refresh_stopped_by_a_conflict_leaves_the_held_task_naming_only_the_conflict(tmp_path: Path) -> None:
     """The refresh stops on a conflict before it installs anything, so the pins installed are still this
     checkout's: the lane check the job is held on names the conflict and not requirements/jobs.txt, which would
     send SMD to the pins first."""
     venv, site = _venv(tmp_path)
     op = _checkout(tmp_path, site)
     _dist(site, "sloppy", {"packs/__init__.py": "", "sloppy/__init__.py": ""})
-    assert jobs_venv_run(tmp_path, venv, op).returncode == 1
+    assert tasks_venv_run(tmp_path, venv, op).returncode == 1
     check = _check(venv, op, "--check-kind", "medical_chronology", child=True)
     assert check.returncode == 1 and "owned by the distribution sloppy" in check.stderr
     assert "requirements/jobs.txt" not in check.stderr, check.stderr
@@ -144,11 +144,11 @@ def test_a_project_file_naming_no_package_folder_lists_nothing_outside_one(
     (op / "runners" / "odd" / "pyproject.toml").write_text('[tool.hatch.build.targets.wheel]\npackages = "jobs"\n')
     site = tmp_path / "site"
     (site / "b").mkdir(parents=True)
-    monkeypatch.setattr(lane_python, "OPERATOR", op)
-    monkeypatch.setattr(lane_python, "_sites", lambda: [site])
-    assert lane_python.our_packages() == {"b", "x"}  # a path names its last folder; ".", "" and "jobs" none
-    assert lane_python.installed_copies() == [("b", site / "b")]
-    assert all(path.parent == site and path.name for _, path in lane_python.installed_copies())
+    monkeypatch.setattr(tasks_python, "OPERATOR", op)
+    monkeypatch.setattr(tasks_python, "_sites", lambda: [site])
+    assert tasks_python.our_packages() == {"b", "x"}  # a path names its last folder; ".", "" and "jobs" none
+    assert tasks_python.installed_copies() == [("b", site / "b")]
+    assert all(path.parent == site and path.name for _, path in tasks_python.installed_copies())
 
 
 def test_only_a_direct_child_of_site_packages_is_ever_listed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -160,9 +160,9 @@ def test_only_a_direct_child_of_site_packages_is_ever_listed(tmp_path: Path, mon
     (op / "pyproject.toml").write_text('[tool.hatch.build.targets.wheel]\npackages = ["", ".", "..", "sub/.."]\n')
     site = tmp_path / "site"
     (site / "sub").mkdir(parents=True)
-    monkeypatch.setattr(lane_python, "OPERATOR", op)
-    monkeypatch.setattr(lane_python, "_sites", lambda: [site])
-    assert lane_python.installed_copies() == []
+    monkeypatch.setattr(tasks_python, "OPERATOR", op)
+    monkeypatch.setattr(tasks_python, "_sites", lambda: [site])
+    assert tasks_python.installed_copies() == []
 
 
 def test_a_pin_that_ships_one_of_our_names_is_found_and_a_clean_venv_is_not(tmp_path: Path) -> None:
@@ -210,8 +210,8 @@ def test_a_project_file_that_cannot_be_read_or_says_something_odd_adds_nothing(
     }.items():
         (op / name).mkdir(parents=True)
         (op / name / "pyproject.toml").write_bytes(body)
-    monkeypatch.setattr(lane_python, "OPERATOR", op)
-    assert lane_python.our_projects() == ({"ok"}, set())
+    monkeypatch.setattr(tasks_python, "OPERATOR", op)
+    assert tasks_python.our_projects() == ({"ok"}, set())
 
 
 def test_a_malformed_install_record_is_looked_at_not_trusted(tmp_path: Path) -> None:
@@ -231,7 +231,7 @@ def test_a_malformed_install_record_is_looked_at_not_trusted(tmp_path: Path) -> 
 def test_the_real_trees_projects_are_the_ones_the_venv_check_knows() -> None:
     """Read from this checkout's own pyprojects: a project that adds or renames a package fails here, in CI,
     and not first on a workspace."""
-    packages, names = lane_python.our_projects()
+    packages, names = tasks_python.our_projects()
     assert packages == {
         "adapter", "bin", "document_deliverables", "eight", "jobs", "packs", "rehearsal", "safety_substrate", "tasks", "workrunner",
         "workrunner_adapters", "workspace_broker", "operator_connector_sdk", "records_contract", "reference_connector", "ga4_connector",
