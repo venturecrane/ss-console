@@ -181,11 +181,8 @@ class NegotiationWorkKind(DraftingWorkKind):
         from .negotiation import plan_budget
         from .negotiation.enter_apply import FINISH, GAVE_WAY
 
-        for path in self._queued():
-            task_id = path.stem
+        for task_id in workspace_take.taken(self):
             st = self._daemon_state(task_id)
-            if st.get("state") != workspace_take.STATE:
-                continue
             try:
                 row = self.broker.status(task_id) or {}
                 cut = row.get("reason") == FINISH or row.get("state") == "delivered"

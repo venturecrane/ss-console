@@ -390,6 +390,35 @@ def test_the_workspaces_own_confirm_cut_after_the_delivered_record_loses_no_emai
     assert len(emails(seat, old)) == 1 and len(seat.sb.writes) == 1
 
 
+def test_a_look_beside_the_confirm_never_loses_the_emails_of_one_that_then_dies(seat, capsys, monkeypatch):
+    """The seat's look while the confirm still writes sets the delivered run's queue copy aside; the confirm then
+    dies. The run is found by its own folder, so its emails are still asked for, once."""
+    old = seat.taken(7)
+    rec = seat.record(old, seat.plan(old, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
+    dry = seat.dry(old, rec, capsys)
+    lose_the_delivered_answer(seat, monkeypatch)
+    assert seat.enter(old, rec, capsys, dry=dry)[0] == PARTWAY
+    held = threading.Event(), threading.Event()
+
+    def confirm():
+        with task_lock.held(seat.lane.task_dir(old)):
+            held[0].set()
+            held[1].wait(10)
+
+    other = threading.Thread(target=confirm)
+    other.start()
+    assert held[0].wait(10)
+    try:
+        seat.lane.claim_next()
+        assert emails(seat, old) == [] and not (seat.queue / f"{old}.json").exists()
+    finally:
+        held[1].set()
+        other.join()
+    seat.lane.claim_next()
+    seat.lane.claim_next()
+    assert len(emails(seat, old)) == 1 and len(seat.sb.writes) == 1
+
+
 def test_the_seat_never_finishes_a_run_while_its_own_confirm_writes_or_a_release_waits(seat, capsys, monkeypatch):
     old, _rec, _dry, down = cut_short(seat, capsys, monkeypatch)
     down["on"] = False

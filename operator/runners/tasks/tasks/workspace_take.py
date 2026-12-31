@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import re
 import shutil
@@ -53,9 +54,11 @@ from typing import Any, Callable, Optional
 
 from records_contract import both_names
 
-from . import hand_delivery, task_lock, work_kind_proof, run_record, smd_stop
+from . import hand_delivery, quiesce, task_lock, work_kind_proof, run_record, smd_stop
 from .broker_client import BrokerError
 from .hand_delivery import Refused
+
+logger = logging.getLogger("tasks.workspace_take")
 
 STATE = work_kind_proof.WORKSPACE_STATE
 #: Every row an open take writes starts with this (``workspace_broker/lane_take.DOCUMENT_DELIVERABLES_PREFIX``).
@@ -221,6 +224,32 @@ def not_writing(d: Any, job_id: str) -> Iterator[None]:
         raise Refused(
             f"{exc}: a confirm of job {job_id} is running; nothing was changed, try again once it ends"
         ) from exc
+
+
+def taken(d: Any) -> list[str]:
+    """Every task the workspace holds on this seat, by its own folder: a taken task's queue copy is set aside once
+    its row has ended (``smd_stop.stale_envelope``), so the queue does not list one whose ending was cut short."""
+    dirs = sorted(d.jobs.iterdir()) if d.jobs.is_dir() else []
+    return [p.name for p in dirs if p.is_dir() and d._daemon_state(p.name).get("state") == STATE]
+
+
+def finish_ended(d: Any) -> None:
+    """THE RULE FOR EVERY KIND: what is saved is answered. The row ends first and the reply is asked for after it,
+    so a Machine stopped between the two leaves an ended row nobody is told of, and nothing asks again (the
+    workspace reads the row and is done). So the seat finishes each one itself, on its next look, by the kind's
+    ``finish_taken(task, row)``. Under the task's lock, so never beside the act that is still ending it, and never
+    twice: the task closed, it is not the workspace's any more."""
+    if quiesce.active(d):
+        return
+    for job_id in taken(d):
+        try:
+            with not_writing(d, job_id):
+                row = d.broker.status(job_id)
+                still = d._daemon_state(job_id).get("state") == STATE and smd_stop.read(d.task_dir(job_id)) is None
+                if row is not None and still:
+                    d.finish_taken(job_id, row)
+        except (BrokerError, Refused, OSError, ValueError) as exc:  # the next look tries it again
+            logger.warning("%s task %s not finished yet: %s", d.WORK_KIND, job_id, exc)
 
 
 def progress(d: Any, job_id: str, *, by: str, marker: str, b: Binding, cents: Optional[int] = None) -> dict[str, Any]:
@@ -409,6 +438,7 @@ __all__ = [
     "daemon_env",
     "end",
     "envelope",
+    "finish_ended",
     "keep_only",
     "mine",
     "ours",
@@ -418,4 +448,5 @@ __all__ = [
     "row_of",
     "run",
     "take",
+    "taken",
 ]

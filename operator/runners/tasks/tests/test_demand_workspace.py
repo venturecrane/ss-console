@@ -1,6 +1,6 @@
-"""The demand on the firm's workspace, the seat's side (tasks/demand/workspace_task.py, workspace_delivery.py):
-the take of a demand waiting under its lane-hold note, its release, the read-only inputs with the firm's own
-cap, and the work runner's delivery, which records only its own take.
+"""The demand on the firm's workspace, the seat's side (tasks/demand/workspace_task.py):
+the take of a demand waiting under its lane-hold note, its release, and the read-only inputs with the firm's own
+cap.
 
 Driven against the REAL broker (the demand verbs and ledger, its release edge and audit rows) with Smokeball a
 fake listing serving invented bytes. Every name, id and address here is invented."""
@@ -13,7 +13,7 @@ import sqlite3
 import pytest
 
 from demand_testkit import make_inputs
-from test_demand_deliver_by_smd import ADMIN, FOLDER, GATEWAY_PID, AGENT_UID, _MatterSeat, _envelope, seat  # noqa: F401 - pytest finds the imported fixture by name
+from test_demand_deliver_by_smd import ADMIN, GATEWAY_PID, AGENT_UID, _MatterSeat, _envelope, seat  # noqa: F401 - pytest finds the imported fixture by name
 
 from tasks.demand import cost_approval, deliver_by_smd as dbs, workspace_task as wj
 from tasks.hand_delivery import Refused
@@ -21,7 +21,6 @@ from tasks.work_kind_proof import HOLD_PREFIX
 from tasks.workspace_plan import PlanRefused
 
 KEY = "demand-letter-drafter"
-WORKRUNNER_FILED = ["file-demand:demand", "file-audit:gap_audit"]
 
 
 def _waiting(seat) -> str:
@@ -52,11 +51,6 @@ def _types(db: str) -> list[str]:
         conn.close()
 
 
-def _deliver_plan(lane, jid: str):
-    filed = dbs.parse_filed(WORKRUNNER_FILED, need_demand=False)
-    return dbs.plan(lane, jid, filed, by="workrunner", notify=True, seat_factory=lambda: _MatterSeat())
-
-
 def test_a_waiting_demand_is_taken_released_and_taken_again(seat) -> None:
     broker, _client, work_kind, db, queue = seat
     jid = _waiting(seat)
@@ -75,24 +69,18 @@ def test_a_waiting_demand_is_taken_released_and_taken_again(seat) -> None:
     assert broker.demand.ledger.read(jid)["state"] == "running"
 
 
-def test_the_workspaces_delivery_records_its_own_take_and_sets_its_envelope_aside(seat) -> None:
-    broker, _client, work_kind, db, _queue = seat
+def test_a_delivery_by_the_workspaces_name_is_refused(seat) -> None:
+    """The hand recorder is for a person at SMD: the workspace files a demand by its own route."""
+    broker, _client, work_kind, _db, _queue = seat
     jid = _waiting(seat)
     wj.take(work_kind, jid, by="workrunner")
-    p = _deliver_plan(work_kind, jid)
-    assert [s for s, _f in p["records"]] == ["delivered"]  # running -> delivered: no resume first
-    assert p["email"].startswith("the Operator WILL email the requester")
-    dbs.apply(work_kind, p)
-    row = broker.demand.ledger.read(jid)
-    assert row["state"] == "delivered" and row["folder_id"] == FOLDER
-    assert json.loads(row["delivery_json"])["delivered_by"] == "workrunner"
-    assert work_kind._daemon_state(jid)["delivered_by"] == "workrunner"
-    assert not (work_kind.queue / f"{jid}.json").exists()  # the take's queued copy set aside: the job has ended
-    assert "DEMAND_TASK_DELIVERED" in _types(db)
+    with pytest.raises(Refused, match="no person"):
+        dbs.plan(work_kind, jid, [("file-demand", "demand")], by="workrunner", seat_factory=lambda: _MatterSeat())
+    assert broker.demand.ledger.read(jid)["state"] == "running"
 
 
 @pytest.mark.parametrize("how", ["old_lane_running", "old_lane_failed", "old_lane_held"])
-def test_a_demand_the_old_work_kind_touched_is_never_taken_nor_recorded_by_the_workspace(seat, how: str) -> None:
+def test_a_demand_the_old_work_kind_touched_is_never_taken_by_the_workspace(seat, how: str) -> None:
     """The hard rule: the workspace never claims or re-drives a demand the seat's own route ran, held or ended."""
     broker, _client, work_kind, _db, queue = seat
     jid = _waiting(seat)
@@ -107,8 +95,6 @@ def test_a_demand_the_old_work_kind_touched_is_never_taken_nor_recorded_by_the_w
     (jd / "daemon.json").write_text(json.dumps({"claimed": True, "state": "running", "attempts": 1}))
     with pytest.raises(Refused):
         wj.take(work_kind, jid, by="workrunner")
-    with pytest.raises(Refused):
-        _deliver_plan(work_kind, jid)
     assert broker.demand.ledger.read(jid)["state"] == {"old_lane_running": "running"}.get(how, how.split("_")[-1])
 
 

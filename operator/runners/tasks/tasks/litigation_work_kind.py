@@ -45,7 +45,7 @@ from typing import Any, Callable
 
 from records_contract import both_names
 
-from . import work_kinds, task_measures, task_notes, spend, verdict as verdict_mod
+from . import work_kinds, smd_stop, task_measures, task_notes, spend, workspace_take, verdict as verdict_mod
 from .broker_client import BrokerClient, BrokerError
 from .firm_inputs import pin_env
 from .matter import store as page_store_mod
@@ -246,17 +246,7 @@ class LitigationWorkKind(DraftingWorkKind):
             self.broker.record(job_id, state, fields)
         except BrokerError as exc:
             logger.error("could not record %s for %s: %s (the state file keeps it)", state, job_id, exc)
-        self._write_state(job_id, state=state, finished_at=self.clock(), reason=fields.get("reason"))
-        if state != "delivered":
-            # A held or failed list pages SMD; the firm is told nothing
-            # (task_notes, Captain 2026-11-06).
-            task_notes.tell(
-                self, job_id, why=f"the job ended {state}", recorded={"state": state, "reason": fields.get("reason")}
-            )
-        self._write_state(
-            job_id, wake={"pending": True, "attempts": 0, "task": self._compose_wake(job_id, state, fields)}
-        )
-        return state
+        return self._close(job_id, state, fields)
 
     def _fail_unconfigured(self, job_id: str, exc: Exception) -> str:
         reason = (
@@ -269,11 +259,7 @@ class LitigationWorkKind(DraftingWorkKind):
         except BrokerError as err:
             logger.error("could not record config_missing for %s: %s", job_id, err)
             return "deferred"
-        self._write_state(job_id, state="failed", finished_at=self.clock(), reason=reason)
-        task_notes.tell(self, job_id, why="the job ended failed")
-        task = self._compose_wake(job_id, "failed", {"stage": "config"})
-        self._write_state(job_id, wake={"pending": True, "attempts": 0, "task": task})
-        return "failed"
+        return self._close(job_id, "failed", {"stage": "config", "reason": reason})
 
     def _report(self, job_id: str, code: int, out: str) -> str:
         v = verdict_mod.one(self.task_dir(job_id), out, self.ONE_VERDICT)
@@ -295,6 +281,8 @@ class LitigationWorkKind(DraftingWorkKind):
             fields["plan"] = v["plan"]
         if v.get("reason"):
             fields["reason"] = str(v["reason"])[:500]
+        elif state == "delivered" and self._daemon_state(job_id).get("state") == workspace_take.STATE:
+            fields["reason"] = ""  # the take's own reason, left on a delivered row, once told a requester false things
         fields.update(
             page_store_mod.task_fields(self.task_dir(job_id))
         )  # the job's page-store counts, for its audit row
@@ -303,21 +291,38 @@ class LitigationWorkKind(DraftingWorkKind):
             self.broker.record(job_id, state, fields)
         except BrokerError as exc:
             logger.error("could not record %s for %s: %s (the state file keeps it)", state, job_id, exc)
-        self._write_state(job_id, state=state, finished_at=self.clock(), reason=fields.get("reason"))
+        return self._close(job_id, state, fields)
+
+    def _close(self, job_id: str, state: str, fields: dict[str, Any]) -> str:
+        """The task ended as its ledger row says: SMD paged on a held or failed one (the firm is told nothing,
+        Captain 2026-11-06), then its state and its wake in ONE write, last. Cut short anywhere before that write,
+        the task still reads as the workspace's, and :meth:`finish_taken` closes it."""
+        reason = fields.get("reason") or None
         if state != "delivered":
-            # A held or failed list pages SMD; the firm is told nothing
-            # (task_notes, Captain 2026-11-06).
-            task_notes.tell(
-                self, job_id, why=f"the job ended {state}", recorded={"state": state, "reason": fields.get("reason")}
-            )
-        asked = {"state": state, "reason": fields.get("reason"), "report": self._envelope(job_id).get("report")}
-        if not task_notes.asks(
-            self.WORK_KIND, asked
-        ):  # a reassignment's question is the broker's to send: no turn is woken
-            self._write_state(
-                job_id, wake={"pending": True, "attempts": 0, "task": self._compose_wake(job_id, state, fields)}
-            )
+            task_notes.tell(self, job_id, why=f"the job ended {state}", recorded={"state": state, "reason": reason})
+        ended: dict[str, Any] = {"state": state, "finished_at": self.clock(), "reason": reason}
+        asked = {"state": state, "reason": reason, "report": self._envelope(job_id).get("report")}
+        if not task_notes.asks(self.WORK_KIND, asked):  # a reassignment's question is the broker's: no turn is woken
+            ended["wake"] = {"pending": True, "attempts": 0, "task": self._compose_wake(job_id, state, fields)}
+        self._write_state(job_id, **ended)
         return state
+
+    def finish_taken(self, job_id: str, row: dict[str, Any]) -> None:
+        """A task the workspace took whose row has ended and which was never closed here: closed from the row,
+        which holds all its wake says (``workspace_take.finish_ended``, which holds the task's lock)."""
+        state = str(row.get("state") or "")
+        if state not in self.ONE_VERDICT:
+            return
+        if state == "delivered" and row.get("reason"):  # recorded before the first record cleared it (``_report``)
+            self.broker.record(job_id, state, {"reason": ""})
+            row = {**row, "reason": ""}
+        self._close(job_id, state, row)
+        smd_stop.set_aside_queue_copy(self, job_id, f"ended {state} in the firm's workspace")
+        logger.warning("litigation task %s: its ending (%s) was cut short, and is finished here", job_id, state)
+
+    def claim_next(self) -> str | None:
+        workspace_take.finish_ended(self)
+        return super().claim_next()
 
     def _envelope(self, job_id: str) -> dict[str, Any]:
         try:
