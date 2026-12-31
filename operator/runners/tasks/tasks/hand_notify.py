@@ -27,7 +27,6 @@ Every refusal raises ``hand_delivery.Refused`` before anything is written.
 
 from __future__ import annotations
 
-import json
 import os
 import sqlite3
 from datetime import datetime, timedelta, timezone
@@ -37,6 +36,8 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from smokeball_connector.layout_tools import TZ_VAR, authored_timezone
 from smokeball_connector.library import CUSTOMER_YAML_ENV  # where the live customer.yaml is
+
+from records_contract import both_names
 
 from .daemon import CHILD_ENV_PASS
 from .hand_delivery import Refused
@@ -198,7 +199,7 @@ def gate(
     if not notify:
         return {"email": NO_EMAIL}
     try:
-        env = json.loads((Path(task_dir) / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(Path(task_dir) / "envelope.json")
     except (OSError, ValueError) as exc:
         raise Refused(f"--notify needs the job's envelope ({exc}); nothing was written") from exc
     matter_id = matter_id_of(env)

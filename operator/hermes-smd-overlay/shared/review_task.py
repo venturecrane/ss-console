@@ -31,6 +31,7 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
 from records_contract.review_row import TASK_ID_RE, TASK_KINDS, ReviewError
 
 from shared import request_index, seat_layout
@@ -139,6 +140,14 @@ def _thread_refs(message_id: str, requests_path: str | None) -> set[str]:
     return ids | {i.strip("<>") for i in ids} | {f"<{i.strip('<>')}>" for i in ids}
 
 
+_BOUND_ID = both_names.sql("job_id")
+#: The jobs the broker bound a reply for to one email.
+_BOUND_SQL = (
+    f"SELECT {_BOUND_ID} FROM audit_log WHERE action_type='REPLY_BINDING' "  # noqa: S608 - the names are the contract's own
+    f"AND json_extract(metadata,'$.graph_message_id') = ? AND {_BOUND_ID} IS NOT NULL"
+)
+
+
 def unreplied_tasks(
     message_id: str, *, path: Path | None = None, requests_path: str | None = None
 ) -> list[dict[str, str]]:
@@ -157,8 +166,7 @@ def unreplied_tasks(
             bound = {
                 str(r[0])
                 for r in conn.execute(
-                    "SELECT json_extract(metadata,'$.job_id') FROM audit_log WHERE action_type='REPLY_BINDING' "
-                    "AND json_extract(metadata,'$.graph_message_id') = ? AND json_extract(metadata,'$.job_id') IS NOT NULL",
+                    _BOUND_SQL,
                     (message_id,),
                 )
             }

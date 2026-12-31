@@ -235,7 +235,7 @@ class ImageRollout:
         names ("" when it can)."""
         if self.names is None:
             return ""
-        why = self.names.stored_refusal(self.fly.machine_image(ids.app_name(seat)), image)
+        why = self.names.stored_refusal(seat, self.fly.machine_image(ids.app_name(seat)), image)
         return why or self.names.image_refusal(seat, image, al.target if al else None)
 
     def _names_retry_refusal(self, seat: str, image: str, al: Alignment | None) -> str:
@@ -250,7 +250,7 @@ class ImageRollout:
         if self.names is None:
             return ""
         try:
-            why = self.names.stored_refusal(release["image_ref"], from_image)
+            why = self.names.stored_refusal(seat, release["image_ref"], from_image)
         except ToolingError as exc:
             why = f"it could not be told whether the from-image settles the seat's stored names ({exc})"
         if why:

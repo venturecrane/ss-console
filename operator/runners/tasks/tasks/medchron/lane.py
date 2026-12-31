@@ -26,12 +26,13 @@ them; a later volume release renames them (ADR 0103).
 
 from __future__ import annotations
 
-import json
 import logging
 import os
 import threading
 from dataclasses import dataclass
 from typing import Any, Callable
+
+from records_contract import both_names
 
 from .. import daemon as daemon_mod
 from ..daemon import Daemon
@@ -88,7 +89,7 @@ class MedchronWorkKind(Daemon):
         console keep the full reason for a person reading their own tenant."""
         env: dict[str, Any] = {}
         try:
-            env = json.loads((self.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+            env = both_names.read_json(self.task_dir(job_id) / "envelope.json")
         except (OSError, ValueError):
             pass
         matter_no = (env.get("matter") or {}).get("number", "")

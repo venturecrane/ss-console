@@ -15,6 +15,8 @@ import sqlite3
 from collections.abc import Collection
 from typing import Any
 
+from records_contract import both_names
+
 from . import delivered_wording, task_measures
 
 #: The marker a build that did not finish leaves (workrunner_adapters/litigation_sitting.py): it holds no place in the
@@ -40,7 +42,7 @@ def asked(conn: sqlite3.Connection, block_id: str) -> tuple[str, dict[str, Any]]
         (handover.TAKER_WORKSPACE, block_id),
     )
     for row in rows:
-        for block in task_intake.blocks(json.loads(row["envelope_json"])):
+        for block in task_intake.blocks(both_names.fields(json.loads(row["envelope_json"]))):
             if block["id"] == block_id:
                 return row["created_at"], {k: v for k, v in block["envelope"].items() if k not in task_measures.STAMP}
     return None

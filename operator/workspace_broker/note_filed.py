@@ -27,6 +27,8 @@ import re
 import sqlite3
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from . import handover_correct, work_kinds
 
 #: The documents a reply note may cite as filed with it, and their text in all.
@@ -44,7 +46,7 @@ _KEY_SQL = "SELECT name FROM pragma_table_info(?) WHERE pk=1"
 #: One unreadable row must not refuse every note: a row whose metadata is not
 #: JSON, or a files entry that is not an object, carries no sha.
 _PROVEN_SQL = (
-    "SELECT json_extract(a.metadata,'$.lane'), json_extract(a.metadata,'$.job_id'), "
+    f"SELECT {both_names.sql('lane', 'a.metadata')}, {both_names.sql('job_id', 'a.metadata')}, "  # noqa: S608 - the names are the contract's own
     "CASE WHEN f.type='object' THEN json_extract(f.value,'$.sha256') END "
     "FROM audit_log a, json_each(CASE WHEN json_valid(a.metadata) THEN a.metadata ELSE '{}' END,'$.files') f "
     "WHERE a.action_type='DELIVERY_PROVEN'"

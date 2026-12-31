@@ -44,6 +44,8 @@ import sys
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from . import defstatus, gates, identity, manifest, seedcheck, vocab
 
 DROP = ("overturns", "responsible", "integrity", "provenance")
@@ -188,7 +190,7 @@ def _read_at(final_json: Path) -> str | None:
 
 
 def _task_id(final_json: Path) -> str:
-    jj = manifest._read(final_json.parent.parent / "job.json")
+    jj = both_names.fields(manifest._read(final_json.parent.parent / "job.json"))
     return str(jj.get("job_id") or "") if isinstance(jj, dict) else ""
 
 
@@ -245,7 +247,7 @@ def _one(
 ) -> None:
     mid = str(raw["matter_id"])
     stored = manifest.load_prior(state, mid)
-    prov = (stored or {}).get("provenance") or {}
+    prov = both_names.fields((stored or {}).get("provenance") or {})
     at, by = str(prov.get("read_at") or ""), str(prov.get("job_id") or "")
     if at > src_at or (at == src_at and by and by != job):
         out["skipped_newer"] += 1

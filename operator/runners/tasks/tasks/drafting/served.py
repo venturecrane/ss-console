@@ -79,6 +79,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from .. import firm_wording
 from . import served_form
 from .party_lines import OURS, line_sides
@@ -484,7 +486,7 @@ def parse(
     ``form_by_operator``: the firm's answer (``forms.lane_hook.by_operator``);
     False refuses an Operator form set."""
     try:
-        doc = json.loads(raw.decode("utf-8"))
+        doc = both_names.fields(json.loads(raw.decode("utf-8")))
     except (ValueError, UnicodeDecodeError) as exc:
         raise _fail("served_invalid", f"{FILE} is not JSON ({type(exc).__name__})") from None
     if not isinstance(doc, dict) or set(doc) != {"sets"} or not isinstance(doc["sets"], list) or not doc["sets"]:
@@ -555,7 +557,7 @@ def frozen(data: Path, task_dir: Path, form_by_operator: bool = False) -> list[S
     and freeze them."""
     p = Path(data) / PLAN
     if p.is_file():
-        return [ServedSet(**s) for s in json.loads(p.read_text(encoding="utf-8"))["sets"]]
+        return [ServedSet(**s) for s in both_names.read_json(p)["sets"]]
     got = read(task_dir, clients_of(data), form_by_operator, other_side(data))
     _write_plan(data, got)
     return got

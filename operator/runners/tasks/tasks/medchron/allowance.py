@@ -74,6 +74,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from .. import run_record
 from ..limits import ALLOWANCE_SETTING, BUDGET_SETTING, CAP_SETTING
 from ..resume import MARKER_PREFIX
@@ -133,7 +135,7 @@ def _figures(outcomes: list[Any]) -> dict[str, int] | None:
 
 def _envelope(d: Any, job_id: str) -> dict[str, Any]:
     try:
-        env = json.loads((d.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(d.task_dir(job_id) / "envelope.json")
     except (OSError, ValueError):
         return {}
     return env if isinstance(env, dict) else {}
