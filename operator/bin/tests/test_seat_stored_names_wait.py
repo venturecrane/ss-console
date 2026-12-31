@@ -1,8 +1,9 @@
 """What a seat stores keeps its old spelling until slice E (docs/plans/product-definition/code-names.md).
 
-Programs outside the seat read these by name and know only the old one: the workspace's pickup, the hourly watch, the
-console's allowance page. A seat that wrote a new one first would leave a task unseen or an alert silent. Slice E
-teaches those readers both spellings, then changes the seat and this file together.
+The programs that read a seat from outside hear both spellings (``bin/lib/seat_names.py``, held by
+``test_stored_names_heard.py``). The seat's own readers of its Record and its queues know only the old one, so a seat
+that wrote a new one first would not find its own past acts. Slice E changes the writers and this file together, once
+those readers hear both.
 """
 
 from __future__ import annotations
