@@ -717,6 +717,26 @@ def test_an_item_seen_last_run_is_still_open_one_line():
     assert "(open 5h)" in plan.text and "To do" not in plan.text
 
 
+def test_an_earlier_line_carries_the_id_it_is_closed_by_once():
+    """Closing a line in work-health-closed.yaml needs its job id, which only the new line's To do named."""
+    owed, said = "01" + "E" * 24, "01" + "F" * 24
+    onset = NOW - timedelta(hours=5)
+    items = [
+        wh.item(SEAT, "job_hand_step", owed, onset, "Work is owed.", "do", job=owed),
+        wh.item(SEAT, "job_hand_step", said, onset, f"Request {said} is owed.", "do", job=said),
+    ]
+    plan = mail.decide(
+        items=items,
+        seats=[SEAT],
+        gaps={},
+        previous={mail.state_key(it.key): onset.isoformat() for it in items},
+        since=NOW - timedelta(hours=1),
+        now=NOW,
+        all_clear_hour_utc=15,
+    )
+    assert f"Work is owed. (open 5h; job {owed})" in plan.text and plan.text.count(said) == 1
+
+
 def test_an_item_not_seen_last_run_is_new_full_text():
     it = wh.item(SEAT, "job_held", "j", NOW - timedelta(minutes=20), "held", "decide")
     plan = mail.decide(
