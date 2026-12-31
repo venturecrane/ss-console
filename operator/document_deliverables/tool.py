@@ -34,18 +34,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.plumbing import (
-    REQUEST_DIR,
-    SEAT_APP,
-    Seat,
-    cost,
-    files,
-    later,
-    library,
-    ready_made,
-    take,
-    thread,
-)
+from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, cost, files, later, library, ready_made, take, thread  # fmt: skip
 from document_deliverables.plumbing.thread import Say
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
