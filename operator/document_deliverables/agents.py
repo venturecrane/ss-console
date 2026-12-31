@@ -1,7 +1,8 @@
 """One agent run: the claude shim under ops-job on the client's key, as bin/ops-monitor starts its lead.
 
 A request's runs are reserved and counted with its other paid runs, by its route (finish.py ``reserve``).
-Each may spend half of what is left, so it and the paid runs it starts never pass the limit together."""
+Each may spend half of what is left, so it and the paid runs it starts never pass the limit together.
+"""
 
 from __future__ import annotations
 
@@ -10,7 +11,6 @@ import json
 import os
 import signal
 import subprocess
-import sys
 import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -24,8 +24,6 @@ if TYPE_CHECKING:
 
 PAGES = Path(__file__).resolve().parent / "pages"
 OPS_JOB, CLAUDE, SETTINGS = "/opt/ops/bin/ops-job", "/opt/ops/bin/claude", "operator/document_deliverables/settings.json"  # fmt: skip
-#: This run's python, as settings.json allows it: the venv ops-machine/run chose, or the one before it.
-PYTHON = f"runners/{'jobs' if '/runners/jobs/' in sys.executable else 'tasks'}/.venv/bin/python"
 LEAST_USD = 0.50  # bin/ops-monitor's runaway stop: with less than this left, nothing is started
 
 

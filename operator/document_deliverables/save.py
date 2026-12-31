@@ -1,11 +1,13 @@
-"""The finished work saved on its matter, each file once: a new file in its folder, or a version of the client's.
+"""The finished work saved on its matter, each file once: a new file in its folder, or a new version of the
+client's own file.
 
 One rule for each thing that must never happen:
   saved twice     a receipt is on the disk before every send and every folder made. One that got no answer is looked for
                   by its bytes, later too, and never sent again, but for a new version the seat still shows was never made.
   wrong matter    each file goes to the matter of the task it is for, which the plan takes from the seat's row alone.
   client's edit   a new version goes only over the bytes the work was made from.
-The plan, the receipts and the record sent are in ``<home>/saves``. From the first receipt on, the plan is fixed."""
+The plan, the receipts and the record sent are in ``<home>/saves``. From the first receipt on, the plan is fixed.
+"""
 
 from __future__ import annotations
 

@@ -8,6 +8,7 @@ import importlib
 import json
 import os
 import pkgutil
+import re
 import runpy
 import subprocess
 import sys
@@ -18,7 +19,7 @@ from types import ModuleType, SimpleNamespace
 import pytest
 import tasks
 
-from document_deliverables import agents, coordinator, finish, tool
+from document_deliverables import coordinator, finish, tool
 from document_deliverables.plumbing import cost, library, ready_made, thread
 from document_deliverables.tests.plumbing.fake_seat import MATTER, ROW, FakeSeat
 
@@ -301,6 +302,29 @@ def test_the_old_folder_and_the_launcher_are_no_way_round() -> None:
         assert denied(f"ops-machine/run {name} {ROW}") and denied(f"bash /x/operator/ops-machine/run {name} {ROW}")
 
 
+#: What the launcher answers to: the labels of its own ``case``, so a name is held the day it is added.
+LAUNCHER = ROOT.parent / "ops-machine" / "run"
+ASKED = re.findall(r"^  ([a-z-]+)\)", LAUNCHER.read_text(encoding="utf-8"), re.M)
+
+
+@pytest.mark.parametrize("name", ASKED)
+def test_no_name_of_the_launcher_is_asked_from_beside_it(name: str) -> None:
+    """Whatever the folder was called to get there. FALSIFIER: drop the ``*/run`` rule of the name, or ``./run *``."""
+    for start in ("./run", "bash run", "sh run", "bash ./run", "/x/operator/ops-m*/run", "../o*/run", "OPS_REPO=/x ./run",
+                  "env sh run", "timeout 60 ./run", "zsh run"):  # fmt: skip
+        assert denied(f"{start} {name} {ROW}"), start
+    assert denied(f"./run '{name}' {ROW}") and denied(f'bash run "{name}" {ROW}')
+
+
+def test_the_launchers_folder_is_not_entered_and_what_an_agent_does_say_is_no_name_of_it() -> None:
+    assert len(ASKED) > 15 and {"task", "take", "supervisor", "hand-over"} <= {*ASKED}
+    assert denied("cd ops-m*") and denied("cd /home/ops/dev/ss-console/operator/ops-m*")
+    for said in ("The run took an hour; the finish run is done", "a walk/run program, then rest", "the run is ready"):
+        assert not denied(f"python - <<'E'\nprint('{said}')\nE") and not denied(f"cat > note.md <<'E'\n{said}\nE")
+    for verb in ("ready", "thread", "library"):
+        assert not denied(f"runners/tasks/.venv/bin/python -m {SYSTEM}.tool {verb} {ROW}")
+
+
 # Every file of the system started or imported as something else, in one python that starts the package afresh each time.
 REFUSED = """
 import json, runpy, sys
@@ -333,7 +357,8 @@ print("@@" + json.dumps(said))
 
 
 def test_a_file_of_the_system_goes_by_its_full_name_alone_whoever_starts_it(tmp_path: Path) -> None:
-    """The rule under the rules, for a command no list foresaw. FALSIFIER: empty document_deliverables/__init__.py."""
+    """The rule under the rules, for a command no list foresaw. FALSIFIER: take the call out of
+    document_deliverables/__init__.py."""
     top = [m for m in MODULES if _asks_for_the_system(ROOT / m)]
     assert len(top) > 100 and {"plumbing/take.py", "support/hand_finish.py", "save.py"} <= {str(m) for m in top}
     names = json.dumps([str(m) for m in top])
@@ -394,8 +419,7 @@ def test_an_agent_is_told_the_python_its_own_run_has(folder: str, monkeypatch: p
     """While the new venv is not made the programs run on the one before it, and a line with the new path starts nothing.
     FALSIFIER: write one of the two in finish.py ``Route.TOOLS``."""
     monkeypatch.setattr(sys, "executable", f"/home/ops/dev/ss-console/operator/runners/{folder}/.venv/bin/python")
-    python = runpy.run_module("document_deliverables.agents")["PYTHON"]
-    monkeypatch.setattr(agents, "PYTHON", python)
+    monkeypatch.setattr(coordinator, "PYTHON", runpy.run_path(str(ROOT.parent / "bin/lib/full_name.py"))["PYTHON"])
     rec = SimpleNamespace(row=ROW, home="/h", work="/w", place=SimpleNamespace(repo="/r"))
     (line,) = [x for x in coordinator.brief(rec, finish.Route.TOOLS, "lead.md", "").splitlines() if " && " in x]  # type: ignore[arg-type]
     command = line.partition(" && ")[2].replace("<verb>", "thread")

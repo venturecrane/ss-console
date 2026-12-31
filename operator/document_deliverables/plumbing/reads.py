@@ -1,6 +1,7 @@
 """The reads that are more than one command: files in pieces, a matter's folders beside its files, files by their ids.
 
-``RealSeat.call`` finds each by its call's name. "Not there" and "could not be looked at" are always two answers here."""
+``RealSeat.call`` finds each by its call's name. "Not there" and "could not be looked at" are always two answers here.
+"""
 
 from __future__ import annotations
 

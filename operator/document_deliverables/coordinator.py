@@ -5,7 +5,8 @@
 Lead, Worker, Checker; Worker and Checker again when something was WRONG or the save refused, twice at most; the finish.
 Each step's words are on the record before the next starts. When the client writes again, or a reply goes out, before
 anything is saved, the Lead looks once more. What cannot go on is SMD's; a step that stopped is the Supervisor's.
-A scheduled run (take.py ``--routine``) has none of these: its program is started, and waited for."""
+A scheduled run (take.py ``--routine``) has none of these: its program is started, and waited for.
+"""
 
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from pathlib import Path
 
 from records_contract import first_copy
 
-from document_deliverables import agents, changes, finish
+from document_deliverables import PYTHON, agents, changes, finish
 from document_deliverables.asks import AGAIN, CHANGES, CHECKER, LEAD, LINE, WORKER, ending
 from document_deliverables.finish import Route
 from document_deliverables.plumbing import PAUSED, Seat, files, ready_made, take
@@ -39,7 +40,7 @@ class Elsewhere(Exception):
 
 
 def brief(rec: Record, tools: str, page: str, own: str, *given: tuple[str, str]) -> str:
-    where = {"repo": rec.place.repo, "home": rec.home, "row": rec.row, "work": rec.work, "python": agents.PYTHON}
+    where = {"repo": rec.place.repo, "home": rec.home, "row": rec.row, "work": rec.work, "python": PYTHON}
     parts = [f"Read {agents.PAGES / page} and do what it says, for request {rec.row}.", tools.format(**where),
              own.format(**where), *(f"\n--- {title} ---\n{text}" for title, text in given)]  # fmt: skip
     return "\n".join(parts)

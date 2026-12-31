@@ -1,6 +1,7 @@
 """The contract of the plumbing: every call the eight components make to a client's seat, and the shapes they share.
 
 Call shapes only, no logic. The fake every test uses is ``document_deliverables/tests/plumbing/fake_seat.py``.
+
 THE ONE DOOR. Everything goes through ``Seat.call(op, **args)``. It answers a dict, always with ``ok``; when not ok,
 ``error`` is a code. It does not raise for a seat out of reach. Paths in ``args`` are on the workspace's own disk.
 ``OPS`` holds one row for each call and is all that says what the call takes, answers and goes by.
