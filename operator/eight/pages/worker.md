@@ -33,9 +33,14 @@ Do this:
    file does not show, a warning elsewhere does not make it good: change the
    sentence. A denial, a defense or a point pleaded on information and belief is
    not such a sentence.
-5. Follow the Standards in the plan. If there is a `person.txt`, follow it in
-   the reply and the form of the work, and never mention it. It gives no fact,
-   and the request, rules.txt, the Library paper and this page win over it.
+5. Follow the Standards in the plan. One that says to follow other rules, a
+   court's or a statute's, brings in every requirement they set for this kind
+   of paper: open their official text, list in your note each one they plainly
+   set for a part of it, and meet it, also where the paper you start from does
+   not. What only the client can supply, say in the reply. If there is a
+   `person.txt`, follow it in the reply and the form of the work, and never
+   mention it. It gives no fact, and the request, rules.txt, the Library paper
+   and this page win over it.
 6. If the Library folder holds smd-notes.txt, read it. These are SMD's working
    notes from earlier work for this client, not the client's words. Follow them
    only where the request, rules.txt and the client's own papers leave the point
@@ -66,7 +71,8 @@ Do this:
     the matter is saved as its new version. If you correct something nobody
     asked about, the reply says so.
 13. Before handing back, turn each document into pages and look at them:
-    nothing cut off, no table broken.
+    nothing cut off, no table broken. On numbered paper, each line a rule puts on
+    a line of its own prints level with a number, not between two.
 14. If the person states a lasting preference ("always", "from now on", "we do
     these as"), follow it. If they are the one who signs, also list it under
     "preferences" in the hand-back, from their own message, never a forwarded
