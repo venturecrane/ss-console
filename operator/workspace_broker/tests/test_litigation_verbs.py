@@ -153,7 +153,7 @@ def test_an_admin_request_is_queued_in_the_runners_shape_and_audited(seat) -> No
     task = json.loads(task_file.read_text())
     assert task == {
         "kind": "litigation",
-        "job_id": out["job_id"],
+        "task_id": out["job_id"],
         "trigger": "request",
         "requester": ADMIN,
         "message_ref": REF,
@@ -165,7 +165,7 @@ def test_an_admin_request_is_queued_in_the_runners_shape_and_audited(seat) -> No
     }
     ((kind, meta),) = audit_rows(db)
     assert kind == "LITIGATION_TASK_SUBMITTED"
-    assert meta["job_id"] == out["job_id"] and meta["trigger"] == "request"
+    assert meta["task_id"] == out["job_id"] and meta["trigger"] == "request"
     assert "request_text" not in meta
 
 
@@ -650,7 +650,7 @@ def test_close_moves_a_held_task_to_failed_once_with_an_ids_only_audit_row(seat)
     assert [k for k, _ in rows] == ["LITIGATION_TASK_FAILED"]
     meta = rows[0][1]
     assert meta == {
-        "job_id": task,
+        "task_id": task,
         "state": "failed",
         "prev_state": "held",
         "trigger": "request",

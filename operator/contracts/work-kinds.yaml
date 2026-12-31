@@ -84,7 +84,7 @@ lanes:
     skill: medical-chronology-maintainer
     queued: true
     queue_dir: queue
-    tasks_dir: jobs
+    tasks_dir: tasks
     child_pid: child.pid
     wake_word: chronology
     request_card: true
@@ -97,7 +97,7 @@ lanes:
     skill: demand-letter-drafter
     queued: true
     queue_dir: demand-queue
-    tasks_dir: demand-jobs
+    tasks_dir: demand-tasks
     child_pid: demand-child.pid
     wake_word: demand
     request_card: true
@@ -110,7 +110,7 @@ lanes:
     skill: document-drafter
     queued: true
     queue_dir: drafting-queue
-    tasks_dir: drafting-jobs
+    tasks_dir: drafting-tasks
     child_pid: drafting-child.pid
     wake_word: drafting
     request_card: true
@@ -125,7 +125,7 @@ lanes:
     skill: litigation-status
     queued: true
     queue_dir: litigation-queue
-    tasks_dir: litigation-jobs
+    tasks_dir: litigation-tasks
     child_pid: litigation-child.pid
     wake_word: litigation
     scheduled: true
@@ -143,7 +143,7 @@ lanes:
     skill: negotiation-watch
     queued: true
     queue_dir: negotiation-queue
-    tasks_dir: negotiation-jobs
+    tasks_dir: negotiation-tasks
     child_pid: negotiation-child.pid
     wake_word: negotiation
     scheduled: true

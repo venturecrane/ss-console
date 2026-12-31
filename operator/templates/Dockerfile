@@ -859,7 +859,7 @@ COPY operator/templates/entrypoint-sender-enrollment.sh /app/entrypoint-sender-e
 # The mailbox keeper's state (listed.json, trashed.jsonl): broker-owned on the
 # volume, bind-mounted for the broker.
 COPY operator/templates/entrypoint-mailbox-keeper.sh /app/entrypoint-mailbox-keeper.sh
-# The lane-proof gate's seed and modes (lane-proofs.yaml from the vault, the
+# The lane-proof gate's seed and modes (kind-proofs.yaml from the vault, the
 # holds and proof-run trees), after the lanes' own trees.
 COPY operator/templates/entrypoint-work-kind-proofs.sh /app/entrypoint-work-kind-proofs.sh
 # What this image can run, uploaded to R2 at every boot so the CI config publisher

@@ -203,7 +203,7 @@ def test_a_move_queued_before_moves_waited_for_a_yes_never_starts(firm: Firm) ->
     row = firm.job(task)
     assert row["state"] == "failed" and row["reason"].startswith("envelope_invalid: ")
     told = conn.execute("SELECT metadata FROM audit_log WHERE action_type='DELIVERY_PROOF_FAILED'").fetchall()
-    assert [json.loads(m)["code"] for (m,) in told] == ["job_stopped"]  # SMD is told once
+    assert [json.loads(m)["code"] for (m,) in told] == ["task_stopped"]  # SMD is told once
     with pytest.raises(ValueError, match="nobody was shown its list"):
         firm.broker.handle(
             {"action": "litigation_task_resume", "job_id": task, "reason": "again"}, peer_pid=1, peer_uid=0

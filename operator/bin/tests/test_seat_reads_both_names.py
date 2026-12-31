@@ -1,7 +1,7 @@
 """A seat put back to this release from the next one reads what that one wrote (docs/plans/product-definition/code-names.md).
 
 Each reader is given one row in this release's names, in the next one's, half in each, and with both on it, and answers
-the same, counting it once. What this release writes is held by ``test_seat_stored_names_wait.py``.
+the same, counting it once. What this release writes is held by ``test_seat_stores_new_names.py``.
 """
 
 from __future__ import annotations
@@ -346,7 +346,7 @@ def test_a_change_that_waited_is_submitted_in_this_releases_names(db, how) -> No
     with sqlite3.connect(db) as conn:
         drafting_waiting.ensure(conn)
         _insert(
-            conn, "drafting_waiting", id=OTHER, created_at="t", after_job_id=TASK, request_ref="<r>",
+            conn, "drafting_waiting", id=OTHER, created_at="t", after_task_id=TASK, request_ref="<r>",
             document_class="demand", envelope_json=json.dumps(how(ENVELOPE)),
         )  # fmt: skip
     sent: list[Any] = []

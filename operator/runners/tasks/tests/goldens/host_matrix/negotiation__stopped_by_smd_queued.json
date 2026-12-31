@@ -35,7 +35,7 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/negotiation-queue/<ULID1>.json",
@@ -49,7 +49,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "negotiation-jobs/<ULID1>": {
+      "negotiation-tasks/<ULID1>": {
         "claimed": false,
         "state": "submitted",
         "stop_queued_at": "<CLOCK+0.0>"
@@ -86,14 +86,14 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
-      "run/negotiation-jobs/",
-      "run/negotiation-jobs/<ULID1>/",
-      "run/negotiation-jobs/<ULID1>/.smd-stop.json",
-      "run/negotiation-jobs/<ULID1>/daemon.json",
-      "run/negotiation-jobs/<ULID1>/envelope.json",
       "run/negotiation-queue/",
+      "run/negotiation-tasks/",
+      "run/negotiation-tasks/<ULID1>/",
+      "run/negotiation-tasks/<ULID1>/.smd-stop.json",
+      "run/negotiation-tasks/<ULID1>/daemon.json",
+      "run/negotiation-tasks/<ULID1>/envelope.json",
       "run/queue/"
     ],
     "wake_posts": [],
@@ -109,13 +109,13 @@
           "cents": 0,
           "docs_failed": null,
           "docs_read": null,
-          "job_id": "<ULID1>",
           "matters_seeded": null,
           "matters_total": null,
           "notices": 0,
           "reason": "stopped_by_smd: by smd@example.test: matrix stop",
           "stage": null,
-          "state": "failed"
+          "state": "failed",
+          "task_id": "<ULID1>"
         },
         "skill": "negotiation-watch"
       }
@@ -123,7 +123,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "negotiation-jobs/<ULID1>": {
+      "negotiation-tasks/<ULID1>": {
         "claimed": false,
         "finished_at": "<CLOCK+0.0>",
         "reason": "stopped_by_smd: by smd@example.test: matrix stop",
@@ -183,16 +183,16 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-heartbeat.json",
-      "run/negotiation-jobs/",
-      "run/negotiation-jobs/<ULID1>/",
-      "run/negotiation-jobs/<ULID1>/.job.lock",
-      "run/negotiation-jobs/<ULID1>/.smd-stop.json",
-      "run/negotiation-jobs/<ULID1>/daemon.json",
-      "run/negotiation-jobs/<ULID1>/envelope.json",
       "run/negotiation-queue/",
+      "run/negotiation-tasks/",
+      "run/negotiation-tasks/<ULID1>/",
+      "run/negotiation-tasks/<ULID1>/.job.lock",
+      "run/negotiation-tasks/<ULID1>/.smd-stop.json",
+      "run/negotiation-tasks/<ULID1>/daemon.json",
+      "run/negotiation-tasks/<ULID1>/envelope.json",
       "run/negotiation-tick",
       "run/queue/",
       "run/spend-watch.json"
@@ -238,7 +238,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "negotiation-jobs/<ULID1>": {
+      "negotiation-tasks/<ULID1>": {
         "claimed": false,
         "finished_at": "<CLOCK+0.0>",
         "reason": "stopped_by_smd: by smd@example.test: matrix stop",
@@ -296,16 +296,16 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-heartbeat.json",
-      "run/negotiation-jobs/",
-      "run/negotiation-jobs/<ULID1>/",
-      "run/negotiation-jobs/<ULID1>/.job.lock",
-      "run/negotiation-jobs/<ULID1>/.smd-stop.json",
-      "run/negotiation-jobs/<ULID1>/daemon.json",
-      "run/negotiation-jobs/<ULID1>/envelope.json",
       "run/negotiation-queue/",
+      "run/negotiation-tasks/",
+      "run/negotiation-tasks/<ULID1>/",
+      "run/negotiation-tasks/<ULID1>/.job.lock",
+      "run/negotiation-tasks/<ULID1>/.smd-stop.json",
+      "run/negotiation-tasks/<ULID1>/daemon.json",
+      "run/negotiation-tasks/<ULID1>/envelope.json",
       "run/negotiation-tick",
       "run/queue/",
       "run/spend-watch.json"

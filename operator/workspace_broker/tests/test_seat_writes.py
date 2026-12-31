@@ -72,7 +72,7 @@ class Seat:
 @pytest.fixture
 def seat(tmp_path, monkeypatch) -> Seat:
     (tmp_path / "proofs").mkdir()
-    (tmp_path / "proofs" / "lane-proofs.yaml").write_text(
+    (tmp_path / "proofs" / "kind-proofs.yaml").write_text(
         "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons: [request, no_reply, could_not_reply]\n"
         "handover_options: [whole_email]\n",
         encoding="utf-8",

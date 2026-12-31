@@ -110,7 +110,7 @@ def _send(
         reply_binding.reply_verb(
             broker,
             "msgraph_reply_bound",
-            {"binding": binding, "payload": {"comment": texts[0]}, "audit_extra": {"sent_by": "job_note"}},
+            {"binding": binding, "payload": {"comment": texts[0]}, "audit_extra": {"sent_by": "task_note"}},
             pid,
             uid,
         )

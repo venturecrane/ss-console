@@ -54,6 +54,8 @@ import time
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from . import drafting_new_ask, drafting_waiting
 from .drafting_ledger import MAX_REQUEST_TEXT, DraftingLedger, EnvelopeError, validate_envelope
 
@@ -87,7 +89,7 @@ def ask_runner(queue: Path, job_id: str, key: str, marker: dict[str, Any], wait:
     reply = queue / f"{ANSWER_PREFIX}{job_id}-{key}.json"
     reply.unlink(missing_ok=True)
     tmp = queue / f".tmp-{path.name}"
-    tmp.write_text(json.dumps(marker), encoding="utf-8")
+    tmp.write_text(json.dumps(both_names.stored(marker)), encoding="utf-8")
     tmp.chmod(0o640)
     tmp.replace(path)
 
@@ -135,7 +137,7 @@ def note_addition(
         conn.execute(
             "UPDATE drafting_tasks SET envelope_digest=COALESCE(NULLIF(?, ''), envelope_digest), "
             "delivery_json=CASE WHEN ? THEN ? ELSE delivery_json END WHERE id=?",
-            (digest, bool(delivery), json.dumps(delivery, sort_keys=True), job_id),
+            (digest, bool(delivery), json.dumps(both_names.stored(delivery), sort_keys=True), job_id),
         )
         conn.commit()
     finally:
@@ -285,7 +287,7 @@ def _left_envelope(row: dict[str, Any], ref: str, by: str, words: str) -> dict[s
         "requested_by": by,
         "request_ref": ref,
         "request_text": words,
-        "after_job_id": str(row["id"]),
+        "after_task_id": str(row["id"]),
     }
 
 

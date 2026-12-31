@@ -113,7 +113,7 @@ def test_three_asks_in_any_order_are_one_row_and_one_reply_each_on_its_matter(on
     _record(broker, by["litigation"]["id"], stage="built", matters_total=12)
     files = [_file(by["drafting"]["id"], 1), _file(by["litigation"]["id"], 2)]
     out = _deliver(db, first, files, attach=[_paper(by["records"]["id"])])
-    (kept,) = _rows(db, "handover_deliveries")
+    (kept,) = _rows(db, "handed_deliveries")
     assert out["delivered"] is True and _told(db) == []
     assert json.loads(kept["attach_json"])["words"] == f"Here it is.\n\n{WORKBOOK}"
     assert _rows(db, "litigation_tasks")[0]["state"] == "delivered"
@@ -131,7 +131,7 @@ def test_what_was_not_made_is_told_to_smd_once_and_said_in_the_reply(on, mailed,
     line, left = "Not made: the litigation list.", "the memo or the papers, whose pages\n could not be read"
     if made == "papers":
         _deliver(db, row, [], attach=[_paper(by["records"])], left=left)
-        said = json.loads(_rows(db, "handover_deliveries")[0]["attach_json"])["words"]
+        said = json.loads(_rows(db, "handed_deliveries")[0]["attach_json"])["words"]
     else:
         _deliver(db, row, [_file(by[WORK_KIND[made]])], left=left)
         said = _reply(db, row["id"])
@@ -281,7 +281,7 @@ def test_a_row_from_before_tasks_ends_whole_whatever_stopped(on, mailed, option,
     if rest:
         assert _reply(db, row["id"]).split("\n\n")[0] == "Here it is." and "Not made" not in _reply(db, row["id"])
     else:
-        assert json.loads(_rows(db, "handover_deliveries")[0]["attach_json"])["words"] == "Here it is."
+        assert json.loads(_rows(db, "handed_deliveries")[0]["attach_json"])["words"] == "Here it is."
 
 
 def test_two_drafts_on_two_matters_are_two_tasks_and_a_file_for_neither_is_refused(on) -> None:

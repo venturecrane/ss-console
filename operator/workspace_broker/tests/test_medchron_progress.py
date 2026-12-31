@@ -289,7 +289,7 @@ def test_the_two_documents_a_birth_date_was_read_from_ride_the_submitted_row(ver
         for (m,) in conn.execute("SELECT metadata FROM audit_log WHERE action_type = ?", ("MEDCHRON_TASK_SUBMITTED",))
     ]
     conn.close()
-    assert meta[-1]["job_id"] == task and meta[-1]["dob_sources"] == ["doc-11", "doc-12"]
+    assert meta[-1]["task_id"] == task and meta[-1]["dob_sources"] == ["doc-11", "doc-12"]
 
 
 @pytest.mark.parametrize("bad", [["doc-11"], ["doc-11", "doc-11"], "doc-11", ["doc 11", "doc-12"]])

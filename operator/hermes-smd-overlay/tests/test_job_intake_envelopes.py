@@ -102,7 +102,7 @@ def seat(tmp_path, monkeypatch):
     """The seat's switch with ``request`` on, and its audit database."""
     proofs = tmp_path / "proofs"
     proofs.mkdir()
-    (proofs / "lane-proofs.yaml").write_text(
+    (proofs / "kind-proofs.yaml").write_text(
         f"schema: 1\nlanes: {{}}\nrevoked: []\nhandover_reasons:\n  - {handover.REQUEST}\n",
         encoding="utf-8",
     )
@@ -138,7 +138,7 @@ def test_each_work_kinds_real_envelope_opens_the_workspace_row(lane, seat, monke
     number = (
         "" if lane == "litigation" else NUMBER
     )  # a list names no matter: the broker's own checks say it
-    assert row["matter_number"] == number and kept["lane"] == lane
+    assert row["matter_number"] == number and kept["work_kind"] == lane
     assert (kept.get("matter") or {}).get("number", "") == number
     # The request's words, where the lane's tool sends them (the chronology tool sends none).
     assert kept.get("request_text", WORDS) == WORDS
@@ -190,7 +190,7 @@ def test_with_the_switch_off_every_work_kind_takes_todays_path(seat, monkeypatch
         written.append(act)
         return {"ok": True, "accepted": True}
 
-    (tmp_path / "proofs" / "lane-proofs.yaml").write_text(
+    (tmp_path / "proofs" / "kind-proofs.yaml").write_text(
         "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons: []\n", encoding="utf-8"
     )
     actions = [f"{work_kind}_task_submit" for work_kind in ("records", "drafting")]

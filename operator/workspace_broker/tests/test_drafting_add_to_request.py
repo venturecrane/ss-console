@@ -211,7 +211,7 @@ def test_after_compose_the_words_wait_and_run_when_the_draft_delivers(seat, daem
     assert "additions_not_covered" not in call(broker, "drafting_task_status", job_id=task_id)["job"]
     _deliver(broker, task_id)
     (task,) = _queued(queue)
-    assert task["request_text"] == WORDS and task["message_ref"] == LATER and task["revise"]["prior_job_id"] == task_id
+    assert task["request_text"] == WORDS and task["message_ref"] == LATER and task["revise"]["prior_task_id"] == task_id
     assert revised == {"revise_of": task_id, "peer_uid": 0, "text": WORDS}
     assert WORDS not in delivered_matter.drafting(broker.drafting.ledger.read(task_id))
     assert _owed(db) == []
@@ -501,7 +501,7 @@ def test_an_addition_to_a_failed_task_is_owed_to_smd_in_the_same_step(seat) -> N
     (row,) = _owed(db)
     assert row["kind"] == smd_owed.KIND_ADDITION and row["request_ref"] == LATER
     assert (row["document_class"], row["matter_number"]) == ("discovery_set", "900201")
-    assert f"job {task_id} had ended failed" in row["detail"]
+    assert f"task {task_id} had ended failed" in row["detail"]
     # The same email again is the same item.
     assert _add(broker, task_id)["smd_told"] is True and len(_owed(db)) == 1
 

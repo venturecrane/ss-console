@@ -1,7 +1,7 @@
 """The seat's note on an email the firm's workspace has, and whether the seat's turn on it is still open
 (overlay ``shared/whole_email.py``, 2026-12-22).
 
-On a seat whose ``handover_options`` holds ``whole_email`` (``handover.whole_email_on``), the seat's own
+On a seat whose ``handed_options`` holds ``whole_email`` (``handover.whole_email_on``), the seat's own
 turn on a handed email sends nothing: it does the email's acts on the file (a move, a filing, a capture) and
 its closing text is kept here instead, for the workspace lead's one reply (``workrunner_adapters`` ``row_tools
 thread`` lays it out as ``seat-note.txt``). The lead treats it as the seat's word, unverified: material for its
@@ -52,6 +52,8 @@ import logging
 import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any
+
+from records_contract import both_names
 
 from . import handover, task_intake, rule_said, smd_owed
 
@@ -117,13 +119,13 @@ def _change(db_path: str | None, request_ref: str, edit: Any, *, switch: bool = 
                 env[ANSWERED_REASON_KEY] = row["reason"]
                 conn.execute(
                     "UPDATE smd_owed SET envelope_json = ?, closed_at = ?, closed_why = ?, reason = '' WHERE id = ?",
-                    (json.dumps(env, ensure_ascii=False), smd_owed._iso_utc(), ANSWERED_WHY,
+                    (json.dumps(both_names.stored(env), ensure_ascii=False), smd_owed._iso_utc(), ANSWERED_WHY,
                      row["id"]),
                 )  # fmt: skip
             elif changed:
                 conn.execute(
                     "UPDATE smd_owed SET envelope_json = ? WHERE id = ?",
-                    (json.dumps(env, ensure_ascii=False), row["id"]),
+                    (json.dumps(both_names.stored(env), ensure_ascii=False), row["id"]),
                 )
             conn.commit()
             return True

@@ -20,7 +20,7 @@
 # (litigation_task_submit, litigation_task_resume) and read by the root daemon;
 # litigation-jobs/ is root, group jobs execute-only.
 install -d -o root -g workspace-broker -m 0770 "${TASKS_DATA_DIR}/litigation-queue"
-install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/litigation-jobs"
+install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/litigation-tasks"
 export SMD_LITIGATION_QUEUE_DIR="${TASKS_RUN_DIR}/litigation-queue"
 
 # The state the job carries between runs, on the volume. The child (uid

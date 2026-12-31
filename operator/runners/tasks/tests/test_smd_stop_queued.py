@@ -86,13 +86,13 @@ def test_stop_ends_a_task_held_for_its_work_kind_proof_and_it_never_runs(tmp_pat
     st = work_kind._daemon_state(jid)
     assert st["state"] == "stopped_by_smd" and not st.get("claimed") and not st.get("wake")
     assert work_kind_proof.holds(work_kind.run_dir) == [], "the hold is set aside, not left waiting on a proof"
-    assert json.loads((jd / smd_stop.HOLD_KEPT).read_text())["job_id"] == jid
+    assert json.loads((jd / smd_stop.HOLD_KEPT).read_text())["task_id"] == jid
     # The lane is proven: the job still never runs, and nothing more is recorded.
     _prove(work_kind, key)
     n = len(client.records)
     assert work_kind.tick() is None
     assert len(client.records) == n and "running" not in _records(client, jid)
-    assert not (work_kind.run_dir / "drafting-jobs" / jid / "job.json").exists(), "no child input was ever written"
+    assert not (work_kind.run_dir / "drafting-tasks" / jid / "job.json").exists(), "no child input was ever written"
     # Twice is safe: it reads the stop back.
     assert _cli(work_kind, jid) == 0
     assert "already stopped by scott" in capsys.readouterr().out

@@ -7,7 +7,7 @@ the drafting CHILD imports demand's kind-agnostic stages, pinned by
 
 * its own queue (``SMD_DRAFTING_QUEUE_DIR``, written by the broker's
   ``drafting_task_submit`` as ``<queue>/<job_id>.json``) and its own job dirs
-  (``<run_dir>/drafting-jobs``);
+  (``<run_dir>/drafting-tasks``);
 * the broker's DRAFTING verbs (``drafting_task_status`` / ``drafting_task_record``
   / ``drafting_allowance``, root only, the same shapes as demand's);
 * its child: ``jobs draft <task_dir>``, with the drafting firm inputs on the
@@ -402,7 +402,7 @@ class DraftingWorkKind(Daemon):
             # A held job SMD released has filed: it counts toward its class's review_first.
             row = {"job_id": job_id, "at": self.clock(), **({"class": kind} if kind else {})}
             with (Path(self.run_dir) / RELEASES).open("a", encoding="utf-8") as fh:
-                fh.write(json.dumps(row) + "\n")
+                fh.write(json.dumps(both_names.stored(row)) + "\n")
         if state == "delivered":
             form_saved.keep(self.run_dir, job_id, self.task_dir(job_id) / "data")  # what a change revises
             fields["folder_id"] = str(v.get("folder_id") or "")

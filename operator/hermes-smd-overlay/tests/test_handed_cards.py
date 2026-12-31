@@ -339,7 +339,7 @@ def broker(monkeypatch, tmp_path):
 
     proofs = tmp_path / "proofs"
     proofs.mkdir()
-    (proofs / "lane-proofs.yaml").write_text(
+    (proofs / "kind-proofs.yaml").write_text(
         "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons:\n  - request\n  - no_reply\n"
         "handover_options:\n  - whole_email\n",
         encoding="utf-8",

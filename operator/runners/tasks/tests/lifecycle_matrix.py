@@ -101,7 +101,7 @@ def _envelope(number: str, matter: str) -> dict[str, Any]:
 
 
 def _wakes_pending(life: Life) -> bool:
-    for p in life.seat.run_dir.glob("jobs/*/daemon.json"):
+    for p in life.seat.run_dir.glob("[jt]*[bk]s/*/daemon.json"):
         if (json.loads(p.read_text(encoding="utf-8")).get("wake") or {}).get("pending"):
             return True
     return False

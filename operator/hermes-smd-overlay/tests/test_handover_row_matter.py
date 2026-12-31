@@ -46,7 +46,7 @@ def broker(monkeypatch, tmp_path):
     """One real broker the seat client reaches, with the workspace hand-over reasons on."""
     proofs = tmp_path / "proofs"
     proofs.mkdir()
-    (proofs / "lane-proofs.yaml").write_text(
+    (proofs / "kind-proofs.yaml").write_text(
         "schema: 1\nlanes: {}\nrevoked: []\nhandover_reasons:\n  - could_not_reply\n  - no_reply\n",
         encoding="utf-8",
     )
@@ -246,7 +246,7 @@ def test_a_turn_still_copying_after_its_look_into_reply_holds_the_workspace_unti
 
     FALSIFIER: drop the mark in ``turn_over.owe_reply`` or the clearing in ``turn_over.note`` and a mark below is wrong."""
     mod, _d1, _sent = relay_mod
-    with (tmp_path / "proofs" / "lane-proofs.yaml").open("a", encoding="utf-8") as proofs:
+    with (tmp_path / "proofs" / "kind-proofs.yaml").open("a", encoding="utf-8") as proofs:
         proofs.write("  - request\nhandover_options:\n  - whole_email\n")
     mod.turn_over._ACTED.clear()
     _record_origin(sender=GREG, message_id="msg_in", inbox_id="inbox_x")

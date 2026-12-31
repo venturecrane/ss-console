@@ -189,7 +189,7 @@ _TWIN_SQL = (
     "AND (NOT ? OR json_extract(reassign_json, '$.approved') IS NOT NULL) ORDER BY created_at DESC LIMIT 1"
 )
 CREATE_SPEND_SQL = (
-    "CREATE TABLE IF NOT EXISTS litigation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
+    "CREATE TABLE IF NOT EXISTS litigation_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
 )
 CREATE_SPEND_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_litigation_spend_at ON litigation_spend(at)"
 UNFINISHED = ("queued", "running")

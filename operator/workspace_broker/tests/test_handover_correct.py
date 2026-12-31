@@ -53,7 +53,7 @@ def _open(broker, n: int = 1, thread: str = "CONV-1") -> str:
 def _deliver(broker, owed: str, *files: dict, at: str = "") -> None:
     assert handover_return.deliver(broker.audit_db_path, None, owed, "revision", list(files), [])["delivered"] is True
     if at:
-        _sql(broker, "UPDATE handover_deliveries SET delivered_at = ? WHERE owed_id = ?", at, owed)
+        _sql(broker, "UPDATE handed_deliveries SET delivered_at = ? WHERE owed_id = ?", at, owed)
 
 
 def _sql(broker, statement: str, *args) -> None:
@@ -68,7 +68,7 @@ def _sql(broker, statement: str, *args) -> None:
 def _kept(broker, owed: str) -> list[dict]:
     conn = sqlite3.connect(broker.audit_db_path)
     try:
-        got = conn.execute("SELECT files_json FROM handover_deliveries WHERE owed_id = ?", (owed,)).fetchone()
+        got = conn.execute("SELECT files_json FROM handed_deliveries WHERE owed_id = ?", (owed,)).fetchone()
     finally:
         conn.close()
     return json.loads(got[0]) if got else []
@@ -205,7 +205,7 @@ def test_a_seat_with_no_hand_over_table_or_an_unreadable_record_keeps_the_old_pr
     nv._prove(broker, nv.SHA_A)
     ns._drafting_columns(broker)
     _deliver(broker, _open(broker), _file(B))
-    _sql(broker, "UPDATE handover_deliveries SET files_json = '{'")
+    _sql(broker, "UPDATE handed_deliveries SET files_json = '{'")
     assert _note(broker, B)["code"] == "filed_unrecorded"
     assert _note(broker, nv.SHA_A)["outcome"] == "sent"
 

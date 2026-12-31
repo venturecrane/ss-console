@@ -537,6 +537,27 @@ def test_a_finished_demand_task_replies_to_its_requester_once(tmp_path: Path) ->
     assert len(box.replies()) == 1
 
 
+@pytest.mark.parametrize("first", ["job", "task"])
+def test_a_wake_queued_before_the_restart_is_answered_once_whichever_way_it_was_worded(tmp_path: Path, first) -> None:
+    """MUTATION: hear one spelling and the wake kept from before the restart is refused; key the claim by the
+    spelling and the same reply goes out twice."""
+    task = _job(tmp_path, ["running", "delivered"])
+    box = FakeMailbox()
+    _ack_in_thread(box)
+    said = {"job": {"kind": "demand_job", "job_id": task}, "task": {"kind": "demand_task", "task_id": task}}
+    broker = _broker(tmp_path, box)
+    assert _send(broker, said.pop(first))["recipients"] == [ADMIN]
+    with pytest.raises(BindingRefused):
+        _send(broker, *said.values())
+
+
+@pytest.mark.parametrize("extra", [{"job_id": "01J"}, {"to": "x@firm.example"}])
+def test_a_binding_that_says_more_than_its_task_is_refused(tmp_path: Path, extra) -> None:
+    task = _job(tmp_path, ["running", "delivered"])
+    with pytest.raises(BindingRefused):
+        _send(_broker(tmp_path, FakeMailbox()), {"kind": "demand_task", "task_id": task, **extra})
+
+
 def test_a_failed_task_never_replies_to_the_client(tmp_path: Path) -> None:
     """A failed job is resumable and SMD's to resolve; the requester is told
     nothing. FALSIFIER: put failed back in REPLYABLE_DEMAND_STATES."""

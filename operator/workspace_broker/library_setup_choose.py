@@ -50,6 +50,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from . import library_setup_wording as wording
 from .audit_ledger import _iso_utc, _ulid
 from .library_setup_ledger import TASK_KIND, KINDS, LIBRARY, SetupLedger
@@ -177,7 +179,7 @@ def _insert_accept(
     }
     db.queue_dir.mkdir(parents=True, exist_ok=True)
     tmp = db.queue_dir / f".{task_id}.json.tmp"
-    tmp.write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
+    tmp.write_text(json.dumps(both_names.stored(record), indent=1, sort_keys=True), encoding="utf-8")
     tmp.chmod(0o640)
     tmp.replace(db.queue_dir / f"{task_id}.json")
     return task_id

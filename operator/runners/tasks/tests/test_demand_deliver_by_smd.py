@@ -266,7 +266,7 @@ def test_the_confirm_records_the_filed_ids_read_back_from_the_matter(seat, monke
     ]
     assert stored["delivered_by"] == "smd" and stored["by"] == "smd:pat"
     (proof,) = _proven(db)
-    assert proof["lane"] == "demand" and proof["job_id"] == jid
+    assert proof["work_kind"] == "demand" and proof["task_id"] == jid
     assert [(f["file_id"], f["sha256"]) for f in proof["files"]] == [
         ("file-demand", hashlib.sha256(DEMAND_BYTES).hexdigest()),
         ("file-audit", hashlib.sha256(AUDIT_BYTES).hexdigest()),

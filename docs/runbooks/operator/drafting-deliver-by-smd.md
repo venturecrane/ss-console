@@ -249,7 +249,7 @@ record: as root on the seat, open it, then record the hand delivery as above.
 ```bash
 PYTHONPATH=/opt/workspace-broker /opt/workspace-broker/.venv/bin/python \
   -m workspace_broker.smd_owed open-task <owed id> \
-  --db /run/smd-audit/audit.db --tasks-dir /run/smd-tasks/drafting-jobs
+  --db /run/smd-audit/audit.db --tasks-dir /run/smd-tasks/drafting-tasks
 ```
 
 An Operator still on an image from before 2026-12-31 takes the same command as

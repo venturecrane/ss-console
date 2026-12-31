@@ -263,6 +263,8 @@ def derive(
     if start is not None:
         wake = _latest_before([(w, (k, j)) for w, k, j in ledger.task_events], start, _WAKE_WINDOW)
         if wake is not None:
+            # The fence hears a task's kind and id by either name (``parse_anchor``); one uploaded from an older tree
+            # hears this one.
             return f"task_wake:{wake[0]}", {"kind": wake[0], "job_id": wake[1]}, None
         email = _latest_before(ledger.inbound, start, _INBOUND_WINDOW)
         if email is not None:

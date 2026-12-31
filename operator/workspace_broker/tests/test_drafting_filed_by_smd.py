@@ -147,7 +147,7 @@ def test_a_revision_is_queued_beside_a_fresh_draft_of_the_class_and_names_it(tmp
     out = call(broker, "drafting_task_submit", envelope=_sets(COMMENT, "Add follow-up questions."))
     assert out["accepted"] and out["mode"] == "revise" and out["revise_of"] == prior
     assert out["underway_task_id"] == running
-    assert json.loads((queue / f"{out['job_id']}.json").read_text())["revise"]["prior_job_id"] == prior
+    assert json.loads((queue / f"{out['job_id']}.json").read_text())["revise"]["prior_task_id"] == prior
 
 
 def test_a_second_revision_in_flight_still_holds_the_next(tmp_path) -> None:

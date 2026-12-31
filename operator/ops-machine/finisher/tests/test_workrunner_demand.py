@@ -139,6 +139,6 @@ def test_a_workspace_that_takes_the_demand_has_the_seat_route_closed() -> None:
         name for name, ws in workspaces.items() if KIND in ((ws or {}).get("workrunner") or {}).get("enabled_kinds", [])
     ]
     for name in on:
-        doc = yaml.safe_load((FINISHER.parents[1] / "customers" / name / "lane-proofs.yaml").read_text()) or {}
+        doc = yaml.safe_load((FINISHER.parents[1] / "customers" / name / "kind-proofs.yaml").read_text()) or {}
         taken = {str(r.get("key")): str(r.get("taken_by") or "") for r in doc.get("revoked") or []}
         assert taken.get("demand-letter-drafter") == "workrunner", name

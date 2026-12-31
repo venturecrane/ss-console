@@ -167,7 +167,7 @@ def run_model(
 
 def save(data: Path, findings: list[Finding], *, model: str = "", lane: str = "") -> dict[str, Any]:
     out = {
-        "lane": lane,
+        "work_kind": lane,
         "model": model,
         "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "must_fix": sum(f.grade == MUST for f in findings),

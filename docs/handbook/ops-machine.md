@@ -141,7 +141,7 @@ A negotiation watch slot still queued or still running when the next one comes g
 
 ### Switching it off
 
-With `monitor.eight` at any other word, or none, no request is worked on and SMD is paged once; there is no older route to fall back to. The seat's own older routes for these kinds stay closed (`operator/customers/<slug>/lane-proofs.yaml`; `operator/bin/work-kind-proof.sh <slug> status` shows them), so no request is taken twice.
+With `monitor.eight` at any other word, or none, no request is worked on and SMD is paged once; there is no older route to fall back to. The seat's own older routes for these kinds stay closed (`operator/customers/<slug>/kind-proofs.yaml`; `operator/bin/work-kind-proof.sh <slug> status` shows them), so no request is taken twice.
 
 ### What still waits on the seat
 

@@ -94,7 +94,7 @@ def test_exhibits_held_after_the_cap_was_raised_keep_the_exhibit_cap(tmp_path, m
 
     monkeypatch.setattr(S, "_readings", stopped)
     assert S.stage(run, K.PLAN) is None and S.held(m.data)
-    assert run.limits.cap_usd == 25.0 and json.loads((m.data / S.PRICE).read_text())[S.CAP_FIELD] == 25.0
+    assert run.limits.cap_usd == 25.0 and json.loads((m.data / S.PRICE).read_text())["task_cap_usd"] == 25.0
     again = _run(m, tmp_path, _firm(25))
     S.resume_cap(again)
     assert again.limits.cap_usd == 25.0

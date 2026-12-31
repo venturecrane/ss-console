@@ -97,7 +97,7 @@ def test_the_work_kind_runs_a_task_and_records_the_counts(tmp_path):
     f = client.records[-1][2]
     assert f["cents"] == 1234 and f["matters_total"] == 12 and f["matters_reread"] == 3 and f["flags_new"] == 2
     assert f["folder_id"] == "folder-7" and f["files"][0]["role"] == "workbook" and "reason" not in f
-    assert (work_kind.run_dir / "litigation-jobs" / JOB / "job.json").is_file()
+    assert (work_kind.run_dir / "litigation-tasks" / JOB / "job.json").is_file()
     assert (
         not (work_kind.run_dir / "litigation-child.pid").exists() and (work_kind.run_dir / "litigation-tick").exists()
     )

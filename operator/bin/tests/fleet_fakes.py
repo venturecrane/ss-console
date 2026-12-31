@@ -128,6 +128,10 @@ class FakeStore:
         return {r["customer_slug"]: r for r in self.rollouts.values()}
 
     # rollouts
+    def images_put_on(self, seat: str) -> list[str]:
+        mine = [r for r in self.rollouts.values() if r["customer_slug"] == seat and r.get("from_image")]
+        return [r["to_image"] for r in reversed(mine) if r.get("to_image")][:10]
+
     def start_rollout(self, rec: dict[str, Any]) -> None:
         self.rollouts[rec["rollout_id"]] = {**rec, "state": "pending", "history": ["pending"]}
 

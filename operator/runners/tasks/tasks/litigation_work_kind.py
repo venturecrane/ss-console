@@ -5,7 +5,7 @@ the loop, the held-is-final rule, the back-off and the cgroup join):
 
 * its own queue (``SMD_LITIGATION_QUEUE_DIR``, written by the broker's
   ``litigation_task_submit`` as ``<queue>/<job_id>.json``), job dirs
-  ``<run_dir>/litigation-jobs``, tick ``<run_dir>/litigation-tick``, child pid
+  ``<run_dir>/litigation-tasks``, tick ``<run_dir>/litigation-tick``, child pid
   ``<run_dir>/litigation-child.pid``;
 * the broker's LITIGATION verbs: ``litigation_task_status`` (a job's row; with
   no job id, the root view's ``month_cents``) and ``litigation_task_record``;

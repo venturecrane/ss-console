@@ -278,7 +278,7 @@ at 0 cents (its cost went unreported). A run on the subscription says
 
 One more kind, `negotiation_offers`, is the negotiation watch's weekday slot.
 On for ashton-price since 2026-12-12 (the Captain's order to remove the old route), its seat route
-revoked for the task program in `lane-proofs.yaml`.
+revoked for the task program in `kind-proofs.yaml`.
 
 - **Which slots.** `candidates.py` reads the kind's own seat rows
   (`NEGOTIATION_JOB_*`) the same way as the chronology's: a slot whose
@@ -436,7 +436,7 @@ revoked for the task program in `lane-proofs.yaml`.
 A request the seat has no recipe for can be handed to the firm's workspace by itself.
 The seat opens a handed row
 (`workspace_broker/handover.py`) only for a stop on its allow-list whose reason the seat lists in
-`handover_reasons` in its `lane-proofs.yaml`. The tick offers each open row whose reason the workspace lists
+`handed_reasons` in its `kind-proofs.yaml`. The tick offers each open row whose reason the workspace lists
 in `handover.reasons` in `operator/ops-machine/workspaces.json`, and none while the workspace runner is held
 (`workrunner.enabled_kinds` empty); the two lists must agree
 (`finisher/tests/test_workrunner_kinds_built.py`).
@@ -678,7 +678,7 @@ The seat needs the release with the `handover_stage` verb: before it, the row ke
 
 ### A firm's request, done by the Document Deliverables System
 
-With `request` in a seat's `handover_reasons` (lane-proofs.yaml), a firm person's drafting, demand, chronology or records request runs every check its kind of task runs today, and at the point the task would be queued on the seat the broker opens a handed row instead, reason `request` (workspace_broker/task_intake.py). The Operator says nothing about it; the first thing the firm gets is the result. The task program claims the row like any other, runs no model, writes the request's cost limit (`~/workrunner/<row>/cap_usd`), and leaves `~/inbox/monitor-<stamp>-<row>.md` (ending `to_monitor`). The claim, and with it the wait on another handed request on the same matter or thread, covers only this step: the work, the save and the reply run later under `bin/ops-supervisor`, outside any claim.
+With `request` in a seat's `handed_reasons` (kind-proofs.yaml), a firm person's drafting, demand, chronology or records request runs every check its kind of task runs today, and at the point the task would be queued on the seat the broker opens a handed row instead, reason `request` (workspace_broker/task_intake.py). The Operator says nothing about it; the first thing the firm gets is the result. The task program claims the row like any other, runs no model, writes the request's cost limit (`~/workrunner/<row>/cap_usd`), and leaves `~/inbox/monitor-<stamp>-<row>.md` (ending `to_monitor`). The claim, and with it the wait on another handed request on the same matter or thread, covers only this step: the work, the save and the reply run later under `bin/ops-supervisor`, outside any claim.
 
 `bin/ops-supervisor` (every 5 minutes, on where `monitor.eight` in workspaces.json is `standalone`) runs the Supervisor (`operator/eight/supervisor.py`), which starts one Coordinator per open request. The design is `operator/eight/README.md`; how the system reaches the seat is `operator/eight/plumbing/README.md`.
 
@@ -884,7 +884,7 @@ The keeper's cache on the workspace volume (`~/workrunner/library-keeper/` and `
 ## Requests for papers from a matter's file
 
 A colleague's emailed request for papers from a matter's file is handed to the Document Deliverables System at intake on a
-seat with `request` in its `handover_reasons` (the paragraph on `request` above). The asker gets no "we have your
+seat with `request` in its `handed_reasons` (the paragraph on `request` above). The asker gets no "we have your
 request" message: the first thing they get is the one reply, with the papers attached.
 
 - **The Worker** finds the papers in the file, opens each to see it is the one asked for, and names it under

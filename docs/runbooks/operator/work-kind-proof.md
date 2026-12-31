@@ -10,10 +10,10 @@ kind of task whose seat run is gone never starts a child, a proof run's included
 its queued tasks wait for the firm's ops workspace
 (`operator/runners/tasks/tasks/work_kind_proof.py`, `runs_on_seat`). A chronology,
 demand or drafting request is handed to the workspace at intake when `request`
-is in `handover_reasons` (`operator/workspace_broker/task_intake.py`), and never
-becomes a held task. On those seats `lane-proofs.yaml` is chiefly two things:
+is in `handed_reasons` (`operator/workspace_broker/task_intake.py`), and never
+becomes a held task. On those seats `kind-proofs.yaml` is chiefly two things:
 the revocations that keep the seat's older routes closed, so a request is never
-taken twice, and the `handover_reasons` switch. The steps below are the
+taken twice, and the `handed_reasons` switch. The steps below are the
 procedure as it was, for a kind of task that still runs on its seat.
 
 ## The rule
@@ -45,7 +45,7 @@ class for drafting, whose classes are different tasks.
 An in-turn skill (`file-work-requests`, the router) is never held: the turn is
 the act. Its first live use pages once, so SMD reads that first answer.
 
-The proven set per seat is `operator/customers/<slug>/lane-proofs.yaml` (seed,
+The proven set per seat is `operator/customers/<slug>/kind-proofs.yaml` (seed,
 reviewed in git) plus the runtime events `jobs lane-proof accept|revoke`
 writes on the seat's volume. Both are root-owned on the seat: the agent cannot
 prove its own kinds of work.
@@ -53,15 +53,15 @@ prove its own kinds of work.
 **How a merged change reaches the seat (2026-12-09).** No person, no root shell
 and no release. On every push to main the deploy job's publisher
 (`scripts/ci-publish-customer-configs.sh`) runs `python -m tasks.work_kind_proof` on
-each seat's `lane-proofs.yaml` and, only if it passes, writes it to
-`vaults/<slug>/lane-proofs.yaml` (`scripts/lib/kind-proofs-publish.sh`, the
+each seat's `kind-proofs.yaml` and, only if it passes, writes it to
+`vaults/<slug>/kind-proofs.yaml` (`scripts/lib/kind-proofs-publish.sh`, the
 same helper the provisioner stages a new seat with), before the signed seat
 spec that names its sha256. A file the validator refuses publishes nothing for
 that seat and turns the deploy red. On the seat, the root config applier's
 poll loop (`config_applier/work_kind_proofs.py`, every 15 seconds) adopts a changed
-object into `/opt/data/tasks/lane-proofs.yaml`, root-owned 0644, and the gate
+object into `/opt/data/tasks/kind-proofs.yaml`, root-owned 0644, and the gate
 reads it on its next claim. A missing object, an R2 fault or a body the gate
-could not read keeps the copy the seat has, and `lane-proofs.runtime.json` is
+could not read keeps the copy the seat has, and `kind-proofs.runtime.json` is
 never touched. The boot fetch is the same adopter. Before this, only the
 provisioner wrote the vault copy, so PR #4475's six revocations sat in git
 while the seat kept running those kinds on its own route.
@@ -95,7 +95,7 @@ while the seat kept running those kinds on its own route.
    hold note from the ledger row (before running: a stale reason on a delivered
    row once told a requester something false), claims the task and runs it live.
    The deliver turn replies to the requester as for any task.
-7. **Write it down.** Add the kind of task to the seat's `lane-proofs.yaml` with the
+7. **Write it down.** Add the kind of task to the seat's `kind-proofs.yaml` with the
    task id, the date and the verify id, in a PR, so a recreated volume keeps it.
    The merge reaches the seat by itself (above).
 
@@ -119,7 +119,7 @@ envelope: `operator/bin/work-kind-proof.sh <slug> keep <task_id>` copies the req
 ## Undoing a proof
 
 `operator/bin/work-kind-proof.sh <slug> revoke <key> --why "..." --by <you>`: new
-tasks of that kind wait again. A revocation in `lane-proofs.yaml` (the
+tasks of that kind wait again. A revocation in `kind-proofs.yaml` (the
 `revoked:` list) wins over every runtime proof until the file changes, and
 takes effect on the seat within a poll interval of the merge's deploy.
 
@@ -129,7 +129,7 @@ Some kinds no longer have a run on the seat, and no workspace takes them off
 the seat once they are queued there: every drafting and demand document since
 2026-12-27. Such a request belongs to the workspace, which is handed the email
 itself at intake. It becomes a queued seat task only when the request could not be
-handed over at intake, most often because the seat's `lane-proofs.yaml` was missing or could
+handed over at intake, most often because the seat's `kind-proofs.yaml` was missing or could
 not be read, so the switch in it that hands requests over read as off.
 
 That task never starts. Repairing the file sends the next request to the

@@ -1,6 +1,6 @@
 """A drafting ask naming none of the listed documents (2026-12-23).
 
-On a seat whose ``handover_reasons`` holds ``request``, a Named Administrator's drafting ask that names none of the
+On a seat whose ``handed_reasons`` holds ``request``, a Named Administrator's drafting ask that names none of the
 seven documents (the model left the class out, or named another document) goes to the firm's workspace as a
 hand-over row with class "", like any other request; every safeguard of the submit still runs first
 (``drafting_verbs.DraftingVerbs._submit``). On a seat that does not, it is refused as it always was

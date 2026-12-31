@@ -15,7 +15,7 @@
 # written by the broker (demand_task_submit, demand_task_resume) and read by the
 # root daemon; demand-jobs/ is root, group jobs execute-only.
 install -d -o root -g workspace-broker -m 0770 "${TASKS_DATA_DIR}/demand-queue"
-install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/demand-jobs"
+install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/demand-tasks"
 export SMD_DEMAND_QUEUE_DIR="${TASKS_RUN_DIR}/demand-queue"
 # The demand firm inputs (voice, skeleton, prompts, house reference .docx,
 # demand-firm.yaml pinning each by sha256), staged by provision-customer.sh

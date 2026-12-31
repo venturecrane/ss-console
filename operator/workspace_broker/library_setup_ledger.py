@@ -14,7 +14,7 @@ drafting_dispatch`` hands a setup id here), and the reply binding reads it
 through ``DraftingOrSetup``, so a setup job's reply rides the drafting job's
 code-sent reply (``reply_text.CODE_SENT_KINDS``) in the words of
 ``library_setup_wording``. Audit rows reuse the drafting job's types, with
-``job_kind: library_setup`` in their metadata.
+``task_kind: library_setup`` in their metadata.
 
 STATES:
 
@@ -89,12 +89,12 @@ ADDED_COLUMNS = {
 #: The columns a row is read with, plus what the reply chain expects of a
 #: drafting row (no matter, no files, no folder).
 _SELECT = (
-    "SELECT *, 'library_setup' AS job_kind, '' AS matter_id, '' AS file_to_matter_id, "
+    "SELECT *, 'library_setup' AS task_kind, '' AS matter_id, '' AS file_to_matter_id, "
     "NULL AS delivery_json, NULL AS folder_id, NULL AS revise_of FROM library_setup_tasks WHERE id=?"
 )
 PROJECTION = (
     "id",
-    "job_kind",
+    "task_kind",
     "created_at",
     "updated_at",
     "state",

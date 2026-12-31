@@ -53,6 +53,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
+from records_contract import both_names
+
 from . import task_measures
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
 from . import drafting_work_kind_held, drafting_waiting, handover, task_intake, page_store_meta, smd_owed
@@ -598,7 +600,9 @@ class DraftingVerbs:
         marker = self._db.queue_dir / f".resume-{task_id}.json"
         marker.write_text(
             json.dumps(
-                {"job_id": task_id, "reason": reason[:500], "by": by, **delivery_proof.resume_extras(request)},
+                both_names.stored(
+                    {"job_id": task_id, "reason": reason[:500], "by": by, **delivery_proof.resume_extras(request)}
+                ),
                 sort_keys=True,
             ),
             encoding="utf-8",

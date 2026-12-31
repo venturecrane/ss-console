@@ -138,7 +138,7 @@ class Seat:
 def seat(tmp_path, monkeypatch):
     proofs = tmp_path / "proofs"
     proofs.mkdir()
-    (proofs / "lane-proofs.yaml").write_text(
+    (proofs / "kind-proofs.yaml").write_text(
         f"schema: 1\nlanes: {{}}\nrevoked: []\nhandover_reasons:\n  - {handover.REQUEST}\n",
         encoding="utf-8",
     )

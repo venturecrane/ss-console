@@ -36,8 +36,8 @@ def test_a_work_kind_hold_note_writes_one_audit_row_with_the_kind_of_task(seat) 
     reason = "task_for_workspace: document-drafter.revise_discovery_response"
     call(broker, "drafting_task_record", uid=0, job_id=jid, state=state, fields={"reason": reason})
     (row,) = _held_rows(db)
-    assert row["job_id"] == jid and row["reason"] == reason and row["state"] == state
-    assert set(row) == {"job_id", "state", "document_class", "reason"}
+    assert row["task_id"] == jid and row["reason"] == reason and row["state"] == state
+    assert set(row) == {"task_id", "state", "document_class", "reason"}
 
 
 def test_the_work_kind_hold_row_names_no_matter_so_the_matter_record_never_lists_it(seat) -> None:

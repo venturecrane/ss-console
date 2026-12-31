@@ -71,7 +71,7 @@ def test_submit_writes_the_row_then_the_queue_file(ledger, tmp_path) -> None:
     row = ledger.read(task)
     assert row["state"] == "submitted" and row["file_to_matter_id"] == LIBRARY
     queued = json.loads((tmp_path / "queue" / f"{task}.json").read_text())
-    assert queued["kind"] == "demand" and queued["job_id"] == task
+    assert queued["kind"] == "demand" and queued["task_id"] == task
     assert queued["request_text"].startswith("Gap audit")
     assert "request_text" not in json.dumps(ledger.project(row))  # the projection carries no brief
 

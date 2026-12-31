@@ -92,7 +92,7 @@ def _proofs(tmp_path: Path, *, whole: bool) -> None:
         body += "handover_options:\n  - whole_email\n"
     proofs = tmp_path / "proofs"
     proofs.mkdir(exist_ok=True)
-    (proofs / "lane-proofs.yaml").write_text(body, encoding="utf-8")
+    (proofs / "kind-proofs.yaml").write_text(body, encoding="utf-8")
 
 
 @pytest.fixture
