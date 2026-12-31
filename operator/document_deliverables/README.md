@@ -40,8 +40,12 @@ all else its row said is the same, it was made before the request was opened and
 last changed within seconds of being made, and what the work has of it is what is
 there now: the copy that came of `fetch`, whole, or nothing at all. `fetch` writes
 each id down before it does anything else (`case-files/asked.txt`), so one that was
-asked for and did not come is new. Its last-changed time is never held to our
-clock: some are stamped hours or years early. A document already
+asked for and did not come is new. The times say only that the paper was there
+before the request and was not saved again since, never that its bytes are the
+same: an email can come with other bytes at each download. So a copy is trusted by
+its hash alone, and of a paper nobody fetched the work used no contents. The
+last-changed time is never held to our clock: some are stamped hours or years
+early. A document already
 saved stays as it is: when a paper shows it is wrong, the reply says so. An email
 that comes during that look is the next request's. A reply somebody sends during
 it is the only one: nothing of ours goes, and SMD is told. A look never costs the

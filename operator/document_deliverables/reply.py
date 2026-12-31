@@ -25,6 +25,7 @@ MOST_PAPERS = 10  # more at once is a whole set filed: to read that is the work 
 #: Characters a correction may add, room for five documents now wrong: what adds more is a reply nobody has checked.
 MOST_ADDED = 2000
 #: How long after it is made a paper's first save can still stamp it: measured 0.8 to 0.9 seconds between the two stamps.
+#: Within it the paper was not saved again since. That says nothing of its bytes: a copy fetched is trusted by its hash alone.
 FIRST_SAVE = timedelta(seconds=5)
 SAVED = dict.fromkeys(("size", "modified", "updated"))  # all of a list's row that this save changes
 LIST_S = 300.0  # for the one more listing, asked once: the longest measured took 214
