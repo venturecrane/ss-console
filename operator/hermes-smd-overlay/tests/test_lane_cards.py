@@ -35,11 +35,11 @@ def _proofs(
 ) -> work_kind_proofs.Proofs:
     d = tmp_path / "proofs"
     d.mkdir(exist_ok=True)
-    (d / "lane-proofs.yaml").write_text(
+    (d / "kind-proofs.yaml").write_text(
         yaml.safe_dump({"schema": 1, "lanes": lanes or {}, "revoked": []})
     )
     if events is not None:
-        (d / "lane-proofs.runtime.json").write_text(json.dumps({"events": events}))
+        (d / "kind-proofs.runtime.json").write_text(json.dumps({"events": events}))
     return work_kind_proofs.load(d)
 
 
@@ -131,7 +131,7 @@ def test_an_unreadable_record_still_pages_a_hold_and_says_so(ledger, tmp_path):
     _hold(ledger, "demand_tasks", "demand-letter-drafter")
     broken = tmp_path / "broken"
     broken.mkdir()
-    (broken / "lane-proofs.yaml").write_text("lanes: [x]")
+    (broken / "kind-proofs.yaml").write_text("lanes: [x]")
     cards = _work_kind_cards(_decide(ledger, [_request()], work_kind_proofs.load(broken)))
     assert cards and cards[0]["work_kind"]["why"] == "unreadable"
 
@@ -228,8 +228,8 @@ def test_the_rule_matches_the_contract_cases_ss_console_also_reads(tmp_path):
         d = tmp_path / f"c{i}"
         d.mkdir()
         if case["authored"] is not None:
-            (d / "lane-proofs.yaml").write_text(yaml.safe_dump(case["authored"]))
-        (d / "lane-proofs.runtime.json").write_text(json.dumps({"events": case["events"]}))
+            (d / "kind-proofs.yaml").write_text(yaml.safe_dump(case["authored"]))
+        (d / "kind-proofs.runtime.json").write_text(json.dumps({"events": case["events"]}))
         p = work_kind_proofs.load(d)
         assert {k: p.is_proven(k) for k in case["expect"]} == case["expect"], case["name"]
 
@@ -273,7 +273,7 @@ def test_an_authored_revocation_carries_its_why(ledger, tmp_path):
     _hold(ledger, "drafting_tasks", "document-drafter.memo")
     d = tmp_path / "proofs"
     d.mkdir(exist_ok=True)
-    (d / "lane-proofs.yaml").write_text(
+    (d / "kind-proofs.yaml").write_text(
         yaml.safe_dump(
             {
                 "schema": 1,
@@ -307,7 +307,7 @@ def test_only_a_revocation_naming_the_work_runner_carries_its_taker(
         "why": CLOSED_WHY,
         **({"taken_by": taken} if taken else {}),
     }
-    (d / "lane-proofs.yaml").write_text(
+    (d / "kind-proofs.yaml").write_text(
         yaml.safe_dump({"schema": 1, "lanes": {}, "revoked": [entry]})
     )
     work_kind = _work_kind_cards(
@@ -349,7 +349,7 @@ def _revoked_proofs(tmp_path: Path, *, at: str | None = None) -> work_kind_proof
         d.mkdir(exist_ok=True)
         entry = {"key": SKILL, "why": CLOSED_WHY, "taken_by": "workrunner"}
         work_kinds = {SKILL: {"evidence": "x"}}
-        (d / "lane-proofs.yaml").write_text(
+        (d / "kind-proofs.yaml").write_text(
             yaml.safe_dump({"schema": 1, "lanes": work_kinds, "revoked": [entry]})
         )
         return work_kind_proofs.load(d)

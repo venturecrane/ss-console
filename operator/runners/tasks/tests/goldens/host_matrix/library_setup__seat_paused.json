@@ -37,7 +37,7 @@
       "run/demand-queue/",
       "run/drafting-queue/",
       "run/drafting-queue/<ULID1>.json",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/"
@@ -50,7 +50,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "drafting-jobs/<ULID1>": {
+      "drafting-tasks/<ULID1>": {
         "attempts": 0,
         "claimed": true,
         "claimed_at": "<CLOCK+0.0>",
@@ -101,14 +101,14 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-heartbeat.json",
-      "run/drafting-jobs/",
-      "run/drafting-jobs/<ULID1>/",
-      "run/drafting-jobs/<ULID1>/.job.lock",
-      "run/drafting-jobs/<ULID1>/daemon.json",
-      "run/drafting-jobs/<ULID1>/envelope.json",
       "run/drafting-queue/",
+      "run/drafting-tasks/",
+      "run/drafting-tasks/<ULID1>/",
+      "run/drafting-tasks/<ULID1>/.job.lock",
+      "run/drafting-tasks/<ULID1>/daemon.json",
+      "run/drafting-tasks/<ULID1>/envelope.json",
       "run/drafting-tick",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/",
@@ -133,7 +133,6 @@
             "file_to_matter_id": "",
             "folder_id": null,
             "id": "<ULID1>",
-            "job_kind": "library_setup",
             "limits_json": null,
             "live": 1,
             "matter_id": "",
@@ -151,6 +150,7 @@
             "revise_of": null,
             "run_id": null,
             "state": "submitted",
+            "task_kind": "library_setup",
             "updated_at": "<TS>"
           },
           "ok": true
@@ -167,7 +167,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "drafting-jobs/<ULID1>": {
+      "drafting-tasks/<ULID1>": {
         "attempts": 0,
         "claimed": true,
         "claimed_at": "<CLOCK+0.0>",
@@ -218,14 +218,14 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-heartbeat.json",
-      "run/drafting-jobs/",
-      "run/drafting-jobs/<ULID1>/",
-      "run/drafting-jobs/<ULID1>/.job.lock",
-      "run/drafting-jobs/<ULID1>/daemon.json",
-      "run/drafting-jobs/<ULID1>/envelope.json",
       "run/drafting-queue/",
+      "run/drafting-tasks/",
+      "run/drafting-tasks/<ULID1>/",
+      "run/drafting-tasks/<ULID1>/.job.lock",
+      "run/drafting-tasks/<ULID1>/daemon.json",
+      "run/drafting-tasks/<ULID1>/envelope.json",
       "run/drafting-tick",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/",
@@ -243,10 +243,10 @@
         "matter_ref": null,
         "metadata": {
           "candidates_count": 0,
-          "job_id": "<ULID1>",
           "mode": "list",
           "setup_outcome": "proposed",
-          "state": "delivered"
+          "state": "delivered",
+          "task_id": "<ULID1>"
         },
         "skill": "document-library-establishment"
       }
@@ -267,14 +267,14 @@
           "10",
           "/opt/tasks/.venv/bin/tasks",
           "library-setup",
-          "<TMP>/seat/run/drafting-jobs/<ULID1>"
+          "<TMP>/seat/run/drafting-tasks/<ULID1>"
         ],
         "cgroup_preexec": false,
-        "cwd": "<TMP>/seat/run/drafting-jobs/<ULID1>",
+        "cwd": "<TMP>/seat/run/drafting-tasks/<ULID1>",
         "env": {
           "ANTHROPIC_API_KEY": "value-of-ANTHROPIC_API_KEY",
           "CUSTOMER_SLUG": "example",
-          "HOME": "<TMP>/seat/run/drafting-jobs/<ULID1>",
+          "HOME": "<TMP>/seat/run/drafting-tasks/<ULID1>",
           "MEDCHRON_FIRM_CONFIG": "value-of-MEDCHRON_FIRM_CONFIG",
           "PATH": "/usr/bin:/bin",
           "SMOKEBALL_ACCOUNT_ID": "value-of-SMOKEBALL_ACCOUNT_ID",
@@ -297,7 +297,7 @@
       }
     ],
     "daemon": {
-      "drafting-jobs/<ULID1>": {
+      "drafting-tasks/<ULID1>": {
         "attempts": 0,
         "claimed": true,
         "claimed_at": "<CLOCK+0.0>",
@@ -314,7 +314,7 @@
       }
     },
     "job_files": {
-      "drafting-jobs/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [],
     "readers": {
@@ -359,17 +359,17 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-heartbeat.json",
-      "run/drafting-jobs/",
-      "run/drafting-jobs/<ULID1>/",
-      "run/drafting-jobs/<ULID1>/.job.lock",
-      "run/drafting-jobs/<ULID1>/daemon.json",
-      "run/drafting-jobs/<ULID1>/daemon.log",
-      "run/drafting-jobs/<ULID1>/envelope.json",
-      "run/drafting-jobs/<ULID1>/job.json",
-      "run/drafting-jobs/<ULID1>/verdict.json",
       "run/drafting-queue/",
+      "run/drafting-tasks/",
+      "run/drafting-tasks/<ULID1>/",
+      "run/drafting-tasks/<ULID1>/.job.lock",
+      "run/drafting-tasks/<ULID1>/daemon.json",
+      "run/drafting-tasks/<ULID1>/daemon.log",
+      "run/drafting-tasks/<ULID1>/envelope.json",
+      "run/drafting-tasks/<ULID1>/job.json",
+      "run/drafting-tasks/<ULID1>/verdict.json",
       "run/drafting-tick",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/",
@@ -386,7 +386,6 @@
             "created_at": "<TS>",
             "document_class": "memo",
             "id": "<ULID1>",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -398,6 +397,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "running",
+            "task_kind": "library_setup",
             "updated_at": "<TS>"
           },
           "ok": true
@@ -417,7 +417,6 @@
             "created_at": "<TS>",
             "document_class": "memo",
             "id": "<ULID1>",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -434,6 +433,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "delivered",
+            "task_kind": "library_setup",
             "updated_at": "<TS>"
           },
           "ok": true
@@ -460,7 +460,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "drafting-jobs/<ULID1>": {
+      "drafting-tasks/<ULID1>": {
         "attempts": 0,
         "claimed": true,
         "claimed_at": "<CLOCK+0.0>",
@@ -487,7 +487,7 @@
       }
     },
     "job_files": {
-      "drafting-jobs/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [],
     "readers": {
@@ -511,13 +511,13 @@
           ],
           "turns": [
             {
-              "file": "drafting-jobs/<ULID1>",
+              "file": "drafting-tasks/<ULID1>",
               "reply_open": true,
               "sent_ago_s": 0.0
             }
           ]
         },
-        "reasons": ["drafting-jobs/<ULID1>: DELIVER turn started 0s ago, its reply not yet seen"]
+        "reasons": ["drafting-tasks/<ULID1>: DELIVER turn started 0s ago, its reply not yet seen"]
       },
       "fleet_facts_lane_counts": {
         "queued": 0,
@@ -538,17 +538,17 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-heartbeat.json",
-      "run/drafting-jobs/",
-      "run/drafting-jobs/<ULID1>/",
-      "run/drafting-jobs/<ULID1>/.job.lock",
-      "run/drafting-jobs/<ULID1>/daemon.json",
-      "run/drafting-jobs/<ULID1>/daemon.log",
-      "run/drafting-jobs/<ULID1>/envelope.json",
-      "run/drafting-jobs/<ULID1>/job.json",
-      "run/drafting-jobs/<ULID1>/verdict.json",
       "run/drafting-queue/",
+      "run/drafting-tasks/",
+      "run/drafting-tasks/<ULID1>/",
+      "run/drafting-tasks/<ULID1>/.job.lock",
+      "run/drafting-tasks/<ULID1>/daemon.json",
+      "run/drafting-tasks/<ULID1>/daemon.log",
+      "run/drafting-tasks/<ULID1>/envelope.json",
+      "run/drafting-tasks/<ULID1>/job.json",
+      "run/drafting-tasks/<ULID1>/verdict.json",
       "run/drafting-tick",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/negotiation-queue/",
       "run/queue/",

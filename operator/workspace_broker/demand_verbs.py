@@ -42,6 +42,8 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from typing import Any
 
+from records_contract import both_names
+
 from . import task_measures
 from . import delivery_proof, handover, page_store_meta, review_findings_meta, run_meta
 from .demand_take import take_action
@@ -385,7 +387,8 @@ class DemandVerbs:
         marker = self._db.queue_dir / f".resume-{task_id}.json"
         marker.write_text(
             json.dumps(
-                {"job_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}, sort_keys=True
+                both_names.stored({"job_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}),
+                sort_keys=True,
             ),
             encoding="utf-8",
         )

@@ -12,8 +12,8 @@ refusal code (the kind itself when it carries none). A stop not listed takes
 today's path exactly. A job's stop is never listed here: who finishes it is
 declared where the stop is defined (``stop_owners.py``, below).
 
-THE SWITCH (:func:`switched_on`). ``handover_reasons`` in the seat's
-root-owned ``lane-proofs.yaml``, read beside ``work_kind_takers``. A reason not
+THE SWITCH (:func:`switched_on`). ``handed_reasons`` in the seat's
+root-owned ``kind-proofs.yaml``, read beside ``work_kind_takers``. A reason not
 listed there never opens a row. Absent or unreadable: off. A seat whose firm's
 workspace runner is held (``workrunner.enabled_kinds`` empty in
 ``ops-machine/workspaces.json``) may list none:
@@ -45,7 +45,7 @@ firm person's job request is passed to the workspace when the model turn submits
 queued (``task_intake.py``): the email's hand-over row is opened instead, and no job runs on the seat. Its
 opening pages nobody; its could-not and its deadline page, as every row's do.
 
-THE WHOLE EMAIL (:func:`whole_email_on`, 2026-12-22). ``whole_email`` in ``handover_options`` in the same
+THE WHOLE EMAIL (:func:`whole_email_on`, 2026-12-22). ``whole_email`` in ``handed_options`` in the same
 file: a handed job request's answer says so (``task_intake.hand``), and the seat then sends nothing of its own
 on that email, keeping its closing text as a note on the row (``seat_note``, ``seat_note.py``) for the lead's
 one reply; and a turn still reading the matter past the seat's bound (overlay ``shared/whole_email.py``) may
@@ -177,7 +177,7 @@ COULD_NOT = frozenset(
         "deadline",
     }
 )
-#: The switch's key in the seat's lane-proofs.yaml.
+#: The switch's key in the seat's kind-proofs.yaml, by its known name (``both_names.SWITCHES``; the file says ``handed_reasons``).
 SWITCH_KEY = "handover_reasons"
 #: How a hand-over is made, beside the reasons (``tasks.work_kind_proof.HANDED_OPTIONS``, kept in step by a test).
 OPTIONS_KEY = "handover_options"

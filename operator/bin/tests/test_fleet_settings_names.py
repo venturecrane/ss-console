@@ -157,6 +157,31 @@ def test_a_release_that_cannot_undo_what_the_seat_ran_is_refused_before_the_depl
     assert settles or ("stored names" in out.detail and w.ev.log == [])
 
 
+BEFORE = {"writes": 1, "undoes": 2}  # hears and undoes the new names, and writes the known ones
+AFTER = {"writes": 2, "undoes": 2}
+
+
+@pytest.mark.parametrize("target, goes", [(BEFORE, True), (AFTER, True), (None, False), ({"undoes": "2"}, False)])
+@pytest.mark.parametrize("runs", ["the one that wrote them", "the one before, gone back to"])
+def test_a_seat_that_ever_stored_the_new_names_takes_only_an_image_that_can_move_them_back(
+    target: dict[str, Any] | None, goes: bool, runs: str
+) -> None:
+    """FALSIFIER: ask only the image the seat runs now, and one that went back once goes back again to an image that
+    cannot read what it stored."""
+    w = ImageWorld(raw=OLD)
+    now = AFTER if runs == "the one that wrote them" else BEFORE
+    _caps(w.r2, OLD_DIGEST, paths=[SETTLES], stored_names=now)
+    _caps(w.r2, DIGEST, paths=[SETTLES], **({"stored_names": target} if target else {}))
+    if now is BEFORE:
+        wrote = "sha256:" + "e" * 64
+        _caps(w.r2, wrote, paths=[SETTLES], stored_names=AFTER)
+        put = {"customer_slug": SEAT, "from_image": "x", "to_image": f"registry.fly.io/hermes-{SEAT}@{wrote}"}
+        w.w.store.rollouts["ro-before"] = put
+    out = w.run()
+    assert (out.state == "done") is goes, out.detail
+    assert goes or ("stored names" in out.detail and w.ev.log == [])
+
+
 @pytest.mark.parametrize("lacks", ["from_image", "old_bundle"])
 def test_a_rollback_onto_software_that_cannot_read_the_file_is_not_made(lacks: str) -> None:
     w = ImageWorld(*BAD, **{lacks: False})  # type: ignore[arg-type]

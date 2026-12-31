@@ -628,7 +628,7 @@ class FirmInputsApplier:
         metadata = {
             "firm_inputs_apply": True,
             "customer": self.slug,
-            "lane": lane.name,
+            "input": lane.name,
             "version": label,
             "previous": previous,
             "outcome": outcome,

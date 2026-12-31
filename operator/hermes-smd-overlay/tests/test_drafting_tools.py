@@ -160,7 +160,7 @@ def _switched(monkeypatch, tmp_path, on: bool) -> None:
     body = "schema: 1\nlanes: {}\nrevoked: []\n" + (
         "handover_reasons:\n  - request\n" if on else ""
     )
-    (tmp_path / "lane-proofs.yaml").write_text(body, encoding="utf-8")
+    (tmp_path / "kind-proofs.yaml").write_text(body, encoding="utf-8")
     monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(tmp_path))
 
 

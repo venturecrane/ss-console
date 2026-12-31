@@ -354,7 +354,7 @@ def record(path: Path, lane: str, on: bool, hits: int, misses: int, quiet: str =
     old = _read(path) if path.is_file() else None
     old = old if isinstance(old, dict) else {}
     doc = {
-        "lane": lane,
+        "work_kind": lane,
         "store": "on" if on else "off",
         "hits": int(old.get("hits") or 0) + int(hits),
         "misses": int(old.get("misses") or 0) + int(misses),
@@ -464,7 +464,7 @@ def stats(root: Path) -> dict[str, Any]:
         "pages": len(files),
         "page_bytes": sum(f.stat().st_size for f in files),
         "files": len({f.parent.parent.name for f in files}),
-        "by_lane": work_kinds if isinstance(work_kinds, dict) else {},
+        "by_work_kind": work_kinds if isinstance(work_kinds, dict) else {},
     }
 
 

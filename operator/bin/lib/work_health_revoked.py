@@ -2,7 +2,7 @@
 
 WHY (2026-12-07). The seat's older route for a kind of job is closed by revoking
 its lane proof once the work runner in the firm's workspace takes that kind
-(``operator/customers/<slug>/lane-proofs.yaml`` ``revoked:``). A request of that
+(``operator/customers/<slug>/kind-proofs.yaml`` ``revoked:``). A request of that
 kind still waits on the seat with the lane gate's note, and the hourly reading
 said "waiting on SMD's proof run" with a proof command to run: the one act that
 would send the job down the closed route. This module says what is true instead,
@@ -40,7 +40,7 @@ def revoked_keys(seat: str, root: Path = CUSTOMERS) -> set[str]:
     """The lane keys the seat's authored file revokes for the work runner (``taken_by:
     workrunner``); empty when unreadable or absent."""
     try:
-        doc = yaml.safe_load((root / seat / "lane-proofs.yaml").read_text(encoding="utf-8")) or {}
+        doc = yaml.safe_load((root / seat / "kind-proofs.yaml").read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError):
         return set()
     items = doc.get("revoked") if isinstance(doc, dict) else None

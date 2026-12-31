@@ -17,10 +17,10 @@
                 }
               ],
               "folder_id": "folder-9",
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 30,
               "reason": null,
-              "state": "delivered"
+              "state": "delivered",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -808,10 +808,10 @@
               "cents": 100,
               "documents": 0,
               "folder_id": null,
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 0,
               "reason": "unexpected: a matrix failure",
-              "state": "failed"
+              "state": "failed",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -1093,10 +1093,10 @@
               "cents": 100,
               "documents": 0,
               "folder_id": null,
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 0,
               "reason": null,
-              "state": "running"
+              "state": "running",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -1506,10 +1506,10 @@
               "cents": 100,
               "documents": 0,
               "folder_id": null,
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 0,
               "reason": "unexpected: a matrix failure",
-              "state": "failed"
+              "state": "failed",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -1665,10 +1665,10 @@
               "cents": 100,
               "documents": 0,
               "folder_id": null,
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 0,
               "reason": "limit_held: a matrix hold",
-              "state": "held"
+              "state": "held",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -1824,10 +1824,10 @@
               "cents": 100,
               "documents": 0,
               "folder_id": null,
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 0,
               "reason": null,
-              "state": "running"
+              "state": "running",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -2118,10 +2118,10 @@
                 }
               ],
               "folder_id": "folder-9",
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 30,
               "reason": null,
-              "state": "delivered"
+              "state": "delivered",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -2277,10 +2277,10 @@
               "cents": 100,
               "documents": 0,
               "folder_id": null,
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 0,
               "reason": "unexpected: a matrix failure",
-              "state": "failed"
+              "state": "failed",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -2436,10 +2436,10 @@
               "cents": 100,
               "documents": 0,
               "folder_id": null,
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 0,
               "reason": "limit_held: a matrix hold",
-              "state": "held"
+              "state": "held",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -2595,10 +2595,10 @@
               "cents": 0,
               "documents": 0,
               "folder_id": null,
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 0,
               "reason": null,
-              "state": "running"
+              "state": "running",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -3008,10 +3008,10 @@
               "cents": 100,
               "documents": 0,
               "folder_id": null,
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 0,
               "reason": "unexpected: a matrix failure",
-              "state": "failed"
+              "state": "failed",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -3167,10 +3167,10 @@
               "cents": 100,
               "documents": 0,
               "folder_id": null,
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 0,
               "reason": "limit_held: a matrix hold",
-              "state": "held"
+              "state": "held",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -3326,10 +3326,10 @@
               "cents": 0,
               "documents": 0,
               "folder_id": null,
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 0,
               "reason": null,
-              "state": "running"
+              "state": "running",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -3485,10 +3485,10 @@
               "cents": 0,
               "documents": 0,
               "folder_id": null,
-              "job_id": "01KTJ0BX000000000000000001",
               "pages": 0,
               "reason": null,
-              "state": "submitted"
+              "state": "submitted",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],

@@ -200,7 +200,7 @@ class TextCache:
                 ids = sorted({*meta.get("matter_ids", []), matter_id} - {""})
                 doc = {**meta, "method_version": self.method_version, "matter_ids": ids}
                 doc.update(job_id=meta.get("job_id") if same else self.job_id, at=meta.get("at") if same else _now())
-                _write(self.root / f"{sha}.json", json.dumps(doc, indent=1))
+                _write(self.root / f"{sha}.json", json.dumps(both_names.stored(doc), indent=1))
             except OSError as exc:
                 self._quiet(exc)
                 return False
@@ -216,7 +216,7 @@ class TextCache:
                 meta = _read(self.root / f"{sha}.json")
                 if isinstance(meta, dict) and matter_id not in (meta.get("matter_ids") or []):
                     meta["matter_ids"] = sorted({*(meta.get("matter_ids") or []), matter_id})
-                    _write(self.root / f"{sha}.json", json.dumps(meta, indent=1))
+                    _write(self.root / f"{sha}.json", json.dumps(both_names.stored(meta), indent=1))
             except OSError as exc:
                 self._quiet(exc)
 
@@ -265,7 +265,7 @@ def purge_matter(root: str | Path | None, matter_id: str, dry_run: bool = False)
             out["entries_kept_for_other_matters"] += 1
             if not dry_run:
                 try:
-                    _write(meta_p, json.dumps({**meta, "matter_ids": left}, indent=1))
+                    _write(meta_p, json.dumps(both_names.stored({**meta, "matter_ids": left}), indent=1))
                 except OSError as exc:
                     out["errors"] = out.get("errors", 0) + 1
                     print(f"[textcache] purge could not rewrite {meta_p.name}: {type(exc).__name__}", file=sys.stderr)

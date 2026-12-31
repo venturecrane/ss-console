@@ -123,7 +123,7 @@ def test_every_work_kind_sends_the_models_words_and_records_the_difference(tmp_p
         assert out["recipients"], kind
         rows = _outcomes(_broker(home, box, yaml_text), "wording_differs")
         assert len(rows) == 1, kind
-        assert "wording" in rows[0]["reason"] and rows[0]["job_id"] == task
+        assert "wording" in rows[0]["reason"] and rows[0]["task_id"] == task
         # The row names the lane and state, never the body.
         assert OTHER_WORDS not in json.dumps(rows)
         assert not _outcomes(_broker(home, box, yaml_text), "send_refused"), kind

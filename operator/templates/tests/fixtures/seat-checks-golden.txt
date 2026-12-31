@@ -173,20 +173,20 @@ check |tasks-volume-run-dirs-bound| |d=/run/smd-tasks; mountpoint -q $d && [ "$(
 check |tasks-volume-move-counts-equal| |f=/opt/data/tasks/volume-epoch.state; b=$(sed -n s/^files_before=//p $f); a=$(sed -n s/^files_after=//p $f); [ -n "$b" ] && [ "$b" = "$a" ] || { echo "files_before=$b files_after=$a in $f" >&2; false; }|
 check_file |seat-layout-live| |/opt/hermes/.venv/bin/python3| |seat-layout-probe.py|
 check |tasks-queue-root-owned| |[ "$(stat -c %U:%G:%a /run/smd-tasks/queue)" = root:workspace-broker:770 ]|
-check |medchron-tasks-dir-root-owned-child-traversable| |[ "$(stat -c %U:%G:%a /run/smd-tasks/jobs)" = root:tasks:710 ]|
-check |tasks-gid-owns-tasks-dir| |[ "$(stat -c %g /run/smd-tasks/jobs)" = "$(id -g tasks)" ]|
+check |medchron-tasks-dir-root-owned-child-traversable| |[ "$(stat -c %U:%G:%a /run/smd-tasks/tasks)" = root:tasks:710 ]|
+check |tasks-gid-owns-tasks-dir| |[ "$(stat -c %g /run/smd-tasks/tasks)" = "$(id -g tasks)" ]|
 check |demand-kind-ticking| |t=/run/smd-tasks/demand-tick; [ -f $t ] && [ $(( $(date -u +%s) - $(stat -c %Y $t) )) -lt 90 ]|
 check_idle |demand-kind-idle| |test -f /run/smd-tasks/demand-child.pid || exit 0; p=$(tr -dc 0-9 < /run/smd-tasks/demand-child.pid); b=$(sed -n "s/^btime //p" /proc/stat 2>/dev/null); if [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null || { [ -n "$b" ] && [ "$(stat -c %Y /run/smd-tasks/demand-child.pid)" -lt "$b" ]; }; then echo "/run/smd-tasks/demand-child.pid names pid ${p:-none}, not a live job child of this boot: a stale pidfile (a daemon killed mid-task?)"; exit 3; fi; u=$(sed -n "s/.*until.: *\([0-9][0-9]*\).*/\1/p" /run/smd-tasks/quiesce 2>/dev/null | head -n 1); if grep -q "by.: .fleet:" /run/smd-tasks/quiesce 2>/dev/null && [ "${u:-0}" -gt "$(date +%s)" ]; then echo "/run/smd-tasks/demand-child.pid present while a live fleet release marker stands: a job was claimed during the release"; exit 1; fi; echo "/run/smd-tasks/demand-child.pid present, no live release marker: a job resumed after a restart, not a broken release"|
 check |demand-queue-root-owned| |[ "$(stat -c %U:%G:%a /run/smd-tasks/demand-queue)" = root:workspace-broker:770 ]|
-check |demand-tasks-dir-root-owned-child-traversable| |[ "$(stat -c %U:%G:%a /run/smd-tasks/demand-jobs)" = root:tasks:710 ]|
+check |demand-tasks-dir-root-owned-child-traversable| |[ "$(stat -c %U:%G:%a /run/smd-tasks/demand-tasks)" = root:tasks:710 ]|
 check |drafting-kind-ticking| |t=/run/smd-tasks/drafting-tick; [ -f $t ] && [ $(( $(date -u +%s) - $(stat -c %Y $t) )) -lt 90 ]|
 check_idle |drafting-kind-idle| |test -f /run/smd-tasks/drafting-child.pid || exit 0; p=$(tr -dc 0-9 < /run/smd-tasks/drafting-child.pid); b=$(sed -n "s/^btime //p" /proc/stat 2>/dev/null); if [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null || { [ -n "$b" ] && [ "$(stat -c %Y /run/smd-tasks/drafting-child.pid)" -lt "$b" ]; }; then echo "/run/smd-tasks/drafting-child.pid names pid ${p:-none}, not a live job child of this boot: a stale pidfile (a daemon killed mid-task?)"; exit 3; fi; u=$(sed -n "s/.*until.: *\([0-9][0-9]*\).*/\1/p" /run/smd-tasks/quiesce 2>/dev/null | head -n 1); if grep -q "by.: .fleet:" /run/smd-tasks/quiesce 2>/dev/null && [ "${u:-0}" -gt "$(date +%s)" ]; then echo "/run/smd-tasks/drafting-child.pid present while a live fleet release marker stands: a job was claimed during the release"; exit 1; fi; echo "/run/smd-tasks/drafting-child.pid present, no live release marker: a job resumed after a restart, not a broken release"|
 check |drafting-queue-root-owned| |[ "$(stat -c %U:%G:%a /run/smd-tasks/drafting-queue)" = root:workspace-broker:770 ]|
-check |drafting-tasks-dir-root-owned-child-traversable| |[ "$(stat -c %U:%G:%a /run/smd-tasks/drafting-jobs)" = root:tasks:710 ]|
+check |drafting-tasks-dir-root-owned-child-traversable| |[ "$(stat -c %U:%G:%a /run/smd-tasks/drafting-tasks)" = root:tasks:710 ]|
 check |litigation-kind-ticking| |t=/run/smd-tasks/litigation-tick; [ -f $t ] && [ $(( $(date -u +%s) - $(stat -c %Y $t) )) -lt 90 ]|
 check_idle |litigation-kind-idle| |test -f /run/smd-tasks/litigation-child.pid || exit 0; p=$(tr -dc 0-9 < /run/smd-tasks/litigation-child.pid); b=$(sed -n "s/^btime //p" /proc/stat 2>/dev/null); if [ -z "$p" ] || ! kill -0 "$p" 2>/dev/null || { [ -n "$b" ] && [ "$(stat -c %Y /run/smd-tasks/litigation-child.pid)" -lt "$b" ]; }; then echo "/run/smd-tasks/litigation-child.pid names pid ${p:-none}, not a live job child of this boot: a stale pidfile (a daemon killed mid-task?)"; exit 3; fi; u=$(sed -n "s/.*until.: *\([0-9][0-9]*\).*/\1/p" /run/smd-tasks/quiesce 2>/dev/null | head -n 1); if grep -q "by.: .fleet:" /run/smd-tasks/quiesce 2>/dev/null && [ "${u:-0}" -gt "$(date +%s)" ]; then echo "/run/smd-tasks/litigation-child.pid present while a live fleet release marker stands: a job was claimed during the release"; exit 1; fi; echo "/run/smd-tasks/litigation-child.pid present, no live release marker: a job resumed after a restart, not a broken release"|
 check |litigation-queue-root-owned| |[ "$(stat -c %U:%G:%a /run/smd-tasks/litigation-queue)" = root:workspace-broker:770 ]|
-check |litigation-tasks-dir-root-owned-child-traversable| |[ "$(stat -c %U:%G:%a /run/smd-tasks/litigation-jobs)" = root:tasks:710 ]|
+check |litigation-tasks-dir-root-owned-child-traversable| |[ "$(stat -c %U:%G:%a /run/smd-tasks/litigation-tasks)" = root:tasks:710 ]|
 check |litigation-state-dir-child-only| |[ "$(stat -c %U:%G:%a /run/smd-tasks/litigation/state)" = tasks:tasks:700 ]|
 check |litigation-textcache-dir-child-only| |[ "$(stat -c %U:%G:%a /run/smd-tasks/litigation/textcache)" = tasks:tasks:700 ]|
 check |litigation-broker-config-matches-runner| |r=/var/lib/smd-config/litigation/litigation-firm.yaml; b=/var/lib/smd-config/litigation-broker-firm.yaml; if [ -f $r ]; then [ "$(stat -c %U:%G:%a $b)" = root:workspace-broker:640 ] && cmp -s $r $b; else ! test -e $b; fi|
@@ -200,7 +200,7 @@ check_file |tasks-firm-inputs-current| |/opt/hermes/.venv/bin/python3| |firm-inp
 check_file |attorney-roster-agrees| |/opt/tasks/.venv/bin/python| |attorney-roster-agrees-probe.py|
 check |negotiation-kind-ticking| |t=/run/smd-tasks/negotiation-tick; [ -f $t ] && [ $(( $(date -u +%s) - $(stat -c %Y $t) )) -lt 90 ]|
 check |negotiation-queue-root-owned| |[ "$(stat -c %U:%G:%a /run/smd-tasks/negotiation-queue)" = root:workspace-broker:770 ]|
-check |negotiation-tasks-dir-root-owned-child-traversable| |[ "$(stat -c %U:%G:%a /run/smd-tasks/negotiation-jobs)" = root:tasks:710 ]|
+check |negotiation-tasks-dir-root-owned-child-traversable| |[ "$(stat -c %U:%G:%a /run/smd-tasks/negotiation-tasks)" = root:tasks:710 ]|
 check |negotiation-state-dir-child-only| |[ "$(stat -c %U:%G:%a /run/smd-tasks/negotiation/state)" = tasks:tasks:700 ]|
 check |no-unsent-note-left| |! grep -lqs '"pending": true' /run/smd-tasks/note-jobs/*/daemon.json|
 check |medchron-firm-config-present| |[ "$(stat -L -c %U:%G:%a /var/lib/smd-config/medchron-firm.yaml)" = root:tasks:640 ]|

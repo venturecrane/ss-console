@@ -51,6 +51,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from .. import seat_layout
 from ..firmbase.base import package
 from . import layout_store
@@ -418,7 +420,7 @@ def _record(data: Path, job_id: str, cls: str, rows: list[dict[str, Any]]) -> No
     with (data / LEDGER).open("a", encoding="utf-8") as fh:
         for row in rows:
             rec = {"action_type": "RULE_READ", "ts": ts, "job_id": job_id, "lane": "drafting", "doc_class": cls, **row}
-            fh.write(json.dumps(rec, sort_keys=True) + "\n")
+            fh.write(json.dumps(both_names.stored(rec), sort_keys=True) + "\n")
 
 
 def _unusable_row(data: Path, job_id: str, cls: str, reason: str) -> None:
@@ -431,7 +433,7 @@ def _unusable_row(data: Path, job_id: str, cls: str, reason: str) -> None:
         "reason": reason,
     }
     with (data / LEDGER).open("a", encoding="utf-8") as fh:
-        fh.write(json.dumps(rec, sort_keys=True) + "\n")
+        fh.write(json.dumps(both_names.stored(rec), sort_keys=True) + "\n")
 
 
 # ---- the daemon's half: the child cannot page, so root reads and pages ------------------

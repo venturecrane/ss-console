@@ -51,24 +51,24 @@
         },
         "negotiation_notices": {
           "index_list": [
-            ["idx_negotiation_notices_job", 0, "c", 0, [[0, 1, "job_id"]]],
+            ["idx_negotiation_notices_job", 0, "c", 0, [[0, 1, "task_id"]]],
             ["sqlite_autoindex_negotiation_notices_1", 1, "pk", 0, [[0, 0, "id"]]]
           ],
           "sqlite_master": [
             [
               "index",
               "idx_negotiation_notices_job",
-              "CREATE INDEX idx_negotiation_notices_job ON negotiation_notices(job_id)"
+              "CREATE INDEX idx_negotiation_notices_job ON negotiation_notices(task_id)"
             ],
             [
               "table",
               "negotiation_notices",
-              "CREATE TABLE negotiation_notices (id TEXT PRIMARY KEY, job_id TEXT NOT NULL, created_at TEXT NOT NULL, requester TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, status TEXT NOT NULL, text TEXT NOT NULL, reply_sent_at TEXT, reply_key TEXT, wake_failed INTEGER NOT NULL DEFAULT 0)"
+              "CREATE TABLE negotiation_notices (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, created_at TEXT NOT NULL, requester TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, status TEXT NOT NULL, text TEXT NOT NULL, reply_sent_at TEXT, reply_key TEXT, wake_failed INTEGER NOT NULL DEFAULT 0)"
             ]
           ],
           "table_info": [
             [0, "id", "TEXT", 0, null, 1],
-            [1, "job_id", "TEXT", 1, null, 0],
+            [1, "task_id", "TEXT", 1, null, 0],
             [2, "created_at", "TEXT", 1, null, 0],
             [3, "requester", "TEXT", 1, null, 0],
             [4, "matter_id", "TEXT", 1, null, 0],
@@ -91,11 +91,11 @@
             [
               "table",
               "negotiation_spend",
-              "CREATE TABLE negotiation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
+              "CREATE TABLE negotiation_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
             ]
           ],
           "table_info": [
-            [0, "job_id", "TEXT", 1, null, 0],
+            [0, "task_id", "TEXT", 1, null, 0],
             [1, "at", "TEXT", 1, null, 0],
             [2, "cents", "INTEGER", 1, null, 0]
           ]
@@ -154,24 +154,24 @@
     },
     "negotiation_notices": {
       "index_list": [
-        ["idx_negotiation_notices_job", 0, "c", 0, [[0, 1, "job_id"]]],
+        ["idx_negotiation_notices_job", 0, "c", 0, [[0, 1, "task_id"]]],
         ["sqlite_autoindex_negotiation_notices_1", 1, "pk", 0, [[0, 0, "id"]]]
       ],
       "sqlite_master": [
         [
           "index",
           "idx_negotiation_notices_job",
-          "CREATE INDEX idx_negotiation_notices_job ON negotiation_notices(job_id)"
+          "CREATE INDEX idx_negotiation_notices_job ON negotiation_notices(task_id)"
         ],
         [
           "table",
           "negotiation_notices",
-          "CREATE TABLE negotiation_notices (id TEXT PRIMARY KEY, job_id TEXT NOT NULL, created_at TEXT NOT NULL, requester TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, status TEXT NOT NULL, text TEXT NOT NULL, reply_sent_at TEXT, reply_key TEXT, wake_failed INTEGER NOT NULL DEFAULT 0)"
+          "CREATE TABLE negotiation_notices (id TEXT PRIMARY KEY, task_id TEXT NOT NULL, created_at TEXT NOT NULL, requester TEXT NOT NULL, matter_id TEXT NOT NULL, matter_number TEXT NOT NULL, status TEXT NOT NULL, text TEXT NOT NULL, reply_sent_at TEXT, reply_key TEXT, wake_failed INTEGER NOT NULL DEFAULT 0)"
         ]
       ],
       "table_info": [
         [0, "id", "TEXT", 0, null, 1],
-        [1, "job_id", "TEXT", 1, null, 0],
+        [1, "task_id", "TEXT", 1, null, 0],
         [2, "created_at", "TEXT", 1, null, 0],
         [3, "requester", "TEXT", 1, null, 0],
         [4, "matter_id", "TEXT", 1, null, 0],
@@ -194,11 +194,11 @@
         [
           "table",
           "negotiation_spend",
-          "CREATE TABLE negotiation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
+          "CREATE TABLE negotiation_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
         ]
       ],
       "table_info": [
-        [0, "job_id", "TEXT", 1, null, 0],
+        [0, "task_id", "TEXT", 1, null, 0],
         [1, "at", "TEXT", 1, null, 0],
         [2, "cents", "INTEGER", 1, null, 0]
       ]

@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from records_contract import both_names
 
 import litigation_observe_shapes as shapes
 from litigation_testkit import M1, LitSeat, ScriptedLit, good_result, make_inputs, make_job, matter_docs
@@ -78,7 +79,7 @@ def test_whole_runs_equal_mains() -> None:
     got = shapes.scenarios()
     assert sorted(got) == sorted(GOLDEN["runs"])
     for name, want in GOLDEN["runs"].items():
-        assert got[name] == want, name
+        assert both_names.fields(got[name]) == want, name  # main's answers say a task's id by its known name
 
 
 def test_a_read_is_asked_for_a_status_and_for_the_events(tmp_path: Path) -> None:

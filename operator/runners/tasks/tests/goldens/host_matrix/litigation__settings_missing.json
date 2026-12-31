@@ -36,7 +36,7 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/litigation-queue/<ULID1>.json",
       "run/negotiation-queue/",
@@ -82,7 +82,7 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-queue/",
       "run/litigation-queue/<ULID1>.json",
       "run/negotiation-queue/",
@@ -96,7 +96,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "litigation-jobs/<ULID1>": {
+      "litigation-tasks/<ULID1>": {
         "attempts": 0,
         "claimed": true,
         "claimed_at": "<CLOCK+0.0>",
@@ -152,14 +152,14 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-heartbeat.json",
-      "run/litigation-jobs/",
-      "run/litigation-jobs/<ULID1>/",
-      "run/litigation-jobs/<ULID1>/.job.lock",
-      "run/litigation-jobs/<ULID1>/daemon.json",
-      "run/litigation-jobs/<ULID1>/envelope.json",
       "run/litigation-queue/",
+      "run/litigation-tasks/",
+      "run/litigation-tasks/<ULID1>/",
+      "run/litigation-tasks/<ULID1>/.job.lock",
+      "run/litigation-tasks/<ULID1>/daemon.json",
+      "run/litigation-tasks/<ULID1>/envelope.json",
       "run/litigation-tick",
       "run/negotiation-queue/",
       "run/queue/",
@@ -247,12 +247,12 @@
           "cents": 0,
           "flags_new": null,
           "folder_id": null,
-          "job_id": "<ULID1>",
           "matters_reread": null,
           "matters_total": null,
           "reason": null,
           "stage": null,
           "state": "running",
+          "task_id": "<ULID1>",
           "trigger": "request"
         },
         "skill": "litigation-status"
@@ -265,12 +265,12 @@
           "cents": 0,
           "flags_new": null,
           "folder_id": null,
-          "job_id": "<ULID1>",
           "matters_reread": null,
           "matters_total": null,
           "reason": "config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/)",
           "stage": "config",
           "state": "failed",
+          "task_id": "<ULID1>",
           "trigger": "request"
         },
         "skill": "litigation-status"
@@ -281,10 +281,10 @@
         "matter_ref": null,
         "metadata": {
           "attempt": 1,
-          "code": "job_stopped",
+          "code": "task_stopped",
           "detail": "failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/); the requester was not told (by design: SMD only, while the lane i",
-          "job_id": "<ULID1>",
-          "lane": "litigation"
+          "task_id": "<ULID1>",
+          "work_kind": "litigation"
         },
         "skill": null
       }
@@ -292,7 +292,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "litigation-jobs/<ULID1>": {
+      "litigation-tasks/<ULID1>": {
         "attempts": 0,
         "claimed": true,
         "claimed_at": "<CLOCK+0.0>",
@@ -358,14 +358,14 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-heartbeat.json",
-      "run/litigation-jobs/",
-      "run/litigation-jobs/<ULID1>/",
-      "run/litigation-jobs/<ULID1>/.job.lock",
-      "run/litigation-jobs/<ULID1>/daemon.json",
-      "run/litigation-jobs/<ULID1>/envelope.json",
       "run/litigation-queue/",
+      "run/litigation-tasks/",
+      "run/litigation-tasks/<ULID1>/",
+      "run/litigation-tasks/<ULID1>/.job.lock",
+      "run/litigation-tasks/<ULID1>/daemon.json",
+      "run/litigation-tasks/<ULID1>/envelope.json",
       "run/litigation-tick",
       "run/negotiation-queue/",
       "run/queue/",
@@ -528,7 +528,7 @@
     "cgroup": {},
     "children": [],
     "daemon": {
-      "litigation-jobs/<ULID1>": {
+      "litigation-tasks/<ULID1>": {
         "attempts": 0,
         "claimed": true,
         "claimed_at": "<CLOCK+0.0>",
@@ -575,7 +575,7 @@
           ],
           "turns": [
             {
-              "file": "litigation-jobs/<ULID1>",
+              "file": "litigation-tasks/<ULID1>",
               "reply_open": false,
               "sent_ago_s": -3601.0
             }
@@ -602,14 +602,14 @@
       "run/",
       "run/demand-queue/",
       "run/drafting-queue/",
-      "run/lane-proofs.yaml",
+      "run/kind-proofs.yaml",
       "run/litigation-heartbeat.json",
-      "run/litigation-jobs/",
-      "run/litigation-jobs/<ULID1>/",
-      "run/litigation-jobs/<ULID1>/.job.lock",
-      "run/litigation-jobs/<ULID1>/daemon.json",
-      "run/litigation-jobs/<ULID1>/envelope.json",
       "run/litigation-queue/",
+      "run/litigation-tasks/",
+      "run/litigation-tasks/<ULID1>/",
+      "run/litigation-tasks/<ULID1>/.job.lock",
+      "run/litigation-tasks/<ULID1>/daemon.json",
+      "run/litigation-tasks/<ULID1>/envelope.json",
       "run/litigation-tick",
       "run/negotiation-queue/",
       "run/queue/",

@@ -61,11 +61,11 @@ KIND_QUEUE_DIR: dict[str, str] = {
 
 #: Queued lane -> its job dirs under the run dir.
 KIND_TASKS_DIR: dict[str, str] = {
-    "medchron": "jobs",
-    "demand": "demand-jobs",
-    "drafting": "drafting-jobs",
-    "litigation": "litigation-jobs",
-    "negotiation": "negotiation-jobs",
+    "medchron": "tasks",
+    "demand": "demand-tasks",
+    "drafting": "drafting-tasks",
+    "litigation": "litigation-tasks",
+    "negotiation": "negotiation-tasks",
 }
 
 #: Queued lane -> its child pid file under the run dir.

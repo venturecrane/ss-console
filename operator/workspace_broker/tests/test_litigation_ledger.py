@@ -85,7 +85,7 @@ def test_a_paralegal_scope_validates_and_keys_apart() -> None:
 def test_submit_writes_the_row_then_the_queue_file(ledger) -> None:
     task = ledger.submit(_env())
     record = json.loads((ledger.queue_dir / f"{task}.json").read_text())
-    assert record["kind"] == "litigation" and record["job_id"] == task
+    assert record["kind"] == "litigation" and record["task_id"] == task
     assert ledger.read(task)["state"] == "queued"
 
 

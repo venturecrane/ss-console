@@ -1,6 +1,6 @@
 """On a seat that hands requests over, the seat's own email turn cannot make the document.
 
-The gap (2026-12-23). On a seat whose ``lane-proofs.yaml`` hands a firm person's job requests to the firm's
+The gap (2026-12-23). On a seat whose ``kind-proofs.yaml`` hands a firm person's job requests to the firm's
 workspace (:func:`shared.work_kind_proofs.hands_over_requests`), the request is handed over only when the model calls a
 lane's submit (``workspace_broker/task_intake.py``). Nothing stopped the same email turn from writing the document
 itself instead: ``render_docx_draft`` is registered on every seat and any drafting skill the seat enables tells the
@@ -21,7 +21,7 @@ and SMD's own tools reach the connector), and every turn on a seat that does not
 
 Cost. ``pre_tool_call`` is in Hermes's fail-closed timeout set (``docs/hook-surface.md``), so nothing slow runs in
 it: a call with none of the arguments returns at once, and only one that carries one reads the switch, a local file
-on the seat's volume (``$SMD_KIND_PROOFS_DIR``/``lane-proofs.yaml``, the file every lane reader reads), and the
+on the seat's volume (``$SMD_KIND_PROOFS_DIR``/``kind-proofs.yaml``, the file every lane reader reads), and the
 turn's email id, an in-process register. No broker call, no network.
 """
 

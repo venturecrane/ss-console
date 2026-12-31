@@ -180,7 +180,7 @@ CREATE_UNIQUE_REF_SQL = (
     "ON drafting_tasks(request_ref, document_class) WHERE state != 'failed'"
 )
 CREATE_SPEND_SQL = (
-    "CREATE TABLE IF NOT EXISTS drafting_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
+    "CREATE TABLE IF NOT EXISTS drafting_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
 )
 CREATE_SPEND_INDEX_SQL = "CREATE INDEX IF NOT EXISTS idx_drafting_spend_at ON drafting_spend(at)"
 IN_FLIGHT = ("submitted", "running")
@@ -670,7 +670,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
                 "folder_id" in fields,
                 str(fields.get("folder_id") or "") or None,
                 isinstance(delivery, dict),
-                json.dumps(delivery, sort_keys=True) if isinstance(delivery, dict) else None,
+                json.dumps(both_names.stored(delivery), sort_keys=True) if isinstance(delivery, dict) else None,
                 job_id,
             ),
         )

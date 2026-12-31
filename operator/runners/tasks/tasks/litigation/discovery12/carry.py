@@ -46,6 +46,8 @@ import sys
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from ..gates import LEAK_PATTERNS
 from ..manifest import file_date, full_name, state_dir
 from . import batch, sections
@@ -163,7 +165,7 @@ def record(
         # new paper reads only the chunk it lands in.
         **({"chunks": chunks} if chunks else {}),
         "key": k,
-        "job_id": job_id,
+        **both_names.stored({"job_id": job_id}),
         "saved_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "final": final,
         "kind_hits": kind_hits,

@@ -86,6 +86,8 @@ from datetime import datetime, timedelta, timezone
 from functools import partial
 from typing import Any
 
+from records_contract import both_names
+
 from . import bound_replies, delivery_proof, handover_settle, msgraph_lookup, reply_text, seat_layout, stop_note
 from .broker_context import BrokerContext
 from .demand_ledger import DemandLedger
@@ -298,11 +300,10 @@ def _marking_ledger(broker: BrokerContext, kind: str) -> Any:
 
 def _parse(raw: Any) -> tuple[str, str]:
     """(kind, identifier), where kind is a job kind, message or message_graph."""
-    if not isinstance(raw, dict):
+    if not isinstance(raw := both_names.binding(raw), dict):
         raise BindingRefused(
             "a reply binding names a demand, drafting, litigation status, negotiation, chronology or "
-            "SMD note job, "
-            "or an email"
+            "SMD note job, or an email"
         )
     kind = raw.get("kind")
     if kind in TASK_KINDS:

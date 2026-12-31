@@ -248,6 +248,20 @@ def test_the_probe_reads_a_consumed_wake_and_its_reply_watch(tmp_path: Path, fol
     assert verdict.busy and f"{folder}/open" in " ".join(verdict.reasons)
 
 
+@pytest.mark.parametrize(("folder", "link"), [("negotiation-tasks", "negotiation-jobs"), ("tasks", "jobs")])
+def test_a_folder_reached_by_its_older_name_too_is_counted_once(tmp_path: Path, folder: str, link: str) -> None:
+    # FALSIFIER: read each path as found and the one turn is two.
+    run, _ = _seat(tmp_path)
+    task = run / folder / "one"
+    task.mkdir(parents=True)
+    (run / link).symlink_to(folder)
+    now = time.time()
+    watched = {"wake": {"pending": False, "sent_at": now - 10}, "reply_watch": {"due": now + 1190}}
+    (task / "daemon.json").write_text(json.dumps(watched))
+    facts = busy.parse_probe(_run_remote("remote_busy_probe.py", tmp_path))
+    assert [t["file"] for t in facts["turns"]] == [f"{folder}/one"]
+
+
 def test_a_gateway_with_turns_in_flight_is_busy() -> None:
     # 2026-11-02, A&P: "Gateway drain timed out after 0.0s with 7 active agent(s)".
     # FALSIFIER: drop the gateway rule and this verdict is idle.

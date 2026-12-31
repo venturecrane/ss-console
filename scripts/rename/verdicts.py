@@ -30,8 +30,12 @@ WORD = {
     "handovers": "handed",
 }
 #: The kinds of work, from their one list, and one that has no row there.
-_LIST = (Path(__file__).resolve().parents[2] / "operator/contracts/work-kinds.yaml").read_text(encoding="utf-8")
-KINDS = re.findall(r"^  ([a-z_]+):$", re.split(r"^(?:lanes|work_kinds):$", _LIST, flags=re.M)[1], re.M)
+_LIST = (
+    Path(__file__).resolve().parents[2] / "operator/contracts/work-kinds.yaml"
+).read_text(encoding="utf-8")
+KINDS = re.findall(
+    r"^  ([a-z_]+):$", re.split(r"^(?:lanes|work_kinds):$", _LIST, flags=re.M)[1], re.M
+)
 KIND = "|".join([*KINDS, "library_setup"])
 PART = re.compile(r"[A-Z]+(?![a-z])|[A-Z][a-z0-9]*|[a-z0-9]+|[^A-Za-z0-9]+")
 
@@ -39,22 +43,30 @@ TOGETHER = "the image and the bundle say it to each other: together, at layout 4
 ONE_RELEASE = "only programs of one release say it"
 WORKSPACE_SAYS = "the workspace says the old one until D; F"
 #: Read by name outside the seat, by programs that hear both spellings
-#: (operator/bin/tests/test_seat_stored_names_wait.py holds the seat to the old one until slice E).
+#: (operator/bin/tests/test_seat_stores_new_names.py holds the seat to the new one).
 E_FIRST = (
     "the readers outside the seat hear both (operator/bin/lib/seat_names.py, src/lib/operator/request-card-wire-names.ts); "
-    "E writes the new one once the seat's own readers do too (code-names.md, slice E)"
+    "E writes the new one (code-names.md, slice E); past entries hold the old one"
 )
-STORED = "written in rows and files on the seat's volume; E moves them, F"
+STORED = "written in rows and files on the seat's volume; E moves them at boot, F"
 CARDS = "the console hears both first; past cards keep it; F"
-RECORD = "past Record entries hold it: the generated reader of past names keeps hearing it"
-AUTHORED = "the clients' settings files and their published copies; E changes them, F"
+RECORD = (
+    "past Record entries hold it: the generated reader of past names keeps hearing it"
+)
+AUTHORED = "the clients' settings files and their published copies; E changed them, F"
 D_FOLDER = "slice D's folder: D changes this line when it moves the folder"
 OLDER_IMAGE = "read from images and bundles already published; F, once none of them can be put back"
 
 #: (names, seams, verdict, new name or "" for the word map, reason). The first that fits decides.
 RULES: tuple[tuple[str, str, str, str, str], ...] = (
     # Left as written.
-    (r"JOB_LANES|HANDOVER_REASONS|LANE", "record action|value", "a", "", "a constant's name; its value is its own row"),
+    (
+        r"JOB_LANES|HANDOVER_REASONS|LANE",
+        "record action|value",
+        "a",
+        "",
+        "a constant's name; its value is its own row",
+    ),
     (
         r"([A-Z]+_)*_?JOB_[A-Z_]*|LANE_HELD|([A-Z]+_)+JOB_LANE_HELD",
         "record action",
@@ -62,7 +74,13 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "",
         "past Record entries and the reader of past names; nothing writes one",
     ),
-    (r"idx_negotiation_notices_job|smd_owed_handover_email", "", "c", "", "an index's name, which nothing reads"),
+    (
+        r"idx_negotiation_notices_job|smd_owed_handover_email",
+        "",
+        "c",
+        "",
+        "an index's name, which nothing reads",
+    ),
     (
         r"job|jobs|lane|lanes|LANE",
         "code|environment or shell variable",
@@ -78,8 +96,20 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "the stand-in package's list of old module names (runners/jobs); the workspace imports by them until D; F",
     ),
     (r"no_job|no_lane", "value", "b", "", "a refusal's code; " + WORKSPACE_SAYS),
-    (r"owed_jobs", "", "b", "", "the hourly watch on smd-ops, which runs main, reads it from each seat; F"),
-    (r"mid-job|work-runner", "word in a message or pattern", "a", "", "a sentence's word"),
+    (
+        r"owed_jobs",
+        "",
+        "b",
+        "",
+        "the hourly watch on smd-ops, which runs main, reads it from each seat; F",
+    ),
+    (
+        r"mid-job|work-runner",
+        "word in a message or pattern",
+        "a",
+        "",
+        "a sentence's word",
+    ),
     (
         r"lane.proofs.publish",
         "",
@@ -96,8 +126,20 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "",
         "another meaning, or a past session's or note's own words",
     ),
-    (r"(raises-JobsBrokerError.*)", "", "a", "", "made by gen-seat-config-callers from the class name"),
-    (r"hand_over|hand-over|hand_over_no_reply", "", "c", "", "the plain verb; the noun goes with the messages"),
+    (
+        r"(raises-JobsBrokerError.*)",
+        "",
+        "a",
+        "",
+        "made by gen-seat-config-callers from the class name",
+    ),
+    (
+        r"hand_over|hand-over|hand_over_no_reply",
+        "",
+        "c",
+        "",
+        "the plain verb; the noun goes with the messages",
+    ),
     (r"smd-jobs", "path", "b", "smd-tasks", OLDER_IMAGE),
     (
         r"jobs-volume-old-path-allowlist|test_\w+|medchron-jobs-read|lane_proofs_cases",
@@ -121,7 +163,13 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "(removed)",
         "A2 gives how it was bought its own field; then B reads a file with or without this one, E takes it out of the files, F",
     ),
-    (r"hosted-agent", "", "b", "operator", "A2 holds it: the value goes with seat.product, the rest is comment"),
+    (
+        r"hosted-agent",
+        "",
+        "b",
+        "operator",
+        "A2 holds it: the value goes with seat.product, the rest is comment",
+    ),
     (
         r"by <firm> Operator Agent",
         "",
@@ -165,7 +213,13 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "a contract's own key, read by its generator and tools of the same commit",
     ),
     # Cards, heartbeat, reads.
-    (r"job_done|job_done_key", "", "b", "", "the table's CHECK must allow task_done first (a migration); " + CARDS),
+    (
+        r"job_done|job_done_key",
+        "",
+        "b",
+        "",
+        "the table's CHECK must allow task_done first (a migration); " + CARDS,
+    ),
     (
         r"lane_unproven",
         "",
@@ -174,9 +228,27 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "the CHECK must allow the new kind first (a migration); it is also the note in a waiting task's row that finisher/candidates.py looks for, so the workspace must hear both BEFORE a seat says it; F",
     ),
     (r"held_job|job_lane", "", "b", "", CARDS),
-    (r"jobs_queued|jobs_running", "", "b", "", "the console hears both already (heartbeat-wire-names.ts); F"),
-    (r"scheduler_job_count", "", "b", "scheduler_routine_count", "the console must hear both first; F"),
-    (r"medchron_jobs", "", "b", "medchron_tasks", "the console and finisher/candidates.py ask for the page by name; F"),
+    (
+        r"jobs_queued|jobs_running",
+        "",
+        "b",
+        "",
+        "the console hears both already (heartbeat-wire-names.ts); F",
+    ),
+    (
+        r"scheduler_job_count",
+        "",
+        "b",
+        "scheduler_routine_count",
+        "the console must hear both first; F",
+    ),
+    (
+        r"medchron_jobs",
+        "",
+        "b",
+        "medchron_tasks",
+        "the console and finisher/candidates.py ask for the page by name; F",
+    ),
     (
         rf"({KIND})_jobs|medchron_job_(units|work)",
         "",
@@ -184,14 +256,21 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "",
         "the table's old name in the list that moves tables; F takes the list out",
     ),
-    (r"_jobs", "value", "c", "", "the ending of an older table's or argument's name, where both are heard; F takes it out"),
+    (
+        r"_jobs",
+        "value",
+        "c",
+        "",
+        "the ending of an older table's or argument's name, where both are heard; F takes it out",
+    ),
     # The Linux account and the shell's and processes' own names.
     (
         r"jobs",
         "Linux account",
         "a",
         "tasks",
-        "uid 10002 and gid 995 stay, so no file on the volume changes owner; " + TOGETHER,
+        "uid 10002 and gid 995 stay, so no file on the volume changes owner; "
+        + TOGETHER,
     ),
     (
         r"JOBS_LITIGATION_TEXTCACHE_DIR",
@@ -213,7 +292,9 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "",
         "b",
         "",
-        "a broker verb; " + WORKSPACE_SAYS + ". Its two deny rules (eight/settings.json) must name both",
+        "a broker verb; "
+        + WORKSPACE_SAYS
+        + ". Its two deny rules (eight/settings.json) must name both",
     ),
     (
         r"handover_job",
@@ -237,16 +318,36 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "",
         "an alert's kind, part of the key that stops a second alert; F",
     ),
-    (r"handover_(delivered|already_answered|nothing_asked|covered)", "", "b", "", "why a handed row closed; " + STORED),
+    (
+        r"handover_(delivered|already_answered|nothing_asked|covered)",
+        "",
+        "b",
+        "",
+        "why a handed row closed; " + STORED,
+    ),
     (r"handover_deliveries", "", "b", "handed_deliveries", STORED),
-    (r"handover_record|handover_correct", "path", "a", "", "a file's name in a contract"),
-    (r"handover_seat|handover", "module|path", "b", "", "python -m tasks.handover_seat; " + WORKSPACE_SAYS),
+    (
+        r"handover_record|handover_correct",
+        "path",
+        "a",
+        "",
+        "a file's name in a contract",
+    ),
+    (
+        r"handover_seat|handover",
+        "module|path",
+        "b",
+        "",
+        "python -m tasks.handover_seat; " + WORKSPACE_SAYS,
+    ),
     (
         r"job_note_send|medchron_job_resume|medchron_job_status|drafting_job_record",
         "",
         "b",
         "",
-        "a broker verb; " + WORKSPACE_SAYS + ". job_note_send has a deny rule in eight/settings.json",
+        "a broker verb; "
+        + WORKSPACE_SAYS
+        + ". job_note_send has a deny rule in eight/settings.json",
     ),
     (
         r"handover_?|workrunner_waiting|finisher_partial|finisher_unfiled|finisher_|workrunner_|workrunner_delivery|workrunner|finisher",
@@ -271,7 +372,8 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "",
         "b",
         "",
-        "the kind of a wake, a card key and a reply binding (<kind>_job:<id>); " + STORED,
+        "the kind of a wake, a card key and a reply binding (<kind>_job:<id>); "
+        + STORED,
     ),
     (
         r"job_id|lane|lanes|job|jobs|job_ids|after_job_id|wake_job_id|prior_job|job_kind",
@@ -294,7 +396,8 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "",
         "b",
         "",
-        "a folder on the volume that seat_calls.py opens by path; the constant changes now, its value in E; " + E_FIRST,
+        "a folder on the volume that seat_calls.py opens by path; the constant changes now, its value in E; "
+        + E_FIRST,
     ),
     (r"note-jobs", "", "b", "", STORED),
     (r"lane-holds?|lane_held|lane_hold", "", "b", "", STORED),
@@ -350,7 +453,13 @@ RULES: tuple[tuple[str, str, str, str, str], ...] = (
         "",
         "the runner tells the Smokeball connector, both in the bundle; " + TOGETHER,
     ),
-    (r"(JOBS|SMD_JOBS|SMD_JOB|SMD_LANE|SMD_AUTHORED|SMD_\w*LANE)\w*", "", "a", "", TOGETHER),
+    (
+        r"(JOBS|SMD_JOBS|SMD_JOB|SMD_LANE|SMD_AUTHORED|SMD_\w*LANE)\w*",
+        "",
+        "a",
+        "",
+        TOGETHER,
+    ),
 )
 
 
@@ -383,7 +492,9 @@ def of(name: str, seam: str, paths: list[str]) -> tuple[str, str, str]:
             return verdict, "" if verdict == "c" else new or renamed(name), reason
     if any(path.startswith(WORKSPACE) for path in paths):
         return "?", renamed(name), "the workspace says it too"
-    if any(path.startswith(("src/", "scripts/", ".github/", ".claude/")) for path in paths):
+    if any(
+        path.startswith(("src/", "scripts/", ".github/", ".claude/")) for path in paths
+    ):
         return "?", renamed(name), "a program outside the seat says it too"
     if renamed(name) == name:
         return "?", "", "no new word"

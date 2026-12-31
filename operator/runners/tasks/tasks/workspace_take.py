@@ -61,11 +61,12 @@ STATE = work_kind_proof.WORKSPACE_STATE
 #: Every row an open take writes starts with this (``workspace_broker/lane_take.DOCUMENT_DELIVERABLES_PREFIX``).
 PREFIX = "workrunner"
 TAKEN = "workrunner: taken by the firm's workspace ({key})"
-HOLD_NAME = "lane-hold.json"
-#: The same file as the release after this one names it.
-HOLD_NAMES = (HOLD_NAME, "kind-hold.json")
-#: The kind of work's proof key in a taken task's state file: the old name, which the release before this one reads.
-KEY_SAVED = "lane_key"  # the old name, until the saved files change
+HOLD_NAME = "kind-hold.json"
+#: The same file as the release before this one named it.
+HOLD_NAMES = (HOLD_NAME, "lane-hold.json")
+#: The kind of work's proof key in a taken task's state, by the name the state is read under
+#: (``both_names.fields``; the file says ``work_kind_key``).
+KEY_SAVED = "lane_key"
 #: Dates a work-runner job's spend on its row (``workspace_broker/lane_take.DEBIT_NOW``).
 DEBIT_NOW = "debit_now"
 _CODE = re.compile(r"\A[a-z][a-z0-9_]{0,47}\Z")

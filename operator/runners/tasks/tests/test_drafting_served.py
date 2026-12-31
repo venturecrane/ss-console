@@ -591,7 +591,7 @@ def _cli_task(tmp_path, monkeypatch, cls="discovery_response"):
     from tasks.drafting import served_cli
 
     run = tmp_path / "run"
-    jd = run / "drafting-jobs" / JID
+    jd = run / "drafting-tasks" / JID
     (jd / "data").mkdir(parents=True)
     (jd / "job.json").write_text(json.dumps({"document_class": cls}))
     (jd / "data" / "facts.json").write_text(json.dumps({"client_names": ["Gamma Example"]}))
@@ -700,7 +700,7 @@ def test_the_cli_takes_the_daemons_environment_in_a_bare_root_shell(tmp_path, mo
 
     assert os.environ[served_cli.SOCKET_ENV] == "/run/broker.sock" and os.environ[served_cli.RUN_DIR_ENV] == "/run/x"
     assert "SECRET" not in os.environ  # by name only
-    assert served_cli.task_dir_for(JID) == Path("/run/x/drafting-jobs") / JID
+    assert served_cli.task_dir_for(JID) == Path("/run/x/drafting-tasks") / JID
 
 
 def test_the_cli_replan_refuses_a_data_dir_that_is_a_link(tmp_path, monkeypatch):

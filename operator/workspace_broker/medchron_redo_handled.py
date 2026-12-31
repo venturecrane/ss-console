@@ -16,11 +16,11 @@ from typing import Any
 
 CREATE_SQL = (
     "CREATE TABLE IF NOT EXISTS medchron_redo_handled ("
-    "job_id TEXT PRIMARY KEY, "
+    "task_id TEXT PRIMARY KEY, "
     "redo_of TEXT NOT NULL, "
     "handled_by TEXT NOT NULL, "
     "why TEXT NOT NULL, "
-    "for_job TEXT NOT NULL"
+    "for_task TEXT NOT NULL"
     ")"
 )
 
@@ -32,7 +32,7 @@ def ensure(conn: Any) -> None:
 def handled_ids(conn: Any) -> set[str]:
     """Every failed redo SMD has marked handled."""
     ensure(conn)
-    return {str(r[0]) for r in conn.execute("SELECT job_id FROM medchron_redo_handled").fetchall()}
+    return {str(r[0]) for r in conn.execute("SELECT task_id FROM medchron_redo_handled").fetchall()}
 
 
 def refusal(ledger: Any, old: str, named: list[str]) -> str | None:
@@ -56,7 +56,7 @@ def record(ledger: Any, redo: dict[str, Any], for_job: str) -> None:
         ensure(conn)
         for task_id in redo["handled"]:
             conn.execute(
-                "INSERT OR IGNORE INTO medchron_redo_handled (job_id, redo_of, handled_by, why, for_job) "
+                "INSERT OR IGNORE INTO medchron_redo_handled (task_id, redo_of, handled_by, why, for_task) "
                 "VALUES (?,?,?,?,?)",
                 (str(task_id), str(redo["of"]), str(redo["by"]), str(redo["why"]), str(for_job)),
             )

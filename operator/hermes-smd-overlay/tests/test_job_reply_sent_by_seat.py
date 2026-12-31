@@ -114,7 +114,7 @@ def test_the_models_own_words_are_never_sent_the_brokers_are(seat) -> None:
     sent = _rows(d1, "REPLY_SENT")
     assert (
         len(sent) == 1
-        and sent[0]["seat_delivered_job"] == JOB
+        and sent[0]["seat_delivered_task"] == JOB
         and sent[0]["in_reply_to"] == GRAPH_ID
     )
     # The end of the turn finds the reply sent and sends nothing more.

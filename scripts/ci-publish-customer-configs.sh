@@ -3,7 +3,7 @@
 #   vaults/<slug>/customer.yaml           the object the seat boots from
 #   fleet/specs/<slug>/<sha256>.json      the compiled seat spec, content-addressed
 #   vaults/<slug>/spec-pointer.json       names that spec and signs its bytes
-#   vaults/<slug>/lane-proofs.yaml        the kinds of work the seat's own route
+#   vaults/<slug>/kind-proofs.yaml        the kinds of work the seat's own route
 #                                         runs (scripts/lib/kind-proofs-publish.sh,
 #                                         shared with the provisioner), validated by
 #                                         python -m tasks.work_kind_proof first, written
@@ -23,7 +23,7 @@
 # customer.yaml as before; the spec is verified and reported, not applied.
 #
 # WHICH SEATS, each push:
-#   - every slug whose customer.yaml or lane-proofs.yaml changed in
+#   - every slug whose customer.yaml or kind-proofs.yaml changed in
 #     BEFORE_SHA..AFTER_SHA, and
 #   - every other seat at AFTER_SHA, converged: its customer.yaml republished if
 #     R2's bytes differ from git, its spec republished if what this commit
@@ -56,7 +56,7 @@
 #     and spec, the publisher fetches origin/main and stops, writing nothing
 #     more, when AFTER is no longer its head: a newer run publishes the newer
 #     commit, and an older run that reached R2 after it would otherwise put the
-#     older bytes back (a seat adopts lane-proofs.yaml within a poll, so a
+#     older bytes back (a seat adopts kind-proofs.yaml within a poll, so a
 #     revoked kind of work would reopen). deploy.yml also runs one publisher at a
 #     time (concurrency group publish-customer-configs). A fetch that fails
 #     stops the run and fails it: whether this commit is still the newest is
@@ -91,7 +91,7 @@ fi
 changed=()
 while IFS= read -r _line; do
   _dir=$(seat_dir_of_path "$_line") && changed+=("$_dir")
-done < <(git diff --name-only "$BEFORE" "$AFTER" -- 'operator/customers/*/customer.yaml' 'operator/customers/*/lane-proofs.yaml' || true)
+done < <(git diff --name-only "$BEFORE" "$AFTER" -- 'operator/customers/*/customer.yaml' 'operator/customers/*/kind-proofs.yaml' || true)
 seats=()
 while IFS= read -r _line; do
   case "$_line" in */customer.yaml) _dir=$(seat_dir_of_path "$_line") && seats+=("$_dir") ;; esac
@@ -257,13 +257,13 @@ publish_seat() {
   # carries a spec naming bytes it does not hold.
   still_main_head || return 0
   lp_rc=0
-  kind_proofs_publish "$slug" "operator/customers/${slug}/lane-proofs.yaml" "$work_dir" | sed "s/^/${slug}: /" || lp_rc=$?
+  kind_proofs_publish "$slug" "operator/customers/${slug}/kind-proofs.yaml" "$work_dir" | sed "s/^/${slug}: /" || lp_rc=$?
   if [[ "$lp_rc" -eq 2 ]]; then
-    echo "::error::${slug}: lane-proofs.yaml upload state is unknown: it was sent but not verified (above), so the seat may adopt it; nothing else published for this seat"
+    echo "::error::${slug}: kind-proofs.yaml upload state is unknown: it was sent but not verified (above), so the seat may adopt it; nothing else published for this seat"
     fail=1
     return 0
   elif [[ "$lp_rc" -ne 0 ]]; then
-    echo "::error::${slug}: lane-proofs.yaml was not published (above); nothing else published for this seat"
+    echo "::error::${slug}: kind-proofs.yaml was not published (above); nothing else published for this seat"
     fail=1
     return 0
   fi

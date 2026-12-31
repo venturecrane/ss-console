@@ -192,6 +192,15 @@ class FleetStore:
         return {r["customer_slug"]: r for r in rows}
 
     # -- rollouts -------------------------------------------------------------
+    def images_put_on(self, seat: str) -> list[str]:
+        """The images the seat's last ten rollouts put on it, newest first, whether or not they stayed."""
+        rows = self.d1.query(
+            "SELECT to_image FROM fleet_rollouts WHERE to_image IS NOT NULL AND to_image != '' "  # noqa: S608 - values are ids.sql_str hex literals, ids-validated identifiers or constants
+            f"AND from_image IS NOT NULL AND customer_slug = {ids.sql_str(ids.slug(seat))} "
+            "ORDER BY started_at DESC LIMIT 10"
+        )
+        return [str(r["to_image"]) for r in rows]
+
     def start_rollout(self, rec: dict[str, Any]) -> None:
         self.d1.query(
             "INSERT INTO fleet_rollouts (rollout_id, release_id, customer_slug, ring, state, to_image, "  # noqa: S608 - values are ids.sql_str hex literals, ids-validated identifiers or constants

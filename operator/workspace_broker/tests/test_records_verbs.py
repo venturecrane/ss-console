@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 import yaml
+from records_contract import both_names
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
@@ -105,7 +106,7 @@ def test_a_staff_request_is_handed_to_the_workspace_and_no_task_is_made(seat):
     assert got["accepted"] is False and got["code"] == "handed_to_workspace" and got["handed_to_workspace"] is True
     (row,) = owed(seat["db"])
     env = json.loads(row["envelope_json"])
-    assert env["lane"] == "records" and "imaging" in env["request_text"] and env["matter"]["number"] == "100123"
+    assert env["work_kind"] == "records" and "imaging" in env["request_text"] and env["matter"]["number"] == "100123"
     assert row["reason"] == handover.REQUEST and pages(seat["db"]) == []
     conn = sqlite3.connect(seat["db"])
     assert conn.execute("SELECT 1 FROM sqlite_master WHERE name LIKE 'records%'").fetchall() == []
@@ -227,7 +228,7 @@ def test_an_open_item_of_another_kind_does_not_stand_for_the_papers(seat, off, k
     """FALSIFIER: skip on any open item for the email and the papers are owed nowhere once that item closes."""
     assert smd_owed.record(seat["db"], seat["broker"].ledger.append, kind, ref, "something else it asked")
     assert submit(seat["broker"])["smd_told"] is True and submit(seat["broker"])["smd_told"] is True
-    assert sorted(r["kind"] for r in owed(seat["db"])) == sorted([kind, smd_owed.KIND_RECORDS])
+    assert sorted(both_names.heard(r["kind"]) for r in owed(seat["db"])) == sorted([kind, smd_owed.KIND_RECORDS])
 
 
 def test_a_draft_refused_then_papers_in_one_email_are_each_owed_and_the_draft_closes_only_its_own(seat):

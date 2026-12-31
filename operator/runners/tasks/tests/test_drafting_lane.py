@@ -103,7 +103,7 @@ def test_the_work_kind_claims_from_its_queue_and_records_through_drafting_verbs(
     assert f["caption_discrepancies"][0]["field"] == "case_number" and f["markers"][0]["kind"] == "ATTORNEY"
     assert f["caption_corrections"][0]["to"] == "GAMMA EXAMPLE"
     assert {"action": "drafting_allowance", "exclude_job_id": jid} in client.requests
-    assert (work_kind.run_dir / "drafting-jobs" / jid / "job.json").is_file()
+    assert (work_kind.run_dir / "drafting-tasks" / jid / "job.json").is_file()
 
 
 def test_the_wake_asks_for_deliver_mode_and_carries_no_client_text(tmp_path):

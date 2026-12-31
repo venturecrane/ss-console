@@ -102,6 +102,7 @@ def test_document_shape(tmp_path: Path) -> None:
     assert json.loads(json.dumps(doc)) == {
         "schema_version": 1,
         "settings_names": 2,
+        "stored_names": {"writes": 2, "undoes": 2},
         "paths": ["/app/a"],
         "bundle_paths": [],
         "tools": ["t"],

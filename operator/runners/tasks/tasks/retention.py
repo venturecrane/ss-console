@@ -74,8 +74,8 @@ def _window_hours(d: Any, state: str, terminal: frozenset[str]) -> float | None:
 #: envelope with no ledger row (``quarantine``) and one whose job had ended
 #: (``smd_stop.ENDED_DIR``). Both hold a firm's request text.
 SET_ASIDE_DIRS = ("quarantine", "ended")
-#: The lane-hold markers set aside with them, under ``lane-holds/``.
-HOLDS_SET_ASIDE = "lane-holds/ended"
+#: The lane-hold markers set aside with them, under ``kind-holds/``.
+HOLDS_SET_ASIDE = "kind-holds/ended"
 
 
 def mark_set_aside(path: Any) -> None:

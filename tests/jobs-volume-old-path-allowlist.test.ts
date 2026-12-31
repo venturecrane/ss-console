@@ -41,6 +41,8 @@ const ALLOWED: Record<string, string> = {
   'operator/bin/lib/fleet/volume_epoch.py':
     'names the epoch-1 layout a rollback must never land on',
   'operator/bin/tests/test_fleet_release.py': 'drives the rollback refusal across the epoch change',
+  'operator/bin/tests/fixtures/stored_names/release-before.txt':
+    'the boot block of the release before, run by the round trip as it was written',
   'migrations/0150_fleet_releases_volume_epoch.sql':
     'documents what epoch 1 and 2 mean on the volume',
   'operator/bin/tests/test_fleet_busy.py':

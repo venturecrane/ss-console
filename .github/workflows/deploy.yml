@@ -218,7 +218,7 @@ jobs:
     environment: ${{ vars.SEAT_SPEC_ENABLED == 'true' && 'seat-spec' || '' }}
     # One publisher at a time, never cancelled mid-publish: two runs writing the
     # same seat's objects out of order would leave the older commit's bytes in
-    # R2, and a seat adopts lane-proofs.yaml within a poll. A queued run whose
+    # R2, and a seat adopts kind-proofs.yaml within a poll. A queued run whose
     # commit is no longer main's head writes nothing (the publisher's NEWEST ONLY
     # guard); tests/config-publish-guards.test.ts pins this block.
     concurrency:
@@ -249,7 +249,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: npm ci
 
-      # Each seat's lane-proofs.yaml is validated by the seat's own
+      # Each seat's kind-proofs.yaml is validated by the seat's own
       # validator (python -m tasks.work_kind_proof, run through uv with pyyaml) before
       # it is written to the vault the seat adopts it from
       # (scripts/lib/kind-proofs-publish.sh).

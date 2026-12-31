@@ -9,7 +9,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -26,6 +25,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:04.000Z"
         },
         "recent": null,
@@ -36,7 +36,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -53,6 +52,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "delivered",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:04.000Z"
           },
           "ok": true
@@ -71,7 +71,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -89,6 +88,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:04.000Z"
         },
         "tables": {
@@ -132,7 +132,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -149,6 +148,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -171,7 +171,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -189,6 +188,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -232,7 +232,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -249,6 +248,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -271,7 +271,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -289,6 +288,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -332,7 +332,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -349,6 +348,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -371,7 +371,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -389,6 +388,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -432,7 +432,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -449,6 +448,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -471,7 +471,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -489,6 +488,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -532,7 +532,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -549,6 +548,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -571,7 +571,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -589,6 +588,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -634,7 +634,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -646,6 +645,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -668,7 +668,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -686,6 +685,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {
@@ -729,7 +729,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -741,6 +740,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:03.000Z"
         },
         "recent": null,
@@ -751,7 +751,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -763,6 +762,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "failed",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:03.000Z"
           },
           "ok": true
@@ -781,7 +781,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -799,6 +798,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:03.000Z"
         },
         "tables": {
@@ -842,7 +842,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -854,6 +853,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -876,7 +876,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -894,6 +893,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {
@@ -937,7 +937,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -949,6 +948,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -971,7 +971,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -989,6 +988,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {
@@ -1032,7 +1032,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -1044,6 +1043,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -1066,7 +1066,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -1084,6 +1083,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {
@@ -1127,7 +1127,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -1139,6 +1138,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -1161,7 +1161,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -1179,6 +1178,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {
@@ -1224,7 +1224,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -1236,6 +1235,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -1258,7 +1258,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -1276,6 +1275,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {
@@ -1318,9 +1318,9 @@
             "matter_ref": null,
             "metadata": {
               "candidates_count": 0,
-              "job_id": "01KTJ0BX000000000000000001",
               "mode": "list",
-              "state": "failed"
+              "state": "failed",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -1330,7 +1330,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -1342,6 +1341,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:03.000Z"
         },
         "recent": null,
@@ -1352,7 +1352,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -1364,6 +1363,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "failed",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:03.000Z"
           },
           "ok": true
@@ -1382,7 +1382,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -1400,6 +1399,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:03.000Z"
         },
         "tables": {
@@ -1443,7 +1443,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -1455,6 +1454,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:03.000Z"
         },
         "recent": null,
@@ -1465,7 +1465,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -1477,6 +1476,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "held",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:03.000Z"
           },
           "ok": true
@@ -1495,7 +1495,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -1513,6 +1512,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:03.000Z"
         },
         "tables": {
@@ -1556,7 +1556,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -1568,6 +1567,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -1590,7 +1590,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -1608,6 +1607,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {
@@ -1651,7 +1651,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -1663,6 +1662,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -1685,7 +1685,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -1703,6 +1702,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {
@@ -1746,7 +1746,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -1758,6 +1757,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -1780,7 +1780,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -1798,6 +1797,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {
@@ -1843,7 +1843,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -1859,6 +1858,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -1881,7 +1881,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -1899,6 +1898,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -1942,7 +1942,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -1958,6 +1957,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -1980,7 +1980,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -1998,6 +1997,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -2041,7 +2041,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -2057,6 +2056,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -2079,7 +2079,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -2097,6 +2096,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -2140,7 +2140,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -2156,6 +2155,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:03.000Z"
         },
         "recent": null,
@@ -2166,7 +2166,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -2182,6 +2181,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "observed",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:03.000Z"
           },
           "ok": true
@@ -2200,7 +2200,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -2218,6 +2217,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:03.000Z"
         },
         "tables": {
@@ -2261,7 +2261,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -2277,6 +2276,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -2299,7 +2299,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -2317,6 +2316,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -2360,7 +2360,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -2376,6 +2375,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -2398,7 +2398,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -2416,6 +2415,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -2460,10 +2460,10 @@
             "matter_ref": null,
             "metadata": {
               "candidates_count": 0,
-              "job_id": "01KTJ0BX000000000000000001",
               "mode": "list",
               "setup_outcome": "proposed",
-              "state": "delivered"
+              "state": "delivered",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -2473,7 +2473,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -2490,6 +2489,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -2500,7 +2500,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -2517,6 +2516,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "delivered",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:02.000Z"
           },
           "ok": true
@@ -2535,7 +2535,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -2553,6 +2552,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "delivered",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -2595,9 +2595,9 @@
             "matter_ref": null,
             "metadata": {
               "candidates_count": 0,
-              "job_id": "01KTJ0BX000000000000000001",
               "mode": "list",
-              "state": "failed"
+              "state": "failed",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -2607,7 +2607,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -2619,6 +2618,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -2629,7 +2629,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -2641,6 +2640,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "failed",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:02.000Z"
           },
           "ok": true
@@ -2659,7 +2659,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -2677,6 +2676,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -2719,9 +2719,9 @@
             "matter_ref": null,
             "metadata": {
               "candidates_count": 0,
-              "job_id": "01KTJ0BX000000000000000001",
               "mode": "list",
-              "state": "held"
+              "state": "held",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -2731,7 +2731,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -2743,6 +2742,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -2753,7 +2753,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -2765,6 +2764,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "held",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:02.000Z"
           },
           "ok": true
@@ -2783,7 +2783,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -2801,6 +2800,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -2844,7 +2844,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -2860,6 +2859,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -2870,7 +2870,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -2886,6 +2885,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "observed",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:02.000Z"
           },
           "ok": true
@@ -2904,7 +2904,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -2922,6 +2921,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "observed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -2965,7 +2965,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -2977,6 +2976,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "running",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "recent": null,
@@ -2987,7 +2987,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -2999,6 +2998,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "running",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:02.000Z"
           },
           "ok": true
@@ -3017,7 +3017,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -3035,6 +3034,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "running",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:02.000Z"
         },
         "tables": {
@@ -3078,7 +3078,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -3090,6 +3089,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "running",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -3112,7 +3112,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -3130,6 +3129,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "running",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {
@@ -3175,7 +3175,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -3187,6 +3186,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "submitted",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:00.000Z"
         },
         "recent": null,
@@ -3209,7 +3209,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -3227,6 +3226,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "submitted",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:00.000Z"
         },
         "tables": {
@@ -3269,9 +3269,9 @@
             "matter_ref": null,
             "metadata": {
               "candidates_count": 0,
-              "job_id": "01KTJ0BX000000000000000001",
               "mode": "list",
-              "state": "failed"
+              "state": "failed",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -3281,7 +3281,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -3293,6 +3292,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -3303,7 +3303,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -3315,6 +3314,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "failed",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:01.000Z"
           },
           "ok": true
@@ -3333,7 +3333,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -3351,6 +3350,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "failed",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {
@@ -3393,9 +3393,9 @@
             "matter_ref": null,
             "metadata": {
               "candidates_count": 0,
-              "job_id": "01KTJ0BX000000000000000001",
               "mode": "list",
-              "state": "held"
+              "state": "held",
+              "task_id": "01KTJ0BX000000000000000001"
             }
           }
         ],
@@ -3405,7 +3405,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -3417,6 +3416,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -3427,7 +3427,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -3439,6 +3438,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "held",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:01.000Z"
           },
           "ok": true
@@ -3457,7 +3457,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -3475,6 +3474,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "held",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {
@@ -3518,7 +3518,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -3530,6 +3529,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "submitted",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:00.000Z"
         },
         "recent": null,
@@ -3552,7 +3552,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -3570,6 +3569,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "submitted",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:00.000Z"
         },
         "tables": {
@@ -3613,7 +3613,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -3625,6 +3624,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "running",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -3635,7 +3635,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -3647,6 +3646,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "running",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:01.000Z"
           },
           "ok": true
@@ -3665,7 +3665,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -3683,6 +3682,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "running",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {
@@ -3726,7 +3726,6 @@
           "created_at": "2026-10-20T17:00:00.000Z",
           "document_class": "memo",
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "live": true,
           "matter_number": "OPS-LIBRARY",
           "mode": "list",
@@ -3738,6 +3737,7 @@
           "requester": "admin@firm.example",
           "run_id": null,
           "state": "submitted",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "recent": null,
@@ -3748,7 +3748,6 @@
             "created_at": "2026-10-20T17:00:00.000Z",
             "document_class": "memo",
             "id": "01KTJ0BX000000000000000001",
-            "job_kind": "library_setup",
             "live": true,
             "matter_number": "OPS-LIBRARY",
             "mode": "list",
@@ -3760,6 +3759,7 @@
             "requester": "admin@firm.example",
             "run_id": null,
             "state": "submitted",
+            "task_kind": "library_setup",
             "updated_at": "2026-10-20T17:00:01.000Z"
           },
           "ok": true
@@ -3778,7 +3778,6 @@
           "file_to_matter_id": "",
           "folder_id": null,
           "id": "01KTJ0BX000000000000000001",
-          "job_kind": "library_setup",
           "limits_json": null,
           "live": 1,
           "matter_id": "",
@@ -3796,6 +3795,7 @@
           "revise_of": null,
           "run_id": null,
           "state": "submitted",
+          "task_kind": "library_setup",
           "updated_at": "2026-10-20T17:00:01.000Z"
         },
         "tables": {

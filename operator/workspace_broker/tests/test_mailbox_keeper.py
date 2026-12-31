@@ -397,7 +397,7 @@ def test_the_daily_list_goes_once_to_the_authored_recipient_only(tmp_path: Path,
     assert "CONFIRM_SEND_INTENT" in types and "CONFIRM_SEND_DISPATCHED" in types
     dispatched = next(r for r in broker.ledger.rows if r["action_type"] == "CONFIRM_SEND_DISPATCHED")
     assert dispatched["skill_name"] == "mailbox-keeper"
-    assert json.loads(dispatched["metadata"])["lane"] == "skill:mailbox-keeper"
+    assert json.loads(dispatched["metadata"])["route"] == "skill:mailbox-keeper"
     # A second scheduled run the same day is the hourly pass only.
     again = _run(broker)
     assert (again["status"], again["mode"]) == ("done", "hourly")

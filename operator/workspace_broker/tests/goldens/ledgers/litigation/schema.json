@@ -82,11 +82,11 @@
             [
               "table",
               "litigation_spend",
-              "CREATE TABLE litigation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
+              "CREATE TABLE litigation_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
             ]
           ],
           "table_info": [
-            [0, "job_id", "TEXT", 1, null, 0],
+            [0, "task_id", "TEXT", 1, null, 0],
             [1, "at", "TEXT", 1, null, 0],
             [2, "cents", "INTEGER", 1, null, 0]
           ]
@@ -176,11 +176,11 @@
             [
               "table",
               "litigation_spend",
-              "CREATE TABLE litigation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
+              "CREATE TABLE litigation_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
             ]
           ],
           "table_info": [
-            [0, "job_id", "TEXT", 1, null, 0],
+            [0, "task_id", "TEXT", 1, null, 0],
             [1, "at", "TEXT", 1, null, 0],
             [2, "cents", "INTEGER", 1, null, 0]
           ]
@@ -270,11 +270,11 @@
             [
               "table",
               "litigation_spend",
-              "CREATE TABLE litigation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
+              "CREATE TABLE litigation_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
             ]
           ],
           "table_info": [
-            [0, "job_id", "TEXT", 1, null, 0],
+            [0, "task_id", "TEXT", 1, null, 0],
             [1, "at", "TEXT", 1, null, 0],
             [2, "cents", "INTEGER", 1, null, 0]
           ]
@@ -364,11 +364,11 @@
             [
               "table",
               "litigation_spend",
-              "CREATE TABLE litigation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
+              "CREATE TABLE litigation_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
             ]
           ],
           "table_info": [
-            [0, "job_id", "TEXT", 1, null, 0],
+            [0, "task_id", "TEXT", 1, null, 0],
             [1, "at", "TEXT", 1, null, 0],
             [2, "cents", "INTEGER", 1, null, 0]
           ]
@@ -458,11 +458,11 @@
             [
               "table",
               "litigation_spend",
-              "CREATE TABLE litigation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
+              "CREATE TABLE litigation_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
             ]
           ],
           "table_info": [
-            [0, "job_id", "TEXT", 1, null, 0],
+            [0, "task_id", "TEXT", 1, null, 0],
             [1, "at", "TEXT", 1, null, 0],
             [2, "cents", "INTEGER", 1, null, 0]
           ]
@@ -552,11 +552,11 @@
             [
               "table",
               "litigation_spend",
-              "CREATE TABLE litigation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
+              "CREATE TABLE litigation_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
             ]
           ],
           "table_info": [
-            [0, "job_id", "TEXT", 1, null, 0],
+            [0, "task_id", "TEXT", 1, null, 0],
             [1, "at", "TEXT", 1, null, 0],
             [2, "cents", "INTEGER", 1, null, 0]
           ]
@@ -646,11 +646,11 @@
             [
               "table",
               "litigation_spend",
-              "CREATE TABLE litigation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
+              "CREATE TABLE litigation_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
             ]
           ],
           "table_info": [
-            [0, "job_id", "TEXT", 1, null, 0],
+            [0, "task_id", "TEXT", 1, null, 0],
             [1, "at", "TEXT", 1, null, 0],
             [2, "cents", "INTEGER", 1, null, 0]
           ]
@@ -740,11 +740,11 @@
         [
           "table",
           "litigation_spend",
-          "CREATE TABLE litigation_spend (job_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
+          "CREATE TABLE litigation_spend (task_id TEXT NOT NULL, at TEXT NOT NULL, cents INTEGER NOT NULL)"
         ]
       ],
       "table_info": [
-        [0, "job_id", "TEXT", 1, null, 0],
+        [0, "task_id", "TEXT", 1, null, 0],
         [1, "at", "TEXT", 1, null, 0],
         [2, "cents", "INTEGER", 1, null, 0]
       ]

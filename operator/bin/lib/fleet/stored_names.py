@@ -1,13 +1,18 @@
 """Never put a seat on an image that cannot undo what a later image did to its stored names.
 
-An image that carries ``task_tables.py`` settles the task tables, and its boot the task folder, to the names it
-uses, whichever way that is. So a seat may go between two such images freely, and never from one back to an image
-without it: that image would open its tables and folder under names that are no longer there and run on nothing.
+At its boot an image moves the seat's tables, columns, folders and files to the names it uses, whichever way that is.
+So a seat may go between two images freely as long as the one it goes to can move back, and can read, everything an
+image the seat has run wrote. Each image's build records which names it writes and which its boot undoes
+(image-capabilities.json ``stored_names``, from ``records_contract/both_names.py`` ``IMAGE``). An image built before
+that was recorded is known by its file list: with ``task_tables.py`` it writes and undoes the first set, without it none.
 
-What an image carries is read from the file list its own build recorded (image-capabilities.json ``paths``).
+What a seat wrote stays in the names it was written in, so every image it was lately put on counts, not only the one it
+runs: going back twice must not end on an image that cannot read what the first one left.
 """
 
 from __future__ import annotations
+
+from typing import Any, Iterable
 
 from .d1 import FleetStore
 from .r2 import R2
@@ -16,14 +21,20 @@ from .skills import capabilities_of
 SETTLES = "/opt/workspace-broker/workspace_broker/task_tables.py"
 
 
-def refusal(store: FleetStore, r2: R2, running: str, image: str) -> str:
-    """Why a seat that has booted ``running`` must not be put on ``image`` ("" when it may)."""
-    ran, _ = capabilities_of(store, r2, running)
-    if SETTLES not in (ran or {}).get("paths", ()):  # every image that carries it recorded its files
+def _said(caps: dict[str, Any] | None, what: str) -> int:
+    caps = caps or {}
+    said = (caps.get("stored_names") or {}).get(what)
+    return said if isinstance(said, int) else int(SETTLES in caps.get("paths", ()))
+
+
+def refusal(store: FleetStore, r2: R2, ran: Iterable[str], image: str) -> str:
+    """Why a seat that has booted each of ``ran`` must not be put on ``image`` ("" when it may)."""
+    wrote = max((_said(capabilities_of(store, r2, one)[0], "writes") for one in dict.fromkeys(ran) if one), default=0)
+    if not wrote:
         return ""
     caps, where = capabilities_of(store, r2, image)
     if caps is None:
         return f"it cannot be told whether image {image} settles the seat's stored names ({where})"
-    if SETTLES in caps.get("paths", ()):
+    if _said(caps, "undoes") >= wrote:
         return ""
     return f"image {image} does not settle the seat's stored names, and what the seat has run may have changed them"

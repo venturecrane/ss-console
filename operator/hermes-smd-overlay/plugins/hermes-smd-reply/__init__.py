@@ -1969,7 +1969,7 @@ def _task_reply_sent(session_id: str, out: task_reply.Outcome, text: str, sent_i
             "in_reply_to": out.graph_message_id,
             "sent_message_id": sent_id,
             "body_digest": inbound.content_digest(text),
-            "seat_delivered_job": out.job_id,
+            "seat_delivered_task": out.job_id,
         },
         session_id=session_id,
     )

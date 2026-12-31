@@ -128,7 +128,7 @@ def test_a_delivery_is_recorded_once_and_closes_the_row(db, switched) -> None:
     switched("change_to_filed")
     owed = _open(path, append)
     assert handover_return.deliver(path, append, owed, "revision", FILED, []) == {"ok": True, "delivered": True}
-    assert _row(path, owed)["closed_why"] == "handover_delivered"
+    assert _row(path, owed)["closed_why"] == "handed_delivered"
     again = handover_return.deliver(path, append, owed, "revision", FILED, [])
     assert again == {"ok": True, "delivered": False, "code": "already_delivered"}
     assert smd_owed.open_items(path)["owed"] == []
@@ -197,8 +197,8 @@ def test_row_g_opens_for_any_workspace_stop_with_task_stopped_on(db, switched) -
     assert _stop(path, append) is True
     (row,) = smd_owed.open_items(path)["owed"]
     assert (row["kind"], row["reason"], row["refusal_code"]) == (
-        "workspace_job_stopped",
-        "job_stopped",
+        "workspace_task_stopped",
+        "task_stopped",
         "revise_not_pinned",
     )
 

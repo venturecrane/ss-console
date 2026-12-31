@@ -62,7 +62,7 @@ def test_the_delivered_verdict_carries_the_prior_draft_routed_code_only_when_a_s
 def test_served_json_round_trips_the_prior_draft_and_omits_it_when_empty(tmp_path: Path):
     sets = [_set("special_interrogatories", prior=PRIOR), _set("requests_for_production")]
     raw = json.loads(served.to_file(sets))["sets"]
-    assert raw[0]["prior_job"] == JOB and "prior_draft" not in raw[1] and "prior_job" not in raw[1]
+    assert raw[0]["prior_task"] == JOB and "prior_draft" not in raw[1] and "prior_task" not in raw[1]
     got = served.parse(served.to_file(sets).encode(), tmp_path)
     assert [(s.prior_draft, s.prior_job) for s in got] == [(PRIOR, JOB), ("", "")]
 

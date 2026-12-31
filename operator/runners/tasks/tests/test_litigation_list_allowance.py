@@ -123,7 +123,7 @@ def test_a_list_at_the_allowance_holds_without_running_or_spending(tmp_path):
     assert held["cents"] == 0 and held["stage"] == "allowance"
     assert held["reason"].startswith("list_allowance: 40 of the 40 status lists included in the cycle ending Nov 14")
     assert client.alerts == ["limit_held"]  # SMD is paged to quote it
-    assert not (work_kind.run_dir / "litigation-jobs" / JOB / "job.json").exists()  # the child was never staged
+    assert not (work_kind.run_dir / "litigation-tasks" / JOB / "job.json").exists()  # the child was never staged
     task = work_kind._daemon_state(JOB)["wake"]["task"]
     assert "Outcome: held." in task and "Reason: stopped at allowance." in task
     assert "Hold class: smd_finishing." in task and "40" not in task.split("Outcome")[1]

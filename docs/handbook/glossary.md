@@ -89,7 +89,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **SHORTFALL.** The older name of the team@ email about a **shortfall** (below). Since 2026-11-02 it reads `[SMD Ops] <seat>: a reply did not go out` or `a limit stopped the work`, and other shortfalls go to the triage agent without an email.
 
-**kind of work (once called a lane).** One sort of task the Operator has settings for, such as a medical chronology, a demand letter, or drafting one class of document. The list is `operator/contracts/work-kinds.yaml`, and each seat's switches for them are in its `lane-proofs.yaml` (`docs/runbooks/operator/work-kind-proof.md`).
+**kind of work (once called a lane).** One sort of task the Operator has settings for, such as a medical chronology, a demand letter, or drafting one class of document. The list is `operator/contracts/work-kinds.yaml`, and each seat's switches for them are in its `kind-proofs.yaml` (`docs/runbooks/operator/work-kind-proof.md`).
 
 **job runner, work runner.** Two old names for the **Document Deliverables System** (below). Some code, file names and alert emails still carry them.
 

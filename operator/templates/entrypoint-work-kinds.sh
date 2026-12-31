@@ -72,7 +72,7 @@ _r2() { AWS_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?}" AWS_SECRET_ACCESS_KEY="${R2_SE
 # ss#2614: the chronology runner's tree, converged on every boot with explicit
 # owners and modes (never mkdir -p defaults; the establish-spool note below
 # explains why). queue/ is written by the broker uid (submit) and read by root
-# (the daemon); jobs/ is root only; both reach their users through the bind
+# (the daemon); tasks/ is root only; both reach their users through the bind
 # mount, exactly like the audit ledger. The Smokeball refresh token becomes
 # group-shared (setgid dir, 0660 file) so the tasks uid can mint and rotate
 # it alongside the connector; the connector preserves that mode on rotation.
@@ -150,27 +150,41 @@ for _jv_old in "${_SMD_JV}/opt/data/medchron" "${_SMD_JV}/opt/data/jobs"; do
   fi
 done
 export TASKS_DATA_DIR="${_jv_new}"
-# The folders and the files the next release renames inside the tree, put back
-# under the names this one reads: one rename each, whole. An empty folder under
-# either name gives way; when both hold something no lane boots, as above. A task's
-# saved files name its own folder in full, so the other name stays as a link to it.
+# The folders and the files inside the tree take the names this release reads: one
+# rename each, whole, and again on a later boot when one was cut off. An empty
+# folder under either name gives way; when both hold something no lane boots, as
+# above. A task's saved files name its own folder in full, so the old name stays as
+# a link to the new one. The release before this one renames them back the same way
+# and leaves its link under the new name: that link is no folder and is taken away.
 # Only where a lane is authored: elsewhere these are words the agent may use itself.
-for _jv_old in "${_jv_new}"/{tasks,demand-tasks,drafting-tasks,litigation-tasks,negotiation-tasks,kind-proofs,kind-holds,kind-proofs.yaml,kind-proofs.runtime.json}; do
+# The hand-over switch in the authored file must read the same under its new name as
+# under the old one: if not, the file keeps its old name and no lane boots.
+_jv_switch() { ${SMD_LAYOUT_HERMES_PYTHON} -I -m shared.work_kind_proofs "$1" 2>/dev/null || echo unread; }
+for _jv_old in "${_jv_new}"/{jobs,demand-jobs,drafting-jobs,litigation-jobs,negotiation-jobs,lane-proofs,lane-holds,lane-proofs.yaml,lane-proofs.runtime.json}; do
+  if [ -z "${SMD_AUTHORED_KINDS//,/}" ] || [ -n "${_jv_refused}" ]; then break; fi
   _jv_n="${_jv_old##*/}"
-  _jv_n="${_jv_n/%tasks/jobs}"
-  _jv_n="${_jv_new}/${_jv_n/#kind-/lane-}"
-  if [ -z "${SMD_AUTHORED_KINDS//,/}" ] || [ -n "${_jv_refused}" ] || [ -L "${_jv_old}" ] || [ ! -e "${_jv_old}" ]; then continue; fi
-  # The authored file is the vault's, fetched again below: the one under this release's name stands.
-  if [ "${_jv_old##*/}" = kind-proofs.yaml ] && [ -e "${_jv_n}" ]; then
-    rm -f "${_jv_old}"
+  _jv_n="${_jv_n/%jobs/tasks}"
+  _jv_n="${_jv_new}/${_jv_n/#lane-/kind-}"
+  for _jv_said in "${_jv_n}" "${_jv_n}.link"; do if [ -L "${_jv_said}" ]; then rm -f "${_jv_said}"; fi; done
+  if [ -L "${_jv_old}" ] || [ ! -e "${_jv_old}" ]; then
+    :
+  elif [ "${_jv_old##*/}" = lane-proofs.yaml ]; then
+    _jv_said="$(_jv_switch "${_jv_old}")"
+    if [ ! -e "${_jv_n}" ]; then cp -p "${_jv_old}" "${_jv_n}.tmp" && mv "${_jv_n}.tmp" "${_jv_n}"; fi
+    if [ "$(_jv_switch "${_jv_n}")" = "${_jv_said}" ]; then
+      rm -f "${_jv_old}"
+      log "jobs volume: ${_jv_old##*/} is ${_jv_n##*/} now; the hand-over switch reads the same (${_jv_said})"
+    else
+      _jv_refused="the hand-over switch reads one way in ${_jv_old} (${_jv_said}) and another in ${_jv_n}"
+    fi
   elif [ -e "${_jv_n}" ] && ! rmdir "${_jv_n}" 2>/dev/null; then
     rmdir "${_jv_old}" 2>/dev/null || _jv_refused="both ${_jv_old} and ${_jv_n} hold something"
   elif mv "${_jv_old}" "${_jv_n}"; then
-    log "jobs volume: ${_jv_old##*/} is ${_jv_n##*/} again"
-    if [ "${_jv_old%tasks}" != "${_jv_old}" ]; then ln -s "${_jv_n##*/}" "${_jv_old}"; fi
+    log "jobs volume: ${_jv_old##*/} is ${_jv_n##*/} now"
   else
     _jv_refused="mv ${_jv_old} ${_jv_n} failed"
   fi
+  if [ "${_jv_old%jobs}" != "${_jv_old}" ] && [ -d "${_jv_n}" ] && [ ! -e "${_jv_old}" ]; then ln -s "${_jv_n##*/}" "${_jv_old}"; fi
 done
 if [ -n "${_jv_refused}" ]; then
   log "JOBS VOLUME REFUSED: ${_jv_refused}. NO job lane boots on this seat (authored: ${SMD_AUTHORED_KINDS:-none}); a root hand must leave exactly one of the two trees"
@@ -208,8 +222,8 @@ if [ -z "${_jv_refused}" ] && [ -d "${TASKS_DATA_DIR}" ] && [ ! -e "${_jv_state}
     log "WARN: could not write ${_jv_state}; the self-test's tasks-volume-move-counts-equal check fails on a seat that authors a lane"
   fi
 fi
-unset -f _jv_files _jv_held
-unset _rd _smd_tasks_run_dirs _SMD_JV _jv_old _jv_new _jv_refused _jv_outcome _jv_before _jv_after _jv_n _jv_state
+unset -f _jv_files _jv_held _jv_switch
+unset _rd _smd_tasks_run_dirs _SMD_JV _jv_old _jv_new _jv_refused _jv_outcome _jv_before _jv_after _jv_n _jv_said _jv_state
 # <<< jobs-volume
 # The store of paid page text (wave 5, tasks/textcache.py and tasks/matter/store.py):
 # every page a lane paid a model to read, kept by file sha, page and method so no
@@ -227,18 +241,18 @@ if [ -n "${SMD_AUTHORED_KINDS//,/}" ]; then
 fi
 if kind_on medchron; then
 install -d -o root -g workspace-broker -m 0770 "${TASKS_DATA_DIR}/queue"
-# jobs/: root-owned, group jobs EXECUTE-ONLY (0710) — the driver child
+# tasks/: root-owned, group jobs EXECUTE-ONLY (0710) — the driver child
 # must traverse it to reach its own job dir (live-caught 2026-08-31: 0700
 # gave the child PermissionError on its job.yaml) but must not be able to
 # list or open sibling jobs; each job dir is 0700 jobs.
-install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/jobs"
+install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/tasks"
 export SMD_MEDCHRON_QUEUE_DIR="${TASKS_RUN_DIR}/queue"
 fi
 # The chronology runner's INSTALL-level artifacts — the scanned-page
 # classifier's authored control pages (`controls.json` + the PDFs it names) and
 # the vendored ICD tables (`icd/`) — ride the same vault prefix as the firm
 # config, under medchron-controls/. Every job gets a fresh data_root under
-# jobs/<id>/, so no job can carry them; the runner resolves them against this
+# tasks/<id>/, so no job can carry them; the runner resolves them against this
 # tree (Job.install_root, which the daemon points at the run dir). Seeded from
 # the vault on EVERY boot, so a volume recreate converges on the authored set
 # instead of refusing every job until someone copies files in by hand. Same

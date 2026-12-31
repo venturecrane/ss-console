@@ -237,7 +237,7 @@ def test_resume_writes_the_marker_for_a_failed_task_only(seat) -> None:
         call(broker, "demand_task_resume", uid=0, job_id=task, reason="")
     assert call(broker, "demand_task_resume", uid=0, job_id=task, reason="cap raised")["queued"] is True
     marker = json.loads((queue / f".resume-{task}.json").read_text())
-    assert marker == {"job_id": task, "reason": "cap raised"}
+    assert marker == {"task_id": task, "reason": "cap raised"}
     # A request, not a transition: its own audit type, never RUNNING.
     assert audit_types(_db)[-1] == "DEMAND_TASK_RESUME_REQUESTED"
 
@@ -317,8 +317,8 @@ def test_cents_used_is_the_pacific_calendar_month(seat) -> None:
     call(broker, "demand_task_record", uid=0, job_id=a, state="running", fields={"cents": 300})
     call(broker, "demand_task_record", uid=0, job_id=b, state="running", fields={"cents": 450})
     conn = sqlite3.connect(db)
-    conn.execute("UPDATE demand_spend SET at=? WHERE job_id=?", ("2026-11-01T05:00:00.000Z", a))
-    conn.execute("UPDATE demand_spend SET at=? WHERE job_id=?", ("2026-11-01T08:00:00.000Z", b))
+    conn.execute("UPDATE demand_spend SET at=? WHERE task_id=?", ("2026-11-01T05:00:00.000Z", a))
+    conn.execute("UPDATE demand_spend SET at=? WHERE task_id=?", ("2026-11-01T08:00:00.000Z", b))
     conn.commit()
     conn.close()
     verbs = broker.demand

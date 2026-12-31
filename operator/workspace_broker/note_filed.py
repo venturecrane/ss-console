@@ -5,7 +5,7 @@ A sha vouches only when it is on a delivery made for a request in the answered
 email's thread (2026-12-02, review r39): a document filed on another matter, or
 for another request, is no evidence for this note's numbers. A delivery is a
 seat job's ``DELIVERY_PROVEN`` row, or a handed-over request's own record
-(``handover_deliveries``). There a sha vouches only while it is the newest
+(``handed_deliveries``). There a sha vouches only while it is the newest
 recorded for its file over every hand-over's delivery: a version a later
 delivery, or SMD's correction (``handed_correct``), replaced vouches no more.
 The job's request email is placed in a thread by asking the seat's own
@@ -54,7 +54,7 @@ _PROVEN_SQL = (
 #: Every hand-over's delivery, with its request's email.
 _HANDED_SQL = (
     "SELECT d.files_json, d.delivered_at, o.request_ref "
-    "FROM handover_deliveries d LEFT JOIN smd_owed o ON o.id = d.owed_id"
+    "FROM handed_deliveries d LEFT JOIN smd_owed o ON o.id = d.owed_id"
 )
 
 
@@ -165,7 +165,7 @@ def _handed_refs(audit_db: str, shas: set[str]) -> dict[str, set[str]]:
     table). Two versions recorded at one time are both the newest."""
     conn = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
     try:
-        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='handover_deliveries'").fetchone() is None:
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE name='handed_deliveries'").fetchone() is None:
             return {}
         rows = conn.execute(_HANDED_SQL).fetchall()
     finally:

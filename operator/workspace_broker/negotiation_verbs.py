@@ -36,6 +36,8 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from records_contract import both_names
+
 from . import task_measures
 from . import delivery_proof, negotiation_owed, page_store_meta, run_meta
 from .broker_context import BrokerContext
@@ -363,7 +365,8 @@ class NegotiationVerbs:
         marker = self._db.queue_dir / f".resume-{task_id}.json"
         marker.write_text(
             json.dumps(
-                {"job_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}, sort_keys=True
+                both_names.stored({"job_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}),
+                sort_keys=True,
             ),
             encoding="utf-8",
         )

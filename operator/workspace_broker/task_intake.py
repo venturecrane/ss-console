@@ -15,10 +15,10 @@ takes the row from there: the work runner claims it and leaves one task for the 
 same lane, matter and class, in the same thread) while that row is open and not yet claimed is added to it
 (:func:`attach`); otherwise it opens its own row, as every email does on a lane that answers the asker alone.
 A litigation submit also leaves the envelope its checks accepted, on the row it opens, on the Operator's own matter.
-AN EMAIL IS ONE REQUEST: with ``tasks`` in the seat's ``handover_options`` its row keeps every ask its checks accepted as
+AN EMAIL IS ONE REQUEST: with ``tasks`` in the seat's ``handed_options`` its row keeps every ask its checks accepted as
 a task, whatever its kind or matter (:func:`_add_task`). Off, a row holds one kind of work (:func:`_join`).
 
-ONE SWITCH, per seat: ``request`` in ``handover_reasons`` in the seat's root-owned lane-proofs.yaml
+ONE SWITCH, per seat: ``request`` in ``handed_reasons`` in the seat's root-owned kind-proofs.yaml
 (:func:`handover.switched_on`, the switch every hand-over reason has). Off, absent or unreadable: today's
 path exactly.
 
@@ -28,7 +28,7 @@ request that acts on the firm's records (``litigation_report.ACTS``), whose ledg
 A plain question the Operator answers itself never calls a submit, so it never reaches here.
 
 The answer the lane's tool reads: ``accepted`` false, ``code`` :data:`CODE`, ``handed_to_workspace`` true,
-``smd_told`` false, and ``whole_email`` true where the seat's ``handover_options`` holds it
+``smd_told`` false, and ``whole_email`` true where the seat's ``handed_options`` holds it
 (:func:`handed_answer`). Each lane's tool says nothing to the firm about the request on that answer (``say:
 "none"``): the first thing the firm receives is the result (silence reads as working). A request that can neither
 open its email's row nor join it (:func:`_join`) is SMD's, once (:func:`_smds`), whatever it asks for. With the
@@ -365,7 +365,10 @@ def _join(
 
 
 def _write(conn: sqlite3.Connection, owed_id: str, env: dict[str, Any]) -> None:
-    conn.execute("UPDATE smd_owed SET envelope_json = ? WHERE id = ?", (json.dumps(env, sort_keys=True), owed_id))
+    conn.execute(
+        "UPDATE smd_owed SET envelope_json = ? WHERE id = ?",
+        (json.dumps(both_names.stored(env), sort_keys=True), owed_id),
+    )
 
 
 def handed_answer() -> dict[str, Any]:

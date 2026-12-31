@@ -806,7 +806,7 @@ personas:
       # asked for a pleadings chart and a response to an Order to Show Cause on
       # 2026-12-03 (each made by hand that day); both are built as law-pack
       # kinds on the workspace route (#4555) and switched on here, in the
-      # workspace's workrunner.enabled_kinds and in lane-proofs.yaml together.
+      # workspace's workrunner.enabled_kinds and in kind-proofs.yaml together.
       # The skill NEVER drafts in a turn. REQUEST mode submits a drafting job
       # (operator/workspace_broker/drafting_verbs.py); the drafting job on the
       # Machine drafts in the firm's authored house style and DELIVER mode

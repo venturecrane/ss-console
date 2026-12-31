@@ -81,7 +81,7 @@ def test_a_second_memo_on_a_matter_with_a_memo_open_is_handed_not_refused(seat, 
     got = _memo(broker, SECOND)
     assert got.get("handed_to_workspace") is True and not got.get("underway"), got
     (row,) = _rows(db)
-    assert row["request_ref"] == SECOND and json.loads(row["envelope_json"])["lane"] == "drafting"
+    assert row["request_ref"] == SECOND and json.loads(row["envelope_json"])["work_kind"] == "drafting"
     assert len(drafting_t.queued(queue)) == 1  # only the first memo's job is queued
 
 
@@ -293,7 +293,7 @@ def test_an_ask_naming_no_listed_document_is_handed_with_no_class(seat, switch, 
     (row,) = _rows(db)
     assert row["request_ref"] == THIRD and row["document_class"] == ""
     env = json.loads(row["envelope_json"])
-    assert env["lane"] == "drafting" and env["matter"]["number"] == "900201"
+    assert env["work_kind"] == "drafting" and env["matter"]["number"] == "900201"
 
 
 def test_an_ask_naming_no_listed_document_never_reaches_the_class_label(seat, switch, monkeypatch) -> None:

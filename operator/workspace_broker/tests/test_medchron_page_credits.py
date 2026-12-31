@@ -202,7 +202,7 @@ def test_the_credit_writes_its_audit_row_and_answers_with_the_new_figure(verbs):
         ).fetchone()
     m = json.loads(meta)
     assert atype == "MEDCHRON_ALLOWANCE_CREDITED"
-    assert m == {"credit_id": out["credit"]["id"], "pages": 856, "by": "Scott", "job_id": j}
+    assert m == {"credit_id": out["credit"]["id"], "pages": 856, "by": "Scott", "task_id": j}
     # The free-text reason stays in the ledger row, never the audit row.
     assert "why" not in m
 

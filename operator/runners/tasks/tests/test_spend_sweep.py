@@ -144,8 +144,8 @@ def test_a_task_whose_row_reads_zero_under_spent_usage_is_flagged_once(tmp_path)
     seat.hour()
     assert seat.alerts() == [
         {
-            "lane": "litigation",
-            "job_id": jid,
+            "work_kind": "litigation",
+            "task_id": jid,
             "attempt": 1,
             "code": "spend_unrecorded",
             "detail": f"litigation job {jid}: usage 500 cents, recorded 0 cents",
@@ -219,4 +219,4 @@ def test_a_broker_older_than_the_bundle_refuses_the_code_and_the_task_is_untouch
     assert "spend_checked" not in seat.lane._daemon_state(jid)
     monkeypatch.setattr(delivery_proof, "CODES", delivery_proof.CODES | {spend.ALERT_CODE})
     seat.hour()
-    assert [a["job_id"] for a in seat.alerts()] == [jid]
+    assert [a["task_id"] for a in seat.alerts()] == [jid]

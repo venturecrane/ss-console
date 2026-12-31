@@ -502,7 +502,7 @@ def test_submit_writes_the_row_then_the_queue_file_with_the_remainder(verbs):
     # Both keys, the same integer, for one release: the overlay's pinned tool
     # relays the document key by name and an old broker restarting in the
     # rollout window still reads it.
-    assert q["job_id"] == r["job_id"]
+    assert q["task_id"] == r["job_id"]
     assert q["allowance_remaining_pages"] == 1000 == q["allowance_remaining_documents"]
     assert q["matter"]["number"] == "2026-PI-102" and q["request_ref"] == "thread-9"
     assert files[0].stat().st_mode & 0o777 == 0o640
@@ -832,7 +832,7 @@ def test_audit_rows_carry_counts_and_ids_never_the_envelope(verbs):
         ).fetchone()
     finally:
         conn.close()
-    assert "private" not in meta and "Example" not in meta and json.loads(meta)["job_id"] == j
+    assert "private" not in meta and "Example" not in meta and json.loads(meta)["task_id"] == j
     assert matter_ref == "m-1" and actor == "workspace-broker"
 
 

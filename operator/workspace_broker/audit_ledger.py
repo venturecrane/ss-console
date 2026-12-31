@@ -27,6 +27,8 @@ import sqlite3
 import time
 from datetime import UTC, datetime
 
+from records_contract import both_names
+
 from workspace_broker.chain import GENESIS, compute_row_hash, legacy_anchor
 
 logger = logging.getLogger(__name__)
@@ -196,6 +198,10 @@ class LedgerWriter:
         if not isinstance(action_type, str) or not action_type.strip():
             raise ValueError("audit_append: a non-empty action_type is required")
         row_id = _ulid()
+        row = {
+            **row,
+            "metadata": both_names.stored_text(row.get("metadata")),
+        }  # one place, so every entry says one name
         contract_values = [row_id, _iso_utc(), *(row.get(col) for col in _AGENT_COLUMNS)]
         sql = (
             "INSERT INTO audit_log (" + ", ".join(_ALL_COLUMNS) + ", prev_hash, row_hash) "
