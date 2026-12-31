@@ -40,17 +40,13 @@ def handover_row(seat: Seat, *, owed_id: str) -> Answer:
 
 
 handover_answered, handover_stage = partial(_ask, op="handover_answered"), partial(_ask, op="handover_stage")
+handover_attach, handover_deliver = partial(_ask, op="handover_attach"), partial(_ask, op="handover_deliver")
+handover_prefer, handover_matter = partial(_ask, op="handover_prefer"), partial(_ask, op="handover_matter")
 pull_files, make_folder = partial(_ask, op="pull_files"), partial(_ask, op="make_folder")
 send_file, send_version = partial(_ask, op="send_file"), partial(_ask, op="send_version")
 matter_listing, matter_folders = partial(_ask, op="matter_listing"), partial(_ask, op="matter_folders")
 cases, responsible_attorney = partial(_ask, op="cases"), partial(_ask, op="responsible_attorney")
 firm_files, working_notes = partial(_ask, op="firm_files"), partial(_ask, op="working_notes")
 person_ways, handover_mail, read_sha = (partial(_ask, op=op) for op in ("person_ways", "handover_mail", "read_sha"))
-page_readings, handover_prefer = partial(_ask, op="page_readings"), partial(_ask, op="handover_prefer")
-handover_attach, handover_deliver = partial(_ask, op="handover_attach"), partial(_ask, op="handover_deliver")
 answer_thread, answer_file = partial(_ask, op="answer_thread"), partial(_ask, op="answer_file")
-handover_matter, usage_report = partial(_ask, op="handover_matter"), partial(_ask, op="usage_report")
-
-
-def library(seat: Seat, *, kind: str, dest: str) -> Answer:
-    return _ask(seat, "library", kind=kind, dest=dest)
+library, page_readings, usage_report = (partial(_ask, op=op) for op in ("library", "page_readings", "usage_report"))

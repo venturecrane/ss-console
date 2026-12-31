@@ -18,18 +18,23 @@ _CAN_GO = f"""One reply carries at most {batches.MAX_FILES_PER_REPLY} papers, a 
 Only these types can go: {", ".join(sorted(limits.SENDABLE))}. Leave out the rest, and say in the reply where it sits.
 """
 
-LEAD = """
+AFTER = (
+    "LEAD: AFTER <the request that has to end first, from `related`> (write no plan: you are asked again when it has)"
+)
+LEAD = f"""
 Find the matter with `cases` and, when the request names none, set it with `matter`.
 End with one last line, exactly one of:
 LEAD: PLAN
+{AFTER}
 LEAD: NOTHING ASKED
 LEAD: ALREADY ANSWERED <the id of our sent message that did, from `thread`>
 LEAD: CANNOT TELL THE MATTER"""
-AGAIN = """
+AGAIN = f"""
 The work you planned is done, but since then the client wrote again, a task was added or a reply went out: read the thread.
 End with one last line, exactly one of:
 LEAD: NO CHANGE (nothing new is asked: a thanks, or something the plan already covers)
 LEAD: PLAN (it does: write the whole plan again, with what is new in it)
+{AFTER}
 LEAD: ALREADY ANSWERED <the id of our sent message that did, from `thread`>"""
 WORKER = f"""
 Leave the documents in {{work}}/, your note of where each fact came from in {{work}}/sources.md, and the hand-back, in the
