@@ -80,13 +80,13 @@ def call(v, action, peer_uid=AGENT_UID, **req):
     return medchron_dispatch(v, action, {"action": action, **req}, GATEWAY_PID, peer_uid)
 
 
-def deliver(v, job_id):
-    call(v, "medchron_task_record", peer_uid=ROOT, job_id=job_id, state="running", fields={})
+def deliver(v, task_id):
+    call(v, "medchron_task_record", peer_uid=ROOT, task_id=task_id, state="running", fields={})
     call(
         v,
         "medchron_task_record",
         peer_uid=ROOT,
-        job_id=job_id,
+        task_id=task_id,
         state="delivered",
         fields={"covered": {"covered": ["d-1"], "uncovered": [], "pulled": 1}},
     )
@@ -96,17 +96,17 @@ def test_an_update_with_no_dob_takes_the_delivered_tasks_date(verbs):
     v, _db, queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
     assert first["accepted"], first
-    deliver(v, first["job_id"])
+    deliver(v, first["task_id"])
     second = call(v, "medchron_task_submit", envelope=update_envelope())
     assert second["accepted"], second
-    queued = json.loads((queue / f"{second['job_id']}.json").read_text())
+    queued = json.loads((queue / f"{second['task_id']}.json").read_text())
     assert queued["units"][0]["dob"] == DOB
 
 
 def test_the_status_read_says_a_date_is_on_record_but_never_shows_it(verbs):
     v, _db, _queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    deliver(v, first["job_id"])
+    deliver(v, first["task_id"])
     matter = call(v, "medchron_task_status", matter_id="m-7")["matter"]
     assert matter["delivered_clients"] == [{"client_name": "Dana Sample", "surname": "Sample", "dob_on_record": True}]
     assert DOB not in json.dumps(matter)
@@ -115,10 +115,10 @@ def test_the_status_read_says_a_date_is_on_record_but_never_shows_it(verbs):
 def test_a_date_the_operator_passed_is_never_overwritten(verbs):
     v, _db, queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    deliver(v, first["job_id"])
+    deliver(v, first["task_id"])
     unit = {"client_name": "Dana Sample", "surname": "Sample", "dob": "05/06/1977"}
     second = call(v, "medchron_task_submit", envelope=update_envelope(unit))
-    queued = json.loads((queue / f"{second['job_id']}.json").read_text())
+    queued = json.loads((queue / f"{second['task_id']}.json").read_text())
     assert queued["units"][0]["dob"] == "05/06/1977"
 
 
@@ -141,7 +141,7 @@ def test_an_undelivered_task_lends_no_date(verbs):
 def test_another_clients_date_is_never_lent(verbs):
     v, _db, _queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    deliver(v, first["job_id"])
+    deliver(v, first["task_id"])
     other = {"client_name": "Robin Sample", "surname": "Sample"}
     out = call(v, "medchron_task_submit", envelope=update_envelope(other))
     assert out["accepted"] is False
@@ -150,7 +150,7 @@ def test_another_clients_date_is_never_lent(verbs):
 def test_a_delivery_from_before_units_were_kept_shows_no_date_on_record(verbs):
     v, db, _queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    deliver(v, first["job_id"])
+    deliver(v, first["task_id"])
     conn = sqlite3.connect(db)
     conn.execute("DELETE FROM medchron_task_units")
     conn.commit()
@@ -164,17 +164,17 @@ def test_a_delivery_from_before_units_were_kept_shows_no_date_on_record(verbs):
 def test_the_newest_delivered_task_decides(verbs):
     v, _db, queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    deliver(v, first["job_id"])
+    deliver(v, first["task_id"])
     unit = {"client_name": "Dana Sample", "surname": "Sample", "dob": "07/08/1979"}
     second = call(v, "medchron_task_submit", envelope=update_envelope(unit))
-    deliver(v, second["job_id"])
+    deliver(v, second["task_id"])
     third = call(
         v,
         "medchron_task_submit",
         envelope=update_envelope(ids=("d-10",)),
     )
     assert third["accepted"], third
-    queued = json.loads((queue / f"{third['job_id']}.json").read_text())
+    queued = json.loads((queue / f"{third['task_id']}.json").read_text())
     assert queued["units"][0]["dob"] == "07/08/1979"
 
 
@@ -201,52 +201,52 @@ def _audit_rows(db, action_type):
         conn.close()
 
 
-def backfill(v, job_id, units, peer_uid=ROOT, **kw):
-    return call(v, "medchron_units_backfill", peer_uid=peer_uid, job_id=job_id, units=units, **kw)
+def backfill(v, task_id, units, peer_uid=ROOT, **kw):
+    return call(v, "medchron_units_backfill", peer_uid=peer_uid, task_id=task_id, units=units, **kw)
 
 
 def test_a_backfilled_delivery_lends_its_date_to_the_next_update(verbs):
     """The A&P case: delivered before units were kept, so the update would ask."""
     v, db, queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    deliver(v, first["job_id"])
+    deliver(v, first["task_id"])
     _forget_units(db)
-    assert backfill(v, first["job_id"], run_envelope()["units"])["outcome"] == "recorded"
+    assert backfill(v, first["task_id"], run_envelope()["units"])["outcome"] == "recorded"
     matter = call(v, "medchron_task_status", matter_id="m-7")["matter"]
     assert matter["delivered_clients"] == [{"client_name": "Dana Sample", "surname": "Sample", "dob_on_record": True}]
     second = call(v, "medchron_task_submit", envelope=update_envelope())
     assert second["accepted"], second
-    assert json.loads((queue / f"{second['job_id']}.json").read_text())["units"][0]["dob"] == DOB
+    assert json.loads((queue / f"{second['task_id']}.json").read_text())["units"][0]["dob"] == DOB
     # The audit row names the job and counts the units; never a name or a date.
     (meta,) = _audit_rows(db, "MEDCHRON_UNITS_BACKFILLED")
-    assert json.loads(meta) == {"task_id": first["job_id"], "units": 1}
+    assert json.loads(meta) == {"task_id": first["task_id"], "units": 1}
     assert DOB not in meta and "Sample" not in meta
 
 
 def test_a_backfill_is_idempotent_and_never_replaces_a_kept_row(verbs):
     v, db, _queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    deliver(v, first["job_id"])
+    deliver(v, first["task_id"])
     _forget_units(db)
-    assert backfill(v, first["job_id"], run_envelope()["units"])["outcome"] == "recorded"
+    assert backfill(v, first["task_id"], run_envelope()["units"])["outcome"] == "recorded"
     other = [{"client_name": "Dana Sample", "surname": "Sample", "dob": "09/09/1999"}]
-    assert backfill(v, first["job_id"], other)["outcome"] == "already_recorded"
-    assert backfill(v, first["job_id"], run_envelope()["units"])["outcome"] == "already_recorded"
+    assert backfill(v, first["task_id"], other)["outcome"] == "already_recorded"
+    assert backfill(v, first["task_id"], run_envelope()["units"])["outcome"] == "already_recorded"
     assert len(_audit_rows(db, "MEDCHRON_UNITS_BACKFILLED")) == 1
     # A job kept at submit is already recorded too.
     kept = call(v, "medchron_task_submit", envelope=run_envelope(matter={"id": "m-8", "number": "2026-PI-778"}))
-    assert backfill(v, kept["job_id"], run_envelope()["units"])["outcome"] == "already_recorded"
+    assert backfill(v, kept["task_id"], run_envelope()["units"])["outcome"] == "already_recorded"
 
 
 def test_a_backfill_with_no_date_of_birth_keeps_nothing(verbs):
     v, db, _queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    deliver(v, first["job_id"])
+    deliver(v, first["task_id"])
     _forget_units(db)
     bare = [{"client_name": "Dana Sample", "surname": "Sample", "dob": " "}]
-    assert backfill(v, first["job_id"], bare)["outcome"] == "no_dob"
-    assert backfill(v, first["job_id"], "not a list")["outcome"] == "no_dob"
-    assert medchron_identity.recorded(v._db, first["job_id"]) is False
+    assert backfill(v, first["task_id"], bare)["outcome"] == "no_dob"
+    assert backfill(v, first["task_id"], "not a list")["outcome"] == "no_dob"
+    assert medchron_identity.recorded(v._db, first["task_id"]) is False
     assert _audit_rows(db, "MEDCHRON_UNITS_BACKFILLED") == []
 
 
@@ -260,21 +260,21 @@ def test_a_backfill_for_a_task_the_broker_never_queued_keeps_nothing(verbs):
 def test_a_backfill_naming_other_clients_keeps_nothing(verbs):
     v, db, _queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    deliver(v, first["job_id"])
+    deliver(v, first["task_id"])
     _forget_units(db)
     other = [{"client_name": "Robin Sample", "surname": "Sample", "dob": DOB}]
-    assert backfill(v, first["job_id"], other)["outcome"] == "names_differ"
-    assert medchron_identity.recorded(v._db, first["job_id"]) is False
+    assert backfill(v, first["task_id"], other)["outcome"] == "names_differ"
+    assert medchron_identity.recorded(v._db, first["task_id"]) is False
 
 
 def test_a_dry_run_backfill_decides_and_writes_nothing(verbs):
     v, db, _queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    deliver(v, first["job_id"])
+    deliver(v, first["task_id"])
     _forget_units(db)
-    out = backfill(v, first["job_id"], run_envelope()["units"], dry_run=True)
+    out = backfill(v, first["task_id"], run_envelope()["units"], dry_run=True)
     assert out["outcome"] == "recorded" and out["dry_run"] is True
-    assert medchron_identity.recorded(v._db, first["job_id"]) is False
+    assert medchron_identity.recorded(v._db, first["task_id"]) is False
     assert _audit_rows(db, "MEDCHRON_UNITS_BACKFILLED") == []
 
 
@@ -284,8 +284,8 @@ def test_a_backfill_is_root_only(verbs, uid):
     envelope on the seat, never from a conversation the agent could steer."""
     v, db, _queue = verbs
     first = call(v, "medchron_task_submit", envelope=run_envelope())
-    deliver(v, first["job_id"])
+    deliver(v, first["task_id"])
     _forget_units(db)
     with pytest.raises(PermissionError):
-        backfill(v, first["job_id"], run_envelope()["units"], peer_uid=uid)
-    assert medchron_identity.recorded(v._db, first["job_id"]) is False
+        backfill(v, first["task_id"], run_envelope()["units"], peer_uid=uid)
+    assert medchron_identity.recorded(v._db, first["task_id"]) is False

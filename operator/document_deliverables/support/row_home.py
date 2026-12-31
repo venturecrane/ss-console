@@ -2,7 +2,7 @@
 it is (:func:`row_kind`), the pages read of its matter (:func:`chronology_record`), a file it saves (:class:`File`).
 
 Its own module so the chronology's accuracy check (result_bar.py), which every save of a chronology runs, loads none of
-the older route's code (result_check.py, handover_job.py, seat_job.py); those import these from here. Import nothing of
+the older route's code (result_check.py, handed_task.py, seat_task.py); those import these from here. Import nothing of
 theirs here: tests/test_result_bar.py fails when the check loads one of them again.
 """
 
@@ -31,7 +31,7 @@ KIND_OF = {
     "osc_response": "osc_response",
 }
 #: The lane's kind a row of a lane and no document class is (its library slots and runaway stop).
-LANE_KINDS = {"medchron": "medical_chronology", "demand": "demand_letter"}
+TASK_KINDS = {"medchron": "medical_chronology", "demand": "demand_letter"}
 #: The firm's library slot of each demand variant: its base, examples and rules (jobs/library_setup).
 DEMAND_SLOT = "demand_letter.{variant}"
 DEMAND_VARIANTS = ("pre_suit", "litigation")
@@ -59,8 +59,8 @@ def row_kind(row: dict[str, Any]) -> str:
     for neither. What its format check (result_check) reads, and its runaway stop after the lane's own
     (handover_job ``kind_cap_usd``)."""
     klass = str(row.get("document_class") or "")
-    lane = str((row.get("envelope") or {}).get("lane") or "")
-    return KIND_OF.get(klass, klass) if klass else LANE_KINDS.get(lane, "")
+    work_kind = str((row.get("envelope") or {}).get("work_kind") or "")
+    return KIND_OF.get(klass, klass) if klass else TASK_KINDS.get(work_kind, "")
 
 
 #: A matter prepare read (prepare_matter.py, the half-price reading): a chronology's page debit is made from it.
@@ -87,7 +87,7 @@ def chronology_record(home: Path, row: dict[str, Any], *, filed: bool = True) ->
     every page of it was read, by either route or both together; the matter listing
     (``row_tools list``, case-files/listing.json) names the rest as uncovered. The seat drops what an earlier delivery
     on the matter already covered, so the same pages are never paid twice."""
-    if not filed or str((row.get("envelope") or {}).get("lane") or "") != "medchron":
+    if not filed or str((row.get("envelope") or {}).get("work_kind") or "") != "medchron":
         return {}
     got = chronology_now(home)
     return got if isinstance(got, str) else {"chronology": got}
@@ -202,14 +202,14 @@ def _page_count(home: Path, fid: str) -> int | None:
     makes in an exhibit (tasks/drafting/exhibit_image.py; one, where no picture library is installed), else a PDF's by
     its bytes, whatever it is named; else None."""
     from document_deliverables.support.chron_records import IMAGES, is_pdf, pdf_pages
-    from document_deliverables.support.exhibit_check import jobs_module
+    from document_deliverables.support.exhibit_check import tasks_module
 
     found = sorted((home / CASE_FILES / "files").glob(f"{fid} *"))
     if not found:
         return None
     if is_pdf(found[0]):
         return pdf_pages(found[0])
-    count = jobs_module("drafting/exhibit_image.py").pages(found[0])
+    count = tasks_module("drafting/exhibit_image.py").pages(found[0])
     return count or (1 if found[0].suffix.lower() in IMAGES else None)
 
 

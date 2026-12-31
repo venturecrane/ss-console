@@ -80,7 +80,8 @@ import json, sys
 from tasks.matter.store import PageStore
 root, sha = sys.argv[1], sys.argv[2]
 pages = [int(p) for p in sys.argv[3].split(",") if p]
-held = PageStore(root, lane="drafting", read_only=True, log=lambda _m: None)
+kind = "work_kind" if "work_kind" in PageStore.__init__.__code__.co_varnames else "lane"  # a seat of the release before
+held = PageStore(root, read_only=True, log=lambda _m: None, **{kind: "drafting"})
 if not hasattr(held, "any_reading"):
     print("@@SEAT@@" + json.dumps({"ok": False, "error": "no_reader"}))
     raise SystemExit

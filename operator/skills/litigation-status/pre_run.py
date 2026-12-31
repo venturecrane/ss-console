@@ -106,10 +106,10 @@ def main() -> int:
         print(json.dumps({"wakeAgent": False, "status": status}, sort_keys=True))
         return 0
     if answer.get("ok") is True and answer.get("accepted") is True:
-        status, extra = "litigation_task_queued", {"job_id": str(answer.get("job_id") or "")}
+        status, extra = "litigation_task_queued", {"task_id": str(answer.get("task_id") or "")}
     elif answer.get("ok") is True:
         status = _lit_reason_code(str(answer.get("reason") or ""))
-        extra = {"job_id": str(answer.get("job_id") or "")} if answer.get("job_id") else {}
+        extra = {"task_id": str(answer.get("task_id") or "")} if answer.get("task_id") else {}
     else:
         status, extra = "broker_error", {}
     if not _lit_heartbeat(status, extra):

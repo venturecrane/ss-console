@@ -24,7 +24,7 @@ from tests.test_reply_binding import (  # noqa: F401 - the autouse cleaner
     _SEAT_YAML,
     ADMIN,
     GRAPH_ID,
-    JOB,
+    TASK,
     WAKE,
     _bind,
     _clean,
@@ -107,14 +107,14 @@ def _alerts(d1) -> list[dict]:
 def test_the_models_own_words_are_never_sent_the_brokers_are(seat) -> None:
     mod, d1, broker = seat
     _drafting_wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     _draft(mod, [ADMIN], body=OWN)
     assert [s["comment"] for s in broker.sends] == [WORDS]
-    assert broker.sends[0]["binding"] == {"kind": "drafting_job", "job_id": JOB}
+    assert broker.sends[0]["binding"] == {"kind": "drafting_task", "task_id": TASK}
     sent = _rows(d1, "REPLY_SENT")
     assert (
         len(sent) == 1
-        and sent[0]["seat_delivered_task"] == JOB
+        and sent[0]["seat_delivered_task"] == TASK
         and sent[0]["in_reply_to"] == GRAPH_ID
     )
     # The end of the turn finds the reply sent and sends nothing more.
@@ -127,7 +127,7 @@ def test_a_turn_that_drafted_nothing_still_gets_the_reply_out(seat) -> None:
     mod, d1, broker = seat
     _drafting_wake(mod)
     mod.on_turn_end(session_id=WAKE)
-    assert broker.binds == [{"kind": "drafting_job", "job_id": JOB}]
+    assert broker.binds == [{"kind": "drafting_task", "task_id": TASK}]
     assert [s["comment"] for s in broker.sends] == [WORDS]
     assert not _alerts(d1)
 
@@ -164,7 +164,7 @@ def test_a_failed_send_alerts_smd_with_the_task(seat) -> None:
     mod.on_turn_end(session_id=WAKE)
     assert broker.sends == []
     (alert,) = _alerts(d1)
-    assert alert["wake_kind"] == "drafting_job" and alert["wake_job_id"] == JOB
+    assert alert["wake_kind"] == "drafting_task" and alert["wake_task_id"] == TASK
     assert alert["message_id"] == GRAPH_ID
 
 
@@ -190,7 +190,7 @@ def test_no_reply_the_seat_can_send_alerts_smd(seat, verdict) -> None:
     mod.on_turn_end(session_id=WAKE)
     assert broker.sends == []
     (alert,) = _alerts(d1)
-    assert alert["wake_job_id"] == JOB
+    assert alert["wake_task_id"] == TASK
 
 
 def test_a_broker_that_cannot_be_reached_alerts_smd(seat, monkeypatch) -> None:
@@ -248,7 +248,7 @@ def test_a_chronology_redo_is_sent_by_the_seat_and_an_ordinary_chronology_is_not
     FALSIFIER: without the row check ``owed`` returns None for every medchron wake."""
     mod = load_plugin("hermes-smd-reply")
     owed = mod.task_reply.owed
-    wake = ("medchron_job", "01M8TBR8000000000000000000")
+    wake = ("medchron_task", "01M8TBR8000000000000000000")
     assert owed(wake, False, lambda _w: True) == wake
     assert owed(wake, False, lambda _w: False) is None
     assert owed(wake, True, lambda _w: True) is None
@@ -261,7 +261,7 @@ def test_a_chronology_redo_is_sent_by_the_seat_and_an_ordinary_chronology_is_not
     # read (the failure is paged); a wake that said "Redo: yes." is still owed.
     assert owed(wake, False, unreadable) is None
     assert owed(wake, False, unreadable, True) == wake
-    assert owed(("drafting_job", wake[1]), False) == ("drafting_job", wake[1])
+    assert owed(("drafting_task", wake[1]), False) == ("drafting_task", wake[1])
 
 
 def test_a_failed_row_read_is_paged(monkeypatch) -> None:
@@ -292,7 +292,7 @@ def test_a_failed_row_read_is_paged(monkeypatch) -> None:
     def unreadable(_w):
         raise BrokerError("down", code="x")
 
-    mod.task_reply.owed(("medchron_job", "01M8TBR8000000000000000000"), False, unreadable)
+    mod.task_reply.owed(("medchron_task", "01M8TBR8000000000000000000"), False, unreadable)
     assert pages == [(mod.task_reply.ROW_UNREAD, "error")]
 
 
@@ -320,12 +320,12 @@ def test_the_seat_reads_whether_a_chronology_task_is_a_redo(monkeypatch) -> None
 
     def request(payload, **_kw):
         asked.append(payload)
-        return {"ok": True, "job": rows[payload["job_id"]]}
+        return {"ok": True, "job": rows[payload["task_id"]]}
 
     monkeypatch.setattr(workspace_broker, "request", request)
-    assert mod.task_reply.redo_row(("medchron_job", "R")) is True
-    assert mod.task_reply.redo_row(("medchron_job", "P")) is False
-    assert asked[0] == {"action": "medchron_task_status", "job_id": "R"}
+    assert mod.task_reply.redo_row(("medchron_task", "R")) is True
+    assert mod.task_reply.redo_row(("medchron_task", "P")) is False
+    assert asked[0] == {"action": "medchron_task_status", "task_id": "R"}
 
 
 def test_a_chronology_the_work_runner_delivered_is_code_sent(monkeypatch) -> None:
@@ -340,11 +340,11 @@ def test_a_chronology_the_work_runner_delivered_is_code_sent(monkeypatch) -> Non
     monkeypatch.setattr(
         workspace_broker,
         "request",
-        lambda payload, **_kw: {"ok": True, "job": rows[payload["job_id"]]},
+        lambda payload, **_kw: {"ok": True, "job": rows[payload["task_id"]]},
     )
-    assert mod.task_reply.redo_row(("medchron_job", "W")) is True
-    assert mod.task_reply.redo_row(("medchron_job", "O")) is False
-    assert mod.task_reply.redo_row(("medchron_job", "X")) is False
+    assert mod.task_reply.redo_row(("medchron_task", "W")) is True
+    assert mod.task_reply.redo_row(("medchron_task", "O")) is False
+    assert mod.task_reply.redo_row(("medchron_task", "X")) is False
 
 
 def _redo_wake(mod, redo_line: bool = True) -> None:
@@ -352,7 +352,7 @@ def _redo_wake(mod, redo_line: bool = True) -> None:
         session_id=WAKE,
         sender_id="webhook:handoff",
         user_message=(
-            f"Run the medical-chronology skill's DELIVER mode for chronology job {JOB}.\n"
+            f"Run the medical-chronology skill's DELIVER mode for chronology job {TASK}.\n"
             + ("Redo: yes.\n" if redo_line else "")
         ),
     )
@@ -365,10 +365,10 @@ def test_a_redo_wakes_draft_is_replaced_by_the_brokers_words(seat, monkeypatch) 
     mod, d1, broker = seat
     monkeypatch.setattr(mod.task_reply, "redo_row", lambda _w: True)
     _redo_wake(mod)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     _draft(mod, [ADMIN], body=OWN)
     assert [s["comment"] for s in broker.sends] == [WORDS]
-    assert broker.sends[0]["binding"] == {"kind": "medchron_job", "job_id": JOB}
+    assert broker.sends[0]["binding"] == {"kind": "medchron_task", "task_id": TASK}
     mod.on_turn_end(session_id=WAKE)
     assert len(broker.sends) == 1 and not _alerts(d1)
 
@@ -391,7 +391,7 @@ def test_the_work_runners_chronology_wake_sends_the_brokers_words_once_never_the
         lambda payload, **_kw: {"ok": True, "job": {"state": "delivered", "reply_in_code": True}},
     )
     _redo_wake(mod, redo_line=False)
-    assert _bind(mod, {"job_id": JOB})["bound"] is True
+    assert _bind(mod, {"task_id": TASK})["bound"] is True
     _draft(mod, [ADMIN], body=OWN)
     assert [s["comment"] for s in broker.sends] == [WORDS]
     mod.on_turn_end(session_id=WAKE)

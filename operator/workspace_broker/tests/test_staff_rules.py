@@ -24,8 +24,8 @@ from operator_connector_sdk.library import roster as attorney_roster
 from test_rule_retire_by_smd import seat  # noqa: F401 - pytest finds the imported fixture by name
 
 from workspace_broker import (
-    handover,
-    handover_return,
+    handed,
+    handed_return,
     preference_purge,
     preference_record,
     rule_record_words,
@@ -57,7 +57,7 @@ def roster(tmp_path, monkeypatch):
     signing = [{"name": "Avery Quill", "emails": [ATTORNEY]}, {"name": "Blake Orr", "emails": [SECOND]}]
     (people / attorney_roster.FILE_NAME).write_text(json.dumps({"schema_version": 1, "attorneys": signing}))
     monkeypatch.setenv(attorney_roster.DIR_ENV, str(people))
-    monkeypatch.setattr(handover, "switched_on", lambda: handover.REASONS)
+    monkeypatch.setattr(handed, "switched_on", lambda: handed.REASONS)
 
 
 class Desk:
@@ -130,7 +130,7 @@ class Desk:
         tasks = [
             {
                 "id": f"t{i}",
-                "lane": "drafting",
+                "work_kind": "drafting",
                 "document_class": k,
                 "matter_id": "",
                 "matter_number": "900301",
@@ -139,8 +139,8 @@ class Desk:
             for i, k in enumerate(kinds)
         ]
         assert smd_owed.record(
-            self.db, None, handover.KIND_JOB_REQUEST, ref, "a request", page=False, document_class=kinds[0],
-            matter_number="900301", refusal_code="", envelope={"lane": "drafting", handover.TASKS: tasks},
+            self.db, None, handed.KIND_JOB_REQUEST, ref, "a request", page=False, document_class=kinds[0],
+            matter_number="900301", refusal_code="", envelope={"work_kind": "drafting", handed.TASKS: tasks},
         )  # fmt: skip
         conn = sqlite3.connect(self.db)
         with conn:
@@ -150,11 +150,11 @@ class Desk:
         return owed
 
     def deliver(self, owed: str, message: str = "Hi Pat,\n\nThe letter is filed.") -> dict:
-        got = handover_return.deliver(self.db, None, owed, "answer", [], [], message=message)
+        got = handed_return.deliver(self.db, None, owed, "answer", [], [], message=message)
         return {**got, "text": self.text(owed)}
 
     def text(self, owed: str) -> str:
-        return (handover_return.HandedLedger(self.db).read(owed) or {}).get("text") or ""
+        return (handed_return.HandedLedger(self.db).read(owed) or {}).get("text") or ""
 
 
 @pytest.fixture
@@ -584,8 +584,8 @@ def _reply(desk, payload: dict) -> dict:
 @pytest.fixture
 def quiet(desk, monkeypatch):
     """The workspace ends a request as one our own message already answered."""
-    monkeypatch.setattr(handover_return.handover_settle, "quiet_ok", lambda *a: None)
-    return lambda owed: handover_return.deliver(desk.db, None, owed, handover_return.handover_settle.QUIET, [], [])
+    monkeypatch.setattr(handed_return.handed_settle, "quiet_ok", lambda *a: None)
+    return lambda owed: handed_return.deliver(desk.db, None, owed, handed_return.handed_settle.QUIET, [], [])
 
 
 def _turn_open(desk) -> None:
@@ -600,7 +600,7 @@ def test_a_quiet_ending_still_says_the_one_sentence(desk, quiet) -> None:
     assert EVERYONE not in note and rule_said.IN_NOTE in note
     assert quiet(owed)["reply_owed"] is True
     sent = desk.broker.handle(
-        {"action": "task_note_send", "kind": "handover_job", "job_id": owed}, peer_pid=1, peer_uid=0
+        {"action": "task_note_send", "kind": "handed_task", "task_id": owed}, peer_pid=1, peer_uid=0
     )
     assert sent["outcome"] == "sent", sent
     assert plain_html(EVERYONE) in desk.box.bodies[-1]["message"]["body"]["content"] and len(desk.box.replies()) == 1
@@ -611,7 +611,7 @@ def test_a_quiet_ending_waits_while_the_operators_turn_is_open_whatever_it_has_s
     """FALSIFIER: held only for a sentence already kept, the row closed before the turn recorded its rule."""
     owed = desk.hand(rb.IMID, "demand_letter")
     _turn_open(desk)
-    with pytest.raises(handover_return.Refused, match=seat_note.STILL_OPEN):
+    with pytest.raises(handed_return.Refused, match=seat_note.STILL_OPEN):
         quiet(owed)
 
 

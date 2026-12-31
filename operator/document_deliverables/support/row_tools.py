@@ -169,7 +169,7 @@ def thread(seat: SeatCall, home: Path, row: dict[str, Any]) -> str:
     say). One of ours names the email it answered (``answers <id>``). After the claim the seat gives the received mail and, apart, what this mailbox sent (``sent``); with no
     ``sent`` it says so plainly. The id of a sent reply is what ``ALREADY ANSWERED`` names."""
     from document_deliverables.support import row_files, thread_lines
-    from document_deliverables.support.handover_job import SEAT_TURN_OPEN, lay_out_request_again, write_seat_notes
+    from document_deliverables.support.handed_task import SEAT_TURN_OPEN, lay_out_request_again, write_seat_notes
 
     # The seat's notes first: a mail the seat cannot give now still leaves them read by this thread (seat_turn).
     note = write_seat_notes(row, home / "inputs" / "request")
@@ -575,7 +575,7 @@ def run(verb: str, seat: SeatCall, home: Path, rid: str, rest: list[str], since:
 def _beside(verb: str, seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], where: dict[str, Any]) -> str:
     """The verbs whose code lives in its own module, imported when called."""
     if verb == "seat":  # code's own read before it files (ops-monitor act): open, new or ok
-        from document_deliverables.support.handover_job import seat_turn
+        from document_deliverables.support.handed_task import seat_turn
 
         return seat_turn(row, home)
     if verb == "exhibit":

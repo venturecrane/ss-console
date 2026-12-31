@@ -9,6 +9,7 @@ Smokeball and mailbox kept on disk between commands. No client text."""
 
 from __future__ import annotations
 
+import contextlib
 import importlib
 import json
 import os
@@ -40,6 +41,14 @@ def _layout() -> dict[str, str]:
     from tasks import seat_layout
 
     return {k: str(ROOT) + v for k, v in vars(seat_layout).items() if isinstance(v, str) and v.startswith("/")}
+
+
+def _module(*names: str) -> Any:
+    """A module by its name of today or, in the released version, the one it had before 2026-12-30."""
+    for name in names[:-1]:
+        with contextlib.suppress(ModuleNotFoundError):
+            return importlib.import_module(name)
+    return importlib.import_module(names[-1])
 
 
 def _first(at: dict[str, Any], *names: str) -> Any:
@@ -92,7 +101,6 @@ def _environment(at: dict[str, str]) -> None:
 
 def _broker(at: dict[str, str], mailbox: Any) -> Any:
     from bin.lib.golden_broker import build_broker
-    from workspace_broker import handover
     from workspace_broker.msgraph_ops import MsGraphOps
     from workspace_broker.tests.test_reply_binding import YAML
 
@@ -103,7 +111,8 @@ def _broker(at: dict[str, str], mailbox: Any) -> Any:
     broker.customer_path = ROOT / "mail.yaml"
     broker.msgraph = MsGraphOps(ROOT / "send.json", broker.customer_path, read_credential_path=ROOT / "read.json",
                                 opener=mailbox, sleep=lambda _s: None)  # fmt: skip
-    handover.switched_on = lambda: frozenset({"could_not_reply", "no_reply", "request"})
+    handed = _module("workspace_broker.handed", "workspace_broker.handover")
+    handed.switched_on = lambda: frozenset({"could_not_reply", "no_reply", "request"})
     return broker
 
 
@@ -142,26 +151,26 @@ def _seed(at: dict[str, str], broker: Any, smokeball: Any) -> dict[str, str]:
     """One offer slot and one emailed request, as the seat has them the moment they arrive."""
     from negotiation_ws_kit import ENV, M1, carrier_email
     from tasks import arrivals
-    from workspace_broker.tests.test_handover_settle import GRAPH_ID, _open
 
+    settle = _module("workspace_broker.tests.test_handed_settle", "workspace_broker.tests.test_handover_settle")
     smokeball.matter()
     smokeball.add_file("f0", "Intake", b"intake", "2026-09-01T00:00:00Z", ext=".pdf")
     arrivals.commit("negotiation", M1, smokeball.list_files(M1), data=Path(os.environ["TASKS_NEGOTIATION_STATE_DIR"]))
     body = carrier_email("We are authorized to offer $15,000 to resolve all claims.")
     smokeball.add_file("f1", "Offer 10-05", body, "2026-10-05T17:00:00Z")
     slot = broker.negotiation._db.submit({**ENV, "message_ref": "scheduled:2026-12-07T08"})
-    came = {"vendor_message_id": GRAPH_ID}
+    came = {"vendor_message_id": settle.GRAPH_ID}
     broker.ledger.append({"action_type": "INBOUND_RECEIVED", "actor": "operator", "metadata": json.dumps(came)})
-    return {"slot": slot, "owed": _open(broker.audit_db_path)}
+    return {"slot": slot, "owed": settle._open(broker.audit_db_path)}
 
 
 def _seed_kinds(broker: Any) -> dict[str, str]:
     """One waiting task of each other kind the workspace takes from the seat."""
     from host_matrix_kit import Seat
-    from host_matrix_lanes import KITS
 
+    kits = _module("host_matrix_work_kinds", "host_matrix_lanes").KITS
     seat = Seat(root=ROOT, sock_dir=ROOT)
-    return {op: KITS[kind].submit(broker, seat) for op, kind in KINDS.items()}
+    return {op: kits[kind].submit(broker, seat) for op, kind in KINDS.items()}
 
 
 def _table(ledger: Any) -> str:

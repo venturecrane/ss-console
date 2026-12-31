@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from document_deliverables.support import lead_says, library_choice, library_find, library_who, seat_calls, seat_errors
-from document_deliverables.support import finish_from, matter_copies, seat_handover
+from document_deliverables.support import finish_from, matter_copies, seat_handed
 from document_deliverables.support.tests.test_lead_says import RESOLVED
 
 OPERATOR = Path(__file__).resolve().parents[3]
@@ -92,13 +92,13 @@ SEAT_OP = {"cases": "op_cases", "matter": "op_handover_matter"}
 def seat_op(verb: str) -> set[str]:
     """Every literal ``"error"`` the verb's seat op returns before it asks anything (seat_handover)."""
     out: set[str] = set()
-    for fn in ast.walk(_tree(Path(seat_handover.__file__))):
+    for fn in ast.walk(_tree(Path(seat_handed.__file__))):
         if isinstance(fn, ast.FunctionDef) and fn.name == SEAT_OP[verb]:
             for d in ast.walk(fn):
                 if isinstance(d, ast.Dict):
                     for k, v in zip(d.keys, d.values, strict=True):
                         if isinstance(k, ast.Constant) and k.value == "error":
-                            out |= _named(v, seat_handover)
+                            out |= _named(v, seat_handed)
     return out
 
 

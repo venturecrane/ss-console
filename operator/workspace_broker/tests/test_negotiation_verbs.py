@@ -100,7 +100,7 @@ def test_the_cron_submits_one_task_per_slot_with_the_authored_settings(seat):
     broker, db, _y, queue = seat
     out = submit(broker)
     assert out["accepted"] is True
-    env = json.loads((queue / f"{out['job_id']}.json").read_text())
+    env = json.loads((queue / f"{out['task_id']}.json").read_text())
     assert env["kind"] == "negotiation" and env["requester"] == ADMIN
     assert env["message_ref"] == "scheduled:2026-10-12T08" == slot_ref(FIXED_NOW)
     assert env["negotiation_design"] == DESIGN and env["firm_words"] == ["ashton", "price"]
@@ -108,7 +108,7 @@ def test_the_cron_submits_one_task_per_slot_with_the_authored_settings(seat):
     assert env["seed_saved_before"] == "2026-10-09T14:00:00Z"  # normalized to UTC
     assert audit_types(db) == ["NEGOTIATION_TASK_SUBMITTED"]
     again = submit(broker)
-    assert again["accepted"] is False and again["job_id"] == out["job_id"]
+    assert again["accepted"] is False and again["task_id"] == out["task_id"]
 
 
 @pytest.mark.parametrize("word", ["per_job_cap_usd", "per_task_cap_usd"])
@@ -116,7 +116,7 @@ def test_the_runs_cap_is_the_authored_one_in_either_word(seat, word):
     """FALSIFIER: read the file without shared/seat_config.py and the new word falls to the default cap."""
     broker, _db, yaml_path, queue = seat
     yaml_path.write_text(_yaml().replace("per_job_cap_usd: 8", f"{word}: 7"))
-    env = json.loads((queue / f"{submit(broker)['job_id']}.json").read_text())
+    env = json.loads((queue / f"{submit(broker)['task_id']}.json").read_text())
     assert env["per_job_cap_usd"] == 7.0 != DEFAULT_PER_TASK_USD
 
 
@@ -127,13 +127,13 @@ def test_the_run_carries_the_firms_own_mail_domains_from_its_roster(seat):
     names = "customer_name: 'Example Law Group LLP'\nfirm_identity:\n  name: 'EXAMPLE LAW GROUP, LLP'\n"
     roster = "scope:\n  inbound_allow_from:\n    - '@FirmLaw.example'\n    - ops@smd.example\n"
     yaml_path.write_text(names + _yaml().replace("scope:\n", roster))
-    env = json.loads((queue / f"{submit(broker)['job_id']}.json").read_text())
+    env = json.loads((queue / f"{submit(broker)['task_id']}.json").read_text())
     assert env["firm_domains"] == ["firmlaw.example"]
     # A letter shows no address: the firm's authored names ride the run too, each two words or more.
     assert env["firm_names"] == ["Example Law Group LLP", "EXAMPLE LAW GROUP, LLP"]
     with pytest.raises(EnvelopeError):
-        validate_envelope({**{k: v for k, v in env.items() if k not in ("kind", "job_id")}, "firm_names": ["Example"]})
-    bad = {k: v for k, v in env.items() if k not in ("kind", "job_id")}
+        validate_envelope({**{k: v for k, v in env.items() if k not in ("kind", "task_id")}, "firm_names": ["Example"]})
+    bad = {k: v for k, v in env.items() if k not in ("kind", "task_id")}
     with pytest.raises(EnvelopeError):
         validate_envelope({**bad, "firm_domains": ["not a domain"]})
 
@@ -143,10 +143,10 @@ def test_one_task_at_a_time(seat):
     runners/tasks/tests/test_negotiation_give_way.py)."""
     broker, _db, _y, _q = seat
     first = submit(broker)
-    broker.negotiation._db.record(first["job_id"], "running", {})
+    broker.negotiation._db.record(first["task_id"], "running", {})
     broker.negotiation._now = lambda: datetime(2026, 10, 12, 19, 0, tzinfo=timezone.utc)
     out = submit(broker)
-    assert out["accepted"] is False and "already underway" in out["reason"] and out["job_id"] == first["job_id"]
+    assert out["accepted"] is False and "already underway" in out["reason"] and out["task_id"] == first["task_id"]
 
 
 def test_a_turn_never_submits(seat):
@@ -185,10 +185,10 @@ def test_each_submit_check_refuses(seat, over, needle):
 
 def test_a_spent_month_refuses(seat):
     broker, _db, _y, _q = seat
-    task = submit(broker)["job_id"]
-    call(broker, "negotiation_task_record", uid=0, job_id=task, state="running", fields={})
+    task = submit(broker)["task_id"]
+    call(broker, "negotiation_task_record", uid=0, task_id=task, state="running", fields={})
     call(
-        broker, "negotiation_task_record", uid=0, job_id=task, state="delivered", fields={"cents": 2500, "notices": []}
+        broker, "negotiation_task_record", uid=0, task_id=task, state="delivered", fields={"cents": 2500, "notices": []}
     )
     # The ledger stamps rows with the wall clock, so the month is read on it too:
     # a clock pinned to October read a $0 month from November on.
@@ -199,21 +199,23 @@ def test_a_spent_month_refuses(seat):
 
 def test_a_delivery_writes_one_notice_per_offer_once(seat):
     broker, db, _y, _q = seat
-    task = submit(broker)["job_id"]
-    call(broker, "negotiation_task_record", uid=0, job_id=task, state="running", fields={})
+    task = submit(broker)["task_id"]
+    call(broker, "negotiation_task_record", uid=0, task_id=task, state="running", fields={})
     out = call(
         broker,
         "negotiation_task_record",
         uid=0,
-        job_id=task,
+        task_id=task,
         state="delivered",
         fields={"cents": 40, "docs_read": 2, "notices": [NOTICE, {**NOTICE, "status": "not_entered"}]},
     )
     ids = out["notice_ids"]
     assert len(ids) == 2 and len(set(ids)) == 2
-    again = call(broker, "negotiation_task_record", uid=0, job_id=task, state="delivered", fields={"notices": [NOTICE]})
+    again = call(
+        broker, "negotiation_task_record", uid=0, task_id=task, state="delivered", fields={"notices": [NOTICE]}
+    )
     assert again["notice_ids"] == ids
-    status = call(broker, "negotiation_task_status", pid=GATEWAY_PID, job_id=ids[0])["job"]
+    status = call(broker, "negotiation_task_status", pid=GATEWAY_PID, task_id=ids[0])["job"]
     assert (
         status["kind"] == "notice"
         and status["message"] == NOTICE["text"]
@@ -224,32 +226,37 @@ def test_a_delivery_writes_one_notice_per_offer_once(seat):
 
 def test_record_and_resume_are_root_only(seat):
     broker, _db, _y, _q = seat
-    task = submit(broker)["job_id"]
+    task = submit(broker)["task_id"]
     with pytest.raises(PermissionError):
-        call(broker, "negotiation_task_record", job_id=task, state="running", fields={})
+        call(broker, "negotiation_task_record", task_id=task, state="running", fields={})
     with pytest.raises(PermissionError):
-        call(broker, "negotiation_task_resume", job_id=task, reason="x")
+        call(broker, "negotiation_task_resume", task_id=task, reason="x")
 
 
 def test_the_wait_note_and_the_workspaces_progress_get_rows_of_their_own(seat):
     """The ops machine's pickup reads a waiting run and a running take from audit rows: the lane gate's
     same-state note and a progress note each write one; any other same-state record writes none."""
     broker, db, _y, _q = seat
-    task = submit(broker)["job_id"]
+    task = submit(broker)["task_id"]
     call(
         broker,
         "negotiation_task_record",
         uid=0,
-        job_id=task,
+        task_id=task,
         state="queued",
         fields={"reason": "task_for_workspace: negotiation"},
     )
-    call(broker, "negotiation_task_record", uid=0, job_id=task, state="running",
+    call(broker, "negotiation_task_record", uid=0, task_id=task, state="running",
          fields={"reason": "workrunner: taken by the firm's workspace (negotiation)"})  # fmt: skip
     call(
-        broker, "negotiation_task_record", uid=0, job_id=task, state="running", fields={"stage": "reading", "cents": 40}
+        broker,
+        "negotiation_task_record",
+        uid=0,
+        task_id=task,
+        state="running",
+        fields={"stage": "reading", "cents": 40},
     )
-    call(broker, "negotiation_task_record", uid=0, job_id=task, state="running", fields={"wake": {"pending": False}})
+    call(broker, "negotiation_task_record", uid=0, task_id=task, state="running", fields={"wake": {"pending": False}})
     assert audit_types(db)[1:] == [
         "NEGOTIATION_TASK_KIND_HELD",
         "NEGOTIATION_TASK_RUNNING",

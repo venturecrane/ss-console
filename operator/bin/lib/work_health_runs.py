@@ -45,7 +45,7 @@ DEFAULT_DAYS = 30
 
 @dataclass
 class Run:
-    job_id: str
+    task_id: str
     matter: Optional[str] = None
     rows: list[tuple[datetime, str, dict[str, Any]]] = field(default_factory=list)
 
@@ -71,10 +71,10 @@ def runs_from_rows(rows: list[dict]) -> list[Run]:
         if entry is None or entry[0] != WORK_KIND:
             continue
         md = wh.meta(row)
-        job_id = md.get("job_id")
-        if not isinstance(job_id, str) or not job_id:
+        task_id = md.get("task_id")
+        if not isinstance(task_id, str) or not task_id:
             continue
-        run = runs.setdefault(job_id, Run(job_id=job_id))
+        run = runs.setdefault(task_id, Run(task_id=task_id))
         run.rows.append((ts, entry[1], md))
         matter = row.get("matter_ref") or md.get("matter_number")
         if run.matter is None and isinstance(matter, str) and matter:
@@ -93,7 +93,7 @@ def aided_reasons(run: Run, runs: list[Run]) -> list[str]:
             reasons.append("replaces")
         if b.get("event") == "record_late":
             reasons.append("record_late")
-    if any(b.get("replaces") == run.job_id for other in runs if other is not run for b in other.blocks):
+    if any(b.get("replaces") == run.task_id for other in runs if other is not run for b in other.blocks):
         reasons.append("replaced")
     seen_bad = False
     for _ts, state, _md in run.rows:
@@ -118,7 +118,7 @@ def grade(run: Run, runs: list[Run]) -> dict[str, Any]:
     recorded = bool(run.blocks)
     reasons = aided_reasons(run, runs)
     return {
-        "job_id": run.job_id,
+        "task_id": run.task_id,
         "state": run.state.lower(),
         "recorded": recorded,
         "unaided": recorded and run.state == "DELIVERED" and not reasons,

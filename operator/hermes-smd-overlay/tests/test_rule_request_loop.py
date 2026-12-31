@@ -1982,15 +1982,15 @@ def test_a_letter_with_no_proposal_id_still_asks_no_broker(plugin):
 
 
 @pytest.mark.parametrize(
-    ("lane", "refused"),
+    ("work_kind", "refused"),
     [
         ("medchron", "limit_proceeds"),
-        # Unseen variations: another lane, and a document already delivered.
+        # Unseen variations: another kind of work, and a document already delivered.
         ("drafting", "limit_proceeds"),
         ("demand", "already_delivered"),
     ],
 )
-def test_an_ask_smd_has_nothing_to_decide_is_never_emailed(plugin, lane, refused):
+def test_an_ask_smd_has_nothing_to_decide_is_never_emailed(plugin, work_kind, refused):
     """2026-12-13: a chronology ask became an operations request about the page
     allowance on a seat whose limits proceed. The tool now names the job the ask
     is about; when the broker says SMD has nothing to decide, nothing is sent and
@@ -2004,7 +2004,7 @@ def test_an_ask_smd_has_nothing_to_decide_is_never_emailed(plugin, lane, refused
     reply = mod._operations_request(
         {
             "summary": "Allow going past the allowance",
-            "lane": lane,
+            "work_kind": work_kind,
             "matter_number": "7731-TEST",
             "limit": True,
         },
@@ -2013,8 +2013,8 @@ def test_an_ask_smd_has_nothing_to_decide_is_never_emailed(plugin, lane, refused
     assert reply == "Nothing was passed to SMD. Submit the job."
     assert state["sends"] == []
     sent_req = [r for r in state["requests"] if r.get("action") == "ops_propose"][-1]
-    assert (sent_req["lane"], sent_req["matter_number"], sent_req["limit"]) == (
-        lane,
+    assert (sent_req["work_kind"], sent_req["matter_number"], sent_req["limit"]) == (
+        work_kind,
         "7731-TEST",
         True,
     )
@@ -2028,13 +2028,13 @@ def test_an_ask_naming_no_task_carries_no_concern(plugin):
         == ops_request.FIXED_REPLY
     )
     sent_req = [r for r in state["requests"] if r.get("action") == "ops_propose"][-1]
-    assert not {"lane", "matter_number", "limit"} & set(sent_req)
+    assert not {"work_kind", "matter_number", "limit"} & set(sent_req)
 
 
 def test_the_operations_tool_offers_the_task_work_kinds_and_steers_allowances_to_the_task(plugin):
     mod, _state = plugin
     props = mod._OPERATIONS_TOOL_SCHEMA["properties"]
-    assert set(props["lane"]["enum"]) == set(capabilities.WORK_KINDS)
+    assert set(props["work_kind"]["enum"]) == set(capabilities.WORK_KINDS)
     assert (
         "allowance" in mod._OPERATIONS_TOOL_DESCRIPTION
         and "submit the job" in mod._OPERATIONS_TOOL_DESCRIPTION

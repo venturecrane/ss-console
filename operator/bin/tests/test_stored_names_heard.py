@@ -1,6 +1,6 @@
 """A stored name is heard in both spellings by every program that reads a seat from outside it.
 
-Each case says the same rows twice, in the names a seat writes today and in the ones it will write, and wants the same
+Each case says the same rows twice, in the names a seat wrote before and in the ones it writes, and wants the same
 answer; ``HALF`` says every second row in the new names, as a seat's Record reads after its move. The new names are
 written out here, never taken from ``seat_names``.
 
@@ -96,7 +96,7 @@ def _owed(rows: list[dict[str, Any]]) -> list[wh.Item]:
 CFG = wh.load_config()
 READERS = {
     "the tasks": wh.tasks_from_rows,
-    "the tasks' lines": lambda rows: wh.job_items("acme", rows, CFG, NOW),
+    "the tasks' lines": lambda rows: wh.task_items("acme", rows, CFG, NOW),
     "the chronology's runs": runs.runs_from_rows,
     "the page store": lambda rows: page_store.page_store_items("acme", rows, CFG, NOW),
     "replies held for a task": proof.task_holds,
@@ -111,9 +111,9 @@ READERS = {
 @pytest.mark.parametrize("reader", READERS)
 def test_the_record_reads_the_same_in_either_spelling(reader: str, how: str) -> None:
     read = READERS[reader]
-    today = read(spelled(RECORD, "OLD"))
-    assert today, "the case holds nothing for this reader"
-    assert read(spelled(RECORD, how)) == today
+    before = read(spelled(RECORD, "OLD"))
+    assert before, "the case holds nothing for this reader"
+    assert read(spelled(RECORD, how)) == before
 
 
 def test_an_owed_change_names_its_ended_task_and_its_kind_in_either_spelling() -> None:
@@ -155,13 +155,13 @@ def test_an_id_of_hermes_or_of_the_clients_system_is_not_a_task_of_ours(theirs: 
 
 
 def test_a_name_already_there_stands_and_what_is_not_known_is_left() -> None:
-    said = {"task_id": A, "job_id": B, "work_kind": "demand", "undertaking_id": C, "words": "task_id",
-            "revise": {"prior_task_id": D, "units": [{"prior_task": A}]}}  # fmt: skip
+    said = {"task_id": A, "job_id": B, "lane": "demand", "undertaking_id": C, "words": "task_id",
+            "revise": {"prior_job_id": D, "units": [{"prior_job": A}]}}  # fmt: skip
     assert seat_names.known_fields(said) == {
-        "job_id": B, "lane": "demand", "undertaking_id": C, "words": "task_id",
-        "revise": {"prior_job_id": D, "units": [{"prior_job": A}]},
+        "task_id": A, "work_kind": "demand", "undertaking_id": C, "words": "task_id",
+        "revise": {"prior_task_id": D, "units": [{"prior_task": A}]},
     }  # fmt: skip
-    assert "task_id" in said, "what was read is never changed in place"
+    assert "lane" in said, "what was read is never changed in place"
 
 
 # -- the workspace's offers -------------------------------------------------------------------------------------------
@@ -190,8 +190,8 @@ def test_a_waiting_task_is_offered_in_either_spelling(how: str) -> None:
     said = spelled(WAITING, how)
     assert candidates.queued(today, frozenset({"memo"}), NOW) == [(A, "memo", candidates.WORKRUNNER_REASON)]
     assert candidates.queued(said, frozenset({"memo"}), NOW) == candidates.queued(today, frozenset({"memo"}), NOW)
-    held = candidates.lane_jobs(today, candidates.CHRON)
-    assert set(held) == {B} and candidates.lane_jobs(said, candidates.CHRON) == held
+    held = candidates.work_kind_tasks(today, candidates.CHRON)
+    assert set(held) == {B} and candidates.work_kind_tasks(said, candidates.CHRON) == held
 
 
 def test_a_request_handed_on_because_its_task_stopped_is_offered_once_in_either_spelling() -> None:
@@ -200,12 +200,12 @@ def test_a_request_handed_on_because_its_task_stopped_is_offered_once_in_either_
                 "conversation_id": thread}  # fmt: skip
 
     listed = json.loads(candidates.DEFAULT_WORKSPACES.read_text())["workspaces"]
-    reasons = next(r for ws in listed.values() if (r := candidates.handover_reasons(ws)))
+    reasons = next(r for ws in listed.values() if (r := candidates.handed_reasons(ws)))
     today = [row(A, "job_stopped", "T1"), row(B, "job_stopped", "T2")]
-    offered = candidates.handovers(today, reasons)
+    offered = candidates.handed(today, reasons)
     assert [o[0] for o in offered] == [A, B]
-    assert candidates.handovers([today[0], row(B, "task_stopped", "T2")], reasons) == offered
-    assert candidates.handovers([row(C, "work_ceased", "T3")], reasons) == []  # a reason nobody lists, as today
+    assert candidates.handed([today[0], row(B, "task_stopped", "T2")], reasons) == offered
+    assert candidates.handed([row(C, "work_ceased", "T3")], reasons) == []  # a reason nobody lists, as today
 
 
 # -- the two scripts that run alone on a seat, and the one that asks a seat by a folder's name -------------------------
@@ -215,9 +215,9 @@ digest = _load("requests_digest_heard", OPERATOR / "ops-machine" / "laptop" / "r
 
 
 def test_the_scripts_that_cannot_import_the_pairs_hold_the_same_ones() -> None:
-    assert replay.TASK_ID_KEYS == (seat_names.FIELDS["task_id"], "task_id") == ("job_id", "task_id")
+    assert replay.TASK_ID_KEYS == ("task_id", seat_names.FIELDS["task_id"]) == ("task_id", "job_id")
     assert digest.HANDED_TABLES == tuple(p for pair in seat_names.TABLES.items() for p in pair)
-    assert set(replay.TASK_ID_KEYS) <= set(digest.JOB_FIELDS)
+    assert set(replay.TASK_ID_KEYS) <= set(digest.TASK_FIELDS)
 
 
 @pytest.mark.parametrize("how", ["NEW", "HALF"])
@@ -289,6 +289,5 @@ def test_the_seats_list_of_names_agrees_with_this_one() -> None:
     from records_contract import both_names
 
     outside = seat_names.FIELDS
-    assert {new: both_names.FIELDS.get(new) for new in outside} == outside
-    inside = {new: known for new, known in both_names.WORDS.items() if new in seat_names.CODES}
-    assert inside == {new: known for new, known in seat_names.CODES.items() if new != seat_names.WAITING_NEW}
+    assert {name: both_names.FIELDS.get(name) for name in outside} == outside
+    assert {name: both_names.WORDS.get(name) for name in seat_names.CODES} == seat_names.CODES

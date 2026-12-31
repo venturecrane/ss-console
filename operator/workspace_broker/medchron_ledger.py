@@ -469,7 +469,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
     # money moved. Counting every launch (the rule before 2026-09-16) charged
     # one chronology three times. Held-at-zero jobs are not debits: nothing was
     # read and nothing was spent.
-    def debits(self, window: Window, exclude_job_id: str | None = None) -> dict[str, int]:
+    def debits(self, window: Window, exclude_task_id: str | None = None) -> dict[str, int]:
         """The window's debited pages, documents and cents, in one read so the
         three can never disagree about which rows they counted. Rows group by
         `work_digest` (a NULL digest is its own group); pages and documents are
@@ -484,8 +484,8 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         group."""
         conn = self._connect()
         try:
-            if exclude_job_id:
-                row = conn.execute(_DEBITS_SQL_EXCLUDING, (window.start, window.end, exclude_job_id)).fetchone()
+            if exclude_task_id:
+                row = conn.execute(_DEBITS_SQL_EXCLUDING, (window.start, window.end, exclude_task_id)).fetchone()
             else:
                 row = conn.execute(_DEBITS_SQL, (window.start, window.end)).fetchone()
             return {"pages": int(row["pages"]), "documents": int(row["documents"]), "cents": int(row["cents"])}
@@ -496,7 +496,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         self,
         allowance: int | None,
         now: str | None = None,
-        exclude_job_id: str | None = None,
+        exclude_task_id: str | None = None,
         anchor_day: int | None = None,
         effective_from: str | None = None,
     ) -> dict[str, Any]:
@@ -523,8 +523,8 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         # the window's debit; `own_credit` is the excluded job's headroom.
         # One read of the window's debits (pages, documents and cents can then
         # never disagree about which rows they counted).
-        deb = self.debits(window, exclude_job_id)
-        pages, own_credit, credit_keys = self.credit_figures(window, deb["pages"], exclude_job_id)
+        deb = self.debits(window, exclude_task_id)
+        pages, own_credit, credit_keys = self.credit_figures(window, deb["pages"], exclude_task_id)
         extra: dict[str, Any] = {
             "unit": "pages",
             "pages_used": pages,
@@ -548,8 +548,8 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         # A redo's pages are not debited (``_DEBITS_SQL``); while it runs it may
         # read up to the delivered job's pages however spent the cycle is
         # (``medchron_redo.headroom``).
-        if exclude_job_id:
-            own_credit = max(own_credit, headroom(self, exclude_job_id))
+        if exclude_task_id:
+            own_credit = max(own_credit, headroom(self, exclude_task_id))
         remaining = max(0, allowance - pages) + own_credit
         return {
             "month": window.label,
@@ -570,7 +570,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         task_id = _ulid()
         now = _iso_utc()
         queued = dict(envelope)
-        queued["job_id"] = task_id
+        queued["task_id"] = task_id
         # Both keys, the same integer, for ONE release. The allowance is in
         # pages now; `allowance_remaining_documents` stays because the overlay's
         # pinned tool relays that key by name and an old broker restarting
@@ -730,7 +730,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         """Per client, the active job already for that person (``medchron_progress``)."""
         return medchron_progress.person_cover(self, envelope, _stale_before())
 
-    def work_twin(self, job_id: str) -> dict[str, Any] | None:
+    def work_twin(self, task_id: str) -> dict[str, Any] | None:
         """Another job carrying THIS job's work that is delivered or still live.
 
         The refusal a resume needs and `active_duplicate` does not give it
@@ -744,7 +744,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         A row with no `work_digest` cannot be compared, so it never matches;
         that fails toward allowing the resume, which is the recoverable side.
         """
-        row = self.read(job_id)
+        row = self.read(task_id)
         if row is None or not row.get("work_digest"):
             return None
         conn = self._connect()
@@ -753,7 +753,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
                 "SELECT id, state FROM medchron_tasks "
                 "WHERE work_digest = ? AND id != ? AND state != 'failed' "
                 "ORDER BY created_at DESC LIMIT 1",
-                (row["work_digest"], job_id),
+                (row["work_digest"], task_id),
             ).fetchone()
             return {"id": str(r["id"]), "state": str(r["state"])} if r is not None else None
         finally:
@@ -824,7 +824,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
 
     # -- the runner's report ----------------------------------------------
     def _apply(
-        self, conn: sqlite3.Connection, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
+        self, conn: sqlite3.Connection, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
     ) -> None:
         sets = ["state=?", "updated_at=?"]
         vals: list[Any] = [state, now]
@@ -874,10 +874,10 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
             # cycle it is recorded in (``medchron_take.debit_now``).
             sets.append("created_at=?")
             vals.append(now)
-        vals.append(job_id)
+        vals.append(task_id)
         conn.execute(f"UPDATE medchron_tasks SET {', '.join(sets)} WHERE id=?", vals)  # noqa: S608 - sets holds only the literal 'col=?' fragments built above; values are bound
 
-    def _early(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+    def _early(self, task_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any] | None:
         """A stage note, answered without a transition: it never writes
         ``state``, only one UPDATE conditioned on ``state='running'``. The
         heartbeat sends notes while the child runs, and one in flight as the
@@ -886,7 +886,7 @@ class MedchronLedger(WorkspaceRelease, StateRecord, ReplyOnce, medchron_credits.
         running; this ledger takes no write lock before reading the row."""
         if not medchron_progress.is_stage_note(state, fields):
             return None
-        return medchron_progress.apply_note(self, job_id, fields)
+        return medchron_progress.apply_note(self, task_id, fields)
 
     def _result(self, row: dict[str, Any], cur: sqlite3.Row, state: str, extra: Any) -> dict[str, Any]:
         """The row after, as it is: this lane's record never carried ``prev_state``."""

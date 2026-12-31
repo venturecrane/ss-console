@@ -20,13 +20,13 @@ from typing import Any
 HAND_FINISH_PARTIAL = "finisher_partial"
 
 
-def refuse_partial(job_id: str, row: dict[str, Any]) -> None:
+def refuse_partial(task_id: str, row: dict[str, Any]) -> None:
     """``drafting_task_resume``'s refusal of a ``finisher_partial`` job: a new
     version is on the matter, and the lane run again would file a second one
     and send a second reply."""
     if str(row.get("reason") or "").startswith(f"{HAND_FINISH_PARTIAL}:"):
         raise ValueError(
-            f"job {job_id} has a finisher filing on the matter that is not recorded; "
+            f"job {task_id} has a finisher filing on the matter that is not recorded; "
             "read the matter and record it by hand (deliver_by_smd), never drafting_task_resume"
         )
 

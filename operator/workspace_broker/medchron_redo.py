@@ -60,7 +60,7 @@ from .medchron_coverage import parse_covered
 from . import medchron_redo_handled
 from .medchron_update import client_keys
 
-#: A job id (a ULID), as the runner's ``medchron/job.py`` reads ``redo_of``.
+#: A job id (a ULID), as the runner's ``medchron/task.py`` reads ``redo_of``.
 _TASK_ID_RE = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _SHA_RE = re.compile(r"^[0-9a-f]{64}$")
@@ -97,11 +97,11 @@ def _ensure(conn: Any) -> None:
     conn.execute(CREATE_SQL)
 
 
-def remember_work(ledger: Any, job_id: str, envelope: dict[str, Any], redo: dict[str, Any] | None = None) -> None:
+def remember_work(ledger: Any, task_id: str, envelope: dict[str, Any], redo: dict[str, Any] | None = None) -> None:
     """Keep the queued envelope's work against its job id (every submit), and
     a queued redo's handled marks (``medchron_redo_handled``)."""
     if redo is not None:
-        medchron_redo_handled.record(ledger, redo, job_id)
+        medchron_redo_handled.record(ledger, redo, task_id)
     work = {k: envelope[k] for k in _WORK if k in envelope}
     work["title"] = str((envelope.get("matter") or {}).get("title") or "")
     conn = ledger._connect()
@@ -109,14 +109,14 @@ def remember_work(ledger: Any, job_id: str, envelope: dict[str, Any], redo: dict
         _ensure(conn)
         conn.execute(
             "INSERT OR REPLACE INTO medchron_task_work (task_id, matter_id, work_json) VALUES (?,?,?)",
-            (str(job_id), str(envelope["matter"]["id"]), json.dumps(work, sort_keys=True)),
+            (str(task_id), str(envelope["matter"]["id"]), json.dumps(work, sort_keys=True)),
         )
         conn.commit()
     finally:
         conn.close()
 
 
-def _kept(ledger: Any, table: str, job_id: str) -> Any:
+def _kept(ledger: Any, table: str, task_id: str) -> Any:
     """The JSON kept for ``job_id`` in ``work`` or ``units``, or None."""
     from .medchron_identity import ensure as ensure_units
 
@@ -129,7 +129,7 @@ def _kept(ledger: Any, table: str, job_id: str) -> Any:
         _ensure(conn)
         ensure_units(conn)
         conn.commit()
-        row = conn.execute(sql, (str(job_id),)).fetchone()
+        row = conn.execute(sql, (str(task_id),)).fetchone()
     finally:
         conn.close()
     return json.loads(row[0]) if row is not None else None
@@ -383,12 +383,12 @@ def in_flight(ledger: Any, old: str, excused: list[str] | None = None) -> str | 
     return live[0] if live else None
 
 
-def newer_delivery(ledger: Any, job_id: str) -> str | None:
+def newer_delivery(ledger: Any, task_id: str) -> str | None:
     """For a redo: a live delivered row for the same matter and clients created
     after the row it rebuilds (other than the redo itself), newest first, or
     None. The firm holds that one now, so the redo must not file (the runner
     holds it, ``redo_refused:not_newest``)."""
-    row = ledger.read(job_id) or {}
+    row = ledger.read(task_id) or {}
     old = ledger.read(str(row.get("redo_of") or "")) if row.get("redo_of") else None
     if old is None:
         return None
@@ -398,7 +398,7 @@ def newer_delivery(ledger: Any, job_id: str) -> str | None:
             "SELECT id FROM medchron_tasks WHERE matter_id=? AND client_keys=? AND state='delivered' "
             "AND superseded_by IS NULL AND id NOT IN (?, ?) AND (created_at > ? OR (created_at = ? AND id > ?)) "
             "ORDER BY created_at DESC, id DESC LIMIT 1",
-            (old["matter_id"], old["client_keys"], old["id"], job_id, old["created_at"], old["created_at"], old["id"]),
+            (old["matter_id"], old["client_keys"], old["id"], task_id, old["created_at"], old["created_at"], old["id"]),
         ).fetchone()
     finally:
         conn.close()
@@ -472,12 +472,12 @@ def chronology_file(row: dict[str, Any]) -> dict[str, Any] | None:
     return chron[0] if len(chron) == 1 else None
 
 
-def base(ledger: Any, job_id: str) -> dict[str, Any] | None:
+def base(ledger: Any, task_id: str) -> dict[str, Any] | None:
     """What ``redo_form`` (root) needs to prove a redo's base and its saved
     work: the matter, the clients, the documents the delivered job recorded
     reading, and the filed chronology's id and hash (None each when the row
     does not say). None for a row that does not exist."""
-    row = ledger.read(job_id)
+    row = ledger.read(task_id)
     if row is None:
         return None
     chron = chronology_file(row) or {}
@@ -504,11 +504,11 @@ def base(ledger: Any, job_id: str) -> dict[str, Any] | None:
 # -- metering, and at delivery ---------------------------------------------------
 
 
-def headroom(ledger: Any, job_id: str) -> int:
+def headroom(ledger: Any, task_id: str) -> int:
     """The pages a redo may read however spent the firm's cycle is: the
     delivered job's pages (0 for any other job). Nothing is written, and the
     redo's own pages are never debited (``medchron_ledger._DEBITS_SQL``)."""
-    row = ledger.read(job_id) or {}
+    row = ledger.read(task_id) or {}
     if not row.get("redo_of"):
         return 0
     return int((ledger.read(str(row["redo_of"])) or {}).get("pages") or 0)

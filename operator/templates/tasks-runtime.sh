@@ -21,7 +21,7 @@
 # from; the bundle build points it at the merge's checkout. PRICING_JSON, when
 # set, is copied to /opt/tasks/anthropic_pricing.json (the image COPYs it
 # there itself). TASKS_RUNTIME_OPT (default /opt) exists only so the equivalence
-# test (operator/bin/tests/test_jobs_runtime.py) can run this off a real /opt.
+# test (operator/bin/tests/test_tasks_runtime.py) can run this off a real /opt.
 # POSIX sh: the image runs it with /bin/sh, as the RUN lines it replaced did.
 set -eu
 

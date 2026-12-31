@@ -154,7 +154,7 @@ def delivered_since(conn: sqlite3.Connection, payload_json: Any, since_epoch: fl
     if not (work_kind and matter):
         return ""
     tasks = ops_concern.delivered_tasks(conn, work_kind, matter, since=_iso(since_epoch))
-    return f"{work_kind} job {tasks[-1]['job_id']}" if tasks else ""
+    return f"{work_kind} job {tasks[-1]['task_id']}" if tasks else ""
 
 
 def answered_by(

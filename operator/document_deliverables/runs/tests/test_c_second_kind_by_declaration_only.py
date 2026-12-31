@@ -77,20 +77,20 @@ def tree_digest(root: Path) -> dict[str, str]:
     }
 
 
-def _run_to_end(rt: Runtime, job_id: int) -> str:
+def _run_to_end(rt: Runtime, task_id: int) -> str:
     runner = Runner(rt)
     runner.start()
     deadline = time.monotonic() + DEADLINE_S
     try:
         while time.monotonic() < deadline:
             runner.tick()
-            state = str(store.job(rt.store.conn, job_id)["state"])
+            state = str(store.task(rt.store.conn, task_id)["state"])
             if state in ("finished", "could_not", "stopped", "waiting_help") and runner.idle():
                 return state
             runner.wait_io(0.02)
     finally:
         runner.close()
-    raise AssertionError(f"job {job_id} did not end in {DEADLINE_S}s")
+    raise AssertionError(f"job {task_id} did not end in {DEADLINE_S}s")
 
 
 def test_a_new_kind_runs_with_no_edit_to_the_runner(tmp_path: Path) -> None:
@@ -103,7 +103,7 @@ def test_a_new_kind_runs_with_no_edit_to_the_runner(tmp_path: Path) -> None:
     registry = Registry([REFERENCE_KINDS, extra])
     assert registry.refused == [] and "tally" in registry.names() and "quick_answer" in registry.names()
     rt = Runtime(Store(tmp_path / "state.db"), registry, standin_ports(tmp_path / "standins.db"), tmp_path)
-    job_id = intake.submit(
+    task_id = intake.submit(
         rt.store,
         registry,
         kind="tally",
@@ -112,7 +112,7 @@ def test_a_new_kind_runs_with_no_edit_to_the_runner(tmp_path: Path) -> None:
         reply_to="someone",
         now=rt.now(),
     )
-    assert _run_to_end(rt, job_id) == "finished"
+    assert _run_to_end(rt, task_id) == "finished"
 
     acts = rt.store.conn.execute("SELECT verb, state, payload_json FROM effects WHERE act = 'act'").fetchall()
     assert [(a[0], a[1], json.loads(a[2])) for a in acts] == [("post_tally", "confirmed", {"count": 3})]

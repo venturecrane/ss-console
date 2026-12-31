@@ -147,7 +147,7 @@ def test_the_bars_own_program_holds_the_one_kind_it_measures(own: Stand, ending:
     made = bar.chronology(bar.MEASURED)
     covered = {"covered": {"covered": ["f-1"], "uncovered": []}, "read": [{"file_id": "f-1", "pages": [1]}]}
     bar.recipe(own.row_home, 1, ending, None if ending else made, record=covered)
-    own.seat.rows[ROW]["envelope"] = {"lane": "medchron"}
+    own.seat.rows[ROW]["envelope"] = {"work_kind": "medchron"}
     own.judged(0, "")
     run = f"import runpy, sys; sys.path[:0] = {sys.path}; runpy.run_module('document_deliverables.support.result_bar', None, '__main__')"
     own.settings["ready_made"][0]["accept"] = ["{python}", "-c", run, "{home_root}/{row}"]

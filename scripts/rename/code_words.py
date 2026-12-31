@@ -3,7 +3,8 @@
 A name changes only when code alone holds it. A name also written as text anywhere (a key, a column, a flag, a
 patched path, SQL, a setting, a shell script), or that a folder left for another piece may reach, is reported and
 kept: a stored row or a program on another version may still say it. A word of a sentence is not such text: messages
-and comments are read and changed by hand. Deleted in slice F.
+and comments are read and changed by hand. ``own_names.py`` then takes the names this one keeps (slice F1), and finds a
+program that asks a store for something by the name it had before. Deleted in slice F2.
 
     python3 scripts/rename/code_words.py            # what would change, and why the rest is kept
     python3 scripts/rename/code_words.py --apply
@@ -506,9 +507,13 @@ def main() -> int:
     if args.apply:
         for path in files:
             (root / path).write_text(wanted[path])
-    left = gone(*python_files(root), meanings) if args.check else []
+    import own_names  # noqa: PLC0415 - it reads this file
+
+    own = own_names.run(root, args.apply)  # the program's own names, and the stored ones it asks for
+    print(f"{len(own)} of the program's own to change")
+    left = [f"{path}: would change" for path in files] + own + gone(*python_files(root), meanings) if args.check else []
     print("\n".join(left), end="\n" if left else "")
-    return 1 if args.check and (files or left) else 0
+    return 1 if left else 0
 
 
 if __name__ == "__main__":

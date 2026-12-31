@@ -94,7 +94,7 @@ def recipe_seat(seat: Any, out: Path) -> Any:
     from document_deliverables.support.dry_sitting import DrySeat
 
     class RecipeSeat(DrySeat):
-        def dry_chron_approve_standing(self, job: str, need: int, pages: int, left: int) -> dict[str, Any]:
+        def dry_chron_approve_standing(self, task: str, need: int, pages: int, left: int) -> dict[str, Any]:
             return {"ok": False, "error": "recipe_keeps_the_allowance"}
 
     return RecipeSeat(seat, out)
@@ -299,11 +299,11 @@ METERED = "SELECT COALESCE(SUM(spent + presumed), 0) FROM runs"
 RESERVED = "SELECT COALESCE(SUM(spent + presumed + reserved), 0) FROM runs"
 
 
-def spent_usd(job_home: Path, *, reserved: bool = False) -> float:
+def spent_usd(task_home: Path, *, reserved: bool = False) -> float:
     from document_deliverables.runs.core import store
 
     total = 0
-    for db in sorted((job_home / "state").glob("*/state.db")):
+    for db in sorted((task_home / "state").glob("*/state.db")):
         st = store.Store(db)
         try:
             total += int(st.conn.execute(RESERVED if reserved else METERED).fetchone()[0])
@@ -325,24 +325,24 @@ def _close(home: Path, given: Path, end: str, *, died: bool) -> str:
     from document_deliverables.support.lead_spend import by_model
     from document_deliverables.support.prepare_reads import matter_side, settle, spent_on_file
 
-    job_home = matter_side(home) / FOLDER / given.stem
+    task_home = matter_side(home) / FOLDER / given.stem
     before = _resume_of(home, given.stem)["paid_before"] if (home / FOLDER / given.stem / RESUME).exists() else 0.0
-    paid = max(0.0, spent_usd(job_home, reserved=died) - before)
+    paid = max(0.0, spent_usd(task_home, reserved=died) - before)
     (home / FOLDER / given.stem).mkdir(parents=True, exist_ok=True)
     keep = False
     if not end.startswith("done "):
         (home / FOLDER / given.stem / WHY).write_text(
-            json.dumps(why(job_home), indent=1, default=str), encoding="utf-8"
+            json.dumps(why(task_home), indent=1, default=str), encoding="utf-8"
         )
-        if stepped_in(job_home):
+        if stepped_in(task_home):
             end = f"failed:step_in:{end.removeprefix('failed:')}"
-        keep = resumable(home, job_home)
+        keep = resumable(home, task_home)
     whole = side_run.limit(given) if died and not keep else 0.0
-    split = by_model(sorted(job_home.rglob("usage-ledger.jsonl")))  # read before the job home may go
+    split = by_model(sorted(task_home.rglob("usage-ledger.jsonl")))  # read before the job home may go
     settle(given, max(paid, whole, spent_on_file(given) or 0.0), split)
     (home / FOLDER / given.stem / ENDING).write_text(end, encoding="utf-8")
     if not keep:
-        shutil.rmtree(job_home, ignore_errors=True)
+        shutil.rmtree(task_home, ignore_errors=True)
     if settled(home):  # the row was settled while this run held it (seat_home drop_matter_side left it to us)
         shutil.rmtree(matter_side(home), ignore_errors=True)
     return end
@@ -369,7 +369,7 @@ def run(seat: Any, home: Path, row: dict[str, Any], rest: list[str]) -> str:
 
 
 def _drive(seat: Any, home: Path, row: dict[str, Any], rest: list[str], given: Path) -> str:
-    from document_deliverables.support import seat_chron_job, seat_job, side_run, sitting
+    from document_deliverables.support import seat_chron_task, seat_task, side_run, sitting
     from document_deliverables.support.dry_sitting import SYNTHETIC
     from document_deliverables.support.prepare_reads import matter_side
     from document_deliverables.support.worker_cli import walled
@@ -382,7 +382,7 @@ def _drive(seat: Any, home: Path, row: dict[str, Any], rest: list[str], given: P
     out, side, unit = home / FOLDER / given.stem, matter_side(home) / FOLDER, _client(found[0])
     out.mkdir(parents=True, exist_ok=True)
     (out / UNIT).write_text(unit, encoding="utf-8")
-    job_home, seen, began = side / given.stem, set(), time.monotonic()
+    task_home, seen, began = side / given.stem, set(), time.monotonic()
     kept = _kept(home, unit, mine=given.stem)
     if kept and (changed := _changed(seat, row, home, kept)):
         if changed != CHANGED:
@@ -395,23 +395,23 @@ def _drive(seat: Any, home: Path, row: dict[str, Any], rest: list[str], given: P
             return "refused:over_cap"  # nothing started, the kept run untouched
         resume = {"origin": was["origin"], "cap_usd": was["cap_usd"], "paid_before": paid}
         (out / RESUME).write_text(json.dumps(resume), encoding="utf-8")  # before anything is paid
-        (side / kept).rename(job_home)
+        (side / kept).rename(task_home)
         (home / FOLDER / kept / RESUMED).write_text(given.stem, encoding="utf-8")
         (home / FOLDER / kept / TOLD).touch()
-        clear_work_failed(job_home, given.stem)
+        clear_work_failed(task_home, given.stem)
     else:
         resume = {"origin": given.stem, "cap_usd": round(side_run.limit(given), 2), "paid_before": 0.0}
         (out / RESUME).write_text(json.dumps(resume), encoding="utf-8")
     env = {"matter": {"id": str(row["matter_id"]), "number": str(row.get("matter_number") or ""), "title": ""},
            "units": found, "request_ref": str(row.get("request_ref") or ""), "cap_usd": resume["cap_usd"]}  # fmt: skip
-    job = f"{SYNTHETIC}-{resume['origin']}-{home.name}"
+    task = f"{SYNTHETIC}-{resume['origin']}-{home.name}"
     while True:  # one wall for every sitting together, as one seat sitting has
-        if time.monotonic() >= began + seat_job.WALL_S - sitting.PAUSE_BEFORE_S:
+        if time.monotonic() >= began + seat_task.WALL_S - sitting.PAUSE_BEFORE_S:
             return "failed:deadline"
-        end = seat_chron_job.run_chron(
-            job, home=job_home, seat=recipe_seat(seat, out), envelope=env,
-            make_worker=lambda: walled(deadline=began + seat_job.WALL_S - seat_job.DELIVER_MARGIN_S),
-            pause_at=began + seat_job.WALL_S - sitting.PAUSE_BEFORE_S,
+        end = seat_chron_task.run_chron(
+            task, home=task_home, seat=recipe_seat(seat, out), envelope=env,
+            make_worker=lambda: walled(deadline=began + seat_task.WALL_S - seat_task.DELIVER_MARGIN_S),
+            pause_at=began + seat_task.WALL_S - sitting.PAUSE_BEFORE_S,
         )  # fmt: skip
         if not end.startswith("continue:"):
             break

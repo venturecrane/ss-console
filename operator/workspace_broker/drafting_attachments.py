@@ -7,7 +7,7 @@ one in the court's caption on the firm's paper (ss-console
 ``drafting_task_submit`` reads the attachments of the request email itself
 (the turn's verified origin, never a file the model names) and sends their
 bytes in the envelope; this module is the broker's check of that field, and
-the runner checks it again (``drafting/job.py``) before it reads a byte.
+the runner checks it again (``drafting/task.py``) before it reads a byte.
 
 Shape, each entry exactly::
 

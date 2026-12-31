@@ -39,7 +39,7 @@ from test_reply_binding import (
     FakeMailbox,
     _ack_in_thread,
     _call,
-    _job,
+    _task,
     _litigation_task,
     _negotiation_notice,
     _note,
@@ -83,7 +83,7 @@ def test_the_status_list_names_its_folder_files_and_counts_exactly() -> None:
             ("printout_pdf", "Court dates 11-04-26.pdf"),
         ),
     }
-    assert fixed_wording.render("litigation_job", row) == [
+    assert fixed_wording.render("litigation_task", row) == [
         'The litigation status list is filed in the firm\'s Operator Library, folder "Litigation Status", as '
         '"Litigation status 11-04-26.xlsx". The same list, one sheet per case for printing, is filed beside it as '
         '"Litigation status by case 11-04-26.xlsx". A printable PDF of every case\'s court dates, with the source '
@@ -104,7 +104,7 @@ def test_a_value_the_row_lacks_omits_its_sentence_never_a_gap() -> None:
         "flags_new": None,
         "delivery_json": _files(("workbook", "List.xlsx")),
     }
-    (text,) = fixed_wording.render("litigation_job", row)
+    (text,) = fixed_wording.render("litigation_task", row)
     assert text == (
         'The litigation status list is filed in the firm\'s Operator Library as "List.xlsx".\n\n'
         "Matters covered: 12.\n\nNothing has been sent to anyone outside the firm."
@@ -120,7 +120,7 @@ def test_the_deadlines_report_carries_each_count_under_its_exact_label_and_both_
         "counts_json": json.dumps({"matters_read": 601, "litigation": 176, "dates_ahead": 9, "tasks_overdue": 0}),
         "delivery_json": _files(("workbook", "Deadlines 11-04-26.xlsx"), ("statute", "Statute 11-04-26.xlsx")),
     }
-    (text,) = fixed_wording.render("litigation_job", row)
+    (text,) = fixed_wording.render("litigation_task", row)
     assert text == (
         'Filed in the firm\'s Operator Library, folder "Deadlines": "Deadlines 11-04-26.xlsx" and '
         '"Statute 11-04-26.xlsx".\n\nOpen and Pending matters read: 601.\nIn litigation: 176.\n\n'
@@ -147,11 +147,11 @@ def test_a_staff_reassignment_names_the_requests_people() -> None:
         ),
         "counts_json": json.dumps({"cases_moved": 41, "tasks_moved": 109}),
     }
-    assert fixed_wording.render("litigation_job", row) == [
+    assert fixed_wording.render("litigation_task", row) == [
         "Cases moved from Pat Doe and Sam to Dana Roe: 41. Open tasks moved with them: 109."
     ]
     nothing = {**row, "counts_json": json.dumps({"cases_moved": 0, "cases_skipped": 2})}
-    assert fixed_wording.render("litigation_job", nothing)[0].startswith("No case was changed. Cases on the list left")
+    assert fixed_wording.render("litigation_task", nothing)[0].startswith("No case was changed. Cases on the list left")
 
 
 def test_a_staff_reassignment_counts_the_calendar_events_it_moved_and_left() -> None:
@@ -163,12 +163,12 @@ def test_a_staff_reassignment_counts_the_calendar_events_it_moved_and_left() -> 
         "counts_json": json.dumps({"cases_moved": 3, "tasks_moved": 5, "events_moved": 27,
                                    "events_outside_scope": 4, "events_naming_from": 31}),
     }  # fmt: skip
-    (text,) = fixed_wording.render("litigation_job", row)
+    (text,) = fixed_wording.render("litigation_task", row)
     assert "Open tasks moved with them: 5. Upcoming calendar events moved: 27." in text
     assert "Upcoming calendar events left as they were because they are not on the cases in this request: 4." in text
     assert "31" not in text
     quiet = {**row, "counts_json": json.dumps({"cases_moved": 3, "tasks_moved": 5})}
-    assert "calendar" not in fixed_wording.render("litigation_job", quiet)[0]
+    assert "calendar" not in fixed_wording.render("litigation_task", quiet)[0]
 
 
 def test_the_discovery_breakdown_names_its_two_files_and_the_declined_count() -> None:
@@ -179,7 +179,7 @@ def test_the_discovery_breakdown_names_its_two_files_and_the_declined_count() ->
         "counts_json": json.dumps({"d12_declined": 2, "d12_read": 30}),
         "delivery_json": _files(("discovery_workbook", "Discovery.xlsx"), ("printout_pdf", "Discovery.pdf")),
     }
-    (text,) = fixed_wording.render("litigation_job", row)
+    (text,) = fixed_wording.render("litigation_task", row)
     assert 'breakdown is filed in the firm\'s Operator Library, folder "Litigation Status", as "Discovery.xlsx"' in text
     assert 'Its print-out is filed beside it as "Discovery.pdf".' in text
     assert "because the reading service declined them: 2." in text and "30" not in text
@@ -191,22 +191,22 @@ ALLOWANCE = {"authored": True, "unit": "pages", "remaining": 4210, "month": "the
 def test_a_chronology_states_its_counts_and_the_allowance_the_broker_read() -> None:
     row = {"state": "delivered", "matter_number": "900201", "documents": 48, "pages": 790, "delivery_json": "{}"}
     reads = {"allowance": ALLOWANCE, "job_pages_credited": 40}
-    assert fixed_wording.render("medchron_job", row, reads) == [
+    assert fixed_wording.render("medchron_task", row, reads) == [
         "The medical chronology for matter 900201 is filed on the matter, in its own folder. Documents read: 48. "
         "Pages: 790.\n\nThis delivery used 750 pages; 4210 pages remain for the cycle ending Dec 14."
     ]
     # No allowance read (unauthored, unreadable): its sentence is left out.
-    assert "remain" not in fixed_wording.render("medchron_job", row)[0]
+    assert "remain" not in fixed_wording.render("medchron_task", row)[0]
     unauthored = {"allowance": {"authored": False}, "job_pages_credited": 0}
-    assert "remain" not in fixed_wording.render("medchron_job", row, unauthored)[0]
+    assert "remain" not in fixed_wording.render("medchron_task", row, unauthored)[0]
 
 
 def test_a_joint_chronology_and_an_update_lead_with_what_is_true() -> None:
     base = {"state": "delivered", "matter_number": "900201", "documents": 3, "pages": 9}
     joint = {**base, "delivery_json": json.dumps({"folders": ["f1", "f2"]})}
     update = {**base, "delivery_json": json.dumps({"replaced": {"old": "x"}})}
-    assert "one per client, each in its own folder: 2 in all." in fixed_wording.render("medchron_job", joint)[0]
-    assert "earlier version of the document was replaced" in fixed_wording.render("medchron_job", update)[0]
+    assert "one per client, each in its own folder: 2 in all." in fixed_wording.render("medchron_task", joint)[0]
+    assert "earlier version of the document was replaced" in fixed_wording.render("medchron_task", update)[0]
 
 
 def test_an_already_current_update_lists_each_kind_in_the_skills_words() -> None:
@@ -217,7 +217,7 @@ def test_an_already_current_update_lists_each_kind_in_the_skills_words() -> None
         "review_file": "Records review.docx",
     }
     row = {"state": "delivered", "matter_number": "900201", "delivery_json": json.dumps({"already_current": summary})}
-    (text,) = fixed_wording.render("medchron_job", row, {"allowance": ALLOWANCE, "job_pages_credited": 0})
+    (text,) = fixed_wording.render("medchron_task", row, {"allowance": ALLOWANCE, "job_pages_credited": 0})
     assert text.startswith(
         "The chronology for matter 900201 already includes these records. Of the 5 files named (and the 1 found "
         "inside them), none adds a visit:\n\nBilling pages only: 4.\nExact copies of files already read: 2.\n\n"
@@ -231,7 +231,7 @@ def test_a_file_read_with_nothing_new_is_never_said_to_be_read_in_full() -> None
     words now say it was read and adds nothing, without claiming every page."""
     summary = {"requested": 1, "files": 1, "by_reason": {"read_no_new_visit": {"files": 1, "pages": 681}}}
     row = {"state": "delivered", "matter_number": "900201", "delivery_json": json.dumps({"already_current": summary})}
-    (text,) = fixed_wording.render("medchron_job", row, {"allowance": ALLOWANCE, "job_pages_credited": 0})
+    (text,) = fixed_wording.render("medchron_task", row, {"allowance": ALLOWANCE, "job_pages_credited": 0})
     assert text.endswith("none adds a visit:\n\nRead; no visit or finding the chronology does not already list: 1.")
     assert "in full" not in text
 
@@ -239,14 +239,14 @@ def test_a_file_read_with_nothing_new_is_never_said_to_be_read_in_full() -> None
 def test_a_demand_names_where_it_is_and_asks_the_one_question_only_with_a_list() -> None:
     files = _files(("demand", "Demand.Doe.docx"), ("gap_audit", "Gap Audit.docx"))
     row = {"state": "delivered", "matter_number": "900201", "matter_id": MATTER, "file_to_matter_id": MATTER}
-    (text,) = fixed_wording.render("demand_job", {**row, "delivery_json": files})
+    (text,) = fixed_wording.render("demand_task", {**row, "delivery_json": files})
     assert "filed in its dated folder in the client matter" in text and '"Demand.Doe.docx"' in text
     assert text.endswith("I'll prepare the orders for your OK first.")
     library = {**row, "file_to_matter_id": "library-id", "delivery_json": _files(("demand", "Demand.Doe.docx"))}
-    (text,) = fixed_wording.render("demand_job", library)
+    (text,) = fixed_wording.render("demand_task", library)
     assert "the firm's library matter, not the client matter" in text and "order" not in text
     covered = {**row, "delivery_json": json.dumps({"files": [], "coverage_report": True})}
-    assert fixed_wording.render("demand_job", covered) == [
+    assert fixed_wording.render("demand_task", covered) == [
         "No demand was drafted for matter 900201: the file cannot carry a demand yet. Nothing has been sent to "
         "anyone outside the firm."
     ]
@@ -254,18 +254,18 @@ def test_a_demand_names_where_it_is_and_asks_the_one_question_only_with_a_list()
 
 def test_a_held_demand_or_document_never_relays_the_reason() -> None:
     held = {"state": "held", "matter_number": "900201", "reason": "the job files to matter X; refused"}
-    assert fixed_wording.render("demand_job", held) == [
+    assert fixed_wording.render("demand_task", held) == [
         "The demand for matter 900201 is not drafted yet. Nothing is needed from you."
     ]
     needs = {**held, "reason": "request_incomplete: the request is missing what the draft needs: the deponent's name"}
-    assert fixed_wording.render("drafting_job", needs) == [
+    assert fixed_wording.render("drafting_task", needs) == [
         "The document for matter 900201 is not drafted yet. The request is missing what the draft needs: the "
         "deponent's name."
     ]
     # The held words still render; since 2026-11-06 the bind refuses a held
     # drafting job before they could be sent (stop_note, Captain).
     ours = {**held, "reason": "destination_mismatch: the matter id does not carry matter number 900201"}
-    assert fixed_wording.render("drafting_job", ours)[0].endswith("not drafted yet. Nothing is needed from you.")
+    assert fixed_wording.render("drafting_task", ours)[0].endswith("not drafted yet. Nothing is needed from you.")
 
 
 def test_a_drafted_document_lists_its_markers_and_caption_findings_as_recorded() -> None:
@@ -285,13 +285,13 @@ def test_a_drafted_document_lists_its_markers_and_caption_findings_as_recorded()
         "file_to_matter_id": MATTER,
         "delivery_json": json.dumps(delivery),
     }
-    (text,) = fixed_wording.render("drafting_job", row)
+    (text,) = fixed_wording.render("drafting_task", row)
     assert 'ready for attorney review: "Brief.docx". The attorney notes are filed beside it as "Notes.docx".' in text
     assert 'For the attorney, marked in the draft: "settlement authority".\n' in text
     assert "Not in the file" not in text
     assert "verification" not in text
     responses = {**row, "document_class": "discovery_response"}
-    assert "The verification is left for the client to sign." in fixed_wording.render("drafting_job", responses)[0]
+    assert "The verification is left for the client to sign." in fixed_wording.render("drafting_task", responses)[0]
     assert 'Case number: the court paper says "23CV1"; the practice-management record says "23CV10".' in text
 
 
@@ -307,7 +307,7 @@ def test_several_drafted_files_are_named_in_the_plural() -> None:
         "file_to_matter_id": MATTER,
         "delivery_json": json.dumps({"files": files}),
     }
-    (text,) = fixed_wording.render("drafting_job", row)
+    (text,) = fixed_wording.render("drafting_task", row)
     assert text.startswith("The documents for matter 900201 are filed in the client matter")
     assert 'review: "A.docx" and "B.docx". The attorney notes are filed beside them as "Notes.docx".' in text
 
@@ -328,7 +328,7 @@ def test_a_planned_set_says_who_it_covers_in_the_planners_words_and_nothing_else
         "file_to_matter_id": MATTER,
         "delivery_json": json.dumps({"files": files, "coverage": [*covered, "Call us about the rest."]}),
     }
-    (text,) = fixed_wording.render("drafting_job", row)
+    (text,) = fixed_wording.render("drafting_task", row)
     assert "\n\n" + "\n".join(covered) + "\n\n" in text
     assert "Call us" not in text and text.index("Set 2 - GAMMA") < text.index("This covers")
 
@@ -355,7 +355,7 @@ def test_a_response_task_lists_every_served_set_as_filed_or_being_prepared_by_us
         "document_class": "discovery_response",
         "delivery_json": json.dumps(delivery),
     }
-    (text,) = fixed_wording.render("drafting_job", row)
+    (text,) = fixed_wording.render("drafting_task", row)
     assert (
         "The responses to each set of discovery served on this matter:\n"
         f'{srog}: filed as "A.docx".\n'
@@ -364,7 +364,7 @@ def test_a_response_task_lists_every_served_set_as_filed_or_being_prepared_by_us
     ) in text
     assert "—" not in text and "smd" not in text and "drafted_by" not in text
     plain = {**row, "delivery_json": json.dumps({"files": delivery["files"]})}
-    assert "served on this matter" not in fixed_wording.render("drafting_job", plain)[0]
+    assert "served on this matter" not in fixed_wording.render("drafting_task", plain)[0]
 
 
 def test_a_held_paper_that_may_not_be_ours_to_answer_is_named_for_review_never_promised() -> None:
@@ -390,7 +390,7 @@ def test_a_held_paper_that_may_not_be_ours_to_answer_is_named_for_review_never_p
         "document_class": "discovery_response",
         "delivery_json": json.dumps(delivery),
     }
-    (text,) = fixed_wording.render("drafting_job", row)
+    (text,) = fixed_wording.render("drafting_task", row)
     assert f'We are reviewing "Our Responses.pdf" before any response: {reason}\n' in text
     assert "being prepared" not in text
 
@@ -426,19 +426,19 @@ def test_a_held_set_the_firm_is_not_told_of_says_nothing_in_the_reply() -> None:
         "document_class": "discovery_response",
         "delivery_json": json.dumps(delivery),
     }
-    (text,) = fixed_wording.render("drafting_job", row)
+    (text,) = fixed_wording.render("drafting_task", row)
     assert 'Responses to Special Interrogatories, Set One: filed as "A.docx".' in text
     assert "Form Interrogatories" not in text and "x.pdf" not in text and "SMD" not in text
     only_held = {**delivery, "served_sets": delivery["served_sets"][1:]}
-    (text2,) = fixed_wording.render("drafting_job", {**row, "delivery_json": json.dumps(only_held)})
+    (text2,) = fixed_wording.render("drafting_task", {**row, "delivery_json": json.dumps(only_held)})
     assert "served on this matter" not in text2  # no heading over nothing
 
 
 def test_a_notice_and_a_note_are_their_recorded_words_and_the_sign_off() -> None:
     notice = {"state": "delivered", "notice": True, "text": "New offer on matter 200123: $25,000."}
-    assert fixed_wording.render("negotiation_job", notice) == ["New offer on matter 200123: $25,000.\n\nThanks,"]
-    assert fixed_wording.render("negotiation_job", {**notice, "notice": False}) == []
-    assert fixed_wording.render("note_job", {"state": "delivered", "text": "Hi,\n\nFiled.\n"}) == [
+    assert fixed_wording.render("negotiation_task", notice) == ["New offer on matter 200123: $25,000.\n\nThanks,"]
+    assert fixed_wording.render("negotiation_task", {**notice, "notice": False}) == []
+    assert fixed_wording.render("note_task", {"state": "delivered", "text": "Hi,\n\nFiled.\n"}) == [
         "Hi,\n\nFiled.\n\nThanks,"
     ]
 
@@ -446,7 +446,7 @@ def test_a_notice_and_a_note_are_their_recorded_words_and_the_sign_off() -> None
 def test_a_failed_or_unfinished_row_renders_nothing() -> None:
     for kind in fixed_wording.KIND_WORK_KIND:
         for state in ("failed", "running", "queued"):
-            if kind not in ("note_job",):
+            if kind not in ("note_task",):
                 assert fixed_wording.render(kind, {"state": state, "text": "x"}) == [], (kind, state)
 
 
@@ -456,7 +456,7 @@ def test_a_failed_or_unfinished_row_renders_nothing() -> None:
 def _deliver_demand(tmp_path: Path) -> str:
     from workspace_broker.demand_ledger import DemandLedger
 
-    task = _job(tmp_path, ["running"])
+    task = _task(tmp_path, ["running"])
     files = [
         {"role": "demand", "name": "Demand.Doe.docx", "size": 10},
         {"role": "gap_audit", "name": "Gap Audit.docx", "size": 10},
@@ -474,7 +474,7 @@ def test_a_delivered_demand_in_other_words_is_refused_and_the_exact_text_sends_o
     task = _deliver_demand(tmp_path)
     box = FakeMailbox()
     _ack_in_thread(box)
-    binding = {"kind": "demand_job", "job_id": task}
+    binding = {"kind": "demand_task", "task_id": task}
     bound = _call(_broker(tmp_path, box), "msgraph_reply_bind", binding)
     (text,) = bound["fixed_wording"]
     assert '"Demand.Doe.docx"' in text and "Gap Audit" in text
@@ -493,7 +493,7 @@ def test_a_delivered_demand_in_other_words_is_refused_and_the_exact_text_sends_o
 def test_a_notice_reworded_or_rounded_is_refused(tmp_path: Path) -> None:
     _task_id, notice = _negotiation_notice(tmp_path)
     box = FakeMailbox()
-    binding = {"kind": "negotiation_job", "job_id": notice}
+    binding = {"kind": "negotiation_task", "task_id": notice}
     bound = _call(_broker(tmp_path, box, NEG_YAML), "msgraph_reply_bind", binding)
     assert bound["fixed_wording"] == ["New offer on matter 200123.\n\nThanks,"]
     with pytest.raises(BindingRefused):
@@ -511,7 +511,7 @@ def test_a_notice_reworded_or_rounded_is_refused(tmp_path: Path) -> None:
 def test_a_note_with_a_word_added_is_refused(tmp_path: Path) -> None:
     note = _note(tmp_path)
     box = _note_box()
-    binding = {"kind": "note_job", "job_id": note}
+    binding = {"kind": "note_task", "task_id": note}
     with pytest.raises(BindingRefused):
         _call(_broker(tmp_path, box), "msgraph_reply_bound", binding, payload={"comment": "Filed.\n\nThanks, SMD"})
     assert box.replies() == []
@@ -568,8 +568,8 @@ def test_the_chronology_reply_states_what_medchron_allowance_answers(tmp_path: P
     _ack_in_thread(box)
     broker = _medchron_broker(tmp_path, box)
     state = broker.medchron.allowance_state()
-    status = _call(broker, "medchron_task_status", {}, job_id=task)
-    bound = _call(broker, "msgraph_reply_bind", {"kind": "medchron_job", "job_id": task})
+    status = _call(broker, "medchron_task_status", {}, task_id=task)
+    bound = _call(broker, "msgraph_reply_bind", {"kind": "medchron_task", "task_id": task})
     expected = f"This delivery used 300 pages; {state['remaining']} pages remain for {state['month']}."
     assert bound["fixed_wording"][0].endswith(expected) and state["remaining"] == 700
     assert status["job"]["reply_text"] == bound["fixed_wording"][0]
@@ -595,15 +595,15 @@ def _litigation_broker(tmp_path: Path):
 def test_the_litigation_status_read_carries_the_bind_text(tmp_path: Path) -> None:
     task = _litigation_task(tmp_path, ["running", "delivered"])
     broker = _litigation_broker(tmp_path)
-    status = _call(broker, "litigation_task_status", {}, job_id=task)
-    bound = _call(broker, "msgraph_reply_bind", {"kind": "litigation_job", "job_id": task})
+    status = _call(broker, "litigation_task_status", {}, task_id=task)
+    bound = _call(broker, "msgraph_reply_bind", {"kind": "litigation_task", "task_id": task})
     assert status["job"]["reply_text"] == bound["fixed_wording"][0]
     assert 'folder "Litigation Status"' in status["job"]["reply_text"]
 
 
 def test_a_failed_task_status_carries_no_reply_text(tmp_path: Path) -> None:
     task = _litigation_task(tmp_path, ["failed"])
-    status = _call(_litigation_broker(tmp_path), "litigation_task_status", {}, job_id=task)
+    status = _call(_litigation_broker(tmp_path), "litigation_task_status", {}, task_id=task)
     assert "reply_text" not in status["job"] and "reply_texts" not in status["job"]
 
 
@@ -638,7 +638,7 @@ def test_a_broker_with_no_audit_ledger_renders_nothing_and_opens_no_ledger(tmp_p
     monkeypatch.chdir(tmp_path)
     broker = _broker(tmp_path, FakeMailbox())
     broker.audit_db_path = None
-    assert reply_text.texts_for(broker, "litigation_job", "01M5ABCDEFGHJKMNPQRSTVWXYZ") == []
+    assert reply_text.texts_for(broker, "litigation_task", "01M5ABCDEFGHJKMNPQRSTVWXYZ") == []
     assert not (tmp_path / "None").exists()
 
 
@@ -660,11 +660,11 @@ def _paragraphs(plain: str) -> str:
 
 def test_a_numbered_list_sent_as_html_is_the_approved_wording() -> None:
     row = {"text": LIST_NOTE}
-    fixed_wording.check("note_job", row, "", LIST_HTML)
-    fixed_wording.check("note_job", row, LIST_NOTE + "\n\nThanks,", "")
-    fixed_wording.check("note_job", row, "", _paragraphs(LIST_NOTE))
+    fixed_wording.check("note_task", row, "", LIST_HTML)
+    fixed_wording.check("note_task", row, LIST_NOTE + "\n\nThanks,", "")
+    fixed_wording.check("note_task", row, "", _paragraphs(LIST_NOTE))
     # a list item that keeps its marker as text is the same item
-    fixed_wording.check("note_job", row, "", LIST_HTML.replace("<li>The index", "<li>2. The index"))
+    fixed_wording.check("note_task", row, "", LIST_HTML.replace("<li>The index", "<li>2. The index"))
 
 
 @pytest.mark.parametrize(
@@ -694,7 +694,7 @@ def test_a_marker_is_dropped_only_where_the_approved_line_has_that_marker(approv
     list item on a line the approved text numbers; a changed or dropped
     "250." at a line's start is a changed word."""
     with pytest.raises(fixed_wording.FixedWordingRefused):
-        fixed_wording.check("note_job", {"text": approved}, sent_text, sent_html)
+        fixed_wording.check("note_task", {"text": approved}, sent_text, sent_html)
 
 
 @pytest.mark.parametrize(
@@ -708,16 +708,16 @@ def test_a_marker_is_dropped_only_where_the_approved_line_has_that_marker(approv
 def test_a_real_word_difference_in_a_listed_note_still_differs(html: str) -> None:
     """FALSIFIER: normalizing the list must not hide a change in the words."""
     with pytest.raises(fixed_wording.FixedWordingRefused):
-        fixed_wording.check("note_job", {"text": LIST_NOTE}, "", html)
+        fixed_wording.check("note_task", {"text": LIST_NOTE}, "", html)
 
 
 def test_a_number_that_is_not_a_list_marker_still_counts() -> None:
     """Only a 1 to 3 digit marker with its dot or bracket is dropped: a year at
     a line's start is a word like any other."""
     note = "Hi,\n\n2019 records are filed."
-    fixed_wording.check("note_job", {"text": note}, note + "\n\nThanks,", "")
+    fixed_wording.check("note_task", {"text": note}, note + "\n\nThanks,", "")
     with pytest.raises(fixed_wording.FixedWordingRefused):
-        fixed_wording.check("note_job", {"text": note}, "Hi,\n\nrecords are filed.\n\nThanks,", "")
+        fixed_wording.check("note_task", {"text": note}, "Hi,\n\nrecords are filed.\n\nThanks,", "")
 
 
 def _forms_row(files: list[dict[str, str]]) -> dict[str, object]:
@@ -731,17 +731,17 @@ def test_a_filed_court_form_is_named_in_its_own_sentence_never_as_house_style() 
     firm's house style"; it counts with the drafts for "it" or "them"."""
     form = {"role": "form", "name": "Form Interrogatories, Set One - SAM DRIVER.pdf"}
     notes = {"role": "attorney_notes", "name": "Check before serving.docx"}
-    (alone,) = fixed_wording.render("drafting_job", _forms_row([form, notes]))
+    (alone,) = fixed_wording.render("drafting_task", _forms_row([form, notes]))
     assert alone.startswith("The form interrogatories for matter 900201 are filed in the client matter, on the firm")
     assert '"Form Interrogatories, Set One - SAM DRIVER.pdf"' in alone and "house style" not in alone
     assert 'The attorney notes are filed beside it as "Check before serving.docx".' in alone
-    (both,) = fixed_wording.render("drafting_job", _forms_row([{"role": "draft", "name": "Set 1.docx"}, form, notes]))
+    (both,) = fixed_wording.render("drafting_task", _forms_row([{"role": "draft", "name": "Set 1.docx"}, form, notes]))
     assert (
         'house style and ready for attorney review: "Set 1.docx". The form interrogatories are filed beside it' in both
     )
     assert "beside them as" in both  # one draft and one form: the notes are beside them
     two = [form, {"role": "form", "name": "Form Interrogatories, Set One - ACME.pdf"}, notes]
-    (pair,) = fixed_wording.render("drafting_job", _forms_row(two))
+    (pair,) = fixed_wording.render("drafting_task", _forms_row(two))
     assert "beside them as" in pair and pair.count("Form Interrogatories, Set One") == 2
 
 

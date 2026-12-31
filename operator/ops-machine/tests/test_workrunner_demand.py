@@ -36,19 +36,19 @@ CUT = "01HDXXXXXXXXXXXXXXXXXXXXXX"  # its first SUBMITTED row is outside the rea
 FRESH = "01HDFFFFFFFFFFFFFFFFFFFFFF"  # noted a minute ago
 
 
-def _d(ts: str, row: str, job: str, **md: object) -> dict[str, object]:
-    return {"ts": ts, "action_type": f"DEMAND_TASK_{row}", "metadata": json.dumps({"job_id": job, **md})}
+def _d(ts: str, row: str, task: str, **md: object) -> dict[str, object]:
+    return {"ts": ts, "action_type": f"DEMAND_TASK_{row}", "metadata": json.dumps({"job_id": task, **md})}
 
 
-def _submitted(ts: str, job: str) -> dict[str, object]:
+def _submitted(ts: str, task: str) -> dict[str, object]:
     """The broker's submission row (demand_verbs ``_submit``): no state key."""
-    return _d(ts, "SUBMITTED", job, matter_number="X-0001", deliverables=["gap_audit", "demand"],
+    return _d(ts, "SUBMITTED", task, matter_number="X-0001", deliverables=["gap_audit", "demand"],
               requested_by="admin@firm.example", request_ref="<made-up@mail.example>")  # fmt: skip
 
 
-def _state(ts: str, row: str, job: str, reason: str | None) -> dict[str, object]:
+def _state(ts: str, row: str, task: str, reason: str | None) -> dict[str, object]:
     """A record of the job's state (demand_verbs ``_record``): it carries ``state`` and ``reason``."""
-    return _d(ts, row, job, state=row.lower(), reason=reason, cents=0, folder_id=None)
+    return _d(ts, row, task, state=row.lower(), reason=reason, cents=0, folder_id=None)
 
 
 ROWS = [
@@ -104,8 +104,8 @@ def _candidates(tmp: Path, rows: list[dict[str, object]], workrunner: list[str])
     ).stdout.splitlines()
 
 
-def _line(job: str) -> str:
-    return f"CAND\tacme-law\tops-acme-law\t{job}\t{KIND}\tworkrunner_queued"
+def _line(task: str) -> str:
+    return f"CAND\tacme-law\tops-acme-law\t{task}\t{KIND}\tworkrunner_queued"
 
 
 @pytest.mark.parametrize("code", ["lane_unproven", "task_for_workspace"])
@@ -115,19 +115,19 @@ def test_a_waiting_demand_is_offered_and_the_workspaces_own_again_and_nothing_el
     assert _candidates(tmp_path, rows, [KIND]) == sorted([_line(WAIT), _line(MINE), _line(BACK)])
 
 
-def test_a_demand_the_old_lane_ran_held_delivered_or_smd_filed_by_hand_is_never_offered(tmp_path: Path) -> None:
+def test_a_demand_the_old_work_kind_ran_held_delivered_or_smd_filed_by_hand_is_never_offered(tmp_path: Path) -> None:
     """Each alone, so no other row of the read can hide one: an old-lane RUNNING or HELD row, a delivered one,
     and a hand delivery after a failure are never the workspace's, and neither is a demand the old lane ran that
     later carries a lane-hold note."""
-    for job in (OLD_RUN, OLD_HELD, DONE, HAND, HELD_THEN_NOTED):
-        rows = [r for r in ROWS if json.loads(str(r["metadata"]))["job_id"] == job]
-        assert _candidates(tmp_path, rows, [KIND]) == [], job
+    for task in (OLD_RUN, OLD_HELD, DONE, HAND, HELD_THEN_NOTED):
+        rows = [r for r in ROWS if json.loads(str(r["metadata"]))["job_id"] == task]
+        assert _candidates(tmp_path, rows, [KIND]) == [], task
     # The check can fail: the same waiting demand with no old-lane row is offered.
     waiting = [r for r in ROWS if json.loads(str(r["metadata"]))["job_id"] == WAIT]
     assert _candidates(tmp_path, waiting, [KIND]) == [_line(WAIT)]
 
 
-def test_a_workspace_without_the_kind_switched_on_is_offered_nothing_for_the_lane(tmp_path: Path) -> None:
+def test_a_workspace_without_the_kind_switched_on_is_offered_nothing_for_the_work_kind(tmp_path: Path) -> None:
     assert _candidates(tmp_path, ROWS, []) == []
     assert _candidates(tmp_path, ROWS, ["medical_chronology", "negotiation_offers"]) == []
 

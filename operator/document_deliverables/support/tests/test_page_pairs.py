@@ -12,10 +12,10 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import test_format_named as docs
-from document_deliverables.support import handover_from_worker, page_pairs, result_format, row_tools
+from document_deliverables.support import handed_from_worker, page_pairs, result_format, row_tools
 from document_deliverables.support.result_check import Look
 
-ROW = {"id": "owed-1", "matter_id": "m-1", "envelope": {"lane": "demand"}}
+ROW = {"id": "owed-1", "matter_id": "m-1", "envelope": {"work_kind": "demand"}}
 WIDE = '<w:sectPr><w:pgSz w:w="15840" w:h="12240" w:orient="landscape"/></w:sectPr>'
 TALL = f"<w:sectPr>{docs.MARGINS.format(r=1440)}</w:sectPr>"
 rendered = pytest.mark.skipif(not shutil.which("soffice"), reason="no LibreOffice on this machine")
@@ -102,7 +102,7 @@ def test_filings_own_check_draws_nothing(tmp_path: Path, monkeypatch) -> None:
     def seat(op: str, _args: dict[str, Any]) -> dict[str, Any]:
         return {"ok": True, "row": ROW} if op == "handover_row" else {"ok": True}
 
-    handover_from_worker.stage_result(seat, home, "owed-1", json.loads(result.read_text()))
+    handed_from_worker.stage_result(seat, home, "owed-1", json.loads(result.read_text()))
     assert len(asked) == 1 and docs.REFERENCE not in asked and not (home / page_pairs.FOLDER).exists()
 
 

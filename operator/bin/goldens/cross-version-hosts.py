@@ -53,7 +53,9 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n\n")[0])
     ap.add_argument("--base", required=True, help="the merge-base commit (the old version)")
     ap.add_argument("--python", help="a venv python with the runner's dependencies (default: build one with uv)")
-    ap.add_argument("--lanes", default="", help="only these lanes, comma-separated (default: the test's own list)")
+    ap.add_argument(
+        "--work-kinds", "--lanes", default="", help="only these lanes, comma-separated (default: the test's own list)"
+    )
     ap.add_argument("--workers", default="4", help="pytest-xdist workers")
     a = ap.parse_args(argv)
     gi = _integrity()
@@ -69,8 +71,8 @@ def main(argv: list[str] | None = None) -> int:
             "TASKS_CROSS_VERSION_OLD": str(old),
             "TASKS_CROSS_VERSION_AS_RELEASED": str(released),
         }
-        if a.lanes:
-            run_env["TASKS_CROSS_VERSION_KINDS"] = a.lanes
+        if a.work_kinds:
+            run_env["TASKS_CROSS_VERSION_KINDS"] = a.work_kinds
         cmd = [str(py), "-m", "pytest", "-c", "runners/tasks/pyproject.toml", *TESTS, "-q", "-p", "no:cacheprovider",
                "-n", a.workers]  # fmt: skip
         print("+", " ".join(cmd), f"(old version: {a.base})", flush=True)

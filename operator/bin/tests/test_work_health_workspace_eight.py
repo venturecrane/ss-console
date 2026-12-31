@@ -63,8 +63,8 @@ def test_a_scheduled_run_that_is_over_is_fine(tmp_path: Path) -> None:
     assert _look(tmp_path, f"EIGHT {ROW} routine 9000 closed:routine_done -\n") == ([], {})
 
 
-def _seat_line(kind: str, job: str) -> wh.Item:
-    return wh.item("example-firm", kind, f"lane:{job}", NOW, "the seat's line", "look", job=job)
+def _seat_line(kind: str, task: str) -> wh.Item:
+    return wh.item("example-firm", kind, f"lane:{task}", NOW, "the seat's line", "look", task=task)
 
 
 @pytest.mark.parametrize("line", [f"{3 * HOUR} open -", "60 person:routine_unfinished -"])
@@ -88,7 +88,7 @@ def test_the_hourly_check_itself_keeps_the_one_line(tmp_path: Path, monkeypatch:
     monkeypatch.setattr(tasks, "items", lambda *a, **k: (items, gaps))
     out = [_seat_line("job_stuck", ROW), _seat_line("job_stuck", OTHER)]
     tasks.check(_repo(tmp_path), NOW, out, {})
-    assert [(i.kind, i.job) for i in out] == [("job_stuck", OTHER), (eight.STALLED_KIND, ROW)]
+    assert [(i.kind, i.task) for i in out] == [("job_stuck", OTHER), (eight.STALLED_KIND, ROW)]
 
 
 def test_an_open_request_that_has_not_moved_for_two_hours_is_an_item(tmp_path: Path) -> None:

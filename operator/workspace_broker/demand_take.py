@@ -17,14 +17,14 @@ from __future__ import annotations
 from typing import Any
 
 from .demand_ledger import RELEASE_EDGE
-from .work_kind_take import LANE_HELD, PROGRESS, note_kind
+from .work_kind_take import WORK_KIND_HELD, PROGRESS, note_kind
 
 #: The release edge's own row: the workspace handed a demand it took back to the lane gate's wait.
 RELEASED_AUDIT_TYPE = "DEMAND_TASK_RELEASED"
 #: Same-state notes with rows of their own (``work_kind_take.note_kind``).
 WORK_KIND_HELD_AUDIT_TYPE = "DEMAND_TASK_KIND_HELD"
 PROGRESS_AUDIT_TYPE = "DEMAND_TASK_PROGRESS"
-NOTE_AUDIT_TYPES = {LANE_HELD: WORK_KIND_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}
+NOTE_AUDIT_TYPES = {WORK_KIND_HELD: WORK_KIND_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}
 #: The waiting state a release returns a demand to, and the lane gate notes it in.
 WAITING = RELEASE_EDGE[1]
 

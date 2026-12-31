@@ -22,7 +22,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from document_deliverables.support.seat_job import KIND_OF, PACK_KINDS
+from document_deliverables.support.seat_task import KIND_OF, PACK_KINDS
 
 #: The one file a case's class is kept in (ops-case-save writes it).
 MISS = "miss.json"

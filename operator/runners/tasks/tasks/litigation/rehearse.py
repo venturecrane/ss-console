@@ -106,7 +106,7 @@ def ensure_task(task_dir: Path, slug: str, staff_ids: list[str]) -> None:
     task_dir.mkdir(parents=True, exist_ok=True)
     doc = {
         "kind": "litigation",
-        "job_id": SYNTHETIC_TASK_ID,
+        "task_id": SYNTHETIC_TASK_ID,
         "trigger": "request",
         "requester": "rehearsal@rehearsal.invalid",
         "message_ref": "rehearsal",
@@ -169,7 +169,7 @@ class RehearsalRun(LitigationRun):
                 return ReadOnlySeat(seat_factory())
             from ..seat import open_seat
 
-            return ReadOnlySeat(open_seat(self.job.slug))
+            return ReadOnlySeat(open_seat(self.task.slug))
 
         super().__init__(task_dir, seat_factory=read_only, **kw)
         if self.state.resolve() == manifest.state_dir().resolve():

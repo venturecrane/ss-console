@@ -35,23 +35,23 @@ def test_retry_delay_doubles_from_the_declared_backoff_and_caps_at_an_hour() -> 
 
 
 @pytest.mark.parametrize("delayed", [True, False])
-def test_a_job_waits_for_its_run_after(rt: Runtime, delayed: bool) -> None:
+def test_a_task_waits_for_its_run_after(rt: Runtime, delayed: bool) -> None:
     clock = _clock(rt)
-    job_id = _submit(rt)
+    task_id = _submit(rt)
     delay = steps.retry_delay(30, 2)
     with rt.store.tx() as conn:
-        conn.execute("UPDATE jobs SET run_after = ? WHERE id = ?", (clock.now() + delay if delayed else None, job_id))
+        conn.execute("UPDATE jobs SET run_after = ? WHERE id = ?", (clock.now() + delay if delayed else None, task_id))
     runner = Runner(rt)
     runner.start()
     try:
         runner.tick()
         # Falsifier: with no run_after the same tick claims it.
-        assert (store.job(rt.store.conn, job_id)["state"] == "queued") is delayed
+        assert (store.task(rt.store.conn, task_id)["state"] == "queued") is delayed
         if delayed:
             assert runner.idle()
             clock.advance(delay)
             runner.tick()
-            assert store.job(rt.store.conn, job_id)["state"] != "queued"
+            assert store.task(rt.store.conn, task_id)["state"] != "queued"
     finally:
         runner.close()
 
@@ -62,14 +62,14 @@ def test_claims_stop_at_the_slot_count(rt: Runtime) -> None:
     runner.start()
     try:
         runner.tick()
-        states_now = [store.job(rt.store.conn, i)["state"] for i in ids]
+        states_now = [store.task(rt.store.conn, i)["state"] for i in ids]
         assert states_now.count("running") == 2 and states_now[2] == "queued"
     finally:
         runner.close()
 
 
-def test_a_quick_job_finishes_through_the_runner(rt: Runtime) -> None:
-    job_id = intake.submit(
+def test_a_quick_task_finishes_through_the_runner(rt: Runtime) -> None:
+    task_id = intake.submit(
         rt.store,
         rt.registry,
         kind="quick_answer",
@@ -83,10 +83,10 @@ def test_a_quick_job_finishes_through_the_runner(rt: Runtime) -> None:
     try:
         for _ in range(500):
             runner.tick()
-            if store.job(rt.store.conn, job_id)["state"] == "finished":
+            if store.task(rt.store.conn, task_id)["state"] == "finished":
                 break
             runner.wait_io(0.02)
-        assert store.job(rt.store.conn, job_id)["state"] == "finished"
+        assert store.task(rt.store.conn, task_id)["state"] == "finished"
         assert runner.idle()
     finally:
         runner.close()

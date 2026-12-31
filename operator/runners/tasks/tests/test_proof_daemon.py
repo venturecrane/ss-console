@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-import test_demand_lane as demand_t
+import test_demand_work_kind as demand_t
 import test_upload_daemon as ud
 from tasks import resume as resume_mod
 from tasks.proof import watch
@@ -108,7 +108,7 @@ def test_a_dry_run_on_a_work_kind_without_a_resumable_hold_is_failed(tmp_path):
     assert work_kind.tick() == "failed"
     assert client.records[-1][1] == "failed" and client.records[-1][2]["reason"].startswith("dry_run_reported")
     alerts = [r for r in client.requests if r["action"] == "delivery_proof_alert"]
-    assert [a["code"] for a in alerts] == ["dry_run_reported"] and alerts[0]["lane"] == "demand"
+    assert [a["code"] for a in alerts] == ["dry_run_reported"] and alerts[0]["work_kind"] == "demand"
 
 
 def test_a_delivered_verdict_without_a_proof_block_is_failed_and_pages(tmp_path):
@@ -196,7 +196,7 @@ def test_a_consumed_wake_arms_the_reply_watch_for_a_delivered_task_with_a_reques
     d.dispatch_wakes()
     gate.close()
     w = d._daemon_state("01A")["reply_watch"]
-    assert w["kind"] == "medchron_job" and w["state"] == "delivered" and w["attempt"] == 1
+    assert w["kind"] == "medchron_task" and w["state"] == "delivered" and w["attempt"] == 1
     assert w["due"] == d.clock() + watch.REPLY_DEADLINE_SECONDS
 
 
@@ -279,7 +279,7 @@ def _watching(tmp_path: Path, *, attempts: int = 1, state: str = "delivered"):
     d._write_state("01A", state=state, attempts=attempts)
     d._write_state(
         "01A",
-        reply_watch={"kind": "medchron_job", "due": d.clock() + 1200, "attempt": attempts, "state": state},
+        reply_watch={"kind": "medchron_task", "due": d.clock() + 1200, "attempt": attempts, "state": state},
     )
     return d, broker
 
@@ -290,21 +290,21 @@ def _row(key: str, outcome: str = "sent", located: bool | None = True) -> dict:
 
 def test_a_sent_and_located_reply_closes_the_watch_with_no_alert(tmp_path):
     d, broker = _watching(tmp_path)
-    broker.replies = [_row("medchron_job:01A:1:delivered")]
+    broker.replies = [_row("medchron_task:01A:1:delivered")]
     d.dispatch_wakes()
     assert d._daemon_state("01A")["reply_watch"]["done"] is True and _codes(broker) == []
 
 
 def test_an_unknown_send_pages_reply_unproven(tmp_path):
     d, broker = _watching(tmp_path)
-    broker.replies = [_row("medchron_job:01A:1:delivered", outcome="unknown", located=None)]
+    broker.replies = [_row("medchron_task:01A:1:delivered", outcome="unknown", located=None)]
     d.dispatch_wakes()
     assert _codes(broker) == ["reply_unproven"] and d._daemon_state("01A")["reply_watch"]["done"] is True
 
 
 def test_a_sent_reply_the_broker_could_not_locate_closes_without_a_second_page(tmp_path):
     d, broker = _watching(tmp_path)
-    broker.replies = [_row("medchron_job:01A:1:delivered", located=False)]
+    broker.replies = [_row("medchron_task:01A:1:delivered", located=False)]
     d.dispatch_wakes()
     assert _codes(broker) == [] and d._daemon_state("01A")["reply_watch"]["outcome"] == "unlocated"
 
@@ -338,7 +338,7 @@ def test_a_held_reply_with_none_after_it_pages_inside_minutes_not_at_the_deadlin
 def test_a_hold_then_a_sent_redraft_closes_the_watch_with_no_page(tmp_path):
     d, broker = _watching(tmp_path)
     broker.holds = 1
-    broker.replies = [_row("medchron_job:01A:1:delivered")]
+    broker.replies = [_row("medchron_task:01A:1:delivered")]
     d._now["t"] += watch.HELD_GRACE_SECONDS + 1
     d.dispatch_wakes()
     assert _codes(broker) == [] and d._daemon_state("01A")["reply_watch"]["done"] is True
@@ -356,7 +356,7 @@ def test_a_broker_without_the_holds_count_still_pages_at_the_deadline(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "key", ["medchron_job:01A:1:held", "medchron_job:01A:0:delivered", "medchron_job:01AB:1:delivered"]
+    "key", ["medchron_task:01A:1:held", "medchron_task:01A:0:delivered", "medchron_task:01AB:1:delivered"]
 )
 def test_a_reply_for_another_attempt_or_outcome_does_not_satisfy_the_watch(tmp_path, key):
     d, broker = _watching(tmp_path)
@@ -372,14 +372,14 @@ def test_the_broker_named_reply_key_is_what_the_watch_matches(tmp_path):
     key the reply is owed under, and that row satisfies the watch; a row the
     daemon's own counter would have matched does not."""
     d, broker = _watching(tmp_path, attempts=2)
-    broker.expected_key = "medchron_job:01A:1:delivered"
-    broker.replies = [_row("medchron_job:01A:1:delivered")]
+    broker.expected_key = "medchron_task:01A:1:delivered"
+    broker.replies = [_row("medchron_task:01A:1:delivered")]
     d.dispatch_wakes()
     assert _codes(broker) == [] and d._daemon_state("01A")["reply_watch"]["done"] is True
 
     d2, broker2 = _watching(tmp_path / "second", attempts=2)
-    broker2.expected_key = "medchron_job:01A:1:delivered"
-    broker2.replies = [_row("medchron_job:01A:2:delivered")]
+    broker2.expected_key = "medchron_task:01A:1:delivered"
+    broker2.replies = [_row("medchron_task:01A:2:delivered")]
     d2._now["t"] += watch.REPLY_DEADLINE_SECONDS + 1
     d2.dispatch_wakes()
     assert _codes(broker2) == ["reply_unproven"]
@@ -389,14 +389,14 @@ def test_a_held_chronologys_reply_is_matched_by_its_reason_key(tmp_path):
     """2026-10-23: a held chronology's key carries a digest of the hold's reason,
     so a reply for an earlier hold (another reason) does not satisfy the watch."""
     d, broker = _watching(tmp_path)
-    broker.expected_key = "medchron_job:01A:1:held:aaaaaaaaaaaa"
-    broker.replies = [_row("medchron_job:01A:1:held:aaaaaaaaaaaa")]
+    broker.expected_key = "medchron_task:01A:1:held:aaaaaaaaaaaa"
+    broker.replies = [_row("medchron_task:01A:1:held:aaaaaaaaaaaa")]
     d.dispatch_wakes()
     assert _codes(broker) == [] and d._daemon_state("01A")["reply_watch"]["done"] is True
 
     d2, broker2 = _watching(tmp_path / "second")
-    broker2.expected_key = "medchron_job:01A:1:held:bbbbbbbbbbbb"
-    broker2.replies = [_row("medchron_job:01A:1:held:aaaaaaaaaaaa")]
+    broker2.expected_key = "medchron_task:01A:1:held:bbbbbbbbbbbb"
+    broker2.replies = [_row("medchron_task:01A:1:held:aaaaaaaaaaaa")]
     d2._now["t"] += watch.REPLY_DEADLINE_SECONDS + 1
     d2.dispatch_wakes()
     assert _codes(broker2) == ["reply_unproven"]
@@ -447,7 +447,7 @@ def test_on_agentmail_no_send_to_the_requester_still_pages_at_the_deadline(tmp_p
 def test_a_graph_seat_never_takes_the_dispatched_path(tmp_path):
     """Graph stays strict: a send count is not evidence where Sent Items is."""
     d, broker = _watching(tmp_path)
-    broker.expected_key = "medchron_job:01A:1:delivered"
+    broker.expected_key = "medchron_task:01A:1:delivered"
     orig = broker._request
 
     def graph(req):
@@ -501,7 +501,7 @@ def _resumable(tmp_path: Path, marker: dict):
     jd.mkdir(parents=True)
     (jd / "envelope.json").write_text(json.dumps(ud._envelope("01A")))
     d._write_state("01A", state="held", attempts=1)
-    (d.queue / ".resume-01A.json").write_text(json.dumps({"job_id": "01A", "reason": "checked", **marker}))
+    (d.queue / ".resume-01A.json").write_text(json.dumps({"task_id": "01A", "reason": "checked", **marker}))
     assert resume_mod.take_requests(d) == ["01A"]
     return d
 

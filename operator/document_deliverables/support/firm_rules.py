@@ -88,7 +88,7 @@ def kind_of(slot: str) -> tuple[str, str | None]:
 
 def class_of(kind: str) -> str:
     """The seat's document class a pack's kind does (seat_job ``KIND_OF``, read backwards); any other name as it is."""
-    from document_deliverables.support.seat_job import KIND_OF  # the runner's driver, which imports this module
+    from document_deliverables.support.seat_task import KIND_OF  # the runner's driver, which imports this module
 
     return next((c for c, k in KIND_OF.items() if k == kind), kind)
 

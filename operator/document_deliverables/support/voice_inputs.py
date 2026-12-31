@@ -162,7 +162,7 @@ def proof(stores: Any, kinds: tuple[str, ...] | None = None) -> list[dict[str, A
     from operator_connector_sdk.library import roster as roster_mod  # pyright: ignore[reportMissingImports]
     from operator_connector_sdk.library.caller import attorney_key  # pyright: ignore[reportMissingImports]
 
-    from document_deliverables.support.seat_job import KIND_OF  # the one list of drafting kinds
+    from document_deliverables.support.seat_task import KIND_OF  # the one list of drafting kinds
 
     out: list[dict[str, Any]] = []
     for kind in kinds or tuple(KIND_OF):
@@ -197,7 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     import argparse
 
     from document_deliverables.support.seat_calls import RealSeat
-    from document_deliverables.support.seat_job import KIND_OF
+    from document_deliverables.support.seat_task import KIND_OF
 
     ap = argparse.ArgumentParser(description=main.__doc__)
     ap.add_argument("--seat", required=True)

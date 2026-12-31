@@ -17,7 +17,7 @@ from tests.conftest import load_plugin
 LIVE_CLAIM = "The revised brief for matter 299004 is still being prepared with your corrections."
 
 
-def _job(state, matter="299004"):
+def _task(state, matter="299004"):
     return {"id": "j1", "state": state, "matter_number": matter}
 
 
@@ -60,18 +60,18 @@ def test_a_claim_with_no_live_task_is_unsupported():
 
 
 def test_a_failed_task_does_not_back_the_claim():
-    live = work_claims.live_work([lambda: [_job("failed"), _job("delivered")]])
+    live = work_claims.live_work([lambda: [_task("failed"), _task("delivered")]])
     assert work_claims.unsupported_claim(LIVE_CLAIM, lambda: live)
 
 
 def test_a_live_task_on_the_named_matter_backs_the_claim():
     for state in ("submitted", "running", "held"):
-        live = work_claims.live_work([lambda s=state: [_job(s)]])
+        live = work_claims.live_work([lambda s=state: [_task(s)]])
         assert work_claims.unsupported_claim(LIVE_CLAIM, lambda live=live: live) is None
 
 
 def test_a_live_task_on_another_matter_does_not_back_the_claim():
-    live = work_claims.live_work([lambda: [_job("running", matter="199001")]])
+    live = work_claims.live_work([lambda: [_task("running", matter="199001")]])
     assert work_claims.unsupported_claim(LIVE_CLAIM, lambda: live)
 
 
@@ -112,7 +112,7 @@ def test_the_live_ap_sentence_is_blocked_with_no_task_running(plugin, monkeypatc
     monkeypatch.setattr(
         plugin,
         "_LIVE_WORK_READER",
-        lambda: work_claims.live_work([lambda: [_job("failed")]]),
+        lambda: work_claims.live_work([lambda: [_task("failed")]]),
     )
     verdict = _send(plugin, LIVE_CLAIM)
     assert verdict is not None and verdict["action"] == "block"
@@ -123,7 +123,7 @@ def test_the_same_sentence_ships_while_the_task_runs(plugin, monkeypatch):
     monkeypatch.setattr(
         plugin,
         "_LIVE_WORK_READER",
-        lambda: work_claims.live_work([lambda: [_job("running")]]),
+        lambda: work_claims.live_work([lambda: [_task("running")]]),
     )
     assert _send(plugin, LIVE_CLAIM) is None
 

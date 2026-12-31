@@ -12,20 +12,20 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import revise_support
-from document_deliverables.support import seat_calls, seat_job, seat_notes, seat_scripts
-from document_deliverables.support.tests.test_seat_job import JOB, REF, FakeSeat
+from document_deliverables.support import seat_calls, seat_task, seat_notes, seat_scripts
+from document_deliverables.support.tests.test_seat_task import TASK, REF, FakeSeat
 
 
-def test_every_class_switched_on_has_the_drafting_lanes_folder_title() -> None:
+def test_every_class_switched_on_has_the_drafting_work_kinds_folder_title() -> None:
     from tasks.drafting import folder  # the one home of the folder name, which the drafting lane also uses
 
-    assert set(seat_job.KIND_OF) == set(folder.TITLES)
+    assert set(seat_task.KIND_OF) == set(folder.TITLES)
     day = time.strptime("2026-12-06", "%Y-%m-%d")
-    assert seat_job.folder_name("depo_outline", JOB, day) == "Deposition Outline 12-06-26 (Operator ZZZZZZ)"
+    assert seat_task.folder_name("depo_outline", TASK, day) == "Deposition Outline 12-06-26 (Operator ZZZZZZ)"
 
 
 def test_a_switched_on_document_class_is_named_as_unbuilt() -> None:
-    assert seat_job.unbuilt(
+    assert seat_task.unbuilt(
         ["memo", "revise_memo", "discovery_response", "medical_chronology", "negotiation_offers"]
     ) == [
         "memo",
@@ -37,7 +37,7 @@ def test_a_switched_on_document_class_is_named_as_unbuilt() -> None:
 #: The delivered document a revision's new version replaces.
 DELIVERED = "Responses SI 1.docx"
 REVISE = {
-    "prior_job_id": "01HPPPPPPPPPPPPPPPPPPPPPPP",
+    "prior_task_id": "01HPPPPPPPPPPPPPPPPPPPPPPP",
     "folder_id": "fo-prior",
     "units": [{"file_id": "fi-si", "name": DELIVERED, "size": 9, "sha256": "as delivered", "set_type": ""}],
 }
@@ -71,8 +71,8 @@ class _Revise(FakeSeat):
             return {**got, "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
         got = super().__call__(op, args)
         if op == "envelope":
-            got["job"]["revise"] = self.revise
-            got["job"]["request_text"] = "Please shorten the objections to 2."
+            got["task"]["revise"] = self.revise
+            got["task"]["request_text"] = "Please shorten the objections to 2."
         if op == "file":
             self.filed_new.append(args)
         return got
@@ -94,7 +94,7 @@ def test_two_filed_copies_under_one_name_are_each_revised_in_place_by_their_own_
         ],
     }
     seat = _Revise(twice)
-    delivered = seat_revise.lay_out_delivered(seat, {"job_id": JOB, "matter_id": "m-1", "revise": twice}, tmp_path)
+    delivered = seat_revise.lay_out_delivered(seat, {"task_id": TASK, "matter_id": "m-1", "revise": twice}, tmp_path)
     names = {fid: e["name"] for fid, e in delivered["files"].items()}
     assert names == {
         "fi-first": "Responses SI 1 (filed copy 1 of 2).docx",
@@ -102,7 +102,7 @@ def test_two_filed_copies_under_one_name_are_each_revised_in_place_by_their_own_
     }
     assert sorted(p.name for p in (tmp_path / "delivered").iterdir()) == sorted(names.values())
     monkeypatch.setattr("document_deliverables.support.seat_doorway.read_kept", lambda *_a: b"revised")
-    door = seat_job.SeatDoorway(
+    door = seat_task.SeatDoorway(
         seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp_path, folder="unused", delivered=delivered
     )
     for i, name in enumerate(names.values()):
@@ -171,10 +171,10 @@ def test_the_root_files_a_delivery_or_a_question_puts_in_the_seats_tmp_are_remov
         return subprocess.CompletedProcess(argv, 0, b'@@SEAT@@{"ok": true, "graph_id": "g-1"}\n', b"")
 
     monkeypatch.setattr(seat, "_root", root)
-    assert not seat("deliver", {"job": JOB, "record": {"files": []}, "confirm": None})["ok"]
-    assert seat("ask", {"job": JOB, "request_ref": REF, "text": "t", "approved_by": "w", "confirm": "d1"})["ok"]
+    assert not seat("deliver", {"task": TASK, "record": {"files": []}, "confirm": None})["ok"]
+    assert seat("ask", {"task": TASK, "request_ref": REF, "text": "t", "approved_by": "w", "confirm": "d1"})["ok"]
     removed = [argv[-1] for argv in ran if argv[:2] == ["rm", "-f"]]
-    assert removed[0] == f"/tmp/workrunner-record-{JOB}.json" and len(removed) == 2
+    assert removed[0] == f"/tmp/workrunner-record-{TASK}.json" and len(removed) == 2
     assert removed[1].startswith("/tmp/workrunner-note-")
 
 
@@ -208,7 +208,7 @@ def _note_seat(monkeypatch: pytest.MonkeyPatch, answers: list[dict[str, Any]]):
     return seat, asked
 
 
-ASK = {"job": JOB, "request_ref": REF, "text": "Which set?", "approved_by": "work runner, fixed question"}
+ASK = {"task": TASK, "request_ref": REF, "text": "Which set?", "approved_by": "work runner, fixed question"}
 
 
 def test_the_question_is_previewed_then_sent_by_the_broker_itself_with_no_wake(
@@ -220,7 +220,7 @@ def test_the_question_is_previewed_then_sent_by_the_broker_itself_with_no_wake(
         monkeypatch,
         [
             {"ok": True, "reply": {"ok": True, "accepted": True, "digest": "dg-1"}},
-            {"ok": True, "reply": {"ok": True, "outcome": "sent", "job_id": "01NOTE", "located": True}},
+            {"ok": True, "reply": {"ok": True, "outcome": "sent", "task_id": "01NOTE", "located": True}},
         ],
     )
     assert seat("ask", {**ASK, "confirm": None}) == {"ok": True, "digest": "dg-1"}
@@ -241,11 +241,11 @@ def test_the_question_is_previewed_then_sent_by_the_broker_itself_with_no_wake(
     ("answer", "want"),
     [
         (
-            {"ok": True, "reply": {"ok": True, "outcome": "already_sent", "job_id": "01N"}},
+            {"ok": True, "reply": {"ok": True, "outcome": "already_sent", "task_id": "01N"}},
             {"ok": True, "asked": "already_sent"},
         ),
         (
-            {"ok": True, "reply": {"ok": True, "outcome": "unknown", "job_id": "01N"}},
+            {"ok": True, "reply": {"ok": True, "outcome": "unknown", "task_id": "01N"}},
             {"ok": True, "asked": "unknown"},
         ),
         (
@@ -298,7 +298,7 @@ def test_a_revision_that_changed_only_an_exhibit_is_delivered_and_answered() -> 
             seen.append(args["record"])
         return seat(op, args)
 
-    assert seat_job.deliver(recording, JOB, {"0": _exhibit_receipt()}, "fo-prior") == "delivered"
+    assert seat_task.deliver(recording, TASK, {"0": _exhibit_receipt()}, "fo-prior") == "delivered"
     assert seat.ops == ["stop", "deliver:dry", "deliver:confirm"]  # stopped once, recorded, one reply
     assert seen[0]["files"] == [
         {"file_id": "fi-exhibit-1", "name": "Exhibit 1 - Records.pdf", "bytes": 52000, "sha256": "e" * 64,
@@ -308,29 +308,29 @@ def test_a_revision_that_changed_only_an_exhibit_is_delivered_and_answered() -> 
 
 def test_a_first_draft_with_no_draft_filed_is_still_refused_before_anything_is_stopped() -> None:
     seat = FakeSeat()
-    assert seat_job.deliver(seat, JOB, {"0": _exhibit_receipt()}) == "deliver_no_draft"
+    assert seat_task.deliver(seat, TASK, {"0": _exhibit_receipt()}) == "deliver_no_draft"
     assert seat.ops == []
     new_file = {**_exhibit_receipt(), "echo": {"role": "exhibit"}}  # a revision's new file, no version of one
-    assert seat_job.deliver(seat, JOB, {"0": new_file}, "fo-prior") == "deliver_no_draft" and seat.ops == []
+    assert seat_task.deliver(seat, TASK, {"0": new_file}, "fo-prior") == "deliver_no_draft" and seat.ops == []
 
 
 #: Two deliveries in one thread: the set (folder fo-set) and a later one that filed an exhibit (fo-later).
 THREAD = {
-    "prior_job_id": "01HLATERLATERLATERLATERLAT",
+    "prior_task_id": "01HLATERLATERLATERLATERLAT",
     "folder_id": "fo-later",
     "units": [{"file_id": "fi-si", "name": DELIVERED, "size": 9, "sha256": "s", "set_type": "",
-               "prior_job_id": "01HSETSETSETSETSETSETSETSE", "folder_id": "fo-set"}],
+               "prior_task_id": "01HSETSETSETSETSETSETSETSE", "folder_id": "fo-set"}],
     "files": [{"file_id": "fi-ex", "name": "Exhibit A - RECORDS.pdf", "size": 9, "sha256": "e", "role": "exhibit",
-               "prior_job_id": "01HLATERLATERLATERLATERLAT", "folder_id": "fo-later"}],
+               "prior_task_id": "01HLATERLATERLATERLATERLAT", "folder_id": "fo-later"}],
 }  # fmt: skip
 
 
 def _door(tmp: Path, seat: _Revise, monkeypatch: pytest.MonkeyPatch) -> Any:
     from document_deliverables.support import seat_revise
 
-    delivered = seat_revise.lay_out_delivered(seat, {"job_id": JOB, "matter_id": "m-1", "revise": seat.revise}, tmp)
+    delivered = seat_revise.lay_out_delivered(seat, {"task_id": TASK, "matter_id": "m-1", "revise": seat.revise}, tmp)
     monkeypatch.setattr("document_deliverables.support.seat_doorway.read_kept", lambda *_a: b"%PDF new exhibit")
-    return seat_job.SeatDoorway(
+    return seat_task.SeatDoorway(
         seat=seat, matter="M-1", matter_id="m-1", folders={}, home=tmp, folder="unused", delivered=delivered
     )
 
@@ -359,7 +359,7 @@ def test_each_delivered_file_says_its_delivery_and_a_new_exhibit_goes_in_its_set
     assert seat.filed_new[1]["folder_id"] == "fo-later"  # a set it cannot name: the revision's own folder
 
 
-def test_a_version_this_job_filed_whose_receipt_was_cut_short_is_never_the_firms_change(
+def test_a_version_this_task_filed_whose_receipt_was_cut_short_is_never_the_firms_change(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Review of #4446 (2026-12-08): a sitting killed after a new version landed and before its receipt left
@@ -388,7 +388,7 @@ def test_the_recorder_is_asked_for_the_email_unless_told_not_to(
         return subprocess.CompletedProcess(argv, 0, b'{"digest": "d1"}', b"")
 
     monkeypatch.setattr(seat, "_root", root)
-    seat("deliver", {"job": JOB, "record": {"folder_id": "f"}, "confirm": None})
-    seat("deliver", {"job": JOB, "record": {"folder_id": "f"}, "confirm": None, "notify": False})
+    seat("deliver", {"task": TASK, "record": {"folder_id": "f"}, "confirm": None})
+    seat("deliver", {"task": TASK, "record": {"folder_id": "f"}, "confirm": None, "notify": False})
     runs = [a for a in argvs if "tasks.drafting.deliver_by_smd" in a]
     assert "--notify" in runs[0] and "--notify" not in runs[1]

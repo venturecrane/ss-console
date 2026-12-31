@@ -45,7 +45,7 @@ class TasksBrokerClient:
         allowance remainder, or ``accepted: False`` with a prose ``reason``."""
         return self._save({"action": "medchron_task_submit", "envelope": envelope})
 
-    def status(self, job_id: str | None = None, matter_id: str | None = None) -> dict[str, Any]:
+    def status(self, task_id: str | None = None, matter_id: str | None = None) -> dict[str, Any]:
         """One job by id, or a MATTER's cumulative delivered coverage, or the
         recent list when neither is given.
 
@@ -54,8 +54,8 @@ class TasksBrokerClient:
         rather than preferring one silently.
         """
         payload: dict[str, Any] = {"action": "medchron_task_status"}
-        if job_id:
-            payload["job_id"] = job_id
+        if task_id:
+            payload["task_id"] = task_id
         if matter_id:
             payload["matter_id"] = matter_id
         return self._request(payload)
@@ -82,10 +82,10 @@ class TasksBrokerClient:
         """``accepted`` with a ``job_id``, or ``accepted: False`` with a ``reason``."""
         return self._save({"action": "demand_task_submit", "envelope": envelope})
 
-    def demand_status(self, job_id: str | None = None) -> dict[str, Any]:
+    def demand_status(self, task_id: str | None = None) -> dict[str, Any]:
         payload: dict[str, Any] = {"action": "demand_task_status"}
-        if job_id:
-            payload["job_id"] = job_id
+        if task_id:
+            payload["task_id"] = task_id
         return self._request(payload)
 
     def demand_allowance(self) -> dict[str, Any]:
@@ -100,10 +100,10 @@ class TasksBrokerClient:
         """A requester's later words for a running job. ``result`` says what happened."""
         return self._save({"action": "drafting_task_add_to_request", **fields})
 
-    def drafting_status(self, job_id: str | None = None) -> dict[str, Any]:
+    def drafting_status(self, task_id: str | None = None) -> dict[str, Any]:
         payload: dict[str, Any] = {"action": "drafting_task_status"}
-        if job_id:
-            payload["job_id"] = job_id
+        if task_id:
+            payload["task_id"] = task_id
         return self._request(payload)
 
     def drafting_allowance(self) -> dict[str, Any]:
@@ -135,9 +135,9 @@ class TasksBrokerClient:
         with what was ``asked``, or ``staff_reassign_go`` with the approved ``list``."""
         return self._save({"action": action, **values})
 
-    def litigation_status(self, job_id: str) -> dict[str, Any]:
+    def litigation_status(self, task_id: str) -> dict[str, Any]:
         """One job's state, stage and counts (never matter facts)."""
-        return self._request({"action": "litigation_task_status", "job_id": job_id})
+        return self._request({"action": "litigation_task_status", "task_id": task_id})
 
     # -- a matter-records request (ss-console operator/workspace_broker/records_verbs.py) --
     def records_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
@@ -147,9 +147,9 @@ class TasksBrokerClient:
         return self._save({"action": "records_task_submit", "envelope": envelope})
 
     # -- the negotiation watch (ss-console operator/workspace_broker/negotiation_verbs.py) --
-    def negotiation_status(self, job_id: str) -> dict[str, Any]:
+    def negotiation_status(self, task_id: str) -> dict[str, Any]:
         """A notice's composed message and subject, or a job's state and counts."""
-        return self._request({"action": "negotiation_task_status", "job_id": job_id})
+        return self._request({"action": "negotiation_task_status", "task_id": task_id})
 
     # -- the turn's thread (ss-console operator/workspace_broker/thread_recent.py) --
     def thread_recent(self, graph_message_id: str) -> dict[str, Any]:

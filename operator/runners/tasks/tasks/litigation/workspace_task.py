@@ -96,27 +96,27 @@ def build() -> Any:
     return litigation_work_kind.build_work_kind(daemon_mod.build())
 
 
-def take(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
-    return wt.take(d, job_id, by=by, b=BINDING)
+def take(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
+    return wt.take(d, task_id, by=by, b=BINDING)
 
 
 def progress(
-    d: Any, job_id: str, *, by: str, marker: str, cents: int | None = None, counts: dict[str, Any] | None = None
+    d: Any, task_id: str, *, by: str, marker: str, cents: int | None = None, counts: dict[str, Any] | None = None
 ) -> dict[str, Any]:
     """A taken job's stage note and cost; or, for a list the workspace was handed (``job_id`` is its own id on the
     request's hand-over row, nothing to take), its build's: the first opens its ledger row, ``cents`` is the list's
     total so far (all that a note after the request ended adds), ``counts`` what a finished build counted."""
-    row = d.broker.status(job_id)
+    row = d.broker.status(task_id)
     if row is not None and not (row.get("row") or {}).get("handed"):
         if counts is not None:
             raise Refused("--counts is a handed request's only; a taken job's delivery carries its counts")
-        return wt.progress(d, job_id, by=by, marker=marker, b=BINDING, cents=cents)
+        return wt.progress(d, task_id, by=by, marker=marker, b=BINDING, cents=cents)
     if by != PREFIX or not BINDING.marker().match(marker):
         raise Refused(f"a handed request's note is the workspace's ({PREFIX}), with a plain marker")
     wt.cents_ok(cents)
     spent = {"cents": cents} if cents is not None else {}
-    d.broker.record(job_id, "running", {**(counts or {}), "stage": marker, **spent})
-    return {"ok": True, "job_id": job_id, "marker": marker, **spent}
+    d.broker.record(task_id, "running", {**(counts or {}), "stage": marker, **spent})
+    return {"ok": True, "task_id": task_id, "marker": marker, **spent}
 
 
 def _counts(raw: str) -> dict[str, Any]:
@@ -126,12 +126,12 @@ def _counts(raw: str) -> dict[str, Any]:
     return got
 
 
-def release(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
-    return wt.release(d, job_id, by=by, b=BINDING)
+def release(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
+    return wt.release(d, task_id, by=by, b=BINDING)
 
 
-def end(d: Any, job_id: str, *, by: str, code: str, cents: int | None = None) -> dict[str, Any]:
-    return wt.end(d, job_id, by=by, code=code, b=BINDING, cents=cents)
+def end(d: Any, task_id: str, *, by: str, code: str, cents: int | None = None) -> dict[str, Any]:
+    return wt.end(d, task_id, by=by, code=code, b=BINDING, cents=cents)
 
 
 def files_of(root: Path, most: int, what: str) -> dict[str, str]:
@@ -148,60 +148,66 @@ def files_of(root: Path, most: int, what: str) -> dict[str, str]:
     return out
 
 
-def _taken(d: Any, job_id: str, by: str) -> dict[str, Any]:
+def _taken(d: Any, task_id: str, by: str) -> dict[str, Any]:
     """The row of a job ``by`` holds now (running, a ``workrunner`` reason). Raises Refused."""
-    row, _st = wt.mine(d, job_id, by, BINDING)
+    row, _st = wt.mine(d, task_id, by, BINDING)
     if not wt.ours(row):
-        raise Refused(f"job {job_id} is {row.get('state')}; only the workspace's running take is read or ended here")
+        raise Refused(f"job {task_id} is {row.get('state')}; only the workspace's running take is read or ended here")
     return row
 
 
-def _readable(d: Any, job_id: str, by: str, dry: bool) -> None:
+def _readable(d: Any, task_id: str, by: str, dry: bool) -> None:
     """A job's read is the workspace's own running take; or, ``dry``, any job the ledger holds, for the
     workspace's dry sitting, which never takes one (nothing is written either way). Raises Refused."""
     if not dry:
-        _taken(d, job_id, by)
+        _taken(d, task_id, by)
         return
     if by != wt.PREFIX:
         raise Refused(f"a dry read is the firm's workspace's ({wt.PREFIX}) only")
-    wt.row_of(d, job_id, BINDING)
+    wt.row_of(d, task_id, BINDING)
 
 
-def _dry_envelope(d: Any, job_id: str) -> dict[str, Any]:
+def _dry_envelope(d: Any, task_id: str) -> dict[str, Any]:
     """A job's envelope for a dry read: its job dir's copy once taken, else the queue's (never taken). Raises
     OSError or ValueError when neither can be read."""
-    for path in (Path(d.task_dir(job_id)) / "envelope.json", Path(d.queue) / f"{job_id}.json"):
+    for path in (Path(d.task_dir(task_id)) / "envelope.json", Path(d.queue) / f"{task_id}.json"):
         if path.is_file():
             got = both_names.read_json(path)
             if not isinstance(got, dict):
                 raise ValueError("the envelope is not an object")
             return got
-    raise OSError(f"no envelope of job {job_id} in its job dir or the queue")
+    raise OSError(f"no envelope of job {task_id} in its job dir or the queue")
 
 
 def inputs(
-    d: Any, job_id: str, *, by: str, with_state: bool = False, dry: bool = False, envelope: dict[str, Any] | None = None
+    d: Any,
+    task_id: str,
+    *,
+    by: str,
+    with_state: bool = False,
+    dry: bool = False,
+    envelope: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """What the workspace runs a taken job from (``dry``: any job, for a dry sitting; ``envelope``: with ``dry``
     only, the one the workspace hands it for a list inside a request, which the seat keeps no envelope of).
     Read only. Raises Refused."""
     from . import firm as firm_mod
 
-    _readable(d, job_id, by, dry)
+    _readable(d, task_id, by, dry)
     try:
         firm_mod.load(d.inputs_dir)
     except firm_mod.LitigationConfigError as exc:
         raise Refused(f"the firm's litigation settings are not usable: {exc}") from exc
     try:
         handed = envelope if dry and envelope else None
-        given = {"envelope": handed or _dry_envelope(d, job_id)} if dry else {}  # a job never taken: its queue copy
-        doc = d.task_doc(job_id, **given)
-        allowance = d._allowance_reason(job_id, **given)
+        given = {"envelope": handed or _dry_envelope(d, task_id)} if dry else {}  # a job never taken: its queue copy
+        doc = d.task_doc(task_id, **given)
+        allowance = d._allowance_reason(task_id, **given)
     except (OSError, ValueError) as exc:
-        raise Refused(f"job {job_id}'s job file could not be read: {exc}") from exc
+        raise Refused(f"job {task_id}'s job file could not be read: {exc}") from exc
     out: dict[str, Any] = {
         "ok": True,
-        "job_id": job_id,
+        "task_id": task_id,
         "job": doc,
         "firm": files_of(Path(firm_mod.resolve_dir(d.inputs_dir)), SETTINGS_MOST, "litigation settings"),
         "allowance": allowance,
@@ -212,35 +218,35 @@ def inputs(
     return out
 
 
-def _work_kind_read(d: Any, job_id: str, by: str, dry: bool = False) -> None:
+def _work_kind_read(d: Any, task_id: str, by: str, dry: bool = False) -> None:
     """A lane-wide read (the lane's state, its store of paid text) is for the workspace's own take, or with
     ``SEED`` for no job at all: the workspace laying both before its first list (litigation_sitting ``seed``).
     Read only either way. Raises Refused."""
-    if job_id == SEED:
+    if task_id == SEED:
         if by != wt.PREFIX:
             raise Refused(f"the no-task read is the firm's workspace's ({wt.PREFIX}) only")
         return
-    _readable(d, job_id, by, dry)
+    _readable(d, task_id, by, dry)
 
 
 def _state_files(d: Any) -> dict[str, str]:
     return files_of(Path(d.state_dir or ""), STATE_MOST, "litigation state") if d.state_dir else {}
 
 
-def state(d: Any, job_id: str, *, by: str, dry: bool = False) -> dict[str, Any]:
+def state(d: Any, task_id: str, *, by: str, dry: bool = False) -> dict[str, Any]:
     """The lane's state (each matter's last delivered values), every file, and how many: read only."""
-    _work_kind_read(d, job_id, by, dry)
+    _work_kind_read(d, task_id, by, dry)
     files = _state_files(d)
     return {"ok": True, "state": files, "state_count": len(files)}
 
 
-def textcache(d: Any, job_id: str, *, by: str, out: Any, dry: bool = False) -> int:
+def textcache(d: Any, task_id: str, *, by: str, out: Any, dry: bool = False) -> int:
     """The lane's store of paid text (``textcache.cache_dir``, as the lane runs it) written to ``out`` as one
     gzipped tar, so the workspace's first jobs do not pay again to read what the firm already paid for. Read
     only; the workspace's own take, or ``SEED``. Returns the number of files sent. Raises Refused."""
     import tarfile
 
-    _work_kind_read(d, job_id, by, dry)
+    _work_kind_read(d, task_id, by, dry)
     root = Path(d.textcache_dir or "")
     n = 0
     with tarfile.open(fileobj=out, mode="w|gz") as tar:
@@ -251,44 +257,44 @@ def textcache(d: Any, job_id: str, *, by: str, out: Any, dry: bool = False) -> i
     return n
 
 
-def allowance(d: Any, job_id: str, *, by: str) -> dict[str, Any]:
+def allowance(d: Any, task_id: str, *, by: str) -> dict[str, Any]:
     """The cycle's list allowance stops this list: held before anything is spent, as the seat's route holds
     it (SMD paged ``limit_held``, the firm told nothing). ``held`` None: the allowance does not stop it."""
-    _taken(d, job_id, by)
-    state = d._allowance_hold(job_id)
+    _taken(d, task_id, by)
+    state = d._allowance_hold(task_id)
     if state == "deferred":
-        raise Refused(f"the broker could not meter job {job_id}'s list allowance; nothing was written")
-    _ended(d, job_id, "held by its list allowance")
-    return {"ok": True, "job_id": job_id, "held": state}
+        raise Refused(f"the broker could not meter job {task_id}'s list allowance; nothing was written")
+    _ended(d, task_id, "held by its list allowance")
+    return {"ok": True, "task_id": task_id, "held": state}
 
 
-def _ended(d: Any, job_id: str, why: str) -> None:
+def _ended(d: Any, task_id: str, why: str) -> None:
     """A list whose attempt ended (its daemon state stamped ``finished_at``) leaves no queue copy behind."""
-    if d._daemon_state(job_id).get("finished_at") is not None:
-        smd_stop.set_aside_queue_copy(d, job_id, f"{why} in the firm's workspace")
+    if d._daemon_state(task_id).get("finished_at") is not None:
+        smd_stop.set_aside_queue_copy(d, task_id, f"{why} in the firm's workspace")
 
 
-def deliver(d: Any, job_id: str, verdict_path: str, *, by: str) -> dict[str, Any]:
+def deliver(d: Any, task_id: str, verdict_path: str, *, by: str) -> dict[str, Any]:
     """The run's verdict, recorded by the lane's own report: the ending, SMD paged on a hold or a failure,
     and the DELIVER wake that replies to the firm. Once: a job whose ending is already recorded is Already."""
-    st = d._daemon_state(job_id)
+    st = d._daemon_state(task_id)
     if st.get("state") in EXIT and st.get("finished_at"):
-        raise Already(f"job {job_id} already ended {st.get('state')}")
-    _taken(d, job_id, by)
+        raise Already(f"job {task_id} already ended {st.get('state')}")
+    _taken(d, task_id, by)
     try:
         v = json.loads(Path(verdict_path).read_text(encoding="utf-8"))
     except (OSError, ValueError) as exc:
         raise Refused(f"the verdict could not be read: {exc}") from exc
     if not isinstance(v, dict) or v.get("verdict") not in EXIT:
         raise Refused("the verdict names no ending (delivered, held or failed)")
-    verdict_mod.write(d.task_dir(job_id), json.dumps(v))
-    state = d._report(job_id, EXIT[str(v["verdict"])], "")
+    verdict_mod.write(d.task_dir(task_id), json.dumps(v))
+    state = d._report(task_id, EXIT[str(v["verdict"])], "")
     if state == "delivered":
         # The take's own reason is not the delivered row's: a reason left on a delivered row once told a
         # requester false things (work_kind_proof.py). A same-state note, no audit row.
-        d.broker.record(job_id, "delivered", {"reason": ""})
-    _ended(d, job_id, f"ended {state}")
-    return {"ok": True, "job_id": job_id, "state": state}
+        d.broker.record(task_id, "delivered", {"reason": ""})
+    _ended(d, task_id, f"ended {state}")
+    return {"ok": True, "task_id": task_id, "state": state}
 
 
 def _stdin_envelope(a: Any) -> dict[str, Any] | None:
@@ -332,7 +338,7 @@ def main(argv: list[str] | None = None) -> int:
             if d is None:
                 raise Refused("this seat has no litigation lane running; nothing was sent")
             print(
-                json.dumps({"ok": True, "files": textcache(d, a.job_id, by=by, out=sys.stdout.buffer, dry=a.dry)}),
+                json.dumps({"ok": True, "files": textcache(d, a.task_id, by=by, out=sys.stdout.buffer, dry=a.dry)}),
                 file=sys.stderr,
             )
         except (Refused, ValueError, OSError) as exc:
@@ -341,18 +347,18 @@ def main(argv: list[str] | None = None) -> int:
         return DONE
     acts = {
         **wt.acts(a, BINDING),
-        "progress": lambda d: progress(d, a.job_id, by=by, marker=a.marker, cents=a.cents, counts=a.counts),
+        "progress": lambda d: progress(d, a.task_id, by=by, marker=a.marker, cents=a.cents, counts=a.counts),
         "inputs": lambda d: inputs(
             d,
-            a.job_id,
+            a.task_id,
             by=by,
             with_state=bool(getattr(a, "with_state", False)),
             dry=bool(getattr(a, "dry", False)),
             envelope=_stdin_envelope(a),
         ),  # fmt: skip
-        "allowance": lambda d: allowance(d, a.job_id, by=by),
-        "state": lambda d: state(d, a.job_id, by=by, dry=bool(getattr(a, "dry", False))),
-        "deliver": lambda d: deliver(d, a.job_id, getattr(a, "verdict", ""), by=by),
+        "allowance": lambda d: allowance(d, a.task_id, by=by),
+        "state": lambda d: state(d, a.task_id, by=by, dry=bool(getattr(a, "dry", False))),
+        "deliver": lambda d: deliver(d, a.task_id, getattr(a, "verdict", ""), by=by),
     }
     wt.daemon_env(BINDING)
     return run(build(), acts[a.verb])

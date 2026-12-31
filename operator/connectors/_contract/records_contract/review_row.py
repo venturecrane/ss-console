@@ -108,7 +108,7 @@ def hold_row(
     redirect: bool = False,
     now: float | None = None,
     author: str = "",
-    job: dict[str, str] | None = None,
+    task: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     """One held reply for review, with a fresh ``id`` and its ``digest``. Writes nothing.
 
@@ -119,8 +119,8 @@ def hold_row(
     who wrote the words, not what is sent), else empty: the Operator's."""
     if author not in ("", AUTHOR_SMD):
         raise ReviewError(f"a review row's author is {AUTHOR_SMD!r} or none")
-    if job is not None and not valid_task(job):
-        raise ReviewError("a review row's job is {kind, job_id}, naming a job kind and its id")
+    if task is not None and not valid_task(task):
+        raise ReviewError("a review row's job is {kind, task_id}, naming a job kind and its id")
     row: dict[str, Any] = {
         "id": os.urandom(12).hex(),
         "created_at": now if now is not None else time.time(),
@@ -135,19 +135,19 @@ def hold_row(
         "reason": str(reason or "")[:REASON_CHARS],
         **({"redirect": True} if redirect else {}),
         **({"author": AUTHOR_SMD} if author else {}),
-        **({"job": dict(job)} if job is not None else {}),
+        **({"job": dict(task)} if task is not None else {}),
     }
     row["digest"] = digest(row)
     return row
 
 
-def valid_task(job: object) -> bool:
+def valid_task(task: object) -> bool:
     """Whether ``job`` is a well-formed ``{"kind", "job_id"}`` naming a job kind."""
     return (
-        isinstance(job, dict)
-        and set(job) == {"kind", "job_id"}
-        and job.get("kind") in TASK_KINDS
-        and bool(TASK_ID_RE.fullmatch(str(job.get("job_id") or "")))
+        isinstance(task, dict)
+        and set(task) == {"kind", "task_id"}
+        and task.get("kind") in TASK_KINDS
+        and bool(TASK_ID_RE.fullmatch(str(task.get("task_id") or "")))
     )
 
 

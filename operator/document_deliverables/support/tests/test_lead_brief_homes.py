@@ -20,7 +20,7 @@ from document_deliverables.support import (
     exhibit_check,
     exhibit_names,
     firm_rules,
-    handover_job,
+    handed_task,
     lead_says,
     library_lead,
     page_pairs,
@@ -51,7 +51,7 @@ CARRIED = [
     (page_pairs, "OPEN"),  # open every picture before you end
     (exhibit_names, "OTHER_PAPERS"),  # how a paper other than a production marks its exhibits
     (exhibit_names, "LETTERS_FOR"),  # the firm's letters rule only a production
-    (handover_job, "SEAT_TURN_OPEN"),  # thread's line while the seat's own turn runs
+    (handed_task, "SEAT_TURN_OPEN"),  # thread's line while the seat's own turn runs
 ]
 
 

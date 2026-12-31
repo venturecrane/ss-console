@@ -196,13 +196,13 @@ class DirectModel:
         return int(cents / 100)  # cents per million tokens -> micros: x 1e6 / 1e6 / 100
 
     def call(self, idem_key: str, request: dict[str, Any]) -> ModelReply:
-        job = parse_call_idem_key(idem_key)[0]
+        task = parse_call_idem_key(idem_key)[0]
         try:
             result = self.door.call(
                 _stage(request),
                 model=str(request["model"]),
                 system=str(request["system"]),
-                messages=self._messages(job, request),
+                messages=self._messages(task, request),
                 max_tokens=int(request["max_tokens"]),
                 effort=request.get("effort"),
                 custom_id=_custom_id(idem_key),
@@ -277,18 +277,18 @@ class DirectModel:
         shutil.rmtree(batch_dir, ignore_errors=True)
 
     def _batch_dir(self, idem_key: str) -> Path:
-        job, generation, step = parse_call_idem_key(idem_key)
-        return self.state_dir / "batches" / f"{job}-{generation}-{step}"
+        task, generation, step = parse_call_idem_key(idem_key)
+        return self.state_dir / "batches" / f"{task}-{generation}-{step}"
 
-    def _messages(self, job: int, request: dict[str, Any]) -> list[dict[str, Any]]:
+    def _messages(self, task: int, request: dict[str, Any]) -> list[dict[str, Any]]:
         return [
-            {"role": m["role"], "content": [self._block(job, b) for b in m.get("content") or []]}
+            {"role": m["role"], "content": [self._block(task, b) for b in m.get("content") or []]}
             for m in request.get("messages") or []
         ]
 
-    def _block(self, job: int, block: dict[str, Any]) -> dict[str, Any]:
+    def _block(self, task: int, block: dict[str, Any]) -> dict[str, Any]:
         if block.get("type") == "image":
-            data = kept_files.read_kept(self.state_dir, job, dict(block["kept"]))
+            data = kept_files.read_kept(self.state_dir, task, dict(block["kept"]))
             source = {"type": "base64", "media_type": str(block["media_type"]), "data": base64.b64encode(data).decode()}
             return {"type": "image", "source": source}
         out: dict[str, Any] = {"type": "text", "text": str(block.get("text") or "")}

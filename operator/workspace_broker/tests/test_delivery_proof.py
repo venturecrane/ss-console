@@ -44,14 +44,20 @@ def _root(broker, action: str, **req) -> dict:
 def test_an_alert_writes_one_row_with_its_detail_clipped(tmp_path):
     broker = _broker(tmp_path)
     out = _root(
-        broker, "delivery_proof_alert", lane="demand", job_id="01J", attempt=2, code="review_held", detail="x" * 900
+        broker,
+        "delivery_proof_alert",
+        work_kind="demand",
+        task_id="01J",
+        attempt=2,
+        code="review_held",
+        detail="x" * 900,
     )
     assert out["ok"] is True and out["audit_id"]
     rows = rb._rows(broker, "DELIVERY_PROOF_FAILED")
     assert rows == [
         {
             "work_kind": "demand",
-            "job_id": "01J",
+            "task_id": "01J",
             "attempt": 2,
             "code": "review_held",
             "detail": "x" * delivery_proof.DETAIL_MAX,
@@ -62,24 +68,24 @@ def test_an_alert_writes_one_row_with_its_detail_clipped(tmp_path):
 @pytest.mark.parametrize(
     "bad",
     [
-        {"lane": "billing", "code": "review_held"},
-        {"lane": "demand", "code": "everything_is_fine"},
-        {"lane": "demand", "code": "review_held", "attempt": 0},
-        {"lane": "demand", "code": "review_held", "attempt": True},
-        {"lane": "demand", "code": "review_held", "job_id": "../etc"},
+        {"work_kind": "billing", "code": "review_held"},
+        {"work_kind": "demand", "code": "everything_is_fine"},
+        {"work_kind": "demand", "code": "review_held", "attempt": 0},
+        {"work_kind": "demand", "code": "review_held", "attempt": True},
+        {"work_kind": "demand", "code": "review_held", "task_id": "../etc"},
     ],
 )
 def test_an_alert_outside_the_closed_vocabulary_is_refused(tmp_path, bad):
     broker = _broker(tmp_path)
     with pytest.raises(ValueError):
-        _root(broker, "delivery_proof_alert", **{"job_id": "01J", **bad})
+        _root(broker, "delivery_proof_alert", **{"task_id": "01J", **bad})
     assert rb._rows(broker, "DELIVERY_PROOF_FAILED") == []
 
 
 @pytest.mark.parametrize("action", delivery_proof.VERBS)
 def test_the_proof_verbs_are_root_only(tmp_path, action):
     broker = _broker(tmp_path)
-    req = {"action": action, "lane": "demand", "job_id": "01J", "code": "review_held", "kind": "demand_job"}
+    req = {"action": action, "work_kind": "demand", "task_id": "01J", "code": "review_held", "kind": "demand_task"}
     with pytest.raises(PermissionError):
         broker.handle(req, peer_pid=999, peer_uid=rb.AGENT_UID)
     with pytest.raises(PermissionError):
@@ -108,8 +114,8 @@ def test_a_proven_delivery_row_carries_ids_sizes_and_hashes_never_names(tmp_path
     _root(
         broker,
         "delivery_proof_record",
-        lane="demand",
-        job_id="01J",
+        work_kind="demand",
+        task_id="01J",
         attempt=1,
         review="passed",
         review_cents=42,
@@ -128,11 +134,11 @@ def test_a_proven_delivery_row_carries_ids_sizes_and_hashes_never_names(tmp_path
 
 @pytest.mark.parametrize(
     "bad",
-    [{"review": "held"}, {"review_cents": -1}, {"review_cents": 1.5}, {"lane": "billing"}, {"attempt": 0}],
+    [{"review": "held"}, {"review_cents": -1}, {"review_cents": 1.5}, {"work_kind": "billing"}, {"attempt": 0}],
 )
 def test_a_proof_record_with_a_bad_field_is_refused(tmp_path, bad):
     broker = _broker(tmp_path)
-    req = {"lane": "demand", "job_id": "01J", "review": "passed", "review_cents": 0, "files": [], **bad}
+    req = {"work_kind": "demand", "task_id": "01J", "review": "passed", "review_cents": 0, "files": [], **bad}
     with pytest.raises(ValueError):
         _root(broker, "delivery_proof_record", **req)
     assert rb._rows(broker, "DELIVERY_PROVEN") == []
@@ -148,15 +154,15 @@ def _claim(db: str, key: str) -> None:
 def test_reply_status_reads_only_that_tasks_rows(tmp_path):
     broker = _broker(tmp_path)
     db = broker.audit_db_path
-    _claim(db, "demand_job:01J:1:delivered")
-    bound_replies.settle(db, "demand_job:01J:1:delivered", "sent", True)
-    _claim(db, "demand_job:01JX:1:delivered")  # another job whose id starts the same
+    _claim(db, "demand_task:01J:1:delivered")
+    bound_replies.settle(db, "demand_task:01J:1:delivered", "sent", True)
+    _claim(db, "demand_task:01JX:1:delivered")  # another job whose id starts the same
     _claim(db, "demandXjob:01J:1:delivered")  # a LIKE wildcard would match this
-    _claim(db, "drafting_job:01J:1:delivered")  # another lane
+    _claim(db, "drafting_task:01J:1:delivered")  # another lane
     _claim(db, "message:<01J@x>")
-    out = _root(broker, "delivery_reply_status", kind="demand_job", job_id="01J")
+    out = _root(broker, "delivery_reply_status", kind="demand_task", task_id="01J")
     assert [(r["key"], r["outcome"], r["located"]) for r in out["replies"]] == [
-        ("demand_job:01J:1:delivered", "sent", True)
+        ("demand_task:01J:1:delivered", "sent", True)
     ]
 
 
@@ -170,7 +176,7 @@ def _held_row(db: str, ts: str, meta: dict) -> None:
         conn.execute(CREATE_TABLE_SQL)
         conn.execute(
             "INSERT INTO audit_log (id, ts, action_type, actor, metadata) VALUES (?, ?, 'REPLY_HELD', 'agent', ?)",
-            (f"h-{ts}-{len(meta)}-{meta.get('wake_job_id')}", ts, json.dumps(meta)),
+            (f"h-{ts}-{len(meta)}-{meta.get('wake_task_id')}", ts, json.dumps(meta)),
         )
         conn.commit()
     finally:
@@ -182,30 +188,32 @@ def test_reply_status_counts_the_holds_in_that_tasks_own_wake_since_the_watch(tm
     (A&P 201167, 2026-10-20). FALSIFIER: drop "holds" from the verb."""
     broker = _broker(tmp_path)
     db = str(broker.audit_db_path)
-    mine = {"wake_kind": "negotiation_job", "wake_job_id": "01N", "reason": "output_checklist"}
+    mine = {"wake_kind": "negotiation_task", "wake_task_id": "01N", "reason": "output_checklist"}
     _held_row(db, "2026-10-20T19:33:02.942Z", mine)
     _held_row(db, "2026-10-20T19:00:00.000Z", {**mine, "reason": "before the watch"})
-    _held_row(db, "2026-10-20T19:34:00.000Z", {**mine, "wake_job_id": "01NX"})  # another job
-    _held_row(db, "2026-10-20T19:34:01.000Z", {**mine, "wake_kind": "demand_job"})  # another lane
+    _held_row(db, "2026-10-20T19:34:00.000Z", {**mine, "wake_task_id": "01NX"})  # another job
+    _held_row(db, "2026-10-20T19:34:01.000Z", {**mine, "wake_kind": "demand_task"})  # another lane
     _held_row(db, "2026-10-20T19:34:02.000Z", {**mine, "held_for_release": True})  # it goes by itself
     _held_row(db, "2026-10-20T19:34:03.000Z", {"reason": "an inbound turn's hold"})
-    out = _root(broker, "delivery_reply_status", kind="negotiation_job", job_id="01N", since="2026-10-20T19:32:00.000Z")
+    out = _root(
+        broker, "delivery_reply_status", kind="negotiation_task", task_id="01N", since="2026-10-20T19:32:00.000Z"
+    )
     assert out["holds"] == 1
-    assert _root(broker, "delivery_reply_status", kind="negotiation_job", job_id="01N")["holds"] == 0
+    assert _root(broker, "delivery_reply_status", kind="negotiation_task", task_id="01N")["holds"] == 0
 
 
 def test_reply_status_names_the_key_the_reply_is_owed_under(tmp_path):
     """The daemon's own attempt counter is not the reply key's: the broker
     names the one ``reply_binding`` claims, from the job's ledger row."""
-    task = rb._job(tmp_path, ["failed"])
+    task = rb._task(tmp_path, ["failed"])
     ledger = DemandLedger(str(tmp_path / "audit.db"), tmp_path / "q")
     ledger.record(task, "running", {})
     ledger.record(task, "delivered", {})
     broker = _broker(tmp_path)
-    out = _root(broker, "delivery_reply_status", kind="demand_job", job_id=task)
-    assert out["expected_key"] == f"demand_job:{task}:2:delivered"
+    out = _root(broker, "delivery_reply_status", kind="demand_task", task_id=task)
+    assert out["expected_key"] == f"demand_task:{task}:2:delivered"
     with pytest.raises(ValueError):
-        _root(broker, "delivery_reply_status", kind="message", job_id=task)
+        _root(broker, "delivery_reply_status", kind="message", task_id=task)
 
 
 def test_reply_status_names_no_key_for_a_held_chronology(tmp_path):
@@ -218,17 +226,17 @@ def test_reply_status_names_no_key_for_a_held_chronology(tmp_path):
     task = rb._chronology_task(tmp_path, ["running"])
     ledger = MedchronLedger(str(tmp_path / "audit.db"), tmp_path / "mq")
     ledger.record(task, "held", {"reason": "identity: x"})
-    out = _root(_broker(tmp_path), "delivery_reply_status", kind="medchron_job", job_id=task)
+    out = _root(_broker(tmp_path), "delivery_reply_status", kind="medchron_task", task_id=task)
     assert out["expected_key"] == ""
     ledger.record(task, "running", {})
     ledger.record(task, "delivered", {})
-    out = _root(_broker(tmp_path), "delivery_reply_status", kind="medchron_job", job_id=task)
-    assert out["expected_key"] == f"medchron_job:{task}:1:delivered"
+    out = _root(_broker(tmp_path), "delivery_reply_status", kind="medchron_task", task_id=task)
+    assert out["expected_key"] == f"medchron_task:{task}:1:delivered"
 
 
 def test_reply_status_names_no_key_for_a_task_owed_no_reply(tmp_path):
-    task = rb._job(tmp_path, ["running"])
-    out = _root(_broker(tmp_path), "delivery_reply_status", kind="demand_job", job_id=task)
+    task = rb._task(tmp_path, ["running"])
+    out = _root(_broker(tmp_path), "delivery_reply_status", kind="demand_task", task_id=task)
     assert out["expected_key"] == "" and out["replies"] == []
 
 
@@ -238,14 +246,14 @@ def test_an_existing_bound_replies_table_gains_the_located_column(tmp_path):
     conn.execute(bound_replies.CREATE_SQL)
     conn.execute(
         "INSERT INTO bound_replies (binding_key, graph_message_id, internet_message_id, claimed_at, outcome) "
-        "VALUES ('demand_job:01J:1:delivered', 'G', '<i@x>', '2026-10-01T00:00:00Z', 'sent')"
+        "VALUES ('demand_task:01J:1:delivered', 'G', '<i@x>', '2026-10-01T00:00:00Z', 'sent')"
     )
     conn.commit()
     conn.close()
-    assert [r["located"] for r in delivery_proof.reply_rows(db, "demand_job", "01J")] == [None]
-    _claim(db, "demand_job:01J:2:delivered")
-    bound_replies.settle(db, "demand_job:01J:2:delivered", "sent", False)
-    assert [r["located"] for r in delivery_proof.reply_rows(db, "demand_job", "01J")] == [None, False]
+    assert [r["located"] for r in delivery_proof.reply_rows(db, "demand_task", "01J")] == [None]
+    _claim(db, "demand_task:01J:2:delivered")
+    bound_replies.settle(db, "demand_task:01J:2:delivered", "sent", False)
+    assert [r["located"] for r in delivery_proof.reply_rows(db, "demand_task", "01J")] == [None, False]
 
 
 # ---- the bound reply's own Sent Items proof -----------------------------------------
@@ -260,11 +268,11 @@ def test_an_existing_bound_replies_table_gains_the_located_column(tmp_path):
     ],
 )
 def test_a_task_reply_settles_located_and_an_unlocated_one_pages(tmp_path, monkeypatch, lookup, located, alerts):
-    task = rb._job(tmp_path, ["running", "delivered"])
+    task = rb._task(tmp_path, ["running", "delivered"])
     monkeypatch.setattr(MsGraphOps, "_locate_sent", lambda self, _audit_ref, conversation_id="": dict(lookup))
     broker = _broker(tmp_path)
-    rb._send(broker, {"kind": "demand_job", "job_id": task})
-    rows = delivery_proof.reply_rows(broker.audit_db_path, "demand_job", task)
+    rb._send(broker, {"kind": "demand_task", "task_id": task})
+    rows = delivery_proof.reply_rows(broker.audit_db_path, "demand_task", task)
     assert [(r["outcome"], r["located"]) for r in rows] == [("sent", located)]
     failed = rb._rows(broker, "DELIVERY_PROOF_FAILED")
     assert [f["code"] for f in failed] == alerts
@@ -328,7 +336,7 @@ def test_a_chronology_held_by_its_review_or_a_dry_run_resumes_with_a_release(tmp
     mt, v, queue = _medchron(tmp_path)
     j = mt._held_task(v, reason)
     out = mt.call(
-        v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="read it; file it", redo=[], release_review=True
+        v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="read it; file it", redo=[], release_review=True
     )
     assert out["queued"] is True
     marker = json.loads((queue / f".resume-{j}.json").read_text())
@@ -338,7 +346,7 @@ def test_a_chronology_held_by_its_review_or_a_dry_run_resumes_with_a_release(tmp
 def test_a_chronology_resume_with_redo_review_adds_the_review_stage_once(tmp_path):
     mt, v, queue = _medchron(tmp_path)
     j = mt._held_task(v, "review_held: 1 MUST-FIX")
-    mt.call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="fixed", redo=["review"], redo_review=True)
+    mt.call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="fixed", redo=["review"], redo_review=True)
     assert json.loads((queue / f".resume-{j}.json").read_text())["redo"] == ["review"]
 
 
@@ -350,14 +358,14 @@ def test_a_chronology_resume_refuses_both_decisions_and_writes_nothing(tmp_path)
             v,
             "medchron_task_resume",
             peer_uid=ROOT,
-            job_id=j,
+            task_id=j,
             reason="x",
             redo=[],
             release_review=True,
             redo_review=True,
         )
     with pytest.raises(ValueError):
-        mt.call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], release_review="true")
+        mt.call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="x", redo=[], release_review="true")
     assert not (queue / f".resume-{j}.json").exists()
 
 
@@ -367,7 +375,7 @@ def test_a_review_release_on_a_hold_that_is_not_the_reviews_is_refused(tmp_path)
     mt, v, queue = _medchron(tmp_path)
     j = mt._held_task(v, "refused: the firm must decide which folder")
     with pytest.raises(ValueError, match="release_review does not apply"):
-        mt.call(v, "medchron_task_resume", peer_uid=ROOT, job_id=j, reason="x", redo=[], release_review=True)
+        mt.call(v, "medchron_task_resume", peer_uid=ROOT, task_id=j, reason="x", redo=[], release_review=True)
 
 
 def test_a_failed_demand_resume_carries_the_release_into_its_marker(tmp_path):
@@ -387,13 +395,13 @@ def test_a_failed_demand_resume_carries_the_release_into_its_marker(tmp_path):
     broker.demand = DemandVerbs(
         DemandLedger(db, queue), customer_yaml=str(yaml_path), audit_append=broker.ledger.append
     )
-    task = rb._job(tmp_path, ["running"])
+    task = rb._task(tmp_path, ["running"])
     DemandLedger(db, queue).record(task, "failed", {"reason": "review_held: a false declaration"})
-    out = dt.call(broker, "demand_task_resume", uid=ROOT, job_id=task, reason="read; file it", release_review=True)
+    out = dt.call(broker, "demand_task_resume", uid=ROOT, task_id=task, reason="read; file it", release_review=True)
     assert out["queued"] is True
     assert json.loads((queue / f".resume-{task}.json").read_text())["release_review"] is True
     with pytest.raises(ValueError):
-        dt.call(broker, "demand_task_resume", uid=ROOT, job_id=task, reason="x", release_review=True, redo_review=True)
+        dt.call(broker, "demand_task_resume", uid=ROOT, task_id=task, reason="x", release_review=True, redo_review=True)
 
 
 # ---- AgentMail seats: dispatched sends are the reply evidence ---------------------
@@ -411,7 +419,7 @@ def _dispatched(broker, recipients: list[str]) -> None:
 
 
 def test_a_graph_seat_reports_its_channel_and_counts_no_sends(tmp_path):
-    out = _root(_broker(tmp_path), "delivery_reply_status", kind="demand_job", job_id="01J", requester="a@x.test")
+    out = _root(_broker(tmp_path), "delivery_reply_status", kind="demand_task", task_id="01J", requester="a@x.test")
     assert out["channel"] == "msgraph" and "sends_to_requester" not in out
 
 
@@ -420,7 +428,7 @@ def test_an_agentmail_seat_counts_only_sends_to_the_requester_since_the_watch(tm
     broker.msgraph = None
     _dispatched(broker, ["Admin@Example.Test"])
     _dispatched(broker, ["someone@else.test"])
-    base = {"kind": "demand_job", "job_id": "01J"}
+    base = {"kind": "demand_task", "task_id": "01J"}
     out = _root(broker, "delivery_reply_status", **base, requester="admin@example.test", since="2000-01-01T00:00:00Z")
     assert out["channel"] == "agentmail" and out["sends_to_requester"] == 1
     later = _root(broker, "delivery_reply_status", **base, requester="admin@example.test", since="2999-01-01T00:00:00Z")

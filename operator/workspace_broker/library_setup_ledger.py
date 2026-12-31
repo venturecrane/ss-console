@@ -120,9 +120,9 @@ class EnvelopeError(ValueError):
 class Underway(ValueError):
     """A setup of this kind, for this attorney or the firm, has not finished."""
 
-    def __init__(self, job_id: str) -> None:
-        super().__init__(f"library setup job {job_id} is underway")
-        self.job_id = job_id
+    def __init__(self, task_id: str) -> None:
+        super().__init__(f"library setup job {task_id} is underway")
+        self.task_id = task_id
 
 
 REQUIRED = frozenset({"kind", "attorney", "requested_by", "request_ref", "request_text"})
@@ -184,12 +184,12 @@ def pointed_of(env: dict[str, Any]) -> str | None:
     return "name" if env.get("document") else None
 
 
-def queue_record(env: dict[str, Any], job_id: str, library_number: str, live: bool) -> dict[str, Any]:
+def queue_record(env: dict[str, Any], task_id: str, library_number: str, live: bool) -> dict[str, Any]:
     """The runner's job file. ``document_class`` is the kind, so the drafting
     lane's own reads of a class (its wake, its card) name the right one."""
     return {
         "kind": TASK_KIND,
-        "job_id": job_id,
+        "task_id": task_id,
         "setup_kind": env["kind"],
         "document_class": env["kind"],
         "attorney_named": env["attorney"],
@@ -219,8 +219,8 @@ class SetupLedger(StateRecord, ReplyOnce):
     def _row_sql(self) -> str:
         return _SELECT
 
-    def owns(self, job_id: str) -> bool:
-        return bool(_ULID_RE.match(job_id or "")) and self.read(job_id) is not None
+    def owns(self, task_id: str) -> bool:
+        return bool(_ULID_RE.match(task_id or "")) and self.read(task_id) is not None
 
     @staticmethod
     def project(row: dict[str, Any]) -> dict[str, Any]:
@@ -272,7 +272,7 @@ class SetupLedger(StateRecord, ReplyOnce):
         return fields
 
     def _apply(
-        self, conn: sqlite3.Connection, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
+        self, conn: sqlite3.Connection, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
     ) -> None:
         report = fields.get("report")
         conn.execute(
@@ -280,7 +280,7 @@ class SetupLedger(StateRecord, ReplyOnce):
             "reason=CASE WHEN ? THEN ? ELSE reason END, "
             "report_json=CASE WHEN ? THEN ? ELSE report_json END WHERE id=?",
             (state, now, "reason" in fields, str(fields.get("reason") or "")[:500] or None,
-             report is not None, json.dumps(report, sort_keys=True) if report is not None else None, job_id),
+             report is not None, json.dumps(report, sort_keys=True) if report is not None else None, task_id),
         )  # fmt: skip
 
 
@@ -292,17 +292,17 @@ class DraftingOrSetup:
         self._drafting = drafting
         self._setup = setup
 
-    def _for(self, job_id: str) -> Any:
-        return self._setup if self._setup.owns(job_id) else self._drafting
+    def _for(self, task_id: str) -> Any:
+        return self._setup if self._setup.owns(task_id) else self._drafting
 
-    def read(self, job_id: str) -> dict[str, Any] | None:
-        return self._for(job_id).read(job_id)
+    def read(self, task_id: str) -> dict[str, Any] | None:
+        return self._for(task_id).read(task_id)
 
-    def mark_replied(self, job_id: str, key: str = "reply") -> bool:
-        return self._for(job_id).mark_replied(job_id, key)
+    def mark_replied(self, task_id: str, key: str = "reply") -> bool:
+        return self._for(task_id).mark_replied(task_id, key)
 
-    def unmark_replied(self, job_id: str, key: str) -> None:
-        self._for(job_id).unmark_replied(job_id, key)
+    def unmark_replied(self, task_id: str, key: str) -> None:
+        self._for(task_id).unmark_replied(task_id, key)
 
     def __getattr__(self, name: str) -> Any:
         return getattr(self._drafting, name)

@@ -93,7 +93,7 @@ def no_reply_handed_answered(db_path: str, internet_message_id: str) -> bool:
         keys = conn.execute(
             "SELECT binding_key FROM bound_replies WHERE internet_message_id = ?", (internet_message_id,)
         ).fetchall()
-        rows = [str(k).split(":")[1] for (k,) in keys if both_names.heard(str(k)).startswith("handover_job:")]
+        rows = [str(k).split(":")[1] for (k,) in keys if both_names.heard(str(k)).startswith("handed_task:")]
         return any(
             conn.execute("SELECT 1 FROM smd_owed WHERE id = ? AND reason = 'no_reply'", (row,)).fetchone()
             for row in rows

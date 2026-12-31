@@ -45,7 +45,8 @@ from .work_kind_proof_cli import QUEUES
 #: ``jobs`` property and ``run_child`` pidfile; the chronology's predate the
 #: other lanes and carry no prefix).
 WORK_KINDS: dict[str, tuple[str, str]] = {
-    lane: (work_kinds.KIND_TASKS_DIR[lane], work_kinds.KIND_CHILD_PID[lane]) for lane in work_kinds.QUEUED_KINDS
+    work_kind: (work_kinds.KIND_TASKS_DIR[work_kind], work_kinds.KIND_CHILD_PID[work_kind])
+    for work_kind in work_kinds.QUEUED_KINDS
 }
 DEFAULT_WAIT_SECONDS = 90.0
 POLL_SECONDS = 1.0
@@ -63,17 +64,17 @@ def _spend(cents: int | None, unknown: str | None = None) -> str:
     return f"unknown ({unknown or 'not read'})" if cents is None else f"${cents / 100:.2f}"
 
 
-def _say(label: str, lane: str, jd: Path, st: dict) -> None:
+def _say(label: str, work_kind: str, jd: Path, st: dict) -> None:
     print(
         f"{label}: state={st.get('state') or 'unknown'} attempts={st.get('attempts', 0)} "
-        f"spend={_spend(*spend.priced(jd, lane))}"
+        f"spend={_spend(*spend.priced(jd, work_kind))}"
     )
 
 
 def _parse(argv: list[str] | None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="python -m tasks.stop", description="SMD stops a job for good, in any state.")
-    p.add_argument("lane", choices=sorted(WORK_KINDS))
-    p.add_argument("job_id")
+    p.add_argument("work_kind", choices=sorted(WORK_KINDS))
+    p.add_argument("task_id")
     p.add_argument("--by", required=True, help="who at SMD is stopping it")
     p.add_argument("--why", required=True, help="why, in a sentence (kept in the ledger reason)")
     p.add_argument("--wait", type=float, default=DEFAULT_WAIT_SECONDS, help="seconds to wait for the lane to record it")
@@ -86,8 +87,8 @@ def _refusal(args: argparse.Namespace, euid: Callable[[], int]) -> str | None:
         return "refused: only root on the seat stops a job (never the Operator)"
     if not args.by.strip() or not args.why.strip():
         return "refused: --by and --why must say who and why"
-    if "/" in args.job_id or args.job_id.startswith("."):
-        return f"refused: {args.job_id!r} is not a job id"
+    if "/" in args.task_id or args.task_id.startswith("."):
+        return f"refused: {args.task_id!r} is not a job id"
     return None
 
 
@@ -102,12 +103,12 @@ def _stop_claimed(args: argparse.Namespace, queue: Path, jd: Path, running: bool
     """The stop of a job with a job dir. An exit code when it is decided here
     (already stopped, failed, delivered); None when the lane must record it."""
     before = _state(jd)
-    _say("before", args.lane, jd, before)
+    _say("before", args.work_kind, jd, before)
     # A stop withdraws any resume still waiting, in every state: a resume
     # clears the stop and sets the job back to ``failed``, so a marker left
     # behind would run a job SMD has just told to stay stopped (a resume asked
     # and then a stop, or a resume written while the job ran and then a stop).
-    resume = queue / f"{resume_mod.MARKER_PREFIX}{args.job_id}.json"
+    resume = queue / f"{resume_mod.MARKER_PREFIX}{args.task_id}.json"
     if resume.is_file():
         resume.unlink()
         print(f"withdrew the pending resume request {resume.name}")
@@ -128,7 +129,7 @@ def _stop_claimed(args: argparse.Namespace, queue: Path, jd: Path, running: bool
     return None
 
 
-def _read_back(lane: str, jd: Path, wait: float, sleep: Callable[[float], None]) -> int:
+def _read_back(work_kind: str, jd: Path, wait: float, sleep: Callable[[float], None]) -> int:
     waited = 0.0
     after = _state(jd)
     while after.get("state") != smd_stop.STATE and waited < wait:
@@ -136,7 +137,7 @@ def _read_back(lane: str, jd: Path, wait: float, sleep: Callable[[float], None])
         waited += POLL_SECONDS
         after = _state(jd)
     if after.get("state") != smd_stop.STATE:
-        _say("after", lane, jd, after)
+        _say("after", work_kind, jd, after)
         print(
             f"not yet recorded after {wait:.0f}s; the request stays and the job will never start again. "
             "Run this again to read it back."
@@ -163,12 +164,12 @@ def main(
         print(refused)
         return 1
     run_dir = Path(args.run_dir or os.environ.get(RUN_DIR_ENV) or DEFAULT_RUN_DIR)
-    tasks_name, pid_name = WORK_KINDS[args.lane]
-    jd = run_dir / tasks_name / args.job_id
-    queue = run_dir / QUEUES[args.lane]
-    queued = (queue / f"{args.job_id}.json").is_file()
+    tasks_name, pid_name = WORK_KINDS[args.work_kind]
+    jd = run_dir / tasks_name / args.task_id
+    queue = run_dir / QUEUES[args.work_kind]
+    queued = (queue / f"{args.task_id}.json").is_file()
     if not jd.is_dir() and not queued:
-        print(f"refused: no {args.lane} job {args.job_id}: not in {queue}, no job dir {jd}")
+        print(f"refused: no {args.work_kind} job {args.task_id}: not in {queue}, no job dir {jd}")
         return 1
     if queued:
         _stop_queued(args, queue, jd, clock())
@@ -176,7 +177,7 @@ def main(
         decided = _stop_claimed(args, queue, jd, (run_dir / pid_name).is_file(), clock())
         if decided is not None:
             return decided
-    return _read_back(args.lane, jd, args.wait, sleep)
+    return _read_back(args.work_kind, jd, args.wait, sleep)
 
 
 if __name__ == "__main__":

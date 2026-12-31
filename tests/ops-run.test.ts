@@ -78,7 +78,7 @@ function forbidden(): RegExp[] {
     // a folder of theirs by its path, or a module as python is told it
     new RegExp(`operator/(?:${all})\\b`),
     new RegExp(`(?:-m|import|from)\\s+["']?(?:${all})\\b(?!\\s*:)`),
-    // a child of one of them: eight/pages, workrunner_adapters.seat_job
+    // a child of one of them: eight/pages, workrunner_adapters.seat_task
     ...Object.entries(PACKAGES).map(([pkg, at]) => {
       const names = new Set(children(join(OP, at)).flatMap((n) => [n, n.replace(/\.\w+$/, '')]))
       return new RegExp(`(?<![\\w-])${pkg}[./](?:${[...names].map(esc).join('|')})\\b`)
@@ -160,8 +160,8 @@ describe('the launcher', () => {
   it.each([
     ['supervisor', 'document_deliverables.supervisor'],
     ['take', 'document_deliverables.plumbing.take'],
-    ['task', 'document_deliverables.support.seat_job'],
-    ['hand-over', 'document_deliverables.support.handover_stops'],
+    ['task', 'document_deliverables.support.seat_task'],
+    ['hand-over', 'document_deliverables.support.handed_stops'],
     ['library-keeper', 'document_deliverables.support.stock_keeper'],
     ['case-class', 'document_deliverables.support.case_class'],
   ])('%s runs its module, which is there, with its words as given', (name, module) => {
@@ -171,7 +171,7 @@ describe('the launcher', () => {
 
   it('the lane check sees the operator tree alone, as a step does', () => {
     expect(run(['lane-check', 'memo']).out).toBe(
-      `${OP}|${OP}|-m document_deliverables.support.lane_python --check-kind memo`
+      `${OP}|${OP}|-m document_deliverables.support.tasks_python --check-kind memo`
     )
   })
 

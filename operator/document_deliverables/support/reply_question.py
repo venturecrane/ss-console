@@ -107,7 +107,7 @@ def _plain(line: str) -> str:
 
 def acts(home: Path) -> set[str]:
     """The seat's own act lines in this row's seat note (row_tools ``thread`` lays it out), each as one line."""
-    from document_deliverables.support.handover_job import SEAT_NOTE_FILE
+    from document_deliverables.support.handed_task import SEAT_NOTE_FILE
 
     try:
         note = (home / "inputs" / "request" / SEAT_NOTE_FILE).read_text(encoding="utf-8")
@@ -137,7 +137,7 @@ def no_match(home: Path) -> bool:
 def may_ask(ctx: Ctx) -> bool:
     """The one reply that may ask: an answer that files nothing, on a row with no case set, no finish begun, and a
     last case search that found none."""
-    from document_deliverables.support.handover_staged import FINISH_HOME
+    from document_deliverables.support.handed_staged import FINISH_HOME
 
     r = ctx.result
     return (r.get("form") == "answer" and not r.get("files") and not ctx.row.get("matter_id")

@@ -128,7 +128,7 @@ def submit_delivered(
     the submit gave nothing to say."""
     if added.get("next") != NEXT_SUBMIT or resp.get("email_kind") not in (None, ASK):
         return added  # not a named response or series: the model decides, as before
-    task = task_of(str(resp.get("job_id") or "").strip())
+    task = task_of(str(resp.get("task_id") or "").strip())
     if not isinstance(task, dict) or task.get("state") != "delivered":
         return added
     args = {k: str(task.get(k) or "") for k in ("matter_id", "matter_number", "document_class")}

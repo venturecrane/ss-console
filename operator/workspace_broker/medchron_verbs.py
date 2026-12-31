@@ -81,7 +81,7 @@ from typing import Any
 
 from records_contract import both_names
 
-from . import delivery_proof, handover, hold_class, task_intake, medchron_coverage, medchron_credits, medchron_identity
+from . import delivery_proof, handed, hold_class, task_intake, medchron_coverage, medchron_credits, medchron_identity
 from . import medchron_addition, medchron_progress, medchron_redo, page_store_meta, run_meta
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
@@ -135,14 +135,14 @@ VERBS = (
 #: (the raw `covered_json` plus both parsed keys), so twenty rows of them is
 #: hundreds of kilobytes landing in a client-facing turn on a 1 vCPU / 1GB seat.
 #: The arrays are what an update needs, and an update asks by matter or by job.
-def _with_hold_class(job: dict[str, Any], lane: str) -> dict[str, Any]:
+def _with_hold_class(task: dict[str, Any], work_kind: str) -> dict[str, Any]:
     """A held job carries its firm-safe ``hold_class`` beside the reason
     (2026-10-13): the token is what the DELIVER turn may word for the firm; the
     reason is SMD's technical record and is never relayed. Additive: a caller
     that does not read the key is unchanged."""
-    if job.get("state") == "held":
-        job["hold_class"] = hold_class.classify(lane, job.get("reason"))[0]
-    return job
+    if task.get("state") == "held":
+        task["hold_class"] = hold_class.classify(work_kind, task.get("reason"))[0]
+    return task
 
 
 #: `uncovered_reasons` leaves list views too (counts only); the single-job
@@ -291,7 +291,7 @@ class MedchronVerbs:
         )
 
     # -- dispatch ------------------------------------------------------------
-    def allowance_state(self, exclude_job_id: str | None = None) -> dict[str, Any]:
+    def allowance_state(self, exclude_task_id: str | None = None) -> dict[str, Any]:
         """The cycle's page allowance, exactly as ``medchron_allowance``
         answers it. Also what a delivered chronology's reply states at bind
         time (``reply_binding``), so the reply and the tool cannot disagree."""
@@ -306,7 +306,7 @@ class MedchronVerbs:
             return {"authored": False, "invalid": True, "reason": str(exc)}
         state = self._db.allowance(
             allowance_from_customer_yaml(self.customer_yaml),
-            exclude_job_id=exclude_job_id,
+            exclude_task_id=exclude_task_id,
             anchor_day=anchor,
             effective_from=effective_from,
         )
@@ -318,7 +318,7 @@ class MedchronVerbs:
         if self.ledger is None:
             raise ValueError("medchron ledger not configured on this broker")
         if action == "medchron_allowance":
-            return {"ok": True, **self.allowance_state(str(request.get("exclude_job_id") or "") or None)}
+            return {"ok": True, **self.allowance_state(str(request.get("exclude_task_id") or "") or None)}
         if action == "medchron_task_status":
             return self._status(request, peer_uid)
         if action == "medchron_task_list":
@@ -355,13 +355,13 @@ class MedchronVerbs:
         row = self._db.read(task_id) if task_id else None
         if task_id and row is None:
             raise ValueError(f"no such job {task_id}; nothing was credited")
-        credit = self._db.add_credit(pages=pages, by=by, why=why, job_id=task_id)
+        credit = self._db.add_credit(pages=pages, by=by, why=why, task_id=task_id)
         # The billing record: pages, who, the job, the credit's id. `why` stays
         # in the ledger row (free text a person typed); billing reads it there
         # by `credit_id`.
         self._audit(
             "MEDCHRON_ALLOWANCE_CREDITED",
-            {"credit_id": credit["id"], "pages": pages, "by": by, "job_id": task_id},
+            {"credit_id": credit["id"], "pages": pages, "by": by, "task_id": task_id},
             row["matter_id"] if row else None,
         )
         try:
@@ -375,14 +375,14 @@ class MedchronVerbs:
 
     def _status(self, request: dict[str, Any], peer_uid: int | None = None) -> dict[str, Any]:
         """``medchron_task_status``: one job, one matter's coverage, or the recent list."""
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         matter_id = str(request.get("matter_id") or "")
         if task_id and matter_id:
             # Refused rather than resolved by precedence: a caller that sent
             # both does not know which answer it is getting, and silently
             # picking one would hand an update a delta measured against the
             # wrong thing.
-            raise ValueError("medchron_task_status takes job_id or matter_id, not both")
+            raise ValueError("medchron_task_status takes task_id or matter_id, not both")
         if task_id:
             row = self._db.read(task_id)
             if row is None:
@@ -431,11 +431,11 @@ class MedchronVerbs:
         wiped) leaves the row saying exactly what is true: still failed (or
         still held).
         """
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         reason = str(request.get("reason") or "").strip()
         redo = request.get("redo")
         if not task_id:
-            raise ValueError("medchron_task_resume requires job_id")
+            raise ValueError("medchron_task_resume requires task_id")
         # ADR 0088: a park without a reason is the same stranding under a
         # friendlier name. A resume that does not say why is the same again.
         if not reason:
@@ -476,7 +476,7 @@ class MedchronVerbs:
             raise ValueError(f"job {task_id} is not held by the pre-delivery review; release_review does not apply")
         stages = [s.strip() for s in redo] + [s for s in extras.pop("redo", []) if s not in redo]
         payload = {
-            "job_id": task_id,
+            "task_id": task_id,
             "reason": reason[:500],
             "redo": stages,
             **extras,
@@ -484,7 +484,7 @@ class MedchronVerbs:
             **(raised or {}),
         }
         marker.write_text(json.dumps(both_names.stored(payload), sort_keys=True), encoding="utf-8")
-        meta: dict[str, Any] = {"job_id": task_id, "resume_requested": True, "reason": reason[:500], "redo": len(redo)}
+        meta: dict[str, Any] = {"task_id": task_id, "resume_requested": True, "reason": reason[:500], "redo": len(redo)}
         if overage is not None:
             # The billable record of SMD's approved overage: pages, who, when
             # (the row's own ts). Counts and a name, never a dollar figure.
@@ -495,7 +495,7 @@ class MedchronVerbs:
         if raised is not None:
             meta["limit_raised_by"] = raised["limit_raised_by"]
         self._audit("MEDCHRON_TASK_RUNNING", meta, row["matter_id"])
-        return {"ok": True, "job_id": task_id, "queued": True, "redo": [s.strip() for s in redo]}
+        return {"ok": True, "task_id": task_id, "queued": True, "redo": [s.strip() for s in redo]}
 
     def _submit(self, request: dict[str, Any], peer_uid: int | None = None) -> dict[str, Any]:
         refused = medchron_redo.refusal_for_caller(request, peer_uid)
@@ -576,7 +576,7 @@ class MedchronVerbs:
         return {
             "ok": True,
             "accepted": True,
-            "job_id": task_id,
+            "task_id": task_id,
             "state": "submitted",
             "unit": state["unit"],
             "allowance_remaining_pages": state["remaining"],
@@ -586,7 +586,7 @@ class MedchronVerbs:
         }
 
     def _audit_submitted(
-        self, job_id: str, envelope: dict[str, Any], remaining: int, earlier: str | None, dob_sources: list[str]
+        self, task_id: str, envelope: dict[str, Any], remaining: int, earlier: str | None, dob_sources: list[str]
     ) -> None:
         """The SUBMITTED row. A resubmission of the same work replaces the earlier
         job: its run record says so, so neither job is counted as needing nobody.
@@ -595,7 +595,7 @@ class MedchronVerbs:
         replaces = run_meta.check({"event": "replaces", "by": "firm", "replaces": earlier}) if earlier else None
         meta: dict[str, Any] = {"dob_sources": dob_sources} if dob_sources else {}
         meta |= {
-            "job_id": job_id,
+            "task_id": task_id,
             "matter_number": envelope["matter"]["number"],
             "units": len(envelope["units"]),
             "allowance_remaining_pages": remaining,
@@ -656,11 +656,11 @@ class MedchronVerbs:
         return None
 
     def _record(self, request: dict[str, Any]) -> dict[str, Any]:
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         state = str(request.get("state") or "")
         fields = dict(request.get("fields") or {})
         if not task_id or state not in STATES or not isinstance(fields, dict):
-            raise ValueError("medchron_task_record requires job_id, a known state, and a fields object")
+            raise ValueError("medchron_task_record requires task_id, a known state, and a fields object")
         wake = fields.pop("wake", None)  # audit-only metadata (a lost deliver wake), never a column
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py)
@@ -678,7 +678,7 @@ class MedchronVerbs:
             # chain keeps one RUNNING row per start, as it always has.
             return {"ok": True, "job": self._db.project(row)}
         meta = {
-            "job_id": task_id,
+            "task_id": task_id,
             "state": state,
             "documents": row["documents"],
             "pages": row["pages"],
@@ -708,7 +708,7 @@ class MedchronVerbs:
             meta["prev_state"] = before["state"]
         self._audit(action, run_meta.add(page_store_meta.add(meta, store), run), row["matter_id"])
         if state in ("held", "failed"):
-            handover.on_task_ended(self._db._db_path, row, "medchron")  # an admitted stop, its reason on
+            handed.on_task_ended(self._db._db_path, row, "medchron")  # an admitted stop, its reason on
         return {"ok": True, "job": self._db.project(row)}
 
     def _backfill(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -751,7 +751,7 @@ class MedchronVerbs:
         self._audit(
             "MEDCHRON_COVERAGE_BACKFILLED",
             {
-                "job_id": row["id"],
+                "task_id": row["id"],
                 "matter_number": row["matter_number"],
                 "delivered_at": delivered_at,
                 "source": source,
@@ -769,9 +769,9 @@ class MedchronVerbs:
         job id and the unit count, never a name or a date: the audit log is not
         a copy of the units.
         """
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         if not task_id:
-            raise ValueError("medchron_units_backfill requires job_id")
+            raise ValueError("medchron_units_backfill requires task_id")
         units = request.get("units")
         dry_run = request.get("dry_run") is True
         outcome = medchron_identity.backfill(self._db, task_id, units, dry_run=dry_run)
@@ -779,21 +779,21 @@ class MedchronVerbs:
             row = self._db.read(task_id) or {}
             self._audit(
                 "MEDCHRON_UNITS_BACKFILLED",
-                {"job_id": task_id, "units": len(units) if isinstance(units, list) else 0},
+                {"task_id": task_id, "units": len(units) if isinstance(units, list) else 0},
                 row.get("matter_id"),
             )
-        return {"ok": True, "job_id": task_id, "outcome": outcome, "dry_run": dry_run}
+        return {"ok": True, "task_id": task_id, "outcome": outcome, "dry_run": dry_run}
 
     def _covered_recompute(self, request: dict[str, Any]) -> dict[str, Any]:
         """Replace a delivered job's coverage record (``medchron_coverage.recompute``).
         The audit row carries the job id and the set sizes before and after,
         never the ids: the audit log is not a copy of the record."""
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         if not task_id:
-            raise ValueError("medchron_covered_recompute requires job_id")
+            raise ValueError("medchron_covered_recompute requires task_id")
         dry_run = request.get("dry_run") is True
         outcome, counts = medchron_coverage.recompute(self._db, task_id, request.get("covered"), dry_run=dry_run)
         if outcome == "recomputed" and not dry_run:
             row = self._db.read(task_id) or {}
-            self._audit("MEDCHRON_COVERAGE_RECOMPUTED", {"job_id": task_id, **counts}, row.get("matter_id"))
-        return {"ok": True, "job_id": task_id, "outcome": outcome, "dry_run": dry_run, **counts}
+            self._audit("MEDCHRON_COVERAGE_RECOMPUTED", {"task_id": task_id, **counts}, row.get("matter_id"))
+        return {"ok": True, "task_id": task_id, "outcome": outcome, "dry_run": dry_run, **counts}

@@ -54,7 +54,7 @@ def _unresolved(raw: Any) -> str:
 
 
 def compose(
-    *, job_id: str, skill: str, state: str, fields: dict[str, Any], env: dict[str, Any], trig: str,
+    *, task_id: str, skill: str, state: str, fields: dict[str, Any], env: dict[str, Any], trig: str,
     stage: str | None, detail: dict[str, Any], hold_line: str | None,
 ) -> str:  # fmt: skip
     raw = fields.get("counts")
@@ -62,7 +62,7 @@ def compose(
     d = detail if isinstance(detail, dict) else {}
     statuses = [s for s in d.get("statuses") or [] if s in ("Open", "Pending", "Closed")]
     lines = [
-        f"Run the {skill} skill's DELIVER mode for litigation job {job_id}.",
+        f"Run the {skill} skill's DELIVER mode for litigation job {task_id}.",
         load_line(skill),
         "Kind: litigation. Report: reassign.",
         f"Trigger: {trig if trig in ('request', 'scheduled') else 'unknown'}.",

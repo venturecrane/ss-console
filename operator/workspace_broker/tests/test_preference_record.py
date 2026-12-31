@@ -21,7 +21,7 @@ import test_reply_binding as rb
 import test_rule_record_by_smd as smd
 import test_rule_retire_by_smd as rr
 from test_rule_retire_by_smd import seat  # noqa: F401 - the real intake and applier, a fixture
-from workspace_broker import handover, preference_marker, preference_purge, preference_record, rule_store_read, smd_owed
+from workspace_broker import handed, preference_marker, preference_purge, preference_record, rule_store_read, smd_owed
 from workspace_broker.rule_record_verbs import RULE_RECORDED_BY_SMD_ACTION_TYPE
 
 ATTORNEY = rb.ADMIN
@@ -41,7 +41,7 @@ def _html(*lines: str) -> str:
 
 @pytest.fixture(autouse=True)
 def seat_files(tmp_path: Path, monkeypatch):
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"could_not_reply", "change_to_filed"}))
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({"could_not_reply", "change_to_filed"}))
     roster = tmp_path / "attorneys"
     roster.mkdir()
     (roster / attorney_roster.FILE_NAME).write_text(

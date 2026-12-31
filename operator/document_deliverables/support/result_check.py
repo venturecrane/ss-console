@@ -32,7 +32,7 @@ attorney renamed or edited is revised as it is; its ``base_sha256`` is those byt
 Each check is an existing one, never a copy:
 
 * every file, through the shared check before filing (records_contract.filing_check ``check``, the hand-over's
-  parts from packs.general.handover.flow ``checks_for``) on the filing scrub's bytes, which are the bytes held. Word
+  parts from packs.general.handed.flow ``checks_for``) on the filing scrub's bytes, which are the bytes held. Word
   files only: their markup and our ids in the words (documents/code_checks), a .docx that is no Word file, and no
   full Social Security number in their words. Any other file is filed as the lead made it; a full number in a PDF's
   text, a sheet or a text file is the note ``ssn_in_file``, for the lead to judge.
@@ -90,7 +90,7 @@ from typing import Any, NamedTuple
 
 from records_contract import file_marks, filing_check, first_copy, hidden
 
-from packs.general.handover import flow
+from packs.general.handed import flow
 from packs.law_ca.chronology import values
 from packs.law_ca.demand import checks as demand_checks
 from packs.law_ca.documents import code_checks
@@ -111,12 +111,12 @@ from document_deliverables.support import lead_says, matter_copies, reply_questi
 from document_deliverables.support.result_drafts import filed_as_new, word
 
 CHECK_JSON, PREPARED, READY, CHECKED = "check.json", "prepared", "READY", "checked"
-DEMAND_LANE, CHRONOLOGY_LANE = "demand", "medchron"
+DEMAND_WORK_KIND, CHRONOLOGY_WORK_KIND = "demand", "medchron"
 UNFIXABLE = frozenset({"check_unavailable", "check_crashed"})
 FORMS = frozenset({"new_document", "revision", "answer"})
 FORMAT_DIFFERS = result_format.FORMAT_DIFFERS
 #: Only where the document's own name gives none: each lane's document title.
-LANE_TITLES = {DEMAND_LANE: "Demand Letter", CHRONOLOGY_LANE: "Medical Chronology"}
+WORK_KIND_TITLES = {DEMAND_WORK_KIND: "Demand Letter", CHRONOLOGY_WORK_KIND: "Medical Chronology"}
 #: The lists of result.json the check reads each entry of against its file: (key, kind, the field holding the
 #: value). Whoever writes result.json by hand must know each: no brief names them since 2026-12-24.
 AMOUNT = demand_checks.AMOUNT_NOT_ADMITTED
@@ -254,7 +254,7 @@ class Look(NamedTuple):
 
 def _folder_module() -> Any:
     """tasks/drafting/folder.py, the one home of a delivery's folder and each class's title (it imports nothing)."""
-    return exhibit_check.jobs_module("drafting/folder.py")
+    return exhibit_check.tasks_module("drafting/folder.py")
 
 
 def _title(row: dict[str, Any], name: str) -> str:
@@ -263,8 +263,8 @@ def _title(row: dict[str, Any], name: str) -> str:
     title = re.sub(r"[\d()._-]+", " ", re.sub(r"\b\d{1,2}[-./]\d{1,2}[-./]\d{2,4}\b", " ", Path(name).stem))
     if len(title := " ".join(title.split())) >= 4:
         return title
-    lane = str((row.get("envelope") or {}).get("lane") or "")
-    return LANE_TITLES.get(lane) or _folder_module().TITLES.get(str(row.get("document_class") or ""), "Document")
+    klass = str(row.get("document_class") or "")
+    return WORK_KIND_TITLES.get(_work_kind(row)) or _folder_module().TITLES.get(klass, "Document")
 
 
 def _live(home: Path, row: dict[str, Any], prep: Prepared | None) -> list[dict[str, Any]]:
@@ -427,8 +427,8 @@ def _record_findings(name: str, letter: str, prep: Prepared) -> list[dict[str, A
 # -- the check -------------------------------------------------------------------------------------------
 
 
-def _lane(row: dict[str, Any]) -> str:
-    return str((row.get("envelope") or {}).get("lane") or "")
+def _work_kind(row: dict[str, Any]) -> str:
+    return str((row.get("envelope") or {}).get("work_kind") or "")
 
 
 def _clean(f: dict[str, Any]) -> dict[str, Any]:
@@ -618,7 +618,8 @@ def _document_findings(
     """The sweep of every file's paragraphs and of the answer, each claim's value in the document, nothing walled,
     what a revision dropped, and the demand's checks: (findings, notes). A chronology the bar matched to a measured
     recipe run (``bar_bases``, result_bar.py) is swept on the paragraphs the lead changed from the run's file."""
-    lane, src, request = _lane(row), _sources(home, row, prep, good, replay), _texts(home / "inputs" / "request")
+    demand, src = _work_kind(row) == DEMAND_WORK_KIND, _sources(home, row, prep, good, replay)
+    request = _texts(home / "inputs" / "request")
     claims, bill_list = good.get("claims", []), good.get("bills", [])
     walled = [prep.text(n) for n in prep.files if prep.walled(n)]
     out, notes = [], []
@@ -627,7 +628,7 @@ def _document_findings(
         paras, dropped = _changed(f, was)
         base = rs.Sources([*src.strict, rs.text_of(was)], src.matter, src.firm, src.examples, src.cited_cents,
                           src.today) if was is not None else src  # fmt: skip
-        found, noted = rs.sweep({"file": f.name}, paras, base, amounts=lane != DEMAND_LANE)
+        found, noted = rs.sweep({"file": f.name}, paras, base, amounts=not demand)
         out, notes = out + found, notes + noted
         asked = _flat(" ".join(request))
         notes += [{"code": "base_text_removed", "file": f.name, "part": d["part"], "paragraph": d["paragraph"]}
@@ -637,7 +638,7 @@ def _document_findings(
             f.name, letter, walled, prep.kept_text(), [Path(n).stem for n in prep.files]
         )
         out += [{"code": str(x["code"]), "file": f.name} for x in found]
-        if lane == DEMAND_LANE and word(f.name):  # the letters drafted; an exhibit is a copy of a source as it is
+        if demand and word(f.name):  # the letters drafted; an exhibit is a copy of a source as it is
             paid = good.get(PAID, [])
             charged = [b for b in bill_list if not any(b is p for p in paid)]  # a payment taken off is no charge
             charges = [
@@ -722,13 +723,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("replay")
     r.add_argument("dir")
-    r.add_argument("--lane", default="")
+    r.add_argument("--work-kind", "--lane", default="")
     r.add_argument("--class", dest="klass", default="")
     r.add_argument("--pack", default="law_ca")
     a = ap.parse_args(argv)
     from document_deliverables.support.result_replay import replay
 
-    got = replay(Path(a.dir), a.lane, a.klass, a.pack)
+    got = replay(Path(a.dir), a.work_kind, a.klass, a.pack)
     print(f"documents {got['documents']} refused {got['refused']} crashed {got['crashed']}")
     for code, n in got["codes"].items():
         print(f"{code} {n}")

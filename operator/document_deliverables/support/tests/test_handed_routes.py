@@ -1,5 +1,5 @@
 """The hand-over claim's layout hands a job the voice beside its library (handed.py); an example that arrives later
-keeps it too (test_seat_job.py). Every name and value here is invented."""
+keeps it too (test_seat_task.py). Every name and value here is invented."""
 
 from __future__ import annotations
 
@@ -9,19 +9,21 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import handed, handover_job, voice_inputs
+from document_deliverables.support import handed, handed_task, voice_inputs
 from document_deliverables.support.tests import voice_fake
-from document_deliverables.support.tests.test_handover_job import OWED
-from document_deliverables.support.tests.test_handover_job import FakeSeat as HandoverSeat
+from document_deliverables.support.tests.test_handed_task import OWED
+from document_deliverables.support.tests.test_handed_task import FakeSeat as HandedSeat
 
 
-class _Row(HandoverSeat):
+class _Row(HandedSeat):
     """The hand-over claim's seat, its row of ``klass`` (or of ``lane``), its matter attorney ``whose`` and its
     voice answered by ``voice`` (voice_fake.answer when None)."""
 
-    def __init__(self, klass: str = "", lane: str = "", whose: dict[str, Any] | None = None, voice: Any = None) -> None:
+    def __init__(
+        self, klass: str = "", work_kind: str = "", whose: dict[str, Any] | None = None, voice: Any = None
+    ) -> None:
         super().__init__()
-        self.klass, self.lane, self.whose, self.voice = klass, lane, whose, voice
+        self.klass, self.work_kind, self.whose, self.voice = klass, work_kind, whose, voice
 
     def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
         if op == "voice":
@@ -33,19 +35,19 @@ class _Row(HandoverSeat):
         got = super().__call__(op, args)
         if op == "handover_row" and got.get("ok"):
             got["row"] = {**got["row"], "document_class": self.klass,
-                          "envelope": {**got["row"]["envelope"], **({"lane": self.lane} if self.lane else {})}}  # fmt: skip
+                          "envelope": {**got["row"]["envelope"], **({"work_kind": self.work_kind} if self.work_kind else {})}}  # fmt: skip
         return got
 
 
 def _claim(tmp: Path, seat: _Row) -> tuple[str, Path]:
-    return handover_job.run_job(OWED, home_root=tmp / "workrunner", seat=seat), tmp / "workrunner" / OWED / "inputs"
+    return handed_task.run_task(OWED, home_root=tmp / "workrunner", seat=seat), tmp / "workrunner" / OWED / "inputs"
 
 
 def test_a_demand_row_with_no_attorney_gets_the_firms_voice_in_each_variant_folder(tmp_path: Path) -> None:
     """FALSIFIER: lay the voice once for the bare kind and the letter's own variant folder holds none."""
     from document_deliverables.support.row_home import DEMAND_VARIANTS
 
-    end, inputs = _claim(tmp_path, _Row(lane="demand", whose={}))
+    end, inputs = _claim(tmp_path, _Row(work_kind="demand", whose={}))
     assert end == "to_monitor" and (inputs / ".ready").is_file()
     for variant in DEMAND_VARIANTS:
         assert handed.record(inputs / "examples" / variant) == {"": "no_attorney"}
@@ -65,12 +67,14 @@ def test_a_drafting_rows_voice_the_seat_answered_unusable_is_the_leads_to_meet(t
     assert end == "to_monitor" and (inputs / ".ready").is_file()
 
 
-@pytest.mark.parametrize("lane,klass", [("medchron", ""), ("", "memo")])
+@pytest.mark.parametrize("work_kind,klass", [("medchron", ""), ("", "memo")])
 def test_a_voice_the_seat_answered_but_could_not_give_is_laid_out_and_says_so(
-    tmp_path: Path, lane: str, klass: str
+    tmp_path: Path, work_kind: str, klass: str
 ) -> None:
     """FALSIFIER: wait on a voice the seat answered with an error, and the row waits for ever (review, 2026-12-21)."""
-    end, inputs = _claim(tmp_path, _Row(lane=lane, klass=klass, voice={"ok": False, "error": "voice_not_read"}))
+    end, inputs = _claim(
+        tmp_path, _Row(work_kind=work_kind, klass=klass, voice={"ok": False, "error": "voice_not_read"})
+    )
     assert end == "to_monitor" and (inputs / ".ready").is_file()
     assert handed.record(inputs / "examples") == {"": handed.NOT_READ}
     doc = json.loads((inputs / "examples" / voice_inputs.RECORD).read_text())

@@ -8,8 +8,6 @@ hears in ``test_seat_reads_both_names.py``.
 
 from __future__ import annotations
 
-import ast
-import re
 import sys
 from pathlib import Path
 
@@ -23,52 +21,22 @@ from records_contract import both_names  # noqa: E402 - the path is set just abo
 from tasks import work_kind_proof, work_kinds  # noqa: E402 - the path is set just above
 from workspace_broker import smd_owed, task_tables  # noqa: E402 - the path is set just above
 
-SEAT = ("workspace_broker", "runners/tasks/tasks", "hermes-smd-overlay/shared", "hermes-smd-overlay/plugins")
-#: A folder or a file of the seat's run directory under the name before.
-PLACE = re.compile(r"(?<![\w-])((demand|drafting|litigation|negotiation|\{\w+\}|X)-jobs|lane-(proofs|holds?))\b")
-SQL = re.compile(r"\b(INSERT INTO|UPDATE|SELECT|DELETE FROM|CREATE (TABLE|INDEX|UNIQUE))\b")
-_COLUMNS = {old for moved in task_tables.LATER_COLUMNS.values() for old in moved} | {task_tables.COLUMN[0]}
-#: A table or a column under the name before. One asked for by a new name and answered ``AS`` the known one, which the
-#: program holds, is no column; nor is a field read inside a JSON text.
-STORED = re.compile(
-    r"(?<!AS )(?<!\$\.)(?<![\w:])("
-    + "|".join(sorted({*task_tables.TABLES, *task_tables.LATER_TABLES, *_COLUMNS}))
-    + r")\b"
-)
-#: Programs that say a name before and store nothing under it, each with why.
-ELSEWHERE = {
-    "runners/tasks/tasks/workspace_take.py": "a hold kept before the move is still found in its task's folder",
-}
+sys.path.insert(0, str(OPERATOR.parent / "scripts/rename"))
+import own_names  # noqa: E402 - the check itself, which ``code_words.py --check`` runs on every tree
 
-
-def _text(node: ast.AST) -> str | None:
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return node.value
-    if isinstance(node, ast.JoinedStr):  # an f-string's holes read as one word
-        return "".join(v.value if isinstance(v, ast.Constant) else "X" for v in node.values)
-    return None
+BEFORE = own_names.stored_before(OPERATOR.parent)
 
 
 def said(source: str) -> set[str]:
-    """The names before that a program's text says as a place, or in its SQL; its docstrings say nothing to a store."""
-    tree = ast.parse(source)
-    prose = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}
-    texts = [t for n in ast.walk(tree) if id(n) not in prose and (t := _text(n)) is not None]
-    return {m.group(1) for t in texts for m in PLACE.finditer(t)} | {
-        m.group(1) for t in texts if SQL.search(t) for m in STORED.finditer(t)
-    }
+    return own_names.said_before(source, BEFORE)
 
 
 def test_no_seat_program_names_a_table_a_folder_or_a_file_the_way_it_was() -> None:
-    programs = {
-        str(p.relative_to(OPERATOR)): said(p.read_text(encoding="utf-8"))
-        for root in SEAT
-        for p in (OPERATOR / root).rglob("*.py")
-        if not {"tests", "build", ".venv"} & set(p.parts)
-    }
+    programs = own_names.seat_programs(OPERATOR.parent)
     assert len(programs) > 300  # the roots still hold the seat's programs
-    assert {f: sorted(w) for f, w in programs.items() if w and f not in ELSEWHERE} == {}
-    assert sorted(f for f in ELSEWHERE if not programs[f]) == [], "an entry that excuses nothing goes"
+    assert own_names.asks_before(OPERATOR.parent, programs) == []
+    stale = [f for f in own_names.LOOKED_FOR if not said(programs[f])]
+    assert stale == [], "an entry that excuses nothing goes"
 
 
 def test_this_release_says_it_writes_the_new_names_and_both_lists_are_moved_to_them() -> None:
@@ -83,8 +51,8 @@ def test_this_release_says_it_writes_the_new_names_and_both_lists_are_moved_to_t
 
 def test_every_owed_kind_a_program_holds_that_has_a_new_name_is_stored_under_it() -> None:
     kinds = {v for k, v in vars(smd_owed).items() if k.startswith("KIND_") and isinstance(v, str)}
-    renamed = {k for k in kinds if "job" in k}
-    assert renamed and all("job" not in both_names.stored_word(k) for k in renamed)
+    renamed = {k for k in kinds if both_names.heard(k.replace("task", "job")) == k != k.replace("task", "job")}
+    assert renamed and not [k for k in kinds if "job" in both_names.stored_word(k)]
     assert all(both_names.heard(both_names.stored_word(k)) == k for k in kinds)
 
 
@@ -97,6 +65,8 @@ def test_every_owed_kind_a_program_holds_that_has_a_new_name_is_stored_under_it(
         'conn.execute("INSERT INTO drafting_spend (job_id, at) VALUES (?, ?)")',
         'conn.execute("SELECT text FROM handover_deliveries")',
         'conn.execute(f"UPDATE drafting_waiting SET after_job_id = ? WHERE {where}")',
+        'conn.execute("SELECT 1 FROM smd_owed o LEFT JOIN handover_deliveries d ON d.owed_id = o.id")',
+        "conn.execute(\"SELECT json_extract(metadata, '$.job_id') FROM audit_log\")",
     ],
 )
 def test_the_check_can_fail(line: str) -> None:
@@ -106,7 +76,10 @@ def test_the_check_can_fail(line: str) -> None:
 
 @pytest.mark.parametrize(
     "line",
-    ['q = "SELECT task_id AS job_id FROM drafting_spend"', "q = \"SELECT json_extract(m, '$.job_id') FROM audit_log\""],
+    [
+        'q = "SELECT task_id AS job_id FROM drafting_spend"',
+        "q = \"SELECT json_extract(m, '$.task_id') FROM audit_log\"",
+    ],
 )
-def test_a_known_name_held_or_read_is_no_store(line: str) -> None:
+def test_a_name_held_or_the_new_name_asked_for_is_no_store(line: str) -> None:
     assert not said(line)

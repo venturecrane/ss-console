@@ -18,7 +18,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from tasks import handover_attach, handover_seat
+from tasks import handed_attach, handed_seat
 
 from document_deliverables.plumbing import OPS
 from document_deliverables.plumbing import seat as real
@@ -59,8 +59,8 @@ class Seat:
             words = line[line.index("tasks.handover_seat") + 1 :]
             self.words.append(words)
             here = [str(self.placed.get(w, w)) for w in words]
-            said = handover_seat.run(here, self.broker, lambda: self.sha, lambda: self.matter, lambda: self)
-            return subprocess.CompletedProcess(argv, 0, (handover_seat.SENTINEL + json.dumps(said)).encode(), b"")
+            said = handed_seat.run(here, self.broker, lambda: self.sha, lambda: self.matter, lambda: self)
+            return subprocess.CompletedProcess(argv, 0, (handed_seat.SENTINEL + json.dumps(said)).encode(), b"")
         return subprocess.CompletedProcess(argv, 0, b"", b"")
 
     def broker(self, ask: dict[str, Any]) -> dict[str, Any]:
@@ -73,7 +73,7 @@ class Seat:
             told = {"size": len(self.file), "sha256": hashlib.sha256(self.file).hexdigest(), "offset": at or 0}
             return {"ok": True, "name": "note.pdf", "b64": base64.b64encode(piece).decode(), **told}
         row = {"matter_id": MATTER, "envelope": {}}
-        return {"ok": True, "row": row, "supports": [handover_attach.ATTACH], "outcome": "sent"}
+        return {"ok": True, "row": row, "supports": [handed_attach.ATTACH], "outcome": "sent"}
 
     def sha(self, matter: str, file_id: str) -> str:
         self.looked += [matter, file_id]
@@ -94,7 +94,7 @@ def far(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Seat:
     made = Seat(tmp_path)
     monkeypatch.setattr(subprocess, "run", made.run)
     monkeypatch.setattr(real.time, "sleep", lambda _s: None)
-    monkeypatch.setattr(handover_seat.seat_stop, "held", lambda: "")
+    monkeypatch.setattr(handed_seat.seat_stop, "held", lambda: "")
     (tmp_path / "customer.yaml").write_text(SETTINGS.format(exposure=ALLOWS))
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(tmp_path / "customer.yaml"))
     return made
@@ -134,14 +134,14 @@ def taken(seat: real.RealSeat, far: Seat, op: str, args: dict[str, Any], says: d
     assert far.asked and {a["action"] for a in far.asked} <= set(FROZEN), op
     lost = [v for v in leaves(args) if v not in [*leaves(far.asked), *far.looked]]
     assert not lost, f"{op}: given, and never passed on: {lost}"
-    own = [a["action"] for a in far.asked] + ["handover_job", MATTER]  # what the seat's command says of itself
+    own = [a["action"] for a in far.asked] + ["handed_task", MATTER]  # what the seat's command says of itself
     strays = [v for v in leaves(far.asked) if v and isinstance(v, str) and v not in [*leaves(args), *own]]
     assert not strays, f"{op}: passed on, and never given: {strays}"
     assert not far.placed, "a file placed for one command is left there"
 
 
 #: The papers are looked for on the matter, where this seat has none: that answer is past every name in the record.
-NO_PAPER = {"error": handover_attach.REFUSED, "refused": [{"file_id": PAPER["file_id"], "code": "not_on_matter"}]}
+NO_PAPER = {"error": handed_attach.REFUSED, "refused": [{"file_id": PAPER["file_id"], "code": "not_on_matter"}]}
 
 
 def asks(seat: real.RealSeat, far: Seat, op: str, every: bool) -> None:

@@ -101,7 +101,7 @@ def live_work(
             if str(task.get("state") or "") in LIVE_WORK_KIND_STATES:
                 live.append(
                     {
-                        "lane": "lane",
+                        "work_kind": "work_kind",
                         "matter_number": str(task.get("matter_number") or ""),
                         "id": str(task.get("id") or ""),
                     }

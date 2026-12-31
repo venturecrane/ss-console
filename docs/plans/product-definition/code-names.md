@@ -140,6 +140,27 @@ The image before runs the same list the other way at its own boot. What E wrote 
 - Page names a seat serves (`medchron_jobs`, `owed_jobs`), reason codes and alert kinds (`job_failed`, `job_held`, `job_ended`, `bad_job`, `no_such_job`, `unknown_job`, `addition_job_ended`, `job_reply_*`, `job_stuck`, `job_hand_*`, `<kind>_job_failed`, `lane_not_enabled`, `handover_not_started`, `handover_staged_waiting`), and the stand-in packages: F. Open issues and the keys that stop a second alert hold the codes.
 - What the two sides say to each other in a call (`for_job`, `exclude_job_id`, `job_state`, `job_reason`, `job_clients`, `job_pages_credited`, `job_ids`, `lanes_read`, `no_job`, `no_lane`, and the `handover_*` verbs and module): these are answers, not stored. D changes what the workspace says; the seat stops hearing the old ones in F.
 
+### Slice F1, as built: the names inside the code
+
+Every variable, parameter, attribute, function, class, module and test name says task and kind of work, and a program holds a field by the same name it is stored under. `scripts/rename/own_names.py` does it, and `code_words.py --check` runs it. No listener is gone: `both_names.py` now translates from the old name to the new, so a row, a file or an answer that says the old one is still heard.
+
+`code_words.py --check` also fails when a seat program asks a store for something by the name it had before (a table, a column, a JSON field in SQL, a folder). The month's cost limit merged that way on 2026-12-30: no conflict, and it counted nothing.
+
+**What the two sides say to each other.** The hearer learns both names in F1; the sayer keeps the old one wherever the hearer live at that moment may not know the new one.
+
+| Who says it to whom                                                                                                                 | Hears both from                               | What is said in F1, and what must be live before the new word is said                                                                            |
+| ----------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Seat runner and gateway to the broker (`job_id`, `lane`, `for_job`, `exclude_job_id`, the actions)                                  | F1, at the broker's door (`both_names.asked`) | The new names. All three are in one release; bundle layout 6 keeps a new runner off an older image.                                              |
+| Workspace to seat (op arguments, `python -m tasks.handover_seat`)                                                                   | F1 on the seat                                | Still the old names (`seat_names.said_before`), because the workspace follows main and is live first. The new ones after every Operator runs F1. |
+| Seat to workspace (answers: `job`, `jobs`, `job_state`, `job_reason`, `job_clients`, `job_pages_credited`, `job_ids`, `lanes_read`) | F1 on the workspace (`known_answer`)          | Still the old names. The new ones once the workspace runs F1.                                                                                    |
+| Seat to the console (heartbeat, request cards) and to the release tool and hourly check                                             | F1 on the console, the laptop and smd-ops     | The heartbeat and cards keep their old wire words until F2.                                                                                      |
+| Workspace checkout to the programs in its image (claim records, `dry-manifest.json`, `envelope.lane` in `workspaces.json`)          | the image, when it is next built              | The old names, until an image that hears both is live.                                                                                           |
+| smd-ops checkout to its image (the miss queue's `lane`, a kept case's `miss.json`)                                                  | the image, when it is next built              | The old names, until an image that hears both is live.                                                                                           |
+
+So the order is: the workspace (it follows main), then every Operator, then the two images; then F2 says the new words and takes the old ones out.
+
+**A client's own settings are not rewritten.** `per_job_cap_usd`, `machine.lane_memory_mb` and the rest of `operator/contracts/client-settings-names.yaml` are heard under both names.
+
 ## Before the finish
 
 **Changed since the design was written:**

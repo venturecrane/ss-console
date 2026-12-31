@@ -51,18 +51,18 @@ def on_raise(rt: Runtime, eff: sqlite3.Row, *, has_lookup: bool) -> None:
     help. Without a lookup the act may or may not have happened, so it is never sent again.
     """
     now = rt.now()
-    job_id = int(eff["job_id"])
+    task_id = int(eff["job_id"])
     data = {"verb": eff["verb"], "effect": eff["id"]}
     with rt.store.tx() as conn:
-        events.append(conn, job_id, "effect_raised", now, data)
+        events.append(conn, task_id, "effect_raised", now, data)
         raised = conn.execute(
             "SELECT COUNT(*) FROM events WHERE job_id = ? AND type = 'effect_raised' AND data_json = ?",
-            (job_id, json.dumps(data, sort_keys=True)),
+            (task_id, json.dumps(data, sort_keys=True)),
         ).fetchone()[0]
         if not has_lookup or int(raised) >= RAISES_BEFORE_HELP:
             _record_unknown(rt, conn, eff, now=now)
-        elif store.job(conn, job_id)["state"] == "running":
-            store.transition(conn, job_id, "queued", "requeued", now=now, bump_epoch=True)
+        elif store.task(conn, task_id)["state"] == "running":
+            store.transition(conn, task_id, "queued", "requeued", now=now, bump_epoch=True)
 
 
 def on_unknown(rt: Runtime, eff: sqlite3.Row) -> None:
@@ -92,7 +92,7 @@ def _open_effect_help(rt: Runtime, conn: sqlite3.Connection, eff: sqlite3.Row, c
     A request to a person (a helper or an approver) whose delivery is unknown opens no help
     of its own: the job already waits on that person, and that wait's deadline decides.
     """
-    job_id = int(eff["job_id"])
-    if eff["act"] in ASK_KINDS or store.job(conn, job_id)["state"] not in _HELP_FROM:
+    task_id = int(eff["job_id"])
+    if eff["act"] in ASK_KINDS or store.task(conn, task_id)["state"] not in _HELP_FROM:
         return
-    help.open_help(rt, conn, job_id, step=eff["step"], stop_code=code, tried=f"{eff['verb']} {eff['id']}", now=now)
+    help.open_help(rt, conn, task_id, step=eff["step"], stop_code=code, tried=f"{eff['verb']} {eff['id']}", now=now)

@@ -66,7 +66,7 @@ from ..hand_delivery import Refused
 from ..proof import readback, watch
 from . import workspace_delivery
 
-REPLY_KIND = "demand_job"
+REPLY_KIND = "demand_task"
 #: The ledger state a hand delivery is recorded from: a job that failed, or one
 #: SMD stopped (``tasks.stop`` records it ``failed`` with a ``stopped_by_smd:`` reason).
 RECORDABLE_FROM = frozenset({"failed"})
@@ -113,13 +113,13 @@ def parse_filed(values: list[str], *, need_demand: bool = True) -> list[tuple[st
     return out
 
 
-def _envelope(d: Any, job_id: str) -> dict[str, Any]:
+def _envelope(d: Any, task_id: str) -> dict[str, Any]:
     try:
-        env = both_names.read_json(Path(d.task_dir(job_id)) / "envelope.json")
+        env = both_names.read_json(Path(d.task_dir(task_id)) / "envelope.json")
     except (OSError, ValueError) as exc:
-        raise Refused(f"job {job_id} has no readable envelope in its job dir ({exc}); nothing was written") from exc
+        raise Refused(f"job {task_id} has no readable envelope in its job dir ({exc}); nothing was written") from exc
     if not isinstance(env, dict):
-        raise Refused(f"job {job_id}'s envelope is not an object; nothing was written")
+        raise Refused(f"job {task_id}'s envelope is not an object; nothing was written")
     return env
 
 
@@ -173,13 +173,13 @@ def _twin(d: Any, row: dict[str, Any]) -> str | None:
             continue
         if other.get("state") in LIVE and other.get("matter_id") == row.get("matter_id"):
             return oid
-        full = client._request({"action": "demand_task_status", "job_id": oid}).get("job") or {}
+        full = client._request({"action": "demand_task_status", "task_id": oid}).get("job") or {}
         if full.get("request_ref") and full.get("request_ref") == row.get("request_ref"):
             return oid
     return None
 
 
-def _recordable_row(d: Any, job_id: str, folder_id: str, files: list[dict[str, Any]]) -> dict[str, Any]:
+def _recordable_row(d: Any, task_id: str, folder_id: str, files: list[dict[str, Any]]) -> dict[str, Any]:
     """The job's ledger row, when this tool may record it. Raises Refused."""
 
     def ours(row: dict[str, Any]) -> bool:
@@ -187,7 +187,7 @@ def _recordable_row(d: Any, job_id: str, folder_id: str, files: list[dict[str, A
 
     row, _st, _env = hand_delivery.check_task(
         d,
-        job_id,
+        task_id,
         noun="demand",
         recordable=RECORDABLE_FROM,
         resumable_daemon=ENDED_DAEMON,
@@ -199,18 +199,18 @@ def _recordable_row(d: Any, job_id: str, folder_id: str, files: list[dict[str, A
     twin = _twin(d, row)
     if twin is not None:
         raise Refused(
-            f"job {twin} is live on the same matter or for the same request email; recording {job_id} "
+            f"job {twin} is live on the same matter or for the same request email; recording {task_id} "
             "would collide with it. Nothing was written"
         )
     return row
 
 
-def _refuse_held(d: Any, job_id: str) -> None:
-    first = d.broker.status(job_id)
+def _refuse_held(d: Any, task_id: str) -> None:
+    first = d.broker.status(task_id)
     if first is not None and first.get("state") == "held":
         raise Refused(
-            f"job {job_id} is held. Withdraw it first (operator/bin/work-kind-proof.sh <seat> withdraw demand "
-            f"{job_id} --by <you> --why '<reason>'), then record the delivery; nothing was written"
+            f"job {task_id} is held. Withdraw it first (operator/bin/work-kind-proof.sh <seat> withdraw demand "
+            f"{task_id} --by <you> --why '<reason>'), then record the delivery; nothing was written"
         )
 
 
@@ -229,7 +229,7 @@ def _email(
 
 def plan(
     d: Any,
-    job_id: str,
+    task_id: str,
     filed: list[tuple[str, str]],
     *,
     by: str,
@@ -241,11 +241,11 @@ def plan(
     """Every check, and what would be written. Raises Refused. No wake unless ``notify``."""
     if not str(by or "").strip():
         raise Refused("--by is required: who at SMD filed the demand")
-    _refuse_held(d, job_id)
-    env = _envelope(d, job_id)
+    _refuse_held(d, task_id)
+    env = _envelope(d, task_id)
     matter_id = filed_matter(env)
     seat = hand_notify.matter_seat(seat_factory or hand_notify._seat_client)
-    folder_id, checked = read_filed(seat, matter_id, filed, Path(d.task_dir(job_id)) / ".readback")
+    folder_id, checked = read_filed(seat, matter_id, filed, Path(d.task_dir(task_id)) / ".readback")
     files = [{"name": f["name"], "size": f["bytes"], "role": f["role"]} for f in checked]
     if by.strip() == workspace_delivery.DOCUMENT_DELIVERABLES:
         # The firm's workspace's own delivery of its own take (workspace_delivery.py), never SMD's by hand.
@@ -253,10 +253,10 @@ def plan(
             return row.get("folder_id") == folder_id and _stored_files(row) == files
 
         return workspace_delivery.plan(
-            d, job_id, env=env, folder_id=folder_id, checked=checked, notify=notify, same=same
+            d, task_id, env=env, folder_id=folder_id, checked=checked, notify=notify, same=same
         )
-    row = _recordable_row(d, job_id, folder_id, files)
-    cents = spend.recorded_cents(d.task_dir(job_id), d.WORK_KIND, int(row.get("cents") or 0))
+    row = _recordable_row(d, task_id, folder_id, files)
+    cents = spend.recorded_cents(d.task_dir(task_id), d.WORK_KIND, int(row.get("cents") or 0))
     records: list[tuple[str, dict[str, Any]]] = [("running", {})] if row.get("state") == "failed" else []
     if row.get("state") != "delivered":
         delivery = {"files": files, "coverage_report": False, "cents": cents, "delivered_by": "smd"}
@@ -264,14 +264,16 @@ def plan(
         records.append(("delivered", {"cents": cents, "folder_id": folder_id, "delivery": delivery}))
     email = _email(seat, matter_id, env, checked, notify=notify, filed_at=filed_at, now=now)
     wake_fields = {"cents": cents, "folder_id": folder_id, "files": files, "delivered_by": "smd"}
-    task = d._compose_wake(job_id, "delivered", wake_fields)
+    task = d._compose_wake(task_id, "delivered", wake_fields)
     return {
-        "job_id": job_id,
+        "task_id": task_id,
         "from_state": row.get("state"),
         **email,
         "proof_first": True,
         "records": records,
-        "proof": hand_delivery.proof_request(d, job_id, checked, review="released", attempt=watch._attempt(d, job_id)),
+        "proof": hand_delivery.proof_request(
+            d, task_id, checked, review="released", attempt=watch._attempt(d, task_id)
+        ),
         "state": {"state": "delivered", "delivered_by": "smd", "reason": None, "wake": hand_notify.wake(task, notify)},
     }
 
@@ -287,7 +289,7 @@ def apply(d: Any, p: dict[str, Any]) -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tasks.demand.deliver_by_smd", description=(__doc__ or "").split("\n\n")[0])
-    ap.add_argument("job_id")
+    ap.add_argument("task_id")
     ap.add_argument(
         "--filed",
         action="append",
@@ -323,9 +325,9 @@ def main(argv: list[str] | None = None) -> int:
     )
     return hand_delivery.run_cli(
         d,
-        lambda lane: plan(
-            lane,
-            a.job_id,
+        lambda work_kind: plan(
+            work_kind,
+            a.task_id,
             parse_filed(a.filed, need_demand=a.by.strip() != workspace_delivery.DOCUMENT_DELIVERABLES),
             by=a.by,
             notify=a.notify,
@@ -335,7 +337,7 @@ def main(argv: list[str] | None = None) -> int:
         confirm=a.confirm,
         use_digest=True,
         partial=(BrokerError,),
-        done=f"recorded {a.job_id} delivered; {after}",
+        done=f"recorded {a.task_id} delivered; {after}",
         applier=apply,
     )
 

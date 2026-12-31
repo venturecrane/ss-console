@@ -20,7 +20,7 @@ ASKED = "<asked-1@mail.firm.example>"
 LATER = "<later-1@mail.firm.example>"
 GRAPH = "AAMkLATER="
 SESSION = "mail-turn-1"
-JOB = "01J0000000000000000000000Z"
+TASK = "01J0000000000000000000000Z"
 WORDS = "All appropriate topics, including those listed."
 THREAD = "conv-1"
 MATTER = {
@@ -42,16 +42,16 @@ class _Client:
         self.calls: list[dict] = []
         self.submitted: list[dict] = []
         self.submit_answer: dict | None = None
-        self.job: dict | None = None
+        self.task: dict | None = None
 
     def drafting_add_to_request(self, **fields):
         self.calls.append(fields)
         return self.answer
 
-    def drafting_status(self, job_id=None):
-        if self.job is None:
+    def drafting_status(self, task_id=None):
+        if self.task is None:
             raise AssertionError("no status asked")
-        return {"ok": True, "job": {**self.job, "id": job_id}}
+        return {"ok": True, "job": {**self.task, "id": task_id}}
 
     def drafting_submit(self, envelope):
         self.submitted.append(envelope)
@@ -61,7 +61,7 @@ class _Client:
             "ok": True,
             "accepted": False,
             "reason": "already underway",
-            "job_id": JOB,
+            "task_id": TASK,
             "underway": True,
         }
 
@@ -138,7 +138,9 @@ def _indexed(sender: str = ADMIN, body: str = WORDS, thread: str = THREAD) -> No
 
 
 def _ask(mod, **args) -> dict:
-    return json.loads(mod.drafting_task_add_to_request({"job_id": JOB, **args}, session_id=SESSION))
+    return json.loads(
+        mod.drafting_task_add_to_request({"task_id": TASK, **args}, session_id=SESSION)
+    )
 
 
 def test_the_words_and_the_thread_are_the_index_rows_never_the_models(seat) -> None:
@@ -150,14 +152,14 @@ def test_the_words_and_the_thread_are_the_index_rows_never_the_models(seat) -> N
     sent = client.calls[0]
     assert sent["words"] == WORDS and sent["requested_by"] == ADMIN and sent["request_ref"] == LATER
     assert set(sent["thread_refs"]) == {ASKED, LATER}
-    assert sent["job_id"] == JOB
+    assert sent["task_id"] == TASK
     assert "the model's own words" not in json.dumps(sent)
 
 
 def test_the_tool_schema_takes_only_the_task(seat) -> None:
     mod, _client = seat
     schema = mod.TOOLS["drafting_task_add_to_request"][1]
-    assert set(json.dumps(schema).split('"properties": {"')[1].split('"')[:1]) == {"job_id"}
+    assert set(json.dumps(schema).split('"properties": {"')[1].split('"')[:1]) == {"task_id"}
     assert "words" not in json.dumps(schema)
     assert classify_tool("drafting_task_add_to_request").action_class is ActionClass.INTERNAL_WRITE
 
@@ -316,9 +318,9 @@ def test_an_addition_to_a_delivered_draft_is_submitted_by_code(seat) -> None:
     FALSIFIER: answer ``next`` and the change lands only if the model makes a
     second call; when it does not, the ask is dropped (cause 7, 2026-12-02)."""
     mod, client = seat
-    client.answer.update({"result": "job_ended", "state": "delivered", "job_id": JOB})
-    client.job = DELIVERED
-    client.submit_answer = {"ok": True, "accepted": True, "job_id": "01J1", "mode": "revise",
+    client.answer.update({"result": "job_ended", "state": "delivered", "task_id": TASK})
+    client.task = DELIVERED
+    client.submit_answer = {"ok": True, "accepted": True, "task_id": "01J1", "mode": "revise",
                             "matter_number": "900201", "document_class": "discovery_response"}  # fmt: skip
     _indexed()
     _email()
@@ -327,14 +329,14 @@ def test_an_addition_to_a_delivered_draft_is_submitted_by_code(seat) -> None:
     assert env["matter"] == {"id": MATTER["matter_id"], "number": "900201"}
     assert env["document_class"] == "discovery_response" and env["request_text"] == WORDS
     assert out["say"] == mod.acknowledgment("discovery_response", "900201", revising=True)
-    assert "next" not in out and "job_id" not in json.dumps(out)
+    assert "next" not in out and "task_id" not in json.dumps(out)
 
 
 def test_a_delivered_draft_that_cannot_be_read_falls_back_to_the_models_submit(
     seat, monkeypatch
 ) -> None:
     mod, client = seat
-    client.answer.update({"result": "job_ended", "state": "delivered", "job_id": JOB})
+    client.answer.update({"result": "job_ended", "state": "delivered", "task_id": TASK})
 
     def down(_task_id=None):
         raise mod.TasksBrokerError("down")
@@ -351,9 +353,9 @@ def test_a_thank_you_about_a_delivered_draft_is_no_change_and_no_reply(seat) -> 
     and "Thanks, looks good" is a paid revision and "We'll make those changes"."""
     mod, client = seat
     client.answer.update(
-        {"result": "job_ended", "state": "delivered", "job_id": JOB, "email_kind": "thanks"}
+        {"result": "job_ended", "state": "delivered", "task_id": TASK, "email_kind": "thanks"}
     )
-    client.job = DELIVERED
+    client.task = DELIVERED
     _indexed()
     _email()
     out = _ask(mod)
@@ -366,9 +368,9 @@ def test_an_email_naming_no_response_is_the_models_to_submit(seat) -> None:
     a paid change; say nothing and the firm's ask is dropped."""
     mod, client = seat
     client.answer.update(
-        {"result": "job_ended", "state": "delivered", "job_id": JOB, "email_kind": "other"}
+        {"result": "job_ended", "state": "delivered", "task_id": TASK, "email_kind": "other"}
     )
-    client.job = DELIVERED
+    client.task = DELIVERED
     _indexed()
     _email()
     out = _ask(mod)
@@ -432,7 +434,7 @@ def test_a_submit_that_collides_with_a_running_draft_carries_the_words_there(sea
     _indexed()
     _email()
     out = json.loads(mod.drafting_task_submit(MATTER, session_id=SESSION))
-    assert out["accepted"] is False and out["applied"] is True and "job_id" not in out
+    assert out["accepted"] is False and out["applied"] is True and "task_id" not in out
     assert client.calls[0]["words"] == WORDS and "We added" in out["say"]
 
 

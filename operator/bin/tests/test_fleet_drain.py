@@ -49,7 +49,7 @@ def _beat(file: str = "drafting-heartbeat.json", running: str | None = "job-1", 
 
 DRAFTING = _facts(children=[_child()], lanes=[_beat()])
 PAUSED_A = _facts(
-    lanes=[_beat(running=None, paused_for_release=[{"job_id": "job-1", "lane": "drafting", "fingerprint": FP_A}])]
+    lanes=[_beat(running=None, paused_for_release=[{"task_id": "job-1", "work_kind": "drafting", "fingerprint": FP_A}])]
 )
 TURN = {"file": "g", "alive": True, "live": {"active_agents": 1, "active_work": ["chat"]}}
 
@@ -137,16 +137,16 @@ def test_a_paused_task_is_idle_only_for_the_fingerprint_it_paused_under() -> Non
     assert drain.drain_for(both, WORK_KINDS, {"drafting": FP_B}, _judge({"drafting": FP_B})) == {}
 
 
-def test_a_paused_task_said_in_the_newer_names_is_the_same_task() -> None:
-    # FALSIFIER: read only job_id and lane, and a renamed seat's paused task can never be judged: no release lands.
+def test_a_paused_task_said_in_the_names_before_is_the_same_task() -> None:
+    # FALSIFIER: read only task_id and work_kind, and an older seat's paused task can never be judged: no release lands.
     said = [{"task_id": "job-1", "work_kind": "drafting", "fingerprint": FP_A}]
     old = [{"job_id": "job-1", "lane": "drafting", "fingerprint": FP_A}]
     new, known = (drain.paused_tasks(_facts(lanes=[_beat(running=None, paused_for_release=r)])) for r in (said, old))
-    assert new == known == (old, [])
+    assert new == known == (said, [])
 
 
 def test_a_paused_task_record_that_cannot_be_read_is_busy() -> None:
-    for record in ([{"job_id": "j", "lane": "drafting"}], {"job_id": "j"}):
+    for record in ([{"task_id": "j", "work_kind": "drafting"}], {"task_id": "j"}):
         facts = _facts(lanes=[_beat(running=None, paused_for_release=record)])
         assert busy.decide(facts, target={"drafting": FP_A}).busy
     # The rollback judgement is unchanged: a paused job is not work a restart cuts off.
@@ -414,7 +414,7 @@ def test_the_marker_writer_adds_the_drain_key_only_when_asked(tmp_path: Path) ->
 
 
 def test_the_probe_reports_paused_tasks_from_the_work_kind_heartbeat(tmp_path: Path) -> None:
-    entry = {"job_id": "job-1", "lane": "drafting", "fingerprint": FP_A}
+    entry = {"task_id": "job-1", "work_kind": "drafting", "fingerprint": FP_A}
     (tmp_path / "drafting-heartbeat.json").write_text(json.dumps({"pid": 1, "paused_for_release": [entry]}))
     (tmp_path / "litigation-heartbeat.json").write_text(json.dumps({"pid": 1}))  # a seat before the field
     facts = busy.parse_probe(_remote("remote_busy_probe.py", tmp_path))

@@ -114,9 +114,9 @@
           "TASKS_PRICING_JSON": "<TMP>/seat/pricing.json",
           "TASKS_SEAT": "client"
         },
-        "job_id": "<ULID1>",
-        "lane": "drafting",
-        "pidfile": "<TMP>/seat/run/drafting-child.pid"
+        "pidfile": "<TMP>/seat/run/drafting-child.pid",
+        "task_id": "<ULID1>",
+        "work_kind": "drafting"
       }
     ],
     "daemon": {
@@ -127,7 +127,7 @@
         "deferrals": 0,
         "finished_at": "<CLOCK+0.0>",
         "proof_alerts": {
-          "job_stopped:drafting_job:<ULID1>:1:held": "<CLOCK+0.0>"
+          "task_stopped:drafting_task:<ULID1>:1:held": "<CLOCK+0.0>"
         },
         "reason": "no_candidates: nothing to set up from",
         "retry_after": null,
@@ -135,10 +135,10 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [
-      "WARNING tasks.daemon drafting job <ULID1>: proof alert job_stopped raised (held (held): no_candidates: nothing to set up from; the requester was not told (by design: SMD only, while the lane is refined))"
+      "WARNING tasks.daemon drafting job <ULID1>: proof alert task_stopped raised (held (held): no_candidates: nothing to set up from; the requester was not told (by design: SMD only, while the lane is refined))"
     ],
     "readers": {
       "busy_probe": {
@@ -240,7 +240,7 @@
         },
         "request": {
           "action": "drafting_task_status",
-          "job_id": "<ULID1>"
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -270,8 +270,8 @@
         "request": {
           "action": "drafting_task_record",
           "fields": {},
-          "job_id": "<ULID1>",
-          "state": "running"
+          "state": "running",
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -309,8 +309,8 @@
               "hold": "no_candidates"
             }
           },
-          "job_id": "<ULID1>",
-          "state": "held"
+          "state": "held",
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -353,7 +353,7 @@
         },
         "request": {
           "action": "drafting_task_status",
-          "job_id": "<ULID1>"
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -364,10 +364,10 @@
         "request": {
           "action": "delivery_proof_alert",
           "attempt": 1,
-          "code": "job_stopped",
+          "code": "task_stopped",
           "detail": "held (held): no_candidates: nothing to set up from; the requester was not told (by design: SMD only, while the lane is refined)",
-          "job_id": "<ULID1>",
-          "lane": "drafting"
+          "task_id": "<ULID1>",
+          "work_kind": "drafting"
         }
       }
     ]
@@ -384,7 +384,7 @@
         "deferrals": 0,
         "finished_at": "<CLOCK+0.0>",
         "proof_alerts": {
-          "job_stopped:drafting_job:<ULID1>:1:held": "<CLOCK+0.0>"
+          "task_stopped:drafting_task:<ULID1>:1:held": "<CLOCK+0.0>"
         },
         "reason": "no_candidates: nothing to set up from",
         "retry_after": null,
@@ -392,7 +392,7 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [],
     "readers": {

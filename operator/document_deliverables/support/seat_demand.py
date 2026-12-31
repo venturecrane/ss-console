@@ -26,7 +26,7 @@ from typing import Any
 from document_deliverables.support.seat_take import (
     DONE,
     TAKE_VERBS,
-    Lane,
+    WorkKind,
     TakeOps,
     REFUSED,
     answer_of,
@@ -38,12 +38,12 @@ from document_deliverables.support.seat_take import (
 
 #: The longest stage note a demand's progress row carries (tasks/demand/workspace_task.py ``MARKER_MAX``).
 MARKER_MOST = 60
-DEMAND = Lane(
+DEMAND = WorkKind(
     module="tasks.demand.workspace_task",
     verbs=(*TAKE_VERBS, "inputs"),
     marker=re.compile(rf"\A[a-z][a-z0-9_]{{0,{MARKER_MOST - 1}}}\Z"),
     queue="DEMAND_QUEUE",
-    job_dir="{TASKS_RUN}/demand-jobs/{job}/envelope.json",
+    task_dir="{TASKS_RUN}/demand-tasks/{task}/envelope.json",
 )
 #: The demand ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
 DEMAND_READS = frozenset({"demand_envelope", "demand_inputs", "demand_pull"})
@@ -51,14 +51,14 @@ DEMAND_READS = frozenset({"demand_envelope", "demand_inputs", "demand_pull"})
 ALREADY = ("already delivered", "already has its delivered reply")
 
 
-def demand_argv(layout: dict[str, str], verb: str, job: str, *args: str) -> list[str]:
+def demand_argv(layout: dict[str, str], verb: str, task: str, *args: str) -> list[str]:
     """The demand lane's take lines (seat_take ``take_argv``)."""
-    return take_argv(layout, DEMAND, verb, job, *args)
+    return take_argv(layout, DEMAND, verb, task, *args)
 
 
-def deliver_argv(layout: dict[str, str], job: str, filed: list[list[str]], confirm: str | None) -> list[str]:
+def deliver_argv(layout: dict[str, str], task: str, filed: list[list[str]], confirm: str | None) -> list[str]:
     """The recorder's dry run, or its confirm with the dry run's digest: each filed file by id and role."""
-    argv = [layout["TASKS_PYTHON"], "-m", "tasks.demand.deliver_by_smd", job]
+    argv = [layout["TASKS_PYTHON"], "-m", "tasks.demand.deliver_by_smd", task]
     for file_id, role in filed:
         argv += ["--filed", f"{file_id}:{role}"]
     argv += ["--by", "workrunner", "--notify"]
@@ -84,24 +84,24 @@ class DemandOps(TakeOps):
 
     layout: dict[str, str]
 
-    def op_demand_envelope(self, job: str) -> dict[str, Any]:
-        return self.lane_envelope(DEMAND, job)
+    def op_demand_envelope(self, task: str) -> dict[str, Any]:
+        return self.work_kind_envelope(DEMAND, task)
 
-    def op_demand_take(self, job: str) -> dict[str, Any]:
-        return self.lane_take(DEMAND, job)
+    def op_demand_take(self, task: str) -> dict[str, Any]:
+        return self.work_kind_take(DEMAND, task)
 
-    def op_demand_progress(self, job: str, marker: str, cents: int | None = None) -> dict[str, Any]:
-        return self.lane_progress(DEMAND, job, marker, cents)
+    def op_demand_progress(self, task: str, marker: str, cents: int | None = None) -> dict[str, Any]:
+        return self.work_kind_progress(DEMAND, task, marker, cents)
 
-    def op_demand_release(self, job: str) -> dict[str, Any]:
-        return self.lane_release(DEMAND, job)
+    def op_demand_release(self, task: str) -> dict[str, Any]:
+        return self.work_kind_release(DEMAND, task)
 
-    def op_demand_end(self, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
-        return self.lane_end(DEMAND, job, code, cents)
+    def op_demand_end(self, task: str, code: str, cents: int | None = None) -> dict[str, Any]:
+        return self.work_kind_end(DEMAND, task, code, cents)
 
-    def op_demand_inputs(self, job: str, dry: bool = False) -> dict[str, Any]:
+    def op_demand_inputs(self, task: str, dry: bool = False) -> dict[str, Any]:
         """The demand's inputs (``dry``: any job the ledger holds, for a dry sitting: read only)."""
-        done = self._root(demand_argv(self.layout, "inputs", job, *(["--dry"] if dry else [])))  # type: ignore[attr-defined]
+        done = self._root(demand_argv(self.layout, "inputs", task, *(["--dry"] if dry else [])))  # type: ignore[attr-defined]
         got = answer_of(done)
         if dry and (unknown := dry_unknown(done)) is not None:
             return unknown  # a seat on a release before its dry reads: said so, never an unreachable seat
@@ -125,8 +125,8 @@ class DemandOps(TakeOps):
             return {"ok": False, "error": "no_space" if exc.errno == 28 else "pull_failed"}
         return {"ok": True, "listed": report["listed"], "selected": report["selected"]}
 
-    def op_demand_deliver(self, job: str, filed: list[list[str]], confirm: str | None) -> dict[str, Any]:
-        done = self._root(deliver_argv(self.layout, job, filed, confirm))  # type: ignore[attr-defined]
+    def op_demand_deliver(self, task: str, filed: list[list[str]], confirm: str | None) -> dict[str, Any]:
+        done = self._root(deliver_argv(self.layout, task, filed, confirm))  # type: ignore[attr-defined]
         if (lost := unanswered(done)) is not None:
             return lost
         return delivered_answer(

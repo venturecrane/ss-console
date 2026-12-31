@@ -182,7 +182,7 @@ SAYS: dict[str, str] = {
     "preference_dropped": "This preference was not kept ({what}). Correct its quote (their exact words), library kind "
     "or shape and check again. A lasting rule that still cannot be kept stays in the list, so SMD hears "
     "of it. This document follows it; the reply never says so. The request still stands.",
-    # -- the quiet endings (lead_seat quiet, workspace_broker/handover_settle) ----------------------------------------
+    # -- the quiet endings (lead_seat quiet, workspace_broker/handed_settle) ----------------------------------------
     "not_answered": "That message is not our reply in this thread after the request: do the work and end READY TO "
     "FILE.",
     "answered_by_missing": "ALREADY ANSWERED names the sent message that answers the request: end OUTCOME: ALREADY "

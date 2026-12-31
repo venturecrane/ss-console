@@ -60,7 +60,7 @@ class Run:
     def __init__(self, tmp: Path, request: str, data: dict[str, Any] | None = None, answer: str = "[]") -> None:
         self.cls, self.data = "discovery_set", tmp
         self.firm = Firm(data={"discovery_counts": COUNTS} if data is None else data)
-        self.job = SimpleNamespace(request_text=request)
+        self.task = SimpleNamespace(request_text=request)
         self.calls: list[dict[str, Any]] = []
         self.state: dict[str, Any] = {}
         self.answer = answer

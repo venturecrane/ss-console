@@ -93,7 +93,7 @@ def _message(broker: BrokerContext, channel: str, anchor: Anchor) -> Participant
     return _as_participants(broker.agentmail.participants_of(anchor.ident), anchor.ident)
 
 
-def _job(broker: BrokerContext, channel: str, anchor: Anchor) -> Participants:
+def _task(broker: BrokerContext, channel: str, anchor: Anchor) -> Participants:
     # Lazy: reply_binding imports transmit_verbs, which imports this module.
     from .reply_binding import task_ledger
 
@@ -102,7 +102,7 @@ def _job(broker: BrokerContext, channel: str, anchor: Anchor) -> Participants:
     row = task_ledger(broker, anchor.kind).read(anchor.ident)
     if row is None:
         raise _unverifiable("there is no such job")
-    if anchor.kind == "note_job" and row.get("trigger") == "scheduled":
+    if anchor.kind == "note_task" and row.get("trigger") == "scheduled":
         # A new-message note answers no email (2026-10-16): its ref is
         # ``new:<key>``, never a Message-ID or a Graph id to look up.
         raise _unverifiable("a new-message note has no request email")
@@ -168,7 +168,7 @@ def resolver(broker: BrokerContext, channel: str) -> Callable[[Anchor], Particip
             return cache[anchor]
         try:
             if anchor.kind in TASK_KINDS:
-                found = _job(broker, channel, anchor)
+                found = _task(broker, channel, anchor)
             elif anchor.kind == RULE_KIND:
                 found = _rule(broker, channel, anchor)
             else:

@@ -10,7 +10,7 @@ import pytest
 from workspace_broker import drafting_usage as du
 from workspace_broker import drafting_usage_mail as mail
 from workspace_broker import drafting_usage_store as store
-from workspace_broker import handover, handover_return, smd_owed
+from workspace_broker import handed, handed_return, smd_owed
 from workspace_broker.tests import test_reply_binding as rb
 from workspace_broker.tests.drafting_limit_kit import FIRST, SECOND, SMD, STAFF, Firm
 from workspace_broker.tests.test_drafting_usage import NEXT, ONE, THREE, TWO, close, deliver, owe, payload, run
@@ -151,7 +151,7 @@ def test_new_drafting_waits_at_the_cap_and_starts_after_a_yes(firm):
     owe(firm.folder, TWO, "drafting", claimed="", deadline_at="2020-01-01T00:00:00.000Z")
     assert _read(firm, TWO) == _read(firm, TWO) == "awaiting_approval"
     assert _owed(firm, TWO)["hold_at"]
-    assert handover.sweep(str(firm.folder / "audit.db"), firm.broker.ledger.append) == []
+    assert handed.sweep(str(firm.folder / "audit.db"), firm.broker.ledger.append) == []
     assert rb._rows(firm.broker, "TASK_STARTED") == []
     firm.approve("Yes, that's fine")
     assert _read(firm, TWO) == ""
@@ -458,4 +458,4 @@ def test_read_row_alone_holds_nothing(tmp_path):
     """Its other callers pass no hold, and a row is claimed as before."""
     rb.ledger_at(tmp_path)
     owe(tmp_path, ONE, "drafting", claimed="")
-    assert handover_return.read_row(str(tmp_path / "audit.db"), ONE)["claimed_at"]
+    assert handed_return.read_row(str(tmp_path / "audit.db"), ONE)["claimed_at"]

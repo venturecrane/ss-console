@@ -74,10 +74,10 @@ def delivery_note(data_dir: Path) -> dict[str, Any] | None:
     return {"used": note.get("status") == "used", "code": str(note.get("code") or "")}
 
 
-def _page(d: Any, job_id: str, detail: str, code: str = CODE) -> None:
+def _page(d: Any, task_id: str, detail: str, code: str = CODE) -> None:
     from ..proof import watch
 
-    watch.alert(d, job_id, code, detail[:300])
+    watch.alert(d, task_id, code, detail[:300])
 
 
 def _wait(client: Any, run_id: str, clock: Any) -> dict[str, Any] | None:
@@ -97,22 +97,22 @@ def _wait(client: Any, run_id: str, clock: Any) -> dict[str, Any] | None:
         SLEEP(POLL_SECONDS)
 
 
-def _submit(d: Any, job_id: str, acc: dict[str, Any], data: bytes) -> str:
+def _submit(d: Any, task_id: str, acc: dict[str, Any], data: bytes) -> str:
     from ..broker_client import BrokerError
     from ..proof import watch
 
     client = watch._client(d)
     request = {
         "action": "library_edit_submit",
-        "lane": getattr(d, "WORK_KIND", ""),
-        "job_id": job_id,
+        "work_kind": getattr(d, "WORK_KIND", ""),
+        "task_id": task_id,
         "acceptance": acc,
         "data_b64": base64.b64encode(data).decode("ascii"),
     }
     try:
         run_id = str(client._request(request).get("run_id") or "")
     except BrokerError as exc:
-        logger.error("library edit for %s was not spooled: %s", job_id, exc)
+        logger.error("library edit for %s was not spooled: %s", task_id, exc)
         run_id = ""
     if not run_id:
         return "not_spooled"
@@ -136,7 +136,7 @@ def _done(data_dir: Path, name: str = EDIT_JSON) -> None:
 
 def hand_over(
     d: Any,
-    job_id: str,
+    task_id: str,
     *,
     names: tuple[str, str] = (EDIT_JSON, EDIT_DOCX),
     code: str = CODE,
@@ -149,7 +149,7 @@ def hand_over(
     with the firm's layout rules in it (``drafting/layout_into_library``)."""
     from ..proof import watch
 
-    data_dir = d.task_dir(job_id) / "data"
+    data_dir = d.task_dir(task_id) / "data"
     doc = read(data_dir, names[0])
     if doc is None:
         return ""
@@ -157,20 +157,20 @@ def hand_over(
     if watch.in_proof_run(d):
         return "proof_run"
     try:
-        return _hand_over(d, job_id, data_dir, doc, (names[1], code, what))
+        return _hand_over(d, task_id, data_dir, doc, (names[1], code, what))
     except Exception:  # logged with its trace; the job's own record stands
-        logger.exception("library edit for %s could not be handed over", job_id)
+        logger.exception("library edit for %s could not be handed over", task_id)
         return "error"
 
 
-def _hand_over(d: Any, job_id: str, data_dir: Path, doc: dict[str, Any], how: tuple[str, str, str]) -> str:
+def _hand_over(d: Any, task_id: str, data_dir: Path, doc: dict[str, Any], how: tuple[str, str, str]) -> str:
     docx_name, code, what = how
     note, acc = doc["note"], doc.get("acceptance")
     version = str(note.get("version") or "")
     if note.get("status") != "used" or not isinstance(acc, dict):
         _page(
             d,
-            job_id,
+            task_id,
             f"{what} {version} was not used: {note.get('code')}; the draft was made in the accepted copy",
             code,
         )
@@ -182,11 +182,11 @@ def _hand_over(d: Any, job_id: str, data_dir: Path, doc: dict[str, Any], how: tu
     if not data or len(data) > MAX_BYTES:
         outcome = "made_file_missing" if not data else "made_file_too_large"
     else:
-        outcome = _submit(d, job_id, acc, data)
+        outcome = _submit(d, task_id, acc, data)
     if outcome in INSTALLED or outcome == "already_replaced":
-        logger.info("library edit for %s: %s (version %s)", job_id, outcome, version)
+        logger.info("library edit for %s: %s (version %s)", task_id, outcome, version)
     else:
-        _page(d, job_id, f"{what} {version} was used in the draft and not accepted: {outcome}", code)
+        _page(d, task_id, f"{what} {version} was used in the draft and not accepted: {outcome}", code)
     return outcome
 
 

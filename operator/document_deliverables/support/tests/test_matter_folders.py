@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import finish_from, handover_from_worker, handover_staged, lead_says, matter_folders
+from document_deliverables.support import finish_from, handed_from_worker, handed_staged, lead_says, matter_folders
 from document_deliverables.support import result_check
 from document_deliverables.support.tests.test_matter_copies import OWED, MatterSeat, _finish, _findings, _result, _stage
 
@@ -63,7 +63,7 @@ class FolderSeat(MatterSeat):
 
 @pytest.fixture
 def home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setenv(handover_staged.INBOX_ENV, str(tmp_path / "inbox"))
+    monkeypatch.setenv(handed_staged.INBOX_ENV, str(tmp_path / "inbox"))
     h = tmp_path / "workrunner" / OWED
     h.mkdir(parents=True)
     return h
@@ -76,7 +76,7 @@ OLD = b"An invented older document.\n"
 def _file_into(tmp: Path, home: Path, seat: FolderSeat, folder: str) -> str:
     result = _result(tmp, {"Invented Pleading.txt": DOC})
     result["files"][0]["folder_name"] = folder
-    assert _stage(seat, home, result) == handover_staged.ENDING
+    assert _stage(seat, home, result) == handed_staged.ENDING
     return _finish(seat, home)
 
 
@@ -119,13 +119,13 @@ def test_a_name_two_folders_have_at_different_paths_is_refused_naming_each(tmp_p
                        "fo-4": ("Responses", "fo-2")}, {})  # fmt: skip
     result = _result(tmp_path, {"Invented Pleading.txt": DOC})
     result["files"][0]["folder_name"] = "Responses"
-    assert _stage(seat, home, result) == handover_from_worker.CHECK_FAILED
+    assert _stage(seat, home, result) == handed_from_worker.CHECK_FAILED
     (found,) = _findings(home)
     assert found["code"] == matter_folders.AMBIGUOUS
     assert '"Defendant/Responses", "Plaintiff/Responses"' in found["say"]
-    assert not (home / handover_staged.OUT).exists() and seat.into == []
+    assert not (home / handed_staged.OUT).exists() and seat.into == []
     result["files"][0]["folder_name"] = "Plaintiff/Responses"  # named by its path: filed there
-    assert _stage(seat, home, result) == handover_staged.ENDING and _finish(seat, home) == "delivered"
+    assert _stage(seat, home, result) == handed_staged.ENDING and _finish(seat, home) == "delivered"
     assert seat.into == [("Invented Pleading.txt", "fo-3")]
 
 
@@ -135,11 +135,11 @@ def test_a_folder_name_settled_only_at_filing_time_files_nothing(tmp_path: Path,
     seat = FolderSeat({"fo-1": ("Plaintiff", ""), "fo-3": ("Responses", "fo-1")}, {})
     result = _result(tmp_path, {"Invented Pleading.txt": DOC})
     result["files"][0]["folder_name"] = "Responses"
-    assert _stage(seat, home, result) == handover_staged.ENDING
+    assert _stage(seat, home, result) == handed_staged.ENDING
     seat.tree |= {"fo-2": ("Defendant", ""), "fo-4": ("Responses", "fo-2")}
     assert _finish(seat, home) == matter_folders.FILE_AMBIGUOUS and seat.into == []
     assert lead_says.BY_VERB["finish", matter_folders.FILE_AMBIGUOUS]
-    filed = home / handover_staged.FINISH_HOME / finish_from.FINISH_FILED
+    filed = home / handed_staged.FINISH_HOME / finish_from.FINISH_FILED
     assert not filed.exists() or not json.loads(filed.read_text() or "{}")  # no filing begun
 
 
@@ -184,7 +184,7 @@ def test_folders_that_cannot_be_read_are_never_filed_into_by_name(
     seat = FolderSeat({"fo-1": ("Pleadings", "")}, {})
     result = _result(tmp_path, {"Invented Pleading.txt": DOC})
     result["files"][0]["folder_name"] = "Pleadings/Set One"
-    assert _stage(seat, home, result) == handover_staged.ENDING
+    assert _stage(seat, home, result) == handed_staged.ENDING
     seat.unread = True
     _when(monkeypatch, 1000.0)
     assert _finish(seat, home) == matter_folders.WAIT
@@ -204,7 +204,7 @@ def test_a_listing_read_again_in_time_files_into_the_matters_folder(
     assert _file_into(tmp_path, home, seat, "Pleadings") == matter_folders.WAIT  # unread at the check too: staged
     seat.unread = False
     assert _finish(seat, home) == "delivered" and seat.into == [("Invented Pleading.txt", "fo-1")]
-    assert not (home / handover_staged.FINISH_HOME / matter_folders.UNREAD_AT).exists()
+    assert not (home / handed_staged.FINISH_HOME / matter_folders.UNREAD_AT).exists()
 
 
 def test_folders_differing_only_in_case_are_one_folder_never_refused(tmp_path: Path, home: Path) -> None:
@@ -216,7 +216,7 @@ def test_folders_differing_only_in_case_are_one_folder_never_refused(tmp_path: P
     seat = FolderSeat(tree, files)
     assert _file_into(tmp_path, home, seat, "Pleadings") == "delivered"
     assert seat.into == [("Invented Pleading.txt", "fo-1")]
-    chosen = json.loads((home / handover_staged.FINISH_HOME / matter_folders.CHOSEN).read_text())
+    chosen = json.loads((home / handed_staged.FINISH_HOME / matter_folders.CHOSEN).read_text())
     assert chosen["Pleadings"] == {"path": "Pleadings", "why": "exact"}
     assert matter_folders.find(
         [{"id": "fo-1", "path": "/Pleadings"}, {"id": "fo-2", "path": "/PLEADINGS"}],

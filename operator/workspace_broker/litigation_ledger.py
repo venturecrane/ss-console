@@ -211,9 +211,9 @@ PROJECTION = tuple(
 class SubmitRefused(ValueError):
     """A valid request the ledger will not queue NOW."""
 
-    def __init__(self, message: str, job_id: str | None = None) -> None:
+    def __init__(self, message: str, task_id: str | None = None) -> None:
         super().__init__(message)
-        self.job_id = job_id
+        self.task_id = task_id
 
 
 class UnapprovedMove(ValueError):
@@ -389,14 +389,14 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
             raise
         return task_id
 
-    def _never_queued(self, job_id: str, exc: OSError) -> None:
+    def _never_queued(self, task_id: str, exc: OSError) -> None:
         """No job file was written, so nothing will ever run this row: it ends here, holding neither its scope nor the
         yes it answered."""
         conn = self._connect()
         try:
             conn.execute(
                 "UPDATE litigation_tasks SET state='failed', updated_at=?, reason=?, answers_ask=NULL WHERE id=?",
-                (_iso_utc(), f"unexpected: the job file could not be written ({type(exc).__name__})", job_id),
+                (_iso_utc(), f"unexpected: the job file could not be written ({type(exc).__name__})", task_id),
             )
             conn.commit()
         finally:
@@ -405,7 +405,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
     @staticmethod
     def _insert(
         conn: sqlite3.Connection,
-        job_id: str,
+        task_id: str,
         created: str,
         env: dict[str, Any],
         *,
@@ -420,14 +420,14 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
             "scope_key, scope_json, file_to_matter_id, envelope_digest, report, reassign_json, "
             "over_allowance_ref, folder_name, handed, answers_ask, asked_json) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
-                job_id,
+                task_id,
                 created,
                 created,
                 "running" if handed else "queued",
                 env["trigger"],
                 env["requester"],
-                litigation_handed.ref(job_id) if handed else env["message_ref"],
-                litigation_handed.ref(job_id) if handed else key_of(env),
+                litigation_handed.ref(task_id) if handed else env["message_ref"],
+                litigation_handed.ref(task_id) if handed else key_of(env),
                 json.dumps(env["scope"], sort_keys=True),
                 env["file_to_matter_id"],
                 digest(env),
@@ -441,15 +441,15 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
             ),
         )
 
-    def _early(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+    def _early(self, task_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any] | None:
         """The first record of a list the firm's workspace builds opens its row (litigation_handed.py)."""
-        if state == "running" and self.read(job_id) is None:
+        if state == "running" and self.read(task_id) is None:
             conn = self._connect()
             try:
                 conn.execute("BEGIN IMMEDIATE")
-                asked = litigation_handed.asked(conn, job_id)
+                asked = litigation_handed.asked(conn, task_id)
                 if asked is not None:
-                    self._insert(conn, job_id, asked[0], validate_envelope(asked[1]), handed=True)
+                    self._insert(conn, task_id, asked[0], validate_envelope(asked[1]), handed=True)
                 conn.commit()
             finally:
                 conn.close()
@@ -462,7 +462,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
     def project(row: dict[str, Any]) -> dict[str, Any]:
         """The row as the agent sees it: counts and the workbook's metadata, no
         request text, no message ref, no scope."""
-        out: dict[str, Any] = {"job_id": row.get("id"), **{k: row.get(k) for k in PROJECTION}}
+        out: dict[str, Any] = {"task_id": row.get("id"), **{k: row.get(k) for k in PROJECTION}}
         out["report"] = row.get("report") or "status"
         out["counts"] = json.loads(row["counts_json"]) if row.get("counts_json") else {}
         delivery = json.loads(row["delivery_json"]) if row.get("delivery_json") else {}
@@ -494,14 +494,14 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         """The lane's table of moves plus the release edge (``lane_take``)."""
         return release_table(_ALLOWED_NEXT, RELEASE_EDGE)
 
-    def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
-        self._closed_guard(job_id, cur, state)
-        guard_release(job_id, cur, state, fields, RELEASE_EDGE)
+    def _guard(self, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
+        self._closed_guard(task_id, cur, state)
+        guard_release(task_id, cur, state, fields, RELEASE_EDGE)
         if state == "running" and cur["report"] == "reassign" and "approved" not in json.loads(cur["reassign_json"]):
-            raise UnapprovedMove(f"job {job_id} was queued before a move waited for a yes; nobody was shown its list")
+            raise UnapprovedMove(f"job {task_id} was queued before a move waited for a yes; nobody was shown its list")
 
     def _apply(
-        self, conn: sqlite3.Connection, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
+        self, conn: sqlite3.Connection, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
     ) -> None:
         files, counts = fields.get("files"), fields.get("counts")
 
@@ -545,17 +545,17 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
                 counts is not None,
                 json.dumps(counts, sort_keys=True) if counts is not None else None,
                 json.dumps(_plan(fields["plan"]), sort_keys=True) if "plan" in fields else None,
-                job_id,
+                task_id,
             ),
         )
 
-    def asked(self, job_id: str, act_id: str | None, until: float | None) -> None:
+    def asked(self, task_id: str, act_id: str | None, until: float | None) -> None:
         """The act that asks an administrator about a held list, on its row."""
         conn = self._connect()
         try:
             conn.execute(
                 "UPDATE litigation_tasks SET ask_id=?, ask_until=?, updated_at=? WHERE id=? AND state='held'",
-                (act_id, until, _iso_utc(), job_id),
+                (act_id, until, _iso_utc(), task_id),
             )
             conn.commit()
         finally:
@@ -570,7 +570,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         finally:
             conn.close()
 
-    def close(self, job_id: str, reason: str, source_ref: str) -> dict[str, Any]:
+    def close(self, task_id: str, reason: str, source_ref: str) -> dict[str, Any]:
         """SMD's close: ``held -> failed`` exactly once, in one write
         transaction (a second close, or a close of any other state, raises).
         Returns the row after, with ``prev_state``."""
@@ -582,20 +582,20 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         conn = self._connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
-            cur = conn.execute("SELECT state FROM litigation_tasks WHERE id=?", (job_id,)).fetchone()
+            cur = conn.execute("SELECT state FROM litigation_tasks WHERE id=?", (task_id,)).fetchone()
             if cur is None:
                 conn.rollback()
-                raise ValueError(f"no such job {job_id}")
+                raise ValueError(f"no such job {task_id}")
             if cur["state"] != "held":
                 conn.rollback()
-                raise ValueError(f"job {job_id} is {cur['state']}; only a held job is closed by SMD")
+                raise ValueError(f"job {task_id} is {cur['state']}; only a held job is closed by SMD")
             conn.execute(
                 "UPDATE litigation_tasks SET state='failed', updated_at=?, reason=?, close_reason=?, close_ref=? "
                 "WHERE id=? AND state='held'",
-                (_iso_utc(), CLOSED_REASON, reason[:500], source_ref, job_id),
+                (_iso_utc(), CLOSED_REASON, reason[:500], source_ref, task_id),
             )
             conn.commit()
-            row = dict(conn.execute("SELECT * FROM litigation_tasks WHERE id=?", (job_id,)).fetchone())
+            row = dict(conn.execute("SELECT * FROM litigation_tasks WHERE id=?", (task_id,)).fetchone())
             row["prev_state"] = cur["state"]
             return row
         finally:

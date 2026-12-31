@@ -18,10 +18,11 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, NamedTuple
 
+from bin.lib import seat_names
 from document_deliverables.plumbing.thread import whole
 
 LIMIT, RUNS = "cap_usd", "worker-runs"
-#: What a request may cost where the firm's settings name no ``limit_usd``: today's (handover_job.py ``DEFAULT_CAP_USD``).
+#: What a request may cost where the firm's settings name no ``limit_usd``: today's (handed_task.py ``DEFAULT_CAP_USD``).
 DEFAULT_LIMIT_USD = 200.0
 OPERATOR = Path(__file__).resolve().parents[2]
 PRICES = OPERATOR / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
@@ -29,8 +30,7 @@ PRICES = OPERATOR / "adapter" / "cost_telemetry" / "anthropic_pricing.json"
 
 def firm(repo: Path, seat_app: str, block: str) -> dict[str, Any]:
     """One block of what this firm's workspace has set (workspaces.json); empty for a seat it does not name."""
-    path = repo / "operator" / "ops-machine" / "workspaces.json"
-    spaces = json.loads(path.read_text(encoding="utf-8"))["workspaces"].values()
+    spaces = json.loads((repo / "operator/ops-machine/workspaces.json").read_text("utf-8"))["workspaces"].values()
     return next((w.get(block) or {} for w in spaces if w.get("seat_app") == seat_app), {})
 
 
@@ -56,15 +56,16 @@ def limit(settings: dict[str, Any], raw: dict[str, Any]) -> float:
 def by_task(raw: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """The request as each of its tasks alone would be, by the task's id. The row's document class is its first's."""
     env, first = raw.get("envelope") or {}, raw.get("document_class")
-    tasks = raw.get("tasks") or [{"id": "", "lane": env.get("lane")}]
-    return {t["id"]: {**raw, "envelope": {**env, "lane": t["lane"]}, "document_class": "" if n else first}
+    tasks = raw.get("tasks") or [{"id": "", "work_kind": env.get("work_kind")}]
+    return {t["id"]: {**raw, "envelope": {**env, "work_kind": t["work_kind"]}, "document_class": "" if n else first}
             for n, t in enumerate(tasks)}  # fmt: skip
 
 
 def is_named(raw: dict[str, Any], named: dict[str, list[str]]) -> bool:
     """Whether the settings mean this request: one field of it holds one of the values named, {field: [values]}. A
-    field is the row's own, or its envelope's when it says so (``envelope.<field>``): never one for the other."""
-    has = {**raw, **{f"envelope.{k}": v for k, v in (raw.get("envelope") or {}).items()}}
+    field is the row's own, or its envelope's when it says so (``envelope.<field>``, by today's name or the one before)."""
+    held = raw.get("envelope") or {}
+    has = raw | {f"envelope.{k}": v for k, v in (seat_names.said_before(held) | held).items()}
     return any(has.get(field) in values for field, values in named.items())
 
 

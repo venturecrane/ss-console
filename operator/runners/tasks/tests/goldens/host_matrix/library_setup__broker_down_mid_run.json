@@ -87,9 +87,9 @@
           "TASKS_PRICING_JSON": "<TMP>/seat/pricing.json",
           "TASKS_SEAT": "client"
         },
-        "job_id": "<ULID1>",
-        "lane": "drafting",
-        "pidfile": "<TMP>/seat/run/drafting-child.pid"
+        "pidfile": "<TMP>/seat/run/drafting-child.pid",
+        "task_id": "<ULID1>",
+        "work_kind": "drafting"
       }
     ],
     "daemon": {
@@ -110,7 +110,7 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [
       "ERROR tasks.drafting could not record delivered for library setup <ULID1>: broker socket: [Errno 2] No such file or directory"
@@ -215,7 +215,7 @@
         },
         "request": {
           "action": "drafting_task_status",
-          "job_id": "<ULID1>"
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -245,8 +245,8 @@
         "request": {
           "action": "drafting_task_record",
           "fields": {},
-          "job_id": "<ULID1>",
-          "state": "running"
+          "state": "running",
+          "task_id": "<ULID1>"
         }
       }
     ]
@@ -266,7 +266,7 @@
         "reply_watch": {
           "attempt": 1,
           "due": "<CLOCK+1200.0>",
-          "kind": "drafting_job",
+          "kind": "drafting_task",
           "state": "delivered"
         },
         "retry_after": null,
@@ -283,7 +283,7 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [],
     "readers": {
@@ -372,8 +372,8 @@
         },
         "request": {
           "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "drafting_job",
+          "kind": "drafting_task",
+          "task_id": "<ULID1>",
           "thread": true
         }
       },
@@ -388,10 +388,10 @@
         },
         "request": {
           "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "drafting_job",
+          "kind": "drafting_task",
           "requester": "admin@firm.example",
-          "since": "<TS>"
+          "since": "<TS>",
+          "task_id": "<ULID1>"
         }
       }
     ]
@@ -411,7 +411,7 @@
         "reply_watch": {
           "attempt": 1,
           "due": "<CLOCK+1200.0>",
-          "kind": "drafting_job",
+          "kind": "drafting_task",
           "state": "delivered"
         },
         "retry_after": null,
@@ -428,7 +428,7 @@
       }
     },
     "job_files": {
-      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"job_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
+      "drafting-tasks/<ULID1>/job.json": "{\n \"attorney_named\": null,\n \"document_class\": \"memo\",\n \"kind\": \"library_setup\",\n \"library_matter_number\": \"OPS-LIBRARY\",\n \"live\": true,\n \"message_ref\": \"<setup-1@firm.example>\",\n \"requester\": \"admin@firm.example\",\n \"setup_kind\": \"memo\",\n \"task_id\": \"<ULID1>\",\n \"slug\": \"example\"\n}"
     },
     "log": [],
     "readers": {
@@ -508,10 +508,10 @@
         },
         "request": {
           "action": "delivery_reply_status",
-          "job_id": "<ULID1>",
-          "kind": "drafting_job",
+          "kind": "drafting_task",
           "requester": "admin@firm.example",
-          "since": "<TS>"
+          "since": "<TS>",
+          "task_id": "<ULID1>"
         }
       }
     ]

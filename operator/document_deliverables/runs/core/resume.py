@@ -38,7 +38,7 @@ def key_of(idem_key: str, request: dict[str, Any]) -> str:
 
 def _held(rt: Runtime, run: StepRun, idem_key: str) -> Path:
     tag = hashlib.sha256(idem_key.encode()).hexdigest()[:16]
-    return rt.state_dir / "work" / str(run.job_id) / f"resume-{tag}"
+    return rt.state_dir / "work" / str(run.task_id) / f"resume-{tag}"
 
 
 def _has_files(folder: Path) -> bool:

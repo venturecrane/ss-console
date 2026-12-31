@@ -122,7 +122,7 @@ NOTHING = Against(list, lambda _fid: None)
 def on_seat(seat: SeatCall | None, row: dict[str, Any], home: Path) -> Against:
     """What a result in ``home`` is checked against: with a seat, the matter now and what a filing cut short left
     (handover_from_worker ``cut_short``); with none (a replay), nothing."""
-    from document_deliverables.support.handover_from_worker import (
+    from document_deliverables.support.handed_from_worker import (
         cut_short,
     )  # it stages through result_check, which reads this
 

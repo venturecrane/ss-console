@@ -31,7 +31,7 @@ def _waiting(seat) -> str:
         {"action": "demand_task_submit", "envelope": _envelope()}, peer_pid=GATEWAY_PID, peer_uid=AGENT_UID
     )
     assert out["accepted"], out
-    jid = out["job_id"]
+    jid = out["task_id"]
     (queue / f"{jid}.json").replace(work_kind.queue / f"{jid}.json")  # the broker's queue is the lane's on a seat
     _record(seat, jid, "submitted", {"reason": f"{HOLD_PREFIX}{KEY}"})
     return jid
@@ -40,7 +40,7 @@ def _waiting(seat) -> str:
 def _record(seat, jid: str, state: str, fields: dict) -> None:
     broker, *_ = seat
     broker.handle(
-        {"action": "demand_task_record", "job_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
+        {"action": "demand_task_record", "task_id": jid, "state": state, "fields": fields}, peer_pid=1, peer_uid=0
     )
 
 
@@ -52,9 +52,9 @@ def _types(db: str) -> list[str]:
         conn.close()
 
 
-def _deliver_plan(lane, jid: str):
+def _deliver_plan(work_kind, jid: str):
     filed = dbs.parse_filed(WORKRUNNER_FILED, need_demand=False)
-    return dbs.plan(lane, jid, filed, by="workrunner", notify=True, seat_factory=lambda: _MatterSeat())
+    return dbs.plan(work_kind, jid, filed, by="workrunner", notify=True, seat_factory=lambda: _MatterSeat())
 
 
 def test_a_waiting_demand_is_taken_released_and_taken_again(seat) -> None:

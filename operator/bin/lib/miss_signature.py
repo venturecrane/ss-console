@@ -45,7 +45,7 @@ REGISTRY = Path(__file__).resolve().parents[2] / "contracts" / "miss-signatures.
 BUNDLE_PATHS = Path(__file__).resolve().parents[3] / ".github" / "operator-bundle-paths.txt"
 UNKNOWN_RELEASE = "unknown"
 EMPTY = "x"
-SIG_FIELDS = ("lane", "kind", "event", "stage", "code", "sub")
+SIG_FIELDS = ("work_kind", "kind", "event", "stage", "code", "sub")
 #: What a request's ending can be, besides delivered clean.
 EVENTS = frozenset({"stop", "held", "refused", "helped", "added_dropped", "corrected", "unrecorded"})
 FIX_TRAILER = "Miss-fixed:"
@@ -58,7 +58,7 @@ UNCODED = "uncoded"
 ANY_WORK_KIND = "any"
 
 TOKEN = {
-    "lane": re.compile(r"\A[a-z][a-z0-9_]{0,31}\Z"),
+    "work_kind": re.compile(r"\A[a-z][a-z0-9_]{0,31}\Z"),
     "kind": re.compile(r"\A[a-z][a-z0-9_.]{0,63}\Z"),
     "stage": re.compile(r"\A[a-z0-9][a-z0-9_-]{0,47}\Z"),
     "code": re.compile(r"\A[a-z][a-z0-9_.-]{0,47}\Z"),
@@ -74,13 +74,13 @@ Ancestor = Callable[[str, str], Optional[bool]]
 
 @dataclass
 class Miss:
-    lane: str
+    work_kind: str
     kind: str
     event: str
     stage: str = ""
     code: str = ""
     sub: str = ""
-    job: str = ""
+    task: str = ""
     request: str = ""
     release: str = UNKNOWN_RELEASE
     at: str = ""
@@ -124,7 +124,7 @@ class Registry:
         v = clean("sub", value)
         return v if v and v in self.sub_codes.get(code, frozenset()) else ""
 
-    def known(self, lane: str, code: str, sub: str = "") -> bool:
+    def known(self, work_kind: str, code: str, sub: str = "") -> bool:
         """A KNOWN cause: its code is listed for its lane or is a sub-coded code,
         and the classifier did not call it new. Anything else is a NEW CAUSE.
         ``uncoded`` is never known: a reason with no leading code is a plain
@@ -133,7 +133,7 @@ class Registry:
             return False
         return (
             code in self.sub_codes
-            or code in self.codes.get(lane, frozenset())
+            or code in self.codes.get(work_kind, frozenset())
             or code in self.codes.get(ANY_WORK_KIND, frozenset())
         )
 
@@ -144,7 +144,7 @@ class Registry:
     def replay_for(self, miss: Miss) -> Optional[dict[str, Any]]:
         """The registered replay covering the miss's lane, kind and stage, or None."""
         for r in self.replays:
-            if r.get("lane") != miss.lane or r.get("kind") not in ("*", miss.kind):
+            if r.get("work_kind") != miss.work_kind or r.get("kind") not in ("*", miss.kind):
                 continue
             stages = r.get("stages") or []
             if "*" in stages or (miss.stage and miss.stage in stages):
@@ -168,19 +168,23 @@ def load(path: Path = REGISTRY) -> Registry:
             raise RegistryError(f"sub_codes.{code}: {bad[0]!r} is not a sub token")
         subs[str(code)] = frozenset(values)
     codes: dict[str, frozenset[str]] = {}
-    for lane, values in (doc.get("codes") or {}).items():
-        if not TOKEN["lane"].match(str(lane)) or not isinstance(values, list):
-            raise RegistryError(f"codes.{lane}: needs a list of codes")
+    for work_kind, values in (doc.get("codes") or {}).items():
+        if not TOKEN["work_kind"].match(str(work_kind)) or not isinstance(values, list):
+            raise RegistryError(f"codes.{work_kind}: needs a list of codes")
         bad = [v for v in values if not (isinstance(v, str) and TOKEN["code"].match(v))]
         if bad:
-            raise RegistryError(f"codes.{lane}: {bad[0]!r} is not a code token")
-        codes[str(lane)] = frozenset(values)
+            raise RegistryError(f"codes.{work_kind}: {bad[0]!r} is not a code token")
+        codes[str(work_kind)] = frozenset(values)
     means = {str(c): {str(k): str(v) for k, v in ((e or {}).get("means") or {}).items() if k in subs[str(c)]}
              for c, e in (doc.get("sub_codes") or {}).items()}  # fmt: skip
     words, words_none = _words(doc.get("sub_codes") or {}, subs)
     replays = []
     for r in doc.get("replays") or []:
-        if not (isinstance(r, dict) and TOKEN["lane"].match(str(r.get("lane"))) and isinstance(r.get("module"), str)):
+        if not (
+            isinstance(r, dict)
+            and TOKEN["work_kind"].match(str(r.get("work_kind")))
+            and isinstance(r.get("module"), str)
+        ):
             raise RegistryError(f"replays: malformed entry {str(r)[:60]}")
         replays.append(r)
     return Registry(subs, replays, codes, {c: m for c, m in means.items() if m}, words, words_none)

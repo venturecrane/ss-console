@@ -127,21 +127,21 @@ const EXPECTED_VERBS = [
   'firm_answer_thread',
   // SMD's record that a stopped drafting task gets no hand filing, and why. Root only.
   'hand_filing_none_append',
-  // The handed request's clock on the seat (handover.py): each kind-of-work daemon's tick
+  // The handed request's clock on the seat (handed.py): each kind-of-work daemon's tick
   // ends rows past their deadline and pages. Root only.
   'handed_sweep',
-  // The handed request's return from the firm's workspace (handover_return.py), root only.
+  // The handed request's return from the firm's workspace (handed_return.py), root only.
   'handed_row',
   'handed_mail',
   'handed_deliver',
   'handed_end',
-  // A finished handed request staged for SMD's check: its longer deadline (handover_return.py stage).
+  // A finished handed request staged for SMD's check: its longer deadline (handed_return.py stage).
   'handed_stage',
-  // Whether a reply went out in the row's thread after its claim, before the finish files (handover_return.py answered).
+  // Whether a reply went out in the row's thread after its claim, before the finish files (handed_return.py answered).
   'handed_answered',
   // The workspace sets the matter on a row that has none; root checks the number against the seat's connector.
   'handed_matter',
-  // A delivered file SMD corrected on the matter: the delivery takes its new sha256 (handover_correct.py).
+  // A delivered file SMD corrected on the matter: the delivery takes its new sha256 (handed_correct.py).
   'handed_correct',
   'handed_stop_open',
   'health',

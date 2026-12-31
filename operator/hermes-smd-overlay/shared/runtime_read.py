@@ -117,7 +117,7 @@ _MEDCHRON_TASKS_COLUMNS: tuple[str, ...] = (
 # jobs in the same ``medchron_tasks`` payload. Counts, times and ids only; the
 # credit's author and free-text reason stay on the seat. Byte-pinned to the
 # broker's ``medchron_credits.CREDIT_PROJECTION``.
-_MEDCHRON_CREDIT_COLUMNS: tuple[str, ...] = ("id", "created_at", "applies_at", "pages", "job_id")
+_MEDCHRON_CREDIT_COLUMNS: tuple[str, ...] = ("id", "created_at", "applies_at", "pages", "task_id")
 
 # config_export section allow-list (ADR 0048). Unlike ``config`` (a
 # materialized-state *facts snapshot* the drift audit diffs), ``config_export``

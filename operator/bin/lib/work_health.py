@@ -62,7 +62,7 @@ _CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
 
 @dataclass(frozen=True)
-class Lane:
+class WorkKind:
     name: str
     label: str
     queue_minutes: int
@@ -81,7 +81,7 @@ class Config:
     missed_run_after_minutes: int
     auth_probe_stale_minutes: int
     all_clear_hour_utc: int
-    lanes: dict[str, Lane]
+    work_kinds: dict[str, WorkKind]
     no_reply_minutes_by_purpose: dict[str, int]
     # Seat slug -> purpose (ADR 0107, operator/fleet/seats.yaml). A seat the
     # file does not name takes the default threshold.
@@ -97,14 +97,14 @@ class Config:
 
 def load_config(path: Path = CONTRACT_PATH, seats: Optional[dict[str, dict[str, Any]]] = None) -> Config:
     raw = yaml.safe_load(path.read_text(encoding="utf-8"))
-    if not isinstance(raw, dict) or not isinstance(raw.get("lanes"), dict):
+    if not isinstance(raw, dict) or not isinstance(raw.get("work_kinds"), dict):
         raise ValueError(f"{path}: not a work-health contract")
-    lanes = {}
-    for name, spec in raw["lanes"].items():
-        lanes[name] = Lane(name, str(spec["label"]), int(spec["queue_minutes"]), int(spec["run_minutes"]))
-    if set(lanes) != set(WORK_KIND_PREFIXES.values()):
+    work_kinds = {}
+    for name, spec in raw["work_kinds"].items():
+        work_kinds[name] = WorkKind(name, str(spec["label"]), int(spec["queue_minutes"]), int(spec["run_minutes"]))
+    if set(work_kinds) != set(WORK_KIND_PREFIXES.values()):
         raise ValueError(f"{path}: lanes must be exactly {sorted(WORK_KIND_PREFIXES.values())}")
-    skip = ("lanes", "no_reply_minutes_by_purpose", "seat_purposes", "page_store_cold_tasks")
+    skip = ("work_kinds", "no_reply_minutes_by_purpose", "seat_purposes", "page_store_cold_tasks")
     keys = [k for k in Config.__dataclass_fields__ if k not in skip]
     by_purpose = {str(k): int(v) for k, v in (raw.get("no_reply_minutes_by_purpose") or {}).items()}
     unknown = set(by_purpose) - set(seat_purpose.PURPOSES)
@@ -113,7 +113,7 @@ def load_config(path: Path = CONTRACT_PATH, seats: Optional[dict[str, dict[str, 
     purposes = {slug: str(e["purpose"]) for slug, e in (seats or seat_purpose.load()).items()}
     return Config(
         **{k: int(raw[k]) for k in keys},
-        lanes=lanes,
+        work_kinds=work_kinds,
         no_reply_minutes_by_purpose=by_purpose,
         seat_purposes=purposes,
         page_store_cold_tasks=int(raw.get("page_store_cold_tasks", 3)),
@@ -149,7 +149,7 @@ class Item:
     page: Optional[Page] = None
     #: The job this item is about, when it is about one: how "one job, one
     #: line" finds the other lines about the same job (triage, 2026-11-04).
-    job: Optional[str] = None
+    task: Optional[str] = None
     #: The newest occurrence a repeating item counts (a call-failure line's last
     #: hit). An item already reported is NEW again only when this moves past
     #: the newest one reported (``work_health_mail.split_new``).
@@ -194,10 +194,10 @@ def item(
     todo: str,
     page: Optional[Page] = None,
     *,
-    job: Optional[str] = None,
+    task: Optional[str] = None,
     latest: Optional[datetime] = None,
 ) -> Item:
-    return Item(seat, kind, f"{seat}|{kind}|{key}", onset, what, todo, RANK.get(kind, 50), page, job, latest)
+    return Item(seat, kind, f"{seat}|{kind}|{key}", onset, what, todo, RANK.get(kind, 50), page, task, latest)
 
 
 # ---------------------------------------------------------------------------
@@ -280,9 +280,9 @@ def stamped(rows: list[dict]) -> list[tuple[datetime, dict]]:
 
 
 @dataclass
-class Job:
-    lane: str
-    job_id: str
+class Task:
+    work_kind: str
+    task_id: str
     events: list[tuple[datetime, str, Optional[str]]] = field(default_factory=list)
     matter: Optional[str] = None
     scheduled: bool = False
@@ -313,7 +313,7 @@ class Job:
         None when neither is known: an old job closed today shows only its
         close in the window, and calling that its start read "started Nov 6"
         for a job from August (triage, 2026-11-06)."""
-        minted = ulid_time(self.job_id)
+        minted = ulid_time(self.task_id)
         if minted is not None:
             return minted
         return self.events[0][0] if self.events[0][1] in IN_FLIGHT and self.events[0][1] != "RUNNING" else None
@@ -341,96 +341,96 @@ def task_entry(row: dict) -> Optional[tuple[str, str]]:
     was written under, so both names are read and what comes back is always today's word
     (``work_kinds.current_action``): ``DEMAND_JOB_LANE_HELD`` is ("demand", "KIND_HELD")."""
     found = re.fullmatch(work_kinds.NEW_ACTION, work_kinds.current_action(str(row.get("action_type") or "")))
-    lane = WORK_KIND_PREFIXES.get(found.group(1)) if found else None
-    return (lane, found.group(2)) if found and lane else None
+    work_kind = WORK_KIND_PREFIXES.get(found.group(1)) if found else None
+    return (work_kind, found.group(2)) if found and work_kind else None
 
 
-def tasks_from_rows(rows: list[dict]) -> list[Job]:
+def tasks_from_rows(rows: list[dict]) -> list[Task]:
     """Every job the window shows, keyed (lane, job_id), events in ledger order.
     A resume note (``*_TASK_RESUME_REQUESTED``) is not a state: it goes to
     ``resumes``, never ``events``."""
-    tasks: dict[tuple[str, str], Job] = {}
+    tasks: dict[tuple[str, str], Task] = {}
     moved: dict[tuple[str, str], datetime] = {}
     for ts, row in stamped(rows):
         entry = task_entry(row)
         if entry is None:
             continue
-        lane, happened = entry
-        state = work_health_revoked.row_state(lane, happened, meta(row))
+        work_kind, happened = entry
+        state = work_health_revoked.row_state(work_kind, happened, meta(row))
         if state == PROGRESS:
             md = meta(row)
-            if isinstance(md.get("job_id"), str) and md["job_id"]:
-                key = (lane, md["job_id"])
+            if isinstance(md.get("task_id"), str) and md["task_id"]:
+                key = (work_kind, md["task_id"])
                 moved[key] = max(ts, moved.get(key, ts))
             continue
         if state not in IN_FLIGHT and state not in ENDED_BAD and state not in ("DELIVERED", "RESUME_REQUESTED"):
             continue
         md = meta(row)
-        job_id = md.get("job_id")
-        if not isinstance(job_id, str) or not job_id:
+        task_id = md.get("task_id")
+        if not isinstance(task_id, str) or not task_id:
             continue
-        job = tasks.setdefault((lane, job_id), Job(lane=lane, job_id=job_id))
+        task = tasks.setdefault((work_kind, task_id), Task(work_kind=work_kind, task_id=task_id))
         if state == "RESUME_REQUESTED":
-            job.resumes.append(ts)
+            task.resumes.append(ts)
             continue
         token = reason_token(md.get("reason"))
         if state == "DELIVERED":  # every code it carries: an exhibit hold and a firm rule's defect both
-            token = work_health_drafting.carried(lane, md.get("reason")) or token
-        job.events.append((ts, state, token))
-        job.work_kind_note = work_health_revoked.note_key(md.get("reason")) or job.work_kind_note
+            token = work_health_drafting.carried(work_kind, md.get("reason")) or token
+        task.events.append((ts, state, token))
+        task.work_kind_note = work_health_revoked.note_key(md.get("reason")) or task.work_kind_note
         if state == "DELIVERED":
-            job.finished_by = "operator" if md.get("finished_by") == "operator" else None
+            task.finished_by = "operator" if md.get("finished_by") == "operator" else None
         if isinstance(md.get("matter_number"), str) and md["matter_number"]:
-            job.matter = md["matter_number"][:40]
+            task.matter = md["matter_number"][:40]
         if md.get("trigger") == "scheduled" or str(md.get("request_ref") or "").startswith("scheduled:"):
-            job.scheduled = True
+            task.scheduled = True
     for key, at in moved.items():
         if key in tasks:
             tasks[key].moved = at
     # A resume whose job's state rows fell outside the window has no state to judge.
-    return [job for job in tasks.values() if job.events]
+    return [task for task in tasks.values() if task.events]
 
 
-def hand_steps(job: Job, closed: frozenset[str] | set[str] = frozenset()) -> list[str]:
+def hand_steps(task: Task, closed: frozenset[str] | set[str] = frozenset()) -> list[str]:
     """Each point a person had to step in before this job delivered, in ledger
     order: a hold or failure it came back from (only a person releases a held
     job or resumes a failed one), and every resume a person asked for. Empty for
     a job that ran straight through. ``closed``: the lane keys the seat closed FOR
     the firm's workspace; a wait at one is the route to it, not a person's step."""
     steps: list[tuple[datetime, str]] = []
-    for ts, state, reason in job.events[:-1]:
+    for ts, state, reason in task.events[:-1]:
         if state in ENDED_BAD:
             steps.append((ts, f"{ENDED_BAD[state]}{f' ({reason})' if reason else ''} {hhmm(ts)}"))
-        elif reason and reason.startswith("lane_unproven") and job.work_kind_note not in closed:
+        elif reason and reason.startswith("lane_unproven") and task.work_kind_note not in closed:
             steps.append((ts, f"held for SMD's lane proof {hhmm(ts)}"))
-    steps += [(ts, f"resumed by hand {hhmm(ts)}") for ts in job.resumes]
+    steps += [(ts, f"resumed by hand {hhmm(ts)}") for ts in task.resumes]
     return [text for _ts, text in sorted(steps, key=lambda pair: pair[0])]
 
 
-def _task_name(job: Job, cfg: Config) -> str:
-    label = cfg.lanes[job.lane].label
-    where = f" on matter {job.matter}" if job.matter else ""
-    origin = "scheduled " if job.scheduled else ""
-    started = job.started_at
+def _task_name(task: Task, cfg: Config) -> str:
+    label = cfg.work_kinds[task.work_kind].label
+    where = f" on matter {task.matter}" if task.matter else ""
+    origin = "scheduled " if task.scheduled else ""
+    started = task.started_at
     if started is not None:
         when = f"started {hhmm(started)}"
-    elif job.last[1] in IN_FLIGHT:
-        when = f"first seen {hhmm(job.submitted_at)}"
+    elif task.last[1] in IN_FLIGHT:
+        when = f"first seen {hhmm(task.submitted_at)}"
     else:
-        when = f"ended {hhmm(job.last[0])}"
-    return f"{origin}{label} job{where} ({when}, ref {job.job_id[-8:]})"
+        when = f"ended {hhmm(task.last[0])}"
+    return f"{origin}{label} job{where} ({when}, ref {task.task_id[-8:]})"
 
 
-def _superseded(job: Job, jobs: list[Job]) -> bool:
+def _superseded(task: Task, tasks: list[Task]) -> bool:
     """A later job in the same lane on the same matter delivered: the bad
     ending was answered. Scheduled jobs carry no matter: any later delivered
     scheduled run of the lane answers them."""
-    for other in jobs:
-        if other is job or other.lane != job.lane or other.last[1] != "DELIVERED":
+    for other in tasks:
+        if other is task or other.work_kind != task.work_kind or other.last[1] != "DELIVERED":
             continue
-        if other.submitted_at <= job.submitted_at:
+        if other.submitted_at <= task.submitted_at:
             continue
-        if (job.matter and other.matter == job.matter) or (job.scheduled and other.scheduled):
+        if (task.matter and other.matter == task.matter) or (task.scheduled and other.scheduled):
             return True
     return False
 
@@ -455,7 +455,7 @@ def load_closed(path: Path = CLOSED_PATH) -> set[tuple[str, str]]:
     return out
 
 
-def _queue_clock(job: Job, jobs: list[Job], cfg: Config, now: datetime) -> Optional[datetime]:
+def _queue_clock(task: Task, tasks: list[Task], cfg: Config, now: datetime) -> Optional[datetime]:
     """When a queued job's wait began to count, or None while it is still
     rightly waiting.
 
@@ -473,14 +473,14 @@ def _queue_clock(job: Job, jobs: list[Job], cfg: Config, now: datetime) -> Optio
     chronologies; the second, a few dozen pages, waited behind the first, a
     few thousand pages, and was listed stuck after 30 minutes while the lane
     was doing exactly what it should."""
-    since = job.last[0]
-    waits = (job.lane, *work_kinds.KIND_WAITS_FOR.get(job.lane, ()))
-    for other in jobs:
-        if other is job or other.lane not in waits:
+    since = task.last[0]
+    waits = (task.work_kind, *work_kinds.KIND_WAITS_FOR.get(task.work_kind, ()))
+    for other in tasks:
+        if other is task or other.work_kind not in waits:
             continue
         ts, state, _reason = other.last
         if state == "RUNNING":
-            if now - ts < timedelta(minutes=cfg.lanes[other.lane].run_minutes):
+            if now - ts < timedelta(minutes=cfg.work_kinds[other.work_kind].run_minutes):
                 return None
             continue
         if ts > since and any(s == "RUNNING" for _t, s, _r in other.events):
@@ -488,7 +488,7 @@ def _queue_clock(job: Job, jobs: list[Job], cfg: Config, now: datetime) -> Optio
     return since
 
 
-def job_items(
+def task_items(
     seat: str,
     rows: list[dict],
     cfg: Config,
@@ -502,14 +502,14 @@ def job_items(
     tasks = tasks_from_rows(rows)
     closed_work_kinds = work_health_revoked.revoked_keys(seat) if revoked is None else revoked
     out: list[Item] = []
-    for job in tasks:
-        if closed and (seat, job.job_id) in closed:
+    for task in tasks:
+        if closed and (seat, task.task_id) in closed:
             continue
-        ts, state, reason = job.last
-        lane = cfg.lanes[job.lane]
-        name = _task_name(job, cfg)
-        work_kind_key = work_health_revoked.lane_hold(job, holds, parse_ts) if state in IN_FLIGHT else None
-        waiting = work_health_revoked.closed_wait(seat, job, name, work_kind_key, closed_work_kinds, now, item)
+        ts, state, reason = task.last
+        work_kind = cfg.work_kinds[task.work_kind]
+        name = _task_name(task, cfg)
+        work_kind_key = work_health_revoked.work_kind_hold(task, holds, parse_ts) if state in IN_FLIGHT else None
+        waiting = work_health_revoked.closed_wait(seat, task, name, work_kind_key, closed_work_kinds, now, item)
         if waiting is not None:  # a lane SMD closed on purpose: the work runner's, never a proof to run
             out += waiting
             continue
@@ -520,35 +520,35 @@ def job_items(
                 item(
                     seat,
                     "job_held",
-                    f"{job.lane}:{job.job_id}:lane_unproven",
+                    f"{task.work_kind}:{task.task_id}:lane_unproven",
                     ts,
                     f"The {name} is waiting on SMD's proof run: {work_kind_key} (held {span(now - ts)}); "
                     "nothing runs until the lane is proven.",
                     f"Run the lane's proof: operator/bin/work-kind-proof.sh {seat} status.",
-                    job=job.job_id,
+                    task=task.task_id,
                 )
             )
             continue
         if state in IN_FLIGHT:
             phase = IN_FLIGHT[state]
-            limit = lane.queue_minutes if phase == "queued" else lane.run_minutes
-            clock = _queue_clock(job, tasks, cfg, now) if phase == "queued" else max(ts, job.moved or ts)
+            limit = work_kind.queue_minutes if phase == "queued" else work_kind.run_minutes
+            clock = _queue_clock(task, tasks, cfg, now) if phase == "queued" else max(ts, task.moved or ts)
             if clock is None or now - clock < timedelta(minutes=limit):
                 continue
             out.append(
                 item(
                     seat,
                     "job_stuck",
-                    f"{job.lane}:{job.job_id}:{state}",
+                    f"{task.work_kind}:{task.task_id}:{state}",
                     clock + timedelta(minutes=limit),
                     f"The {name} has been {phase} for {span(now - ts)}; it should take under {span(timedelta(minutes=limit))}."
-                    + (f" It last moved {span(now - job.moved)} ago." if job.moved and phase == "running" else ""),
+                    + (f" It last moved {span(now - task.moved)} ago." if task.moved and phase == "running" else ""),
                     "Check the job on the seat: a hung runner looks like work in progress forever.",
-                    job=job.job_id,
+                    task=task.task_id,
                 )
             )
         elif state in ENDED_BAD:
-            if now - ts > timedelta(hours=cfg.ended_task_hours) or _superseded(job, tasks):
+            if now - ts > timedelta(hours=cfg.ended_task_hours) or _superseded(task, tasks):
                 continue
             if reason in _CLOSED_REASONS:
                 # Ended on purpose by a person ("superseded": a relaunch replaced
@@ -556,40 +556,40 @@ def job_items(
                 continue
             if state == "HELD" and reason == ASKED_REASON:
                 continue
-            out.append(_ended_item(seat, job, name))
+            out.append(_ended_item(seat, task, name))
         elif state == "DELIVERED":
-            out += [i for i in (_noted_item(seat, job, name, cfg, now), _hand_step_item(seat, job, name, cfg, now, closed_work_kinds))
+            out += [i for i in (_noted_item(seat, task, name, cfg, now), _hand_step_item(seat, task, name, cfg, now, closed_work_kinds))
                     if i is not None]  # fmt: skip
     return out
 
 
-def _ended_item(seat: str, job: Job, name: str) -> Item:
+def _ended_item(seat: str, task: Task, name: str) -> Item:
     """A job that ended held or failed: open work until someone decides."""
-    ts, state, reason = job.last
+    ts, state, reason = task.last
     why = f" ({reason})" if reason else ""
     kind = "job_held" if state == "HELD" else "job_failed"
     return item(
         seat,
         kind,
-        f"{job.lane}:{job.job_id}:{state}:{len(job.events)}",
+        f"{task.work_kind}:{task.task_id}:{state}:{len(task.events)}",
         ts,
         f"The {name} {ENDED_BAD[state]}{why} at {hhmm(ts)}.",
-        work_health_drafting.next_step(job.lane, reason)
+        work_health_drafting.next_step(task.work_kind, reason)
         or "Decide: rerun, release, or tell the requester why; nothing reaches them until someone does.",
-        job=job.job_id,
+        task=task.task_id,
     )
 
 
-def _noted_item(seat: str, job: Job, name: str, cfg: Config, now: datetime) -> Optional[Item]:
+def _noted_item(seat: str, task: Task, name: str, cfg: Config, now: datetime) -> Optional[Item]:
     """Delivered with a part left for SMD (an ``smd_noted`` drafting reason, such
     as an exhibit hold): the requester has the rest; SMD finishes that part."""
-    ts, _state, reason = job.last
-    step = work_health_drafting.noted(job.lane, reason)
+    ts, _state, reason = task.last
+    step = work_health_drafting.noted(task.work_kind, reason)
     if not step or now - ts > timedelta(hours=cfg.ended_task_hours):
         return None
-    return item(seat, "job_held", f"{job.lane}:{job.job_id}:DELIVERED:noted", ts,
+    return item(seat, "job_held", f"{task.work_kind}:{task.task_id}:DELIVERED:noted", ts,
                 f"The {name} delivered at {hhmm(ts)} with a part left for SMD ({reason}).", step,
-                job=job.job_id)  # fmt: skip
+                task=task.task_id)  # fmt: skip
 
 
 #: A job that DELIVERED, but only after a person stepped in. The requester has
@@ -601,31 +601,31 @@ HAND_HELPED = "job_hand_helped"
 
 
 def _hand_step_item(
-    seat: str, job: Job, name: str, cfg: Config, now: datetime, closed: frozenset[str] | set[str] = frozenset()
+    seat: str, task: Task, name: str, cfg: Config, now: datetime, closed: frozenset[str] | set[str] = frozenset()
 ) -> Optional[Item]:
     """Delivered, but only because a person stepped in: the requester got the
     work, and the cause of the hand step is still in the code. Every manual fix
     becomes code, so this is work too, not a success."""
-    ts = job.last[0]
+    ts = task.last[0]
     if now - ts > timedelta(hours=cfg.ended_task_hours):
         return None
-    steps = hand_steps(job, closed)
+    steps = hand_steps(task, closed)
     if not steps:
         return None
     return item(
         seat,
         HAND_HELPED,
-        f"{job.lane}:{job.job_id}:DELIVERED",
+        f"{task.work_kind}:{task.task_id}:DELIVERED",
         ts,
         (
             f"The {name} was finished by the Operator at {hhmm(ts)} after it stopped"
-            if job.finished_by == "operator"
+            if task.finished_by == "operator"
             else f"The {name} delivered at {hhmm(ts)}, but only after a person stepped in"
         )
         + f" {len(steps)} time{'s' if len(steps) != 1 else ''}: {'; '.join(steps)}.",
         "Find why each step was needed and make it code, proven at $0 on this job's saved inputs; "
         "the next job like it will stop the same way.",
-        job=job.job_id,
+        task=task.task_id,
     )
 
 

@@ -11,20 +11,20 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import dry_sitting, finish_from, seat_job, seat_revise
+from document_deliverables.support import dry_sitting, finish_from, seat_task, seat_revise
 from document_deliverables.support.seat_doorway import SeatDoorway
 from document_deliverables.support.tests.test_seat_documents import DELIVERED, _Revise
-from document_deliverables.support.tests.test_seat_job import JOB
+from document_deliverables.support.tests.test_seat_task import TASK
 
 
 @pytest.fixture
 def dry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """A dry run of the revise job JOB: its delivered file read, one new version of it filed, its delivery made."""
-    out, home, seat = tmp_path / "dry", tmp_path / "dry" / "home" / JOB, _Revise()
+    out, home, seat = tmp_path / "dry", tmp_path / "dry" / "home" / TASK, _Revise()
     home.mkdir(parents=True)
     door_seat = dry_sitting.DrySeat(seat, out)
-    job = door_seat("envelope", {"job": JOB})["job"]
-    delivered = seat_revise.lay_out_delivered(door_seat, job, home)
+    task = door_seat("envelope", {"task": TASK})["task"]
+    delivered = seat_revise.lay_out_delivered(door_seat, task, home)
     door = SeatDoorway(
         seat=door_seat, matter="M-1", matter_id="m-1", folders={}, home=home, folder="unused", delivered=delivered
     )
@@ -33,18 +33,18 @@ def dry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     )
     payload = {"matter": "M-1", "name": DELIVERED, "revises": DELIVERED}
     receipt = door.perform("1:1:file:0:file_document:0", "file_document", "M-1", payload)
-    assert seat_job.deliver(door_seat, JOB, {"0": receipt}, "fo-prior") == "delivered"
-    dry_sitting.write_manifest(out, JOB, home, door_seat)
+    assert seat_task.deliver(door_seat, TASK, {"0": receipt}, "fo-prior") == "delivered"
+    dry_sitting.write_manifest(out, TASK, home, door_seat)
     monkeypatch.undo()
     assert not {"file", "file_version", "stop", "deliver:dry", "deliver:confirm"} & set(seat.ops)
     return out
 
 
 def _finish(tmp: Path, seat: _Revise, out: Path) -> str:
-    return finish_from.finish(JOB, out=out, home_root=tmp / "workrunner", seat=seat)
+    return finish_from.finish(TASK, out=out, home_root=tmp / "workrunner", seat=seat)
 
 
-def test_a_dry_revision_is_filed_as_new_versions_once_and_recorded_through_the_drafting_lane(
+def test_a_dry_revision_is_filed_as_new_versions_once_and_recorded_through_the_drafting_work_kind(
     tmp_path: Path, dry: Path
 ) -> None:
     manifest = json.loads((dry / dry_sitting.FINISH).read_text())
@@ -78,7 +78,7 @@ def test_a_document_dry_run_for_another_request_is_refused(tmp_path: Path, dry: 
         def __call__(self, op: str, args: dict[str, Any]) -> dict[str, Any]:
             got = super().__call__(op, args)
             if op == "envelope":
-                got["job"]["matter_id"] = "m-2"
+                got["task"]["matter_id"] = "m-2"
             return got
 
     seat = Other()
@@ -86,7 +86,7 @@ def test_a_document_dry_run_for_another_request_is_refused(tmp_path: Path, dry: 
 
 
 @pytest.mark.parametrize("state", ["running", "pending", "retry", "continue", "asked", "waiting", "{not json"])
-def test_a_finish_is_refused_while_the_work_runners_claim_on_the_job_is_open(
+def test_a_finish_is_refused_while_the_work_runners_claim_on_the_task_is_open(
     tmp_path: Path, dry: Path, state: str
 ) -> None:
     """Review of #4446 (2026-12-08): ``--finish-from`` had no lock against a live run of the same job. While the
@@ -94,10 +94,10 @@ def test_a_finish_is_refused_while_the_work_runners_claim_on_the_job_is_open(
     finish reads nothing from the seat and files nothing. An ended claim (done, held) lets it go on."""
     claims = tmp_path / "claims"
     claims.mkdir()
-    text = state if state.startswith("{") else json.dumps({"job": JOB, "attempt": 1, "state": state})
-    (claims / f"{JOB}.json").write_text(text)
+    text = state if state.startswith("{") else json.dumps({"job": TASK, "attempt": 1, "state": state})
+    (claims / f"{TASK}.json").write_text(text)
     seat = _Revise()
-    got = finish_from.finish(JOB, out=dry, home_root=tmp_path / "workrunner", seat=seat, claims=claims)
+    got = finish_from.finish(TASK, out=dry, home_root=tmp_path / "workrunner", seat=seat, claims=claims)
     assert got == "finish_claim_open" and seat.ops == []
-    (claims / f"{JOB}.json").write_text(json.dumps({"job": JOB, "attempt": 1, "state": "held"}))
-    assert finish_from.finish(JOB, out=dry, home_root=tmp_path / "workrunner", seat=seat, claims=claims) == "delivered"
+    (claims / f"{TASK}.json").write_text(json.dumps({"job": TASK, "attempt": 1, "state": "held"}))
+    assert finish_from.finish(TASK, out=dry, home_root=tmp_path / "workrunner", seat=seat, claims=claims) == "delivered"

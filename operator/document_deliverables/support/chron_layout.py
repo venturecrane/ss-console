@@ -22,7 +22,7 @@ from document_deliverables.support.seat_home import note_not_read, write_whole
 from document_deliverables.support.sitting_end import read_ending
 
 if TYPE_CHECKING:
-    from document_deliverables.support.seat_chron_job import Sitting
+    from document_deliverables.support.seat_chron_task import Sitting
 
 #: The library ledger's kind for a chronology's base and examples, and the rules' reach.
 LIBRARY_KIND = "medical_chronology"

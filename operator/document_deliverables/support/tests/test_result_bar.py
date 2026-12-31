@@ -45,9 +45,9 @@ def chronology(lines: list[str]) -> bytes:
 MEASURED = entries(20)
 
 
-def row(lane: str = "medchron", delivered: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def row(work_kind: str = "medchron", delivered: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     return {"id": "owed-812", "reason": "request", "matter_id": MATTER, "document_class": "",
-            "envelope": {"lane": lane}, "delivered": delivered or []}  # fmt: skip
+            "envelope": {"work_kind": work_kind}, "delivered": delivered or []}  # fmt: skip
 
 
 def home_of(tmp_path: Path) -> Path:
@@ -457,9 +457,9 @@ def test_each_file_is_held_to_its_own_task_whatever_opened_the_request(tmp_path,
     request goes out with no debit. Or go by the task it names, and one named for the memo is never measured."""
     home, debit = home_of(tmp_path), {"covered": {"covered": ["f"], "uncovered": []}, "read": []}
     monkeypatch.setattr(row_home, "chronology_now", lambda _home: debit)
-    lanes = {"memo": "drafting", "chron": "medchron"}
-    r = row(lanes[order[0]])
-    r["tasks"] = [{"id": t, "lane": lanes[t], "matter_id": MATTER, "envelope": {}} for t in order]
+    work_kinds = {"memo": "drafting", "chron": "medchron"}
+    r = row(work_kinds[order[0]])
+    r["tasks"] = [{"id": t, "work_kind": work_kinds[t], "matter_id": MATTER, "envelope": {}} for t in order]
     measured, letter = chronology(MEASURED), LETTER
 
     def asked(*files: tuple[str, bytes]) -> tuple[int, str]:
@@ -492,9 +492,11 @@ def test_a_file_that_names_no_task_is_held_and_debited_as_the_chronologys(
     home, debit = home_of(tmp_path), {"covered": {"covered": ["f"], "uncovered": []}, "read": []}
     monkeypatch.setattr(row_home, "chronology_now", lambda _home: debit)
 
-    def asked(lanes: list[str], data: bytes) -> tuple[int, str]:
-        r = row(lanes[0])
-        r["tasks"] = [{"id": f"t-{n}", "lane": x, "matter_id": MATTER, "envelope": {}} for n, x in enumerate(lanes)]
+    def asked(work_kinds: list[str], data: bytes) -> tuple[int, str]:
+        r = row(work_kinds[0])
+        r["tasks"] = [
+            {"id": f"t-{n}", "work_kind": x, "matter_id": MATTER, "envelope": {}} for n, x in enumerate(work_kinds)
+        ]
         result = staged(tmp_path, data)
         result["files"][0]["task"] = named
         code, out = program(home, r, result, monkeypatch, capsys)
@@ -512,13 +514,13 @@ def test_a_small_correction_that_names_no_task_is_debited_too(tmp_path, monkeypa
     base.write_bytes(chronology(MEASURED))
     monkeypatch.setattr(row_home, "chronology_now", lambda _home: debit)
     result = staged(tmp_path, chronology([MEASURED[0].replace("/2024", "/2023"), *MEASURED[1:]]), form="revision")
-    r = {**row(), "tasks": [{"id": "t-1", "lane": "medchron", "matter_id": MATTER, "envelope": {}}]}
+    r = {**row(), "tasks": [{"id": "t-1", "work_kind": "medchron", "matter_id": MATTER, "envelope": {}}]}
     assert program(home, r, result, monkeypatch, capsys, str(base)) == (0, [json.dumps({"chronology": debit})])
 
 
 # -- what the bar loads --------------------------------------------------------------------------------------------------
 
-OLD_ROUTE = ("result_check", "handover_job", "seat_job")
+OLD_ROUTE = ("result_check", "handed_task", "seat_job")
 
 
 def loaded(code: str, *args: str, stdin: str = "") -> tuple[str, set[str]]:
@@ -556,7 +558,7 @@ def test_the_bar_judges_and_debits_a_chronology_with_none_of_the_older_route(tmp
 @pytest.mark.parametrize(
     ("module", "never"),
     [
-        ("sitting_lanes", {"handover_from_worker", "result_check"}),
+        ("sitting_work_kinds", {"handover_from_worker", "result_check"}),
         ("row_tools", {"row_library", "row_files", "thread_lines"}),
     ],
 )

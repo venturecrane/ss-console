@@ -129,7 +129,7 @@ def test_unset_makes_the_live_seat_as_always(tmp_path: Path, monkeypatch: pytest
             ["quiet", r, "--seat-app", "hermes-firm-example", "--repo", str(REPO), "--home", str(h)],
         ),  # fmt: skip
         lambda h, r: (
-            "handover_job",
+            "handed_task",
             ["refresh", r, "--seat-app", "hermes-firm-example", "--repo", str(REPO), "--home", str(h)],
         ),  # fmt: skip
         lambda h, r: (
@@ -142,16 +142,16 @@ def test_unset_makes_the_live_seat_as_always(tmp_path: Path, monkeypatch: pytest
 def test_unset_any_entry_given_a_case_id_refuses_before_any_seat_call(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, no_transport: list[str], argv_of: Any
 ) -> None:
-    from document_deliverables.support import handover_from_worker, handover_job, lead_seat, row_tools, seat_job
+    from document_deliverables.support import handed_from_worker, handed_task, lead_seat, row_tools, seat_task
 
-    mains = {"handover_from_worker": handover_from_worker.main, "seat_job": seat_job.main, "lead_seat": lead_seat.main,
-             "handover_job": handover_job.main, "row_tools": row_tools.main}  # fmt: skip
+    mains = {"handover_from_worker": handed_from_worker.main, "seat_job": seat_task.main, "lead_seat": lead_seat.main,
+             "handed_task": handed_task.main, "row_tools": row_tools.main}  # fmt: skip
     monkeypatch.delenv(rs.ENV, raising=False)
     home = tmp_path / "workrunner"
     (home / CASE / "staged").mkdir(parents=True)
     (home / "result.json").write_text("{}")
     module, argv = argv_of(home, CASE)
-    monkeypatch.setattr("document_deliverables.support.lane_python.refused_here", lambda _lane: False)
+    monkeypatch.setattr("document_deliverables.support.tasks_python.refused_here", lambda _work_kind: False)
     with pytest.raises(rs.Refused):
         mains[module](argv)
     assert no_transport == []
@@ -262,7 +262,7 @@ def test_the_thread_is_cut_at_as_of_and_a_later_email_arrives_only_when_released
 def test_the_replay_seat_lists_files_in_the_live_seats_own_shape(tmp_path: Path) -> None:
     """FALSIFIER: a replay that leaves out a field or an unfetched attachment hides from a rehearsal what the live
     seat tells the lead."""
-    from workspace_broker import firm_answer, handover_mail
+    from workspace_broker import firm_answer, handed_mail
 
     note = {"name": "Invented note", "type": "item_attachment"}
     pdf = tmp_path / "phone.pdf"
@@ -275,7 +275,7 @@ def test_the_replay_seat_lists_files_in_the_live_seats_own_shape(tmp_path: Path)
              {"@odata.type": firm_answer.FILE_ATTACHMENT, "id": "1", "name": "phone.pdf", "isInline": True,
               "contentType": "application/pdf", "size": len(b"%PDF-1.4 phone")}]  # fmt: skip
     live: dict[str, Any] = {"graph_attachments": graph}
-    handover_mail._with_files(live)
+    handed_mail._with_files(live)
     assert {k: got[k] for k in live} == live
     before_it = {"request_ref": "m-req", "since": "2031-03-04T16:15:00Z"}
     (later,) = seat("answer_thread", before_it)["messages"]

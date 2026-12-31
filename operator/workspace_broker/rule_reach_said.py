@@ -20,9 +20,9 @@ from typing import Any
 from records_contract import both_names
 
 from . import (
-    handover,
-    handover_return,
-    handover_settle,
+    handed,
+    handed_return,
+    handed_settle,
     task_intake,
     medchron_ledger,
     msgraph_lookup,
@@ -46,10 +46,10 @@ def administrator(broker: BrokerContext, sender: str) -> bool:
 def _of_row(row: Any, own_email: bool) -> set[str]:
     """What each piece of work on a hand-over row makes: a document kind, else its lane, else ``""`` (not known). The
     row an email of its own opened says nothing until a piece of work is on it."""
-    tasks, found = handover.tasks_of(task_intake._json(row["envelope_json"])), set()
+    tasks, found = handed.tasks_of(task_intake._json(row["envelope_json"])), set()
     for task in tasks:
         klass = str(task.get("document_class") or (row["document_class"] if len(tasks) == 1 else "") or "")
-        work_kind = str(task.get("lane") or "")
+        work_kind = str(task.get("work_kind") or "")
         found.add("demand_letter" if "demand" in (klass, work_kind) else klass.partition(".")[0] or work_kind)
     return found - {""} if own_email else found
 
@@ -60,12 +60,12 @@ def thread_work(broker: BrokerContext, internet_id: str) -> set[str]:
     if broker.msgraph is None:
         raise ForSmd("there is no mailbox to read the email's thread in")
     talks = msgraph_lookup.conversation_ids(broker.msgraph, internet_id)
-    conn = handover_return._connect(str(broker.audit_db_path))
+    conn = handed_return._connect(str(broker.audit_db_path))
     try:
         rows = conn.execute(
             "SELECT request_ref, conversation_id, document_class, envelope_json FROM smd_owed "
             "WHERE reason != '' AND COALESCE(closed_why, '') NOT IN (?, ?)",
-            both_names.spellings(handover_settle.closed_why(handover_settle.nothing_asked.FORM)),
+            both_names.spellings(handed_settle.closed_why(handed_settle.nothing_asked.FORM)),
         ).fetchall()
     finally:
         conn.close()

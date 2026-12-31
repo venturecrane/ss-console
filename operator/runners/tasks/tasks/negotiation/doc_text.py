@@ -147,7 +147,7 @@ def read(seat: Any, mid: str, f: dict[str, Any], scratch: Path, root: Path | Non
             text = _read_with(path, meta["ext"], probe, "probe0000000")
             trans = []
             if probe.pages:
-                kept = _Kept(page_store_mod.PageStore(root, lane=WORK_KIND, read_only=True, log=lambda _m: None))
+                kept = _Kept(page_store_mod.PageStore(root, work_kind=WORK_KIND, read_only=True, log=lambda _m: None))
                 for method in _methods(root, probe.shas):
                     try:
                         trans.append(_read_with(path, meta["ext"], kept, method))

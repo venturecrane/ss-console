@@ -86,9 +86,9 @@ def _failed_then_resumed_and_delivered(tmp_path):
     assert d.tick() == "failed"
     d.tick()  # nothing is owed: a failure wakes no turn
     assert gate.posts == []
-    assert [k.split(":")[0] for k in d._daemon_state("01A")["proof_alerts"]] == ["job_stopped"]  # SMD paged once
+    assert [k.split(":")[0] for k in d._daemon_state("01A")["proof_alerts"]] == ["task_stopped"]  # SMD paged once
     gate.admitted["medchron-01A"] = "Outcome: failed. (posted by an image before 2026-11-06)"
-    (d.queue / ".resume-01A.json").write_text(json.dumps({"job_id": "01A", "reason": "fixed", "redo": []}))
+    (d.queue / ".resume-01A.json").write_text(json.dumps({"task_id": "01A", "reason": "fixed", "redo": []}))
     assert d.tick() == "delivered"
     d.tick()  # the delivered wake
     return gate, d
@@ -150,7 +150,7 @@ def test_every_waking_work_kind_posts_through_the_numbered_dispatch():
     from tasks.drafting_work_kind import DraftingWorkKind
     from tasks.litigation_work_kind import LitigationWorkKind
     from tasks.negotiation_work_kind import NegotiationWorkKind
-    from tasks.medchron.lane import MedchronWorkKind
+    from tasks.medchron.work_kind import MedchronWorkKind
 
     for cls in (DraftingWorkKind, DemandWorkKind, NegotiationWorkKind, LitigationWorkKind, MedchronWorkKind):
         assert cls._dispatch_wakes is Daemon._dispatch_wakes, cls.__name__

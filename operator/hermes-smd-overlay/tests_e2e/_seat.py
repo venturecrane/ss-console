@@ -129,7 +129,7 @@ def filled_template() -> str:
     return _fill(TEMPLATE, PLACEHOLDERS).replace(_TEMPLATE_EXPOSURE, _HARNESS_EXPOSURE)
 
 
-def with_every_lane(text: str) -> str:
+def with_every_work_kind(text: str) -> str:
     """The seat authors every job lane, by enabling each lane's skill on the one
     persona (ADR 0100: a seat registers only the lane tools it authors). The
     dispatch contract checks every lane tool, so the harness seat is the one that
@@ -184,7 +184,9 @@ def build_seat_home(
 
     customer_yaml = root / "customer.yaml"
     text = (
-        customer_yaml_text if customer_yaml_text is not None else with_every_lane(filled_template())
+        customer_yaml_text
+        if customer_yaml_text is not None
+        else with_every_work_kind(filled_template())
     )
     customer_yaml.write_text(text, encoding="utf-8")
     hermes_root = hermes_root if hermes_root is not None else root / "home"

@@ -113,7 +113,7 @@
     "path": {
       "__path": "<TMP>/inputs/firm.yaml"
     },
-    "per_job_cap_usd": 150.0,
+    "per_task_cap_usd": 150.0,
     "slug": "example-firm",
     "usd_per_audit_claim": 0.06,
     "usd_per_scanned_page": 0.03,

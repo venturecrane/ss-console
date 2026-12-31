@@ -21,9 +21,9 @@ imports ``drafting.firm`` at module level, so 88 of 95 drafting commits of
 the same guarantee: a module no walk reaches never executes in that lane.)
 
 What lane X runs is a static import walk (ast) from X's roots: X's daemon lane
-module (``tasks.lanes._module``'s branch for X) and the child entry
+module (``tasks.work_kind_modules._module``'s branch for X) and the child entry
 ``tasks.__main__``. Dispatch points are walked for X alone, because the code
-selects one branch per lane: ``tasks.lanes._module`` (each branch is a lane
+selects one branch per lane: ``tasks.work_kind_modules._module`` (each branch is a lane
 root), the argparse handlers (``<p> = sub.add_parser("<cmd>")`` with
 ``<p>.set_defaults(fn=<handler>)``: a handler is walked only when ``<cmd>`` is
 the subcommand X's child runs, the last word of X's ``*runner_cmd()``), and the
@@ -117,36 +117,36 @@ def _tree(path: Path) -> ast.Module:
     return _parse(path.read_text(encoding="utf-8"))
 
 
-def work_kind_block(repo: Path, lane: str) -> str:
-    """The lane's own entry under ``lanes:`` in the lane table, as written."""
+def work_kind_block(repo: Path, work_kind: str) -> str:
+    """The lane's own entry under ``work_kinds:`` in the lane table, as written."""
     lines = (repo / WORK_KIND_TABLE).read_text(encoding="utf-8").splitlines()
     out: list[str] = []
     in_work_kinds = False
     for line in lines:
         if re.match(r"^\S", line) and not line.startswith("#"):
-            in_work_kinds = line.rstrip() == "lanes:"
+            in_work_kinds = line.rstrip() in ("work_kinds:", "lanes:")  # the second: a release before 2026-12-30
             if out:
                 break
             continue
         if in_work_kinds and re.match(r"^  \S", line) and not line.lstrip().startswith("#"):
             if out:
                 break
-            if line.strip() == f"{lane}:":
+            if line.strip() == f"{work_kind}:":
                 out.append(line)
             continue
         if out:
             out.append(line)
     if not out:
-        raise ValueError(f"{WORK_KIND_TABLE} has no lane {lane!r}")
+        raise ValueError(f"{WORK_KIND_TABLE} has no lane {work_kind!r}")
     return "\n".join(out).rstrip() + "\n"
 
 
-def owned_units(lanes: tuple[str, ...]) -> dict[str, str]:
+def owned_units(work_kinds: tuple[str, ...]) -> dict[str, str]:
     """Package-relative unit (a lane's dir or ``<lane>_work_kind.py``) -> its lane."""
     units = {}
-    for lane in lanes:
-        units[lane] = lane
-        units[f"{lane}_work_kind.py"] = lane
+    for work_kind in work_kinds:
+        units[work_kind] = work_kind
+        units[f"{work_kind}_work_kind.py"] = work_kind
     return units
 
 
@@ -310,7 +310,7 @@ def _note_call(parsed: _Parsed, node: ast.Call) -> None:
 
 @dataclass
 class Reach:
-    lane: str
+    work_kind: str
     modules: set[str]
     units: set[str]
     unresolved: list[str]
@@ -337,18 +337,18 @@ def _subcommand(kind_mod: Path) -> str:
     return ""
 
 
-def work_kind_root(lane: str, index: dict[str, Path]) -> str:
-    """The lane's daemon module: ``tasks.<lane>_lane``, or ``tasks.<lane>.lane``."""
-    for name in (f"tasks.{lane}_work_kind", f"tasks.{lane}.lane"):
+def work_kind_root(work_kind: str, index: dict[str, Path]) -> str:
+    """The lane's daemon module: ``tasks.<kind>_work_kind``, or ``tasks.<kind>.work_kind``."""
+    for name in (f"tasks.{work_kind}_work_kind", f"tasks.{work_kind}.work_kind"):
         if name in index:
             return name
-    raise ValueError(f"lane {lane!r} has no lane module")
+    raise ValueError(f"lane {work_kind!r} has no lane module")
 
 
-def reach(lane: str, index: dict[str, Path], units: dict[str, str], pkg: Path) -> Reach:
+def reach(work_kind: str, index: dict[str, Path], units: dict[str, str], pkg: Path) -> Reach:
     """Every module of the package lane ``lane`` runs, from its daemon module and
     its child's entry, and the lane-owned units they sit in."""
-    root = work_kind_root(lane, index)
+    root = work_kind_root(work_kind, index)
     cmd = _subcommand(index[root])
     seen: set[str] = set()
     unresolved: list[str] = []
@@ -358,8 +358,8 @@ def reach(lane: str, index: dict[str, Path], units: dict[str, str], pkg: Path) -
         if name in seen or name not in index:
             continue
         seen.add(name)
-        # tasks.lanes._module imports every lane, one branch each: the branches are the lane roots.
-        skip = frozenset({"_module"}) if name == "tasks.lanes" else frozenset()
+        # tasks.work_kind_modules._module imports every lane, one branch each: the branches are the lane roots.
+        skip = frozenset({"_module"}) if name == "tasks.work_kind_modules" else frozenset()
         parsed = parse_module(name, index[name], cmd, skip)
         targets = {s for s in parsed.strings if s in index} if parsed.dynamic else set()
         if parsed.dynamic and not targets:
@@ -368,7 +368,7 @@ def reach(lane: str, index: dict[str, Path], units: dict[str, str], pkg: Path) -
             unresolved.append(f"{name}: loads a file by path")
         todo.extend(m for found in parsed.imports | targets for m in (found, *_parents(found)))
     reached = {unit_of(index[m].relative_to(pkg).as_posix(), units) for m in seen}
-    return Reach(lane, seen, {u for u in reached if u}, unresolved)
+    return Reach(work_kind, seen, {u for u in reached if u}, unresolved)
 
 
 def _digest(h: hashlib._Hash, rel: str, data: bytes) -> None:
@@ -381,7 +381,7 @@ def hashed(rel: str, r: Reach, units: dict[str, str], module_of: dict[str, str])
     it, and then every non-Python file of it (a module may read one beside it)
     and each of its modules the walk reached."""
     unit = unit_of(rel, units)
-    if unit is None or units[unit] == r.lane or r.unresolved:
+    if unit is None or units[unit] == r.work_kind or r.unresolved:
         return True
     if unit not in r.units:
         return False
@@ -397,11 +397,11 @@ def fingerprint(repo: Path, r: Reach, units: dict[str, str], module_of: dict[str
         rel = p.relative_to(pkg).as_posix()
         if hashed(rel, r, units, module_of):
             items.append((f"{PKG}/{rel}", p))
-    lane = r.lane
+    work_kind = r.work_kind
     items.extend((rel, repo / rel) for rel in SHARED_FILES)
     for tree in SHARED_TREES:
         items.extend((f"{tree}/{p.relative_to(repo / tree).as_posix()}", p) for p in shipped_files(repo / tree))
-    items.append((f"{WORK_KIND_TABLE}#{lane}", work_kind_block(repo, lane).encode("utf-8")))
+    items.append((f"{WORK_KIND_TABLE}#{work_kind}", work_kind_block(repo, work_kind).encode("utf-8")))
     h = hashlib.sha256()
     for rel, src in sorted(items, key=lambda it: it[0]):
         _digest(h, rel, src if isinstance(src, bytes) else src.read_bytes())
@@ -427,27 +427,27 @@ def compute(repo: Path) -> tuple[dict[str, str], dict[str, Reach], dict[str, str
     module_of = {p.relative_to(pkg).as_posix(): name for name, p in index.items()}
     prints, reaches = {}, {}
     # The lanes that run a job child: a queued lane has its child pid file.
-    for lane in _table_names(repo, "KIND_CHILD_PID"):
-        r = reach(lane, index, units, pkg)
-        prints[lane] = fingerprint(repo, r, units, module_of)
-        reaches[lane] = r
+    for work_kind in _table_names(repo, "KIND_CHILD_PID"):
+        r = reach(work_kind, index, units, pkg)
+        prints[work_kind] = fingerprint(repo, r, units, module_of)
+        reaches[work_kind] = r
     return prints, reaches, units
 
 
-def _owned_by(lane: str, module: str) -> bool:
-    return module in (f"tasks.{lane}", f"tasks.{lane}_work_kind") or module.startswith(f"tasks.{lane}.")
+def _owned_by(work_kind: str, module: str) -> bool:
+    return module in (f"tasks.{work_kind}", f"tasks.{work_kind}_work_kind") or module.startswith(f"tasks.{work_kind}.")
 
 
 def table(reaches: dict[str, Reach], units: dict[str, str], modules: list[str]) -> str:
     """Per lane, how many of each other lane's modules it runs, and anything
     unresolved: which releases can pause which lanes."""
     out = []
-    for lane, r in reaches.items():
+    for work_kind, r in reaches.items():
         others = []
-        for other in sorted({units[u] for u in r.units} - {lane}):
+        for other in sorted({units[u] for u in r.units} - {work_kind}):
             got = sum(_owned_by(other, m) for m in r.modules)
             others.append(f"{other} {got}/{sum(_owned_by(other, m) for m in modules)}")
-        line = f"{lane:12} runs: {', '.join(others) or '-'}"
+        line = f"{work_kind:12} runs: {', '.join(others) or '-'}"
         if r.unresolved:
             line += "  UNRESOLVED (whole package): " + "; ".join(r.unresolved)
         out.append(line)

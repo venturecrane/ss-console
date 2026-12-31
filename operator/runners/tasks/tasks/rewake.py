@@ -37,7 +37,7 @@ from .work_kind_proof_cli import DEFAULT_RUN_DIR, TASKS
 _RESET_ALERTS = ("reply_unproven:", "wake_lost:")
 
 
-def handoff_id(lane: str, job_id: str, wake: dict[str, Any]) -> str:
+def handoff_id(work_kind: str, task_id: str, wake: dict[str, Any]) -> str:
     """The id the gateway admits this wake under.
 
     The gateway's durable admission keys on this id: the same id with the
@@ -53,7 +53,7 @@ def handoff_id(lane: str, job_id: str, wake: dict[str, Any]) -> str:
     A job's first wake keeps the bare ``<lane>-<job>`` id it always had."""
     seq = int(wake.get("seq") or 1)
     n = int(wake.get("resend") or 0)
-    return f"{lane}-{job_id}" + (f"-w{seq}" if seq > 1 else "") + (f"-r{n}" if n > 0 else "")
+    return f"{work_kind}-{task_id}" + (f"-w{seq}" if seq > 1 else "") + (f"-r{n}" if n > 0 else "")
 
 
 def stamp(st: dict[str, Any], wake: dict[str, Any]) -> bool:
@@ -75,13 +75,13 @@ def stamp(st: dict[str, Any], wake: dict[str, Any]) -> bool:
     return True
 
 
-def post_id(d: Any, job_id: str, wake: dict[str, Any]) -> str:
+def post_id(d: Any, task_id: str, wake: dict[str, Any]) -> str:
     """The id ``Daemon._dispatch_wakes`` posts ``wake`` under. A newly numbered
     wake is written to the job's state BEFORE the post, so a crash after the
     gateway admitted it re-posts under the same id and is deduped."""
-    if stamp(d._daemon_state(job_id), wake):
-        d._write_state(job_id, wake=wake, wake_seq=wake["seq"])
-    return handoff_id(d.WORK_KIND, job_id, wake)
+    if stamp(d._daemon_state(task_id), wake):
+        d._write_state(task_id, wake=wake, wake_seq=wake["seq"])
+    return handoff_id(d.WORK_KIND, task_id, wake)
 
 
 def _iso(epoch: float) -> str:
@@ -106,7 +106,7 @@ def thread_check(client: Any) -> ThreadCheck:
         from .broker_client import BrokerError
 
         try:
-            resp = client._request({"action": "delivery_reply_status", "kind": kind, "job_id": ident, "thread": True})
+            resp = client._request({"action": "delivery_reply_status", "kind": kind, "task_id": ident, "thread": True})
         except (BrokerError, OSError, ValueError, TypeError) as exc:
             return {"checked": False, "answered": "", "why": str(exc)[:200]}
         thread = resp.get("thread") if isinstance(resp, dict) else None
@@ -117,55 +117,55 @@ def thread_check(client: Any) -> ThreadCheck:
     return ask
 
 
-def reply_kind(lane: str) -> str:
+def reply_kind(work_kind: str) -> str:
     """The bound-reply kind a lane's job replies under (``medchron`` is the
     chronology lane's own name for its jobs)."""
-    return f"{lane}_job"
+    return f"{work_kind}_task"
 
 
 def rewake(
     run_dir: Path,
-    lane: str,
-    job_id: str,
+    work_kind: str,
+    task_id: str,
     by: str,
     why: str,
     again: bool,
     clock: Callable[[], float] = time.time,
     thread: ThreadCheck | None = None,
 ) -> int:
-    p = run_dir / TASKS[lane] / job_id / "daemon.json"
+    p = run_dir / TASKS[work_kind] / task_id / "daemon.json"
     if not p.is_file():
-        print(f"no {lane} job {job_id} on this seat (wiped at 72 h, or never here)")
+        print(f"no {work_kind} job {task_id} on this seat (wiped at 72 h, or never here)")
         return 2
     st = json.loads(p.read_text(encoding="utf-8"))
     wake = st.get("wake")
     if not isinstance(wake, dict) or not wake.get("task"):
-        print(f"{job_id} has no stored DELIVER task to start again")
+        print(f"{task_id} has no stored DELIVER task to start again")
         return 2
     if wake.get("pending"):
-        print(f"{job_id}'s wake is already pending; the daemon sends it on its next tick")
+        print(f"{task_id}'s wake is already pending; the daemon sends it on its next tick")
         return 1
     if wake.get("quiet"):
         # 2026-11-24: a hand delivery recorded without --notify (hand_notify.NO_WAKE).
         # Re-arming it would send DELIVER with none of --notify's checks.
-        print(f"refused: {job_id} was recorded without --notify; tell the attorney with an SMD note")
+        print(f"refused: {task_id} was recorded without --notify; tell the attorney with an SMD note")
         return 1
     w = st.get("reply_watch") if isinstance(st.get("reply_watch"), dict) else {}
     if w and not w.get("done"):
-        print(f"{job_id}'s reply watch is still open (due {_iso(float(w.get('due') or 0))}); wait for it to settle")
+        print(f"{task_id}'s reply watch is still open (due {_iso(float(w.get('due') or 0))}); wait for it to settle")
         return 1
     if w.get("proven_at") and not again:
         print(
-            f"{job_id}'s reply was proven sent at {_iso(float(w['proven_at']))}; --again sends the requester a second"
+            f"{task_id}'s reply was proven sent at {_iso(float(w['proven_at']))}; --again sends the requester a second"
         )
         return 1
     if thread is not None:
         # 2026-11-06 (A&P): the completion went out as an SMD hand release,
         # outside the job's claim; a rewake here would have sent it twice.
-        seen = thread(reply_kind(lane), job_id)
+        seen = thread(reply_kind(work_kind), task_id)
         if not seen.get("checked"):
             print(
-                f"refused: could not ask the broker whether {job_id}'s thread already has a reply "
+                f"refused: could not ask the broker whether {task_id}'s thread already has a reply "
                 f"({seen.get('why') or 'the broker did not say'}); nothing was re-armed or sent"
             )
             return 1
@@ -187,7 +187,7 @@ def rewake(
         f.write(json.dumps(st, indent=1))
         f.truncate()
     print(
-        f"{lane} {job_id}: DELIVER turn re-armed as {handoff_id(lane, job_id, wake)}; the daemon starts it on its "
+        f"{work_kind} {task_id}: DELIVER turn re-armed as {handoff_id(work_kind, task_id, wake)}; the daemon starts it on its "
         "next tick and pages if the reply is not seen in Sent Items within 20 minutes"
     )
     return 0
@@ -209,8 +209,8 @@ def _run(args: Any) -> int:
     sock = os.environ.get(SOCKET_ENV, "").strip() or DEFAULT_SOCKET
     return rewake(
         Path(args.run_dir),
-        args.lane,
-        args.job_id,
+        args.work_kind,
+        args.task_id,
         args.by.strip(),
         args.why.strip(),
         args.again,
@@ -220,8 +220,8 @@ def _run(args: Any) -> int:
 
 def add(sub: Any) -> None:
     rw = sub.add_parser("rewake", help="start one finished job's DELIVER turn again (a stopped alert or reply)")
-    rw.add_argument("job_id", help="the job id (for a negotiation alert, the notice id)")
-    rw.add_argument("--lane", choices=sorted(TASKS), default="negotiation")
+    rw.add_argument("task_id", help="the job id (for a negotiation alert, the notice id)")
+    rw.add_argument("--work-kind", "--lane", choices=sorted(TASKS), default="negotiation")
     rw.add_argument("--run-dir", default=DEFAULT_RUN_DIR)
     rw.add_argument("--by", default="", help="who is re-sending")
     rw.add_argument("--why", default="", help="why the first one did not go")

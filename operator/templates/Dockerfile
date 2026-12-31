@@ -775,7 +775,7 @@ COPY operator/connectors/ /app/connectors/
 # The install steps live in operator/templates/tasks-runtime.sh (ADR 0100 W3):
 # CI's `jobs` bundle build runs the same file inside this image, so the image's
 # job runtime and the bundle a seat mounts over it are built by one script.
-# operator/bin/tests/test_jobs_runtime.py pins it to the steps it replaced here.
+# operator/bin/tests/test_tasks_runtime.py pins it to the steps it replaced here.
 COPY operator/templates/tasks-runtime.sh /app/tasks-runtime.sh
 RUN sh /app/tasks-runtime.sh image-connectors
 # The drafting job's page-limit measure converts with soffice (drafting/page_limits.py).

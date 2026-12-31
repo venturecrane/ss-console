@@ -363,7 +363,7 @@ DECLARED_ACTION_TYPES = frozenset(
         "TASK_STARTED",
         "TASK_FILED",
         # SMD's record that a file a handed-over request delivered was corrected on the
-        # matter (operator/workspace_broker/handover_correct.py).
+        # matter (operator/workspace_broker/handed_correct.py).
         "DELIVERY_CORRECTED",
         # The demand job (gap audit + draft demand), same shape as the chronology's:
         # one broker-written row per transition (operator/workspace_broker/demand_verbs.py).

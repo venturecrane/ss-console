@@ -175,9 +175,9 @@ class SubmitRefused(ValueError):
     already on the matter, the cycle's allowance spent). ``job_id`` names the
     job it collided with, when there is one."""
 
-    def __init__(self, message: str, job_id: str | None = None) -> None:
+    def __init__(self, message: str, task_id: str | None = None) -> None:
         super().__init__(message)
-        self.job_id = job_id
+        self.task_id = task_id
 
 
 def digest(obj: Any) -> str:
@@ -365,7 +365,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
             conn.commit()
         finally:
             conn.close()
-        queued = {**env, "job_id": task_id, "kind": "demand", "submitted_at": now}
+        queued = {**env, "task_id": task_id, "kind": "demand", "submitted_at": now}
         if supersedes:
             queued["supersedes"] = supersedes
         self._write_queue(task_id, queued)
@@ -392,12 +392,12 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
         """The lane's table of moves plus the release edge (``lane_take``)."""
         return release_table(_ALLOWED_NEXT, RELEASE_EDGE)
 
-    def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
+    def _guard(self, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
         require_cents(fields)
-        guard_release(job_id, cur, state, fields, RELEASE_EDGE)
+        guard_release(task_id, cur, state, fields, RELEASE_EDGE)
 
     def _apply(
-        self, conn: sqlite3.Connection, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
+        self, conn: sqlite3.Connection, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
     ) -> None:
         cents = fields.get("cents")
         resumed = cur["state"] == "failed" and state == "running"
@@ -424,7 +424,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                 str(fields.get("folder_id") or "") or None,
                 isinstance(delivery, dict),
                 json.dumps(delivery, sort_keys=True) if isinstance(delivery, dict) else None,
-                job_id,
+                task_id,
             ),
         )
 

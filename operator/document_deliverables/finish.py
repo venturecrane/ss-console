@@ -144,7 +144,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
             self._nothing_new(row)
             plan = self._readied(row)
             ids = {"tasks": self.rec.state.get("tasks", [])} if "tasks" in row.supports else {}
-            if (got := ops.handover_stage(self.seat, owed_id=owed, **ids)).get("error") == "new_task":
+            if (got := ops.handed_stage(self.seat, owed_id=owed, **ids)).get("error") == "new_task":
                 raise Stop(NEW_EMAIL)  # one was put on the request since: the Lead has not read it
             asked(got)  # from here the seat puts nothing more on it and lets nobody set another matter
             if any(t["matter_id"] != was["matter_id"] for t, was in zip(self._row().raw["tasks"], row.raw["tasks"])):
@@ -167,10 +167,10 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         known = {_id(m) for m in read.get("sent") or []}
         if any(_id(m) not in known for m in got["sent"]):
             raise Stop(ANSWERED)
-        if asked(ops.handover_answered(self.seat, owed_id=row.owed_id))["answered"]:
+        if asked(ops.handed_answered(self.seat, owed_id=row.owed_id))["answered"]:
             if not known:
                 raise Stop(ANSWERED)
-            asked(ops.handover_answered(self.seat, owed_id=row.owed_id, reclaim=True))
+            asked(ops.handed_answered(self.seat, owed_id=row.owed_id, reclaim=True))
 
     def _readied(self, row: Row) -> dict[str, Any]:
         """The plan of what is saved and said, its documents stripped, accepted and set aside; else what is wrong."""
@@ -262,7 +262,7 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
                 quote = pieces if len(pieces) > 1 else "".join(pieces)
                 said = {"quote": quote, "kind": p["kind"], "about": p.get("about") or "wording"}
                 if who and str(n) in right[:5] and 0 < len(" ".join(pieces)) <= 300:
-                    if ops.handover_prefer(self.seat, owed_id=self.rec.row, signer=who.name, **said).get("accepted"):
+                    if ops.handed_prefer(self.seat, owed_id=self.rec.row, signer=who.name, **said).get("accepted"):
                         continue
             lost.append({"answer": n, "code": "not_kept"})
         if lost:

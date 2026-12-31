@@ -239,7 +239,7 @@ def test_a_seat_that_cannot_name_the_requester_is_asked_again_and_listed_after_i
 
 
 def test_the_seats_roster_read_names_an_attorney_by_email_only(tmp_path: Path) -> None:
-    from document_deliverables.support import seat_calls, seat_handover
+    from document_deliverables.support import seat_calls, seat_handed
     from document_deliverables.support.tests.test_firm_rules import ROSTER
 
     seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[4], log=lambda _line: None)
@@ -252,7 +252,7 @@ def test_the_seats_roster_read_names_an_attorney_by_email_only(tmp_path: Path) -
     seat._read_file = read  # type: ignore[method-assign]
     assert seat.op_attorney_of(" PAT@firm.example ") == {"ok": True, "attorney": "Pat Asker"}
     assert seat.op_attorney_of("assist@firm.example") == {"ok": True, "attorney": ""}  # read, and names nobody
-    assert set(bounds) == {seat_handover.PREFER_TIMEOUT_S} and "attorney_of" not in seat_calls.READS
+    assert set(bounds) == {seat_handed.PREFER_TIMEOUT_S} and "attorney_of" not in seat_calls.READS
     # FALSIFIER: a roster that could not be read was answered "", and a real attorney's rule ended as a paralegal's.
     for data, error in ((None, "roster_missing"), (b"  ", "roster_missing"), (b"\xff\xfe", "roster_unusable"),
                         (b"{not json", "roster_unusable"), (b'{"attorneys": 7}', "roster_unusable")):  # fmt: skip
@@ -599,7 +599,7 @@ def test_a_kind_the_store_cannot_hold_is_a_note_even_when_its_library_was_laid(t
 
 def test_every_kind_kept_is_one_the_root_store_holds_for_every_library_slot_a_row_can_lay() -> None:
     from tasks import wording_rules_store
-    from document_deliverables.support.seat_job import KIND_OF
+    from document_deliverables.support.seat_task import KIND_OF
 
     for name in [*KIND_OF, *KIND_OF.values(), "demand_letter.pre_suit", "medical_chronology", "litigation_status"]:
         assert rp.canonical(name) in ("", *wording_rules_store.KINDS)
@@ -625,7 +625,7 @@ def test_a_layout_sentence_carries_its_about(tmp_path: Path) -> None:
 
 def test_the_seats_call_for_a_preference_is_bounded_short_and_carries_its_about(tmp_path: Path) -> None:
     """FALSIFIER: the call ran under the seat's 900 s bound like a filing's."""
-    from document_deliverables.support import seat_calls, seat_handover
+    from document_deliverables.support import seat_calls, seat_handed
 
     seat = seat_calls.RealSeat("hermes-example", Path(__file__).resolve().parents[4], log=lambda _line: None)
     bounds: list = []
@@ -644,9 +644,7 @@ def test_the_seats_call_for_a_preference_is_bounded_short_and_carries_its_about(
     out = seat.op_handover_prefer(owed, SAYS, KIND, SIGNER, about="layout")
     assert out == {"ok": True, "accepted": True}
     assert (
-        bounds
-        and set(bounds) == {seat_handover.PREFER_TIMEOUT_S}
-        and seat_handover.PREFER_TIMEOUT_S < seat_calls.TIMEOUT_S
+        bounds and set(bounds) == {seat_handed.PREFER_TIMEOUT_S} and seat_handed.PREFER_TIMEOUT_S < seat_calls.TIMEOUT_S
     )
     assert json.loads(placed[0])["about"] == "layout"
 
@@ -656,7 +654,7 @@ def test_a_new_documents_preference_goes_through_the_real_check_and_reaches_the_
 ) -> None:
     """The real path, no model: a new document's result staged through handover_from_worker and result_check, then
     after_delivery against a fake seat. FALSIFIER: the check kept nothing from a request that was not a revision."""
-    from document_deliverables.support import handover_staged
+    from document_deliverables.support import handed_staged
     from document_deliverables.support.tests import test_result_check as rc
 
     home = rc._home(tmp_path)
@@ -672,7 +670,7 @@ def test_a_new_documents_preference_goes_through_the_real_check_and_reaches_the_
     result = rc._new(tmp_path, rc._brief(*rc.GOOD_TEXT), rc.CLAIMS,
                      preferences=[{"quote": SAYS, "kind": "mediation_brief"}])  # fmt: skip
     end, _ = rc._stage(tmp_path, home, rc._row(), result, monkeypatch)
-    assert end == handover_staged.ENDING, rc._check(home)
+    assert end == handed_staged.ENDING, rc._check(home)
     assert json.loads((home / rp.KEPT).read_text()) == [
         {"quote": SAYS, "kind": "mediation_brief", "about": "wording", "signer": SIGNER}
     ]

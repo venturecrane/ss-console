@@ -1,6 +1,6 @@
 """The work runner's python on a client workspace (2026-12-07): every job runs in the jobs venv, made and kept
 current by ops-tasks-venv, on a checkout brought to main, and is checked for its own lane before the driver
-starts (bin/ops-coordinator-run, document_deliverables/support/lane_python.py). No fallback to any other python, and a
+starts (bin/ops-coordinator-run, document_deliverables/support/tasks_python.py). No fallback to any other python, and a
 failure that may pass is a wait the next offer retries, never a hold."""
 
 from __future__ import annotations
@@ -14,12 +14,12 @@ import sys
 import threading
 from pathlib import Path
 
-from document_deliverables.support import lane_python
+from document_deliverables.support import tasks_python
 
 BIN = Path(__file__).resolve().parents[1] / "bin"
 #: A checkout on main whose fetch and fast-forward land; --git-dir names HOME.
 GIT_ON_MAIN = 'case "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac'
-JOB = "01HRJJJJJJJJJJJJJJJJJJJJJJ"
+TASK = "01HRJJJJJJJJJJJJJJJJJJJJJJ"
 
 
 def _exe(path: Path, body: str) -> None:
@@ -33,16 +33,16 @@ def _claim(
 ) -> Path:  # fmt: skip
     """A workspace for one job whose claim names ``kind``: ``python`` the venv's (None: no venv), ``venv_fix``
     what ops-tasks-venv does (a shell line), ``adapters`` whether the checkout holds
-    document_deliverables/support/lane_python.py, on a checkout the run brings to main (a stand-in git: the checkout's
+    document_deliverables/support/tasks_python.py, on a checkout the run brings to main (a stand-in git: the checkout's
     own cases are proven on real git in test_workrunner_checkout.py). Returns the case folder."""
     root = tmp / case
     home, repo, fake = root / "home", root / "repo", root / "bin"
     (home / "finisher" / "claims").mkdir(parents=True)
-    (home / "finisher" / "claims" / f"{JOB}.json").write_text(json.dumps({"job": JOB, "kind": kind, "attempt": 1}))
+    (home / "finisher" / "claims" / f"{TASK}.json").write_text(json.dumps({"job": TASK, "kind": kind, "attempt": 1}))
     (home / ".ops-secrets").write_text("ANTHROPIC_API_KEY=k\nFLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
     (repo / "operator" / "runners" / "tasks" / ".venv" / "bin").mkdir(parents=True)
     if adapters:
-        _exe(repo / "operator" / "document_deliverables" / "support" / "lane_python.py", "")
+        _exe(repo / "operator" / "document_deliverables" / "support" / "tasks_python.py", "")
         (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
         shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
         (repo / "operator" / "document_deliverables" / "support" / "worker_cli.py").write_text("no_subscription\n")
@@ -57,11 +57,11 @@ def _claim(
 def _run(root: Path, **extra: str) -> list[str]:
     env = {**extra, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "HOME": str(root / "home"), "OPS_WORKRUNNER_AGENT": "true", "OPS_REPO": str(root / "repo"),
            "OPS_FINISHER_BIN": str(root / "bin")}  # fmt: skip
-    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=60)  # noqa: S603 - the script under test and a fixed job id
+    subprocess.run([str(BIN / "ops-coordinator-run"), TASK, "1"], env=env, check=True, timeout=60)  # noqa: S603 - the script under test and a fixed job id
     return (root / "claim.log").read_text().split()[3:]
 
 
-def test_a_missing_or_stale_jobs_venv_is_refreshed_and_otherwise_waits_for_smd_with_the_driver_never_started(
+def test_a_missing_or_stale_tasks_venv_is_refreshed_and_otherwise_waits_for_smd_with_the_driver_never_started(
     tmp_path: Path,
 ) -> None:
     """A refresh that fails (a package index, the disk) is a passing failure: the job WAITS for SMD (no attempt,
@@ -80,7 +80,7 @@ def test_a_missing_or_stale_jobs_venv_is_refreshed_and_otherwise_waits_for_smd_w
     assert ran.exists() and fixed[0] == "held"  # refreshed once, then the driver ran (it printed no ending)
 
 
-def test_the_check_asks_about_this_jobs_own_kind(tmp_path: Path) -> None:
+def test_the_check_asks_about_this_tasks_own_kind(tmp_path: Path) -> None:
     """The check is per lane: the claim's kind is what the venv is asked about, never a global module list."""
     asked = tmp_path / "asked"
     python = f'case "$*" in *--check-kind*) echo "$*" >> {asked}; exit 0 ;; esac'
@@ -119,7 +119,7 @@ def test_the_check_sees_the_venv_as_a_steps_child_does(tmp_path: Path) -> None:
     assert seen.read_text().strip() == str(root / "repo" / "operator")
 
 
-def test_a_refresh_that_runs_past_its_bound_is_stopped_and_the_job_waits(tmp_path: Path) -> None:
+def test_a_refresh_that_runs_past_its_bound_is_stopped_and_the_task_waits(tmp_path: Path) -> None:
     """The refresh runs before the wall's watchdog: one that hangs (an index that never answers) is stopped at
     its bound, with everything it started, and the job waits like any refresh that failed."""
     import time
@@ -163,23 +163,23 @@ def test_the_workspaces_own_waits_are_mailed_once_whichever_cause_an_offer_meets
     """The checkout and python waits are one family to the claim: a cause that changes between hourly offers
     (a fetch, then a refresh, then the lock) is not mailed again, and the listed line names the cause."""
     t = 1_000_000
-    _real_claim(tmp_path, "start", JOB, "medical_chronology", "workrunner", now=t)
-    _real_claim(tmp_path, "end", JOB, "1", "waiting", "needs_smd:workrunner_checkout_stuck", now=t + 1)
+    _real_claim(tmp_path, "start", TASK, "medical_chronology", "workrunner", now=t)
+    _real_claim(tmp_path, "end", TASK, "1", "waiting", "needs_smd:workrunner_checkout_stuck", now=t + 1)
     listed = _real_claim(tmp_path, "report", now=t + 2).split()
-    assert listed[:2] == ["WAITING", JOB] and listed[-2] == "needs_smd:workrunner_checkout_stuck"
-    _real_claim(tmp_path, "ack", JOB, now=t + 3)
+    assert listed[:2] == ["WAITING", TASK] and listed[-2] == "needs_smd:workrunner_checkout_stuck"
+    _real_claim(tmp_path, "ack", TASK, now=t + 3)
     causes = ["needs_smd:workrunner_stale_install", "needs_smd:workrunner_lock_timeout",
               "needs_smd:workrunner_no_jobs_venv", "needs_smd:workrunner_checkout_stuck"]  # fmt: skip
     for i, cause in enumerate(causes, start=1):
         at = t + i * 3700
-        assert _real_claim(tmp_path, "start", JOB, "medical_chronology", "workrunner", now=at).startswith("STARTED")
-        _real_claim(tmp_path, "end", JOB, "1", "waiting", cause, now=at + 1)
+        assert _real_claim(tmp_path, "start", TASK, "medical_chronology", "workrunner", now=at).startswith("STARTED")
+        _real_claim(tmp_path, "end", TASK, "1", "waiting", cause, now=at + 1)
         assert _real_claim(tmp_path, "report", now=at + 2) == "", cause  # not mailed again
-        record = json.loads((tmp_path / "finisher" / "claims" / f"{JOB}.json").read_text())
+        record = json.loads((tmp_path / "finisher" / "claims" / f"{TASK}.json").read_text())
         assert record["reason"] == cause and record["waiting_since"] == t + 1  # the cause kept; one wait
     # Another needs_smd code is still its own mail.
-    _real_claim(tmp_path, "start", JOB, "medical_chronology", "workrunner", now=t + 30000)
-    _real_claim(tmp_path, "end", JOB, "1", "waiting", "needs_smd:example_needed", now=t + 30001)
+    _real_claim(tmp_path, "start", TASK, "medical_chronology", "workrunner", now=t + 30000)
+    _real_claim(tmp_path, "end", TASK, "1", "waiting", "needs_smd:example_needed", now=t + 30001)
     assert _real_claim(tmp_path, "report", now=t + 30002).split()[-2] == "needs_smd:example_needed"
 
 
@@ -201,7 +201,7 @@ def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, P
     for package in ("", "runs", "support"):
         (op / "document_deliverables" / package).mkdir(exist_ok=True)
         (op / "document_deliverables" / package / "__init__.py").write_text("")
-    shutil.copy2(lane_python.__file__, op / "document_deliverables" / "support" / "lane_python.py")
+    shutil.copy2(tasks_python.__file__, op / "document_deliverables" / "support" / "tasks_python.py")
     (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
     shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
     ours = {"tasks": "runners/tasks", "jobs": "runners/jobs", "smokeball_connector": "connectors/smokeball",
@@ -215,7 +215,7 @@ def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, P
         (base / pkg).mkdir(parents=True)
         (base / pkg / "__init__.py").write_text("")
         paths.append(str(base))
-    for name in {n for lane in lane_python.NEEDED.values() for n in lane}:
+    for name in {n for work_kind in tasks_python.NEEDED.values() for n in work_kind}:
         top, _, sub = name.partition(".")
         base = Path(paths[1 + list(ours).index(top)]) if top in ours else site
         (base / top).mkdir(parents=True, exist_ok=True)
@@ -227,7 +227,7 @@ def _venv_repo(tmp: Path, *, outside: str = "", uv_rc: int = 0) -> tuple[Path, P
     return repo, venv, fake
 
 
-def _jobs_venv(repo: Path, venv: Path, fake: Path, *, check: bool = True) -> str:
+def _tasks_venv(repo: Path, venv: Path, fake: Path, *, check: bool = True) -> str:
     env = {"PATH": f"{fake}:{os.environ['PATH']}", "OPS_TASKS_VENV": str(venv), "HOME": str(repo.parent)}
     done = subprocess.run(  # noqa: S603 - the script under test
         [str(BIN / "ops-tasks-venv"), str(repo)], env=env, capture_output=True, text=True, check=check
@@ -241,14 +241,14 @@ def _stamped(repo: Path, venv: Path) -> None:
     (venv / ".jobs-pins.sha256").write_text(hashlib.sha256(pins.read_bytes()).hexdigest() + "\n")
 
 
-def test_a_venv_missing_a_pinned_module_a_lane_imports_is_repaired_not_reported_current(tmp_path: Path) -> None:
+def test_a_venv_missing_a_pinned_module_a_work_kind_imports_is_repaired_not_reported_current(tmp_path: Path) -> None:
     """The pins and our own packages can be right while a pinned module a lane imports is gone (a removed
     wheel, a failed install): the lane lists (lane_python.NEEDED) are checked too, so it is reinstalled."""
     repo, venv, fake = _venv_repo(tmp_path)
     _stamped(repo, venv)
-    assert "jobs venv current" in _jobs_venv(repo, venv, fake)
+    assert "jobs venv current" in _tasks_venv(repo, venv, fake)
     shutil.rmtree(tmp_path / "site" / "olefile")  # the chronology's mail reader's dependency
-    assert "jobs venv ready" in _jobs_venv(repo, venv, fake)
+    assert "jobs venv ready" in _tasks_venv(repo, venv, fake)
     assert "--require-hashes" in (tmp_path / "uv.log").read_text()
 
 
@@ -257,7 +257,7 @@ def test_an_install_that_fails_leaves_no_stamp_saying_it_finished(tmp_path: Path
     bound) leaves a venv that reads as stale, so the next offer installs again."""
     repo, venv, fake = _venv_repo(tmp_path, outside="smokeball_connector", uv_rc=1)  # needs a refresh
     _stamped(repo, venv)
-    _jobs_venv(repo, venv, fake, check=False)
+    _tasks_venv(repo, venv, fake, check=False)
     assert "--require-hashes" in (tmp_path / "uv.log").read_text()  # it tried, and the install failed
     assert not (venv / ".jobs-pins.sha256").exists()
 
@@ -265,19 +265,19 @@ def test_an_install_that_fails_leaves_no_stamp_saying_it_finished(tmp_path: Path
 def test_a_healthy_venv_is_never_touched_and_a_changed_pin_or_a_copy_is_refreshed(tmp_path: Path) -> None:
     repo, venv, fake = _venv_repo(tmp_path / "a")
     pins = repo / "operator" / "requirements" / "jobs.txt"
-    assert "jobs venv ready" in _jobs_venv(repo, venv, fake)  # no stamp yet: installed, and the stamp written
+    assert "jobs venv ready" in _tasks_venv(repo, venv, fake)  # no stamp yet: installed, and the stamp written
     assert (venv / ".jobs-pins.sha256").read_text().strip() == hashlib.sha256(pins.read_bytes()).hexdigest()
     calls = (tmp_path / "a" / "uv.log").read_text().count("\n")
-    assert "jobs venv current" in _jobs_venv(repo, venv, fake)  # healthy: nothing reinstalled under a job
+    assert "jobs venv current" in _tasks_venv(repo, venv, fake)  # healthy: nothing reinstalled under a job
     assert (tmp_path / "a" / "uv.log").read_text().count("\n") == calls
     pins.write_text(pins.read_text() + "newdep==1.0 --hash=sha256:bb\n")  # a new pinned dependency
-    assert "jobs venv ready" in _jobs_venv(repo, venv, fake)
+    assert "jobs venv ready" in _tasks_venv(repo, venv, fake)
     assert "--require-hashes" in (tmp_path / "a" / "uv.log").read_text().splitlines()[-2]
     repo2, venv2, fake2 = _venv_repo(tmp_path / "b", outside="smokeball_connector")  # an installed copy
     (venv2 / ".jobs-pins.sha256").write_text(
         hashlib.sha256((repo2 / "operator/requirements/jobs.txt").read_bytes()).hexdigest()
     )
-    assert "jobs venv ready" in _jobs_venv(repo2, venv2, fake2)
+    assert "jobs venv ready" in _tasks_venv(repo2, venv2, fake2)
     assert "-e" in (tmp_path / "b" / "uv.log").read_text()
 
 
@@ -303,5 +303,5 @@ def test_the_bounds_before_the_driver_leave_the_wall_inside_the_claims_grace(tmp
     margin = 120  # the steps between the bounds (git, the claim's own writes): a minute or two at most
     latest = b["fetch"] + b["lock"] + b["refresh"] + b["wall"] + b["kill_after"] + margin
     t = 1_000_000
-    assert _real_claim(tmp_path, "start", JOB, "discovery_response", "workrunner", now=t).startswith("STARTED")
-    assert _real_claim(tmp_path, "start", JOB, "discovery_response", "workrunner", now=t + latest).split()[0] == "BUSY"
+    assert _real_claim(tmp_path, "start", TASK, "discovery_response", "workrunner", now=t).startswith("STARTED")
+    assert _real_claim(tmp_path, "start", TASK, "discovery_response", "workrunner", now=t + latest).split()[0] == "BUSY"

@@ -12,7 +12,7 @@ import pytest
 
 from records_contract import first_copy
 
-from document_deliverables.support import handover_from_worker
+from document_deliverables.support import handed_from_worker
 from document_deliverables.support.result_check import Checked
 
 from document_deliverables import finish, save
@@ -64,7 +64,7 @@ class Saved:
         home, seat = self.root / row, FakeSeat()
         seat.add_matter(MATTER, "1", "")
         seat.add_row(row, matter_id=MATTER)
-        end = handover_from_worker.stage_result(
+        end = handed_from_worker.stage_result(
             seat, home, row, {"form": form, "message": SAY, "files": [*files]},
             check=lambda *_a, **_k: Checked(True, [], [*files]),
         )  # fmt: skip

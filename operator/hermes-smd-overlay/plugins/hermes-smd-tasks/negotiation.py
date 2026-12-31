@@ -27,7 +27,7 @@ from .demand import STRING, _schema
 #: What the status read projects. A notice's message is the email; a job's
 #: counts are never matter facts.
 _NOTICE_KEYS = (
-    "job_id",
+    "task_id",
     "kind",
     "state",
     "matter_number",
@@ -37,7 +37,7 @@ _NOTICE_KEYS = (
     "reply_text",
 )
 _TASK_KEYS = (
-    "job_id",
+    "task_id",
     "kind",
     "state",
     "stage",
@@ -49,21 +49,21 @@ _TASK_KEYS = (
 )
 
 
-def _project(job: Any) -> dict[str, Any] | None:
-    if not isinstance(job, dict):
+def _project(task: Any) -> dict[str, Any] | None:
+    if not isinstance(task, dict):
         return None
-    keys = _NOTICE_KEYS if job.get("kind") == "notice" else _TASK_KEYS
-    return {k: job.get(k) for k in keys if k in job}
+    keys = _NOTICE_KEYS if task.get("kind") == "notice" else _TASK_KEYS
+    return {k: task.get(k) for k in keys if k in task}
 
 
 def negotiation_task_status(args: dict[str, Any], **_: Any) -> str:
-    task_id = str(args.get("job_id") or "").strip()
+    task_id = str(args.get("task_id") or "").strip()
     if not task_id:
-        return json.dumps({"job": None, "reason": "job_id is required"}, ensure_ascii=False)
+        return json.dumps({"job": None, "reason": "task_id is required"}, ensure_ascii=False)
     resp = TasksBrokerClient().negotiation_status(task_id)
     task = _project(resp.get("job") if "job" in resp else resp)
     if task is not None:
-        task.setdefault("job_id", task_id)
+        task.setdefault("task_id", task_id)
     out: dict[str, Any] = {"job": task}
     if task is not None and task.get("state") == "failed":
         # A failed negotiation job is SMD's to resolve, never the firm's. This
@@ -87,7 +87,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "A negotiation watch notice or job by id. A notice (one per new offer) carries the "
         "message to send, composed from the offer letter and the Negotiation Details entry, "
         "and its subject; send the message word for word. A job carries its state and counts.",
-        _schema({"job_id": STRING}, ["job_id"]),
+        _schema({"task_id": STRING}, ["task_id"]),
         negotiation_task_status,
     ),
 }

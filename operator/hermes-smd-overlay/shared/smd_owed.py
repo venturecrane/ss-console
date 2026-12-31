@@ -139,7 +139,7 @@ def hand_over_no_reply(
     request_ref: Any, send: Any = None, matter: Any = None, *, at_bound: bool = False
 ) -> bool:
     """Ask the broker to hand a request nothing answered to the firm's workspace
-    (``workspace_broker/handover.py``, reason ``no_reply``). True only when the
+    (``workspace_broker/handed.py``, reason ``no_reply``). True only when the
     broker says its hand-over row is open; anything else (no broker, the reason
     off on this seat, a refusal, a raise) is False, and the caller sends SMD the
     no-reply alarm as before. ``matter``: the one matter the thread's own replies

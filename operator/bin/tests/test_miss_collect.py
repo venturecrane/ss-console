@@ -46,19 +46,19 @@ def _row(action: str, minutes: float, **meta) -> dict:
     }
 
 
-def _job(job: str, reason: str, *, mode: str = "draft", stage: str = "set-2:audit", t: float = 0, **extra) -> list:
+def _task(task: str, reason: str, *, mode: str = "draft", stage: str = "set-2:audit", t: float = 0, **extra) -> list:
     klass = "discovery_response"
     return [
-        _row("DRAFTING_TASK_SUBMITTED", t, job_id=job, document_class=klass, mode=mode, request_ref=f"<{job}@x>"),
-        _row("DRAFTING_TASK_PROGRESS", t + 1, job_id=job, stage=stage),
-        _row("DRAFTING_TASK_FAILED", t + 2, job_id=job, document_class=klass, reason=reason, **extra),
+        _row("DRAFTING_TASK_SUBMITTED", t, task_id=task, document_class=klass, mode=mode, request_ref=f"<{task}@x>"),
+        _row("DRAFTING_TASK_PROGRESS", t + 1, task_id=task, stage=stage),
+        _row("DRAFTING_TASK_FAILED", t + 2, task_id=task, document_class=klass, reason=reason, **extra),
     ]
 
 
-def _delivered(job: str, release: str, t: float = 50, **extra) -> list:
+def _delivered(task: str, release: str, t: float = 50, **extra) -> list:
     return [
-        _row("DRAFTING_TASK_SUBMITTED", t, job_id=job, document_class="discovery_response", mode="draft"),
-        _row("DRAFTING_TASK_DELIVERED", t + 1, job_id=job, run={"event": "end", "by": "code", "release": release},
+        _row("DRAFTING_TASK_SUBMITTED", t, task_id=task, document_class="discovery_response", mode="draft"),
+        _row("DRAFTING_TASK_DELIVERED", t + 1, task_id=task, run={"event": "end", "by": "code", "release": release},
              **extra),
     ]  # fmt: skip
 
@@ -72,7 +72,7 @@ def reg() -> ms.Registry:
 #: drafting response replay went with the seat's drafting run (2026-12-14). The module
 #: name is invented; only its argv is built, never run.
 PLANTED_REPLAY = {
-    "lane": "drafting",
+    "work_kind": "drafting",
     "kind": "discovery_response",
     "module": "jobs.example_replay",
     "stages": ["find", "scope"],
@@ -86,7 +86,7 @@ def _with_replay() -> ms.Registry:
 
 
 def _miss(**kw) -> ms.Miss:
-    return ms.Miss(**{"lane": "drafting", "kind": "discovery_response", "event": "stop", **kw})
+    return ms.Miss(**{"work_kind": "drafting", "kind": "discovery_response", "event": "stop", **kw})
 
 
 # -- a throwaway repository: what a fix commit and a release look like ----------------
@@ -177,10 +177,10 @@ def test_the_fix_is_found_on_main_by_its_trailer_and_on_the_seat_by_ancestry(rep
 
 def test_a_stop_takes_its_kind_stage_code_and_registered_sub_and_never_its_words(reg):
     rows = [
-        *_job(J1, f"audit_unrepaired: findings left in {SECRET}", mode="revise", sub_code="stalled"),
-        *_job(J2, "audit_unrepaired: again", t=10, run={"event": "stop", "by": "code", "stage": "audit",
+        *_task(J1, f"audit_unrepaired: findings left in {SECRET}", mode="revise", sub_code="stalled"),
+        *_task(J2, "audit_unrepaired: again", t=10, run={"event": "stop", "by": "code", "stage": "audit",
                                                          "code": "audit_unrepaired", "sub": "not_a_sub"}),
-        _row("DRAFTING_TASK_HELD", 20, job_id=J2, reason="audit_unrepaired: again"),
+        _row("DRAFTING_TASK_HELD", 20, task_id=J2, reason="audit_unrepaired: again"),
     ]  # fmt: skip
     got = md.misses_from_rows(rows, reg)
     assert [m.slug for m in got] == [
@@ -193,18 +193,18 @@ def test_a_stop_takes_its_kind_stage_code_and_registered_sub_and_never_its_words
 
 def test_request_level_endings_and_our_own_hand_filing_are_misses_and_nothing_is_inferred(reg):
     rows = [
-        _row("DELIVERY_PROOF_FAILED", 1, lane="drafting", code="smd_owed", kind="drafting_refused",
+        _row("DELIVERY_PROOF_FAILED", 1, work_kind="drafting", code="smd_owed", kind="drafting_refused",
              detail=f"discovery_response for matter 9 refused on our side: prior_filed_by_smd ({SECRET})",
              request_ref="<a@x>"),
-        _row("DELIVERY_PROOF_FAILED", 2, lane="operator", code="smd_owed", kind="rule_stated", detail="a rule"),
+        _row("DELIVERY_PROOF_FAILED", 2, work_kind="operator", code="smd_owed", kind="rule_stated", detail="a rule"),
         _row("REQUEST_CARD_ENDED", 3, request_ref="<b@x>", document_class="discovery_set",
              run={"event": "stop", "by": "code", "code": "lane_unproven"}),
-        *_job(J1, "served_none: nothing", stage="find", t=4),
-        _row("DRAFTING_TASK_REQUEST_ADDED", 8, job_id=J1, result="compose_started"),
-        _row("DRAFTING_TASK_DELIVERED", 9, job_id=J3, run={"event": "hand_delivery", "by": "smd", "stage": "deliver"}),
-        _row("MATTER_FILE_ADDED", 10, job_id=J2),  # a new file on a matter is never a hand finish
+        *_task(J1, "served_none: nothing", stage="find", t=4),
+        _row("DRAFTING_TASK_REQUEST_ADDED", 8, task_id=J1, result="compose_started"),
+        _row("DRAFTING_TASK_DELIVERED", 9, task_id=J3, run={"event": "hand_delivery", "by": "smd", "stage": "deliver"}),
+        _row("MATTER_FILE_ADDED", 10, task_id=J2),  # a new file on a matter is never a hand finish
     ]  # fmt: skip
-    events = sorted((m.event, m.code, m.job or m.request) for m in md.misses_from_rows(rows, reg))
+    events = sorted((m.event, m.code, m.task or m.request) for m in md.misses_from_rows(rows, reg))
     assert events == [
         ("added_dropped", "compose_started", J1),
         ("helped", "uncoded", J3),
@@ -216,27 +216,38 @@ def test_request_level_endings_and_our_own_hand_filing_are_misses_and_nothing_is
 
 def test_a_clean_delivery_is_a_pass_and_one_a_person_stepped_into_is_not(reg):
     rows = [*_delivered(J1, "img:abcdef123456"), *_delivered(J2, "img:abcdef123456", t=60),
-            _row("DRAFTING_TASK_PROGRESS", 70, job_id=J2, run={"event": "resume", "by": "smd"})]  # fmt: skip
+            _row("DRAFTING_TASK_PROGRESS", 70, task_id=J2, run={"event": "resume", "by": "smd"})]  # fmt: skip
     d = md.Deriver(reg).feed(rows)
-    assert [p.job for p in d.passes()] == [J1] and d.latest == "img:abcdef123456"
+    assert [p.task for p in d.passes()] == [J1] and d.latest == "img:abcdef123456"
 
 
 # -- the report file --------------------------------------------------------------------
 
 
 def test_a_report_renders_from_tokens_and_any_other_line_makes_it_unreadable(tmp_path):
-    rep = mf.Report.of(_miss(stage="find", code="served_none", sub="none_found", job=J1))
-    rep.count, rep.jobs, rep.seats = 1, [J1], ["seat-a"]
+    rep = mf.Report.of(_miss(stage="find", code="served_none", sub="none_found", task=J1))
+    rep.count, rep.tasks, rep.seats = 1, [J1], ["seat-a"]
     name = mf.write(tmp_path, rep, T0)
     assert mf.NAME.match(name) and name.endswith(f"-{rep.slug}.txt")
     back, bad = mf.read_all(tmp_path)
-    assert back[rep.slug].jobs == [J1] and bad == []
+    assert back[rep.slug].tasks == [J1] and bad == []
     (tmp_path / name).write_text((tmp_path / name).read_text() + f"note: {SECRET}\n")
     (tmp_path / "20261202T1500.txt").write_text("FIXES\n- a triage proposal\n")
     back, bad = mf.read_all(tmp_path)
     assert back == {} and bad == [name]
     with pytest.raises(ValueError):
         mf.Report.of(_miss()).__class__(slug="x", sig={}, status="new", release=SECRET).render()
+
+
+def test_what_is_already_on_smd_ops_is_read_and_what_its_programs_read_says_the_same_names(tmp_path):
+    """The report files there say ``lane:``, and ops-triage, which an image brings, takes ``.lane`` from each queue line
+    and drops a line without it."""
+    rep = mf.Report.of(m := _miss(stage="find", code="served_none", sub="none_found", task=J1))
+    said = rep.render().splitlines()
+    assert "lane: drafting" in said and not any(line.startswith("work_kind:") for line in said)
+    assert mf.parse("\n".join(said) + "\n").sig == rep.sig
+    ch._queue(queue := [], "save", "seat-a", m)
+    assert (queue[0]["lane"], queue[0]["job"]) == ("drafting", J1)
 
 
 # -- the hourly channel -------------------------------------------------------------------
@@ -253,8 +264,8 @@ def _hour(tmp_path, repo, seats, state=None, queue=None, results=None, now=T0, r
 
 
 def test_one_report_per_signature_and_a_repeat_read_counts_nothing_twice(tmp_path, repo, reg):
-    rows = [*_job(J1, "audit_unrepaired: x", sub_code="stalled"), *_job(J2, "audit_unrepaired: y", t=5,
-            sub_code="unplaced"), *_job(J3, f"served_none: {SECRET}", stage="find", t=10)]  # fmt: skip
+    rows = [*_task(J1, "audit_unrepaired: x", sub_code="stalled"), *_task(J2, "audit_unrepaired: y", t=5,
+            sub_code="unplaced"), *_task(J3, f"served_none: {SECRET}", stage="find", t=10)]  # fmt: skip
     seat = ch.Seat(md.misses_from_rows(rows, reg), [], "img:" + repo["base"][:12])
     (tmp_path / "fixes").mkdir()
     (tmp_path / "fixes" / "20261201T0900.txt").write_text("triage's own proposal\n")
@@ -269,8 +280,8 @@ def test_one_report_per_signature_and_a_repeat_read_counts_nothing_twice(tmp_pat
     assert all(SECRET not in json.dumps(i) for i in q)
 
 
-def _stall(repo, release: str, job: str = J1, t: float = 0) -> ms.Miss:
-    return _miss(stage="find", code="served_none", sub="none_found", job=job, release=release, at=str(t))
+def _stall(repo, release: str, task: str = J1, t: float = 0) -> ms.Miss:
+    return _miss(stage="find", code="served_none", sub="none_found", task=task, release=release, at=str(t))
 
 
 def test_a_fix_on_the_seat_asks_one_replay_and_exit_0_on_it_closes(tmp_path, repo):
@@ -320,10 +331,10 @@ def test_a_miss_on_a_release_that_holds_the_fix_is_recurred_and_never_closes(tmp
 
 def _history_inputs(tmp: Path) -> None:
     rows = [
-        *_job(J1, "audit_unrepaired: a", sub_code="stalled"),
-        *_job(J2, "audit_unrepaired: b", t=10),
-        *_job(J3, "audit_unrepaired: c", t=20),
-        _row("DELIVERY_PROOF_FAILED", 30, lane="drafting", code="smd_owed", kind="drafting_refused",
+        *_task(J1, "audit_unrepaired: a", sub_code="stalled"),
+        *_task(J2, "audit_unrepaired: b", t=10),
+        *_task(J3, "audit_unrepaired: c", t=20),
+        _row("DELIVERY_PROOF_FAILED", 30, work_kind="drafting", code="smd_owed", kind="drafting_refused",
              detail="discovery_response for matter 123 refused on our side: prior_filed_by_smd (sender)",
              request_ref="<n@x>", document_class="discovery_response"),
     ]  # fmt: skip
@@ -409,7 +420,7 @@ def test_history_reads_a_sqlite_ledger_read_only(tmp_path):
     con.execute(
         "CREATE TABLE audit_log (id TEXT, ts TEXT, action_type TEXT, actor TEXT, matter_ref TEXT, metadata TEXT)"
     )
-    for r in _job(J1, "served_none: x", stage="find"):
+    for r in _task(J1, "served_none: x", stage="find"):
         con.execute("INSERT INTO audit_log VALUES (?,?,?,?,?,?)", (r["id"], r["ts"], r["action_type"], "a", "m",
                                                                        r["metadata"]))  # fmt: skip
     con.commit()
@@ -431,7 +442,9 @@ def test_replay_argv_names_the_registered_replay_or_the_gap(tmp_path, capsys):
     assert _spec().main(["--registry", str(registry), "--replay-argv", str(case)]) == 0
     assert json.loads(capsys.readouterr().out) == ["-m", "jobs.example_replay", str(case / "job"),
                                                    "--stage", "find"]  # fmt: skip
-    (case / "miss.json").write_text(json.dumps({"lane": "drafting", "kind": "discovery_response", "stage": "compose"}))
+    (case / "miss.json").write_text(
+        json.dumps({"work_kind": "drafting", "kind": "discovery_response", "stage": "compose"})
+    )
     assert _spec().main(["--registry", str(registry), "--replay-argv", str(case)]) == 4
     assert capsys.readouterr().out.startswith("REPLAY_GAP drafting--discovery_response--x--compose")
 
@@ -439,7 +452,7 @@ def test_replay_argv_names_the_registered_replay_or_the_gap(tmp_path, capsys):
 def test_a_task_whose_submission_aged_out_of_the_window_is_never_counted_again(tmp_path, repo, reg):
     # review r30 M1: hour 1 sees the whole job; hour 2's 7-day window has lost its SUBMITTED and
     # PROGRESS rows, so the deriver reads a worse kind and stage. The cache signs it the same, once.
-    rows = _job(J1, "audit_unsettled: x", stage="draft")
+    rows = _task(J1, "audit_unsettled: x", stage="draft")
     full = ch.Seat(md.misses_from_rows(rows, reg), [], "img:" + repo["base"][:12])
     edge = ch.Seat(md.misses_from_rows(rows[2:], reg), [], "img:" + repo["base"][:12])
     assert full.misses[0].slug != edge.misses[0].slug  # what the window alone does
@@ -449,12 +462,12 @@ def test_a_task_whose_submission_aged_out_of_the_window_is_never_counted_again(t
     assert out == {} and len(reps) == 1
     path = tmp_path / "seen.json"
     state.save(path)
-    kept = ch.State.load(path).jobs[J1]
+    kept = ch.State.load(path).tasks[J1]
     assert (
         kept[f"stage:stop|{full.misses[0].code}"] == full.misses[0].stage != "" and kept["kind"] == full.misses[0].kind
     )
     state.prune(T0 + timedelta(days=31))
-    assert state.jobs == {}
+    assert state.tasks == {}
 
 
 def test_a_report_that_cannot_be_written_never_stops_the_hour(tmp_path, repo, monkeypatch):

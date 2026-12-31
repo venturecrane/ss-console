@@ -51,7 +51,7 @@ from typing import Any, ClassVar
 _IDENT = re.compile(r"^[a-z_]+$")
 
 
-def _statements(jobs: str, key: str, spend: str | None) -> dict[str, str]:
+def _statements(tasks: str, key: str, spend: str | None) -> dict[str, str]:
     """Every statement the shared half runs, for one lane's tables. Built once
     per lane class from its constants (checked plain identifiers: a table name
     takes no bound parameter); every value is bound."""
@@ -59,10 +59,10 @@ def _statements(jobs: str, key: str, spend: str | None) -> dict[str, str]:
     # checked in LaneLedger.__init_subclass__; every value is a bound '?'.
     once = "AND (reply_key IS NULL OR reply_key != ?) AND NOT (reply_key IS NULL AND reply_sent_at IS NOT NULL)"
     out = {
-        "row": f"SELECT * FROM {jobs} WHERE {key}=?",  # noqa: S608 - identifiers checked at class creation
-        "recent": f"SELECT * FROM {jobs} ORDER BY created_at DESC LIMIT ?",  # noqa: S608 - identifiers checked at class creation
-        "mark": f"UPDATE {jobs} SET reply_sent_at=?, reply_key=? WHERE {key}=? {once}",  # noqa: S608 - identifiers checked at class creation
-        "unmark": f"UPDATE {jobs} SET reply_sent_at=NULL, reply_key=NULL WHERE {key}=? AND reply_key=?",  # noqa: S608 - identifiers checked at class creation
+        "row": f"SELECT * FROM {tasks} WHERE {key}=?",  # noqa: S608 - identifiers checked at class creation
+        "recent": f"SELECT * FROM {tasks} ORDER BY created_at DESC LIMIT ?",  # noqa: S608 - identifiers checked at class creation
+        "mark": f"UPDATE {tasks} SET reply_sent_at=?, reply_key=? WHERE {key}=? {once}",  # noqa: S608 - identifiers checked at class creation
+        "unmark": f"UPDATE {tasks} SET reply_sent_at=NULL, reply_key=NULL WHERE {key}=? AND reply_key=?",  # noqa: S608 - identifiers checked at class creation
     }
     if spend:
         out["spend_insert"] = f"INSERT INTO {spend} (task_id, at, cents) VALUES (?,?,?)"  # noqa: S608 - identifiers checked at class creation
@@ -147,33 +147,33 @@ class WorkKindLedger:
     def _row_sql(self) -> str:
         return self._SQL["row"]
 
-    def read(self, job_id: str) -> dict[str, Any] | None:
+    def read(self, task_id: str) -> dict[str, Any] | None:
         conn = self._connect()
         try:
-            row = conn.execute(self._row_sql(), (job_id,)).fetchone()
+            row = conn.execute(self._row_sql(), (task_id,)).fetchone()
             return dict(row) if row else None
         finally:
             conn.close()
 
     # -- the queue file ----------------------------------------------------
-    def _write_queue(self, job_id: str, record: dict[str, Any]) -> None:
+    def _write_queue(self, task_id: str, record: dict[str, Any]) -> None:
         """The runner's job file, written whole or not at all (tmp, then rename).
         Under the seat's ``limits.mode: proceed`` the file says so, and the runner on
         either route reads that, not the setting again (task_measures.py)."""
         if task_measures.lifted():
             record = {**record, **task_measures.STAMP}
         self.queue_dir.mkdir(parents=True, exist_ok=True)
-        tmp = self.queue_dir / f".{job_id}.json.tmp"
+        tmp = self.queue_dir / f".{task_id}.json.tmp"
         tmp.write_text(json.dumps(both_names.stored(record), indent=1, sort_keys=True), encoding="utf-8")
         tmp.chmod(0o640)
-        tmp.replace(self.queue_dir / f"{job_id}.json")
+        tmp.replace(self.queue_dir / f"{task_id}.json")
 
     # -- the runner's record: the transition's lane hooks -------------------
-    def _guard(self, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
+    def _guard(self, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> None:
         """A lane's refusal of a legal move, raised inside the transaction."""
 
     def _apply(
-        self, conn: sqlite3.Connection, job_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
+        self, conn: sqlite3.Connection, task_id: str, cur: sqlite3.Row, state: str, fields: dict[str, Any], now: str
     ) -> Any:
         """The lane's UPDATE (and any rows beside it). Returns what ``_result`` needs."""
         raise NotImplementedError
@@ -183,12 +183,12 @@ class WorkKindLedger:
         row["prev_state"] = cur["state"]
         return row
 
-    def _spend(self, conn: sqlite3.Connection, job_id: str, now: str, cents: Any, before: int) -> None:
+    def _spend(self, conn: sqlite3.Connection, task_id: str, now: str, cents: Any, before: int) -> None:
         """The cents increase, dated when it is WRITTEN, not when the job began."""
         if self.SPEND and isinstance(cents, int) and cents > before:
-            conn.execute(self._SQL["spend_insert"], (job_id, now, cents - before))
+            conn.execute(self._SQL["spend_insert"], (task_id, now, cents - before))
 
-    def _transition(self, job_id: str, decide: Callable[[sqlite3.Row], tuple[str, dict[str, Any]]]) -> dict[str, Any]:
+    def _transition(self, task_id: str, decide: Callable[[sqlite3.Row], tuple[str, dict[str, Any]]]) -> dict[str, Any]:
         """One move, every lane's: ``decide`` names the target state and the
         checked fields from the current row (most lanes know them up front;
         the records lane resolves them from the report against the row)."""
@@ -196,10 +196,10 @@ class WorkKindLedger:
         try:
             if self.BEGIN:
                 conn.execute(self.BEGIN)
-            cur = conn.execute(self._row_sql(), (job_id,)).fetchone()
+            cur = conn.execute(self._row_sql(), (task_id,)).fetchone()
             if cur is None:
                 conn.rollback()
-                raise ValueError(f"no such job {job_id}")
+                raise ValueError(f"no such job {task_id}")
             try:
                 state, f = decide(cur)
                 # ss#2616: a same-state re-record is a NOTE (a lost deliver
@@ -207,23 +207,23 @@ class WorkKindLedger:
                 # follow the lane's table.
                 if state != cur["state"] and state not in self._next()[cur["state"]]:
                     raise ValueError(f"illegal transition {cur['state']} -> {state}")
-                self._guard(job_id, cur, state, f)
+                self._guard(task_id, cur, state, f)
                 now = self._now()
-                self._spend(conn, job_id, now, f.get("cents"), int(cur["cents"] or 0) if self.SPEND else 0)
-                extra = self._apply(conn, job_id, cur, state, f, now)
+                self._spend(conn, task_id, now, f.get("cents"), int(cur["cents"] or 0) if self.SPEND else 0)
+                extra = self._apply(conn, task_id, cur, state, f, now)
             except Exception:
                 conn.rollback()
                 raise
             conn.commit()
-            row = dict(conn.execute(self._row_sql(), (job_id,)).fetchone())
+            row = dict(conn.execute(self._row_sql(), (task_id,)).fetchone())
         finally:
             conn.close()
         return self._result(row, cur, state, extra)
 
-    def _closed_guard(self, job_id: str, cur: sqlite3.Row, state: str) -> None:
+    def _closed_guard(self, task_id: str, cur: sqlite3.Row, state: str) -> None:
         """A job SMD closed never moves again (a same-state note still lands)."""
         if cur["close_ref"] and state != cur["state"]:
-            raise ValueError(f"job {job_id} was closed by SMD ({cur['close_ref']}); it never moves again")
+            raise ValueError(f"job {task_id} was closed by SMD ({cur['close_ref']}); it never moves again")
 
 
 class StateRecord(WorkKindLedger):
@@ -231,14 +231,14 @@ class StateRecord(WorkKindLedger):
     records, whose report names no state (it resolves one from the report
     against the current row, so it calls ``_transition`` itself)."""
 
-    def record(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
+    def record(self, task_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any]:
         """Apply one transition; returns the row after. A same-state record is
         a note (merges fields). ValueError on an unknown job or an illegal move."""
         f = self._check(state, fields)
-        early = self._early(job_id, state, f)
+        early = self._early(task_id, state, f)
         if early is not None:
             return early
-        return self._transition(job_id, lambda cur: self._move(cur, state, f))
+        return self._transition(task_id, lambda cur: self._move(cur, state, f))
 
     def _move(self, cur: sqlite3.Row, state: str, fields: dict[str, Any]) -> tuple[str, dict[str, Any]]:
         """The move a record makes, from the row as it is inside the transaction."""
@@ -251,7 +251,7 @@ class StateRecord(WorkKindLedger):
             raise ValueError(f"unknown state {state!r}")
         return fields
 
-    def _early(self, job_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any] | None:
+    def _early(self, task_id: str, state: str, fields: dict[str, Any]) -> dict[str, Any] | None:
         """A record answered without a transition (None: there is none)."""
         return None
 
@@ -262,19 +262,19 @@ class ReplyOnce(WorkKindLedger):
     ``<attempt>:<state>``), ``unmark_replied`` undoes a mark whose send Graph
     refused outright (nothing was sent)."""
 
-    def mark_replied(self, job_id: str, key: str = "reply") -> bool:
+    def mark_replied(self, task_id: str, key: str = "reply") -> bool:
         conn = self._connect()
         try:
-            cur = conn.execute(self._SQL["mark"], (self._now(), key, job_id, key))
+            cur = conn.execute(self._SQL["mark"], (self._now(), key, task_id, key))
             conn.commit()
             return cur.rowcount == 1
         finally:
             conn.close()
 
-    def unmark_replied(self, job_id: str, key: str) -> None:
+    def unmark_replied(self, task_id: str, key: str) -> None:
         conn = self._connect()
         try:
-            conn.execute(self._SQL["unmark"], (job_id, key))
+            conn.execute(self._SQL["unmark"], (task_id, key))
             conn.commit()
         finally:
             conn.close()

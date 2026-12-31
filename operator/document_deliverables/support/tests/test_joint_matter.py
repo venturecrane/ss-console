@@ -15,8 +15,8 @@ from typing import Any
 import pytest
 
 from packs.law_ca.tests import chron_support as kind
-from document_deliverables.support import chron_inputs, seat_chron_job, seat_job
-from document_deliverables.support.tests.chron_fakes import JOB, ChronSeat, FakeTools, FakeWorker
+from document_deliverables.support import chron_inputs, seat_chron_task, seat_task
+from document_deliverables.support.tests.chron_fakes import TASK, ChronSeat, FakeTools, FakeWorker
 
 STAND_IN = Path(__file__).parent / "chron_kind"
 DANA = {"unit": "dana", "client_name": "Dana Whitcombe", "surname": "Whitcombe", "dob": "03/17/1984",
@@ -51,25 +51,25 @@ class JointSeat(ChronSeat):
 
 @pytest.fixture
 def root(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    monkeypatch.setattr(seat_job, "PACK_KINDS", STAND_IN)
-    monkeypatch.setattr(seat_chron_job.chron_records, "Poppler", FakeTools)
+    monkeypatch.setattr(seat_task, "PACK_KINDS", STAND_IN)
+    monkeypatch.setattr(seat_chron_task.chron_records, "Poppler", FakeTools)
     copy = tmp_path / "fixture"
     shutil.copytree(kind.FIXTURE, copy)
     return copy
 
 
 def _run(tmp: Path, seat: ChronSeat) -> str:
-    return seat_job.run_job(JOB, home_root=tmp / "workrunner", seat=seat, make_worker=FakeWorker, cap_usd=20.0)
+    return seat_task.run_task(TASK, home_root=tmp / "workrunner", seat=seat, make_worker=FakeWorker, cap_usd=20.0)
 
 
 def _inputs(tmp: Path, unit: str) -> dict[str, Any]:
     from document_deliverables.runs.core import store
 
-    st = store.Store(tmp / "workrunner" / JOB / "state" / unit / "state.db")
+    st = store.Store(tmp / "workrunner" / TASK / "state" / unit / "state.db")
     return json.loads(st.conn.execute("SELECT inputs_json FROM jobs").fetchone()[0])
 
 
-def test_each_client_s_job_is_told_the_other_clients_with_their_birth_dates_and_other_names(
+def test_each_client_s_task_is_told_the_other_clients_with_their_birth_dates_and_other_names(
     tmp_path: Path, root: Path
 ) -> None:
     seat = JointSeat(root, [DANA, LIONEL], pages_left=100)
@@ -85,7 +85,7 @@ def test_each_client_s_job_is_told_the_other_clients_with_their_birth_dates_and_
 
 def test_a_single_client_matter_names_no_co_client_and_an_unmatched_client_never_names_itself() -> None:
     seat = ChronSeat()
-    sitting = seat_chron_job.Sitting(JOB, Path("/nonexistent"), seat, seat.envelope(), {"limits": {}})
+    sitting = seat_chron_task.Sitting(TASK, Path("/nonexistent"), seat, seat.envelope(), {"limits": {}})
     sitting.facts["clients"] = [{"name": "Dana  Whitcombe", "birth_date": "1984-03-17", "other_names": []}]
     assert chron_inputs.co_clients(sitting, sitting.units[0]) == []
     sitting.facts["clients"] = [{"name": "Dana Q. Whitcombe", "birth_date": "1984-03-17", "other_names": []}]
@@ -101,7 +101,7 @@ def test_the_allowance_check_counts_a_page_two_clients_read_once(tmp_path: Path,
     assert sum(len(r["pages"]) for r in read) == 12  # the record debits the same distinct pages
 
 
-def test_each_client_s_job_is_checked_before_it_files_with_every_page_planned_so_far(
+def test_each_client_s_task_is_checked_before_it_files_with_every_page_planned_so_far(
     tmp_path: Path, root: Path
 ) -> None:
     # The second client's own 4 pages fit 8; with the first client's they are 12, which does not.
@@ -109,5 +109,5 @@ def test_each_client_s_job_is_checked_before_it_files_with_every_page_planned_so
     assert _run(tmp_path, seat) == "waiting_allowance:12_pages,8_left,0_approved"
     assert seat.delivered is None and seat.ops.count("file") == 1  # the first client's alone was filed
     assert [a for op, a in seat.calls if op == "chron_hold_allowance"] == [
-        {"job": JOB, "pages": 12, "left": 8, "over": 4}
+        {"task": TASK, "pages": 12, "left": 8, "over": 4}
     ]

@@ -175,24 +175,24 @@ def _ours(f: FileEvent, ours_at: list[datetime]) -> bool:
     return f.ours or any(t <= f.at <= t + OURS_WINDOW for t in ours_at)
 
 
-def hand_finishes(misses: list[Miss], jobs: dict[str, TaskFacts], files: list[FileEvent]) -> list[Miss]:
+def hand_finishes(misses: list[Miss], tasks: dict[str, TaskFacts], files: list[FileEvent]) -> list[Miss]:
     """One ``helped`` miss per failed or stopped job whose matter got a file we
     did not file after the stop; none where the job already has a helped miss."""
-    helped = {m.job for m in misses if m.event == "helped"}
+    helped = {m.task for m in misses if m.event == "helped"}
     ours_by_matter: dict[str, list[datetime]] = {}
-    for facts in jobs.values():
+    for facts in tasks.values():
         if facts.matter:
             ours_by_matter.setdefault(facts.matter, []).extend(facts.delivered_at)
     out: list[Miss] = []
     for m in misses:
-        facts = jobs.get(m.job)
+        facts = tasks.get(m.task)
         stop_at = parse_ts(m.at)
-        if m.event not in HAND_CODE_EVENTS or m.job in helped or not facts or not facts.matter or stop_at is None:
+        if m.event not in HAND_CODE_EVENTS or m.task in helped or not facts or not facts.matter or stop_at is None:
             continue
         mine = ours_by_matter.get(facts.matter, [])
         if any(f.matter == facts.matter and f.at > stop_at and not _ours(f, mine) for f in files):
-            helped.add(m.job)
-            out.append(Miss(m.lane, m.kind, "helped", m.stage, m.code, m.sub, m.job, m.request, m.release, m.at,
+            helped.add(m.task)
+            out.append(Miss(m.work_kind, m.kind, "helped", m.stage, m.code, m.sub, m.task, m.request, m.release, m.at,
                             "inferred"))  # fmt: skip
     return out
 

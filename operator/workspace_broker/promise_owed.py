@@ -13,7 +13,7 @@ the reply's own text with the same closed classifier the seat uses, just before 
 carries a could-not code has its owed row written first (``smd_owed.owe_not_fulfilled``: once per email, and on a
 seat whose switch hands it over, as the email's hand-over row). When that row cannot be written, nothing is sent:
 :class:`PromiseUnrecorded` is raised, which the transmit path records as ``CONFIRM_SEND_FAILED`` (refused), so no
-dispatch row exists and the email stays unanswered for the no-reply hand-over (``shared/no_reply_handover.py``) or
+dispatch row exists and the email stays unanswered for the no-reply hand-over (``shared/no_reply_handed.py``) or
 SMD's NO REPLY card. A reply with no such code is sent exactly as before.
 
 WHO IS OWED (review, 2026-12-23). One rule, ``shared.smd_addresses.owed_to``, the one the seat's own owed row reads

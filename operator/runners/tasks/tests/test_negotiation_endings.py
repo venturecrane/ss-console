@@ -94,7 +94,7 @@ def _triage(seat: Seat, *, closed: set[tuple[str, str]] | None = None) -> list[A
         rows.append({"action_type": "DELIVERY_PROVEN", "metadata": rows[-1]["metadata"]})
     for r in rows:
         r["ts"] = (now - timedelta(hours=1)).isoformat()
-    cfg = types.SimpleNamespace(ended_task_hours=72, lanes={})
+    cfg = types.SimpleNamespace(ended_task_hours=72, work_kinds={})
     assert work_health.stamped(rows)
     return work_health_proof.delivery_proof_items("seat", rows, cfg, now, closed)  # type: ignore[arg-type]
 
@@ -109,7 +109,7 @@ def test_an_event_left_off_the_tab_reaches_the_triage_line_with_its_matter_and_n
     task, _dry = seat.run(both(asides=[aside([("a1", 0)], "conditional_acceptance")]), capsys)
     assert seat.sb.writes == [] and seat.notices(task) == []
     (line,) = _triage(seat)
-    assert (line.kind, line.job) == ("job_hand_step", task)
+    assert (line.kind, line.task) == ("job_hand_step", task)
     assert "delivered" in line.what and line.what.endswith("with 1 event left off; matter 200120.")
     assert "Example" not in line.what and "Mutual" not in line.what
     now = datetime(2026, 12, 1, 12, tzinfo=timezone.utc)

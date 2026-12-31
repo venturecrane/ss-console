@@ -114,7 +114,7 @@ class TextCache:
         root: str | Path | None = None,
         *,
         method_version: str,
-        job_id: str = "",
+        task_id: str = "",
         read_only: bool = False,
         log: Callable[[str], None] = print,
     ) -> None:
@@ -122,7 +122,7 @@ class TextCache:
         #: Why writes stopped on this run (a real run records it in its job state).
         self.quiet_reason = ""
         self.method_version = method_version
-        self.job_id = job_id
+        self.task_id = task_id
         self.read_only = read_only
         self.log = log
         self.quiet = False  # set when a write failed: the cache stops writing
@@ -199,7 +199,7 @@ class TextCache:
                     meta = {"scanned_pages": int(scanned_pages), "chars": len(text), "matter_ids": []}
                 ids = sorted({*meta.get("matter_ids", []), matter_id} - {""})
                 doc = {**meta, "method_version": self.method_version, "matter_ids": ids}
-                doc.update(job_id=meta.get("job_id") if same else self.job_id, at=meta.get("at") if same else _now())
+                doc.update(task_id=meta.get("task_id") if same else self.task_id, at=meta.get("at") if same else _now())
                 _write(self.root / f"{sha}.json", json.dumps(both_names.stored(doc), indent=1))
             except OSError as exc:
                 self._quiet(exc)
@@ -403,7 +403,9 @@ def main(argv: list[str] | None = None) -> int:
     if args[:1] == ["seed"] and "--job" in args:
         task = Path(args[args.index("--job") + 1])
         jj = _read(task / "job.json") or {}
-        cache = TextCache(root, method_version=method_version(_model(args)), job_id=str(jj.get("job_id") or task.name))
+        cache = TextCache(
+            root, method_version=method_version(_model(args)), task_id=str(jj.get("task_id") or task.name)
+        )
         cache.read_only = dry
         print(json.dumps({**seed_task(cache, task), "dry_run": dry, "method_version": cache.method_version}))
         return 0

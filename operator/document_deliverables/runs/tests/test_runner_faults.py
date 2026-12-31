@@ -41,17 +41,17 @@ def check_step(step_id, ctx, result):
 """
 
 
-def _drive(runner: Runner, rt: Runtime, job_id: int, until: tuple[str, ...], ticks: int = 300) -> str:
+def _drive(runner: Runner, rt: Runtime, task_id: int, until: tuple[str, ...], ticks: int = 300) -> str:
     for _ in range(ticks):
         runner.tick()
-        state = store.job(rt.store.conn, job_id)["state"]
+        state = store.task(rt.store.conn, task_id)["state"]
         if state in until:
             return state
         runner.wait_io(0.02)
-    return str(store.job(rt.store.conn, job_id)["state"])
+    return str(store.task(rt.store.conn, task_id)["state"])
 
 
-def _tick_until(runner: Runner, rt: Runtime, job_id: int, state: str, *, deadline_s: float) -> int:
+def _tick_until(runner: Runner, rt: Runtime, task_id: int, state: str, *, deadline_s: float) -> int:
     """Tick, waiting on the step children between ticks, until the job is in ``state``; the loops it took.
 
     Bounded by time, not a tick count: how many ticks a child needs depends on the machine's load.
@@ -61,11 +61,11 @@ def _tick_until(runner: Runner, rt: Runtime, job_id: int, state: str, *, deadlin
     while True:
         runner.tick()
         loops += 1
-        now = str(store.job(rt.store.conn, job_id)["state"])
+        now = str(store.task(rt.store.conn, task_id)["state"])
         if now == state:
             return loops
         if time.monotonic() > deadline:
-            pytest.fail(f"job {job_id} still {now!r} after {deadline_s}s ({loops} ticks), never {state!r}")
+            pytest.fail(f"job {task_id} still {now!r} after {deadline_s}s ({loops} ticks), never {state!r}")
         runner.wait_io(0.05)
 
 
@@ -84,56 +84,56 @@ def _swallowing_runtime(tmp_path: Path, plugin: str) -> Runtime:
 
 def test_a_stop_served_to_the_step_wins_over_a_swallowed_raise(tmp_path: Path, monkeypatch: Any) -> None:
     rt = _swallowing_runtime(tmp_path, _SWALLOW_STOP)
-    job_id = submit(rt, "swallow", {}, reply_to="someone")
+    task_id = submit(rt, "swallow", {}, reply_to="someone")
     with rt.store.tx() as conn:
-        conn.execute("UPDATE jobs SET stop_requested = 1 WHERE id = ?", (job_id,))
+        conn.execute("UPDATE jobs SET stop_requested = 1 WHERE id = ?", (task_id,))
     seen: list[int] = []
 
     def on_stopped(rt_: Runtime, run: StepRun) -> Next:
-        seen.append(run.job_id)
+        seen.append(run.task_id)
         with rt_.store.tx() as conn:
-            store.transition(conn, run.job_id, "stopped", "stopped", now=rt_.now(), reason="stop_requested")
+            store.transition(conn, run.task_id, "stopped", "stopped", now=rt_.now(), reason="stop_requested")
         return "release"
 
     monkeypatch.setattr(signals, "on_stopped", on_stopped)
     runner = Runner(rt)
     runner.start()
     try:
-        assert _drive(runner, rt, job_id, ("finished", "stopped")) == "stopped"
+        assert _drive(runner, rt, task_id, ("finished", "stopped")) == "stopped"
     finally:
         runner.close()
-    assert seen == [job_id] and not _here_it_is_sent(rt)
+    assert seen == [task_id] and not _here_it_is_sent(rt)
 
 
 def test_a_cost_limit_served_to_the_step_wins_over_a_swallowed_raise(tmp_path: Path, monkeypatch: Any) -> None:
     rt = _swallowing_runtime(tmp_path, _SWALLOW_LIMIT)
-    job_id = submit(rt, "swallow", {}, reply_to="someone")
+    task_id = submit(rt, "swallow", {}, reply_to="someone")
     seen: list[str | None] = []
 
     def on_limit(rt_: Runtime, run: StepRun) -> Next:
         seen.append(run.limit_hit)
         with rt_.store.tx() as conn:
-            store.transition(conn, run.job_id, "waiting_client", "question_asked", now=rt_.now())
+            store.transition(conn, run.task_id, "waiting_client", "question_asked", now=rt_.now())
         return "release"
 
     monkeypatch.setattr(spend, "on_limit", on_limit)
     runner = Runner(rt)
     runner.start()
     try:
-        assert _drive(runner, rt, job_id, ("finished", "waiting_client")) == "waiting_client"
+        assert _drive(runner, rt, task_id, ("finished", "waiting_client")) == "waiting_client"
     finally:
         runner.close()
     assert seen == ["cap"] and not _here_it_is_sent(rt)
 
 
-def test_a_fault_right_after_the_claim_does_not_strand_the_job(tmp_path: Path, monkeypatch: Any) -> None:
+def test_a_fault_right_after_the_claim_does_not_strand_the_task(tmp_path: Path, monkeypatch: Any) -> None:
     rt = make_runtime(tmp_path)
-    job_id = submit(rt, "quick_answer", {"question": "q"})
+    task_id = submit(rt, "quick_answer", {"question": "q"})
     real = versions.check_at_claim
     calls: list[int] = []
 
     def faulting_once(rt_: Runtime, claim_: Any) -> bool:
-        calls.append(claim_.job_id)
+        calls.append(claim_.task_id)
         if len(calls) == 1:
             raise store.StoreFault("database is locked")
         return real(rt_, claim_)
@@ -142,13 +142,13 @@ def test_a_fault_right_after_the_claim_does_not_strand_the_job(tmp_path: Path, m
     runner = Runner(rt)
     runner.start()
     try:
-        assert _drive(runner, rt, job_id, ("finished",)) == "finished"
+        assert _drive(runner, rt, task_id, ("finished",)) == "finished"
     finally:
         runner.close()
     assert len(calls) == 2
 
 
-def test_an_sqlite_error_on_one_job_neither_crashes_the_runner_nor_stops_the_others(
+def test_an_sqlite_error_on_one_task_neither_crashes_the_runner_nor_stops_the_others(
     tmp_path: Path, monkeypatch: Any
 ) -> None:
     rt = make_runtime(tmp_path)
@@ -157,7 +157,7 @@ def test_an_sqlite_error_on_one_job_neither_crashes_the_runner_nor_stops_the_oth
     real = steps.on_done
 
     def on_done(rt_: Runtime, run: StepRun, *args: Any) -> Next:
-        if run.job_id == broken:
+        if run.task_id == broken:
             raise sqlite3.IntegrityError("UNIQUE constraint failed: effects.idem_key")
         return real(rt_, run, *args)
 
@@ -174,7 +174,7 @@ def test_an_sqlite_error_on_one_job_neither_crashes_the_runner_nor_stops_the_oth
         runner.close()
     # The runner's own failure is an obstacle like any other: the job waits on help.
     assert broken not in rt.set_aside
-    assert store.job(rt.store.conn, broken)["state"] == "waiting_help"
+    assert store.task(rt.store.conn, broken)["state"] == "waiting_help"
     assert (rt.state_dir / "defects.log").read_text().count(f"job {broken}") == 1
 
 

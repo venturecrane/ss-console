@@ -1,13 +1,13 @@
 """A DRY SITTING: the real seat driver's own sitting against the real seat, with no seat write of any kind.
 
-    python -m document_deliverables.support.seat_job <job_id> --dry --seat-app hermes-<slug> --repo <checkout>
+    python -m document_deliverables.support.seat_task <job_id> --dry --seat-app hermes-<slug> --repo <checkout>
         --out <dir> [--worker stub|subscription|walled] [--answers-from <job home>] [--cap-usd N]
-    python -m document_deliverables.support.seat_job --dry --matter <matter id> --matter-number <number>
+    python -m document_deliverables.support.seat_task --dry --matter <matter id> --matter-number <number>
         --client "<First Last>" --birth-date <YYYY-MM-DD> --ask-file <path> [--revise --chronology-file-id <id>]
         --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
-    python -m document_deliverables.support.seat_job --dry --negotiation --held [<job_id>]
+    python -m document_deliverables.support.seat_task --dry --negotiation --held [<job_id>]
         --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
-    python -m document_deliverables.support.seat_job --dry --negotiation --files <id,id,...>
+    python -m document_deliverables.support.seat_task --dry --negotiation --files <id,id,...>
         --seat-app hermes-<slug> --repo <checkout> --out <dir> [--worker stub|subscription|walled]
 
 The same code a real sitting runs (seat_job ``run_job``, seat_chron_job ``run_chron``): the envelope read
@@ -72,7 +72,7 @@ from typing import Any
 
 from document_deliverables.runs.core import spend, store
 from document_deliverables.support import chron_records
-from document_deliverables.support.lane_queues import LANE_QUEUES
+from document_deliverables.support.work_kind_queues import WORK_KIND_QUEUES
 from document_deliverables.support.names import fit_name
 from document_deliverables.support.seat_calls import SeatCall
 from document_deliverables.support.seat_chron import chron_argv
@@ -92,9 +92,9 @@ READ_OPS = frozenset(
     {"envelope", "chron_envelope", "chron_facts", "chron_approved", "chron_approval_file", "client_names",
      "matter_listing", "pull_matter", "pull_files", "library", "rules", "read_sha", "matter_attorney", "voice",
      "lead_attorney", "kept_envelope"}
-) | frozenset(LANE_QUEUES) | NEGOTIATION_READS | DEMAND_READS | ORDER_READS | LITIGATION_READS | MATTER_RECORD_READS  # fmt: skip
+) | frozenset(WORK_KIND_QUEUES) | NEGOTIATION_READS | DEMAND_READS | ORDER_READS | LITIGATION_READS | MATTER_RECORD_READS  # fmt: skip
 #: The envelope reads of every queue: a job-dir copy is read in their place only in a dry sitting.
-ENVELOPE_OPS = frozenset({"envelope", *LANE_QUEUES})
+ENVELOPE_OPS = frozenset({"envelope", *WORK_KIND_QUEUES})
 #: The reads of a job this sitting never takes, made as the dry sitting's (``--dry`` on the seat: any job the
 #: lane's ledger holds, whatever its state, read only): a past request replayed is never a waiting one.
 DRY_READS = LITIGATION_DRY_READS | frozenset({"demand_inputs", "negotiation_plan"})
@@ -172,7 +172,7 @@ class DrySeat:
         if op in READ_OPS:
             if op == "negotiation_plan" and self.negotiation_files is not None:
                 args = {**args, "files": self.negotiation_files}
-            if op == "chron_approved" and str(args.get("job")).startswith(SYNTHETIC):
+            if op == "chron_approved" and str(args.get("task")).startswith(SYNTHETIC):
                 return {"ok": True, "approved_pages": self.standing}
             if op == "chron_approved":
                 return self._approved(args)
@@ -184,8 +184,8 @@ class DrySeat:
                 # A dry read only: the copy a job's dir keeps once the seat claimed it (a past request replayed).
                 # A real sitting's and a finish's envelope stay the queue's alone (review of #4608), and the
                 # manifest says the job was not waiting when this ran (``waiting_at_dry``): never finished.
-                kept = self.inner("kept_envelope", {"job": args.get("job"), "envelope_op": op})
-                if kept.get("ok") and isinstance(kept.get("job"), dict):
+                kept = self.inner("kept_envelope", {"task": args.get("task"), "envelope_op": op})
+                if kept.get("ok") and isinstance(kept.get("task"), dict):
                     got, self.read_kept = kept, True
             if not got.get("ok") and got.get("error"):
                 # A seat read that refused, by its op and its fixed code (seat_take ``refusal_code``).
@@ -197,7 +197,7 @@ class DrySeat:
             if op == "pull_files" and got.get("ok"):
                 self.read_shas.update(got.get("sha256") or {})
             if op == "envelope" and got.get("ok"):
-                self.envelope_seen = dict(got["job"])
+                self.envelope_seen = dict(got["task"])
             return got
         line = self.would_send(op, args)
         self.writes.append(line)
@@ -206,7 +206,7 @@ class DrySeat:
         handler = getattr(self, f"dry_{op}", None)
         return handler(**args) if handler else {"ok": True, "dry": True, "digest": "dry"}
 
-    def dry_chron_approve_standing(self, job: str, need: int, pages: int, left: int) -> dict[str, Any]:
+    def dry_chron_approve_standing(self, task: str, need: int, pages: int, left: int) -> dict[str, Any]:
         """The setting's approval, logged as the command it would send; the pages it covers read back after."""
         self.standing = max(self.standing, int(need))
         return {"ok": True, "dry": True}
@@ -229,7 +229,7 @@ class DrySeat:
         if got.get("ok"):
             return got
         self.fallback(f"approved pages: workspace_task approved failed ({got.get('error')}); read the approval file")
-        return self.inner("chron_approval_file", {"job": args["job"]})
+        return self.inner("chron_approval_file", {"task": args["task"]})
 
     def fallback(self, line: str) -> None:
         with (self.out / "dry-fallbacks.log").open("a", encoding="utf-8") as log:
@@ -238,13 +238,13 @@ class DrySeat:
     # -- what it would have sent ----------------------------------------------------------------------
 
     def would_send(self, op: str, args: dict[str, Any]) -> str:
-        job = str(args.get("job") or "")
+        task = str(args.get("task") or "")
         verbs = {f"chron_{op}": words for op, words in take_verbs(args).items()}
         verbs["chron_hold_allowance"] = ["hold-allowance", *(str(args.get(k)) for k in ("pages", "left", "over"))]
         verbs["chron_approve_standing"] = ["approve-standing", *(str(args.get(k)) for k in ("need", "pages", "left"))]
         if op in verbs:
             verb, *rest = verbs[op]
-            return shlex.join(chron_argv(self.layout, verb, job, *rest))
+            return shlex.join(chron_argv(self.layout, verb, task, *rest))
         for prefix, argv_of in (
             ("negotiation_", negotiation_argv),
             ("demand_", demand_argv),
@@ -252,28 +252,28 @@ class DrySeat:
         ):
             if op.startswith(prefix) and op.removeprefix(prefix) in take_verbs(args):
                 verb, *rest = take_verbs(args)[op.removeprefix(prefix)]
-                return shlex.join(argv_of(self.layout, verb, job, *rest))
+                return shlex.join(argv_of(self.layout, verb, task, *rest))
         if op == "demand_deliver":
-            return shlex.join(deliver_argv(self.layout, job, list(args["filed"]), args.get("confirm")))
+            return shlex.join(deliver_argv(self.layout, task, list(args["filed"]), args.get("confirm")))
         if op == "litigation_allowance":
-            return shlex.join(litigation_argv(self.layout, "allowance", job))
+            return shlex.join(litigation_argv(self.layout, "allowance", task))
         if op == "litigation_deliver":
-            return shlex.join(litigation_argv(self.layout, "deliver", job, str(self.out / LITIGATION_VERDICT)))
+            return shlex.join(litigation_argv(self.layout, "deliver", task, str(self.out / LITIGATION_VERDICT)))
         if op == "negotiation_enter":
-            record = str(self.out / "negotiation" / f"{job}.json")
-            return shlex.join(enter_argv(self.layout, job, record, args.get("confirm"), args.get("plan")))
+            record = str(self.out / "negotiation" / f"{task}.json")
+            return shlex.join(enter_argv(self.layout, task, record, args.get("confirm"), args.get("plan")))
         if op == "chron_deliver":
             argv = [
                 self.layout["TASKS_PYTHON"],
                 "-m",
                 "tasks.medchron.deliver_by_smd",
-                job,
+                task,
                 str(self.out / "record.json"),
             ]
             argv += ["--by", "workrunner", "--notify", *(["--update"] if args.get("update") else [])]
             return shlex.join(argv + (["--confirm", str(args["confirm"])] if args.get("confirm") else ["--dry-run"]))
         if op == "measures":  # a job's limits and measurements on its seat row (seat_calls ``op_measures``)
-            argv = [self.layout["TASKS_PYTHON"], "-m", "tasks.task_measures", str(args["lane"]), job]
+            argv = [self.layout["TASKS_PYTHON"], "-m", "tasks.task_measures", str(args["work_kind"]), task]
             argv += ["--limits", json.dumps(args["limits"], sort_keys=True)]
             if args.get("measures"):
                 argv += ["--measures", json.dumps(args["measures"], sort_keys=True)]
@@ -312,28 +312,30 @@ class DrySeat:
         return {"ok": True, "folder_id": "dry-delivered-folder", "file_id": file_id, "name": Path(path).name,
                 "bytes": size, "sha256": sha}  # fmt: skip
 
-    def dry_deliver(self, job: str, record: dict[str, Any], confirm: str | None, notify: bool = True) -> dict[str, Any]:
+    def dry_deliver(
+        self, task: str, record: dict[str, Any], confirm: str | None, notify: bool = True
+    ) -> dict[str, Any]:
         """A document job's delivery (tasks.drafting.deliver_by_smd): its record kept, answered as recorded. Whether
         it would arm the delivery email (``notify``) is in the logged write (``would_send``)."""
         (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
         return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True}
 
-    def dry_ask(self, job: str, request_ref: str, text: str, approved_by: str, confirm: str | None) -> dict[str, Any]:
+    def dry_ask(self, task: str, request_ref: str, text: str, approved_by: str, confirm: str | None) -> dict[str, Any]:
         """A note in the request's thread (seat_calls ``op_ask``): logged as it would go, answered as sent."""
         return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True, "asked": "sent", "dry": True}
 
-    def dry_demand_deliver(self, job: str, filed: list[list[str]], confirm: str | None) -> dict[str, Any]:
+    def dry_demand_deliver(self, task: str, filed: list[list[str]], confirm: str | None) -> dict[str, Any]:
         """A demand's delivery (tasks.demand.deliver_by_smd --by workrunner): each filing by id and role kept as
         its record, answered as recorded; the score is taken at the confirm."""
-        record = {"job": job, "filed": [list(f) for f in filed]}
+        record = {"task": task, "filed": [list(f) for f in filed]}
         (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
         if confirm is not None and self.on_record is not None:
             self.on_record(record)
         return {"ok": True, "digest": "dry"} if confirm is None else {"ok": True}
 
-    def dry_chron_deliver(self, job: str, record: dict[str, Any], update: bool, confirm: str | None) -> dict[str, Any]:
+    def dry_chron_deliver(self, task: str, record: dict[str, Any], update: bool, confirm: str | None) -> dict[str, Any]:
         (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
-        refused, digest = recorder_check(job, record, update)
+        refused, digest = recorder_check(task, record, update)
         if refused:
             (self.out / "record-refused.txt").write_text(refused + "\n", encoding="utf-8")
             return {"ok": False, "error": "refused_locally"}  # the sitting ends deliver_refused_locally
@@ -343,22 +345,22 @@ class DrySeat:
             self.on_record(record)
         return {"ok": True}
 
-    def dry_litigation_allowance(self, job: str) -> dict[str, Any]:
+    def dry_litigation_allowance(self, task: str) -> dict[str, Any]:
         """The cycle's list allowance stops the list (the seat's inputs said so): recorded as held, never sent."""
-        return {"ok": True, "job_id": job, "held": "held", "dry": True}
+        return {"ok": True, "task_id": task, "held": "held", "dry": True}
 
-    def dry_litigation_deliver(self, job: str, verdict: dict[str, Any]) -> dict[str, Any]:
+    def dry_litigation_deliver(self, task: str, verdict: dict[str, Any]) -> dict[str, Any]:
         """The child's verdict handed to the lane's own report on the seat: kept as ``<out>/litigation-verdict.json``
         and answered as the report records it (tasks/litigation/workspace_task.py ``deliver``), never sent."""
         (self.out / LITIGATION_VERDICT).write_text(json.dumps(verdict, indent=1, sort_keys=True), encoding="utf-8")
-        return {"ok": True, "job_id": job, "state": str(verdict.get("verdict") or ""), "dry": True}
+        return {"ok": True, "task_id": task, "state": str(verdict.get("verdict") or ""), "dry": True}
 
     def _negotiation_dry_run(self, args: dict[str, Any]) -> dict[str, Any]:
         """The seat writer's dry run, passed through (it writes nothing on the seat): the staged record kept
         (``negotiation/<job>.json``) and the outcomes it decided kept for the hold-and-check."""
         folder = self.out / "negotiation"
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / f"{args['job']}.json").write_text(
+        (folder / f"{args['task']}.json").write_text(
             json.dumps(args["record"], indent=1, sort_keys=True), encoding="utf-8"
         )
         got = self.inner("negotiation_enter", args)
@@ -381,7 +383,7 @@ def take_verbs(args: dict[str, Any]) -> dict[str, list[str]]:
     }
 
 
-def recorder_check(job: str, record: dict[str, Any], update: bool) -> tuple[str, str]:
+def recorder_check(task: str, record: dict[str, Any], update: bool) -> tuple[str, str]:
     """(why the seat's recorder would refuse the record, or "", its digest) by the recorder's own code.
 
     The workspace runs the driver in the jobs venv, which holds it. Where it cannot be loaded (a test run
@@ -398,7 +400,7 @@ def recorder_check(job: str, record: dict[str, Any], update: bool) -> tuple[str,
     except Refused as exc:
         return str(exc), ""
     digest = r.record_digest(
-        job, fields, update=update, notify=True, by=r.DOCUMENT_DELIVERABLES, read=r._page_numbers(record)
+        task, fields, update=update, notify=True, by=r.DOCUMENT_DELIVERABLES, read=r._page_numbers(record)
     )
     return "", str(digest)
 
@@ -419,11 +421,11 @@ def write_score(home: Path, out: Path, started: float) -> dict[str, Any]:
         row = st.conn.execute("SELECT id FROM jobs ORDER BY id LIMIT 1").fetchone()
         if row is None:
             return {}
-        job_id = int(row[0])
+        task_id = int(row[0])
         manifest = json.loads((records / chron_records.MANIFEST).read_text(encoding="utf-8"))
         line = case_folder.score(
-            records, case_folder._results(st.conn, job_id), chron_records.counts_of(manifest),
-            spend.spend_of(st.conn, job_id), time.monotonic() - started,
+            records, case_folder._results(st.conn, task_id), chron_records.counts_of(manifest),
+            spend.spend_of(st.conn, task_id), time.monotonic() - started,
         )  # fmt: skip
     finally:
         st.conn.close()
@@ -452,8 +454,8 @@ def synthetic_envelope(a: argparse.Namespace) -> dict[str, Any]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.seat_job --dry")
-    ap.add_argument("job_id", nargs="?", default=None, help="a chronology job the seat still keeps an envelope of")
+    ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.seat_task --dry")
+    ap.add_argument("task_id", nargs="?", default=None, help="a chronology job the seat still keeps an envelope of")
     ap.add_argument("--dry", action="store_true", required=True)
     ap.add_argument("--seat-app", required=True)
     ap.add_argument("--repo", required=True, help="this workspace's checkout")
@@ -487,7 +489,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], tools: Any = None) -> dict[str, Any]:
     """One dry sitting. Returns {"ending", "writes", "score"}; writes nothing to the seat."""
-    from document_deliverables.support import seat_chron_job, seat_job
+    from document_deliverables.support import seat_chron_task, seat_task
 
     started = time.monotonic()
     out = Path(a.out)
@@ -496,28 +498,30 @@ def run(a: argparse.Namespace, seat: SeatCall, make_worker: Callable[[], Any], t
     litigation_doors(a, dry)
     if getattr(a, "negotiation", False):
         return negotiation_run(a, dry, out, make_worker)
-    job_id = str(a.job_id or f"{SYNTHETIC}-{a.matter}")
-    home = out / "home" / job_id
+    task_id = str(a.task_id or f"{SYNTHETIC}-{a.matter}")
+    home = out / "home" / task_id
     score: dict[str, Any] = {}
     dry.on_record = lambda _record: score.update(write_score(home, out, started))
     if a.ask_file:  # the request's words as given (the seat's index keeps them a limited time)
         given_words(dry, Path(a.ask_file).read_text(encoding="utf-8"))
-    if a.job_id is None:
+    if a.task_id is None:
         if not all((a.matter, a.matter_number, a.client, a.birth_date, a.ask_file)):
             raise SystemExit("without a job id: --matter, --matter-number, --client, --birth-date and --ask-file")
         env = synthetic_envelope(a)
-        ending = seat_chron_job.run_chron(
-            job_id, home=home, seat=dry, make_worker=make_worker, envelope=env, tools=tools
+        ending = seat_chron_task.run_chron(
+            task_id, home=home, seat=dry, make_worker=make_worker, envelope=env, tools=tools
         )
     else:
-        ending = seat_job.run_job(job_id, home_root=out / "home", seat=dry, make_worker=make_worker, cap_usd=a.cap_usd)
+        ending = seat_task.run_task(
+            task_id, home_root=out / "home", seat=dry, make_worker=make_worker, cap_usd=a.cap_usd
+        )
     if not score:
         score = write_score(home, out, started)
     if NOT_CHECKED:
         (out / "record-check.txt").write_text(NOT_CHECKED[-1] + "\n", encoding="utf-8")
         NOT_CHECKED.clear()
-    if a.job_id is not None and str(ending).startswith("delivered"):
-        write_manifest(out, job_id, home, dry)
+    if a.task_id is not None and str(ending).startswith("delivered"):
+        write_manifest(out, task_id, home, dry)
     line = {"ending": ending, "writes": len(dry.writes), "filed": dry.filed, "score": score}
     if dry.litigation_scratch is not None:
         child = line["child_job"] = litigation_line(out, dry)  # the litigation child's own counts
@@ -538,7 +542,7 @@ def negotiation_run(a: argparse.Namespace, dry: DrySeat, out: Path, make_worker:
     if bool(a.held) == (given is not None):
         raise SystemExit("--negotiation needs one of --held (the seat's held documents) or --files <id,...>")
     files = None if given is None else [x for x in str(given).split(",") if x.strip()]
-    check = negotiation_check.hold_and_check(dry, out, make_worker, a.cap_usd, a.job_id, files)
+    check = negotiation_check.hold_and_check(dry, out, make_worker, a.cap_usd, a.task_id, files)
     ok = all(s["ending"] == "delivered" for s in check["slots"])
     line = {"ending": "delivered" if ok else "not_all_delivered", "writes": len(dry.writes), "check": check}
     (out / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
@@ -556,14 +560,14 @@ def given_words(dry: DrySeat, ask: str) -> None:
     dry.inner = with_words
 
 
-def write_manifest(out: Path, job_id: str, home: Path, dry: DrySeat) -> None:
+def write_manifest(out: Path, task_id: str, home: Path, dry: DrySeat) -> None:
     """The finish's manifest of a delivered dry run, marked: every dry manifest says it is one and whether its job
     was waiting when it ran (its envelope the queue's). finish_from files only a waiting
     job's checked dry run (review of #4608)."""
     if (home / "envelope.json").is_file():
-        write_finish_manifest(out, job_id, home, dry)
+        write_finish_manifest(out, task_id, home, dry)
     elif dry.envelope_seen is not None:
-        write_document_manifest(out, job_id, dry)
+        write_document_manifest(out, task_id, dry)
     if not (out / FINISH).is_file():
         return
     marked = {
@@ -601,14 +605,14 @@ def litigation_line(out: Path, dry: DrySeat) -> dict[str, Any]:
 FINISH = "dry-manifest.json"
 
 
-def write_finish_manifest(out: Path, job_id: str, home: Path, dry: DrySeat) -> None:
+def write_finish_manifest(out: Path, task_id: str, home: Path, dry: DrySeat) -> None:
     """What ``--finish-from`` needs to file this dry run for real (finish_from.py), written only for a dry run of
     a real waiting job that reached its delivery: the job, its matter and request, every filing in order with
     its size and sha256, the record's sha256, and the matter's listing just before the pull."""
     env = json.loads((home / "envelope.json").read_text())
     keep = ("id", "name", "ext", "size", "folderId", "updated")
     manifest = {
-        "job_id": job_id,
+        "job_id": task_id,
         "matter_id": str(env["matter"]["id"]),
         "request_ref": str(env.get("request_ref") or ""),
         "update": bool(env.get("update")),
@@ -624,7 +628,7 @@ def write_finish_manifest(out: Path, job_id: str, home: Path, dry: DrySeat) -> N
     (out / FINISH).write_text(json.dumps(manifest, indent=1, sort_keys=True), encoding="utf-8")
 
 
-def write_document_manifest(out: Path, job_id: str, dry: DrySeat) -> None:
+def write_document_manifest(out: Path, task_id: str, dry: DrySeat) -> None:
     """The finish's manifest for a document job (a first draft or a revision, ``lane: drafting``): the job,
     its matter, request and class, its revision's delivered folder, every filing in order (a revision's new
     version with the bytes it was read at), and the record's sha256."""
@@ -632,7 +636,7 @@ def write_document_manifest(out: Path, job_id: str, dry: DrySeat) -> None:
     revise = env.get("revise") if isinstance(env.get("revise"), dict) else None
     manifest = {
         "lane": "drafting",
-        "job_id": job_id,
+        "job_id": task_id,
         "matter_id": str(env.get("matter_id") or ""),
         "message_ref": str(env.get("message_ref") or ""),
         "document_class": str(env.get("document_class") or ""),
@@ -666,13 +670,13 @@ def answers_home(a: argparse.Namespace) -> Path | None:
     """The job home whose saved answers a stub sitting serves: given, else the work runner's own for this job."""
     if getattr(a, "answers_from", None):
         return Path(a.answers_from)
-    home = Path.home() / "workrunner" / str(a.job_id) if a.job_id else None
+    home = Path.home() / "workrunner" / str(a.task_id) if a.task_id else None
     return home if home is not None and home.is_dir() else None
 
 
 def run_with_worker(a: argparse.Namespace, seat: SeatCall) -> dict[str, Any]:
     """One dry sitting on the worker named: the stub (no paid path open), or a real agent."""
-    from document_deliverables.support import seat_job
+    from document_deliverables.support import seat_task
     from document_deliverables.support.worker_cli import CliWorker, walled
 
     if a.worker == "stub":
@@ -684,7 +688,7 @@ def run_with_worker(a: argparse.Namespace, seat: SeatCall) -> dict[str, Any]:
         line["stub"] = answers.report()
         (Path(a.out) / "dry-sitting.json").write_text(json.dumps(line, indent=1, sort_keys=True), encoding="utf-8")
         return line
-    deadline = seat_job.STARTED + seat_job.WALL_S - seat_job.DELIVER_MARGIN_S
+    deadline = seat_task.STARTED + seat_task.WALL_S - seat_task.DELIVER_MARGIN_S
 
     def make() -> Any:
         return walled(deadline=deadline) if a.worker == "walled" else CliWorker(None, deadline=deadline)

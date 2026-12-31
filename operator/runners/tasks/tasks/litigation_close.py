@@ -46,13 +46,13 @@ from .daemon import SOCKET_ENV
 VERB = "litigation_task_close"
 
 
-def request(job_id: str, reason: str, source_ref: str, *, dry_run: bool) -> dict[str, Any]:
-    return {"action": VERB, "job_id": job_id, "reason": reason, "source_ref": source_ref, "dry_run": dry_run}
+def request(task_id: str, reason: str, source_ref: str, *, dry_run: bool) -> dict[str, Any]:
+    return {"action": VERB, "task_id": task_id, "reason": reason, "source_ref": source_ref, "dry_run": dry_run}
 
 
 def main(argv: list[str] | None = None, client: Any = None) -> int:
     ap = argparse.ArgumentParser(prog="tasks.litigation_close", description=(__doc__ or "").split("\n\n")[0])
-    ap.add_argument("job_id")
+    ap.add_argument("task_id")
     ap.add_argument("--reason", required=True, help="what SMD did, and how the requester was told")
     ap.add_argument("--source-ref", required=True, help="the evidence: a crane_verify id or an audit row id")
     ap.add_argument("--dry-run", action="store_true", help="run every check; write nothing")
@@ -64,13 +64,13 @@ def main(argv: list[str] | None = None, client: Any = None) -> int:
             return 2
         client = BrokerClient(sock)
     try:
-        out = client._request(request(a.job_id, a.reason, a.source_ref, dry_run=a.dry_run))
+        out = client._request(request(a.task_id, a.reason, a.source_ref, dry_run=a.dry_run))
     except BrokerError as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2
     print(json.dumps(out, indent=1, sort_keys=True, default=str))
     if not a.dry_run:
-        print(f"closed {a.job_id}: held -> failed; nothing was sent and nothing will answer it")
+        print(f"closed {a.task_id}: held -> failed; nothing was sent and nothing will answer it")
     return 0
 
 

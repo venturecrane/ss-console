@@ -42,28 +42,28 @@ _ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _WHY = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
 
 
-def set_aside_tasks(inbox: Path, job: str) -> int:
+def set_aside_tasks(inbox: Path, task: str) -> int:
     """The row's waiting tasks renamed ``closed-<name>``; how many."""
-    found = sorted(inbox.glob(f"pending-*-{job}.md")) if inbox.is_dir() else []
-    for task in found:
-        task.rename(task.with_name(f"closed-{task.name}"))
+    found = sorted(inbox.glob(f"pending-*-{task}.md")) if inbox.is_dir() else []
+    for left in found:
+        left.rename(left.with_name(f"closed-{left.name}"))
     return len(found)
 
 
-def end_row(seat: SeatCall, job: str, code: str) -> str:
+def end_row(seat: SeatCall, task: str, code: str) -> str:
     """The seat's hand-over row ended could-not when it is still open and the workspace's: ``ended``, or why not."""
-    row = seat("handover_row", {"owed_id": job})
+    row = seat("handover_row", {"owed_id": task})
     if not row.get("ok"):
         return f"left:{row.get('error') or 'unread'}"  # closed, SMD's already, or not a hand-over row
-    got = seat("handover_end", {"owed_id": job, "code": code})
+    got = seat("handover_end", {"owed_id": task, "code": code})
     return "ended" if got.get("ok") else f"not_ended:{got.get('error') or 'refused'}"
 
 
 def close(
-    job: str, *, home_root: Path, inbox: Path, why: str, seat: SeatCall | None = None, end_code: str = ""
+    task: str, *, home_root: Path, inbox: Path, why: str, seat: SeatCall | None = None, end_code: str = ""
 ) -> dict[str, object]:
     """{"help": help requests cancelled, "tasks": waiting tasks set aside, "row": what was done on the seat}."""
-    home = home_root / job
+    home = home_root / task
     cancelled = 0
     db = home / "state" / "state.db"
     if db.exists():
@@ -75,24 +75,24 @@ def close(
                         cancelled += 1
         finally:
             st.conn.close()
-    row_done = end_row(seat, job, end_code) if seat is not None and end_code else "not_asked"
-    tasks = set_aside_tasks(inbox, job)
+    row_done = end_row(seat, task, end_code) if seat is not None and end_code else "not_asked"
+    tasks = set_aside_tasks(inbox, task)
     if home.is_dir():
-        write_whole(home / "closed.json", json.dumps({"job": job, "why": why, "row": row_done, "at": time.time()}))
+        write_whole(home / "closed.json", json.dumps({"job": task, "why": why, "row": row_done, "at": time.time()}))
     drop_matter_side(home)  # the row's laid-out matter and any recipe run it kept: answered, nothing resumes them
     return {"help": cancelled, "tasks": tasks, "row": row_done}
 
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m document_deliverables.support.hand_closed")
-    ap.add_argument("job")
+    ap.add_argument("task")
     ap.add_argument("--why", required=True, help="a code, e.g. delivered_by_hand")
     ap.add_argument("--home", default=str(Path.home() / "workrunner"))
     ap.add_argument("--seat-app", default=None)
     ap.add_argument("--repo", default=str(Path.home() / "dev" / "ss-console"))
     ap.add_argument("--end-row", default="", help="a could-not code: end a hand-over row still the workspace's")
     a = ap.parse_args(argv)
-    if not _ID.match(a.job) or not _WHY.match(a.why) or (a.end_row and not _WHY.match(a.end_row)):
+    if not _ID.match(a.task) or not _WHY.match(a.why) or (a.end_row and not _WHY.match(a.end_row)):
         ap.error("the id is a 26-character ULID; --why and --end-row are lower-case codes")
     if a.end_row and not a.seat_app:
         ap.error("--end-row needs --seat-app")
@@ -100,11 +100,11 @@ def main(argv: list[str] | None = None) -> int:
     if a.seat_app:
         from document_deliverables.support.seat_calls import RealSeat
 
-        scratch = Path(a.home) / a.job / "readback"
+        scratch = Path(a.home) / a.task / "readback"
         seat = RealSeat(a.seat_app, Path(a.repo), log=lambda line: print(line, file=sys.stderr), scratch=scratch)
     inbox = Path(os.environ.get("OPS_INBOX") or Path.home() / "inbox")
-    got = close(a.job, home_root=Path(a.home), inbox=inbox, why=a.why, seat=seat, end_code=a.end_row)
-    print(f"CLOSED {a.job} help={got['help']} tasks={got['tasks']} row={got['row']}")
+    got = close(a.task, home_root=Path(a.home), inbox=inbox, why=a.why, seat=seat, end_code=a.end_row)
+    print(f"CLOSED {a.task} help={got['help']} tasks={got['tasks']} row={got['row']}")
     return 0
 
 

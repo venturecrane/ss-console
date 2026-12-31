@@ -69,10 +69,10 @@ def set_matter(seat: Seat, home: Path, row: Row, number: str, matter_id: str, sa
     if row.matter_id == matter_id and all(t["matter_id"] for t in row.raw.get("tasks") or []):
         say("That matter is already the one set on this request.")
         return True
-    got = ops.handover_matter(seat, owed_id=row.owed_id, number=number, id=matter_id)
+    got = ops.handed_matter(seat, owed_id=row.owed_id, number=number, id=matter_id)
     code = "" if got["ok"] else str(got["error"])
     if code not in NOTHING_SENT and code.partition(":")[0] in UNREACHABLE | CUT_OFF:
-        now = ops.handover_row(seat, owed_id=row.owed_id)
+        now = ops.handed_row(seat, owed_id=row.owed_id)
         on = {now["row"].get("matter_id"), *(t["matter_id"] or "" for t in now["row"]["tasks"])} if now["ok"] else {""}
         code = "" if matter_id in on and "" not in on else code
     if code:
@@ -206,7 +206,7 @@ def _paid_for(seat: Seat, home: Path, sha: str, pages: list[int], say: Say) -> d
     if not got["ok"]:
         say(f"The Operator's saved readings could not be looked up ({got['error']}): run it again later for them.")
     out = {int(n): t for n, t in (got["pages"] if got["ok"] else {}).items() if t and t.strip()}
-    store = PageStore(home.parent / PAGE_STORE, lane="drafting", read_only=True, log=lambda _: None)
+    store = PageStore(home.parent / PAGE_STORE, work_kind="drafting", read_only=True, log=lambda _: None)
     return out | {n: t for n in pages if n not in out and (t := store.any_reading(sha, n))}
 
 
@@ -245,7 +245,8 @@ def not_read(home: Path) -> list[str]:
     """Each fetched PDF with pages that hold no text, or a scan under a few words, and that nobody's reading is kept of:
     a paper can be fetched, even named as a source, and never looked at. One that cannot be opened is said too; a photo,
     which an agent opens as it is, never."""
-    out, store = list[str](), PageStore(home.parent / PAGE_STORE, lane="drafting", read_only=True, log=lambda _: None)
+    out, at = list[str](), home.parent / PAGE_STORE
+    store = PageStore(at, work_kind="drafting", read_only=True, log=lambda _: None)
     for path in sorted(p for p in (home / CASE_FILES).glob("*") if p.is_file() and b"%PDF-" in p.read_bytes()[:1024]):
         folder, sha, layers = home / PAGES / path.name.partition(" ")[0], _sha(path), _layers(path)
         kept = {p.stem for p in folder.glob("*.*") if p.suffix == PAID or _by_agent(p)}

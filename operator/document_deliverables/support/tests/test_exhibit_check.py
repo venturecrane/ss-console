@@ -62,7 +62,7 @@ def _run(home: Path, tmp_path: Path, name: str, data: bytes, message: str = "", 
         "id": "owed-1",
         "matter_id": MATTER,
         "document_class": "discovery_response",
-        "envelope": {"lane": "drafting"},
+        "envelope": {"work_kind": "drafting"},
     }
     result_check.run(home, row, result)
     return json.loads((home / result_check.CHECK_JSON).read_text())

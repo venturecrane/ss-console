@@ -188,7 +188,7 @@ const NOT_CHECKS = [
   'README.md',
   'operator/contracts/work-kinds.yaml',
   'operator/contracts/seat-config-callers.json',
-  'operator/runners/tasks/tests/test_lane_goldens.py',
+  'operator/runners/tasks/tests/test_work_kind_goldens.py',
   'operator/hermes-smd-overlay/tests/decisions/goldens/existing/test_act_delivery.json',
   'scripts/tier.mjs',
 ]
@@ -286,7 +286,7 @@ describe("a change to a lane prints that lane's open miss causes", () => {
   it('the list of kinds is the one operator/contracts/work-kinds.yaml names', async () => {
     const { WORK_KINDS } = await import('../scripts/tier.mjs')
     const yaml = readFileSync(resolve(ROOT, 'operator/contracts/work-kinds.yaml'), 'utf8')
-    const body = yaml.slice(yaml.indexOf('\nlanes:\n'))
+    const body = yaml.slice(yaml.indexOf('\nwork_kinds:\n'))
     const named = [...body.matchAll(/^ {2}([a-z_]+):$/gm)].map((m) => m[1])
     expect([...WORK_KINDS].sort()).toEqual(named.sort())
   })
@@ -301,9 +301,9 @@ describe("a change to a lane prints that lane's open miss causes", () => {
         'operator/templates/demand/letter.md',
       ])
     ).toEqual(['demand', 'drafting', 'litigation', 'records'])
-    expect(workKindsOf(['operator/runners/tasks/tasks/library_setup/job.py', 'docs/x.md'])).toEqual(
-      []
-    )
+    expect(
+      workKindsOf(['operator/runners/tasks/tasks/library_setup/task.py', 'docs/x.md'])
+    ).toEqual([])
   })
 
   it('prints each cause with its replay, after every other line', () => {

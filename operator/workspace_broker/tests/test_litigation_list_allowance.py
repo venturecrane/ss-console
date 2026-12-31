@@ -219,6 +219,6 @@ def test_only_root_may_mark_a_list_quoted_and_the_mark_rides_the_row(tmp_path):
     assert bad["accepted"] is False and "over_allowance_ref" in bad["reason"]
     ok = _submit(broker, uid=0, pid=1, over_allowance_ref=VFY)
     assert ok["accepted"] is True
-    assert ledger.read(ok["job_id"])["over_allowance_ref"] == VFY
-    queued = (tmp_path / "queue" / f"{ok['job_id']}.json").read_text()
+    assert ledger.read(ok["task_id"])["over_allowance_ref"] == VFY
+    queued = (tmp_path / "queue" / f"{ok['task_id']}.json").read_text()
     assert "over_allowance_ref" not in queued  # the runner's job file is unchanged

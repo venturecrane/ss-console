@@ -48,7 +48,7 @@ from host_matrix_kit import (
     seed_random,
     serve,
 )
-from host_matrix_lanes import remove
+from host_matrix_work_kinds import remove
 
 OLD_ENV = "TASKS_CROSS_VERSION_OLD"
 #: The lanes checked (comma-separated); unset, every lane in ``WORK_KINDS``.
@@ -138,7 +138,7 @@ class CrossRun(Run):
         self.proc = subprocess.Popen(  # noqa: S603 - this tree's own worker, over a fixed argv
             [sys.executable, str(WORKER)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=env
         )
-        init = {"root": str(self.seat.root), "sock_dir": str(self.seat.sock_dir), "lane": self.lane_name,
+        init = {"root": str(self.seat.root), "sock_dir": str(self.seat.sock_dir), "work_kind": self.work_kind_name,
                 "slug": SLUG, "now": self.seat.clock()}  # fmt: skip
         self._send(init)
         self.worker = worker
@@ -170,7 +170,7 @@ class CrossRun(Run):
             self._start(worker)
         # The Machine-stop cell sets ``stopping`` to its child-under-way test
         # (a function of the run dir), then back to a constant False.
-        names = getattr(getattr(self.lane.stopping, "__code__", None), "co_names", ())
+        names = getattr(getattr(self.work_kind.stopping, "__code__", None), "co_names", ())
         self._send({"now": self.seat.clock(), "ending": self.launches.ending, "stopping": "glob" in names})
         reply = self._reply()
         self.launches.rows.extend(reply["launches"])

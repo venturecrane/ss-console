@@ -101,14 +101,14 @@ def _file(data: bytes, name: str = "Letter.docx", base: bytes | None = None) -> 
 def _run(home: Path, files: list[File], reader: Reader, good: dict[str, list[Any]] | None = None,
          bases: dict[str, bytes] | None = None, **kw: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:  # fmt: skip
     saved = Saved(home, prepared(home))
-    row = {"id": "owed-7", **({"envelope": {"lane": lane}} if (lane := kw.pop("lane", "")) else {})}
+    row = {"id": "owed-7", **({"envelope": {"work_kind": work_kind}} if (work_kind := kw.pop("work_kind", "")) else {})}
     return rv.check(home, row, {}, files, saved, good or {}, bases or {}, replay=kw.pop("replay", False),
                     read=reader, **kw)  # fmt: skip
 
 
 def _run_chron(*a: Any, **kw: Any) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
     """The reading alone, as a chronology gets it: verify_carried holds no chronology to a declared source."""
-    return _run(*a, lane="medchron", **kw)
+    return _run(*a, work_kind="medchron", **kw)
 
 
 def _differs_on(word: str, part: str) -> Any:
@@ -675,7 +675,7 @@ def test_an_amount_with_a_source_or_from_the_request_or_in_a_chronology_is_not_s
     bare = {"bills": [BILL]}
     again = rv.check(home, {"id": "owed-7"}, {}, [_file(letter)], saved, bare, {}, replay=False, read=Reader())[0]
     assert [f["code"] for f in again] == ["amount_has_no_source"]
-    chron = {"id": "owed-7", "envelope": {"lane": "medchron"}}
+    chron = {"id": "owed-7", "envelope": {"work_kind": "medchron"}}
     assert rv.check(home, chron, {}, [_file(letter)], saved, bare, {}, replay=False, read=Reader())[0] == []
 
 
@@ -711,7 +711,7 @@ def test_a_measurement_is_no_dollar_amount_and_a_bare_cell_figure_is(tmp_path: P
     assert [f["code"] for f in _run(home, [_file(cell)], Reader(), quoted)[0]] == ["amount_has_no_source"]
 
 
-def test_a_file_the_chronology_bar_matched_is_not_held_whatever_its_rows_lane(tmp_path: Path) -> None:
+def test_a_file_the_chronology_bar_matched_is_not_held_whatever_its_rows_work_kind(tmp_path: Path) -> None:
     home = _home(tmp_path, {BILLS: ["Cover.", "Index.", BILL_PAGE]})
     f = _file(_doc(*FILLER, "Valley Imaging charged $9,999.00 for the scan."))
     assert [x["code"] for x in _run(home, [f], Reader())[0]] == ["amount_has_no_source"]

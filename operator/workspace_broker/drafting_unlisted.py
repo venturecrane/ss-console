@@ -18,7 +18,7 @@ import sqlite3
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from . import handover, task_intake
+from . import handed, task_intake
 from .audit_ledger import _iso_utc
 from .drafting_ledger import CLASS_LABEL, DOCUMENT_CLASSES
 
@@ -50,7 +50,7 @@ def unlisted(raw: Any) -> tuple[Any, bool]:
     the envelope check answers it as before."""
     if not isinstance(raw, dict) or "document_class" not in raw or raw["document_class"] in DOCUMENT_CLASSES:
         return raw, False
-    if handover.REQUEST not in handover.switched_on():
+    if handed.REQUEST not in handed.switched_on():
         return raw, False  # as before 2026-12-23, word for word
     if named := listed_class(raw["document_class"]):
         return {**raw, "document_class": named}, False
@@ -123,7 +123,7 @@ def switched_off(db_path: str | None, envelope: dict[str, Any], enabled: Any) ->
     klass = envelope["document_class"]
     if not klass or klass in enabled:
         return None
-    if handover.REQUEST in handover.switched_on():  # only where a class-less ask can follow; elsewhere as before
+    if handed.REQUEST in handed.switched_on():  # only where a class-less ask can follow; elsewhere as before
         class_refused(db_path, str(envelope["request_ref"]), klass)
     label = CLASS_LABEL[klass]
     return f"{label[0].upper()}{label[1:]} isn't switched on for your firm; nothing was queued", klass

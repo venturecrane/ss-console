@@ -11,7 +11,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from litigation_testkit import M1, LitSeat, ScriptedLit, good_result, make_inputs, make_job, matter_docs
+from litigation_testkit import M1, LitSeat, ScriptedLit, good_result, make_inputs, make_task, matter_docs
 from tasks.litigation import read, vocab
 from tasks.litigation.run import LitigationRun
 from tasks.litigation.tools import MatterContext, ReadIncomplete, run_loop
@@ -159,9 +159,9 @@ def test_verdicts_overturn_add_and_mark_unclear(tmp_path):
     assert [x["path"] for x in log] == ["defendants[Delta Example].served", "defendants[Zeta Example]", "case_status"]
 
 
-def _run(tmp_path, client, seat, job="job", job_id="01KTJ0BX0000000000000000AA"):
+def _run(tmp_path, client, seat, task="job", task_id="01KTJ0BX0000000000000000AA"):
     return LitigationRun(
-        make_job(tmp_path / job, job_id=job_id),
+        make_task(tmp_path / task, task_id=task_id),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -184,7 +184,7 @@ def test_an_unresolved_settlement_hit_holds_and_a_resolved_one_delivers(tmp_path
     docs = matter_docs() + [("f-s1", "Notice of settlement.eml", _settle_mail(), "2026-09-20T09:00:00")]
     v = _run(tmp_path, ScriptedLit(), LitSeat({M1: docs})).run()
     assert v.verdict == "held" and "settlement-scan hit not resolved" in v.reason
-    v2 = _run(tmp_path, ScriptedLit(resolve_hits=True), LitSeat({M1: docs}), job="j2").run()
+    v2 = _run(tmp_path, ScriptedLit(resolve_hits=True), LitSeat({M1: docs}), task="j2").run()
     assert v2.verdict == "delivered", v2.reason
 
 
@@ -210,7 +210,7 @@ def test_an_update_puts_back_a_value_no_arrived_document_carries(tmp_path):
         values["complaint_filed"]["date"] = "2026-03-01"  # same complaint, a different reading
         return values
 
-    v = _run(tmp_path, ScriptedLit(update_fn=drift), seat, job="j2", job_id="01KTJ0BX0000000000000000BB").run()
+    v = _run(tmp_path, ScriptedLit(update_fn=drift), seat, task="j2", task_id="01KTJ0BX0000000000000000BB").run()
     # The update read is handed only the arrived proof of service; a changed
     # complaint date cites the old complaint, so code puts it back before any
     # check runs and the list delivers with the value the firm already has.

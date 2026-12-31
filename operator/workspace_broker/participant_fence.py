@@ -108,25 +108,25 @@ _SKILL_SLUG = re.compile(r"^[a-z0-9][a-z0-9-]{0,79}$")
 
 MESSAGE_KINDS = ("graph_message", "agentmail_message")
 TASK_KINDS = (
-    "medchron_job",
-    "demand_job",
-    "drafting_job",
-    "litigation_job",
-    "negotiation_job",
-    "note_job",
+    "medchron_task",
+    "demand_task",
+    "drafting_task",
+    "litigation_task",
+    "negotiation_task",
+    "note_task",
 )
 RULE_KIND = "rule"
 ANCHOR_KINDS = (*MESSAGE_KINDS, *TASK_KINDS, RULE_KIND)
 _ANCHOR_FIELD = {
     "graph_message": "graph_message_id",
     "agentmail_message": "message_id",
-    "medchron_job": "job_id",
-    "demand_job": "job_id",
-    "drafting_job": "job_id",
-    "litigation_job": "job_id",
-    "negotiation_job": "job_id",
+    "medchron_task": "task_id",
+    "demand_task": "task_id",
+    "drafting_task": "task_id",
+    "litigation_task": "task_id",
+    "negotiation_task": "task_id",
     # An SMD note (note_verbs.py): its request email is the colleague's own.
-    "note_job": "job_id",
+    "note_task": "task_id",
     RULE_KIND: "proposal_id",
 }
 _ANCHOR_ID = re.compile(r"^[A-Za-z0-9=_.@<>+:-]{1,512}$")

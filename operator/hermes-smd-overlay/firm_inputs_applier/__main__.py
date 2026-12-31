@@ -32,7 +32,7 @@ from firm_inputs_applier.applier import (
     DEFAULT_STATE_DIR,
     DEFAULT_VALIDATOR_PYTHON,
     FirmInputsApplier,
-    authored_lanes,
+    authored_work_kinds,
 )
 
 logger = logging.getLogger("firm_inputs_applier")
@@ -53,7 +53,7 @@ class FirmInputsPollLoop:
         logger.info(
             "firm_inputs_applier: poll loop started (slug=%s lanes=%s interval=%ss)",
             self.applier.slug,
-            ",".join(work_kind.name for work_kind in self.applier.lanes) or "none",
+            ",".join(lane.name for lane in self.applier.lanes) or "none",
             self.poll_seconds,
         )
         while not stop():
@@ -103,7 +103,7 @@ def build_loop(*, with_audit: bool = True) -> FirmInputsPollLoop:
         s3_client=s3,
         bucket=bucket,
         slug=slug,
-        lanes=authored_lanes(os.environ.get("SMD_AUTHORED_KINDS")),
+        lanes=authored_work_kinds(os.environ.get("SMD_AUTHORED_KINDS")),
         config_dir=Path(os.environ.get("SMD_FIRM_INPUTS_CONFIG_DIR") or DEFAULT_CONFIG_DIR),
         state_dir=Path(os.environ.get("SMD_FIRM_INPUTS_STATE_DIR") or DEFAULT_STATE_DIR),
         lane_state_dir=Path(os.environ.get("SMD_KIND_INPUTS_STATE_DIR") or DEFAULT_LANE_STATE_DIR),

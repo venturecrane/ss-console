@@ -65,7 +65,7 @@ if ceiling:
     from document_deliverables.runs.core import kept
     kept.MAX_WORK_FILE_BYTES = ceiling
 
-def job(task):
+def run(task):
     with (tmp / "runs.txt").open("a") as fh:
         fh.write("run\\n")
     (Path(task["out_dir"]) / "answer.txt").write_text("done")
@@ -74,7 +74,7 @@ def job(task):
     return WorkerReply(ok=True, usage_micros=250)
 
 ports = standin_ports(tmp / "standins.db", clock=SystemClock())
-ports.worker = StandinWorker(job)
+ports.worker = StandinWorker(run)
 st = store.Store(tmp / "state.db")
 registry = Registry([tmp / "kinds"])
 if not st.conn.execute("SELECT 1 FROM jobs").fetchone():
@@ -82,13 +82,13 @@ if not st.conn.execute("SELECT 1 FROM jobs").fetchone():
 runner = Runner(Runtime(st, registry, ports, tmp), slots=1)
 runner.start()
 end = time.monotonic() + 60
-while time.monotonic() < end and str(store.job(st.conn, 1)["state"]) in ("queued", "running"):
+while time.monotonic() < end and str(store.task(st.conn, 1)["state"]) in ("queued", "running"):
     runner.tick()
     if runner.sessions:
         runner.wait_io(0.05)
 runner.close()
 row = st.conn.execute("SELECT result_json FROM step_results WHERE job_id = 1").fetchone()
-print(json.dumps({"state": str(store.job(st.conn, 1)["state"]), "result": json.loads(row[0]) if row else None}))
+print(json.dumps({"state": str(store.task(st.conn, 1)["state"]), "result": json.loads(row[0]) if row else None}))
 """
 
 
@@ -196,33 +196,33 @@ def test_a_step_a_helper_cleared_asks_a_new_work_run_not_the_settled_one(tmp_pat
     (tmp_path / "kinds" / "cleared_work" / "plugin.py").write_text(CLEARED_PLUGIN)
     runs: list[int] = []
 
-    def job(task: WorkTask) -> WorkerReply:  # the first run leaves the step undone; a second, new run does it
+    def run(task: WorkTask) -> WorkerReply:  # the first run leaves the step undone; a second, new run does it
         runs.append(1)
         return WorkerReply(ok=True, result={"done": len(runs) > 1, "run": len(runs)}, usage_micros=10)
 
     ports = standin_ports(tmp_path / "standins.db", clock=SystemClock())
-    ports.worker = StandinWorker(job)
+    ports.worker = StandinWorker(run)
     st = store.Store(tmp_path / "state.db")
     registry = Registry([tmp_path / "kinds"])
     now = SystemClock().now()
-    job_id = intake.submit(st, registry, kind="cleared_work", inputs={}, routine_id="r", reply_to=None, now=now)
+    task_id = intake.submit(st, registry, kind="cleared_work", inputs={}, routine_id="r", reply_to=None, now=now)
     runner = Runner(Runtime(st, registry, ports, tmp_path), slots=1)
     runner.start()
 
     def drive() -> str:
         end = time.monotonic() + 30
         runner.tick()  # applies a signal received since the last drive
-        while time.monotonic() < end and str(store.job(st.conn, job_id)["state"]) in ("queued", "running"):
+        while time.monotonic() < end and str(store.task(st.conn, task_id)["state"]) in ("queued", "running"):
             runner.tick()
             if runner.sessions:
                 runner.wait_io(0.05)
-        return str(store.job(st.conn, job_id)["state"])
+        return str(store.task(st.conn, task_id)["state"])
 
     try:
         assert drive() == "waiting_help" and len(runs) == 1
-        help_id = int(st.conn.execute("SELECT id FROM help_requests WHERE job_id = ?", (job_id,)).fetchone()[0])
+        help_id = int(st.conn.execute("SELECT id FROM help_requests WHERE job_id = ?", (task_id,)).fetchone()[0])
         payload = {"type": "help_clear", "clearance": "try again", "help": help_id}
-        signals.receive(st, job_id=job_id, idem_key="clear-1", payload=payload, now=SystemClock().now())
+        signals.receive(st, task_id=task_id, idem_key="clear-1", payload=payload, now=SystemClock().now())
         assert drive() == "finished"
     finally:
         runner.close()

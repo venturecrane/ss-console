@@ -92,7 +92,7 @@ def test_a_held_task_of_version_one_resumes_unless_it_stood_past_whose(tmp_path:
         conn.execute("UPDATE jobs SET kind_version = 1 WHERE id = ?", (task_id,))
         for step in done:
             conn.execute(
-                "INSERT INTO step_results (job_id, step, input_hash, generation, result_json, result_hash, source, "
+                "INSERT INTO step_results (task_id, step, input_hash, generation, result_json, result_hash, source, "
                 "committed_at) VALUES (?, ?, 'h', 1, '{}', 'r', 'step', 0)",
                 (task_id, step),
             )

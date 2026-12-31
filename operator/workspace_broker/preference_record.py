@@ -66,8 +66,8 @@ except ImportError:  # pragma: no cover - the jobs runner's venv
     from tasks import wording_rules_store  # pyright: ignore[reportMissingImports]
 
 from . import (
-    handover_mail,
-    handover_return,
+    handed_mail,
+    handed_return,
     preference_marker,
     rule_record_verbs,
     rule_record_words,
@@ -131,7 +131,7 @@ def _refused(reason: str, technical: bool = False) -> dict[str, Any]:
 
 def _row(db_path: str, owed_id: str) -> dict[str, Any]:
     """The hand-over row's request email and thread, open or delivered."""
-    conn = handover_return._connect(db_path)
+    conn = handed_return._connect(db_path)
     try:
         row = conn.execute(
             "SELECT request_graph_id, conversation_id, claimed_at FROM smd_owed WHERE id = ? AND reason != ''",
@@ -148,8 +148,8 @@ def _theirs(broker: BrokerContext, row: dict[str, Any]) -> tuple[str, list[str]]
     """(the requester, the Graph ids of their messages in the thread up to the claim, the request first)."""
     if broker.msgraph is None:
         raise RecordRefused("this seat has no Graph mailbox to read the request from")
-    until = handover_mail._iso(row["claimed_at"])
-    thread = handover_mail.thread(broker.msgraph, row["conversation_id"], until)
+    until = handed_mail._iso(row["claimed_at"])
+    thread = handed_mail.thread(broker.msgraph, row["conversation_id"], until)
     request = next((m for m in thread if m["graph_message_id"] == row["request_graph_id"]), None)
     if request is None or request["ours"]:
         raise RecordRefused("the request email is not in its thread")

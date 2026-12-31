@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from bin.lib import seat_names
 from negotiation_ws_kit import both, event
 
 OLD_ENV = "TASKS_CROSS_VERSION_AS_RELEASED"
@@ -114,10 +115,15 @@ class Pair:
         return json.loads(out) if out.strip() else None
 
     def _call(self, which: str, op: str, args: dict[str, Any]) -> dict[str, Any]:
+        before = self.workspace == OLD != NEW and which == "adapter"  # what its own code calls the task it asks about
+        if before and "task" in args:
+            args = {("job" if key == "task" else key): value for key, value in args.items()}
         argv = [sys.executable, "-c", CALL, which, str(self.workspace.parent), op, json.dumps(args)]
         got = json.loads(self._run(argv, self.workspace).splitlines()[-1])
         print(op, got)
-        return got
+        return (
+            seat_names.known_fields({("task" if key == "job" else key): v for key, v in got.items()}) if before else got
+        )
 
     def ask(self, op: str, **args: Any) -> dict[str, Any]:
         return self._call("adapter", op, args)
@@ -161,14 +167,14 @@ def test_work_under_way_is_finished_once(tmp_path: Path, case: str, reply_lost: 
     pair.now(*begun)
     ids = pair.on_seat("seed")
     slot, owed = ids["slot"], ids["owed"]
-    assert pair.ask("negotiation_envelope", job=slot)["ok"]
-    assert pair.ask("negotiation_take", job=slot)["ok"]
-    plan = pair.ask("negotiation_plan", job=slot)
+    assert pair.ask("negotiation_envelope", task=slot)["ok"]
+    assert pair.ask("negotiation_take", task=slot)["ok"]
+    plan = pair.ask("negotiation_plan", task=slot)
     assert [d["file_id"] for d in plan["documents"]] == ["f1"], plan
     record = _record(slot, plan)
-    dry = pair.ask("negotiation_enter", job=slot, record=record, confirm=None)
+    dry = pair.ask("negotiation_enter", task=slot, record=record, confirm=None)
     assert dry["ok"], dry
-    entry = {"job": slot, "record": record, "confirm": dry["digest"], "plan": dry["plan"]}
+    entry = {"task": slot, "record": record, "confirm": dry["digest"], "plan": dry["plan"]}
     assert pair.request("handover_row", owed_id=owed)["row"]["id"] == owed
     reply = {"record": {"owed_id": owed, "form": "answer", "files": [], "message": "The opposition is due March 3."}}
     pair.on_seat("break")
@@ -180,14 +186,14 @@ def test_work_under_way_is_finished_once(tmp_path: Path, case: str, reply_lost: 
 
     pair.now(*finished)
     pair.on_seat("mend")
-    assert pair.ask("negotiation_state", job=slot)["state"] == "running"
-    assert pair.ask("negotiation_envelope", job=slot)["ok"]
+    assert pair.ask("negotiation_state", task=slot)["state"] == "running"
+    assert pair.ask("negotiation_envelope", task=slot)["ok"]
     assert pair.on_seat("states") == [[slot, "running"]]
     assert pair.ask("negotiation_enter", **entry)["ok"]
     assert (pair.request("handover_deliver", **reply)["reply"] == "sent") is not reply_lost
 
     pair.now(*asked_again)
-    assert pair.ask("negotiation_state", job=slot)["state"] == "delivered"
+    assert pair.ask("negotiation_state", task=slot)["state"] == "delivered"
     assert pair.ask("negotiation_enter", **entry) == {"ok": True, "error": "already_delivered"}
     assert pair.request("handover_deliver", **reply)["reply"] != "sent"
     seen = pair.on_seat("seen", slot)
@@ -211,19 +217,19 @@ def test_every_other_kind_is_held_given_back_and_ended(tmp_path: Path, case: str
     pair.now(*begun)  # a table made since the last start is under its other name from the next one
     waiting = states()
     for op, task in kinds.items():
-        assert pair.ask(f"{op}_take", job=task)["ok"]
-        assert pair.ask(f"{op}_progress", job=task, marker="reading", cents=40)["ok"]
+        assert pair.ask(f"{op}_take", task=task)["ok"]
+        assert pair.ask(f"{op}_progress", task=task, marker="reading", cents=40)["ok"]
 
     pair.now(*carried_on)
     assert set(states().values()) == {"running"}
     for op, task in kinds.items():
-        assert pair.ask(f"{op}_envelope", job=task)["job"]["job_id"] == task
-        assert pair.ask(f"{op}_release", job=task)["ok"]
+        assert pair.ask(f"{op}_envelope", task=task)["task"]["task_id"] == task
+        assert pair.ask(f"{op}_release", task=task)["ok"]
     assert states() == waiting
 
     pair.now(*ended)
     for op, task in kinds.items():
-        assert pair.ask(f"{op}_take", job=task)["ok"]
-        assert pair.ask(f"{op}_end", job=task, code="no_capacity", cents=60)["ok"]
-        assert not pair.ask(f"{op}_take", job=task)["ok"]
+        assert pair.ask(f"{op}_take", task=task)["ok"]
+        assert pair.ask(f"{op}_end", task=task, code="no_capacity", cents=60)["ok"]
+        assert not pair.ask(f"{op}_take", task=task)["ok"]
     assert set(states().values()) == {"failed"}

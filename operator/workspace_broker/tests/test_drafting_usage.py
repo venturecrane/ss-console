@@ -42,7 +42,7 @@ def owe(
     seat: Path, rid: str, *work_kinds: str, claimed: str = IN, thread: str = "", klass: str = "", **more: Any
 ) -> None:
     """The seat's own row of a request."""
-    tasks = [{"id": str(n), "lane": kind, "matter_id": None, "envelope": {}} for n, kind in enumerate(work_kinds)]
+    tasks = [{"id": str(n), "work_kind": kind, "matter_id": None, "envelope": {}} for n, kind in enumerate(work_kinds)]
     row = {"id": rid, "created_at": claimed, "kind": "job_request", "request_ref": f"<{rid}@firm.example>",
            "envelope_json": both_names.stored_json({"tasks": tasks}), "claimed_at": claimed, "conversation_id": thread,
            "document_class": klass, "taker": "workspace", "reason": "request", **more}  # fmt: skip

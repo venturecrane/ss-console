@@ -36,6 +36,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from records_contract import both_names
+
 from shared import firm_captions, inbound, msgraph_broker
 from shared.turn_sources import (
     HANDOFF_SENDER,
@@ -80,8 +82,8 @@ MODE_NEW_MESSAGE = "new_message"
 _WORD_OF_KIND = {kind: word for word, kind in _TASK_KIND.items()}
 
 
-def _new_message_key(kind: str, job_id: str) -> str:
-    return f"{_WORD_OF_KIND[kind]}-scheduled:{job_id}"
+def _new_message_key(kind: str, task_id: str) -> str:
+    return f"{_WORD_OF_KIND[kind]}-scheduled:{task_id}"
 
 
 def _label(kind: str) -> str:
@@ -99,7 +101,10 @@ class Binding:
     graph_message_id: str
 
     def as_request(self) -> dict[str, str]:
-        return dict(self.request)
+        """What the reply is tied to, by today's names: a binding's id is always a task's, whatever its shape."""
+        said = both_names.binding(dict(self.request))
+        was = both_names.FIELDS["task_id"]
+        return {"task_id" if key == was else key: value for key, value in said.items()}
 
     def origin(self) -> inbound.InboundOrigin:
         """The bound email as the relay's recipient-lock anchor."""
@@ -151,21 +156,21 @@ def _request_from_args(args: dict[str, Any]) -> dict[str, str] | str:
     the session's own wake does not name."""
     given = {
         k: str(args.get(k) or "").strip()
-        for k in ("job_id", "graph_message_id", "internet_message_id")
+        for k in ("task_id", "graph_message_id", "internet_message_id")
         if str(args.get(k) or "").strip()
     }
     if len(given) != 1:
-        return "name exactly one of job_id, graph_message_id or internet_message_id"
+        return "name exactly one of task_id, graph_message_id or internet_message_id"
     ((field, value),) = given.items()
-    if field == "job_id":
-        kind = TURN_SOURCES.kind_of_task(value) or "demand_job"
-        return {"kind": kind, "job_id": value}
+    if field == "task_id":
+        kind = TURN_SOURCES.kind_of_task(value) or "demand_task"
+        return {"kind": kind, "task_id": value}
     return {"kind": "message", field: value}
 
 
 def handle_tool(args: dict[str, Any], **_: Any) -> str:
     """``reply_bind``: ask the broker; return its verdict as the tool result."""
-    req = _request_from_args(args if isinstance(args, dict) else {})
+    req = _request_from_args(both_names.fields(args) if isinstance(args, dict) else {})
     if isinstance(req, str):
         return json.dumps({"bound": False, "reason": req})
     try:
@@ -262,12 +267,12 @@ def record_from_result(
         return _refused(
             "only a job's completion wake or a scheduled turn may bind a reply; this turn is neither"
         )
-    wake_kind = TURN_SOURCES.job_kind(session_id) if source[0] == "handoff" else ""
+    wake_kind = TURN_SOURCES.task_kind(session_id) if source[0] == "handoff" else ""
     if source[0] == "handoff" and source[1] and req.get("kind") not in TASK_KINDS:
         # A job's wake answers through the job's own binding only: the request
         # email already had its acknowledgment (2026-10-06 practice job).
         return _refused(
-            f"this is {_label(wake_kind)} {source[1]}'s wake; bind with job_id={source[1]}, "
+            f"this is {_label(wake_kind)} {source[1]}'s wake; bind with task_id={source[1]}, "
             "never the email's id"
         )
     if req.get("kind") in TASK_KINDS:
@@ -276,7 +281,7 @@ def record_from_result(
                 f"a {_label(str(req.get('kind')))}'s reply binds only from that job's own "
                 "completion wake"
             )
-        if req.get("job_id") != source[1] or req.get("kind") != wake_kind:
+        if req.get("task_id") != source[1] or req.get("kind") != wake_kind:
             return _refused(
                 f"this wake is for {_label(wake_kind)} {source[1]}; it cannot answer another job"
             )
@@ -316,7 +321,7 @@ def record_from_result(
 TOOL_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
-        "job_id": {
+        "task_id": {
             "type": "string",
             "description": (
                 "A demand, drafting, chronology, litigation, negotiation or note job's id, "
@@ -343,9 +348,9 @@ TOOL_DESCRIPTION = (
     "wake, a scheduled one-off). Name the email, never a person: the broker finds it in the "
     "operator mailbox, checks its sender may be replied to and that it has had no reply, and "
     "answers with that sender. Then draft one reply with create_draft to that sender; it goes out "
-    "in that email's thread, once. Pass exactly one of job_id, graph_message_id, internet_message_id. "
+    "in that email's thread, once. Pass exactly one of task_id, graph_message_id, internet_message_id. "
     "A scheduled wake (a litigation run, a negotiation notice, a new-message note) binds by its "
-    "job_id too: the broker answers with a NEW message to the recipient it sets instead of a "
+    "task_id too: the broker answers with a NEW message to the recipient it sets instead of a "
     "thread."
 )
 
@@ -362,7 +367,7 @@ def wake_send_refusal(session_id: str, tool_name: str, args: Any = None) -> str 
     source = TURN_SOURCES.source(session_id) if session_id else None
     if source is None or source[0] != "handoff" or not source[1]:
         return None
-    label = _label(TURN_SOURCES.job_kind(session_id))
+    label = _label(TURN_SOURCES.task_kind(session_id))
     if tool_name == TOOL_NAME:
         # Refused BEFORE the broker is asked (a live demand job, 2026-10-06): a bind by
         # the email's id reached the broker, which refused it as already
@@ -372,9 +377,9 @@ def wake_send_refusal(session_id: str, tool_name: str, args: Any = None) -> str 
         by_email = any(
             str(a.get(k) or "").strip() for k in ("graph_message_id", "internet_message_id")
         )
-        other_task = str(a.get("job_id") or "").strip() not in ("", source[1])
+        other_task = str(a.get("task_id") or "").strip() not in ("", source[1])
         if by_email or other_task:
-            return f"this is {label} {source[1]}'s wake; call reply_bind with job_id={source[1]}"
+            return f"this is {label} {source[1]}'s wake; call reply_bind with task_id={source[1]}"
         return None
     from shared.action_classes import ActionClass, classify_tool
 
@@ -386,7 +391,7 @@ def wake_send_refusal(session_id: str, tool_name: str, args: Any = None) -> str 
     if tool_name in WAKE_FORBIDDEN_TOOLS or sends or cls is ActionClass.REFUSED:
         return (
             f"{tool_name} refused: this is {label} {source[1]}'s completion wake, and its only "
-            "channel is the bound message (reply_bind with job_id, then create_draft). "
+            "channel is the bound message (reply_bind with task_id, then create_draft). "
             "If the bind was refused, send nothing to anyone and end the turn stating the refusal."
         )
     return None

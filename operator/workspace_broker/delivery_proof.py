@@ -65,7 +65,7 @@ CODES = frozenset(
         "limit_held",
         "identity_held",
         "repair_unconverged",
-        "job_stopped",
+        "task_stopped",
         "library_edit_refused",
         "layout_rule_unplaced",
         "spend_unrecorded",
@@ -80,13 +80,13 @@ CODES = frozenset(
 )
 REPLY_KINDS = frozenset(
     {
-        "demand_job",
-        "drafting_job",
-        "handover_job",
-        "litigation_job",
-        "medchron_job",
-        "negotiation_job",
-        "note_job",
+        "demand_task",
+        "drafting_task",
+        "handed_task",
+        "litigation_task",
+        "medchron_task",
+        "negotiation_task",
+        "note_task",
     }
 )
 _IDENT = re.compile(r"^[0-9A-Za-z_-]{1,64}$")
@@ -104,19 +104,19 @@ def _ident(request: dict[str, Any], field: str) -> str:
 
 
 def append_alert(
-    broker: BrokerContext, *, lane: str, job_id: str, code: str, attempt: int = 1, detail: str = ""
+    broker: BrokerContext, *, work_kind: str, task_id: str, code: str, attempt: int = 1, detail: str = ""
 ) -> str:
     """Write one DELIVERY_PROOF_FAILED row; returns its id ("" without a ledger).
     Also the broker's own entry point (a bound reply its send could not find)."""
-    if lane not in WORK_KINDS:
+    if work_kind not in WORK_KINDS:
         raise ValueError(f"lane must be one of {sorted(WORK_KINDS)}")
     if code not in CODES:
         raise ValueError(f"code must be one of {sorted(CODES)}")
     if broker.ledger is None:
         return ""
     meta = {
-        "lane": lane,
-        "job_id": job_id,
+        "work_kind": work_kind,
+        "task_id": task_id,
         "attempt": int(attempt),
         "code": code,
         "detail": str(detail or "")[:DETAIL_MAX],
@@ -139,8 +139,8 @@ def alert_verb(
         raise ValueError("attempt must be a positive integer")
     row_id = append_alert(
         broker,
-        lane=str(request.get("lane") or ""),
-        job_id=_ident(request, "job_id"),
+        work_kind=str(request.get("work_kind") or ""),
+        task_id=_ident(request, "task_id"),
         code=str(request.get("code") or ""),
         attempt=attempt,
         detail=str(request.get("detail") or ""),
@@ -173,7 +173,7 @@ def record_verb(
     on (the far end re-read by id, size and hash; the review's status) and what
     the review cost. The ledger row says delivered; this row says why that is
     believed."""
-    work_kind = str(request.get("lane") or "")
+    work_kind = str(request.get("work_kind") or "")
     if work_kind not in WORK_KINDS:
         raise ValueError(f"lane must be one of {sorted(WORK_KINDS)}")
     review = str(request.get("review") or "")
@@ -187,8 +187,8 @@ def record_verb(
         raise ValueError("attempt must be a positive integer")
     rows = request.get("rows", 0)
     meta = {
-        "lane": work_kind,
-        "job_id": _ident(request, "job_id"),
+        "work_kind": work_kind,
+        "task_id": _ident(request, "task_id"),
         "attempt": attempt,
         "review": review,
         "review_cents": cents,
@@ -262,7 +262,7 @@ def reply_status_verb(
     kind = str(request.get("kind") or "")
     if kind not in REPLY_KINDS:
         raise ValueError(f"kind must be one of {sorted(REPLY_KINDS)}")
-    ident = _ident(request, "job_id")
+    ident = _ident(request, "task_id")
     out: dict[str, Any] = {
         "ok": True,
         "replies": reply_rows(str(broker.audit_db_path), kind, ident),
@@ -326,7 +326,7 @@ def sends_to(db_path: str, requester: str, since: str) -> int:
 #: The holds stamped with one wake, its kind and its id under either spelling.
 _HOLDS_SQL = (
     "SELECT COUNT(*) FROM audit_log WHERE action_type='REPLY_HELD' "  # noqa: S608 - the names are the contract's own
-    f"AND json_extract(metadata,'$.wake_kind') IN (?, ?) AND {both_names.sql('wake_job_id')} = ? "
+    f"AND json_extract(metadata,'$.wake_kind') IN (?, ?) AND {both_names.sql('wake_task_id')} = ? "
     "AND coalesce(json_extract(metadata,'$.held_for_release'), 0) = 0 "
     "AND substr(ts,1,19) >= substr(?,1,19)"
 )

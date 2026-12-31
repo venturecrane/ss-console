@@ -55,7 +55,7 @@ from typing import Any
 
 from records_contract import both_names
 
-from . import handover, task_intake, rule_said, smd_owed
+from . import handed, task_intake, rule_said, smd_owed
 
 logger = logging.getLogger(__name__)
 
@@ -90,7 +90,7 @@ def _holding_row(conn: sqlite3.Connection, request_ref: str) -> sqlite3.Row | No
     rows = conn.execute(
         "SELECT id, kind, request_ref, envelope_json, reason FROM smd_owed"
         " WHERE taker = ? AND reason != '' AND closed_at IS NULL ORDER BY created_at",
-        (handover.TAKER_WORKSPACE,),
+        (handed.TAKER_WORKSPACE,),
     ).fetchall()
     return next((row for row in rows if task_intake._holds(row, request_ref)), None)
 
@@ -103,7 +103,7 @@ def _change(db_path: str | None, request_ref: str, edit: Any, *, switch: bool = 
     """Apply ``edit(envelope, row)`` to the open workspace row holding ``request_ref``, read and written inside one
     ``BEGIN IMMEDIATE``: truthy writes the envelope, :data:`CLOSE` also closes the row. True when the row is there;
     False with no row, a failed write, or (``switch``) the option off. Never raises."""
-    if not (db_path and request_ref) or (switch and not handover.whole_email_on()):
+    if not (db_path and request_ref) or (switch and not handed.whole_email_on()):
         return False
     try:
         conn = smd_owed._connect(db_path)
@@ -237,8 +237,8 @@ def verb(db_path: str | None, kind: str, request_ref: str, request: dict[str, An
     whole-email option hands that over (:func:`offer`); ``handed`` False means SMD's alarm card as before."""
     if kind == smd_owed.KIND_NO_REPLY:
         matter = smd_owed.inferred_matter(request.get("matter"))
-        handed = handover.whole_email_on() and offer(db_path, request_ref, **matter)
-        return {"ok": True, "smd_told": False, "handed": handed}
+        passed = handed.whole_email_on() and offer(db_path, request_ref, **matter)
+        return {"ok": True, "smd_told": False, "handed": passed}
     if kind == smd_owed.KIND_SEAT_TURN:
         return {"ok": True, "open": opened(db_path, request_ref)}
     if kind == smd_owed.KIND_SEAT_ANSWERED:
@@ -292,7 +292,7 @@ def hold_reply(row: Any) -> None:
     """``handover_return.deliver``: refused (:data:`STILL_OPEN`) while a seat turn on one of hand-over ``row``'s
     emails still runs, since its note may not be on the row yet. A quiet ending waits as work does: that turn may still
     leave a sentence about a standing rule to say."""
-    from .handover_return import Refused
+    from .handed_return import Refused
 
     if row is not None and still_open(task_intake._json(row["envelope_json"])):
         raise Refused(STILL_OPEN, STILL_OPEN_WHY)

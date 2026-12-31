@@ -59,7 +59,7 @@ def test_a_reply_note_is_recorded_and_sent_once_in_her_thread_as_its_words(tmp_p
     broker, box = nv._seat(tmp_path)
     _located(broker)
     out = _send(broker, origin=ORIGIN)
-    assert out["outcome"] == "sent" and out["located"] is True and len(out["job_id"]) == 26
+    assert out["outcome"] == "sent" and out["located"] is True and len(out["task_id"]) == 26
     assert box.replies() and len(_posts(box)) == 1
     [row] = nv._notes(broker)
     assert (row["origin"], row["preview_digest"]) == (ORIGIN, _digest(broker))
@@ -76,14 +76,14 @@ def test_sent_but_not_found_in_sent_items_is_sent_and_smd_is_paged(tmp_path: Pat
     out = _send(broker)
     assert out["outcome"] == "sent" and out["located"] is False and len(_posts(box)) == 1
     [alert] = rb._rows(broker, "DELIVERY_PROOF_FAILED")
-    assert alert["code"] == "reply_not_in_sent_items" and alert["task_id"] == out["job_id"]
+    assert alert["code"] == "reply_not_in_sent_items" and alert["task_id"] == out["task_id"]
 
 
 def test_a_repeat_after_a_lost_answer_is_already_sent_and_sends_nothing(tmp_path: Path) -> None:
     broker, box = nv._seat(tmp_path)
     first = _send(broker)
     again = _send(broker)
-    assert (again["outcome"], again["job_id"]) == ("already_sent", first["job_id"])
+    assert (again["outcome"], again["task_id"]) == ("already_sent", first["task_id"])
     assert len(_posts(box)) == 1 and len(nv._notes(broker)) == 1
 
 
@@ -94,7 +94,7 @@ def test_an_answered_note_reads_its_outcome_without_reading_the_mailbox(tmp_path
     first = _send(broker)
     box.present = False
     again = _send(broker, confirm=_digest_of_row(broker))
-    assert (again["outcome"], again["job_id"]) == ("already_sent", first["job_id"])
+    assert (again["outcome"], again["task_id"]) == ("already_sent", first["task_id"])
 
 
 def _digest_of_row(broker) -> str:
@@ -105,7 +105,7 @@ def test_a_transport_failure_at_the_post_is_unknown_and_never_resent(tmp_path: P
     broker, box = nv._seat(tmp_path)
     box.post_status = 503
     out = _send(broker)
-    assert out["outcome"] == "unknown" and out["job_id"]
+    assert out["outcome"] == "unknown" and out["task_id"]
     box.post_status = None
     again = _send(broker)
     assert again["outcome"] == "unknown" and len(_posts(box)) == 1
@@ -119,9 +119,9 @@ def test_a_claim_never_settled_is_unknown_never_sent_and_never_already_sent(tmp_
     _block_send(broker, "refused")
     recorded = _send(broker, confirm=digest)
     row = nv._notes(broker)[0]
-    bound_replies.claim(broker.audit_db_path, reply_binding.reply_key("note_job", row["id"], row), rb.GRAPH_ID, "", "")
+    bound_replies.claim(broker.audit_db_path, reply_binding.reply_key("note_task", row["id"], row), rb.GRAPH_ID, "", "")
     out = _send(broker, confirm=digest)
-    assert out["outcome"] == "unknown" and out["job_id"] == recorded["job_id"] and _posts(box) == []
+    assert out["outcome"] == "unknown" and out["task_id"] == recorded["task_id"] and _posts(box) == []
 
 
 def _block_send(broker, how: str) -> None:
@@ -155,17 +155,17 @@ def test_refused_at_send_keeps_the_row_and_a_later_call_sends_it(tmp_path: Path)
     broker, box = nv._seat(tmp_path)
     _block_send(broker, "refused")
     out = _send(broker)
-    assert out["outcome"] == "refused" and out["job_id"] and _posts(box) == []
+    assert out["outcome"] == "refused" and out["task_id"] and _posts(box) == []
     assert len(nv._notes(broker)) == 1
     again = _send(broker)
-    assert (again["outcome"], again["job_id"]) == ("sent", out["job_id"]) and len(_posts(box)) == 1
+    assert (again["outcome"], again["task_id"]) == ("sent", out["task_id"]) and len(_posts(box)) == 1
 
 
 def test_a_failure_before_the_post_sends_nothing_and_is_safe_to_call_again(tmp_path: Path) -> None:
     broker, box = nv._seat(tmp_path)
     _block_send(broker, "transport")
     out = _send(broker)
-    assert out["outcome"] == "failed" and out["job_id"] and _posts(box) == []
+    assert out["outcome"] == "failed" and out["task_id"] and _posts(box) == []
     assert _send(broker)["outcome"] == "sent" and len(_posts(box)) == 1
 
 
@@ -173,7 +173,7 @@ def test_a_post_graph_refused_with_nothing_sent_is_released_and_sendable_again(t
     broker, box = nv._seat(tmp_path)
     box.post_status = 400
     out = _send(broker)
-    assert out["outcome"] == "failed" and out["job_id"]
+    assert out["outcome"] == "failed" and out["task_id"]
     box.post_status = None
     assert _send(broker)["outcome"] == "sent"
 
@@ -181,7 +181,7 @@ def test_a_post_graph_refused_with_nothing_sent_is_released_and_sendable_again(t
 def test_refused_at_preview_records_nothing(tmp_path: Path) -> None:
     broker, box = nv._seat(tmp_path)
     out = nv._call(broker, "note_send", **_req("x" * 2001), confirm="0" * 64)
-    assert (out["outcome"], out["job_id"], out["code"]) == ("refused", "", "preview")
+    assert (out["outcome"], out["task_id"], out["code"]) == ("refused", "", "preview")
     assert nv._notes(broker) == [] and _posts(box) == []
 
 
@@ -275,7 +275,7 @@ def test_a_malformed_origin_is_refused(tmp_path: Path) -> None:
 
 # -- fix 7: the hand-filing gate, in the broker, refusing on a failed read --------------
 
-HAND_TASK = "01HANDJOBAAAAAAAAAAAAAAAAA"
+HAND_TASK = "01HANDJ0BAAAAAAAAAAAAAAAAA"
 
 
 def _drafting_columns(broker) -> None:
@@ -310,7 +310,7 @@ def _stopped_task(broker, *, settled: bool = False, thread: str = "CONV-1") -> N
             {
                 "action_type": "HAND_FILING_NONE",
                 "actor": "workspace-broker",
-                "metadata": json.dumps({"lane": "drafting", "job_id": HAND_TASK}),
+                "metadata": json.dumps({"work_kind": "drafting", "task_id": HAND_TASK}),
             }
         )
 
@@ -319,7 +319,7 @@ def test_a_note_in_a_stopped_tasks_thread_waits_for_its_hand_filing(tmp_path: Pa
     broker, box = nv._seat(tmp_path)
     _stopped_task(broker)
     out = _send(broker)
-    assert (out["outcome"], out["code"], out["job_id"]) == ("refused", "hand_filing_unrecorded", "")
+    assert (out["outcome"], out["code"], out["task_id"]) == ("refused", "hand_filing_unrecorded", "")
     assert HAND_TASK in out["why"] and nv._notes(broker) == [] and _posts(box) == []
 
 
@@ -408,7 +408,7 @@ def test_the_preview_for_send_reports_the_wait_and_is_not_refused(tmp_path: Path
     broker, box = nv._seat(tmp_path)
     _stopped_task(broker)
     out = nv._call(broker, "note_preview", **_req(), send=True)
-    assert out["accepted"] is True and out["hand_filing"]["job_id"] == HAND_TASK
+    assert out["accepted"] is True and out["hand_filing"]["task_id"] == HAND_TASK
     box.requests_fail = True
     out = nv._call(broker, "note_preview", **_req(), send=True)
     assert out["accepted"] is True and "could not be checked" in out["hand_filing"]["unreadable"]
@@ -418,7 +418,7 @@ def test_the_old_preview_is_unchanged_by_the_send_preview(tmp_path: Path) -> Non
     broker, _ = nv._seat(tmp_path)
     _stopped_task(broker)
     out = nv._call(broker, "note_preview", **_req())
-    assert out["accepted"] is True and "hand_filing" not in out and "job_id" not in out
+    assert out["accepted"] is True and "hand_filing" not in out and "task_id" not in out
 
 
 def test_a_note_citing_documents_not_recorded_as_filed_here_records_nothing(tmp_path: Path) -> None:
@@ -464,7 +464,7 @@ def test_the_html_body_reads_back_as_exactly_the_words() -> None:
     words = "Hi,\n\n1. The letter_v2 file\n2. A < B & C\n\nThanks,"
     body = note_send.plain_html(words)
     assert body == "<p>Hi,</p><p>1. The letter_v2 file<br>2. A &lt; B &amp; C</p><p>Thanks,</p>"
-    fixed_wording.check("note_job", {"text": "x"}, words, body, [words])
+    fixed_wording.check("note_task", {"text": "x"}, words, body, [words])
 
 
 def test_the_html_body_is_the_overlays_twin() -> None:

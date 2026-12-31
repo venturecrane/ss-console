@@ -131,7 +131,7 @@ class Stand:
             (self.root / name).write_text(text)
             (self.root / name).chmod(0o755)
         (self.root / "script").write_text(json.dumps(says))
-        self.patch.setattr(agents, "OPS_JOB", str(self.root / "ops-job"))
+        self.patch.setattr(agents, "OPS_TASK", str(self.root / "ops-job"))
         self.patch.setattr(agents, "CLAUDE", str(self.root / "claude"))
         self.patch.setattr(agents, "launch", self.real)
 

@@ -32,7 +32,7 @@ def _helpers():  # type: ignore[no-untyped-def]
 
 
 _h = _helpers()
-_check, _checkout, jobs_venv_run = _h._check, _h._checkout, _h.jobs_venv_run
+_check, _checkout, tasks_venv_run = _h._check, _h._checkout, _h.tasks_venv_run
 OURS = ("document_deliverables", "workrunner")  # its package by this name, and by one the workspace's venv held
 
 
@@ -62,7 +62,7 @@ def _venv_in_checkout(tmp: Path) -> tuple[Path, Path, Path]:
 
 
 @pytest.mark.parametrize("shape", ["installed", "left-behind"])
-def test_a_copy_in_the_jobs_venv_inside_the_checkout_is_found_and_removed(tmp_path: Path, shape: str) -> None:
+def test_a_copy_in_the_tasks_venv_inside_the_checkout_is_found_and_removed(tmp_path: Path, shape: str) -> None:
     """``installed``: a plain (not editable) install of the operator project, its dist-info owning the folders.
     ``left-behind``: that install, then an editable one (the dist-info now says editable and lists no folder),
     with the old folders back in site-packages as the workspace has them, owned by nothing. Either way the
@@ -90,7 +90,7 @@ def test_a_copy_in_the_jobs_venv_inside_the_checkout_is_found_and_removed(tmp_pa
     assert check_all.returncode == 1
     assert all(f"{name} (a copy installed at {site / name}" in check_all.stderr for name in OURS)
 
-    done = jobs_venv_run(tmp_path, venv, op)
+    done = tasks_venv_run(tmp_path, venv, op)
     assert done.returncode == 0 and "jobs venv ready" in done.stdout, done.stdout + done.stderr
     assert "removed installed copy" in done.stdout
     assert not any((site / name).exists() for name in OURS)
@@ -141,7 +141,7 @@ def test_an_uninstall_that_would_delete_through_a_link_into_the_source_is_held(t
     assert listed and all(line.startswith("conflict ") for line in listed), listed
     assert all(line.endswith(" smd-operator (its files reach outside site-packages)") for line in listed), listed
 
-    done = jobs_venv_run(tmp_path, venv, op)
+    done = tasks_venv_run(tmp_path, venv, op)
     assert done.returncode == 1 and "installed copies remain" in done.stderr, done.stdout + done.stderr
     uv_log = tmp_path / "uv.log"
     assert not uv_log.exists() or "uninstall" not in uv_log.read_text()  # uv was asked nothing to remove

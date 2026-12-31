@@ -20,9 +20,9 @@ from document_deliverables.tests.test_tasks import BRIEF, FAR, LIST, MEMO, ask, 
 from packs.law_ca.tests import revise_support as docs
 from document_deliverables.support import (
     hand_finish,
-    handover_finish,
-    handover_from_worker,
-    handover_staged,
+    handed_finish,
+    handed_from_worker,
+    handed_staged,
     result_check,
 )
 
@@ -171,7 +171,7 @@ def test_a_file_that_names_no_task_of_the_request_saves_nothing(
 def test_what_the_check_refuses_saves_nothing_and_says_why(back: Stand, capsys: pytest.CaptureFixture[str]) -> None:
     """FALSIFIER: finish without asking the check."""
     bad = result(paper(back, MEMO), message="It is there.")
-    assert save(back, bad) == handover_from_worker.CHECK_FAILED and nothing_went(back)
+    assert save(back, bad) == handed_from_worker.CHECK_FAILED and nothing_went(back)
     assert "reply_misses_file 01MEMO.docx" in capsys.readouterr().out
     kept = back.rec.work / "result.json"
     assert not kept.exists() or json.loads(kept.read_text()) != bad
@@ -278,10 +278,10 @@ def test_a_memo_goes_without_the_chronology_only_when_what_was_left_out_is_said(
 ) -> None:
     """FALSIFIER: drop which task a file is for, and the memo is held to the chronology's accuracy bar for good."""
     given = result(paper(chron, MEMO), message="01MEMO is there.")
-    assert save(chron, given) == handover_from_worker.CHECK_FAILED and nothing_went(chron)
+    assert save(chron, given) == handed_from_worker.CHECK_FAILED and nothing_went(chron)
     said = capsys.readouterr().out
     assert "chronology_not_measured" in said and hand_finish.CHRONOLOGY_LEFT in said
-    assert save(chron, {**given, "left": " "}) == handover_from_worker.CHECK_FAILED and nothing_went(chron)
+    assert save(chron, {**given, "left": " "}) == handed_from_worker.CHECK_FAILED and nothing_went(chron)
     assert save(chron, {**given, "left": "the chronology"}) == "delivered" and on(chron) == {MATTER: ["01MEMO.docx"]}
     assert UNBARRED in capsys.readouterr().out
 
@@ -296,7 +296,7 @@ def test_a_chronology_written_by_hand_is_held_to_the_bar_whichever_task_it_names
     if kind == "pdf":
         file["path"] = str(Path(file["path"]).with_suffix(".pdf"))
         Path(file["path"]).write_bytes(b"%PDF-1.4\n%invented\n")
-    assert save(chron, result(file, message="The Chronology is there.")) == handover_from_worker.CHECK_FAILED
+    assert save(chron, result(file, message="The Chronology is there.")) == handed_from_worker.CHECK_FAILED
     codes = [f["code"] for f in json.loads((chron.row_home / result_check.CHECK_JSON).read_text())["findings"]]
     assert "chronology_not_measured" in codes and nothing_went(chron)
 
@@ -305,7 +305,7 @@ def test_a_chronology_written_by_hand_is_held_to_the_bar_whichever_task_it_names
 def test_a_new_file_is_checked_under_the_name_it_is_saved_under(back: Stand, name: str) -> None:
     """FALSIFIER: check it under the name as given, and no Word check looks at it."""
     file = paper(back, MEMO, doc("Plain xml:space words"), name=name)
-    assert save(back, result(file, message=f"{name} is there.")) == handover_from_worker.CHECK_FAILED
+    assert save(back, result(file, message=f"{name} is there.")) == handed_from_worker.CHECK_FAILED
     (found,) = json.loads((back.row_home / result_check.CHECK_JSON).read_text())["findings"]
     assert (found["code"], found["file"]) == ("markup_in_text", f"{name}.docx") and nothing_went(back)
     file = paper(back, MEMO, name=name)
@@ -336,7 +336,7 @@ def test_a_list_already_on_its_own_matter_is_not_said_to_be_saved_there_again(
     data = doc("The list.")
     back.seat.add_file("Old list.docx", data, FAR)
     given = result(paper(back, LIST, data), message="01LIST is there.")
-    assert save(back, given) == handover_from_worker.CHECK_FAILED and nothing_went(back)
+    assert save(back, given) == handed_from_worker.CHECK_FAILED and nothing_went(back)
     assert "copy_of_matter_file 01LIST.docx" in (said := capsys.readouterr().out) and '"Old list' in said
 
 
@@ -352,7 +352,7 @@ def test_what_lies_on_the_requests_matter_is_no_bar_to_another_matters_list(back
             "c": {"name": "Work", "parent": "a"}, "d": {"name": "Work", "parent": "b"},
         }  # fmt: skip
     memo = result(paper(back, MEMO, data), message="01MEMO is there.")
-    assert save(back, memo) == handover_from_worker.CHECK_FAILED and nothing_went(back)
+    assert save(back, memo) == handed_from_worker.CHECK_FAILED and nothing_went(back)
     assert save(back, result(paper(back, LIST, data), message="01LIST is there.")) == "delivered"
     assert [f["name"] for f in back.seat.files(FAR)] == ["01LIST.docx"]
 
@@ -388,14 +388,14 @@ def test_a_checked_save_gone_on_with_is_not_said_to_be_unchecked(
 
 
 def staged(stand: Stand, given: dict[str, Any]) -> str:
-    return handover_from_worker.stage_result(stand.seat, stand.row_home, ROW, given)
+    return handed_from_worker.stage_result(stand.seat, stand.row_home, ROW, given)
 
 
 def test_the_older_command_refuses_a_request_of_several_tasks_before_anything_is_held(back: Stand) -> None:
     """FALSIFIER: hold it, and its finish files the list on the memo's matter, where the reply is then refused."""
     before = back.seat.writes()
-    assert staged(back, both(back)) == handover_from_worker.SEVERAL
-    assert not (back.row_home / handover_staged.OUT).exists() and back.seat.writes() == before
+    assert staged(back, both(back)) == handed_from_worker.SEVERAL
+    assert not (back.row_home / handed_staged.OUT).exists() and back.seat.writes() == before
     assert not back.seat.rows[ROW]["staged_at"] and nothing_went(back)
 
 
@@ -403,8 +403,8 @@ def test_the_older_command_refuses_a_request_of_several_tasks_before_anything_is
 def test_the_older_command_still_takes_a_request_of_one_task(two: Stand, tasks: tuple[str, ...]) -> None:
     ask(two, *tasks)
     given_back(two)
-    assert staged(two, result(paper(two, MEMO), message="01MEMO is there.")) == handover_staged.ENDING
-    held = json.loads((two.row_home / handover_staged.OUT / "record.json").read_text())
+    assert staged(two, result(paper(two, MEMO), message="01MEMO is there.")) == handed_staged.ENDING
+    held = json.loads((two.row_home / handed_staged.OUT / "record.json").read_text())
     assert [f["name"] for f in held["files"]] == ["01MEMO.docx"] and "task" not in held["files"][0]
 
 
@@ -425,9 +425,9 @@ ANSWER = "01MEMO is on your matter. The list could not be saved."
 def answered(stand: Stand) -> list[str]:
     """The way out: an answer, which files nothing, by the older two commands. The replies it left."""
     given = {"form": "answer", "message": ANSWER, "files": [], "left": "the list"}
-    assert staged(stand, given) == handover_staged.ENDING
-    out = stand.row_home / handover_staged.OUT
-    end = handover_finish.finish_handover(ROW, out=out, home=stand.row_home, seat=stand.seat, claims=stand.home / "c")
+    assert staged(stand, given) == handed_staged.ENDING
+    out = stand.row_home / handed_staged.OUT
+    end = handed_finish.finish_handed(ROW, out=out, home=stand.row_home, seat=stand.seat, claims=stand.home / "c")
     assert end == "delivered"
     return stand.replies()
 
@@ -451,7 +451,7 @@ def test_a_save_stopped_for_good_with_part_saved_is_answered_once(back: Stand) -
     stuck = "client_changed_a_file_after_part_was_saved"
     assert save(back, given) == save(back, None) == stuck and not back.replies()
     before, there = back.sent(), on(back)
-    assert staged(back, given) == handover_from_worker.SEVERAL
+    assert staged(back, given) == handed_from_worker.SEVERAL
     assert answered(back) == [ANSWER] and back.sent() == before and on(back) == there
     assert save(back, None) != "delivered" and back.replies() == [ANSWER]
 

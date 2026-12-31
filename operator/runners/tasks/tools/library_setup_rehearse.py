@@ -246,7 +246,7 @@ def accept_dry(
 
 
 def _roster_attorney(name: str, inputs: str | None, client: Any) -> tuple[Any, str]:
-    from tasks.library_setup import job as task_mod, roster
+    from tasks.library_setup import task as task_mod, roster
 
     try:
         found, outcome = roster.pick(name, roster.attorneys(task_mod._inputs(inputs), client))
@@ -266,7 +266,7 @@ def _pieces(args: argparse.Namespace) -> list[str]:
 def rehearse_library(args: argparse.Namespace, client: Any) -> dict[str, Any]:
     """Every kind over one listing, as the "set up the document library" job runs it."""
     from tasks.firmbase import hunt as hunt_mod
-    from tasks.library_setup import KINDS, job as task_mod
+    from tasks.library_setup import KINDS, task as task_mod
 
     client = ReadOnly(client)
     pieces = _pieces(args)
@@ -290,7 +290,7 @@ def rehearse_library(args: argparse.Namespace, client: Any) -> dict[str, Any]:
 
 def rehearse(args: argparse.Namespace, client: Any) -> dict[str, Any]:
     from tasks.firmbase import hunt as hunt_mod
-    from tasks.library_setup import job as task_mod
+    from tasks.library_setup import task as task_mod
 
     if args.kind == "library":
         return rehearse_library(args, client)

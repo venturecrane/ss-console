@@ -100,7 +100,7 @@ def submission(acc: dict[str, Any], run_id: str) -> dict[str, Any]:
 def submit(store: Any, request: dict[str, Any]) -> dict[str, Any]:
     if store is None:
         raise ValueError("the establishment spool is not configured on this broker")
-    if request.get("lane") not in WORK_KINDS or not str(request.get("job_id") or ""):
+    if request.get("work_kind") not in WORK_KINDS or not str(request.get("task_id") or ""):
         raise ValueError("library_edit_submit names a drafting or demand job")
     try:
         data = base64.b64decode(str(request.get("data_b64") or ""), validate=True)

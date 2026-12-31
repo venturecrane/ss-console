@@ -199,7 +199,7 @@ CASES = [
     (1, "drafting", {"document_class": "discovery_response"}, {"document_class": "discovery_response"},
      "document-drafter.discovery_response"),
     (2, "drafting", {"document_class": "mediation_brief", "revise_of": _ulid(90)},
-     {"document_class": "mediation_brief", "revise": {"prior_job_id": _ulid(90)}},
+     {"document_class": "mediation_brief", "revise": {"prior_task_id": _ulid(90)}},
      "document-drafter.revise_mediation_brief"),
     (3, "medchron", {}, None, None),
     (4, "litigation", {"report": "deadlines"}, {"report": "deadlines"}, "litigation-status.deadlines"),
@@ -347,13 +347,13 @@ def test_the_wire_fixture_is_what_the_seat_posts(tmp_path):
     assert hashlib.sha256(b"graph-msg-1").hexdigest() + ":task_done:delivered-1" in keys
 
 
-@pytest.mark.parametrize("lane", sorted(rk.KIND_SQL))
-def test_each_class_read_names_a_column_the_real_ledger_has(tmp_path, lane):
+@pytest.mark.parametrize("work_kind", sorted(rk.KIND_SQL))
+def test_each_class_read_names_a_column_the_real_ledger_has(tmp_path, work_kind):
     """A class read the REAL ledger cannot prepare would silently fall back to
     no kind on every seat: each one must run against the real DDL."""
     db = _seat(tmp_path)
     conn = sqlite3.connect(db)
     try:
-        conn.execute(rk.KIND_SQL[lane], ("0000",)).fetchall()
+        conn.execute(rk.KIND_SQL[work_kind], ("0000",)).fetchall()
     finally:
         conn.close()

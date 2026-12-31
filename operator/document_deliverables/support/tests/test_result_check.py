@@ -21,9 +21,9 @@ from records_contract import first_copy
 from records_contract import wordxml
 from packs.law_ca.tests import revise_support as docs
 from document_deliverables.support import (
-    handover_from_worker,
-    handover_job,
-    handover_staged,
+    handed_from_worker,
+    handed_task,
+    handed_staged,
     library_lead,
     result_check,
     result_format,
@@ -68,9 +68,9 @@ class Seat:
         return {"ok": True}
 
 
-def _row(lane: str = "drafting", delivered: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def _row(work_kind: str = "drafting", delivered: list[dict[str, Any]] | None = None) -> dict[str, Any]:
     return {"id": "owed-1", "reason": "request", "matter_id": MATTER, "document_class": "",
-            "envelope": {"lane": lane}, "delivered": delivered or []}  # fmt: skip
+            "envelope": {"work_kind": work_kind}, "delivered": delivered or []}  # fmt: skip
 
 
 RUN = "2"
@@ -123,7 +123,7 @@ def _new(tmp_path: Path, data: bytes, claims: list[dict[str, Any]] | None = None
 def _stage(tmp_path: Path, home: Path, row: dict[str, Any], result: dict[str, Any], monkeypatch) -> tuple[str, Seat]:
     monkeypatch.setenv("OPS_INBOX", str(tmp_path / "inbox"))
     seat = Seat(row)
-    return handover_from_worker.stage_result(seat, home, "owed-1", result), seat
+    return handed_from_worker.stage_result(seat, home, "owed-1", result), seat
 
 
 def _check(home: Path) -> dict[str, Any]:
@@ -135,8 +135,8 @@ def _codes(home: Path) -> set[str]:
 
 
 def _refused(end: str, seat: Seat, home: Path) -> None:
-    assert end == handover_from_worker.CHECK_FAILED
-    assert not (home / handover_staged.OUT).exists()  # nothing held, nothing staged
+    assert end == handed_from_worker.CHECK_FAILED
+    assert not (home / handed_staged.OUT).exists()  # nothing held, nothing staged
     assert not {"file", "file_version", "handover_deliver", "handover_stage"} & set(seat.ops)
     assert _check(home)["ok"] is False
 
@@ -149,7 +149,7 @@ def _held(home: Path) -> dict[str, Any]:
 def test_a_good_result_stages_the_checked_bytes_under_codes_name(tmp_path, monkeypatch) -> None:
     home = _home(tmp_path)
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     entry, check = _held(home), _check(home)
     assert check == {"ok": True, "repeat": False, "sha256": [entry["sha256"]], "findings": [], "notes": []}
     assert entry["name"] == "Its Own Name.docx"  # the lead's name for it, kept
@@ -213,7 +213,7 @@ def test_without_the_check_the_changed_digit_would_have_been_staged(tmp_path, mo
 
     monkeypatch.setattr(result_check, "run", passes)
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
-    assert end == handover_staged.ENDING and (home / "staged" / "staged.json").exists()
+    assert end == handed_staged.ENDING and (home / "staged" / "staged.json").exists()
 
 
 def test_a_value_not_in_its_own_quote_fails(tmp_path, monkeypatch) -> None:
@@ -245,7 +245,7 @@ def test_the_format_is_checked_against_the_examples_the_lead_pulled_for_its_kind
     )
     row = {**_row(), "document_class": "mediation_brief"}
     end, _seat = _stage(tmp_path, home, row, _new(tmp_path, single, CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
 
 
 def test_a_file_named_docx_that_is_no_word_file_fails(tmp_path, monkeypatch) -> None:
@@ -260,7 +260,7 @@ def test_a_document_with_no_library_example_or_no_claims_is_the_leads_to_judge(t
     home = _home(tmp_path)
     (home / "inputs" / "examples" / "Mediation Brief.docx").unlink()
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(GOOD_TEXT[0]), []), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
 
 
 def test_a_demand_amount_not_admitted_fails(tmp_path, monkeypatch) -> None:
@@ -285,7 +285,7 @@ def test_a_demand_whose_letter_lacks_codes_total_of_the_bills_fails(tmp_path, mo
     assert _codes(home) == {"total_not_codes"}
     letter = (*letter, "The bills total $1,594.50.")
     end, _seat = _stage(tmp_path, home, _row("demand"), _new(tmp_path, _brief(*letter), CLAIMS, bills=two), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
 
 
 def test_a_demands_exhibit_copy_is_held_to_no_letter_rule(tmp_path, monkeypatch) -> None:
@@ -301,7 +301,7 @@ def test_a_demands_exhibit_copy_is_held_to_no_letter_rule(tmp_path, monkeypatch)
     monkeypatch.setattr(result_check.exhibit_check, "page_texts", lambda data: ["Ledger: one visit, $77.25 paid."])
     result["files"].append({"path": str(pdf), "name": "Exhibit B - Bills.pdf", "folder_name": "Demand"})
     end, _seat = _stage(tmp_path, home, _row("demand"), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
 
 
 def test_a_demand_claim_number_unlike_the_record_fails(tmp_path, monkeypatch) -> None:
@@ -351,7 +351,7 @@ def test_a_value_the_record_lacks_passes_only_where_a_kept_document_states_it(tm
     letter = (*GOOD_TEXT, "Claim No.: QX-70214-7")
     result = _new(tmp_path, _brief(*letter), CLAIMS, bills=BILLS)
     end, _seat = _stage(tmp_path, home, _row("demand"), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
 
 
 def test_one_files_bills_added_up_pass_and_no_other_sum_does(tmp_path, monkeypatch) -> None:
@@ -369,9 +369,9 @@ def test_one_files_bills_added_up_pass_and_no_other_sum_does(tmp_path, monkeypat
         result = _new(tmp_path, _brief(*base, said), CLAIMS, bills=bills)
         end, _seat = _stage(tmp_path, home, _row("demand"), result, monkeypatch)
         if ok:
-            assert end == handover_staged.ENDING, _check(home)
+            assert end == handed_staged.ENDING, _check(home)
         else:
-            assert end == handover_from_worker.CHECK_FAILED and _codes(home) == {"amount_not_admitted"}, said
+            assert end == handed_from_worker.CHECK_FAILED and _codes(home) == {"amount_not_admitted"}, said
 
 
 def _revision(tmp_path: Path, base: bytes, after: bytes) -> tuple[Path, dict[str, Any]]:
@@ -393,7 +393,7 @@ def test_a_format_only_revision_is_told_once_then_staged_and_code_names_its_base
     _refused(end, seat, home)
     assert _codes(home) == {"body_words_unchanged"}
     end, seat = _stage(tmp_path, home, _asked(), result, monkeypatch)  # the lead's word that it is what was asked
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     entry = _held(home)
     assert entry["file_id"] == LIVE_ID and entry["base_sha256"] == hashlib.sha256(_single(good)).hexdigest()
     assert "file_version" not in seat.ops  # held by the staged seat, never sent
@@ -408,7 +408,7 @@ def test_a_words_revision_is_swept_only_on_its_changed_lines(tmp_path, monkeypat
     home, result = _revision(tmp_path, base, _brief(*GOOD_TEXT, "Treated by Dr. Ines Calloway on March 3, 2025.",
                                                     "Plaintiff asks for $1,284.50."))  # fmt: skip
     end, _seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     home2, result = _revision(tmp_path / "2", base, _brief(*GOOD_TEXT, "Treated by Dr. Ines Calloway on March 3, 2025.",
                                                            "Plaintiff asks for $7,000.00."))  # fmt: skip
     end, seat = _stage(tmp_path, home2, _asked(), result, monkeypatch)
@@ -421,21 +421,21 @@ def test_a_row_with_no_prepared_matter_runs_the_file_checks_only(tmp_path, monke
     home = _home(tmp_path, prepared=False)
     row = {**_row(), "reason": "stopped_job"}
     end, _seat = _stage(tmp_path, home, row, _new(tmp_path, _brief(*GOOD_TEXT)), monkeypatch)
-    assert end == handover_staged.ENDING
+    assert end == handed_staged.ENDING
     assert _check(home)["ok"] is True and _check(home)["skipped"] == ["document_sweep"]
 
 
 def test_a_request_on_a_matter_nothing_prepared_is_checked_on_its_files(tmp_path, monkeypatch) -> None:
     home = _home(tmp_path, prepared=False, runs=False)
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING and _check(home)["skipped"] == ["document_sweep"]
+    assert end == handed_staged.ENDING and _check(home)["skipped"] == ["document_sweep"]
 
 
 def test_a_failed_check_clears_the_last_staged_result(tmp_path, monkeypatch) -> None:
     """A worker sent back whose new result fails leaves nothing staged from its last one."""
     home = _home(tmp_path)
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING and (home / "staged").exists()
+    assert end == handed_staged.ENDING and (home / "staged").exists()
     end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*DIGIT_TEXT), CLAIMS), monkeypatch)
     _refused(end, seat, home)
 
@@ -458,7 +458,7 @@ def test_the_cli_prints_check_failed_and_exits_nonzero(tmp_path, monkeypatch, ca
     import document_deliverables.support.seat_calls as seat_calls
 
     monkeypatch.setattr(seat_calls, "RealSeat", lambda *a, **k: seat)
-    code = handover_from_worker.main(
+    code = handed_from_worker.main(
         ["owed-1", str(result), "--seat-app", "hermes-x", "--repo", str(tmp_path), "--home", str(home.parent)]
     )
     assert code == 1 and capsys.readouterr().out.strip() == "STAGED owed-1 check_failed"
@@ -501,7 +501,7 @@ def test_a_name_no_source_gives_is_a_note_and_a_citation_is_nothing(tmp_path, mo
     named = "Plaintiff was treated by Dr. Okonkwo."
     result = _new(tmp_path, _brief(*GOOD_TEXT, cites, named), CLAIMS)
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)  # a name is for the agent to judge, never a refusal
+    assert end == handed_staged.ENDING, _check(home)  # a name is for the agent to judge, never a refusal
     assert _check(home)["notes"] == [said({"code": "name_not_cited", "file": _held(home)["name"], "part": "body",
                                            "paragraph": 5})]  # fmt: skip
 
@@ -633,7 +633,7 @@ def test_a_revision_of_the_live_file_the_lead_names_is_filed_whatever_the_reques
     )
     result = {"form": "revision", "files": [{"path": str(path), "file_id": LIVE_ID}], "claims": CLAIMS}
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     entry = _held(home)
     assert entry["file_id"] == LIVE_ID and entry["name"] == "Brief.docx"  # the live file's own name
 
@@ -661,7 +661,7 @@ def test_two_live_files_of_one_name_are_never_guessed_between(tmp_path, monkeypa
 def test_a_crash_in_the_check_leaves_check_json_failed_and_nothing_staged(tmp_path, monkeypatch) -> None:
     home = _home(tmp_path)
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING
+    assert end == handed_staged.ENDING
 
     def broken(*a: Any, **k: Any) -> Any:
         raise RuntimeError("invented")
@@ -669,14 +669,14 @@ def test_a_crash_in_the_check_leaves_check_json_failed_and_nothing_staged(tmp_pa
     monkeypatch.setattr(result_check, "resolve", broken)
     with pytest.raises(RuntimeError):
         _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    assert not (home / handover_staged.OUT).exists()
+    assert not (home / handed_staged.OUT).exists()
     crashed = said({"code": "check_crashed", "fixable": False})
     assert _check(home)["findings"] == [crashed] and _check(home)["ok"] is False
 
 
 def test_a_stage_never_runs_while_the_finish_holds_the_rows_lock(tmp_path, monkeypatch) -> None:
     home = _home(tmp_path)
-    with open(home / handover_from_worker.STAGE_LOCK, "a+") as lock:
+    with open(home / handed_from_worker.STAGE_LOCK, "a+") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
     assert end == "stage_busy" and seat.ops == [] and not (home / result_check.CHECK_JSON).exists()
@@ -706,7 +706,7 @@ def test_a_highlighted_value_is_swept_and_only_a_placeholder_is_not(tmp_path, mo
     home = _home(tmp_path)
     data = docs.docx("".join(docs.para(docs.run(line)) for line in GOOD_TEXT) + docs.para(marked("[CLIENT NAME]")))
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, data, CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     data = docs.docx("".join(docs.para(docs.run(line)) for line in GOOD_TEXT) + docs.para(marked("Billed $98,000.00.")))
     end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, data, CLAIMS), monkeypatch)
     _refused(end, seat, home)
@@ -749,7 +749,7 @@ def test_the_sum_of_cited_amounts_passes(tmp_path, monkeypatch) -> None:
     claims = [*CLAIMS, {"text": "$310.00", "file": RECORDS, "page": 3, "quote": "Charges: $310.00."}]
     letter = (*GOOD_TEXT, "The follow-up was billed at $310.00.", "Together the bills come to $1,594.50.")
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*letter), claims), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
 
 
 def test_a_name_only_in_the_firms_examples_is_a_note_unless_every_example_has_it(tmp_path, monkeypatch) -> None:
@@ -759,7 +759,7 @@ def test_a_name_only_in_the_firms_examples_is_a_note_unless_every_example_has_it
     )
     line = "Plaintiff was then treated by Dr. Quorra."
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT, line), CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     assert [n["code"] for n in _check(home)["notes"]] == ["only_in_example"]
 
 
@@ -799,7 +799,7 @@ def test_a_file_that_is_no_word_file_is_filed_as_the_lead_made_it(tmp_path, monk
     files = [{"path": str(path), "name": "Scene Photographs.pdf", "folder_name": "Photographs"}]
     result = {"form": "new_document", "files": files, "claims": CLAIMS}
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     entry = _held(home)
     assert (entry["name"], entry["folder_name"]) == ("Scene Photographs.pdf", "Photographs")
 
@@ -813,7 +813,7 @@ def test_a_full_number_in_a_filed_sheet_is_the_leads_to_judge_and_in_a_word_file
     path.write_bytes(b"name,ssn\ninvented,123-45-6789\n")
     files = [{"path": str(path), "name": "Bills.csv", "folder_name": "Bills"}]
     end, _seat = _stage(tmp_path, home, _row(), {"form": "new_document", "files": files, "claims": CLAIMS}, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     assert said({"code": "ssn_in_file", "file": "Bills.csv"}) in _check(home)["notes"]
 
 
@@ -833,7 +833,7 @@ def test_a_renamed_attorney_copy_is_revised_by_its_file_id(tmp_path, monkeypatch
     result = {"form": "revision", "files": [{"path": str(path), "file_id": "f-renamed-1"}], "claims": []}
     _stage(tmp_path, home, _row(), result, monkeypatch)  # only the look changed: told once
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     entry = _held(home)
     assert (entry["file_id"], entry["name"]) == ("f-renamed-1", "Brief FINAL edits.docx")
     assert entry["base_sha256"] == hashlib.sha256(_single(good)).hexdigest()
@@ -846,7 +846,7 @@ def test_a_quote_on_a_page_no_route_saved_is_a_note_and_one_the_lead_read_is_che
     claim = [{"text": "March 3, 2025", "file": "Clinic Notes.pdf", "page": 2, "quote": "seen on March 3, 2025"}]
     result = _new(tmp_path, _brief(*GOOD_TEXT), claim)
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     assert _check(home)["notes"] == [
         said({"code": "quote_unchecked", "claim": 0, "file": "Clinic Notes.pdf", "page": 2})
     ]
@@ -873,7 +873,7 @@ def test_the_reply_names_every_file_filed_and_carries_no_full_ssn(tmp_path, monk
     assert _codes(home) == {"ssn_in_message"}
     result["message"] = "Its Own Name is filed in the matter."
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     leaked = _new(tmp_path, _brief(*GOOD_TEXT, "SSN 123-45-6789."), CLAIMS, message="Its Own Name is filed.")
     end, seat = _stage(tmp_path, home, _row(), leaked, monkeypatch)
     _refused(end, seat, home)
@@ -898,7 +898,7 @@ def test_a_date_at_an_offset_the_firms_example_shows_passes(tmp_path, monkeypatc
     due = (result_check.rs.firm_today(ZONE) + dt.timedelta(days=30)).strftime("%B %-d, %Y")
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT, f"Please answer by {due}."), CLAIMS),
                         monkeypatch)  # fmt: skip
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
 
 
 def test_a_files_name_is_never_read_as_an_id_and_its_words() -> None:
@@ -937,7 +937,7 @@ def test_every_drafting_class_has_its_packs_format_check() -> None:
     from tasks.drafting import firm
 
     kinds = Path(result_check.__file__).resolve().parents[2] / "packs" / "law_ca" / "kinds"
-    missing = [c for c in firm.CLASSES if not (kinds / handover_job.row_kind({"document_class": c})).is_dir()]
+    missing = [c for c in firm.CLASSES if not (kinds / handed_task.row_kind({"document_class": c})).is_dir()]
     assert firm.CLASSES and missing == []
 
 
@@ -946,7 +946,7 @@ def test_a_revision_that_drops_a_paragraph_nobody_asked_to_drop_is_a_note(tmp_pa
     base = _brief(*GOOD_TEXT, "Treated by Dr. Ines Calloway on March 3, 2025.")
     home, result = _revision(tmp_path, base, _brief(*GOOD_TEXT))
     end, _seat = _stage(tmp_path, home, _asked(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     assert _check(home)["notes"] == [said({"code": "base_text_removed", "file": "Brief.docx", "part": "body",
                                            "paragraph": 4})]  # fmt: skip
     home2, result = _revision(tmp_path / "2", base, _brief(*GOOD_TEXT))
@@ -955,7 +955,7 @@ def test_a_revision_that_drops_a_paragraph_nobody_asked_to_drop_is_a_note(tmp_pa
         'Please take out "Treated by Dr. Ines Calloway on March 3, 2025." from the brief.'
     )
     end, _seat = _stage(tmp_path, home2, _asked(), result, monkeypatch)
-    assert end == handover_staged.ENDING and _check(home2)["notes"] == []  # the request asked for it
+    assert end == handed_staged.ENDING and _check(home2)["notes"] == []  # the request asked for it
 
 
 def test_a_format_finding_refuses_once_and_its_repeat_passes_for_the_agent_to_judge(tmp_path, monkeypatch) -> None:
@@ -966,7 +966,7 @@ def test_a_format_finding_refuses_once_and_its_repeat_passes_for_the_agent_to_ju
     _refused(end, seat, home)  # the first time it is the worker's to fix
     assert _codes(home) == {"format_differs"}
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, single, CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     check = _check(home)
     assert check["ok"] is True and check["repeat"] is True and check["findings"] == []
     assert {n["code"] for n in check["notes"]} == {"format_differs"}
@@ -1046,7 +1046,7 @@ def test_a_new_document_of_its_own_is_filed_beside_the_others(tmp_path, monkeypa
     home = _home(tmp_path)
     _listed(home, "Client Questions - 02-01-26", "Witness Outline")
     end, _seat = _stage(tmp_path, home, _row(), _named(_new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), name), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
 
 
 def _plain_named(tmp_path: Path, body: bytes) -> tuple[Path, dict[str, Any]]:
@@ -1070,7 +1070,7 @@ def test_a_revision_of_a_file_listed_without_its_extension_is_filed_and_checked_
     file, its Word checks skipped). FALSIFIER (origin/main): held as "... second draft", no extension."""
     home, result = _plain_named(tmp_path, _brief(*GOOD_TEXT, "The visit was on a Tuesday."))
     end, _seat = _stage(tmp_path, home, _row(), result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     assert _held(home)["name"] == "Opening Statement - second draft.docx"
 
 
@@ -1108,7 +1108,7 @@ def test_a_new_document_drafted_without_the_leads_library_is_refused_every_run_u
     later = time.time() + 5
     os.utime(draft, (later, later))
     end, _seat = _stage(tmp_path, home, row, result, monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
 
 
 def test_a_new_document_beside_another_attorneys_examples_is_refused_until_library_takes_them_out(
@@ -1139,7 +1139,7 @@ def test_a_row_laid_out_before_the_voice_was_kept_is_filed_as_before(tmp_path, m
     _voiceless(home)
     row = {**_row(), "document_class": "mediation_brief"}
     end, _seat = _stage(tmp_path, home, row, _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
 
 
 def test_a_revision_and_a_new_cover_letter_of_a_row_with_no_kind_are_held_to_no_voice(tmp_path, monkeypatch) -> None:
@@ -1151,7 +1151,7 @@ def test_a_revision_and_a_new_cover_letter_of_a_row_with_no_kind_are_held_to_no_
     letter = _new(tmp_path / "bare", _brief(*GOOD_TEXT), CLAIMS)
     letter["files"][0]["name"] = "Cover Letter.docx"
     end, _seat = _stage(tmp_path / "bare", bare, _row(), letter, monkeypatch)
-    assert end == handover_staged.ENDING, _check(bare)
+    assert end == handed_staged.ENDING, _check(bare)
 
 
 # The independent read (result_verify.py), wired in last. A stand-in module is put where the lazy import finds it, so
@@ -1214,7 +1214,7 @@ def test_switched_off_the_reader_is_not_asked_and_the_check_is_as_before(tmp_pat
     calls = _reader(monkeypatch, on=False, answer=([{**DIFFERS}], [], []))
     home = _home(tmp_path)
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     assert calls == [] and _check(home) == {
         "ok": True, "repeat": False, "sha256": [_held(home)["sha256"]], "findings": [], "notes": []}  # fmt: skip
 
@@ -1225,8 +1225,8 @@ def test_a_reading_that_could_not_be_had_holds_nothing_and_is_not_the_leads(tmp_
     _reader(monkeypatch, answer=([unread], [], []))
     home = _home(tmp_path)
     end, seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    assert end == handover_from_worker.VERIFY_UNAVAILABLE
-    assert not (home / handover_staged.OUT).exists()
+    assert end == handed_from_worker.VERIFY_UNAVAILABLE
+    assert not (home / handed_staged.OUT).exists()
     assert not {"file", "file_version", "handover_deliver", "handover_stage"} & set(seat.ops)
     assert _check(home)["findings"] == [said(unread)]
 
@@ -1243,6 +1243,6 @@ def test_a_fault_inside_the_reader_never_blocks_the_filing(tmp_path, monkeypatch
     _reader(monkeypatch, crash=True)
     home = _home(tmp_path)
     end, _seat = _stage(tmp_path, home, _row(), _new(tmp_path, _brief(*GOOD_TEXT), CLAIMS), monkeypatch)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     check = _check(home)
     assert check["notes"] == [said({"code": "verify_crashed"})] and check["skipped"] == ["verify"]

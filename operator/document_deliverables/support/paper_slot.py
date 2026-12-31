@@ -116,7 +116,7 @@ def _slot(home: Path, name: str, laid: str | None) -> Slot:
 
 def own(home: Path, row: dict[str, Any]) -> Own:
     """The paper's own slot(s) and their papers (module doc)."""
-    from document_deliverables.support.handover_job import library_slots, same_slot
+    from document_deliverables.support.handed_task import library_slots, same_slot
     from document_deliverables.support.result_format import _asked
 
     rows, lead = library_slots(row), pulled(home)

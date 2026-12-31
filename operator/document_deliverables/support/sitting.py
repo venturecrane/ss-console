@@ -1,6 +1,6 @@
 """One sitting of a job the firm's workspace took from a lane's queue on the seat, whatever the lane.
 
-A lane's own driver (seat_chron_job.py) reads its envelope and its limits, takes the
+A lane's own driver (seat_chron_task.py) reads its envelope and its limits, takes the
 job (seat_take.py) and lays out its inputs; this module is what every lane shares after that:
 
 - the job's runner state under its home (``state/<unit>``, one per runner job: a joint chronology's
@@ -35,7 +35,7 @@ from document_deliverables.runs.ports.worker import NOTIONAL
 from document_deliverables.runs.core.registry import Registry
 from document_deliverables.runs.core.runner import Runner
 from document_deliverables.runs.standins.clock import SystemClock
-from document_deliverables.support import seat_job, sitting_end
+from document_deliverables.support import seat_task, sitting_end
 from document_deliverables.support.sitting_end import NEXT_SLOT as NEXT_SLOT
 from document_deliverables.support.sitting_end import read_ending as read_ending
 from document_deliverables.support.seat_calls import SeatCall
@@ -63,7 +63,7 @@ def end_code(end: str) -> str:
 
 def pause_time(pause_at: float | None) -> float:
     """When the drain is asked: the caller's time, else PAUSE_BEFORE_S before the claim's wall, less a pause waited out."""
-    return pause_at if pause_at is not None else seat_job.STARTED + seat_job.WALL_S - PAUSE_BEFORE_S + paused_s()
+    return pause_at if pause_at is not None else seat_task.STARTED + seat_task.WALL_S - PAUSE_BEFORE_S + paused_s()
 
 
 def spent_in(db: Path) -> int:
@@ -79,13 +79,13 @@ class Sitting:
     """One sitting of one job a lane's queue held: what the seat said at its start, and its runner states."""
 
     #: The prefix of the lane's seat ops (``<lane>_progress`` ...).
-    lane = ""
+    work_kind = ""
 
-    def __init__(self, job_id: str, home: Path, seat: SeatCall, env: dict[str, Any], facts: dict[str, Any]) -> None:
-        self.job_id, self.home, self.seat, self.env, self.facts = job_id, home, seat, env, facts
+    def __init__(self, task_id: str, home: Path, seat: SeatCall, env: dict[str, Any], facts: dict[str, Any]) -> None:
+        self.task_id, self.home, self.seat, self.env, self.facts = task_id, home, seat, env, facts
         #: The runner jobs of this seat job, each ``{"unit": name}`` (a lane with one runner job has one).
         self.units: list[dict[str, Any]] = [{"unit": "job"}]
-        self.registry = Registry([seat_job.PACK_KINDS])
+        self.registry = Registry([seat_task.PACK_KINDS])
         self.last_marker = ""
         self.first_marker = ""
         #: The current runner job's doorway (its ``no_space`` flag ends the sitting).
@@ -99,7 +99,7 @@ class Sitting:
         return path
 
     def submit_key(self, unit: str) -> str:
-        return f"{self.job_id}:{unit}"
+        return f"{self.task_id}:{unit}"
 
     def store_of(self, unit: str) -> store.Store:
         return store.Store(self.state_dir(unit) / "state.db")
@@ -137,18 +137,18 @@ class Sitting:
                 st.conn.close()
         return False
 
-    def marker(self, st: store.Store, job_id: int) -> str:
+    def marker(self, st: store.Store, task_id: int) -> str:
         """The job's progress as the seat's stage note and the ``continue:`` line keep it."""
         raise NotImplementedError
 
-    def stopped(self, st: store.Store, job_id: int) -> bool:
+    def stopped(self, st: store.Store, task_id: int) -> bool:
         """Whether the sitting stops before its next tick: by default only a full volume (a read that could
         not be laid out). The caller closes the runner, which stops a step already started."""
         return self.doorway is not None and bool(getattr(self.doorway, "no_space", False))
 
     def note(self, marker: str) -> None:
         """The seat's stage note with the job's cost so far: never blocks (an answer refused is logged)."""
-        self.seat(f"{self.lane}_progress", {"job": self.job_id, "marker": marker, "cents": self.cents()})
+        self.seat(f"{self.work_kind}_progress", {"task": self.task_id, "marker": marker, "cents": self.cents()})
 
     def waiting(self, waited_s: float) -> None:
         """A batch round being waited on, declared as the job's progress (direct_model ``on_wait``): the last
@@ -172,20 +172,20 @@ def results_of(s: Sitting, unit: str) -> dict[str, Any]:
     return {str(step): json.loads(value) for step, value in rows}
 
 
-def drive(s: Sitting, runner: Runner, st: store.Store, job_id: int, pause_at: float) -> None:
+def drive(s: Sitting, runner: Runner, st: store.Store, task_id: int, pause_at: float) -> None:
     """The runner to the job's ending, a pause asked at ``pause_at`` (once every step has stopped), or a
     usage limit's wait; the seat's progress note written at each new marker."""
     draining = False
-    s.first_marker = s.marker(st, job_id)
+    s.first_marker = s.marker(st, task_id)
     while True:
-        if s.stopped(st, job_id):
+        if s.stopped(st, task_id):
             return
         runner.tick()
-        marker = s.marker(st, job_id)
+        marker = s.marker(st, task_id)
         if marker != s.last_marker:
             s.last_marker = marker  # the seat's stage note, the continue line's text
             s.note(marker)
-        row = store.job(st.conn, job_id)
+        row = store.task(st.conn, task_id)
         if str(row["state"]) not in ("queued", "running"):
             return
         if not draining and time.monotonic() >= pause_at:
@@ -193,7 +193,7 @@ def drive(s: Sitting, runner: Runner, st: store.Store, job_id: int, pause_at: fl
             draining = True
         if draining and not runner.sessions and not runner.to_advance:
             return
-        if work.deferral(st.conn, job_id) is not None:
+        if work.deferral(st.conn, task_id) is not None:
             return  # a run with no time left, or every account at its limit: this sitting gains nothing
         if runner.sessions:
             runner.wait_io(1.0)
@@ -201,19 +201,19 @@ def drive(s: Sitting, runner: Runner, st: store.Store, job_id: int, pause_at: fl
             time.sleep(0.2)
 
 
-def ending(s: Sitting, st: store.Store, job_id: int) -> str:
-    row = store.job(st.conn, job_id)
-    deferred = sitting_end.deferred_ending(st.conn, job_id, s.last_marker or "start", s.first_marker)
+def ending(s: Sitting, st: store.Store, task_id: int) -> str:
+    row = store.task(st.conn, task_id)
+    deferred = sitting_end.deferred_ending(st.conn, task_id, s.last_marker or "start", s.first_marker)
     if deferred is not None:
         return deferred  # no time left: continue; every account at its limit with nothing moved: waiting_usage
     if str(row["state"]) == "queued":
         return f"continue:{s.last_marker or 'start'}"  # paused before the wall
     cost = st.conn.execute(
-        "SELECT limit_hit FROM waits WHERE job_id = ? AND state = 'open' AND wait_kind = 'cost_consent'", (job_id,)
+        "SELECT limit_hit FROM waits WHERE job_id = ? AND state = 'open' AND wait_kind = 'cost_consent'", (task_id,)
     ).fetchone()
     if cost is not None:
         return f"cost_limit:{COST_SETTING.get(str(cost[0]), 'per_job_cap')}"
-    return seat_job.ending(st.conn, job_id)
+    return seat_task.ending(st.conn, task_id)
 
 
 #: The ending of a could-not whose seat write did not land (``after``): held for SMD, never a quiet ending.
@@ -237,7 +237,7 @@ def not_laid_out(s: Sitting, why: str) -> str:
     an approval and work done are never lost: held ``no_space``, or continued at the next tick. Work done,
     not cents: a run on SMD's subscription costs nothing metered and is work all the same."""
     if not s.worked() and not int(s.facts.get("approved_pages") or 0):
-        released = s.seat(f"{s.lane}_release", {"job": s.job_id})
+        released = s.seat(f"{s.work_kind}_release", {"task": s.task_id})
         if why.startswith("continue:") and not released.get("ok"):
             # A quiet ending only when the seat took the release (the rule in sitting_end.py, above ``read_ending``).
             return not_written("could_not_release:", released, why.removeprefix("continue:"))
@@ -262,7 +262,7 @@ def after(s: Sitting, end: str) -> str:
         # A true could-not (a stop the kind declares, nothing to work from): the seat row ends failed. When the
         # seat did not take that write the row is still the workspace's, running, and nothing will end it: the
         # ending says so (held and mailed, ``could_not_end:<code>``), so no caller turns it into a quiet one.
-        ended = s.seat(f"{s.lane}_end", {"job": s.job_id, "code": end_code(end), "cents": s.cents()})
+        ended = s.seat(f"{s.work_kind}_end", {"task": s.task_id, "code": end_code(end), "cents": s.cents()})
         if not ended.get("ok"):
             return not_written(END_NOT_WRITTEN, ended, end_code(end))
     return end

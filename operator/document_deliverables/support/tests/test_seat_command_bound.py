@@ -68,7 +68,7 @@ def test_a_command_the_seat_stopped_is_a_timeout_and_its_read_is_asked_again(mon
 
     monkeypatch.setattr(seat_calls.subprocess, "run", run)
     monkeypatch.setattr(seat_calls, "READ_PAUSE_S", 0.0)
-    got = _seat()("negotiation_plan", {"job": "dry-sitting-negotiation", "files": ["x1"]})
+    got = _seat()("negotiation_plan", {"task": "dry-sitting-negotiation", "files": ["x1"]})
     assert got == {"ok": False, "error": "timeout_expired"}  # as a local timeout ended before
     assert len(tries) == seat_calls.READ_TRIES
     assert all(_remote(a)[3] == "timeout" for a in tries)
@@ -202,7 +202,7 @@ def test_the_shell_mirror_of_the_rule_answers_as_the_rule_does_for_every_wait() 
     assert got == [rule(w) for w in waits]
 
 
-def test_no_module_of_the_adapters_imports_the_jobs_runner_when_it_loads() -> None:
+def test_no_module_of_the_adapters_imports_the_tasks_runner_when_it_loads() -> None:
     """The walled worker loads this package with the operator tree alone on its path (no task runner): a
     module that imports ``jobs`` at load breaks every walled and subscription run on the workspace, as
     seat_errors' import of the seat bound did (2026-12-13, test_walled_subscription.py). Imports of ``jobs``

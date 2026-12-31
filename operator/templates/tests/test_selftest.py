@@ -299,9 +299,9 @@ def test_an_unreadable_config_runs_every_work_kind_runtime_check(seat: dict[str,
     assert WORK_KIND_RUNTIME_CHECKS <= _ran(_once(seat, "hourly"))
 
 
-def _work_kind_state(seat: dict[str, Path], lane: str, word: str) -> None:
+def _work_kind_state(seat: dict[str, Path], work_kind: str, word: str) -> None:
     """What entrypoint-fetch-inputs.sh records for a lane at boot."""
-    _write(seat["root"] / f"run/smd-kinds/{lane}.inputs", f"{word}\n")
+    _write(seat["root"] / f"run/smd-kinds/{work_kind}.inputs", f"{word}\n")
 
 
 # pilot-smokeball (2026-10-23): demand-letter-drafter enabled, the vault's

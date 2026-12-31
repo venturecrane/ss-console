@@ -54,7 +54,7 @@ def is_kind(name: str) -> bool:
     """Whether ``name`` is a kind's, and its variant, when it names one, a slot code knows (handover_job)."""
     from operator_connector_sdk.library import ledger  # pyright: ignore[reportMissingImports] - the jobs venv's
 
-    from document_deliverables.support.handover_job import named_slots
+    from document_deliverables.support.handed_task import named_slots
 
     try:
         variant = ledger.parse_slot(name)[1]

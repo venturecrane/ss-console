@@ -26,6 +26,7 @@ from tasks.seat import SeatError, SshSeat
 from tasks.seat_env import SOCKET_ENV, seat_token
 from tasks.workspace_seat import SeatPaused, WorkspaceSeat
 
+from bin.lib.seat_names import known_fields, said_before
 from document_deliverables.plumbing import OPS, reads
 from document_deliverables.plumbing.reads import SeatUnreachable
 from document_deliverables.plumbing.scripts import PROGRAMS
@@ -66,7 +67,7 @@ def _said(done: subprocess.CompletedProcess[bytes]) -> Answer:
         raise SeatUnreachable("half an answer from the seat") from exc
     if not isinstance(got, dict) or got.get("error") in ("broker_unreachable", "row_broker_unreachable"):
         raise SeatUnreachable("no answer from the broker")
-    return got
+    return dict(known_fields(got))
 
 
 def open_seat(seat_app: str, repo: Path, home: Path) -> RealSeat:
@@ -182,7 +183,7 @@ class RealSeat:
 
     def _record(self, verb: str, record: Answer) -> Answer:
         path = f"/tmp/workrunner-handover-{verb}-{record.get('owed_id', 'all')}.json"
-        with self._placed(path, json.dumps(record).encode()) as placed:
+        with self._placed(path, json.dumps(said_before(record)).encode()) as placed:
             return self.broker(verb, path) if placed else {"ok": False, "error": "record_not_placed"}
 
     def _write(self, name: str, held: Answer) -> Answer:
