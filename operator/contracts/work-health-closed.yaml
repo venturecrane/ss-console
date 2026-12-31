@@ -475,3 +475,27 @@ closed:
     reason: >-
       Two transcripts had not reached the folder the request named. The ops workspace put them there on 2026-12-27 and
       read each back.
+  - seat: ashton-price
+    job: 01MB3ZD9W5SGXM5MVZR8NEJQ0A
+    closed: '2026-12-30'
+    closed_by: SMD maintenance session
+    reason: >-
+      A one-word reply in an exchange that was already answered; nothing was asked.
+  - seat: ashton-price
+    job: 01MB4KJNEQVFJM1QET80MEXT5Z
+    closed: '2026-12-30'
+    closed_by: SMD maintenance session
+    reason: >-
+      A one-word reply in an exchange that was already answered; nothing was asked.
+  - seat: ashton-price
+    job: 01MB4SKF4KWESRJWD7JD6HMZ0G
+    closed: '2026-12-30'
+    closed_by: SMD maintenance session
+    reason: >-
+      The rule this email stated was not recorded when the broker timed out; SMD recorded it in full the same evening, once, for everyone at the firm.
+  - seat: ashton-price
+    job: 01MB4SQNR4VCM5CSZQ7Q6QPP1D
+    closed: '2026-12-30'
+    closed_by: SMD maintenance session
+    reason: >-
+      The drafting ask in this email was answered by the workspace the same evening.
