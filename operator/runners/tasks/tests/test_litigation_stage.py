@@ -179,8 +179,8 @@ def test_a_run_names_the_tracked_matter_that_left_scope(tmp_path: Path):
     seat = LitSeat({M1: matter_docs()})
     r = _run(tmp_path, seat)
     (r.state / "matters").mkdir(parents=True, exist_ok=True)
-    (r.state / "matters" / "m-left.json").write_text(json.dumps({"number": "200009"}))
+    (r.state / "matters" / "m-left.json").write_text(json.dumps({"number": "905664"}))
     v = r.run()
     assert v.verdict == "delivered", v.reason
     g = json.loads((r.data / "gates.json").read_text())
-    assert g["notes"][stage.LEFT] == [["200009", "it is no longer an open matter"]]
+    assert g["notes"][stage.LEFT] == [["905664", "it is no longer an open matter"]]

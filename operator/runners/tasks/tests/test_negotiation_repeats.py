@@ -170,7 +170,7 @@ def test_a_scan_beside_an_offer_held_for_another_reason_is_told_apart_from_it(tm
     assert _slot(seat, capsys, "o1", _email_with_scan(OFFER), said, 5) == (1, 1)
     assert [h["reason"] for h in _held(seat)] == [FIRM_KEEPS, NO_TEXT]
     assert seat.client.alerts[-1]["detail"].endswith(
-        "1 event left off; matter 200123; 1 paper could not be read in full"
+        "1 event left off; matter 915260; 1 paper could not be read in full"
     )
     assert _slot(seat, capsys, "r9", carrier_email("Please call me.", 9), both(), 9) == (0, 0)
 
@@ -187,7 +187,7 @@ def test_the_plan_counts_every_paper_with_text_missing_new_and_earlier(tmp_path,
     plan = seat.plan(first, capsys)
     assert plan["not_read"] == 3
     assert seat.enter(first, seat.record(first, plan, both(), failed=("e1",)), capsys)[0] == 0
-    assert seat.client.alerts[-1]["detail"].endswith("matter 200123; 2 papers could not be read in full")
+    assert seat.client.alerts[-1]["detail"].endswith("matter 915260; 2 papers could not be read in full")
     seat.sb.add_file("r9", "Offer r9", _reply(9), "2026-10-09T18:00:00Z")
     plan = seat.plan(seat.submit(), capsys)
     assert ([d["file_id"] for d in plan["documents"]], plan["not_read"]) == (["e1", "r9"], 3)

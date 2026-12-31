@@ -126,7 +126,7 @@ def visits(rows: list[dict[str, Any]], entries: list[dict[str, Any]], texts: dic
     layout_refused), so it is left out, as it was when an exhibit held only the cited pages.
 
     ``provider_of``: each file's exhibit provider (code's grouping). A visit whose own provider code read as
-    empty takes its first cited file's, so its left cell is its date and a provider (201146: 66 visits)."""
+    empty takes its first cited file's, so its left cell is its date and a provider (one matter: 66 visits)."""
     by_id = {e["id"]: e for e in entries}
     out = []
     for r in update._sorted(rows):

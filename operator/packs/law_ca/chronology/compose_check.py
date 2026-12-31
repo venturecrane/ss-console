@@ -226,7 +226,7 @@ def with_code_rows(docx: bytes, exp: Expected) -> bytes:
     values: its left cell code's date and provider, one per line; its right cell each paragraph under its heading
     and the visit's marks last.
 
-    Every word of a visit row is code's, never the composer's to write: on 201146 the composer left the provider
+    Every word of a visit row is code's, never the composer's to write: on one matter the composer left the provider
     line out of 66 of 245 rows, and a row it got wrong sent the whole chronology to a repair run that wrote no
     file. A row is rewritten only where its first line is code's date for the visit in that place, so no row is
     moved; a delivered row is never touched; a row that already holds code's visit keeps its own layout."""

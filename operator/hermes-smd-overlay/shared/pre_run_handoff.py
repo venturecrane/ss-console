@@ -90,7 +90,7 @@ _MAX_ATOM_CHARS = 64
 _MAX_RECORDS = 100
 
 #: A bare-digit matter number (ss#2458). Some firms number matters with plain
-#: digit runs ("201537", "4853") that no identifier-gate pattern matches — and
+#: digit runs ("979788", "4013") that no identifier-gate pattern matches — and
 #: before this branch existed, :func:`_record_entries` dropped every such
 #: record AT SEEDING, so the handoff's pair seeding delivered nothing for that
 #: firm and the digest gate refused numbers the script had just read. Three to

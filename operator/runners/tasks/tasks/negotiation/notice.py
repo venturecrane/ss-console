@@ -3,14 +3,14 @@ offer as read and the write's read-back. The completion turn sends it as
 written; no model words it, so no figure, name or date can drift between the
 tab and the email.
 
-    New offer on matter 200123, "Doe v. Example".
+    New offer on matter 915260, "Doe v. Example".
     Example Mutual offer of $15,000 dated 10/7/26, per "Offer 10-07.pdf" letter.
     Entered in Negotiation Details, row 3.
 
 The matter title and the file name are the firm's own spelling of its records,
 so they ride in double quotes: the seat's outgoing-email check reads quoted text
 as quoted, and the firm keeps many titles and file names in capitals. Unquoted,
-those capitals read as shouting and the email was held unsent (201167 on
+those capitals read as shouting and the email was held unsent (A&P on
 2026-10-20; 6 of the seat's last 12 notices had that shape). The tab's row notes
 keep rows.source_phrase's single quotes; the summary parser reads them.
 
@@ -23,7 +23,7 @@ events the watch missed were acceptances, and it recorded none) gets its own
 three lines (``acceptance``), the words proposed in
 docs/plans/document-deliverables/remaining-kinds.md:
 
-    Acceptance on matter 200123, "Doe v. Example".
+    Acceptance on matter 915260, "Doe v. Example".
     Example Mutual accepted our demand of $15,000 dated 9/1/26, per "Accept.pdf" letter.
     Entered in Negotiation Details, row 4.
 """

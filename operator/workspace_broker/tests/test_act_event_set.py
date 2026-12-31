@@ -46,7 +46,7 @@ personas:
 def _entry(
     eid: str,
     matter: str = M1,
-    number: str | None = "200213",
+    number: str | None = "932101",
     subject: str = "Old deadline",
     start: str = "2026-01-05T00:00:00Z",
 ) -> dict:
@@ -57,7 +57,7 @@ PAYLOAD = {
     "events": [
         _entry("e1"),
         _entry("e2", subject="Trial", start="2026-02-01T09:00:00Z"),
-        _entry("e3", matter=M2, number="200214"),
+        _entry("e3", matter=M2, number="932102"),
     ]
 }
 
@@ -143,8 +143,8 @@ def test_the_act_line_names_every_event_by_matter_date_and_subject(tmp_path):
     assert result["ok"] is True
     pid = result["proposal_id"]
     assert result["readback"] == (
-        f"[act {pid}] Delete 3 Smokeball calendar events: 2 on matter 200213 "
-        '(2026-01-05 "Old deadline"; 2026-02-01 "Trial"); and 1 on matter 200214 '
+        f"[act {pid}] Delete 3 Smokeball calendar events: 2 on matter 932101 "
+        '(2026-01-05 "Old deadline"; 2026-02-01 "Trial"); and 1 on matter 932102 '
         '(2026-01-05 "Old deadline"). Should I go ahead?'
     )
     assert result["payload"] == PAYLOAD

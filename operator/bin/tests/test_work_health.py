@@ -115,7 +115,7 @@ def test_a_task_row_does_not_excuse_a_missing_reply():
     gap this email closes. A job ran, nobody acknowledged the request: item."""
     rows = [
         _inbound(NOW - timedelta(hours=1)),
-        _row("DRAFTING_TASK_SUBMITTED", NOW - timedelta(minutes=59), job_id="J1", matter_number="201208"),
+        _row("DRAFTING_TASK_SUBMITTED", NOW - timedelta(minutes=59), job_id="J1", matter_number="967177"),
     ]
     assert "no_reply" in _kinds(wh.request_items(SEAT, rows, CFG, NOW))
 
@@ -150,12 +150,12 @@ def _job(lane: str, state: str, at: datetime, job_id: str = "01JOBAAAAAAAAAAA", 
 
 def test_a_task_running_past_its_work_kind_limit_is_stuck():
     rows = [
-        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3), matter_number="201208"),
+        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3), matter_number="967177"),
         _job("DRAFTING", "RUNNING", NOW - timedelta(hours=3) + timedelta(seconds=5)),
     ]
     items = wh.job_items(SEAT, rows, CFG, NOW)
     assert _kinds(items) == ["job_stuck"]
-    assert "201208" in items[0].what and "running" in items[0].what
+    assert "967177" in items[0].what and "running" in items[0].what
 
 
 def test_a_task_running_inside_its_work_kind_limit_is_not_stuck():
@@ -174,7 +174,7 @@ def test_a_task_that_never_started_is_stuck_in_the_queue():
 
 def test_a_held_task_shows_only_its_reason_token_never_the_sentence():
     rows = [
-        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="201208"),
+        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="967177"),
         _job(
             "DRAFTING",
             "FAILED",
@@ -195,7 +195,7 @@ def test_a_failed_drafting_task_gets_its_reason_codes_triage_line():
 
     def failed(reason: str) -> list:
         rows = [
-            _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="201208"),
+            _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="967177"),
             _job("DRAFTING", "FAILED", NOW - timedelta(hours=1), reason=reason),
         ]
         return wh.job_items(SEAT, rows, CFG, NOW)
@@ -212,7 +212,7 @@ def test_a_drafting_task_delivered_with_its_exhibits_held_is_listed_for_smd():
 
     def delivered(reason: str | None) -> list:
         rows = [
-            _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="201208"),
+            _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="967177"),
             _job("DRAFTING", "DELIVERED", NOW - timedelta(hours=1), **({"reason": reason} if reason else {})),
         ]
         return [i for i in wh.job_items(SEAT, rows, CFG, NOW) if i.kind == "job_held"]
@@ -235,7 +235,7 @@ def test_a_delivery_with_an_exhibit_hold_and_a_firm_rule_defect_names_both():
 
     reason = "exhibit_hold: invented text; rule_unmet_conflict: rule_unmet_conflict 1, shared_sentence 2"
     rows = [
-        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="201208"),
+        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="967177"),
         _job("DRAFTING", "DELIVERED", NOW - timedelta(hours=1), reason=reason),
     ]
     (held,) = [i for i in wh.job_items(SEAT, rows, CFG, NOW) if i.kind == "job_held"]
@@ -248,9 +248,9 @@ def test_a_delivery_with_an_exhibit_hold_and_a_firm_rule_defect_names_both():
 
 def test_a_bad_ending_answered_by_a_later_delivery_on_the_matter_drops_off():
     rows = [
-        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3), job_id="A", matter_number="201208"),
+        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3), job_id="A", matter_number="967177"),
         _job("DRAFTING", "HELD", NOW - timedelta(hours=2, minutes=50), job_id="A", reason="request_incomplete"),
-        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), job_id="B", matter_number="201208"),
+        _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), job_id="B", matter_number="967177"),
         _job("DRAFTING", "DELIVERED", NOW - timedelta(hours=1), job_id="B"),
     ]
     assert wh.job_items(SEAT, rows, CFG, NOW) == []
@@ -923,10 +923,10 @@ def test_every_smokeball_seat_authors_the_hourly_check():
 
 def test_the_state_file_names_no_work():
     """It is an Actions artifact on a public repository."""
-    it = wh.item(SEAT, "job_held", "drafting:J1", NOW, "The drafting job on matter 201208 held", "x")
+    it = wh.item(SEAT, "job_held", "drafting:J1", NOW, "The drafting job on matter 967177 held", "x")
     plan = mail.decide(items=[it], seats=[SEAT], gaps={}, previous=None, since=None, now=NOW, all_clear_hour_utc=15)
     blob = json.dumps(plan.state)
-    assert "201208" not in blob and "drafting" not in blob and SEAT not in blob
+    assert "967177" not in blob and "drafting" not in blob and SEAT not in blob
 
 
 def _offline(monkeypatch, tmp_path, rows):
@@ -956,13 +956,13 @@ def test_the_run_log_carries_counts_never_the_email_text(tmp_path, capsys, monke
         monkeypatch,
         tmp_path,
         [
-            _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="201208"),
+            _job("DRAFTING", "SUBMITTED", NOW - timedelta(hours=2), matter_number="967177"),
             _job("DRAFTING", "FAILED", NOW - timedelta(hours=1), reason="review_held: x"),
         ],
     )
     assert cli.main(["--rows", f"{SEAT}={rows}", "--now", NOW.isoformat(), "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "job_failed" in out and "201208" not in out
+    assert "job_failed" in out and "967177" not in out
 
 
 def test_a_dead_sign_in_pages_every_run_on_its_own(monkeypatch, tmp_path):

@@ -42,7 +42,7 @@ ACT = "7f3a2c1d"
 OPS = "1a2b3c4d"
 SMD_ANSWERER = "team@smd.services"
 OPS_TEXT = "send me a digest every Monday"
-TEXT = 'Delete 1 calendar event on matter 200213 ("Old deadline"). Should I go ahead?'
+TEXT = 'Delete 1 calendar event on matter 932101 ("Old deadline"). Should I go ahead?'
 
 
 class _Result:

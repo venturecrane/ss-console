@@ -158,7 +158,7 @@ class _Writer:
             raise Failed(f"prose:{v['vid']}", "no entry, though the visit's reading gave facts")
         if text is None:
             return False
-        # The prose writer types each citation's file name: it is written as the records store it (201146: a
+        # The prose writer types each citation's file name: it is written as the records store it (one matter: a
         # stored name's double space came back single, and the visit's citations matched no file).
         text = cite_files.canonical(text, {str(f) for f, _p in [*v["pages"], *v["cited"]]})
         self.texts[v["vid"]] = text
