@@ -91,6 +91,8 @@ class MatterContext:
         if fid in self.integrity:
             if self.integrity[fid] == fetch_mod.REFUSED:
                 return "Smokeball would not open this file (deleted or restricted since it was listed); do not treat it as absent."
+            if self.integrity[fid] == fetch_mod.TOO_LARGE:
+                return "This file is too large to open here; do not treat it as absent."
             return "This file entry exists in Smokeball but its content is missing (it cannot be opened)."
         cached = self.cached_text(fid)
         if cached is not None:
