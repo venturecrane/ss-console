@@ -43,9 +43,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 import re
 import shutil
+import time
+from datetime import datetime, timezone
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -53,11 +56,21 @@ from typing import Any, Callable, Optional
 
 from records_contract import both_names
 
-from . import hand_delivery, task_lock, work_kind_proof, run_record, smd_stop
+from . import hand_delivery, quiesce, task_lock, work_kind_proof, run_record, smd_stop
 from .broker_client import BrokerError
 from .hand_delivery import Refused
 
+logger = logging.getLogger("tasks.workspace_take")
+
 STATE = work_kind_proof.WORKSPACE_STATE
+#: How long after its row ended a task cut short is still answered (:func:`settled`), for every kind.
+ANSWER_WITHIN_S = 24 * 3600.0
+#: The reason of a row SMD, or the requester's own answer, closed (``litigation_ledger.CLOSED_REASON``).
+CLOSED = "closed"
+#: How the row of a task the workspace gave up on reads after its code (:func:`end`).
+COULD_NOT = ": the firm's workspace could not finish it"
+#: The reason of a task closed past it, and the unit of its one page.
+LATE = "ended_too_long_ago_to_answer"
 #: Every row an open take writes starts with this (``workspace_broker/lane_take.DOCUMENT_DELIVERABLES_PREFIX``).
 PREFIX = "workrunner"
 TAKEN = "workrunner: taken by the firm's workspace ({key})"
@@ -224,6 +237,118 @@ def not_writing(d: Any, job_id: str) -> Iterator[None]:
         ) from exc
 
 
+def taken(d: Any) -> list[str]:
+    """Every task the workspace holds on this seat, by its own folder: a taken task's queue copy is set aside once
+    its row has ended (``smd_stop.stale_envelope``), so the queue does not list one whose ending was cut short."""
+    dirs = sorted(d.jobs.iterdir()) if d.jobs.is_dir() else []
+    return [p.name for p in dirs if p.is_dir() and d._daemon_state(p.name).get("state") == STATE]
+
+
+def _at(said: Any) -> float:
+    """A row's time; one that does not read counts as long ago."""
+    try:
+        at = datetime.fromisoformat(str(said or "").replace("Z", "+00:00"))
+    except ValueError:
+        return float("-inf")
+    return (at if at.tzinfo else at.replace(tzinfo=timezone.utc)).timestamp()
+
+
+def _ended_s_ago(row: dict[str, Any]) -> float:
+    return time.time() - _at(row.get("updated_at"))
+
+
+def _reply_went(row: dict[str, Any]) -> bool:
+    """This ending's reply went. One sent before the row ended answered an earlier state of the task (a hold);
+    where each offer has its own email, one going says nothing of the others."""
+    if not row.get("reply_sent_at") or row.get("notices_count"):
+        return False
+    return _at(row["reply_sent_at"]) >= _at(row.get("updated_at"))
+
+
+def _what_it_saved(row: dict[str, Any]) -> str:
+    names = [str(f.get("name") or "") for f in row.get("files") or [] if isinstance(f, dict)]
+    kept = row.get("counts")
+    counts = {
+        **(kept if isinstance(kept, dict) else {}),
+        "notices": row.get("notices_count"),
+        "pages_read": row.get("pages"),
+    }
+    said = [n for n in names if n] + [f"{n} {k}".replace("_", " ") for k, n in counts.items() if n]
+    return ", ".join(said) or "no file named on its row"
+
+
+def _shut(d: Any, job_id: str, code: str, why: str) -> None:
+    """The last two writes of a task that ended with nobody to tell: no page, no wake."""
+    d._write_state(job_id, state="failed", reason=code, finished_at=d.clock())
+    smd_stop.set_aside_queue_copy(d, job_id, why)
+
+
+def settled(d: Any, job_id: str, row: dict[str, Any]) -> bool:
+    """An ending cut short that asks for no reply, closed here, for every kind: True when it was. One the workspace
+    gave up on (:func:`end`), or that was closed since (:data:`CLOSED`), gets its state and nothing else, as uncut;
+    one too old to answer is SMD's (:func:`_closed_late`)."""
+    reason = str(row.get("reason") or "")
+    if row.get("state") == "failed" and (reason == CLOSED or reason.endswith(COULD_NOT)):
+        code = reason.removesuffix(COULD_NOT)
+        with not_writing(d, job_id):
+            _shut(d, job_id, code, f"it had ended ({code})")
+        return True
+    return _closed_late(d, job_id, row)
+
+
+def _closed_late(d: Any, job_id: str, row: dict[str, Any]) -> bool:
+    """THE BOUND: an ending cut short is answered within :data:`ANSWER_WITHIN_S` of the row's own
+    end, or never by the seat. Past it the task is closed with no wake, and SMD is told once what was saved and that
+    no reply went: whoever asked has moved on, or been written to by a person. One whose reply did go is closed with
+    no page. True when it was closed here (or is waiting on SMD's page, tried again at the next look).
+    Under the task's lock, held by the caller or taken here."""
+    from .proof import watch
+    from .workspace_write import WRITING, WRITTEN
+
+    state = str(row.get("state") or "")
+    if state not in smd_stop.LEDGER_ENDED | {"held"} or _ended_s_ago(row) <= ANSWER_WITHIN_S:
+        return False
+    with not_writing(d, job_id):
+        replied, many = _reply_went(row), row.get("notices_count")
+        if not replied:
+            went = "some of its emails may not have gone" if many else "the seat sent no reply"
+            why = f"ended {state} {row.get('updated_at')} and was cut short; {went}, and the seat will send none now"
+            watch.alert(d, job_id, "wake_lost", f"{why}. Saved: {_what_it_saved(row)}", unit=LATE)
+        st = d._daemon_state(job_id)
+        if not replied and f"wake_lost:{LATE}" not in (st.get("proof_alerts") or {}):
+            return True  # SMD could not be told: closed once it is
+        begun = st.get(WRITING) if isinstance(st.get(WRITING), dict) else {}
+        done = {WRITTEN: begun["digest"]} if begun.get("digest") else {}  # its own confirm run again writes nothing
+        d._write_state(job_id, state=state, finished_at=d.clock(), reason=LATE, **done)
+        smd_stop.set_aside_queue_copy(d, job_id, f"ended {state}, too long ago to answer")
+    return True
+
+
+def finish_ended(d: Any) -> None:
+    """THE RULE: what is saved is answered. The row ends first and the reply is asked for after it,
+    so a Machine stopped between the two leaves an ended row nobody is told of, and nothing asks again (the
+    workspace reads the row and is done). So the seat finishes each one itself, on its next look, by the kind's
+    ``finish_taken(task, row)``. Under the task's lock, so never beside the act that is still ending it, and never
+    twice: the task closed, it is not the workspace's any more. It ends as uncut, or past the bound with one page to
+    SMD (:func:`settled`). One that cannot be finished keeps no other waiting: it is tried again at each look.
+
+    Called by the litigation lists and the chronology, each before its next claim. The negotiation watch looks for
+    itself (``negotiation_work_kind._later_slot_came``: it finishes a write, for a later slot too) under the same
+    :func:`settled`. No other kind ends a task here for the workspace: a request handed over is answered by the
+    broker, not from this folder."""
+    if quiesce.active(d):
+        return
+    for job_id in taken(d):
+        try:
+            with not_writing(d, job_id):
+                row = d.broker.status(job_id)
+                still = d._daemon_state(job_id).get("state") == STATE and smd_stop.read(d.task_dir(job_id)) is None
+                if row is not None and still and not settled(d, job_id, row):
+                    d.finish_taken(job_id, row)
+        except Exception as exc:  # noqa: BLE001 - whatever is wrong with this one, the rest are served
+            logger.warning("%s task %s not finished yet: %s: %s", d.WORK_KIND, job_id, type(exc).__name__, exc)
+
+
 def progress(d: Any, job_id: str, *, by: str, marker: str, b: Binding, cents: Optional[int] = None) -> dict[str, Any]:
     """The stage note, and with ``cents`` the job's cost so far on its row: the month's
     budget counts a running job's spend; never its pages."""
@@ -323,12 +448,11 @@ def _end(d: Any, job_id: str, *, by: str, code: str, b: Binding, cents: Optional
     if not ours(row):
         raise Refused(f"job {job_id} is {row.get('state')}; only a job the workspace runs is ended")
     run = run_record.block("stop", by="code", code=code, with_release=True)
-    fields: dict[str, Any] = {"reason": f"{code}: the firm's workspace could not finish it", "run": run}
+    fields: dict[str, Any] = {"reason": f"{code}{COULD_NOT}", "run": run}
     if cents is not None:
         fields.update(_spend(b, cents))
     d.broker.record(job_id, "failed", fields)
-    d._write_state(job_id, state="failed", reason=code, finished_at=d.clock())
-    smd_stop.set_aside_queue_copy(d, job_id, f"the firm's workspace ended it ({code})")
+    _shut(d, job_id, code, f"the firm's workspace ended it ({code})")
     return {"ok": True, "job_id": job_id, "ended": code}
 
 
@@ -408,8 +532,10 @@ __all__ = [
     "STATE",
     "acts",
     "daemon_env",
+    "settled",
     "end",
     "envelope",
+    "finish_ended",
     "keep_only",
     "mine",
     "ours",
@@ -419,4 +545,5 @@ __all__ = [
     "row_of",
     "run",
     "take",
+    "taken",
 ]

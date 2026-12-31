@@ -45,8 +45,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable, ClassVar
 
-from records_contract import both_names
-
 from .child import CHILD_UID_NAME, RUNNER_BIN
 from .broker_client import BrokerClient, BrokerError
 from .matter.store import ENV as PAGE_STORE_ENV
@@ -56,7 +54,7 @@ from . import child as child_mod, work_kinds, work_kind_proof, proof_run, quiesc
 from . import task_measures, release_drain, resume as resume_mod, retention, run_record, sweeps, verdict as verdict_mod
 from .back_off import BackOff
 from .proof import watch as proof_watch
-from . import task_lock, seat_env, seat_layout
+from . import task_lock, task_state, seat_env, seat_layout
 from .seat_env import RUN_DIR_ENV as RUN_DIR_ENV, SOCKET_ENV
 
 logger = logging.getLogger("tasks.daemon")
@@ -244,16 +242,13 @@ class Daemon(BackOff):
         return sorted(p for p in self.queue.glob("*.json") if not p.name.startswith("."))
 
     def _daemon_state(self, job_id: str) -> dict[str, Any]:
-        p = self.task_dir(job_id) / "daemon.json"
-        return both_names.read_json(p) if p.is_file() else {}
+        return task_state.read(self, job_id)
 
     def _write_state(self, job_id: str, **fields: Any) -> dict[str, Any]:
         # Under the job's lock (``task_lock``): a seat-writer confirm holds it for its whole run, so this
         # read-modify-write never interleaves with one (review item 7, 2026-12-09).
         with task_lock.held(self.task_dir(job_id)):
-            st = {**self._daemon_state(job_id), **fields}
-            (self.task_dir(job_id) / "daemon.json").write_text(both_names.stored_json(st, indent=1), encoding="utf-8")
-            return st
+            return task_state.merge(self, job_id, fields)
 
     def _beat(self, job_id: str, stop: Any) -> None:
         while not stop.wait(self.heartbeat_seconds):
@@ -291,6 +286,8 @@ class Daemon(BackOff):
             return None
         for env_path in self._queued():
             task_id = env_path.stem
+            if self._daemon_state(task_id).get("state") == task_state.UNREADABLE:
+                continue  # nothing here says whether it ran: it is SMD's (``task_state.py``)
             try:
                 row = self.broker.status(task_id)
             except BrokerError as exc:

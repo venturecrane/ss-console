@@ -38,7 +38,7 @@ import sqlite3
 from typing import Any
 
 from .audit_ledger import _iso_utc, _ulid
-from .work_kind_ledger import RecentTasks, SpendMeter, StateRecord
+from .work_kind_ledger import RecentTasks, SpendMeter, StateRecord, end_time
 from .work_kind_take import DOCUMENT_DELIVERABLES_PREFIX, guard_release, release_table
 
 STATES = ("queued", "running", "delivered", "failed")
@@ -478,7 +478,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
             "WHERE id=?",
             (
                 state,
-                now,
+                end_time(cur, state, now),
                 cur["state"] == "failed" and state == "running",
                 *_pair(fields, "cents"),
                 *_pair(fields, "matters_total"),

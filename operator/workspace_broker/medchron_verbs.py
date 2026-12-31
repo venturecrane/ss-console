@@ -398,6 +398,8 @@ class MedchronVerbs:
                 task.update({"redo_of": row["redo_of"], "redo_newer": medchron_redo.newer_delivery(self._db, task_id)})
             if reply_in_code(row):  # the work runner's delivery: the seat sends the broker's words
                 task["reply_in_code"] = True
+            if row.get("reply_sent_at"):  # the seat closes a late one with no page (``workspace_take._reply_went``)
+                task["reply_sent_at"] = row["reply_sent_at"]
             if request.get("redo_base") and peer_uid == 0:
                 # Root's redo_form only: the filed chronology to prove the base against.
                 task["redo_base"] = medchron_redo.base(self._db, task_id)

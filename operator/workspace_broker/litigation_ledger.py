@@ -53,7 +53,7 @@ from . import task_intake, task_measures, litigation_handed
 from .audit_ledger import _iso_utc, _ulid
 from .litigation_envelope import approved, digest, key_of, queue_record, validate_envelope
 from .litigation_report import ACTS, EnvelopeError, asked_for, counts as _counts, plan as _plan, writes as _writes
-from .work_kind_ledger import RecentTasks, ReplyOnce, SpendMeter, StateRecord
+from .work_kind_ledger import RecentTasks, ReplyOnce, SpendMeter, StateRecord, end_time
 from .work_kind_take import guard_release, release_table
 
 STATES = ("queued", "running", "held", "delivered", "failed")
@@ -524,7 +524,7 @@ class LitigationLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
             "WHERE id=?",
             (
                 state,
-                now,
+                end_time(cur, state, now),
                 cur["state"] == "failed" and state == "running",
                 "cents" in fields,
                 fields.get("cents"),
