@@ -35,7 +35,7 @@ seat's own route would have written (``LitigationWorkKind.job_doc``: the envelop
 and the firm's two caps), the firm's litigation settings (sent whole so the workspace loads them with the
 lane's own loader), whether the cycle's list allowance stops this list (``_allowance_reason``), and with
 ``--with-state`` the lane's state (each matter's last delivered values), which the workspace keeps from its
-first job on. ``--dry`` (a $0 dry sitting of the workspace, workrunner_adapters/dry_sitting.py, which never
+first job on. ``--dry`` (a $0 dry sitting of the workspace, document_deliverables/support/dry_sitting.py, which never
 takes a job) reads any job the ledger holds without the take, still read only and still the workspace's own.
 ``allowance`` records that stop exactly as the seat's route did (held, SMD paged, the firm told
 nothing). ``deliver`` hands the run's verdict to the lane's own report (``LitigationWorkKind._report``): the
@@ -49,6 +49,8 @@ import json
 import sys
 from pathlib import Path
 from typing import Any, Callable
+
+from records_contract import both_names
 
 from .. import daemon as daemon_mod, litigation_work_kind, seat_config, smd_stop, verdict as verdict_mod
 from .. import workspace_take as wt
@@ -66,7 +68,7 @@ STATE_MOST = 256 * 1024 * 1024
 #: The job id of a lane-wide read with no job (``state``, ``textcache``): the workspace's seed before its first list.
 SEED = "seed"
 #: The verbs this lane answers beside every lane's take (``workspace_take.VERBS``); the workspace binds the same set
-#: (workrunner_adapters/seat_litigation.py ``LITIGATION``), and a test holds them equal.
+#: (document_deliverables/support/seat_litigation.py ``LITIGATION``), and a test holds them equal.
 EXTRA_VERBS = ("inputs", "allowance", "deliver", "textcache", "state")
 #: The child's exit code for each verdict (``tasks/__main__.py`` ``_cmd_litigate``), as the lane reports it.
 EXIT = {"delivered": 0, "held": 1, "failed": 2}
@@ -170,7 +172,7 @@ def _dry_envelope(d: Any, job_id: str) -> dict[str, Any]:
     OSError or ValueError when neither can be read."""
     for path in (Path(d.task_dir(job_id)) / "envelope.json", Path(d.queue) / f"{job_id}.json"):
         if path.is_file():
-            got = json.loads(path.read_text(encoding="utf-8"))
+            got = both_names.read_json(path)
             if not isinstance(got, dict):
                 raise ValueError("the envelope is not an object")
             return got

@@ -7,7 +7,7 @@ and comments are read and changed by hand. Deleted in slice F.
 
     python3 scripts/rename/code_words.py            # what would change, and why the rest is kept
     python3 scripts/rename/code_words.py --apply
-    python3 scripts/rename/code_words.py --check    # exit 1 when a name is left to change
+    python3 scripts/rename/code_words.py --check    # exit 1 when a name is left to change, or used and defined nowhere
 """
 
 from __future__ import annotations
@@ -58,6 +58,7 @@ SYMBOLS = {
 MADE = ("operator/contracts/seat-config-callers.json", "scripts/sprawl/", "docs/")
 #: Folders another piece renames, or that another session is rewriting. A name one of them uses is kept.
 LATER = (
+    "operator/document_deliverables/",
     "operator/eight/",
     "operator/workrunner/",
     "operator/workrunner_adapters/",
@@ -233,6 +234,75 @@ def outside_and_defined(text: str, modules: set[str]) -> tuple[set[str], set[str
         elif isinstance(node, ast.ExceptHandler) and node.name:
             defined.add(node.name)
     return outside, defined
+
+
+def answered(files: dict[str, str]) -> set[str]:
+    """The names a module's own ``__getattr__`` answers: the text keys of each dictionary it looks the asked name up in,
+    written in that module or in the one it is imported from. The keys of any other dictionary define nothing."""
+    trees = {path: ast.parse(text) for path, text in files.items() if "def __getattr__(" in text}
+    names: set[str] = set()
+    for path, tree in trees.items():
+        for door in (n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "__getattr__"):
+            asked = door.args.args[0].arg
+            looked = {
+                right.id
+                for n in ast.walk(door)
+                if isinstance(n, ast.Compare) and isinstance(n.left, ast.Name) and n.left.id == asked
+                for op, right in zip(n.ops, n.comparators, strict=True)
+                if isinstance(op, (ast.In, ast.NotIn)) and isinstance(right, ast.Name)
+            }
+            homes = [(tree, name) for name in looked]
+            for n in tree.body:
+                if isinstance(n, ast.ImportFrom) and n.module and not n.level:
+                    ends = tuple(f"/{n.module.replace('.', '/')}{end}" for end in (".py", "/__init__.py"))
+                    wanted = [a.name for a in n.names if (a.asname or a.name) in looked]
+                    homes += [(ast.parse(files[p]), w) for w in wanted for p in files if f"/{p}".endswith(ends)]
+            names |= {key for home, name in homes for key in _keys(home, name)}
+    return names
+
+
+def _keys(tree: ast.Module, name: str) -> set[str]:
+    """The text keys of the dictionary the module writes out under ``name``."""
+    found: set[str] = set()
+    for n in tree.body:
+        targets = n.targets if isinstance(n, ast.Assign) else [n.target] if isinstance(n, ast.AnnAssign) else []
+        if any(isinstance(t, ast.Name) and t.id == name for t in targets) and isinstance(n.value, ast.Dict):
+            found |= {k.value for k in n.value.keys if isinstance(k, ast.Constant) and isinstance(k.value, str)}
+    return found
+
+
+def gone(files: dict[str, str], modules: set[str], meanings: dict[str, tuple[set[str], set[str]]]) -> list[str]:
+    """Every use of an old name that nothing defines any more while its new name is defined: the definition was
+    changed here and a use of it came in from a branch that had not heard. It fails only when that line runs, so
+    ``--check`` says it. A name on an object of other software's (a scheduler's job) is not one."""
+    parsed = {path: outside_and_defined(text, modules) for path, text in files.items()}
+    defined = {name for _outside, own in parsed.values() for name in own} | answered(files)
+    found = []
+    for path, text in files.items():
+        outside, meaning = parsed[path][0], meanings.get(path, (set(), set()))
+        for node in ast.walk(ast.parse(text)):
+            if isinstance(node, ast.ImportFrom):
+                names = [alias.name for alias in node.names]
+            elif isinstance(node, (ast.Name, ast.Attribute)) and isinstance(node.ctx, ast.Load):
+                names = [node.id if isinstance(node, ast.Name) else node.attr]
+            elif isinstance(node, ast.keyword) and node.arg:
+                names = [node.arg]
+            else:
+                continue
+            for name in names:
+                if not HIT.search(name) or name in defined | outside | modules or means_other(name, meaning):
+                    continue
+                if renamed(name) != name and renamed(name) in defined:
+                    found.append(f"{path}:{node.lineno}: {name} is defined nowhere now; {renamed(name)} is")
+    return found
+
+
+def python_files(root: Path) -> tuple[dict[str, str], set[str]]:
+    """Every tracked Python file but these tools, with the names of its files and folders."""
+    listed = subprocess.run(["git", "ls-files", "-z", "*.py"], cwd=root, capture_output=True, text=True, check=True)
+    paths = [p for p in listed.stdout.split("\0") if p and not p.startswith(("docs/", "scripts/rename/"))]
+    modules = {part for p in paths for part in Path(p).with_suffix("").parts}
+    return {p: (root / p).read_text() for p in paths if (root / p).is_file()}, modules
 
 
 def settled_elsewhere() -> set[str]:
@@ -471,7 +541,9 @@ def main() -> int:
     if args.apply:
         for path in files:
             (root / path).write_text(wanted[path])
-    return 1 if args.check and files else 0
+    left = gone(*python_files(root), meanings) if args.check else []
+    print("\n".join(left), end="\n" if left else "")
+    return 1 if args.check and (files or left) else 0
 
 
 if __name__ == "__main__":

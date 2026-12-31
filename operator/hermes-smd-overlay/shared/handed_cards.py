@@ -34,10 +34,11 @@ into the caller for a seat without the table: no table or an older column set re
 
 from __future__ import annotations
 
-import json
 import logging
 import sqlite3
 from datetime import datetime, timedelta, timezone
+
+from records_contract import both_names
 
 from shared import work_kinds
 
@@ -117,11 +118,7 @@ def _parse(value: object) -> datetime | None:
 
 
 def _envelope(raw: object) -> dict:
-    try:
-        found = json.loads(raw) if isinstance(raw, str) and raw else {}
-    except ValueError:
-        return {}
-    return found if isinstance(found, dict) else {}
+    return both_names.read_text(raw if isinstance(raw, str) else "")
 
 
 def _turns(value: object) -> list[object]:
@@ -144,11 +141,10 @@ def rows(conn: sqlite3.Connection, now: datetime) -> list[dict]:
         if opened is None or not isinstance(ref, str) or not ref:
             continue
         env = _envelope(env_raw)
+        kind, reason, why = (both_names.heard(str(said or "")) for said in (kind, reason, why))
         also = env.get("also")
         work_kind = (
-            env.get("lane")
-            if env.get("lane") in WORK_KINDS
-            else _STOPPED_KIND_WORK_KIND.get(str(kind))
+            env.get("lane") if env.get("lane") in WORK_KINDS else _STOPPED_KIND_WORK_KIND.get(kind)
         )
         out.append(
             {
@@ -167,7 +163,7 @@ def rows(conn: sqlite3.Connection, now: datetime) -> list[dict]:
                 "claimed_at": _parse(claimed),
                 "deadline": _parse(due),
                 "closed": _parse(closed),
-                "why": str(why or ""),
+                "why": why,
                 "conversation": str(conv or ""),
                 "seat_turns": [
                     t for t in map(_parse, _turns(env.get("seat_turns_open"))) if t is not None

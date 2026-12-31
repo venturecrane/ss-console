@@ -37,6 +37,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from . import work_kinds, quiesce, spend, verdict as verdict_mod
 from .broker_client import BrokerClient, BrokerError
 from .child import as_the_child
@@ -142,7 +144,7 @@ class NegotiationWorkKind(DraftingWorkKind):
 
     def _write_job(self, job_id: str) -> Path:
         jd = self.task_dir(job_id)
-        env = json.loads((jd / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(jd / "envelope.json")
         doc = {
             **env,
             "job_id": job_id,

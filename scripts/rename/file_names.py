@@ -70,6 +70,7 @@ FILES = {
 }
 #: Released apart from the seat, or history. In the first, only a module of the seat's other packages follows.
 APART = (
+    "operator/document_deliverables/",
     "operator/eight/",
     "operator/workrunner/",
     "operator/workrunner_adapters/",

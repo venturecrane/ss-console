@@ -13,7 +13,7 @@ The Captain, 2026-12-30: "I'd rather just put the effort in now to get it done a
 | B0    | Everything that listens to an Operator hears the new names beside the old. **Done:** #5059, live 2026-12-30, with migration 0161                                                                                                                                                                                               | the console and our own tools                   |
 | B     | Everything in the seat image and bundle. Says the new names and hears both; what is stored does not move                                                                                                                                                                                                                       | one restart of each Operator                    |
 | C     | One image update each of the client's workspace and smd-ops: a launcher in the checkout, the crontab installed whole at boot, `ops-idle-stop` reading its list from that crontab. **Done:** #5060, live 2026-12-30 (the client's workspace 1:52 PM MST, smd-ops 1:53 PM MST)                                                   | the workspace and smd-ops                       |
-| D     | `eight`, `workrunner`, `workrunner_adapters` and `ops-machine/finisher` become `operator/document_deliverables`                                                                                                                                                                                                                | the workspace, by itself at its first idle pull |
+| D     | `eight`, `workrunner`, `workrunner_adapters` and `ops-machine/finisher` become `operator/document_deliverables`. **Built** 2026-12-30: moved by `scripts/rename/move_document_deliverables.py`                                                                                                                                 | the workspace, by itself at its first idle pull |
 | E     | The stored names still left, at boot, with a way back to B                                                                                                                                                                                                                                                                     | one restart of each Operator                    |
 | F     | Every reader of both names, the links and the rename tool come out                                                                                                                                                                                                                                                             | the next ordinary release                       |
 
@@ -33,6 +33,118 @@ Order: A now. B and C are built side by side. D merges only after B is live and 
 **Left as written, on purpose:** past Record entries and the vocabulary that checks them; the saved files of finished tasks on each Operator's disk (many shapes; one missed makes a finished task read as never finished). One generated reader of past names understands both.
 
 **The end check** is one test over every tracked file that fails on an old name, with no list of excused files: only fixed paths (migrations, archives, reviews, saved test inputs) and fixed forms (GitHub Actions' `jobs:`, cron job, Stripe ids).
+
+## Slice D, as built
+
+- **Where things are.** `operator/document_deliverables` is the system; `runs` was `workrunner`, `support` was `workrunner_adapters`, `pickup` was `ops-machine/finisher/candidates.py`. The plans moved to `docs/plans/document-deliverables`.
+- **The old names still answer.** `operator/eight`, `workrunner` and `workrunner_adapters` are one line each (`support/old_names.py`): the same module under both names, for a session or a run begun before a pull. They go in slice F.
+- **Left for the next image of the workspace:** `ops-machine/finisher/settings.json`, `sudoers` and `offline`. The Dockerfile copies them by that path, and a merge does not rebuild a Machine's image. Nothing else is in that folder.
+- **What a deployed image asks of a checkout** is read off the image's own files by `tests/ops-image-checkout.test.ts`: every path, every program it asks the launcher for, and every setting must be there after a pull.
+- **The programs' venv** is `runners/tasks/.venv`, made by the first tick after the pull. `runners/jobs/.venv` stays on a workspace's disk until slice F removes it.
+- **Not moved:** `~/workrunner`, `~/finisher`, `state/monitor/eight`, `needs_smd:*`, `workrunner_*` and the settings keys. They are stored names, slice E.
+- **To run the move again** on a newer main: merge main, `git add -A`, `move_document_deliverables.py --apply`, `git add -A`, `ruff format`, then `--check` and `code_words.py --check`. By hand: an edit main made to `operator/eight/README.md` or to one of the three old `__init__.py` files belongs in the new one, and a file the script spares (its `SPARED`) is read by eye. A file that says both names on purpose is not rewritten: the script names it, and `--check` fails until a person has read it.
+
+## Slice E: the stored names that move
+
+Design only (2026-12-30). Nothing below is built on the seat side. The programs outside the seat already hear both spellings: `operator/bin/lib/seat_names.py` and `src/lib/operator/request-card-wire-names.ts` hold the pairs, and `operator/bin/tests/test_stored_names_heard.py`, and in `operator/document_deliverables`, `support/tests/test_stored_names_read.py` and `tests/plumbing/test_stored_names.py`, hold the readers.
+
+### Three rules
+
+1. **A name is moved; what is written under it is not rewritten.** Tables, columns and folders are renamed whole. A Record entry, a saved request, a queued file, a row's text and a finished task's files keep the words they were written with, and every reader hears both. So a seat always holds both spellings, before the move and after it.
+2. **Every program that reads hears both before any program writes the new one, inside the seat too.** This is not true of slice B today: see "Before E can be released".
+3. **`task_id` alone is not proof that an id is ours.** Hermes writes its own `task_id` on every tool call's Record entry (`plugins/hermes-smd-audit/emit.py`), and the client's system calls the id of a calendar task the same. Ours is a ULID and theirs are not, so a reader takes `task_id` as ours only when it is a ULID. The seat's own readers need the same rule.
+
+### Tables and columns, in the seat's `audit.db`
+
+The boot step that moved the task tables (`workspace_broker/task_tables.py`) does this, before the broker starts and in its one transaction.
+
+| Table                   | Old column or name  | New                   | Who writes                 | Who reads                                                                                                      |
+| ----------------------- | ------------------- | --------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `handover_deliveries`   | the table           | `handed_deliveries`   | `handover_return.py`       | `handover_return.py`, `handover_correct.py`, `note_filed.py`; outside, `ops-machine/laptop/requests_digest.py` |
+| `demand_spend`          | `job_id`            | `task_id`             | `demand_ledger.py`         | the same ledger                                                                                                |
+| `drafting_spend`        | `job_id`            | `task_id`             | `drafting_ledger.py`       | the same ledger                                                                                                |
+| `litigation_spend`      | `job_id`            | `task_id`             | `litigation_ledger.py`     | the same ledger                                                                                                |
+| `negotiation_spend`     | `job_id`            | `task_id`             | `negotiation_ledger.py`    | the same ledger                                                                                                |
+| `negotiation_notices`   | `job_id`            | `task_id`             | `negotiation_ledger.py`    | the same ledger, which also sends the column's name on in its answers                                          |
+| `drafting_waiting`      | `after_job_id`      | `after_task_id`       | `drafting_waiting.py`      | the same file, `drafting_additions.py`                                                                         |
+| `medchron_page_credits` | `job_id`            | `task_id`             | `medchron_credits.py`      | the same file; the console through the chronology page (`src/lib/admin/medchron-tasks-read.ts`)                |
+| `medchron_redo_handled` | `job_id`, `for_job` | `task_id`, `for_task` | `medchron_redo_handled.py` | the same file                                                                                                  |
+
+- These tables keep their own names except the first, so no view can cover their columns. The boot step gains a second list, (table, old column, new column), run in the same transaction. Each view of a renamed table is made as today.
+- Index names stay. `audit_log` is not touched: past entries are part of its chain.
+
+### Values a row or a Record entry holds
+
+Written new from E on; past ones stay.
+
+| Where                                             | Old                                                                                                 | New                                       | Who writes                                                                                                     | Who reads                                                                                                                                                            |
+| ------------------------------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Record entries (`audit_log.metadata`), keys       | `job_id`, `lane`, `wake_job_id`                                                                     | `task_id`, `work_kind`, `wake_task_id`    | each kind's ledger, `delivery_proof.py`, `smd_owed.py`, `audit_verbs.py`, `reply_binding.py`, the reply plugin | the seat's queries listed below; outside, `bin/lib/work_health*.py`, `miss_derive.py`, `finisher/candidates.py`, `participant-fence-replay.py`, `requests_digest.py` |
+| Record entries, other keys                        | `job_kind`, `seat_delivered_job`                                                                    | `task_kind`, `seat_delivered_task`        | `library_setup_ledger.py`, the reply plugin                                                                    | `delivered_matter.py`                                                                                                                                                |
+| `smd_owed.kind`                                   | `drafting_job_stopped`, `medchron_job_stopped`, `demand_job_stopped`, `workspace_job_stopped`       | the same with `_task_stopped`             | `handover.py`, `handover_return.py`                                                                            | `handover.py`, `handed_cards.py`; outside, `work_health_owed.py`                                                                                                     |
+| `smd_owed.reason`, and a proof's `code`           | `job_stopped`                                                                                       | `task_stopped`                            | `handover.py`, `delivery_proof.py`                                                                             | `handed_cards.py`; outside, `finisher/candidates.py` and its list in `workspaces.json`, `work_health_proof.py`                                                       |
+| `smd_owed.detail`                                 | `job <id> had ended`                                                                                | `task <id> had ended`                     | `smd_owed.py`                                                                                                  | outside, `work_health_owed.py`, `miss_subs.py`                                                                                                                       |
+| `smd_owed.envelope_json`, and each of its `tasks` | `lane`, `prior_job_id`                                                                              | `work_kind`, `prior_task_id`              | `task_intake.py`, `handover.py`, `handover_return.py`                                                          | `handover.tasks_of`, `handed_cards.py`; outside, `eight/plumbing/ops.py`, `workrunner_adapters/seat_handover.py`                                                     |
+| `smd_owed.closed_why`                             | `handover_delivered`, `handover_already_answered`, `handover_nothing_asked`, `handover_covered:`    | the same with `handed_`                   | `handover_settle.py`, `handover_return.py`                                                                     | `handed_cards.py`; the laptop's digest prints it as it is                                                                                                            |
+| The kind of a reply's binding and of a wake       | `<kind>_job` for demand, drafting, litigation, medchron, negotiation, note, records; `handover_job` | `<kind>_task`; `handed_task`              | the reply plugin, `task_notes.py`, `handover_seat.py`                                                          | `reply_binding.py`, `delivery_proof.py`, `reply_text.py`, `fixed_wording.py`, `participant_fence.py`, `review_task.py`; outside, `participant-fence-replay.py`       |
+| Two other stored words                            | `sent_by: job_note`; a chronology's requester `workspace-handover`                                  | `task_note`; `workspace-handed`           | `task_notes.py`; `handover_chron.py`                                                                           | `handover_chron.py` for the second; nobody outside                                                                                                                   |
+| A task's note while it waits on the workspace     | `lane_unproven`                                                                                     | `task_for_workspace`: B writes it already | the runner's gate                                                                                              | both spellings heard on both sides since B                                                                                                                           |
+
+The participant fence and its replay name the binding's kind in a key that ties a reply to its task (`<kind>_job:<id>`). They change in one commit, and that commit teaches both files both kinds: a wake queued before the restart is answered after it.
+
+### Files and folders, under the run directory (`/run/smd-tasks`, which is `/opt/data/tasks`)
+
+| Old                                                                               | New                                                  | Who writes                                                                                | Who reads                                                                                 |
+| --------------------------------------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `jobs/` (chronologies)                                                            | `tasks/`                                             | the runner (`tasks/work_kinds.py` `KIND_TASKS_DIR`)                                       | the runner; outside, `workrunner_adapters/seat_take.py`, `seat_calls.py`, `seat_chron.py` |
+| `demand-jobs/`, `drafting-jobs/`, `litigation-jobs/`, `negotiation-jobs/`         | the same with `-tasks`                               | the same                                                                                  | the same                                                                                  |
+| `lane-proofs/`                                                                    | `kind-proofs/`                                       | `tasks/proof_run.py`; made at boot by `entrypoint-work-kind-proofs.sh`                    | the runner; outside, `bin/work-kind-proof.sh pull`                                        |
+| `lane-holds/`, and `lane-hold.json` in a task's folder with its key `lane_key`    | `kind-holds/`, `kind-hold.json`, `work_kind_key`     | `tasks/work_kind_proof.py`, `workspace_take.py`, `smd_stop.py`                            | the same, `retention.py`                                                                  |
+| `lane-proofs.runtime.json`                                                        | `kind-proofs.runtime.json`                           | `tasks/work_kind_proof.py`                                                                | the same, `work_kind_takers.py`                                                           |
+| A queued request and a task's `envelope.json`: `job_id`, `lane`, `prior_job(_id)` | `task_id`, `work_kind`, `prior_task(_id)`            | the broker at intake (`drafting_route.py`, `drafting_revise_units.py`, the ledgers)       | the runner; outside, `seat_take.py`, `seat_calls.py`, `seat_revise.py`                    |
+| A task's saved files: `job`, `prior_job`, `by_lane`, `job_cap_usd`                | `task`, `prior_task`, `by_work_kind`, `task_cap_usd` | the runner (`drafting/served.py`, `forms/saved.py`, `exhibit_plan.py`, `matter/store.py`) | the runner. A finished task's files are never rewritten                                   |
+
+`note-jobs/` is not renamed: no program writes it, and one seat check waits for it to be purged. `job.json` keeps its name, and so do the queue folders, which never had an old word. Folders are renamed at boot, one rename each, after the tables. A task is moved whole with its folder, so a reader looks under the new name first and then the old.
+
+### What the client's settings hold
+
+| Old                                                                                 | New                                  | Who writes                                                                                   | Who reads                                                                                                                                                            |
+| ----------------------------------------------------------------------------------- | ------------------------------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `operator/customers/<slug>/lane-proofs.yaml`, its copy in the vault and on the seat | `kind-proofs.yaml`                   | us, in git; `scripts/lib/kind-proofs-publish.sh`, `bin/lib/stage-work-kind-proofs-inputs.sh` | the seat's boot and live apply, `work_kind_takers.py`, `tasks/work_kind_proof.py`; in the checkout, `work_health_revoked.py`, `miss-collect.py`, the Deploy workflow |
+| in it, `handover_reasons`, `handover_options`                                       | `handed_reasons`, `handed_options`   | us, in git                                                                                   | `handover.py`, `task_intake.py`                                                                                                                                      |
+| `customer.yaml`: `per_job_cap_usd`, `lane_memory_mb`                                | `per_task_cap_usd`, `work_memory_mb` | us, in git                                                                                   | both are heard already (`operator/contracts/client-settings-names.yaml`)                                                                                             |
+
+The file in git and its readers in the checkout change in one commit. The publisher then writes the vault's copy under both names, with each switch under both keys, until F: a seat still on B, or put back to it, fetches the old one. A seat that found neither would hand nothing over, so the boot check asks that the switch reads the same after the move as before it.
+
+### Forward
+
+1. The release tool reads from the image that it can undo the names, as `bin/lib/fleet/stored_names.py` does for the task tables, and refuses one that cannot. No task is running.
+2. The boot, once, before the broker: in one transaction the views are dropped, `handover_deliveries` is renamed, the listed columns are renamed, and the views are made again under the other table names. Then the folders and the two files, each by one rename.
+3. Both names there: an empty one is removed; if both hold something the boot stops and says which. A boot cut off half way finishes the rest at the next one, since each step first looks at what is there.
+4. The rows are counted before and after, table by table, and the counts are put in the boot's own report.
+
+### Back
+
+The image before runs the same list the other way at its own boot. What E wrote meanwhile stays in the new words, so the image gone back to must hear them: a request accepted under E and finished under B, an entry that says a delivery was proven, a reply bound to its task. The volume epoch stays at 3.
+
+### Before E can be released
+
+**The seat's own readers do not hear the new names yet, and slice B as it stands would not after going back.** These queries ask the Record for `$.job_id`, `$.lane` or `$.wake_job_id` alone, so they would find nothing in an entry written by E:
+
+- `workspace_broker/delivery_proof.py:335`, `drafting_route.py:135`, `drafting_ledger.py:357`, `note_filed.py:47`, `note_hand_filing.py:50`, `medchron_take.py:118`
+- `hermes-smd-overlay/shared/review_task.py:160`, `shared/heartbeat.py:1218`
+
+They decide which filed documents a change request revises, whether a filed paper is on record, whether the workspace gave a chronology back, and whether a reply was held or a delivery failed. One that finds nothing answers as if it never happened. The runner and the broker also read a queued request and a handed row's envelope by the old keys alone. Two ways to put it right:
+
+- **Teach B before it is released (recommended).** B's seat readers hear both, by one pair list and one SQL form on each side, and nothing they write changes. E is then one restart, as the table above says, and B is a safe place to go back to.
+- Release the hearing half by itself between B and E. That is one more restart of each Operator.
+
+Either way the check is the same one used outside the seat: each reader is given the same row in both spellings and in a mix, and must answer the same.
+
+### Not in E
+
+- Page names a seat serves (`medchron_jobs`, `owed_jobs`), reason codes and alert kinds (`job_failed`, `job_held`, `job_ended`, `bad_job`, `no_such_job`, `unknown_job`, `addition_job_ended`, `job_reply_*`, `job_stuck`, `job_hand_*`, `<kind>_job_failed`, `lane_not_enabled`, `handover_not_started`, `handover_staged_waiting`), and the stand-in packages: F. Open issues and the keys that stop a second alert hold the codes.
+- What the two sides say to each other in a call (`for_job`, `exclude_job_id`, `job_state`, `job_reason`, `job_clients`, `job_pages_credited`, `job_ids`, `lanes_read`, `no_job`, `no_lane`, and the `handover_*` verbs and module): these are answers, not stored. D changes what the workspace says; the seat stops hearing the old ones in F.
 
 ## Before the finish
 

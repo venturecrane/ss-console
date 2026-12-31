@@ -8,7 +8,8 @@ Run once at image build, LAST, after every COPY into /app and /opt. Writes
      "tools": ["email_search", ...],             # tools the trust plugin gates
      "verbs": ["medchron_task_submit", ...],      # workspace-broker verbs
      "action_classes": ["read", ...],            # the closed action vocabulary
-     "settings_names": 2}                        # which words for a client's settings it reads
+     "settings_names": 2,                        # which words for a client's settings it reads
+     "stored_names": {"writes": 1, "undoes": 2}} # which names it stores, and which its boot can move back
 
 WHY. Skills now reach a seat separately from its image: `fleet release --skills
 <version>` repoints the seat at a new skill set without a restart. A skill that
@@ -130,6 +131,13 @@ def settings_names() -> int:
     return SETTINGS_NAMES
 
 
+def stored_names() -> dict[str, int]:
+    """The stored names this image writes, and the newest its boot can move back."""
+    from records_contract.both_names import IMAGE
+
+    return dict(IMAGE)
+
+
 DEFAULT_BUNDLE_PATHS = "/app/tasks-bundle-paths.txt"
 
 
@@ -162,6 +170,7 @@ def build(
         "verbs": verbs,
         "action_classes": action_classes,
         "settings_names": settings_names(),
+        "stored_names": stored_names(),
         # Read from the walked tree, never asserted: `fleet release --verify
         # selftest` trusts an image's heartbeat self-test only when the image
         # carries the runner and its check list; any other image is verified by

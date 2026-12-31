@@ -117,7 +117,7 @@ def seam_of(atom: str, before: str, after: str, whole: str, lang: str, role: str
             return "table"
         return "sql"
     if re.search(
-        r"-m\s+[\w.]*$|\b(tasks|jobs|shared|eight|workspace_broker|workrunner|workrunner_adapters)\.(\w+\.)*$", before
+        r"-m\s+[\w.]*$|\b(tasks|jobs|shared|document_deliverables|eight|workspace_broker|workrunner|workrunner_adapters)\.(\w+\.)*$", before
     ):
         return "module"
     if (

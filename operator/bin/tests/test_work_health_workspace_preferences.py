@@ -1,6 +1,6 @@
 """Signers' preferences not kept, in the hourly triage (bin/lib/work_health_workspace_preferences.py, read in
 work_health_workspace_tasks.py's listing). `fly` is replaced by a fake runner; every row id and time is invented. The
-lines themselves come from result_preferences.listed, tested in workrunner_adapters/tests/test_result_preferences.py."""
+lines themselves come from result_preferences.listed, tested in document_deliverables/support/tests/test_result_preferences.py."""
 
 from __future__ import annotations
 

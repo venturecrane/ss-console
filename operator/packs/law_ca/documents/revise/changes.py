@@ -1,5 +1,5 @@
 """A paragraph's words as its sentences, abbreviations aside, and the capitalised words that name no one
-(workrunner_adapters: a delivery's checks)."""
+(document_deliverables.support: a delivery's checks)."""
 
 from __future__ import annotations
 

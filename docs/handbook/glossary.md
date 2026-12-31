@@ -179,7 +179,7 @@ The Captain set these words on 2026-12-26, in the [Product Definition](/admin/pl
 
 ### The Document Deliverables System
 
-**Document Deliverables System.** This is what used to be called the job runner. It is added when a client needs documents made, and it does most of its work in the ops workspace. Its six components follow (`operator/eight/README.md`).
+**Document Deliverables System.** This is what used to be called the job runner. It is added when a client needs documents made, and it does most of its work in the ops workspace. Its six components follow (`operator/document_deliverables/README.md`).
 
 **Coordinator.** Takes each request from the Operator Agent, passes it from one role to the next, and holds the cost limit. It is code, not an agent.
 

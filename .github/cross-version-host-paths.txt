@@ -27,8 +27,8 @@ operator/runners/tasks/tests/conftest.py
 operator/runners/tasks/tests/goldens/host_matrix/**
 operator/runners/tasks/pyproject.toml
 operator/workspace_broker/**
-operator/workrunner_adapters/seat_*.py
-operator/eight/plumbing/seat.py
+operator/document_deliverables/support/seat_*.py
+operator/document_deliverables/plumbing/seat.py
 operator/contracts/seat-layout.yaml
 operator/templates/entrypoint-work-kinds.sh
 operator/contracts/work-kinds.yaml

@@ -1,6 +1,6 @@
 """A firm's job request, end to end, at $0: the lane's REAL tool builds the envelope, the broker's intake opens the
 workspace's row, the work runner leaves it for its conversation's lead with no model run, a saved document is laid
-out as the staged result (workrunner_adapters/handover_from_worker.py), and the one finish (finish_from.py, lane
+out as the staged result (document_deliverables/support/handover_from_worker.py), and the one finish (finish_from.py, lane
 handover) files it once and has the Operator reply once, against a seat whose hand-over verbs are the broker's
 own (workspace_broker/handover_return.py) over a real audit database. Drafting (a new draft and a revision),
 demand and chronology. Every value is invented."""
@@ -23,8 +23,7 @@ from tests.test_job_intake_envelopes import GATEWAY, IMID, _envelope
 OPERATOR = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(OPERATOR))
 
-from packs.law_ca.tests import revise_support as docs  # noqa: E402
-from workrunner_adapters import (  # noqa: E402
+from document_deliverables.support import (  # noqa: E402
     finish_from,
     handover_finish,
     handover_from_worker,
@@ -33,6 +32,7 @@ from workrunner_adapters import (  # noqa: E402
     result_check,
     row_tools,
 )
+from packs.law_ca.tests import revise_support as docs  # noqa: E402
 from workspace_broker import (  # noqa: E402
     answered_since,
     audit_ledger,

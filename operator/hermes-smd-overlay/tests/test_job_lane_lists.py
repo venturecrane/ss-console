@@ -39,7 +39,7 @@ def test_firm_input_work_kinds_the_heartbeat_reports() -> None:
 def test_wake_words_and_scheduled_kinds() -> None:
     assert turn_sources.TASK_KIND == jl.WAKE_WORD_TASK_KIND
     assert turn_sources.SCHEDULED_KINDS == frozenset(jl.SCHEDULED_TASK_KINDS)
-    words = re.search(r"\(([a-z|]+)\) job", turn_sources.WAKE_TASK.pattern)
+    words = re.search(r"\(([a-z|]+)\) \(\?:job\|task\)", turn_sources.WAKE_TASK.pattern)
     assert words is not None and set(words.group(1).split("|")) == set(jl.WAKE_WORD_TASK_KIND)
 
 

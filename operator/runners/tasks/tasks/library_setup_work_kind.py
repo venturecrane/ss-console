@@ -36,6 +36,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from . import task_notes, library_setup_handoff, verdict as verdict_mod
 from .child import run_child
 from .daemon import CHILD_ENV_PASS
@@ -72,7 +74,7 @@ _FIELDS = (
 
 def envelope(lane: Any, job_id: str) -> dict[str, Any]:
     try:
-        env = json.loads((lane.task_dir(job_id) / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(lane.task_dir(job_id) / "envelope.json")
     except (OSError, ValueError):
         return {}
     return env if isinstance(env, dict) else {}

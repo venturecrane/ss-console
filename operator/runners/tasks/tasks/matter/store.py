@@ -197,7 +197,7 @@ class PageStore:
     def any_reading(self, sha: str | None, page: int) -> str | None:
         """A finished reading of this page of these bytes, whichever lane's method read it (methods in name
         order, the first one stored), or None. For a reader that pays for nothing and takes no claim: the
-        request planner's file text (workrunner_adapters/doc_pages ``transcribed``) reads the pleading a
+        request planner's file text (document_deliverables/support/doc_pages ``transcribed``) reads the pleading a
         litigation or drafting job already transcribed, and leaves the page blank when none did."""
         if self.root is None or not _SHA.match(str(sha or "")):
             return None

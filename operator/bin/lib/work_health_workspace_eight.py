@@ -1,8 +1,8 @@
-"""Each client ops workspace's requests worked by the eight components' roles (operator/eight/README.md), read by the
+"""Each client ops workspace's requests worked by the eight components' roles (operator/document_deliverables/README.md), read by the
 hourly triage in the same listing as its hand-work tasks (work_health_workspace_tasks.py, work-health.py --machines;
 2026-12-24).
 
-The workspace's own checkout prints, with no seat call (operator/eight/record.py ``listed``):
+The workspace's own checkout prints, with no seat call (operator/document_deliverables/record.py ``listed``):
 
 * ``EIGHT <row> <step> <seconds since it last moved> <open|how it ended> <run|->``: one line per request, ``run`` while
   a ready-made run (a chronology's measured run) goes on;
@@ -33,14 +33,15 @@ from typing import Any, Optional
 
 from bin.lib import work_health as wh
 from bin.lib import work_health_paused as paused_wh
-from eight.plumbing import AWAITING, PAUSED
+from bin.lib.workspace_python import run_in_checkout
+from document_deliverables.plumbing import AWAITING, PAUSED
 
 GIVEN_KIND = "role_request_given_to_smd"
 STALLED_KIND = "role_request_not_moving"
 #: The seat's own lines about a job (work_health.job_items).
 SEAT_KINDS = frozenset({"job_stuck", "job_held", "job_failed", paused_wh.KIND})
 #: The one hold that is the client's own. Any other word of ``PAUSED`` is the seat's, and SMD's to mend: the rule
-#: operator/eight/supervisor.py ``resume`` tells SMD by.
+#: operator/document_deliverables/supervisor.py ``resume`` tells SMD by.
 CLIENTS_PAUSE = "seat_paused"
 RANK = 23
 UNMOVED_AFTER = timedelta(hours=2)
@@ -49,11 +50,8 @@ WITHIN = timedelta(hours=72)
 UNREADABLE = "unreadable"
 GAP = "requests worked by the workspace's roles not checked: the listing did not run."
 #: The listing, from the workspace's checkout and jobs venv, as the structure listing runs. ``$1`` is the seat's app:
-#: without it a request no agent has begun may be left out. ``eight.record`` prints its own ``EIGHTLISTED`` last.
-COMMAND = (
-    'r="$HOME/dev/ss-console/operator"; py="$r/runners/jobs/.venv/bin/python"; [ -x "$py" ] && '
-    '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m eight.record --seat-app "${1:-}" 2>/dev/null); '
-)
+#: without it a request no agent has begun may be left out. ``document_deliverables.record`` prints its own ``EIGHTLISTED`` last.
+COMMAND = run_in_checkout("record", '--seat-app "${1:-}"')
 _LINE = re.compile(
     r"EIGHT ([0-9A-HJKMNP-TV-Z]{26}) ([a-z-]{1,40}) (-?[0-9]{1,12}) "
     r"(open|filed|closed(?::[a-z0-9_:.-]{1,160})?|(?:person|stopped):[a-z0-9_:.-]{1,160}) (run|-)"

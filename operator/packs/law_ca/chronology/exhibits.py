@@ -44,7 +44,7 @@ from packs.law_ca.chronology import provider_groups as PG
 from packs.law_ca.chronology.facts.numbers import expand
 from packs.law_ca.exhibits import pieces_of
 from records_contract import exhibits as EX
-from workrunner.api import MAX_KEPT_BYTES
+from document_deliverables.runs.api import MAX_KEPT_BYTES
 
 #: A page of an exhibit: the file it is from and its page there.
 Pair = tuple[str, int]

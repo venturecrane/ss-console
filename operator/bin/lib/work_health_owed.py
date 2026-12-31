@@ -47,12 +47,11 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 import inspect
-import re
 from typing import Any, Callable, Optional
 
 from bin.lib import seam_pull
 from bin.lib import work_health_paused as paused_wh
-from bin.lib.seat_names import owed_tasks
+from bin.lib.seat_names import ENDED_TASK, known_row, owed_tasks
 from bin.lib.work_health import Config, Item, hhmm, item, meta, parse_ts, reason_token, stamped
 from workspace_broker.smd_owed import INTERNAL_KINDS  # the owed kinds that are SMD's own task
 
@@ -79,10 +78,6 @@ _PROMISED = {
         "path, then close it in work-health-closed.yaml (job: {owed}).",
     ),
 }
-#: The ended job a ``drafting_addition`` item's detail names
-#: (``workspace_broker.smd_owed.owe_addition``: "...; job <id> had ended failed").
-_ENDED_TASK = re.compile(r"\bjob (\S+) had ended\b")
-
 _WHAT = {
     "drafting_waiting": (
         "A change email kept waiting for a draft will not run on its own ({detail}, kept at {at}); the "
@@ -163,7 +158,7 @@ _WORKSPACE_TODO = (
     "Nothing to do while the workspace has it: if it is not delivered by {due} the seat ends it and pages SMD."
 )
 _COULD_NOT = "Handed to the firm's workspace ({reason}), which could not finish it; ours again: "
-#: A hand-over the workspace finished and STAGED for SMD's check (workrunner_adapters/handover_staged.py):
+#: A hand-over the workspace finished and STAGED for SMD's check (document_deliverables/support/handover_staged.py):
 #: nothing filed and no reply sent. ONE RULE: listed while the row is open and the workspace's, whatever ends
 #: it (the finish, the row ended back to SMD, delivered another way), and a MISS once it has waited past
 #: STAGED_AFTER. The seat's deadline for it is the longer staged one (handover.STAGED_DEADLINE).
@@ -180,8 +175,8 @@ _STAGED_MISS = (
 _STAGED_TODO = (
     "Open a session on the firm's workspace (ops <client>): it takes the row's waiting task, which names "
     "~/workrunner/{owed}/staged/staged.json and the one finish command. With no staged.json its save was cut short: "
-    "go on with workrunner_adapters.hand_finish save {owed}. If the check fails, end the row back "
-    "to SMD with workrunner_adapters.hand_closed (--end-row) and do it by hand. The seat ends it at {due}."
+    "go on with document_deliverables.support.hand_finish save {owed}. If the check fails, end the row back "
+    "to SMD with document_deliverables.support.hand_closed (--end-row) and do it by hand. The seat ends it at {due}."
 )
 #: How long a hand-over row may wait with the workspace before its first read (the claim, ``claimed_at``) and
 #: still be on its way: the tick offers it every 10 minutes, behind at most a live document job. Past this, a row
@@ -282,7 +277,7 @@ def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, Any]]:
         return None
     if not isinstance(page, dict) or page.get("unavailable"):
         return None
-    owed = [r for r in page.get("entries") or [] if isinstance(r, dict)]
+    owed = [known_row(r) for r in page.get("entries") or [] if isinstance(r, dict)]
     tasks = [r for r in owed_tasks(page) if isinstance(r, dict)]
     return {"owed": owed, "owed_jobs": tasks, "finished": page.get("finished") or {}}
 
@@ -325,7 +320,7 @@ def _line(
     promised = kind in INTERNAL_KINDS and kind in _PROMISED and NO_SEND not in detail
     if promised:  # opened before 2026-12-02: the person was promised a confirmation
         what, todo = _PROMISED[kind]
-    ended = _ENDED_TASK.search(detail)
+    ended = ENDED_TASK.search(detail)
     fill = {
         "at": hhmm(ts),
         "detail": detail,

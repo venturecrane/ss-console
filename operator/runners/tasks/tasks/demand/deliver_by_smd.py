@@ -58,6 +58,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from .. import budget, daemon as daemon_mod, demand_work_kind, hand_delivery, hand_notify, seat_config, spend
 from ..broker_client import BrokerError
 from ..hand_delivery import Refused
@@ -113,7 +115,7 @@ def parse_filed(values: list[str], *, need_demand: bool = True) -> list[tuple[st
 
 def _envelope(d: Any, job_id: str) -> dict[str, Any]:
     try:
-        env = json.loads((Path(d.task_dir(job_id)) / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(Path(d.task_dir(job_id)) / "envelope.json")
     except (OSError, ValueError) as exc:
         raise Refused(f"job {job_id} has no readable envelope in its job dir ({exc}); nothing was written") from exc
     if not isinstance(env, dict):

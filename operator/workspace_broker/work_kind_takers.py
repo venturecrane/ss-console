@@ -1,7 +1,7 @@
 """Whether the firm's workspace takes a kind of job on this seat (2026-12-07).
 
 THE SEAT'S SWITCH, READ HERE TOO. A kind the firm's own workspace finishes (the work
-runner, ``operator/workrunner``) is switched on for a seat by closing the seat's
+runner, ``operator/document_deliverables/runs``) is switched on for a seat by closing the seat's
 own route for it: its lane-proof is revoked with ``taken_by: workrunner``, in the
 authored ``lane-proofs.yaml`` or as the last ``jobs lane-proof revoke --taken-by
 workrunner`` event in ``lane-proofs.runtime.json``. The runner's gate
@@ -12,8 +12,8 @@ root-owned files the same way, so a rule that hands a request to SMD by hand can
 hand it to the workspace instead when that kind is the workspace's
 (``drafting_route``). The workspace claims a kind only when the seat's entry in
 ``ops-machine/workspaces.json`` lists it in ``workrunner.enabled_kinds``
-(``ops-machine/finisher/candidates.py``): a second switch, kept in step with this
-one by ``ops-machine/finisher/tests/test_workrunner_kinds_built.py``, which fails
+(``document_deliverables/pickup/candidates.py``): a second switch, kept in step with this
+one by ``ops-machine/tests/test_workrunner_kinds_built.py``, which fails
 on a kind closed here and not claimed there, or claimed there and not closed here.
 
 The rule, as ``work_kind_proof.Proofs.revocation`` reads it: an authored revocation
@@ -28,6 +28,8 @@ import json
 import os
 from pathlib import Path
 from typing import Any
+
+from records_contract import both_names
 
 from . import seat_layout
 
@@ -97,7 +99,7 @@ def authored_list(key: str) -> list[str]:
         doc = yaml.safe_load((_dir() / AUTHORED_NAME).read_text(encoding="utf-8")) or {}
     except Exception:  # noqa: BLE001 - an unreadable seed switches nothing on
         return []
-    found = doc.get(key) if isinstance(doc, dict) else None
+    found = both_names.switch(doc, key) if isinstance(doc, dict) else None
     return [str(v) for v in found if isinstance(v, str)] if isinstance(found, list) else []
 
 

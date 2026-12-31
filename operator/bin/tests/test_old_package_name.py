@@ -41,7 +41,7 @@ def test_a_command_runs_under_either_name(name: str) -> None:
     assert said.returncode == 0, said.stderr
 
 
-SENDERS = ("eight", "workrunner", "workrunner_adapters", "ops-machine")
+SENDERS = ("document_deliverables", "ops-machine")
 PACKAGE = ("tasks", "jobs")
 #: In a text the workspace sends: a module by its whole name, or a line of Python that imports from one.
 SAID = re.compile(r"(?:^|(?<=[\s\"'`]))(?:tasks|jobs)(?:\.[a-z_]\w*)+(?=$|[\s\"'`;,)])")

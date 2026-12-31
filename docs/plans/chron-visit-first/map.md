@@ -1,6 +1,6 @@
 # Chronology written visit first: map
 
-**Closed 2026-12-21: superseded by docs/plans/job-runner/map.md.**
+**Closed 2026-12-21: superseded by docs/plans/document-deliverables/map.md.**
 
 Goal (Captain's go, 12-03 5:00 PM MST): a firm's chronology states each visit
 once, from every print of it in the records, with nothing lost; every visit is

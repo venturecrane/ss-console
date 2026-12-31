@@ -35,7 +35,7 @@ from typing import Any, Optional
 import yaml
 
 from bin.lib import work_kinds, seat_purpose, work_health_drafting, work_health_revoked
-from bin.lib.seat_names import heard_reason
+from bin.lib.seat_names import heard_reason, known_row
 
 CONTRACT_PATH = Path(__file__).resolve().parents[2] / "contracts" / "work-health.yaml"
 
@@ -219,16 +219,14 @@ def parse_ts(value: Any) -> Optional[datetime]:
 
 
 def meta(row: dict) -> dict:
+    """A Record entry's metadata in the names the checks know, whichever its seat wrote (``seat_names``)."""
     raw = row.get("metadata")
-    if isinstance(raw, dict):
-        return raw
     if isinstance(raw, str):
         try:
-            parsed = json.loads(raw)
+            raw = json.loads(raw)
         except ValueError:
             return {}
-        return parsed if isinstance(parsed, dict) else {}
-    return {}
+    return known_row(raw) if isinstance(raw, dict) else {}
 
 
 def reason_token(value: Any) -> Optional[str]:

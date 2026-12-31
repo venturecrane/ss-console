@@ -7,7 +7,7 @@ Steps (kind.toml declares them):
 
 1. ``documents`` (code, unpaid): the slot's new documents as the seat planned them, each matter's earlier letters
    about offers and its tabs as they stand (the doorway's ``documents`` read, laid out by
-   workrunner_adapters/negotiation_sitting.py), kept for the readers in batches of one matter each, with its
+   document_deliverables/support/negotiation_sitting.py), kept for the readers in batches of one matter each, with its
    index and what the seat knows of it (batches.py says what goes in and what is cut), and the job's route
    recorded (``calls``, chronology/direct.py ``planned``). Reads expected to cost more than the job may still spend
    leave earlier documents out, then leave matters for the next sitting (``later``); when not one matter fits, the
@@ -41,7 +41,7 @@ from typing import Any
 
 from packs.law_ca.chronology import common, direct
 from packs.law_ca.negotiation import batches, reads, sift
-from workrunner.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
+from document_deliverables.runs.api import CheckVerdict, Ctx, Done, NeedHelp, Outcome, Retry
 
 #: The instructions the readers are given, which the seat names in its plan (tasks/negotiation/votes.py ``ASKS``).
 BRIEFS = "v5"

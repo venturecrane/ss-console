@@ -39,15 +39,17 @@ from __future__ import annotations
 import sqlite3
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from . import msgraph_lookup
 from .msgraph_ops import MsGraphRefused, MsGraphTransportError
 
 #: SMD's stopped drafting jobs with neither record that settles them. The
 #: newest 50, as the command's copy reads them.
 _UNSETTLED_SQL = (
-    "SELECT j.id, j.request_ref FROM drafting_tasks j WHERE j.state='failed' AND j.reason LIKE 'stopped_by_smd%' "
+    "SELECT j.id, j.request_ref FROM drafting_tasks j WHERE j.state='failed' AND j.reason LIKE 'stopped_by_smd%' "  # noqa: S608 - the names are the contract's own
     "AND NOT EXISTS (SELECT 1 FROM audit_log a WHERE a.action_type IN ('DELIVERY_PROVEN','HAND_FILING_NONE') "
-    "AND json_extract(a.metadata,'$.lane')='drafting' AND json_extract(a.metadata,'$.job_id')=j.id) "
+    f"AND {both_names.sql('lane', 'a.metadata')}='drafting' AND {both_names.sql('job_id', 'a.metadata')}=j.id) "
     "ORDER BY j.created_at DESC LIMIT 50"
 )
 

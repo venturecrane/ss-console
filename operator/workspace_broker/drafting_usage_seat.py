@@ -16,6 +16,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from . import delivery_proof, handover, handover_return, library_stock_verbs, seat_config
 from . import drafting_usage as rules
 from . import drafting_usage_store as store
@@ -27,7 +29,7 @@ from .recipient_policy import normalize_address
 logger = logging.getLogger(__name__)
 
 UNREAD, EMAIL_FAILED = "drafting_limit_unread", "drafting_email_failed"
-#: The word a held row is answered with (``eight/plumbing``: ``AWAITING``).
+#: The word a held row is answered with (``document_deliverables/plumbing``: ``AWAITING``).
 AWAITING = "awaiting_approval"
 
 
@@ -90,8 +92,8 @@ def page_once(broker: BrokerContext, code: str, about: str, detail: str) -> None
         since = handover.stamp(datetime.now(timezone.utc) - timedelta(days=31))
         with closing(sqlite3.connect(str(broker.audit_db_path), timeout=5.0)) as conn:
             told = conn.execute(
-                "SELECT 1 FROM audit_log WHERE action_type = ? AND ts >= ? "
-                "AND json_extract(metadata, '$.code') = ? AND json_extract(metadata, '$.job_id') = ?",
+                "SELECT 1 FROM audit_log WHERE action_type = ? AND ts >= ? "  # noqa: S608 - the field's name is this file's own word
+                f"AND json_extract(metadata, '$.code') = ? AND {both_names.sql('job_id')} = ?",
                 (delivery_proof.AUDIT_TYPE, since, code, about),
             ).fetchone()
         if told is None:

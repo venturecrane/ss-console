@@ -94,3 +94,28 @@ def test_another_releases_rows_never_count() -> None:
     store = FleetStore(d1)  # type: ignore[arg-type]
     assert store.release_done_seats(RELEASE) == {"twin"}
     assert store.last_rollouts()["twin"]["state"] == "failed"
+
+
+def test_the_images_a_seat_was_on_are_all_of_them_with_when_each_was_first_seen() -> None:
+    """A rollout that ended before its deploy put nothing on the seat, another seat's says nothing of this one, and
+    the image a rollout found there counts too: a provision may have put it on. MUTATION: any LIMIT fails it."""
+    d1 = SqliteD1()
+    d1.con.execute("ALTER TABLE fleet_rollouts ADD COLUMN from_image TEXT")
+    d1.con.execute("ALTER TABLE fleet_rollouts ADD COLUMN to_image TEXT")
+    rows: list[tuple[str, str, str, str | None, str | None]] = [
+        ("ro-1", "mine", "2026-01-01", "a", "b"),
+        ("ro-2", "mine", "2026-01-02", "b", "c"),
+        ("ro-3", "mine", "2026-01-03", None, "never"),
+        ("ro-4", "other", "2026-01-04", "a", "theirs"),
+        ("ro-5", "mine", "2026-01-05", "c", None),
+        *((f"ro-x{n}", "mine", f"2026-02-{n:02}", "c", f"x{n}") for n in range(1, 26)),
+    ]
+    for rid, seat, at, was, put in rows:
+        d1.add(rid, seat, "done", at, None)
+        d1.con.execute("UPDATE fleet_rollouts SET from_image = ?, to_image = ? WHERE rollout_id = ?", (was, put, rid))
+    assert FleetStore(d1).images_put_on("mine") == {  # type: ignore[arg-type]
+        "a": "2026-01-01",
+        "b": "2026-01-01",
+        "c": "2026-01-02",
+        **{f"x{n}": f"2026-02-{n:02}" for n in range(1, 26)},
+    }

@@ -1,6 +1,6 @@
 """Who finishes a job that ends on a stop: the hand-over's ONE RULE, for the seat and the firm's workspace (12-14).
 
-Every ``[stops.<code>]`` of every kind of a pack declares its ``owner`` (``workrunner/core/declaration.py``
+Every ``[stops.<code>]`` of every kind of a pack declares its ``owner`` (``document_deliverables/runs/core/declaration.py``
 ``STOP_OWNERS``). A stop is ``workspace`` ONLY when the hand-over's own checks cover what the stop checks (a
 draft's markup, placeholders, format, its own check; a revision code could not make), so the firm's workspace may
 redo the work through its general kind, the result going through that same check before filing. A stop the
@@ -8,12 +8,12 @@ hand-over cannot re-check stays ``smd``: an accuracy check of the kind's own (a 
 citations, exhibits and layout; a value or date not on its cited page), a safeguard, an ask only SMD decides, a
 question for the firm (which document a revision means), or machinery. The tables below are those declarations,
 gathered here because the seat's broker ships without the packs;
-``workrunner_adapters/tests/test_stop_owners.py`` fails the build whenever a kind's own file declares one they lack
+``document_deliverables/support/tests/test_stop_owners.py`` fails the build whenever a kind's own file declares one they lack
 or hold under the other owner, and prints it. They keep the stops of the document and demand kinds removed on
 2026-12-27: a job that ended on one is still a row, and who finishes it does not change.
 
 :func:`hands_over` is the rule both sides call (``workspace_broker/handover.py`` on the seat,
-``workrunner_adapters/handover_stops.py`` on the workspace): only a declared stop whose owner is ``workspace``
+``document_deliverables/support/handover_stops.py`` on the workspace): only a declared stop whose owner is ``workspace``
 hands over. Anything else is SMD's: a stop declared ``smd``, a code no kind declares (a seat reason such as
 ``held_for_smd`` or ``held_for_smd_discarded``, a runner or machinery code), and anything unreadable. Whether the
 job filed something is the caller's check, and fails closed there too. Stdlib only, no I/O.

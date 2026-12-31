@@ -1,5 +1,5 @@
 /**
- * The one place that knows a request card's words by two names.
+ * The one place that knows a seat's words by two names: its request cards', and its page credits'.
  *
  * The Product Definition calls a piece of work a task; a seat says so on its
  * cards once its image is released, and the others keep the old words. Here a
@@ -21,6 +21,7 @@ const BODY: Names = { task: 'job', work_kind: 'lane', handed: 'handover' }
 const IN_TASK: Names = { work_kind: 'lane' }
 const IN_WORK_KIND: Names = { task_work_kind: 'job_lane', held_task: 'held_job' }
 const IN_HANDED: Names = { work_kind: 'lane' }
+const IN_CREDIT: Names = { task_id: 'job_id' }
 
 /** A card key is `<request hash>:<kind>` and, for some kinds, more after another colon. */
 const KEY_RE = /^([0-9a-f]{64}:)(task_done|task_for_workspace)(?=:|$)/
@@ -41,6 +42,11 @@ function isFields(v: unknown): v is Fields {
 
 function word(v: unknown, words: Names): unknown {
   return typeof v === 'string' && Object.hasOwn(words, v) ? words[v] : v
+}
+
+/** One of SMD's page credits in the words its reader knows. */
+export function withKnownCreditNames(sent: Fields): Fields {
+  return named(sent, IN_CREDIT)
 }
 
 /** The card's body in the words the parser knows. A body already in them comes back the same. */

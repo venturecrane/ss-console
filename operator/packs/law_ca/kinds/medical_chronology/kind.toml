@@ -5,7 +5,7 @@
 kind = "medical_chronology"
 # Version 2 adds the visit-facts method's steps (labels, visits, facts, merge, revise). A job of version 1 goes on
 # under it; one already past ``whose`` when it lands goes to help, as the frame refuses new steps behind a
-# job's place (workrunner/core/versions.py). A job planned on the retired gist method goes to help at its
+# job's place (document_deliverables/runs/core/versions.py). A job planned on the retired gist method goes to help at its
 # next step after planning (method_retired).
 # Version 3 adds ``measure`` (measure.py) after ``check``: a job already past ``check`` when it lands goes to help,
 # as the frame refuses a new step behind a job's place, so no job files unmeasured.

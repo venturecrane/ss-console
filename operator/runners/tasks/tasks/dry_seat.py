@@ -2,8 +2,8 @@
 writes nothing to it.
 
 A job that runs in its own process (the litigation status list on the firm's workspace,
-workrunner_adapters/litigation_sitting.py) opens its own seat (seat.py ``open_seat``), so the parent's DrySeat
-(workrunner_adapters/dry_sitting.py) never sees its writes. In a dry sitting the parent names this backend:
+document_deliverables/support/litigation_sitting.py) opens its own seat (seat.py ``open_seat``), so the parent's DrySeat
+(document_deliverables/support/dry_sitting.py) never sees its writes. In a dry sitting the parent names this backend:
 
 * every READ goes to the real seat backend underneath (``workspace``: the listing, the folder tree, the mint,
   the https fetch, the connector's GET), unchanged;

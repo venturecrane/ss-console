@@ -2,7 +2,7 @@
 same listing as its hand-work tasks (work_health_workspace_tasks.py, work-health.py --machines; 2026-12-21).
 
 The check holds a drafted paper's sections and tables to the firm's base and finished examples of its kind
-(operator/workrunner_adapters/result_structure.py, packs/law_ca/documents/structure.py). A row whose last check
+(operator/document_deliverables/support/result_structure.py, packs/law_ca/documents/structure.py). A row whose last check
 refused it by one of those codes is not filed. The workspace's own checkout prints, with no seat call:
 
 * ``STRUCTURE <row> <code>``: one line for each structure code an open row's last check refused it by;
@@ -11,7 +11,7 @@ refused it by one of those codes is not filed. The workspace's own checkout prin
   the filed paper once; an item at once, kind :data:`PASSED_KIND`, NEW once and "still open" while listed;
 * ``STOCKGAP <row> <slot>``: a row, open or filed in the last two days, whose last check compared a drafted paper
   with nothing because its own slot of the firm's Document Library holds no form and no finished example
-  (``no_firm_example_of_this_kind``, workrunner_adapters/paper_slot.py, 2026-12-22): an item at once, kind
+  (``no_firm_example_of_this_kind``, document_deliverables/support/paper_slot.py, 2026-12-22): an item at once, kind
   :data:`GAP_KIND`, NEW once and "still open" while listed, so the library is stocked with that kind;
 * ``STRUCTURELISTED`` last, only when it ran.
 
@@ -31,6 +31,7 @@ from datetime import datetime, timedelta
 from typing import Any, Optional
 
 from bin.lib import work_health as wh
+from bin.lib.workspace_python import run_in_checkout
 
 KIND = "draft_held_on_firm_structure"
 PASSED_KIND = "draft_filed_past_firm_structure"
@@ -42,11 +43,7 @@ HELD_AFTER = timedelta(hours=2)
 GAP = "rows held on the firm's structure not checked: the listing did not run."
 #: The listing, from the workspace's checkout and jobs venv, as the voice listing runs. ``held`` prints its own
 #: ``STRUCTURELISTED`` last: a run that stops early prints none.
-COMMAND = (
-    'r="$HOME/dev/ss-console/operator"; py="$r/runners/jobs/.venv/bin/python"; [ -x "$py" ] && '
-    '(cd "$r" && PYTHONPATH="$r:$r/runners/jobs" "$py" -m workrunner_adapters.result_structure held '
-    '"$HOME/workrunner" 2>/dev/null); '
-)
+COMMAND = run_in_checkout("support.result_structure", 'held "$HOME/workrunner"')
 _LINE = re.compile(r"^STRUCTURE ([0-9A-Za-z_.-]{1,80}) ([a-z0-9_]{1,80})$")
 _GAP = re.compile(r"^STOCKGAP ([0-9A-Za-z_.-]{1,80}) ([0-9A-Za-z_.-]{1,80})$")
 

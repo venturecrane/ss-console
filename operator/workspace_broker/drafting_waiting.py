@@ -35,6 +35,8 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from . import smd_owed
 from .audit_ledger import _iso_utc, _ulid
 
@@ -168,7 +170,7 @@ def release(
             _drop(db, r["id"])
             out.append("by_hand")
             continue
-        env = json.loads(r["envelope_json"])
+        env = both_names.fields(json.loads(r["envelope_json"]))
         try:
             got = submit(env, str(ended["id"]))
         except Exception:  # a broken submit owes the change; it never drops it

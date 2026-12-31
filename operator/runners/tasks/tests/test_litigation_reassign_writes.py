@@ -324,7 +324,7 @@ def test_a_run_that_left_no_verdict_still_records_its_writes(firm: Firm, monkeyp
 
 
 def test_the_workspaces_run_with_no_verdict_sends_its_writes(tmp_path) -> None:
-    from workrunner_adapters import litigation_sitting
+    from document_deliverables.support import litigation_sitting
 
     v = Vendor(world())
     r = make_run(tmp_path, v)

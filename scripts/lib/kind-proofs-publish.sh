@@ -33,7 +33,10 @@ lane_proofs_validate() {
     echo "uv not found: cannot run python -m tasks.work_kind_proof" >&2
     return 1
   }
-  PYTHONPATH="${_LANE_PROOFS_REPO}/operator/runners/tasks" \
+  # What the runner imports from, from its one list.
+  local roots
+  roots="$(grep -v '^#' "${_LANE_PROOFS_REPO}/operator/runners/tasks/import-roots" | sed "s#^#${_LANE_PROOFS_REPO}/#" | paste -sd: -)"
+  PYTHONPATH="${roots}" \
     uv run --quiet --with pyyaml python3 -m tasks.work_kind_proof "$1"
 }
 

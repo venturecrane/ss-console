@@ -3,7 +3,7 @@
 Ported from the old route (``runners/tasks/tasks/stages/visit_check_rules.py`` and
 ``medchron/update/values.py``) in the fact list's reading (the old ``v1``); the page check adds its own
 steps through ``prep``'s `before` (``pagecheck.reading``). The pack imports
-only the standard library, ``workrunner.api`` and itself, so the code is copied, not shared. The parity
+only the standard library, ``document_deliverables.runs.api`` and itself, so the code is copied, not shared. The parity
 test (``runners/tasks/tests/test_chron_facts_parity.py``) runs both copies on the same made-up text until the
 old route is removed.
 
