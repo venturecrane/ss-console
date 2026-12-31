@@ -68,7 +68,7 @@ SPARED = (
     "operator/ops-machine/run", "tests/ops-run.test.ts", "tests/ops-image-checkout.test.ts", "scripts/lib/touch-map.mjs",
     "operator/.gitignore", "operator/pyproject.toml", f"{NEW}/tests/plumbing/test_tool.py",
     "operator/ops-machine/tests/test_workrunner_venv_copies_faults.py", "operator/bin/tests/test_work_health_workspace_eight.py",
-    "operator/ops-machine/tests/test_ops_monitor.py",
+    "operator/ops-machine/tests/test_ops_monitor.py", "operator/runners/tasks/tests/test_workspace_cross_version.py",
 )  # fmt: skip
 #: In a spared place, and live all the same.
 LIVE = ("docs/plans/document-deliverables/map.md",)

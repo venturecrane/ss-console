@@ -406,7 +406,7 @@ def test_every_file_still_starts_by_its_full_name_and_its_old_one(tmp_path: Path
 def _python(home: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = {"HOME": str(home), "PATH": os.environ["PATH"], "PYTHONPATH": os.pathsep.join(sys.path)}
     line = [sys.executable, *args]
-    return subprocess.run(line, capture_output=True, text=True, env=env, cwd=home, check=False)  # noqa: S603 - this python
+    return subprocess.run(line, capture_output=True, text=True, env=env, cwd=home, check=False)  # noqa: S603 - this test's own python and arguments
 
 
 def _asks_for_the_system(path: Path) -> bool:
