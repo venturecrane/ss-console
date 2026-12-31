@@ -67,13 +67,13 @@ intake.submit(st, registry, kind="big_keep", inputs={}, routine_id="r", reply_to
 runner = Runner(Runtime(st, registry, standin_ports(tmp / "standins.db", clock=SystemClock()), tmp), slots=1)
 runner.start()
 end = time.monotonic() + 60
-while time.monotonic() < end and str(store.job(st.conn, 1)["state"]) in ("queued", "running"):
+while time.monotonic() < end and str(store.task(st.conn, 1)["state"]) in ("queued", "running"):
     runner.tick()
     if runner.sessions:
         runner.wait_io(0.05)
 runner.close()
 row = st.conn.execute("SELECT result_json FROM step_results WHERE job_id = 1").fetchone()
-print(json.dumps({"state": str(store.job(st.conn, 1)["state"]), "result": json.loads(row[0]) if row else None}))
+print(json.dumps({"state": str(store.task(st.conn, 1)["state"]), "result": json.loads(row[0]) if row else None}))
 """
 
 
@@ -97,13 +97,13 @@ def test_a_code_step_keeps_and_reads_back_a_file_larger_than_one_piece(tmp_path:
     )
     out = json.loads(done.stdout.strip().splitlines()[-1])
     assert out == {"state": "finished", "result": {"size": size + 4, "same": True, "sha": True}}, done.stderr
-    job_dir = tmp_path / "kept" / "1"
-    assert [p.stat().st_size for p in job_dir.iterdir()] == [size + 4]  # no part left beside it
+    task_dir = tmp_path / "kept" / "1"
+    assert [p.stat().st_size for p in task_dir.iterdir()] == [size + 4]  # no part left beside it
 
 
 def _run(rt: Runtime) -> StepRun:
-    job = submit(rt, "lookup", {"wanted": "w", "turns": ["finish"], "note": "n"})
-    return steps.begin_attempt(rt, claim(rt, job), "survey")
+    task = submit(rt, "lookup", {"wanted": "w", "turns": ["finish"], "note": "n"})
+    return steps.begin_attempt(rt, claim(rt, task), "survey")
 
 
 def _b64(data: bytes) -> str:
@@ -122,7 +122,7 @@ def test_pieces_out_of_order_are_refused_and_leave_no_part(rt: Runtime) -> None:
         kept.ctx_keep_piece(rt, run, part, 5, _b64(b"def"))
     with pytest.raises(CtxRefused, match="in order"):
         kept.ctx_keep(rt, run, "a.bin", _b64(b"def"), part, 7)
-    assert list((rt.state_dir / "kept" / str(run.job_id)).iterdir()) == []
+    assert list((rt.state_dir / "kept" / str(run.task_id)).iterdir()) == []
     with pytest.raises(CtxRefused, match="in order"):  # a later piece of a part never begun
         kept.ctx_keep_piece(rt, run, secrets.token_hex(16), 3, _b64(b"x"))
     with pytest.raises(CtxRefused, match="32 hex"):
@@ -137,10 +137,10 @@ def test_a_keep_past_the_ceiling_is_refused_with_the_ceiling_named(
     kept.ctx_keep_piece(rt, run, part, 0, _b64(b"abc"))
     with pytest.raises(CtxRefused, match="a kept file is at most 5 bytes"):
         kept.ctx_keep(rt, run, "a.bin", _b64(b"def"), part, 3)
-    assert list((rt.state_dir / "kept" / str(run.job_id)).iterdir()) == []
+    assert list((rt.state_dir / "kept" / str(run.task_id)).iterdir()) == []
 
 
-def test_a_piece_read_is_refused_for_another_job_and_for_a_changed_size(rt: Runtime) -> None:
+def test_a_piece_read_is_refused_for_another_task_and_for_a_changed_size(rt: Runtime) -> None:
     mine, other, part = _run(rt), _run(rt), secrets.token_hex(16)
     kept.ctx_keep_piece(rt, mine, part, 0, _b64(b"abc"))
     ref = kept.ctx_keep(rt, mine, "a.bin", _b64(b"def"), part, 3)
@@ -167,7 +167,7 @@ def test_keep_file_keeps_from_the_attempts_scratch_and_refuses_a_link_or_a_path(
         with pytest.raises(CtxRefused, match="scratch folder"):
             kept.ctx_keep_file(rt, run, "x", name)
 
-    kept.drop_scratch(rt.state_dir, run.job_id)
+    kept.drop_scratch(rt.state_dir, run.task_id)
     assert not folder.exists() and outside.exists()
 
 
@@ -177,8 +177,8 @@ def test_keep_file_refuses_a_file_over_the_ceiling_by_its_size(rt: Runtime, monk
     (Path(kept.ctx_scratch(rt, run)) / "big.bin").write_bytes(b"123456")
     with pytest.raises(CtxRefused, match="a kept file is at most 5 bytes"):
         kept.ctx_keep_file(rt, run, "x", "big.bin")
-    assert not (rt.state_dir / "kept" / str(run.job_id)).exists() or not any(
-        (rt.state_dir / "kept" / str(run.job_id)).iterdir()
+    assert not (rt.state_dir / "kept" / str(run.task_id)).exists() or not any(
+        (rt.state_dir / "kept" / str(run.task_id)).iterdir()
     )
 
 
@@ -187,4 +187,4 @@ def test_a_new_attempt_gets_an_empty_scratch_folder(rt: Runtime) -> None:
     (Path(kept.ctx_scratch(rt, first)) / "left.bin").write_bytes(b"x")
     second = steps.begin_attempt(rt, first.claim, "survey")
     assert list(Path(kept.ctx_scratch(rt, second)).iterdir()) == []
-    assert [p.name for p in (rt.state_dir / "scratch" / str(first.job_id)).iterdir()] == [str(second.attempt_id)]
+    assert [p.name for p in (rt.state_dir / "scratch" / str(first.task_id)).iterdir()] == [str(second.attempt_id)]

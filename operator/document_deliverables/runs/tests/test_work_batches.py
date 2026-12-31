@@ -100,7 +100,7 @@ if not st.conn.execute("SELECT 1 FROM jobs").fetchone():
 runner = Runner(Runtime(st, registry, ports, tmp), slots=1)
 runner.start()
 end = time.monotonic() + 60
-while time.monotonic() < end and str(store.job(st.conn, 1)["state"]) in ("queued", "running"):
+while time.monotonic() < end and str(store.task(st.conn, 1)["state"]) in ("queued", "running"):
     runner.tick()
     if (drain.is_draining(st) or runner.idle()) and not runner.sessions and not runner.to_advance:
         break
@@ -110,8 +110,8 @@ runner.close()
 row = st.conn.execute("SELECT result_json FROM step_results WHERE job_id = 1").fetchone()
 reasons = [r[0] for r in st.conn.execute("SELECT type FROM events WHERE job_id = 1 ORDER BY id")]
 print(json.dumps({
-    "state": str(store.job(st.conn, 1)["state"]),
-    "attempt": int(store.job(st.conn, 1)["attempt"]),
+    "state": str(store.task(st.conn, 1)["state"]),
+    "attempt": int(store.task(st.conn, 1)["attempt"]),
     "result": json.loads(row[0]) if row else None,
     "events": reasons,
     "spent": spend.spend_of(st.conn, 1),
@@ -157,14 +157,14 @@ def test_each_batch_reserves_its_own_ceiling_and_its_agent_is_given_that_budget(
     assert out["spent"] == 750
 
 
-def test_without_a_ceiling_a_run_reserves_the_jobs_whole_room_as_before(tmp_path: Path) -> None:
+def test_without_a_ceiling_a_run_reserves_the_tasks_whole_room_as_before(tmp_path: Path) -> None:
     _kind(tmp_path, ceiling=0)
     out = _run(tmp_path)
     assert out["state"] == "finished", out
     assert [r["budget"] for r in _runs(tmp_path)] == [1_000_000, 1_000_000 - 250, 1_000_000 - 500]
 
 
-def test_a_ceiling_over_the_jobs_room_stops_at_the_cap_and_runs_nothing(tmp_path: Path) -> None:
+def test_a_ceiling_over_the_tasks_room_stops_at_the_cap_and_runs_nothing(tmp_path: Path) -> None:
     _kind(tmp_path, ceiling=2_000_000)
     out = _run(tmp_path)
     assert "cost_limit_reached" in out["events"], out

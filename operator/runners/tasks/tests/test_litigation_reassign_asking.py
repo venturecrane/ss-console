@@ -38,7 +38,7 @@ def test_an_exception_that_is_a_colleagues_case_does_not_stop_the_move(firm: Fir
         'Cases left alone: none.\nThe request says "Do not touch the Lopez matter": none of Pat Doe\'s open or pending '
         "cases matches it.\n\n"
     ) in email
-    firm.run(firm.yes(email)["job_id"])
+    firm.run(firm.yes(email)["task_id"])
     assert [assisting(firm.vendor, mid(n)) for n in (1, 2, 3, 4)] == [DANA, WEN, DANA, DANA]
 
 
@@ -57,10 +57,10 @@ def test_an_exception_that_is_the_only_case_says_so(firm: Firm) -> None:
     for n in (1, 3, 4):
         firm.vendor.w["matters"][mid(n)][0]["personAssistingStaffId"] = WEN
     got = firm.ask(LOPEZ, LOPEZ_ASKED)
-    assert firm.run(got["job_id"])["verdict"] == "delivered"
+    assert firm.run(got["task_id"])["verdict"] == "delivered"
     from workspace_broker import fixed_wording
 
-    assert fixed_wording.render("litigation_job", firm.job(got["job_id"])) == [
+    assert fixed_wording.render("litigation_task", firm.task(got["task_id"])) == [
         "Nothing was changed: there is nothing to move from Pat Doe to Dana Roe.\n\n"
         'Cases left alone:\n2305, because the request says "Do not touch the Lopez matter"\n\n'
         "This covers Pat Doe's open and pending cases."
@@ -97,7 +97,7 @@ def test_one_unreadable_client_does_not_stop_a_move(firm: Firm, monkeypatch, nam
 def test_a_client_that_may_be_the_one_named_is_read_again_first(firm: Firm, monkeypatch) -> None:
     _client_down(firm, monkeypatch, 500)
     got = firm.ask(LOPEZ, {**ALL, "leave": case("Maria Lopez", "the Lopez matter")})
-    assert firm.run(got["job_id"])["reason"].startswith("read_incomplete:")
+    assert firm.run(got["task_id"])["reason"].startswith("read_incomplete:")
 
 
 # ---- who, and which cases --------------------------------------------------------------------
@@ -116,7 +116,7 @@ def test_a_case_with_no_number_stays_and_is_said(firm: Firm) -> None:
     email = firm.list_for(MOVE_ALL, ALL)
     assert "(3): 2291, 2305, 941740" in email
     assert "stay where they are (1):\n1: no case number, so I cannot show you which it is\n" in email
-    firm.run(firm.yes(email)["job_id"])
+    firm.run(firm.yes(email)["task_id"])
     assert [assisting(firm.vendor, mid(n)) for n in (1, 2, 3, 4)] == [DANA, DANA, PAT, DANA]
 
 
@@ -182,10 +182,10 @@ def test_the_first_list_stays_open_until_the_new_one_is_sent(firm: Firm) -> None
     old = firm.first
     got = firm.ask("yes, but leave 2291 with her",
                    {**ALL, "list": tag(email), "leave": case("2291", "leave 2291 with her")})  # fmt: skip
-    assert firm.job(old)["state"] == "held"
+    assert firm.task(old)["state"] == "held"
     firm.box.post_status = 503
-    firm.run(got["job_id"])
-    assert firm.job(old)["state"] == "held" and firm.yes(email)["accepted"] is True
+    firm.run(got["task_id"])
+    assert firm.task(old)["state"] == "held" and firm.yes(email)["accepted"] is True
 
 
 def test_the_list_is_what_the_new_one_changes_even_for_another_colleague(firm: Firm) -> None:
@@ -193,7 +193,7 @@ def test_the_list_is_what_the_new_one_changes_even_for_another_colleague(firm: F
     old = firm.first
     firm.vendor.w["matters"][mid(1)][0].update(personAssistingStaffId=WEN, personResponsibleStaffId=ED1)
     firm.list_for("No, Wendy's instead", {**ALL, "from": who("Wendy", "Wendy's instead"), "list": tag(email)})
-    assert firm.job(old)["close_reason"].startswith("a newer list") and firm.yes(email)["accepted"] is False
+    assert firm.task(old)["close_reason"].startswith("a newer list") and firm.yes(email)["accepted"] is False
 
 
 def test_no_email_asks_anything_but_the_go_ahead(firm: Firm) -> None:

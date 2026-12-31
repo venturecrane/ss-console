@@ -22,9 +22,9 @@ SAYS = "paused, waiting on resume"
 STOPPED = {"sticky_stop_level": "HARD_STOP"}
 
 
-def _job(state: str, hours: int, **md: Any) -> dict[str, Any]:
+def _task(state: str, hours: int, **md: Any) -> dict[str, Any]:
     at = (NOW - timedelta(hours=hours)).isoformat()
-    return {"ts": at, "action_type": f"NEGOTIATION_TASK_{state}", "metadata": {"job_id": ROW, **md}}
+    return {"ts": at, "action_type": f"NEGOTIATION_TASK_{state}", "metadata": {"task_id": ROW, **md}}
 
 
 def _requests(how: str, minutes: int, paused: bool) -> list[wh.Item]:
@@ -33,16 +33,16 @@ def _requests(how: str, minutes: int, paused: bool) -> list[wh.Item]:
 
 
 def test_a_scheduled_slot_that_waits_is_not_called_a_hung_runner() -> None:
-    (was,) = wh.job_items(SEAT, [_job("SUBMITTED", 30)], CFG, NOW)
+    (was,) = wh.task_items(SEAT, [_task("SUBMITTED", 30)], CFG, NOW)
     assert was.kind == "job_stuck"
-    assert paused_wh.jobs([was], {"sticky_stop_level": "OK"}, CFG, NOW) == [was]
-    (it,) = paused_wh.jobs([was], STOPPED, CFG, NOW)
-    assert SAYS in it.what and "hung" not in it.todo and (it.key, it.job, it.onset) == (was.key, was.job, was.onset)
+    assert paused_wh.tasks([was], {"sticky_stop_level": "OK"}, CFG, NOW) == [was]
+    (it,) = paused_wh.tasks([was], STOPPED, CFG, NOW)
+    assert SAYS in it.what and "hung" not in it.todo and (it.key, it.task, it.onset) == (was.key, was.task, was.onset)
 
 
 def test_a_task_that_failed_is_still_smds_under_a_pause() -> None:
-    found = wh.job_items(SEAT, [_job("FAILED", 1, reason="invented")], CFG, NOW)
-    assert found and paused_wh.jobs(found, STOPPED, CFG, NOW) == found
+    found = wh.task_items(SEAT, [_task("FAILED", 1, reason="invented")], CFG, NOW)
+    assert found and paused_wh.tasks(found, STOPPED, CFG, NOW) == found
 
 
 @pytest.mark.parametrize("how", ["open", "stopped:seat_paused"])
@@ -50,7 +50,7 @@ def test_a_request_the_seat_and_the_workspace_both_list_is_one_line(how: str) ->
     at = (NOW - timedelta(hours=5)).isoformat()
     row = {"id": ROW, "created_at": at, "claimed_at": at, "kind": "drafting_refused", "detail": "invented",
            "taker": "workspace", "reason": "class_unlisted"}  # fmt: skip
-    owed = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, None, {"owed": [row], "owed_jobs": []}, paused=True)
+    owed = owed_wh.smd_owed_items(SEAT, [], CFG, NOW, None, {"owed": [row], "owed_tasks": []}, paused=True)
     assert SAYS in owed[0].what
     (it,) = eight.once(owed + _requests(how, 300, True))
     assert it.kind == eight.STALLED_KIND and SAYS in it.what
@@ -73,11 +73,11 @@ def test_only_a_stop_is_a_pause(level: Any, held: bool) -> None:
 def test_a_tasks_clock_starts_again_at_the_resume(state: str, minutes: int, listed: bool) -> None:
     """Its lane gives 15 minutes in the queue and an hour's run. FALSIFIER: count the held days, and every resume lists
     each waiting job as stuck."""
-    work_kind = CFG.lanes["negotiation"]
+    work_kind = CFG.work_kinds["negotiation"]
     assert (work_kind.queue_minutes, work_kind.run_minutes) == (15, 60)
-    found = wh.job_items(SEAT, [_job(state, 50)], CFG, NOW)
+    found = wh.task_items(SEAT, [_task(state, 50)], CFG, NOW)
     row = {"sticky_stop_level": "OK", "resumed_at": (NOW - timedelta(minutes=minutes)).isoformat()}
-    assert found and bool(paused_wh.jobs(found, row, CFG, NOW)) is listed
+    assert found and bool(paused_wh.tasks(found, row, CFG, NOW)) is listed
 
 
 def test_the_status_question_gives_the_last_resume_of_each_seat() -> None:

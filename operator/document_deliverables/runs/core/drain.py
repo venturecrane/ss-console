@@ -42,15 +42,15 @@ def on_paused(rt: Runtime, run: StepRun) -> Next:
     """
     now = rt.now()
     with rt.store.tx() as conn:
-        store.fence(conn, run.job_id, run.claim.epoch)
+        store.fence(conn, run.task_id, run.claim.epoch)
         conn.execute("UPDATE attempts SET ended_at = ?, outcome = 'paused' WHERE id = ?", (now, run.attempt_id))
         conn.execute(
             "UPDATE jobs SET attempt = MAX(attempt - 1, 0) WHERE id = ? AND lease_epoch = ?",
-            (run.job_id, run.claim.epoch),
+            (run.task_id, run.claim.epoch),
         )
         store.transition(
             conn,
-            run.job_id,
+            run.task_id,
             "queued",
             "paused_for_release",
             now=now,

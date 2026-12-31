@@ -88,7 +88,7 @@ def _failed_then_resumed_and_delivered(tmp_path):
     assert gate.posts == []
     assert [k.split(":")[0] for k in d._daemon_state("01A")["proof_alerts"]] == ["job_stopped"]  # SMD paged once
     gate.admitted["medchron-01A"] = "Outcome: failed. (posted by an image before 2026-11-06)"
-    (d.queue / ".resume-01A.json").write_text(json.dumps({"job_id": "01A", "reason": "fixed", "redo": []}))
+    (d.queue / ".resume-01A.json").write_text(json.dumps({"task_id": "01A", "reason": "fixed", "redo": []}))
     assert d.tick() == "delivered"
     d.tick()  # the delivered wake
     return gate, d
@@ -102,6 +102,24 @@ def test_a_resumed_tasks_delivered_wake_is_admitted_after_its_failure(tmp_path):
     st = d._daemon_state("01A")
     assert st["wake"]["pending"] is False and st["wake"]["outcome"] == "delivered"
     assert st["wake_seq"] == 2 and d.wakes_failed == 0
+
+
+@pytest.mark.parametrize("held", ["job", "task"])
+def test_an_alerts_kept_key_is_the_one_before_and_either_is_read(tmp_path, held):
+    """MUTATION: keep the key in today's words, and after a put-back the release before tells SMD of one stopped task
+    twice; compare the kept keys as they are written, and this one does."""
+    from tasks.proof import watch
+
+    gate = _AdmissionGate()
+    d, broker = _wake_daemon(tmp_path, gate.url, script=FAIL_THEN_DELIVER)
+    _submit(d, broker, "01B")
+    assert d.tick() == "failed"
+    ((key, at),) = d._daemon_state("01B")["proof_alerts"].items()
+    assert key.startswith("job_stopped:medchron_job:01B:") and "task" not in key
+    d._write_state("01B", proof_alerts={key.replace("job", held): at})
+    unit = key.partition(":")[2].replace("job", "task")
+    assert watch.alert(d, "01B", "task_stopped", "again", unit=unit) is False
+    gate.close()
 
 
 def test_a_re_post_of_the_same_wake_keeps_its_id_and_dedupes(tmp_path):
@@ -150,7 +168,7 @@ def test_every_waking_work_kind_posts_through_the_numbered_dispatch():
     from tasks.drafting_work_kind import DraftingWorkKind
     from tasks.litigation_work_kind import LitigationWorkKind
     from tasks.negotiation_work_kind import NegotiationWorkKind
-    from tasks.medchron.lane import MedchronWorkKind
+    from tasks.medchron.work_kind import MedchronWorkKind
 
     for cls in (DraftingWorkKind, DemandWorkKind, NegotiationWorkKind, LitigationWorkKind, MedchronWorkKind):
         assert cls._dispatch_wakes is Daemon._dispatch_wakes, cls.__name__

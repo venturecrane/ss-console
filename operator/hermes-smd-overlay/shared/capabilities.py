@@ -85,14 +85,14 @@ def enabled_skills(doc: dict[str, Any] | None) -> set[str]:
     return names
 
 
-def authored_lanes(doc: dict[str, Any] | None) -> list[str]:
+def authored_work_kinds(doc: dict[str, Any] | None) -> list[str]:
     """The job lanes this seat authors, in :data:`WORK_KINDS` order."""
     skills = enabled_skills(doc)
     return [work_kind for work_kind, skill in WORK_KINDS.items() if skill in skills]
 
 
-def authors_work_kind(doc: dict[str, Any] | None, lane: str) -> bool:
-    return lane in authored_lanes(doc)
+def authors_work_kind(doc: dict[str, Any] | None, work_kind: str) -> bool:
+    return work_kind in authored_work_kinds(doc)
 
 
 def authors_connector(doc: dict[str, Any] | None, name: str) -> bool:
@@ -116,7 +116,7 @@ def _main(argv: list[str]) -> int:
             # Cannot evaluate is not "no lanes": boot then starts every lane and the
             # self-test runs every lane check (a client must not lose one to a bad read).
             return 3
-        for work_kind in authored_lanes(doc):
+        for work_kind in authored_work_kinds(doc):
             print(work_kind)
         return 0
     if len(argv) == 3 and argv[0] == "connector":

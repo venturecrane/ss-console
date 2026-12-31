@@ -61,7 +61,7 @@ def _send(action: str, session_id: str, said: str, **values: Any) -> str:
     return json.dumps(
         {
             "accepted": True,
-            "job_id": resp.get("job_id"),
+            "task_id": resp.get("task_id"),
             "state": resp.get("state"),
             "message": said,
         },

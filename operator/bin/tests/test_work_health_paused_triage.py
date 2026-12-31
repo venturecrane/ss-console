@@ -43,11 +43,11 @@ def _row(minutes: int = 90, taker: str = "workspace") -> dict[str, Any]:
     return {
         "id": OWED,
         "created_at": _stamp(NOW - timedelta(minutes=minutes + 60)),
-        "kind": "workspace_job_stopped",
+        "kind": "workspace_task_stopped",
         "request_ref": "<CAstaged@mail.firm.example>",
         "detail": "invented",
         "taker": taker,
-        "reason": "job_stopped",
+        "reason": "task_stopped",
         "deadline_at": _stamp(NOW + timedelta(hours=70)),
         "claimed_at": _stamp(NOW - timedelta(minutes=minutes + 60)),
         "staged_at": _stamp(NOW - timedelta(minutes=minutes)),
@@ -55,7 +55,7 @@ def _row(minutes: int = 90, taker: str = "workspace") -> dict[str, Any]:
 
 
 def _owed(row: dict[str, Any], closed: Any = None, **kw: Any) -> list[wh.Item]:
-    return owed_wh.smd_owed_items(SEAT, [], CFG, NOW, closed, {"owed": [row], "owed_jobs": []}, **kw)
+    return owed_wh.smd_owed_items(SEAT, [], CFG, NOW, closed, {"owed": [row], "owed_tasks": []}, **kw)
 
 
 def _waits(it: wh.Item) -> None:
@@ -71,7 +71,7 @@ def test_a_staged_row_of_a_paused_seat_waits_on_the_resume(minutes: int) -> None
     """FALSIFIER: the line as today, and SMD finishes by hand what the client stopped."""
     (it,) = _owed(_row(minutes), paused=True)
     _waits(it)
-    assert it.seat == SEAT and it.job == OWED and OWED in it.key
+    assert it.seat == SEAT and it.task == OWED and OWED in it.key
 
 
 def test_it_is_one_line_from_hour_to_hour() -> None:
@@ -105,7 +105,7 @@ def _request(how: str, hours: int = 3, **kw: Any) -> list[wh.Item]:
 def test_a_request_that_stands_still_on_a_paused_seat_waits_on_the_resume(how: str) -> None:
     (it,) = _request(how, paused=True)
     _waits(it)
-    assert it.job == ROW
+    assert it.task == ROW
 
 
 @pytest.mark.parametrize("how", ["person:still_wrong", "stopped:value_error"])
@@ -134,7 +134,7 @@ def test_a_request_the_seat_itself_holds_says_the_seat_is_what_to_mend(
     (it,) = _request(f"stopped:{by}{code}", paused=paused)
     said = f"{it.what} {it.todo}"
     assert f"({code})" in it.what and "Mend the seat" in it.todo and SAYS not in said
-    assert "Finish the request" not in said and "finish it by hand" not in said and it.job == ROW
+    assert "Finish the request" not in said and "finish it by hand" not in said and it.task == ROW
     (old,), (new,) = (_request(f"stopped:{by}{code}", hours=h, paused=paused) for h in (200, 0))
     assert old.key == new.key == it.key
 
@@ -186,8 +186,8 @@ def test_the_script_reads_the_pause_from_the_seats_heartbeat(
 ) -> None:
     monkeypatch.setattr(cli, "customer_yaml", lambda _slug: {})
     monkeypatch.setattr(cli, "graph_check", lambda _slug: (None, None, None))
-    monkeypatch.setattr(cli.owed_wh, "read_open_owed", lambda _slug: {"owed": [_row()], "owed_jobs": []})
+    monkeypatch.setattr(cli.owed_wh, "read_open_owed", lambda _slug: {"owed": [_row()], "owed_tasks": []})
     console = cli.Console(_D1(level))
     items, _gaps, _resolved = cli.evaluate_seat(SEAT, CFG, console, NOW, [])
-    (it,) = [i for i in items if i.job == OWED]
+    (it,) = [i for i in items if i.task == OWED]
     assert (SAYS in f"{it.what} {it.todo}") is waits

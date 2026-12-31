@@ -46,7 +46,7 @@ class Discovery12Proof(Discovery12Run):
                 return ReadOnlySeat(seat_factory())
             from ...seat import open_seat
 
-            return ReadOnlySeat(open_seat(self.job.slug))
+            return ReadOnlySeat(open_seat(self.task.slug))
 
         super().__init__(task_dir, seat_factory=read_only, **kw)
         self.reuse_check = self.kept_readings_only = reuse_check

@@ -57,6 +57,7 @@ from bin.lib import miss_classify as mc
 from bin.lib import miss_derive as md
 from bin.lib import miss_history as mh
 from bin.lib import miss_signature as ms
+from bin.lib.seat_names import known_row
 from bin.lib import miss_subs as mx
 from bin.lib import work_health_revoked
 
@@ -92,11 +93,11 @@ def history(args: argparse.Namespace) -> int:
     misses = d.misses()
     # A second, untouched derivation: the classifier writes subs onto ``misses``.
     live = md.Deriver(reg, workspace_keys=keys).feed(rows).misses()
-    mh.adopt_kinds(requests, {j.job_id: j.kind for j in d.jobs.values()})
+    mh.adopt_kinds(requests, {j.task_id: j.kind for j in d.tasks.values()})
     files = mx.read_files(Path(args.files)) if args.files else None
     inferred = mx.hand_finishes(misses, d.facts(), files) if files is not None else []
     marked = mh.mark_hand_done(requests, set(args.hand_action))
-    outcome = mc.classify(reg, [(m, d.why.get((m.job or m.request, m.code), "")) for m in misses], _settings(args))
+    outcome = mc.classify(reg, [(m, d.why.get((m.task or m.request, m.code), "")) for m in misses], _settings(args))
     lines, bars_ok = mh.report(requests, misses + inferred, reg)
     live_line, live_ok = mh.live_bar(requests, live)
     lines.append(live_line)
@@ -120,7 +121,7 @@ def history(args: argparse.Namespace) -> int:
 
 def replay_argv(args: argparse.Namespace) -> int:
     case = Path(args.replay_argv)
-    doc = json.loads((case / "miss.json").read_text(encoding="utf-8"))
+    doc = known_row(json.loads((case / "miss.json").read_text(encoding="utf-8")))  # ops-case-save says ``lane``
     m = ms.Miss(**{k: ms.clean(k, doc.get(k)) for k in ms.SIG_FIELDS})
     reg = ms.load(Path(args.registry)).replay_for(m)
     if reg is None:

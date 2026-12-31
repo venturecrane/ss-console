@@ -32,7 +32,7 @@ from document_deliverables.finish import FOR_SMD, Route
 from document_deliverables.plumbing import Row, Seat, thread
 from document_deliverables.plumbing.seat import error_code
 from document_deliverables.record import Place, Record
-from document_deliverables.support import hand_closed, handover_from_worker, handover_finish, library_choice
+from document_deliverables.support import hand_closed, handed_from_worker, handed_finish, library_choice
 from document_deliverables.support import result_bar, result_check
 from document_deliverables.support.seat_home import keep_as_delivered
 
@@ -55,7 +55,7 @@ class Hand(Route):
 
     def _readied(self, row: Row) -> dict[str, Any]:
         plan = super()._readied(row)
-        if not handover_finish.checked(self.rec.home, {"filings": plan["files"]}):
+        if not handed_finish.checked(self.rec.home, {"filings": plan["files"]}):
             raise saves.Stop("finish_not_checked", "A file is not the one the check passed: run `save` again with it.")
         held = [(f["matter_id"], f["sha256"]) for f in plan["files"]]
         if twice := [f["name"] for f, at in zip(plan["files"], held, strict=True) if held.count(at) > 1]:
@@ -100,7 +100,7 @@ def read(rec: Record, door: Seat) -> str:
             return code
         print(f"The conversation: {rec.home / 'inputs' / 'request'}")
         for t in route._row().raw["tasks"]:
-            print(f"TASK {t['id'] or '(the only one)'}: {t['lane'] or 'what the email asks'}, "
+            print(f"TASK {t['id'] or '(the only one)'}: {t['work_kind'] or 'what the email asks'}, "
                   f"on matter {t['matter_id'] or 'not set'}")  # fmt: skip
         return "read"
 
@@ -141,8 +141,8 @@ def _check(route: Hand, result: dict[str, Any]) -> str:
         result_check.crashed(rec.home)
         raise
     _say(rec.home, got, bool(result.get("files")))
-    if refused := handover_from_worker.refusal(got):
-        print(handover_from_worker.sent_back(rec.home, refused) or f"See {rec.home / result_check.CHECK_JSON}")
+    if refused := handed_from_worker.refusal(got):
+        print(handed_from_worker.sent_back(rec.home, refused) or f"See {rec.home / result_check.CHECK_JSON}")
         if any(f["code"] == result_bar.NOT_MEASURED for f in got.findings):
             print(CHRONOLOGY_LEFT)
         return refused
@@ -152,7 +152,7 @@ def _check(route: Hand, result: dict[str, Any]) -> str:
 
 def _say_unchecked(home: Path) -> None:
     files = saves.load(home / saves.PLAN)["files"]
-    if not handover_finish.checked(home, {"filings": files}):
+    if not handed_finish.checked(home, {"filings": files}):
         print(NEVER_CHECKED.format(names=", ".join(f["name"] for f in files)))
 
 

@@ -82,11 +82,11 @@ def _bare(ref: str) -> str:
     return str(ref).strip().strip("<>").lower()
 
 
-def ask_runner(queue: Path, job_id: str, key: str, marker: dict[str, Any], wait: float) -> dict[str, Any] | None:
+def ask_runner(queue: Path, task_id: str, key: str, marker: dict[str, Any], wait: float) -> dict[str, Any] | None:
     """Drop the marker and wait for the daemon's answer; None when it gave none."""
     queue.mkdir(parents=True, exist_ok=True)
-    path = queue / f"{MARKER_PREFIX}{job_id}-{key}.json"
-    reply = queue / f"{ANSWER_PREFIX}{job_id}-{key}.json"
+    path = queue / f"{MARKER_PREFIX}{task_id}-{key}.json"
+    reply = queue / f"{ANSWER_PREFIX}{task_id}-{key}.json"
     reply.unlink(missing_ok=True)
     tmp = queue / f".tmp-{path.name}"
     tmp.write_text(json.dumps(both_names.stored(marker)), encoding="utf-8")
@@ -118,7 +118,7 @@ def ask_runner(queue: Path, job_id: str, key: str, marker: dict[str, Any], wait:
 
 
 def note_addition(
-    db: DraftingLedger, job_id: str, *, key: str, digest: str, at: str, by: str, words: str | None
+    db: DraftingLedger, task_id: str, *, key: str, digest: str, at: str, by: str, words: str | None
 ) -> None:
     """On the job's row: the envelope digest the daemon reports after writing the
     words, and, when the door refused them, the words for the delivery reply.
@@ -126,7 +126,7 @@ def note_addition(
     conn = db._connect()
     try:
         conn.execute("BEGIN IMMEDIATE")
-        cur = conn.execute("SELECT delivery_json FROM drafting_tasks WHERE id=?", (job_id,)).fetchone()
+        cur = conn.execute("SELECT delivery_json FROM drafting_tasks WHERE id=?", (task_id,)).fetchone()
         if cur is None:
             conn.rollback()
             return
@@ -137,7 +137,7 @@ def note_addition(
         conn.execute(
             "UPDATE drafting_tasks SET envelope_digest=COALESCE(NULLIF(?, ''), envelope_digest), "
             "delivery_json=CASE WHEN ? THEN ? ELSE delivery_json END WHERE id=?",
-            (digest, bool(delivery), json.dumps(both_names.stored(delivery), sort_keys=True), job_id),
+            (digest, bool(delivery), json.dumps(both_names.stored(delivery), sort_keys=True), task_id),
         )
         conn.commit()
     finally:
@@ -346,7 +346,7 @@ def add_to_request(
     change to that draft. Words whose thread also holds filed documents of the
     class are never kept waiting: the overlay submits them as their revision
     (``filed_in_thread``), and one email is never both."""
-    task_id = str(request.get("job_id") or "").strip()
+    task_id = str(request.get("task_id") or "").strip()
     ref = str(request.get("request_ref") or "").strip()
     by = str(request.get("requested_by") or "").strip().lower()
     words = str(request.get("words") or "").strip()
@@ -358,7 +358,7 @@ def add_to_request(
     row = db.read(task_id) if task_id else None
     if row is None:
         return out("no_such_job")
-    named = {"matter_number": row["matter_number"], "document_class": row["document_class"], "job_id": task_id}
+    named = {"matter_number": row["matter_number"], "document_class": row["document_class"], "task_id": task_id}
     about = request.get("about_filed") is True
     refused = _whose(db, row, ref, by, thread, about, words)
     if refused:
@@ -385,7 +385,7 @@ def add_to_request(
     if row["state"] not in IN_FLIGHT:
         return ended(row["state"])
     key, at = _key(ref), now()
-    marker = {"job_id": task_id, "key": key, "by": by, "at": at, "words": words}
+    marker = {"task_id": task_id, "key": key, "by": by, "at": at, "words": words}
     answer = ask_runner(db.queue_dir, task_id, key, marker, wait) or {"result": "not_confirmed"}
     result = str(answer.get("result") or "not_confirmed")
     digest = str(answer.get("envelope_digest") or "")
@@ -395,7 +395,7 @@ def add_to_request(
     note_addition(db, task_id, key=key, digest=digest, at=at, by=by, words=None)
     audit(
         AUDIT_TYPE,
-        {"job_id": task_id, "result": result, "request_ref": ref, "envelope_digest": digest},
+        {"task_id": task_id, "result": result, "request_ref": ref, "envelope_digest": digest},
         row["matter_id"],
     )
     if result == "job_ended":

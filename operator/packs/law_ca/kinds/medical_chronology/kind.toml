@@ -1,5 +1,5 @@
 # A medical chronology from a matter's records, or new records added to one: the law pack's chronology job
-# (packs/law_ca/chronology/job.py), by its one method: the client's pages cut into visits by code, each visit's
+# (packs/law_ca/chronology/task.py), by its one method: the client's pages cut into visits by code, each visit's
 # facts read as a list and written as its entry. Code decides whose each page is, every citation, every date
 # and number against its page, the billing totals, the exhibits, what counts as read, and files once.
 kind = "medical_chronology"

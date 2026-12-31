@@ -37,14 +37,14 @@ def _m(ts: str, row_state: str, **md: object) -> dict[str, object]:
     return {"ts": ts, "action_type": f"MEDCHRON_TASK_{row_state}", "metadata": json.dumps(md)}
 
 
-def _submitted(ts: str, job: str, **more: object) -> dict[str, object]:
+def _submitted(ts: str, task: str, **more: object) -> dict[str, object]:
     """The broker's first SUBMITTED row (medchron_verbs._audit_submitted): counts and ids, no state key."""
-    return _m(ts, "SUBMITTED", job_id=job, matter_number="24-118", units=1, allowance_remaining_pages=0, **more)
+    return _m(ts, "SUBMITTED", job_id=task, matter_number="24-118", units=1, allowance_remaining_pages=0, **more)
 
 
-def _note(ts: str, job: str, state: str, reason: str | None) -> dict[str, object]:
+def _note(ts: str, task: str, state: str, reason: str | None) -> dict[str, object]:
     """A same-state note or a transition (medchron_verbs._record): it carries ``state`` and ``reason``."""
-    return _m(ts, state, job_id=job, state=state.lower(), documents=0, pages=0, cents=0, reason=reason, folder_id=None)
+    return _m(ts, state, job_id=task, state=state.lower(), documents=0, pages=0, cents=0, reason=reason, folder_id=None)
 
 
 CHRON_ROWS = [
@@ -98,8 +98,8 @@ def _candidates(tmp: Path, rows: list[dict[str, object]], workrunner: list[str],
     ).stdout
 
 
-def _line(job: str, kind: str) -> str:
-    return f"CAND\tacme-law\tops-acme-law\t{job}\t{kind}\tworkrunner_queued"
+def _line(task: str, kind: str) -> str:
+    return f"CAND\tacme-law\tops-acme-law\t{task}\t{kind}\tworkrunner_queued"
 
 
 def test_a_waiting_chronology_is_offered_new_or_update_and_nothing_else(tmp_path: Path) -> None:
@@ -130,7 +130,7 @@ def test_with_neither_chronology_kind_listed_the_output_is_what_it_was(tmp_path:
 
 def _new_shape(rows: list[dict[str, object]]) -> list[dict[str, object]]:
     """The same jobs as the broker writes them since 2026-12-07: the lane gate's same-state note on a waiting
-    chronology is MEDCHRON_TASK_KIND_HELD (workspace_broker/medchron_take.py LANE_HELD_AUDIT_TYPE)."""
+    chronology is MEDCHRON_TASK_KIND_HELD (workspace_broker/medchron_take.py WORK_KIND_HELD_AUDIT_TYPE)."""
     out = []
     for r in rows:
         md = json.loads(str(r["metadata"]))
@@ -139,7 +139,7 @@ def _new_shape(rows: list[dict[str, object]]) -> list[dict[str, object]]:
     return out
 
 
-def test_the_lane_note_is_read_in_its_new_row_and_its_old(tmp_path: Path) -> None:
+def test_the_work_kind_note_is_read_in_its_new_row_and_its_old(tmp_path: Path) -> None:
     """A job already waiting on the firm's seat carries the old SUBMITTED note; a job noted after the release
     carries MEDCHRON_TASK_KIND_HELD. FALSIFIER: read only one shape and those jobs are never offered (or a job
     proven again, its note cleared, is offered anyway)."""
@@ -153,20 +153,20 @@ AGAIN = "01HCAAAAAAAAAAAAAAAAAAAAAA"  # taken, handed back, taken again (the re-
 TAKEN = "workrunner: taken by the firm's workspace (medical-chronology-maintainer)"
 
 
-def _cycle(job: str, released_at: str, retake: bool) -> list[dict[str, object]]:
+def _cycle(task: str, released_at: str, retake: bool) -> list[dict[str, object]]:
     rows = [
-        _submitted("2031-03-04T09:00:00Z", job),
-        _m("2031-03-04T09:00:30Z", "KIND_HELD", job_id=job, state="submitted", reason=KEY_NEW),
-        _m("2031-03-04T09:10:00Z", "RUNNING", job_id=job, state="running", reason=TAKEN),
-        _m("2031-03-04T09:20:00Z", "PROGRESS", job_id=job, state="running", reason=TAKEN, cents=40),
-        _m(released_at, "RELEASED", job_id=job, state="submitted", prev_state="running", reason=KEY_NEW),
+        _submitted("2031-03-04T09:00:00Z", task),
+        _m("2031-03-04T09:00:30Z", "KIND_HELD", job_id=task, state="submitted", reason=KEY_NEW),
+        _m("2031-03-04T09:10:00Z", "RUNNING", job_id=task, state="running", reason=TAKEN),
+        _m("2031-03-04T09:20:00Z", "PROGRESS", job_id=task, state="running", reason=TAKEN, cents=40),
+        _m(released_at, "RELEASED", job_id=task, state="submitted", prev_state="running", reason=KEY_NEW),
     ]
     if retake:
-        rows.append(_m("2031-03-04T11:58:00Z", "PROGRESS", job_id=job, state="running", reason=TAKEN))
+        rows.append(_m("2031-03-04T11:58:00Z", "PROGRESS", job_id=task, state="running", reason=TAKEN))
     return rows
 
 
-def test_a_job_handed_back_waits_like_any_noted_job(tmp_path: Path) -> None:
+def test_a_task_handed_back_waits_like_any_noted_task(tmp_path: Path) -> None:
     """FALSIFIER: skip RELEASED and the job's newest row is the take, so it is offered at once as an open
     take; read it as SUBMITTED and it waits QUEUED_MINUTES like any noted job."""
     old = _cycle(GIVEN, "2031-03-04T10:00:00Z", retake=False)
@@ -175,7 +175,7 @@ def test_a_job_handed_back_waits_like_any_noted_job(tmp_path: Path) -> None:
     assert _candidates(tmp_path, fresh, ["medical_chronology"]) == ""
 
 
-def test_a_job_taken_again_after_a_release_is_the_workspaces(tmp_path: Path) -> None:
+def test_a_task_taken_again_after_a_release_is_the_workspaces(tmp_path: Path) -> None:
     """The take after a release is a PROGRESS row (no second "Is building" on the firm's feed): read as the
     workspace's RUNNING take, offered as an open take whatever its age, like the first one."""
     rows = _cycle(AGAIN, "2031-03-04T11:57:00Z", retake=True)
@@ -198,8 +198,8 @@ def _claim(home: Path, *args: str, now: int, boot: str = "boot-a", free: str = "
     return subprocess.run(argv, env=env, capture_output=True, text=True, check=True).stdout  # noqa: S603 - the script under test
 
 
-def _record(home: Path, job: str) -> dict[str, object]:
-    return json.loads((home / "finisher" / "claims" / f"{job}.json").read_text())
+def _record(home: Path, task: str) -> dict[str, object]:
+    return json.loads((home / "finisher" / "claims" / f"{task}.json").read_text())
 
 
 def test_one_chronology_claim_per_workspace_and_document_kinds_are_not_held_back(tmp_path: Path) -> None:
@@ -333,7 +333,7 @@ def test_a_restart_after_a_filing_began_is_not_resumed(tmp_path: Path) -> None:
     assert _claim(tmp_path, "report", now=late, boot="boot-b").split()[-1] == "workrunner_claim_stale"
 
 
-def test_a_document_job_a_restart_cut_short_resumes_at_once_and_is_never_stale(tmp_path: Path) -> None:
+def test_a_document_task_a_restart_cut_short_resumes_at_once_and_is_never_stale(tmp_path: Path) -> None:
     """The 12-09 miss: a discovery response whose run a restart killed sat "running" to its wall, was ended
     workrunner_claim_stale and finished by hand. Every kind resumes now, as a chronology does."""
     t = 1_000_000
@@ -346,14 +346,14 @@ def test_a_document_job_a_restart_cut_short_resumes_at_once_and_is_never_stale(t
     assert _record(tmp_path, DRAFT)["resumes"] == 1
 
 
-def test_a_document_job_resumes_on_the_first_tick_after_a_restart_not_at_its_wall(tmp_path: Path) -> None:
+def test_a_document_task_resumes_on_the_first_tick_after_a_restart_not_at_its_wall(tmp_path: Path) -> None:
     t = 1_000_000
     _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot="boot-a")
     out = _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t + 60, boot="boot-b")
     assert out.split() == ["STARTED", DRAFT, "attempt", "1", "(resume)"]
 
 
-def test_a_document_job_with_a_filing_begun_is_not_resumed(tmp_path: Path) -> None:
+def test_a_document_task_with_a_filing_begun_is_not_resumed(tmp_path: Path) -> None:
     t = 1_000_000
     _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t, boot="boot-a")
     filed = tmp_path / "workrunner" / DRAFT / "finish-filed.json"
@@ -421,7 +421,7 @@ def _checkout_on_main(repo: Path, fake: Path) -> None:
         fake / "git",
         '#!/bin/sh\ncase "$*" in *symbolic-ref*) echo main ;; *--git-dir*) echo "$HOME" ;; *) echo abc1234 ;; esac\n',
     )
-    _exe(repo / "operator" / "document_deliverables" / "support" / "lane_python.py", "")
+    _exe(repo / "operator" / "document_deliverables" / "support" / "tasks_python.py", "")
     (repo / "operator" / "ops-machine").mkdir(parents=True, exist_ok=True)
     shutil.copy2(BIN.parent / "run", repo / "operator" / "ops-machine")  # every checkout holds its launcher
     (repo / "operator" / "document_deliverables" / "support" / "worker_cli.py").write_text("no_subscription\n")
@@ -676,16 +676,16 @@ def test_an_open_take_is_found_whatever_its_age_with_its_kind_from_the_take_row(
     sys.path.insert(0, str(PICKUP))
     import candidates
 
-    job = _ulid_at("2031-01-20T09:00:00Z", "T" * 16)  # 43 days before NOW: far outside the 8-day read
+    task = _ulid_at("2031-01-20T09:00:00Z", "T" * 16)  # 43 days before NOW: far outside the 8-day read
     rows = [
-        _submitted("2031-01-20T09:00:01Z", job),
-        _note("2031-01-20T09:01:00Z", job, "SUBMITTED", KEY_UPD),
-        _note("2031-01-20T09:20:00Z", job, "RUNNING", "workrunner: taken by the firm's workspace "
+        _submitted("2031-01-20T09:00:01Z", task),
+        _note("2031-01-20T09:01:00Z", task, "SUBMITTED", KEY_UPD),
+        _note("2031-01-20T09:20:00Z", task, "RUNNING", "workrunner: taken by the firm's workspace "
               "(medical-chronology-maintainer.update_delivered)"),
-        _note("2031-01-20T11:00:00Z", job, "RUNNING", "workrunner: waiting on page allowance approval: 2,000 pages"),
+        _note("2031-01-20T11:00:00Z", task, "RUNNING", "workrunner: waiting on page allowance approval: 2,000 pages"),
     ]  # fmt: skip
     ledger = [
-        {"id": job, "state": "running", "reason": "workrunner: waiting on page allowance approval", "redo_of": None},
+        {"id": task, "state": "running", "reason": "workrunner: waiting on page allowance approval", "redo_of": None},
         {"id": OLD_TAKE, "state": "running", "reason": None, "redo_of": None},  # the old route's: not a take
     ]
     seen: dict[str, object] = {}
@@ -705,8 +705,8 @@ def test_an_open_take_is_found_whatever_its_age_with_its_kind_from_the_take_row(
     buf = io.StringIO()
     with contextlib.redirect_stdout(buf):
         assert candidates.main(["--workspaces", str(tmp_path / "ws.json"), "--now", NOW]) == 0
-    assert buf.getvalue().splitlines() == [_line(job, "revise_medical_chronology")]
-    assert seen["since"] <= candidates.ulid_time(job)
+    assert buf.getvalue().splitlines() == [_line(task, "revise_medical_chronology")]
+    assert seen["since"] <= candidates.ulid_time(task)
 
 
 def test_the_kind_comes_from_the_take_row_when_the_waiting_note_was_not_read(tmp_path: Path) -> None:
@@ -785,9 +785,9 @@ def test_an_orphaned_chronology_is_mailed_once_and_frees_the_workspaces_place(tm
 
 def test_the_tick_ends_a_continue_claim_the_seat_no_longer_offers_at_once(tmp_path: Path) -> None:
     t = 1_000_000
-    for job, kind in ((NEW, "revise_medical_chronology"), (UPD, "memo")):
-        _claim(tmp_path, "start", job, kind, "workrunner", now=t)
-        _claim(tmp_path, "end", job, "1", "continue", "continue:batches_1_of_9", now=t + 1)
+    for task, kind in ((NEW, "revise_medical_chronology"), (UPD, "memo")):
+        _claim(tmp_path, "start", task, kind, "workrunner", now=t)
+        _claim(tmp_path, "end", task, "1", "continue", "continue:batches_1_of_9", now=t + 1)
     _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t)  # running: never touched here
     assert _claim(tmp_path, "orphans", UPD, now=t + 2).split() == ["ORPHANED", NEW]
     assert _record(tmp_path, NEW)["state"] == "held" and _record(tmp_path, NEW)["reason"] == "workrunner_claim_stale"
@@ -827,7 +827,7 @@ def _tick_calls(tmp_path: Path, candidates_out: str) -> str:
     return (tmp_path / "fly.log").read_text()
 
 
-def test_the_tick_passes_the_offered_jobs_and_skips_a_seat_it_could_not_read(tmp_path: Path) -> None:
+def test_the_tick_passes_the_offered_tasks_and_skips_a_seat_it_could_not_read(tmp_path: Path) -> None:
     offered = _tick_calls(tmp_path / "a", f"CAND\\tacme\\tops-acme\\t{UPD}\\tmedical_chronology\\tworkrunner_queued\\n")
     assert f"ops-coordinator-take orphans {UPD}" in offered
     unread = _tick_calls(tmp_path / "b", "UNREAD\\tacme\\tRuntimeError\\n")
@@ -896,19 +896,19 @@ def test_the_run_reads_the_usage_wait_and_the_tick_mails_it_as_a_usage_limit(tmp
 DOC_KINDS = ["discovery_response", "mediation_brief", "memo", "revise_discovery_response", "revise_memo"]
 
 
-def test_document_jobs_are_never_held_back_by_or_counted_as_the_chronology(tmp_path: Path) -> None:
+def test_document_tasks_are_never_held_back_by_or_counted_as_the_chronology(tmp_path: Path) -> None:
     t = 1_000_000
     _claim(tmp_path, "start", NEW, "medical_chronology", "workrunner", now=t)
     for i, kind in enumerate(DOC_KINDS):
-        job = f"01HD{str(i) * 22}"
-        assert _claim(tmp_path, "start", job, kind, "workrunner", now=t + 1).split()[0] == "STARTED", kind
-        _claim(tmp_path, "end", job, "1", "continue", "continue:draft_2", now=t + 2)
+        task = f"01HD{str(i) * 22}"
+        assert _claim(tmp_path, "start", task, kind, "workrunner", now=t + 1).split()[0] == "STARTED", kind
+        _claim(tmp_path, "end", task, "1", "continue", "continue:draft_2", now=t + 2)
     # The chronology over, a second one is not held back by five document claims between runs.
     _claim(tmp_path, "end", NEW, "1", "done", "delivered", now=t + 3)
     assert _claim(tmp_path, "start", UPD, "revise_medical_chronology", "workrunner", now=t + 4).split()[0] == "STARTED"
 
 
-def test_a_document_jobs_continue_and_usage_wait_count_no_attempt_and_come_back(tmp_path: Path) -> None:
+def test_a_document_tasks_continue_and_usage_wait_count_no_attempt_and_come_back(tmp_path: Path) -> None:
     t = 1_000_000
     _claim(tmp_path, "start", DRAFT, "memo", "workrunner", now=t)
     _claim(tmp_path, "end", DRAFT, "1", "continue", "continue:draft_2", now=t + 10)
@@ -931,7 +931,7 @@ def test_a_document_jobs_continue_and_usage_wait_count_no_attempt_and_come_back(
     assert _record(tmp_path, DRAFT)["attempt"] == 1
 
 
-def test_a_document_jobs_stale_continue_and_no_progress_are_held_the_same_way(tmp_path: Path) -> None:
+def test_a_document_tasks_stale_continue_and_no_progress_are_held_the_same_way(tmp_path: Path) -> None:
     t = 1_000_000
     _claim(tmp_path, "start", DRAFT, "discovery_response", "workrunner", now=t)
     _claim(tmp_path, "end", DRAFT, "1", "continue", "continue:draft_1", now=t)
@@ -957,12 +957,12 @@ def test_a_document_jobs_stale_continue_and_no_progress_are_held_the_same_way(tm
     ]
 
 
-def test_a_document_jobs_usage_mail_names_a_drafting_job(tmp_path: Path) -> None:
+def test_a_document_tasks_usage_mail_names_a_drafting_task(tmp_path: Path) -> None:
     subject, _, _ = _tick(tmp_path, f"WAITING {DRAFT} memo 1 waiting_usage:draft_2 0")
     assert subject == f"[SMD Ops] Finisher waiting on SMD: acme drafting job {DRAFT[-8:]} usage limit"
 
 
-def test_a_document_jobs_existing_endings_and_emails_are_unchanged(tmp_path: Path) -> None:
+def test_a_document_tasks_existing_endings_and_emails_are_unchanged(tmp_path: Path) -> None:
     """The claim records, answers and emails a document job had before the chronology work, as they were."""
     t = 1_000_000
     home = tmp_path / "claims"

@@ -95,6 +95,6 @@ def test_a_sign_in_or_a_busy_vendor_is_asked_again_and_counts_no_try(tmp_path, m
     seat = _seat(tmp_path, monkeypatch, fault)
     task = seat.submit()
     seat.take(task)
-    assert pbw.workspace_plan.run(seat.lane, task, pbw.READER, by=WR) == RETRY
+    assert pbw.workspace_plan.run(seat.work_kind, task, pbw.READER, by=WR) == RETRY
     assert json.loads(capsys.readouterr().out.strip().splitlines()[-1])["retry"] is True
     assert state_mod.load(seat.state / state_mod.ATTEMPTS, {}) == {}

@@ -35,7 +35,7 @@
 # One Python module per install tree because the trees cannot import one
 # another on a seat (the same reason operator/contracts/seat-layout.yaml
 # generates four). `--check` fails on a stale output;
-# operator/bin/tests/test_job_lanes_generation.py runs it in CI.
+# operator/bin/tests/test_task_work_kinds_generation.py runs it in CI.
 #
 # ORDER IS DECLARED. Every generated sequence keeps the order of `lanes:` below.
 # It is the gateway's tool-registration order (shared/capabilities.py WORK_KINDS,
@@ -79,7 +79,7 @@
 # firm_input_extras: firm inputs that are not job lanes (the attorney roster).
 # ============================================================================
 
-lanes:
+work_kinds:
   medchron:
     skill: medical-chronology-maintainer
     queued: true

@@ -1,4 +1,4 @@
-"""A litigation job's sitting on the firm's workspace: its lane row (sitting_lanes.py ``LANE_JOBS``) and driver.
+"""A litigation job's sitting on the firm's workspace: its lane row (sitting_work_kinds.py ``LANE_JOBS``) and driver.
 
 One waiting litigation job (the seat's litigation lane, ``litigation-status`` and its reports: a status list
 asked for by email or queued by the weekday schedule, the deadlines report, a staff reassignment, the
@@ -58,17 +58,17 @@ from typing import Any
 
 from document_deliverables import save
 from document_deliverables.runs.ports.worker import Worker
-from document_deliverables.support.lane_sitting import LaneJob
+from document_deliverables.support.work_kind_sitting import WorkKindTask
 from document_deliverables.support.seat_calls import SeatCall
 from document_deliverables.support.seat_errors import type_code
 from document_deliverables.support.seat_home import write_whole
 from document_deliverables.support.seat_take import SEAT_PAUSED, Pause, paused_s
 from document_deliverables.support.sitting_end import read_ending
-from workspace_broker import handover
+from workspace_broker import handed
 
 ENVELOPE = "litigation-envelope.json"
 #: The job dir the child runs in, under the job's home (``job.json``, ``envelope.json``, ``data/``).
-JOB = "job"
+TASK = "job"
 #: The firm's litigation settings, laid out from the seat each sitting. Never ``inputs``: the roles' finish deletes a
 #: delivered request's, and ``commit`` still needs these.
 INPUTS = "litigation-settings"
@@ -126,7 +126,7 @@ def unpack(tar: Path, root: Path) -> int:
     return n
 
 
-def seed_textcache(seat: SeatCall, home: Path, job_id: str) -> dict[str, Any] | None:
+def seed_textcache(seat: SeatCall, home: Path, task_id: str) -> dict[str, Any] | None:
     """The seat's store of paid text laid here once (``litigation_textcache``), so the first lists here do not
     pay again to read what the firm already paid for: ``{"files", "pages"}`` laid, ``{}`` when it was laid
     before, None when the copy failed (tried again next time; a list runs either way and then pays for what
@@ -137,7 +137,7 @@ def seed_textcache(seat: SeatCall, home: Path, job_id: str) -> dict[str, Any] | 
     tc.mkdir(parents=True, exist_ok=True)
     tar = data_root(home) / ".textcache-from-seat.tar.gz"
     try:
-        if not seat("litigation_textcache", {"job": job_id, "dest": str(tar)}).get("ok"):
+        if not seat("litigation_textcache", {"task": task_id, "dest": str(tar)}).get("ok"):
             return None
         files = unpack(tar, tc)
         write_whole(tc / SEEDED, json.dumps({"at": time.time(), "files": files}))
@@ -186,16 +186,16 @@ def lay_files(root: Path, files: dict[str, str]) -> None:
 
 def lay_out(home: Path, env: dict[str, Any], got: dict[str, Any], jd: Path | None = None) -> Path:
     """The job dir and the firm's settings from the seat's inputs, and the seat's state once. The job dir."""
-    jd = jd or home / JOB
+    jd = jd or home / TASK
     (jd / "data").mkdir(parents=True, exist_ok=True)
-    write_whole(jd / "job.json", json.dumps(got["job"], indent=1))
+    write_whole(jd / "job.json", json.dumps(got["task"], indent=1))
     write_whole(jd / "envelope.json", json.dumps(env))  # its limits stamp (task_measures.child_env)
     lay_files(home / INPUTS, dict(got.get("firm") or {}))
     state_dir(home).mkdir(parents=True, exist_ok=True)
     return jd
 
 
-def child_env(home: Path, jd: Path, job_id: str, probe: str, doors: dict[str, str] | None = None) -> dict[str, str]:
+def child_env(home: Path, jd: Path, task_id: str, probe: str, doors: dict[str, str] | None = None) -> dict[str, str]:
     """The child's environment: the doors above, the lane's data dir, and the job's limits as the seat's
     route gave them (task_measures.child_env). ``doors``: a dry sitting's seat and model doors in their place
     (the seat's ``child_doors``, litigation_dry.py), so the child writes nothing and calls no model."""
@@ -204,7 +204,7 @@ def child_env(home: Path, jd: Path, job_id: str, probe: str, doors: dict[str, st
     from tasks.matter import store as page_store  # pyright: ignore[reportMissingImports] - the task runner
     from tasks.paid import session  # pyright: ignore[reportMissingImports] - the task runner
 
-    del job_id  # the job file names it
+    del task_id  # the job file names it
     return {
         **os.environ,
         seat.SEAT_ENV: "workspace",
@@ -231,7 +231,7 @@ def stages_done(jd: Path) -> int:
 
 
 def run_child(
-    home: Path, jd: Path, job_id: str, probe: str, timeout_s: float, run: Run, doors: dict[str, str] | None = None
+    home: Path, jd: Path, task_id: str, probe: str, timeout_s: float, run: Run, doors: dict[str, str] | None = None
 ) -> dict[str, Any] | None:
     """The job, to its verdict; None when the wall stopped it first (it goes on at the next sitting). The stop before
     filing is an ending only of a run whose ``doors`` asked for it."""
@@ -244,7 +244,7 @@ def run_child(
     ]  # fmt: skip
     try:
         done = run(argv, capture_output=True, text=True, timeout=max(timeout_s, 1.0), check=False,
-                   env=child_env(home, jd, job_id, probe, doors))  # fmt: skip
+                   env=child_env(home, jd, task_id, probe, doors))  # fmt: skip
     except subprocess.TimeoutExpired:
         return None
     try:
@@ -262,13 +262,16 @@ def run_child(
     return v
 
 
-def measures(seat: SeatCall, jd: Path, job_id: str) -> None:
+def measures(seat: SeatCall, jd: Path, task_id: str) -> None:
     """The job's limits and measurements on its seat row, as the seat's route sent them (task_measures.send)."""
     from tasks import task_measures  # pyright: ignore[reportMissingImports] - the task runner, from this checkout
 
     got, limits = task_measures.measured(jd)
     if got or limits:
-        seat("measures", {"lane": "litigation", "job": job_id, "limits": limits, **({"measures": got} if got else {})})
+        seat(
+            "measures",
+            {"work_kind": "litigation", "task": task_id, "limits": limits, **({"measures": got} if got else {})},
+        )
 
 
 def ending_of(state: str, v: dict[str, Any]) -> str:
@@ -305,7 +308,7 @@ def alone(home: Path) -> Iterator[None]:
 
 
 def run_litigation(
-    job_id: str,
+    task_id: str,
     *,
     home: Path,
     seat: SeatCall,
@@ -327,11 +330,11 @@ def run_litigation(
     while True:  # a pause is waited out here, with the lock let go: a request's own list may be built meanwhile
         asked_at = time.monotonic()
         with alone(home):
-            taken = seat("litigation_take", {"job": job_id, "wait": False})
+            taken = seat("litigation_take", {"task": task_id, "wait": False})
             code = taken.get("code") or taken.get("error")
             if taken.get("ok"):
                 try:
-                    return _sit(job_id, home, seat, run, deadline)
+                    return _sit(task_id, home, seat, run, deadline)
                 except Held as why:  # waited out as a pause, whatever its word; its work until then was work
                     taken, code, asked_at = {"error": str(why)}, SEAT_PAUSED, time.monotonic()
         if not pause.again(code, asked_at):
@@ -353,13 +356,13 @@ def _paused(v: dict[str, Any]) -> str:
     return type_code(kind) if kind else ""
 
 
-def _sit(job_id: str, home: Path, seat: SeatCall, run: Run, deadline: float | None) -> str:
+def _sit(task_id: str, home: Path, seat: SeatCall, run: Run, deadline: float | None) -> str:
     env = json.loads((home / ENVELOPE).read_text(encoding="utf-8"))
-    got = seat("litigation_inputs", {"job": job_id, "with_state": not (state_dir(home) / SEEDED).is_file()})
+    got = seat("litigation_inputs", {"task": task_id, "with_state": not (state_dir(home) / SEEDED).is_file()})
     if not got.get("ok"):
         return read_ending("litigation", got.get("error"))
     if got.get("allowance"):
-        held = seat("litigation_allowance", {"job": job_id})
+        held = seat("litigation_allowance", {"task": task_id})
         if not held.get("ok"):
             return f"litigation_{held.get('error')}"
         if held.get("held"):
@@ -373,32 +376,32 @@ def _sit(job_id: str, home: Path, seat: SeatCall, run: Run, deadline: float | No
         # Never a list from empty state while the seat holds the lane's: that re-reads every matter at full
         # cost and loses what the last list carried. Held on the seat, SMD paged, the reply wakes as held.
         why = f"{STATE_NOT_SEEDED}: the seat holds {count} state files and the workspace could not lay them all"
-        return ended(seat, home, job_id, {"verdict": "held", "stage": "state", "cents": 0, "reason": why})
-    seed_textcache(seat, home, job_id)
-    seat("litigation_progress", {"job": job_id, "marker": f"running_{stages_done(jd)}"})
+        return ended(seat, home, task_id, {"verdict": "held", "stage": "state", "cents": 0, "reason": why})
+    seed_textcache(seat, home, task_id)
+    seat("litigation_progress", {"task": task_id, "marker": f"running_{stages_done(jd)}"})
     if deadline is None:
-        from document_deliverables.support.seat_job import DELIVER_MARGIN_S, STARTED, WALL_S
+        from document_deliverables.support.seat_task import DELIVER_MARGIN_S, STARTED, WALL_S
 
         deadline = STARTED + WALL_S - DELIVER_MARGIN_S + paused_s()
     probe = str(getattr(seat, "probe", ""))
-    v = run_child(home, jd, job_id, probe, deadline - time.monotonic(), run, child_doors(seat))
-    measures(seat, jd, job_id)
+    v = run_child(home, jd, task_id, probe, deadline - time.monotonic(), run, child_doors(seat))
+    measures(seat, jd, task_id)
     if v is None:
         return f"continue:stages_{stages_done(jd)}"
     if why := _paused(v):
         raise Held(why)
-    return ended(seat, home, job_id, v)
+    return ended(seat, home, task_id, v)
 
 
-def ended(seat: SeatCall, home: Path, job_id: str, v: dict[str, Any]) -> str:
+def ended(seat: SeatCall, home: Path, task_id: str, v: dict[str, Any]) -> str:
     """A verdict handed to the lane's own report on the seat; the ending."""
-    told = seat("litigation_deliver", {"job": job_id, "verdict": v})
+    told = seat("litigation_deliver", {"task": task_id, "verdict": v})
     if not told.get("ok"):
         return f"litigation_{told.get('error')}"
     state = str(told.get("state") or ("delivered" if "ended delivered" in str(told.get("why") or "") else ""))
     end = ending_of(state, v)
     if end == "delivered":
-        write_whole(home / DELIVERED, json.dumps({"job": job_id, "at": time.time()}))
+        write_whole(home / DELIVERED, json.dumps({"job": task_id, "at": time.time()}))
     return end
 
 
@@ -432,7 +435,7 @@ def build(blocks: list[dict[str, Any]], *, home: Path, seat: SeatCall, run: Run 
                 now["say"] = f"Stopped, and nothing may be handed back: {' '.join(str(why).split())}"
                 # The last word on the list's own record: it holds no place in the month's allowance.
                 cents = {} if why.cents is None else {"cents": why.cents}
-                if not seat("litigation_progress", {"job": b["id"], "marker": "stopped", **cents}).get("ok"):
+                if not seat("litigation_progress", {"task": b["id"], "marker": "stopped", **cents}).get("ok"):
                     now["say"] += " The seat could not be told that it stopped, or what it cost."
             write_whole(home / BUILT, json.dumps(kept))
         ends = kept.values()
@@ -442,8 +445,8 @@ def build(blocks: list[dict[str, Any]], *, home: Path, seat: SeatCall, run: Run 
 def lists_of(row: dict[str, Any]) -> list[dict[str, Any]]:
     """The lists among a request's tasks, each ``{"id": its own row in the lane's ledger, "envelope": what the seat
     settled, ...}``."""
-    tasks = row.get("tasks") or handover.tasks_of(row.get("envelope") or {})  # the second: a seat not updated yet
-    return [t for t in tasks if t["lane"] == LANE.lane]
+    tasks = row.get("tasks") or handed.tasks_of(row.get("envelope") or {})  # the second: a seat not updated yet
+    return [t for t in tasks if t["work_kind"] == WORK_KIND.work_kind]
 
 
 def built(home: Path) -> dict[str, dict[str, Any]]:
@@ -454,12 +457,12 @@ def built(home: Path) -> dict[str, dict[str, Any]]:
 def _built(row: str, env: dict[str, Any], home: Path, seat: SeatCall, run: Run, spent: list[int]) -> dict[str, Any]:
     from tasks import proof_mode  # pyright: ignore[reportMissingImports] - the task runner
 
-    jd = home / JOB / row
+    jd = home / TASK / row
     # The seat opens the list's row in the lane's ledger on this first note; ``inputs`` refuses an id with none.
-    if not seat("litigation_progress", {"job": row, "marker": f"running_{stages_done(jd)}"}).get("ok"):
+    if not seat("litigation_progress", {"task": row, "marker": f"running_{stages_done(jd)}"}).get("ok"):
         raise Stopped("the seat did not open the list's record. Start it again.")
     # Read as the dry sitting reads one: the workspace never takes a request's row.
-    asked = {"job": row, "with_state": not (state_dir(home) / SEEDED).is_file(), "dry": True, "envelope": env}
+    asked = {"task": row, "with_state": not (state_dir(home) / SEEDED).is_file(), "dry": True, "envelope": env}
     got = seat("litigation_inputs", asked)
     if not got.get("ok"):
         raise Stopped(f"the seat did not give the list its inputs ({got.get('error')}).")
@@ -469,7 +472,9 @@ def _built(row: str, env: dict[str, Any], home: Path, seat: SeatCall, run: Run, 
     if not seed_state(home, got.get("state"), got.get("state_count")):
         raise Stopped(f"{STATE_NOT_SEEDED}: the seat's record of the last lists could not all be laid here.")
     seed_textcache(seat, home, SEED)
-    seat("litigation_progress", {"job": row, "marker": f"running_{stages_done(jd)}"})  # the first copy can take an hour
+    seat(
+        "litigation_progress", {"task": row, "marker": f"running_{stages_done(jd)}"}
+    )  # the first copy can take an hour
     before = _cents(jd, 0)
     (jd / "verdict.json").unlink(missing_ok=True)  # an earlier start's is never read as this one's
     doors = {**child_doors(seat), proof_mode.PROOF_ENV: "1"}
@@ -484,7 +489,7 @@ def _built(row: str, env: dict[str, Any], home: Path, seat: SeatCall, run: Run, 
     totals = {k: v.get(k) or 0 for k in ("matters_total", "matters_reread", "flags_new")}
     named = v.get("counts") or {}
     # The whole cost so far, never what this start added: told twice, it counts once.
-    told = {"job": row, "marker": "built", "cents": cents, "counts": {**totals, "counts": named}}
+    told = {"task": row, "marker": "built", "cents": cents, "counts": {**totals, "counts": named}}
     if not seat("litigation_progress", told).get("ok"):
         raise Stopped("the seat could not be told what the run cost. Start it again: what is done is kept.", cents)
     folder = str(json.loads((jd / "job.json").read_text(encoding="utf-8"))["folder_name"])
@@ -530,7 +535,7 @@ def commit(home_root: Path) -> None:
         try:
             if not _delivered(home, name):
                 continue
-            _mark(home, home / JOB / name)
+            _mark(home, home / TASK / name)
         except Exception as exc:  # noqa: BLE001 - said, and tried again; the list that waits is not this one
             print(f"{name}: its delivered list was not marked: {type(exc).__name__}: {exc}", file=sys.stderr)
             continue
@@ -546,12 +551,12 @@ def _delivered(home: Path, task: str) -> bool:
 
 
 def _mark(home: Path, jd: Path) -> None:
-    from tasks.litigation import job  # pyright: ignore[reportMissingImports] - the task runner
+    from tasks.litigation import task  # pyright: ignore[reportMissingImports] - the task runner
     from tasks.litigation.discovery12.run import Discovery12Run  # pyright: ignore[reportMissingImports] - the same
     from tasks.litigation.run import LitigationRun  # pyright: ignore[reportMissingImports] - the same
 
     kinds: dict[str, Any] = {"status": LitigationRun, "discovery12": Discovery12Run}
-    made = kinds.get(job.load(jd).report)
+    made = kinds.get(task.load(jd).report)
     if made is None:
         return  # a report that keeps nothing for the next one
     r = made(jd, inputs_dir=str(home / INPUTS), pricing=str(PRICING), state_dir=state_dir(home),
@@ -559,7 +564,9 @@ def _mark(home: Path, jd: Path) -> None:
     r._stage("report", r._report)
 
 
-LANE = LaneJob(lane="litigation", envelope_op="litigation_envelope", envelope_file=ENVELOPE, driver=run_litigation)
+WORK_KIND = WorkKindTask(
+    work_kind="litigation", envelope_op="litigation_envelope", envelope_file=ENVELOPE, driver=run_litigation
+)
 
 #: The job id of the seat's no-job reads (tasks/litigation/workspace_task.py ``SEED``).
 SEED = "seed"
@@ -575,7 +582,7 @@ def seed(seat: SeatCall, home_root: Path) -> tuple[int, dict[str, Any]]:
     if (sd / SEEDED).is_file():
         state_ok, n = True, int(json.loads((sd / SEEDED).read_text(encoding="utf-8")).get("files") or 0)
     else:
-        got = seat("litigation_state", {"job": SEED})
+        got = seat("litigation_state", {"task": SEED})
         n = got.get("state_count") if got.get("ok") else None
         state_ok = bool(got.get("ok")) and seed_state(home, got.get("state"), n)
     cache = seed_textcache(seat, home, SEED)
@@ -641,8 +648,8 @@ __all__ = [
     "DELIVERED",
     "ENVELOPE",
     "INPUTS",
-    "JOB",
-    "LANE",
+    "TASK",
+    "WORK_KIND",
     "SEEDED",
     "child_env",
     "ending_of",

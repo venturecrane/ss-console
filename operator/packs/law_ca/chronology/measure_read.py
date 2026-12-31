@@ -293,10 +293,10 @@ def take_visit(vid: str, texts: dict[str, EP.Parts], rows: list[Any], packets: l
     return Visit(vid, len(mine), sents, cites, taken, partial)
 
 
-def visits_for(job: dict[str, Any], texts: dict[str, Any], wanted: int, rng: random.Random,
+def visits_for(task: dict[str, Any], texts: dict[str, Any], wanted: int, rng: random.Random,
                exclude: set[str]) -> list[str]:  # fmt: skip
     """The visit ids a reading draws, in order: every candidate (the caller stops at the rows wanted)."""
-    have = {vid: n for vid, n in job["pages"].items() if vid in texts and vid not in exclude}
+    have = {vid: n for vid, n in task["pages"].items() if vid in texts and vid not in exclude}
     return order(have, rng) if wanted else sorted(have)
 
 

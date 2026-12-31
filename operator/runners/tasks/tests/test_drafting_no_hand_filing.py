@@ -28,7 +28,7 @@ def test_the_reason_comes_from_a_closed_list(seat):
     with pytest.raises(Refused, match="--no-hand-filing takes one of"):
         nhf.plan(work_kind, jid, "forgot")
     p = nhf.plan(work_kind, jid, "answered_by_email")
-    assert p["audit"] == {"action": nhf.VERB, "job_id": jid, "reason": "answered_by_email"}  # codes only
+    assert p["audit"] == {"action": nhf.VERB, "task_id": jid, "reason": "answered_by_email"}  # codes only
 
 
 def test_the_seat_and_the_broker_hold_one_closed_list():

@@ -149,7 +149,7 @@ def silent_run_items(
     usable = [r for r in rows if r.get("ts")]
     since = now - timedelta(hours=cfg.reconcile_window_hours)
     by_id = {str(r.get("id")): r for r in usable if r.get("id")}
-    folded = [h for h in task_holds(usable) if h.job in listed_tasks]
+    folded = [h for h in task_holds(usable) if h.task in listed_tasks]
     folded_ids = {h.row_id for h in folded}
     folded_at = {h.at for h in folded}
     groups: dict[tuple[str, str, str], list] = {}

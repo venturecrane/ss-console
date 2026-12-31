@@ -77,12 +77,12 @@ intake.submit(st, registry, kind="named_work", inputs={}, routine_id="r", reply_
 runner = Runner(Runtime(st, registry, ports, tmp), slots=1)
 runner.start()
 end = time.monotonic() + 60
-while time.monotonic() < end and str(store.job(st.conn, 1)["state"]) in ("queued", "running"):
+while time.monotonic() < end and str(store.task(st.conn, 1)["state"]) in ("queued", "running"):
     runner.tick()
     if runner.sessions:
         runner.wait_io(0.05)
 runner.close()
-print(json.dumps({"state": str(store.job(st.conn, 1)["state"])}))
+print(json.dumps({"state": str(store.task(st.conn, 1)["state"])}))
 """
 
 

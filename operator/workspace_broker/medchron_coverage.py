@@ -208,7 +208,7 @@ def parse_covered(raw: Any) -> tuple[list[str] | None, list[str] | None]:
 RECOMPUTE_OUTCOMES = ("recomputed", "unchanged", "unknown_job", "not_delivered", "no_record")
 
 
-def recompute(ledger: Any, job_id: str, covered: Any, *, dry_run: bool = False) -> tuple[str, dict[str, int]]:
+def recompute(ledger: Any, task_id: str, covered: Any, *, dry_run: bool = False) -> tuple[str, dict[str, int]]:
     """Replace a DELIVERED job's coverage record with one recomputed from its
     own job directory on the seat (``tasks.medchron.covered_backfill``, root).
 
@@ -228,7 +228,7 @@ def recompute(ledger: Any, job_id: str, covered: Any, *, dry_run: bool = False) 
     before and after set sizes; ``dry_run`` decides the same outcome and
     writes nothing.
     """
-    row = ledger.read(str(job_id)) if job_id else None
+    row = ledger.read(str(task_id)) if task_id else None
     if row is None:
         return "unknown_job", {}
     if row.get("state") != "delivered":
@@ -255,7 +255,7 @@ def recompute(ledger: Any, job_id: str, covered: Any, *, dry_run: bool = False) 
         conn = ledger._connect()
         try:
             conn.execute(
-                "UPDATE medchron_tasks SET covered_json=? WHERE id=? AND state='delivered'", (payload, str(job_id))
+                "UPDATE medchron_tasks SET covered_json=? WHERE id=? AND state='delivered'", (payload, str(task_id))
             )
             conn.commit()
         finally:

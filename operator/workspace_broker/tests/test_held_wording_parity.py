@@ -62,7 +62,7 @@ PENDING_SKILLS = {
     "drafting": SKILLS / "document-drafter",
 }
 #: Lanes no skill sends: the broker sends their one reply in code (task_note_send), so no DELIVER section
-#: carries their words. The hand-over (handover_return.py, reply_binding CODE_ONLY_KINDS).
+#: carries their words. The hand-over (handed_return.py, reply_binding CODE_ONLY_KINDS).
 CODE_ONLY_WORK_KINDS = {"handover", "note"}  # the note: note_send sends its recorded words (2026-12-12)
 #: sha256 of each DELIVER section with the block taken out: main's composing rules
 #: as they stood when the block went in. A failure here means a composing rule
@@ -79,8 +79,8 @@ COMPOSE_BRANCH_SHA256 = {
 }
 
 
-def _deliver_raw(lane: str) -> str:
-    skill = DELIVER_SKILLS.get(lane) or PENDING_SKILLS[lane]
+def _deliver_raw(work_kind: str) -> str:
+    skill = DELIVER_SKILLS.get(work_kind) or PENDING_SKILLS[work_kind]
     body = (skill / "SKILL.md").read_text(encoding="utf-8")
     start = body.index("## DELIVER")
     end = body.find("\n## ", start + 1)
@@ -95,17 +95,17 @@ def test_every_rendered_work_kind_has_a_skill() -> None:
     assert not set(DELIVER_SKILLS) & set(PENDING_SKILLS)
 
 
-@pytest.mark.parametrize("lane", sorted(PENDING_SKILLS))
-def test_a_pending_work_kind_has_a_deliver_section_and_no_block_yet(lane: str) -> None:
-    section = _deliver_raw(lane)
+@pytest.mark.parametrize("work_kind", sorted(PENDING_SKILLS))
+def test_a_pending_work_kind_has_a_deliver_section_and_no_block_yet(work_kind: str) -> None:
+    section = _deliver_raw(work_kind)
     assert section.startswith("## DELIVER")
     assert "When the broker words this reply" not in section
 
 
-@pytest.mark.parametrize("lane", sorted(DELIVER_SKILLS))
-def test_the_worded_branch_comes_first_in_every_deliver_section(lane: str) -> None:
+@pytest.mark.parametrize("work_kind", sorted(DELIVER_SKILLS))
+def test_the_worded_branch_comes_first_in_every_deliver_section(work_kind: str) -> None:
     """Before any composing rule, once, and naming every key the broker sends."""
-    section = _deliver_raw(lane)
+    section = _deliver_raw(work_kind)
     heading, _, rest = section.partition("\n\n")
     assert heading.startswith("## DELIVER")
     assert rest.startswith(BROKER_WORDED_BLOCK) and section.count(BROKER_WORDED_BLOCK) == 1
@@ -113,10 +113,10 @@ def test_the_worded_branch_comes_first_in_every_deliver_section(lane: str) -> No
         assert key in BROKER_WORDED_BLOCK
 
 
-@pytest.mark.parametrize("lane", sorted(DELIVER_SKILLS))
-def test_the_compose_branch_is_mains_text_unchanged(lane: str) -> None:
-    compose = _deliver_raw(lane).replace(BROKER_WORDED_BLOCK, "", 1)
-    assert hashlib.sha256(compose.encode()).hexdigest() == COMPOSE_BRANCH_SHA256[lane], lane
+@pytest.mark.parametrize("work_kind", sorted(DELIVER_SKILLS))
+def test_the_compose_branch_is_mains_text_unchanged(work_kind: str) -> None:
+    compose = _deliver_raw(work_kind).replace(BROKER_WORDED_BLOCK, "", 1)
+    assert hashlib.sha256(compose.encode()).hexdigest() == COMPOSE_BRANCH_SHA256[work_kind], work_kind
 
 
 def test_no_delivered_sentence_carries_a_slot_the_model_could_fill() -> None:

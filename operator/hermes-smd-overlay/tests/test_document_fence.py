@@ -39,7 +39,7 @@ def fence():
 
 def _seat(monkeypatch, tmp_path, *, switched: bool) -> None:
     body = "schema: 1\nlanes: {}\nrevoked: []\n" + (
-        "handover_reasons:\n  - request\n" if switched else ""
+        "handed_reasons:\n  - request\n" if switched else ""
     )
     (tmp_path / "kind-proofs.yaml").write_text(body, encoding="utf-8")
     monkeypatch.setenv(work_kind_proofs.DIR_ENV, str(tmp_path))
@@ -128,7 +128,7 @@ KEPT = [
         {"matter_id": "m-1", "matter_number": "2026-PI-0001", "document_class": "mediation_brief"},
     ),
     ("library_setup_submit", {"kind": "mediation brief"}),
-    ("note_task_status", {"job_id": "01J"}),
+    ("note_task_status", {"task_id": "01J"}),
     # an empty document argument is not a document (the connector refuses it on its own)
     (
         "mcp_smokeball_render_docx_draft",
@@ -286,11 +286,12 @@ def test_the_kept_connector_tools_take_no_document_argument(tool) -> None:
     assert not params[tool] & set(fence_mod.DOCUMENT_ARGS)
 
 
-@pytest.mark.parametrize("lanes", [(), ("drafting",)])
-def test_the_work_kinds_plugin_registers_the_fence(monkeypatch, tmp_path, lanes) -> None:
+@pytest.mark.parametrize("work_kinds", [(), ("drafting",)])
+def test_the_work_kinds_plugin_registers_the_fence(monkeypatch, tmp_path, work_kinds) -> None:
     """On every seat, whatever lanes it authors: the fence itself decides whether the seat is switched."""
     monkeypatch.setenv(
-        "SMD_CUSTOMER_YAML_PATH", str(write_seat_yaml(tmp_path / "customer.yaml", lanes=lanes))
+        "SMD_CUSTOMER_YAML_PATH",
+        str(write_seat_yaml(tmp_path / "customer.yaml", work_kinds=work_kinds)),
     )
     plugin = load_plugin("hermes-smd-tasks")
     ctx = FakePluginContext()

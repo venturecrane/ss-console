@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from workspace_broker import handover, nothing_asked, smd_owed
+from workspace_broker import handed, nothing_asked, smd_owed
 from workspace_broker.tests.test_reply_binding import ADMIN, GRAPH_ID, IMID, MAILBOX, RECEIVED, FakeMailbox, _broker
 
 ROOT = {"peer_pid": 1, "peer_uid": 0}
@@ -22,7 +22,7 @@ INVOICE = {**LOGO, "id": "ATT-I", "name": "Invoice.pdf", "contentType": "applica
 
 @pytest.fixture(autouse=True)
 def on(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({"could_not_reply", "no_reply", "request"}))
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({"could_not_reply", "no_reply", "request"}))
 
 
 def _at(minutes: int) -> str:
@@ -98,11 +98,11 @@ def test_a_thank_you_closes_its_row_and_nobody_is_written_to_or_paged(tmp_path: 
     owed = _unanswered(broker)
     assert _end(broker, owed) == {"ok": True, "delivered": True}
     row = _row(broker.audit_db_path)
-    assert row["closed_why"] == "handed_nothing_asked" and row["taker"] == handover.TAKER_WORKSPACE
-    sent = broker.handle({"action": "task_note_send", "kind": "handover_job", "job_id": owed}, **ROOT)
+    assert row["closed_why"] == "handed_nothing_asked" and row["taker"] == handed.TAKER_WORKSPACE
+    sent = broker.handle({"action": "task_note_send", "kind": "handed_task", "task_id": owed}, **ROOT)
     assert sent["outcome"] == "refused" and box.replies() == [] and box.bodies == []
     later = datetime.now(timezone.utc) + timedelta(days=3)
-    assert handover.sweep(broker.audit_db_path, lambda _r: "row", later) == []  # nothing left for SMD to be told
+    assert handed.sweep(broker.audit_db_path, lambda _r: "row", later) == []  # nothing left for SMD to be told
     assert _end(broker, owed)["delivered"] is False  # asked again: already closed, the same
 
 
@@ -221,12 +221,12 @@ def _taken_as(broker: Any, reason: str, code: str = "", envelope: str = "") -> s
 
 
 #: One task the seat accepted for the email, as its row holds it.
-TASK = json.dumps({"tasks": [{"id": "t1", "lane": "drafting", "matter_id": None, "envelope": {}}]})
+TASK = json.dumps({"tasks": [{"id": "t1", "work_kind": "drafting", "matter_id": None, "envelope": {}}]})
 
 
 @pytest.mark.parametrize("reason, code, envelope", [
-    (handover.REQUEST, "", ""), (handover.COULD_NOT_REPLY, "cannot_attach", ""),
-    (handover.COULD_NOT_REPLY, "looking_into", TASK), (handover.NO_REPLY, "", TASK),
+    (handed.REQUEST, "", ""), (handed.COULD_NOT_REPLY, "cannot_attach", ""),
+    (handed.COULD_NOT_REPLY, "looking_into", TASK), (handed.NO_REPLY, "", TASK),
 ])  # fmt: skip
 def test_a_row_the_seat_took_as_a_request_never_closes_as_nothing_asked(
     tmp_path: Path, reason: str, code: str, envelope: str
@@ -241,7 +241,7 @@ def test_our_own_look_into_it_does_not_make_an_email_a_request(tmp_path: Path, o
     """FALSIFIER (2026-12-30): "Yes that's fine." got "Let me look into that", and the lead's "nothing asked" was
     refused for our own sentence. The other facts still hold it: a yes to a question of ours is one to act on."""
     broker = _broker(tmp_path, _box("Yes that's fine.", ours=ours))
-    got = _end(broker, _taken_as(broker, handover.COULD_NOT_REPLY, "looking_into"))
+    got = _end(broker, _taken_as(broker, handed.COULD_NOT_REPLY, "looking_into"))
     assert (got["ok"], got.get("error", "")) == (not code, code)
 
 

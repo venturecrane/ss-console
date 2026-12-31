@@ -350,7 +350,7 @@ class _Run:
         self.cls = "mediation_brief"
         self.data = tmp_path / "data"
         self.data.mkdir(parents=True)
-        self.job = SimpleNamespace(job_id="01DRAFTJ0B000000000000000A", revise=None)
+        self.task = SimpleNamespace(task_id="01DRAFTJ0B000000000000000A", revise=None)
         data = copy.deepcopy(firm_data())
         self.firm = SimpleNamespace(data=data, firm_base=lambda cls: (Path("b"), {}) if base else None)
         self.st: dict = {}
@@ -376,7 +376,7 @@ def test_task_start_lays_the_rule_over_and_records_a_rule_read(tmp_path, spec_st
         **row,
         "action_type": "RULE_READ",
         "rule_id": "00000001",
-        "task_id": run.job.job_id,
+        "task_id": run.task.task_id,
         "work_kind": "drafting",
         "key": "front_court_gap_lines",
         "applied": True,
@@ -504,7 +504,7 @@ def test_the_daemon_pages_an_unusable_store_before_the_child_runs(tmp_path, spec
 
     _install(spec_store, "Three blank lines before the court name.")
     d = _Daemon(tmp_path)
-    monkeypatch.setattr(watch, "alert", lambda _d, job_id, code, detail="": d.alerts.append((job_id, code, detail)))
+    monkeypatch.setattr(watch, "alert", lambda _d, task_id, code, detail="": d.alerts.append((task_id, code, detail)))
     firm_rules.alert_unusable(d, "J1")
     assert d.alerts == []
     _tear(spec_store)
@@ -518,7 +518,7 @@ def test_the_daemon_pages_a_refused_value_with_ids_only(tmp_path, monkeypatch):
     d = _Daemon(tmp_path)
     data = tmp_path / "data"
     data.mkdir()
-    monkeypatch.setattr(watch, "alert", lambda _d, job_id, code, detail="": d.alerts.append((job_id, code, detail)))
+    monkeypatch.setattr(watch, "alert", lambda _d, task_id, code, detail="": d.alerts.append((task_id, code, detail)))
     firm_rules.alert_refused(d, "J1")
     assert d.alerts == []
     (data / firm_rules.LEDGER).write_text(

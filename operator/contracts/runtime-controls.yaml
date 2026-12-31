@@ -749,7 +749,7 @@ controls:
       tests below run on every PR at $0. What is unproven is only that a seat
       boot re-earns it; a regression would be caught by CI, not by a boot.
     note: >-
-      Whose each read page is, decided by code from the name and birth date each page prints (whose.py decide): a co-client's page is left out of this chronology and counted in one line, another patient's page is left out, and more than half the pages naming another patient holds the job (client_identity_unclear, job.py). Tests: packs/law_ca/tests/test_chronology_decisions.py (test_whose_by_name_and_birth_date and its neighbours).
+      Whose each read page is, decided by code from the name and birth date each page prints (whose.py decide): a co-client's page is left out of this chronology and counted in one line, another patient's page is left out, and more than half the pages naming another patient holds the job (client_identity_unclear, task.py). Tests: packs/law_ca/tests/test_chronology_decisions.py (test_whose_by_name_and_birth_date and its neighbours).
   medchron_provenance_gate:
     control: medchron_provenance_gate
     class: dispatch-guard

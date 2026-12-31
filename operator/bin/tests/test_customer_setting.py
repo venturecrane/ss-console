@@ -156,14 +156,14 @@ def test_the_re_consent_email_goes_to_exactly_one_address(seat: Path, roles: lis
     assert to == [f"person{next(n for n, r in enumerate(roles) if r != 'staff')}@example.com"]
 
 
-def _work_kind(seat: Path, lane: str = "marketing") -> subprocess.CompletedProcess[str]:
+def _work_kind(seat: Path, work_kind: str = "marketing") -> subprocess.CompletedProcess[str]:
     """The boot smoke's own function, with the smoke's own way of stopping."""
     script = f"""set -euo pipefail
 fail() {{ echo "FATAL: $*" >&2; exit 9; }}
 SMD_FIRM_INPUT_KINDS="on off"; smd_kind_skill() {{ echo "$1-skill"; }}
 OVERLAY_DIR={OPERATOR / "hermes-smd-overlay"}; CUSTOMER_YAML={seat}
 eval "$(sed -n '/^kind_skill_enabled() {{/,/^}}/p' {OPERATOR / "bin/boot-smoke-test.sh"})"
-if kind_skill_enabled {lane}; then echo enabled; else echo not-enabled; fi"""
+if kind_skill_enabled {work_kind}; then echo enabled; else echo not-enabled; fi"""
     return _bash(seat, "-c", script)
 
 

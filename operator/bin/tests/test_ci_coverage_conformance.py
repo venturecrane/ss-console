@@ -377,7 +377,7 @@ def test_runner_tests_are_covered_by_their_own_step_and_trigger() -> None:
     seat-identical install, the parallel run over the half's files, and that
     the suite left `substrate` (two copies would run it twice)."""
     wf = _load_workflow()
-    assert any(_matches(p, "operator/runners/tasks/tasks/medchron/lane.py") for p in _trigger_paths(wf))
+    assert any(_matches(p, "operator/runners/tasks/tasks/medchron/work_kind.py") for p in _trigger_paths(wf))
     job = wf["jobs"].get("runner-half")
     assert job, "operator-substrate.yml has no `runner-half` job"
     assert job["strategy"]["matrix"]["half"] == [1, 2], "two halves, numbered as bin/runner-half.py numbers them"

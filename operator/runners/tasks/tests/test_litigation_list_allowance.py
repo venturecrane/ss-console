@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from litigation_testkit import JOB, envelope, make_inputs
+from litigation_testkit import TASK, envelope, make_inputs
 from tasks.litigation_work_kind import LitigationBroker, LitigationWorkKind
 
 #: A child that delivers. The lane only reaches it when the list may start.
@@ -48,14 +48,14 @@ class FakeClient:
     def _request(self, req: dict) -> dict:
         a = req["action"]
         if a == "litigation_task_status":
-            if "job_id" not in req:
+            if "task_id" not in req:
                 out: dict[str, Any] = {"ok": True, "month_cents": 0}
                 if self.allowance is not None:
                     out["list_allowance"] = self.allowance
                 return out
             return {"ok": True, "job": {"state": "queued", "row": self.row}}
         if a == "litigation_task_record":
-            self.records.append((req["job_id"], req["state"], req["fields"]))
+            self.records.append((req["task_id"], req["state"], req["fields"]))
             return {"ok": True}
         if a == "task_measures_record":
             self.measured.append(req)
@@ -92,15 +92,15 @@ def _work_kind(tmp_path: Path, client: Any, script: str, child_env: dict | None 
     return work_kind
 
 
-def _queue(lane: LitigationWorkKind, job_id: str = JOB, **extra: Any) -> None:
-    (lane.queue / f"{job_id}.json").write_text(json.dumps({**envelope(job_id), **extra}))
+def _queue(work_kind: LitigationWorkKind, task_id: str = TASK, **extra: Any) -> None:
+    (work_kind.queue / f"{task_id}.json").write_text(json.dumps({**envelope(task_id), **extra}))
 
 
-def _claimed(lane: LitigationWorkKind, **extra: Any) -> None:
+def _claimed(work_kind: LitigationWorkKind, **extra: Any) -> None:
     """The job as the lane holds it once claimed: its envelope in the job dir."""
-    jd = lane.task_dir(JOB)
+    jd = work_kind.task_dir(TASK)
     jd.mkdir(parents=True, exist_ok=True)
-    (jd / "envelope.json").write_text(json.dumps({**envelope(JOB), **extra}))
+    (jd / "envelope.json").write_text(json.dumps({**envelope(TASK), **extra}))
 
 
 def test_a_list_under_the_allowance_runs(tmp_path):
@@ -123,8 +123,8 @@ def test_a_list_at_the_allowance_holds_without_running_or_spending(tmp_path):
     assert held["cents"] == 0 and held["stage"] == "allowance"
     assert held["reason"].startswith("list_allowance: 40 of the 40 status lists included in the cycle ending Nov 14")
     assert client.alerts == ["limit_held"]  # SMD is paged to quote it
-    assert not (work_kind.run_dir / "litigation-tasks" / JOB / "job.json").exists()  # the child was never staged
-    task = work_kind._daemon_state(JOB)["wake"]["task"]
+    assert not (work_kind.run_dir / "litigation-tasks" / TASK / "job.json").exists()  # the child was never staged
+    task = work_kind._daemon_state(TASK)["wake"]["task"]
     assert "Outcome: held." in task and "Reason: stopped at allowance." in task
     assert "Hold class: smd_finishing." in task and "40" not in task.split("Outcome")[1]
 
@@ -138,8 +138,8 @@ def test_a_list_at_the_allowance_runs_under_the_seats_limits_proceed_and_is_reco
     _queue(work_kind, limits="proceed")
     assert work_kind.tick() == "delivered"
     assert [s for _j, s, _f in client.records] == ["running", "delivered"]
-    counted = [(c["lane"], c["job_id"], c["limits"]) for c in client.measured if "count_allowance" in c["limits"]]
-    assert counted == [("litigation", JOB, {"count_allowance": 40, "count_used": 40})]
+    counted = [(c["work_kind"], c["task_id"], c["limits"]) for c in client.measured if "count_allowance" in c["limits"]]
+    assert counted == [("litigation", TASK, {"count_allowance": 40, "count_used": 40})]
     assert client.alerts == []
 
 
@@ -163,9 +163,9 @@ def test_a_deadlines_report_or_a_reassignment_is_not_a_status_list(tmp_path, rep
     client = FakeClient(AT_CAP)
     work_kind = _work_kind(tmp_path, client, DELIVERS)
     _claimed(work_kind)
-    assert work_kind._allowance_reason(JOB) is not None  # the same job as a status list holds
+    assert work_kind._allowance_reason(TASK) is not None  # the same job as a status list holds
     _claimed(work_kind, report=report)
-    assert work_kind._allowance_reason(JOB) is None
+    assert work_kind._allowance_reason(TASK) is None
 
 
 def test_a_list_smd_quoted_runs_past_the_allowance(tmp_path):
@@ -179,9 +179,9 @@ def test_a_proof_runs_twin_is_never_held_by_the_allowance(tmp_path):
     client = FakeClient(AT_CAP)
     work_kind = _work_kind(tmp_path, client, DELIVERS, child_env={"TASKS_PROOF_RUN": "1"})
     _claimed(work_kind)
-    assert work_kind._allowance_reason(JOB) is None
+    assert work_kind._allowance_reason(TASK) is None
     work_kind.child_env = {k: v for k, v in work_kind.child_env.items() if k != "TASKS_PROOF_RUN"}
-    assert work_kind._allowance_reason(JOB) is not None  # the same job, not a proof run, holds
+    assert work_kind._allowance_reason(TASK) is not None  # the same job, not a proof run, holds
 
 
 def test_a_broker_that_cannot_say_defers_and_records_nothing(tmp_path):
@@ -268,7 +268,7 @@ def _submit(verbs: Any, n: int) -> str:
     }
     out = verbs.handle("litigation_task_submit", {"envelope": env}, 0)
     assert out["accepted"], out
-    return out["job_id"]
+    return out["task_id"]
 
 
 def test_end_to_end_the_40th_list_runs_and_the_41st_holds(tmp_path, monkeypatch):
@@ -295,7 +295,7 @@ def test_end_to_end_the_40th_list_runs_and_the_41st_holds(tmp_path, monkeypatch)
     row = ledger.read(forty_first)
     assert row["state"] == "held" and row["cents"] == 0 and row["reason"].startswith("list_allowance: 40 of the 40")
     assert client.alerts == ["limit_held"]
-    assert verbs.handle("litigation_task_status", {"job_id": forty_first}, 0)["job"]["hold_class"] == "smd_finishing"
+    assert verbs.handle("litigation_task_status", {"task_id": forty_first}, 0)["job"]["hold_class"] == "smd_finishing"
 
 
 def test_end_to_end_a_quoted_list_runs_past_the_allowance(tmp_path, monkeypatch):
@@ -317,4 +317,4 @@ def test_end_to_end_a_quoted_list_runs_past_the_allowance(tmp_path, monkeypatch)
     out = verbs.handle(
         "litigation_task_submit", {"envelope": env, "over_allowance_ref": "vfy_01M5ABCDEFGHJKMNPQRSTVWXYZ"}, 0
     )
-    assert work_kind.tick() == "delivered" and ledger.read(out["job_id"])["state"] == "delivered"
+    assert work_kind.tick() == "delivered" and ledger.read(out["task_id"])["state"] == "delivered"

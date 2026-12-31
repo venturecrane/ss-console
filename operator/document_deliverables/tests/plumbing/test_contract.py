@@ -70,6 +70,11 @@ WRITES = {
 }
 
 
+def _op(function: str) -> str:
+    """The call a function of ``ops`` makes: ``handed_*`` is the seat's ``handover_*``."""
+    return function.replace("handed_", "handover_")
+
+
 def test_each_call_that_changes_anything_is_asked_from_one_place() -> None:
     """FALSIFIER: ask for a send or a delivery from a second module."""
     assert {op for op, o in OPS.items() if not o.read} == set(WRITES)
@@ -79,16 +84,18 @@ def test_each_call_that_changes_anything_is_asked_from_one_place() -> None:
         if "tests" in path.parts or path.relative_to(system).parts[0] in ("runs", "support", "pickup"):
             continue
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Attribute) and node.attr in WRITES and ast.unparse(node.value) == "ops":
-                asks[node.attr].add(path.stem)
+            if isinstance(node, ast.Attribute) and ast.unparse(node.value) == "ops":
+                asks.get(_op(node.attr), set()).add(path.stem)
     assert asks == WRITES
 
 
 def test_every_call_has_one_way_to_the_seat() -> None:
-    own = {n for n, f in vars(ops).items() if isinstance(f, FunctionType | partial) and not n.startswith("_")}
+    own = {_op(n) for n, f in vars(ops).items() if isinstance(f, FunctionType | partial) and not n.startswith("_")}
     assert own <= set(OPS)
-    assert {op for op in OPS if callable(getattr(ops, op))} == set(OPS)
-    assert {op: getattr(ops, op).keywords["op"] for op in set(OPS) - own} == {op: op for op in set(OPS) - own}
+    ours = {op.replace("handover_", "handed_"): op for op in OPS}
+    assert {name for name in ours if callable(getattr(ops, name))} == set(ours)
+    rest = {name: op for name, op in ours.items() if op not in own}
+    assert {name: getattr(ops, name).keywords["op"] for name in rest} == rest
     assert not hasattr(ops, "no_such_call")
     told = {
         n
@@ -263,9 +270,9 @@ def test_a_file_named_without_its_size_is_refused_and_ends_nothing(seat: FakeSea
     assert deliver(seat, record(seat))["reply"] == "sent"
 
 
-def test_one_lanes_documents_need_their_own_block(seat: FakeSeat) -> None:
-    own, name = _today("workspace_broker.handover_chron"), fake_seat._block_name()
-    seat.rows[ROW]["envelope"] = {"lane": own.WORK_KIND}
+def test_one_work_kinds_documents_need_their_own_block(seat: FakeSeat) -> None:
+    own, name = _today("workspace_broker.handed_chron"), fake_seat._block_name()
+    seat.rows[ROW]["envelope"] = {"work_kind": own.WORK_KIND}
     what = record(seat)
     refused = [
         deliver(seat, what | more)["error"] for more in ({}, {name: {}}, {name: {"covered": {"covered": ["f"]}}})
@@ -279,8 +286,8 @@ def test_one_lanes_documents_need_their_own_block(seat: FakeSeat) -> None:
 def test_the_record_holds_what_the_seat_passes_on(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     (tmp_path / "customer.yaml").write_text(fake_seat.SETTINGS.format(exposure=fake_seat.ALLOWS))
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(tmp_path / "customer.yaml"))
-    theirs, asked = _today("tasks.handover_seat"), []
-    monkeypatch.setattr(theirs.handover_attach, "prepare", lambda *_a, **_k: {"ok": True, "files": [{"file_id": "f"}]})
+    theirs, asked = _today("tasks.handed_seat"), []
+    monkeypatch.setattr(theirs.handed_attach, "prepare", lambda *_a, **_k: {"ok": True, "files": [{"file_id": "f"}]})
     known = {*fake_seat.RECORD, fake_seat._block_name()}
     given = {k: "x" for k in known} | {"files": [], "form": "answer", "unheard_of": 1}
     theirs._deliver(lambda ask: asked.append(ask) or {"ok": False}, given, lambda: None)

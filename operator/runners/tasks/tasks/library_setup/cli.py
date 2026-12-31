@@ -1,4 +1,4 @@
-"""``jobs library-setup <task_dir>``: one "set up our ..." job (``job.py``).
+"""``jobs library-setup <task_dir>``: one "set up our ..." job (``task.py``).
 
 The verdict is a one-element JSON list (the shape ``verdict.read`` reads): the
 only line on stdout, and the same text in ``verdict.json``. Progress goes to stderr. Exit 0 for every recorded outcome
@@ -22,7 +22,7 @@ INPUTS_ENV = "TASKS_DRAFTING_INPUTS"
 
 
 def cmd(args: argparse.Namespace) -> int:
-    from . import job as task_mod
+    from . import task as task_mod
 
     jd = Path(args.task_dir)
     with contextlib.redirect_stdout(sys.stderr):

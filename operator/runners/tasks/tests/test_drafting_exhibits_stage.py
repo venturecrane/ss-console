@@ -91,7 +91,7 @@ def _run(m: K.Matter, tmp_path: Path, doorway: Doorway, facts: dict[str, Any] | 
     logs: list[str] = []
     return SimpleNamespace(
         data=m.data, doorway=doorway, firm=Firm(K.firm()), log=logs.append, logs=logs,
-        job=SimpleNamespace(matter_id="m-1", task_dir=task_dir), _json=lambda _name: facts,
+        task=SimpleNamespace(matter_id="m-1", task_dir=task_dir), _json=lambda _name: facts,
         budget=SimpleNamespace(refresh=lambda: 3.0 + doorway.spent), pricing=Pricing(), limits=Limits(),
     )  # fmt: skip
 

@@ -26,7 +26,7 @@ def _roles(tmp_path: Path, revise: dict[str, Any]) -> dict[str, str]:
 
 def test_a_set_deliverys_notes_are_laid_out_as_attorney_notes_and_its_units_as_drafts(tmp_path: Path) -> None:
     revise = {
-        "prior_job_id": "job-old",
+        "prior_task_id": "job-old",
         "folder_id": "fold-x",
         "units": [{"file_id": "u-1", "name": "Responses SI 1.docx", "size": 10, "sha256": SHA_U}],
         "notes": {"file_id": "n-1", "name": "Attorney notes.docx", "size": 5, "sha256": SHA_N, "folder_id": "fold-x"},
@@ -36,7 +36,7 @@ def test_a_set_deliverys_notes_are_laid_out_as_attorney_notes_and_its_units_as_d
 
 def test_a_file_keeps_its_own_role_and_one_with_none_is_never_called_a_draft(tmp_path: Path) -> None:
     revise = {
-        "prior_job_id": "job-old",
+        "prior_task_id": "job-old",
         "folder_id": "fold-x",
         "files": [
             {"file_id": "u-1", "name": "Brief.docx", "size": 10, "sha256": SHA_U, "role": "draft"},

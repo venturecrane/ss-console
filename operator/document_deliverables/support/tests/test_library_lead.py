@@ -154,7 +154,7 @@ def test_a_signer_with_no_example_gets_the_firms_once_and_every_other_attorneys_
         assert Path(line.split("EXAMPLE ", 1)[1].split(".docx", 1)[0] + ".docx").is_file()
 
 
-def test_the_drafting_jobs_own_layout_is_as_it_was(tmp_path: Path) -> None:
+def test_the_drafting_tasks_own_layout_is_as_it_was(tmp_path: Path) -> None:
     """FALSIFIER: change op_library for every caller and a seat job's inputs move under it."""
     for d in ("b", "e"):
         (tmp_path / d).mkdir()
@@ -377,9 +377,9 @@ def test_a_signer_with_examples_of_named_sets_is_not_told_he_lacks_one_that_name
     assert not [x for x in out if x.startswith(("NO EXAMPLE", "OTHER ATTORNEY"))] and others == {}
 
 
-def test_who_it_was_chosen_for_and_each_files_tier_are_in_the_jobs_record(tmp_path: Path, capsys) -> None:
+def test_who_it_was_chosen_for_and_each_files_tier_are_in_the_tasks_record(tmp_path: Path, capsys) -> None:
     """FALSIFIER: leave it beside the examples alone and the next ``library`` call, or a cleared folder, loses it."""
-    from document_deliverables.support import handover_staged
+    from document_deliverables.support import handed_staged
 
     _asks(tmp_path, "ann@firm.example", "Please prepare the responses.")
     _run(tmp_path, _Firm("Lee Park", MIXED), capsys)
@@ -392,8 +392,8 @@ def test_who_it_was_chosen_for_and_each_files_tier_are_in_the_jobs_record(tmp_pa
             return {"ok": True}
 
     Held.out.mkdir()
-    end = handover_staged.stage(Held(), home, ROW, "m-1", lambda *_a: "deliver_staged", lambda *_a: "no")  # type: ignore[arg-type]
-    assert end == handover_staged.ENDING
+    end = handed_staged.stage(Held(), home, ROW, "m-1", lambda *_a: "deliver_staged", lambda *_a: "no")  # type: ignore[arg-type]
+    assert end == handed_staged.ENDING
     (kept,) = json.loads((home / "staged" / "staged.json").read_text())["library"]
     assert (kept["kind"], kept["chosen_for"], kept["why"]) == ("discovery_response", "Ann Roe", "sender")
     assert {f["tier"] for f in kept["examples"]} == {"attorney", "other_set_type"}
@@ -405,10 +405,10 @@ def test_who_it_was_chosen_for_and_each_files_tier_are_in_the_jobs_record(tmp_pa
 
 def _every_slot() -> list[tuple[str, str]]:
     """Every (name the lead may give, slot it stands for), from the maps ``named_slots`` itself reads."""
-    from document_deliverables.support.handover_job import LANE_KINDS, named_slots
-    from document_deliverables.support.seat_job import KIND_OF
+    from document_deliverables.support.handed_task import TASK_KINDS, named_slots
+    from document_deliverables.support.seat_task import KIND_OF
 
-    names = dict.fromkeys([*LANE_KINDS, *LANE_KINDS.values(), *KIND_OF, *KIND_OF.values()])
+    names = dict.fromkeys([*TASK_KINDS, *TASK_KINDS.values(), *KIND_OF, *KIND_OF.values()])
     out = [(n, slot) for n in names for slot, _sub in named_slots(n)[0]]
     return list(dict.fromkeys([*out, *((slot, slot) for _n, slot in out)]))
 

@@ -78,7 +78,9 @@ def _drive(life: Life, kind: str) -> str:
         from tasks import smd_stop
 
         jid = life.submit()
-        smd_stop.stop_queued(life.lane.queue, life.lane.task_dir(jid), by="smd@example.test", why="matrix", at=1.0)
+        smd_stop.stop_queued(
+            life.work_kind.queue, life.work_kind.task_dir(jid), by="smd@example.test", why="matrix", at=1.0
+        )
         life.tick()
     elif kind == "replaces":
         jid = _failed(life)

@@ -48,7 +48,7 @@ class Client:
         )
 
 
-def _job(tmp_path: Path) -> tuple[Path, Path]:
+def _task(tmp_path: Path) -> tuple[Path, Path]:
     data = tmp_path / "data"
     data.mkdir()
     pdf = tmp_path / "scan.pdf"
@@ -72,7 +72,7 @@ def _job(tmp_path: Path) -> tuple[Path, Path]:
 @pytest.mark.parametrize("answer", ["yes", "no"])
 def test_a_fresh_page_reaches_the_source_text_without_the_field(tmp_path, answer):
     """MUTATION: keep the raw reply in ``_merge`` and the field line is in the text."""
-    data, text = _job(tmp_path)
+    data, text = _task(tmp_path)
     client = Client(f"HANDWRITING: {answer}\nBP 142/102 on 2024-03-01.")
     door = Doorway(ledger=Ledger(data / "usage-ledger.jsonl"), client=client, log=lambda _m: None)
     transcribe.run(data, door, "claude-sonnet-5", lambda _m: None, 1)
@@ -83,7 +83,7 @@ def test_a_fresh_page_reaches_the_source_text_without_the_field(tmp_path, answer
 
 
 def test_a_resumed_task_drops_the_field_from_a_page_it_already_paid_for(tmp_path):
-    data, text = _job(tmp_path)
+    data, text = _task(tmp_path)
     (data / "partial").mkdir()
     (data / "partial" / "doc-1.jsonl").write_text(
         json.dumps({"page": 1, "text": "HANDWRITING: no\nVisit on 2024-03-01."}) + "\n", encoding="utf-8"

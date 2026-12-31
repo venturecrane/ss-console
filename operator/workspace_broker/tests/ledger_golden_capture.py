@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from ledger_golden_kit import GOLDENS, WORK_KINDS, Lane, Seat, as_recorded, module, normal, settle, stored
+from ledger_golden_kit import GOLDENS, WORK_KINDS, WorkKind, Seat, as_recorded, module, normal, settle, stored
 
 #: Every lane with a ledger golden set: the job lanes and the note ledger.
 ALL = (*WORK_KINDS, "note")
@@ -101,9 +101,9 @@ def schema(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 
-def fields(lane: Lane, target: str) -> dict[str, Any]:
+def fields(work_kind: WorkKind, target: str) -> dict[str, Any]:
     if target == "delivered":
-        return dict(lane.delivered)
+        return dict(work_kind.delivered)
     return {
         "held": {"reason": "limit_held: a matrix hold", "cents": 100},
         "failed": {"reason": "unexpected: a matrix failure", "cents": 100},
@@ -112,31 +112,31 @@ def fields(lane: Lane, target: str) -> dict[str, Any]:
     }.get(target, {})
 
 
-def request(lane: Lane, job_id: str, target: str) -> dict[str, Any]:
-    f = fields(lane, target)
-    return {"action": lane.record, "job_id": job_id, "state": target, "fields": f}
+def request(work_kind: WorkKind, task_id: str, target: str) -> dict[str, Any]:
+    f = fields(work_kind, target)
+    return {"action": work_kind.record, "task_id": task_id, "state": target, "fields": f}
 
 
-def ledger(seat: Seat, lane: Lane) -> Any:
-    if lane.name == "library_setup":
+def ledger(seat: Seat, work_kind: WorkKind) -> Any:
+    if work_kind.name == "library_setup":
         from workspace_broker.library_setup_ledger import SetupLedger
 
         return SetupLedger(str(seat.db), seat.broker.drafting._db.queue_dir)
-    return getattr(seat.broker, lane.verbs)._db
+    return getattr(seat.broker, work_kind.verbs)._db
 
 
-def _state(seat: Seat, lane: Lane, job_id: str) -> str:
-    return str((ledger(seat, lane).read(job_id) or {}).get("state"))
+def _state(seat: Seat, work_kind: WorkKind, task_id: str) -> str:
+    return str((ledger(seat, work_kind).read(task_id) or {}).get("state"))
 
 
-def _attempt(lane: Lane, root: Path, mp: Any, path: list[str], target: str) -> tuple[dict[str, Any], str]:
+def _attempt(work_kind: WorkKind, root: Path, mp: Any, path: list[str], target: str) -> tuple[dict[str, Any], str]:
     seat = Seat(root, mp)
-    jid = lane.submit(seat.broker, 1)
+    jid = work_kind.submit(seat.broker, 1)
     for step in path:
-        assert seat.call(request(lane, jid, step))["ok"], (lane.name, path, step)
+        assert seat.call(request(work_kind, jid, step))["ok"], (work_kind.name, path, step)
     seat.audit()
-    reply = seat.call(request(lane, jid, target))
-    led = ledger(seat, lane)
+    reply = seat.call(request(work_kind, jid, target))
+    led = ledger(seat, work_kind)
     row = led.read(jid)
     recent = getattr(led, "recent", None) or getattr(led, "list_recent", None)
     got = {
@@ -144,10 +144,10 @@ def _attempt(lane: Lane, root: Path, mp: Any, path: list[str], target: str) -> t
         "row": row,
         "project": type(led).project(row) if row is not None and hasattr(type(led), "project") else None,
         "recent": recent() if recent is not None else None,
-        "tables": seat.tables(lane.tables),
+        "tables": seat.tables(work_kind.tables),
         "audit": seat.audit(),
     }
-    return normal(got, root), _state(seat, lane, jid)
+    return normal(got, root), _state(seat, work_kind, jid)
 
 
 def transitions(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
@@ -242,7 +242,7 @@ def month(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
     for now in (EDGES[0] - timedelta(days=5), *EDGES, EDGES[1] + timedelta(days=14)):
         for exclude in ("", ids[0]):
             seat.clock.t = now
-            req = {"action": action, **extra, **({"exclude_job_id": exclude} if exclude else {})}
+            req = {"action": action, **extra, **({"exclude_task_id": exclude} if exclude else {})}
             reads.append({"now": now.isoformat(), "exclude": exclude, "reply": seat.call(req)})
     return normal({"spend_at": [EDGES[0].isoformat(), EDGES[1].isoformat()], "jobs": ids, "reads": reads}, tmp)
 
@@ -279,7 +279,7 @@ def verbs(name: str, tmp: Path, mp: Any) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for verb in _verb_names(name):
         for caller in ("root", "gateway"):
-            for label, payload in (("empty", {}), ("known job", {"job_id": jid})):
+            for label, payload in (("empty", {}), ("known job", {"task_id": jid})):
                 seat.clock.t = datetime(2026, 11, 12, 18, 0, tzinfo=timezone.utc)
                 out[f"{verb} | {caller} | {label}"] = seat.call(
                     {"action": verb, **payload}, gateway=caller == "gateway"

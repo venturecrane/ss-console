@@ -35,7 +35,7 @@ from document_deliverables.support.seat_errors import SENTINEL, SeatUnreachable,
 from document_deliverables.support.seat_take import (
     DONE,
     TAKE_VERBS,
-    Lane,
+    WorkKind,
     TakeOps,
     answer_of,
     cents_args,
@@ -45,12 +45,12 @@ from document_deliverables.support.seat_take import (
 
 #: The longest stage note a litigation row carries (tasks/litigation/workspace_task.py ``MARKER_MAX``).
 MARKER_MOST = 40
-LITIGATION = Lane(
+LITIGATION = WorkKind(
     module="tasks.litigation.workspace_task",
     verbs=(*TAKE_VERBS, "inputs", "allowance", "deliver", "textcache", "state"),
     marker=re.compile(rf"\A[a-z][a-z0-9_]{{0,{MARKER_MOST - 1}}}\Z"),
     queue="LITIGATION_QUEUE",
-    job_dir="{TASKS_RUN}/litigation-jobs/{job}/envelope.json",
+    task_dir="{TASKS_RUN}/litigation-tasks/{task}/envelope.json",
 )
 #: The litigation ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
 LITIGATION_READS = frozenset(
@@ -75,9 +75,14 @@ LITIGATION_DRY_READS = frozenset({"litigation_inputs", "litigation_textcache", "
 TEXTCACHE_TIMEOUT_S = 3600
 
 
-def litigation_argv(layout: dict[str, str], verb: str, job: str, *args: str) -> list[str]:
+def litigation_argv(layout: dict[str, str], verb: str, task: str, *args: str) -> list[str]:
     """The litigation lane's command lines (seat_take ``take_argv``), as a dry sitting logs them."""
-    return take_argv(layout, LITIGATION, verb, job, *args)
+    return take_argv(layout, LITIGATION, verb, task, *args)
+
+
+def inputs_known(got: dict[str, Any]) -> dict[str, Any]:
+    """The seat's answer to ``inputs`` as this side holds it: the seat says ``job`` for the task's file."""
+    return {("task" if key == "job" else key): value for key, value in got.items()}
 
 
 class LitigationOps(TakeOps):
@@ -86,36 +91,38 @@ class LitigationOps(TakeOps):
 
     layout: dict[str, str]
 
-    def op_litigation_envelope(self, job: str) -> dict[str, Any]:
-        return self.lane_envelope(LITIGATION, job)
+    def op_litigation_envelope(self, task: str) -> dict[str, Any]:
+        return self.work_kind_envelope(LITIGATION, task)
 
-    def op_litigation_take(self, job: str, wait: bool = True) -> dict[str, Any]:
+    def op_litigation_take(self, task: str, wait: bool = True) -> dict[str, Any]:
         """``wait``: False for a sitting, which waits a pause out itself, with the lane's lock let go."""
-        return self.lane_take(LITIGATION, job, wait)
+        return self.work_kind_take(LITIGATION, task, wait)
 
     def op_litigation_progress(
-        self, job: str, marker: str, cents: int | None = None, counts: dict[str, Any] | None = None
+        self, task: str, marker: str, cents: int | None = None, counts: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """``counts``: a finished build's, for the seat's own line in the reply to a request."""
         if counts is None:
-            return self.lane_progress(LITIGATION, job, marker, cents)
-        return self.lane_call(LITIGATION, "progress", job, marker, *cents_args(cents), "--counts", json.dumps(counts))
+            return self.work_kind_progress(LITIGATION, task, marker, cents)
+        return self.work_kind_call(
+            LITIGATION, "progress", task, marker, *cents_args(cents), "--counts", json.dumps(counts)
+        )
 
-    def op_litigation_release(self, job: str) -> dict[str, Any]:
-        return self.lane_release(LITIGATION, job)
+    def op_litigation_release(self, task: str) -> dict[str, Any]:
+        return self.work_kind_release(LITIGATION, task)
 
-    def op_litigation_end(self, job: str, code: str, cents: int | None = None) -> dict[str, Any]:
-        return self.lane_end(LITIGATION, job, code, cents)
+    def op_litigation_end(self, task: str, code: str, cents: int | None = None) -> dict[str, Any]:
+        return self.work_kind_end(LITIGATION, task, code, cents)
 
     def op_litigation_inputs(
-        self, job: str, with_state: bool = False, dry: bool = False, envelope: dict[str, Any] | None = None
+        self, task: str, with_state: bool = False, dry: bool = False, envelope: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         """The job file the seat's route would write (``dry``: any job; with ``envelope``, the one the
         workspace holds for a list inside a request, on the command's stdin: nothing is written to the seat's disk)."""
         more = [*(["--with-state"] if with_state else []), *(["--dry"] if dry else [])]
         if dry and envelope is not None:
             more.append("--envelope-stdin")
-        argv = take_argv(self.layout, LITIGATION, "inputs", job, *more)
+        argv = take_argv(self.layout, LITIGATION, "inputs", task, *more)
         stdin = json.dumps(envelope).encode() if dry and envelope is not None else b""
         done = self._root(argv, stdin=stdin)  # type: ignore[attr-defined]
         if dry and (unknown := dry_unknown(done)) is not None:
@@ -123,37 +130,37 @@ class LitigationOps(TakeOps):
         got = answer_of(done)
         if done.returncode != DONE or not got.get("ok"):
             return {"ok": False, "error": f"inputs_{got.get('error') or done.returncode}"}
-        return got
+        return inputs_known(got)
 
-    def op_litigation_allowance(self, job: str) -> dict[str, Any]:
-        done = self._root(take_argv(self.layout, LITIGATION, "allowance", job))  # type: ignore[attr-defined]
+    def op_litigation_allowance(self, task: str) -> dict[str, Any]:
+        done = self._root(take_argv(self.layout, LITIGATION, "allowance", task))  # type: ignore[attr-defined]
         got = answer_of(done)
         if done.returncode != DONE or not got.get("ok"):
             return {"ok": False, "error": f"allowance_{got.get('error') or done.returncode}"}
         return got
 
-    def op_litigation_state(self, job: str = "seed", dry: bool = False) -> dict[str, Any]:
+    def op_litigation_state(self, task: str = "seed", dry: bool = False) -> dict[str, Any]:
         """The lane's state, every file and its count (read only; ``seed``: no job, the workspace's seed)."""
-        argv = take_argv(self.layout, LITIGATION, "state", job, *(["--dry"] if dry else []))
+        argv = take_argv(self.layout, LITIGATION, "state", task, *(["--dry"] if dry else []))
         done = self._root(argv)  # type: ignore[attr-defined]
         got = answer_of(done)
         if done.returncode != DONE or not got.get("ok"):
             return {"ok": False, "error": f"state_{got.get('error') or done.returncode}"}
         return got
 
-    def op_litigation_row_state(self, job: str) -> dict[str, Any]:
+    def op_litigation_row_state(self, task: str) -> dict[str, Any]:
         env = ["env", self.broker_env()]  # type: ignore[attr-defined]
-        done = self._root([*env, self.layout["TASKS_PYTHON"], "-c", ROW_SCRIPT, job])  # type: ignore[attr-defined]
+        done = self._root([*env, self.layout["TASKS_PYTHON"], "-c", ROW_SCRIPT, task])  # type: ignore[attr-defined]
         got = self._payload(done.stdout)  # type: ignore[attr-defined]
         if not got.get("ok"):
             raise SeatUnreachable("no litigation row from the seat")
         word = ROW_WORDS.get(str(got.get("state")))
         return {"ok": True, "state": word} if word else {"ok": False, "error": "no_such_row"}
 
-    def op_litigation_textcache(self, job: str, dest: str, dry: bool = False) -> dict[str, Any]:
+    def op_litigation_textcache(self, task: str, dest: str, dry: bool = False) -> dict[str, Any]:
         """The lane's store of paid text, as one gzipped tar, written to ``dest`` here (read only on the seat).
         Streamed to the file, never held in memory: the store can run to hundreds of megabytes."""
-        argv = take_argv(self.layout, LITIGATION, "textcache", job, *(["--dry"] if dry else []))
+        argv = take_argv(self.layout, LITIGATION, "textcache", task, *(["--dry"] if dry else []))
         # Its own bound: the store can take long to stream.
         command = seat_command(argv, TEXTCACHE_TIMEOUT_S, getattr(self, "mark", None))
         with open(dest, "wb") as out:
@@ -171,12 +178,12 @@ class LitigationOps(TakeOps):
             return {"ok": False, "error": f"textcache_{done.returncode}"}
         return {"ok": True, "bytes": os.path.getsize(dest)}
 
-    def op_litigation_deliver(self, job: str, verdict: dict[str, Any]) -> dict[str, Any]:
-        path = f"/tmp/workrunner-litigation-verdict-{job}.json"
+    def op_litigation_deliver(self, task: str, verdict: dict[str, Any]) -> dict[str, Any]:
+        path = f"/tmp/workrunner-litigation-verdict-{task}.json"
         with self._placed(path, json.dumps(verdict).encode("utf-8")) as placed:  # type: ignore[attr-defined]
             if not placed:
                 return {"ok": False, "error": "verdict_not_placed"}
-            done = self._root(take_argv(self.layout, LITIGATION, "deliver", job, path))  # type: ignore[attr-defined]
+            done = self._root(take_argv(self.layout, LITIGATION, "deliver", task, path))  # type: ignore[attr-defined]
         got = answer_of(done)
         if done.returncode == 4:  # already recorded: the same ending, not a second one
             return {**got, "ok": True, "already": True}
@@ -188,7 +195,7 @@ class LitigationOps(TakeOps):
 def main(argv: list[str] | None = None) -> int:
     """``state <row>``: the row's one word (the module's head). Its log goes to stderr."""
     from document_deliverables.support.seat_calls import RealSeat
-    from document_deliverables.support.seat_job import build_parser
+    from document_deliverables.support.seat_task import build_parser
 
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] != ["state"]:
@@ -196,7 +203,7 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     args = build_parser().parse_args(argv[1:])
     seat = RealSeat(args.seat_app, Path(args.repo), log=lambda line: print(line, file=sys.stderr))
-    got = seat("litigation_row_state", {"job": args.job_id})
+    got = seat("litigation_row_state", {"task": args.task_id})
     if not got.get("ok"):
         return 1
     print(got["state"])
@@ -210,6 +217,7 @@ __all__ = [
     "LITIGATION_READS",
     "MARKER_MOST",
     "LitigationOps",
+    "inputs_known",
     "litigation_argv",
     "main",
 ]

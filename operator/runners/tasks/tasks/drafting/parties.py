@@ -551,7 +551,7 @@ def _read(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
 
 
-def _job(data: Path, task_dir: Path, request: str) -> Resolved:
+def _task(data: Path, task_dir: Path, request: str) -> Resolved:
     cap, facts = _read(data / "caption.json"), _read(data / "facts.json")
     values = other_values(cap, facts)
     got = override(task_dir, values)
@@ -568,7 +568,7 @@ def _job(data: Path, task_dir: Path, request: str) -> Resolved:
 def served_on(data: Path, task_dir: Path, request: str) -> list[str]:
     """The parties a job's request serves its sets on (``override``, else
     ``resolve``), from its data directory; ``PartyUnknown`` stops it."""
-    return _job(data, task_dir, request).planned
+    return _task(data, task_dir, request).planned
 
 
 def unit_title(p: dict[str, Any]) -> str:
@@ -677,7 +677,7 @@ def bound(doc: str, party: str | None, label: str, data: Path, task_dir: Path, r
     another party fails the job (``party_mismatch``)."""
     if not party:
         return doc, []
-    doc, notes, problems = bind(doc, party, _job(data, task_dir, request).known)
+    doc, notes, problems = bind(doc, party, _task(data, task_dir, request).known)
     if problems:
         raise DraftingFailed(f"party_mismatch: {label}: " + "; ".join(problems))
     return doc, notes
@@ -707,7 +707,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"caption, other side: {values}")
     print(f"named in the request: {[c.text for c in named_in(request, candidates(values))]}")
     try:
-        res = _job(data, jd, request)
+        res = _task(data, jd, request)
     except PartyUnknown as exc:
         print(f"party_unknown: {exc}")
         return 1

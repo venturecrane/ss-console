@@ -50,7 +50,7 @@ SCHEDULED_KINDS = frozenset(work_kinds.SCHEDULED_TASK_KINDS)
 #: handoff route, like the job id itself. A negotiation wake is always
 #: scheduled; a reply-mode note's wake carries no trigger line and so is not.
 WAKE_TRIGGER = re.compile(r"^Trigger: (request|scheduled)\.?\s*$", re.MULTILINE)
-#: A chronology wake's redo line (ss-console ``tasks/medchron/lane.py``
+#: A chronology wake's redo line (ss-console ``tasks/medchron/work_kind.py``
 #: ``_compose_wake``, code-authored): the job is SMD's redo of a delivered
 #: chronology, whose reply the seat sends in code (hermes-smd-reply
 #: ``task_reply.owed``, used when the broker's row cannot be read).
@@ -81,7 +81,7 @@ class TurnSources:
         kind = TASK_KIND[found.group(1)] if found else ""
         trigger = WAKE_TRIGGER.search(text) if kind in SCHEDULED_KINDS else None
         scheduled = bool(trigger and trigger.group(1) == "scheduled")
-        redo = kind == "medchron_job" and bool(WAKE_REDO.search(text))
+        redo = kind == "medchron_task" and bool(WAKE_REDO.search(text))
         with self._lock:
             if session_id in self._handoff:
                 return
@@ -115,15 +115,15 @@ class TurnSources:
             return ("cron", "")
         return None
 
-    def kind_of_task(self, job_id: str) -> str:
+    def kind_of_task(self, task_id: str) -> str:
         """The kind a noted wake gave ``job_id``, or ""."""
         with self._lock:
             for kind, jid in self._handoff.values():
-                if jid and jid == job_id:
+                if jid and jid == task_id:
                     return kind
         return ""
 
-    def job_kind(self, session_id: str) -> str:
+    def task_kind(self, session_id: str) -> str:
         """The pinned job's kind in a job's wake, or ""."""
         with self._lock:
             have = self._handoff.get(session_id)

@@ -104,9 +104,9 @@ def read_switch(runner: Runner, environ: Mapping[str, str] | None = None) -> Swi
     return Switch(value == "true", f"repository variable {BUNDLE_SWITCH} is {value!r}", True)
 
 
-def _refusal(sw: Switch, lane: set[str], release_id: str) -> str:
+def _refusal(sw: Switch, work_kind: set[str], release_id: str) -> str:
     return (
-        f"the jobs bundle switch could not be read ({sw.source}), and {', '.join(sorted(lane))} authors a job "
+        f"the jobs bundle switch could not be read ({sw.source}), and {', '.join(sorted(work_kind))} authors a job "
         "lane, so this run cannot tell whether to move its jobs bundle with the image (2026-11-17: deployed "
         "with the pointer untouched, a seat whose bundle floor moved refuses the image at its self-test and is "
         "rolled back). Nothing was deployed. Read the switch with "

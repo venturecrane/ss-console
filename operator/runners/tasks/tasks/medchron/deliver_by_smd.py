@@ -138,10 +138,10 @@ from . import workspace_delivery
 
 logger = logging.getLogger("tasks.daemon")
 
-#: The lane's own wording (medchron/lane.py `_compose_wake`); the DELIVER skill reads
+#: The lane's own wording (medchron/work_kind.py `_compose_wake`); the DELIVER skill reads
 #: this line as "the reply says the chronology was updated".
 UPDATE_LINE = "Request: update into the delivered chronology."
-REPLY_KIND = "medchron_job"
+REPLY_KIND = "medchron_task"
 RECORDABLE_FROM = frozenset({"failed", "held"})
 #: ``--by`` for the work runner's own delivery (``document_deliverables/support/seat_calls.py`` ``BY``).
 DOCUMENT_DELIVERABLES = "workrunner"
@@ -346,7 +346,7 @@ def _page_numbers(rec: dict[str, Any]) -> dict[str, list[int]] | None:
 
 
 def record_digest(
-    job_id: str,
+    task_id: str,
     fields: dict[str, Any],
     *,
     update: bool,
@@ -361,7 +361,7 @@ def record_digest(
     so a confirm repeated after a lost answer carries the same digest."""
     cov, dlv = fields["covered"], fields["delivery"]
     what = {
-        "job": job_id,
+        "job": task_id,
         "folder": fields["folder_id"],
         "files": [{k: f[k] for k in ("file_id", "name", "bytes", "sha256")} for f in dlv["files"]],
         "exhibits": dlv.get("exhibits"),
@@ -403,7 +403,7 @@ def _same_record(row: dict[str, Any], fields: dict[str, Any]) -> bool:
 
 def plan(
     d: Any,
-    job_id: str,
+    task_id: str,
     rec: dict[str, Any],
     *,
     update: bool,
@@ -420,16 +420,16 @@ def plan(
     who = by.strip()
     wr = who == DOCUMENT_DELIVERABLES
     fields = parse_record(rec, workrunner=wr)
-    dig = record_digest(job_id, fields, update=update, notify=notify, by=who, read=_page_numbers(rec) if wr else None)
-    st = d._daemon_state(job_id)
+    dig = record_digest(task_id, fields, update=update, notify=notify, by=who, read=_page_numbers(rec) if wr else None)
+    st = d._daemon_state(task_id)
     if wr and st.get("state") == "delivered" and st.get("recorded_digest") == dig:
-        return {"job_id": job_id, "digest": dig, "already_recorded": True}
+        return {"task_id": task_id, "digest": dig, "already_recorded": True}
     if wr:
-        row = workspace_delivery.row(d, job_id, fields, update=update, same=lambda r: _same_record(r, fields))
+        row = workspace_delivery.row(d, task_id, fields, update=update, same=lambda r: _same_record(r, fields))
     else:
         row, _st, _env = hand_delivery.check_task(
             d,
-            job_id,
+            task_id,
             noun="chronology",
             recordable=RECORDABLE_FROM,
             resumable_daemon=RECORDABLE_FROM,
@@ -439,11 +439,11 @@ def plan(
         )
     if wr:  # read back by id, size and sha256, whenever it was filed (workspace_delivery.gate)
         email = workspace_delivery.gate(
-            d, job_id, fields["delivery"]["files"], notify=notify, seat_factory=seat_factory
+            d, task_id, fields["delivery"]["files"], notify=notify, seat_factory=seat_factory
         )
     else:
         email = hand_notify.gate(
-            d.task_dir(job_id),
+            d.task_dir(task_id),
             rec,
             fields["delivery"]["files"],
             notify=notify,
@@ -451,7 +451,7 @@ def plan(
             now=now,
             **({"seat_factory": seat_factory} if seat_factory else {}),
         )
-    task = d._compose_wake(job_id, "delivered", fields)
+    task = d._compose_wake(task_id, "delivered", fields)
     if update and UPDATE_LINE not in task:
         lines = task.split("\n")
         # After the counts, where the daemon puts it for an update envelope.
@@ -473,12 +473,12 @@ def plan(
         # its pages and final cost land in the cycle it is delivered in.
         records.append(("delivered", {**fields, "run": run_block, **({"debit_now": True} if wr else {})}))
     return {
-        "job_id": job_id,
+        "task_id": task_id,
         "from_state": row.get("state"),
         "digest": dig,
         **email,
         "records": records,
-        "proof": hand_delivery.proof_request(d, job_id, fields["delivery"]["files"], review="passed", attempt=1),
+        "proof": hand_delivery.proof_request(d, task_id, fields["delivery"]["files"], review="passed", attempt=1),
         "state": {
             "state": "delivered",
             "delivered_by": DOCUMENT_DELIVERABLES if wr else "smd",
@@ -495,7 +495,7 @@ TO_FINISH = "delivery_to_finish"
 ADDITION_FIELD = "delivery_addition"
 
 
-def plan_addition(d: Any, job_id: str, rec: Any, *, by: str) -> dict[str, Any]:
+def plan_addition(d: Any, task_id: str, rec: Any, *, by: str) -> dict[str, Any]:
     """Files SMD filed by hand on a chronology already delivered, as an addition to that delivery. Raises
     Refused. Writes nothing here; ``apply`` writes the record and the proof, and nothing else."""
     who = by.strip()
@@ -505,12 +505,12 @@ def plan_addition(d: Any, job_id: str, rec: Any, *, by: str) -> dict[str, Any]:
         )
     if not isinstance(rec, dict):
         raise Refused("the addition must be a JSON object: {files, exhibits, folder_id}")
-    row = d.broker.status(job_id)
+    row = d.broker.status(task_id)
     if row is None:
-        raise Refused(f"there is no chronology job {job_id}")
+        raise Refused(f"there is no chronology job {task_id}")
     if row.get("state") != "delivered":
         raise Refused(
-            f"job {job_id} is {row.get('state')}; an addition is recorded only to a delivered job "
+            f"job {task_id} is {row.get('state')}; an addition is recorded only to a delivered job "
             "(record the delivery itself without --addition). Nothing was written"
         )
     raw = rec.get("files")
@@ -530,12 +530,12 @@ def plan_addition(d: Any, job_id: str, rec: Any, *, by: str) -> dict[str, Any]:
     # SMD stepped in: the run block says so, as a hand delivery's does (run_record.py).
     run_block = run_record.block("hand_delivery", by="smd", with_release=True)
     return {
-        "job_id": job_id,
+        "task_id": task_id,
         "addition": True,
-        "digest": hand_delivery.digest({"job": job_id, "addition": addition}),
+        "digest": hand_delivery.digest({"job": task_id, "addition": addition}),
         "email": hand_notify.NO_EMAIL,
         "records": [("delivered", {ADDITION_FIELD: addition, "run": run_block})],
-        "proof": hand_delivery.proof_request(d, job_id, files, review="passed", attempt=1),
+        "proof": hand_delivery.proof_request(d, task_id, files, review="passed", attempt=1),
     }
 
 
@@ -545,7 +545,7 @@ def apply(d: Any, p: dict[str, Any]) -> None:
     the job has ended."""
     if p.get("addition"):
         for state, fields in p["records"]:
-            d.broker.record(p["job_id"], state, fields)
+            d.broker.record(p["task_id"], state, fields)
         hand_delivery.client(d)._request(p["proof"])
         return
     if p.get("already_recorded"):
@@ -553,7 +553,7 @@ def apply(d: Any, p: dict[str, Any]) -> None:
     if p["state"]["delivered_by"] != DOCUMENT_DELIVERABLES:
         hand_delivery.apply(d, p)
         return
-    task_id = p["job_id"]
+    task_id = p["task_id"]
     with task_lock.held(d.task_dir(task_id)):
         now = d._daemon_state(task_id).get("state")
         if now == "delivered":
@@ -566,20 +566,22 @@ def apply(d: Any, p: dict[str, Any]) -> None:
         smd_stop.set_aside_queue_copy(d, task_id, "delivered by the firm's workspace")
 
 
-def finish(d: Any, job_id: str, row: dict[str, Any]) -> None:
+def finish(d: Any, task_id: str, row: dict[str, Any]) -> None:
     """The workspace's delivery, cut short after its row was delivered: its proof, its state and its wake, as its
     own confirm would have written them (``workspace_take.finish_ended``, which holds the task's lock)."""
     if row.get("state") == "delivered":
-        saved = d._daemon_state(job_id).get(TO_FINISH)
+        saved = d._daemon_state(task_id).get(TO_FINISH)
         if not saved:
             raise ValueError("delivered, and what was left to write is not on file")
-        hand_delivery.apply(d, {"job_id": job_id, "records": [], **saved, "state": {**saved["state"], TO_FINISH: None}})
+        hand_delivery.apply(
+            d, {"task_id": task_id, "records": [], **saved, "state": {**saved["state"], TO_FINISH: None}}
+        )
     elif row.get("state") in smd_stop.LEDGER_ENDED:  # SMD declined the pages past the allowance: its own act
-        d._write_state(job_id, state=row["state"], reason=row.get("reason"), finished_at=d.clock())
+        d._write_state(task_id, state=row["state"], reason=row.get("reason"), finished_at=d.clock())
     else:
         return
-    smd_stop.set_aside_queue_copy(d, job_id, f"ended {row['state']} in the firm's workspace")
-    logger.warning("chronology task %s: its ending (%s) was cut short, and is finished here", job_id, row["state"])
+    smd_stop.set_aside_queue_copy(d, task_id, f"ended {row['state']} in the firm's workspace")
+    logger.warning("chronology task %s: its ending (%s) was cut short, and is finished here", task_id, row["state"])
 
 
 def run(d: Any, make_plan: Any, *, dry_run: bool, confirm: str | None, need_confirm: bool, done: str) -> int:
@@ -596,7 +598,7 @@ def run(d: Any, make_plan: Any, *, dry_run: bool, confirm: str | None, need_conf
         return 2
     print(json.dumps({"dry_run": dry_run, **p}, indent=1, default=str))
     if p.get("already_recorded"):
-        print(f"Nothing was written: job {p['job_id']} is already recorded delivered with this record.")
+        print(f"Nothing was written: job {p['task_id']} is already recorded delivered with this record.")
         return 0
     if p.get("email"):
         print(f"EMAIL: {p['email']}")
@@ -620,7 +622,7 @@ def run(d: Any, make_plan: Any, *, dry_run: bool, confirm: str | None, need_conf
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="tasks.medchron.deliver_by_smd", description=(__doc__ or "").split("\n\n")[0])
-    ap.add_argument("job_id")
+    ap.add_argument("task_id")
     ap.add_argument(
         "record", help="JSON: documents, pages, cents, folder_id, files, covered[, replaced, exhibits, read]"
     )
@@ -652,7 +654,7 @@ def main(argv: list[str] | None = None) -> int:
     names = (*ENV, *hand_notify.ENV_NAMES) if a.notify else ENV
     for k, v in hand_delivery.daemon_env([n for n in names if not os.environ.get(n)]).items():
         os.environ[k] = v
-    from . import lane as kind_mod
+    from . import work_kind as kind_mod
 
     d = kind_mod.build()
     after = (
@@ -663,21 +665,21 @@ def main(argv: list[str] | None = None) -> int:
     if a.addition:
         return run(
             d,
-            lambda lane: plan_addition(lane, a.job_id, hand_delivery.read_record(a.record), by=a.by),
+            lambda work_kind: plan_addition(work_kind, a.task_id, hand_delivery.read_record(a.record), by=a.by),
             dry_run=a.dry_run,
             confirm=a.confirm,
             need_confirm=True,
-            done=f"recorded the files added to {a.job_id}'s delivery; no wake and no email",
+            done=f"recorded the files added to {a.task_id}'s delivery; no wake and no email",
         )
     return run(
         d,
-        lambda lane: plan(
-            lane, a.job_id, hand_delivery.read_record(a.record), update=a.update, notify=a.notify, by=a.by
+        lambda work_kind: plan(
+            work_kind, a.task_id, hand_delivery.read_record(a.record), update=a.update, notify=a.notify, by=a.by
         ),
         dry_run=a.dry_run,
         confirm=a.confirm,
         need_confirm=a.by.strip() == DOCUMENT_DELIVERABLES,
-        done=f"recorded {a.job_id} delivered; {after}",
+        done=f"recorded {a.task_id} delivered; {after}",
     )
 
 

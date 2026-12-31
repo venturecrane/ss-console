@@ -92,7 +92,7 @@ def fix_clock(mp: Any, clock: Clock) -> None:
 
 
 @dataclass(frozen=True)
-class Lane:
+class WorkKind:
     name: str
     #: The broker attribute holding the lane's verbs (its ledger is ``._db``).
     verbs: str
@@ -192,35 +192,35 @@ def _sub_negotiation(b: Any, n: int) -> str:
 
 
 FILE = {"name": "Out.xlsx", "role": "report", "size": 900, "sha256": "b" * 64}
-WORK_KINDS: dict[str, Lane] = {
-    "medchron": Lane("medchron", "medchron", "medchron_ledger", ("medchron_jobs", "medchron_page_credits"),
+WORK_KINDS: dict[str, WorkKind] = {
+    "medchron": WorkKind("medchron", "medchron", "medchron_ledger", ("medchron_jobs", "medchron_page_credits"),
                      _sub_medchron, {"cents": 500, "documents": 4, "pages": 30, "folder_id": "folder-9",
                                      "delivery": {"files": [{"bytes": 10, "confirmed": True, "name": "A.docx", "sha256": "ab"}]}},
                      ("medchron_allowance", {})),
-    "demand": Lane("demand", "demand", "demand_ledger", ("demand_jobs", "demand_spend"), _sub_demand,
+    "demand": WorkKind("demand", "demand", "demand_ledger", ("demand_jobs", "demand_spend"), _sub_demand,
                    {"cents": 500, "folder_id": "folder-7",
                     "delivery": {"cents": 500, "coverage_report": False, "files": [{"name": "Out.docx", "role": "demand", "size": 41000}]}},
                    ("demand_allowance", {})),
-    "drafting": Lane("drafting", "drafting", "drafting_ledger", ("drafting_jobs", "drafting_spend"), _sub_drafting,
+    "drafting": WorkKind("drafting", "drafting", "drafting_ledger", ("drafting_jobs", "drafting_spend"), _sub_drafting,
                      {"cents": 500, "folder_id": "folder-7", "caption_corrections": [], "caption_discrepancies": [], "markers": [],
                       "delivery": {"cents": 500, "files": [{"name": "Out.docx", "role": "drafting", "size": 41000}]}},
                      ("drafting_allowance", {})),
-    "library_setup": Lane("library_setup", "drafting", "library_setup_ledger", ("library_setup_jobs",), _sub_library_setup,
+    "library_setup": WorkKind("library_setup", "drafting", "library_setup_ledger", ("library_setup_jobs",), _sub_library_setup,
                           {"cents": 0, "report": {"counts": {"found": 2}, "setup_outcome": "proposed"}}, None),
-    "litigation": Lane("litigation", "litigation", "litigation_ledger", ("litigation_jobs", "litigation_spend"), _sub_litigation,
+    "litigation": WorkKind("litigation", "litigation", "litigation_ledger", ("litigation_jobs", "litigation_spend"), _sub_litigation,
                        {"cents": 500, "files": [FILE], "flags_new": 0, "folder_id": "folder-7", "matters_reread": 0,
                         "matters_total": 9, "stage": "report"}, ("litigation_task_status", {})),
-    "negotiation": Lane("negotiation", "negotiation", "negotiation_ledger",
+    "negotiation": WorkKind("negotiation", "negotiation", "negotiation_ledger",
                         ("negotiation_jobs", "negotiation_notices", "negotiation_spend"), _sub_negotiation,
                         {"cents": 500, "docs_failed": 0, "docs_read": 2, "matters_seeded": 0, "matters_total": 9, "stage": "report",
                          "notices": [{"matter_id": "m", "matter_number": "1", "status": "entered", "text": "x"}]},
                         ("negotiation_task_status", {})),
 }  # fmt: skip
 #: Every table a lane's ledger owns (the only names ``Seat.tables`` reads).
-OWNED = frozenset(t for lane in WORK_KINDS.values() for t in lane.tables) | {"note_jobs"}
+OWNED = frozenset(t for work_kind in WORK_KINDS.values() for t in work_kind.tables) | {"note_jobs"}
 
 
-def module(lane: Lane) -> Any:
+def module(work_kind: WorkKind) -> Any:
     """The lane's ledger module, from a fixed table."""
     from workspace_broker import (
         demand_ledger,
@@ -240,7 +240,7 @@ def module(lane: Lane) -> Any:
         "litigation_ledger": litigation_ledger,
         "negotiation_ledger": negotiation_ledger,
         "note_ledger": note_ledger,
-    }[lane.ledger_module]
+    }[work_kind.ledger_module]
 
 
 # ---------------------------------------------------------------------------
@@ -259,8 +259,8 @@ class Seat:
         queues = {q: root / "run" / f"{q}-queue" for q in QUEUED}
         fix_clock(mp, self.clock)
         self.broker = build_broker(root, self.db, queues)
-        for lane in QUEUED:
-            v = getattr(self.broker, lane)
+        for work_kind in QUEUED:
+            v = getattr(self.broker, work_kind)
             if hasattr(v, "_now"):
                 mp.setattr(v, "_now", self.clock.now)
         self.audit_mark = 0
@@ -329,7 +329,7 @@ __all__ = [
     "GOLDENS",
     "WORK_KINDS",
     "Clock",
-    "Lane",
+    "WorkKind",
     "Seat",
     "diffs",
     "load_allowed",

@@ -56,7 +56,7 @@ DROPPED_ADDS = frozenset({"compose_started"})
 #: A run block event that is a request's coded ending, and the miss event it is.
 RUN_ENDINGS = {"stop": "stop", "hand_delivery": "helped"}
 #: work_kind_proof.HOLD_PREFIX: a job waiting on its lane's proof.
-LANE_HOLD = "lane_unproven: "
+WORK_KIND_HOLD = "lane_unproven: "
 
 
 def stage_token(value: Any) -> str:
@@ -79,16 +79,16 @@ def ref(value: Any) -> str:
 
 @dataclass
 class Pass:
-    lane: str
+    work_kind: str
     kind: str
-    job: str
+    task: str
     release: str
 
 
 @dataclass
-class _Job:
-    lane: str
-    job_id: str
+class _Task:
+    work_kind: str
+    task_id: str
     kind: str = ""
     request: str = ""
     stage: str = ""
@@ -111,18 +111,18 @@ class _Job:
     hands: list[tuple[str, str]] = field(default_factory=list)
 
 
-def _kind(lane: str, md: dict[str, Any]) -> str:
-    base = clean("kind", md.get("document_class")) or lane
+def _kind(work_kind: str, md: dict[str, Any]) -> str:
+    base = clean("kind", md.get("document_class")) or work_kind
     return clean("kind", f"{base}.revise") if md.get("mode") == "revise" else base
 
 
-def _duplicate(job: "_Job", siblings: list["_Job"]) -> bool:
+def _duplicate(task: "_Task", siblings: list["_Task"]) -> bool:
     """A duplicate: an earlier job of the same request and kind was still live
     when this one was submitted. A retry after the earlier one failed, held or
     was delivered is not one (review r30 M2)."""
-    return bool(job.submitted_at) and any(
-        o is not job and o.submitted_at and o.submitted_at < job.submitted_at
-        and not (o.ended_at and o.ended_at <= job.submitted_at)
+    return bool(task.submitted_at) and any(
+        o is not task and o.submitted_at and o.submitted_at < task.submitted_at
+        and not (o.ended_at and o.ended_at <= task.submitted_at)
         for o in siblings
     )  # fmt: skip
 
@@ -176,7 +176,7 @@ class Deriver:
         #: ``taken_by: workrunner``, ``work_health_revoked.revoked_keys``): a job waiting at that lane's
         #: gate waits for the workspace on purpose, never a miss.
         self.workspace_keys = workspace_keys
-        self.jobs: dict[tuple[str, str], _Job] = {}
+        self.tasks: dict[tuple[str, str], _Task] = {}
         self.loose: list[Miss] = []
         self.latest = UNKNOWN_RELEASE  # the newest release any row named
         #: (job or request, code) -> a stop's free sentence. Memory only, for the
@@ -184,21 +184,21 @@ class Deriver:
         self.why: dict[tuple[str, str], str] = {}
 
     def _workspace_work_kind(self, reason: str) -> bool:
-        return reason[len(LANE_HOLD) :].strip() in self.workspace_keys
+        return reason[len(WORK_KIND_HOLD) :].strip() in self.workspace_keys
 
     def _sub(self, code: str, run: dict[str, Any], md: dict[str, Any]) -> str:
         return self.reg.sub(code, run.get("sub") if "sub" in run else md.get("sub_code"))
 
-    def _stop(self, job: _Job, ts: str, state: str, md: dict[str, Any]) -> None:
+    def _stop(self, task: _Task, ts: str, state: str, md: dict[str, Any]) -> None:
         run = _run(md)
         code = _code(run, md.get("reason"), self.rules.code)
         written = self._sub(code, run, md)
         sub = written or subs.derive(self.reg, code, str(md.get("reason") or ""))
         if code == "stopped_by_smd" and not written:
-            job.stop_why[(code, ts)] = str(md.get("reason") or "")
+            task.stop_why[(code, ts)] = str(md.get("reason") or "")
         why = subs.why_sentence(code, md.get("reason"))
         if why:
-            self.why[(job.job_id, code)] = why
+            self.why[(task.task_id, code)] = why
         by = (
             run.get("by")
             if run.get("by") in ("smd", "firm", "code")
@@ -207,66 +207,66 @@ class Deriver:
         event = "stop" if state == "FAILED" else "held"
         if self.rules.refused_event and str(md.get("reason") or "").strip().lower().startswith("refused: "):
             event = "refused"
-        miss = Miss(job.lane, job.kind or _kind(job.lane, md), event, stage_token(run.get("stage")) or job.stage,
-                    code, sub, job.job_id, job.request, job.release, ts, str(by))  # fmt: skip
-        if (code, ts) in job.stop_why:
-            job.misses.append(miss)  # its sub is a first guess: _settle_stops settles, then dedupes
+        miss = Miss(task.work_kind, task.kind or _kind(task.work_kind, md), event, stage_token(run.get("stage")) or task.stage,
+                    code, sub, task.task_id, task.request, task.release, ts, str(by))  # fmt: skip
+        if (code, ts) in task.stop_why:
+            task.misses.append(miss)  # its sub is a first guess: _settle_stops settles, then dedupes
         else:
-            _add(job.misses, miss)
+            _add(task.misses, miss)
 
-    def _task_row(self, ts: str, lane: str, what: str, md: dict[str, Any]) -> None:
-        job_id = task_id_of(md.get("job_id"))
-        if not job_id:
+    def _task_row(self, ts: str, work_kind: str, what: str, md: dict[str, Any]) -> None:
+        task_id = task_id_of(md.get("task_id"))
+        if not task_id:
             return
-        job = self.jobs.setdefault((lane, job_id), _Job(lane, job_id))
-        job.release = _release(md) or job.release
-        if job.release != UNKNOWN_RELEASE:
-            self.latest = job.release
+        task = self.tasks.setdefault((work_kind, task_id), _Task(work_kind, task_id))
+        task.release = _release(md) or task.release
+        if task.release != UNKNOWN_RELEASE:
+            self.latest = task.release
         run = _run(md)
         if run and run.get("by") not in (None, "code"):
-            job.aided = True
+            task.aided = True
         if run.get("event") == "hand_delivery":
             if clean("code", run.get("code")):
-                _add(job.misses, Miss(lane, job.kind or lane, "helped", stage_token(run.get("stage")) or job.stage,
-                                      _code(run, ""), self._sub(_code(run, ""), run, md), job_id, job.request,
-                                      job.release, ts, "smd"))  # fmt: skip
+                _add(task.misses, Miss(work_kind, task.kind or work_kind, "helped", stage_token(run.get("stage")) or task.stage,
+                                      _code(run, ""), self._sub(_code(run, ""), run, md), task_id, task.request,
+                                      task.release, ts, "smd"))  # fmt: skip
             else:
-                job.hands.append((ts, job.release))
+                task.hands.append((ts, task.release))
         reason = heard_reason(md.get("reason"))
-        if what == "KIND_HELD" and reason.startswith(LANE_HOLD) and not self._workspace_work_kind(reason):
+        if what == "KIND_HELD" and reason.startswith(WORK_KIND_HOLD) and not self._workspace_work_kind(reason):
             # A job waiting on its lane's proof (work_kind_proof.py; the broker's
             # *_TASK_KIND_HELD row): a hold at the lane gate. Not on a lane the seat
             # closed for the firm's workspace: that job waits for it on purpose.
             code = "lane_unproven"
-            _add(job.misses, Miss(lane, job.kind or _kind(lane, md), "held", "work_kind_gate", code,
-                                  subs.derive(self.reg, code, str(md["reason"])), job_id, job.request,
-                                  job.release, ts, "code"))  # fmt: skip
+            _add(task.misses, Miss(work_kind, task.kind or _kind(work_kind, md), "held", "work_kind_gate", code,
+                                  subs.derive(self.reg, code, str(md["reason"])), task_id, task.request,
+                                  task.release, ts, "code"))  # fmt: skip
         if what == "SUBMITTED" and "state" not in md:
             # The submission row only: every broker writes it with no ``state``. A later SUBMITTED row (the
             # chronology's same-state lane note; a release written before *_TASK_RELEASED) carries a state and
             # no request, and once blanked the job's request and kind (2026-12-07).
-            job.kind = _kind(lane, md)
-            job.request = ref(md.get("request_ref"))
-            job.submitted_at = job.submitted_at or ts
+            task.kind = _kind(work_kind, md)
+            task.request = ref(md.get("request_ref"))
+            task.submitted_at = task.submitted_at or ts
             matter = md.get("matter_number")
-            job.matter = matter[:40] if isinstance(matter, str) else job.matter
+            task.matter = matter[:40] if isinstance(matter, str) else task.matter
         elif what == "PROGRESS":
-            job.ran_at = job.ran_at or ts
-            job.stage = stage_token(md.get("stage")) or job.stage
+            task.ran_at = task.ran_at or ts
+            task.stage = stage_token(md.get("stage")) or task.stage
         elif what == "RUNNING":
-            job.ran_at = job.ran_at or ts
+            task.ran_at = task.ran_at or ts
         elif what in ("FAILED", "HELD"):
-            job.ended_at = job.ended_at or ts
-            self._stop(job, ts, what, md)
+            task.ended_at = task.ended_at or ts
+            self._stop(task, ts, what, md)
         elif what == "DELIVERED":
-            job.ended_at = job.ended_at or ts
-            job.delivered = True
-            job.delivered_at.append(ts)
+            task.ended_at = task.ended_at or ts
+            task.delivered = True
+            task.delivered_at.append(ts)
         elif what == "REQUEST_ADDED":
-            job.added_at = job.added_at or ts
+            task.added_at = task.added_at or ts
         if what == "REQUEST_ADDED" and md.get("result") in DROPPED_ADDS:
-            _add(job.misses, Miss(lane, job.kind or lane, "added_dropped", job.stage, str(md["result"]), "",
-                                  job_id, job.request, job.release, ts, "code"))  # fmt: skip
+            _add(task.misses, Miss(work_kind, task.kind or work_kind, "added_dropped", task.stage, str(md["result"]), "",
+                                  task_id, task.request, task.release, ts, "code"))  # fmt: skip
 
     def _request_row(self, ts: str, action: str, md: dict[str, Any]) -> None:
         if action == "DELIVERY_PROOF_FAILED":
@@ -280,16 +280,16 @@ class Deriver:
             if self.rules.refused_lead_word:
                 code = clean("code", wh.reason_token(detail)) or "uncoded"
                 kind = clean("kind", md.get("document_class")) or "drafting"
-            self.loose.append(Miss(clean("lane", md.get("lane")) or "drafting", kind, "refused", "", code,
-                                   self._sub(code, {}, md), task_id_of(md.get("job_id")),
+            self.loose.append(Miss(clean("work_kind", md.get("work_kind")) or "drafting", kind, "refused", "", code,
+                                   self._sub(code, {}, md), task_id_of(md.get("task_id")),
                                    ref(md.get("request_ref")), UNKNOWN_RELEASE, ts, "code"))  # fmt: skip
             return
         run = _run(md)
         event = RUN_ENDINGS.get(str(run.get("event")))
         request = ref(md.get("request_ref"))
-        if event and request and not md.get("job_id"):
+        if event and request and not md.get("task_id"):
             code = _code(run, "")
-            self.loose.append(Miss(clean("lane", md.get("lane")) or "drafting",
+            self.loose.append(Miss(clean("work_kind", md.get("work_kind")) or "drafting",
                                    clean("kind", md.get("document_class")) or "drafting", event,
                                    stage_token(run.get("stage")), code, self._sub(code, run, md), "", request,
                                    _release(md) or UNKNOWN_RELEASE, ts, str(run.get("by") or "code")))  # fmt: skip
@@ -309,16 +309,16 @@ class Deriver:
     def _settle_stops(self) -> None:
         """stopped_by_smd's subs the ledger's structure tells (``miss_subs.derive``),
         then ``queued`` for a stop nothing else named on a job that never started."""
-        same: dict[tuple[str, str, str], list[_Job]] = {}
-        for j in self.jobs.values():
+        same: dict[tuple[str, str, str], list[_Task]] = {}
+        for j in self.tasks.values():
             if j.request:
-                same.setdefault((j.lane, j.request, j.kind), []).append(j)
-        for j in self.jobs.values():
+                same.setdefault((j.work_kind, j.request, j.kind), []).append(j)
+        for j in self.tasks.values():
             for m in j.misses:
                 why = j.stop_why.get((m.code, m.at))
                 if m.code != "stopped_by_smd" or why is None:
                     continue  # a stop whose reason is not SMD's sentence keeps the sub it has
-                dup = _duplicate(j, same.get((j.lane, j.request, j.kind), []) if j.request else [])
+                dup = _duplicate(j, same.get((j.work_kind, j.request, j.kind), []) if j.request else [])
                 added = bool(j.added_at) and j.added_at <= m.at
                 m.sub = subs.derive(self.reg, m.code, why, duplicate=dup, added=added)
                 if not m.sub and not (j.ran_at and j.ran_at <= m.at):
@@ -333,30 +333,30 @@ class Deriver:
     def _settle_hands(self) -> None:
         """A hand delivery with no code of its own, signed by the job's last stop
         or hold before it (r38 P2); "uncoded" only when there was none."""
-        for j in self.jobs.values():
+        for j in self.tasks.values():
             for ts, release in j.hands:
                 before = [m for m in j.misses if m.event in subs.HAND_CODE_EVENTS and m.at <= ts]
                 last = max(before, key=lambda m: m.at) if before else None
                 code, sub, stage = (last.code, last.sub, last.stage) if last else ("uncoded", "", j.stage)
-                _add(j.misses, Miss(j.lane, j.kind or j.lane, "helped", stage, code, sub, j.job_id, j.request,
+                _add(j.misses, Miss(j.work_kind, j.kind or j.work_kind, "helped", stage, code, sub, j.task_id, j.request,
                                     release, ts, "smd"))  # fmt: skip
 
     def misses(self) -> list[Miss]:
         self._settle_stops()
         self._settle_hands()
-        out = self.loose + [m for j in self.jobs.values() for m in j.misses]
+        out = self.loose + [m for j in self.tasks.values() for m in j.misses]
         return sorted(out, key=lambda m: m.at)
 
     def facts(self) -> dict[str, subs.TaskFacts]:
         """job id -> its matter and our deliveries, for ``miss_subs.hand_finishes``."""
         out: dict[str, subs.TaskFacts] = {}
-        for j in self.jobs.values():
+        for j in self.tasks.values():
             at = [t for t in (subs.parse_ts(x) for x in j.delivered_at) if t is not None]
-            out[j.job_id] = subs.TaskFacts(j.matter, at)
+            out[j.task_id] = subs.TaskFacts(j.matter, at)
         return out
 
     def passes(self) -> list[Pass]:
-        return [Pass(j.lane, j.kind or j.lane, j.job_id, j.release) for j in self.jobs.values()
+        return [Pass(j.work_kind, j.kind or j.work_kind, j.task_id, j.release) for j in self.tasks.values()
                 if j.delivered and not j.misses and not j.aided]  # fmt: skip
 
 

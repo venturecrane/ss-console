@@ -66,10 +66,10 @@ def group_rss(pgrp: int, proc: Path = PROC) -> int:
     return total
 
 
-def stop(job: str, used: int, ceiling: int, kill: Callable[[], None]) -> None:
+def stop(task: str, used: int, ceiling: int, kill: Callable[[], None]) -> None:
     """The named ending, printed before anything is killed, so the runner reads it whatever the kill does."""
     print(f"memory ceiling: {used // 2**20} MB used, ceiling {ceiling // 2**20} MB", file=sys.stderr, flush=True)
-    print(f"WORKRUNNER_END {job} {CODE} not_read=0 second=0", flush=True)
+    print(f"WORKRUNNER_END {task} {CODE} not_read=0 second=0", flush=True)
     kill()
 
 
@@ -81,7 +81,7 @@ def _kill_group() -> None:
 
 
 def guard(
-    job: str,
+    task: str,
     *,
     ceiling: int | None = None,
     read: Callable[[], int] | None = None,
@@ -97,7 +97,7 @@ def guard(
         while not done.wait(interval):
             used = reader()
             if used > limit:
-                stop(job, used, limit, kill)
+                stop(task, used, limit, kill)
                 return
 
     threading.Thread(target=watch, name="memory-ceiling", daemon=True).start()

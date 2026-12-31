@@ -47,8 +47,8 @@ def tools(monkeypatch):
     answered_messages._reset_for_tests()
 
 
-def _offered(monkeypatch, tmp_path, lanes, block) -> set[str]:
-    path = write_seat_yaml(tmp_path / "customer.yaml", lanes=lanes)
+def _offered(monkeypatch, tmp_path, work_kinds, block) -> set[str]:
+    path = write_seat_yaml(tmp_path / "customer.yaml", work_kinds=work_kinds)
     if block is not None:
         path.write_text(path.read_text() + f"drafting_cost_limit: {json.dumps(block)}\n")
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(path))

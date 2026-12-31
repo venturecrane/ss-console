@@ -1994,7 +1994,11 @@ def test_an_unproven_delivery_finds_its_request_through_its_task(tmp_path):
         led.add(
             _ts(2),
             "DELIVERY_PROOF_FAILED",
-            {"lane": "litigation", "job_id": "01JPROOFJOBIDXXXXXXXXXXXXX", "code": "review_held"},
+            {
+                "work_kind": "litigation",
+                "task_id": "01JPROOFJOBIDXXXXXXXXXXXXX",
+                "code": "review_held",
+            },
         )
 
     event = _shortfalls(tmp_path, build, [_REQ]).events[0]
@@ -2764,13 +2768,13 @@ _PROOF_TASK_ID = "01JPROOFJOBIDXXXXXXXXXXXXX"
 _PROOF_DETAIL = "unit 3: Testclient Sampleperson draft held, the review found a false date"
 
 
-def _proof_row(led, ts, *, lane="drafting", code="review_held", attempt=1):
+def _proof_row(led, ts, *, work_kind="drafting", code="review_held", attempt=1):
     led.add(
         ts,
         "DELIVERY_PROOF_FAILED",
         {
-            "lane": lane,
-            "job_id": _PROOF_TASK_ID,
+            "work_kind": work_kind,
+            "task_id": _PROOF_TASK_ID,
             "attempt": attempt,
             "code": code,
             "detail": _PROOF_DETAIL,
@@ -2787,7 +2791,7 @@ def test_an_unproven_delivery_is_one_failed_shortfall(tmp_path):
     assert set(event) == SHORTFALL_EVENT_KEYS
     assert event["class"] == "failed"
     assert event["code"] == "proof:review_held"
-    assert event["tool"] == "drafting_job"
+    assert event["tool"] == "drafting_task"
     assert event["routine"] is None
     assert event["ts"] == _ts(2)
     assert _ZONED_ISO.match(event["ts"])
@@ -2846,13 +2850,15 @@ def test_every_proof_code_and_work_kind_rides_as_itself(tmp_path):
 
         def build(led, codes=codes):
             for n, code in enumerate(codes):
-                _proof_row(led, _ts(10 - n * 0.5), code=code, lane=work_kinds[n % len(work_kinds)])
+                _proof_row(
+                    led, _ts(10 - n * 0.5), code=code, work_kind=work_kinds[n % len(work_kinds)]
+                )
 
         facts = _shortfalls(tmp_path, build)
         assert facts.failed == len(codes)
         assert [e["code"] for e in facts.events] == [f"proof:{c}" for c in codes]
         assert [e["tool"] for e in facts.events] == [
-            f"{work_kinds[n % len(work_kinds)]}_job" for n in range(len(codes))
+            f"{work_kinds[n % len(work_kinds)]}_task" for n in range(len(codes))
         ]
         for event in facts.events:
             assert hb._CODE_TOKEN_RE.match(event["code"]), event["code"]
@@ -2881,8 +2887,8 @@ def test_a_rule_to_record_pages_nobody_but_owed_work_still_does(tmp_path):
                 _ts(3 - n * 0.5),
                 "DELIVERY_PROOF_FAILED",
                 {
-                    "lane": "operator",
-                    "job_id": f"01OWED{n}",
+                    "work_kind": "operator",
+                    "task_id": f"01OWED{n}",
                     "attempt": 1,
                     "code": code,
                     "kind": kind,
@@ -2895,7 +2901,7 @@ def test_a_rule_to_record_pages_nobody_but_owed_work_still_does(tmp_path):
 
 
 def test_an_unknown_work_kind_rides_as_the_proof_tool(tmp_path):
-    facts = _shortfalls(tmp_path, lambda led: _proof_row(led, _ts(1), lane="Testclient lane"))
+    facts = _shortfalls(tmp_path, lambda led: _proof_row(led, _ts(1), work_kind="Testclient lane"))
     assert [e["tool"] for e in facts.events] == [hb.PROOF_TOOL]
 
 
@@ -2921,7 +2927,7 @@ def test_the_proof_vocabulary_matches_the_broker_list():
         "limit_held",
         "identity_held",
         "repair_unconverged",
-        "job_stopped",
+        "task_stopped",
         "library_edit_refused",
         "layout_rule_unplaced",
         "spend_unrecorded",

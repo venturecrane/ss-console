@@ -9,15 +9,15 @@ enforced_by:
   - operator/hermes-smd-overlay/tests/test_matter_file_reply.py
   - operator/workspace_broker/tests/test_msgraph_reply_files.py
   - operator/connectors/_contract/tests/test_golden.py
-  - operator/hermes-smd-overlay/tests/test_records_lane_overlay.py
+  - operator/hermes-smd-overlay/tests/test_records_work_kind_overlay.py
   - operator/hermes-smd-overlay/tests/test_matter_file_review.py
-  - operator/hermes-smd-overlay/tests/test_review_job.py
-  - operator/workspace_broker/tests/test_hand_reply_is_the_jobs_reply.py
+  - operator/hermes-smd-overlay/tests/test_review_task.py
+  - operator/workspace_broker/tests/test_hand_reply_is_the_tasks_reply.py
   - tests/matter-records-procedure.test.ts
   - operator/workspace_broker/tests/test_records_verbs.py
-  - operator/workspace_broker/tests/test_handover_stage.py
-  - operator/workspace_broker/tests/test_handover_attach_reply.py
-  - operator/runners/tasks/tests/test_handover_attach.py
+  - operator/workspace_broker/tests/test_handed_stage.py
+  - operator/workspace_broker/tests/test_handed_attach_reply.py
+  - operator/runners/tasks/tests/test_handed_attach.py
   - operator/document_deliverables/tests/test_attach.py
   - operator/hermes-smd-overlay/tests/test_handed_cards.py
 ---

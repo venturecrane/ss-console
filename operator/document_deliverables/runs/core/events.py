@@ -71,24 +71,26 @@ class UnknownEvent(ValueError):
 
 
 def append(
-    conn: sqlite3.Connection, job_id: int | None, event: str, at: float, data: dict[str, Any] | None = None
+    conn: sqlite3.Connection, task_id: int | None, event: str, at: float, data: dict[str, Any] | None = None
 ) -> int:
     """Append one event inside the caller's transaction; returns its id."""
     if event not in EVENT_TYPES:
         raise UnknownEvent(event)
     cur = conn.execute(
         "INSERT INTO events (job_id, type, at, data_json) VALUES (?, ?, ?, ?)",
-        (job_id, event, at, json.dumps(data, sort_keys=True) if data is not None else None),
+        (task_id, event, at, json.dumps(data, sort_keys=True) if data is not None else None),
     )
     return int(cur.lastrowid or 0)
 
 
-def read(conn: sqlite3.Connection, job_id: int) -> list[dict[str, Any]]:
-    rows = conn.execute("SELECT id, type, at, data_json FROM events WHERE job_id = ? ORDER BY id", (job_id,)).fetchall()
+def read(conn: sqlite3.Connection, task_id: int) -> list[dict[str, Any]]:
+    rows = conn.execute(
+        "SELECT id, type, at, data_json FROM events WHERE job_id = ? ORDER BY id", (task_id,)
+    ).fetchall()
     return [
         {"id": r[0], "type": r[1], "at": r[2], "data": json.loads(r[3]) if r[3] is not None else None} for r in rows
     ]
 
 
-def types(conn: sqlite3.Connection, job_id: int) -> list[str]:
-    return [r[0] for r in conn.execute("SELECT type FROM events WHERE job_id = ? ORDER BY id", (job_id,))]
+def types(conn: sqlite3.Connection, task_id: int) -> list[str]:
+    return [r[0] for r in conn.execute("SELECT type FROM events WHERE job_id = ? ORDER BY id", (task_id,))]

@@ -119,7 +119,7 @@ def test_the_duplicate_is_per_matter_and_class(ledger) -> None:
     assert ledger.active_on_matter(MATTER, "memo") is None
     with pytest.raises(SubmitRefused) as twin:
         ledger.submit(_env(request_ref="<other@x.example>"))
-    assert twin.value.job_id == task
+    assert twin.value.task_id == task
     with pytest.raises(SubmitRefused) as dup:
         ledger.submit(_env(matter={"id": LIBRARY, "number": "OPS-OPERATOR-LIBRARY"}))
     assert "request email" in str(dup.value)

@@ -34,7 +34,7 @@ from document_deliverables.runs.core.kept import read_kept
 from document_deliverables.runs.core.spend import parse_call_idem_key
 from document_deliverables.runs.ports.errors import NotSupported, ReceiverError, WorkDeferred
 from document_deliverables.support import doc_pages, form_sets, order_pages, seat_order
-from document_deliverables.support.rehearse_job import library_counts
+from document_deliverables.support.rehearse_task import library_counts
 from document_deliverables.support.seat_calls import SeatCall
 from document_deliverables.support.seat_errors import NOTHING_PLACED
 from document_deliverables.support.seat_home import write_whole

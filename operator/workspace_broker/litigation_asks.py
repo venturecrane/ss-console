@@ -47,7 +47,7 @@ def hold_of(row: dict[str, Any]) -> str:
 
 def asks(kind: str, row: dict[str, Any] | None) -> bool:
     """A held reassignment whose requester is written to. One that came with no list to show is an ordinary stop."""
-    if kind != "litigation_job" or not row or row.get("state") != "held" or row.get("report") != "reassign":
+    if kind != "litigation_task" or not row or row.get("state") != "held" or row.get("report") != "reassign":
         return False
     hold = hold_of(row)
     return hold in TOLD and (hold == hold_class.STAFF_UNRESOLVED or bool(row.get("plan_json")))
@@ -269,7 +269,7 @@ def end(broker: BrokerContext, row: dict[str, Any], why: str, by: str = "") -> N
         return
     ref = verbs._audit(
         AUDIT_TYPE,
-        {"job_id": row["id"], "state": "failed", "prev_state": "held", "trigger": row["trigger"], "reason": "closed",
+        {"task_id": row["id"], "state": "failed", "prev_state": "held", "trigger": row["trigger"], "reason": "closed",
          "closed_by": "answer", "why": why},
     )  # fmt: skip
     verbs._db.close(row["id"], ENDED[why], str(ref))

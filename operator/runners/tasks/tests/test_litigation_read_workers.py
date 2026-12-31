@@ -17,7 +17,7 @@ from typing import Any
 
 import pytest
 
-from litigation_testkit import STAFF_A, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import STAFF_A, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from tasks import budget as budget_mod
 from tasks.ledger import Ledger
 from tasks.limits import CAP_SETTING, LimitHold
@@ -47,7 +47,7 @@ def _seat(n: int) -> LitSeat:
 
 def _run(tmp_path: Path, client: Any, seat: LitSeat, **firm: Any) -> LitigationRun:
     return LitigationRun(
-        make_job(tmp_path / "job"),
+        make_task(tmp_path / "job"),
         inputs_dir=str(make_inputs(tmp_path / "inputs", **firm)),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -165,7 +165,7 @@ def test_a_cap_in_one_worker_stops_every_worker_and_starts_no_paid_call_after(tm
     assert not list((r.data / "m").glob("*/unread.json"))  # a stop is no matter's failure
     # a resume with the line lifted reads every matter and delivers
     r2 = LitigationRun(
-        r.job.task_dir,
+        r.task.task_dir,
         inputs_dir=str(tmp_path / "inputs"),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",

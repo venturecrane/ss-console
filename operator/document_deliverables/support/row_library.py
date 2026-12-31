@@ -121,7 +121,7 @@ def library(seat: SeatCall, home: Path, row: dict[str, Any], rest: list[str], si
     check in ``check`` then reads, result_format.examples_dirs), and that signer's rules in ``rules.txt`` beside them.
     What neither the signer nor the firm has is named, with the other attorneys' of it apart (library_lead.py).
     ``signer``: the attorney the lead says signs (``--for``)."""
-    from document_deliverables.support.handover_job import library_slots, named_slots
+    from document_deliverables.support.handed_task import library_slots, named_slots
     from document_deliverables.support.result_format import record_asked
 
     slots, known = named_slots(" ".join(rest)) if rest else (library_slots(row), True)

@@ -109,7 +109,7 @@ class Port:
         return [self.call(k, q) for k, q in pairs]
 
 
-class Job:
+class Task:
     def __init__(self, tmp: Path, plugin: str, steps: tuple[str, ...], port: Port) -> None:
         folder = tmp / "kinds" / "asked"
         folder.mkdir(parents=True)
@@ -129,12 +129,12 @@ class Job:
         runner.start()
         for _ in range(600):
             runner.tick()
-            if str(store.job(self.st.conn, 1)["state"]) not in ("queued", "running"):
+            if str(store.task(self.st.conn, 1)["state"]) not in ("queued", "running"):
                 break
             if runner.sessions:
                 runner.wait_io(0.05)
         runner.close()
-        return str(store.job(self.st.conn, 1)["state"]), self.port.asked[before:]
+        return str(store.task(self.st.conn, 1)["state"]), self.port.asked[before:]
 
     def clear(self) -> None:
         (help_id, mode) = self.st.conn.execute(
@@ -142,65 +142,65 @@ class Job:
         ).fetchone()
         assert mode == "clear"
         payload = {"type": "help_clear", "clearance": "go on", "help": int(help_id)}
-        signals.receive(self.st, job_id=1, idem_key=f"c-{help_id}", payload=payload, now=SystemClock().now())
+        signals.receive(self.st, task_id=1, idem_key=f"c-{help_id}", payload=payload, now=SystemClock().now())
 
 
-def _refused_at_batch_two(tmp_path: Path) -> Job:
-    job = Job(tmp_path, READS, ("sort", "read"), Port())
-    job.port.refuses = lambda key: key.startswith("records:1")
-    assert job.run() == ("waiting_help", ["sort:0", "records:0", "records:1", "records:1:again"])
-    return job
+def _refused_at_batch_two(tmp_path: Path) -> Task:
+    task = Task(tmp_path, READS, ("sort", "read"), Port())
+    task.port.refuses = lambda key: key.startswith("records:1")
+    assert task.run() == ("waiting_help", ["sort:0", "records:0", "records:1", "records:1:again"])
+    return task
 
 
 def test_a_refused_call_is_asked_anew_after_a_clearance_and_nothing_else_is(tmp_path: Path) -> None:
-    job = _refused_at_batch_two(tmp_path)
-    job.port.refuses = lambda _key: False
-    job.clear()
-    assert job.run() == ("finished", ["records:1", "records:2"])
-    assert spend.spend_of(job.st.conn, 1) == 4 * 300  # sort and three batches, each paid once
+    task = _refused_at_batch_two(tmp_path)
+    task.port.refuses = lambda _key: False
+    task.clear()
+    assert task.run() == ("finished", ["records:1", "records:2"])
+    assert spend.spend_of(task.st.conn, 1) == 4 * 300  # sort and three batches, each paid once
 
 
-def test_a_call_refused_again_stops_the_job_again_and_the_next_clearance_asks_it_again(tmp_path: Path) -> None:
+def test_a_call_refused_again_stops_the_task_again_and_the_next_clearance_asks_it_again(tmp_path: Path) -> None:
     """Two rounds: a job already resumed once carries on too."""
-    job = _refused_at_batch_two(tmp_path)
-    job.clear()
-    assert job.run() == ("waiting_help", ["records:1", "records:1:again"])
-    job.port.refuses = lambda _key: False
-    job.clear()
-    assert job.run() == ("finished", ["records:1", "records:2"])
-    assert len(set(job.port.idem)) == len(job.port.idem)  # each try its own idem key
+    task = _refused_at_batch_two(tmp_path)
+    task.clear()
+    assert task.run() == ("waiting_help", ["records:1", "records:1:again"])
+    task.port.refuses = lambda _key: False
+    task.clear()
+    assert task.run() == ("finished", ["records:1", "records:2"])
+    assert len(set(task.port.idem)) == len(task.port.idem)  # each try its own idem key
 
 
-def test_a_job_stopped_twice_before_this_existed_carries_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    job = _refused_at_batch_two(tmp_path)
+def test_a_task_stopped_twice_before_this_existed_carries_on(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    task = _refused_at_batch_two(tmp_path)
     with monkeypatch.context() as old:
         old.setattr(spend, "set_aside_failed_calls", lambda *_a: 0)  # the first resume, on the old code
-        job.clear()
-        assert job.run() == ("waiting_help", [])  # the refusal replayed, and a round used up
-    job.port.refuses = lambda _key: False
-    job.clear()
-    assert job.run() == ("finished", ["records:1", "records:2"])
+        task.clear()
+        assert task.run() == ("waiting_help", [])  # the refusal replayed, and a round used up
+    task.port.refuses = lambda _key: False
+    task.clear()
+    assert task.run() == ("finished", ["records:1", "records:2"])
 
 
 @pytest.mark.parametrize("cost", [0, 50])
 def test_an_item_of_a_batch_is_asked_anew_alone_and_what_it_cost_stays_counted(tmp_path: Path, cost: int) -> None:
-    job = Job(tmp_path, BATCHED, ("facts",), Port(cost))
-    job.port.refuses = lambda key: key == "facts:1"
-    assert job.run() == ("waiting_help", ["facts:0", "facts:1", "facts:2"])
-    job.port.refuses = lambda _key: False
-    job.clear()
-    assert job.run() == ("finished", ["facts:1"])
-    assert spend.spend_of(job.st.conn, 1) == 3 * 300 + cost
-    assert len(set(job.port.idem)) == 4  # a new idem key: the batch it went in is not read for it again
+    task = Task(tmp_path, BATCHED, ("facts",), Port(cost))
+    task.port.refuses = lambda key: key == "facts:1"
+    assert task.run() == ("waiting_help", ["facts:0", "facts:1", "facts:2"])
+    task.port.refuses = lambda _key: False
+    task.clear()
+    assert task.run() == ("finished", ["facts:1"])
+    assert spend.spend_of(task.st.conn, 1) == 3 * 300 + cost
+    assert len(set(task.port.idem)) == 4  # a new idem key: the batch it went in is not read for it again
 
 
 def test_a_step_out_of_attempts_asks_its_refused_call_anew(tmp_path: Path) -> None:
-    job = Job(tmp_path, RETRIES, ("labels",), Port())
-    job.port.refuses = lambda _key: True
-    assert job.run() == ("waiting_help", ["label"])
-    job.port.refuses = lambda _key: False
-    job.clear()
-    assert job.run() == ("finished", ["label"])
+    task = Task(tmp_path, RETRIES, ("labels",), Port())
+    task.port.refuses = lambda _key: True
+    assert task.run() == ("waiting_help", ["label"])
+    task.port.refuses = lambda _key: False
+    task.clear()
+    assert task.run() == ("finished", ["label"])
 
 
 #: A step over two items that needs an answer it can use for each, asked twice, as the chronology's page repair does.
@@ -235,16 +235,16 @@ def test_an_answer_the_step_could_not_use_is_asked_anew_after_a_clearance_and_no
     """FALSIFIER: both answers replay, so the step stops on them after every clearance, for good; or the newest answer
     is asked anew instead, here item a's good one, and item b never is."""
     port = Garbled()
-    job = Job(tmp_path, NEEDS_USABLE, ("check",), port)
+    task = Task(tmp_path, NEEDS_USABLE, ("check",), port)
     port.refuses = lambda key: key == "repair:a"  # a's first asking is refused; its second is answered
     good = ["repair:a", "repair:a:again", "repair:a.b"]
-    assert job.run() == ("waiting_help", [*good, "repair:b", "repair:b:again"])
+    assert task.run() == ("waiting_help", [*good, "repair:b", "repair:b:again"])
     port.refuses = lambda _key: False
-    job.clear()
-    assert job.run() == ("waiting_help", ["repair:a", "repair:b", "repair:b:again"])
+    task.clear()
+    assert task.run() == ("waiting_help", ["repair:a", "repair:b", "repair:b:again"])
     port.mended = True
-    job.clear()
-    assert job.run() == ("finished", ["repair:b", "repair:c"])
+    task.clear()
+    assert task.run() == ("finished", ["repair:b", "repair:c"])
 
 
 def test_every_part_under_the_key_a_step_stopped_on_is_asked_anew(tmp_path: Path) -> None:
@@ -265,8 +265,8 @@ def test_every_part_under_the_key_a_step_stopped_on_is_asked_anew(tmp_path: Path
             return ModelReply({"said": "unusable"}, 300, {}) if bad else reply
 
     port = First()
-    job = Job(tmp_path, parts, ("write",), port)
-    assert job.run()[0] == "waiting_help"
+    task = Task(tmp_path, parts, ("write",), port)
+    assert task.run()[0] == "waiting_help"
     port.mended = True
-    job.clear()
-    assert job.run() == ("finished", ["prose:v1.1", "prose:v1.2"])
+    task.clear()
+    assert task.run() == ("finished", ["prose:v1.1", "prose:v1.2"])

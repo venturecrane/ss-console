@@ -10,7 +10,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from packs.law_ca.chronology import job
+from packs.law_ca.chronology import task
 from packs.law_ca.tests.chron_support import Ctx, run
 from document_deliverables.runs.api import NeedHelp
 
@@ -71,7 +71,7 @@ def test_a_run_that_failed_otherwise_is_not_run_again(tmp_path: Path) -> None:
 
 
 def test_the_keys_bound_the_runs_of_one_batch() -> None:
-    assert len(job.RECORDS_KEYS) == 2 and job.RECORDS_KEYS[0].format(n=3) == "records:3"
+    assert len(task.RECORDS_KEYS) == 2 and task.RECORDS_KEYS[0].format(n=3) == "records:3"
 
 
 def test_a_read_json_cut_short_is_no_usable_result_and_is_read_once_more(tmp_path: Path) -> None:
