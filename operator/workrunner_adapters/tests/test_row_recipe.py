@@ -141,7 +141,7 @@ def test_a_failed_route_is_reported_and_settled_at_what_it_paid(tmp_path: Path, 
     end = row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"])
     assert end == "failed:needs_smd:invented_code"
     assert json.loads((home / "worker-runs" / "recipe-1.json").read_text()) == {"total_cost_usd": 0.5}
-    assert row_recipe.status(home) == "person failed:needs_smd:invented_code"
+    assert row_recipe.status(home) == "invented alpha person failed:needs_smd:invented_code"
 
 
 def _state(job_home: Path, name: str, *, state: str, helps: list[tuple[str, str, str]], events: int) -> None:
@@ -456,6 +456,46 @@ def test_a_joint_matter_runs_each_client_and_a_finished_one_blocks_no_other(tmp_
     assert began[0][-4:] == [ROW, "--", "chronology", "cruz"]  # its words after --: a "-word" is never a flag
 
 
+@pytest.mark.parametrize(
+    "clients",
+    [
+        [("Dana Invented", "Invented"), ("Lionel Invented", "Invented")],
+        [("Dana Invented", "Invented"), ("Lionel Invented-Other", "Invented-Other")],  # a surname beside its half
+        [("Dana Invented Other", "Invented Other"), ("Lionel Invented-Other", "Invented-Other")],
+    ],
+)
+def test_clients_who_share_a_surname_each_get_their_own_chronology(tmp_path: Path, monkeypatch, clients) -> None:
+    """FALSIFIER: tell runs apart by the surname and the second client is answered with the first one's chronology."""
+    home = _home(tmp_path)
+    _capped(home)
+    given = _route(monkeypatch, "delivered")
+    seat = ChronSeat([{"name": n, "surname": s, "birth_date": ""} for n, s in clients])
+    _begun(home, monkeypatch)
+    first = row_tools.run("recipe-run", seat, home, ROW, ["chronology", "dana"])
+    monkeypatch.delenv(side_run.ENV)
+    child = _sleeper()
+    _popen(monkeypatch, lambda *_a, **_k: child)
+    try:
+        assert row_tools.run("recipe", seat, home, ROW, ["chronology", "lionel"]) == "started"
+        # while it runs, the other client is not told that this run is theirs
+        (home / "recipe" / "recipe-1" / "ending").write_text("failed:invented")
+        busy = row_tools.run("recipe", seat, home, ROW, ["chronology", "dana"])
+        assert busy == "refused:recipe_running_for_another_client"
+        (home / "recipe" / "recipe-1" / "ending").write_text(first)
+    finally:
+        child.kill()
+        child.wait()
+    monkeypatch.setenv(side_run.ENV, f"{ROW} recipe-2")
+    second = row_tools.run("recipe-run", seat, home, ROW, ["chronology", "lionel"])
+    monkeypatch.delenv(side_run.ENV)
+    assert first.startswith("done ") and second.startswith("done ") and first != second
+    assert [g["envelope"]["units"][0]["client_name"] for g in given] == [n for n, _s in clients]
+    assert row_tools.run("recipe", seat, home, ROW, ["chronology", "dana"]) == first
+    assert row_tools.run("recipe", seat, home, ROW, ["chronology", "lionel"]) == second
+    status = row_tools.run("recipe", seat, home, ROW, ["status"])
+    assert status == f"{clients[0][0].lower()} {first}; {clients[1][0].lower()} {second}"
+
+
 def test_the_unit_is_the_cards_own_surname_and_names_match_word_for_word() -> None:
     seat = ChronSeat()
     (unit,) = row_recipe.units(seat, "m-1", ["cruz"])
@@ -471,7 +511,7 @@ def test_news_says_running_then_each_ending_once(tmp_path: Path, monkeypatch) ->
     _route(monkeypatch, "needs_smd:invented_code", spent=0.5)
     _begun(home, monkeypatch)
     row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"])
-    assert row_recipe.news([home]) == f"{ROW} person failed:needs_smd:invented_code"
+    assert row_recipe.news([home]) == f"{ROW} invented alpha person failed:needs_smd:invented_code"
     assert row_recipe.news([home]) == ""
     child = _sleeper()
     try:

@@ -112,7 +112,7 @@ def test_a_run_that_failed_in_a_call_resumes_where_it_failed_and_pays_nothing_tw
     assert job_home.is_dir() and worker.runs == 2
     first = _paid(home / "worker-runs" / "recipe-1.json")
     assert first == pytest.approx(0.002)  # the one run that came back
-    assert row_recipe.status(home) == "whitcombe failed:help_work_failed"
+    assert row_recipe.status(home) == "dana whitcombe failed:help_work_failed"
 
     end = _run(home, monkeypatch, worker)
     assert end.startswith("done ") and Path(end[5:]).is_relative_to(home / "recipe" / "recipe-2" / "filed")
@@ -121,7 +121,7 @@ def test_a_run_that_failed_in_a_call_resumes_where_it_failed_and_pays_nothing_tw
     assert not (prepare_reads.matter_side(home) / "recipe").exists() or not any(
         (prepare_reads.matter_side(home) / "recipe").iterdir()
     )  # done: the kept state deleted
-    assert row_recipe.status(home) == f"whitcombe {end}"
+    assert row_recipe.status(home) == f"dana whitcombe {end}"
     resume = json.loads((home / "recipe" / "recipe-2" / "resume.json").read_text())
     assert resume["origin"] == "recipe-1" and resume["cap_usd"] == 20.0
 
@@ -214,7 +214,7 @@ def test_a_run_past_its_clears_keeps_its_paid_reading_and_is_asked_anew(tmp_path
     _capped(home)
     job_home = _failed_once(home, monkeypatch, "work_failed", mode="step_in")
     assert (home / "recipe" / "recipe-1" / "ending").read_text() == "failed:help_work_failed"
-    assert job_home.is_dir() and row_recipe._kept(home, "person") == "recipe-1"
+    assert job_home.is_dir() and row_recipe._kept(home, "invented alpha person") == "recipe-1"
     _route(monkeypatch, "help_work_failed", spent=0.5)
     _begun(home, monkeypatch)
     row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"])
@@ -227,7 +227,7 @@ def test_a_step_in_no_resume_can_clear_ends_the_run_its_state_deleted(tmp_path: 
     _capped(home)
     job_home = _failed_once(home, monkeypatch, "invented_other_stop", mode="step_in")
     assert (home / "recipe" / "recipe-1" / "ending").read_text() == "failed:step_in:help_invented_other_stop"
-    assert not job_home.exists() and row_recipe._kept(home, "person") is None
+    assert not job_home.exists() and row_recipe._kept(home, "invented alpha person") is None
 
 
 @pytest.mark.parametrize("state", ["could_not", "finished", "stopped"])
@@ -244,13 +244,13 @@ def test_a_run_killed_outright_is_kept_settled_at_what_its_state_shows_and_resum
     _capped(home)
     given = prepare_reads.reserve(home, "recipe", 20.0)
     (home / "recipe" / given.stem).mkdir(parents=True)
-    (home / "recipe" / given.stem / "unit").write_text("person")
+    (home / "recipe" / given.stem / "unit").write_text("invented alpha person")
     job_home = prepare_reads.matter_side(home) / "recipe" / given.stem
     _kept_state(job_home, code="", state="running")
     monkeypatch.setattr(row_recipe, "spent_usd", lambda h, reserved=False: 1.5 if reserved else 1.0)
-    assert row_recipe.status(home) == "person failed:no_ending" and job_home.is_dir()
+    assert row_recipe.status(home) == "invented alpha person failed:no_ending" and job_home.is_dir()
     assert _paid(given) == pytest.approx(1.5)  # paid or reserved, as the kept state shows; not the 20 limit
-    assert row_recipe._kept(home, "person") == given.stem
+    assert row_recipe._kept(home, "invented alpha person") == given.stem
     seen = _route(monkeypatch, "delivered", spent=1.5)
     _begun(home, monkeypatch)
     assert row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"]).startswith("done ")
@@ -293,7 +293,7 @@ def test_a_kept_run_whose_matter_cannot_be_listed_is_neither_resumed_nor_dropped
     assert (
         row_tools.run("recipe-run", seat, home, ROW, ["chronology", "alpha"]) == "failed:matter_listing_invented_down"
     )
-    assert seen == [] and job_home.is_dir() and row_recipe._kept(home, "person") == "recipe-1"
+    assert seen == [] and job_home.is_dir() and row_recipe._kept(home, "invented alpha person") == "recipe-1"
 
 
 def test_a_row_settled_while_prepare_holds_it_loses_its_matter_when_prepare_ends(tmp_path: Path) -> None:
@@ -328,7 +328,7 @@ def test_a_resume_the_conversation_cannot_cover_is_refused_with_nothing_started(
     given = prepare_reads.reserve(home, "recipe", 5.0)
     monkeypatch.setenv(side_run.ENV, f"{home.name} {given.stem}")
     assert row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "alpha"]) == "refused:over_cap"
-    assert seen == [] and job_home.is_dir() and row_recipe._kept(home, "person") == "recipe-1"
+    assert seen == [] and job_home.is_dir() and row_recipe._kept(home, "invented alpha person") == "recipe-1"
 
 
 def test_a_resume_reserves_the_first_cap_less_what_was_paid(tmp_path: Path, monkeypatch) -> None:
@@ -350,7 +350,8 @@ def test_a_kept_run_never_stands_in_for_another_client(tmp_path: Path, monkeypat
     home = _home(tmp_path)
     _capped(home)
     job_home = _failed_once(home, monkeypatch, "work_failed")
-    assert row_recipe._kept(home, "person") == "recipe-1" and row_recipe._kept(home, "del-invented-cruz") is None
+    assert row_recipe._kept(home, "invented alpha person") == "recipe-1"
+    assert row_recipe._kept(home, "ana del invented cruz") is None
     seen = _route(monkeypatch, "delivered", spent=0.5)
     _begun(home, monkeypatch)
     assert row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "cruz"]).startswith("done ")
