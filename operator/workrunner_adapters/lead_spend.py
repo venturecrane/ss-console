@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
@@ -75,6 +76,22 @@ def spent(projects: Path, sid: str, since: str, pricing_path: Path = PRICING) ->
         return sum(pricing.price_row(r) for r in usage_rows(files, since) if r["model"] != "<synthetic>")
     except BudgetError:
         return None
+
+
+def by_model(ledgers: Iterable[Path]) -> dict[str, float]:
+    """What the calls in these usage ledgers cost, by model; {} when one has no price, or the ledgers or the
+    prices cannot be read: whoever settles a run by this still settles it."""
+    from tasks.budget import BudgetError, Pricing
+
+    out: dict[str, float] = {}
+    try:
+        pricing = Pricing.load(PRICING)
+        for path in ledgers:
+            for row in map(json.loads, path.read_text(encoding="utf-8").splitlines()):
+                out[row["model"]] = out.get(row["model"], 0.0) + pricing.price_row(row)
+    except (BudgetError, OSError, ValueError, KeyError, TypeError):
+        return {}
+    return out
 
 
 def projects_dir() -> Path:

@@ -1,5 +1,5 @@
 {
-  "_comment": "Client ops workspaces: one Fly app per client that holds that client's documents (matter files, medical records, chronologies, anything made from them) and nothing else. Created, updated and destroyed only by bin/ops-workspace; read by the laptop launcher (laptop/ops), the daily sweep (.github/workflows/ops-workspace-sweep.yml) and decommission. vm_size and memory_mb are the workspace's only size: bin/ops-workspace-size reads them, refuses a workspace without them, and checks the running Machine against them hourly (bin/ops-triage). smd-ops is SMD's own machine, not a client workspace, and is not listed. Handbook: docs/handbook/ops-machine.md. workrunner.enabled_kinds lists the job kinds the work runner (operator/workrunner, bin/ops-coordinator-run) takes over while they wait on the seat unrun; empty is off, for the workspace's roles too (ops-machine/finisher/candidates.py), so it is never emptied. No drafting or demand kind is in it: the roles make those documents (operator/eight/README.md). workrunner.firm_standard_attorney (one person's name, or absent for off) has that person's papers in the Document Library stand as the firm's own for each kind neither the signer nor the firm has a paper of (operator/workrunner_adapters/firm_standard.py). monitor.model names the model the workspace's roles run on: named, never defaulted. monitor.verify (true, \"agent\", or absent for off) is for work finished by hand with the older tools, never for a request the roles make: it has the check read each factual statement of a document against the page it rests on before it is filed: true by two readers that did not write it (operator/workrunner_adapters/result_verify.py), \"agent\" by the checking agent, section by section against the matter file (operator/workrunner_adapters/check_agent.py); monitor.check_max_usd (a number, or absent for none) is the most one check by the checking agent may spend, beside the row's own side ceiling (operator/workrunner_adapters/check_questions.py check_max). monitor.eight (\"standalone\"; any other word, or absent, is off, and then no new request is worked on and SMD is paged once) has the workspace's roles make each handed request (operator/eight/README.md): a Coordinator runs a Lead, a Worker and a Checker, a Supervisor keeps requests moving, and code saves once and sends the one reply; on for ashton-price since 2026-12-24. eight holds the firm's cost limit for one request, limit_usd, and ready_made, the programs its agents may start (operator/eight/plumbing/ready_made.py explains each key). An entry with routine, a job kind, is a scheduled run the Coordinator starts itself: a waiting job of that kind goes to the roles, and no agent is shown the entry.",
+  "_comment": "Client ops workspaces: one Fly app per client that holds that client's documents (matter files, medical records, chronologies, anything made from them) and nothing else. Created, updated and destroyed only by bin/ops-workspace; read by the laptop launcher (laptop/ops), the daily sweep (.github/workflows/ops-workspace-sweep.yml) and decommission. vm_size and memory_mb are the workspace's only size: bin/ops-workspace-size reads them, refuses a workspace without them, and checks the running Machine against them hourly (bin/ops-triage). smd-ops is SMD's own machine, not a client workspace, and is not listed. Handbook: docs/handbook/ops-machine.md. workrunner.enabled_kinds lists the job kinds the work runner (operator/workrunner, bin/ops-coordinator-run) takes over while they wait on the seat unrun; empty is off, for the workspace's roles too (ops-machine/finisher/candidates.py), so it is never emptied. No drafting or demand kind is in it: the roles make those documents (operator/eight/README.md). workrunner.firm_standard_attorney (one person's name, or absent for off) has that person's papers in the Document Library stand as the firm's own for each kind neither the signer nor the firm has a paper of (operator/workrunner_adapters/firm_standard.py). monitor.model names the model the workspace's roles run on: named, never defaulted. monitor.verify (true, \"agent\", or absent for off) is for work finished by hand with the older tools, never for a request the roles make: it has the check read each factual statement of a document against the page it rests on before it is filed: true by two readers that did not write it (operator/workrunner_adapters/result_verify.py), \"agent\" by the checking agent, section by section against the matter file (operator/workrunner_adapters/check_agent.py); monitor.check_max_usd (a number, or absent for none) is the most one check by the checking agent may spend, beside the row's own side ceiling (operator/workrunner_adapters/check_questions.py check_max). monitor.eight (\"standalone\"; any other word, or absent, is off, and then no new request is worked on and SMD is paged once) has the workspace's roles make each handed request (operator/eight/README.md): a Coordinator runs a Lead, a Worker and a Checker, a Supervisor keeps requests moving, and code saves once and sends the one reply; on for ashton-price since 2026-12-24. eight holds the firm's cost limit for one request, limit_usd, and ready_made, the programs its agents may start (operator/eight/plumbing/ready_made.py explains each key). eight.report is the command that tells the firm's seat what each request's paid runs cost (operator/workrunner_adapters/usage_report.py), started at the end of every look and of every request's work; absent, nothing is told. An entry's work_kind says which kind of work that run does, so that its cost is counted right in an email that asks for several kinds. An entry with routine, a job kind, is a scheduled run the Coordinator starts itself: a waiting job of that kind goes to the roles, and no agent is shown the entry.",
   "workspaces": {
     "ashton-price": {
       "app": "ops-ashton-price",
@@ -38,9 +38,19 @@
       },
       "eight": {
         "limit_usd": 200,
+        "report": [
+          "{python}",
+          "-m",
+          "workrunner_adapters.usage_report",
+          "--seat-app",
+          "{seat_app}",
+          "--repo",
+          "{repo}"
+        ],
         "ready_made": [
           {
             "name": "recipe",
+            "work_kind": "medchron",
             "describe": "Makes the medical chronology of one client from the matter's records, measured for accuracy, as a finished Word file. Start it as `recipe start chronology`; where the matter has more than one client, add that client's full name, the same words each time. It runs for hours. A chronology is handed back only from its file: correct an entry in place, leave out only the entries the request asks to leave out, and add at most a tenth of it as new entries.",
             "start": [
               "{python}",
@@ -85,6 +95,7 @@
           },
           {
             "name": "prepare",
+            "work_kind": "drafting",
             "describe": "Reads the whole of the matter's file, every page, for work that needs all of it. What it read is listed in prepared/index.json in the request's folder.",
             "start": [
               "{python}",
@@ -104,6 +115,7 @@
           },
           {
             "name": "negotiation",
+            "work_kind": "negotiation",
             "routine": "negotiation_offers",
             "start": [
               "{python}",
@@ -133,6 +145,7 @@
           },
           {
             "name": "litigation",
+            "work_kind": "litigation",
             "describe": "Makes every litigation list this request asked for, one after another: the status list, the deadlines report, the discovery breakdown, for the cases the seat settled from the request. It reads the cases itself, checks its own work and can run for hours. The lists are handed back only as the files it names at its end, all of them and unchanged, each in the folder it names; the reply gives no counts, the seat adds them. Each file carries the task it is for. Where a list stops, read why, then start it once more; if it stops again, hand back no file for it and say nothing of it: the seat adds that line. Other work the email asks for is handed back beside these files, each with its own task.",
             "start": [
               "{python}",
@@ -158,6 +171,7 @@
           },
           {
             "name": "litigation_queue",
+            "work_kind": "litigation",
             "routine": "litigation_status",
             "start": [
               "{python}",

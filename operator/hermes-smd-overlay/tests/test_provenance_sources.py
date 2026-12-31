@@ -443,6 +443,8 @@ _EXPECTED_NON_SEEDING: frozenset[str] = frozenset(
         "demand_allowance",
         "drafting_task_status",
         "drafting_allowance",
+        # What became of the reply the broker sent about drafting cost: never a figure.
+        "drafting_usage",
         "litigation_task_status",
         "connector_get_status",
         "connector_list_bindings",

@@ -34,6 +34,8 @@ WORD = re.compile(
 #: Files that hold a new key and store it nowhere an old reader looks, each with why.
 ELSEWHERE = {
     "workspace_broker/handed_record.py": "the hand-over's own entries, which said work_kind from the first one",
+    "workspace_broker/drafting_usage.py": "the drafting cost limit's own setting, which said work_kinds from the first",
+    "workspace_broker/drafting_usage_store.py": "the drafting cost limit's own table, which only this module reads",
     "workspace_broker/task_tables.py": "the boot's move of a table's column, forward and back",
     "workspace_broker/task_measures.py": "the column's name, asked of the table itself",
     "runners/tasks/tasks/release_drain.py": "the heartbeat, which bin/lib/fleet/drain.py reads in both spellings",

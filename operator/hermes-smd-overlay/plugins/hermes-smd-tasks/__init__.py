@@ -35,6 +35,7 @@ from . import (
     demand,
     document_fence,
     drafting,
+    drafting_usage,
     library_setup,
     litigation,
     negotiation,
@@ -385,7 +386,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
 WORK_KIND_TOOLS: dict[str, dict[str, Any]] = {
     "medchron": TOOLS,
     "demand": demand.TOOLS,
-    "drafting": {**drafting.TOOLS, **library_setup.TOOLS},
+    "drafting": {**drafting.TOOLS, **library_setup.TOOLS, **drafting_usage.TOOLS},
     "litigation": {**litigation.TOOLS, **staff_reassign.TOOLS},
     "negotiation": negotiation.TOOLS,
     # An SMD note is sent by the broker itself (note_send), with no model turn: no tools.
@@ -395,11 +396,12 @@ WORK_KIND_TOOLS: dict[str, dict[str, Any]] = {
 
 
 def tools_for(doc: dict[str, Any] | None) -> dict[str, Any]:
-    """The tools of every lane ``doc`` authors (ADR 0100), in lane order."""
+    """The tools of every lane ``doc`` authors (ADR 0100), in lane order; the two about a firm's
+    drafting cost only where it has a limit (``drafting_usage.for_seat``)."""
     tools: dict[str, Any] = {}
     for work_kind in capabilities.authored_lanes(doc):
         tools.update(WORK_KIND_TOOLS[work_kind])
-    return tools
+    return drafting_usage.for_seat(tools, doc)
 
 
 def register(ctx: Any) -> None:

@@ -54,6 +54,13 @@ def test_a_wildcard_entry_is_refused():
     assert parse_allowed({"_why": "x", "a": ["0.wire.1"]}) == {"a": ["0.wire.1"]}
 
 
+def test_a_name_added_inside_an_alphabetical_list_is_no_loss_and_one_gone_is():
+    keys = {"keys": ["admins", "scope", "users"]}
+    assert losses(keys, {"keys": ["admins", "limit", "scope", "users"]}) == []
+    assert losses(keys, {"keys": ["admins", "limit", "users"]}) == ["keys.1"]
+    assert losses({"steps": ["read", "draft"]}, {"steps": ["read", "check", "draft"]}) == ["steps.1"]
+
+
 def test_losses_report_what_the_new_side_drops_and_never_an_addition():
     """FALSIFIER for H4: a dropped step, key or list item, or a changed value,
     is a loss; a key or a trailing item only the new side has is not."""

@@ -11,7 +11,7 @@
  * and `daily_limit` (how many emails a day one listed sender who is not an
  * administrator is answered); anything else is refused, so a misspelled
  * switch cannot read as off while the file says on. Mirrors the overlay's
- * `bootstrap/validate.py` `_validate_sender_enrollment`.
+ * `bootstrap/sender_enrollment_rules.py`.
  */
 
 import { isPlainObject } from './helpers'

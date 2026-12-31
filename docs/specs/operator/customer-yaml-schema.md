@@ -319,6 +319,24 @@ Field rules:
 - **Whole-block fail-closed:** the on-box resolver (`shared/send_policy.resolve_send_policy`) resolves the ENTIRE block to platform defaults on any fault — including dropping an authored `internal_exempt`. A typo can only ever tighten a seat, never loosen it. This validator surfaces the same faults at authoring time so the silent tightening never happens unnoticed.
 - Materialization is runtime live-read (`CustomerConfig.send_policy` → `RateLimiter.check` in the overlay), not a `translate.py` step — see `operator/contracts/customer-yaml-blocks.yaml` (`send_policy`).
 
+## Drafting cost limit
+
+```yaml
+drafting_cost_limit: # OPTIONAL; absent is no limit
+  per_cycle_usd: 1000 # new drafting waits for the firm's yes at this total
+  tell_at_usd: 800 # the firm's administrators are told once; never above per_cycle_usd
+  ask_step_usd: 200 # how much more the email at the amount asks for
+  work_kinds: [medchron, demand, drafting] # one or more declared kinds of work
+  copy_to: [team@smd.services] # OPTIONAL; copied on both emails
+```
+
+What a firm has agreed to pay for drafting in one billing cycle. Being built: no seat authors it. The figures above are examples.
+
+- **Every amount is a number above zero.** A quoted figure, a missing one or an empty block is refused by both validators. The reader is `settings_of` in `operator/workspace_broker/drafting_usage.py`; `operator/tests/test_drafting_cost_limit_setting.py` checks that it reads every block they accept.
+- **The cycle is the firm's one billing cycle,** `chronology_package_cycle_anchor_day` on the chronology skill's settings, read as every other cycle count on the seat reads it. Both validators refuse the block when that day is missing or not a whole number, or when the skill is off: the calendar month would bill the wrong days. Quote `chronology_package_cycle_effective_from`; the seat cannot read an unquoted date.
+- **Turning it on takes two steps.** Publish the block, then restart the gateway once in a quiet moment: the tools that take the firm's yes are chosen when the gateway starts. A changed amount needs only the publish.
+- **`limits: mode: proceed` does not lift it.**
+
 ## Logic in code: the per-seat switches (ADR 0104)
 
 ```yaml

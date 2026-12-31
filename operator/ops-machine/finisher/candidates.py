@@ -429,7 +429,10 @@ def handovers(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[t
     """(row id, ``as_asked``, ``handover``, keys) for each open hand-over row of a listed reason that is FIRST in its
     thread, oldest first. A later email's row in the same thread (``conversation_id``) waits until every row
     ahead of it there has ended (delivered, or back with SMD): one thread is worked one row at a time, and a
-    row whose thread the seat has not resolved yet is not offered (the seat's sweep fills it)."""
+    row whose thread the seat has not resolved yet is not offered (the seat's sweep fills it).
+
+    A row the seat holds for the firm's yes (``hold_at``) blocks no other, and is offered itself, so it is read again
+    once it may go. A row already being worked (``claimed_at``) goes before one that was held ahead of it."""
     if not reasons:
         return []
     rows = sorted(
@@ -437,7 +440,7 @@ def handovers(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[t
         key=lambda r: (str(r.get("created_at") or ""), str(r.get("id"))),
     )
     first: dict[str, str] = {}
-    for r in rows:
+    for r in sorted((r for r in rows if not r.get("hold_at")), key=lambda r: not r.get("claimed_at")):
         thread = str(r.get("conversation_id") or "")
         if thread:
             first.setdefault(thread, str(r.get("id")))
@@ -447,7 +450,7 @@ def handovers(owed: Iterable[dict[str, Any]], reasons: frozenset[str]) -> list[t
         if r.get("reason") in reasons
         and ULID.match(str(r.get("id") or ""))
         and r.get("conversation_id")
-        and first.get(str(r["conversation_id"])) == str(r["id"])
+        and (r.get("hold_at") or first.get(str(r["conversation_id"])) == str(r["id"]))
     ]
 
 
