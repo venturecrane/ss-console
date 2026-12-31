@@ -8,9 +8,9 @@ from datetime import datetime, timedelta, timezone
 
 from bin.lib import work_health as wh
 from bin.lib import work_health_mail as mail
+from bin.lib import work_health_could_not as could_not
 from bin.lib import work_health_owed as owed_wh
 from bin.lib import work_health_proof as proof
-from bin.lib import work_health_sources as src
 
 UTC = timezone.utc
 NOW = datetime(2026, 11, 19, 18, 0, tzinfo=UTC)
@@ -47,7 +47,7 @@ def _all(rows: list[dict], closed=None) -> list[wh.Item]:
     """Every reader the hourly run applies that could see these rows."""
     return (
         wh.request_items(SEAT, rows, CFG, NOW, closed)
-        + src.could_not_items(SEAT, rows, CFG, NOW, closed)
+        + could_not.could_not_items(SEAT, rows, CFG, NOW, closed)
         + proof.delivery_proof_items(SEAT, rows, CFG, NOW, closed)
         + owed_wh.smd_owed_items(SEAT, rows, CFG, NOW, closed)
     )

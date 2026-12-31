@@ -50,6 +50,7 @@ from bin.lib import work_health_auth as auth
 from bin.lib import work_health_boot as boot
 from bin.lib import work_health_keeper as keeper_wh
 from bin.lib import work_health_mail as mail
+from bin.lib import work_health_could_not as could_not
 from bin.lib import work_health_owed as owed_wh
 from bin.lib import work_health_page_store as page_store_wh
 from bin.lib import work_health_proof as proof_wh
@@ -322,7 +323,7 @@ def _operator_items(
     open_owed = owed_wh.read_open_owed(slug)
     items = wh.request_items(slug, rows, cfg, now, closed)
     finished = (open_owed or {}).get("finished")
-    items += src.could_not_items(slug, rows, cfg, now, closed, owed_wh.owed_refs(open_owed), finished)
+    items += could_not.could_not_items(slug, rows, cfg, now, closed, owed_wh.owed_refs(open_owed), finished)
     paused = slug in paused_wh.seats(console.status)
     tasks = wh.job_items(slug, rows, cfg, now, closed, console.lane_holds.get(slug))
     items += paused_wh.jobs(tasks, console.status.get(slug) or {}, cfg, now)

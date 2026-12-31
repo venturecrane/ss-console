@@ -23,6 +23,7 @@ from bin.lib import work_health as wh
 from bin.lib import work_health_auth as auth
 from bin.lib import work_health_mail as mail
 from bin.lib import work_health_proof as proof
+from bin.lib import work_health_could_not as could_not
 from bin.lib import work_health_sources as src
 
 _BIN = Path(__file__).resolve().parents[1]
@@ -1373,7 +1374,7 @@ def test_a_could_not_reply_stays_listed_after_later_replies():
     """FALSIFIER: clear it on a later REPLY_SENT (the shortfall line's
     ``answered_after``) and the acknowledgment-shaped reply, or the next answer
     to anyone, would drop the request SMD owes."""
-    items = src.could_not_items(SEAT, _declined(), CFG, NOW)
+    items = could_not.could_not_items(SEAT, _declined(), CFG, NOW)
     assert _kinds(items) == ["could_not"]
     assert wh.card_id(VID) in items[0].what and "cannot_complete" in items[0].what
     # The request itself is answered, so it is not also a no-reply line.
@@ -1383,7 +1384,7 @@ def test_a_could_not_reply_stays_listed_after_later_replies():
 def test_a_could_not_request_stays_listed_after_a_workspace_delivery():
     """A delivery can leave part of the request not made, and its record does not say which."""
     rows = [*_declined(), _bound_reply(NOW - timedelta(minutes=5))]
-    assert _kinds(src.could_not_items(SEAT, rows, CFG, NOW)) == ["could_not"]
+    assert _kinds(could_not.could_not_items(SEAT, rows, CFG, NOW)) == ["could_not"]
 
 
 @pytest.mark.parametrize("minutes, kinds", [(2, []), (0, ["could_not"])])
@@ -1392,22 +1393,22 @@ def test_a_request_the_seat_names_finished_after_the_last_could_not_drops_off(mi
     (said,) = [ts for ts, r in src.stamped(_declined()) if src.meta(r).get("could_not")]
     again = _row("REPLY_SENT", said + timedelta(minutes=1), in_reply_to=VID, could_not="cannot_complete")
     ended = {VID: (said + timedelta(minutes=minutes)).isoformat()}
-    assert _kinds(src.could_not_items(SEAT, [*_declined(), again], CFG, NOW, finished=ended)) == kinds
+    assert _kinds(could_not.could_not_items(SEAT, [*_declined(), again], CFG, NOW, finished=ended)) == kinds
 
 
 def test_a_could_not_request_is_emailed_new_once_then_carried():
-    items = src.could_not_items(SEAT, _declined(), CFG, NOW)
+    items = could_not.could_not_items(SEAT, _declined(), CFG, NOW)
     new, still, state = mail.split_new(items, None, NOW - timedelta(hours=4), NOW)
     assert [i.kind for i in new] == ["could_not"] and still == []
     later = NOW + timedelta(hours=1)
-    again = src.could_not_items(SEAT, _declined(), CFG, later)
+    again = could_not.could_not_items(SEAT, _declined(), CFG, later)
     new2, still2, _ = mail.split_new(again, mail.dump_state(state), NOW, later)
     assert new2 == [] and [i.kind for i in still2] == ["could_not"]
 
 
 def test_a_could_not_request_smd_closed_drops_off():
     closed = {(SEAT, wh.card_id(VID))}
-    assert src.could_not_items(SEAT, _declined(), CFG, NOW, closed) == []
+    assert could_not.could_not_items(SEAT, _declined(), CFG, NOW, closed) == []
 
 
 def test_a_could_not_reply_to_smds_own_address_is_not_listed():
@@ -1424,7 +1425,7 @@ def test_a_could_not_reply_to_smds_own_address_is_not_listed():
             recipient="team@smd.services",
         ),
     ]
-    assert src.could_not_items(SEAT, rows, CFG, NOW) == []
+    assert could_not.could_not_items(SEAT, rows, CFG, NOW) == []
     rows[1] = _row(
         "REPLY_SENT",
         at + timedelta(minutes=1),
@@ -1432,12 +1433,12 @@ def test_a_could_not_reply_to_smds_own_address_is_not_listed():
         could_not="cannot_complete",
         recipient="pat@firm.example",
     )
-    assert _kinds(src.could_not_items(SEAT, rows, CFG, NOW)) == ["could_not"]
+    assert _kinds(could_not.could_not_items(SEAT, rows, CFG, NOW)) == ["could_not"]
 
 
 def test_a_reply_that_did_answer_is_not_listed():
     rows = [_inbound(NOW - timedelta(hours=1)), _row("REPLY_SENT", NOW - timedelta(minutes=59), in_reply_to=VID)]
-    assert src.could_not_items(SEAT, rows, CFG, NOW) == []
+    assert could_not.could_not_items(SEAT, rows, CFG, NOW) == []
 
 
 def test_the_could_not_shortfall_is_not_listed_twice():
