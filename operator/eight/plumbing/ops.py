@@ -39,49 +39,14 @@ def handover_row(seat: Seat, *, owed_id: str) -> Answer:
     return got
 
 
-def answer_thread(seat: Seat, *, request_ref: str, since: str) -> Answer:
-    return _ask(seat, "answer_thread", request_ref=request_ref, since=since)
-
-
-def answer_file(seat: Seat, *, graph_message_id: str, attachment_id: str, dest: str) -> Answer:
-    return _ask(seat, "answer_file", graph_message_id=graph_message_id, attachment_id=attachment_id, dest=dest)
-
-
-def handover_matter(seat: Seat, *, owed_id: str, number: str, id: str) -> Answer:
-    return _ask(seat, "handover_matter", owed_id=owed_id, number=number, id=id)
-
-
-def handover_answered(seat: Seat, *, owed_id: str, reclaim: bool = False) -> Answer:
-    return _ask(seat, "handover_answered", owed_id=owed_id, **({"reclaim": True} if reclaim else {}))
-
-
-def handover_stage(seat: Seat, *, owed_id: str, tasks: list[str] | None = None) -> Answer:
-    return _ask(seat, "handover_stage", owed_id=owed_id, **({"tasks": tasks} if tasks else {}))
-
-
-def handover_prefer(
-    seat: Seat, *, owed_id: str, quote: str | list[str], kind: str, signer: str, about: str = "wording"
-) -> Answer:
-    return _ask(seat, "handover_prefer", owed_id=owed_id, quote=quote, kind=kind, signer=signer, about=about)
-
-
-def pull_files(seat: Seat, *, matter_id: str, files: dict[str, str], dest: str, partial: bool = False) -> Answer:
-    more = {"partial": True} if partial else {}
-    return _ask(seat, "pull_files", matter_id=matter_id, files=files, dest=dest, **more)
-
-
-def make_folder(seat: Seat, *, matter_id: str, name: str, parent_id: str = "") -> Answer:
-    return _ask(seat, "make_folder", matter_id=matter_id, name=name, parent_id=parent_id)
-
-
+handover_answered, handover_stage = partial(_ask, op="handover_answered"), partial(_ask, op="handover_stage")
+handover_attach, handover_deliver = partial(_ask, op="handover_attach"), partial(_ask, op="handover_deliver")
+handover_prefer, handover_matter = partial(_ask, op="handover_prefer"), partial(_ask, op="handover_matter")
+pull_files, make_folder = partial(_ask, op="pull_files"), partial(_ask, op="make_folder")
 send_file, send_version = partial(_ask, op="send_file"), partial(_ask, op="send_version")
 matter_listing, matter_folders = partial(_ask, op="matter_listing"), partial(_ask, op="matter_folders")
 cases, responsible_attorney = partial(_ask, op="cases"), partial(_ask, op="responsible_attorney")
 firm_files, working_notes = partial(_ask, op="firm_files"), partial(_ask, op="working_notes")
 person_ways, handover_mail, read_sha = (partial(_ask, op=op) for op in ("person_ways", "handover_mail", "read_sha"))
-page_readings = partial(_ask, op="page_readings")
-handover_attach, handover_deliver = partial(_ask, op="handover_attach"), partial(_ask, op="handover_deliver")
-
-
-def library(seat: Seat, *, kind: str, dest: str) -> Answer:
-    return _ask(seat, "library", kind=kind, dest=dest)
+answer_thread, answer_file = partial(_ask, op="answer_thread"), partial(_ask, op="answer_file")
+library, page_readings, usage_report = (partial(_ask, op=op) for op in ("library", "page_readings", "usage_report"))

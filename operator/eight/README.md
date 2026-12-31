@@ -41,7 +41,9 @@ words without the papers.
 
 Code, not an agent. One record per request. Takes the request from the Operator
 Agent, starts the Lead, and passes work from each role to the next in the order
-below. Holds the cost limit. Saves the finished work and sends the reply. If
+below. Holds the cost limit, which is each request's own; a client's agreed amount
+for drafting in a billing cycle (`drafting_cost_limit` in its settings) is kept by
+the seat, and is being built. Saves the finished work and sends the reply. If
 the request cannot be finished it says so to SMD; it never leaves a request
 silent.
 
@@ -52,11 +54,18 @@ seat replies if anyone is owed one. It is over when the seat says the run was
 delivered or failed. A failed one is not told to SMD from here: the seat has its
 ending.
 
+When it ends, and at each look of the Supervisor, the seat is told what each
+request's paid runs cost and which step each belonged to; nothing waits for that.
+
 ## 2. Lead (pages/lead.md)
 
 Reads the request and the client's file and writes the plan: what is being
 asked for, for whom, which Library papers to start from, which of the client's
 Standards apply, and what the Worker must gather.
+
+A request that needs papers an earlier open request is still making or changing
+waits for that one to end, and is planned from the file as it was left. The Lead
+says so (`LEAD: AFTER`); code waits, and only for one that came before.
 
 ## 3. Worker (pages/worker.md)
 

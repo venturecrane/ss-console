@@ -7506,6 +7506,29 @@
           "job_id": "<ULID1>"
         }
       }
+    ],
+    "usage_report": [
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "usage_report takes a list of requests",
+          "ok": false
+        },
+        "request": {
+          "action": "usage_report"
+        }
+      },
+      {
+        "reply": {
+          "error": "ValueError",
+          "message": "usage_report takes a list of requests",
+          "ok": false
+        },
+        "request": {
+          "action": "usage_report",
+          "job_id": "<ULID1>"
+        }
+      }
     ]
   },
   "verbs": {
@@ -9658,6 +9681,24 @@
           "job_id": "str",
           "kind": "str"
         },
+        {
+          "action": "str",
+          "job_id": "str"
+        },
+        {
+          "action": "str"
+        }
+      ]
+    },
+    "usage_report": {
+      "replies": [
+        {
+          "error": "str",
+          "message": "str",
+          "ok": "bool"
+        }
+      ],
+      "requests": [
         {
           "action": "str",
           "job_id": "str"

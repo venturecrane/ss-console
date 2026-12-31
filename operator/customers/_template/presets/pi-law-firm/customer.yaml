@@ -294,6 +294,19 @@ escalation:
 #     inbound_daily_cap: 200       # verified webhook wakes routed per UTC day;
 #                                  # overflow is parked (202 + audit, no wake)
 
+# ---- DRAFTING COST LIMIT (optional) ----
+# Only for a firm that has agreed in writing to pay for drafting at its AI cost up
+# to an amount each billing cycle. Leave it out otherwise: absent is no limit. The
+# cycle is the firm's one billing cycle, and the block is refused without it: the
+# chronology skill, on, with chronology_package_cycle_anchor_day set.
+# The figures below are examples; the amounts are the firm's agreement.
+# drafting_cost_limit:
+#   per_cycle_usd: 1000          # new drafting waits for the firm's yes at this total
+#   tell_at_usd: 800             # its administrators are told once at this total
+#   ask_step_usd: 200            # how much more the email at the amount asks for
+#   work_kinds: [medchron, demand, drafting]
+#   copy_to: ['team@smd.services'] # optional: copied on both emails
+
 # ---- SELF-INITIATION (ss#2220; optional) ----
 # The seat's authored initiation sequence: the acts one Operator-admin request
 # ("initialize yourself") runs, in order, via the operator-self-initiation

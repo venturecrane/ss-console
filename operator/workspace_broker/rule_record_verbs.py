@@ -200,8 +200,10 @@ def _digest(p: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(fields, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
-def preview(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
-    """Every check, fresh. Writes nothing. Raises ``RecordRefused`` or
+def preview(
+    broker: BrokerContext, request: dict[str, Any], read: tuple[dict[str, str], str] | None = None
+) -> dict[str, Any]:
+    """Every check, fresh (``read``: :func:`_evidence`, when this same call has read it). Writes nothing. Raises ``RecordRefused`` or
     ``EstablishmentValidationError``; a mailbox that cannot be read raises its
     transport error (nothing was decided)."""
     sender = require_address(request.get("sender"), "sender")
@@ -213,7 +215,7 @@ def preview(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(subject_raw, dict):
         raise RecordRefused("subject must be {output_class, property, doc_kinds[, attorney, set_types]}")
     subject = firm_subject(subject_raw)
-    email, own = _evidence(broker, sender, str(request.get("message_id") or "").strip())
+    email, own = read or _evidence(broker, sender, str(request.get("message_id") or "").strip())
     pieces = pieces_of(own, request.get("text"))
     p = {
         "sender": sender,

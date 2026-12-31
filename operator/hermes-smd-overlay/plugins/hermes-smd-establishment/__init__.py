@@ -1169,7 +1169,7 @@ _PERSON_POSSESSION_CONFIRMED_NOTE = (
 )
 
 
-def _broker_request(payload: dict[str, Any]) -> dict[str, Any]:
+def _broker_request(payload: dict[str, Any], timeout: float = _TIMEOUT_SECONDS) -> dict[str, Any]:
     """One request/response over the broker's unix socket, verdict verbatim.
 
     Deliberately NOT ``shared.workspace_broker.request``: that helper raises on
@@ -1186,9 +1186,7 @@ def _broker_request(payload: dict[str, Any]) -> dict[str, Any]:
     # six-byte escape, and the frame ceiling is the real per-document limit.
     # test_request_is_serialized_without_ascii_escaping pins it. This client has
     # always raised on a string with no UTF-8 form, and still does.
-    raw = broker_socket.request(
-        socket_path, payload, timeout=_TIMEOUT_SECONDS, lone_surrogates="raise"
-    )
+    raw = broker_socket.request(socket_path, payload, timeout=timeout, lone_surrogates="raise")
     return json.loads(raw.decode("utf-8"))
 
 
@@ -1343,7 +1341,7 @@ def _submit(args: dict[str, Any], **_: Any) -> str:
 
 def _propose(args: dict[str, Any], **kwargs: Any) -> str:
     """Record a standing rule in this turn (:mod:`shared.stated_rules`)."""
-    return rules_by_hand.propose_tool(args, kwargs, _ADMIN_STASH, _broker_request)
+    return rules_by_hand.propose_tool(args, kwargs, _ADMIN_STASH, stated_tools.ask)
 
 
 def _status(args: dict[str, Any], **_: Any) -> str:

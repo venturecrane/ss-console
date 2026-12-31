@@ -1,16 +1,14 @@
 /**
  * The allowance window: a billing cycle, or the calendar month when no cycle is
- * authored (ss#2618). The TypeScript half of a three-way agreement.
+ * authored (ss#2618). The TypeScript half of a two-way agreement.
  *
  * This is a PORT of `operator/workspace_broker/cycle_window.py`, and the two are
  * held together by `operator/contracts/cycle_window_fixture.json`, whose sha256
- * is pinned on every side. The third implementation is the laptop pipeline in
- * the private engagements repo.
+ * is pinned on both sides.
  *
- * Before 2026-09-11 all three keyed on `created_at[:7]`, and the laptop derived
- * that prefix from local time while the seat used UTC — so two of the three
- * already disagreed about when a period began. One algorithm, one fixture, three
- * pins, is the answer to that.
+ * Before 2026-09-11 a third, a laptop pipeline since retired, took its month from
+ * local time while the seat used UTC, so the two already disagreed about when a
+ * period began. One algorithm, one fixture, a pin on each side, is the answer.
  *
  * THE RULE (Stripe's own): a cycle starts on the anchor day, clamped to the last
  * day of a short month, and RETURNS to the anchor day afterwards — Jan 31 → Feb

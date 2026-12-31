@@ -72,7 +72,8 @@ Do this:
     asked about, the reply says so.
 13. Before handing back, turn each document into pages and look at them:
     nothing cut off, no table broken. On numbered paper, each line a rule puts on
-    a line of its own prints level with a number, not between two.
+    a line of its own prints level with a number, not between two, and a part
+    whose line a rule names starts level with that number.
 14. If the person states a lasting preference ("always", "from now on", "we do
     these as"), follow it. If they are the one who signs, also list it under
     "preferences" in the hand-back, from their own message, never a forwarded
@@ -134,6 +135,7 @@ One JSON file. New documents:
       "path": "<full path>",
       "name": "<name to save it under>",
       "folder_name": "<folder>",
+      "kind": "<the Library's kind this document is>",
       "task": "<its id>"
     }
   ],
@@ -142,7 +144,7 @@ One JSON file. New documents:
 ```
 
 - A new version of a document already on the matter is "form": "revision", and
-  its file `{"path": "<full path>", "file_id": "<its id>", "task": "<its id>"}`,
+  its file `{"path": "<full path>", "file_id": "<its id>", "kind": "<its kind>", "task": "<its id>"}`,
   made in your own copy of the one `fetch` gave you, never in that one itself.
 - A reply with no new document is "form": "answer" and no files. Nothing made at
   all is new_document with no files, never answer.

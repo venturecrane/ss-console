@@ -203,6 +203,7 @@ COLUMNS = {
     "claimed_at": "ALTER TABLE smd_owed ADD COLUMN claimed_at TEXT NOT NULL DEFAULT ''",
     # When the workspace staged its finished result for SMD's check (``handover_settle.stage``).
     "staged_at": "ALTER TABLE smd_owed ADD COLUMN staged_at TEXT NOT NULL DEFAULT ''",
+    "hold_at": "ALTER TABLE smd_owed ADD COLUMN hold_at TEXT NOT NULL DEFAULT ''",
 }
 INDEX_SQL = "CREATE UNIQUE INDEX IF NOT EXISTS smd_owed_handover_email ON smd_owed (request_ref) WHERE reason != ''"
 _STAMP = "%Y-%m-%dT%H:%M:%S."
@@ -320,14 +321,14 @@ def _stamp(dt: datetime) -> str:
     return dt.strftime(_STAMP) + f"{dt.microsecond // 1000:03d}Z"
 
 
-def held_for(conn: sqlite3.Connection, request_ref: str, internal: frozenset[str]) -> str:
+def held_for(conn: sqlite3.Connection, request_ref: str, rules: frozenset[str]) -> str:
     """``handed`` when the email already has a hand-over row (any state), ``owed`` when SMD owes it
-    by hand (an open row, SMD's own rule tasks aside), else "". A row the seat answered itself holds nothing:
+    by hand (an open row, one about a rule it states aside), else "". A row the seat answered itself holds nothing:
     its reason is emptied at its close (``seat_note.answered``), which also takes it out of :data:`INDEX_SQL`."""
     if conn.execute("SELECT 1 FROM smd_owed WHERE request_ref=? AND reason != '' LIMIT 1", (request_ref,)).fetchone():
         return "handed"
     kinds = conn.execute("SELECT kind FROM smd_owed WHERE request_ref=? AND closed_at IS NULL", (request_ref,))
-    return "owed" if any(r[0] not in internal for r in kinds) else ""
+    return "owed" if any(r[0] not in rules for r in kinds) else ""
 
 
 def filed(row: Mapping[str, Any]) -> bool:
@@ -437,7 +438,10 @@ def sweep(db_path: str, append: Callable[[dict[str, Any]], Any] | None, now: dat
     late = [
         str(r["id"])
         for r in rows
-        if r.get("taker") == TAKER_WORKSPACE and r.get("deadline_at") and str(r["deadline_at"]) <= due
+        if r.get("taker") == TAKER_WORKSPACE
+        and r.get("deadline_at")
+        and str(r["deadline_at"]) <= due
+        and not r.get("hold_at")  # it waits on the firm's yes, and its deadline starts when it is released
     ]
     return [owed_id for owed_id in late if end_could_not(db_path, append, owed_id, "deadline")]
 
@@ -456,6 +460,9 @@ def sweep_verb(
             handover_mail.fill(broker.audit_db_path, handover_mail.resolver(broker.msgraph))
         except Exception:  # never stops the clock: the ids are filled on a later sweep
             logger.exception("handover: the request ids could not be filled")
+    from . import drafting_usage_mail
+
+    drafting_usage_mail.tick(broker)
     _ops_reconcile(broker)
     return {"ok": True, "ended": sweep(broker.audit_db_path, ledger.append if ledger is not None else None)}
 

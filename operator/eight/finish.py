@@ -50,7 +50,7 @@ class Route:
 You run from the checkout {repo}. The request is laid out in {home}/inputs/request/.
 Your reach into the client's file, the conversation, the Document Library and the client's Standards is one command, eight.tool:
   cd {repo}/operator && runners/jobs/.venv/bin/python -m eight.tool <verb> {row}
-Its verbs are thread, new, related, cases, matter, list, fetch, read, save, library and ready, each explained at the top
+Its verbs are thread, related, cases, matter, list, fetch, read, save, library and ready, each explained at the top
 of {repo}/operator/eight/tool.py. Start with `thread {row}`, the whole conversation as it is now. `library {row}` names
 the Library's kinds, and `library {row} <kind> --for "<person>"` lays one out for the person who signs. `ready {row}`
 names the ready-made runs there are, and where your page or a tool says `recipe` or `prepare` it means the run of that
@@ -143,8 +143,8 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
         else:
             self._nothing_new(row)
             plan = self._readied(row)
-            ids = self.rec.state.get("tasks", []) if "tasks" in row.supports else []
-            if (got := ops.handover_stage(self.seat, owed_id=owed, tasks=ids)).get("error") == "new_task":
+            ids = {"tasks": self.rec.state.get("tasks", [])} if "tasks" in row.supports else {}
+            if (got := ops.handover_stage(self.seat, owed_id=owed, **ids)).get("error") == "new_task":
                 raise Stop(NEW_EMAIL)  # one was put on the request since: the Lead has not read it
             asked(got)  # from here the seat puts nothing more on it and lets nobody set another matter
             if any(t["matter_id"] != was["matter_id"] for t, was in zip(self._row().raw["tasks"], row.raw["tasks"])):

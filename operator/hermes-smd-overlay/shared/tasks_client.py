@@ -119,6 +119,12 @@ class TasksBrokerClient:
         from them recorded (ss-console library_setup_choose.py)."""
         return self._save({"action": "library_setup_choose", "envelope": envelope})
 
+    # -- a firm's drafting cost limit (ss-console operator/workspace_broker/drafting_usage_verbs.py) --
+    def drafting_usage(self, action: str, values: dict[str, Any]) -> dict[str, Any]:
+        """``drafting_usage_read`` or ``drafting_usage_approve``: the broker answers the email itself.
+        ``outcome`` and ``sent``, never a figure."""
+        return self._save({"action": action, **values})
+
     # -- the litigation status job (ss-console operator/workspace_broker/litigation_verbs.py) --
     def litigation_submit(self, envelope: dict[str, Any]) -> dict[str, Any]:
         """``accepted`` with a ``job_id``, or ``accepted: False`` with a ``reason``."""

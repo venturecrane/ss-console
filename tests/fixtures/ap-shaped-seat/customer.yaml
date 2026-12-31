@@ -666,7 +666,7 @@ personas:
       # draft delivered internally for attorney review; never served, filed, or
       # sent outside the firm by the Operator. Discipline + ten evidence-derived
       # gates: operator/templates/drafting/drafting-discipline.md (prove-out:
-      # venturecrane/engagements ashton-price/prove-out/EVIDENCE.md). No draft
+      # archive: ashton-price/prove-out/EVIDENCE.md). No draft
       # surfaces without passing drafting_gate_check.py (execution point per the
       # discipline doc — code_execution stays refused on this seat).
       # STAGING REHEARSAL SEAT: this authoring is ours, for the fixture
@@ -1425,3 +1425,12 @@ matter_file_delivery:
 # as every switch is proven on the pilot before a client seat.
 logic_in_code:
   library_setup: enforce
+
+# ---- DRAFTING COST LIMIT ----
+# Invented figures. No live seat's amount is copied here.
+drafting_cost_limit:
+  per_cycle_usd: 1000
+  tell_at_usd: 800
+  ask_step_usd: 200
+  work_kinds: [medchron, demand, drafting]
+  copy_to: [team@smd.services]
