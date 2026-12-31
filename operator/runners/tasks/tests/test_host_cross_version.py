@@ -147,7 +147,8 @@ class CrossRun(Run):
     def _start(self, worker: tuple[str, Path]) -> None:
         env = {**os.environ, "PYTHONPATH": _pythonpath(worker[1]), "PYTHONDONTWRITEBYTECODE": "1"}
         self.proc = subprocess.Popen(  # noqa: S603 - this tree's own worker, over a fixed argv
-            [sys.executable, "-c", BOOT, str(self._python(worker[1])), str(worker[1] / WORKER.relative_to(NEW))],
+            # -P: never the folder it is started from, whose ``tasks`` would come before the version it is asked to run.
+            [sys.executable, "-P", "-c", BOOT, str(self._python(worker[1])), str(worker[1] / WORKER.relative_to(NEW))],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             text=True,

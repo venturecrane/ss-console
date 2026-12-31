@@ -58,6 +58,9 @@ SPARED = ("scripts/rename/", "docs/", "operator/runners/jobs/", "operator/eight/
           "operator/workrunner_adapters/")  # fmt: skip
 
 
+DEFINES = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)
+
+
 def new_name(name: str) -> str:
     if name.startswith("test_") and name not in SETTLED:
         return f"test_{new_name(name[5:])}"
@@ -107,10 +110,12 @@ class Tree:
             self.meanings |= {path: self.meanings[now] for now in [_today(path)] if now in self.meanings}
         self._changes: dict[str, dict[str, str]] = {}
         self.outside: dict[str, set[str]] = {}
+        self.says: set[str] = set()  # every name some file of ours defines, whatever its word
         ours: set[str] = set()
         for path, text in self.files.items():
             self.outside[path], defined = words.outside_and_defined(text, self.modules)
             meaning = self.meanings.get(path, (set(), set()))
+            self.says |= defined
             if path not in self.held:
                 ours |= {name for name in defined if not words.means_other(name, meaning)}
         self.ours = ours | self.modules
@@ -119,13 +124,16 @@ class Tree:
         self.given: dict[str, dict[str, str]] = {}  # each parameter that every function of the name changed
         self.takes: dict[str, list[tuple[set[str], bool]]] = collections.defaultdict(list)
         changed: dict[str, list[tuple[set[str], dict[str, str]]]] = collections.defaultdict(list)
+        for text in self.files.values():
+            for node in ast.walk(ast.parse(text)):
+                if isinstance(node, DEFINES):
+                    self.takes[node.name].append(_fields(node) if isinstance(node, ast.ClassDef) else _parameters(node))
         for path, text in self.files.items():
             change = self.changes(path)
             kept = {n for n in words.WORD.findall(text) if words.HIT.search(n)} - set(change)
             for node in ast.walk(ast.parse(text)):
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                    named, anything = _fields(node) if isinstance(node, ast.ClassDef) else _parameters(node)
-                    self.takes[node.name].append((named, anything))
+                if isinstance(node, DEFINES):
+                    named, _anything = _fields(node) if isinstance(node, ast.ClassDef) else _parameters(node)
                     changed[node.name].append((named, change))
                     self.left[node.name] = self.left.get(node.name, named & kept) & kept
 
@@ -152,7 +160,7 @@ class Tree:
         if path in self.held or words.GENERATED.search(text[:600]):
             return {}
         meaning = self.meanings.get(path, (set(), set()))
-        out, tokens = {}, words.tokens(text)
+        out, tokens, ours = {}, words.tokens(text), self.ours | self.late(path)
         refers = words.references(text)  # ``setattr(x, "name")``: a file may say the name nowhere else
         said = [t.string for t in tokens if t.type == tokenize.NAME]
         said += [w for t in tokens if t.type == tokenize.STRING and t.start in refers for w in re.findall(r"\w+", t.string)]
@@ -160,13 +168,29 @@ class Tree:
             if not words.HIT.search(name):
                 continue
             new = new_name(name)
-            if new == name or name not in self.ours or name in self.outside[path] or name in FROZEN_SAYS:
+            if new == name or name not in ours or name in self.outside[path] or name in FROZEN_SAYS:
                 continue
             if not words.means_other(name, meaning):
                 out[name] = new
         if "lanes" in out and re.search(r"\bimport .*\blanes\b|\bfrom (tasks)?\.lanes\b", text):
             out["lanes"] = MODULES["operator/runners/tasks/tasks/lanes.py"]
         return out
+
+    def late(self, path: str) -> set[str]:
+        """Old names in code merged after their definition took its new one (``item.job``, whose field is ``task`` now):
+        no file defines them any more, and one defines what each would be called."""
+        found = set()
+        for node in ast.walk(ast.parse(self.files[path])):
+            name = getattr(node, "id", "") or getattr(node, "attr", "")
+            if isinstance(node, ast.Call):
+                called = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+                takes = self.takes.get(called, [])
+                found |= {k.arg for k in node.keywords if k.arg and takes and words.HIT.search(k.arg)
+                          and any(new_name(k.arg) in named for named, _anything in takes)
+                          and not any(k.arg in named or anything for named, anything in takes)}  # fmt: skip
+            elif isinstance(node, (ast.Name, ast.Attribute)) and words.HIT.search(name) and new_name(name) in self.says:
+                found.add(name)
+        return found - self.ours
 
     def clashes(self) -> list[str]:
         """Where a new name is already used for something else in the same function: settled by hand first."""
@@ -285,6 +309,7 @@ HEARS_BOTH = {
     "test_a_paused_task_said_in_the_names_before_is_the_same_task",
     "test_a_request_the_seat_stored_under_the_names_before_is_billed_the_same",
     "test_a_task_anchor_is_heard_by_either_name", "test_a_wake_queued_before_the_restart_is_answered_once_whichever_way_it_was_worded",
+    "test_a_state_file_the_release_before_wrote_still_knows_a_reported_item",
     "test_a_watch_the_release_before_armed_asks_the_broker_in_this_ones_words", "test_an_index_says_the_name_its_table_has",
 }  # fmt: skip
 #: Files that say a name both ways because hearing both is their work: the pairs themselves, and what proves them.

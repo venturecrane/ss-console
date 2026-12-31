@@ -416,6 +416,26 @@ def test_a_version_one_state_file_is_still_read():
     assert plan.new == [] and plan.state["version"] == mail.STATE_VERSION
 
 
+def test_a_state_file_the_release_before_wrote_still_knows_a_reported_item():
+    """The saved file holds a hash of each item's key and no name. A key that took its new words would match none of
+    the hashes already saved, and every open item would be mailed to SMD a second time after the release. So the keys
+    are spelled out here as the release before the rename wrote them, from a Record in that release's own names."""
+    failed = NOW - timedelta(hours=5)
+    task_id = "01KA0000000000000000000000"
+    ended = {"job_id": task_id, "lane": "drafting", "reason": "source_unread"}
+    rows = [
+        _row("DRAFTING_JOB_SUBMITTED", failed - timedelta(hours=1), **ended),
+        _row("DRAFTING_JOB_FAILED", failed, **ended),
+    ]
+    items = wh.task_items(SEAT, rows, CFG, NOW, revoked=set())
+    was = mail.state_key(f"example-firm|job_failed|drafting:{task_id}:FAILED:2")
+    seen = {"first": failed.isoformat(), "seen": failed.isoformat(), "seat": SEAT}
+    assert _kinds(items) == ["job_failed"]
+    assert _decide(items, {was: failed.isoformat()}).new == []
+    assert _decide(items, {"version": 2, "items": {was: seen}}).new == []
+    assert _decide(items, {"version": 2, "items": {"another": seen}}).new == items
+
+
 def _shortfalls(*ages_h: float) -> list[dict]:
     return [
         {"ts": (NOW - timedelta(hours=h)).isoformat(), "class": "failed", "tool": "mcp_smokeball_get_file", "code": "x"}
