@@ -547,3 +547,21 @@ closed:
     closed_by: SMD request session
     reason: >-
       An SMD note corrected this reply twelve minutes later, and the document it led to was filed the same evening.
+  - seat: ashton-price
+    job: 01M9Y0CY1VGZRCJNHCQY6ABYHA
+    closed: '2026-12-30'
+    closed_by: SMD request session
+    reason: >-
+      Answered in an SMD note eight minutes later, and the document it led to was filed the same evening.
+  - seat: ashton-price
+    job: 01MA0JFJGH2C9W4PAVRPQSW80M
+    closed: '2026-12-30'
+    closed_by: SMD request session
+    reason: >-
+      An SMD note told the person it was done nineteen minutes after the email.
+  - seat: ashton-price
+    job: 01MA2TS7ASBF3GM26N8HVD52C9
+    closed: '2026-12-30'
+    closed_by: SMD request session
+    reason: >-
+      The documents asked for were filed and the reply naming them went the same evening.
