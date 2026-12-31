@@ -4,8 +4,7 @@
 
 THE CONVERSATION
   thread <request>                          every email so far and its attachments, laid out as files. Start here.
-  new <request>                             whether anyone has written since the last `thread`.
-  related <request>                         this sender's other requests, and how each ended.
+  related <request>                         this sender's other requests, any still open, and how each ended.
 THE MATTER
   cases <request> <name or number>          matters that match, with each one's number and id.
   matter <request> <number> <id>            sets the matter, when the request has none or has the wrong one.
@@ -35,12 +34,12 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from eight.plumbing import REQUEST_DIR, SEAT_APP, Row, Seat, cost, files, later, library, ready_made, thread
+from eight.plumbing import REQUEST_DIR, SEAT_APP, Seat, cost, files, later, library, ready_made, thread
 from eight.plumbing.thread import Say
 
 #: Each verb, and how many words it takes after the request: the fewest and the most (None: any number).
 VERBS: dict[str, tuple[int, int | None]] = {
-    **{"thread": (0, 0), "new": (0, 0), "related": (0, 0), "list": (0, 0), "library": (0, None)},
+    **{"thread": (0, 0), "related": (0, 0), "list": (0, 0), "library": (0, None)},
     **{"cases": (1, None), "matter": (2, 2), "fetch": (1, None), "read": (2, 2), "save": (3, 3), "ready": (0, None)},
 }
 _say = partial(print, flush=True)  # at once: a command cut short by its shell has still said what it had done
@@ -60,22 +59,6 @@ def stopped(code: str) -> str:
     if later(code):
         return f"The Operator could not be reached ({code}). Nothing was changed. Wait a few minutes and run it again."
     return f"The Operator would not give this request ({code}). Nothing was changed. Run it once more, then say so."
-
-
-def new(seat: Seat, home: Path, row: Row, say: Say) -> bool:
-    if not (read_to := thread._after(home).get("read_to")):
-        say("The conversation has not been laid out whole yet: run `thread` and read it.")
-        return False
-    count = thread.new_mail(seat, row, read_to)
-    if isinstance(count, str):
-        return thread.again(say, "The mailbox could not be read", count)
-    note = thread.note_unread(home, row)
-    if count or note:
-        what = [f"{count} new email(s)"] * bool(count) + ["a note from the Operator"] * note
-        say(f"There is something you have not read: {' and '.join(what)}. Run `thread` and read it.")
-    else:
-        say("Nothing new since the conversation was last laid out.")
-    return True
 
 
 def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: str = "",
@@ -99,7 +82,6 @@ def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: st
         return ok
     return {
         "thread": lambda: thread.lay(seat, home, row, say),
-        "new": lambda: new(seat, home, row, say),
         "related": lambda: thread.related(home, say),
         "cases": lambda: files.cases(seat, home, " ".join(rest), say),
         "matter": lambda: files.set_matter(seat, home, row, rest[0], rest[1], say),

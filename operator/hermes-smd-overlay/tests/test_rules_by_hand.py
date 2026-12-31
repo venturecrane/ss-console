@@ -58,9 +58,10 @@ def seat(monkeypatch, tmp_path):
         cfg.write_text("customer_id: x\n")
         monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(cfg))
         mod = load_plugin("hermes-smd-establishment")
-        state: dict = {"broker": [], "owed": [], "owed_ok": True}
+        state: dict = {"broker": [], "owed": [], "owed_ok": True, "timeouts": {}}
 
-        def broker(payload):
+        def broker(payload, timeout=None):
+            state["timeouts"][payload.get("action")] = timeout
             state["broker"].append(payload)
             if payload.get("action") == "establish_pending":
                 return {"ok": True, "pending": [_row(p) for p in IDS]}

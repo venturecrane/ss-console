@@ -1126,6 +1126,30 @@ def test_translate_resolves_pending_skill_pin_to_actual_hash(tmp_path):
     assert len(pin) == 6  # 6-char content hash
 
 
+def test_a_skill_keeps_its_version_when_python_compiles_its_script(tmp_path):
+    """FALSIFIER: count ``__pycache__``, and a skill's version changes once its script has run (2026-12-30). The release
+    tool's restated hash gives the same version, before and after."""
+    from importlib.util import module_from_spec, spec_from_file_location
+
+    from bootstrap.translate import _skill_content_hash
+
+    where = Path(__file__).resolve().parents[2] / "bin" / "skills-manifest.py"
+    spec = spec_from_file_location("skills_manifest_for_pins", where)
+    release = module_from_spec(spec)
+    spec.loader.exec_module(release)
+    skill = tmp_path / "a-skill"
+    (skill / "scripts").mkdir(parents=True)
+    (skill / "SKILL.md").write_text("what it does")
+    (skill / "scripts" / "run.py").write_text("x = 1")
+    before = _skill_content_hash(skill)
+    for folder in (skill, skill / "scripts"):
+        (folder / "__pycache__").mkdir()
+        (folder / "__pycache__" / "run.cpython-314.pyc").write_bytes(b"compiled")
+    assert _skill_content_hash(skill) == before and release.skill_pin(skill) == before[:6]
+    (skill / "scripts" / "run.py").write_text("x = 2")
+    assert _skill_content_hash(skill) != before
+
+
 # ---------------------------------------------------------------------------
 # Idempotency
 # ---------------------------------------------------------------------------
