@@ -305,7 +305,8 @@ def _deliver(d: Any, job_id: str, verdict_path: str, *, by: str) -> dict[str, An
         kept = json.loads((row.get("row") or {}).get("delivery_json") or "{}")
         if _saved({**row, "files": kept.get("files")}) != _saved(v):
             raise Refused(f"job {job_id} is {row['state']} already, and not with this verdict's files")
-        d.finish_taken(job_id, row)
+        if not wt.closed_late(d, job_id, row):
+            d.finish_taken(job_id, row)
         return {"ok": True, "job_id": job_id, "state": row["state"]}
     verdict_mod.write(d.task_dir(job_id), json.dumps(v))
     state = d._report(job_id, EXIT[str(v["verdict"])], "")

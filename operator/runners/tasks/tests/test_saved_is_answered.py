@@ -15,12 +15,14 @@ import shutil
 import sqlite3
 import threading
 from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from test_litigation_workspace import _types, _verdict, _waiting, seat  # noqa: F401 - pytest finds the fixture by name
+from test_litigation_workspace import _Client, _types, _verdict, _waiting, seat  # noqa: F401 - pytest finds the fixture by name
 
-from tasks import quiesce, smd_stop, task_lock, task_notes, workspace_take
+from tasks import quiesce, smd_stop, task_lock, task_notes, task_state, workspace_take
+from tasks.broker_client import BrokerError
 from tasks.hand_delivery import Refused
 from tasks.litigation import workspace_task as wj
 
@@ -254,3 +256,147 @@ def test_one_that_cannot_be_finished_now_keeps_no_other_waiting(cut, monkeypatch
     (cut.lane.jobs / "0-bad" / "daemon.json").write_text(json.dumps({"state": workspace_take.STATE}))
     cut.lane.claim_next()
     assert cut.state()["wake"]["pending"] is True
+
+
+# ---- the bound: late, it is SMD's -----------------------------------------------
+
+
+def _aged(db, job: str, **ago) -> str:
+    at = (datetime.now(timezone.utc) - timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with sqlite3.connect(db) as conn:
+        conn.execute("UPDATE litigation_tasks SET updated_at=? WHERE id=?", (at, job))
+    return at
+
+
+@pytest.fixture
+def pages(monkeypatch) -> list[dict]:
+    """Every page SMD was sent of a reply that never went."""
+    sent, real = [], _Client._request
+
+    def request(self, req):
+        if req.get("code") == "wake_lost":
+            sent.append(req)
+        return real(self, req)
+
+    monkeypatch.setattr(_Client, "_request", request)
+    return sent
+
+
+@pytest.mark.parametrize("name", ["status list", "reassignment", "held", "failed", "allowance"])
+@pytest.mark.parametrize("by", ["the seat's look", "the workspace's retry"])
+def test_an_old_ending_asks_for_no_reply_and_smd_is_told_once(seat, tmp_path, monkeypatch, pages, name, by) -> None:
+    task = Task(seat, tmp_path, monkeypatch, name)
+    with pytest.raises(Cut), task.steps() as seen:
+        real = task.lane._write_state
+
+        def killed(job, **fields):
+            if "finished_at" in fields:
+                raise Cut
+            return real(job, **fields)
+
+        monkeypatch.setattr(task.lane, "_write_state", killed)
+        task.end()
+    assert seen
+    monkeypatch.setattr(task.lane, "_write_state", real)
+    at, told = _aged(seat[2], task.id, days=21), len(task.told)
+    if by == "the workspace's retry" and task.verdict is not None:
+        task.end()
+    for _ in range(3):
+        task.lane.claim_next()
+    st = task.state()
+    assert (st["state"], st["reason"], st.get("wake")) == (task.row()["state"], workspace_take.LATE, None)
+    assert st["finished_at"] and task.result()["queued"] is False and len(task.told) == told
+    assert task.row()["updated_at"] == at
+    (page,) = pages
+    assert "sent no reply" in page["detail"]
+    if name == "status list":
+        assert BOOK["name"] in page["detail"]
+
+
+def test_the_bound_is_one_day_from_the_rows_own_end(cut, pages) -> None:
+    _aged(cut.db, cut.id, hours=23)
+    cut.lane.claim_next()
+    assert cut.state()["wake"]["pending"] is True and pages == []
+
+
+def test_it_stays_open_until_smd_could_be_told(cut, monkeypatch, pages) -> None:
+    from tasks.proof import watch
+
+    _aged(cut.db, cut.id, hours=25)
+
+    class Away:
+        def _request(self, _ask):
+            raise BrokerError("away")
+
+    with monkeypatch.context() as m:
+        m.setattr(watch, "_client", lambda _d: Away())
+        cut.lane.claim_next()
+    assert cut.state()["state"] == workspace_take.STATE and "wake" not in cut.state()
+    cut.lane.claim_next()
+    assert cut.state()["reason"] == workspace_take.LATE and len(pages) == 1
+
+
+def test_finishing_a_task_leaves_the_time_its_row_ended(cut) -> None:
+    """That time is what says whether a person has answered since. A row recorded with the take's reason on it."""
+    with sqlite3.connect(cut.db) as conn:
+        conn.execute("UPDATE litigation_tasks SET reason='workrunner: taken' WHERE id=?", (cut.id,))
+    at = _aged(cut.db, cut.id, hours=5)
+    cut.lane.claim_next()
+    assert cut.state()["wake"]["pending"] is True
+    assert (cut.row()["updated_at"], cut.row()["reason"] or "") == (at, "")
+
+
+@pytest.mark.parametrize("name", ["status list", "allowance"])
+def test_an_ending_the_broker_refused_is_said_again_not_lost(seat, tmp_path, monkeypatch, name) -> None:
+    task = Task(seat, tmp_path, monkeypatch, name)
+    ended = "held" if name == "allowance" else "delivered"
+    real = task.lane.broker.record
+
+    def refused(job, state, fields):
+        if state == ended:
+            raise BrokerError("the broker is away")
+        return real(job, state, fields)
+
+    with monkeypatch.context() as m:
+        m.setattr(task.lane.broker, "record", refused)
+        with pytest.raises(BrokerError):
+            task.end()
+        workspace_take.finish_ended(task.lane)
+    assert task.state()["state"] == workspace_take.STATE and "wake" not in task.state()
+    task.end()
+    assert (task.row()["state"], task.state()["wake"]["pending"]) == (ended, True)
+
+
+@pytest.mark.parametrize("bad", [b"{", b"[]", b"", b"null", b"\xff\xfe{", b'"delivered"'])
+def test_a_state_file_that_does_not_read_stops_no_other_task(cut, pages, bad) -> None:
+    folder = cut.lane.jobs / "00BAD"
+    folder.mkdir()
+    (folder / task_state.NAME).write_bytes(bad)
+    for asked in ([], [cut.id]):
+        cut.lane.wipe_expired()
+        assert cut.lane._wakes_pending() == asked and cut.lane._in_progress() == []
+        cut.lane.claim_next()
+    assert cut.state()["wake"]["pending"] is True
+    assert (folder / task_state.NAME).read_bytes() == bad  # left as it is, for a person
+    assert [p["job_id"] for p in pages] == ["00BAD"]
+
+
+def test_a_queued_task_whose_state_does_not_read_is_never_run(seat) -> None:
+    job = _waiting(seat)
+    seat[1].task_dir(job).mkdir(parents=True, exist_ok=True)
+    (seat[1].task_dir(job) / task_state.NAME).write_text("{")
+    assert seat[1].claim_next() is None and (seat[1].queue / f"{job}.json").exists()
+
+
+def test_a_state_file_is_written_whole_or_not_at_all(cut, monkeypatch) -> None:
+    before = cut.state()
+
+    def dies(*_a, **_k):
+        raise Cut
+
+    with monkeypatch.context() as m, pytest.raises(Cut):
+        m.setattr(task_state.Path, "replace", dies)
+        cut.lane._write_state(cut.id, state="delivered")
+    assert cut.state() == before
+    cut.lane._write_state(cut.id, probe=1)
+    assert cut.state() == {**before, "probe": 1}

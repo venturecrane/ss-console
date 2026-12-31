@@ -245,7 +245,7 @@ class LitigationWorkKind(DraftingWorkKind):
         try:
             self.broker.record(job_id, state, fields)
         except BrokerError as exc:
-            logger.error("could not record %s for %s: %s (the state file keeps it)", state, job_id, exc)
+            self._unrecorded(job_id, state, exc)
         return self._close(job_id, state, fields)
 
     def _fail_unconfigured(self, job_id: str, exc: Exception) -> str:
@@ -290,8 +290,16 @@ class LitigationWorkKind(DraftingWorkKind):
         try:
             self.broker.record(job_id, state, fields)
         except BrokerError as exc:
-            logger.error("could not record %s for %s: %s (the state file keeps it)", state, job_id, exc)
+            self._unrecorded(job_id, state, exc)
         return self._close(job_id, state, fields)
+
+    def _unrecorded(self, job_id: str, state: str, exc: Exception) -> None:
+        """An ending the broker did not take. The seat's own run goes on, its state file keeping it; a task the
+        workspace holds is left as it was, for the workspace to say again: closed here over a row that never ended,
+        it read as done and its reply was refused for good."""
+        if self._daemon_state(job_id).get("state") == workspace_take.STATE:
+            raise exc
+        logger.error("could not record %s for %s: %s (the state file keeps it)", state, job_id, exc)
 
     def _close(self, job_id: str, state: str, fields: dict[str, Any]) -> str:
         """The task ended as its ledger row says: SMD paged on a held or failed one (the firm is told nothing,

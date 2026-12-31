@@ -177,7 +177,7 @@ class NegotiationWorkKind(DraftingWorkKind):
         run whose row is delivered and whose write is not finished here: its emails are not all asked for yet.
         Each waits for the next tick while a confirm of it runs, and a finish while the seat holds
         (``workspace_write.held``): tried then, it would use up the slot's ask and wait afterwards for another slot."""
-        from . import task_lock, smd_stop, workspace_take, workspace_write
+        from . import smd_stop, workspace_take, workspace_write
         from .negotiation import plan_budget
         from .negotiation.enter_apply import FINISH, GAVE_WAY
 
@@ -185,17 +185,21 @@ class NegotiationWorkKind(DraftingWorkKind):
             st = self._daemon_state(task_id)
             try:
                 row = self.broker.status(task_id) or {}
+                gave_way = str(row.get("reason") or "").startswith(GAVE_WAY)
+                if not gave_way and not quiesce.active(self) and smd_stop.read(self.task_dir(task_id)) is None:
+                    if workspace_take.closed_late(self, task_id, row):
+                        continue  # its emails are too old to send: SMD is told instead
                 cut = row.get("reason") == FINISH or row.get("state") == "delivered"
                 if cut and workspace_write.busy(st) and not quiesce.active(self) and not workspace_write.held(self):
                     self._finish(task_id, slot_waits=row.get("reason") == FINISH)
-                if not str(row.get("reason") or "").startswith(GAVE_WAY):
+                if not gave_way:
                     continue
                 with workspace_take.not_writing(self, task_id):
                     smd_stop.set_aside_queue_copy(self, task_id, "it gave way to a later slot")
                     plan_budget.forget(self, task_id)
                     self._write_state(task_id, state="failed", reason=GAVE_WAY, finished_at=self.clock())
-            except (BrokerError, workspace_take.Refused, task_lock.Busy) as exc:
-                logger.info("negotiation run %s not closed yet: %s", task_id, exc)
+            except Exception as exc:  # noqa: BLE001 - whatever is wrong with this one, the rest are served
+                logger.warning("negotiation run %s not closed yet: %s: %s", task_id, type(exc).__name__, exc)
 
     def _finish(self, job_id: str, *, slot_waits: bool) -> None:
         """The run's entry finished from its saved plan by the confirm's own writes, then the slot refused for it

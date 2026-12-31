@@ -8,13 +8,13 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
 from negotiation_ws_kit import M1, Seat, both, carrier_email, event
 
-from tasks import arrivals, task_lock, quiesce, workspace_write
+from tasks import arrivals, task_lock, quiesce, workspace_take, workspace_write
 from tasks.broker_client import BrokerError
 from tasks.hand_delivery import Refused
 from tasks.negotiation import enter_apply, workspace_task as wj
@@ -473,3 +473,22 @@ def test_the_work_kinds_tick_does_what_a_later_slot_left_it(seat, monkeypatch):
     monkeypatch.setattr(seat.lane, "_later_slot_came", lambda: came.append(1))
     seat.lane.tick()
     assert came == [1]
+
+
+@pytest.mark.parametrize(("ago", "sent"), [({"hours": 20}, 1), ({"days": 60}, 0)])
+def test_the_emails_of_a_run_that_ended_long_ago_are_never_sent(seat, capsys, monkeypatch, ago, sent):
+    old = seat.taken(7)
+    rec = seat.record(old, seat.plan(old, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
+    dry = seat.dry(old, rec, capsys)
+    lose_the_delivered_answer(seat, monkeypatch)
+    assert seat.enter(old, rec, capsys, dry=dry)[0] == PARTWAY
+    at = (datetime.now(timezone.utc) - timedelta(**ago)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with sqlite3.connect(seat.tmp / "audit.db") as conn:
+        conn.execute("UPDATE negotiation_tasks SET updated_at=?", (at,))
+    for _ in range(3):
+        seat.lane.claim_next()
+    assert len(emails(seat, old)) == sent and seat.lane._daemon_state(old)["state"] == "delivered"
+    assert [a["code"] for a in seat.client.alerts].count("wake_lost") == (0 if sent else 1)
+    assert (seat.lane._daemon_state(old)["reason"] == workspace_take.LATE) is (not sent)
+    seat.enter(old, rec, capsys, dry=dry)  # its confirm run again
+    assert len(emails(seat, old)) == sent and len(seat.sb.writes) == 1
