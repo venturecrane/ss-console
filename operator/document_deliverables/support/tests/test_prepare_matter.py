@@ -7,6 +7,7 @@ dict of answers, the model a client answering in the SDK's shape with nonzero us
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 from email.message import EmailMessage
 from pathlib import Path
@@ -313,6 +314,16 @@ def test_a_renamed_word_file_in_a_subfolder_is_copied_byte_for_byte(tmp_path: Pa
     copied = home / "prepared" / got["word"]
     assert copied.parent.name == "word" and hashlib.sha256(copied.read_bytes()).hexdigest() == got["sha256"]
     assert got["sha256"] == hashlib.sha256(data).hexdigest() and got["modified"]
+
+
+def test_a_word_file_named_as_an_old_one_is_read(tmp_path: Path) -> None:
+    docx = pytest.importorskip("docx", reason="the Word reader's library is the jobs venv's")
+    doc, out = docx.Document(), io.BytesIO()
+    doc.add_paragraph("Invented draft words.")
+    doc.save(out)
+    home = _row(tmp_path, {"Drafts/w9 Final Brief.doc": out.getvalue()})
+    _go(home, FakeClient())
+    assert not _file(home, "Final Brief.doc").get("not_read")
 
 
 @pytest.mark.parametrize("changed", [True, False])

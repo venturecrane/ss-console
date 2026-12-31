@@ -54,7 +54,9 @@ of {repo}/operator/document_deliverables/tool.py. Start with `thread {row}`, the
 the Library's kinds, and `library {row} <kind> --for "<person>"` lays one out for the person who signs. `ready {row}`
 names the ready-made runs there are, and where your page or a tool says `recipe` or `prepare` it means the run of that
 name. When the request names the person who signs, give that name to `library` with `--for`, and say in the plan whose
-papers the work takes. The work goes in {work}/.
+papers the work takes. The work goes in {work}/, and so does every file you make on the way, never in /tmp.
+Never convert a client's file with a program of your own (a picture of a PDF's page is fine): `fetch` gives a Word
+file's words, or says why it was NOT READ.
 Nobody resumes you. When a tool says to wait, wait and ask it again, or hand back."""
     true_now = staticmethod(reply.true_now)  # a person's own finish has no Worker to ask (hand_finish.py)
 

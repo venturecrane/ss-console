@@ -25,6 +25,7 @@ WHY_NOT_READ = {
     "not_held": "the practice system no longer holds it",
     "changed_while_read": "it changed while it was being read",
     "not_served": "the practice system gave no download for it",
+    "too_large": "it is too large to fetch",
     "not_downloaded": "it could not be downloaded",
 }
 

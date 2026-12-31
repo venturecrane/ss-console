@@ -455,7 +455,6 @@ def test_nothing_here_asks_anything_of_the_code_before_it() -> None:
         "records_contract",
         "httpx",
         "operator_connector_sdk",
-        "pypdf",
     }
 
 
