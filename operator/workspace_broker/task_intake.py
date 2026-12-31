@@ -48,7 +48,7 @@ from typing import Any, Callable
 
 from records_contract import both_names
 
-from . import handover, handover_tasks, work_kinds, records_owed, smd_owed
+from . import handed, handed_tasks, work_kinds, records_owed, smd_owed
 from .broker_context import BrokerContext
 
 logger = logging.getLogger(__name__)
@@ -56,7 +56,7 @@ logger = logging.getLogger(__name__)
 #: The lanes whose submit a firm email makes, by their submit verb: each lane that writes a request card
 #: (operator/contracts/work-kinds.yaml ``request_card``). A lane that also runs on a schedule is one of them: its
 #: scheduled submit is never the gateway's.
-WORK_KINDS: dict[str, str] = {f"{lane}_task_submit": lane for lane in work_kinds.REQUEST_CARD_KINDS}
+WORK_KINDS: dict[str, str] = {f"{work_kind}_task_submit": work_kind for work_kind in work_kinds.REQUEST_CARD_KINDS}
 CODE = "handed_to_workspace"
 
 Handler = Callable[[BrokerContext, str, dict[str, Any], int, "int | None"], dict[str, Any]]
@@ -189,7 +189,7 @@ def _passes(broker: BrokerContext, action: str, request: dict[str, Any], peer_pi
     envelope = request.get("envelope")
     if action not in WORK_KINDS or peer_pid != broker.gateway_pid or not isinstance(envelope, dict):
         return False
-    return bool(smd_owed._MESSAGE_ID.match(asked(envelope).ref)) and handover.REQUEST in handover.switched_on()
+    return bool(smd_owed._MESSAGE_ID.match(asked(envelope).ref)) and handed.REQUEST in handed.switched_on()
 
 
 def hand(
@@ -202,14 +202,14 @@ def hand(
     """The answer to a submit :func:`_passes` let through, its lane having passed every check: on its email's
     hand-over row, opened or joined, or SMD's. ``found``: what the lane's routing settled (``Handed.found``);
     ``submitted``: ``Handed.submitted``."""
-    lane, got = WORK_KINDS[action], asked(request["envelope"])
+    work_kind, got = WORK_KINDS[action], asked(request["envelope"])
     ref = got.ref
     # What the workspace reads back with the row (handover_return.row): the lane (its kind and cap there), the
     # matter the turn named (its id and number, or only its number, as the records tool gives it), and
     # the request's words should the mailbox not give them.
     found = dict(found or {})
     checked_id = found.pop("matter_id", "")
-    kept: dict[str, Any] = {"lane": lane, **found}
+    kept: dict[str, Any] = {"work_kind": work_kind, **found}
     mid, number = got.matter_id or checked_id, got.matter_number
     if submitted is not None:  # a list spans the firm's matters: its row is on the one its checks file it to
         mid, number = submitted["file_to_matter_id"], submitted["file_to_matter_number"]
@@ -217,16 +217,16 @@ def hand(
         kept["matter"] = {"id": mid, "number": number}
     if got.words.strip():
         kept["request_text"] = got.words
-    if lane == "drafting" and not got.document_class and (off := _refused_classes(broker.audit_db_path, ref)):
+    if work_kind == "drafting" and not got.document_class and (off := _refused_classes(broker.audit_db_path, ref)):
         kept["not_switched_on"] = off  # this email's listed kinds refused as switched off: not for this row
-    task = {**_block(submitted or {}), "lane": lane, "matter_id": mid or None}
+    task = {**_block(submitted or {}), "work_kind": work_kind, "matter_id": mid or None}
     task.update({k: v for k, v in (("matter_number", number), ("document_class", got.document_class)) if v})
-    if handover.tasks_on():
-        kept[handover.TASKS] = [task]
+    if handed.tasks_on():
+        kept[handed.TASKS] = [task]
     elif submitted is not None:
         kept[SUBMITTED] = [{k: task[k] for k in ("id", "envelope")}]
     on = _join(broker.audit_db_path, ref, submitted, task, kept)
-    if on is None and submitted is None and attach(broker.audit_db_path, lane, got, kept, _threads(broker)):
+    if on is None and submitted is None and attach(broker.audit_db_path, work_kind, got, kept, _threads(broker)):
         on = True
 
     # An owed item a refused earlier submit of this email recorded reads as "SMD has this email by hand". The
@@ -237,11 +237,11 @@ def hand(
     if on is None and smd_owed.record(
         broker.audit_db_path,
         None,
-        handover.KIND_JOB_REQUEST,
+        handed.KIND_JOB_REQUEST,
         ref,
-        f"a firm person's {lane} request, passed to the workspace at intake",
+        f"a firm person's {work_kind} request, passed to the workspace at intake",
         page=False,
-        close_first=(lane, got.document_class, str(matter.get("number") or "")),
+        close_first=(work_kind, got.document_class, str(matter.get("number") or "")),
         document_class=got.document_class,
         matter_number=number,
         envelope=kept,
@@ -249,15 +249,15 @@ def hand(
         # Another call may have opened the email's row meanwhile.
         on = _join(broker.audit_db_path, ref, submitted, task, kept)
     if not on:
-        return _smds(broker, lane, got)
-    logger.info("task_intake: %s for %s handed to the workspace", lane, ref[-16:])
+        return _smds(broker, work_kind, got)
+    logger.info("task_intake: %s for %s handed to the workspace", work_kind, ref[-16:])
     return handed_answer()
 
 
-def _smds(broker: BrokerContext, lane: str, got: Asked) -> dict[str, Any]:
+def _smds(broker: BrokerContext, work_kind: str, got: Asked) -> dict[str, Any]:
     """The one answer to work its email's row does not hold: SMD's item, once (``records_owed.owe``), and silence."""
     append = broker.ledger.append if broker.ledger is not None else None
-    told = records_owed.owe(broker.audit_db_path, append, got.ref, "", got.matter_number, beside=f"{lane} work")
+    told = records_owed.owe(broker.audit_db_path, append, got.ref, "", got.matter_number, beside=f"{work_kind} work")
     return {"ok": True, "accepted": False, "code": records_owed.WITH_SMD, "smd_told": told}
 
 
@@ -272,7 +272,7 @@ def _ask(envelope: dict[str, Any]) -> tuple[Any, ...]:
 
 def blocks(envelope: dict[str, Any]) -> list[dict[str, Any]]:
     """The tasks of a row whose checks accepted a whole envelope, for a program the workspace runs from it."""
-    return [t for t in handover.tasks_of(envelope) if t["envelope"]]
+    return [t for t in handed.tasks_of(envelope) if t["envelope"]]
 
 
 def _same(held: dict[str, Any], task: dict[str, Any]) -> bool:
@@ -280,7 +280,7 @@ def _same(held: dict[str, Any], task: dict[str, Any]) -> bool:
     matter, an id against an id or a number against a number. Any doubt is a new task."""
     one, other = ((t["matter_id"], t.get("matter_number")) for t in (held, task))
     on_it = one == other or any(a and a == b for a, b in zip(one, other, strict=True))
-    ask, new = ((t["lane"], t.get("document_class"), _ask(t["envelope"])) for t in (held, task))
+    ask, new = ((t["work_kind"], t.get("document_class"), _ask(t["envelope"])) for t in (held, task))
     return on_it and ask == new
 
 
@@ -291,25 +291,25 @@ def _add_task(conn: sqlite3.Connection, row: sqlite3.Row, ref: str, task: dict[s
     One that is now the task the agents read (``handover_tasks.read``) goes ahead of the rest, and the row takes its kind
     and matter (``kept``, as its own row would hold)."""
     env = _json(row["envelope_json"])
-    held = handover.tasks_of(env)
+    held = handed.tasks_of(env)
     if not task["matter_id"] and (number := task.get("matter_number")):  # a number another ask gave with its id
         task["matter_id"] = next(
             (t["matter_id"] for t in held if t["matter_id"] and t.get("matter_number") == number), None
         )
     if any(_same(t, task) for t in held):
         return True
-    if row["taker"] != handover.TAKER_WORKSPACE or row["closed_at"] or row["staged_at"]:
+    if row["taker"] != handed.TAKER_WORKSPACE or row["closed_at"] or row["staged_at"]:
         return False
-    if row["request_ref"] != ref and task["lane"] in work_kinds.REPLY_TO_ASKER_ONLY_KINDS:
+    if row["request_ref"] != ref and task["work_kind"] in work_kinds.REPLY_TO_ASKER_ONLY_KINDS:
         return False
     tasks = [*held, task]
-    if handover_tasks.read(tasks) is task:
+    if handed_tasks.read(tasks) is task:
         tasks, env = [task, *held], {**{k: v for k, v in env.items() if k != "matter"}, **kept}
         conn.execute(
             "UPDATE smd_owed SET matter_number = ?, document_class = ? WHERE id = ?",
             (task.get("matter_number", ""), task.get("document_class", ""), row["id"]),
         )
-    _write(conn, row["id"], {**env, handover.TASKS: tasks})
+    _write(conn, row["id"], {**env, handed.TASKS: tasks})
     conn.commit()
     return True
 
@@ -336,12 +336,12 @@ def _join(
             rows = conn.execute(
                 "SELECT * FROM smd_owed WHERE reason != '' AND (request_ref = ? OR (closed_at IS NULL AND taker = ?)) "
                 "ORDER BY request_ref != ?",
-                (ref, handover.TAKER_WORKSPACE, ref),
+                (ref, handed.TAKER_WORKSPACE, ref),
             )
             row = next((r for r in rows if _holds(r, ref)), None)
             if row is None:
                 return None
-            if task and handover.tasks_on():
+            if task and handed.tasks_on():
                 return _add_task(conn, row, ref, task, kept or {})
             env = _json(row["envelope_json"])
             lists = blocks(env)
@@ -349,9 +349,9 @@ def _join(
                 return not lists
             if any(_ask(b["envelope"]) == _ask(submitted) for b in lists):
                 return True
-            if not lists or row["taker"] != handover.TAKER_WORKSPACE or row["closed_at"] or row["claimed_at"]:
+            if not lists or row["taker"] != handed.TAKER_WORKSPACE or row["closed_at"] or row["claimed_at"]:
                 return False
-            if handover.TASKS in env:
+            if handed.TASKS in env:
                 return False  # written before the option went off
             env[SUBMITTED] = [*lists, _block(submitted)]
             _write(conn, row["id"], env)
@@ -376,7 +376,7 @@ def handed_answer() -> dict[str, Any]:
     (:func:`handover.whole_email_on`) it says so, and the seat holds the whole email for the workspace. The row's
     seat-turn mark is the seat's to set, by its own call naming the email it holds (``seat_note.verb``): the
     lane's request is not always the turn's email, so the broker never marks it here."""
-    whole = {"whole_email": True} if handover.whole_email_on() else {}
+    whole = {"whole_email": True} if handed.whole_email_on() else {}
     return {"ok": True, "accepted": False, "code": CODE, "handed_to_workspace": True, "smd_told": False, **whole}
 
 
@@ -397,7 +397,7 @@ def _threads(broker: BrokerContext) -> Threads | None:
     return lambda ref: msgraph_lookup.conversation_ids(ops, ref)
 
 
-def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], threads: Threads | None) -> bool:
+def attach(db_path: str | None, work_kind: str, got: Asked, kept: dict[str, Any], threads: Threads | None) -> bool:
     """A second email asking for the same work, added to the first's row (its envelope's :data:`ALSO`) so one job
     does the request and one reply answers it. Only while that row is open, the workspace's and NOT YET CLAIMED
     (a claimed row's work has begun from what it read, and an email added since would never be read), only for
@@ -415,13 +415,13 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
             rows = conn.execute(
                 "SELECT id, request_ref, envelope_json, conversation_id, claimed_at, kind, document_class"
                 " FROM smd_owed WHERE reason = ? AND taker = ? AND closed_at IS NULL ORDER BY created_at",
-                (handover.REQUEST, handover.TAKER_WORKSPACE),
+                (handed.REQUEST, handed.TAKER_WORKSPACE),
             ).fetchall()
         finally:
             conn.close()
     except sqlite3.Error:
         return False
-    if lane in work_kinds.REPLY_TO_ASKER_ONLY_KINDS or not matter or threads is None:
+    if work_kind in work_kinds.REPLY_TO_ASKER_ONLY_KINDS or not matter or threads is None:
         return False
     mine: frozenset[str] | None = None
     for r in rows:
@@ -429,10 +429,10 @@ def attach(db_path: str | None, lane: str, got: Asked, kept: dict[str, Any], thr
         m = env.get("matter")
         if (
             r["claimed_at"] != ""
-            or r["kind"] != handover.KIND_JOB_REQUEST
+            or r["kind"] != handed.KIND_JOB_REQUEST
             or r["document_class"] != got.document_class
-            or env.get("lane") != lane
-            or any(t["lane"] in work_kinds.REPLY_TO_ASKER_ONLY_KINDS for t in handover.tasks_of(env))
+            or env.get("work_kind") != work_kind
+            or any(t["work_kind"] in work_kinds.REPLY_TO_ASKER_ONLY_KINDS for t in handed.tasks_of(env))
             or not (isinstance(m, dict) and matter in (str(m.get("id") or ""), str(m.get("number") or "")))
         ):
             continue
@@ -503,7 +503,7 @@ def straight_to_workspace(handler: Handler) -> Handler:
         got = asked(request["envelope"])
         # A safeguard's refusal is the lane's own answer. One that names another job is its ledger's: beside a
         # hand-over row nobody would be told of it.
-        if out.get("job_id") and not out["accepted"] and _join(broker.audit_db_path, got.ref, None) is not None:
+        if out.get("task_id") and not out["accepted"] and _join(broker.audit_db_path, got.ref, None) is not None:
             return _smds(broker, WORK_KINDS[action], got)
         return out
 

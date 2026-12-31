@@ -125,7 +125,7 @@
             "start": [
               "{python}",
               "-m",
-              "document_deliverables.support.seat_job",
+              "document_deliverables.support.seat_task",
               "{row}",
               "--seat-app",
               "{seat_app}",
@@ -181,7 +181,7 @@
             "start": [
               "{python}",
               "-m",
-              "document_deliverables.support.seat_job",
+              "document_deliverables.support.seat_task",
               "{row}",
               "--seat-app",
               "{seat_app}",

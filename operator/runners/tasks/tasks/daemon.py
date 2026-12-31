@@ -194,7 +194,7 @@ class Daemon(BackOff):
         return self.run_dir / work_kinds.KIND_QUEUE_DIR.get(self.WORK_KIND, f"{self.WORK_KIND}-queue")
 
     @property
-    def jobs(self) -> Path:
+    def tasks(self) -> Path:
         return self.run_dir / work_kinds.KIND_TASKS_DIR.get(self.WORK_KIND, f"{self.WORK_KIND}-tasks")
 
     @property
@@ -205,8 +205,8 @@ class Daemon(BackOff):
     def _loop_log(self) -> logging.Logger:
         return logging.getLogger(self.LOOP_LOGGER or self.LOGGER)
 
-    def task_dir(self, job_id: str) -> Path:
-        return self.jobs / job_id
+    def task_dir(self, task_id: str) -> Path:
+        return self.tasks / task_id
 
     # -- liveness ------------------------------------------------------------
     def heartbeat(self, *, running: str | None) -> None:
@@ -241,25 +241,25 @@ class Daemon(BackOff):
             return []
         return sorted(p for p in self.queue.glob("*.json") if not p.name.startswith("."))
 
-    def _daemon_state(self, job_id: str) -> dict[str, Any]:
-        return task_state.read(self, job_id)
+    def _daemon_state(self, task_id: str) -> dict[str, Any]:
+        return task_state.read(self, task_id)
 
-    def _write_state(self, job_id: str, **fields: Any) -> dict[str, Any]:
+    def _write_state(self, task_id: str, **fields: Any) -> dict[str, Any]:
         # Under the job's lock (``task_lock``): a seat-writer confirm holds it for its whole run, so this
         # read-modify-write never interleaves with one (review item 7, 2026-12-09).
-        with task_lock.held(self.task_dir(job_id)):
-            return task_state.merge(self, job_id, fields)
+        with task_lock.held(self.task_dir(task_id)):
+            return task_state.merge(self, task_id, fields)
 
-    def _beat(self, job_id: str, stop: Any) -> None:
+    def _beat(self, task_id: str, stop: Any) -> None:
         while not stop.wait(self.heartbeat_seconds):
-            self.heartbeat(running=job_id)
+            self.heartbeat(running=task_id)
 
     def _in_progress(self) -> list[str]:
         # A quiesced lane resumes nothing either: a resume starts a child.
-        if not self.jobs.is_dir() or quiesce.active(self):
+        if not self.tasks.is_dir() or quiesce.active(self):
             return []
         out = []
-        for d in sorted(self.jobs.iterdir()):
+        for d in sorted(self.tasks.iterdir()):
             st = self._daemon_state(d.name)
             if not (d.is_dir() and st.get("state") not in TERMINAL and st.get("claimed")):
                 continue
@@ -317,26 +317,26 @@ class Daemon(BackOff):
         return None
 
     # -- one job ------------------------------------------------------------------
-    def run_job(self, job_id: str) -> str:
+    def run_task(self, task_id: str) -> str:
         """Run one claimed job to a ledger state: the lane's gate
         (``_before_start``), its input file and the ``running`` record
         (``_start``), the child (``child.run_child``) and the lane's verdict
         mapping (``_report``). Returns the state, or ``deferred`` /
         ``interrupted`` / ``requeued`` (or a lane's own word, ``waiting``)."""
-        early = self._before_start(job_id)
+        early = self._before_start(task_id)
         if early is not None:
             return early
-        jd = self._start(job_id)
+        jd = self._start(task_id)
         if jd is None:
             return "deferred"
-        self._before_child(job_id)
-        child_env = self._child_env(job_id, jd)
+        self._before_child(task_id)
+        child_env = self._child_env(task_id, jd)
         verdict_mod.clear(jd)
         with (jd / "daemon.log").open("a", encoding="utf-8") as log:
             code, out = child_mod.run_child(
                 self,
-                job_id,
-                resume_mod.start_run(self, job_id, [*self.runner_cmd, str(jd), *self.CHILD_ARGS]),
+                task_id,
+                resume_mod.start_run(self, task_id, [*self.runner_cmd, str(jd), *self.CHILD_ARGS]),
                 cwd=jd,
                 env=child_env,
                 log=log,
@@ -344,33 +344,33 @@ class Daemon(BackOff):
                 preexec=self._cgroup_preexec(),
             )
         self.tasks_run += 1
-        self._after_child(job_id)
-        cut = not self._ended(job_id, out or "") and resume_mod.cut_short_by_stop(self, job_id, code, out or "")
-        release_drain.settle(self, job_id, cut_short=cut, terminal=TERMINAL)
+        self._after_child(task_id)
+        cut = not self._ended(task_id, out or "") and resume_mod.cut_short_by_stop(self, task_id, code, out or "")
+        release_drain.settle(self, task_id, cut_short=cut, terminal=TERMINAL)
         if cut:
-            self._after_ending(job_id)
+            self._after_ending(task_id)
             return "interrupted"
-        state = self._report(job_id, code, out or "")
-        task_measures.send(self, job_id, jd)  # the job's measurements and limits, on its row
-        self._after_ending(job_id)
+        state = self._report(task_id, code, out or "")
+        task_measures.send(self, task_id, jd)  # the job's measurements and limits, on its row
+        self._after_ending(task_id)
         return state
 
-    def _start(self, job_id: str) -> Path | None:
+    def _start(self, task_id: str) -> Path | None:
         """The job's input file, written fresh (``_write_job``), and its
         ``running`` record; None when the broker could not answer (deferred)."""
         try:
-            jd = self._write_job(job_id)
+            jd = self._write_task(task_id)
         except BrokerError as exc:
-            self._log.warning(self.START_DEFERRED[0], job_id, exc)
+            self._log.warning(self.START_DEFERRED[0], task_id, exc)
             return None
         try:
-            self.broker.record(job_id, "running", self._running_fields(job_id))
+            self.broker.record(task_id, "running", self._running_fields(task_id))
         except BrokerError as exc:
-            self._log.warning(self.START_DEFERRED[1], job_id, exc)
+            self._log.warning(self.START_DEFERRED[1], task_id, exc)
             return None
         return jd
 
-    def _child_env(self, job_id: str, jd: Path) -> dict[str, str]:
+    def _child_env(self, task_id: str, jd: Path) -> dict[str, str]:
         """The child's allow-listed environment: ``CHILD_ENV_PASS`` and the
         lane's ``ENV_PASS`` from the daemon's own, the lane's ``child_env``, and
         the job marker. The Smokeball connector exempts the tasks uid from
@@ -379,37 +379,37 @@ class Daemon(BackOff):
         jobs by hand has no marker and must name themselves or is refused
         (smokeball_connector/write_record.py)."""
         out = {k: v for k, v in os.environ.items() if k in CHILD_ENV_PASS or k in self.ENV_PASS}
-        out.update(self.child_env, TASKS_DAEMON_TASK_ID=str(job_id))
-        out.update({**self._work_kind_env(job_id), **task_measures.child_env(jd)})  # its limits kept (and lifted)
+        out.update(self.child_env, TASKS_DAEMON_TASK_ID=str(task_id))
+        out.update({**self._work_kind_env(task_id), **task_measures.child_env(jd)})  # its limits kept (and lifted)
         out.setdefault("TASKS_SEAT", "client")
         out.setdefault("PATH", "/usr/bin:/bin")
         out.setdefault("HOME", str(jd))
         return out
 
     # -- one job: the lane's own (each lane defines these) -------------------
-    def _before_start(self, job_id: str) -> str | None:
+    def _before_start(self, task_id: str) -> str | None:
         """HOOK. The lane's gate before anything is written: a state word ends
         this job's turn (its firm inputs not usable yet: ``deferred``), None
         runs it."""
         return None
 
-    def _write_job(self, job_id: str) -> Path:
+    def _write_task(self, task_id: str) -> Path:
         """HOOK. Write the job's input file from its envelope, fresh before
         every run and every resume; returns the job dir."""
         raise NotImplementedError(f"the {self.WORK_KIND or 'base'} lane defines no job file")
 
-    def _running_fields(self, job_id: str) -> dict[str, Any]:
+    def _running_fields(self, task_id: str) -> dict[str, Any]:
         """HOOK. The fields of the attempt's ``running`` record ({} on most lanes)."""
         return {}
 
-    def _work_kind_env(self, job_id: str) -> dict[str, str]:
+    def _work_kind_env(self, task_id: str) -> dict[str, str]:
         """HOOK. The lane's own child env: its firm inputs (pinned), state dirs."""
         return {}
 
-    def _before_child(self, job_id: str) -> None:
+    def _before_child(self, task_id: str) -> None:
         """HOOK. What the lane checks just before its child starts (an alert)."""
 
-    def _note_paused(self, job_id: str) -> None:
+    def _note_paused(self, task_id: str) -> None:
         """HOOK. Note on the ledger row that the job paused for a release
         (``release_drain.settle``); a lane with no progress note has none."""
 
@@ -422,24 +422,24 @@ class Daemon(BackOff):
             return None
         return cmd[cmd.index(RUNNER_BIN) + 1]
 
-    def _after_child(self, job_id: str) -> None:
+    def _after_child(self, task_id: str) -> None:
         """HOOK. What the lane reads from its child's work before the ending."""
 
-    def _ended(self, job_id: str, out: str) -> bool:
+    def _ended(self, task_id: str, out: str) -> bool:
         """True when the child's verdict is a real ending, recorded even when the
         Machine's stop landed as it was written (``ONE_VERDICT`` lanes)."""
         if not self.ONE_VERDICT:
             return False
-        return verdict_mod.finished(verdict_mod.one(self.task_dir(job_id), out, self.ONE_VERDICT))
+        return verdict_mod.finished(verdict_mod.one(self.task_dir(task_id), out, self.ONE_VERDICT))
 
-    def _after_ending(self, job_id: str) -> None:
+    def _after_ending(self, task_id: str) -> None:
         """HOOK. What the lane hands over once the job's turn ended (a stop or a verdict)."""
 
-    def _report(self, job_id: str, code: int, out: str) -> str:
+    def _report(self, task_id: str, code: int, out: str) -> str:
         """HOOK. Map the child's verdict onto the ledger and the wake."""
         raise NotImplementedError(f"the {self.WORK_KIND or 'base'} lane defines no verdict mapping")
 
-    def _compose_wake(self, job_id: str, state: str, fields: dict[str, Any], *, stage: str | None = None) -> str:
+    def _compose_wake(self, task_id: str, state: str, fields: dict[str, Any], *, stage: str | None = None) -> str:
         """HOOK. The DELIVER turn's task text for a finished job."""
         raise NotImplementedError(f"the {self.WORK_KIND or 'base'} lane defines no wake")
 
@@ -484,11 +484,10 @@ class Daemon(BackOff):
 
     # -- the deliver wake (ss#2616) --------------------------------------------
     def _wakes_pending(self) -> list[str]:
-        if not self.jobs.is_dir():
+        if not self.tasks.is_dir():
             return []
-        return [
-            d.name for d in sorted(self.jobs.iterdir()) if (self._daemon_state(d.name).get("wake") or {}).get("pending")
-        ]
+        names = sorted(d.name for d in self.tasks.iterdir())
+        return [n for n in names if (self._daemon_state(n).get("wake") or {}).get("pending")]
 
     def dispatch_wakes(self) -> None:
         """At-most-once with a loud loss: consumed on a 2xx answer AND on a
@@ -504,7 +503,7 @@ class Daemon(BackOff):
         proof_watch.check_reply_watches(self)
         proof_watch.check_reroutes(self)
 
-    def _thread_already_answered(self, job_id: str, wake: dict[str, Any]) -> bool:
+    def _thread_already_answered(self, task_id: str, wake: dict[str, Any]) -> bool:
         """True when this lane's DELIVER wake must not start, because the job's
         thread already holds a reply sent after the job finished (an SMD hand
         release counts): the completion would be the requester's second email
@@ -514,15 +513,15 @@ class Daemon(BackOff):
         if self.WORK_KIND not in THREAD_CHECKED_WORK_KINDS or wake.get("thread_checked"):
             return False
         broker = getattr(self.broker, "client", self.broker)
-        seen = rewake.thread_check(broker)(rewake.reply_kind(self.WORK_KIND), job_id)
+        seen = rewake.thread_check(broker)(rewake.reply_kind(self.WORK_KIND), task_id)
         if seen.get("checked") and seen.get("answered"):
             wake.update(pending=False, outcome="refused: thread_answered")
-            self._write_state(job_id, wake=wake)
-            logger.warning("%s job %s: DELIVER wake not sent: %s", self.WORK_KIND, job_id, seen["answered"])
+            self._write_state(task_id, wake=wake)
+            logger.warning("%s job %s: DELIVER wake not sent: %s", self.WORK_KIND, task_id, seen["answered"])
             return True
         if seen.get("checked"):
             wake["thread_checked"] = True
-            self._write_state(job_id, wake=wake)
+            self._write_state(task_id, wake=wake)
         return False
 
     def _dispatch_wakes(self) -> None:
@@ -595,19 +594,19 @@ class Daemon(BackOff):
             self._write_state(task_id, wake=wake)
 
     # -- the loop ------------------------------------------------------------------
-    def _paused(self, job_id: str) -> bool:
+    def _paused(self, task_id: str) -> bool:
         level = sticky_level(self.sticky_db)
         if level != "HARD_STOP":
             return False
         if self.BACKS_OFF:
             return True
-        if not self._daemon_state(job_id).get("held_paused"):
+        if not self._daemon_state(task_id).get("held_paused"):
             try:
                 run = run_record.fields_for(self, "stop", code="seat_paused")
-                self.broker.record(job_id, "held", {"reason": "seat paused (sticky stop HARD_STOP)", **run})
+                self.broker.record(task_id, "held", {"reason": "seat paused (sticky stop HARD_STOP)", **run})
             except BrokerError as exc:
-                logger.warning("could not record the pause hold for %s: %s", job_id, exc)
-            self._write_state(job_id, state="held", held_paused=True)
+                logger.warning("could not record the pause hold for %s: %s", task_id, exc)
+            self._write_state(task_id, state="held", held_paused=True)
         return True
 
     def wipe_expired(self) -> list[str]:
@@ -656,7 +655,7 @@ class Daemon(BackOff):
         was_paused = bool(self._daemon_state(task_id).get("held_paused"))
         if was_paused:
             self._write_state(task_id, held_paused=False)
-        out = self.run_job(task_id)
+        out = self.run_task(task_id)
         if was_paused and out == "deferred" and self._daemon_state(task_id).get("state") == "held":
             # A pause lifted, and the broker could not start the run yet: still
             # a pause hold, which resumes by itself, never a runner hold, which
@@ -747,7 +746,7 @@ def main(argv: list[str] | None = None) -> int:
     # Every lane on its own thread, started the same way from one table, so no
     # lane waits on another's job (``lanes.WORK_KINDS``). Imported here, not at the
     # top: the runner core imports no lane (test_runner_core_imports_no_lane).
-    from .lanes import start_work_kinds
+    from .work_kind_modules import start_work_kinds
 
     threads = [t for t in start_work_kinds(d, stop=lambda: stopped["flag"], poll_seconds=poll) or [] if t is not None]
     supervise(threads, stop=lambda: stopped["flag"])

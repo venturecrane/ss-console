@@ -27,7 +27,7 @@
  * could not do what they asked. The email reads NOT FULFILLED; the ledger
  * keeps the code, which is a code-authored token, never client text.
  *
- * A job_done card's `job` may carry `kind` (2026-12-01): the request kind as a
+ * A job_done card's `task` may carry `kind` (2026-12-01): the request kind as a
  * kind key (`document-drafter.discovery_response`), code-authored on the seat.
  * It is stored in task_kind (which a lane_unproven card fills with its kind)
  * so `.claude/bin/kinds` can count first-time delivery per kind; the email
@@ -310,7 +310,7 @@ function parseTask(v: unknown): CardTask | null | undefined {
   if (v === null || v === undefined) return null
   if (typeof v !== 'object' || Array.isArray(v)) return undefined
   const sent = v as Record<string, unknown>
-  const workKind = WORK_KINDS.find((k) => k === sent.lane)
+  const workKind = WORK_KINDS.find((k) => k === sent.work_kind)
   const state = TASK_STATES.find((s) => s === sent.state)
   if (!workKind || !state) return undefined
   const reason = optionalMatch(sent.reason, TOKEN_RE)
@@ -343,8 +343,8 @@ function parseUnproven(v: unknown, keyKind: string | undefined): CardUnproven | 
   if (typeof sent.key !== 'string' || !TASK_KIND_RE.test(sent.key) || sent.key !== keyKind)
     return undefined
   const why = UNPROVEN_WHY.find((w) => w === sent.why)
-  const workKind = parseWorkKind(sent.job_lane)
-  const heldTask = parseHeldTask(sent.held_job)
+  const workKind = parseWorkKind(sent.task_work_kind)
+  const heldTask = parseHeldTask(sent.held_task)
   if (!why || workKind === undefined || heldTask === undefined) return undefined
   // A held task belongs to a kind of work; an in-turn first use has neither.
   if ((heldTask === null) !== (workKind === null)) return undefined
@@ -477,15 +477,15 @@ function parseKindFields(
   if (couldNot === undefined || (couldNot !== null && !REPLY_KINDS.has(id.kind))) {
     return { field: 'could_not' }
   }
-  const task = parseKindTask(body.job, id.kind)
-  if (task === undefined) return { field: 'job' }
+  const task = parseKindTask(body.task, id.kind)
+  if (task === undefined) return { field: 'task' }
   // A lane_unproven card carries its kind, the same kind its key names; no other does.
-  const unproven = parseUnproven(body.lane, id.keyKind)
+  const unproven = parseUnproven(body.work_kind, id.keyKind)
   if (unproven === undefined || (id.kind === 'lane_unproven') !== (unproven !== null)) {
-    return { field: 'lane' }
+    return { field: 'work_kind' }
   }
-  const handed = parseHanded(body.handover, id.kind)
-  if (handed === undefined) return { field: 'handover' }
+  const handed = parseHanded(body.handed, id.kind)
+  if (handed === undefined) return { field: 'handed' }
   return { couldNot, task, unproven, handed }
 }
 

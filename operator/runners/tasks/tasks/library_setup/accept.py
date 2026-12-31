@@ -72,7 +72,7 @@ def attorney_blocks(inputs_dir: str | None) -> list[list[str]]:
     from operator_connector_sdk.library import roster as roster_mod
 
     from ..drafting.attorneys import entries
-    from .job import _inputs
+    from .task import _inputs
 
     read = roster_mod.load()
     if read.status == roster_mod.UNUSABLE:
@@ -133,12 +133,12 @@ def _donor(kind: str, blob: bytes, choice: dict[str, Any], client: Any) -> tuple
 
 
 def _made(
-    job: dict[str, Any], blob: bytes, choice: dict[str, Any], inputs_dir: str | None, pieces: Any, client: Any
+    task: dict[str, Any], blob: bytes, choice: dict[str, Any], inputs_dir: str | None, pieces: Any, client: Any
 ) -> tuple[Any, dict[str, str] | None]:
     """(the made file, where a memo's tables' look came from, or None when its own)."""
     from ..drafting import memo_charts
 
-    kind = str(job["setup_kind"])
+    kind = str(task["setup_kind"])
     if contract_of(choice) == STYLES:
         from .styles_make import make_styles
 
@@ -158,7 +158,7 @@ def contract_of(choice: dict[str, Any]) -> str:
 
 
 def run(
-    job: dict[str, Any],
+    task: dict[str, Any],
     task_dir: Path,
     *,
     client: Any = None,
@@ -172,9 +172,9 @@ def run(
     sw = switch()
     if sw.error is not None:
         return _held("switch_unreadable")
-    if not (bool(job.get("live")) and sw.enforcing):
+    if not (bool(task.get("live")) and sw.enforcing):
         return {"outcome": "observed", "live": False, "setup_outcome": "nothing_done"}
-    choice = _obj(job.get("choice"))
+    choice = _obj(task.get("choice"))
     if not all(choice.get(k) for k in ("file_id", "matter_id", "sha256")):
         return _held("bad_job")
     limited = file_mod.WriteLimited(client if client is not None else _client())
@@ -185,7 +185,7 @@ def run(
     if hashlib.sha256(blob).hexdigest() != choice["sha256"]:
         return _told(CHANGED)
     try:
-        made, chart_source = _made(job, blob, choice, inputs_dir, pieces, limited)
+        made, chart_source = _made(task, blob, choice, inputs_dir, pieces, limited)
     except RosterUnusable as exc:  # the roster could not be read: SMD's to look at, nothing made
         return _held(exc.code)
     except make_mod.Unusable as exc:
@@ -196,12 +196,12 @@ def run(
         ):  # our fault, never the firm's: SMD looks
             return _held(exc.code)
         return _told(NOT_A_FORM if exc.code in make_mod.STRUCTURAL else UNUSABLE, unusable=exc.code)
-    kind, attorney = str(job["setup_kind"]), job.get("attorney_key") or None
+    kind, attorney = str(task["setup_kind"]), task.get("attorney_key") or None
     slot = replaces(kind, attorney, spec_dir)
     if slot == "":
         return _held("ledger_unreadable")
     try:
-        filed = file_mod.file_library(limited, kind, job.get("attorney_name") or None, made.data, pause)
+        filed = file_mod.file_library(limited, kind, task.get("attorney_name") or None, made.data, pause)
     except Exception as exc:  # noqa: BLE001 - any filing fault holds for SMD; never retried blind
         return _held("filing_unproven", why=type(exc).__name__)
     (Path(task_dir) / "data").mkdir(parents=True, exist_ok=True)

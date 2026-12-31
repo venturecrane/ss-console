@@ -32,11 +32,11 @@ sys.path.insert(0, str(OPERATOR))
 
 from document_deliverables.support import (  # noqa: E402
     finish_from,
-    handover_from_worker,
-    handover_job,
+    handed_from_worker,
+    handed_task,
     result_check,
 )
-from workspace_broker import answered_since, handover, handover_return, task_intake  # noqa: E402
+from workspace_broker import answered_since, handed, handed_return, task_intake  # noqa: E402
 from workspace_broker.audit_ledger import LedgerWriter  # noqa: E402
 from workspace_broker.demand_ledger import DemandLedger  # noqa: E402
 from workspace_broker.demand_verbs import DemandVerbs  # noqa: E402
@@ -125,7 +125,7 @@ class Seat(harness.Seat):
 
     def _op(self, op: str, args: dict) -> dict:
         if op == "handover_mail":
-            row = handover_return.read_open(self.db, args["owed_id"])
+            row = handed_return.read_open(self.db, args["owed_id"])
             words = self.words.get(str(row["request_ref"]))
             if words is None:
                 return {"ok": False, "error": "not_resolved"}
@@ -181,7 +181,7 @@ def world(tmp_path, monkeypatch):
         monkeypatch.setattr(mod, "TasksBrokerClient", lambda *a, **k: client, raising=False)
 
     def switch(on: bool) -> None:
-        reasons = f"\n  - {handover.REQUEST}\n  - {handover.NO_REPLY}\n" if on else " []\n"
+        reasons = f"\n  - {handed.REQUEST}\n  - {handed.NO_REPLY}\n" if on else " []\n"
         (proofs / "kind-proofs.yaml").write_text(
             f"schema: 1\nlanes: {{}}\nrevoked: []\nhandover_reasons:{reasons}"
         )
@@ -263,7 +263,7 @@ def prepared(monkeypatch):
 
 
 def _claim(seat: Seat, owed_id: str, homes: Path) -> Path:
-    end = handover_job.run_job(owed_id, home_root=homes, seat=seat)
+    end = handed_task.run_task(owed_id, home_root=homes, seat=seat)
     assert end == "to_monitor"
     return homes / owed_id
 
@@ -287,7 +287,7 @@ def _result(home: Path, tmp: Path, classes: list[str]) -> dict:
 
 
 def _finish(seat: Seat, home: Path, owed_id: str, tmp: Path, classes: list[str]) -> str:
-    staged = handover_from_worker.stage_result(seat, home, owed_id, _result(home, tmp, classes))
+    staged = handed_from_worker.stage_result(seat, home, owed_id, _result(home, tmp, classes))
     assert staged == "staged_for_check", (home / "check.json").read_text()
     return finish_from.finish(
         owed_id, out=home / "staged", home_root=home.parent, seat=seat, claims=tmp / "claims"
@@ -311,7 +311,7 @@ def test_the_301_email_is_one_row_and_the_running_memo_is_untouched(world) -> No
     before = _open_memo(world)
     _handed(world, world["turn"](ASKED, WORDS, MEMO, LETTER))
     (row,) = _rows(world["db"])
-    assert row["request_ref"] == ASKED and row["reason"] == handover.REQUEST
+    assert row["request_ref"] == ASKED and row["reason"] == handed.REQUEST
     assert "drafting_task_add_to_request" not in world["client"].actions
     (queued,) = sorted(world["dq"].glob("*.json"))
     assert queued.read_bytes() == before  # the running memo's envelope and words untouched
@@ -353,7 +353,7 @@ def test_the_same_email_answered_by_no_one_goes_to_the_workspace_not_to_smd(
     """No submit at all, only a held reply past NO_REPLY_AFTER: the no-reply hand-over opens one row, no SMD card
     is posted, and the row takes the four steps. FALSIFIER (origin/main): a held card is not offered, nothing
     opens, and SMD gets the card."""
-    from shared import no_reply_handover
+    from shared import no_reply_handed
     from shared import request_cards as rc
 
     world["switch"](True)
@@ -363,11 +363,11 @@ def test_the_same_email_answered_by_no_one_goes_to_the_workspace_not_to_smd(
     card = {"card_key": rc.card_key(vid, "no_reply"), "kind": "no_reply", "held": True}
     done: list[str] = []
     store = type("S", (), {"mark_done": lambda _s, key, _now: done.append(key)})()
-    posted = no_reply_handover.offer([card], [{"vendor_message_id": vid, "internet_message_id": ASKED}], store,
+    posted = no_reply_handed.offer([card], [{"vendor_message_id": vid, "internet_message_id": ASKED}], store,
                                      0.0, lambda: 0.0)  # fmt: skip
     assert posted == [] and done == [card["card_key"]]
     (row,) = _rows(world["db"])
-    assert row["reason"] == handover.NO_REPLY and row["request_ref"] == ASKED
+    assert row["reason"] == handed.NO_REPLY and row["request_ref"] == ASKED
     seat, homes = Seat(world["db"], {ASKED: WORDS}), world["tmp"] / "workrunner"
     home = _claim(seat, row["id"], homes)
     seat.matter_set = MATTER_ID  # a no-reply row names no case: the lead sets it before it files

@@ -34,16 +34,16 @@ def submit(rt: Runtime, kind: str, inputs: dict[str, Any], *, reply_to: str | No
     )
 
 
-def claim(rt: Runtime, job_id: int, *, cursor: str | None = None) -> Claim:
+def claim(rt: Runtime, task_id: int, *, cursor: str | None = None) -> Claim:
     """Claim a job by hand, optionally placing its cursor at a step first."""
-    found = rt.registry.get(str(store.job(rt.store.conn, job_id)["kind"]))
+    found = rt.registry.get(str(store.task(rt.store.conn, task_id)["kind"]))
     assert found is not None
     with rt.store.tx() as conn:
         if cursor is not None:
-            conn.execute("UPDATE jobs SET cursor_step = ? WHERE id = ?", (cursor, job_id))
-        epoch = store.transition(conn, job_id, "running", "claimed", now=rt.now(), bump_epoch=True)
-    generation = int(store.job(rt.store.conn, job_id)["generation"])
-    return Claim(job_id, epoch, generation, found.decl, found.dir)
+            conn.execute("UPDATE jobs SET cursor_step = ? WHERE id = ?", (cursor, task_id))
+        epoch = store.transition(conn, task_id, "running", "claimed", now=rt.now(), bump_epoch=True)
+    generation = int(store.task(rt.store.conn, task_id)["generation"])
+    return Claim(task_id, epoch, generation, found.decl, found.dir)
 
 
 def write_kind(kinds: Path, name: str, toml: str, plugin: str) -> None:

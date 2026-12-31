@@ -20,7 +20,7 @@ from typing import Any, Callable
 
 from ... import proof_mode
 from ...arrivals import getter, paged
-from .. import firm as firm_mod, job as task_mod
+from .. import firm as firm_mod, task as task_mod
 from ..deadlines.book import Rules
 from ..outcome import REASON, LitigationFailed, LitigationHold, Verdict
 from ..tools import dump
@@ -51,13 +51,13 @@ class ReassignRun:
         write_pause: float | None = None,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
-        self.job = task_mod.load(task_dir)
-        if self.job.report != "reassign" or not self.job.reassign:
+        self.task = task_mod.load(task_dir)
+        if self.task.report != "reassign" or not self.task.reassign:
             raise task_mod.LitigationTaskError("not a staff reassignment job")
-        self.spec: dict[str, Any] = self.job.reassign
+        self.spec: dict[str, Any] = self.task.reassign
         self.approved: dict[str, Any] | None = self.spec["approved"]
         self.firm = firm_mod.load(inputs_dir)
-        self.data = self.job.data
+        self.data = self.task.data
         self.data.mkdir(parents=True, exist_ok=True)
         self.log = log
         self._seat_factory, self._seat = seat_factory, None
@@ -72,7 +72,7 @@ class ReassignRun:
             if self._seat_factory is None:
                 from ...seat import open_seat
 
-                self._seat = open_seat(self.job.slug)
+                self._seat = open_seat(self.task.slug)
             else:
                 self._seat = self._seat_factory()
         return self._seat

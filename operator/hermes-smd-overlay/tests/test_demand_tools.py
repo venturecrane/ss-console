@@ -30,7 +30,7 @@ class _Client:
         return {
             "ok": True,
             "accepted": True,
-            "job_id": "01J0000000000000000000000Z",
+            "task_id": "01J0000000000000000000000Z",
             "state": "submitted",
         }
 
@@ -204,8 +204,8 @@ class _Status:
     def __init__(self, state: str) -> None:
         self.state = state
 
-    def demand_status(self, job_id=None):
-        return {"ok": True, "job": {"id": job_id, "state": self.state}}
+    def demand_status(self, task_id=None):
+        return {"ok": True, "job": {"id": task_id, "state": self.state}}
 
 
 def test_a_failed_task_status_is_a_shortfall_for_smd(demand, monkeypatch) -> None:
@@ -216,7 +216,7 @@ def test_a_failed_task_status_is_a_shortfall_for_smd(demand, monkeypatch) -> Non
 
     mod, _client = demand
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("failed"))
-    result = mod.demand_task_status({"job_id": "01J0000000000000000000000Z"})
+    result = mod.demand_task_status({"task_id": "01J0000000000000000000000Z"})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("shortfall", "demand_job_failed")
 
@@ -226,7 +226,7 @@ def test_a_delivered_task_status_is_an_ordinary_read(demand, monkeypatch) -> Non
 
     mod, _client = demand
     monkeypatch.setattr(mod, "TasksBrokerClient", lambda: _Status("delivered"))
-    result = mod.demand_task_status({"job_id": "01J0000000000000000000000Z"})
+    result = mod.demand_task_status({"task_id": "01J0000000000000000000000Z"})
     emit = load_plugin("hermes-smd-audit").emit
     assert emit._outcome_from_result(result) == ("ok", None)
 
@@ -240,7 +240,7 @@ class _ChronologyClient:
 
     def submit(self, envelope):
         self.envelopes.append(envelope)
-        return {"accepted": True, "job_id": "01J0000000000000000000000Z", "state": "submitted"}
+        return {"accepted": True, "task_id": "01J0000000000000000000000Z", "state": "submitted"}
 
 
 _CHRONOLOGY = {
@@ -312,9 +312,7 @@ def test_the_submit_says_the_workspace_takes_it_only_on_a_switched_seat(
     """The routing page skips the demand page's read only where this sentence is on the tool; a seat that does not
     hand requests over is offered the tool exactly as before."""
     mod, _client = demand
-    body = "schema: 1\nlanes: {}\nrevoked: []\n" + (
-        "handover_reasons:\n  - request\n" if on else ""
-    )
+    body = "schema: 1\nlanes: {}\nrevoked: []\n" + ("handed_reasons:\n  - request\n" if on else "")
     (tmp_path / "kind-proofs.yaml").write_text(body, encoding="utf-8")
     monkeypatch.setenv("SMD_KIND_PROOFS_DIR", str(tmp_path))
     offered = mod.for_seat(mod.TOOLS)

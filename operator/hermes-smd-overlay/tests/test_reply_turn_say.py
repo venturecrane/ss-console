@@ -85,7 +85,7 @@ def test_the_drafting_acknowledgment_end_to_end(mod: Any, monkeypatch) -> None: 
 
     class _Broker:
         def drafting_submit(self, envelope):
-            return {"ok": True, "accepted": True, "job_id": "01J0", "matter_number": "4417"}
+            return {"ok": True, "accepted": True, "task_id": "01J0", "matter_number": "4417"}
 
     monkeypatch.setattr(drafting, "TasksBrokerClient", lambda: _Broker())
     origin = _email()
@@ -172,7 +172,7 @@ def test_the_records_acknowledgment_still_passes(mod: Any) -> None:  # noqa: F81
         "Received. Your request for records on matter 4417 is queued; the files and an answer "
         "for each item will come back in this thread."
     )
-    _note(mod, "records_task_submit", {"accepted": True, "job_id": "01J1", "say": records_ack})
+    _note(mod, "records_task_submit", {"accepted": True, "task_id": "01J1", "say": records_ack})
     assert _check(mod, origin, text=records_ack) is True
     assert _check(mod, origin, html=f"<p>{records_ack}</p>") is True
 

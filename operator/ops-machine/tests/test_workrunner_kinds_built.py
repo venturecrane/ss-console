@@ -12,12 +12,12 @@ from pathlib import Path
 
 import yaml
 
-from document_deliverables.support.seat_job import unbuilt
+from document_deliverables.support.seat_task import unbuilt
 
 WORKSPACES = Path(__file__).resolve().parents[1] / "workspaces.json"
 CUSTOMERS = Path(__file__).resolve().parents[2] / "customers"
 CANDIDATES = Path(__file__).resolve().parents[2] / "document_deliverables" / "pickup" / "candidates.py"
-#: A drafting lane key's prefix (jobs/lane_proof.py ``lane_key``): the rest is the class, or revise_<class>.
+#: A drafting lane key's prefix (tasks/work_kind_proof.py ``lane_key``): the rest is the class, or revise_<class>.
 DRAFTER = "document-drafter."
 
 
@@ -30,20 +30,20 @@ def test_every_switched_on_work_runner_kind_is_built() -> None:
     # switched on here again.
     gone = ["demand_letter", "memo", "revise_memo", "discovery_response", "pleadings_chart"]
     assert unbuilt(gone) == gone
-    assert _lane_kinds()["demand-letter-drafter"] == "demand_letter"
+    assert _task_kinds()["demand-letter-drafter"] == "demand_letter"
     # The negotiation watch's slot is built (document_deliverables/support/negotiation_sitting.py); no revision kind.
     assert unbuilt(["negotiation_offers", "revise_negotiation_offers"]) == ["revise_negotiation_offers"]
-    assert _lane_kinds()["negotiation-watch"] == "negotiation_offers"
+    assert _task_kinds()["negotiation-watch"] == "negotiation_offers"
 
 
-def _lane_kinds() -> dict[str, str]:
+def _task_kinds() -> dict[str, str]:
     spec = importlib.util.spec_from_file_location("_candidates_for_parity", CANDIDATES)
     assert spec is not None and spec.loader is not None
     module = importlib.util.module_from_spec(spec)
     # Registered before it runs: candidates.py declares dataclasses, which look their module up by name.
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
-    return dict(module.LANE_KINDS)
+    return dict(module.TASK_KINDS)
 
 
 #: Lane keys a seat closed to the workspace on purpose BEFORE the workspace claims their kind: (seat, key) ->
@@ -92,18 +92,18 @@ def _taken_keys(seat: Path) -> dict[str, str]:
     """The lane keys a seat's authored lane-proofs hand to the work runner (``taken_by: workrunner``), each
     with the work runner's kind for it."""
     doc = yaml.safe_load((seat / "kind-proofs.yaml").read_text(encoding="utf-8")) or {}
-    lanes, out = _lane_kinds(), {}
+    work_kinds, out = _task_kinds(), {}
     for item in doc.get("revoked") or []:
         if str(item.get("taken_by") or "") != "workrunner":
             continue
         key = str(item["key"])
-        out[key] = key.removeprefix(DRAFTER) if key.startswith(DRAFTER) else lanes.get(key, f"unmapped:{key}")
+        out[key] = key.removeprefix(DRAFTER) if key.startswith(DRAFTER) else work_kinds.get(key, f"unmapped:{key}")
     return out
 
 
 def test_the_two_switches_agree_on_every_seat() -> None:
     """The broker routes a kind to the workspace by the seat's lane-proofs (``taken_by: workrunner``,
-    workspace_broker/lane_takers.py); the workspace claims only the kinds in workspaces.json
+    workspace_broker/work_kind_takers.py); the workspace claims only the kinds in workspaces.json
     ``workrunner.enabled_kinds`` (candidates.py). A kind closed on the seat and not claimed by the workspace
     waits with nobody to take it; one claimed and not closed is taken twice. The only difference allowed is
     one named in CLOSED_BEFORE_CLAIMED, with its reason. Review of #4446, 2026-12-08."""
@@ -130,17 +130,17 @@ def test_the_two_switches_agree_on_every_seat() -> None:
     assert set(spaces) <= {s.name for s in seats}, "a workspace with no seat's lane-proofs"
 
 
-#: The hand-over switch's key in a seat's kind-proofs.yaml (workspace_broker/handover.py ``SWITCH_KEY``).
-HANDOVER_KEY = "handed_reasons"
+#: The hand-over switch's key in a seat's kind-proofs.yaml (workspace_broker/handed.py ``SWITCH_KEY``).
+HANDED_KEY = "handed_reasons"
 
 
-def handover_disagreements(seat: str, proofs: dict, workspace: dict) -> list[str]:
+def handed_disagreements(seat: str, proofs: dict, workspace: dict) -> list[str]:
     """Why a seat's hand-over switch may not stand as authored. A reason is on for a seat only while
     that firm's workspace runner is not held (``workrunner.enabled_kinds`` not empty), and only when
     the workspace lists the same reasons (``handover.reasons`` in workspaces.json): a row the seat
     opens that no workspace takes waits for its deadline, and a hand-over is never a way round the
     runner's hold (the design's section 5, #4500)."""
-    on = set(proofs.get(HANDOVER_KEY) or [])
+    on = set(proofs.get(HANDED_KEY) or [])
     takes = set((workspace.get("handover") or {}).get("reasons") or [])
     out = []
     if on and not (workspace.get("workrunner") or {}).get("enabled_kinds"):
@@ -156,17 +156,17 @@ def test_no_hand_over_is_on_while_a_runner_is_held_and_the_two_lists_agree() -> 
     found = []
     for seat in seats:
         proofs = yaml.safe_load((seat / "kind-proofs.yaml").read_text(encoding="utf-8")) or {}
-        found += handover_disagreements(seat.name, proofs, spaces.get(seat.name) or {})
+        found += handed_disagreements(seat.name, proofs, spaces.get(seat.name) or {})
     assert found == []
     # The check can fail: a reason on for a held runner, and lists that differ.
     held = {"workrunner": {"enabled_kinds": []}, "handover": {"reasons": ["change_to_filed"]}}
-    assert handover_disagreements("x", {HANDOVER_KEY: ["change_to_filed"]}, held)
+    assert handed_disagreements("x", {HANDED_KEY: ["change_to_filed"]}, held)
     running = {"workrunner": {"enabled_kinds": ["litigation_status"]}}
-    assert handover_disagreements("x", {HANDOVER_KEY: ["change_to_filed"]}, running)
-    assert handover_disagreements("x", {}, {**running, "handover": {"reasons": ["job_stopped"]}})
+    assert handed_disagreements("x", {HANDED_KEY: ["change_to_filed"]}, running)
+    assert handed_disagreements("x", {}, {**running, "handover": {"reasons": ["task_stopped"]}})
     assert (
-        handover_disagreements(
-            "x", {HANDOVER_KEY: ["job_stopped"]}, {**running, "handover": {"reasons": ["job_stopped"]}}
+        handed_disagreements(
+            "x", {HANDED_KEY: ["task_stopped"]}, {**running, "handover": {"reasons": ["task_stopped"]}}
         )
         == []
     )

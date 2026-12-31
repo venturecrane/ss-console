@@ -1,4 +1,4 @@
-"""The negotiation watch's reads as ONE direct model call each (packs/law_ca/negotiation/job.py, through
+"""The negotiation watch's reads as ONE direct model call each (packs/law_ca/negotiation/task.py, through
 chronology/direct.py ``work``), on a workspace whose wrapper can make direct calls: the real kind, the real runner
 and the seat's own deciding code, the model port stood in (each read answers its call from a script), at $0.
 
@@ -120,7 +120,7 @@ def test_a_reader_with_no_usable_answer_is_asked_once_more_and_a_second_miss_cou
     assert _keys(model) == ["read:1:1", "read:2:1", "read:2:1:again"]
     model = direct(Model({**ns.GOOD, 2: None}))
     seat = ns.Seat()
-    assert ns._run(tmp_path / "miss", seat, NoSessions({}), job=ns.NEXT) == "delivered"
+    assert ns._run(tmp_path / "miss", seat, NoSessions({}), task=ns.NEXT) == "delivered"
     assert _keys(model) == ["read:1:1", "read:2:1", "read:2:1:again"]
     record = seat.entered[0]["record"]
     assert record["matters"] == [] and {d["failed"] for d in record["documents"]} == {"read_unusable"}

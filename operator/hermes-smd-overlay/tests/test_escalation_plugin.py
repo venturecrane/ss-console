@@ -774,7 +774,7 @@ def test_casework_tools_register_only_where_the_seat_authors_smokeball(
     register TOOLS unconditionally and the no-Smokeball seat gets all seven."""
     plugin, _ = escalation
     assert plugin.SMOKEBALL_TOOLS == _CASEWORK_TOOLS
-    path = write_seat_yaml(tmp_path / "customer.yaml", lanes=["note"])
+    path = write_seat_yaml(tmp_path / "customer.yaml", work_kinds=["note"])
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(path))
     assert {r["name"] for r in _registered(plugin)} == _LEDGER_TOOLS
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(tmp_path / "absent.yaml"))

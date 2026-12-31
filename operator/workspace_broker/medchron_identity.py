@@ -58,7 +58,7 @@ def _ensure(conn: Any) -> None:
 ensure = _ensure
 
 
-def remember(ledger: Any, job_id: str, envelope: dict[str, Any]) -> None:
+def remember(ledger: Any, task_id: str, envelope: dict[str, Any]) -> None:
     """Keep the queued envelope's units against its job id."""
     units = [{k: u[k] for k in _KEPT if k in u} for u in envelope.get("units") or [] if isinstance(u, dict)]
     conn = ledger._connect()
@@ -66,7 +66,7 @@ def remember(ledger: Any, job_id: str, envelope: dict[str, Any]) -> None:
         _ensure(conn)
         conn.execute(
             "INSERT OR REPLACE INTO medchron_task_units (task_id, matter_id, units_json) VALUES (?,?,?)",
-            (str(job_id), str(envelope["matter"]["id"]), json.dumps(units, sort_keys=True)),
+            (str(task_id), str(envelope["matter"]["id"]), json.dumps(units, sort_keys=True)),
         )
         conn.commit()
     finally:
@@ -158,18 +158,18 @@ def fill_update_dobs(ledger: Any, envelope: dict[str, Any]) -> dict[str, Any]:
 BACKFILL_OUTCOMES = ("recorded", "already_recorded", "unknown_job", "no_dob", "names_differ")
 
 
-def recorded(ledger: Any, job_id: str) -> bool:
+def recorded(ledger: Any, task_id: str) -> bool:
     """Whether this job's units are already kept."""
     conn = ledger._connect()
     try:
         _ensure(conn)
         conn.commit()
-        return conn.execute("SELECT 1 FROM medchron_task_units WHERE task_id=?", (str(job_id),)).fetchone() is not None
+        return conn.execute("SELECT 1 FROM medchron_task_units WHERE task_id=?", (str(task_id),)).fetchone() is not None
     finally:
         conn.close()
 
 
-def backfill(ledger: Any, job_id: str, units: Any, *, dry_run: bool = False) -> str:
+def backfill(ledger: Any, task_id: str, units: Any, *, dry_run: bool = False) -> str:
     """Keep the units of a job submitted before this table existed.
 
     The units come from the job's own envelope in the runner's job directory
@@ -188,11 +188,11 @@ def backfill(ledger: Any, job_id: str, units: Any, *, dry_run: bool = False) -> 
     The matter is the ledger row's, never the caller's. ``dry_run`` decides
     the same outcome and writes nothing (``recorded`` then means "would be").
     """
-    job_id = str(job_id or "")
-    row = ledger.read(job_id) if job_id else None
+    task_id = str(task_id or "")
+    row = ledger.read(task_id) if task_id else None
     if row is None:
         return "unknown_job"
-    if recorded(ledger, job_id):
+    if recorded(ledger, task_id):
         return "already_recorded"
     clean = [u for u in units if isinstance(u, dict)] if isinstance(units, list) else []
     if not any(str(u.get("dob") or "").strip() for u in clean):
@@ -201,5 +201,5 @@ def backfill(ledger: Any, job_id: str, units: Any, *, dry_run: bool = False) -> 
     if keys is not None and sorted({_key(u.get("client_name")) for u in clean} - {""}) != sorted(keys):
         return "names_differ"
     if not dry_run:
-        remember(ledger, job_id, {"matter": {"id": row["matter_id"]}, "units": clean})
+        remember(ledger, task_id, {"matter": {"id": row["matter_id"]}, "units": clean})
     return "recorded"

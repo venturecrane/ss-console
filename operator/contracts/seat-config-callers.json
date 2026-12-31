@@ -6364,7 +6364,7 @@
      "status": "executable",
      "tree": "overlay"
     },
-    "operator/hermes-smd-overlay/tests_e2e/_seat.py::with_every_lane": {
+    "operator/hermes-smd-overlay/tests_e2e/_seat.py::with_every_work_kind": {
      "behaviour": {
       "block-malformed": "raise TypeError",
       "block-malformed-deep": "raise TypeError",

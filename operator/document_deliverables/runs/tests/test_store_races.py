@@ -65,7 +65,7 @@ print(intake.submit(st, reg, kind="quick_answer", inputs={"question": "q"}, rout
 """
 
 
-def test_two_processes_submitting_one_key_on_a_new_file_get_one_job(tmp_path: Path) -> None:
+def test_two_processes_submitting_one_key_on_a_new_file_get_one_task(tmp_path: Path) -> None:
     """Two real processes, started together on a fresh state file, ten times over."""
     kinds = OPERATOR / "document_deliverables" / "runs" / "reference" / "kinds"
     for trial in range(10):
@@ -90,14 +90,14 @@ def test_two_processes_submitting_one_key_on_a_new_file_get_one_job(tmp_path: Pa
 def test_recovery_presumes_every_reservation_a_kill_left(tmp_path: Path) -> None:
     """A retry that asks something different never meets the old reservation; recovery must count it."""
     rt: Runtime = make_runtime(tmp_path)
-    job_id = submit(rt, "scripted", {"label": "x", "vary_calls": True})
-    run = steps.begin_attempt(rt, claim(rt, job_id, cursor="work"), "work")
+    task_id = submit(rt, "scripted", {"label": "x", "vary_calls": True})
+    run = steps.begin_attempt(rt, claim(rt, task_id, cursor="work"), "work")
     spend._reserve(rt, run, "work", "hash-a", 1000, None)  # reserved, then the process is killed
     store.recover(rt.store, rt.now())
-    run = steps.begin_attempt(rt, claim(rt, job_id), "work")
+    run = steps.begin_attempt(rt, claim(rt, task_id), "work")
     spend.ctx_model(rt, run, "work", {"attempt": 2})
-    runs = rt.store.conn.execute("SELECT spent, reserved, presumed FROM runs WHERE job_id = ?", (job_id,)).fetchone()
+    runs = rt.store.conn.execute("SELECT spent, reserved, presumed FROM runs WHERE job_id = ?", (task_id,)).fetchone()
     allowance = rt.store.conn.execute("SELECT spent, reserved FROM allowance").fetchone()
     assert tuple(runs) == (100_000, 0, 1000)
     assert tuple(allowance) == (101_000, 0)
-    assert spend.spend_of(rt.store.conn, job_id) == 101_000
+    assert spend.spend_of(rt.store.conn, task_id) == 101_000

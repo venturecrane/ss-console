@@ -11,8 +11,8 @@ When a firm person emails an Operator seat, SMD (team@smd.services) gets:
   email reads as NOT FULFILLED (2026-11-01; ``shared.reply_could_not``);
 * a ``no_reply`` alarm when nothing has answered the request within
   :data:`NO_REPLY_AFTER` (at once when its turn died in a restart,
-  :func:`shared.no_reply_handover.due`) and nothing else is already handling it, only when it
-  could not be handed to the firm's workspace (``shared.no_reply_handover``);
+  :func:`shared.no_reply_handed.due`) and nothing else is already handling it, only when it
+  could not be handed to the firm's workspace (``shared.no_reply_handed``);
 * a ``task_done`` card when a demand, drafting, litigation status or chronology job the request started
   reaches ``delivered``, ``failed`` or ``held``;
 * a ``task_for_workspace`` card the moment a request asks for a kind of job not
@@ -83,7 +83,7 @@ from pathlib import Path
 from shared import (
     handed_cards,
     msgraph_held,
-    no_reply_handover,
+    no_reply_handed,
     request_answers,
     request_card_kind,
     request_card_words,
@@ -323,7 +323,7 @@ _TASK_SQL = {
 }
 #: The same reads for a ledger older than the ``attempt`` column: attempt 1.
 _TASK_SQL_NO_ATTEMPT = {
-    lane: sql.replace(", attempt, ", ", 1 AS attempt, ", 1) for lane, sql in _TASK_SQL.items()
+    kind: sql.replace(", attempt, ", ", 1 AS attempt, ", 1) for kind, sql in _TASK_SQL.items()
 }
 
 
@@ -334,9 +334,9 @@ def _task_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[
     out: dict[str, dict] = {}
     if not wanted:
         return out
-    for lane in WORK_KINDS:
+    for work_kind in WORK_KINDS:
         try:
-            rows = _work_kind_rows(conn, lane, horizon)
+            rows = _work_kind_rows(conn, work_kind, horizon)
         except sqlite3.OperationalError as exc:
             if "no such table" in str(exc):
                 continue
@@ -345,24 +345,24 @@ def _task_rows(conn: sqlite3.Connection, refs: list[str], horizon: str) -> dict[
             if ref not in wanted:
                 continue
             out[str(ref)] = {
-                "work_kind": lane,
+                "work_kind": work_kind,
                 "state": state,
                 "reason": reason,
                 "matter": matter,
                 "updated_at": updated_at,
                 "attempt": attempt if isinstance(attempt, int) and attempt > 0 else 1,
                 "id": task_id if isinstance(task_id, str) and _TASK_ID_RE.match(task_id) else None,
-                "kind": request_card_kind.kind_of(lane, task_class),
+                "kind": request_card_kind.kind_of(work_kind, task_class),
             }
     return out
 
 
-def _work_kind_rows(conn: sqlite3.Connection, lane: str, horizon: str) -> list:
+def _work_kind_rows(conn: sqlite3.Connection, work_kind: str, horizon: str) -> list:
     """One lane's job rows with their ``attempt`` and class, the id last. A
     ledger older than the class column has no class; one older than the
     attempt column (or a lane that never resumes) reads as attempt 1."""
-    fallbacks = (_TASK_SQL[lane], _TASK_SQL_NO_ATTEMPT[lane])
-    return request_card_kind.work_kind_rows(conn, lane, horizon, fallbacks)
+    fallbacks = (_TASK_SQL[work_kind], _TASK_SQL_NO_ATTEMPT[work_kind])
+    return request_card_kind.work_kind_rows(conn, work_kind, horizon, fallbacks)
 
 
 #: The rows a lane-proof hold notes, one fixed statement per lane. A held job
@@ -397,7 +397,7 @@ def _held_rows(conn: sqlite3.Connection) -> list[dict]:
     """Every job waiting on its lane's proof. A lane this seat does not run
     (no table, or a ledger older than the reason column) has none."""
     out: list[dict] = []
-    for lane, sql in _HOLD_SQL.items():
+    for work_kind, sql in _HOLD_SQL.items():
         try:
             rows = conn.execute(sql).fetchall()
         except sqlite3.OperationalError as exc:
@@ -409,7 +409,7 @@ def _held_rows(conn: sqlite3.Connection) -> list[dict]:
             if key and isinstance(task_id, str) and _TASK_ID_RE.match(task_id):
                 out.append(
                     {
-                        "work_kind": lane,
+                        "work_kind": work_kind,
                         "id": task_id,
                         "ref": ref,
                         "key": key,
@@ -434,10 +434,10 @@ def _base(req: dict) -> dict:
     }
 
 
-def _hold_card(prefix: str, base: dict, lane: dict, event_at: datetime, matter: object) -> dict:
+def _hold_card(prefix: str, base: dict, held: dict, event_at: datetime, matter: object) -> dict:
     received = _parse_ts(base["received_at"]) or event_at
     return {
-        "card_key": f"{prefix}:task_for_workspace:{lane['key']}",
+        "card_key": f"{prefix}:task_for_workspace:{held['key']}",
         "kind": "task_for_workspace",
         **base,
         "event_at": _iso(event_at),
@@ -449,7 +449,7 @@ def _hold_card(prefix: str, base: dict, lane: dict, event_at: datetime, matter: 
         "refused": 0,
         "failed": 0,
         "task": None,
-        "work_kind": lane,
+        "work_kind": held,
     }
 
 
@@ -471,7 +471,7 @@ def _hold_cards(
     for h in _held_rows(conn):
         if proofs.is_proven(h["key"]):
             continue  # proven since; the daemon releases it on its next tick
-        lane = {
+        work_kind = {
             "key": h["key"],
             "task_work_kind": h["work_kind"],
             "held_task": h["id"],
@@ -489,13 +489,13 @@ def _hold_cards(
                 "who": "(no indexed request: a scheduled run or an unindexed sender)",
                 "subject": f"{h['key']} job {h['id']}",
             }
-        card = _hold_card(prefix, base, lane, _parse_ts(h["updated"]) or now, h["matter"])
+        card = _hold_card(prefix, base, work_kind, _parse_ts(h["updated"]) or now, h["matter"])
         if card["card_key"] not in done:
             cards.append(card)
     return cards
 
 
-def _ended_before(skill: str, req: dict, sent: list, jobs: dict[str, dict], proofs) -> bool:
+def _ended_before(skill: str, req: dict, sent: list, tasks: dict[str, dict], proofs) -> bool:
     """Whether this request's use of ``skill`` was over before the skill stopped
     being proven: its job ended (delivered, failed, held; a job SMD stopped and
     filed by hand ends failed), or its reply went out before the revocation's
@@ -503,7 +503,7 @@ def _ended_before(skill: str, req: dict, sent: list, jobs: dict[str, dict], proo
     made every old request in the index whose session read the skill look like
     its first use (ashton-price 2026-12-07 and 2026-12-11: a delivered job's
     request paged "NEW KIND OF ASK, first use" days later)."""
-    task = _task_of(req, jobs)
+    task = _task_of(req, tasks)
     if task is not None and task["state"] in TASK_TERMINAL:
         return True
     revoked_at = _parse_ts(proofs.closed.get(skill, {}).get("at"))
@@ -518,7 +518,7 @@ def _in_turn_cards(
     proofs,
     done: set[str],
     now,
-    jobs: dict[str, dict] | None = None,
+    tasks: dict[str, dict] | None = None,
 ) -> list[dict]:
     """Once per seat per in-turn skill: the first request whose replying
     session read a skill procedure that is not proven, and whose use of it was
@@ -536,11 +536,11 @@ def _in_turn_cards(
         ):
             if not work_kind_proofs.KEY_RE.match(skill) or proofs.skill_proven(skill):
                 continue
-            if _ended_before(skill, req, sent, jobs or {}, proofs):
+            if _ended_before(skill, req, sent, tasks or {}, proofs):
                 continue
-            lane = dict(key=skill, task_work_kind=None, held_task=None, why=proofs.why(skill))
+            work_kind = dict(key=skill, task_work_kind=None, held_task=None, why=proofs.why(skill))
             card = _hold_card(
-                _sha(f"lane:{skill}"), _base(req), lane, _parse_ts(sent[0]["ts"]) or now, None
+                _sha(f"lane:{skill}"), _base(req), work_kind, _parse_ts(sent[0]["ts"]) or now, None
             )
             if card["card_key"] not in done:
                 cards.setdefault(card["card_key"], card)
@@ -667,13 +667,13 @@ def decide(
 
         if (
             card_key(vid, "no_reply") not in done
-            and no_reply_handover.due(req, now, replies)
+            and no_reply_handed.due(req, now, replies)
             and handed_cards.holder_of(held_by, req) is None
-            and no_reply_handover.unanswered(
+            and no_reply_handed.unanswered(
                 req, bool(sent) or vid in answered, task is not None, audit_conn
             )
         ):
-            cards.append(no_reply_handover.card(req, base, received, now, held=vid in held_vids))
+            cards.append(no_reply_handed.card(req, base, received, now, held=vid in held_vids))
 
         if task is not None and task["state"] in TASK_TERMINAL:
             ended = _parse_ts(task["updated_at"]) or now
@@ -695,7 +695,7 @@ def decide(
 
 
 def _task_done_card(
-    key: str, base: dict, received: datetime, ended: datetime, job: dict, replies: int
+    key: str, base: dict, received: datetime, ended: datetime, task: dict, replies: int
 ) -> dict:
     """The ``task_done`` card of a request's job that ended."""
     return {
@@ -705,23 +705,23 @@ def _task_done_card(
         "event_at": _iso(ended),
         "minutes": _minutes(received, ended),
         "reply_opening": None,
-        "matter": _clip(job["matter"], 60),
+        "matter": _clip(task["matter"], 60),
         "tools": [],
         "replies": replies,
         "refused": 0,
         "failed": 0,
-        "task": _task_done_body(job),
+        "task": _task_done_body(task),
     }
 
 
-def _task_done_body(job: dict) -> dict:
+def _task_done_body(task: dict) -> dict:
     """A ``task_done`` card's ``task``: its kind of work, ending, reason token, and kind
     (its lane-proof key, ``shared.request_card_kind``; None when unknown)."""
     return {
-        "work_kind": job["work_kind"],
-        "state": job["state"],
-        "reason": _reason_token(job["reason"]),
-        "kind": job["kind"],
+        "work_kind": task["work_kind"],
+        "state": task["state"],
+        "reason": _reason_token(task["reason"]),
+        "kind": task["kind"],
     }
 
 
@@ -847,13 +847,13 @@ def _followup_cards(
     return cards
 
 
-def _task_of(req: dict, jobs: dict[str, dict]) -> dict | None:
-    return jobs.get(str(req.get("internet_message_id") or "")) or jobs.get(
+def _task_of(req: dict, tasks: dict[str, dict]) -> dict | None:
+    return tasks.get(str(req.get("internet_message_id") or "")) or tasks.get(
         str(req["vendor_message_id"])
     )
 
 
-def _held_reply_cards(requests: list[dict], jobs: dict[str, dict], done: set[str]) -> list[dict]:
+def _held_reply_cards(requests: list[dict], tasks: dict[str, dict], done: set[str]) -> list[dict]:
     """One card per message a person wrote in the thread of a request whose job
     is HELD, at once (no quiet wait: SMD is the one who has to act). The
     thread is the provider's conversation id, recorded at intake; the request
@@ -867,10 +867,10 @@ def _held_reply_cards(requests: list[dict], jobs: dict[str, dict], done: set[str
     cards: list[dict] = []
     for members in by_thread.values():
         members.sort(key=lambda r: float(r["received_at"]))
-        origin = next((r for r in members if _task_of(r, jobs) is not None), None)
+        origin = next((r for r in members if _task_of(r, tasks) is not None), None)
         if origin is None:
             continue
-        task = _task_of(origin, jobs)
+        task = _task_of(origin, tasks)
         if task is None or task["state"] != "held":
             continue
         asked = datetime.fromtimestamp(float(origin["received_at"]), tz=timezone.utc)
@@ -1033,7 +1033,7 @@ def _request_cards_due(
             )
         finally:
             conn.close()
-        return no_reply_handover.offer(cards, requests, store, now_s, monotonic_fn, audit_db_path)
+        return no_reply_handed.offer(cards, requests, store, now_s, monotonic_fn, audit_db_path)
     except Exception:  # noqa: BLE001 — what could not be decided must not stop the held-mail alarm
         logger.error("request_cards: the due cards could not be decided", exc_info=True)
         return []

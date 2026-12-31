@@ -131,7 +131,7 @@ def readers(run_dir: Path) -> dict[str, Any]:
     probe = _probe_module(run_dir)
     errors: list[str] = []
     facts = {
-        "lanes": probe.lanes(CLOCK, errors),
+        "lanes": probe.work_kinds(CLOCK, errors),
         "children": probe.children(errors),
         "turns": probe.turns(CLOCK, errors),
         "errors": errors,

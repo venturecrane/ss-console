@@ -123,7 +123,7 @@ def laid_dirs(home: Path, row: dict[str, Any]) -> list[Path]:
     ``library`` was never asked for, the ones laid out with the row, which hold every attorney's. Never ``others/``
     (library_lead.py). Not the nearest of all it ever pulled: a plain document of another kind has the fewest parts,
     so it differs least from a draft whose own parts are missing."""
-    from document_deliverables.support.handover_job import library_slots
+    from document_deliverables.support.handed_task import library_slots
 
     slots = library_slots(row)
     for wanted in (_asked(home), slots):
@@ -198,7 +198,7 @@ def voice_findings(home: Path, row: dict[str, Any], new: list[tuple[str, Path]])
     from records_contract import exhibits
 
     from document_deliverables.support import handed
-    from document_deliverables.support.handover_job import library_slots
+    from document_deliverables.support.handed_task import library_slots
 
     slots = [(kind, sub) for kind, sub in _asked(home) or library_slots(row) if handed.drafting(kind)]
     if not slots or not _voice_kept(home):

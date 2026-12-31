@@ -24,7 +24,10 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from typing import Any
+
+from records_contract import both_names
 
 from shared import capabilities, seat_doc
 from shared.tasks_client import TasksBrokerClient
@@ -143,20 +146,20 @@ def _medchron_task_submit(args: dict[str, Any], session_id: str = "", **_: Any) 
         # A duplicate refusal names the live job and, per client, which job is
         # theirs and which client no job covers: the skill words each truthfully.
         refused = {"accepted": False, "reason": resp.get("reason")}
-        for key in ("job_id", "job_state", "clients", "uncovered_clients"):
+        for key in ("task_id", "job_state", "clients", "uncovered_clients"):
             if resp.get(key) is not None:
                 refused[key] = resp[key]
         return json.dumps(refused, ensure_ascii=False)
-    logger.info("medchron_task_submit: queued %s", resp.get("job_id"))
+    logger.info("medchron_task_submit: queued %s", resp.get("task_id"))
     return json.dumps(
         {
             "accepted": True,
-            "job_id": resp.get("job_id"),
+            "task_id": resp.get("task_id"),
             "state": resp.get("state"),
             "allowance_remaining_documents": resp.get("allowance_remaining_documents"),
             # A factual ticket, no timeline promise (the no-fabricated-content rule).
             "message": (
-                f"Chronology package {resp.get('job_id')} is queued on this Machine. "
+                f"Chronology package {resp.get('task_id')} is queued on this Machine. "
                 "Ask for its status with this id; the delivery lands on the matter in its own dated folder."
             ),
         },
@@ -172,7 +175,7 @@ def _medchron_task_status(args: dict[str, Any], **_: Any) -> str:
     to have to read a delta from, and the recent-list window is bounded, so a
     matter's delivery can fall out of it entirely.
     """
-    task_id = str(args.get("job_id") or "").strip() or None
+    task_id = str(args.get("task_id") or "").strip() or None
     matter_id = str(args.get("matter_id") or "").strip() or None
     resp = TasksBrokerClient().status(task_id, matter_id)
     if task_id:
@@ -320,7 +323,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "Pass one or the other, never both.",
         _schema(
             {
-                "job_id": STRING,
+                "task_id": STRING,
                 "matter_id": {
                     "type": "string",
                     "description": (
@@ -381,7 +384,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
 
 
 #: Job lane (``shared.capabilities.WORK_KINDS``) -> the tools that lane offers the
-#: model. Every tool belongs to exactly one lane; tests/test_lanes_plugin.py
+#: model. Every tool belongs to exactly one lane; tests/test_work_kinds_plugin.py
 #: fails on a tool with no owner or two.
 WORK_KIND_TOOLS: dict[str, dict[str, Any]] = {
     "medchron": TOOLS,
@@ -399,9 +402,14 @@ def tools_for(doc: dict[str, Any] | None) -> dict[str, Any]:
     """The tools of every lane ``doc`` authors (ADR 0100), in lane order; the two about a firm's
     drafting cost only where it has a limit (``drafting_usage.for_seat``)."""
     tools: dict[str, Any] = {}
-    for work_kind in capabilities.authored_lanes(doc):
+    for work_kind in capabilities.authored_work_kinds(doc):
         tools.update(WORK_KIND_TOOLS[work_kind])
     return drafting_usage.for_seat(tools, doc)
+
+
+def _by_either_name(handler: Callable[..., str]) -> Callable[..., str]:
+    """The tool, called with ``job_id`` too: a wake written before its seat's release still tells the model to."""
+    return lambda args, **kw: handler(both_names.fields(args), **kw)
 
 
 def register(ctx: Any) -> None:
@@ -414,7 +422,7 @@ def register(ctx: Any) -> None:
     if doc is None:
         logger.info("hermes-smd-tasks: customer.yaml unreadable; no lane tools")
         return
-    work_kinds = capabilities.authored_lanes(doc)
+    work_kinds = capabilities.authored_work_kinds(doc)
     tools = demand.for_seat(drafting.for_seat(tools_for(doc)))
     for name, (description, schema, handler) in tools.items():
         register_wrapped_tool(
@@ -422,7 +430,7 @@ def register(ctx: Any) -> None:
             name=name,
             toolset="tasks",
             schema=schema,
-            handler=handler,
+            handler=_by_either_name(handler),
             requires_env=["SMD_WORKSPACE_BROKER_SOCKET"],
             description=description,
             emoji="",

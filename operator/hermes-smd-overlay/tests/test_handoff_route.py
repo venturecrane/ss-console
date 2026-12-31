@@ -271,7 +271,7 @@ def test_submit_passes_include_file_ids_through(monkeypatch, authors_everything)
     class _Client:
         def submit(self, envelope):
             sent.update(envelope)
-            return {"accepted": True, "job_id": "01J", "state": "submitted"}
+            return {"accepted": True, "task_id": "01J", "state": "submitted"}
 
     monkeypatch.setattr(mod, "TasksBrokerClient", _Client)
     monkeypatch.setattr(mod.demand, "_origin", lambda _sid: ORIGIN)
@@ -302,7 +302,7 @@ def test_submit_omits_selection_when_not_given(monkeypatch, authors_everything):
     class _Client:
         def submit(self, envelope):
             sent.update(envelope)
-            return {"accepted": True, "job_id": "01J", "state": "submitted"}
+            return {"accepted": True, "task_id": "01J", "state": "submitted"}
 
     monkeypatch.setattr(mod, "TasksBrokerClient", _Client)
     monkeypatch.setattr(mod.demand, "_origin", lambda _sid: ORIGIN)

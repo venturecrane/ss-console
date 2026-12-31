@@ -45,7 +45,7 @@ from typing import Any
 from records_contract import both_names
 
 from . import task_measures
-from . import delivery_proof, handover, page_store_meta, review_findings_meta, run_meta
+from . import delivery_proof, handed, page_store_meta, review_findings_meta, run_meta
 from .demand_take import take_action
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
@@ -152,7 +152,7 @@ class DemandVerbs:
         except AnchorInvalid as exc:
             return {"ok": True, "authored": False, "invalid": True, "reason": str(exc)}
         # The clock read once, before the allowance's own writes move a test's clock.
-        exclude, now = str(request.get("exclude_job_id") or ""), self._now()
+        exclude, now = str(request.get("exclude_task_id") or ""), self._now()
         # The job asking (the runner, before a paid stage) is excluded from the
         # count as well as from the spend: it must not take its own slot.
         state = self._db.allowance(
@@ -192,7 +192,7 @@ class DemandVerbs:
 
     # -- status ---------------------------------------------------------------
     def _status(self, request: dict[str, Any], *, full: bool) -> dict[str, Any]:
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         if task_id:
             row = self._db.read(task_id)
             if row is None:
@@ -273,11 +273,11 @@ class DemandVerbs:
                 supersedes=supersedes,
             )
         except SubmitRefused as exc:
-            return refused(f"{exc}; nothing new was queued", **({"job_id": exc.job_id} if exc.job_id else {}))
+            return refused(f"{exc}; nothing new was queued", **({"task_id": exc.task_id} if exc.task_id else {}))
         self._audit(
             AUDIT_TYPE["submitted"],
             {
-                "job_id": task_id,
+                "task_id": task_id,
                 "matter_number": envelope["matter"]["number"],
                 "file_to_other_matter": envelope["file_to"] is not None,
                 "deliverables": envelope["deliverables"],
@@ -291,18 +291,18 @@ class DemandVerbs:
         return {
             "ok": True,
             "accepted": True,
-            "job_id": task_id,
+            "task_id": task_id,
             "state": "submitted",
             "allowance_remaining": state["remaining"],
         }
 
     # -- the runner's report and a person's resume ---------------------------------
     def _record(self, request: dict[str, Any]) -> dict[str, Any]:
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         state = str(request.get("state") or "")
         fields = request.get("fields")
         if not task_id or state not in STATES or not isinstance(fields, dict):
-            raise ValueError("demand_task_record requires job_id, a known state, and a fields object")
+            raise ValueError("demand_task_record requires task_id, a known state, and a fields object")
         fields = dict(fields)
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
         findings = review_findings_meta.take(fields)  # audit-only: a review hold's every finding
@@ -314,7 +314,7 @@ class DemandVerbs:
         if action is None:
             return {"ok": True, "job": DemandLedger.project(row)}
         meta: dict[str, Any] = {
-            "job_id": task_id,
+            "task_id": task_id,
             "state": state,
             "cents": row["cents"],
             "reason": row["reason"],
@@ -333,7 +333,7 @@ class DemandVerbs:
         meta = run_meta.add(review_findings_meta.add(page_store_meta.add(meta, store), findings), run)
         self._audit(action, meta, row["matter_id"])
         if state in ("held", "failed") and row.get("prev_state") != state:
-            handover.on_task_ended(self._db._db_path, row, "demand")  # an admitted stop, its reason on
+            handed.on_task_ended(self._db._db_path, row, "demand")  # an admitted stop, its reason on
         return {"ok": True, "job": DemandLedger.project(row)}
 
     def _rerun(self, request: dict[str, Any]) -> dict[str, Any]:
@@ -350,7 +350,7 @@ class DemandVerbs:
         def refused(reason: str, **extra: Any) -> dict[str, Any]:
             return {"ok": True, "accepted": False, "reason": reason, **extra}
 
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         row = self._db.read(task_id)
         if row is None:
             raise ValueError(f"no such job {task_id}")
@@ -369,10 +369,10 @@ class DemandVerbs:
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
         """Write the resume marker the runner daemon reads; the row moves when
         the daemon actually starts (it records ``running``)."""
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         reason = str(request.get("reason") or "").strip()
         if not task_id:
-            raise ValueError("demand_task_resume requires job_id")
+            raise ValueError("demand_task_resume requires task_id")
         if not reason:
             raise ValueError("demand_task_resume requires a reason: what was fixed, and why the done stages still hold")
         row = self._db.read(task_id)
@@ -387,17 +387,19 @@ class DemandVerbs:
         marker = self._db.queue_dir / f".resume-{task_id}.json"
         marker.write_text(
             json.dumps(
-                both_names.stored({"job_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}),
+                both_names.stored(
+                    {"task_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}
+                ),
                 sort_keys=True,
             ),
             encoding="utf-8",
         )
         self._audit(
             RESUME_AUDIT_TYPE,
-            {"job_id": task_id, "reason": reason[:500]},
+            {"task_id": task_id, "reason": reason[:500]},
             row["matter_id"],
         )
-        return {"ok": True, "job_id": task_id, "queued": True}
+        return {"ok": True, "task_id": task_id, "queued": True}
 
 
 def demand_dispatch(

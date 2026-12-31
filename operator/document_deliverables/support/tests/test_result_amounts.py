@@ -11,7 +11,7 @@ from typing import Any
 
 import pytest
 
-from document_deliverables.support import handover_from_worker, handover_staged, result_law
+from document_deliverables.support import handed_from_worker, handed_staged, result_law
 from document_deliverables.support.tests.test_result_check import (
     BILLS,
     CLAIMS,
@@ -66,14 +66,14 @@ def test_identical_charges_printed_on_one_page_are_admitted_as_often_as_printed(
     ]
     bills = [*BILLS, scan, scan, scan, *two_lines]  # 1,284.50 + 3 x 215.00 + 2 x 60.00
     end = _ends(tmp_path, home, (*GOOD_TEXT, "The bills total $2,049.50."), monkeypatch, bills=bills)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
     # One more listing than the page prints is still refused.
     end = _ends(tmp_path, home, (*GOOD_TEXT, "The bills total $2,264.50."), monkeypatch, bills=[*bills, scan])
-    assert end == handover_from_worker.CHECK_FAILED and "bill_duplicate" in _codes(home)
+    assert end == handed_from_worker.CHECK_FAILED and "bill_duplicate" in _codes(home)
     # A shorter quote of the same charge shares its printings: it is not a fourth charge.
     short = {**scan, "quote": "$215.00"}
     end = _ends(tmp_path, home, (*GOOD_TEXT, "The bills total $2,264.50."), monkeypatch, bills=[*bills, short])
-    assert end == handover_from_worker.CHECK_FAILED and "bill_duplicate" in _codes(home)
+    assert end == handed_from_worker.CHECK_FAILED and "bill_duplicate" in _codes(home)
 
 
 # -- sums the letter works out ------------------------------------------------------------------------------------
@@ -98,7 +98,7 @@ def test_a_declared_sum_across_files_and_a_balance_pass_when_they_add_up(tmp_pat
     sums = [{"amount": "$200.00", "add": [1, 2]}, {"amount": "$150.00", "add": [1, 2], "less": [3]}]
     letter = (*GOOD_TEXT, "Therapy came to $200.00; less $50.00 paid, $150.00 is owed.", "The bills total $1,484.50.")
     end = _ends(tmp_path, home, letter, monkeypatch, bills=bills, sums=sums)
-    assert end == handover_staged.ENDING, _check(home)
+    assert end == handed_staged.ENDING, _check(home)
 
 
 @pytest.mark.parametrize(
@@ -116,7 +116,7 @@ def test_a_declared_sum_that_does_not_hold_is_a_finding_and_admits_nothing(tmp_p
     bills = [*_ledgers(home), {"amount": "$80.00", "file": LEDGER_A, "page": 1, "quote": "Charge $80.00."}]
     said = f"Therapy came to {sum_['amount']}."
     end = _ends(tmp_path, home, (*GOOD_TEXT, said), monkeypatch, bills=bills, sums=[sum_])
-    assert end == handover_from_worker.CHECK_FAILED
+    assert end == handed_from_worker.CHECK_FAILED
     found = [f for f in _check(home)["findings"] if f["code"] == "sum_not_admitted"]
     assert len(found) == 1 and why in found[0]["say"] and found[0]["sum"] == 0
     assert "amount_not_admitted" in _codes(home)  # the sum's amount is never admitted
@@ -139,7 +139,7 @@ def test_a_figure_the_law_fixes_passes_cited_to_an_official_page_code_fetched(tm
     letter = (*GOOD_TEXT, "The law limits these benefits to $7,500.")
     for _ in range(2):
         end = _ends(tmp_path, home, letter, monkeypatch, claims=[*CLAIMS, LAW_CLAIM], bills=BILLS)
-        assert end == handover_staged.ENDING, _check(home)
+        assert end == handed_staged.ENDING, _check(home)
     assert fetched == [LAW_URL]  # kept under the row's home, fetched once
     (kept,) = (home / result_law.LAW).glob("*.url")
     assert kept.read_text() == LAW_URL and "<script>" not in kept.with_suffix(".txt").read_text()
@@ -169,7 +169,7 @@ def test_a_law_claim_off_the_list_unfetched_or_unquoted_fails(tmp_path, monkeypa
     home = _home(tmp_path)
     letter = (*GOOD_TEXT, f"The law limits these benefits to {claim['text']}.")
     end = _ends(tmp_path, home, letter, monkeypatch, claims=[*CLAIMS, claim], bills=BILLS)
-    assert end == handover_from_worker.CHECK_FAILED
+    assert end == handed_from_worker.CHECK_FAILED
     assert code in _codes(home) and "amount_not_admitted" in _codes(home), _check(home)
     assert not list((home / result_law.LAW).glob("*.txt")) or code != "law_not_fetched"
 

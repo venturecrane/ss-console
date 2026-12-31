@@ -81,7 +81,7 @@ def home(tmp_path: Path) -> Path:
 
 def _check(home: Path, pdf: Path, name: str, message: str = "", **entry: Any) -> dict[str, Any]:
     result = {"form": "new_document", "files": [{"path": str(pdf), "name": name, **entry}], "message": message}
-    result_check.run(home, {"id": ROW, "matter_id": MATTER, "envelope": {"lane": "drafting"}}, result)
+    result_check.run(home, {"id": ROW, "matter_id": MATTER, "envelope": {"work_kind": "drafting"}}, result)
     return json.loads((home / result_check.CHECK_JSON).read_text())
 
 

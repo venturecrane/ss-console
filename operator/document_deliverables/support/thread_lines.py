@@ -25,7 +25,7 @@ def ours_to_answer(seat: SeatCall, home: Path, msgs: list[dict[str, Any]]) -> se
     """The queued emails that are this lead's all the same: the request of another open row of the conversation (a
     job that came back to the workspace, its task here and its conversation the same), read from the seat only when
     one is queued."""
-    from document_deliverables.support.handover_job import CONVERSATION
+    from document_deliverables.support.handed_task import CONVERSATION
     from document_deliverables.support.row_tools import own_task
 
     queued = {_ref(m.get("internet_message_id")) for m in msgs if m.get("queued") is True}

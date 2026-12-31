@@ -52,7 +52,7 @@ class LevelRefuses(Exception):
 class ActSite:
     """Where acts are staged from: one step of one generation, under one input hash."""
 
-    job_id: int
+    task_id: int
     generation: int
     step: str
     input_hash: str
@@ -60,7 +60,7 @@ class ActSite:
 
     @staticmethod
     def of(run: StepRun) -> ActSite:
-        return ActSite(run.job_id, run.claim.generation, run.step.id, run.input_hash, run.step.effects)
+        return ActSite(run.task_id, run.claim.generation, run.step.id, run.input_hash, run.step.effects)
 
 
 @dataclass(frozen=True)
@@ -70,14 +70,14 @@ class Staged:
     held: bool  # the new ones wait for an approval the caller must open
 
 
-def level_of(rt: Runtime, job_id: int) -> str:
+def level_of(rt: Runtime, task_id: int) -> str:
     """The job's routine level now, read at the moment of staging, never copied onto the job."""
-    return rt.ports.level.level(str(store.job(rt.store.conn, job_id)["routine_id"]))
+    return rt.ports.level.level(str(store.task(rt.store.conn, task_id)["routine_id"]))
 
 
 def level_refuses(rt: Runtime, run: StepRun) -> bool:
     """An act staged where the level only surfaces is a kind defect (D17)."""
-    return bool(run.effects) and level_of(rt, run.job_id) == "surfaces"
+    return bool(run.effects) and level_of(rt, run.task_id) == "surfaces"
 
 
 def stage_acts(
@@ -91,12 +91,12 @@ def stage_acts(
     stages new acts and cancels any earlier act of the step never attempted, so the job does not
     do both. Held below the ``handles`` level; at ``surfaces`` it raises LevelRefuses.
     """
-    level = level_of(rt, site.job_id)
+    level = level_of(rt, site.task_id)
     if acts and level == "surfaces":
-        raise LevelRefuses(f"job {site.job_id}: an act at step {site.step!r} where the level only surfaces")
+        raise LevelRefuses(f"job {site.task_id}: an act at step {site.step!r} where the level only surfaces")
     for a in acts:
         _check_declared(site, str(a["key"]))
-    keys = [f"{site.job_id}:{site.generation}:{site.step}:{site.input_hash[:16]}:{a['key']}" for a in acts]
+    keys = [f"{site.task_id}:{site.generation}:{site.step}:{site.input_hash[:16]}:{a['key']}" for a in acts]
     if len(set(keys)) != len(keys):
         raise CtxRefused(f"step {site.step!r} stages one act key twice")
     _cancel_superseded(conn, site, keys, now=now)
@@ -133,13 +133,13 @@ def _cancel_superseded(conn: sqlite3.Connection, site: ActSite, keys: list[str],
     rows = conn.execute(
         "SELECT id, idem_key, verb FROM effects WHERE job_id = ? AND generation = ? AND step = ? "
         "AND act IN ('act', 'prepare') AND attempted = 0 AND state IN ('held', 'pending') ORDER BY id",
-        (site.job_id, site.generation, site.step),
+        (site.task_id, site.generation, site.step),
     ).fetchall()
     for row in rows:
         if row["idem_key"] in keys:
             continue
         conn.execute("UPDATE effects SET state = 'cancelled', updated_at = ? WHERE id = ?", (now, row["id"]))
-        events.append(conn, site.job_id, "effect_cancelled", now, {"verb": row["verb"], "effect": row["id"]})
+        events.append(conn, site.task_id, "effect_cancelled", now, {"verb": row["verb"], "effect": row["id"]})
 
 
 def _insert_act(
@@ -151,7 +151,7 @@ def _insert_act(
         "INSERT INTO effects (job_id, generation, step, idem_key, act, verb, target, payload_json, "
         "level_at_stage, state, staged_at, updated_at) VALUES (?, ?, ?, ?, 'act', ?, ?, ?, ?, ?, ?, ?)",
         (
-            site.job_id,
+            site.task_id,
             site.generation,
             site.step,
             key,
@@ -165,15 +165,15 @@ def _insert_act(
         ),
     )
     effect_id = int(cur.lastrowid or 0)
-    events.append(conn, site.job_id, event, now, {"verb": verb, "effect": effect_id})
+    events.append(conn, site.task_id, event, now, {"verb": verb, "effect": effect_id})
     return effect_id
 
 
-def act_ids(conn: sqlite3.Connection, job_id: int, generation: int) -> tuple[int, ...]:
+def act_ids(conn: sqlite3.Connection, task_id: int, generation: int) -> tuple[int, ...]:
     rows = conn.execute(
         "SELECT id FROM effects WHERE job_id = ? AND generation = ? AND act IN ('act', 'prepare') "
         "AND state <> 'cancelled' ORDER BY id",
-        (job_id, generation),
+        (task_id, generation),
     )
     return tuple(int(r[0]) for r in rows)
 
@@ -182,7 +182,7 @@ def act_ids(conn: sqlite3.Connection, job_id: int, generation: int) -> tuple[int
 
 
 def sendable_ids(
-    conn: sqlite3.Connection, job_id: int | None = None, *, skip: set[int] | frozenset[int] = frozenset()
+    conn: sqlite3.Connection, task_id: int | None = None, *, skip: set[int] | frozenset[int] = frozenset()
 ) -> list[int]:
     """Effects to send now, in staging order. ``skip`` is the jobs the runner has set aside.
 
@@ -198,7 +198,7 @@ def sendable_ids(
     out: list[int] = []
     for row in rows:
         owner = int(row["job_id"])
-        if (job_id is not None and owner != job_id) or owner in skip:
+        if (task_id is not None and owner != task_id) or owner in skip:
             continue
         if row["act"] == "tell" and row["state"] == "waiting_help":
             continue
@@ -218,7 +218,7 @@ def _needs_met(conn: sqlite3.Connection, needs: list[int]) -> bool:
     return True
 
 
-def send_outbox(rt: Runtime, job_id: int | None = None) -> None:
+def send_outbox(rt: Runtime, task_id: int | None = None) -> None:
     """Send everything sendable, in staging order; with job_id, only that job's (D3).
 
     A job the runner has set aside (``rt.set_aside``) is skipped. An SQLite
@@ -229,7 +229,7 @@ def send_outbox(rt: Runtime, job_id: int | None = None) -> None:
     """
     tried: set[int] = set()
     while True:
-        ids = [i for i in sendable_ids(rt.store.conn, job_id, skip=rt.set_aside) if i not in tried]
+        ids = [i for i in sendable_ids(rt.store.conn, task_id, skip=rt.set_aside) if i not in tried]
         if not ids:
             return
         tried.add(ids[0])
@@ -406,21 +406,21 @@ def finish(rt: Runtime, claim: Claim) -> Next:
     """
     now = rt.now()
     with rt.store.tx() as conn:
-        store.fence(conn, claim.job_id, claim.epoch)
+        store.fence(conn, claim.task_id, claim.epoch)
         counts = dict(
             conn.execute(
                 "SELECT state, COUNT(*) FROM effects WHERE job_id = ? AND generation = ? GROUP BY state",
-                (claim.job_id, claim.generation),
+                (claim.task_id, claim.generation),
             ).fetchall()
         )
         blocker = next((code for state, code in FINISH_BLOCKERS.items() if counts.get(state)), None)
         if counts.get("held"):
-            raise RunnerDefect(f"job {claim.job_id}: a held act at the end of the steps", claim.job_id)
+            raise RunnerDefect(f"job {claim.task_id}: a held act at the end of the steps", claim.task_id)
         if blocker is not None:
             help.open_help(
                 rt,
                 conn,
-                claim.job_id,
+                claim.task_id,
                 step=_last_act_step(conn, claim),
                 stop_code=blocker,
                 tried="",
@@ -428,9 +428,9 @@ def finish(rt: Runtime, claim: Claim) -> Next:
                 epoch=claim.epoch,
             )
         elif counts.get("pending") or counts.get("sent"):
-            store.transition(conn, claim.job_id, "queued", "requeued", now=now, epoch=claim.epoch)
+            store.transition(conn, claim.task_id, "queued", "requeued", now=now, epoch=claim.epoch)
         else:
-            store.transition(conn, claim.job_id, "finished", "finished", now=now, epoch=claim.epoch)
+            store.transition(conn, claim.task_id, "finished", "finished", now=now, epoch=claim.epoch)
     return "release"
 
 
@@ -438,7 +438,7 @@ def _last_act_step(conn: sqlite3.Connection, claim: Claim) -> str | None:
     row = conn.execute(
         "SELECT step FROM effects WHERE job_id = ? AND generation = ? AND state IN ('unknown', 'failed') "
         "ORDER BY id DESC",
-        (claim.job_id, claim.generation),
+        (claim.task_id, claim.generation),
     ).fetchone()
     return None if row is None else row[0]
 
@@ -475,7 +475,7 @@ def open_kind_defect(rt: Runtime, run: StepRun, detail: str) -> Next:
         help.open_help(
             rt,
             conn,
-            run.job_id,
+            run.task_id,
             step=run.step.id,
             stop_code="kind_defect",
             tried=detail,

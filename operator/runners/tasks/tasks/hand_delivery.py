@@ -67,7 +67,7 @@ def checked_file(f: Any, *, need_sha: bool = False, need_name: bool = False) -> 
 
 def check_task(
     d: Any,
-    job_id: str,
+    task_id: str,
     *,
     noun: str,
     recordable: Iterable[str],
@@ -87,10 +87,10 @@ def check_task(
     ``finishable``: a lane may pass a test of a ``delivered`` row; a row that
     passes it, while the daemon state still says the job ended, is this tool's
     own write to finish (the daemon state or the wake did not land)."""
-    row = d.broker.status(job_id)
+    row = d.broker.status(task_id)
     if row is None:
-        raise Refused(f"there is no {noun} job {job_id}")
-    st = d._daemon_state(job_id)
+        raise Refused(f"there is no {noun} job {task_id}")
+    st = d._daemon_state(task_id)
     # `running` is accepted only as this tool's own half-finished write (the
     # ledger moved, the delivered record did not land): the daemon's state for
     # the job still says it ended. A job the daemon is running says otherwise.
@@ -100,19 +100,19 @@ def check_task(
         or (row.get("state") == "delivered" and finishable is not None and finishable(row))
     )
     if row.get("state") not in set(recordable) and not resumable:
-        raise Refused(f"job {job_id} is {row.get('state')}; {refused_why}")
+        raise Refused(f"job {task_id} is {row.get('state')}; {refused_why}")
     # ``queued_ok``: a job the firm's workspace took keeps its envelope readable in the
     # queue, and the daemon never claims it (``work_kind_proof.WORKSPACE_STATE``).
-    if not queued_ok and (d.queue / f"{job_id}.json").exists():
-        raise Refused(f"job {job_id} is still queued; the daemon would run it. Nothing was written.")
-    jd = d.task_dir(job_id)
+    if not queued_ok and (d.queue / f"{task_id}.json").exists():
+        raise Refused(f"job {task_id} is still queued; the daemon would run it. Nothing was written.")
+    jd = d.task_dir(task_id)
     try:
         env = both_names.read_json(jd / "envelope.json")
     except (OSError, ValueError) as exc:
-        raise Refused(f"job {job_id} has no readable envelope in its job dir ({exc}); nothing was written") from exc
+        raise Refused(f"job {task_id} has no readable envelope in its job dir ({exc}); nothing was written") from exc
     who, ref = requester_keys
     if not env.get(who) or not env.get(ref):
-        raise Refused(f"job {job_id}'s envelope names no requester or request email; there is no thread to answer")
+        raise Refused(f"job {task_id}'s envelope names no requester or request email; there is no thread to answer")
     wake = st.get("wake") or {}
     # A CONSUMED wake for a failed job is replaced: DELIVER sends nothing on
     # `failed`. A consumed hold wake had its one reply under its own key. A
@@ -120,19 +120,19 @@ def check_task(
     # whatever its outcome; a delivered state or a consumed delivered wake
     # means the delivery was already announced.
     if st.get("state") == "delivered" or wake.get("pending") or "Outcome: delivered." in str(wake.get("task") or ""):
-        raise Refused(f"job {job_id} is already delivered or has a wake still to go; one delivery wake per job")
-    replies = client(d)._request({"action": "delivery_reply_status", "kind": reply_kind, "job_id": job_id})
+        raise Refused(f"job {task_id} is already delivered or has a wake still to go; one delivery wake per job")
+    replies = client(d)._request({"action": "delivery_reply_status", "kind": reply_kind, "task_id": task_id})
     if any(str(r.get("key") or "").endswith(":delivered") for r in replies.get("replies") or []):
-        raise Refused(f"job {job_id} already has its delivered reply; a second would be a second send")
+        raise Refused(f"job {task_id} already has its delivered reply; a second would be a second send")
     return row, st, env
 
 
-def proof_request(d: Any, job_id: str, files: list[dict[str, Any]], *, review: str, attempt: int) -> dict[str, Any]:
+def proof_request(d: Any, task_id: str, files: list[dict[str, Any]], *, review: str, attempt: int) -> dict[str, Any]:
     """The ``DELIVERY_PROVEN`` row: ids, sizes and hashes only, never a name."""
     return {
         "action": "delivery_proof_record",
-        "lane": d.WORK_KIND,
-        "job_id": job_id,
+        "work_kind": d.WORK_KIND,
+        "task_id": task_id,
         "attempt": attempt,
         "review": review,
         "review_cents": 0,
@@ -147,7 +147,7 @@ def apply(d: Any, p: dict[str, Any]) -> None:
     records the ledger and then the proof; the drafting lane writes the proof
     first (``proof_first``), so its row is never delivered without one. The
     terminal daemon state is always last."""
-    task_id = p["job_id"]
+    task_id = p["task_id"]
     if p.get("proof_first"):
         client(d)._request(p["proof"])
     for state, fields in p["records"]:
@@ -196,7 +196,7 @@ def daemon_env(names: Iterable[str], *, proc: Path = Path("/proc")) -> dict[str,
 
 
 def read_record(path: str) -> Any:
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    return both_names.read_json(Path(path))
 
 
 def run_cli(

@@ -10,27 +10,27 @@ from litigation_testkit import LIBRARY, STAFF_A, STAFF_B, envelope, firm_data, m
 from tasks import arrivals
 from types import SimpleNamespace
 
-from tasks.litigation import firm as firm_mod, job as task_mod, manifest, people, vocab
+from tasks.litigation import firm as firm_mod, task as task_mod, manifest, people, vocab
 
 
-def _job(**over):
+def _task(**over):
     return task_mod.parse({**envelope(**over), "slug": "example", "month_cents_used": 0}, Path("/tmp/j"))
 
 
 def test_a_good_envelope_parses_both_scopes():
-    j = _job()
+    j = _task()
     assert j.scope_all and j.file_to_id == LIBRARY and j.folder_name == "Litigation Status"
-    j2 = _job(scope={"attorney_staff_ids": [STAFF_A.upper()]})
+    j2 = _task(scope={"attorney_staff_ids": [STAFF_A.upper()]})
     assert j2.attorney_staff_ids == (STAFF_A,) and not j2.scope_all
-    s = _job(trigger="scheduled", message_ref="scheduled:2026-10-08", request_text="")
+    s = _task(trigger="scheduled", message_ref="scheduled:2026-10-08", request_text="")
     assert s.trigger == "scheduled"
     assert j.paralegal_staff_ids == () and j2.paralegal_staff_ids == ()
 
 
 def test_a_paralegal_scope_parses_alone_and_with_attorneys():
-    p = _job(scope={"paralegal_staff_ids": [STAFF_B.upper()]})
+    p = _task(scope={"paralegal_staff_ids": [STAFF_B.upper()]})
     assert p.paralegal_staff_ids == (STAFF_B,) and p.attorney_staff_ids == () and not p.scope_all
-    both = _job(scope={"attorney_staff_ids": [STAFF_A], "paralegal_staff_ids": [STAFF_B]})
+    both = _task(scope={"attorney_staff_ids": [STAFF_A], "paralegal_staff_ids": [STAFF_B]})
     assert both.attorney_staff_ids == (STAFF_A,) and both.paralegal_staff_ids == (STAFF_B,)
 
 
@@ -78,7 +78,7 @@ def test_assisting_ids_reads_every_shape_once():
     "over,needle",
     [
         ({"kind": "drafting"}, "kind"),
-        ({"job_id": "not-a-ulid"}, "ULID"),
+        ({"task_id": "not-a-ulid"}, "ULID"),
         ({"trigger": "cron"}, "trigger"),
         ({"requester": "nobody"}, "email"),
         ({"scope": {"attorney_staff_ids": []}}, "scope"),
@@ -96,7 +96,7 @@ def test_assisting_ids_reads_every_shape_once():
 )
 def test_a_bad_envelope_is_refused(over, needle):
     with pytest.raises(task_mod.LitigationTaskError, match=needle):
-        _job(**over)
+        _task(**over)
 
 
 def test_an_unstamped_task_is_refused():

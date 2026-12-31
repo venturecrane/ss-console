@@ -144,7 +144,7 @@ def hold(
     now: float | None = None,
     directory: Path | None = None,
     author: str = "",
-    job: dict[str, str] | None = None,
+    task: dict[str, str] | None = None,
     draft_ids: list[str] | None = None,
 ) -> dict[str, Any]:
     """Write one held reply for review; return the row (with ``id`` and ``digest``).
@@ -176,7 +176,7 @@ def hold(
         redirect=redirect,
         now=now,
         author=author,
-        job=job,
+        task=task,
     )
     kept = [d for d in draft_ids or () if isinstance(d, str) and d]
     if kept:
@@ -386,26 +386,26 @@ def _rewrite(row: dict[str, Any], base: Path) -> dict[str, Any]:
 
 
 def _with_task(
-    row: dict[str, Any], job: dict[str, str] | None, no_task: bool, base: Path
+    row: dict[str, Any], task: dict[str, str] | None, no_task: bool, base: Path
 ) -> dict[str, Any]:
     """The row an approve releases, with which job it is the reply of settled
     (2026-11-06; ``shared.review_task`` says why). Refused when that is unknown."""
-    if job is not None and no_task:
+    if task is not None and no_task:
         raise ReviewError("--job and --no-task are two different answers; give one")
     current = row_task(row)
     if current is not None:
-        if no_task or (job is not None and job != current):
+        if no_task or (task is not None and task != current):
             raise ReviewError(
                 f"this reply is already held as the reply of {review_task.named(current)}"
             )
         return row
-    if job is not None:
+    if task is not None:
         if len(row.get("batches") or []) > 1:
             raise ReviewError(
                 "a reply sent in several parts cannot be recorded as one job's reply; "
                 "hold it again with its files in one part"
             )
-        new = {**row, "job": both_names.stored_row(job)}
+        new = {**row, "job": both_names.stored_row(task)}
         new["digest"] = digest(new)
         return _rewrite(new, base)
     if no_task:
@@ -431,7 +431,7 @@ def decide(
     *,
     directory: Path | None = None,
     reviews: Path | None = None,
-    job: dict[str, str] | None = None,
+    task: dict[str, str] | None = None,
     no_task: bool = False,
     reason: str = "",
 ) -> Path:
@@ -460,7 +460,7 @@ def decide(
             "that reply has expired (its files are gone from the broker's spool); nothing was sent"
         )
     if word == "approve":
-        row = _with_task(row, job, no_task, reviews or review_dir())
+        row = _with_task(row, task, no_task, reviews or review_dir())
         dig = str(row["digest"])
     return decision_file(directory, row_id, dig, word, reason if word == "reject" else "")
 
@@ -481,6 +481,7 @@ def _parser() -> argparse.ArgumentParser:
         p.add_argument("digest")
         if word == "approve":
             p.add_argument(
+                "--task",
                 "--job",
                 default="",
                 help="the job this reply is the reply of (<kind>:<id>, or the bare id): "
@@ -534,12 +535,12 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 0
     try:
-        task_text = str(getattr(args, "job", "") or "").strip()
+        task_text = str(getattr(args, "task", "") or "").strip()
         path = decide(
             args.row_id,
             args.cmd,
             args.digest,
-            job=review_task.resolve_task(task_text) if task_text else None,
+            task=review_task.resolve_task(task_text) if task_text else None,
             no_task=bool(getattr(args, "no_task", False)),
             reason=str(getattr(args, "reason", "") or ""),
         )

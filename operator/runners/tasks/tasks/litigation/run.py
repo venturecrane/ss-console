@@ -33,7 +33,7 @@ from . import (
     firm as firm_mod,
     gates,
     inventory,
-    job as task_mod,
+    task as task_mod,
 )
 from . import (
     answers,
@@ -92,9 +92,9 @@ class LitigationRun(BookStages, RunBase):
         readback_pause: float | None = None,
         textcache_dir: str | Path | None = None,
     ) -> None:
-        self.job = task_mod.load(task_dir)
+        self.task = task_mod.load(task_dir)
         self.firm = firm_mod.load(inputs_dir)
-        self.data = self.job.data
+        self.data = self.task.data
         self.data.mkdir(parents=True, exist_ok=True)
         self.state = manifest.state_dir(state_dir)
         self.log = log
@@ -108,22 +108,22 @@ class LitigationRun(BookStages, RunBase):
         self.cache = textcache.TextCache(
             textcache_dir,
             method_version=textcache.method_version(self.firm.model("transcription")),
-            job_id=self.job.job_id,
+            task_id=self.task.task_id,
             log=log,
         )
         # Each page a model read, by its own key (``matter/store``), beside the
         # whole-file entries: on when the seat names the store (``matter/store.ENV``).
         self.page_store = page_store_mod.PageStore(
             self.cache.root if page_store_mod.enabled() else None,
-            lane="litigation",
+            work_kind="litigation",
             log=log,
-            record_to=self.job.task_dir / page_store_mod.RECORD,
+            record_to=self.task.task_dir / page_store_mod.RECORD,
         )
 
     # ---- stages -----------------------------------------------------------------------
     def _inventory(self) -> None:
         inv = inventory.build(
-            self.seat, self.firm, self.job, self.data, self.log, manifest.tracked(self.state), self._number_of
+            self.seat, self.firm, self.task, self.data, self.log, manifest.tracked(self.state), self._number_of
         )
         dump(self.data / "inventory.json", inv)
 
@@ -157,7 +157,7 @@ class LitigationRun(BookStages, RunBase):
     def _court_only(self) -> bool:
         """The person asked for the court-paper columns alone (2026-10-23: a list asked for as complaint, service and
         answers read discovery on 152 cases). Discovery is neither read nor shown; what is stored of it stands."""
-        return self.job.court_only
+        return self.task.court_only
 
     def _plan(self) -> dict[str, Any]:
         plan = self._json("plan.json")
@@ -452,7 +452,7 @@ class LitigationRun(BookStages, RunBase):
             mid = m["matter_id"]
             keep = {k: v for k, v in m.items() if k not in ("overturns", "responsible", "integrity", "not_in_file")}
             keep["provenance"] = {
-                **both_names.stored({"job_id": self.job.job_id}),
+                **both_names.stored({"task_id": self.task.task_id}),
                 "read_at": self.today.isoformat(),
                 "two_pass": False,
                 "read": (self._plan().get(mid) or {}).get("mode") or "full",

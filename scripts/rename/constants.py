@@ -73,6 +73,10 @@ SHELL = {
     "KEY_LANES": "KEY_KINDS",
     "LANE_IDLE_STALE_RC": "KIND_IDLE_STALE_RC",
     "RUNNING_LANES": "RUNNING_KINDS",
+    # Said in a comment or a script of a file and a constant the code tools renamed.
+    "lane_python": "tasks_python",
+    "lane_take": "work_kind_take",
+    "LANE_HELD_AUDIT_TYPE": "WORK_KIND_HELD_AUDIT_TYPE",
 }
 
 
@@ -96,7 +100,7 @@ def main() -> int:
         "operator/bin/goldens/allowed-seat-config-callers.json",
         "operator/runners/tasks/tests/workspace_cross_version_seat.py",
     )
-    left = ("docs/", "migrations/", "scripts/rename/", *both, *code_words.LATER)
+    left = ("docs/", "migrations/", "scripts/rename/", *both)
     held = code_words.frozen(root)
     listed = subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, text=True, check=True).stdout
     changed = 0

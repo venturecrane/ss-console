@@ -371,7 +371,7 @@ def authored_policy(customer_path: Path) -> RecipientPolicy:
     )
 
 
-def reply_refusal(customer_path: Path, sender: str, requester: Any, *, job: bool) -> str | None:
+def reply_refusal(customer_path: Path, sender: str, requester: Any, *, task: bool) -> str | None:
     """Why a reply to ``sender`` would not bind, or None: the seat may reply to
     them (scope.inbound_allow_from) and, for a job (``job``), they are its
     requester; a job with no requester on record is refused. The one rule
@@ -379,7 +379,7 @@ def reply_refusal(customer_path: Path, sender: str, requester: Any, *, job: bool
     (``medchron_redo_reply``) both apply."""
     if not authored_policy(customer_path).allows_reply_to(sender):
         return "the sender of that email is not someone this seat may reply to (scope.inbound_allow_from)"
-    if job and sender != normalize_address(str(requester or "")):
+    if task and sender != normalize_address(str(requester or "")):
         return "that email's sender is not the person who requested the job"
     return None
 

@@ -5,7 +5,7 @@ adjuster letters into a folder"). The document went to the firm's workspace at i
 (``workspace_broker/task_intake.py``), and the seat's turn was told to "answer anything else the email asked":
 so the attorney could get two messages, the seat's and the workspace lead's. A second email, a kind of work
 with no job, kept the seat's turn reading the matter's documents for 26 minutes; the no-reply hand-over
-(``shared.no_reply_handover``) waits for a turn to END, so nothing reached the workspace while it read.
+(``shared.no_reply_handed``) waits for a turn to END, so nothing reached the workspace while it read.
 
 WHAT THIS HOLDS, in code, per email turn, keyed by the email that opened the turn (``shared.inbound``
 ``turn_prompt_id``: turns of different emails interleave on a seat, so never by order):

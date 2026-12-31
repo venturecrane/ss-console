@@ -111,7 +111,7 @@ def test_a_numbered_draft_against_a_numbered_example_passes() -> None:
 
 # -- one reference for both checks ----------------------------------------------------------------------------
 
-READERS: dict[str, tuple[str, ...]] = {"general/handover/checks.py": ()}
+READERS: dict[str, tuple[str, ...]] = {"general/handed/checks.py": ()}
 #: The calls that make a reference; only reference.py (and the modules that define them) may make one.
 MAKERS = {"firm_uses", "library", "reference", "Examples"}
 

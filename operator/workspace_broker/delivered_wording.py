@@ -98,10 +98,10 @@ SENTENCES: dict[str, dict[str, str]] = {
 _FIELD_NAMES = Formatter()
 
 
-def fill(table: dict[str, dict[str, str]], lane: str, key: str, **values: Any) -> str | None:
+def fill(table: dict[str, dict[str, str]], work_kind: str, key: str, **values: Any) -> str | None:
     """The sentence with every field filled, or None when any field is absent.
     A sentence is never rendered with a gap."""
-    text = table[lane][key]
+    text = table[work_kind][key]
     names = [f for _, f, _, _ in _FIELD_NAMES.parse(text) if f]
     if any(values.get(n) is None or str(values.get(n)).strip() == "" for n in names):
         return None
@@ -211,7 +211,7 @@ REPORT_CALLED = {"deadlines": "deadlines report", "discovery12": "discovery brea
 
 def not_made(task: dict[str, Any]) -> str:
     """The reply's line for a task a program makes from its checked envelope, when it was not made."""
-    called = REPORT_CALLED.get(task["envelope"].get("report")) or work_kinds.KIND_EMAIL_LABEL[task["lane"]]
+    called = REPORT_CALLED.get(task["envelope"].get("report")) or work_kinds.KIND_EMAIL_LABEL[task["work_kind"]]
     return f"Not made: the {called}."
 
 

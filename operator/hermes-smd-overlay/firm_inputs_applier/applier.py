@@ -142,7 +142,7 @@ LANES_BY_NAME = {lane.name: lane for lane in WORK_KINDS}
 SHARED_INPUTS = ("attorneys",)
 
 
-def authored_lanes(raw: str | None) -> tuple[Lane, ...]:
+def authored_work_kinds(raw: str | None) -> tuple[Lane, ...]:
     """The lanes of ``SMD_AUTHORED_KINDS`` (a comma list) that have firm inputs,
     and the shared inputs when any lane is authored."""
     names = {part.strip() for part in (raw or "").split(",") if part.strip()}
@@ -661,7 +661,7 @@ __all__ = [
     "Lane",
     "Outcome",
     "ValidatorResult",
-    "authored_lanes",
+    "authored_work_kinds",
     "current_label",
     "current_target",
     "etag8",

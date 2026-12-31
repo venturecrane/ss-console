@@ -332,23 +332,23 @@ def test_a_refused_keep_prints_its_reason_with_its_words(
 
 #: Every last line each row_tools verb can end with, an example of each, and the file:line that returns it (the
 #: derive test below finds these returns in the code). The gate's ends come before every verb's (row_tools ``gate``).
-#: The seat's and the broker's own codes (handover_seat.py, handover_settle.py, library_find's seat answers) are typed
+#: The seat's and the broker's own codes (handover_seat.py, handed_settle.py, library_find's seat answers) are typed
 #: here by hand with their file:line: they are answered across the seat call, where no scan of this code reaches.
 GATE = [("not_this_sessions_row", "row_tools.py:127"), ("held_by_person", "row_tools.py:129"),
         ("handover_row_unread", "still_ours.py:95")]  # fmt: skip
 VERB_ENDS: dict[str, list[tuple[str, str]]] = {
     "new": [("3", "row_tools.py:185"), ("thread_unread", "row_tools.py:182")],
     "thread": [("4", "row_tools.py:245"), ("mail_unread", "row_tools.py:201")],
-    "seat": [("ok", "handover_job.py:252"), ("open", "handover_job.py:249"), ("new 0123abcd", "handover_job.py:257")],
+    "seat": [("ok", "handed_task.py:252"), ("open", "handed_task.py:249"), ("new 0123abcd", "handed_task.py:257")],
     "list": [("2", "row_tools.py:271"), ("no_matter", "row_tools.py:261"), ("listing_unread", "row_tools.py:264")],
     "fetch": [("2 failed 1", "row_tools.py:304"), ("no_matter", "row_tools.py:285"),
               ("fetch_refused", "row_tools.py:293")],
     "related": [("2", "row_tools.py:430"), ("thread_first", "row_tools.py:414")],
     "matter": [("ok id-1", "row_tools.py:439"), ("usage", "row_tools.py:435"), ("matter_refused", "row_tools.py:439"),
-               ("bad_matter", "handover_seat.py:185, handover_settle.py:160"), ("no_matter_read", "handover_seat.py:189"),
+               ("bad_matter", "handover_seat.py:185, handed_settle.py:160"), ("no_matter_read", "handover_seat.py:189"),
                ("matter_not_found", "handover_seat.py:191"), ("matter_mismatch", "handover_seat.py:193"),
-               ("staged", "handover_settle.py:162"), ("operator_matter", "handover_settle.py:170"),
-               ("not_the_workspaces", "handover_settle.py:197")],
+               ("staged", "handed_settle.py:162"), ("operator_matter", "handed_settle.py:170"),
+               ("not_the_workspaces", "handed_settle.py:197")],
     "cases": [("2", "row_tools.py:451"), ("usage", "row_tools.py:443"), ("cases_unread", "row_tools.py:445")],
     "read": [("saved 2 unsaved 0", "row_tools.py:333"), ("fetch_first", "row_tools.py:319"),
              ("usage", "row_tools.py:589")],
@@ -420,7 +420,7 @@ NOT_ENDS = {"kept"}
 #: is it after ``failed:`` (row_recipe.py:121, 132).
 SOURCES = [
     ("*", "row_tools", ("gate",)), ("*", "still_ours", ("read",)), ("new", "row_tools", ("new_mail",)),
-    ("thread", "row_tools", ("thread",)), ("seat", "handover_job", ("seat_turn",)), ("list", "row_tools", ("listing",)),
+    ("thread", "row_tools", ("thread",)), ("seat", "handed_task", ("seat_turn",)), ("list", "row_tools", ("listing",)),
     ("fetch", "row_tools", ("fetch",)), ("related", "row_tools", ("related",)), ("matter", "row_tools", ("matter",)),
     ("cases", "row_tools", ("cases",)), ("read", "row_tools", ("read",)), ("save", "row_tools", ("save",)),
     ("library", "row_library", ("library", "_not_read")), ("examples-find", "row_examples", ("find",)),

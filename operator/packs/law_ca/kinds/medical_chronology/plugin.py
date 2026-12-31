@@ -1,4 +1,4 @@
-"""A medical chronology: the law pack's chronology job (packs/law_ca/chronology/job.py), with this kind's words.
+"""A medical chronology: the law pack's chronology job (packs/law_ca/chronology/task.py), with this kind's words.
 
 Its words to the firm (the marks in the chronology, the review notes, the billing worksheet, the file
 names) are notes.toml's, beside kind.toml; its questions and stops are kind.toml's.
@@ -8,8 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from packs.law_ca.chronology import job
+from packs.law_ca.chronology import task
 
-JOB = job.Chronology(Path(__file__).parent)
-run_step = JOB.run_step
-check_step = JOB.check_step
+TASK = task.Chronology(Path(__file__).parent)
+run_step = TASK.run_step
+check_step = TASK.check_step

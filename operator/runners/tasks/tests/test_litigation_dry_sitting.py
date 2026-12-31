@@ -32,7 +32,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
 
 import datetime as dt
 
-from litigation_testkit import LIBRARY, M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+from litigation_testkit import LIBRARY, M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
 from workspace_broker.tests import test_litigation_verbs as lv
 from test_litigation_workspace import seat, _waiting  # noqa: F401 - pytest finds the imported fixture by name
 
@@ -47,6 +47,7 @@ from tasks.matter import store as page_store
 from tasks.paid import session as paid_session
 from document_deliverables.support import dry_sitting
 from document_deliverables.support import litigation_sitting as ls
+from document_deliverables.support.seat_litigation import inputs_known
 
 #: The seat's read-only ops a dry sitting may ask of it.
 READS = {"envelope", "litigation_envelope", "litigation_inputs", "litigation_textcache", "litigation_state"}
@@ -55,8 +56,8 @@ READS = {"envelope", "litigation_envelope", "litigation_inputs", "litigation_tex
 class _ReadOnlySeat:
     """The seat's side for reads, answered by the seat's own commands in-process; any other op raises."""
 
-    def __init__(self, lane: Any) -> None:
-        self.lane, self.calls = lane, []
+    def __init__(self, work_kind: Any) -> None:
+        self.work_kind, self.calls = work_kind, []
         self.probe = "/nonexistent/seat-probe.sh"
         self.layout = {"TASKS_PYTHON": "/opt/tasks/bin/python"}
 
@@ -66,16 +67,18 @@ class _ReadOnlySeat:
             return {"ok": False, "error": "not_queued"}  # every other lane's queue: not this job
         if op not in READS:
             raise AssertionError(f"a write reached the seat: {op}")
-        task, by, dry = args.get("job", ""), "workrunner", bool(args.get("dry"))
+        task, by, dry = args.get("task", ""), "workrunner", bool(args.get("dry"))
         if op == "litigation_envelope":
-            return {"ok": True, "job": json.loads((self.lane.queue / f"{task}.json").read_text())}
+            return {"ok": True, "task": json.loads((self.work_kind.queue / f"{task}.json").read_text())}
         try:
             if op == "litigation_inputs":
-                return wj.inputs(self.lane, task, by=by, with_state=bool(args.get("with_state")), dry=dry)
+                return inputs_known(
+                    wj.inputs(self.work_kind, task, by=by, with_state=bool(args.get("with_state")), dry=dry)
+                )
             if op == "litigation_state":
-                return wj.state(self.lane, task, by=by, dry=dry)
+                return wj.state(self.work_kind, task, by=by, dry=dry)
             with open(args["dest"], "wb") as out:
-                return {"ok": True, "files": wj.textcache(self.lane, task, by=by, out=out, dry=dry)}
+                return {"ok": True, "files": wj.textcache(self.work_kind, task, by=by, out=out, dry=dry)}
         except wj.Refused as exc:
             return {"ok": False, "error": "refused", "why": str(exc)}
 
@@ -140,7 +143,7 @@ def _past_run(tmp_path: Path, pricing: Path) -> Path:
     home = tmp_path / "past-home"
     (tmp_path / "pricing.json").write_text(pricing.read_text())
     r = LitigationRun(
-        make_job(home / ls.JOB),
+        make_task(home / ls.TASK),
         inputs_dir=str(make_inputs(tmp_path / "past-inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "past-state",
@@ -198,8 +201,8 @@ def _sit(seat, tmp_path, monkeypatch, pricing_path, answers: Path | None) -> tup
 def _with_run(run: Any) -> Any:
     real = ls.run_child
 
-    def run_child(home, jd, job_id, probe, timeout_s, _run, doors=None):
-        return real(home, jd, job_id, probe, timeout_s, run, doors)
+    def run_child(home, jd, task_id, probe, timeout_s, _run, doors=None):
+        return real(home, jd, task_id, probe, timeout_s, run, doors)
 
     return run_child
 

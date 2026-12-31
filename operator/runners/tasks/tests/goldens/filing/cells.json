@@ -1,6 +1,6 @@
 {
   "_why": "The filing goldens' matrix (test_filing_goldens.py): every lane that files into a firm's Smokeball by every ending, captured from origin/main c65294ee9 before wave 3 folds the four filing procedures into one module. A cell is recorded in <lane>/<ending>.json or named under not_applicable with its reason; a missing cell fails. frozen names the send records (frozen-<record>.json, recaptured only by JOBS_WRITE_FILING_FROZEN=1, never by the integrity job) that resume/<state>.json loads, each with what the vendor holds: none may send again.",
-  "lanes": ["litigation", "library"],
+  "work_kinds": ["litigation", "library"],
   "endings": [
     "clean",
     "crash",
@@ -37,42 +37,42 @@
   },
   "frozen": {
     "standing-pending": {
-      "lane": "litigation",
+      "work_kind": "litigation",
       "record": "standing-pending",
       "vendor": "landed"
     },
     "standing-pending-absent": {
-      "lane": "litigation",
+      "work_kind": "litigation",
       "record": "standing-pending",
       "vendor": "absent-first"
     },
     "standing-sent": {
-      "lane": "litigation",
+      "work_kind": "litigation",
       "record": "standing-sent",
       "vendor": "landed"
     },
     "standing-confirmed": {
-      "lane": "litigation",
+      "work_kind": "litigation",
       "record": "standing-confirmed",
       "vendor": "landed"
     },
     "new-standing-pending": {
-      "lane": "litigation",
+      "work_kind": "litigation",
       "record": "new-standing-pending",
       "vendor": "landed"
     },
     "new-standing-pending-absent": {
-      "lane": "litigation",
+      "work_kind": "litigation",
       "record": "new-standing-pending",
       "vendor": "absent-first"
     },
     "new-standing-sent": {
-      "lane": "litigation",
+      "work_kind": "litigation",
       "record": "new-standing-sent",
       "vendor": "landed"
     },
     "new-standing-confirmed": {
-      "lane": "litigation",
+      "work_kind": "litigation",
       "record": "new-standing-confirmed",
       "vendor": "landed"
     }

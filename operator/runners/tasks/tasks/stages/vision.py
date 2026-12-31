@@ -163,11 +163,11 @@ class PageStore:
     handwriting mark is made from it exactly as from a fresh one."""
 
     def __init__(self, sr: StageRun, model: str, shas: dict[str, str], src: dict[str, str]) -> None:
-        task_file = getattr(sr.job, "path", None)
+        task_file = getattr(sr.task, "path", None)
         record = Path(task_file).parent / page_store_mod.RECORD if task_file else None
         self.store = page_store_mod.from_env("medchron", log=sr.log, record_to=record)
         self.method = matter_paid.method(matter_policy.CHRONOLOGY, model).version
-        self.matter = str(getattr(sr.job, "matter_id", "") or "")
+        self.matter = str(getattr(sr.task, "matter_id", "") or "")
         self._shas, self._src = dict(shas), src
 
     def sha(self, rid: str) -> str:

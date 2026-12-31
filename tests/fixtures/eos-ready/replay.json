@@ -144,7 +144,7 @@
         "operator/runners/tasks/tasks/firmbase/hunt.py",
         "operator/runners/tasks/tasks/library_setup/__init__.py",
         "operator/runners/tasks/tasks/library_setup/accept.py",
-        "operator/runners/tasks/tasks/library_setup/job.py",
+        "operator/runners/tasks/tasks/library_setup/task.py",
         "operator/runners/tasks/tasks/library_setup/make.py",
         "operator/runners/tasks/tasks/library_setup/plan.py",
         "operator/runners/tasks/tasks/library_setup/styles_make.py",

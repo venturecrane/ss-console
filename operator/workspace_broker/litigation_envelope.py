@@ -103,9 +103,9 @@ def key_of(env: dict[str, Any]) -> str:
     return scope_key({**env["scope"], **({"report": env["report"]} if env.get("report") else {})})
 
 
-def queue_record(env: dict[str, Any], job_id: str) -> dict[str, Any]:
+def queue_record(env: dict[str, Any], task_id: str) -> dict[str, Any]:
     """The runner's job file, from a validated envelope. Exactly these keys."""
-    return {"kind": KIND, "job_id": job_id, **env}
+    return {"kind": KIND, "task_id": task_id, **env}
 
 
 __all__ = [

@@ -30,10 +30,10 @@ from typing import Any
 from records_contract import both_names
 
 from . import (
-    handover,
+    handed,
     delivered_record,
-    handover_return,
-    handover_settle,
+    handed_return,
+    handed_settle,
     medchron_ledger,
     msgraph_lookup,
     rule_said,
@@ -155,12 +155,12 @@ def _thread(broker: BrokerContext, internet_id: str) -> list[tuple[dict[str, Any
     if broker.msgraph is None:
         raise ForSmd("there is no mailbox to read the email's thread in")
     talks = msgraph_lookup.conversation_ids(broker.msgraph, internet_id)
-    conn = handover_return._connect(str(broker.audit_db_path))
+    conn = handed_return._connect(str(broker.audit_db_path))
     try:
         rows = conn.execute(
             "SELECT id, request_ref, conversation_id, document_class, matter_number, envelope_json FROM smd_owed "
             "WHERE reason != '' AND COALESCE(closed_why, '') NOT IN (?, ?)",
-            both_names.spellings(handover_settle.closed_why(handover_settle.nothing_asked.FORM)),
+            both_names.spellings(handed_settle.closed_why(handed_settle.nothing_asked.FORM)),
         ).fetchall()
     finally:
         conn.close()
@@ -171,10 +171,10 @@ def _thread(broker: BrokerContext, internet_id: str) -> list[tuple[dict[str, Any
 def _of_row(row: dict[str, Any], own_email: bool) -> set[str]:
     """What each piece of work on a hand-over row makes: a document kind, else ``?`` and its work kind, else ``""``
     (not known). The row an email of its own opened says nothing until a piece of work is on it."""
-    tasks, found = handover.tasks_of(task_intake._json(row["envelope_json"])), set()
+    tasks, found = handed.tasks_of(task_intake._json(row["envelope_json"])), set()
     for task in tasks:
         klass = str(task.get("document_class") or (row["document_class"] if len(tasks) == 1 else "") or "")
-        work_kind = str(task.get("lane") or "")
+        work_kind = str(task.get("work_kind") or "")
         known = klass.partition(".")[0] or (f"?{work_kind}" if work_kind else "")
         found.add("demand_letter" if "demand" in (klass, work_kind) else known)
     return found - {""} if own_email else found
@@ -290,7 +290,7 @@ def matter(broker: BrokerContext, internet_id: str, declared: Any) -> str:
         return ""
     on: set[str] = set()
     for row, _ours in _thread(broker, internet_id) if internet_id else ():
-        tasks = handover.tasks_of(task_intake._json(row["envelope_json"]))
+        tasks = handed.tasks_of(task_intake._json(row["envelope_json"]))
         on |= {str(t.get("matter_number") or row["matter_number"] or "") for t in tasks}
     if on - {""} != {said}:
         raise ForSmd("it is for one matter, and the work in the email's thread is not on that matter alone")

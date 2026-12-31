@@ -32,14 +32,14 @@ def ref(block_id: str) -> str:
 
 def asked(conn: sqlite3.Connection, block_id: str) -> tuple[str, dict[str, Any]] | None:
     """(when it was asked, the envelope the checks accepted) of a list on an open row of the workspace's, else None."""
-    from . import handover, task_intake
+    from . import handed, task_intake
 
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='smd_owed'").fetchone():
         return None
     rows = conn.execute(
         "SELECT created_at, envelope_json FROM smd_owed WHERE taker = ? AND closed_at IS NULL "
         "AND instr(envelope_json, ?)",
-        (handover.TAKER_WORKSPACE, block_id),
+        (handed.TAKER_WORKSPACE, block_id),
     )
     for row in rows:
         for block in task_intake.blocks(both_names.fields(json.loads(row["envelope_json"]))):

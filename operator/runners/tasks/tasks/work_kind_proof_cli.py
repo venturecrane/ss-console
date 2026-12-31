@@ -50,18 +50,18 @@ QUEUES = dict(work_kinds.KIND_QUEUE_DIR)
 TASKS = dict(work_kinds.KIND_TASKS_DIR)
 
 
-def _work_kind_of(run_dir: Path, job_id: str, *, finished: bool = False) -> str | None:
+def _work_kind_of(run_dir: Path, task_id: str, *, finished: bool = False) -> str | None:
     """The lane holding the job: queued (waiting), or with ``finished`` a job
     dir that still keeps its envelope (a proactive proof of a real request)."""
     for work_kind, q in QUEUES.items():
-        if (run_dir / q / f"{job_id}.json").is_file():
+        if (run_dir / q / f"{task_id}.json").is_file():
             return work_kind
     if finished:
         for work_kind, j in TASKS.items():
-            if (run_dir / j / job_id / "envelope.json").is_file():
+            if (run_dir / j / task_id / "envelope.json").is_file():
                 return work_kind
         for work_kind in TASKS:
-            if (proof_run.kept_dir(run_dir, work_kind) / f"{job_id}.json").is_file():
+            if (proof_run.kept_dir(run_dir, work_kind) / f"{task_id}.json").is_file():
                 return work_kind
     return None
 
@@ -80,28 +80,28 @@ def _status(run_dir: Path) -> int:
     print("Waiting on a proof:")
     held = work_kind_proof.holds(run_dir)
     for h in held:
-        queued = _work_kind_of(run_dir, str(h.get("job_id"))) is not None
+        queued = _work_kind_of(run_dir, str(h.get("task_id"))) is not None
         since = time.strftime("%Y-%m-%dT%H:%MZ", time.gmtime(float(h.get("held_at") or 0)))
-        print(f"  {h.get('job_id')} {h.get('key')} since {since}{'' if queued else ' (no longer queued)'}")
+        print(f"  {h.get('task_id')} {h.get('key')} since {since}{'' if queued else ' (no longer queued)'}")
     if not held:
         print("  (none)")
     print("Proof runs on the volume:")
     for r in proof_run.results(run_dir)[-10:]:
-        print(f"  {r.get('finished_at')} {r.get('job_id')} {r.get('key')}: {r.get('status')} ({r.get('why') or ''})")
+        print(f"  {r.get('finished_at')} {r.get('task_id')} {r.get('key')}: {r.get('status')} ({r.get('why') or ''})")
     return 0
 
 
-def _dry_run(run_dir: Path, job_id: str, wait: float) -> int:
-    work_kind = _work_kind_of(run_dir, job_id, finished=True)
+def _dry_run(run_dir: Path, task_id: str, wait: float) -> int:
+    work_kind = _work_kind_of(run_dir, task_id, finished=True)
     if work_kind is None:
-        print(f"no envelope for {job_id}: not queued, not in a job dir (wiped at 72 h), not kept (lane-proof keep)")
+        print(f"no envelope for {task_id}: not queued, not in a job dir (wiped at 72 h), not kept (lane-proof keep)")
         return 2
-    marker = proof_run.request(run_dir / QUEUES[work_kind], job_id)
-    print(f"proof run requested: {work_kind} job {job_id} ({marker.name}); the lane runs it when it is idle")
+    marker = proof_run.request(run_dir / QUEUES[work_kind], task_id)
+    print(f"proof run requested: {work_kind} job {task_id} ({marker.name}); the lane runs it when it is idle")
     deadline = time.time() + wait
     while wait and time.time() < deadline:
         if not marker.exists():
-            mine = [r for r in proof_run.results(run_dir) if r.get("job_id") == job_id]
+            mine = [r for r in proof_run.results(run_dir) if r.get("task_id") == task_id]
             if mine:
                 print(json.dumps(mine[-1], indent=1))
                 return 0 if mine[-1].get("status") == "passed" else 1
@@ -109,37 +109,37 @@ def _dry_run(run_dir: Path, job_id: str, wait: float) -> int:
     return 0
 
 
-def _keep(run_dir: Path, job_id: str) -> int:
+def _keep(run_dir: Path, task_id: str) -> int:
     for work_kind, j in TASKS.items():
-        if (run_dir / j / job_id / "envelope.json").is_file():
-            dest = proof_run.keep(run_dir, work_kind, run_dir / j, job_id)
-            print(f"{job_id}'s envelope kept for {proof_run.KEPT_DAYS:.0f} days at {dest} ({work_kind} lane)")
+        if (run_dir / j / task_id / "envelope.json").is_file():
+            dest = proof_run.keep(run_dir, work_kind, run_dir / j, task_id)
+            print(f"{task_id}'s envelope kept for {proof_run.KEPT_DAYS:.0f} days at {dest} ({work_kind} lane)")
             return 0
-    print(f"no job dir with an envelope for {job_id} (wiped at 72 h, or never finished on this seat)")
+    print(f"no job dir with an envelope for {task_id} (wiped at 72 h, or never finished on this seat)")
     return 2
 
 
-def _accept(run_dir: Path, job_id: str, evidence: str, by: str) -> int:
+def _accept(run_dir: Path, task_id: str, evidence: str, by: str) -> int:
     if not work_kind_proof.VERIFY_RE.match(evidence):
         print("--evidence must be the crane_verify id (vfy_...) of reading the proof run's artifacts")
         return 2
-    mine = [r for r in proof_run.results(run_dir) if r.get("job_id") == job_id]
+    mine = [r for r in proof_run.results(run_dir) if r.get("task_id") == task_id]
     if not mine:
         print(
-            f"no proof run of {job_id} on the volume; run `lane-proof dry-run {job_id}` first "
+            f"no proof run of {task_id} on the volume; run `lane-proof dry-run {task_id}` first "
             "(or open the lane by an authored entry in the seat's kind-proofs.yaml)"
         )
         return 2
     last = mine[-1]
     if last.get("status") != "passed":
-        print(f"the latest proof run of {job_id} did not pass ({last.get('status')}: {last.get('why')}); not accepted")
+        print(f"the latest proof run of {task_id} did not pass ({last.get('status')}: {last.get('why')}); not accepted")
         return 1
     row = work_kind_proof.append_event(
         run_dir,
         {
             "event": "proven",
             "key": last["key"],
-            "job_id": job_id,
+            "task_id": task_id,
             "proof": last.get("path"),
             "evidence": evidence,
             "by": by,

@@ -29,13 +29,13 @@ def path() -> Path:
     return Path(os.environ.get(ENV) or Path(seat_layout.TASKS_BUNDLE) / NAME)
 
 
-def own(lane: str) -> str | None:
+def own(work_kind: str) -> str | None:
     """The fingerprint this seat's bundle carries for ``lane``, or None."""
     try:
         doc = json.loads(path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    fp = doc.get(lane) if isinstance(doc, dict) else None
+    fp = doc.get(work_kind) if isinstance(doc, dict) else None
     return fp if isinstance(fp, str) and fp.strip() else None
 
 

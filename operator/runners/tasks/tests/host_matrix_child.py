@@ -25,11 +25,11 @@ PROOF_FILES = [{"name": "x.docx", "file_id": "f1", "size": 10, "sha256": "a" * 6
 PROOF = {"readback": "confirmed", "files": PROOF_FILES, "review": "passed", "review_cents": 0}
 
 
-def _usage(task_dir: Path, lane: str) -> None:
+def _usage(task_dir: Path, work_kind: str) -> None:
     """One paid call's receipt, through the real usage ledger the lane's spend reads."""
     from tasks import ledger, spend
 
-    paths = spend.ledgers(task_dir, lane)
+    paths = spend.ledgers(task_dir, work_kind)
     path = paths[0] if paths else task_dir / "data" / spend.LEDGER_NAME
     ledger.Ledger(path).record(
         "read", "claude-opus-5", {"input_tokens": 1_000_000, "output_tokens": 0}, effort=None, cache=False, batch=False
@@ -69,10 +69,10 @@ def _smd_stop_now(task_dir: Path) -> None:
     raise SystemExit(9)
 
 
-def _before(task_dir: Path, lane: str) -> None:
+def _before(task_dir: Path, work_kind: str) -> None:
     """The endings that never reach a verdict."""
     if ENDING == "no_verdict_usage":
-        _usage(task_dir, lane)
+        _usage(task_dir, work_kind)
         sys.stdout.flush()
         os._exit(1)
     if ENDING == "machine_stop":
@@ -119,7 +119,7 @@ def _one_object(module: str, **delivered: Any) -> Any:
 class _Run:
     """Stands in for one lane's run class; its ``run()`` returns the cell's verdict."""
 
-    lane = ""
+    work_kind = ""
     make: Any = None
 
     def __init__(self, task_dir: Any = None, *a: Any, **kw: Any) -> None:
@@ -135,20 +135,20 @@ class _Run:
         return None
 
     def run(self) -> Any:
-        _before(self.task_dir, self.lane)
+        _before(self.task_dir, self.work_kind)
         return type(self).make(self.task_dir)
 
 
 def _patch(sub: str) -> None:
-    def run_class(lane: str, make: Any) -> type:
-        return type(f"Matrix{lane.title()}Run", (_Run,), {"lane": lane, "make": staticmethod(make)})
+    def run_class(work_kind: str, make: Any) -> type:
+        return type(f"Matrix{work_kind.title()}Run", (_Run,), {"work_kind": work_kind, "make": staticmethod(make)})
 
     if sub == "litigate":
         from tasks.litigation import run
 
         run.LitigationRun = run_class("litigation", lambda jd: _one_object("litigation", matters_total=9))
     elif sub == "library-setup":
-        from tasks.library_setup import job as setup_task
+        from tasks.library_setup import task as setup_task
 
         def run_dir(jd: Path, inputs_dir: Any = None) -> dict[str, Any]:
             _before(Path(jd), "drafting")

@@ -30,7 +30,7 @@ def test_a_dry_read_builds_a_wiped_tasks_file_from_the_envelope_it_is_handed(sea
     with pytest.raises(Refused):
         wj.inputs(work_kind, jid, by="workrunner", dry=True)  # its own copy is gone
     got = wj.inputs(work_kind, jid, by="workrunner", dry=True, envelope=env)
-    assert got["ok"] and got["job"]["kind"] == "litigation" and got["job"]["job_id"] == jid
+    assert got["ok"] and got["job"]["kind"] == "litigation" and got["job"]["task_id"] == jid
 
 
 def test_a_handed_envelope_is_never_read_outside_a_dry_read(seat, monkeypatch: pytest.MonkeyPatch) -> None:

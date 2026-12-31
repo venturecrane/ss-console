@@ -10,13 +10,13 @@ import sqlite3
 
 import pytest
 
-from workspace_broker import handover, handover_return, handover_settle, handover_tasks, task_intake, smd_owed
+from workspace_broker import handed, handed_return, handed_settle, handed_tasks, task_intake, smd_owed
 from workspace_broker.delivered_wording import REPORT_CALLED
-from workspace_broker.handover_return import Refused
+from workspace_broker.handed_return import Refused
 from workspace_broker.litigation_report import ACTS, REPORTS
 from workspace_broker.medchron_ledger import MedchronLedger
 from workspace_broker.tests import test_litigation_verbs as lv
-from workspace_broker.tests.test_handover_chronology_debit import ALL_TIME, CHRON
+from workspace_broker.tests.test_handed_chronology_debit import ALL_TIME, CHRON
 from workspace_broker.tests.test_litigation_handed import (  # noqa: F401 - the fixtures are used by name
     _of,
     _answered,
@@ -41,22 +41,22 @@ WORKBOOK = "Matters covered: 12."
 @pytest.fixture
 def on(handing, monkeypatch):
     """The seat of the litigation tests with the option on; ``options`` is what its file lists."""
-    options = [handover.TASKS]
-    monkeypatch.setattr(handover.work_kind_takers, "authored_list", lambda key: options)
+    options = [handed.TASKS]
+    monkeypatch.setattr(handed.work_kind_takers, "authored_list", lambda key: options)
     broker, db, *_ = handing
     return broker, db, options
 
 
-def _want(broker, lane: str, matter: str = HARLAN, n: int = 1, by_number: bool = False) -> dict:
+def _want(broker, work_kind: str, matter: str = HARLAN, n: int = 1, by_number: bool = False) -> dict:
     """A submit of email ``n`` whose lane's own checks passed."""
     named = {"matter_id": NUMBER[matter]} if by_number else {"matter": {"id": matter, "number": NUMBER[matter]}}
     sent = {"request_ref": _ref(n), "requested_by": lv.ADMIN, "request_text": "Please.", **named}
-    return task_intake.hand(broker, f"{lane}_task_submit", {"envelope": sent})
+    return task_intake.hand(broker, f"{work_kind}_task_submit", {"envelope": sent})
 
 
 def _row(db: str) -> dict:
     (row,) = _held(db)
-    return handover_return.read_row(db, row["id"])
+    return handed_return.read_row(db, row["id"])
 
 
 def _told(db: str) -> list[dict]:
@@ -79,7 +79,7 @@ def _paper(task: str) -> dict:
 
 def _deliver(db: str, row: dict, files: list, chron=None, attach=None, left=None) -> dict:
     form = "new_document" if files else "answer"
-    return handover_return.deliver(db, None, row["id"], form, files, [], chron, "Here it is.", attach=attach, left=left)
+    return handed_return.deliver(db, None, row["id"], form, files, [], chron, "Here it is.", attach=attach, left=left)
 
 
 ASK = {
@@ -93,7 +93,7 @@ WORK_KIND = {"list": "litigation", "papers": "records", "memo": "drafting"}
 @pytest.fixture
 def mailed(monkeypatch):
     """Papers pass the send's own checks (held elsewhere, test_handover_attach_reply)."""
-    monkeypatch.setattr(handover_settle, "vet", lambda *_a: None)
+    monkeypatch.setattr(handed_settle, "vet", lambda *_a: None)
 
 
 @pytest.mark.parametrize("order", list(itertools.permutations(ASK)))
@@ -103,12 +103,14 @@ def test_three_asks_in_any_order_are_one_row_and_one_reply_each_on_its_matter(on
         assert ASK[name](broker)["handed_to_workspace"] is True
     first = _row(db)
     work_kinds = [WORK_KIND[o] for o in order if o != "list"]
-    assert [t["lane"] for t in first["tasks"] if t["lane"] != "litigation"] == work_kinds and len(first["tasks"]) == 3
-    assert first["tasks"][0]["lane"] == work_kinds[0]
-    assert first["envelope"]["lane"] == work_kinds[0]  # what the agents make, and its matter, whichever came first
+    assert [t["work_kind"] for t in first["tasks"] if t["work_kind"] != "litigation"] == work_kinds and len(
+        first["tasks"]
+    ) == 3
+    assert first["tasks"][0]["work_kind"] == work_kinds[0]
+    assert first["envelope"]["work_kind"] == work_kinds[0]  # what the agents make, and its matter, whichever came first
     assert first["matter_number"] == {"records": NUMBER[ORTEGA], "drafting": NUMBER[HARLAN]}[work_kinds[0]]
-    handover_settle.set_matter(db, first["id"], ORTEGA, NUMBER[ORTEGA])  # the papers' ask gave a number alone
-    by = {t["lane"]: t for t in _row(db)["tasks"]}
+    handed_settle.set_matter(db, first["id"], ORTEGA, NUMBER[ORTEGA])  # the papers' ask gave a number alone
+    by = {t["work_kind"]: t for t in _row(db)["tasks"]}
     matters = {k: t["matter_id"] for k, t in by.items()}
     assert matters == {"litigation": lv.LIBRARY, "records": ORTEGA, "drafting": HARLAN}
     _record(broker, by["litigation"]["id"], stage="built", matters_total=12)
@@ -127,7 +129,7 @@ def test_what_was_not_made_is_told_to_smd_once_and_said_in_the_reply(on, mailed,
     for name in order:
         ASK[name](broker)
     row = _row(db)
-    by = {t["lane"]: t["id"] for t in row["tasks"]}
+    by = {t["work_kind"]: t["id"] for t in row["tasks"]}
     _record(broker, by["litigation"], stage="built", matters_total=12)
     line, left = "Not made: the litigation list.", "the memo or the papers, whose pages\n could not be read"
     if made == "papers":
@@ -198,7 +200,7 @@ def test_the_verb_passes_what_was_left(on) -> None:
     broker, db, _o = on
     ASK["memo"](broker)
     sent = {"owed_id": _row(db)["id"], "form": "answer", "message": "Here it is.", "left": "the memo"}
-    assert handover_return.verb(broker, "handed_deliver", sent, 0, None)["delivered"] is True
+    assert handed_return.verb(broker, "handed_deliver", sent, 0, None)["delivered"] is True
     assert "the memo" in _told(db)[0]["detail"]
 
 
@@ -209,17 +211,17 @@ def test_a_paper_never_stands_for_a_list(on, mailed, beside) -> None:
     if beside:
         ASK[beside](broker)
     row = _row(db)
-    by = {t["lane"]: t["id"] for t in row["tasks"]}
+    by = {t["work_kind"]: t["id"] for t in row["tasks"]}
     files = [_file(by["drafting"])] if beside == "memo" else []
     with pytest.raises(Refused, match="paper_for_built"):
         _deliver(db, row, files, attach=[_paper(by["litigation"])])
     assert _held(db)[0]["closed_at"] is None and _told(db) == []
 
 
-def _again(broker, lane: str, *matters: dict) -> None:
+def _again(broker, work_kind: str, *matters: dict) -> None:
     for named in matters:
         sent = {"request_ref": _ref(1), "requested_by": lv.ADMIN, "request_text": "Please.", **named}
-        assert task_intake.hand(broker, f"{lane}_task_submit", {"envelope": sent})["handed_to_workspace"] is True
+        assert task_intake.hand(broker, f"{work_kind}_task_submit", {"envelope": sent})["handed_to_workspace"] is True
 
 
 ID, NUM = {"matter": {"id": HARLAN}}, {"matter_id": NUMBER[HARLAN]}
@@ -274,7 +276,7 @@ def test_a_row_from_before_tasks_ends_whole_whatever_stopped(on, mailed, option,
     _record(broker, one, stage="stopped", matters_total=12)
     for t in rest:
         _record(broker, t, stage="built", matters_total=12)
-    options += [handover.TASKS] * option
+    options += [handed.TASKS] * option
     files, papers = ([_file(None)], None) if rest else ([], [_paper(one)])
     _deliver(db, row, files, attach=papers, left="the first list")
     (item,) = _told(db)
@@ -343,7 +345,7 @@ def test_an_ask_too_late_for_its_row_is_smds_once_and_one_already_on_it_is_not(o
     ASK["memo"](broker)
     row = _row(db)
     if ended == "staged":
-        handover_settle.stage(db, row["id"], [row["tasks"][0]["id"]])
+        handed_settle.stage(db, row["id"], [row["tasks"][0]["id"]])
     else:
         (_answered if ended == "closed" else _over)(db, row["id"])
     for _ in range(2):
@@ -359,9 +361,9 @@ def test_a_task_that_joined_after_the_plan_is_never_staged_over(on) -> None:
     planned = [t["id"] for t in row["tasks"]]
     ASK["list"](broker)
     with pytest.raises(Refused, match="new_task"):
-        handover_settle.stage(db, row["id"], planned)
+        handed_settle.stage(db, row["id"], planned)
     assert _held(db)[0]["staged_at"] == ""
-    assert handover_settle.stage(db, row["id"], [t["id"] for t in _row(db)["tasks"]])["staged"] is True
+    assert handed_settle.stage(db, row["id"], [t["id"] for t in _row(db)["tasks"]])["staged"] is True
 
 
 @pytest.mark.parametrize("given", [None, []])
@@ -371,22 +373,22 @@ def test_a_caller_that_names_no_task_stages_the_row(on, asks, given) -> None:
     broker, db, _o = on
     for name in asks:
         ASK[name](broker)
-    assert handover_settle.stage(db, _row(db)["id"], given)["staged"] is True
+    assert handed_settle.stage(db, _row(db)["id"], given)["staged"] is True
 
 
 def test_a_task_that_joins_as_the_row_is_being_staged_is_still_seen(on, monkeypatch) -> None:
     broker, db, _o = on
     ASK["memo"](broker)
-    row, real = _row(db), handover_return.read_open
+    row, real = _row(db), handed_return.read_open
 
     def then_joined(*a):
         found = real(*a)
         ASK["list"](broker)
         return found
 
-    monkeypatch.setattr(handover_return, "read_open", then_joined)
+    monkeypatch.setattr(handed_return, "read_open", then_joined)
     with pytest.raises(Refused, match="new_task"):
-        handover_settle.stage(db, row["id"], [t["id"] for t in row["tasks"]])
+        handed_settle.stage(db, row["id"], [t["id"] for t in row["tasks"]])
 
 
 @pytest.mark.parametrize("old", ["list", "memo"])
@@ -398,16 +400,16 @@ def test_a_row_written_before_tasks_keeps_its_work_when_one_joins(on, old) -> No
         _ask(broker, **_of("deadlines"))
     before = _row(db)
     kept = json.loads(_held(db)[0]["envelope_json"])
-    assert handover.TASKS not in kept
+    assert handed.TASKS not in kept
     assert [t["envelope"] for t in before["tasks"]] == [
         b["envelope"] for b in kept.get("submitted", [{"envelope": {}}])
     ]
-    options.append(handover.TASKS)
+    options.append(handed.TASKS)
     ASK["memo" if old == "list" else "list"](broker)
     after = _row(db)
     kept_on = after["tasks"][1:] if old == "list" else after["tasks"][:-1]
     assert kept_on == before["tasks"] and len(before["tasks"]) == (2 if old == "list" else 1)
-    assert (after["matter_id"], after["envelope"]["lane"]) == (HARLAN, "drafting")
+    assert (after["matter_id"], after["envelope"]["work_kind"]) == (HARLAN, "drafting")
 
 
 def test_a_row_written_before_tasks_ends_as_it_always_did(on) -> None:
@@ -419,7 +421,7 @@ def test_a_row_written_before_tasks_ends_as_it_always_did(on) -> None:
     row = _row(db)
     for t in row["tasks"]:
         _record(broker, t["id"], stage="built", matters_total=12)
-    assert handover_settle.stage(db, row["id"])["staged"] is True
+    assert handed_settle.stage(db, row["id"])["staged"] is True
     _deliver(db, row, [_file(row["tasks"][0]["id"]), _file("another", 2)])
     assert {j["state"] for j in _rows(db, "litigation_tasks")} == {"delivered"} and _told(db) == []
     assert "Not made" not in _reply(db, row["id"])
@@ -443,9 +445,9 @@ def test_an_ask_joins_an_email_handed_over_whole_and_no_finished_work_is_called_
 ) -> None:
     """The Worker may name either of the two for a draft; a list's file is its run's own."""
     broker, db, _o = on
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.REQUEST, handover.NO_REPLY}))
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.REQUEST, handed.NO_REPLY}))
     assert smd_owed.record(db, None, smd_owed.KIND_NO_REPLY, _ref(1), "nothing answered", page=False)
-    assert [(t["id"], t["lane"], t["matter_id"]) for t in _row(db)["tasks"]] == [(handover.FIRST_TASK, "", None)]
+    assert [(t["id"], t["work_kind"], t["matter_id"]) for t in _row(db)["tasks"]] == [(handed.FIRST_TASK, "", None)]
     ASK[ask](broker)
     row = _row(db)
     assert len(row["tasks"]) == 2
@@ -462,7 +464,7 @@ def test_work_for_its_asker_alone_never_joins_another_emails_row(on) -> None:
     _smds(ASK["list"](broker))
     _smds(ASK["papers"](broker))
     assert _want(broker, "demand")["handed_to_workspace"] is True
-    assert [t["lane"] for t in _row(db)["tasks"]] == ["drafting", "demand"]
+    assert [t["work_kind"] for t in _row(db)["tasks"]] == ["drafting", "demand"]
 
 
 @pytest.mark.parametrize("beside", [True, False])
@@ -473,7 +475,7 @@ def test_no_other_email_is_added_to_a_row_holding_work_for_its_asker_alone(on, b
         ASK["papers"](broker)
     matter = {"id": HARLAN, "number": NUMBER[HARLAN]}
     got = task_intake.asked({"request_ref": _ref(2), "matter": matter})
-    kept = {"lane": "drafting", "matter": matter}
+    kept = {"work_kind": "drafting", "matter": matter}
     assert task_intake.attach(db, "drafting", got, kept, lambda _ref: frozenset({"thread"})) is not beside
 
 
@@ -483,8 +485,8 @@ def test_a_joined_tasks_matter_is_its_own_number_and_never_moves_the_rows(on) ->
     ASK["papers"](broker)
     row = _row(db)
     with pytest.raises(Refused, match="operator_matter"):
-        handover_settle.set_matter(db, row["id"], lv.LIBRARY, "LIB-1")  # neither ask named it
-    assert handover_settle.set_matter(db, row["id"], ORTEGA, NUMBER[ORTEGA])["set"] is True
+        handed_settle.set_matter(db, row["id"], lv.LIBRARY, "LIB-1")  # neither ask named it
+    assert handed_settle.set_matter(db, row["id"], ORTEGA, NUMBER[ORTEGA])["set"] is True
     after = _row(db)
     assert after["matter_id"] == HARLAN and _held(db)[0]["matter_number"] == NUMBER[HARLAN]
     assert [t["matter_id"] for t in after["tasks"]] == [HARLAN, ORTEGA]
@@ -496,7 +498,7 @@ def test_the_rows_own_matter_set_by_the_workspace_is_its_first_tasks(on) -> None
     ASK["memo"](broker)
     row = _row(db)
     assert row["matter_id"] == "" and row["tasks"][0]["matter_number"] == NUMBER[ORTEGA]
-    handover_settle.set_matter(db, row["id"], ORTEGA, NUMBER[ORTEGA])
+    handed_settle.set_matter(db, row["id"], ORTEGA, NUMBER[ORTEGA])
     after = _row(db)
     assert after["matter_id"] == ORTEGA and [t["matter_id"] for t in after["tasks"]] == [ORTEGA, HARLAN]
 
@@ -510,7 +512,7 @@ def test_a_later_request_finds_what_a_joined_ask_was_given(on) -> None:
     _want(broker, "drafting", HARLAN, n=2)
     _want(broker, "drafting", ORTEGA, n=2)
     later = next(r["id"] for r in _held(db) if r["closed_at"] is None)
-    assert [f["file_id"] for f in handover_return.read_row(db, later)["delivered"]] == ["F-2"]
+    assert [f["file_id"] for f in handed_return.read_row(db, later)["delivered"]] == ["F-2"]
 
 
 @pytest.mark.parametrize(("klass", "found"), [("memo", ["F-2"]), ("mediation_brief", []), ("", ["F-2"])])
@@ -524,7 +526,7 @@ def test_a_joined_ask_finds_the_earlier_documents_of_its_own_class(on, klass, fo
         sent = {"request_ref": _ref(2), "requested_by": lv.ADMIN, "request_text": "Again.", **named}
         task_intake.hand(broker, f"{work_kind}_task_submit", {"envelope": sent})
     later = next(r["id"] for r in _held(db) if r["closed_at"] is None)
-    assert [f["file_id"] for f in handover_return.read_row(db, later)["delivered"]] == found
+    assert [f["file_id"] for f in handed_return.read_row(db, later)["delivered"]] == found
 
 
 def test_every_report_the_workspace_makes_has_its_words() -> None:
@@ -560,10 +562,10 @@ def test_a_list_first_then_a_draft_is_the_row_a_draft_first_then_a_list_is(on) -
     _ask(broker, 2)
     seen = []
     for held in _held(db):
-        row = handover_return.read_row(db, held["id"])
+        row = handed_return.read_row(db, held["id"])
         own = {k: row[k] for k in ("matter_id", "matter_number", "document_class")}
         env = {k: v for k, v in row["envelope"].items() if k not in ("tasks", "seat_notes")}  # each names its email
-        seen.append((own, env, [(t["lane"], t["matter_id"]) for t in row["tasks"]]))
+        seen.append((own, env, [(t["work_kind"], t["matter_id"]) for t in row["tasks"]]))
     assert seen[0] == seen[1] and seen[0][0] == {
         "matter_id": HARLAN,
         "matter_number": "24-0117",
@@ -578,18 +580,18 @@ def test_a_draft_that_names_no_matter_leaves_the_lists_matter_to_the_lists(on) -
     task_intake.hand(broker, "drafting_task_submit", {"envelope": sent})
     row = _row(db)
     assert (row["matter_id"], row["matter_number"]) == ("", "")
-    handover_settle.set_matter(db, row["id"], ORTEGA, NUMBER[ORTEGA])
+    handed_settle.set_matter(db, row["id"], ORTEGA, NUMBER[ORTEGA])
     assert [t["matter_id"] for t in _row(db)["tasks"]] == [ORTEGA, lv.LIBRARY] and _row(db)["matter_id"] == ORTEGA
 
 
-@pytest.mark.parametrize("form", handover_settle.QUIETS)
+@pytest.mark.parametrize("form", handed_settle.QUIETS)
 def test_an_ending_with_no_reply_still_tells_smd_of_a_list_that_joined(on, monkeypatch, form) -> None:
     broker, db, _o = on
-    monkeypatch.setattr(handover_settle, "quiet_ok", lambda *_a: None)  # the reply that answered: held elsewhere
+    monkeypatch.setattr(handed_settle, "quiet_ok", lambda *_a: None)  # the reply that answered: held elsewhere
     ASK["memo"](broker)
     row = _row(db)
     ASK["list"](broker)
-    handover_return.deliver(db, None, row["id"], form, [], None)
+    handed_return.deliver(db, None, row["id"], form, [], None)
     (item,) = _told(db)
     assert "Not made: the litigation list." in item["detail"] and "drafting" not in item["detail"]
     assert _reply(db, row["id"]) == ""
@@ -601,9 +603,13 @@ def test_the_agents_read_the_first_ask_they_make_in_every_order(on, order) -> No
     for name in order:
         _ask(broker, **_of("deadlines")) if name == "deadlines" else ASK[name](broker)
         tasks = _row(db)["tasks"]
-        assert handover_tasks.read(tasks) is tasks[0] and _row(db)["matter_id"] == tasks[0]["matter_id"]
+        assert handed_tasks.read(tasks) is tasks[0] and _row(db)["matter_id"] == tasks[0]["matter_id"]
     row = _row(db)
-    assert (row["matter_id"], row["matter_number"], row["envelope"]["lane"]) == (HARLAN, NUMBER[HARLAN], "drafting")
+    assert (row["matter_id"], row["matter_number"], row["envelope"]["work_kind"]) == (
+        HARLAN,
+        NUMBER[HARLAN],
+        "drafting",
+    )
 
 
 @pytest.mark.parametrize("left", [None, "the exhibit list"])
@@ -611,7 +617,7 @@ def test_a_request_with_no_tasks_is_finished_unless_something_was_left(on, monke
     """The hourly check lists a "Let me look into that" reply until the seat names its request finished. FALSIFIER:
     what was left out of a request with no tasks was told to nobody (until 2026-12-30)."""
     _broker, db, _o = on
-    monkeypatch.setattr(handover, "switched_on", lambda: frozenset({handover.COULD_NOT_REPLY}))
+    monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.COULD_NOT_REPLY}))
     assert smd_owed.owe_not_fulfilled(db, lambda _r: "row", "m-look", "looking_into") is True
     (row,) = [r for r in smd_owed.open_items(db)["owed"] if r["request_ref"] == "m-look"]
     assert smd_owed.open_items(db)["finished"] == {}
@@ -621,7 +627,7 @@ def test_a_request_with_no_tasks_is_finished_unless_something_was_left(on, monke
     conn.execute("ALTER TABLE handed_deliveries DROP COLUMN attach_json")  # a seat from before replies carried papers
     conn.close()
     assert smd_owed.open_items(db)["finished"] == {}
-    assert handover_return.HandedLedger(db).mark_replied(row["id"]) is True
+    assert handed_return.HandedLedger(db).mark_replied(row["id"]) is True
     page = smd_owed.open_items(db)
     if left is None:
         assert page["owed"] == [] and page["finished"] == {"m-look": _held(db)[0]["closed_at"]}

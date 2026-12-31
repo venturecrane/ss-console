@@ -98,37 +98,37 @@ def final_fields(task_dir: Path) -> dict[str, Any]:
     return {k: note[k] for k in ("stage_seconds", "expected_finish") if k in note}
 
 
-def report(lane: Any, job_id: str, sent: dict[str, dict[str, Any]], clock: Callable[[], float]) -> None:
+def report(work_kind: Any, task_id: str, sent: dict[str, dict[str, Any]], clock: Callable[[], float]) -> None:
     """Send the note when it moved, or ``REFRESH_SECONDS`` after the last one.
     A refusal (the job ended meanwhile, the broker away) is logged and the next
     heartbeat tries again; a heartbeat never raises."""
-    note = current(lane.task_dir(job_id))
+    note = current(work_kind.task_dir(task_id))
     if "stage" not in note:
         return
-    last = sent.get(job_id) or {}
+    last = sent.get(task_id) or {}
     now = clock()
     moved = (last.get("stage"), last.get("progress")) != (note.get("stage"), note.get("progress"))
     if not moved and now - float(last.get("at") or 0) < REFRESH_SECONDS:
         return
     try:
-        lane.broker.record(job_id, "running", note)
+        work_kind.broker.record(task_id, "running", note)
     except BrokerError as exc:
-        logger.info("progress %s for %s not recorded: %s", note.get("stage"), job_id, exc)
+        logger.info("progress %s for %s not recorded: %s", note.get("stage"), task_id, exc)
         return
-    sent[job_id] = {"stage": note.get("stage"), "progress": note.get("progress"), "at": now}
+    sent[task_id] = {"stage": note.get("stage"), "progress": note.get("progress"), "at": now}
 
 
-def paused(lane: Any, job_id: str, sent: dict[str, dict[str, Any]], clock: Callable[[], float]) -> None:
+def paused(work_kind: Any, task_id: str, sent: dict[str, dict[str, Any]], clock: Callable[[], float]) -> None:
     """A release paused the job: its stage reads ``paused_for_release`` until it
     runs again (the resumed child's first note moves it back). A refusal is
     logged: the job's running record at resume moves the triage's clock anyway."""
     stage = PAUSED_STAGE
     try:
-        lane.broker.record(job_id, "running", {"stage": stage})
+        work_kind.broker.record(task_id, "running", {"stage": stage})
     except BrokerError as exc:
-        logger.info("progress %s for %s not recorded: %s", stage, job_id, exc)
+        logger.info("progress %s for %s not recorded: %s", stage, task_id, exc)
         return
-    sent[job_id] = {"stage": stage, "progress": None, "at": clock()}
+    sent[task_id] = {"stage": stage, "progress": None, "at": clock()}
 
 
 __all__ = ["REFRESH_SECONDS", "current", "final_fields", "paused", "report", "timings"]

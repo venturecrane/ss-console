@@ -297,7 +297,7 @@ def _send_msgraph_reply(
     matter_ref: str | None = None,
     to: str | None = None,
     attachments: list[dict[str, str]] | None = None,
-    for_job: dict[str, str] | None = None,
+    for_task: dict[str, str] | None = None,
     asker_only: bool = False,
     dispatch_ref: str = "",
 ) -> str:
@@ -376,7 +376,7 @@ def _send_msgraph_reply(
             **({"attachments": attachments} if attachments else {}),
             # Only an SMD review release of a job's reply (2026-11-06): the
             # broker records it as that job's bound reply, with the send.
-            **({"for_job": for_job} if for_job else {}),
+            **({"for_task": for_task} if for_task else {}),
             **({"asker_only": True} if asker_only else {}),
             **({"dispatch_ref": dispatch_ref} if dispatch_ref else {}),
             # The participant fence: a reply's anchor is the email it answers,
@@ -543,7 +543,7 @@ def _held(reason: str, origin: inbound.InboundOrigin, **extra: Any) -> None:
     # instead of twenty minutes later on the absence of a send. The session id
     # alone is hermes' own and cannot be traced back to the wake.
     wake = binding.TURN_SOURCES.wake_task(_current_session_id())
-    task = {"wake_kind": wake[0], "wake_job_id": wake[1]} if wake else {}
+    task = {"wake_kind": wake[0], "wake_task_id": wake[1]} if wake else {}
     _emit_reply_event(
         action_type="REPLY_HELD",
         metadata={
@@ -595,7 +595,7 @@ _UNCONFIRMED = reply_confirm.Unconfirmed()
 #: The bound kinds whose reply delivers a job's work to the firm, and so meets
 #: ``system_vocabulary`` (output_checklist): every job kind but an SMD note,
 #: whose words SMD approved and the broker recorded verbatim.
-_TASK_REPLY_KINDS = binding.TASK_KINDS - {"note_job"}
+_TASK_REPLY_KINDS = binding.TASK_KINDS - {"note_task"}
 
 
 def _is_job_reply(bound: binding.Binding | None) -> bool:
@@ -1253,7 +1253,7 @@ def _review_one(row: dict[str, Any]) -> None:
             # broker records it as that job's reply, atomically with the send,
             # so a later rewake or a second row cannot send a second completion
             # (A&P, 2026-11-06).
-            for_job=matter_file_review.row_task(row),
+            for_task=matter_file_review.row_task(row),
             # A records reply goes to the person who asked alone, every part
             # (review item 3, 2026-12-09).
             asker_only=True,
@@ -1968,7 +1968,7 @@ def _task_reply_sent(session_id: str, out: task_reply.Outcome, text: str, sent_i
             "in_reply_to": out.graph_message_id,
             "sent_message_id": sent_id,
             "body_digest": inbound.content_digest(text),
-            "seat_delivered_task": out.job_id,
+            "seat_delivered_task": out.task_id,
         },
         session_id=session_id,
     )
@@ -1982,17 +1982,17 @@ def _task_reply_failed(session_id: str, kind: str, out: task_reply.Outcome) -> N
             "adapter": _ADAPTER_MSGRAPH,
             "message_id": out.graph_message_id,
             "wake_kind": kind,
-            "wake_job_id": out.job_id,
+            "wake_task_id": out.task_id,
         },
         session_id=session_id,
     )
-    logger.error("hermes-smd-reply: %s %s reply was not sent: %s", kind, out.job_id, out.why)
+    logger.error("hermes-smd-reply: %s %s reply was not sent: %s", kind, out.task_id, out.why)
     try:
         import sentry_sdk
 
         with sentry_sdk.new_scope() as scope:
             scope.set_tag("reason", task_reply.UNDELIVERED)
-            scope.set_tag("job_id", out.job_id)
+            scope.set_tag("task_id", out.task_id)
             sentry_sdk.capture_message(task_reply.UNDELIVERED, level="error")
     except Exception as exc:  # noqa: BLE001 - monitoring must never break the hook
         logger.debug("hermes-smd-reply: job reply page skipped (%s)", exc)

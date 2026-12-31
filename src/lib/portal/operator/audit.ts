@@ -271,7 +271,7 @@ export const AUDIT_ACTION_TYPES = [
   'TASK_STARTED',
   'TASK_FILED',
   // SMD's record that a delivered file was corrected on the matter: ids and hashes.
-  // Written by the workspace broker (handover_correct.py).
+  // Written by the workspace broker (handed_correct.py).
   'DELIVERY_CORRECTED',
   // Case-manager casework: a person's answer to a numbered line about the
   // task list, and a task the Operator closed on the record's evidence.

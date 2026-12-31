@@ -96,7 +96,7 @@ def _run(tmp_path: Path, new: bytes, was: bytes = LIVE) -> dict[str, Any]:
     first_copy.keep(home, "f1", hashlib.sha256(was).hexdigest())
     made = tmp_path / "new.docx"
     made.write_bytes(new)
-    row = {"id": "owed-1", "matter_id": "m-1", "envelope": {"lane": "drafting"}}
+    row = {"id": "owed-1", "matter_id": "m-1", "envelope": {"work_kind": "drafting"}}
     result_check.run(home, row, {"form": "revision", "files": [{"path": str(made), "file_id": "f1"}]}, owed="owed-1")
     return json.loads((home / result_check.CHECK_JSON).read_text())
 

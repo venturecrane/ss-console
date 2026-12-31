@@ -48,9 +48,9 @@ def wall(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     (home / ".claude-oauth").write_text("".join(f"export CLAUDE_OAUTH_TOKEN_{a}={t}\n" for a, t in TOKENS.items()))
     (home / ".claude-account-order").write_text("C B A\n")
     work = tmp / "workrunner"
-    (work / "job" / "inputs").mkdir(parents=True)
-    (work / "job" / "inputs" / "matter.pdf").write_bytes(b"%PDF")
-    (work / "job" / "out").mkdir()
+    (work / "task" / "inputs").mkdir(parents=True)
+    (work / "task" / "inputs" / "matter.pdf").write_bytes(b"%PDF")
+    (work / "task" / "out").mkdir()
     (tmp / "jobs").mkdir()
     monkeypatch.setattr(agent, "OPS_USER", me.pw_name)
     monkeypatch.setattr(agent, "OAUTH", str(home / ".claude-oauth"))
@@ -84,15 +84,15 @@ def _main(wall: dict[str, Any], monkeypatch: pytest.MonkeyPatch, capsys: Any, *a
     return rc, capsys.readouterr().out
 
 
-def _run_job(wall: dict[str, Any], monkeypatch: Any, capsys: Any, account: str = "B") -> tuple[int, str]:
-    job = wall["work"] / "job"
-    return _main(wall, monkeypatch, capsys, str(job / "inputs"), str(job / "out"), account, "600")
+def _run_task(wall: dict[str, Any], monkeypatch: Any, capsys: Any, account: str = "B") -> tuple[int, str]:
+    task = wall["work"] / "task"
+    return _main(wall, monkeypatch, capsys, str(task / "inputs"), str(task / "out"), account, "600")
 
 
 def test_the_agent_gets_the_named_accounts_token_and_no_api_key(
     wall: dict[str, Any], monkeypatch: Any, capsys: Any
 ) -> None:
-    rc, out = _run_job(wall, monkeypatch, capsys)
+    rc, out = _run_task(wall, monkeypatch, capsys)
     assert rc == 0
     ((argv, kw),) = wall["ran"]
     env = kw["env"]
@@ -105,7 +105,7 @@ def test_the_agent_gets_the_named_accounts_token_and_no_api_key(
     assert "CLAUDE_CODE_SUBPROCESS_ENV_SCRUB" not in env  # never set: it may start a sandbox the image lacks
     assert "--max-budget-usd" not in argv  # bounded by its wall clock, turns and the account's limit
     assert TOKENS["B"] not in out
-    assert (wall["work"] / "job" / "out").exists()
+    assert (wall["work"] / "task" / "out").exists()
     assert not any(p.name.startswith(("wr-", ".config-")) for p in wall["jobs"].iterdir())  # removed after
 
 
@@ -124,10 +124,10 @@ def test_a_credential_in_what_the_run_made_or_said_stops_it_and_nothing_comes_ba
     wall["act"]["files"] = files
     if said is not None:
         wall["act"]["said"] = said
-    rc, out = _run_job(wall, monkeypatch, capsys)
+    rc, out = _run_task(wall, monkeypatch, capsys)
     assert rc == 4 and out.startswith("CREDENTIAL_IN_OUTPUT "), out
     assert TOKENS["B"] not in out and "sk-ant-" not in out  # the result is not printed
-    assert list((wall["work"] / "job" / "out").iterdir()) == []  # no file copied back
+    assert list((wall["work"] / "task" / "out").iterdir()) == []  # no file copied back
     assert not any(p.name.startswith(("wr-", ".config-")) for p in wall["jobs"].iterdir())
 
 
@@ -141,9 +141,9 @@ def test_a_token_of_any_other_shape_is_no_token(wall: dict[str, Any], monkeypatc
 def test_an_account_with_no_token_is_refused_and_nothing_runs(
     wall: dict[str, Any], monkeypatch: Any, capsys: Any
 ) -> None:
-    job = wall["work"] / "job"
+    task = wall["work"] / "task"
     for account in ("C", "login", "BB", ""):
-        rc, out = _main(wall, monkeypatch, capsys, str(job / "inputs"), str(job / "out"), account, "600")
+        rc, out = _main(wall, monkeypatch, capsys, str(task / "inputs"), str(task / "out"), account, "600")
         assert rc == 2 and out.startswith("NO_SUBSCRIPTION "), (account, out)
     assert wall["ran"] == [] and list(wall["jobs"].iterdir()) == []
 
@@ -167,7 +167,7 @@ def test_a_fourth_account_is_read_and_the_machines_order_is_honoured(
         fh.write("export CLAUDE_OAUTH_TOKEN_D=tok-account-d\n")
     (wall["home"] / ".claude-account-order").write_text("D C B A\n")
     assert _main(wall, monkeypatch, capsys, "--accounts") == (0, "D B A\n")  # C holds no token here
-    rc, _ = _run_job(wall, monkeypatch, capsys, "D")
+    rc, _ = _run_task(wall, monkeypatch, capsys, "D")
     assert rc == 0 and wall["ran"][-1][1]["env"]["CLAUDE_CODE_OAUTH_TOKEN"] == "tok-account-d"
 
 
@@ -196,12 +196,12 @@ def test_the_canary_is_a_real_run_and_passes_only_on_the_subscription_with_the_p
     ok, why = agent.subscription_canary()
     assert ok and why == "ran the no-network python on account B", why
     argv, kw = wall["ran"][-1]
-    job = kw["cwd"]
+    task = kw["cwd"]
     # The run's own command line and environment, on a scratch job dir under JOBS, asking for the runner.
-    expected = agent._argv(job)
+    expected = agent._argv(task)
     expected[expected.index("--output-format") + 1] = "stream-json"
-    assert argv[3:] == [*expected, "--verbose"] and job.startswith(f"{agent.JOBS}/wr-canary-")
-    assert kw["env"] == agent._env(f"{agent.JOBS}/.config-{os.path.basename(job)}", TOKENS["B"])
+    assert argv[3:] == [*expected, "--verbose"] and task.startswith(f"{agent.JOBS}/wr-canary-")
+    assert kw["env"] == agent._env(f"{agent.JOBS}/.config-{os.path.basename(task)}", TOKENS["B"])
     for runner in ("/opt/ops/walled/offline", "/opt/ops/finisher/offline"):  # the image's, and the checkout's word
         assert f"{runner} python3" in kw["input"]
     assert not any(word in kw["input"] for word in agent.CANARY_WORDS)  # quoting the task is no pass

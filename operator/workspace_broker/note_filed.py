@@ -29,7 +29,7 @@ from typing import Any, Callable
 
 from records_contract import both_names
 
-from . import handover_correct, work_kinds
+from . import handed_correct, work_kinds
 
 #: The documents a reply note may cite as filed with it, and their text in all.
 MAX_FILED = 20
@@ -39,14 +39,14 @@ _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 #: Each lane's job's request email: every lane's jobs are ``<lane>_jobs`` in
 #: the audit db, keyed ``id`` (the records lane's ``job_id``). The lanes are
 #: ``work_kinds.WORK_KINDS``, their one home (``work-kinds.yaml``).
-_TASKS_TABLE = {lane: f"{lane}_tasks" for lane in work_kinds.WORK_KINDS}
+_TASKS_TABLE = {work_kind: f"{work_kind}_tasks" for work_kind in work_kinds.WORK_KINDS}
 _IDENT = re.compile(r"^[a-z_]+$")
 #: The jobs table's key column, read from its own schema (``LaneLedger.ID``).
 _KEY_SQL = "SELECT name FROM pragma_table_info(?) WHERE pk=1"
 #: One unreadable row must not refuse every note: a row whose metadata is not
 #: JSON, or a files entry that is not an object, carries no sha.
 _PROVEN_SQL = (
-    f"SELECT {both_names.sql('lane', 'a.metadata')}, {both_names.sql('job_id', 'a.metadata')}, "  # noqa: S608 - the names are the contract's own
+    f"SELECT {both_names.sql('work_kind', 'a.metadata')}, {both_names.sql('task_id', 'a.metadata')}, "  # noqa: S608 - the names are the contract's own
     "CASE WHEN f.type='object' THEN json_extract(f.value,'$.sha256') END "
     "FROM audit_log a, json_each(CASE WHEN json_valid(a.metadata) THEN a.metadata ELSE '{}' END,'$.files') f "
     "WHERE a.action_type='DELIVERY_PROVEN'"
@@ -117,10 +117,10 @@ def _proofs(audit_db: str, shas: set[str]) -> dict[str, set[tuple[str, str]]]:
     out: dict[str, set[tuple[str, str]]] = {}
     conn = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
     try:
-        for lane, task_id, sha in conn.execute(_PROVEN_SQL):
+        for work_kind, task_id, sha in conn.execute(_PROVEN_SQL):
             key = str(sha or "").lower()
-            if key in shas and lane and task_id:
-                out.setdefault(key, set()).add((str(lane), str(task_id)))
+            if key in shas and work_kind and task_id:
+                out.setdefault(key, set()).add((str(work_kind), str(task_id)))
     finally:
         conn.close()
     return out
@@ -132,28 +132,28 @@ def _select_ref(table: str, key: str) -> str:
     return f"SELECT request_ref FROM {table} WHERE {key}=?"  # noqa: S608 - identifiers checked by the caller
 
 
-def _request_ref(conn: sqlite3.Connection, lane: str, job_id: str) -> str:
-    table = _TASKS_TABLE.get(lane)
+def _request_ref(conn: sqlite3.Connection, work_kind: str, task_id: str) -> str:
+    table = _TASKS_TABLE.get(work_kind)
     if table is None:
         return ""
     try:
         keys = [str(r[0]) for r in conn.execute(_KEY_SQL, (table,)).fetchall()]
         if len(keys) != 1 or not _IDENT.match(keys[0]) or not _IDENT.match(table):
             return ""  # no such table on this seat, or not one plain key
-        row = conn.execute(_select_ref(table, keys[0]), (job_id,)).fetchone()
+        row = conn.execute(_select_ref(table, keys[0]), (task_id,)).fetchone()
     except sqlite3.OperationalError:
         return ""  # a lane not created on this seat has no jobs
     return str(row[0]) if row and row[0] else ""
 
 
 def _in_thread(
-    audit_db: str, jobs: set[tuple[str, str]], thread: str, thread_of: Callable[[str], str]
+    audit_db: str, tasks: set[tuple[str, str]], thread: str, thread_of: Callable[[str], str]
 ) -> set[tuple[str, str]]:
     """The jobs whose request email is in ``thread``. ``thread_of`` raises
     ``ThreadUnreadable`` when the mailbox cannot be read."""
     audit = sqlite3.connect(f"file:{audit_db}?mode=ro", uri=True, timeout=5.0)
     try:
-        refs = {task: _request_ref(audit, *task) for task in jobs}
+        refs = {task: _request_ref(audit, *task) for task in tasks}
     finally:
         audit.close()
     return {task for task, ref in refs.items() if ref and thread_of(ref) == thread}
@@ -177,7 +177,7 @@ def _handed_refs(audit_db: str, shas: set[str]) -> dict[str, set[str]]:
             file_id, sha, at = (
                 str(f.get("file_id")),
                 str(f.get("sha256")),
-                handover_correct.recorded_at(f, delivered_at),
+                handed_correct.recorded_at(f, delivered_at),
             )
             held.append((file_id, sha, str(ref or "")))
             last, versions = newest.get(file_id, ("", set()))

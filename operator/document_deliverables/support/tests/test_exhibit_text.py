@@ -165,7 +165,7 @@ def test_a_check_run_reads_each_filed_file_once(tmp_path: Path, monkeypatch: pyt
         path.write_bytes(data)
         files.append({"path": str(path), "name": name})
     row = {"id": "owed-1", "matter_id": "matter-invented-77", "document_class": "discovery_response",
-           "envelope": {"lane": "drafting"}}  # fmt: skip
+           "envelope": {"work_kind": "drafting"}}  # fmt: skip
     result_check.run(home, row, {"form": "new_document", "files": files, "message": ""})
     got = json.loads((home / result_check.CHECK_JSON).read_text())
     assert len(calls) == 1

@@ -408,6 +408,7 @@
     "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage.py::settings_from_customer_yaml.behaviour.real-0e29268fcb",
     "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage.py::settings_from_customer_yaml.behaviour.real-7380b64d88",
     "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage_seat.py::names.behaviour.real-0e29268fcb",
-    "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage_seat.py::names.behaviour.real-7380b64d88"
+    "concepts.customer-yaml.rows.operator/workspace_broker/drafting_usage_seat.py::names.behaviour.real-7380b64d88",
+    "concepts.customer-yaml.rows.operator/hermes-smd-overlay/tests_e2e/_seat.py::with_every_lane -> operator/hermes-smd-overlay/tests_e2e/_seat.py::with_every_work_kind"
   ]
 }

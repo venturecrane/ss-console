@@ -9,7 +9,7 @@ import json
 
 from workspace_broker import run_meta
 
-JOB = "01KTJ0BX0000000000000000AA"
+TASK = "01KTJ0BX0000000000000000AA"
 #: Strings a matter, a patient or a record would carry. None may survive a block.
 FOREIGN = (
     "Example v. Example",
@@ -31,7 +31,7 @@ def test_a_full_block_keeps_every_whitelisted_key():
         "code": "coverage",
         "kind": "check",
         "release": "img:0123456789ab+jobs:202611170000-abcdef12",
-        "replaces": JOB,
+        "replaces": TASK,
         "pages": {"medical": 12, "billing": 3},
         "checks": {"date_of_service": 2},
     }
@@ -86,8 +86,8 @@ def test_take_removes_the_block_from_the_fields_and_add_puts_it_on_the_row():
     fields = {"pages": 3, "run": {"event": "end", "by": "code"}}
     run = run_meta.take(fields)
     assert "run" not in fields and fields == {"pages": 3}
-    assert run_meta.add({"job_id": JOB}, run) == {"job_id": JOB, "run": {"v": 1, "event": "end", "by": "code"}}
-    assert run_meta.add({"job_id": JOB}, None) == {"job_id": JOB}
+    assert run_meta.add({"task_id": TASK}, run) == {"task_id": TASK, "run": {"v": 1, "event": "end", "by": "code"}}
+    assert run_meta.add({"task_id": TASK}, None) == {"task_id": TASK}
 
 
 def test_counts_refuse_negatives_booleans_and_too_many_names():

@@ -64,13 +64,13 @@ def library_setup_submit(args: dict[str, Any], session_id: str = "", **_: Any) -
         return _refuse(f"the request could not be queued: {exc}")
     if not resp.get("accepted"):
         out = {"accepted": False, "reason": resp.get("reason")}
-        if resp.get("job_id"):
-            out["job_id"] = resp["job_id"]
+        if resp.get("task_id"):
+            out["task_id"] = resp["task_id"]
         return json.dumps(out, ensure_ascii=False)
     logger.info(
-        "library_setup_submit: queued %s (live=%s)", resp.get("job_id"), bool(resp.get("live"))
+        "library_setup_submit: queued %s (live=%s)", resp.get("task_id"), bool(resp.get("live"))
     )
-    out = {"accepted": True, "job_id": resp.get("job_id"), "live": bool(resp.get("live"))}
+    out = {"accepted": True, "task_id": resp.get("task_id"), "live": bool(resp.get("live"))}
     if resp.get("live") and resp.get("say"):
         out["say"] = resp["say"]
     return json.dumps(out, ensure_ascii=False)
@@ -112,7 +112,7 @@ def library_setup_choose(_args: dict[str, Any], session_id: str = "", **_: Any) 
     logger.info("library_setup_choose: queued %s (%s)", resp.get("job_ids"), resp.get("reason_key"))
     out = {"accepted": bool(resp.get("accepted")), "live": resp.get("live", True)}
     if out["accepted"]:
-        out["job_id"] = resp.get("job_id")
+        out["task_id"] = resp.get("task_id")
     relayed = ("say", "reason", "point") if out["live"] else ()
     return json.dumps({**out, **{k: resp[k] for k in relayed if resp.get(k)}}, ensure_ascii=False)
 

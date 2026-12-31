@@ -154,7 +154,7 @@ def record(
     k: str,
     final: dict[str, Any],
     kind_hits: Any,
-    job_id: str,
+    task_id: str,
     provenance: str,
     complete: dict[str, Any] | None = None,
     prior: dict[str, Any] | None = None,
@@ -165,7 +165,7 @@ def record(
         # new paper reads only the chunk it lands in.
         **({"chunks": chunks} if chunks else {}),
         "key": k,
-        **both_names.stored({"job_id": job_id}),
+        **both_names.stored({"task_id": task_id}),
         "saved_at": dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
         "final": final,
         "kind_hits": kind_hits,
@@ -266,7 +266,7 @@ def seed(
         k = key(ctx, chunks, how)
         note = str(rec.get("provenance") or provenance)
         prior = load_prior(run.state, mid) if comp is not None else None
-        save(run.state, mid, record(k, rec, hits.get(mid), run.job.job_id, note, comp, prior))
+        save(run.state, mid, record(k, rec, hits.get(mid), run.task.task_id, note, comp, prior))
         saved.append(rec.get("number"))
     return {"saved": saved, "excluded": excluded}
 

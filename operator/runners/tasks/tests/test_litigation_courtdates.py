@@ -400,7 +400,7 @@ def test_the_band_check_can_fail(tmp_path: Path):
 
 # ---- the run: the calendar reaches the files, never the stored state ---------------------------
 def test_a_run_shows_the_calendar_date_in_every_file_and_stores_only_the_papers(tmp_path: Path, pricing_path: Path):
-    from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_job, matter_docs
+    from litigation_testkit import M1, LitSeat, ScriptedLit, make_inputs, make_task, matter_docs
     from openpyxl import load_workbook
 
     from tasks.litigation import calread, manifest
@@ -414,7 +414,7 @@ def test_a_run_shows_the_calendar_date_in_every_file_and_stores_only_the_papers(
     ]  # fmt: skip
     today = dt.date(2026, 10, 7)
     r = LitigationRun(
-        make_job(tmp_path / "job"),
+        make_task(tmp_path / "job"),
         inputs_dir=str(make_inputs(tmp_path / "inputs")),
         pricing=str(tmp_path / "pricing.json"),
         state_dir=tmp_path / "state",
@@ -441,12 +441,12 @@ def test_a_run_shows_the_calendar_date_in_every_file_and_stores_only_the_papers(
 
 def test_the_cover_says_when_the_case_values_were_read_never_only_todays_date(tmp_path: Path):
     # 2026-10-30: values read 10-23 printed under "as of 2026-10-30".
-    old = _matter("m1", "1001", "A v. B", "Lee", provenance={"job_id": "j", "read_at": "2026-10-23"})
+    old = _matter("m1", "1001", "A v. B", "Lee", provenance={"task_id": "j", "read_at": "2026-10-23"})
     out = tmp_path / "x.pdf"
     printout.build(cd.shown([old], {"m1": CAL}, TODAY), out, TODAY)
     text = " ".join(" ".join(printout.text_of(out)).split())
     assert "Litigation status as read 2026-10-23, court dates as of 2026-10-29" in text
-    same = _matter("m1", "1001", "A v. B", "Lee", provenance={"job_id": "j", "read_at": "2026-10-29"})
+    same = _matter("m1", "1001", "A v. B", "Lee", provenance={"task_id": "j", "read_at": "2026-10-29"})
     printout.build(cd.shown([same], {"m1": CAL}, TODAY), out, TODAY)
     assert "Litigation status, court dates, as of 2026-10-29" in " ".join(" ".join(printout.text_of(out)).split())
 

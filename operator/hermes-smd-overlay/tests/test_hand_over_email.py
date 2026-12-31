@@ -277,7 +277,7 @@ def test_a_document_and_a_question_are_one_row_and_nothing_from_the_seat(
         RFC,
         "passed on at intake",
         page=False,
-        envelope={"lane": "drafting", "request_text": "Invented words."},
+        envelope={"work_kind": "drafting", "request_text": "Invented words."},
     )
     _call(mod)
     row = _held(broker)

@@ -32,7 +32,7 @@ from test_reply_binding import AGENT_UID
 from test_rule_retire_by_smd import seat  # noqa: F401 - pytest finds the imported fixture by name
 from test_staff_rules import ATTORNEY, PARALEGAL, SECOND, UNDO, roster  # noqa: F401 - pytest finds the imported fixture by name
 
-from workspace_broker import handover_return, preference_purge, rule_held, rule_record_verbs
+from workspace_broker import handed_return, preference_purge, rule_held, rule_record_verbs
 from workspace_broker.rule_record_words import RecordRefused
 
 ONE, OTHER = 7001, 7002
@@ -300,7 +300,7 @@ def test_a_thread_with_a_delivery_that_names_nobody_teaches_nobody(desk, older: 
         owed = desk.hand(f"<CAthread{n}@mail.firm.example>", "complaint")
         made = {"file_id": f"F-95{n}", "name": "C.docx", "bytes": 9, "sha256": "c" * 64}
         made |= {"attorney": who} if who else {}
-        handover_return.deliver(desk.db, None, owed, "new_document", [made], [], message="Hi,\n\nIt is filed.")
+        handed_return.deliver(desk.db, None, owed, "new_document", [made], [], message="Hi,\n\nIt is filed.")
     out = desk.hold(rb.GRAPH_ID, CAPTION, CAPTION_SAID, evidence=[{"kind": "said"}])
     assert out["accepted"] is (older == AVERY), out
 
@@ -424,7 +424,7 @@ def test_words_kind_and_person_nothing_here_was_written_from(desk) -> None:
     ref = "<CAlien@mail.firm.example>"
     owed = desk.hand(ref, "notice_of_lien", talk="TALK-LIEN")
     made = {"file_id": "F-990", "name": "Notice.docx", "bytes": 9, "sha256": "b" * 64, "attorney": "Blake Orr"}
-    handover_return.deliver(desk.db, None, owed, "new_document", [made], [], message="Hi,\n\nIt is filed.")
+    handed_return.deliver(desk.db, None, owed, "new_document", [made], [], message="Hi,\n\nIt is filed.")
     said = "The recorder bounces these when the parcel number is missing from the first page."
     held = desk.hold(
         desk.mail(SECOND, "Hi,", said, "Thanks"), "Put the parcel number on the first page of a notice of lien.", said,
@@ -487,5 +487,5 @@ def test_words_the_requester_did_not_write_before_the_claim_are_held_nowhere(des
 
 
 def test_a_row_nobody_handed_on_names_no_email(desk) -> None:
-    with pytest.raises(handover_return.Refused):
+    with pytest.raises(handed_return.Refused):
         _old(desk, "01NOSUCHROW000000000000000", STATED)

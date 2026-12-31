@@ -141,9 +141,9 @@
           "TASKS_PRICING_JSON": "<TMP>/seat/pricing.json",
           "TASKS_SEAT": "client"
         },
-        "job_id": "<ULID1>",
-        "lane": "litigation",
-        "pidfile": "<TMP>/seat/run/litigation-child.pid"
+        "pidfile": "<TMP>/seat/run/litigation-child.pid",
+        "task_id": "<ULID1>",
+        "work_kind": "litigation"
       }
     ],
     "daemon": {
@@ -170,10 +170,10 @@
       }
     },
     "job_files": {
-      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"job_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
+      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"task_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
     },
     "log": [
-      "WARNING tasks.daemon litigation job <ULID1>: proof alert job_stopped raised (failed (failed): unexpected: a stage failed; the requester was not told (by design: SMD only, while the lane is refined))"
+      "WARNING tasks.daemon litigation job <ULID1>: proof alert task_stopped raised (failed (failed): unexpected: a stage failed; the requester was not told (by design: SMD only, while the lane is refined))"
     ],
     "readers": {
       "busy_probe": {
@@ -249,7 +249,6 @@
             "files": [],
             "flags_new": null,
             "folder_id": null,
-            "job_id": "<ULID1>",
             "matters_reread": null,
             "matters_total": null,
             "reason": null,
@@ -297,6 +296,7 @@
             },
             "stage": null,
             "state": "queued",
+            "task_id": "<ULID1>",
             "trigger": "request",
             "updated_at": "<TS>"
           },
@@ -304,7 +304,7 @@
         },
         "request": {
           "action": "litigation_task_status",
-          "job_id": "<ULID1>"
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -318,7 +318,6 @@
               "files": [],
               "flags_new": null,
               "folder_id": null,
-              "job_id": "<ULID1>",
               "matters_reread": null,
               "matters_total": null,
               "reason": null,
@@ -327,6 +326,7 @@
               "requester": "admin@firm.example",
               "stage": null,
               "state": "queued",
+              "task_id": "<ULID1>",
               "trigger": "request",
               "updated_at": "<TS>"
             }
@@ -341,7 +341,7 @@
         },
         "request": {
           "action": "litigation_task_status",
-          "exclude_job_id": "<ULID1>"
+          "exclude_task_id": "<ULID1>"
         }
       },
       {
@@ -355,7 +355,6 @@
               "files": [],
               "flags_new": null,
               "folder_id": null,
-              "job_id": "<ULID1>",
               "matters_reread": null,
               "matters_total": null,
               "reason": null,
@@ -364,6 +363,7 @@
               "requester": "admin@firm.example",
               "stage": null,
               "state": "queued",
+              "task_id": "<ULID1>",
               "trigger": "request",
               "updated_at": "<TS>"
             }
@@ -378,7 +378,7 @@
         },
         "request": {
           "action": "litigation_task_status",
-          "exclude_job_id": "<ULID1>"
+          "exclude_task_id": "<ULID1>"
         }
       },
       {
@@ -391,7 +391,6 @@
             "files": [],
             "flags_new": null,
             "folder_id": null,
-            "job_id": "<ULID1>",
             "matters_reread": null,
             "matters_total": null,
             "reason": null,
@@ -400,6 +399,7 @@
             "requester": "admin@firm.example",
             "stage": null,
             "state": "running",
+            "task_id": "<ULID1>",
             "trigger": "request",
             "updated_at": "<TS>"
           },
@@ -408,8 +408,8 @@
         "request": {
           "action": "litigation_task_record",
           "fields": {},
-          "job_id": "<ULID1>",
-          "state": "running"
+          "state": "running",
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -422,7 +422,6 @@
             "files": [],
             "flags_new": 0,
             "folder_id": null,
-            "job_id": "<ULID1>",
             "matters_reread": 0,
             "matters_total": 0,
             "reason": "unexpected: a stage failed",
@@ -431,6 +430,7 @@
             "requester": "admin@firm.example",
             "stage": "read",
             "state": "failed",
+            "task_id": "<ULID1>",
             "trigger": "request",
             "updated_at": "<TS>"
           },
@@ -448,8 +448,8 @@
             "reason": "unexpected: a stage failed",
             "stage": "read"
           },
-          "job_id": "<ULID1>",
-          "state": "failed"
+          "state": "failed",
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -462,7 +462,6 @@
             "files": [],
             "flags_new": 0,
             "folder_id": null,
-            "job_id": "<ULID1>",
             "matters_reread": 0,
             "matters_total": 0,
             "reason": "unexpected: a stage failed",
@@ -510,6 +509,7 @@
             },
             "stage": "read",
             "state": "failed",
+            "task_id": "<ULID1>",
             "trigger": "request",
             "updated_at": "<TS>"
           },
@@ -517,7 +517,7 @@
         },
         "request": {
           "action": "litigation_task_status",
-          "job_id": "<ULID1>"
+          "task_id": "<ULID1>"
         }
       },
       {
@@ -528,10 +528,10 @@
         "request": {
           "action": "delivery_proof_alert",
           "attempt": 1,
-          "code": "job_stopped",
+          "code": "task_stopped",
           "detail": "failed (failed): unexpected: a stage failed; the requester was not told (by design: SMD only, while the lane is refined)",
-          "job_id": "<ULID1>",
-          "lane": "litigation"
+          "task_id": "<ULID1>",
+          "work_kind": "litigation"
         }
       }
     ]
@@ -568,7 +568,7 @@
       }
     },
     "job_files": {
-      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"job_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
+      "litigation-tasks/<ULID1>/job.json": "{\n \"file_to_matter_id\": \"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\",\n \"file_to_matter_number\": \"OPS-OPERATOR-LIBRARY\",\n \"folder_name\": \"Litigation Status\",\n \"kind\": \"litigation\",\n \"message_ref\": \"<list-1@firm.example>\",\n \"request_text\": \"status list please\",\n \"requester\": \"admin@firm.example\",\n \"scope\": {\n  \"paralegal_staff_ids\": [\n   \"11111111-2222-3333-4444-555555555551\"\n  ]\n },\n \"task_id\": \"<ULID1>\",\n \"trigger\": \"request\",\n \"slug\": \"example\",\n \"month_cents_used\": 0,\n \"per_job_cap_usd\": 50.0,\n \"monthly_budget_usd\": 100.0\n}"
     },
     "log": [],
     "readers": {

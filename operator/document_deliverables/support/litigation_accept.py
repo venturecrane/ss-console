@@ -24,19 +24,19 @@ from typing import Any
 
 from document_deliverables import save
 from document_deliverables.support.litigation_sitting import built, lists_of, sha256
-from workspace_broker import handover
+from workspace_broker import handed
 
-LANE = "litigation"
+WORK_KIND = "litigation"
 #: A file handed back, as two are compared: its name, its folder, its bytes, and the client's file it would replace.
 Handed = tuple[str, tuple[str, ...], str, str]
 
 
 def judge(home: Path, row: dict[str, Any], result: dict[str, Any]) -> tuple[int, str]:
     envelope = row.get("envelope") or {}
-    if handover.TASKS in envelope:
-        return _among_tasks(home, envelope[handover.TASKS], result)
+    if handed.TASKS in envelope:
+        return _among_tasks(home, envelope[handed.TASKS], result)
     if not (blocks := envelope.get("submitted")):
-        if envelope.get("lane") == LANE:
+        if envelope.get("work_kind") == WORK_KIND:
             return 3, "Nothing was saved or sent: a litigation list was asked for, and the seat settled none to build."
         return 0, "{}"
     known = built(home)

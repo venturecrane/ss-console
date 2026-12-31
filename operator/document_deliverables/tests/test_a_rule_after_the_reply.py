@@ -19,14 +19,14 @@ from test_staff_rules import PARALEGAL, ROBIN, roster as roster
 
 from bin.lib import work_health_owed as hourly
 from bin.lib.work_health import load_config
-from workspace_broker import handover_return, handover_settle, smd_owed
+from workspace_broker import handed_return, handed_settle, smd_owed
 
 SAID = "Always open with the total of the widget invoices."
 LATER = "<CAlater-email@mail.firm.example>"
 
 
 def quiet(desk: Any, owed: str) -> dict[str, Any]:
-    return handover_return.deliver(desk.db, None, owed, handover_settle.QUIET, [], [])
+    return handed_return.deliver(desk.db, None, owed, handed_settle.QUIET, [], [])
 
 
 @pytest.fixture
@@ -43,7 +43,7 @@ def kept_late(desk: Any) -> str:
 def test_no_later_pass_sends_the_sentence(desk: Any, kept_late: str, monkeypatch: pytest.MonkeyPatch) -> None:
     """FALSIFIER: look for unsaid sentences by who said them, or by the thread, and the next reply or quiet ending
     carries it."""
-    monkeypatch.setattr(handover_settle, "quiet_ok", lambda *a: None)
+    monkeypatch.setattr(handed_settle, "quiet_ok", lambda *a: None)
     before = desk.written()
     assert desk.deliver(kept_late)["code"] == "already_delivered" and "From now on" not in desk.text(kept_late)
     assert quiet(desk, kept_late) == {"ok": True, "delivered": False, "code": "already_delivered"}

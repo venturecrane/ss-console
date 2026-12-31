@@ -27,21 +27,25 @@ ACTION_TYPE = "HAND_FILING_NONE"
 VERB = "hand_filing_none_append"
 
 
-def plan(d: Any, job_id: str, reason: str) -> dict[str, Any]:
+def plan(d: Any, task_id: str, reason: str) -> dict[str, Any]:
     """The one row to write. Raises Refused for a reason outside the closed
     list, or a job that is not a failed drafting job of this seat."""
     if reason not in NO_FILING_REASONS:
         raise Refused(f"--no-hand-filing takes one of {list(NO_FILING_REASONS)}; nothing was written")
-    row = d.broker.status(job_id)
+    row = d.broker.status(task_id)
     if row is None:
-        raise Refused(f"no drafting job {job_id} on this seat; nothing was written")
+        raise Refused(f"no drafting job {task_id} on this seat; nothing was written")
     if row.get("state") != "failed":
         raise Refused(
-            f"job {job_id} is {row.get('state')}; only a failed or stopped job is marked as getting no hand "
+            f"job {task_id} is {row.get('state')}; only a failed or stopped job is marked as getting no hand "
             "filing. Nothing was written"
         )
     # The broker rebuilds the row from these two fields only (audit_verbs.hand_filing_none_append).
-    return {"job_id": job_id, "no_hand_filing": reason, "audit": {"action": VERB, "job_id": job_id, "reason": reason}}
+    return {
+        "task_id": task_id,
+        "no_hand_filing": reason,
+        "audit": {"action": VERB, "task_id": task_id, "reason": reason},
+    }
 
 
 def apply(d: Any, p: dict[str, Any]) -> None:

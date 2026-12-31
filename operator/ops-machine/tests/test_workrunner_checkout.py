@@ -16,7 +16,7 @@ from pathlib import Path
 import pytest
 
 BIN = Path(__file__).resolve().parents[1] / "bin"
-JOB = "01HRCCCCCCCCCCCCCCCCCCCCCC"
+TASK = "01HRCCCCCCCCCCCCCCCCCCCCCC"
 STUCK = ["waiting", "needs_smd:workrunner_checkout_stuck"]
 GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid", "GIT_COMMITTER_NAME": "t",
            "GIT_COMMITTER_EMAIL": "t@example.invalid", "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1"}  # fmt: skip
@@ -58,7 +58,7 @@ def _workspace(tmp: Path, case: str) -> tuple[Path, Path, Path]:
     root.mkdir(parents=True)
     _git(root, "init", "-q", "--bare", "-b", "main", str(origin))
     _git(root, "clone", "-q", str(origin), str(seed))
-    _commit(seed, "operator/document_deliverables/support/lane_python.py", "")
+    _commit(seed, "operator/document_deliverables/support/tasks_python.py", "")
     _commit(seed, "operator/document_deliverables/support/worker_cli.py", "no_subscription\n")
     _launcher(seed)
     _commit(seed, ".gitignore", "operator/runners/tasks/.venv/\noperator/runners/tasks/.venv.lock\n")
@@ -66,7 +66,7 @@ def _workspace(tmp: Path, case: str) -> tuple[Path, Path, Path]:
     _git(root, "clone", "-q", str(origin), str(repo))
     _exe(repo / "operator" / "runners" / "tasks" / ".venv" / "bin" / "python", "exit 0")  # check passes; no ending
     (home / "finisher" / "claims").mkdir(parents=True)
-    (home / "finisher" / "claims" / f"{JOB}.json").write_text(f'{{"job": "{JOB}", "kind": "records", "attempt": 1}}')
+    (home / "finisher" / "claims" / f"{TASK}.json").write_text(f'{{"job": "{TASK}", "kind": "records", "attempt": 1}}')
     (home / ".ops-secrets").write_text("ANTHROPIC_API_KEY=k\nFLY_API_TOKEN=t\nOPS_SEAT_APP=hermes-x\n")
     _exe(fake / "ops-coordinator-take", f'echo "$@" >> {root}/claim.log')
     _exe(fake / "ops-tasks-venv", "exit 1")
@@ -78,7 +78,7 @@ def _ran(root: Path, **extra: str) -> list[str]:
     env = {**GIT_ENV, **extra, "PATH": f"{root / 'bin'}:{os.environ['PATH']}", "HOME": str(root / "home"),
            "OPS_REPO": str(root / "repo"), "OPS_FINISHER_BIN": str(root / "bin"),
            "OPS_WORKRUNNER_AGENT": "true", **extra}  # fmt: skip
-    subprocess.run([str(BIN / "ops-coordinator-run"), JOB, "1"], env=env, check=True, timeout=120)  # noqa: S603 - the script under test and a fixed job id
+    subprocess.run([str(BIN / "ops-coordinator-run"), TASK, "1"], env=env, check=True, timeout=120)  # noqa: S603 - the script under test and a fixed job id
     return (root / "claim.log").read_text().splitlines()[-1].split()[3:]  # this run's ending
 
 
@@ -202,7 +202,7 @@ def test_a_main_with_a_commit_of_its_own_waits_whether_the_fetch_works_or_not(tm
 
 def test_a_changed_tracked_file_waits_even_when_the_fetch_works_and_an_untracked_file_does_not(tmp_path: Path) -> None:
     root, repo, _ = _workspace(tmp_path, "modified")
-    (repo / "operator" / "document_deliverables" / "support" / "lane_python.py").write_text("# edited by hand\n")
+    (repo / "operator" / "document_deliverables" / "support" / "tasks_python.py").write_text("# edited by hand\n")
     assert _ran(root) == STUCK
     assert "changes to tracked files" in _log(root)
     root, repo, _ = _workspace(tmp_path, "untracked")
@@ -287,7 +287,7 @@ def test_a_client_workspace_that_lost_its_key_waits_on_smd_under_its_own_reason(
     assert _ran(root, OPS_WORKRUNNER_AGENT=str(agent)) == ["waiting", "needs_smd:workrunner_no_client_key"]
 
 
-def test_no_job_runs_until_the_walled_agents_canary_has_passed_on_this_image(tmp_path: Path) -> None:
+def test_no_task_runs_until_the_walled_agents_canary_has_passed_on_this_image(tmp_path: Path) -> None:
     root, _, _ = _workspace(tmp_path, "canary-fails")
     failed = _ran(root, OPS_WORKRUNNER_AGENT=_agent(root, passes=False))
     assert failed == ["waiting", "needs_smd:workrunner_canary_failed"]

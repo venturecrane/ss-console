@@ -63,7 +63,7 @@ def ensure(conn: sqlite3.Connection) -> None:
     conn.execute(CREATE_SQL)
 
 
-def add(db: Any, envelope: dict[str, Any], after_job_id: str) -> tuple[str, str]:
+def add(db: Any, envelope: dict[str, Any], after_task_id: str) -> tuple[str, str]:
     """Keep ``envelope`` (validated, as the requester sent it) waiting for
     ``after_job_id``. The same email for the same class is one waiting change:
     asked again, it is pointed at the job named now. Returns its id, and the
@@ -81,7 +81,7 @@ def add(db: Any, envelope: dict[str, Any], after_job_id: str) -> tuple[str, str]
             (
                 _ulid(),
                 _iso_utc(),
-                after_job_id,
+                after_task_id,
                 envelope["request_ref"],
                 envelope["document_class"],
                 json.dumps(both_names.stored(envelope), sort_keys=True),
@@ -91,20 +91,20 @@ def add(db: Any, envelope: dict[str, Any], after_job_id: str) -> tuple[str, str]
             "SELECT id FROM drafting_waiting WHERE request_ref=? AND document_class=?",
             (envelope["request_ref"], envelope["document_class"]),
         ).fetchone()
-        task = conn.execute("SELECT state FROM drafting_tasks WHERE id=?", (after_job_id,)).fetchone()
+        task = conn.execute("SELECT state FROM drafting_tasks WHERE id=?", (after_task_id,)).fetchone()
         conn.commit()
         return str(row["id"]), (str(task["state"]) if task and task["state"] in ENDED else "")
     finally:
         conn.close()
 
 
-def waiting_on(db: Any, job_id: str) -> list[dict[str, Any]]:
+def waiting_on(db: Any, task_id: str) -> list[dict[str, Any]]:
     """The changes waiting for ``job_id``, oldest first."""
     conn = db._connect()
     try:
         ensure(conn)
         rows = conn.execute(
-            "SELECT * FROM drafting_waiting WHERE after_task_id=? ORDER BY created_at, id", (job_id,)
+            "SELECT * FROM drafting_waiting WHERE after_task_id=? ORDER BY created_at, id", (task_id,)
         ).fetchall()
         return [dict(r) for r in rows]
     finally:
@@ -124,19 +124,19 @@ def _drop(db: Any, wid: str) -> None:
     _set(db, "DELETE FROM drafting_waiting WHERE id=?", (wid,))
 
 
-def _repoint(db: Any, rows: list[dict[str, Any]], job_id: str) -> None:
+def _repoint(db: Any, rows: list[dict[str, Any]], task_id: str) -> None:
     for r in rows:
-        _set(db, "UPDATE drafting_waiting SET after_task_id=? WHERE id=?", (job_id, r["id"]))
+        _set(db, "UPDATE drafting_waiting SET after_task_id=? WHERE id=?", (task_id, r["id"]))
 
 
-def resumed(db: Any, job_id: str) -> None:
+def resumed(db: Any, task_id: str) -> None:
     """The lane resumes ``job_id``: the changes owed beside it run again when
     it delivers (``release``), owed again if it does not."""
     conn = db._connect()
     try:
         ensure(conn)
         with conn:
-            conn.execute("UPDATE drafting_waiting SET owed=0 WHERE after_task_id=?", (job_id,))
+            conn.execute("UPDATE drafting_waiting SET owed=0 WHERE after_task_id=?", (task_id,))
     finally:
         conn.close()
 
@@ -179,10 +179,10 @@ def release(
         if got.get("accepted") and got.get("waiting_for"):
             after, word = str(got["waiting_for"]), "waiting"  # another revision runs: ``add`` re-pointed it
         elif got.get("accepted"):
-            after, word = str(got.get("job_id") or ""), "started"
+            after, word = str(got.get("task_id") or ""), "started"
             _drop(db, r["id"])
-        elif got.get("underway") and got.get("job_id"):
-            after, word = str(got["job_id"]), "waiting"  # a fresh draft of the class runs on the matter
+        elif got.get("underway") and got.get("task_id"):
+            after, word = str(got["task_id"]), "waiting"  # a fresh draft of the class runs on the matter
             add(db, env, after)  # one that ends before this row exists is listed by ``stranded``
         elif got.get("code") == ALREADY_QUEUED:
             _drop(db, r["id"])  # the same email queued its own job, which makes the change
@@ -207,7 +207,7 @@ def accepted(wid: str, envelope: dict[str, Any], after: str | None) -> dict[str,
         "ok": True,
         "accepted": True,
         "state": "waiting",
-        "job_id": wid,
+        "task_id": wid,
         "waiting_for": after,
         "mode": "revise",
         "document_class": envelope["document_class"],
@@ -227,8 +227,8 @@ def run_after(verbs: Any, row: dict[str, Any]) -> None:
         # ``waited``: the attorney's own request, run now; never recorded as SMD's redo.
         return verbs._submit({"envelope": {**envelope, "revise_of": prior}}, peer_uid=0, waited=True)
 
-    def owe_refused(envelope: dict[str, Any], code: str, job_id: str) -> bool:
-        note = f"a change waiting for job {job_id} was refused when it ran; the firm was told it would be made"
+    def owe_refused(envelope: dict[str, Any], code: str, task_id: str) -> bool:
+        note = f"a change waiting for job {task_id} was refused when it ran; the firm was told it would be made"
         return smd_owed.owe_drafting(verbs._db._db_path, verbs._audit_append, envelope, code, note=note)
 
     try:
@@ -240,11 +240,11 @@ def run_after(verbs: Any, row: dict[str, Any]) -> None:
         logger.info("drafting: job %s ended %s; its waiting changes: %s", row["id"], row["state"], got)
 
 
-def keep(verbs: Any, envelope: dict[str, Any], after_job_id: str) -> str:
+def keep(verbs: Any, envelope: dict[str, Any], after_task_id: str) -> str:
     """``add``, and the release at once when that job had already ended."""
-    wid, ended = add(verbs._db, envelope, after_job_id)
+    wid, ended = add(verbs._db, envelope, after_task_id)
     if ended:
-        run_after(verbs, verbs._db.read(after_job_id) or {"id": after_job_id, "state": ended})
+        run_after(verbs, verbs._db.read(after_task_id) or {"id": after_task_id, "state": ended})
     return wid
 
 
@@ -282,14 +282,14 @@ def stranded(conn: sqlite3.Connection, now: datetime | None = None) -> list[dict
     return out
 
 
-def queued_facts(db: Any, job_id: str) -> dict[str, str]:
+def queued_facts(db: Any, task_id: str) -> dict[str, str]:
     """The job an email already queued, as the overlay words its reply from:
     its matter, where it stands, and whether it revises a filed draft (review
     2026-11-19: the sentence must be true for that job). Never its id."""
-    queued = db.read(job_id) or {}
+    queued = db.read(task_id) or {}
     conn = db._connect()
     try:
-        row = conn.execute("SELECT revise_of FROM drafting_tasks WHERE id = ?", (job_id,)).fetchone()
+        row = conn.execute("SELECT revise_of FROM drafting_tasks WHERE id = ?", (task_id,)).fetchone()
     finally:
         conn.close()
     return {

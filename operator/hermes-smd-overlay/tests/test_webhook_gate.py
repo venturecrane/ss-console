@@ -581,7 +581,7 @@ def _unknown_route_answer() -> list[int]:
 def _seat(monkeypatch, tmp_path, *, smokeball: bool) -> None:
     from tests.conftest import write_seat_yaml
 
-    path = write_seat_yaml(tmp_path / "customer.yaml", lanes=["note"], smokeball=smokeball)
+    path = write_seat_yaml(tmp_path / "customer.yaml", work_kinds=["note"], smokeball=smokeball)
     monkeypatch.setenv("SMD_CUSTOMER_YAML_PATH", str(path))
 
 

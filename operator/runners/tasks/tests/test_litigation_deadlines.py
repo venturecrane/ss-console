@@ -17,10 +17,10 @@ from typing import Any
 
 import pytest
 
-from litigation_testkit import JOB, LIBRARY, M1, M2, STAFF_A, STAFF_B, LitSeat, make_inputs, make_job
+from litigation_testkit import TASK, LIBRARY, M1, M2, STAFF_A, STAFF_B, LitSeat, make_inputs, make_task
 from tasks.litigation.deadlines import book, run as run_mod
 from tasks.litigation.deadlines.pull import in_scope, read_matter
-from tasks.litigation import job as task_mod
+from tasks.litigation import task as task_mod
 from tasks.skill_load import load_line
 
 TODAY = dt.date(2026, 3, 10)
@@ -113,7 +113,7 @@ def deadline_task(tmp_path: Path, **over: Any) -> Path:
               "request_text": "Please send me the deadlines report and statute report.",
               "scope": {"attorney_staff_ids": [STAFF_A, STAFF_B]}}  # fmt: skip
     fields.update(over)
-    return make_job(tmp_path / "job", **fields)
+    return make_task(tmp_path / "job", **fields)
 
 
 def make_run(tmp_path: Path, world: dict[str, Any] | None = None, **over: Any) -> tuple[run_mod.DeadlinesRun, Seat]:
@@ -130,13 +130,13 @@ def make_run(tmp_path: Path, world: dict[str, Any] | None = None, **over: Any) -
 
 
 def test_a_status_envelope_is_unchanged_and_a_deadlines_one_names_its_workbooks(tmp_path: Path) -> None:
-    assert task_mod.load(make_job(tmp_path / "a")).report == "status"
+    assert task_mod.load(make_task(tmp_path / "a")).report == "status"
     j = task_mod.load(deadline_task(tmp_path, workbooks=["statute"]))
     assert (j.report, j.workbooks) == ("deadlines", ("statute",))
     with pytest.raises(task_mod.LitigationTaskError):
         task_mod.load(deadline_task(tmp_path / "b", workbooks=[]))
     with pytest.raises(task_mod.LitigationTaskError):
-        task_mod.load(make_job(tmp_path / "c", workbooks=["deadlines"]))
+        task_mod.load(make_task(tmp_path / "c", workbooks=["deadlines"]))
 
 
 def test_scope_takes_attorneys_paralegals_or_both(tmp_path: Path) -> None:
@@ -183,7 +183,7 @@ def test_the_build_drops_deleted_dates_and_sorts_hidden_ones_last(tmp_path: Path
     assert counts["statute_upcoming"] == 1  # M2: statute set, nothing filed; M3 has a Filed date
     from openpyxl import load_workbook
 
-    ws = load_workbook(r.data / "out" / book.file_names(TODAY, JOB[-6:])["deadlines"])["Next 14 days"]
+    ws = load_workbook(r.data / "out" / book.file_names(TODAY, TASK[-6:])["deadlines"])["Next 14 days"]
     subjects = [row[5] for row in ws.iter_rows(min_row=2, values_only=True)]
     assert subjects[-1] == "HIDDEN rule date"
 
@@ -230,7 +230,7 @@ def test_the_task_files_both_workbooks_reads_them_back_and_costs_nothing(tmp_pat
     r, seat = make_run(tmp_path)
     v = r.run()
     assert v.verdict == "delivered" and v.cents == 0
-    names = book.file_names(TODAY, JOB[-6:])
+    names = book.file_names(TODAY, TASK[-6:])
     assert [s["name"] for s in seat.sent] == [names["deadlines"], names["statute"]]
     assert [c["name"] for c in seat.created] == ["Deadlines"]
     assert {f["role"] for f in v.files} == {"workbook", "statute"}
@@ -245,7 +245,7 @@ def test_only_the_named_workbook_is_built(tmp_path: Path) -> None:
     r, seat = make_run(tmp_path, workbooks=["statute"])
     v = r.run()
     assert v.verdict == "delivered"
-    assert [s["name"] for s in seat.sent] == [book.file_names(TODAY, JOB[-6:])["statute"]]
+    assert [s["name"] for s in seat.sent] == [book.file_names(TODAY, TASK[-6:])["statute"]]
     assert v.files[0]["role"] == "workbook"
 
 
@@ -288,7 +288,7 @@ def test_the_library_matter_is_the_only_place_written(tmp_path: Path) -> None:
     r, seat = make_run(tmp_path)
     r.run()
     assert {s["folderId"] for s in seat.sent} == {seat.created[0]["id"]}
-    assert r.job.file_to_id == LIBRARY
+    assert r.task.file_to_id == LIBRARY
 
 
 # ---- the lane: its proof key and its wake --------------------------------------------
@@ -317,7 +317,7 @@ def test_the_deadlines_report_is_its_own_work_kind_key() -> None:
 
 
 def _deadlines_work_kind(tmp_path: Path, script: str) -> Any:
-    from test_litigation_lane import _work_kind, _submit
+    from test_litigation_work_kind import _work_kind, _submit
 
     work_kind, client = _work_kind(tmp_path, script=script)
     _submit(work_kind, client, report="deadlines", workbooks=["deadlines", "statute"], folder_name="Deadlines")
@@ -328,9 +328,9 @@ def test_the_deadlines_wake_carries_counts_and_the_composed_file_names_only(tmp_
     work_kind, client = _deadlines_work_kind(tmp_path, DEADLINES_RUNNER)
     assert work_kind.tick() == "delivered"
     assert client.records[-1][2]["counts"] == {"matters_read": 601, "litigation": 176, "dates_next_14": 42}
-    task = work_kind._daemon_state(JOB)["wake"]["task"]
+    task = work_kind._daemon_state(TASK)["wake"]["task"]
     assert task.splitlines() == [
-        f"Run the litigation-status skill's DELIVER mode for litigation job {JOB}.",
+        f"Run the litigation-status skill's DELIVER mode for litigation job {TASK}.",
         load_line("litigation-status"),
         "Kind: litigation. Report: deadlines.",
         "Trigger: request.",
@@ -347,7 +347,7 @@ def test_a_file_name_the_code_did_not_compose_never_reaches_the_wake(tmp_path: P
         tmp_path, DEADLINES_RUNNER.replace("Statute report 10-15-26", "Gamma v Delta")
     )
     work_kind.tick()
-    task = work_kind._daemon_state(JOB)["wake"]["task"]
+    task = work_kind._daemon_state(TASK)["wake"]["task"]
     assert "Gamma" not in task
 
 

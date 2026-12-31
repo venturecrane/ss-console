@@ -87,10 +87,10 @@ class Paused(Transient):
         self.code = code
 
 
-def held(lane: Any) -> str:
+def held(work_kind: Any) -> str:
     """Why this lane may start no write on its seat now, or "": the client's pause, else the seat's limit for saves. The
     SDK is loaded when asked, as ``seat_probes.sticky_level`` loads it."""
-    if work_kind_proof.seat_paused(lane):
+    if work_kind_proof.seat_paused(work_kind):
         return work_kind_proof.SEAT_PAUSED
     from operator_connector_sdk import seat_limit
 
@@ -130,21 +130,21 @@ def busy(st: dict[str, Any]) -> str:
     return ""
 
 
-def _gate(lane: Any, job_id: str, w: Writer, dig: str) -> None:
+def _gate(work_kind: Any, task_id: str, w: Writer, dig: str) -> None:
     """The open take, and no other record begun on it. Refused otherwise.
 
     A write this very record began is finished by its own confirm whatever the take now reads: it began
     under an open take (checked then), and a lane's apply may end the job itself (its delivered record and
     daemon state) before ``written`` is saved, so a crash between the two must not refuse the repeat."""
-    st = lane._daemon_state(job_id)
+    st = work_kind._daemon_state(task_id)
     saved = st.get(WRITING) or {}
     if saved and saved.get("digest") == dig:
         return
     if saved:
-        raise Refused(f"job {job_id} is already being written with another record; one record per job")
-    row, _ = workspace_take.mine(lane, job_id, DOCUMENT_DELIVERABLES, w.binding)
+        raise Refused(f"job {task_id} is already being written with another record; one record per job")
+    row, _ = workspace_take.mine(work_kind, task_id, DOCUMENT_DELIVERABLES, w.binding)
     if not workspace_take.ours(row):
-        raise Refused(f"job {job_id} is {row.get('state')}; only a job the workspace runs is written")
+        raise Refused(f"job {task_id} is {row.get('state')}; only a job the workspace runs is written")
 
 
 def _begun(st: dict[str, Any]) -> dict[str, Any] | None:
@@ -155,7 +155,7 @@ def _begun(st: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
-def drop_finished_plan(lane: Any, job_id: str, st: dict[str, Any]) -> bool:
+def drop_finished_plan(work_kind: Any, task_id: str, st: dict[str, Any]) -> bool:
     """A finished write keeps its digest and not its plan: only a write cut short is finished from the plan, and it is
     large (the negotiation watch's lists every file of every open matter). Every look at the kind's folders reads every
     state file whole, several times a pass, so the plans of finished runs slowed the pass by each run kept (2026-12-31).
@@ -164,19 +164,19 @@ def drop_finished_plan(lane: Any, job_id: str, st: dict[str, Any]) -> bool:
     if not isinstance(saved, dict) or "plan" not in saved or not st.get(WRITTEN) or st[WRITTEN] != saved.get("digest"):
         return False
     try:
-        with task_lock.held(lane.task_dir(job_id), wait=False):
-            lane._write_state(job_id, **{WRITING: {"digest": saved["digest"]}})
+        with task_lock.held(work_kind.task_dir(task_id), wait=False):
+            work_kind._write_state(task_id, **{WRITING: {"digest": saved["digest"]}})
     except (task_lock.Busy, OSError) as exc:
-        logger.warning("%s task %s keeps its finished plan for now: %s", lane.WORK_KIND, job_id, exc)
+        logger.warning("%s task %s keeps its finished plan for now: %s", work_kind.WORK_KIND, task_id, exc)
         return False
     return True
 
 
-def waiting_or_taken(lane: Any, job_id: str, b: workspace_take.Binding) -> None:
+def waiting_or_taken(work_kind: Any, task_id: str, b: workspace_take.Binding) -> None:
     """A read or a dry run writes nothing, so it needs no take: a job of this lane that is waiting (its row
     in the lane's waiting state, never claimed by the seat's own route) or that the work runner has taken.
     Refused for any other (one the seat's own route runs, or one already ended)."""
-    row, st = workspace_take.row_of(lane, job_id, b), lane._daemon_state(job_id)
+    row, st = workspace_take.row_of(work_kind, task_id, b), work_kind._daemon_state(task_id)
     taken = (
         st.get("state") == DOCUMENT_DELIVERABLES
         and st.get("taken_by") == DOCUMENT_DELIVERABLES
@@ -184,48 +184,48 @@ def waiting_or_taken(lane: Any, job_id: str, b: workspace_take.Binding) -> None:
     )
     waiting = row.get("state") == b.waiting and not st.get("claimed") and st.get("state") != DOCUMENT_DELIVERABLES
     if not (taken or waiting):
-        raise Refused(f"job {job_id} is {row.get('state')}; only a waiting job or one the workspace runs is checked")
+        raise Refused(f"job {task_id} is {row.get('state')}; only a waiting job or one the workspace runs is checked")
 
 
-def plan(lane: Any, job_id: str, rec: Any, w: Writer, *, by: str, scratch: Path, dry_run: bool) -> dict[str, Any]:
+def plan(work_kind: Any, task_id: str, rec: Any, w: Writer, *, by: str, scratch: Path, dry_run: bool) -> dict[str, Any]:
     """Every check, and what would be written: ``{"job_id", "digest", "plan"}`` (or ``"already"``). A saved
     plan is returned as it was saved: nothing is read again."""
     if by != DOCUMENT_DELIVERABLES:
         raise Refused(f"only the Document Deliverables System writes this way (--by {DOCUMENT_DELIVERABLES})")
-    begun = _begun(lane._daemon_state(job_id))
+    begun = _begun(work_kind._daemon_state(task_id))
     if begun is not None:
         # A write began and did not finish: the saved, fully vetted plan is finished, keyed by the job alone
         # (review item 8, 2026-12-09). The record handed in now is not read: a crash must not strand the job
         # until the identical record is sent again, and one record per job still holds, since only the saved
         # plan is ever written.
-        return {"job_id": job_id, "digest": begun["digest"], "plan": begun["plan"], "finishing": True}
-    if done := lane._daemon_state(job_id).get(WRITTEN):
+        return {"task_id": task_id, "digest": begun["digest"], "plan": begun["plan"], "finishing": True}
+    if done := work_kind._daemon_state(task_id).get(WRITTEN):
         # Finished: keyed by the job alone too. The record may be in a form this version does not read (the workspace
         # and the seat are released apart), and whatever it says nothing is written from it.
-        return {"job_id": job_id, "digest": done, "already": True}
-    env = workspace_take.envelope(lane, job_id)
+        return {"task_id": task_id, "digest": done, "already": True}
+    env = workspace_take.envelope(work_kind, task_id)
     if not env:
-        raise Refused(f"job {job_id} has no envelope on this seat; nothing is written")
-    fields = w.parse(rec, job_id, env)
+        raise Refused(f"job {task_id} has no envelope on this seat; nothing is written")
+    fields = w.parse(rec, task_id, env)
     dig = w.digest(env, fields)
-    st = lane._daemon_state(job_id)
+    st = work_kind._daemon_state(task_id)
     if dry_run and not st.get(WRITING):
-        waiting_or_taken(lane, job_id, w.binding)
+        waiting_or_taken(work_kind, task_id, w.binding)
     else:
-        _gate(lane, job_id, w, dig)
+        _gate(work_kind, task_id, w, dig)
     saved = (st.get(WRITING) or {}).get("plan")
     if isinstance(saved, dict):
-        return {"job_id": job_id, "digest": dig, "plan": saved}  # what the first confirm saved; nothing read again
-    return {"job_id": job_id, "digest": dig, "plan": w.plan(lane, job_id, env, fields, scratch)}
+        return {"task_id": task_id, "digest": dig, "plan": saved}  # what the first confirm saved; nothing read again
+    return {"task_id": task_id, "digest": dig, "plan": w.plan(work_kind, task_id, env, fields, scratch)}
 
 
-def apply(lane: Any, job_id: str, p: dict[str, Any], w: Writer) -> None:
+def apply(work_kind: Any, task_id: str, p: dict[str, Any], w: Writer) -> None:
     """The plan saved, then the lane's writes, then ``written``: a crash between any two is finished by
     the same confirm."""
-    if (lane._daemon_state(job_id).get(WRITING) or {}).get("digest") != p["digest"]:
-        lane._write_state(job_id, **{WRITING: {"digest": p["digest"], "plan": p["plan"]}})
-    w.apply(lane, job_id, p["plan"])
-    lane._write_state(job_id, **{WRITTEN: p["digest"]})
+    if (work_kind._daemon_state(task_id).get(WRITING) or {}).get("digest") != p["digest"]:
+        work_kind._write_state(task_id, **{WRITING: {"digest": p["digest"], "plan": p["plan"]}})
+    w.apply(work_kind, task_id, p["plan"])
+    work_kind._write_state(task_id, **{WRITTEN: p["digest"]})
 
 
 #: Who the seat's own finish writes as. The daemon's environment names nobody, and the connector refuses an unnamed
@@ -247,27 +247,27 @@ def _named() -> Iterator[None]:
             os.environ[seat_bound.ACTOR_ENV] = before
 
 
-def finish(lane: Any, job_id: str, w: Writer) -> bool:
+def finish(work_kind: Any, task_id: str, w: Writer) -> bool:
     """The write a confirm began and never finished, finished on the seat from its saved plan, as that confirm
     run again would (:func:`plan` ``finishing``): the job's lock, SMD's stop, the same writes. True once every
     one landed. ``Busy`` while a confirm of it runs."""
-    with task_lock.held(lane.task_dir(job_id), wait=False):
-        begun = _begun(lane._daemon_state(job_id))
+    with task_lock.held(work_kind.task_dir(task_id), wait=False):
+        begun = _begun(work_kind._daemon_state(task_id))
         if begun is None:
             return False
         try:
-            _not_stopped(lane, job_id)
+            _not_stopped(work_kind, task_id)
             with _named():
-                apply(lane, job_id, begun, w)
+                apply(work_kind, task_id, begun, w)
         except Exception as exc:  # noqa: BLE001 - whatever stopped it, the write stays begun and is asked for again
             why = type(exc).__name__
-            logger.warning("%s job %s: its begun write could not be finished now (%s)", w.binding.noun, job_id, why)
+            logger.warning("%s job %s: its begun write could not be finished now (%s)", w.binding.noun, task_id, why)
             return False
     return True
 
 
 def shown(p: dict[str, Any], w: Writer, *, dry_run: bool) -> dict[str, Any]:
-    base = {"dry_run": dry_run, "job_id": p["job_id"], "digest": p["digest"]}
+    base = {"dry_run": dry_run, "task_id": p["task_id"], "digest": p["digest"]}
     if p.get("finishing"):
         base["finishing"] = True
     if p.get("already"):
@@ -276,8 +276,8 @@ def shown(p: dict[str, Any], w: Writer, *, dry_run: bool) -> dict[str, Any]:
 
 
 def run(
-    lane: Any,
-    job_id: str,
+    work_kind: Any,
+    task_id: str,
     rec: Any,
     w: Writer,
     *,
@@ -288,25 +288,25 @@ def run(
 ) -> int:
     """Plan, print one JSON object, and (not a dry run) apply. See the module's EXIT."""
     try:
-        if lane is None:
+        if work_kind is None:
             raise Refused(f"this seat runs no {w.binding.noun} lane; nothing was written")
         if dry_run:
             # In the seat's run dir, root's own: a waiting job has no job dir yet, and the folder goes either way.
-            with retention.workspace_scratch(lane, f"{w.verb}-{job_id}") as tmp:
-                p = plan(lane, job_id, rec, w, by=by, scratch=Path(tmp), dry_run=True)
+            with retention.workspace_scratch(work_kind, f"{w.verb}-{task_id}") as tmp:
+                p = plan(work_kind, task_id, rec, w, by=by, scratch=Path(tmp), dry_run=True)
         else:
             if not confirm or not plan_seen:
                 raise Refused("a live run needs --confirm <digest> and --plan <plan> from a dry run of the same record")
-            scratch = lane.task_dir(job_id) / "data"
+            scratch = work_kind.task_dir(task_id) / "data"
             scratch.mkdir(parents=True, exist_ok=True)
             # One confirm of a job at a time, and the daemon's state writes wait for it (review item 7,
             # 2026-12-09): the job's lock, held from the plan to the last write.
-            with task_lock.held(lane.task_dir(job_id), wait=False):
-                p = plan(lane, job_id, rec, w, by=by, scratch=scratch, dry_run=False)
-                _confirm_ok(job_id, p, w, confirm, plan_seen)
+            with task_lock.held(work_kind.task_dir(task_id), wait=False):
+                p = plan(work_kind, task_id, rec, w, by=by, scratch=scratch, dry_run=False)
+                _confirm_ok(task_id, p, w, confirm, plan_seen)
                 if not p.get("already"):
-                    _not_stopped(lane, job_id)
-                    return _write(lane, job_id, p, w)
+                    _not_stopped(work_kind, task_id)
+                    return _write(work_kind, task_id, p, w)
     except task_lock.Busy as exc:
         print(json.dumps({"ok": False, "retry": True, "reason": f"{exc}; nothing was written by this run"}))
         return PARTWAY
@@ -314,7 +314,7 @@ def run(
         print(json.dumps({"ok": False, "changed": True, "reason": str(exc)}))
         return CHANGED
     except Transient as exc:
-        print(json.dumps({"ok": False, "retry": True, "reason": str(exc), **_pause_code(lane, exc)}))
+        print(json.dumps({"ok": False, "retry": True, "reason": str(exc), **_pause_code(work_kind, exc)}))
         return PARTWAY
     except (Refused, OSError, ValueError, BrokerError) as exc:
         print(json.dumps({"ok": False, "refused": str(exc)}))
@@ -323,30 +323,30 @@ def run(
     return DONE
 
 
-def _not_stopped(lane: Any, job_id: str) -> None:
+def _not_stopped(work_kind: Any, task_id: str) -> None:
     """SMD's stop of the job (``smd_stop.MARKER``) refuses the writes, read under the job's lock right before
     them: a stop that landed while the confirm planned is never sent past (review of #4493, 2026-12-09). What
     the seat holds for only holds them."""
-    if smd_stop.read(lane.task_dir(job_id)) is not None:
-        raise Refused(f"SMD stopped job {job_id}; nothing was written")
-    if why := held(lane):
-        raise Paused(f"this seat starts no write now ({why}); job {job_id} goes on from here once it may", why)
+    if smd_stop.read(work_kind.task_dir(task_id)) is not None:
+        raise Refused(f"SMD stopped job {task_id}; nothing was written")
+    if why := held(work_kind):
+        raise Paused(f"this seat starts no write now ({why}); job {task_id} goes on from here once it may", why)
 
 
-def _pause_code(lane: Any, exc: Transient) -> dict[str, str]:
+def _pause_code(work_kind: Any, exc: Transient) -> dict[str, str]:
     """The word of a retry the seat's hold caused: one refused before it wrote, or one whose next write the seat
     refused because the hold came after it began."""
-    why = exc.code if isinstance(exc, Paused) else held(lane)
+    why = exc.code if isinstance(exc, Paused) else held(work_kind)
     return {"code": why} if why else {}
 
 
-def _confirm_ok(job_id: str, p: dict[str, Any], w: Writer, confirm: str, plan_seen: str) -> None:
+def _confirm_ok(task_id: str, p: dict[str, Any], w: Writer, confirm: str, plan_seen: str) -> None:
     """The confirm repeats the dry run's two digests. A write already begun is finished only by its own."""
     if p.get("already"):
         return
     if p.get("finishing") and (confirm != p["digest"] or plan_seen != w.plan_digest(p["plan"])):
         raise Refused(
-            f"job {job_id} is already being written with another record; one record per job: only its own "
+            f"job {task_id} is already being written with another record; one record per job: only its own "
             "confirm finishes it, with the digests a dry run now prints"
         )
     if confirm != p["digest"]:
@@ -355,12 +355,12 @@ def _confirm_ok(job_id: str, p: dict[str, Any], w: Writer, confirm: str, plan_se
         raise Changed(f"what the seat would {w.verb} now is not what the dry run showed (--plan)")
 
 
-def _write(lane: Any, job_id: str, p: dict[str, Any], w: Writer) -> int:
+def _write(work_kind: Any, task_id: str, p: dict[str, Any], w: Writer) -> int:
     """The writes, under the job's lock; a failure partway is finished by the same confirm (exit 3)."""
     try:
-        apply(lane, job_id, p, w)
+        apply(work_kind, task_id, p, w)
     except Transient as exc:
-        print(json.dumps({"ok": False, "partway": str(exc), "retry": True, **_pause_code(lane, exc)}))
+        print(json.dumps({"ok": False, "partway": str(exc), "retry": True, **_pause_code(work_kind, exc)}))
         return PARTWAY
     except (BrokerError, OSError) as exc:
         print(json.dumps({"ok": False, "partway": str(exc)}))
@@ -372,7 +372,7 @@ def _write(lane: Any, job_id: str, p: dict[str, Any], w: Writer) -> int:
 def parser(prog: str, description: str) -> argparse.ArgumentParser:
     """The shared command line."""
     ap = argparse.ArgumentParser(prog=prog, description=description)
-    ap.add_argument("job_id")
+    ap.add_argument("task_id")
     ap.add_argument("record", help="JSON: what the workspace decided")
     ap.add_argument(
         "--by",
@@ -400,7 +400,7 @@ def main(argv: list[str] | None, w: Writer, build_work_kind: Callable[[], Any], 
         print(json.dumps({"ok": False, "refused": f"the record cannot be read: {exc}"}))
         return REFUSED
     return run(
-        build_work_kind(), a.job_id, rec, w, dry_run=a.dry_run, confirm=a.confirm, by=a.by.strip(), plan_seen=a.plan
+        build_work_kind(), a.task_id, rec, w, dry_run=a.dry_run, confirm=a.confirm, by=a.by.strip(), plan_seen=a.plan
     )
 
 

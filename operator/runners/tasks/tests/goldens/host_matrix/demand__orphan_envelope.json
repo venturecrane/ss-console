@@ -113,7 +113,7 @@
         },
         "request": {
           "action": "demand_task_status",
-          "job_id": "<ULID1>"
+          "task_id": "<ULID1>"
         }
       }
     ]

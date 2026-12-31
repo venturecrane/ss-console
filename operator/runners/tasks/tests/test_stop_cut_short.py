@@ -20,10 +20,10 @@ from typing import Any, Callable
 
 import pytest
 
-import test_demand_lane as demand_t
-import test_drafting_lane as drafting_t
-import test_litigation_lane as litigation_t
-import test_negotiation_lane as negotiation_t
+import test_demand_work_kind as demand_t
+import test_drafting_work_kind as drafting_t
+import test_litigation_work_kind as litigation_t
+import test_negotiation_work_kind as negotiation_t
 import test_upload_daemon as chron_t
 from tasks import daemon as daemon_mod, resume as resume_mod
 
@@ -85,7 +85,7 @@ def _negotiation(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
     recorded failed and paged SMD for a lost wake)."""
     work_kind, client = negotiation_t._work_kind(tmp_path, [])
     work_kind._stop_test_dict = {"caught": "caught_dict", "real_end": ("delivered_dict", "delivered")}
-    return work_kind, client, lambda: negotiation_t.JOB, "negotiation-watch"
+    return work_kind, client, lambda: negotiation_t.TASK, "negotiation-watch"
 
 
 def _litigation(tmp_path: Path) -> tuple[Any, Any, Callable[[], str], str]:
@@ -101,24 +101,24 @@ WORK_KINDS = pytest.mark.parametrize(
 )
 
 
-def _mode(lane: Any, mode: str) -> str:
+def _mode(work_kind: Any, mode: str) -> str:
     """The child mode in this lane's verdict shape."""
-    return (getattr(lane, "_stop_test_dict", None) or {}).get(mode, mode)
+    return (getattr(work_kind, "_stop_test_dict", None) or {}).get(mode, mode)
 
 
-def _real_end(lane: Any) -> tuple[str, str]:
-    return (getattr(lane, "_stop_test_dict", None) or {}).get("real_end", ("held", "held"))
+def _real_end(work_kind: Any) -> tuple[str, str]:
+    return (getattr(work_kind, "_stop_test_dict", None) or {}).get("real_end", ("held", "held"))
 
 
-def _with_child(lane: Any, tmp_path: Path, mode: str) -> list[str]:
+def _with_child(work_kind: Any, tmp_path: Path, mode: str) -> list[str]:
     """Point the lane at the test child for one attempt; returns the lane's own
     runner command so the next boot can run the real (fake) runner."""
     script = tmp_path / "stop-child" / "child.py"
     script.parent.mkdir(exist_ok=True)
     script.write_text(CHILD)
     (script.parent / "child-mode").write_text(mode)
-    own = lane.runner_cmd
-    lane.runner_cmd = [os.environ.get("PYTHON", sys.executable), str(script)]
+    own = work_kind.runner_cmd
+    work_kind.runner_cmd = [os.environ.get("PYTHON", sys.executable), str(script)]
     return own
 
 
@@ -262,14 +262,14 @@ def _main_with(monkeypatch, run_forever) -> int:
     monkeypatch.setattr(daemon_mod, "memory_cap_mode", lambda _root: "v2")
     import threading
 
-    import tasks.lanes as lanes
+    import tasks.work_kind_modules as work_kind_modules
 
     def start_work_kinds(d, *, stop, poll_seconds):
         t = threading.Thread(target=run_forever, args=(d, stop, poll_seconds), name="medchron-kind", daemon=True)
         t.start()
         return [t]
 
-    monkeypatch.setattr(lanes, "start_work_kinds", start_work_kinds)
+    monkeypatch.setattr(work_kind_modules, "start_work_kinds", start_work_kinds)
     old = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
     try:
         return daemon_mod.main([])

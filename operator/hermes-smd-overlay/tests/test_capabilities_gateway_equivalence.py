@@ -92,7 +92,7 @@ def test_the_real_seats_are_present():
 @pytest.mark.parametrize("name", SEATS)
 def test_each_seat_loads_exactly_its_authored_surface(seat, name):
     doc = seat(name)
-    work_kinds = capabilities.authored_lanes(doc)
+    work_kinds = capabilities.authored_work_kinds(doc)
     smokeball = capabilities.authors_connector(doc, "smokeball")
     work_kinds_plugin = load_plugin("hermes-smd-tasks")
     assert _registered("hermes-smd-tasks") == offered(_authored(work_kinds_plugin, work_kinds, doc))
@@ -113,7 +113,7 @@ def test_ashton_price_loads_exactly_what_it_loads_today(seat):
     # Every lane, the records lane included (ADR 0102 amendment 4, switched on
     # 2026-11-03 after the release that carried it), and the two about what
     # drafting has cost (the firm's limit, 2026-12-30).
-    assert capabilities.authored_lanes(doc) == list(capabilities.WORK_KINDS)
+    assert capabilities.authored_work_kinds(doc) == list(capabilities.WORK_KINDS)
     assert _registered("hermes-smd-tasks") == offered(
         _medchron_today() | set(load_plugin("hermes-smd-tasks").drafting_usage.TOOLS)
     )
@@ -127,7 +127,7 @@ def test_the_demo_seat_loads_no_work_kind_and_keeps_its_smokeball_surface(seat):
     tool registers, while its Smokeball reads and casework stay; it authors no
     destructive class, so there is no destructive line."""
     doc = seat("pilot-smokeball")
-    assert capabilities.authored_lanes(doc) == []
+    assert capabilities.authored_work_kinds(doc) == []
     assert _registered("hermes-smd-tasks") == set()
     assert _registered("hermes-smd-escalation") == set(load_plugin("hermes-smd-escalation").TOOLS)
     assert gate._route_served("smokeball") is True
@@ -159,7 +159,7 @@ def test_a_seat_with_work_kinds_and_no_smokeball_loads_only_its_work_kinds(
     doc = capabilities.read(path)
     assert doc is not None
     work_kinds_plugin = load_plugin("hermes-smd-tasks")
-    work_kinds = capabilities.authored_lanes(doc)
+    work_kinds = capabilities.authored_work_kinds(doc)
     assert work_kinds, "the derived seat authors at least one lane"
     assert capabilities.authors_connector(doc, "smokeball") is False
     assert _registered("hermes-smd-tasks") == offered(_authored(work_kinds_plugin, work_kinds, doc))
@@ -171,7 +171,7 @@ def test_a_seat_with_work_kinds_and_no_smokeball_loads_only_its_work_kinds(
 @pytest.mark.parametrize("name", sorted(NO_WORK_KIND_SEATS))
 def test_seats_that_author_nothing_load_none_of_the_gated_surface(seat, name):
     doc = seat(name)
-    assert capabilities.authored_lanes(doc) == []
+    assert capabilities.authored_work_kinds(doc) == []
     assert _registered("hermes-smd-tasks") == set()
     assert not (CASEWORK & _registered("hermes-smd-escalation"))
     assert gate._route_served("smokeball") is False

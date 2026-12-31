@@ -57,7 +57,7 @@ from records_contract import both_names
 
 from . import task_measures
 from . import delivery_proof, drafting_additions, drafting_finish, drafting_progress, library_setup_verbs
-from . import drafting_work_kind_held, drafting_waiting, handover, task_intake, page_store_meta, smd_owed
+from . import drafting_work_kind_held, drafting_waiting, handed, task_intake, page_store_meta, smd_owed
 from .audit_ledger import _iso_utc
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
@@ -268,7 +268,7 @@ class DraftingVerbs:
         except AnchorInvalid as exc:
             return {"ok": True, "authored": False, "invalid": True, "reason": str(exc)}
         # The clock read once, before the allowance's own writes move a test's clock.
-        exclude, now = str(request.get("exclude_job_id") or ""), self._now()
+        exclude, now = str(request.get("exclude_task_id") or ""), self._now()
         settings = skill_settings(self.customer_yaml, SKILL_NAME)
         state = self._db.allowance(
             allowance_of(settings), anchor_day=anchor, effective_from=effective_from, exclude=exclude
@@ -302,7 +302,7 @@ class DraftingVerbs:
 
     # -- status ---------------------------------------------------------------
     def _status(self, request: dict[str, Any], *, full: bool) -> dict[str, Any]:
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         if task_id:
             row = self._db.read(task_id)
             if row is None:
@@ -336,7 +336,7 @@ class DraftingVerbs:
         return smd_owed.owe_addition(
             self._db._db_path,
             self._audit_append,
-            job_id=str(row["id"]),
+            task_id=str(row["id"]),
             request_ref=request_ref,
             document_class=str(row["document_class"]),
             matter_number=str(row["matter_number"]),
@@ -434,7 +434,7 @@ class DraftingVerbs:
         started_by = drafting_finish.smd_started(request, revise_of, peer_uid, waited)
         asked = envelope  # as he sent it: a change kept waiting is carried again when it runs
         if revise is not None:
-            envelope = drafting_additions.with_carried_words(envelope, self._db.read(revise["prior_job_id"]))
+            envelope = drafting_additions.with_carried_words(envelope, self._db.read(revise["prior_task_id"]))
         # A revision is the delivered draft finished as asked: no draft is
         # counted, so a spent allowance never blocks it (its spend is capped).
         if revise is None and state["remaining"] <= 0 and not task_measures.lifted():
@@ -467,34 +467,34 @@ class DraftingVerbs:
             # Another revision of the same filed documents is running: this
             # change waits for it and runs on what it files (``drafting_waiting``).
             return drafting_waiting.accepted(
-                drafting_waiting.keep(self, revision, str(exc.job_id)), revision, exc.job_id
+                drafting_waiting.keep(self, revision, str(exc.task_id)), revision, exc.task_id
             )
-        extra: dict[str, Any] = {"job_id": exc.job_id} if exc.job_id else {}
+        extra: dict[str, Any] = {"task_id": exc.task_id} if exc.task_id else {}
         if exc.partly_filed:
             return refused(f"{exc}; nothing new was queued", PARTLY_FILED)
         if exc.underway:
             code = "underway"
             extra["underway"] = True
-        elif exc.job_id:
+        elif exc.task_id:
             code = REFUSAL_DUPLICATE_CODE
             # The matter that email's draft is queued on: the same matter is
             # the same request, another is a second request one email cannot
             # start (the overlay says which; the ledger's rule is unchanged).
-            extra.update(drafting_waiting.queued_facts(self._db, exc.job_id))
+            extra.update(drafting_waiting.queued_facts(self._db, exc.task_id))
         else:
             code = "allowance_spent"  # the ledger's own re-check
         return refused(f"{exc}; nothing new was queued", code, **extra)
 
     def _accepted(
-        self, job_id: str, envelope: dict[str, Any], remaining: int, revise: dict[str, Any] | None, by: str = ""
+        self, task_id: str, envelope: dict[str, Any], remaining: int, revise: dict[str, Any] | None, by: str = ""
     ) -> dict[str, Any]:
         """The submitted row's audit (``by``: ``drafting_finish.smd_started``, as ``started_by``) and the agent's answer."""
         klass = envelope["document_class"]
-        mode = {"mode": "revise" if revise else "draft", **({"revise_of": revise["prior_job_id"]} if revise else {})}
+        mode = {"mode": "revise" if revise else "draft", **({"revise_of": revise["prior_task_id"]} if revise else {})}
         self._audit(
             AUDIT_TYPE["submitted"],
             {
-                "job_id": job_id,
+                "task_id": task_id,
                 "matter_number": envelope["matter"]["number"],
                 "file_to_other_matter": envelope["file_to"] is not None,
                 "document_class": klass,
@@ -509,7 +509,7 @@ class DraftingVerbs:
         return {
             "ok": True,
             "accepted": True,
-            "job_id": job_id,
+            "task_id": task_id,
             "state": "submitted",
             "document_class": klass,
             # The number the envelope validated, echoed so the overlay's
@@ -521,18 +521,18 @@ class DraftingVerbs:
 
     # -- the runner's report and a person's resume ---------------------------------
     def _record(self, request: dict[str, Any]) -> dict[str, Any]:
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         state = str(request.get("state") or "")
         fields = request.get("fields")
         if not task_id or state not in STATES or not isinstance(fields, dict):
-            raise ValueError("drafting_task_record requires job_id, a known state, and a fields object")
+            raise ValueError("drafting_task_record requires task_id, a known state, and a fields object")
         fields = dict(fields)
         if drafting_progress.is_note(state, fields):
             # Where a running job is (``drafting_progress``): an audit row only
             # when the stage or the count moved, so a frozen count reads as a stall.
             row = self._db.record(task_id, state, fields)
             if row.get("moved"):
-                note = {"job_id": task_id, "stage": row.get("stage"), "progress": row.get("progress")}
+                note = {"task_id": task_id, "stage": row.get("stage"), "progress": row.get("progress")}
                 self._audit(PROGRESS_AUDIT_TYPE, note, row["matter_id"])
             return {"ok": True, "job": DraftingLedger.project(row)}
         store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
@@ -543,7 +543,7 @@ class DraftingVerbs:
             drafting_waiting.run_after(self, row)  # a retried record finishes a release a raise cut short
             return {"ok": True, "job": DraftingLedger.project(row)}
         meta: dict[str, Any] = {
-            "job_id": task_id,
+            "task_id": task_id,
             "state": state,
             "document_class": row["document_class"],
             "cents": row["cents"],
@@ -566,17 +566,17 @@ class DraftingVerbs:
                     meta[f"{key}_count"] = len(delivery[key])
         self._audit(AUDIT_TYPE[state], page_store_meta.add({**meta, **by}, store), row["matter_id"])
         if state in ("held", "failed"):
-            handover.on_task_ended(self._db._db_path, row)  # an admitted stop, its reason on: a hand-over row
+            handed.on_task_ended(self._db._db_path, row)  # an admitted stop, its reason on: a hand-over row
         drafting_waiting.run_after(self, row)
         return {"ok": True, "job": DraftingLedger.project(row)}
 
     def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
         """Write the resume marker the runner daemon reads; the row moves when
         the daemon actually starts (it records ``running``)."""
-        task_id = str(request.get("job_id") or "")
+        task_id = str(request.get("task_id") or "")
         reason = str(request.get("reason") or "").strip()
         if not task_id:
-            raise ValueError("drafting_task_resume requires job_id")
+            raise ValueError("drafting_task_resume requires task_id")
         if not reason:
             raise ValueError(
                 "drafting_task_resume requires a reason: what was fixed, and why the done stages still hold"
@@ -601,15 +601,15 @@ class DraftingVerbs:
         marker.write_text(
             json.dumps(
                 both_names.stored(
-                    {"job_id": task_id, "reason": reason[:500], "by": by, **delivery_proof.resume_extras(request)}
+                    {"task_id": task_id, "reason": reason[:500], "by": by, **delivery_proof.resume_extras(request)}
                 ),
                 sort_keys=True,
             ),
             encoding="utf-8",
         )
-        self._audit(RESUME_AUDIT_TYPE, {"job_id": task_id, "reason": reason[:500], "by": by}, row["matter_id"])
+        self._audit(RESUME_AUDIT_TYPE, {"task_id": task_id, "reason": reason[:500], "by": by}, row["matter_id"])
         drafting_waiting.resumed(self._db, task_id)  # its waiting changes run again when it delivers
-        return {"ok": True, "job_id": task_id, "queued": True}
+        return {"ok": True, "task_id": task_id, "queued": True}
 
 
 def drafting_dispatch(
