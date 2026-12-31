@@ -256,7 +256,7 @@ def test_a_task_saved_before_the_restart_is_finished_after_it(tmp_path: Path, ca
     kinds = {op: seeded[op] for op in ("chron", "litigation")}
     digest = ""
     for op, task in kinds.items():
-        assert pair.ask(f"{op}_take", job=task)["ok"]
+        assert pair.ask(f"{op}_take", task=task)["ok"]
         digest = pair.on_seat("save", op, task).get("digest") or digest
         if late:
             pair.on_seat("look", op, "stopped")

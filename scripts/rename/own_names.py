@@ -77,6 +77,7 @@ FIRST = {
     "operator/workspace_broker/handover_settle.py": [(r"f\"handover_(?=\{form\}\")", "f\"handed_")],
     "operator/document_deliverables/support/rehearse_quiet.py": [(r"f\"handover_(?=\{NOTHING_ASKED\}\")", "f\"handed_")],
     "operator/workspace_broker/seat_note.py": [(r"(?<=        )handed = handover\.", "passed = handover."), (r"\"handed\": handed\}", "\"handed\": passed}")],
+    "operator/runners/tasks/tests/test_workspace_cross_version.py": [(r"(pair\.ask\([^\n]*)\bjob=", r"\1task=")],
     "operator/runners/tasks/tests/test_saved_is_answered.py": [(r"\bjob\b", "task_id")],
     "operator/runners/tasks/tests/test_litigation_handed_build.py": [(r"test_litigation_handed as handed\b", "test_litigation_handed as lists"), (r"(?<![\w\"])handed\._", "lists._")],
 }  # fmt: skip
