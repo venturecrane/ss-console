@@ -101,6 +101,10 @@ a fix the Checker still finds something wrong in is fixed once more, then it is 
 
 It brings each paper it works on up to every rule laid for it, not only the one asked
 about, and the reply says what changed. The person's own changes to the paper stay.
+When `fetch` brings a paper we delivered that somebody has changed since, code puts it
+beside our own latest copy, kept with the request that saved it, and lists what was changed
+(`records_contract/changed_since.py`), so the Worker keeps it. Where it cannot be sure the
+change is theirs, nothing is listed.
 
 ## 4. Checker (pages/checker.md)
 
