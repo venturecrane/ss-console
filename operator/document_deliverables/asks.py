@@ -50,17 +50,17 @@ Do only the part of your page headed "Papers that came in after the work was sav
 {home}/saves/since.json, the documents are named in {work}/result.json, and your note is {work}/sources.md.
 If the reply changes, write the whole of it, as it is to go, in {work}/corrected-reply.txt, and change no other file.
 End with one last line, this and no more: REPLY: AS IT IS or REPLY: CORRECTED"""
-RULE = "RULE <its id>: <FOLLOWED or NOT FOLLOWED or DOES NOT APPLY>, <where you looked and what is there>"
+RULE = "RULE <its id>: <FOLLOWED or NOT FOLLOWED or DOES NOT APPLY>, <the paper, where you looked and what is there>"
 CHECKER = f"""
 The work is {{work}}/result.json (the reply, and the path of each document), with the Worker's sources in sources.md.
 Change nothing. Start a line with WRONG for a finding that is WRONG and stands, and for nothing else.
-Then one line for each rule your page has you mark, the ones not followed too:
+Then, for each paper, one line for each rule your page has you mark, the ones not followed too:
 {RULE}
 End with one last line, exactly one of these, the first if any finding is WRONG, and nothing after it on that line or below:
 VERDICT: WRONG
 VERDICT: RIGHT"""
-RULES = f"""You have checked this work, and what you wrote is below. The rules named last are in rules.txt and have no line in it.
-Look at the work for each of them alone, change nothing, and write its line:
+RULES = f"""You have checked this work, and what you wrote is below. The rules named last are in rules.txt and have no line in it
+for one paper or more. Look at the work for each of them alone, change nothing, and write one line for each paper:
 {RULE}
 End with one last line: VERDICT: WRONG if one a person stated is not followed, else VERDICT: RIGHT"""
 LINE = """You have checked this work, and what you wrote is below: open nothing and check nothing again. Its last line is not

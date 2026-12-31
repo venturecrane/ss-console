@@ -16,6 +16,7 @@ from document_deliverables.plumbing import library, thread
 from document_deliverables.tests.plumbing.fake_seat import REQUESTER, SIGNER, WORDING
 from document_deliverables.tests.stand import Stand
 from document_deliverables.tests.stand import stand as own
+from document_deliverables.tests.test_strip import word
 from tasks import wording_rules_store
 
 __all__ = ["own"]  # the fixture
@@ -147,6 +148,160 @@ def test_what_the_second_look_finds_counts_as_the_first_looks_would(own: Stand) 
     own.does["fix"] = own.does["worker"]
     own.does["confirm"] = marks(f"RULE {STATED}: FOLLOWED, page 2")
     assert own.go() == "filed" and own.steps().count("fix") == 1 and own.replies() == ["It is there."]
+
+
+# -- several papers in one hand-back: a line for each paper a rule was laid for --------------------------------------------
+
+THREE = (("Note 1.docx", KIND), ("Note 2.docx", KIND), ("Note 3.docx", KIND))
+
+
+def hands_back(
+    own: Stand,
+    *rules: dict[str, Any],
+    papers: tuple[tuple[str, str], ...] = THREE,
+    version: str = "",
+    lays: tuple[str, ...] = (),
+) -> None:
+    """The Worker lays the Library for each kind, or for ``lays`` alone, and hands back these papers, each a new one but the first where
+    ``version`` names the client's own file it is the next version of."""
+    own.seat.firm_files[WORDING] = json.dumps({"rules": list(rules)})
+
+    def work() -> None:
+        row = thread.still_ours(own.seat, own.row_home)
+        assert not isinstance(row, str)
+        for kind in lays or {kind for _name, kind in papers}:
+            ok, lines = library.lay(own.seat, own.row_home, row, kind, settings={})  # type: ignore[arg-type]
+            assert ok, lines
+        made: list[dict[str, Any]] = [
+            {"path": own.work(name, f"The words of {name}."), "folder_name": "Work", "kind": kind}
+            for name, kind in papers
+        ]
+        if version:
+            own.fetch(version)
+            del made[0]["folder_name"]
+            made[0]["file_id"] = version
+        own.back("revision" if version else "new_document", "They are there.", *made)
+
+    own.does["worker"] = own.does["fix"] = work
+
+
+def line(rid: str, mark: str, paper: int) -> str:
+    return f"RULE {rid}: {mark}, Note {paper}.docx, page 1"
+
+
+def test_one_line_for_three_papers_goes_back_to_the_checker_once_and_the_reply_still_goes(own: Stand) -> None:
+    hands_back(own, FIRMS)
+    own.does["checker"] = marks(line(STATED, "FOLLOWED", 1))
+    assert own.go() == "filed"
+    [told] = went_back(own)
+    assert told.count(STATED) == 2, "what the Checker wrote, and the rule named as short of a line"
+    assert "one line for each paper" in told
+    assert own.replies() == ["They are there."] and len(own.seat.files()) == 3 and "fix" not in own.steps()
+
+
+def test_a_line_for_each_of_three_papers_sends_nothing_back(own: Stand) -> None:
+    hands_back(own, FIRMS, LESSON)
+    own.does["checker"] = marks(*(line(r, "FOLLOWED", n) for r in (STATED, LEARNED) for n in (1, 2, 3)))
+    assert own.go() == "filed" and own.steps() == [*ORDINARY] and own.replies() == ["They are there."]
+
+
+def test_only_the_rule_short_of_a_line_is_asked_for(own: Stand) -> None:
+    hands_back(own, FIRMS, LESSON)
+    own.does["checker"] = marks(*(line(STATED, "FOLLOWED", n) for n in (1, 2, 3)), line(LEARNED, "FOLLOWED", 1))
+    assert own.go() == "filed"
+    [told] = went_back(own)
+    assert told.count(LEARNED) == 2 and told.count(STATED) == 3
+
+
+@pytest.mark.parametrize("bad", [1, 2, 3])
+def test_a_stated_rule_not_followed_in_one_of_three_papers_is_wrong(own: Stand, bad: int) -> None:
+    hands_back(own, FIRMS)
+    own.does["checker"] = marks(*(line(STATED, "NOT FOLLOWED" if n == bad else "FOLLOWED", n) for n in (1, 2, 3)))
+    own.does["confirm"] = marks(line(STATED, "FOLLOWED", bad))
+    assert own.go() == "filed" and went_back(own) == [] and own.steps() == [*ORDINARY, "fix", "confirm"]
+
+
+def test_what_the_look_asked_for_again_finds_in_another_paper_is_wrong(own: Stand) -> None:
+    hands_back(own, FIRMS)
+    own.does = Again(own.does)
+    own.does["checker"] = marks(line(STATED, "FOLLOWED", 1))
+    own.does.again = marks(line(STATED, "FOLLOWED", 2), line(STATED, "NOT FOLLOWED", 3))
+    own.does["confirm"] = marks(line(STATED, "FOLLOWED", 3))
+    assert own.go() == "filed" and len(went_back(own)) == 1 and own.steps().count("fix") == 1
+
+
+@pytest.mark.parametrize("lines", [1, 0])
+def test_a_rule_laid_for_one_kind_needs_a_line_only_for_the_papers_of_that_kind(own: Stand, lines: int) -> None:
+    hands_back(own, FIRMS, papers=(("Note 1.docx", KIND), ("List.docx", OTHER_KIND)))
+    own.does["checker"] = marks(*[line(STATED, "FOLLOWED", 1)] * lines)
+    assert own.go() == "filed" and len(went_back(own)) == 1 - lines
+
+
+def test_a_stated_rule_that_does_not_apply_to_one_paper_sends_nothing_back(own: Stand) -> None:
+    hands_back(own, FIRMS)
+    own.does["checker"] = marks(*(line(STATED, "DOES NOT APPLY" if n == 2 else "FOLLOWED", n) for n in (1, 2, 3)))
+    assert own.go() == "filed" and own.steps() == [*ORDINARY] and own.replies() == ["They are there."]
+
+
+@pytest.mark.parametrize(("lines", "asked"), [(4, 1), (5, 0)])
+def test_five_papers_of_two_kinds_under_one_rule_need_five_lines(own: Stand, lines: int, asked: int) -> None:
+    papers = tuple((f"Paper {n}.docx", KIND if n % 2 else OTHER_KIND) for n in range(5))
+    hands_back(own, rule(STATED, STATED_SAYS, kinds=(KIND, OTHER_KIND)), papers=papers)
+    own.does["checker"] = marks(*(line(STATED, "FOLLOWED", n) for n in range(lines)))
+    assert own.go() == "filed" and len(went_back(own)) == asked and len(own.seat.files()) == 5
+
+
+@pytest.mark.parametrize(("lines", "asked"), [(1, 1), (2, 0)])
+def test_a_new_version_and_a_new_paper_in_one_hand_back_need_a_line_each(own: Stand, lines: int, asked: int) -> None:
+    fid = own.seat.add_file("Note 1.docx", word("Theirs."))
+    hands_back(own, FIRMS, papers=THREE[:2], version=fid)
+    own.does["checker"] = marks(*(line(STATED, "FOLLOWED", n + 1) for n in range(lines)))
+    assert own.go() == "filed" and len(went_back(own)) == asked and own.replies() == ["They are there."]
+    assert sorted(own.sent()) == ["send_file", "send_version"]
+
+
+def test_one_paper_whose_kind_was_not_named_owes_a_rule_laid_twice_one_line(own: Stand) -> None:
+    """It answers to every kind laid out, and is still one paper."""
+    both = rule(STATED, STATED_SAYS, kinds=(KIND, OTHER_KIND))
+    hands_back(own, both, papers=(("Note 1.docx", KIND), ("List.docx", OTHER_KIND)))
+    laid = own.does["worker"]
+
+    def work() -> None:
+        laid()
+        own.back("new_document", "It is there.", {"path": own.work(), "folder_name": "Work"})
+
+    own.does["worker"] = work
+    own.does["checker"] = marks(line(STATED, "FOLLOWED", 1))
+    assert own.go() == "filed" and own.steps() == [*ORDINARY]
+
+
+UNLAID = "cover_sheet"
+
+
+@pytest.mark.parametrize("beside", [UNLAID, ""], ids=["a kind nobody laid", "no kind"])
+@pytest.mark.parametrize(("short", "asked"), [(0, 0), (1, 1)])
+def test_a_paper_beside_one_of_a_laid_kind_owes_no_line_of_its_rules(
+    own: Stand, beside: str, short: int, asked: int
+) -> None:
+    """The papers of the laid kind still owe one each."""
+    hands_back(own, FIRMS, LESSON, papers=(*THREE[:2], ("Beside.docx", beside)), lays=(KIND,))
+    said = [line(r, "FOLLOWED", n) for r in (STATED, LEARNED) for n in (1, 2)]
+    own.does["checker"] = marks(*said[short:])
+    assert own.go() == "filed" and len(went_back(own)) == asked and len(own.seat.files()) == 3
+
+
+def test_a_kind_laid_and_not_handed_back_asks_nothing_of_a_paper_beside_a_laid_one(own: Stand) -> None:
+    elsewhere = rule(ELSEWHERE, "Spell out dates.", kinds=(OTHER_KIND,))
+    hands_back(own, FIRMS, elsewhere, papers=(THREE[0], ("Beside.docx", UNLAID)), lays=(KIND, OTHER_KIND))
+    own.does["checker"] = marks(line(STATED, "FOLLOWED", 1))
+    assert own.go() == "filed" and own.steps() == [*ORDINARY]
+
+
+@pytest.mark.parametrize(("lines", "asked"), [(1, 0), (0, 1)])
+def test_where_no_papers_kind_was_laid_one_line_for_each_rule_is_enough(own: Stand, lines: int, asked: int) -> None:
+    hands_back(own, FIRMS, papers=(("Note 1.docx", UNLAID), ("Note 2.docx", "")), lays=(KIND,))
+    own.does["checker"] = marks(*[line(STATED, "FOLLOWED", 1)] * lines)
+    assert own.go() == "filed" and len(went_back(own)) == asked
 
 
 # -- the three marks and what each is worth --------------------------------------------------------------------------------
