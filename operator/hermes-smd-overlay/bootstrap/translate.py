@@ -189,13 +189,14 @@ def _skill_content_hash(skill_dir: Path) -> str:
     Sorts files recursively by relative path, concatenates each file's
     bytes preceded by its relative path, sha256s the result. The first
     six characters of the hex digest are the pin used in
-    ``customer.yaml``; the full digest is the audit ID.
+    ``customer.yaml``; the full digest is the audit ID. What Python compiles
+    beside a script when it runs (``__pycache__``) is no part of the skill.
     """
     if not skill_dir.exists():
         return "missing"
     digest = hashlib.sha256()
     for path in sorted(skill_dir.rglob("*")):
-        if path.is_file():
+        if path.is_file() and "__pycache__" not in path.parts:
             rel = path.relative_to(skill_dir).as_posix()
             digest.update(rel.encode())
             digest.update(b"\x00")
