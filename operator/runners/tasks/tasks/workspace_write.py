@@ -155,6 +155,23 @@ def _begun(st: dict[str, Any]) -> dict[str, Any] | None:
     return None
 
 
+def drop_finished_plan(lane: Any, job_id: str, st: dict[str, Any]) -> bool:
+    """A finished write keeps its digest and not its plan: only a write cut short is finished from the plan, and it is
+    large (the negotiation watch's lists every file of every open matter). Every look at the kind's folders reads every
+    state file whole, several times a pass, so the plans of finished runs slowed the pass by each run kept (2026-12-31).
+    Tried again at the next pass while another run holds the task. True when a plan was dropped."""
+    saved = st.get(WRITING)
+    if not isinstance(saved, dict) or "plan" not in saved or not st.get(WRITTEN) or st[WRITTEN] != saved.get("digest"):
+        return False
+    try:
+        with task_lock.held(lane.task_dir(job_id), wait=False):
+            lane._write_state(job_id, **{WRITING: {"digest": saved["digest"]}})
+    except (task_lock.Busy, OSError) as exc:
+        logger.warning("%s task %s keeps its finished plan for now: %s", lane.WORK_KIND, job_id, exc)
+        return False
+    return True
+
+
 def waiting_or_taken(lane: Any, job_id: str, b: workspace_take.Binding) -> None:
     """A read or a dry run writes nothing, so it needs no take: a job of this lane that is waiting (its row
     in the lane's waiting state, never claimed by the seat's own route) or that the work runner has taken.
@@ -413,6 +430,7 @@ __all__ = [
     "Writer",
     "apply",
     "busy",
+    "drop_finished_plan",
     "exit_on_signals",
     "finish",
     "held",
