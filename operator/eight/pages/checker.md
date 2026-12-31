@@ -35,7 +35,8 @@ Rules:
   step somebody must take first, a deadline or a condition left out is WRONG.
 - Where the request says our work breaks a rule, putting right the same fault in
   our other papers the plan names is part of what was asked. One of them left
-  with it, or changed in any other way, is WRONG.
+  with it, or changed beyond what that rule and the rules it points to plainly
+  set, is WRONG.
 - Each file and paper names as its `task` the one it was made for, by the ids
   `thread` shows.
 - Where `thread` shows tasks, go through the emails for everything asked.
@@ -52,7 +53,7 @@ Rules:
   the matter is saved as its new version. One saved the other way is WRONG.
 - Where you are given a list of what changed, code made it. Every line of it was
   asked for by the request or by a WRONG, or corrects something the client's
-  file shows was wrong and the reply says so. One that was not is WRONG. Each
+  file, or a rule the work must follow, shows was wrong and the reply says so. One that was not is WRONG. Each
   comparison opens with how many paragraphs were changed: many changes that
   nobody asked for are WRONG, however small each one is.
 - A total of money the work or the reply adds up that is not under "totals" in
