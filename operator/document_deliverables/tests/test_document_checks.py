@@ -608,7 +608,7 @@ def test_one_that_is_not_as_asked_for_is_told_to_smd_and_stops_no_other(stand: S
         ({"ok": True, "accepted": False, "reason": "not their words"}, {"stated": [1], "learned": []}),
         ({"ok": True, "accepted": False, "to_smd": True}, {"stated": [], "learned": []}),
         ({"ok": True, "accepted": False, "technical": True}, {"stated": [], "learned": []}),
-        ({"ok": False, "error": "usage"}, {"stated": [1], "learned": [1]}),
+        ({"ok": False, "error": "usage"}, {"stated": [1], "learned": []}),
     ],
 )
 @pytest.mark.parametrize("given", [STATED, LESSON], ids=["stated", "learned"])
@@ -662,8 +662,8 @@ def test_a_seat_not_restarted_yet_is_given_the_rule_as_it_takes_one(
 
 @pytest.mark.parametrize(
     "more",
-    [{"reader": "client"}, {"matter": "1001"}, {"whose": "Somebody Else"}, {"how": "learned"}],
-    ids=["one reader", "one matter", "another person", "learned"],
+    [{"reader": "client"}, {"matter": "1001"}, {"whose": "Somebody Else"}],
+    ids=["one reader", "one matter", "another person"],
 )
 def test_what_that_seat_has_no_words_for_is_told_to_smd(
     stand: Stand, more: dict[str, Any], monkeypatch: pytest.MonkeyPatch
@@ -672,6 +672,17 @@ def test_what_that_seat_has_no_words_for_is_told_to_smd(
     gone = behind(stand, monkeypatch)
     stand.does["worker"] = taught(stand, {**STATED, "kinds": ["memo"], **more})
     assert stand.go() == "filed" and gone == [] and dropped(stand) == [1]
+
+
+@pytest.mark.parametrize("more", [{}, {"reader": "client"}], ids=["one it could say", "one it could not"])
+def test_what_a_correction_taught_is_dropped_there_as_that_seat_does_today(
+    stand: Stand, more: dict[str, Any], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """FALSIFIER: list it, and each correction before a seat's restart is a MISS SMD can do nothing about."""
+    gone = behind(stand, monkeypatch)
+    monkeypatch.setattr(stand.seat, "_op_firm_files", lambda **_: {"ok": False, "error": "seat_unreachable"})
+    stand.does["worker"] = taught(stand, {**LESSON, "kinds": ["memo"], **more}, {**STATED, "matter": "1001"})
+    assert stand.go() == "filed" and gone == [] and dropped(stand) == [2], "the stated one it cannot say is SMD's"
 
 
 def test_one_for_everyone_is_kept_there_as_its_writers_and_the_rest_is_smds(

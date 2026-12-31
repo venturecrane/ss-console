@@ -9,11 +9,13 @@ import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from bin.lib import work_health_owed as owed
 from bin.lib import work_health_workspace_preferences as prefs
 from bin.lib import work_health_workspace_tasks as tasks
 
 UTC = timezone.utc
 NOW = datetime(2026, 12, 23, 18, 0, tzinfo=UTC)
+BEFORE = json.loads((Path(__file__).parent / "fixtures" / "hourly_codes_listed_before.json").read_text())
 ROW = "01PPPPPPPPPPPPPPPPPPPPPPPP"
 AT = int((NOW - timedelta(hours=1)).timestamp())
 OLD = int((NOW - prefs.WITHIN - timedelta(hours=1)).timestamp())
@@ -57,6 +59,15 @@ def test_each_preference_not_kept_is_an_item_per_row_and_code(tmp_path: Path) ->
     assert [k.rsplit(":", 1)[1] for k in got] == ["not_kept", "unreadable"]
     assert all(ROW in k for k in got)
     assert gaps == {}
+
+
+def test_every_code_the_hourly_check_listed_before_is_listed_still(tmp_path: Path) -> None:
+    """``BEFORE`` was read by program from the release before. FALSIFIER: take a code out, and its rows go quiet."""
+    codes = BEFORE["preferences"]
+    lines = "".join(f"PREFERENCE {AT} {ROW} {code}\n" for code in codes)
+    items, _gaps = tasks.items(_repo(tmp_path), NOW, tmp_path / "c.json", _runner(_listing(lines)))
+    assert len(codes) == 7 and {i.key.rsplit(":", 1)[1] for i in items if i.kind == prefs.KIND} == set(codes)
+    assert set(BEFORE["owed_what"]) <= set(owed._WHAT) and set(BEFORE["owed_todo"]) <= set(owed._TODO)
 
 
 def test_a_listing_whose_preferences_did_not_run_is_a_gap_never_clean(tmp_path: Path) -> None:

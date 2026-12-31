@@ -259,18 +259,18 @@ Nobody resumes you. When a tool says to wait, wait and ask it again, or hand bac
                 named = {k: r[k] for a in OPS["handover_rule"].args.split()[1:] if (k := a.rstrip("?")) in r or k == a}
                 got = ops.handover_rule(self.seat, owed_id=self.rec.row, **named | {"after_reply": True})
                 done[str(n)] = got["ok"] and any((got["accepted"], got.get("to_smd"), got.get("technical"), learned(r)))
-                done[str(n)] |= got.get("error") == "usage" and self._older(r)  # the seat has no such command
+                done[str(n)] |= got.get("error") == "usage" and (learned(r) or self._older(r))  # no such command
             self.rec.save(rules=done)
         if lost := [{"answer": int(n), "code": "not_kept"} for n, settled in done.items() if not settled]:
             thread.whole(self.rec.home / "preferences-dropped.json", json.dumps(lost))
 
     def _older(self, r: dict[str, Any]) -> bool:
         """Whether a seat not restarted since this release took the rule: one stated, by its writer, for a kind. SMD has
-        what it cannot say. Goes when every seat is past this release (docs/plans/product-definition/alignment.md)."""
+        what it cannot say; a learned one is dropped, as by that release. Goes when none is left (alignment.md)."""
         people = people_of(asked(ops.firm_files(self.seat, names=[library.ROSTER]))["files"][library.ROSTER])
         name, _all = who_is(parseaddr(thread._after(self.rec.home)["requester"])[1], people or {})
         about, kinds = ("emails", ["emails"]) if r["about"] == ABOUT_EMAILS else (r["about"], r["kinds"])
-        if {*r} & {"reader", "matter"} or learned(r) or r.get("whose", "sender") not in ("sender", "everyone", name):
+        if {*r} & {"reader", "matter"} or r.get("whose", "sender") not in ("sender", "everyone", name):
             return False
         ask = partial(ops.handover_prefer, self.seat, owed_id=self.rec.row, quote=r["proof"], signer=name, about=about)
         kept = [ask(kind=k).get("accepted") is True for k in kinds]  # one for everyone, as its writer's alone

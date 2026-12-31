@@ -9,6 +9,10 @@ never a sentence. The hourly triage (``bin/lib/work_health_workspace_preferences
 
 which prints ``PREFERENCE <epoch> <row> <code>`` for each, ``unreadable`` for a record that cannot be read (never taken
 for a clean one), and ``PREFERENCESLISTED`` last.
+
+WHAT AN EARLIER RELEASE LEFT stays listed (before 2026-12-31): its own codes in the same file, and in
+``finish/preferences.json`` each one the seat refused, or did not answer and nothing asks again. That goes, with the
+codes, when no workspace runs such a release and every row it wrote is older than the hourly list looks back.
 """
 
 from __future__ import annotations
@@ -18,24 +22,41 @@ import re
 import sys
 import time
 from pathlib import Path
+from typing import Any
 
 DROPPED = "preferences-dropped.json"
 NOT_KEPT, UNREADABLE = "not_kept", "unreadable"
+EARLIER = "finish/preferences.json"
+#: An earlier release's codes for one its check dropped, and what the state it recorded of the seat's answer is.
+EARLIER_CODES = frozenset({"not_store_kind", "too_many", "not_checked"})
+EARLIER_STATES = {"refused": "seat_refused", "retry": "seat_unanswered"}
 _ROW = re.compile(r"^[0-9A-Za-z_.-]{1,80}$")
 
 
+def _code(entry: Any, recorded: bool) -> str:
+    """The code an entry is listed under, or ""."""
+    if not isinstance(entry, dict):
+        return ""
+    if recorded:
+        return EARLIER_STATES.get(str(entry.get("state")), "")
+    code = str(entry.get("code"))
+    return code if code in EARLIER_CODES | {NOT_KEPT} else ""
+
+
 def _listed_row(row: Path) -> list[str]:
-    path, at = row / DROPPED, int(time.time())  # a record whose time cannot be read is listed as of now, never as old
-    try:
-        at = int(path.stat().st_mtime)
-        got = json.loads(path.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return []
-    except (OSError, ValueError):
-        got = None
-    if not isinstance(got, list):
-        return [f"PREFERENCE {at} {row.name} {UNREADABLE}"]
-    return [f"PREFERENCE {at} {row.name} {NOT_KEPT}" for e in got if isinstance(e, dict) and e.get("code") == NOT_KEPT]
+    out: list[str] = []
+    for name in (DROPPED, EARLIER):
+        path, at = row / name, int(time.time())  # a record whose time cannot be read is listed as of now, never as old
+        try:
+            at = int(path.stat().st_mtime)
+            got = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            continue
+        except (OSError, ValueError):
+            got = None
+        codes = [_code(e, name == EARLIER) for e in got] if isinstance(got, list) else [UNREADABLE]
+        out += [f"PREFERENCE {at} {row.name} {code}" for code in codes if code]
+    return out
 
 
 def listed(workrunner: Path) -> list[str]:

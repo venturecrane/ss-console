@@ -5,7 +5,9 @@ The seat keeps a rule by one route and tells SMD itself of one it took and could
 vanish: the workspace's own checkout prints, with no seat call (operator/document_deliverables/support/result_preferences.py),
 
 * ``PREFERENCE <epoch> <row> <code>``: one line for each rule of a row the seat did not take (``not_kept``), or for a
-  record that cannot be read (``unreadable``, never read as clean); the epoch is when that record was last written;
+  record that cannot be read (``unreadable``, never read as clean); the epoch is when that record was last written.
+  The other codes of :data:`_SAYS` are what a release before 2026-12-31 wrote: they stay listed until no workspace
+  runs one and every row it wrote is past :data:`WITHIN`;
 * ``PREFERENCESLISTED`` last, only when it ran.
 
 Ids and codes only; no sentence is printed. Each is an item while its record is inside :data:`WITHIN`, with a
@@ -32,6 +34,11 @@ GAP = "signers' preferences not checked: the listing did not run."
 COMMAND = run_in_checkout("support.result_preferences", 'listed "$HOME/workrunner"')
 _LINE = re.compile(r"^PREFERENCE ([0-9]{1,12}) ([0-9A-Za-z_.-]{1,80}) ([a-z_]{1,40})$")
 _SAYS = {
+    "not_store_kind": "names a kind the firm's rules cannot be kept for yet",
+    "too_many": "was past the most one request keeps",
+    "seat_refused": "was refused by the seat",
+    "seat_unanswered": "was never answered by the seat",
+    "not_checked": "could not be checked",
     "not_kept": "was not handed over, or was not taken by the seat",
     "unreadable": "has a record that cannot be read",
 }
@@ -61,8 +68,8 @@ def items(ws: dict[str, str], reading: dict[str, Any], now: datetime) -> list[wh
             f"from the firm's own message, {_SAYS[code]} ({code}), so their next document of that kind may break it."
         )
         todo = (
-            f"Read that row's rules (ops {ws['slug']}, preferences-dropped.json in its home says which, "
-            "and result.json in its work folder holds them) and keep the rule the firm's way, or fix what stopped it."
+            f"Read that row's rules (ops {ws['slug']}, preferences-dropped.json or finish/preferences.json in its home "
+            "says which, and result.json in its work folder holds them) and keep the rule the firm's way, or fix what stopped it."
         )
         item = wh.item(ws["seat"], KIND, f"{ws['app']}:{row}:{code}", since, what, todo, job=row)
         item.rank = RANK

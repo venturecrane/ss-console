@@ -79,11 +79,12 @@ The database row was read from `migrations/`, not from the live database.
 
 A workspace runs new code the moment it merges, and a seat keeps its old image until it restarts. Each of these is only for that gap. Written 2026-12-31. Remove all of them once every seat reports a release with the seat command `rule` in it.
 
-| What                                                                                                     | Where                                                                 |
-| -------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| A stated rule given by the older command `prefer`, when the seat answers `usage` to `rule`               | `_older` in `operator/document_deliverables/finish.py`, and its call  |
-| What applies to the work, chosen on the workspace, when the seat has no `workspace_broker.knowledge_for` | `knowledge_for` in `operator/document_deliverables/plumbing/reads.py` |
-| The seat taking `prefer` from a workspace that is the one behind                                         | `_as_a_rule` in `operator/runners/tasks/tasks/handover_seat.py`       |
+| What                                                                                                                                    | Where                                                                                                                                               |
+| --------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A stated rule given by the older command `prefer`, when the seat answers `usage` to `rule`                                              | `_older` in `operator/document_deliverables/finish.py`, and its call                                                                                |
+| What applies to the work, chosen on the workspace, when the seat has no `workspace_broker.knowledge_for`                                | `knowledge_for` in `operator/document_deliverables/plumbing/reads.py`                                                                               |
+| The hourly check listing the codes and the record an earlier workspace wrote. Goes 2 days after the last workspace is past this release | `EARLIER` in `operator/document_deliverables/support/result_preferences.py`, and `_SAYS` in `operator/bin/lib/work_health_workspace_preferences.py` |
+| The seat taking `prefer` from a workspace that is the one behind                                                                        | `_as_a_rule` in `operator/runners/tasks/tasks/handover_seat.py`                                                                                     |
 
 ## Handbook pages that describe today, not the definition
 

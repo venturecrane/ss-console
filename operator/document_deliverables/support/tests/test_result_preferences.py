@@ -52,3 +52,17 @@ def test_a_record_whose_time_cannot_be_read_is_listed_as_of_now(
 
 def test_nothing_to_list_and_no_folder_still_say_the_listing_ran(tmp_path: Path) -> None:
     assert rp.listed(tmp_path) == rp.listed(tmp_path / "none") == ["PREFERENCESLISTED"]
+
+
+def test_what_an_earlier_release_left_is_still_listed(tmp_path: Path) -> None:
+    """FALSIFIER: read only the code written now, and rules a live workspace already failed to keep go quiet."""
+    dropped = ["not_store_kind", "too_many", "not_checked", "not_kept", "nobody_wrote_this"]
+    _left(tmp_path, json.dumps([{"answer": n, "code": code} for n, code in enumerate(dropped, 1)]))
+    (tmp_path / ROW / "finish").mkdir()
+    states = [("kept", 1), ("refused", 1), ("retry", 1), ("retry", 4), ("not_theirs", 1)]
+    recorded = json.dumps([{"kind": "memo", "state": s, "tries": n} for s, n in states])
+    (tmp_path / ROW / rp.EARLIER).write_text(recorded)
+    told = [ln.split()[3] for ln in rp.listed(tmp_path)[:-1]]
+    assert told == [*dropped[:4], "seat_refused", "seat_unanswered", "seat_unanswered"]
+    (tmp_path / ROW / rp.EARLIER).write_text("[{")
+    assert [ln.split()[3] for ln in rp.listed(tmp_path)[:-1]] == [*dropped[:4], rp.UNREADABLE]
