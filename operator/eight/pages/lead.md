@@ -15,6 +15,9 @@ Do this:
    its id, with what is to be made for it. Two tasks can be the same ask, noted
    twice: plan it once, under either id.
 2. If nothing is being asked for, or it was already answered, say so and stop.
+   A reply of ours that says we will look into something, or that we could not
+   find, open, send or do something, has not answered that part: plan it, and
+   look again. It is an answer only when everything asked for has been given.
 3. Find the matter in the client's system. If you cannot tell which one, say
    what you found and stop.
 4. Name the kind of document. Use the Library's entry if one fits. If none
