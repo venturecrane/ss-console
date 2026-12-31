@@ -18,15 +18,16 @@ from collections.abc import Callable
 from functools import partial
 from pathlib import Path
 
+from records_contract import first_copy
+
 from eight import agents, changes, finish
 from eight.asks import AGAIN, CHECKER, LEAD, LINE, WORKER, ending
 from eight.finish import Route
-from eight.plumbing import PAUSED, Seat, ready_made, take
+from eight.plumbing import PAUSED, Seat, files, ready_made, take
 from eight.plumbing.seat import error_code
 from eight.record import Place, Record
 
 TRIES, WAIT_S = 30, 60.0
-UNREAD = "The conversation could not be read."
 ROUTINE_DONE, RIGHT = "closed:routine_done", "verdict: right"
 
 
@@ -98,7 +99,7 @@ class Coordinator:
 
     def work(self) -> str:
         """The request taken to its end; how it ended, for its task."""
-        plan = self.planned()
+        plan = self.planned("lead", LEAD, "The conversation could not be read.")
         if (end := ending(plan, "LEAD:")) and not end.startswith("PLAN"):
             return self.nothing_to_do(end)
         if not self.rec.state.get("again"):
@@ -107,23 +108,29 @@ class Coordinator:
                 return self.filed(code)
             self.rec.save(again=True)  # before the thread is marked read: a kill never finishes the old work unread
         unread = "The client wrote again and the conversation could not be read."
-        new = self.lead("lead again", AGAIN, unread, ("Your earlier plan", plan))
+        new = self.planned("lead again", AGAIN, unread, ("Your earlier plan", plan))
         if (end := ending(new, "LEAD:")).startswith("ALREADY ANSWERED"):
             return self.nothing_to_do(end)
         if not end.startswith("NO CHANGE"):
             self.make(plan := new, " again")
         return self.filed(self.finish(plan))
 
-    def planned(self) -> str:
+    def planned(self, name: str, own: str, unread: str, *given: tuple[str, str]) -> str:
         """The Lead's plan. An open request it says has to end first is waited for, and it plans from the file as that
         one left it. Only one that came before this is, so no two wait for each other."""
-        name, waited = "lead", set[str]()
-        while first := re.match(r"AFTER\W+(\w+)", ending(plan := self.lead(name, LEAD, UNREAD), "LEAD:")):
+        waited = set[str]()
+        while first := re.match(r"AFTER\W+(\w+)", ending(plan := self.lead(name, own, unread, *given), "LEAD:")):
             if (row := first[1]) in waited:
                 raise agents.Stopped("waits_for_an_ended_request")
             waited.add(row)
             self.wait(lambda row=row: row < self.rec.row and row in self.rec.place.open_rows())
             name += " after"  # a to z alone, as every step's name is: the hourly check reads it
+            if name not in self.rec.state["said"]:
+                if str(Record(self.rec.place, row).state.get("ended")).startswith("person:"):
+                    raise ForSmd("waits_for_smd", f"It needs papers of request {row}, which SMD has to finish first.")
+                if "worker" not in self.rec.state["said"]:  # work begun is held to the copy it was begun from
+                    files.clear(self.rec.home, first_copy.FIRST)
+            given = (*given, ("Since you last looked", f"Request {row} has ended. `list` and `fetch` afresh."))
         return plan
 
     def lead(self, name: str, own: str, unread: str, *given: tuple[str, str]) -> str:

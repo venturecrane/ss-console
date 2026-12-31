@@ -39,18 +39,6 @@ def handover_row(seat: Seat, *, owed_id: str) -> Answer:
     return got
 
 
-def answer_thread(seat: Seat, *, request_ref: str, since: str) -> Answer:
-    return _ask(seat, "answer_thread", request_ref=request_ref, since=since)
-
-
-def answer_file(seat: Seat, *, graph_message_id: str, attachment_id: str, dest: str) -> Answer:
-    return _ask(seat, "answer_file", graph_message_id=graph_message_id, attachment_id=attachment_id, dest=dest)
-
-
-def handover_matter(seat: Seat, *, owed_id: str, number: str, id: str) -> Answer:
-    return _ask(seat, "handover_matter", owed_id=owed_id, number=number, id=id)
-
-
 def handover_answered(seat: Seat, *, owed_id: str, reclaim: bool = False) -> Answer:
     return _ask(seat, "handover_answered", owed_id=owed_id, **({"reclaim": True} if reclaim else {}))
 
@@ -81,7 +69,5 @@ firm_files, working_notes = partial(_ask, op="firm_files"), partial(_ask, op="wo
 person_ways, handover_mail, read_sha = (partial(_ask, op=op) for op in ("person_ways", "handover_mail", "read_sha"))
 page_readings = partial(_ask, op="page_readings")
 handover_attach, handover_deliver = partial(_ask, op="handover_attach"), partial(_ask, op="handover_deliver")
-
-
-def library(seat: Seat, *, kind: str, dest: str) -> Answer:
-    return _ask(seat, "library", kind=kind, dest=dest)
+answer_thread, answer_file = partial(_ask, op="answer_thread"), partial(_ask, op="answer_file")
+handover_matter, library = partial(_ask, op="handover_matter"), partial(_ask, op="library")
