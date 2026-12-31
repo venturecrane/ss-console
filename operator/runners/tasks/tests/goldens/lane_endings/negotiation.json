@@ -1,6 +1,10 @@
 {
   "records": [
-    ["01KTJ0BX0000000000000000NG", "running", {}],
+    [
+      "01KTJ0BX0000000000000000NG",
+      "running",
+      {}
+    ],
     [
       "01KTJ0BX0000000000000000NG",
       "delivered",

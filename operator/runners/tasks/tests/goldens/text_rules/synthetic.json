@@ -1,226 +1,264 @@
 {
-  "tasks.demand.gapaudit.firm_words(garbled)": {
-    "out": "/12 /34 /56 /78 /90 qxzv bcdfg hjklm npqrst 0O/lI/2O24"
-  },
-  "tasks.demand.gapaudit.firm_words(letter)": {
-    "out": "# Demand for Settlement\n\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\n\nDear Example Adjuster,\n\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\n\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\n\nThe record shows a gap in treatment; the bill reconciliation found no missing bill. In this chunk the provider not identified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\n\nSincerely,\nExample Counsel\n"
-  },
-  "tasks.demand.review.docx_text(docx)": {
-    "out": "# Demand for Settlement\n\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\n\nDear Example Adjuster,\n\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\n\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\n\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not identified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\n\nSincerely,\nExample Counsel\n| 03/14/2024 Example Clinic | Emergency visit after the collision. Neck pain 6 of 10. (Exhibit 1 - p. 2) |\n| 04/02/2024 (as written) Example Imaging | MRI of the cervical spine; a 3 mm protrusion. (Exhibit 2 - p. 1) |"
-  },
-  "tasks.demand.review.firm_banned(garbled)": {
-    "out": []
-  },
-  "tasks.demand.review.firm_banned(letter)": {
-    "out": ["The digest", "the preflight"]
-  },
-  "tasks.demand.review.malformed_markers(garbled)": {
-    "out": []
-  },
-  "tasks.demand.review.malformed_markers(letter)": {
-    "out": ["[TO BE SUPPLIED"]
-  },
-  "tasks.demand.review.wording(letter)": {
-    "out": [
-      {
-        "__type": "Finding",
-        "by": "code",
-        "check": "5 system vocabulary",
-        "cite": "Demand.docx",
-        "finding": "the Demand.docx says \"in this chunk\"",
-        "grade": "MUST-FIX"
-      },
-      {
-        "__type": "Finding",
-        "by": "code",
-        "check": "5 system vocabulary",
-        "cite": "Demand.docx",
-        "finding": "the Demand.docx says \"The digest\"",
-        "grade": "MUST-FIX"
-      },
-      {
-        "__type": "Finding",
-        "by": "code",
-        "check": "5 system vocabulary",
-        "cite": "Demand.docx",
-        "finding": "the Demand.docx says \"the preflight\"",
-        "grade": "MUST-FIX"
-      },
-      {
-        "__type": "Finding",
-        "by": "code",
-        "check": "5 system vocabulary",
-        "cite": "Demand.docx",
-        "finding": "the Demand.docx carries \"=== NEEDS THE ATTORNEY ===\"",
-        "grade": "MUST-FIX"
-      }
-    ]
-  },
-  "tasks.drafting.citations.apply(letter)": {
-    "out": [
-      "# Demand for Settlement\n\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\n\nDear Example Adjuster,\n\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red.\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\n\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\n\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not identified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\n\nSincerely,\nExample Counsel\n",
-      [
-        "citation policy: 1 cite(s) to deposition (unquoted) removed (the firm's standing instruction); the sentences stay"
-      ]
-    ]
-  },
-  "tasks.drafting.citations.check(letter)": {
-    "out": [
-      "citations: a cite the firm's policy forbids (deposition (unquoted)): (Example Witness Dep. 12:4)"
-    ]
-  },
-  "tasks.drafting.citations.kind_of": {
-    "out": ["medical", "police-report", "deposition", "deposition"]
-  },
-  "tasks.litigation.extract.docx_text(docx)": {
-    "out": "# Demand for Settlement\n\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\n\nDear Example Adjuster,\n\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\n\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\n\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not identified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\n\nSincerely,\nExample Counsel\n03/14/2024\nExample Clinic | Emergency visit after the collision. Neck pain 6 of 10. (Exhibit 1 - p. 2)\n04/02/2024 (as written)\nExample Imaging | MRI of the cervical spine; a 3 mm protrusion. (Exhibit 2 - p. 1)"
-  },
-  "tasks.litigation.extract.garbled(garbled)": {
-    "out": false
-  },
-  "tasks.litigation.extract.garbled(letter)": {
-    "out": false
-  },
-  "tasks.litigation.extract.html_text": {
-    "out": "Example Clinic\nVisit on\n03/14/2024\n.\nTotal $1,200.00"
-  },
-  "tasks.litigation.extract.ocr_pages": {
-    "out": [1]
-  },
-  "tasks.litigation.extract.pdf_text(pdf)": {
-    "raises": "ExtractFailure: scan_without_vision: a page has no text layer and no vision reader was given"
-  },
-  "tasks.litigation.extract.pdf_text(text-layer pdf)": {
-    "out": [
-      "===== page 1 =====\n# Demand for Settlement\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\nDear Example Adjuster,\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on \nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic reco\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,5\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not ide\n===== page 2 =====\n/12 /34 /56 /78 /90 qxzv bcdfg hjklm npqrst 0O/lI/2O24\n===== page 3 =====\nntified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\nSincerely,\nExample Counsel",
-      0
-    ]
-  },
-  "tasks.litigation.extract.rtf_text": {
-    "out": "Example Clinic visit on 03/14/2024.\nTotal $1,200.00.\n"
-  },
-  "tasks.litigation.extract.strip_rtf": {
-    "out": "Example Clinic visit on 03/14/2024.\nTotal $1,200.00.\n"
-  },
-  "tasks.negotiation.text.docx_text(docx)": {
-    "out": "# Demand for Settlement\n\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\n\nDear Example Adjuster,\n\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\n\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\n\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not identified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\n\nSincerely,\nExample Counsel\n03/14/2024\nExample Clinic | Emergency visit after the collision. Neck pain 6 of 10. (Exhibit 1 - p. 2)\n04/02/2024 (as written)\nExample Imaging | MRI of the cervical spine; a 3 mm protrusion. (Exhibit 2 - p. 1)"
-  },
-  "tasks.negotiation.text.html_text": {
-    "out": "Example Clinic\nVisit on\n03/14/2024\n.\nTotal $1,200.00"
-  },
-  "tasks.negotiation.text.ocr_pages": {
-    "out": [1]
-  },
-  "tasks.negotiation.text.pdf_text(pdf)": {
-    "raises": "ExtractFailure: scan_without_vision: a page has no text layer and no vision reader was given"
-  },
-  "tasks.negotiation.text.pdf_text(text-layer pdf)": {
-    "out": [
-      "===== page 1 =====\n# Demand for Settlement\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\nDear Example Adjuster,\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on \nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic reco\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,5\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not ide\n===== page 2 =====\n/12 /34 /56 /78 /90 qxzv bcdfg hjklm npqrst 0O/lI/2O24\n===== page 3 =====\nntified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\nSincerely,\nExample Counsel",
-      0
-    ]
-  },
-  "tasks.proof.checks.dates(garbled)": {
-    "out": []
-  },
-  "tasks.proof.checks.dates(letter)": {
-    "out": [
-      {
-        "__date": "2024-04-02"
-      },
-      {
-        "__date": "2024-03-14"
-      },
-      {
-        "__date": "2024-03-15"
-      },
-      {
-        "__date": "2099-12-31"
-      },
-      {
-        "__date": "2024-03-14"
-      },
-      {
-        "__date": "2024-04-09"
-      }
-    ]
-  },
-  "tasks.proof.checks.dates_not_in(letter, sources)": {
-    "out": [
-      {
-        "__date": "2024-03-15"
-      },
-      {
-        "__date": "2099-12-31"
-      },
-      {
-        "__date": "2024-04-09"
-      }
-    ]
-  },
-  "tasks.proof.checks.extraction_vocabulary(garbled)": {
-    "out": []
-  },
-  "tasks.proof.checks.extraction_vocabulary(letter)": {
-    "out": []
-  },
-  "tasks.proof.checks.fmt_cents": {
-    "out": ["$0.00", "$0.05", "$1.00", "$1,234,567.89", "$-3.50"]
-  },
-  "tasks.proof.checks.future(dates(letter))": {
-    "out": [
-      {
-        "__date": "2099-12-31"
-      }
-    ]
-  },
-  "tasks.proof.checks.money(garbled)": {
-    "out": []
-  },
-  "tasks.proof.checks.money(letter)": {
-    "out": [1234567, 120000, 25000000]
-  },
-  "tasks.proof.checks.money_in_sources(garbled)": {
-    "out": {
-      "__set": []
-    }
-  },
-  "tasks.proof.checks.money_in_sources(letter)": {
-    "out": {
-      "__set": [100, 120000, 1234567, 202400, 209900, 25000000, 850000]
-    }
-  },
-  "tasks.proof.checks.money_not_in(letter, sources)": {
-    "out": [25000000]
-  },
-  "tasks.proof.checks.sentinels(garbled)": {
-    "out": []
-  },
-  "tasks.proof.checks.sentinels(letter)": {
-    "out": ["=== NEEDS THE ATTORNEY ==="]
-  },
-  "tasks.proof.checks.system_vocabulary(garbled)": {
-    "out": []
-  },
-  "tasks.proof.checks.system_vocabulary(letter)": {
-    "out": ["in this chunk"]
-  },
-  "tasks.proof.review.complete(garbled)": {
-    "out": false
-  },
-  "tasks.proof.review.complete(letter)": {
-    "out": false
-  },
-  "tasks.proof.review.parse(review)": {
-    "out": [
-      {
-        "__type": "Finding",
-        "by": "model",
-        "check": "2",
-        "cite": "entry 03/14/2024",
-        "finding": "a date the record does not print",
-        "grade": "MUST-FIX"
-      }
-    ]
+ "tasks.demand.gapaudit.firm_words(garbled)": {
+  "out": "/12 /34 /56 /78 /90 qxzv bcdfg hjklm npqrst 0O/lI/2O24"
+ },
+ "tasks.demand.gapaudit.firm_words(letter)": {
+  "out": "# Demand for Settlement\n\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\n\nDear Example Adjuster,\n\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\n\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\n\nThe record shows a gap in treatment; the bill reconciliation found no missing bill. In this chunk the provider not identified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\n\nSincerely,\nExample Counsel\n"
+ },
+ "tasks.demand.review.docx_text(docx)": {
+  "out": "# Demand for Settlement\n\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\n\nDear Example Adjuster,\n\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\n\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\n\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not identified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\n\nSincerely,\nExample Counsel\n| 03/14/2024 Example Clinic | Emergency visit after the collision. Neck pain 6 of 10. (Exhibit 1 - p. 2) |\n| 04/02/2024 (as written) Example Imaging | MRI of the cervical spine; a 3 mm protrusion. (Exhibit 2 - p. 1) |"
+ },
+ "tasks.demand.review.firm_banned(garbled)": {
+  "out": []
+ },
+ "tasks.demand.review.firm_banned(letter)": {
+  "out": [
+   "The digest",
+   "the preflight"
+  ]
+ },
+ "tasks.demand.review.malformed_markers(garbled)": {
+  "out": []
+ },
+ "tasks.demand.review.malformed_markers(letter)": {
+  "out": [
+   "[TO BE SUPPLIED"
+  ]
+ },
+ "tasks.demand.review.wording(letter)": {
+  "out": [
+   {
+    "__type": "Finding",
+    "by": "code",
+    "check": "5 system vocabulary",
+    "cite": "Demand.docx",
+    "finding": "the Demand.docx says \"in this chunk\"",
+    "grade": "MUST-FIX"
+   },
+   {
+    "__type": "Finding",
+    "by": "code",
+    "check": "5 system vocabulary",
+    "cite": "Demand.docx",
+    "finding": "the Demand.docx says \"The digest\"",
+    "grade": "MUST-FIX"
+   },
+   {
+    "__type": "Finding",
+    "by": "code",
+    "check": "5 system vocabulary",
+    "cite": "Demand.docx",
+    "finding": "the Demand.docx says \"the preflight\"",
+    "grade": "MUST-FIX"
+   },
+   {
+    "__type": "Finding",
+    "by": "code",
+    "check": "5 system vocabulary",
+    "cite": "Demand.docx",
+    "finding": "the Demand.docx carries \"=== NEEDS THE ATTORNEY ===\"",
+    "grade": "MUST-FIX"
+   }
+  ]
+ },
+ "tasks.drafting.citations.apply(letter)": {
+  "out": [
+   "# Demand for Settlement\n\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\n\nDear Example Adjuster,\n\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red.\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\n\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\n\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not identified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\n\nSincerely,\nExample Counsel\n",
+   [
+    "citation policy: 1 cite(s) to deposition (unquoted) removed (the firm's standing instruction); the sentences stay"
+   ]
+  ]
+ },
+ "tasks.drafting.citations.check(letter)": {
+  "out": [
+   "citations: a cite the firm's policy forbids (deposition (unquoted)): (Example Witness Dep. 12:4)"
+  ]
+ },
+ "tasks.drafting.citations.kind_of": {
+  "out": [
+   "medical",
+   "police-report",
+   "deposition",
+   "deposition"
+  ]
+ },
+ "tasks.litigation.extract.docx_text(docx)": {
+  "out": "# Demand for Settlement\n\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\n\nDear Example Adjuster,\n\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\n\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\n\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not identified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\n\nSincerely,\nExample Counsel\n03/14/2024\nExample Clinic | Emergency visit after the collision. Neck pain 6 of 10. (Exhibit 1 - p. 2)\n04/02/2024 (as written)\nExample Imaging | MRI of the cervical spine; a 3 mm protrusion. (Exhibit 2 - p. 1)"
+ },
+ "tasks.litigation.extract.garbled(garbled)": {
+  "out": false
+ },
+ "tasks.litigation.extract.garbled(letter)": {
+  "out": false
+ },
+ "tasks.litigation.extract.html_text": {
+  "out": "Example Clinic\nVisit on\n03/14/2024\n.\nTotal $1,200.00"
+ },
+ "tasks.litigation.extract.ocr_pages": {
+  "out": [
+   1
+  ]
+ },
+ "tasks.litigation.extract.pdf_text(pdf)": {
+  "raises": "ExtractFailure: scan_without_vision: a page has no text layer and no vision reader was given"
+ },
+ "tasks.litigation.extract.pdf_text(text-layer pdf)": {
+  "out": [
+   "===== page 1 =====\n# Demand for Settlement\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\nDear Example Adjuster,\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on \nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic reco\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,5\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not ide\n===== page 2 =====\n/12 /34 /56 /78 /90 qxzv bcdfg hjklm npqrst 0O/lI/2O24\n===== page 3 =====\nntified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\nSincerely,\nExample Counsel",
+   0
+  ]
+ },
+ "tasks.litigation.extract.rtf_text": {
+  "out": "Example Clinic visit on 03/14/2024.\nTotal $1,200.00.\n"
+ },
+ "tasks.litigation.extract.strip_rtf": {
+  "out": "Example Clinic visit on 03/14/2024.\nTotal $1,200.00.\n"
+ },
+ "tasks.negotiation.text.docx_text(docx)": {
+  "out": "# Demand for Settlement\n\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\n\nDear Example Adjuster,\n\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on 3/15/24\nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic records.pdf, p. 2).\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\n\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,500.\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\n\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not identified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\n\nSincerely,\nExample Counsel\n03/14/2024\nExample Clinic | Emergency visit after the collision. Neck pain 6 of 10. (Exhibit 1 - p. 2)\n04/02/2024 (as written)\nExample Imaging | MRI of the cervical spine; a 3 mm protrusion. (Exhibit 2 - p. 1)"
+ },
+ "tasks.negotiation.text.html_text": {
+  "out": "Example Clinic\nVisit on\n03/14/2024\n.\nTotal $1,200.00"
+ },
+ "tasks.negotiation.text.ocr_pages": {
+  "out": [
+   1
+  ]
+ },
+ "tasks.negotiation.text.pdf_text(pdf)": {
+  "raises": "ExtractFailure: scan_without_vision: a page has no text layer and no vision reader was given"
+ },
+ "tasks.negotiation.text.pdf_text(text-layer pdf)": {
+  "out": [
+   "===== page 1 =====\n# Demand for Settlement\nRe: Example Claimant v. Example Insured\nClaim No.: EX-0001\nDate of Loss: March 14, 2024\nDear Example Adjuster,\nOn 03/14/2024 our client was struck at an intersection in Exampletown. She was seen at Example Clinic on \nand again on 2024-04-02, and imaging on April 9, 2024 showed a disc protrusion (FILE: Example Clinic reco\nThe deposition of Example Witness confirms the light was red (Example Witness Dep. 12:4).\n\"The light was red when the truck entered the intersection\" (FILE: Police Report.pdf, p. 1).\nMedical specials total $12,345.67, of which $1,200.00 is the emergency visit. The future care estimate is 8,5\nWe demand $250,000 to settle. [ATTORNEY: confirm the policy limit] [TO BE SUPPLIED\n{{FILL: date of service | at service}}\nThe digest shows a gap in treatment; the preflight found no missing bill. In this chunk the provider not ide\n===== page 2 =====\n/12 /34 /56 /78 /90 qxzv bcdfg hjklm npqrst 0O/lI/2O24\n===== page 3 =====\nntified.\n=== NEEDS THE ATTORNEY ===\nThe next visit is scheduled for 12/31/2099.\nSincerely,\nExample Counsel",
+   0
+  ]
+ },
+ "tasks.proof.checks.dates(garbled)": {
+  "out": []
+ },
+ "tasks.proof.checks.dates(letter)": {
+  "out": [
+   {
+    "__date": "2024-04-02"
+   },
+   {
+    "__date": "2024-03-14"
+   },
+   {
+    "__date": "2024-03-15"
+   },
+   {
+    "__date": "2099-12-31"
+   },
+   {
+    "__date": "2024-03-14"
+   },
+   {
+    "__date": "2024-04-09"
+   }
+  ]
+ },
+ "tasks.proof.checks.dates_not_in(letter, sources)": {
+  "out": [
+   {
+    "__date": "2024-03-15"
+   },
+   {
+    "__date": "2099-12-31"
+   },
+   {
+    "__date": "2024-04-09"
+   }
+  ]
+ },
+ "tasks.proof.checks.extraction_vocabulary(garbled)": {
+  "out": []
+ },
+ "tasks.proof.checks.extraction_vocabulary(letter)": {
+  "out": []
+ },
+ "tasks.proof.checks.fmt_cents": {
+  "out": [
+   "$0.00",
+   "$0.05",
+   "$1.00",
+   "$1,234,567.89",
+   "$-3.50"
+  ]
+ },
+ "tasks.proof.checks.future(dates(letter))": {
+  "out": [
+   {
+    "__date": "2099-12-31"
+   }
+  ]
+ },
+ "tasks.proof.checks.money(garbled)": {
+  "out": []
+ },
+ "tasks.proof.checks.money(letter)": {
+  "out": [
+   1234567,
+   120000,
+   25000000
+  ]
+ },
+ "tasks.proof.checks.money_in_sources(garbled)": {
+  "out": {
+   "__set": []
   }
+ },
+ "tasks.proof.checks.money_in_sources(letter)": {
+  "out": {
+   "__set": [
+    100,
+    120000,
+    1234567,
+    202400,
+    209900,
+    25000000,
+    850000
+   ]
+  }
+ },
+ "tasks.proof.checks.money_not_in(letter, sources)": {
+  "out": [
+   25000000
+  ]
+ },
+ "tasks.proof.checks.sentinels(garbled)": {
+  "out": []
+ },
+ "tasks.proof.checks.sentinels(letter)": {
+  "out": [
+   "=== NEEDS THE ATTORNEY ==="
+  ]
+ },
+ "tasks.proof.checks.system_vocabulary(garbled)": {
+  "out": []
+ },
+ "tasks.proof.checks.system_vocabulary(letter)": {
+  "out": [
+   "in this chunk"
+  ]
+ },
+ "tasks.proof.review.complete(garbled)": {
+  "out": false
+ },
+ "tasks.proof.review.complete(letter)": {
+  "out": false
+ },
+ "tasks.proof.review.parse(review)": {
+  "out": [
+   {
+    "__type": "Finding",
+    "by": "model",
+    "check": "2",
+    "cite": "entry 03/14/2024",
+    "finding": "a date the record does not print",
+    "grade": "MUST-FIX"
+   }
+  ]
+ }
 }
