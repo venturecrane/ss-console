@@ -51,6 +51,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from records_contract import both_names
+
 from . import work_kinds, work_kind_takers
 from .seat_probes import sticky_level
 
@@ -262,7 +264,7 @@ def holds(run_dir: Path) -> list[dict[str, Any]]:
     out = []
     for p in sorted(folder.glob("*.json")):
         try:
-            out.append(json.loads(p.read_text(encoding="utf-8")))
+            out.append(both_names.read_json(p))
         except (OSError, ValueError):
             continue
     return sorted(out, key=lambda h: float(h.get("held_at") or 0))
@@ -326,7 +328,7 @@ def _page_hand_finish(d: Any, job_id: str, key: str, proofs: Proofs, marker: Pat
     from . import task_notes
 
     try:
-        hold = json.loads(marker.read_text(encoding="utf-8"))
+        hold = both_names.read_json(marker)
     except (OSError, ValueError):
         hold = {}
     if not isinstance(hold, dict) or hold.get("hand_finish"):
@@ -362,7 +364,7 @@ def admits(d: Any, job_id: str, env_path: Path, row: dict[str, Any]) -> bool:
     if d._daemon_state(job_id).get("state") == WORKSPACE_STATE:
         return False
     try:
-        env = json.loads(env_path.read_text(encoding="utf-8"))
+        env = both_names.read_json(env_path)
     except (OSError, ValueError):
         env = {}
     env = env if isinstance(env, dict) else {}

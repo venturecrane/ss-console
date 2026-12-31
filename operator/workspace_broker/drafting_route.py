@@ -58,6 +58,8 @@ import json
 import sqlite3
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from . import drafting_ask_words as words, drafting_new_ask, drafting_revise_units as revise_units
 from .drafting_threads import ThreadUnknown
 from .work_kinds import KIND_SKILL
@@ -132,8 +134,8 @@ def _smd_filed(db: Any, row: dict[str, Any]) -> bool:
 
 
 _HAND_SQL = (
-    "SELECT 1 FROM audit_log WHERE action_type='DELIVERY_PROVEN' AND json_extract(metadata,'$.lane')='drafting' "
-    "AND json_extract(metadata,'$.job_id')=? LIMIT 1",
+    "SELECT 1 FROM audit_log WHERE action_type='DELIVERY_PROVEN' "  # noqa: S608 - the names are the contract's own
+    f"AND {both_names.sql('lane')}='drafting' AND {both_names.sql('job_id')}=? LIMIT 1",
     "SELECT 1 FROM smd_owed WHERE detail LIKE ? LIMIT 1",
 )
 
@@ -419,7 +421,7 @@ def _named_priors(rows: list[dict[str, Any]]) -> dict[str, set[str]]:
     out: dict[str, set[str]] = {}
     for row in rows:
         try:
-            sets = (json.loads(row.get("delivery_json") or "{}") or {}).get("served_sets") or []
+            sets = (both_names.fields(json.loads(row.get("delivery_json") or "{}")) or {}).get("served_sets") or []
         except ValueError:
             continue
         for s in sets:

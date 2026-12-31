@@ -19,6 +19,8 @@ import json
 import sqlite3
 from typing import Any, Callable
 
+from records_contract import both_names
+
 from .work_kinds import both_actions
 
 # The rule every lane shares lives in ``lane_take``; these names are its, kept here
@@ -115,7 +117,7 @@ class WorkspaceRelease:
         return hit is not None
 
 
-_RELEASED_SQL = "SELECT 1 FROM audit_log WHERE action_type IN (?, ?) AND json_extract(metadata,'$.job_id')=? LIMIT 1"
+_RELEASED_SQL = f"SELECT 1 FROM audit_log WHERE action_type IN (?, ?) AND {both_names.sql('job_id')}=? LIMIT 1"  # noqa: S608 - the names are the contract's own
 
 
 __all__ = [

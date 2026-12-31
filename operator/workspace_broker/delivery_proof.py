@@ -34,6 +34,8 @@ import re
 import sqlite3
 from typing import Any
 
+from records_contract import both_names
+
 from .broker_context import BrokerContext
 from . import bound_replies, work_kinds
 
@@ -230,15 +232,16 @@ def reply_rows(db_path: str, kind: str, ident: str) -> list[dict[str, Any]]:
         conn.row_factory = sqlite3.Row
         # A prefix compare, not LIKE: ``_`` in every kind (``medchron_job``) is
         # a LIKE wildcard, and a job id may carry one too.
-        prefix = f"{kind}:{ident}:"
+        # The kind either way: a later release's own word for it may be on the row.
+        prefixes = both_names.spellings(f"{kind}:{ident}:")
         rows = conn.execute(
             "SELECT binding_key, outcome, located, claimed_at FROM bound_replies "
-            "WHERE substr(binding_key, 1, ?) = ? ORDER BY claimed_at",
-            (len(prefix), prefix),
+            "WHERE substr(binding_key, 1, ?) = ? OR substr(binding_key, 1, ?) = ? ORDER BY claimed_at",
+            tuple(v for prefix in prefixes for v in (len(prefix), prefix)),
         ).fetchall()
         return [
             {
-                "key": r["binding_key"],
+                "key": both_names.heard(r["binding_key"]),
                 "outcome": r["outcome"],
                 "located": None if r["located"] is None else bool(r["located"]),
                 "claimed_at": r["claimed_at"],
@@ -316,6 +319,15 @@ def sends_to(db_path: str, requester: str, since: str) -> int:
         conn.close()
 
 
+#: The holds stamped with one wake, its kind and its id under either spelling.
+_HOLDS_SQL = (
+    "SELECT COUNT(*) FROM audit_log WHERE action_type='REPLY_HELD' "  # noqa: S608 - the names are the contract's own
+    f"AND json_extract(metadata,'$.wake_kind') IN (?, ?) AND {both_names.sql('wake_job_id')} = ? "
+    "AND coalesce(json_extract(metadata,'$.held_for_release'), 0) = 0 "
+    "AND substr(ts,1,19) >= substr(?,1,19)"
+)
+
+
 def holds_for(db_path: str, kind: str, ident: str, since: str) -> int:
     """Replies the outgoing-email checks held in this job's own wake turn since
     ``since``: ``REPLY_HELD`` rows the trust plugin stamped with the wake's
@@ -330,13 +342,7 @@ def holds_for(db_path: str, kind: str, ident: str, since: str) -> int:
         return 0
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
     try:
-        row = conn.execute(
-            "SELECT COUNT(*) FROM audit_log WHERE action_type='REPLY_HELD' "
-            "AND json_extract(metadata,'$.wake_kind') = ? AND json_extract(metadata,'$.wake_job_id') = ? "
-            "AND coalesce(json_extract(metadata,'$.held_for_release'), 0) = 0 "
-            "AND substr(ts,1,19) >= substr(?,1,19)",
-            (kind, ident, since),
-        ).fetchone()
+        row = conn.execute(_HOLDS_SQL, (*both_names.spellings(kind), ident, since)).fetchone()
         return int(row[0] if row else 0)
     except sqlite3.Error as exc:
         logger.warning("delivery_reply_status: held replies unreadable: %s", exc)

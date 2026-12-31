@@ -17,6 +17,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from records_contract import both_names
+
 from . import (
     handover,
     handover_return,
@@ -62,8 +64,8 @@ def thread_work(broker: BrokerContext, internet_id: str) -> set[str]:
     try:
         rows = conn.execute(
             "SELECT request_ref, conversation_id, document_class, envelope_json FROM smd_owed "
-            "WHERE reason != '' AND COALESCE(closed_why, '') != ?",
-            (handover_settle.closed_why(handover_settle.nothing_asked.FORM),),
+            "WHERE reason != '' AND COALESCE(closed_why, '') NOT IN (?, ?)",
+            both_names.spellings(handover_settle.closed_why(handover_settle.nothing_asked.FORM)),
         ).fetchall()
     finally:
         conn.close()

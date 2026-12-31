@@ -34,6 +34,8 @@ import sys
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+from records_contract import both_names
+
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 
 
@@ -105,7 +107,7 @@ def check_task(
         raise Refused(f"job {job_id} is still queued; the daemon would run it. Nothing was written.")
     jd = d.task_dir(job_id)
     try:
-        env = json.loads((jd / "envelope.json").read_text(encoding="utf-8"))
+        env = both_names.read_json(jd / "envelope.json")
     except (OSError, ValueError) as exc:
         raise Refused(f"job {job_id} has no readable envelope in its job dir ({exc}); nothing was written") from exc
     who, ref = requester_keys
