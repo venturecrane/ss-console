@@ -10,8 +10,7 @@
 # operator/customers/<slug>/kind-proofs.yaml in THIS repo (lane keys, dates and
 # evidence ids only; reviewed in a PR like any config) is validated against
 # this checkout's runner (python -m tasks.work_kind_proof) and copied to
-# the vault (kind-proofs.yaml, and lane-proofs.yaml until
-# no seat reads that name) by scripts/lib/kind-proofs-publish.sh, the
+# the vault by scripts/lib/kind-proofs-publish.sh, the
 # same helper every merge to main runs (scripts/ci-publish-customer-configs.sh).
 # A merged change therefore reaches a running seat without this script: the
 # seat's root config applier adopts the object live (config_applier.work_kind_proofs,

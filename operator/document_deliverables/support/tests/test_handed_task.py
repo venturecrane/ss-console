@@ -2,7 +2,7 @@
 lead with its request laid out, and nothing is filed from the claim.
 
 No seat, workspace or model is reached: every seat call goes to ``FakeSeat``, which answers as root's
-``tasks.handover_seat`` would. Every value is invented; the delivered document is
+``tasks.handed_seat`` would. Every value is invented; the delivered document is
 ``packs/law_ca/tests/revise_support.py``'s.
 """
 

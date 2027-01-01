@@ -236,7 +236,7 @@ describe('portal offerings', () => {
         subscription({ id: 's1', instance_slug: 'alpha' }),
         subscription({ id: 's2', instance_slug: 'beta-law' }),
         subscription({ id: 's3', instance_slug: null }),
-        subscription({ id: 's4', product_slug: 'hosted-agent', instance_slug: null }),
+        subscription({ id: 's4', product_slug: 'operator-online', instance_slug: null }),
       ],
       operatorConfigs: [{ customer_slug: 'alpha', displayName: 'Rae' }],
       hasInvoices: true,

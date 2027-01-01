@@ -67,12 +67,11 @@ REPLY_VERBS = frozenset({"msgraph_reply", "agentmail_reply", "msgraph_reply_boun
 #: cannot import the rule (``work_kinds.current_action``).
 _TASK_EVENT = re.compile(r"^(DEMAND|MEDCHRON|DRAFTING)_(?:JOB|TASK)_[A-Z_]+$")
 _TASK_KIND = {"DEMAND": "demand_task", "MEDCHRON": "medchron_task", "DRAFTING": "drafting_task"}
-#: Each kind's table by the name a renamed seat gives it, then the older one. Where a seat has both, one is a view
-#: of the other, so the first found holds every row.
-TASK_TABLE = {
-    "demand_task": ("demand_tasks", "demand_jobs"),
-    "medchron_task": ("medchron_tasks", "medchron_jobs"),
-    "drafting_task": ("drafting_tasks", "drafting_jobs"),
+#: Who asked for each task, asked of each kind's own table.
+TASK_ROWS = {
+    "demand_task": "SELECT id, requester, request_ref FROM demand_tasks",
+    "medchron_task": "SELECT id, requester, request_ref FROM medchron_tasks",
+    "drafting_task": "SELECT id, requester, request_ref FROM drafting_tasks",
 }
 #: A task's id in its entry, by today's key, then the one before: Hermes' own ``task_id`` is on no
 #: entry of these names. ``bin/lib/seat_names.py`` has the pair; a test holds this to it.
@@ -168,13 +167,6 @@ def _table(conn: sqlite3.Connection, sql: str) -> list[sqlite3.Row]:
         return []
 
 
-def _task_rows(conn: sqlite3.Connection, names: tuple[str, ...]) -> list[sqlite3.Row]:
-    for name in names:
-        if _table(conn, f"SELECT 1 FROM sqlite_master WHERE name = '{name}'"):  # noqa: S608 - names come from the closed TASK_TABLE map, never input
-            return _table(conn, f"SELECT id, requester, request_ref FROM {name}")  # noqa: S608 - names come from the closed TASK_TABLE map, never input
-    return []
-
-
 def read_ledger(conn: sqlite3.Connection, since: str) -> Ledger:
     conn.row_factory = sqlite3.Row
     sends: list[Send] = []
@@ -212,7 +204,7 @@ def read_ledger(conn: sqlite3.Connection, since: str) -> Ledger:
             events.append((when, _TASK_KIND[at.split("_", 1)[0]], task))
         elif at == "INBOUND_RECEIVED" and isinstance(meta.get("vendor_message_id"), str):
             inbound.append((when, meta["vendor_message_id"]))
-    tasks = {(kind, str(r["id"])): dict(r) for kind, names in TASK_TABLE.items() for r in _task_rows(conn, names)}
+    tasks = {(kind, str(r["id"])): dict(r) for kind, sql in TASK_ROWS.items() for r in _table(conn, sql)}
     # The proposal rows the sweep has since deleted live on in their own audit
     # rows (who asked, by id); the table's row wins where it still exists.
     proposed = _table(

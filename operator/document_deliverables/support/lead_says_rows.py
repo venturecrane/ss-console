@@ -40,7 +40,7 @@ ROW_SAYS: dict[str, str] = {
     "staged": "The row's result is already staged, so its case is settled: keep it.",
     "matter_refused": _MATTER_REFUSED,
     "bad_matter": _MATTER_REFUSED,  # the broker's (handover_settle.set_matter): not an id and a number
-    "matter_not_found": _MATTER_REFUSED,  # the seat's (handover_seat ``_matter``): no case has that number
+    "matter_not_found": _MATTER_REFUSED,  # the seat's (handed_seat ``_matter``): no case has that number
     "matter_mismatch": _MATTER_REFUSED,  # that number's case has another id
     "no_matter_read": "The seat could not look the case up now, so nothing was set: run row_tools `matter` again "
     f"once. If it fails again, change nothing to get past it: {AGAIN} to try it again.",

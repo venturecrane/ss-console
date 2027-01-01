@@ -20,7 +20,6 @@ from bin.lib import miss_derive as md  # noqa: E402 - the path is set just above
 from bin.lib import miss_signature as ms  # noqa: E402 - the path is set just above
 from bin.lib import miss_subs as mx  # noqa: E402 - the path is set just above
 from bin.lib import work_health as wh  # noqa: E402 - the path is set just above
-from bin.lib import work_health_owed as owed_wh  # noqa: E402 - the path is set just above
 from bin.lib import work_health_revoked as revoked_wh  # noqa: E402 - the path is set just above
 from bin.lib import work_health_sources as src  # noqa: E402 - the path is set just above
 from bin.lib.seat_names import ENDED_TASK, heard_reason  # noqa: E402 - the path is set just above
@@ -93,20 +92,6 @@ def test_an_addition_to_an_ended_draft_is_known_by_either_word(word):
 def test_the_watch_reads_a_waiting_task_the_same():
     assert wh.reason_token(NEW) == wh.reason_token(OLD) == "lane_unproven"
     assert revoked_wh.note_key(NEW) == revoked_wh.note_key(OLD) == KEY
-
-
-def test_the_open_items_page_is_read_under_either_key():
-    row = {"id": "01JJOB", "state": "delivered"}
-
-    class Seam:
-        def __init__(self, key):
-            self.key = key
-
-        def __getattr__(self, _name):
-            return lambda *a, **k: {"entries": [], self.key: [row], "cursor": None}
-
-    old, new = (owed_wh.read_open_owed("acme", Seam(k)) for k in ("owed_tasks", "owed_tasks"))
-    assert old["owed_tasks"] == [row] and new == old
 
 
 @pytest.mark.parametrize("code", ["drafting_job_failed", "drafting_task_failed", "demand_job_held", "demand_task_held"])

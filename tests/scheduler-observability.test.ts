@@ -225,7 +225,7 @@ describe('POST /api/internal/heartbeat — scheduler fields + re-key', () => {
       heartbeatRequest('alpha', {
         heartbeat_ts: new Date().toISOString(),
         scheduler_ok: 1,
-        scheduler_job_count: 3,
+        scheduler_routine_count: 3,
         scheduler_max_overdue_seconds: 120,
       })
     )
@@ -253,7 +253,7 @@ describe('POST /api/internal/heartbeat — scheduler fields + re-key', () => {
       heartbeatRequest('alpha', {
         heartbeat_ts: new Date().toISOString(),
         scheduler_ok: 'yes',
-        scheduler_job_count: -1,
+        scheduler_routine_count: -1,
         scheduler_max_overdue_seconds: 1.5,
       })
     )
@@ -269,7 +269,7 @@ describe('POST /api/internal/heartbeat — scheduler fields + re-key', () => {
       heartbeatRequest('alpha', {
         heartbeat_ts: new Date().toISOString(),
         scheduler_ok: 0,
-        scheduler_job_count: 5,
+        scheduler_routine_count: 5,
         scheduler_max_overdue_seconds: 999,
       })
     )

@@ -182,7 +182,7 @@ describe('handleRetainerInvoicePaid', () => {
 
   it('leaves a provisioning NON-operator row alone (the Hosted Agent has its own activation)', async () => {
     const { db, writes } = makeDb({
-      subRow: { ...SUB_ROW, status: 'provisioning', product_slug: 'hosted-agent' },
+      subRow: { ...SUB_ROW, status: 'provisioning', product_slug: 'operator-online' },
       invoiceRow: null,
     })
     await handleRetainerInvoicePaid(db, undefined, 'sub_stripe_1', invoicePayload())
@@ -310,7 +310,7 @@ describe('handleRetainerInvoicePaid — ordering fallback via invoice metadata',
   it('does NOT bind a non-operator row', async () => {
     const { db, writes } = makeDb({
       subRow: null,
-      subRowById: { ...PROVISIONING_UNATTACHED, product_slug: 'hosted-agent' },
+      subRowById: { ...PROVISIONING_UNATTACHED, product_slug: 'operator-online' },
     })
     await handleRetainerInvoicePaid(db, undefined, 'sub_stripe_1', invoicePayload(nestedMeta))
     expect(writes).toHaveLength(0)
