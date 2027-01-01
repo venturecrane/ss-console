@@ -1264,8 +1264,8 @@ the new name and deletes.
    `operator/customers/ap-staging/<kind>/` in `venturecrane/engagements`
    (medchron `firm.yaml`; demand, drafting and litigation
    `<kind>-firm.yaml` with what each pins), in A&P's shape with fictional
-   content: pilot-smokeball's fictional exemplars where engagements has them,
-   never an A&P document (Law 15). Merge to engagements main.
+   content, never an A&P document (Law 15). Settings only: document formats and
+   examples go in the twin's Document Library. Merge to engagements main.
    Probe: `git -C ~/dev/engagements show origin/main:operator/customers/ap-staging/medchron/firm.yaml >/dev/null && echo ok`,
    once per kind. The medchron config is what the self-test count turns on: A&P
    runs 101 checks, smd-staging 92, and the 9 between them are the medchron
