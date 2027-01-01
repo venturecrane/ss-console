@@ -3,8 +3,11 @@ at most ``EACH`` emails, that ask of each whether it moves a money position betw
 (briefs/sift_v1.txt). The seat makes a yes a document the next slot's readers get
 (runners/tasks/tasks/negotiation/look.py, which also cuts each email to size).
 
+THE EARLIER EMAILS NOBODY EVER LOOKED AT of a matter being read (the seat's plan's ``back``) are asked about after the
+new ones, in calls of their own: a yes is in front of that matter's readers in this same run (task.py ``read_step``).
+
 IT NEVER COSTS THE READERS ANYTHING: the matters are fitted first, and it asks about as many emails as what is left
-pays for. The record names every email asked about: yes (also for an answer that is neither yes nor no, or both), no,
+pays for, and never more than the seat says the day's looks may still cost (``look_left_micros``). The record names every email asked about: yes (also for an answer that is neither yes nor no, or both), no,
 or null when the call gave no answer for it, which the seat counts as a try. An email not asked about is not in it
 and waits on the seat: one past the money, and all of them on a workspace that cannot make direct calls. What is kept
 of the answers is each email's file id and yes or no.
@@ -33,6 +36,19 @@ def taken(emails: list[dict[str, Any]], most_chars: int, left: int) -> list[list
             out.append([])
         out[-1].append(e)
     return out
+
+
+def asked(laid: dict[str, Any], reading: set[str], most_chars: int, left: int) -> list[list[dict[str, Any]]]:
+    """Every call of the run: the new emails, then, of the matters being read, the earlier ones nobody looked at."""
+    today = laid.get("look_left_micros")
+    left = min(left, today) if type(today) is int else left  # an older seat's plan has no such limit
+    new = taken(laid.get("emails") or [], most_chars, left)
+    earlier = [
+        {"file_id": d["file_id"], "text": d["look"]}
+        for d in laid.get("back") or []
+        if "look" in d and d["matter"] in reading
+    ]
+    return [*new, *taken(earlier, most_chars, left - sum(cost(call) for call in new))]
 
 
 def cost_chars(emails: list[dict[str, Any]]) -> int:
@@ -74,4 +90,4 @@ def look(ctx: Any, call: dict[str, Any], c: int, brief: str, timeout_s: int) -> 
     return answers(common.json_out(ctx, reply, ANSWER), call["file_ids"]), common.usage(reply)
 
 
-__all__ = ["ANSWER", "EACH", "EMAILS", "KEY", "answers", "cost", "kept", "look", "taken"]
+__all__ = ["ANSWER", "EACH", "EMAILS", "KEY", "answers", "asked", "cost", "kept", "look", "taken"]
