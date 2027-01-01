@@ -1,10 +1,10 @@
-"""Close what a work-runner run left open on the workspace when its request was answered another way.
+"""Close what a workspace run left open on the workspace when its request was answered another way.
 
-    python -m document_deliverables.support.hand_closed <row or job id> --why <code> [--home ~/workrunner]
+    python -m document_deliverables.support.hand_closed <row or task id> --why <code> [--home ~/workrunner]
         [--seat-app hermes-<slug> --repo ~/dev/ss-console --end-row <could-not code>]
 
-Run as ops on the client's workspace. A run that ended needing a person (a hand-over ended could-not or staged
-for a check, a recipe job's hand work) leaves its runner's open help request in ``<home>/<id>/state/state.db``
+Run as ops on the client's workspace. A run that ended needing a person (a handed request ended could-not or staged
+for a check, a recipe task's hand work) leaves its runner's open help request in ``<home>/<id>/state/state.db``
 and one hand-work task, ``~/inbox/pending-<stamp>-<id>.md``, which the hourly triage lists until someone takes
 it (bin/lib/work_health_workspace_tasks.py). When the request was answered another way (a hand session
 delivered it, or the staged result failed its check), nothing would ever close either. This does:
@@ -15,7 +15,7 @@ delivered it, or the staged result failed its check), nothing would ever close e
   ``pending-*`` and ``task-*``, so it is kept, read by nobody;
 * ``<home>/<id>/closed.json`` records why and when, and the row's laid-out matter (``.matter/<id>``, any recipe run
   it kept included) is deleted (seat_home ``drop_matter_side``);
-* with ``--end-row <code>`` and the seat named: a hand-over row still open and the workspace's (a staged one) is
+* with ``--end-row <code>`` and the seat named: a handed request row still open and the workspace's (a staged one) is
   ended could-not with that code on the seat (``handover_end``: back to SMD, paged), so the triage's staged line
   clears by its one rule (the row is no longer open and the workspace's). A row already closed or SMD's is left.
 
@@ -51,10 +51,11 @@ def set_aside_tasks(inbox: Path, task: str) -> int:
 
 
 def end_row(seat: SeatCall, task: str, code: str) -> str:
-    """The seat's hand-over row ended could-not when it is still open and the workspace's: ``ended``, or why not."""
+    """The seat's handed request row ended could-not when it is still open and the workspace's: ``ended``, or why
+    not."""
     row = seat("handover_row", {"owed_id": task})
     if not row.get("ok"):
-        return f"left:{row.get('error') or 'unread'}"  # closed, SMD's already, or not a hand-over row
+        return f"left:{row.get('error') or 'unread'}"  # closed, SMD's already, or not a handed row
     got = seat("handover_end", {"owed_id": task, "code": code})
     return "ended" if got.get("ok") else f"not_ended:{got.get('error') or 'refused'}"
 
@@ -90,7 +91,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--home", default=str(Path.home() / "workrunner"))
     ap.add_argument("--seat-app", default=None)
     ap.add_argument("--repo", default=str(Path.home() / "dev" / "ss-console"))
-    ap.add_argument("--end-row", default="", help="a could-not code: end a hand-over row still the workspace's")
+    ap.add_argument("--end-row", default="", help="a could-not code: end a handed request row still the workspace's")
     a = ap.parse_args(argv)
     if not _ID.match(a.task) or not _WHY.match(a.why) or (a.end_row and not _WHY.match(a.end_row)):
         ap.error("the id is a 26-character ULID; --why and --end-row are lower-case codes")

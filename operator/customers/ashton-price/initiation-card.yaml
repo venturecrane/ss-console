@@ -88,7 +88,7 @@ stages:
       # initialize (the row above) or to establish — NEVER automatically on
       # connect; an unattributed turn may not establish anything. What "no
       # homework" means: no one points at folders and nothing is handed
-      # over, exactly the letters 07/10 commitment taken at full strength.
+      # , exactly the letters 07/10 commitment taken at full strength.
       # Guardrails: firm-AUTHORED documents only (author metadata +
       # structure filter), partitioned by audience cohort, bounded sample
       # (~anchor-pack size), content-free structural extraction as built.
@@ -296,7 +296,7 @@ stages:
     locked: unlocked by the firm's own-file drafting test (the principal's stated condition)
     commands:
       - say: 'Draft [a demand letter] on [matter] in our format.'
-        backed_by: demand-letter-drafter # the queued demand job (activated 2026-10-06)
+        backed_by: demand-letter-drafter # the queued demand task (activated 2026-10-06)
         admin_only: true
         proves: work product in the firm's own conventions, for review
         expected: >-
@@ -308,7 +308,7 @@ stages:
           Format drift; reserved content filled in; anything sent.
         rehearsal: pending
       - say: 'Draft [a mediation brief / special interrogatories, RFAs or RFPs / our discovery responses / a memo / a deposition outline] on [matter] in our format.'
-        backed_by: document-drafter # the queued drafting job (activated 2026-10-07)
+        backed_by: document-drafter # the queued drafting task (activated 2026-10-07)
         admin_only: true
         proves: work product in the attorney's own house style, for review
         expected: >-
@@ -322,7 +322,7 @@ stages:
           anything sent.
         rehearsal: pending
       - say: 'Send me a fresh litigation status list.'
-        backed_by: litigation-status # the queued litigation job (activated 2026-10-07)
+        backed_by: litigation-status # the queued litigation task (activated 2026-10-07)
         admin_only: true
         proves: the firm-wide litigation list, every date citing its document
         expected: >-

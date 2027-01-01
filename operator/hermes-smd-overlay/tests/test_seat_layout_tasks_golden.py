@@ -1,6 +1,6 @@
-"""The overlay's jobs-family path constants resolve to the values they always had.
+"""The overlay's task-family path constants resolve to the values they always had.
 
-The overlay reads its jobs-family paths from the generated ``shared.seat_layout``
+The overlay reads its task-family paths from the generated ``shared.seat_layout``
 (operator/contracts/seat-layout.yaml). Each row is a constant that was a
 hand-written literal before the migration, with that literal: a regenerated
 module or a wrong constant name changes a resolved value and fails here.

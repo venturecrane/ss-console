@@ -1,7 +1,7 @@
 """2026-11-23: a discovery request named four individual defendants; the
 caption was read from a filing's fee summary, whose short caption printed one
 of them, because the summary's name carried "Complaint" and a later date than
-the complaint. The party plan stopped after the job was paid.
+the complaint. The party plan stopped after the task was paid.
 
 Two rules, as falsifiers: a filing's paperwork never outranks a pleading, a
 summons or a notice; and when the caption read omits a party the request names
@@ -75,7 +75,7 @@ def test_summons_and_complaint_outranks_an_answer(tmp_path):
 
 # ---- 2026-11-30: a matter with no court paper (an arbitration) ---------------------------------
 # The caption is printed only on page 1 of the discovery sets served on our client. With no
-# complaint, answer, summons or notice in the file, the stage reads the served set the job
+# complaint, answer, summons or notice in the file, the stage reads the served set the task
 # planned, ranked below every court paper. Invented names and numbers throughout.
 
 #: The record's other side is the uninsured driver, a person the served set's caption never names.

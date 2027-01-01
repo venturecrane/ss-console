@@ -1,4 +1,4 @@
-"""An email the Operator's turn handed over has one holder in the broker, whatever else it owes for that email
+"""An email the Operator's turn handed has one holder in the broker, whatever else it owes for that email
 (``email_handed.hand_over_email``, 2026-12-30). The real broker on a fake mailbox. Every value is invented."""
 
 from __future__ import annotations
@@ -116,7 +116,7 @@ def test_the_lines_naming_smds_parts_outlive_the_cut_and_are_said_once(desk) -> 
     row = _rows(broker)[-1]
     (note,) = json.loads(row["envelope_json"])[seat_note.KEY]
     assert note["text"].splitlines()[-1] == line and note["text"].count(line) == 1
-    assert "word" not in row["detail"], "the hand-over row's line, which its deadline pages with, quotes no note"
+    assert "word" not in row["detail"], "the handed request row's line, which its deadline pages with, quotes no note"
 
 
 def test_a_part_the_release_before_named_is_said_in_this_ones_word_once(desk) -> None:

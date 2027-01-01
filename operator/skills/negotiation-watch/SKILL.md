@@ -51,7 +51,7 @@ The firm keeps each matter's demands and offers on its Negotiation Details tab
 up to date, with an email whenever a new offer is received.
 
 **This skill never reads a matter in the turn.** The work is a routine the seat
-queues on the firm's weekday schedule (the negotiation job). The firm's ops
+queues on the firm's weekday schedule (the negotiation task). The firm's ops
 workspace takes it, reads the new documents and decides each entry; the seat
 then enters each one and records each notice.
 
@@ -146,7 +146,7 @@ it is a guard, not a delivery limit.
 **When the broker words this reply.** If `reply_bind` returned `fixed_wording`, or the status read returned `reply_text` or `reply_texts`, the reply's whole body is that text, word for word (one of them, when there are several): no greeting, no sign-off, no sentence of your own, no changed word. The broker enforces this: the send refuses any other words, sends nothing, keeps the one reply unspent and quotes the text to send. Who hears, when to send nothing and when to stop stay as this section says; only its composing rules give way. If none of those keys came back, the broker has not worded this reply: compose it exactly as the rest of this section says.
 
 The runner wakes this skill with a task whose first line is "Run the
-negotiation-watch skill's DELIVER mode for negotiation job <id>." followed by
+negotiation-watch skill's DELIVER mode for negotiation task <id>." followed by
 `Kind: negotiation.`, `Trigger: scheduled.` and `Outcome:` (`notice` or `failed`).
 The wake is a pointer; the record is the fact.
 

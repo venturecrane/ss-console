@@ -1,7 +1,7 @@
 """A yes to a list of cases, from the email that says it to the act's own record.
 
 The seat's real plugins (the establishment plugin reads the yes, the trust plugin takes the act and records how its call
-ended, the lanes plugin makes the call) against the broker's real verbs, act table and litigation ledger, each request
+ended, the tasks plugin makes the call) against the broker's real verbs, act table and litigation ledger, each request
 and answer as its JSON on the wire. Stood in for: what the reader says they meant, and the list a first run made.
 Every name, id and address is invented."""
 

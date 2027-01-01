@@ -4,7 +4,7 @@ schema_version: 1
 #
 # The starting capabilities for the self-serve offering: one general-assistant
 # persona, no vertical pack, Telegram plus allowlisted-sender email only, and
-# the named day-one jobs the product page sells (owner-facing digest, research
+# the named day-one tasks the product page sells (owner-facing digest, research
 # briefs, monitoring reports). It is the same Operator as every other preset;
 # only the starting set and the commercial terms differ. Authoring source is
 # the customer's intake row in the admin console's self-serve intake queue,
@@ -115,7 +115,7 @@ personas:
           webhook: false
         enabled: true
     cron:
-      # Named day-one job: the morning digest, on the customer's clock
+      # Named day-one task: the morning digest, on the customer's clock
       # ([TIMEZONE from intake] — express as UTC here).
       - skill: status-report-assembler
         schedule: '[MORNING DIGEST CRON, e.g., 0 14 * * * for 7am PHX]'

@@ -8,7 +8,7 @@ subject, due date, and matter link). The task read never echoes ``staffId``,
 so the caller must supply the owner. This module builds the merged body from
 the task's current state plus the requested changes; ``server.update_task``
 owns the wire calls and the matter-reference guard. ``full_replace_body`` is
-the body every task PUT sends (that tool and the job lanes): the merged body
+the body every task PUT sends (that tool and the kinds of work): the merged body
 with the task's ``categories`` kept.
 """
 
@@ -161,10 +161,10 @@ def full_replace_body(
     """The whole body for a ``PUT /tasks/{id}``: ``merge_task_update``'s merged
     fields plus the task's ``categories`` and ``duration``, re-sent when it has them, because the
     full replace clears what it omits. The one home of that rule: the agent's
-    ``update_task`` tool and the job lanes all send this body.
+    ``update_task`` tool and the kinds of work all send this body.
 
     ``stamp`` marks a changed subject (``update_task`` passes the connector's
-    provenance stamp); with none, the text is written as given (a job marks its
+    provenance stamp); with none, the text is written as given (a task marks its
     own notes)."""
     body, _ = merge_task_update(
         current,

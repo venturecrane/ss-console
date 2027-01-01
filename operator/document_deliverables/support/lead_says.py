@@ -194,7 +194,7 @@ SAYS: dict[str, str] = {
 }
 
 #: A run's failure by its verb: ``prepare`` (its stored ending, sticky), ``recipe-run`` (the detached run's ending,
-#: given to the lead by bin/ops-monitor from row_recipe ``news``: ``_close`` writes why.json beside every one). A
+#: given to the lead by bin/ops-supervisor from row_recipe ``news``: ``_close`` writes why.json beside every one). A
 #: ``recipe`` start's own ``failed:<code>`` writes no why.json and is said by its code (:func:`known`).
 FAILED_BY_VERB: dict[str, str] = {
     "prepare": "The case's reading ended failed (the code after failed: says why) and is not run again on this row. "
@@ -272,7 +272,7 @@ SUFFIXES: tuple[tuple[str, str], ...] = (
 _RUN_STARTS = ("refused:", "failed:")
 #: The same code with a verb's own words: (verb, code) -> say. A bare ``refused`` is a keep refused for the reason
 #: on the EXAMPLE line (row_examples ``keep``), or the seat refusing ALREADY ANSWERED with no reason (lead_seat
-#: ``_closed``, said by bin/ops-monitor with ``--verb quiet``).
+#: ``_closed``, said by bin/ops-supervisor with ``--verb quiet``).
 BY_VERB: dict[tuple[str, str], str] = {
     **ROW_BY_VERB,
     ("examples-keep", "refused"): "The keep was refused for the reason on the EXAMPLE line above: the paper is not "
@@ -348,7 +348,9 @@ def ended_well(end: str, verb: str = "", rest: list[str] | None = None) -> bool:
     if verb == "recipe" and (rest or [])[:1] == ["status"]:
         return True
     if verb.endswith("-run"):  # a detached run's own output is its log, never the lead's: its ending reaches the lead
-        return True  # through ``prepare`` (prepare.out) or bin/ops-monitor (row_recipe ``news``), with its words there
+        return (
+            True  # through ``prepare`` (prepare.out) or bin/ops-supervisor (row_recipe ``news``), with its words there
+        )
     if verb == "seat":  # code's own read before it files (handover_job ``seat_turn``): every end is read by its caller
         return end in ("ok", "open") or end.startswith("new ")
     if verb in ("recipe", "recipe-run"):
@@ -365,9 +367,9 @@ def row_words(end: str, verb: str = "", rest: list[str] | None = None) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """``python -m document_deliverables.support.lead_says <code> [--verb <verb>]``: the code's words on one line (bin/ops-monitor's
-    resume for a quiet ending the seat refused, and for a recipe run that ended failed). Other arguments are ignored.
-    Never raises for a code with none: :data:`ROW_GENERIC`."""
+    """``python -m document_deliverables.support.lead_says <code> [--verb <verb>]``: the code's words on one line
+    (bin/ops-supervisor's resume for a quiet ending the seat refused, and for a recipe run that ended failed). Other
+    arguments are ignored. Never raises for a code with none: :data:`ROW_GENERIC`."""
     import sys
 
     given = sys.argv[1:] if argv is None else argv

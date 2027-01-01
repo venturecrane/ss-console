@@ -67,7 +67,7 @@ def test_the_dry_run_prints_the_preview_and_records_nothing(tmp_path: Path, caps
 
 
 def test_a_thread_waiting_on_a_hand_filing_is_shown_not_refused_in_the_dry_run(tmp_path: Path, capsys) -> None:
-    wait = {"task_id": "01HAND", "why": "this thread's drafting job 01HAND was stopped by SMD"}
+    wait = {"task_id": "01HAND", "why": "this thread's drafting task 01HAND was stopped by SMD"}
     seat = FakeSeat(note_preview=[{"ok": True, "reply": {**PREVIEW, "hand_filing": wait}}])
     assert _run(tmp_path, seat, GRAPH, "--dry-run") == 0
     assert "FILING NOT RECORDED YET" in capsys.readouterr().out
@@ -79,7 +79,7 @@ def test_the_live_run_sends_through_note_send_with_the_digest(tmp_path: Path, ca
     assert _run(tmp_path, seat, GRAPH, "--confirm", "d" * 64) == 0
     [(op, args)] = seat.calls
     assert op == "note_send" and args["request"]["confirm"] == "d" * 64 and args["request"]["graph_message_id"] == GRAPH
-    assert "note job 01NOTE: sent (found in Sent Items)" in capsys.readouterr().out
+    assert "note task 01NOTE: sent (found in Sent Items)" in capsys.readouterr().out
 
 
 def test_a_lost_answer_is_asked_again_and_converges(tmp_path: Path, capsys) -> None:
@@ -192,7 +192,7 @@ def _broker(answer: dict[str, Any] | None):
         shutil.rmtree(folder, ignore_errors=True)
 
 
-#: The task runner from this checkout, which the seat's jobs python has installed.
+#: The task runner from this checkout, which the seat's tasks python has installed.
 TASKS_ROOT = Path(__file__).resolve().parents[3] / "runners" / "tasks"
 TASKS_PYTHON = "seat-jobs-python"  # stands for the seat layout's TASKS_PYTHON
 

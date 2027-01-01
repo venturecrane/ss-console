@@ -72,6 +72,8 @@ Do this:
    same paper under another name first. If they state a new rule and say nothing
    of our work, change no earlier paper they did not ask for: the reply names
    the ones not yet filed or sent that do not follow it.
+   Where the work goes to anyone outside the client, name what the client's
+   rules, a court's or the law keep from that reader.
 7. List what the Worker must read in the file to do the work. If the document's
    facts come from the whole file, say so.
 8. If the tool offers a ready-made run (`recipe`) for a new document of this

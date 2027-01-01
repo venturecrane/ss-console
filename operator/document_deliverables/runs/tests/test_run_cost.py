@@ -69,7 +69,7 @@ def test_a_consult_on_a_subscription_reserves_nothing_and_settles_at_zero(rt: Ru
     assert got["settled"] == 0 and got["usage"][NOTIONAL] == 400_000  # information only
     # Nothing reserved, still bounded: the consult's own ceiling is its program's budget.
     assert worker.limits == [{"max_cost_micros": 0, "timeout_s": 60, "budget_micros": CONSULT_CEILING}]
-    assert second.need(rt, rt.store.conn, run) == 0  # a consult on a subscription needs no room of the job
+    assert second.need(rt, rt.store.conn, run) == 0  # a consult on a subscription needs no room of the task
 
 
 def test_a_consult_on_a_metered_key_settles_what_it_reported(rt: Runtime) -> None:

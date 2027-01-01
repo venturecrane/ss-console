@@ -30,7 +30,7 @@ DATE_PREP_EVENTS: dict[str, dict] = {
         "location": "Department 3",
     },
     # Added 2026-09-28 (second fresh date): proves a yes to "finalize the
-    # witness list" runs that job, not the binder, and that a yes to a confirm
+    # witness list" runs that task, not the binder, and that a yes to a confirm
     # question is the confirmation. 2026-PI-107 has no open task and no other
     # date in the window. Stored as local time; the brief must say 8:30 a.m., Dept 14.
     "final-status-conference-alvarez-draper": {

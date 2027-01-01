@@ -1,5 +1,5 @@
-"""A litigation job's scope: the shapes the broker queues, normalized, and the
-one key per distinct scope that keeps two jobs for the same people from
+"""A litigation task's scope: the shapes the broker queues, normalized, and the
+one key per distinct scope that keeps two tasks for the same people from
 running at once; and a turn's named people, checked against the firm's rosters
 (``named_scope``).
 
@@ -150,7 +150,7 @@ def named_scope(scope_in: Any, firm: dict[str, Any] | None, requester: str = "")
 
 
 def scope_key(scope: dict[str, Any]) -> str:
-    """One string per distinct scope, so a job underway for one scope never
+    """One string per distinct scope, so a task underway for one scope never
     blocks a different one: ``all``; ``staff:<ids>`` (attorneys, the key every
     earlier row carries); ``paralegal:<ids>``; ``staff:<ids>|paralegal:<ids>``;
     ``people:<names>`` and/or ``me:<requester>`` (any staff role, 2026-10-24)."""

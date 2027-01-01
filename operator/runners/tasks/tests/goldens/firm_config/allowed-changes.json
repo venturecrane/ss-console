@@ -309,7 +309,9 @@
     "mutations.variants.pre_suit.valediction :: wrong_type.problems",
     "validate.problems",
     "mutations.inputs :: missing.problems",
-    "mutations.inputs :: missing.problems.0"
+    "mutations.inputs :: missing.problems.0",
+    "load.variant.raises",
+    "load.variant_name.raises"
   ],
   "demand/boxed_by_attorney": [
     "cli.fixture.exit",
@@ -618,14 +620,23 @@
     "mutations.variants.pre_suit.skeleton :: wrong_type.problems",
     "validate.problems",
     "mutations.inputs :: missing.problems",
-    "mutations.inputs :: missing.problems.0"
+    "mutations.inputs :: missing.problems.0",
+    "load.variant.raises",
+    "load.variant_name.raises"
   ],
-  "demand/kit": ["mutations.inputs :: missing.problems", "mutations.inputs :: missing.problems.0"],
+  "demand/kit": [
+    "mutations.inputs :: missing.problems",
+    "mutations.inputs :: missing.problems.0",
+    "load.variant.raises",
+    "load.variant_name.raises"
+  ],
   "demand/numbered": [
     "mutations.formats.numbered.pre_suit.layout :: blank.problems.1",
     "mutations.formats.numbered.pre_suit.layout :: wrong_type.problems.1",
     "mutations.inputs :: missing.problems",
-    "mutations.inputs :: missing.problems.0"
+    "mutations.inputs :: missing.problems.0",
+    "load.variant.raises",
+    "load.variant_name.raises"
   ],
   "drafting/kit": [
     "mutations.inputs :: missing.problems",
@@ -637,7 +648,8 @@
     "load.admin_pages",
     "load.visits",
     "load.visit_writer",
-    "load.per_job_cap_usd"
+    "load.per_job_cap_usd",
+    "mutations.budget.monthly_budget_usd :: blank.problems.1"
   ],
   "records/kit": ["<file>"]
 }

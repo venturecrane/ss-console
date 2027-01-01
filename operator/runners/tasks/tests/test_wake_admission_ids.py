@@ -1,11 +1,11 @@
-"""Every distinct DELIVER wake a job writes is admitted under its own id.
+"""Every distinct DELIVER wake a task writes is admitted under its own id.
 
-The 2026-11-03 drafting job on the A&P seat: attempt 1 ended failed and its
-wake was admitted as ``drafting-<job>``. SMD resumed it, attempt 2 delivered,
+The 2026-11-03 drafting task on the A&P seat: attempt 1 ended failed and its
+wake was admitted as ``drafting-<task>``. SMD resumed it, attempt 2 delivered,
 and its wake (new text) was posted under the SAME id. The gateway's durable
 admission refuses a known id carrying different text (``admission_conflict``,
 503), so all five posts failed, ``wake_lost`` paged, and the attorney's reply
-went out only after a hand ``jobs rewake``.
+went out only after a hand ``tasks rewake``.
 
 The gate below models that admission: the same id with the same text is a
 duplicate (202, not run again); the same id with other text is refused.
@@ -77,9 +77,9 @@ class _AdmissionGate:
 
 def _failed_then_resumed_and_delivered(tmp_path):
     """Since 2026-11-06 a failed chronology pages SMD once and posts no wake
-    (the firm is told nothing). A job that failed on an OLDER image did post
+    (the firm is told nothing). A task that failed on an OLDER image did post
     one, under the bare id, so the gate starts with that admission on record:
-    the resumed job's delivered wake must still be admitted beside it."""
+    the resumed task's delivered wake must still be admitted beside it."""
     gate = _AdmissionGate()
     d, broker = _wake_daemon(tmp_path, gate.url, script=FAIL_THEN_DELIVER)
     _submit(d, broker, "01A")
@@ -148,10 +148,10 @@ def test_a_rewake_of_the_second_wake_does_not_collide_with_the_first(tmp_path):
 @pytest.mark.parametrize(
     "state, seq",
     [
-        ({}, 1),  # a new job: its first wake keeps the bare id
+        ({}, 1),  # a new task: its first wake keeps the bare id
         ({"resumes": 1}, 2),  # resumed before the count existed: its first wake went bare
         ({"delivered_by": "smd", "attempts": 1}, 2),  # SMD's record over a run that failed
-        ({"delivered_by": "smd"}, 1),  # a note job: never ran, its one wake
+        ({"delivered_by": "smd"}, 1),  # a note task: never ran, its one wake
         ({"wake_seq": 3, "resumes": 9}, 4),  # the count wins once it exists
     ],
 )
@@ -163,7 +163,7 @@ def test_a_wake_is_numbered_past_every_wake_the_task_already_posted(state, seq):
 
 def test_every_waking_work_kind_posts_through_the_numbered_dispatch():
     """drafting, demand, negotiation, litigation and the
-    chronology lane all wake through ``Daemon._dispatch_wakes``."""
+    chronology kind of work all wake through ``Daemon._dispatch_wakes``."""
     from tasks.demand_work_kind import DemandWorkKind
     from tasks.drafting_work_kind import DraftingWorkKind
     from tasks.litigation_work_kind import LitigationWorkKind

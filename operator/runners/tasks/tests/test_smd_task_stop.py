@@ -1,6 +1,6 @@
-"""SMD's job stop (``smd_stop.py``, ``python -m tasks.stop``) on every lane.
+"""SMD's task stop (``smd_stop.py``, ``python -m tasks.stop``) on every kind of work.
 
-2026-11-04: a duplicate A&P drafting job spent $56.64 at about a dollar a
+2026-11-04: a duplicate A&P drafting task spent $56.64 at about a dollar a
 minute and could not be stopped. The only stop was the Machine's, read between
 stages, and the drafting finish has none inside it; and that stop means "resume
 me on the next boot". Each test here fails on the code before this change:
@@ -8,10 +8,10 @@ me on the next boot". Each test here fails on the code before this change:
 * a stop requested mid-finish lands before the next model call, and nothing
   is filed;
 * a child that never reaches a checkpoint is terminated within the grace;
-* the job ends ``stopped_by_smd``: ``failed`` in the ledger with the reason,
+* the task ends ``stopped_by_smd``: ``failed`` in the ledger with the reason,
   no DELIVER wake, and the daemon never runs it again (not on the next tick,
   not on a seat restart);
-* a Machine stop still leaves the job claimed for the next boot (unchanged);
+* a Machine stop still leaves the task claimed for the next boot (unchanged);
 * only root can ask.
 """
 
@@ -88,8 +88,8 @@ def test_smd_stop_wins_over_a_machine_stop_landing_at_the_same_time(tmp_path, ma
 
 @cut_t.WORK_KINDS
 def test_a_seat_restart_before_the_stop_was_recorded_never_starts_the_task(tmp_path, make):
-    """The stop was asked; the seat restarted before the lane recorded it. The
-    job is still claimed and running in daemon.json, so the next boot would
+    """The stop was asked; the seat restarted before the kind of work recorded it. The
+    task is still claimed and running in daemon.json, so the next boot would
     resume it; it must be recorded stopped without a child ever starting."""
     work_kind, client, submit, _skill = make(tmp_path)
     jid = submit()
@@ -174,7 +174,7 @@ def test_no_batch_is_submitted_once_smd_stops_the_task(tmp_path):
 
 def test_the_doorway_ignores_a_machine_stop(tmp_path):
     """A Machine stop keeps its own checkpoints (stage boundaries): a seat
-    restart drains a job as it did before, it is not cut mid-stage."""
+    restart drains a task as it did before, it is not cut mid-stage."""
     d, c = _doorway(tmp_path, [])
     stop_request.arm(tmp_path)
     (tmp_path / stop_request.NAME).write_text("1")
@@ -246,9 +246,9 @@ def test_the_cli_on_a_failed_task_withdraws_its_pending_resume(tmp_path, capsys)
 
 @pytest.mark.parametrize("state", ["stopped_by_smd", "running"])
 def test_a_stop_withdraws_a_pending_resume_in_every_state(tmp_path, capsys, state):
-    """A resume now sets a stopped job back to failed, so a resume marker left
-    behind by a stop would run the job the stop meant to end: a resume asked
-    for a stopped job and then a stop again, or a resume written while the job
+    """A resume now sets a stopped task back to failed, so a resume marker left
+    behind by a stop would run the task the stop meant to end: a resume asked
+    for a stopped task and then a stop again, or a resume written while the task
     ran and then a stop (bug review of the resume fix, 2026-11-21)."""
     _task(tmp_path, state=state)
     q = tmp_path / "run" / "drafting-queue"
@@ -272,5 +272,5 @@ def test_the_cli_knows_every_work_kind_that_runs_a_child():
 
     names = {n.removesuffix("_work_kind") for n in work_kind_modules.WORK_KINDS} - {
         "note"
-    }  # the note lane runs no child
+    }  # the note kind runs no child
     assert names == set(stop.WORK_KINDS)

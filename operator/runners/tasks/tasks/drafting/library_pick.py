@@ -1,7 +1,7 @@
-"""Which Word file a drafted document is made in: the drafting job's one caller
+"""Which Word file a drafted document is made in: the drafting task's one caller
 of the library resolver (design 2026-11-06, piece 2).
 
-The drafting job lays a document only in the firm's own Word file for its
+The drafting task lays a document only in the firm's own Word file for its
 class: one its pinned inputs name (``format.firm_bases``, a "marked" file laid
 by ``base_lay`` through the class's plan, or a "styles" file the renderer opens)
 or one accepted in its library. Never SMD's starter (2026-12-03). This module
@@ -9,7 +9,7 @@ asks the resolver first, with the class and the matter's responsible attorney:
 
 * ``none_accepted``: the pinned firm base, and never SMD's starter: a class
   with no pin (or, on the placing path, only a marked one), or whose pin is the
-  starter or made from it (by the starter's own marks, ``_starter``), stops the job,
+  starter or made from it (by the starter's own marks, ``_starter``), stops the task,
   ``no_firm_exemplar``. :func:`refusal` is the one rule: ``exemplar_gate.py``
   asks it before any spend, and :func:`pick_base` asks it of the file chosen,
   so every file refused here was refused at the gate first. A pin whose
@@ -20,11 +20,11 @@ asks the resolver first, with the class and the matter's responsible attorney:
   the starter (``render.render(base=...)``); a pinned firm base is not used.
 * ``resolved``, a "marked" file: it goes where the pinned firm base goes today
   (``base_lay.lay_out``'s ``held``), for a class that has a plan for one; on a
-  class with no plan, or on the placing path (which lays no firm base), the job
+  class with no plan, or on the placing path (which lays no firm base), the task
   stops.
 * ``resolved``, any other contract, and every other answer (``cannot_look``,
-  ``integrity_failure``, ``version_unavailable``, ``copy_missing``, ``refused``): the job stops
-  (``firm_base_unfit``, the code the lane already stops with for a firm file it
+  ``integrity_failure``, ``version_unavailable``, ``copy_missing``, ``refused``): the task stops
+  (``firm_base_unfit``, the code the kind of work already stops with for a firm file it
   cannot use: failed, resumable, no client message, SMD alerted), with the
   resolver's reason. Never the pinned file or the starter in its place. An
   accepted file that is the starter or made from it (its kept copy read, what
@@ -32,13 +32,13 @@ asks the resolver first, with the class and the matter's responsible attorney:
 
 The accepted bytes come from the seat's own kept copy (``copies_dir``); the
 library is asked only whether a newer version exists. When one does, it is the
-firm's own save, and ``jobs/library_edit`` decides in code whether this draft
+firm's own save, and ``tasks/library_edit`` decides in code whether this draft
 is made in it (design piece 4); the record's ``firm_edit`` says what it decided.
 
 While both an accepted file and a pinned base exist for the class, the
 accepted file wins and the record names the pin it replaced. The record is
-``library-resolution.json`` in the job's data folder. The answer is asked once
-per job run and kept on the run, so every unit of a job is made in one file.
+``library-resolution.json`` in the task's data folder. The answer is asked once
+per task run and kept on the run, so every unit of a task is made in one file.
 """
 
 from __future__ import annotations
@@ -97,7 +97,7 @@ _RANKED = "_library_ranked"
 class DraftBase:
     """What the document is made in: ``styles`` for the renderer, or ``held``
     (path, source) for the class's firm-base plan; never neither (no starter).
-    ``edit``: the record's ``firm_edit`` block when this job met a firm's save,
+    ``edit``: the record's ``firm_edit`` block when this task met a firm's save,
     and ``replaced``, the accepted copy that save replaces (piece 4).
     ``rules`` and ``precedence``: set by :func:`ranked` (piece 5)."""
 
@@ -127,9 +127,9 @@ def _reader(run: Any) -> dict[str, Any]:
 def matter_attorney_or_stop(run: Any) -> Attorney | None:
     """The matter's responsible attorney, checked against the firm's roster when
     one is installed (``caller.matter_attorney``). Someone the roster does not
-    list as an attorney holds the job (``attorney_not_rostered``, the firm is
+    list as an attorney holds the task (``attorney_not_rostered``, the firm is
     told); a roster that cannot be read fails it for SMD (``roster_unreadable``).
-    Either way the record says nothing was started. The job asks this once
+    Either way the record says nothing was started. The task asks this once
     right after the matter's facts are read, before anything is paid
     (``run._walk``), and the resolver's caller asks it again at render."""
     p = run.data / "facts.json"
@@ -189,12 +189,12 @@ def _no_file(run: Any, res: Resolution, why: str, tail: str) -> tuple[Resolution
 
 
 def refusal(run: Any, res: Resolution, *, marked_ok: bool, tail: str) -> tuple[Resolution, DraftingFailed] | None:
-    """Why this job cannot be made in the file the resolver answered, as (the
+    """Why this task cannot be made in the file the resolver answered, as (the
     record's resolution, the failure), or None when it can. One rule for the
     gate before any spend (``exemplar_gate.require``) and for the file chosen
     at render (:func:`pick_base`): a class with no file of the firm's, or whose
     only file is SMD's starter (or a copy of it), is ``no_firm_exemplar``; an
-    accepted file the job cannot read or use is ``firm_base_unfit``. ``tail``
+    accepted file the task cannot read or use is ``firm_base_unfit``. ``tail``
     says what was done before the stop, true where it is raised."""
     from .base_lay import PLANS
 
@@ -217,14 +217,14 @@ def refusal(run: Any, res: Resolution, *, marked_ok: bool, tail: str) -> tuple[R
     why = (
         "this class has no plan for a marked file"
         if f.contract == MARKED
-        else "the drafting job reads only styles or marked files"
+        else "the drafting task reads only styles or marked files"
     )
     bad = replace_status(res, REFUSED, f"the accepted file is a {f.contract} file; {why}")
     return bad, unfit(f"the firm's document library cannot give this document's file ({bad.status}: {bad.reason})")
 
 
 def ask(run: Any, attorney: Attorney | None, store: Any = None) -> Resolution:
-    """The resolver's answer for this job's class: the seat's installed ledger,
+    """The resolver's answer for this task's class: the seat's installed ledger,
     its kept copies, the matter's attorney (the library is asked only whether
     an accepted file has a newer version; nothing is paid)."""
     spec = _spec_dir()
@@ -241,7 +241,7 @@ def stop_if_refused(run: Any, res: Resolution, *, marked_ok: bool, tail: str) ->
 
 
 def _accepted(run: Any, res: Resolution) -> DraftBase:
-    """The accepted file :func:`refusal` passed, as the job's base."""
+    """The accepted file :func:`refusal` passed, as the task's base."""
     f, data = res.file, res.data
     assert f is not None and data is not None  # refusal() passed it
     if f.contract == STYLES:
@@ -266,7 +266,7 @@ AT_RENDER = "nothing was filed"
 
 
 def pick_base(run: Any, *, marked_ok: bool = True) -> DraftBase:
-    """The file this job's document is made in. ``marked_ok`` is False on the
+    """The file this task's document is made in. ``marked_ok`` is False on the
     placing path, which lays no firm base. Raises ``DraftingFailed``."""
     kept = getattr(run, _MEMO, None)
     if kept is not None:
@@ -301,7 +301,7 @@ def ranked(run: Any) -> tuple[dict[str, Any], str, DraftBase]:
     """``(format, paper, the file)`` the document is laid and checked by: the
     file from :func:`pick_base`, and the order of precedence decided for it
     (``layout_precedence``). With nothing accepted, the firm's format and the
-    rules as they are, and the record untouched. Decided once per job run; the
+    rules as they are, and the record untouched. Decided once per task run; the
     record beside the document gains ``layout_precedence``."""
     from . import layout_facts, layout_into_library, layout_precedence
 

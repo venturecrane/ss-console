@@ -33,11 +33,11 @@ WHO IS WRITING. Decided from the process, never from anything the model sends:
 * anyone else: ``SMD_DIRECT_WRITE_ACTOR`` must name them. ``seat-probe.sh``
   sets it for every script it runs, and the boot/connect webhook reconciler sets
   its own. A process with neither is refused;
-* the jobs runner is exempt when BOTH hold: it runs as the ``jobs``
-  uid AND the daemon stamped ``TASKS_DAEMON_TASK_ID`` on the job. It cannot
-  reach the broker socket by design, and its daemon records each job as
+* the task runner is exempt when BOTH hold: it runs as the ``tasks``
+  uid AND the daemon stamped ``TASKS_DAEMON_TASK_ID`` on the task. It cannot
+  reach the broker socket by design, and its daemon records each task as
   ``MEDCHRON_TASK_*`` rows (a delivery names the folder and every file). A person
-  running as jobs by hand has no marker and is treated like anyone else.
+  running as tasks by hand has no marker and is treated like anyone else.
 
 OFF A SEAT (no ``SMD_AUDIT_BROKER_SOCKET`` and no socket at the seat's fixed
 path: tests, local development) nothing is recorded and nothing is refused. The firm's credentials live only on the seat's
@@ -64,8 +64,8 @@ ACTOR_ENV = "SMD_DIRECT_WRITE_ACTOR"
 VERB = "smokeball_write_append"
 ACTION_TYPE = "SMOKEBALL_WRITE"
 #: The chronology runner's own uid, exempt ONLY when the daemon launched this
-#: job (it stamps JOBS_JOB_MARKER_ENV in the job's filtered environment,
-#: operator/runners/tasks/tasks/daemon.py). A person running as jobs by
+#: task (it stamps JOBS_JOB_MARKER_ENV in the task's filtered environment,
+#: operator/runners/tasks/tasks/daemon.py). A person running as tasks by
 #: hand has no marker and must name themselves like anyone else.
 EXEMPT_USER = "tasks"
 TASKS_TASK_MARKER_ENV = "TASKS_DAEMON_TASK_ID"
@@ -79,8 +79,8 @@ class WriteNotRecorded(RuntimeError):
     """The audit row for this write could not be written, so the write was not sent."""
 
 
-#: Set by the jobs daemon on a PROOF RUN's child only (runners/tasks/
-#: tasks/proof_mode.py): the lane's real pipeline on a real matter, which
+#: Set by the tasks daemon on a PROOF RUN's child only (runners/tasks/
+#: tasks/proof_mode.py): the kind's real pipeline on a real matter, which
 #: must reach no firm record. Checked here, below every runner, so a runner
 #: that forgets its own stop still cannot write.
 PROOF_RUN_ENV = "TASKS_PROOF_RUN"
@@ -126,7 +126,7 @@ def refuse_paused_write(method: str, path: str) -> None:
     Asked once for each save, before its first request, and never again within it: a file whose record is made still
     gets its bytes, so a pause leaves no empty record and no second file. Only a writer named by ``ACTOR_ENV`` is
     asked (the firm's workspace, a person on the seat, the webhook reconciler). The Operator's own turns are held in
-    the gateway, and a seat job's child by its daemon before it starts, whose uid cannot read the stop file."""
+    the gateway, and a seat task's child by its daemon before it starts, whose uid cannot read the stop file."""
     if method.upper() in _READ_METHODS or not os.environ.get(ACTOR_ENV, "").strip():
         return
     if _exempt() or _is_operator():

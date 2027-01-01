@@ -100,7 +100,7 @@ def test_a_fault_after_a_send_with_no_lookup_records_the_send(tmp_path: Path, mo
 def test_finish_requeues_only_what_is_still_on_its_way(
     tmp_path: Path, monkeypatch: Any, states: tuple[str, ...], expected: str
 ) -> None:
-    """The livelock: an unknown act used to requeue the job every tick, forever."""
+    """The livelock: an unknown act used to requeue the task every tick, forever."""
     rt = make_runtime(tmp_path)
     task_id = submit(rt, "quick_answer", {"question": "q"})
     for i, state in enumerate(states):

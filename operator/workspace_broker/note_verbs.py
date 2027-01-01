@@ -4,7 +4,7 @@ something, in her own thread, in words SMD approved.
 WHY (2026-10-15). The Operator filed a document on SMD's request and could not
 tell the colleague who asked: a turn an inbound email opened may answer only
 its sender, and the only SMD-initiated way for the Operator to speak was a
-job's completion wake. Since 2026-12-12 a note is recorded and sent by the broker
+task's completion wake. Since 2026-12-12 a note is recorded and sent by the broker
 itself in one root call (``note_send.py``), which binds ``note_job``
 (``reply_binding.py``) and sends the recorded words, verbatim, as a reply on the
 colleague's email, copying that email's vetted participants
@@ -53,8 +53,8 @@ date in the note is then vouched for by the email OR by one of those texts,
 and by nothing else: never the matter's other files. The preview judges the
 texts as given, so the note is checked before anything is filed; the shas are
 bound into the digest; and ``note_send`` refuses unless every sha is on a
-delivery made for a request in the answered email's thread, a seat job's or a
-handed-over request's (``note_filed.unproven``), so only a document actually filed for this
+delivery made for a request in the answered email's thread, a seat task's or a
+handed request's (``note_filed.unproven``), so only a document actually filed for this
 thread, and recorded, ever vouches. A note with no ``filed`` is judged exactly
 as before.
 
@@ -421,7 +421,7 @@ def preview_verb(
         return {"ok": True, "accepted": True, **p, **for_send(broker, p)}
     existing = ledger(broker).find(p["request_ref"], p["text"], _ledger_subject(p))
     if existing:
-        return _refusal(f"{_already(p)} as note job {existing}", task_id=existing)
+        return _refusal(f"{_already(p)} as note task {existing}", task_id=existing)
     return {"ok": True, "accepted": True, **p}
 
 

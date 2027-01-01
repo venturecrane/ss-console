@@ -1,11 +1,11 @@
-"""Whether the firm's workspace takes a kind of job on this seat (2026-12-07).
+"""Whether the firm's workspace takes a kind of task on this seat (2026-12-07).
 
-THE SEAT'S SWITCH, READ HERE TOO. A kind the firm's own workspace finishes (the work
-runner, ``operator/document_deliverables/runs``) is switched on for a seat by closing the seat's
-own route for it: its lane-proof is revoked with ``taken_by: workrunner``, in the
+THE SEAT'S SWITCH, READ HERE TOO. A kind the firm's own workspace finishes
+(``operator/document_deliverables/runs``) is switched on for a seat by closing the seat's
+own route for it: its kind proof is revoked with ``taken_by: workrunner``, in the
 authored ``kind-proofs.yaml`` or as the last ``jobs lane-proof revoke --taken-by
 workrunner`` event in ``kind-proofs.runtime.json``. The runner's gate
-(``runners/tasks/tasks/work_kind_proof.py``, ``Proofs.revocation``) then holds a job of
+(``runners/tasks/tasks/work_kind_proof.py``, ``Proofs.revocation``) then holds a task of
 that kind unrun, and the request card says the workspace takes it
 (``hermes-smd-overlay/shared/work_kind_proofs.py``). The broker reads the same two
 root-owned files the same way, so a rule that hands a request to SMD by hand can
@@ -91,7 +91,7 @@ def taken_by_workspace(key: str) -> bool:
 
 
 def authored_list(key: str) -> list[str]:
-    """A top-level list in the seat's authored ``kind-proofs.yaml`` (the hand-over switch,
+    """A top-level list in the seat's authored ``kind-proofs.yaml`` (the switch for handing requests,
     ``handed_reasons``, workspace_broker/handed.py), as strings; [] when absent or unreadable."""
     try:
         import yaml

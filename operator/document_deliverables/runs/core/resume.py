@@ -3,7 +3,7 @@
 Until then a run that met its account's usage limit, ran out of time or budget, or was killed with the runner,
 was started again from nothing: its out folder was emptied (core/work.py ``_folder``; the worker's account
 loop, document_deliverables/support/worker_cli.py), and the next run paid again for every turn the first had already
-made. Now what it had written is kept beside the job's work folders, keyed by the run's step, call key and
+made. Now what it had written is kept beside the task's work folders, keyed by the run's step, call key and
 request (``key_of``: the same brief and the same inputs; a retry's own idem key differs, spend.py
 ``_try_hash``), and the next run of that request starts with it in
 its out folder and a note that says so (``NOTE``). A run that comes back as its key's answer, any other way,
@@ -30,7 +30,7 @@ NOTE = RESUME_NOTE
 
 
 def key_of(idem_key: str, request: dict[str, Any]) -> str:
-    """What a run goes on from is keyed by: its job, generation, step and call key (the idem key's first four
+    """What a run goes on from is keyed by: its task, generation, step and call key (the idem key's first four
     parts) and its request, never the try (a run asked again after a usage limit has its own idem key)."""
     canonical = json.dumps(request, sort_keys=True, separators=(",", ":"), default=str)
     return ":".join(idem_key.split(":")[:4]) + ":" + hashlib.sha256(canonical.encode()).hexdigest()

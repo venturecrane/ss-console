@@ -1,7 +1,7 @@
-"""The negotiation watch's slot taken by the firm's workspace: which seat rows make one the work runner's
+"""The negotiation watch's slot taken by the firm's workspace: which seat rows make one the workspace's
 (candidates.py, ``NEGOTIATION``), and one slot claim per workspace (ops-coordinator-take ONE_AT_A_TIME).
 
-A workspace that does not list ``negotiation_offers`` is offered nothing for the lane, whatever its seat's
+A workspace that does not list ``negotiation_offers`` is offered nothing for the kind of work, whatever its seat's
 rows say. Every row here is made up."""
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ KIND = "negotiation_offers"
 HOLD = "lane_unproven: negotiation-watch"
 TAKEN = "workrunner: taken by the firm's workspace (negotiation-watch)"
 
-WAIT = "01HNWWWWWWWWWWWWWWWWWWWWWW"  # held unrun on the seat: its lane proof revoked
+WAIT = "01HNWWWWWWWWWWWWWWWWWWWWWW"  # held unrun on the seat: its kind proof revoked
 MINE = "01HNMMMMMMMMMMMMMMMMMMMMMM"  # already the workspace's: RUNNING with a workrunner reason
 OLD = "01HNKKKKKKKKKKKKKKKKKKKKKK"  # run by the old route
 DONE = "01HNDDDDDDDDDDDDDDDDDDDDDD"  # delivered by the old route
@@ -39,7 +39,7 @@ def _submitted(ts: str, task: str) -> dict[str, object]:
 
 
 def _state(ts: str, row: str, task: str, reason: str | None) -> dict[str, object]:
-    """A record of the job's state (negotiation_verbs ``_record``): it carries ``state`` and ``reason``."""
+    """A record of the task's state (negotiation_verbs ``_record``): it carries ``state`` and ``reason``."""
     return _n(ts, row, task, state=row.lower(), reason=reason, cents=0, stage=None, notices=0)
 
 

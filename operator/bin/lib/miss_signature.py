@@ -5,11 +5,11 @@ delivered and corrected, none clean. Each miss was found by a person reading a
 day of ledger rows, and causes called fixed came back. The loop that catches
 that by code is ``operator/bin/miss-collect.py``; this module is its unit.
 
-THE CAUSE IS THE SIGNATURE: (lane, kind, event, stage, code, sub). There is no
+THE CAUSE IS THE SIGNATURE: (kind of work, kind, event, stage, code, sub). There is no
 mapping from a signature to a hand-named cause, and no model anywhere. Where
 one code covers several different causes (``audit_unrepaired`` covers four
 repair-guard refusals and three hold rules; ``stopped_by_smd`` covers every
-reason a person stops a job), the stopping site emits a SUB-CODE from the
+reason a person stops a task), the stopping site emits a SUB-CODE from the
 closed registry in ``operator/contracts/miss-signatures.yaml``. A sub the
 registry does not hold for that code is dropped (the signature then reads
 ``x`` there), never kept: the registry is the whole vocabulary.
@@ -22,11 +22,11 @@ A FIX names its signature: the commit carries the line ``Miss-fixed: <slug>``
 finds the newest such commit on main (:func:`fix_commit`). Nobody types a
 ``fixed_in``.
 
-ON THE SEAT. A release id is ``img:<commit>`` and, when a jobs bundle is
+ON THE SEAT. A release id is ``img:<commit>`` and, when a tasks bundle is
 mounted, ``+jobs:<yyyymmddHHMM>-<commit[:8]>`` (``scripts/ci-publish-bundle.sh``
 line 49 builds the version from the bundle's own commit, so it resolves). A
 fix is on the seat when it is an ancestor of the image commit, or when every
-path it changed is a jobs bundle path (``.github/operator-bundle-paths.txt``)
+path it changed is a tasks bundle path (``.github/operator-bundle-paths.txt``)
 and it is an ancestor of the bundle commit. ``unknown`` is never read as
 "older" or "newer": :func:`contains` answers None.
 """
@@ -55,8 +55,8 @@ FIX_TRAILER = "Miss-fixed:"
 NEW_SUB = "new"
 #: The code of a reason that opens with no code (``run_record.code_of``).
 UNCODED = "uncoded"
-#: The ``codes`` key whose codes any lane may end with (the shared daemon,
-#: limits, proof watch and verdict plumbing every lane runs on).
+#: The ``codes`` key whose codes any kind of work may end with (the shared daemon,
+#: limits, proof watch and verdict plumbing every kind of work runs on).
 ANY_WORK_KIND = "any"
 
 TOKEN = {
@@ -128,7 +128,7 @@ class Registry:
         return v if v and v in self.sub_codes.get(code, frozenset()) else ""
 
     def known(self, work_kind: str, code: str, sub: str = "") -> bool:
-        """A KNOWN cause: its code is listed for its lane or is a sub-coded code,
+        """A KNOWN cause: its code is listed for its kind of work or is a sub-coded code,
         and the classifier did not call it new. Anything else is a NEW CAUSE.
         ``uncoded`` is never known: a reason with no leading code is a plain
         sentence no site has named, which is exactly a new cause (review r30 M3)."""
@@ -145,7 +145,7 @@ class Registry:
         return code in self.sub_codes and not sub
 
     def replay_for(self, miss: Miss) -> Optional[dict[str, Any]]:
-        """The registered replay covering the miss's lane, kind and stage, or None."""
+        """The registered replay covering the miss's kind of work, kind and stage, or None."""
         for r in self.replays:
             if r.get("work_kind") != miss.work_kind or r.get("kind") not in ("*", miss.kind):
                 continue
@@ -220,7 +220,7 @@ def _regex(code: Any, pattern: Any) -> re.Pattern[str]:
 
 
 def release_parts(release: str) -> tuple[Optional[str], Optional[str]]:
-    """(image commit, jobs bundle commit prefix), each None when absent."""
+    """(image commit, tasks bundle commit prefix), each None when absent."""
     rel = release or ""
     img = _IMG.match(rel)
     tasks = _TASKS.search(rel)
@@ -236,7 +236,7 @@ def _bundle_globs(path: Path = BUNDLE_PATHS) -> list[str]:
 
 
 def in_bundle(paths: list[str], globs: list[str]) -> bool:
-    """Every path is a jobs bundle path (``dir/**`` or an exact file)."""
+    """Every path is a tasks bundle path (``dir/**`` or an exact file)."""
 
     def one(p: str) -> bool:
         return any(p.startswith(g[:-2]) if g.endswith("/**") else p == g for g in globs)

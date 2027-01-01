@@ -13,7 +13,7 @@ hope; these are the checks that make it a rule:
   request resting on what the file lacks is not a request); no marker is
   empty or of an unknown kind; no skeleton placeholder (``<NAME>``), guidance
   comment or system sentinel survives. The format check reports each as a
-  content finding: one repair pass, then the job fails (``format_check``).
+  content finding: one repair pass, then the task fails (``format_check``).
 * ``document_vocabulary``: the system's own words in a document.
 * ``grammar``: "any YOUR employee".
 """

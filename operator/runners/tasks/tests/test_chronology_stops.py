@@ -12,7 +12,7 @@ THE RULES, each with the mutation that breaks it:
 2. A failure ``settle`` already paged (a delivery without its proof) is not
    paged twice. Mutation: drop the ``paged_before`` comparison.
 3. A held chronology pages under its hold's own code only.
-4. A chronology waiting on its lane's proof run pages ``task_stopped`` once.
+4. A chronology waiting on its kind's proof run pages ``task_stopped`` once.
    Mutation: drop ``medchron`` from ``task_notes.WORK_KINDS``.
 5. A lost wake on a delivered chronology sends nothing in code (a chronology
    is not code-sent) and says nobody was told. Mutation: drop the
@@ -109,7 +109,7 @@ def test_a_resumed_chronology_that_fails_again_pages_again(tmp_path):
 
 
 def test_the_envelope_is_not_read_for_the_page(tmp_path):
-    """The page names the job, its state and its reason, never the envelope's
+    """The page names the task, its state and its reason, never the envelope's
     requester or matter (they ride the ledger row SMD reads)."""
     d, broker, _ = pd._run(tmp_path, _failed_unit(), envelope={**ud._envelope(TASK), "requested_by": "a@example.test"})
     assert "a@example.test" not in json.dumps(_alerts(broker))

@@ -38,7 +38,7 @@
     "wake": {
       "attempts": 0,
       "pending": true,
-      "task": "Run the litigation-status skill's DELIVER mode for litigation job 01KTJ0BX0000000000000000AA.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 12; re-read this run: 3; new flags: 2.\nFolder id: folder-7.\nFiles: workbook (20480 bytes).\nRequested by: admin@firm.example."
+      "task": "Run the litigation-status skill's DELIVER mode for litigation task 01KTJ0BX0000000000000000AA.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 12; re-read this run: 3; new flags: 2.\nFolder id: folder-7.\nFiles: workbook (20480 bytes).\nRequested by: admin@firm.example."
     }
   }
 }

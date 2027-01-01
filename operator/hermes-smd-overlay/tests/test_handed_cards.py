@@ -1,9 +1,9 @@
 """A request handed to the firm's workspace gets its cards (shared/handed_cards.py, 2026-12-23).
 
 The root cause these pin: the request cards read a request's answer from the seat's own REPLY_SENT
-rows and its ending from the seat's lane job tables, and a request the seat hands to the workspace
-has neither, so from the intake hand-over (2026-12-15) it produced no job ending card, and with
-``whole_email`` on (2026-12-23) no card at all. The cards now come from the hand-over row.
+rows and its ending from the seat's kind task tables, and a request the seat hands to the workspace
+has neither, so from the day requests were handed at intake (2026-12-15) it produced no task ending card, and with
+``whole_email`` on (2026-12-23) no card at all. The cards now come from the handed request row.
 
 Every value is invented. The rows are written with the broker's own table statements
 (``workspace_broker/smd_owed.py`` ``CREATE_SQL`` and ``handover.ensure``), so a column the broker
@@ -159,7 +159,7 @@ def test_a_handed_request_nobody_picked_up_in_30_minutes_is_a_no_reply(ledger) -
     cards = _by_kind(_decide(ledger, [_request(33)], done={rc.card_key(VID, "handed")}))
     assert set(cards) == {"handed_waiting"}
     assert cards["handed_waiting"]["handed"]["claimed"] is False
-    # 29 minutes after the hand-over: not yet.
+    # 29 minutes after it was handed: not yet.
     assert (
         _decide(
             ledger,
@@ -211,7 +211,7 @@ def test_a_row_back_with_smd_is_carded_could_not(ledger) -> None:
 def test_variation_a_no_reply_hand_over_of_a_plain_question_and_an_email_added_to_it(
     ledger,
 ) -> None:
-    """Not built from the intake case: the 30-minute alarm handed a plain question (no lane), and a
+    """Not built from the intake case: the 30-minute alarm handed a plain question (no kind of work), and a
     second email in the thread was added to its row. Both are carded handed; both end with the one
     reply, which answered the first email only."""
     second = _request(
@@ -241,7 +241,9 @@ def test_variation_a_no_reply_hand_over_of_a_plain_question_and_an_email_added_t
     ]
     added = [c for c in cards if c["subject"] == "Invented follow-up" and c["kind"] == "handed"][0]
     assert added["handed"]["added"] is True and added["handed"]["reason"] == "no_reply"
-    assert all(c["task"] is None for c in cards)  # no lane: the lane table counts nothing for it
+    assert all(
+        c["task"] is None for c in cards
+    )  # no kind of work: the kind table counts nothing for it
     assert all(c["handed"]["reply_sent"] for c in cards if c["kind"] == "handed_done")
 
 
@@ -265,7 +267,7 @@ def test_a_row_the_seat_answered_itself_holds_nothing(ledger) -> None:
 
 
 def test_a_row_older_than_the_window_is_not_carded_on_release(ledger) -> None:
-    """Both its hand-over and its ending are older than the window: nothing is mailed at release."""
+    """Both its handing and its ending are older than the window: nothing is mailed at release."""
     window = hc.WINDOW.total_seconds() / 60
     _row(ledger, opened_ago=window + 70, closed_ago=window + 5, closed_why="handed_delivered")
     _bound_reply(ledger, window + 4)
@@ -334,7 +336,7 @@ def test_the_handed_cards_parse_on_the_console(ledger) -> None:
 
 @pytest.fixture
 def broker(monkeypatch, tmp_path):
-    """One real broker on a seat with the intake hand-over and the whole email on."""
+    """One real broker on a seat that hands at intake, with the whole email on."""
     from workspace_broker.tests import broker_kit
 
     proofs = tmp_path / "proofs"
@@ -362,7 +364,7 @@ def _leg(broker, poster, at: float, store) -> int:
 
 
 def _handed_at_intake(broker, ref: str) -> str:
-    """The row task_intake.hand opens for a gateway's job submit: the same broker call, its id back."""
+    """The row task_intake.hand opens for a gateway's task submit: the same broker call, its id back."""
     assert broker_owed.record(
         broker.audit_db_path,
         None,
@@ -443,7 +445,7 @@ def test_replay_a_handed_request_from_intake_to_delivery_through_the_real_leg(br
 
 
 def test_an_old_row_ending_now_is_carded_without_its_old_handed_card(ledger) -> None:
-    """A staged row can live 72 hours: its ending is carded when it ends, its hand-over is not re-mailed."""
+    """A staged row can live 72 hours: its ending is carded when it ends, its handing is not mailed again."""
     minutes = hc.WINDOW.total_seconds() / 60 + 120
     _row(
         ledger,
@@ -458,7 +460,7 @@ def test_an_old_row_ending_now_is_carded_without_its_old_handed_card(ledger) -> 
 
 def test_an_old_closed_row_still_holds_its_added_email_from_the_seats_no_reply(ledger) -> None:
     """A row past the card window still holds its emails for the request index's whole lookback, so an
-    email added to it never raises the seat's own NO REPLY (and a second hand-over) days later."""
+    email added to it never raises the seat's own NO REPLY (and a second handing) days later."""
     minutes = hc.WINDOW.total_seconds() / 60 + 600
     added = "<handed-added@mail.lawfirm.example>"
     _row(
@@ -489,7 +491,7 @@ def test_the_seat_turn_bound_is_the_brokers() -> None:
 
 
 def test_an_ending_that_delivered_no_task_names_no_task_state(ledger) -> None:
-    """Answered already, nothing asked, covered: the lane table must not count them as deliveries."""
+    """Answered already, nothing asked, covered: the kind table must not count them as deliveries."""
     _row(ledger, opened_ago=50, closed_ago=10, closed_why="handed_already_answered")
     (card,) = _decide(ledger, [_request()], done={rc.card_key(VID, "handed")})
     assert card["kind"] == "handed_done" and card["task"] is None
@@ -607,4 +609,4 @@ def test_a_list_the_workspace_built_is_carded_from_its_row_alone(ledger, state) 
     ledger.conn.commit()
     assert rc.task_done_key(VID, state, 1) in {
         c["card_key"] for c in _decide(ledger, [_request()])
-    }  # a seat job of the same email still cards
+    }  # a seat task of the same email still cards

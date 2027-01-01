@@ -1,10 +1,10 @@
-"""A job waiting on a lane SMD closed on purpose (its proof revoked) is paged for what it
+"""A task waiting on a kind of work SMD closed on purpose (its proof revoked) is paged for what it
 is, never as a proof run to make (2026-12-07, the firm's seat at 12:23 MST: a chronology
-waited on a lane revoked at runtime, and SMD was told the kind had never been proven).
+waited on a kind of work revoked at runtime, and SMD was told the kind had never been proven).
 
 Who takes a closed kind is explicit data on the revocation, never read from its why:
-``taken_by: workrunner`` (the authored ``revoked:`` entry, or ``jobs lane-proof revoke
---taken-by workrunner``) makes the page the work runner's; without it the kind is simply
+``taken_by: workrunner`` (the authored ``revoked:`` entry, or ``tasks lane-proof revoke
+--taken-by workrunner``) makes the page the workspace's; without it the kind is simply
 closed on this seat, and re-opening it is a decision.
 
 The hold itself is unchanged: the same ``task_for_workspace: <key>`` note the ops machine's
@@ -55,8 +55,8 @@ def test_a_runtime_revocation_taken_by_the_work_runner_pages_the_work_runner(wor
 
 
 def test_a_revocation_naming_no_taker_pages_a_closed_kind_never_the_work_runner(work_kind, pages):
-    """A lane revoked for a defect. FALSIFIER: treat every revocation as the work
-    runner's and this page says the firm's workspace takes the job."""
+    """A kind of work revoked for a defect. FALSIFIER: treat every revocation as the work
+    runner's and this page says the firm's workspace takes the task."""
     d, client = work_kind
     _authored(d.run_dir, {KEY: {"evidence": "x"}})
     assert _cli(d.run_dir, "revoke", KEY, why="files to the wrong folder; fix first", by="smd") == 0

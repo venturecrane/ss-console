@@ -80,7 +80,7 @@ _REAL_KINDS: frozenset[str] = frozenset(
     }
 )
 
-# Chronology-package jobs (ss-console #2614): the broker's projection of its
+# Chronology-package tasks (ss-console #2614): the broker's projection of its
 # medchron_tasks ledger. States, counts, cents, the delivery folder id. Never
 # the envelope, never a document (ADR 0052: the console is a management
 # surface). The broker already projects to this set; the gate pins it again so
@@ -102,7 +102,7 @@ _MEDCHRON_TASKS_COLUMNS: tuple[str, ...] = (
     # chronology by it the way the seat's debit does, so a package relaunched
     # three times reads as one debit of its pages on both surfaces.
     "work_digest",
-    # 2026-12-02 (ss-console ``medchron_redo``): the delivered job an SMD redo
+    # 2026-12-02 (ss-console ``medchron_redo``): the delivered task an SMD redo
     # rebuilds, an id only. A redo's pages are never the firm's: the console
     # leaves them out of the cycle's use the way the broker's debit does.
     "redo_of",
@@ -112,7 +112,7 @@ _MEDCHRON_TASKS_COLUMNS: tuple[str, ...] = (
 )
 
 # SMD's page credits against the allowance (2026-10-29), carried beside the
-# jobs in the same ``medchron_tasks`` payload. Counts, times and ids only; the
+# tasks in the same ``medchron_tasks`` payload. Counts, times and ids only; the
 # credit's author and free-text reason stay on the seat. Byte-pinned to the
 # broker's ``medchron_credits.CREDIT_PROJECTION``.
 _MEDCHRON_CREDIT_COLUMNS: tuple[str, ...] = ("id", "created_at", "applies_at", "pages", "task_id")

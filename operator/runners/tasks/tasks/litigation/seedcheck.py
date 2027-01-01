@@ -1,18 +1,18 @@
 """A prior value the gates would refuse is READ AGAIN, never handed to them as-is.
 
-WHY (2026-10-13, A&P job 01M4VKNWGS33KFTWVNQZMMZ4V2). The live Irma list held
+WHY (2026-10-13, A&P task 01M4VKNWGS33KFTWVNQZMMZ4V2). The live Irma list held
 at the gates with 32 "date is the Smokeball save date", 11 "date without
 source", case statuses not normalized or without source, and a past court
 date, while the proof run of the same scope passed. The gates run on every
-matter in scope, and a matter this job does not read reaches them as its
+matter in scope, and a matter this task does not read reaches them as its
 STORED prior. The first prior is the hand-run seed: most of its dates equal
 the file-list date and some carry no source at all. "Save date" is refused
-whenever the job holds no text for the value's source file, which is every
-seed value whose file this job did not fetch. The proof run started from an
+whenever the task holds no text for the value's source file, which is every
+seed value whose file this task did not fetch. The proof run started from an
 empty state, read everything fresh, and passed.
 
-The rule: the gates see only values this job read or values whose source text
-this job holds. At plan time (``gaps``), every prior value is checked against
+The rule: the gates see only values this task read or values whose source text
+this task holds. At plan time (``gaps``), every prior value is checked against
 the gate rules that do not need text:
 
 * **hard**: a rule no document text can satisfy (no source, a source not on
@@ -74,7 +74,7 @@ def _values(m: dict[str, Any]) -> list[tuple[str, str, dict[str, Any]]]:
 
 def gaps(prior: dict[str, Any], files: list[dict[str, Any]], today: dt.date) -> dict[str, Any]:
     """``{"hard": [groups], "soft": {group: [[file_id, date], ...]}}`` for a
-    stored prior against this job's file list."""
+    stored prior against this task's file list."""
     on_matter = {str(f["id"]) for f in files if not f.get("deleted")}
     saved = {str(f["id"]): {str(f.get(k) or "")[:10] for k in ("created", "modified")} for f in files}
     vals = _values(prior)

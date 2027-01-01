@@ -121,7 +121,7 @@ def three_docs() -> list[dict]:
 
 
 def _delivered(jd: Path, kind: str, doc: str, party: str = f"Defendant {DEF}", task: str = "01PRIORJOB") -> None:
-    """An earlier Operator job on the same matter that delivered ``doc`` for one served set."""
+    """An earlier Operator task on the same matter that delivered ``doc`` for one served set."""
     (jd / "job.json").write_text(json.dumps({"matter_id": "m-1"}))
     d = jd.parent / task
     (d / "data").mkdir(parents=True, exist_ok=True)

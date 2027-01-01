@@ -1,12 +1,12 @@
 """Whose paper a matter file is: ours, or the other side's served paper (2026-11-24).
 
-WHY. A response job on a matter file holding our own earlier papers failed
+WHY. A response task on a matter file holding our own earlier papers failed
 ``served_other_set`` naming three files: a served "DIS RFP1", an Operator
 response draft ("Responses to <party> RFP Set One DRAFT <date> by A&P Operator
 Agent") and a corrected response ("<name>_Resp_RFP_CORRECTED_<date>"). Each
 carried the party lines a served set carries and no title in the capitals the
 finder's title list reads, so all three were "a served set of another kind" and
-the whole job was refused.
+the whole task was refused.
 
 :func:`whose` is the ONE place that decides, by code and before any read,
 whether a file is ours or a paper the other side served. The finder calls it
@@ -15,10 +15,10 @@ to call the same function, so a matter-file inventory with provenance grows
 from here rather than from a second copy of these rules.
 
 A paper is ours ONLY on strong evidence (the #4226 review: a real served set
-silently dropped is worse than a held job), first match wins:
+silently dropped is worse than a held task), first match wins:
 
 * ``filed``: our own filing records. A folder the Operator delivered into, a
-  file an earlier Operator job's delivery proof names by id AND sha256
+  file an earlier Operator task's delivery proof names by id AND sha256
   (``Evidence.proven``, the ``DELIVERY_PROVEN`` files), or a document name the
   delivered-drafts ledger names (``Evidence.delivered``).
 * ``stamped``: the Operator's own name stamp, "... by A&P Operator Agent"
@@ -78,7 +78,7 @@ class OurFirm:
 
 @dataclass(frozen=True)
 class Evidence:
-    """What the job knows of our side: our client's names (None: not checked),
+    """What the task knows of our side: our client's names (None: not checked),
     our firm's attorneys, and our own filing records (delivered document names,
     delivery-proven (file id, sha256) pairs)."""
 
@@ -230,9 +230,9 @@ def whose(name: str, folder: str = "", head: str = "", *, ev: Evidence | None = 
     if papers.operator_folder(folder):
         return Whose(OURS, "filed", kind, "in a folder the Operator delivered into", clues)
     if doc_id and sha and (doc_id, sha) in ev.proven:
-        return Whose(OURS, "filed", kind, "a file an earlier Operator job's delivery proof names", clues)
+        return Whose(OURS, "filed", kind, "a file an earlier Operator task's delivery proof names", clues)
     if _stem(name) in {_stem(d) for d in ev.delivered}:
-        return Whose(OURS, "filed", kind, "a document an earlier Operator job delivered", clues)
+        return Whose(OURS, "filed", kind, "a document an earlier Operator task delivered", clues)
     if papers.STAMP.search(" ".join(re.sub(r"_+", " ", name).split())):
         return Whose(OURS, "stamped", kind, "the Operator's own name stamp", clues)
     if _ours_title(head, ext, ev):

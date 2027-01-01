@@ -209,7 +209,7 @@ def _from_image_row(w: World, **over: object) -> None:
 def test_a_later_forward_compatible_release_failing_on_a_moved_seat_halts_without_rollback() -> None:
     """ADR 0103: the seat is on epoch 2 and the release (built after the move) is
     forward-compatible; its rollback image is epoch 1, whose boot would make a
-    fresh empty /opt/data/medchron and run every lane on it.
+    fresh empty /opt/data/medchron and run every kind of work on it.
 
     FALSIFIER: drop the epoch rule from _rollback_refusal (keep only the flag)
     and a second deploy, to the epoch-1 image, appears and the state is rolled_back.
@@ -858,7 +858,7 @@ def test_every_seat_a_run_decided_is_named_for_the_spec_republish(tmp_path, monk
 #
 # On record twice: the marker was cleared in a `finally` before the rollback, and
 # the rollback deploy (and the deploy retry) restarted the seat with no gate, so a
-# job that started in the gap was killed by the rollback.
+# task that started in the gap was killed by the rollback.
 
 _IDLE = {"lanes": [], "children": [], "crons": [], "errors": []}
 _RUNNING = {"lanes": [], "children": [{"file": "child.pid", "pid": "77", "alive": True}], "crons": [], "errors": []}

@@ -51,7 +51,7 @@ PROMPT_KEYS = ("extract", "compose")
 
 @dataclass(frozen=True)
 class Settings:
-    """``ledger``: this job drafts on the evidence path."""
+    """``ledger``: this task drafts on the evidence path."""
 
     ledger: bool
     page_window: int = DEFAULT_WINDOW
@@ -113,7 +113,7 @@ def referenced_paths(data: dict[str, Any]) -> list[tuple[str, str]]:
 
 
 def settings(firm_data: dict[str, Any], cls: str, read: Any = None) -> Settings:
-    """The path this job's class drafts on. ``read(rel)`` reads a pinned
+    """The path this task's class drafts on. ``read(rel)`` reads a pinned
     input (``DraftingFirm.read``); without it the prompt overrides stay None."""
     body = firm_data.get(KEY) or {}
     classes = tuple(body.get("classes") or LEDGER_CLASSES)

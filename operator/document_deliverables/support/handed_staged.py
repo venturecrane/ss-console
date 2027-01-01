@@ -1,6 +1,6 @@
-"""A STAGED hand-over result: the lead's work held on disk, nothing filed and no reply sent, until the finish.
+"""A STAGED handed request result: the lead's work held on disk, nothing filed and no reply sent, until the finish.
 
-Every hand-over row's result is staged (handed_from_worker ``stage_result``, after code's check, result_check):
+Every handed request row's result is staged (handed_from_worker ``stage_result``, after code's check, result_check):
 every filing is HELD the way a dry sitting holds it (dry_sitting.py ``DrySeat``) and the seat's delivery, which
 sends the Operator's one reply, is captured and never called here. The finish (handed_finish.py, reached only
 through finish_from.py) files it.
@@ -11,7 +11,7 @@ a new version's from the file it versions), with its bytes in ``<home>/staged/fi
 resumed finds every filing its doorway already holds a receipt for (``<home>/filed.json``) still held, under
 the same id the receipt names: no counter restarts at 0.
 
-A staged run ends ``staged_for_check`` (the claim ends done; bin/ops-workrunner-run). It leaves, in
+A staged run ends ``staged_for_check`` (the claim ends done; bin/ops-coordinator-run). It leaves, in
 ``<home>/staged/``: ``staged.json`` (the outcome, the matter, every held filing's name, sha256, size and target,
 the record the seat's delivery would be given, and the reply text code would send), ``record.json``,
 ``filed/`` and ``dry-manifest.json`` (``lane: handover``), the finish's inputs (handed_finish.py, reached
@@ -47,7 +47,7 @@ OUT, FINISH_HOME = "staged", "finish"
 STAGED_JSON, HELD_JSON = "staged.json", "held.json"
 #: The id a held new document is given in place of a file id: it names no file on any matter.
 HELD_PREFIX = "staged-"
-#: The seat calls a staged hand-over still makes on the seat: its reads, ending the row could-not (which pages
+#: The seat calls a staged handed request still makes on the seat: its reads, ending the row could-not (which pages
 #: SMD and sends the firm nothing), and marking it staged. Filings are held; the delivery is never sent.
 PASSED = HANDED_READS | {"handover_end", "handover_stage"}
 HELD = frozenset({"file", "file_version"})
@@ -61,7 +61,7 @@ def _digest(*parts: str) -> str:
 
 
 class StagedSeat(DrySeat):
-    """The seat as a staged hand-over sees it: reads, could-not endings and the staged mark go to the seat;
+    """The seat as a staged handed request sees it: reads, could-not endings and the staged mark go to the seat;
     every filing is held on disk under its stable id; the delivery is captured and never sent; any other
     write is refused."""
 
@@ -199,7 +199,7 @@ def would_reply(record: dict[str, Any]) -> str:
 
 
 def finish_command(owed_id: str, seat: StagedSeat, home: Path) -> str:
-    """The one command that files a checked staged hand-over, run as ops on the workspace. It names the checkout's
+    """The one command that files a checked staged handed request, run as ops on the workspace. It names the checkout's
     launcher, which has gone by this name before and since the folders moved: it is kept in the row and read later, on
     whatever commit the checkout is by then."""
     repo = Path(str(getattr(seat.inner, "repo", "") or Path.home() / "dev" / "ss-console"))

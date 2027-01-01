@@ -5,14 +5,14 @@ from the Clock port; the question's words come from the declaration
 (responses.stage_question), the cost question's from the runner. A wait costs
 nothing while it is open: the job holds no slot and no child.
 
-An answer is held in the ``waits`` table, never in the job: ``ctx_answer``
+An answer is held in the ``waits`` table, never in the task: ``ctx_answer``
 reads the newest answered client wait for the code, so the step that asked
 reads exactly what was recorded, after a kill as before one.
 
 The ending helpers (``end_could_not``, ``settle_at_ending``) live here because
-every way a person's silence or refusal ends a job goes through them, help's
+every way a person's silence or refusal ends a task goes through them, help's
 included, so "could not" is told the same way whichever wait ended it, and
-nothing but the ending's own response is ever sent for a job after it ends.
+nothing but the ending's own response is ever sent for a task after it ends.
 
 Every request to a person carries the id of the wait it opens (the question's
 idem key, the approver's ``wait``), and an answer is applied only to the wait
@@ -39,23 +39,23 @@ EXPIRY_REASON = {
     "cost_consent": "cost_declined",
     "approval": "approval_expired",
 }
-# The state a job must be in while each kind of wait is open.
+# The state a task must be in while each kind of wait is open.
 WAIT_STATE = {"client_answer": "waiting_client", "cost_consent": "waiting_client", "approval": "waiting_approval"}
-# Tells that must not go out once a job has ended: their news is no longer true.
+# Tells that must not go out once a task has ended: their news is no longer true.
 STALE_TELLS = ("here_it_is", "need_something")
 
 
-# -- shared by every way a wait or help ends a job ------------------------------------------------
+# -- shared by every way a wait or help ends a task ------------------------------------------------
 
 
 def decl_of(rt: Runtime, row: sqlite3.Row) -> KindDecl | None:
-    """The job's current declaration, or None when its kind is not loadable (the runner's words are used)."""
+    """The task's current declaration, or None when its kind is not loadable (the runner's words are used)."""
     kind = rt.registry.get(str(row["kind"]))
     return None if kind is None else kind.decl
 
 
 def cancel_stale_tells(conn: sqlite3.Connection, task_id: int, *, now: float) -> None:
-    """A "Here it is." or a question not yet attempted is withdrawn when the job ends without it."""
+    """A "Here it is." or a question not yet attempted is withdrawn when the task ends without it."""
     conn.execute(
         "UPDATE effects SET state = 'cancelled', updated_at = ? WHERE job_id = ? AND act = 'tell' "
         "AND state = 'pending' AND attempted = 0 AND verb IN (?, ?)",
@@ -89,7 +89,7 @@ def lookup_of(rt: Runtime, eff: sqlite3.Row) -> bool | None:
 
 
 def settle_at_ending(rt: Runtime, conn: sqlite3.Connection, task_id: int, *, now: float) -> None:
-    """Every effect of the job still on its way is settled once, so nothing goes out after the ending.
+    """Every effect of the task still on its way is settled once, so nothing goes out after the ending.
 
     Never attempted (or held): cancelled. Attempted and unconfirmed: asked of
     the receiver once; found is confirmed, not found is cancelled, and with no
@@ -130,7 +130,7 @@ def end_could_not(
     rt: Runtime, conn: sqlite3.Connection, task_id: int, reason: str, *, now: float, epoch: int | None = None
 ) -> None:
     """Inside the caller's transaction: ``could_not`` with its reason, and the could-not response (D6).
-    Everything else of the job still on its way is settled first (``settle_at_ending``)."""
+    Everything else of the task still on its way is settled first (``settle_at_ending``)."""
     row = store.task(conn, task_id)
     settle_at_ending(rt, conn, task_id, now=now)
     store.transition(conn, task_id, "could_not", "could_not", now=now, epoch=epoch, reason=reason)
@@ -145,7 +145,7 @@ def close_wait(conn: sqlite3.Connection, wait_id: int, state: str, *, now: float
 
 
 def named_wait(conn: sqlite3.Connection, task_id: int, wait_id: int, kind: str) -> sqlite3.Row | None:
-    """The open wait an answer names, if it is this job's and of this kind; any other answers nothing."""
+    """The open wait an answer names, if it is this task's and of this kind; any other answers nothing."""
     return conn.execute(
         "SELECT * FROM waits WHERE id = ? AND job_id = ? AND wait_kind = ? AND state = 'open'",
         (wait_id, task_id, kind),
@@ -212,7 +212,7 @@ def _expire_one(rt: Runtime, conn: sqlite3.Connection, wait_id: int, *, now: flo
         return
     task_id = int(wait["job_id"])
     if store.task(conn, task_id)["state"] != WAIT_STATE[wait["wait_kind"]]:
-        raise RunnerDefect(f"job {task_id}: wait {wait_id} is open but the job is not waiting on it", task_id)
+        raise RunnerDefect(f"task {task_id}: wait {wait_id} is open but the task is not waiting on it", task_id)
     close_wait(conn, wait_id, "expired", now=now)
     events.append(conn, task_id, "wait_expired", now, {"wait": wait_id, "kind": wait["wait_kind"]})
     end_could_not(rt, conn, task_id, EXPIRY_REASON[wait["wait_kind"]], now=now)
@@ -262,7 +262,7 @@ def _use_stored_answer(conn: sqlite3.Connection, run: StepRun, code: str, *, now
 
 
 def ctx_answer(rt: Runtime, run: StepRun, code: str) -> str | None:
-    """Ctx.answer: the answer held for this job and code, recorded in ``run.consumed`` for the memo hash."""
+    """Ctx.answer: the answer held for this task and code, recorded in ``run.consumed`` for the memo hash."""
     if code not in run.step.asks:
         raise CtxRefused(f"step {run.step.id!r} declares no question {code!r}")
     row = rt.store.conn.execute(
@@ -354,7 +354,7 @@ def open_cost_wait(rt: Runtime, run: StepRun, limit: str) -> Next:
     the same place once the client agrees, with its paid calls intact.
     """
     if limit not in ("cap", "allowance"):
-        raise RunnerDefect(f"job {run.task_id}: a cost limit named {limit!r}", run.task_id)
+        raise RunnerDefect(f"task {run.task_id}: a cost limit named {limit!r}", run.task_id)
     now = rt.now()
     with rt.store.tx() as conn:
         store.fence(conn, run.task_id, run.claim.epoch)
@@ -393,7 +393,7 @@ def resolve_cost(rt: Runtime, conn: sqlite3.Connection, task_id: int, wait_id: i
 
 
 def _grant(conn: sqlite3.Connection, task_id: int, generation: int, limit: str) -> None:
-    """One more of whichever limit was hit: the generation's cap again, or the allowance again for this job."""
+    """One more of whichever limit was hit: the generation's cap again, or the allowance again for this task."""
     run = conn.execute(
         "SELECT cost_cap FROM runs WHERE job_id = ? AND generation = ?", (task_id, generation)
     ).fetchone()

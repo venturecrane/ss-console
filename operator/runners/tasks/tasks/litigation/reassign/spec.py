@@ -4,7 +4,7 @@ validates the same shape before it queues), and the staff resolution.
 
 ``approved`` is null on a first run, which only makes the list, else exactly what
 an administrator said yes to, by id. It is required: a runner from before it
-refuses the job, and this one refuses a job without it.
+refuses the task, and this one refuses a task without it.
 
 RESOLUTION, against ``GET /staff``. A name matches a staff record by its full
 name (whitespace and case normalized: one record on the first client reads
@@ -12,7 +12,7 @@ name (whitespace and case normalized: one record on the first client reads
 for a single word, as the start of a first name ("Ed" is Edward). Records that
 share one full name are ONE person (the first client carries two "Edward
 Schade" records, one disabled): all their ids are that person's. Two different
-full names is ambiguity, and the job refuses rather than guesses. The person
+full names is ambiguity, and the task refuses rather than guesses. The person
 the cases move TO must have exactly one active record (enabled, not former).
 """
 

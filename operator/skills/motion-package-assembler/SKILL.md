@@ -128,9 +128,9 @@ So:
   number. If the reserved date is not supplied, the hearing stage is a **gap it surfaces**,
   and the package is staged without a calendared hearing until the date is confirmed.
 - The **filing deadlines** that flow from the hearing date (the moving-paper, opposition,
-  and reply deadlines under rule 3.1300) belong to the **deadline lane**, presented for
+  and reply deadlines under rule 3.1300) belong to the **deadline tracker**, presented for
   attorney confirm. This skill does **not** compute or calendar a legal filing deadline. It
-  records the hearing date the human reserved and lets the deadline lane own the clock.
+  records the hearing date the human reserved and lets the deadline tracker own the clock.
 
 ## The tentative-ruling watch fails closed (READ THIS)
 
@@ -273,7 +273,7 @@ fail-closed rule are **not** permissions to raise; they hold at every level.
 - **Never assert a tentative ruling** it has not observed - the watch is a scheduled human
   check, not a court read; never invent the posting place.
 - **Never compute or calendar a legal filing deadline** - the moving/opposition/reply
-  deadlines belong to the deadline lane; the skill records the hearing date only.
+  deadlines belong to the deadline tracker; the skill records the hearing date only.
 - **Never file or serve, and never treat a guessed file-naming convention as a confirmed
   match** - an ambiguous component pairing is surfaced, not assumed.
 - **Never hardcode a drafting vendor** - the drafting-tool routing is config, read at
@@ -289,7 +289,7 @@ grounds and, in its caption, the hearing date, time, and location, subject to st
 memorandum page limits, with a separate statement for a discovery motion or a
 summary-judgment motion - rule 3.1112, rule 3.1110, rule 3.1113, rule 3.1345, rule
 3.1350), _what comes next_ (the
-attorney confirms the department format, finalizes, and files; the deadline lane owns the
+attorney confirms the department format, finalizes, and files; the deadline tracker owns the
 filing deadline; a human checks the tentative ruling before the hearing), and _when to
 bring the attorney in_ (a drafting component is missing; the department format is
 unconfirmed; no reserved hearing date was supplied; the tentative-ruling posting place

@@ -6,7 +6,7 @@ attorney:
 * the split: the model writes the document, then a line exactly
   ``=== ATTORNEY NOTES ===``, then its end tables; only the document is
   rendered, the tables go to the attorney notes file;
-* the served attachments (a discovery set or response), appended by the job
+* the served attachments (a discovery set or response), appended by the task
   in serving order: the document, then the CCP section 2030.050 declaration,
   then the firm's proof of service. Any declaration or proof of service the
   model wrote is removed first. The declaration is attached when the count is
@@ -526,7 +526,7 @@ def fill_pos(pos: str, doc: str, corpus: Mapping[str, str], firm_address: list[s
 def strip_attachments(doc: str) -> tuple[str, bool]:
     """Remove a model-written declaration or proof of service: from the first
     title line of either (a heading or a bold-only line) to the end of the
-    document, where the job's own attachments go. The drafter's output ends at
+    document, where the task's own attachments go. The drafter's output ends at
     the signature block (a set) or the verification (responses)."""
     lines = doc.splitlines()
     for i, ln in enumerate(lines):
@@ -630,7 +630,7 @@ def attach(
     firm_address: list[str] | None = None,
     facts: Any = None,
 ) -> tuple[str, list[str]]:
-    """The served attachments, appended by the job in the order the firm serves
+    """The served attachments, appended by the task in the order the firm serves
     them: the document, then the section 2030.050 declaration (a special
     interrogatory set over the PROVEN cumulative limit) or the section 2033.050
     declaration (a set of requests for admission over it, when the firm

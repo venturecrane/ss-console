@@ -471,7 +471,7 @@ def passed_over(previous: Path, found: list[Finding]) -> tuple[list[Finding], li
     the last check's ``structure_seen``. It refuses :data:`REFUSALS` times, then passes as a :data:`PASSED` note with
     its own keys (``was``: its code): twelve rows cannot prove a refusal is never false, and one that never ends stops
     a client's request. The count stops at :data:`REFUSALS` + 1, so a check that finds the same again writes the same
-    check.json (ops-monitor's same-ending page reads it). A finding not found this check drops its count."""
+    check.json (ops-supervisor's same-ending page reads it). A finding not found this check drops its count."""
     kept = last(previous).get("structure_seen")
     before = kept if isinstance(kept, dict) else {}
     refused, over, seen = [], [], {}

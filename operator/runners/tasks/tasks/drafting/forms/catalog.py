@@ -10,7 +10,7 @@ court's, and each firm copy added by the build tool) its ``form_spec.Layout``:
 the text field of each role (``ROLES``) and the checkbox of each box, as that
 blank names them. ``disc001.spec`` makes the form's ``FormSpec`` from it.
 The data ships as a JSON file in this package, beside this module (the wheel
-ships non-Python package files, as the chronology lane's prompts and drug
+ships non-Python package files, as the chronology kind's prompts and drug
 list show).
 """
 
@@ -246,7 +246,7 @@ def fillable(cat: Catalogue) -> bool:
 
 def raw_data(form: str = DISC_001, revision: str = CURRENT, *, read_only: bool = False) -> dict[str, Any]:
     """A revision's catalogue data. Only a fillable revision unless ``read_only``:
-    the answering lane and the filler never take a revision read for its boxes only."""
+    the answering kind of work and the filler never take a revision read for its boxes only."""
     name = _FILES.get(form, {}).get(revision)
     if name is None or not (read_only or revision in FILLABLE):
         raise CatalogueError(f"no catalogue for {form} [{revision}]")
@@ -255,7 +255,7 @@ def raw_data(form: str = DISC_001, revision: str = CURRENT, *, read_only: bool =
 
 @lru_cache(maxsize=4)
 def load(form: str = DISC_001, revision: str = CURRENT) -> Catalogue:
-    """A fillable revision's catalogue (the answering lane and the filler)."""
+    """A fillable revision's catalogue (the answering kind of work and the filler)."""
     return from_data(raw_data(form, revision))
 
 

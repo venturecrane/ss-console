@@ -1,4 +1,4 @@
-"""The hand-over switch reads the same in each spelling, in each file, by each program that reads it.
+"""The handed request switch reads the same in each spelling, in each file, by each program that reads it.
 
 A file published before 2026-12-31 says the switch the older way, and the vault keeps it until the next publish.
 """

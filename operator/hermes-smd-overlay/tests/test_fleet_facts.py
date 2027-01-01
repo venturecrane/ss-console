@@ -1,7 +1,7 @@
 """Fleet-table heartbeat fields (shared/fleet_facts.py + build_payload wiring).
 
 Null is unknown, 0 is none. The tests that matter most are the ones where a
-seat must NOT look idle: a stale or malformed lane file makes every job sum
+seat must NOT look idle: a stale or malformed kind file makes every task sum
 unknown, because a 0 is what tells a rollout it may restart the seat.
 """
 
@@ -57,7 +57,7 @@ def test_skills_version_stripped_capped_and_missing(tmp_path):
 
 
 def test_no_work_kind_files_means_zero_not_unknown(tmp_path):
-    # A seat with no lanes installed has no jobs.
+    # A seat with no kinds of work installed has no tasks.
     assert _counts(tmp_path) == ff.WorkKindCounts(0, 0, 0)
     assert _counts(tmp_path / "no-such-dir") == ff.WorkKindCounts(0, 0, 0)
 
@@ -190,7 +190,7 @@ def test_emitter_omits_fleet_fields_when_the_read_crashes(monkeypatch):
 
 # ADR 0100 W3: which copy of each capability bundle runs. The boot writes one
 # file per bundle under /run/smd-bundles (entrypoint-bundles.sh); a seat that
-# authors no lane writes none, and the field is absent.
+# authors no kind of work writes none, and the field is absent.
 def test_bundles_read_from_the_boot_state_dir(tmp_path):
     state = tmp_path / "smd-bundles"
     assert ff.read_bundles(state) is None

@@ -2,7 +2,7 @@
 
 The no-reply alarm (``shared/request_cards.py``) first hands the request over through the broker
 (``shared.smd_owed.hand_over_no_reply``, reason ``no_reply`` in ``workspace_broker/handed.py``); SMD's
-alarm card goes out only when the hand-over did not happen. Every value is invented.
+alarm card goes out only when the request was not handed. Every value is invented.
 """
 
 from __future__ import annotations
@@ -34,7 +34,7 @@ def _plant(minutes_ago: float = 45) -> None:
 
 
 def _tick(ledger, poster, hand_over, store=None, monotonic_fn=lambda: 0.0):
-    """One tick of the leg, with the broker's hand-over replaced by ``hand_over`` (None: the real one)."""
+    """One tick of the leg, with the broker's handing replaced by ``hand_over`` (None: the real one)."""
     store = store or rc.CardStore()
     with pytest.MonkeyPatch.context() as mp:
         if hand_over is not None:
@@ -53,7 +53,7 @@ def _tick(ledger, poster, hand_over, store=None, monotonic_fn=lambda: 0.0):
 
 
 def test_a_planted_no_reply_request_is_handed_over_once_and_smd_is_not_alarmed(ledger) -> None:
-    """FALSIFIER: drop the hand-over in ``send_due_cards`` and the alarm card is POSTed to SMD."""
+    """FALSIFIER: drop the handing in ``send_due_cards`` and the alarm card is POSTed to SMD."""
     _plant()
     asked: list[str] = []
     poster = _Poster()
@@ -95,7 +95,7 @@ def test_a_hand_over_that_raises_falls_back_to_smds_alarm(ledger) -> None:
 
 
 def test_the_default_hand_over_with_no_broker_alarms_smd(ledger, monkeypatch) -> None:
-    """No broker socket on the seat: the real default answers not handed over, and the alarm goes out."""
+    """No broker socket on the seat: the real default answers not handed, and the alarm goes out."""
     monkeypatch.delenv(smd_owed._SOCKET_ENV, raising=False)
     _plant()
     poster = _Poster()
@@ -143,13 +143,13 @@ def test_a_slow_broker_stops_the_offers_and_the_rest_go_to_smd(ledger) -> None:
     assert [c[2]["kind"] for c in poster.calls] == ["no_reply"]
 
 
-# A held reply with no job (2026-12-15): two emails in one thread, the second's
-# job refused as underway and its replies held, and nothing started its work.
+# A held reply with no task (2026-12-15): two emails in one thread, the second's
+# task refused as underway and its replies held, and nothing started its work.
 
 
 def test_a_held_request_with_no_task_is_handed_over_and_not_posted(ledger) -> None:
     """FALSIFIER: card a held request only when it is not held (the old rule) and
-    the hand-over is never asked."""
+    the broker is never asked to hand it."""
     _plant()
     ledger.row("REPLY_HELD", 40, message_id="graph-noreply-1", reason="fabrication")
     asked: list[str] = []
@@ -193,7 +193,7 @@ def test_a_hold_queued_for_release_still_alarms_smd_when_not_handed(ledger) -> N
 
 
 # A request the BROKER answered (2026-12-15): its bound reply (an SMD note sent by
-# hand, a job's reply) writes CONFIRM_SEND_DISPATCHED naming the email, and no
+# hand, a task's reply) writes CONFIRM_SEND_DISPATCHED naming the email, and no
 # REPLY_SENT.
 
 

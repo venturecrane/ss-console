@@ -1,11 +1,11 @@
 """An Outlook email saved in a matter reads in a conversation (2026-11-24).
 
 Until this change ``read_document`` refused every .msg as "a legacy Office
-file ... needs manual review", while the job lanes read the same files with
+file ... needs manual review", while the kinds of work read the same files with
 their own copy of the reader. On one A&P matter that was 261 saved emails the
 Operator could not read when asked, and every one of them also refused the
 drafting record check for every draft on that matter. The connector now owns
-the one reader (``msg_read``) and the job lanes call it.
+the one reader (``msg_read``) and the kinds of work call it.
 
 The email here is a real Outlook container (``msg_fixture``), read by the
 library the seat runs, with invented content. FALLBACK: restore the OLE refusal

@@ -1,18 +1,18 @@
-"""Where a running drafting job is, on its ledger row (2026-11-24).
+"""Where a running drafting task is, on its ledger row (2026-11-24).
 
-A drafting job pulling about 500 files read cents 0 with ``updated_at`` frozen
-for 26 minutes: the row moved only when the job's state did, so ``ops-requests``
+A drafting task pulling about 500 files read cents 0 with ``updated_at`` frozen
+for 26 minutes: the row moved only when the task's state did, so ``ops-requests``
 and the hourly triage could not tell a long pull from a hung one. The runner's
 daemon now sends a PROGRESS NOTE while the child runs (``tasks.drafting.progress``):
 ``drafting_task_record`` in ``running`` carrying only ``NOTE_FIELDS``.
 
 * A note lands in ONE statement conditioned on ``state='running'``: it never
-  moves a row's state, and one in flight as the job ends cannot move a finished
+  moves a row's state, and one in flight as the task ends cannot move a finished
   row back (the medchron stage note's rule, ``medchron_progress``).
 * ``stage`` and ``progress`` ("n/N" files pulled) say where it is; the note
   bumps ``updated_at`` every time, at least every two minutes.
 * ``expected_finish`` and ``stage_seconds`` (each finished stage's seconds) stay
-  on the row after the job's run dir is wiped; an ending record may carry them
+  on the row after the task's run dir is wiped; an ending record may carry them
   too (``kept``), so the final timings survive.
 * ``moved``: whether the stage or the count changed. Only then does the broker
   write a ``DRAFTING_TASK_PROGRESS`` audit row, so the triage reads a frozen
@@ -123,9 +123,9 @@ def apply_note(ledger: Any, task_id: str, fields: dict[str, Any]) -> dict[str, A
     finally:
         conn.close()
     if row is None:
-        raise ValueError(f"no such job {task_id}")
+        raise ValueError(f"no such task {task_id}")
     if not landed:
-        raise ValueError(f"job {task_id} is {row['state']}; a progress note lands only on a running job")
+        raise ValueError(f"task {task_id} is {row['state']}; a progress note lands only on a running task")
     moved = before is None or (before["stage"], before["progress"]) != (stage, progress)
     return {**dict(row), "prev_state": "running", "moved": moved}
 

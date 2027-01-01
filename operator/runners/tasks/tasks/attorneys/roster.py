@@ -261,7 +261,7 @@ def disagreements(
     demand: dict[str, dict[str, Any]] | None = None,
     letters: dict[str, dict[str, Any]] | None = None,
 ) -> list[str]:
-    """Each way a lane's own attorney list says something the roster does not:
+    """Each way a kind's own attorney list says something the roster does not:
     the drafting inputs' caption blocks (by email), the demand inputs' signer
     map (by name), the form letters' signers (by name). The roster wins; these
     are what SMD is paged to settle. Positions only, never a person's name."""

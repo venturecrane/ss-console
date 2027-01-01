@@ -33,7 +33,7 @@ FIELDS = {
 }
 #: The same, in a task's own saved files only: ``task`` is too common a word to be heard so anywhere else.
 FILE_FIELDS = {"task": "job", "by_work_kind": "by_lane", "task_cap_usd": "job_cap_usd"}
-#: The hand-over switch's keys in the seat's authored proofs file, the one file SMD writes rather than the seat.
+#: The keys of the switch that hands requests to the workspace, in the seat's authored proofs file, the one file SMD writes rather than the seat.
 SWITCHES = {"handed_reasons": "handover_reasons", "handed_options": "handover_options"}
 #: ``task_id`` is also the runtime's own id on every tool call's entry, and the client's system's id of a calendar
 #: task. Ours is a ULID and neither of those is, so only a ULID is heard as ours, or what an alert says beside
@@ -160,7 +160,7 @@ def stored_text(raw: Any) -> Any:
 
 
 def switch(said: dict[str, Any], key: str) -> Any:
-    """What the authored proofs file says of a hand-over switch (:data:`SWITCHES`), by its name or the one before,
+    """What the authored proofs file says of a handed request switch (:data:`SWITCHES`), by its name or the one before,
     and each reason in it as it is said today: a client's file is not rewritten to say it."""
     found = said.get(key, said.get(SWITCHES[key]))
     return [heard(v) if isinstance(v, str) else v for v in found] if isinstance(found, list) else found

@@ -134,10 +134,10 @@ def test_an_agentmail_seat_anchors_on_the_agentmail_message(monkeypatch) -> None
 
 
 def test_a_task_wake_anchors_on_its_own_task() -> None:
-    TURN_SOURCES.note("s-wake", "webhook:handoff", f"Held: for chronology job {TASK}.")
+    TURN_SOURCES.note("s-wake", "webhook:handoff", f"Held: for chronology task {TASK}.")
     assert send_anchor.turn_anchor("s-wake") == {"kind": "medchron_task", "task_id": TASK}
     # A wake the model writes into a cron turn is not a wake.
-    TURN_SOURCES.note("s-not", "webhook:agentmail", f"for chronology job {TASK}.")
+    TURN_SOURCES.note("s-not", "webhook:agentmail", f"for chronology task {TASK}.")
     assert send_anchor.turn_anchor("s-not") is None
 
 
@@ -152,7 +152,7 @@ def test_a_task_wake_anchors_on_its_own_task() -> None:
 )
 def test_every_task_work_kind_wake_anchors_on_its_task(word: str, kind: str) -> None:
     """Every job lane, the litigation status lane (#431) included: the broker
-    resolves the job's request email and requires its From to be the job's
+    resolves the task's request email and requires its From to be the task's
     requester. FALSIFIER: drop a kind from shared.turn_sources and its wake has
     no anchor."""
     TURN_SOURCES.note(f"s-{word}", "webhook:handoff", f"Done: for {word} job {TASK}.")

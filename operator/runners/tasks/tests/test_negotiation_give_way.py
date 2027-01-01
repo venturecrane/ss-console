@@ -1,4 +1,4 @@
-"""A stuck run of the negotiation watch gives way to the next slot, over the real broker verbs, ledger and lane:
+"""A stuck run of the negotiation watch gives way to the next slot, over the real broker verbs, ledger and kind:
 the old run is ended, the new one queued, SMD told once, and nothing the old program still sends enters an
 offer. Made-up matters, files and words only (``negotiation_ws_kit``).
 """
@@ -303,7 +303,7 @@ def lose_the_delivered_answer(seat, monkeypatch) -> None:
 
 
 def emails(seat, task: str) -> list[str]:
-    """The job's notices with a wake asked for, each once; the client system's rows are checked beside it."""
+    """The task's notices with a wake asked for, each once; the client system's rows are checked beside it."""
     ids = [n["id"] for n in seat.notices(task)]
     wakes = seat.wakes()
     assert len(wakes) == len(set(wakes)) and set(wakes) <= set(ids)
@@ -326,7 +326,7 @@ def test_a_delivered_answer_lost_in_the_seats_finish_sends_every_email_once(seat
         seat.work_kind._later_slot_came()
     assert len(emails(seat, old)) == 2 and len(seat.sb.writes) == 2
     (new,) = queued(seat)
-    assert f"negotiation slot after {old}: accepted=True job={new}" in caplog.text
+    assert f"negotiation slot after {old}: accepted=True task={new}" in caplog.text
     seat.work_kind._later_slot_came()  # a pass with nothing left writes none
     assert len(emails(seat, old)) == 2 and queued(seat) == [new]
 
@@ -360,7 +360,7 @@ def test_the_daemon_killed_after_the_delivered_record_sends_every_email_once(sea
 
 @pytest.mark.parametrize("cut", ["answer lost", "killed at its own state"])
 def test_the_workspaces_own_confirm_cut_after_the_delivered_record_loses_no_email(seat, capsys, monkeypatch, cut):
-    """No later slot came: the lane's next tick finishes the emails, and submits no slot nobody asked for."""
+    """No later slot came: the kind's next tick finishes the emails, and submits no slot nobody asked for."""
     old = seat.taken(7)
     rec = seat.record(old, seat.plan(old, capsys), both(event([("f1", 0)], OFFER, "offer", 15000, "2026-10-05")))
     dry = seat.dry(old, rec, capsys)

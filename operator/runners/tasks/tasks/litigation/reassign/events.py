@@ -56,8 +56,8 @@ OTHER_CASE, NO_CASE, LEFT_CASE = "another case", "no case", "a case left alone"
 SINCE = "since the list"
 #: Why an event that should have moved did not.
 REPEATING, READ_BACK = "repeating", "no change on read-back"
-#: Why an event is done: moved by this job, or left (gone, past, or someone
-#: took the FROM person off it before this job wrote it).
+#: Why an event is done: moved by this task, or left (gone, past, or someone
+#: took the FROM person off it before this task wrote it).
 MOVED, LEFT = "moved", "left"
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}")
 
@@ -170,7 +170,7 @@ def in_moved_cases(ev: dict[str, Any], moved: set[str], on_list: set[str]) -> tu
 
 def done_ids(data: Path) -> dict[str, str]:
     """{event id: why}: ``moved`` (TO on it, no FROM person), or ``left`` (gone,
-    past, or no FROM person on it before this job wrote it)."""
+    past, or no FROM person on it before this task wrote it)."""
     p = data / DONE
     if not p.is_file():
         return {}

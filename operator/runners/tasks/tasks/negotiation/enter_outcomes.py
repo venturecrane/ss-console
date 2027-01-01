@@ -1,5 +1,5 @@
 """What the readers' lists for one matter become: the rows to write, the notices the firm is sent, what SMD
-is told, the lane's state and the matter's cursor. Pure: the seat plan (``enter_plan``) reads, ``votes``
+is told, the kind's state and the matter's cursor. Pure: the seat plan (``enter_plan``) reads, ``votes``
 settles, this decides, the apply (``enter_apply``) writes.
 
 WHAT EACH ENDING SAYS, AND TO WHOM:
@@ -42,7 +42,7 @@ SMD hears by count, with the matter's number (``events_for_smd``, of which ``pap
 could not be read, which the delivered verdict's proof block carries to the hourly triage:
 ``offer_check.proof``); what each one is about is kept in ``held.json``.
 
-A DOCUMENT LEFT FOR THE NEXT SITTING (``later``: this one's reads would have passed the job's spend limit) stays
+A DOCUMENT LEFT FOR THE NEXT SITTING (``later``: this one's reads would have passed the task's spend limit) stays
 NEW, no try is counted, and SMD hears once per document.
 
 A RECORD READ UNDER OTHER INSTRUCTIONS (``votes.ASKS``) decides nothing: its documents stay NEW, no try is
@@ -83,7 +83,7 @@ NO_TEXT = "a page or attachment has no readable text"
 #: What the firm is told of a figure the readers agree on but not on its day or its row.
 UNSETTLED = "its date, or the row it belongs on, could not be settled"
 #: The keys a kept document carries once SMD was told that it was read under other instructions, or not read
-#: for the job's spend limit.
+#: for the task's spend limit.
 _STALE, _LATER = "smd:stale", "smd:later"
 
 
