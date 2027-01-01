@@ -140,14 +140,14 @@ def test_the_checker_passes_a_declared_change_and_refuses_an_undeclared_one(
 def test_the_repo_declaration_for_adr_0103_is_well_formed() -> None:
     repo = Path(__file__).resolve().parents[3]
     entries = WorkKindInputDeclarations(CommandRunner(), repo).load()
-    r1 = [d for d in entries if str(d["since"]).startswith("a137f20f")]
+    r1 = [d for d in entries if str(d["since"]).startswith("becc144b")]
     assert len(r1) == 1 and r1[0]["lanes"] == "*" and r1[0]["why"] and r1[0]["by"]
 
 
 def test_the_repo_declaration_for_3739_covers_the_drafting_work_kind_only() -> None:
     repo = Path(__file__).resolve().parents[3]
     entries = WorkKindInputDeclarations(CommandRunner(), repo).load()
-    d = [e for e in entries if str(e["since"]).startswith("31d111a9")]
+    d = [e for e in entries if str(e["since"]).startswith("ae6ead4d")]
     assert len(d) == 1 and d[0]["lanes"] == ["drafting"] and d[0]["why"] and d[0]["by"]
     assert covers(d, "drafting") is d[0] and covers(d, "litigation") is None
     problems, notes = check_work_kinds("s", {"drafting": "new"}, {"drafting": "old"}, ["drafting"], False, d)
