@@ -14,7 +14,7 @@ holds the store and reads its state through it, so a test that swaps
 * :mod:`.establishment_acts`    act_propose / act_claim / act_commit / act_decline
 
 :meth:`ProposalLifecycle.claim_proposal` is here because it is the commit-side
-half of every lifecycle: the recorder's commit and the act commit both load a
+half of every lifecycle: a stated rule's commit and the act commit both load a
 pending row by name, and there is exactly one wording of each refusal.
 """
 

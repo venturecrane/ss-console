@@ -316,7 +316,7 @@ def test_the_row_carries_the_pages_read_and_the_runs_cost(tmp_path):
 
 def test_a_run_on_the_subscription_is_recorded_at_no_cost_with_its_pages(tmp_path):
     # The workspace's agent runs on SMD's subscription: no metered cost, and the pages read are recorded
-    # all the same (the recorder flags the delivery ``pages_debit``: medchron_ledger._DEBITS_SQL).
+    # all the same (the delivery record step flags the delivery ``pages_debit``: medchron_ledger._DEBITS_SQL).
     d, broker = _seat(tmp_path)
     dbs.apply(d, dbs.plan(d, TASK, _rec(cents=0, metered=False), update=False, by=dbs.DOCUMENT_DELIVERABLES))
     fields = broker.records[-1][2]

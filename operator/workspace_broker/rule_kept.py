@@ -47,7 +47,7 @@ from .rule_record_words import NotTheirRule, RecordRefused, fold
 RIGHT, WRONG, NOT_A_RULE, SAME, REPLACES = "right", "wrong", "not_a_rule", "same_as", "replaces"
 SAID, EDIT, ASKED = "said", "edit", "asked"
 EVIDENCE_MAX = 50
-#: Why, kept off the ledger like every recorder's reason.
+#: Why, kept off the ledger like every recorded rule's reason.
 REASON = "Said by one of the client's staff in their own email, or shown by a change they made to our work."
 _KEEP = ("ok", "accepted", "already_recorded", "proposal_id", "run_id", "installed_at")
 

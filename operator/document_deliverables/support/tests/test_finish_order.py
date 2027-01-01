@@ -50,5 +50,5 @@ def test_after_a_lost_answer_a_finish_only_records_and_never_takes_or_lists_agai
     (tmp_path / "workrunner" / TASK / "delivered.json").unlink()  # the answer lost before it was marked here
     seat.ops.clear()
     assert _finish(tmp_path, seat, dry) == "delivered"
-    assert seat.ops == ["chron_deliver:dry"]  # the recorder says it is already the task's
+    assert seat.ops == ["chron_deliver:dry"]  # the seat says it is already the task's
     assert (tmp_path / "workrunner" / TASK / finish_from.FINISH_FILED).is_file()

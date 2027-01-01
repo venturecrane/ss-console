@@ -196,7 +196,7 @@ def record_problem(files: list[dict[str, Any]], *, revision: bool = False) -> st
     """Why the delivery record could not be recorded, before the seat task is stopped for it: every file
     read back (a file id, its sha256), and a draft among them (deliver_by_smd ``parse_record``). A
     revision that changed only exhibits files no draft: there every filing is a new version of a delivered
-    file (``revises``), and the recorder accepts that for a revision alone."""
+    file (``revises``), and the seat accepts that record for a revision alone."""
     if any(not f.get("file_id") or not SHA256.fullmatch(str(f.get("sha256") or "")) for f in files):
         return "deliver_unproven_filing"
     # A filed court form (role ``form``) is the task's document where nothing else is: a

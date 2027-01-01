@@ -8,7 +8,7 @@ the daemon dispatched it, and the Operator answered the attorney naming files
 that were not on his matter yet.
 
 So recording a delivery and telling the attorney are two acts, and the second
-is never the default. Every ``*_by_smd`` recorder that could arm a DELIVER wake
+is never the default. Every ``*_by_smd`` command that could arm a DELIVER wake
 records with NO wake unless it is run with ``--notify``, and ``--notify`` is
 refused unless every file in the record is, right now:
 

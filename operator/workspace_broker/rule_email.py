@@ -1,7 +1,7 @@
 """One received email, read fresh from the seat's own mailbox, for a rule stated in it. Stdlib only.
 
-``rule_record_verbs._evidence`` is the one reader: SMD's recorder, the seat's own (``rule_record_stated``) and an undo
-(``rule_undo``) all check the email there. The mailbox is Microsoft 365, or AgentMail on a seat with no Microsoft one,
+``rule_record_verbs._evidence`` is the one reader: SMD's rule record step, the seat's own (``rule_record_stated``) and
+an undo (``rule_undo``) all check the email there. The mailbox is Microsoft 365, or AgentMail on a seat with no Microsoft one,
 and either gives the same answer: who really sent it, its ids, when it arrived, its subject and the new words in it.
 
 WHO REALLY SENT IT. A Microsoft tenant vouches for the sender. An AgentMail ``From`` is only a claim, and an email with
@@ -37,7 +37,7 @@ def address(broker: BrokerContext) -> str | None:
 
 
 def read(broker: BrokerContext, message_id: str) -> dict[str, Any]:
-    """``{sender, email, bodies}``: ``email`` as the recorder keeps it, ``bodies`` the new words, best copy first, each
+    """``{sender, email, bodies}``: ``email`` as the rule's record keeps it, ``bodies`` the new words, best copy first, each
     ``{contentType, content}``. Raises ``RecordRefused``; a mailbox that cannot be read raises its transport error."""
     try:
         if broker.msgraph is not None:

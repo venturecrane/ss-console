@@ -293,7 +293,7 @@ def test_end_records_could_not_with_its_code_and_nothing_runs_it(tmp_path, monke
     assert launches == [] and not queued
 
 
-def test_the_recorder_requires_the_take_closes_it_and_grades_unaided(tmp_path, monkeypatch, real_work_kind_gate):
+def test_the_delivery_record_requires_the_take_closes_it_and_grades_unaided(tmp_path, monkeypatch, real_work_kind_gate):
     from bin.lib import work_health_runs as runs_wh
 
     rec = {

@@ -11,7 +11,7 @@ on an update, into the chronology as it stood on the matter when that step read 
 unchanged. It is filed as a new version of the firm's file on an update (``revises``); the review notes are
 filed as the attorney's notes.
 
-The result is what the seat's recorder reads: ``covered`` (the files read, each whose every page is in a
+The result is what the seat's delivery record step reads: ``covered`` (the files read, each whose every page is in a
 settled batch), ``read`` (the pages read of each), ``pages_read`` (their total: the pages debited) and
 ``usage_micros`` (what the runs reported spending; the runner's own record of the job's cost is the figure
 that is billed).

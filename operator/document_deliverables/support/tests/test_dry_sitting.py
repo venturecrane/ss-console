@@ -69,22 +69,22 @@ def test_a_dry_sitting_makes_no_seat_write_and_leaves_what_a_real_one_files(
     _same_documents(real, tmp_path / "dry")
 
 
-def _recorder() -> None:
-    """The seat recorder's code, as the workspace's tasks venv holds it (it needs the connector and httpx)."""
+def _record_step() -> None:
+    """The seat's delivery record step, as the workspace's tasks venv holds it (it needs the connector and httpx)."""
     import sys
 
     for rel in ("connectors/smokeball", "connectors/_sdk"):
         path = str(Path(__file__).resolve().parents[3] / rel)
         if path not in sys.path:
             sys.path.append(path)
-    pytest.importorskip("httpx", reason="the recorder's dependencies are the tasks venv's")
+    pytest.importorskip("httpx", reason="the delivery record step's dependencies are the tasks venv's")
     pytest.importorskip("tasks.medchron.deliver_by_smd")
 
 
-def test_a_record_the_recorder_would_refuse_is_caught_in_the_dry_sitting(
+def test_a_record_the_seat_would_refuse_is_caught_in_the_dry_sitting(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    _recorder()
+    _record_step()
     from tasks.hand_delivery import Refused
     from tasks.medchron import deliver_by_smd
 
@@ -95,7 +95,7 @@ def test_a_record_the_recorder_would_refuse_is_caught_in_the_dry_sitting(
     monkeypatch.setattr(seat_chron_task.chron_records, "Poppler", FakeTools)
     monkeypatch.setattr(deliver_by_smd, "_read_pages", refuse)
     line = dry_sitting.run(_args(tmp_path / "dry"), ChronSeat(), FakeWorker)
-    assert line["ending"] == "deliver_refused_locally"  # the seat's recorder would refuse it
+    assert line["ending"] == "deliver_refused_locally"  # the seat would refuse to record it
     assert "no pages read" in (tmp_path / "dry" / "record-refused.txt").read_text()
 
 
@@ -103,8 +103,8 @@ def test_a_sitting_on_the_subscription_records_its_pages_at_no_cost(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The workspace's agent runs on SMD's subscription: the record carries 0 cents and its pages, and the
-    # seat's recorder takes it (and flags it ``pages_debit``, so its pages debit at 0 cents).
-    _recorder()
+    # seat records it (and flags it ``pages_debit``, so its pages debit at 0 cents).
+    _record_step()
     monkeypatch.setattr(seat_task, "PACK_KINDS", STAND_IN)
     monkeypatch.setattr(seat_chron_task.chron_records, "Poppler", FakeTools)
     line = dry_sitting.run(_args(tmp_path / "dry"), ChronSeat(), lambda: _subscription(FakeWorker(cost=4_000_000)))
@@ -117,8 +117,8 @@ def test_a_metered_sitting_that_reports_no_cost_is_refused_as_before(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     # The release window: a workspace still on the metered wrapper, a run that reported no cost. Its pages
-    # were read on the firm's key with the cost unreported: the seat's recorder refuses it, as it always did.
-    _recorder()
+    # were read on the firm's key with the cost unreported: the seat refuses to record it, as it always did.
+    _record_step()
     monkeypatch.setattr(seat_task, "PACK_KINDS", STAND_IN)
     monkeypatch.setattr(seat_chron_task.chron_records, "Poppler", FakeTools)
     line = dry_sitting.run(_args(tmp_path / "dry"), ChronSeat(), lambda: FakeWorker(cost=0))

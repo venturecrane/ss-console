@@ -136,7 +136,7 @@ class ChronSeat:
         #: The seat's ``chronology.treatment_gap_days`` (customer.yaml medchron); None: unset.
         self.gap_days: int | None = 45
         self.facts_read = 0
-        #: The recorder refuses pages past what the seat now allows (``over_allowance_unapproved``).
+        #: The seat's delivery record step refuses pages past what the seat now allows (``over_allowance_unapproved``).
         self.deliver_refuses = False
         #: The pull fails with this code (``no_space``, or a connection's).
         self.pull_error = ""

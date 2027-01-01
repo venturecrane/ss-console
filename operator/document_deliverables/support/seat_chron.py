@@ -242,8 +242,8 @@ class ChronOps(TakeOps):
 
 
 def delivered_answer(done: subprocess.CompletedProcess[bytes]) -> dict[str, Any]:
-    """The recorder's answer: its digest on a dry run, ``ok`` on a confirm, ``already_delivered`` when the
-    record is already the task's (seat_take ``confirmed_answer``)."""
+    """The seat's answer to a delivery record: its digest on a dry run, ``ok`` on a confirm, ``already_delivered``
+    when the record is already the task's (seat_take ``confirmed_answer``)."""
     if done.returncode != 0 and b"over_allowance_unapproved" in done.stdout + done.stderr:
         return {"ok": False, "error": "over_allowance_unapproved"}  # the allowance wait, never a hard failure
     shared = confirmed_answer(done, ("already delivered", "already recorded"))

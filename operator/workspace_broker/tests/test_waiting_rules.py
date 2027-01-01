@@ -127,7 +127,7 @@ def test_a_crash_between_the_task_and_the_row_leaves_one_task_even_once_smd_clos
 
 @pytest.mark.parametrize(("scope", "closes_itself"), [("firm_adjust", True), ("person", False)])
 def test_the_task_says_it_closes_itself_only_when_it_does(tmp_path, scope, closes_itself):
-    """The recorder writes a firm rule, which is never the same rule as one kept for a person."""
+    """The rule record step writes a firm rule, which is never the same rule as one kept for a person."""
     broker = _broker(tmp_path)
     _waiting(broker, scope=scope)
     broker.establishment.sweep()

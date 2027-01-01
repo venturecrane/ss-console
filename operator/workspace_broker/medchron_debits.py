@@ -14,7 +14,7 @@ from __future__ import annotations
 #   spent real money leave no mark, because it held or failed after the money
 #   had moved. A hold or failure at zero cents is not a debit: nothing was read
 #   and nothing was spent. `pages_debit` (2026-12-07) is set by the delivery
-#   recorder (`tasks.medchron.deliver_by_smd`) on each delivery it records from
+#   record step (`tasks.medchron.deliver_by_smd`) on each delivery it records from
 #   then on, and on a delivered row only: the firm's workspace reads a
 #   chronology on SMD's Claude subscription, so its delivery carries no metered
 #   cost, and its pages are the firm's all the same. A row recorded before the

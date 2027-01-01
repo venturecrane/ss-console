@@ -1,4 +1,4 @@
-"""The rule recorders' check that a rule is the sender's own words (2026-12-02). Stdlib only.
+"""The rule record steps' check that a rule is the sender's own words (2026-12-02). Stdlib only.
 
 A rule is given as pieces of the email: its own sentence and, when it leans on them, the heading above it, the line
 after its list, the sentence "this" points to. Code checks each stands in what the sender wrote, in the order given,

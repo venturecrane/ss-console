@@ -1,7 +1,7 @@
 """The two fixed lines a delivery's reply says about who the made sets cover, checked before a seat relays them.
 
 ``checked_reply_lines`` admits only the lines code can write (who is covered; who is left out, with one of
-``REASONS``' fixed words): the seat's recorder reads a delivery record's ``coverage`` through it
+``REASONS``' fixed words): the seat's delivery record step reads a record's ``coverage`` through it
 (runners/tasks/tasks/drafting/deliver_by_smd.py). ``on_page``, the one quote check, is records_contract.order_facts'.
 Stdlib only.
 """

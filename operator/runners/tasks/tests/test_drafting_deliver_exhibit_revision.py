@@ -2,7 +2,7 @@
 2026-12-08).
 
 "Add pages 1 to 2 of 101 Scene Photos to Exhibit 1" changes no Word file: the revision files only a new
-version of the firm's Exhibit 1. The recorder refused any record without a draft, so the exhibit was changed
+version of the firm's Exhibit 1. The seat refused any delivery record without a draft, so the exhibit was changed
 on the matter, the task was never delivered, no reply went out, and it ended held. A revision's record may now
 name only new versions of delivered files (each with ``revises``); a first draft's still needs a draft.
 

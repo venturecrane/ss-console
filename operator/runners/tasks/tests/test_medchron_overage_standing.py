@@ -64,7 +64,7 @@ def test_with_the_setting_the_overage_is_approved_once_by_the_setting_and_billed
     assert meta["run"]["by"] == "code"  # the setting's, never a person's
     assert got["after_replay"] == [{"pages": 3, "by": standing}]
     assert got["billed"] == [{"pages": 3, "by": standing}, {"pages": 2, "by": standing}] and got["approved"] == 5
-    assert got["state"] == "delivered"  # the recorder takes the pages the setting approved
+    assert got["state"] == "delivered"  # the delivery record takes the pages the setting approved
 
 
 @pytest.mark.parametrize("value", [None, "wait", "Proceed please"])

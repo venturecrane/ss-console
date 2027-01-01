@@ -370,7 +370,7 @@ def _progress(d: Any, task_id: str, *, by: str, marker: str, b: Binding, cents: 
         raise Already(f"task {task_id} already shows {marker}")
     d.broker.record(task_id, "running", {"stage": marker})
     if spend and cents is not None:
-        d._write_state(task_id, cents=cents)  # first: the recorder reads it as the workspace's own cost
+        d._write_state(task_id, cents=cents)  # first: the delivery record step reads it as the workspace's own cost
         d.broker.record(task_id, "running", _spend(b, cents))
     d._write_state(task_id, progress=marker)
     return {"ok": True, "task_id": task_id, "marker": marker, **({"cents": cents} if cents is not None else {})}

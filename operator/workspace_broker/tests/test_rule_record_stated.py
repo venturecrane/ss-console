@@ -1,5 +1,5 @@
 """rule_record_stated: a rule a person states in an email is recorded as stated by the
-seat itself, on SMD's recorder's checks and install path (test_staff_rules.py has who, which documents and the
+seat itself, on SMD's rule record step's checks and install path (test_staff_rules.py has who, which documents and the
 undo). Every value is synthetic."""
 
 from __future__ import annotations

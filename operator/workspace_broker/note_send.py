@@ -243,7 +243,7 @@ def _run(broker: BrokerContext, request: dict[str, Any], row: dict | None, pid: 
         if not row:
             return _answer("failed", None, why="the note's row could not be read back once recorded; nothing was sent")
         settled = _settled(broker, row)
-        if settled is not None:  # a concurrent recorder's row, already answered
+        if settled is not None:  # a concurrent call's row, already answered
             return _from_outcome(row, settled, fresh=False)
     elif row.get("origin") and origin and row["origin"] != origin:
         return _answer(

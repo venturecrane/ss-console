@@ -48,7 +48,7 @@ run. An open proposal of the same sentence under the same subject (a crash
 between the propose and the commit leaves one) is the row committed.
 
 THE AUDIT ROW, ``RULE_RECORDED_BY_SMD``: ids and digests only (proposal, run,
-recorder, who stated it, the email's ids, the rule's digest, the subject,
+who recorded it, who stated it, the email's ids, the rule's digest, the subject,
 ``has_reason``). Never the rule or the reason.
 
 THE CEILING (2026-12-02). A property past the applier's ``MAX_ADJUSTMENTS``

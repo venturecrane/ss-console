@@ -20,7 +20,7 @@ chosen. Practice and the real path meet here: the only difference is ``DrySeat``
 other op is a write, and never reaches the seat: it is logged as the exact command line it would have sent
 (``<out>/seat-writes.log``) and answered in its success shape. A filing is copied into ``<out>/filed/``
 with the id, size and sha256 a read-back would give; the delivery record is written to
-``<out>/record.json`` and checked by the recorder's own code here (deliver_by_smd ``parse_record``,
+``<out>/record.json`` and checked by the delivery record step's own code here (deliver_by_smd ``parse_record``,
 ``record_digest``): a record it would refuse ends the sitting ``deliver_refused_locally`` with the reason in
 ``<out>/record-refused.txt``. ``<out>/score.json`` is rehearse_job's score (case_folder.py ``score``).
 
@@ -97,7 +97,7 @@ ENVELOPE_OPS = frozenset({"envelope", *WORK_KIND_QUEUES})
 #: The reads of a task this sitting never takes, made as the dry sitting's (``--dry`` on the seat: any task the
 #: kind's ledger holds, whatever its state, read only): a past request replayed is never a waiting one.
 DRY_READS = LITIGATION_DRY_READS | frozenset({"negotiation_plan"})
-#: Why a record was not checked by the recorder's code in this process (written to record-check.txt).
+#: Why a record was not checked by the delivery record step's code in this process (written to record-check.txt).
 NOT_CHECKED: list[str] = []
 #: A synthetic task (built from --matter): no row on the seat to read an approval of.
 SYNTHETIC = "dry-sitting"
@@ -322,7 +322,7 @@ class DrySeat:
 
     def dry_chron_deliver(self, task: str, record: dict[str, Any], update: bool, confirm: str | None) -> dict[str, Any]:
         (self.out / "record.json").write_text(json.dumps(record, indent=1, sort_keys=True), encoding="utf-8")
-        refused, digest = recorder_check(task, record, update)
+        refused, digest = record_check(task, record, update)
         if refused:
             (self.out / "record-refused.txt").write_text(refused + "\n", encoding="utf-8")
             return {"ok": False, "error": "refused_locally"}  # the sitting ends deliver_refused_locally
@@ -370,8 +370,8 @@ def take_verbs(args: dict[str, Any]) -> dict[str, list[str]]:
     }
 
 
-def recorder_check(task: str, record: dict[str, Any], update: bool) -> tuple[str, str]:
-    """(why the seat's recorder would refuse the record, or "", its digest) by the recorder's own code.
+def record_check(task: str, record: dict[str, Any], update: bool) -> tuple[str, str]:
+    """(why the seat's delivery record step would refuse the record, or "", its digest) by that step's own code.
 
     The workspace runs the driver in the tasks venv, which holds it. Where it cannot be loaded (a test run
     without the task runner's dependencies) the record is not checked, a digest of it stands in, and
@@ -380,7 +380,9 @@ def recorder_check(task: str, record: dict[str, Any], update: bool) -> tuple[str
         from tasks.hand_delivery import Refused  # pyright: ignore[reportMissingImports] - the task runner
         from tasks.medchron import deliver_by_smd as r  # pyright: ignore[reportMissingImports] - the task runner
     except ImportError as exc:
-        NOT_CHECKED.append(f"the recorder's code could not be loaded here ({type(exc).__name__}): not checked")
+        NOT_CHECKED.append(
+            f"the delivery record step's code could not be loaded here ({type(exc).__name__}): not checked"
+        )
         return "", hashlib.sha256(json.dumps(record, sort_keys=True).encode()).hexdigest()[:16]
     try:
         fields = r.parse_record(record, workrunner=True)
