@@ -26,8 +26,8 @@ from tasks.negotiation import state as state_mod
 HERE = Path(__file__).resolve().parent
 NEW = HERE.parents[2]
 HELPERS = NEW / "document_deliverables/support/tests"
-SEAT = "62713583c7ecad45f5274c13e993aa1817eefa04"
-FIRST = "c698b8460d77bbbbc8df0e9df86de7cfe3d16ddd"
+SEAT = "eb570d527c38d4a9cfff41ed0235f268e72c5d7b"
+FIRST = "d47227b854e454e6ffe63a677e537645edaa78be"
 ROOTS = ("runners/tasks", "runners/tasks/tests", "runners/jobs", "connectors/_sdk", "connectors/_contract", "connectors/smokeball", "")  # fmt: skip
 FOLDERS = ("runners", "connectors", "workspace_broker", "contracts", "packs", "bin")
 OFFER = "We are authorized to offer $15,000 to resolve all claims. Dana Example."

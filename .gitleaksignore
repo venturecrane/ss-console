@@ -10,14 +10,14 @@
 # operator/workspace_broker/tests/test_escalation_event_append.py: a twelve
 # character hex-looking item_key fixture for an escalation-ledger row (the value
 # is not repeated here because the scanner flags it in a comment too).
-fc77d90ecf5397711cfef67176d2ac5987cb1862:operator/workspace_broker/tests/test_escalation_event_append.py:generic-api-key:43
-fc77d90ecf5397711cfef67176d2ac5987cb1862:operator/workspace_broker/tests/test_escalation_event_append.py:generic-api-key:93
+3a9edcc81fe28ec8aee8b82ca71e72a2a62002e0:operator/workspace_broker/tests/test_escalation_event_append.py:generic-api-key:43
+3a9edcc81fe28ec8aee8b82ca71e72a2a62002e0:operator/workspace_broker/tests/test_escalation_event_append.py:generic-api-key:93
 a06d6655a1b67f3be39d6bdbe1a4b776da75458d:operator/workspace_broker/tests/test_escalation_event_append.py:generic-api-key:43
 a06d6655a1b67f3be39d6bdbe1a4b776da75458d:operator/workspace_broker/tests/test_escalation_event_append.py:generic-api-key:93
 
 # tests/oauth-callback.test.ts: `Object.assign(testEnv, { OAUTH_STATE_SIGNING_KEY:
 # ALT_SIGNING_KEY })`, a test constant assigned to a test env, no value on the line.
-02eb35f9b050e9cf7f516ef0ceed015a9f655706:tests/oauth-callback.test.ts:generic-api-key:110
+b3c0262d6bd11ad043d52214806731051ff344bc:tests/oauth-callback.test.ts:generic-api-key:110
 01ebac9df1d549bcab046f00cee6e44e8e9308c0:tests/oauth-callback.test.ts:generic-api-key:110
 
 # .dev.vars.example: `RESEND_API_KEY=""`, an empty example value.
