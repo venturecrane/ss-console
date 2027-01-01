@@ -21,7 +21,7 @@ from typing import Any
 import pytest
 
 from document_deliverables.support import lead_says, library_choice, library_find, library_who, seat_calls, seat_errors
-from document_deliverables.support import finish_from, matter_copies, seat_handed
+from document_deliverables.support import finish_from, library_signed, matter_copies, seat_handed
 from document_deliverables.support.tests.test_lead_says import RESOLVED
 
 OPERATOR = Path(__file__).resolve().parents[3]
@@ -64,10 +64,12 @@ def holds() -> set[str]:
     return out
 
 
-#: The keep's refusals: what ``keep`` returns after ``refused`` and the checks it runs return (library_find), and the
-#: seat's own set rule read before it (tasks/library_setup/stock ``set_type_refusal``).
+#: The keep's refusals: what ``keep`` returns after ``refused`` and the checks it runs return (library_find,
+#: library_signed), and the seat's own set rule read before it (tasks/library_setup/stock ``set_type_refusal``).
+#: Not ``firm_checks``: only the reader pass keeps a paper no attorney signs, so its refusals never reach the lead.
 KEEP_CHECKS = [
-    (library_find, ("keep", "resolve", "checks", "_the_file", "_room", "_held", "kind_problem", "signed_check")),
+    (library_find, ("keep", "resolve", "checks", "_the_file", "_room", "_held", "kind_problem")),
+    (library_signed, ("signed_check",)),
     (None, ("set_type_refusal",)),
 ]
 STOCK = OPERATOR / "runners" / "tasks" / "tasks" / "library_setup" / "stock.py"
