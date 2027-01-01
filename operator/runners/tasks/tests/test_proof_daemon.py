@@ -79,7 +79,7 @@ def test_a_dry_run_verdict_is_held_on_the_chronology_work_kind_and_pages(tmp_pat
 
 
 class _ProofTwin:
-    """A lane proof run's twin (``proof_run.twin``) as settle sees it: the
+    """A kind proof run's twin (``proof_run.twin``) as settle sees it: the
     proof flag in its child env, and a broker that must never be written."""
 
     WORK_KIND = "demand"
@@ -92,7 +92,7 @@ class _ProofTwin:
 
 
 def test_a_proof_runs_dry_run_is_its_expected_ending_and_pages_nothing():
-    """2026-10-13: a lane proof run ends ``dry_run`` by design and its twin's
+    """2026-10-13: a kind proof run ends ``dry_run`` by design and its twin's
     broker reads through to the real one, so settling it as a stray dry run
     would page SMD falsely on every proof run."""
     fields = {"reason": None}
@@ -425,7 +425,7 @@ def _agentmail_watching(tmp_path: Path, sends: int):
 
 
 def test_on_agentmail_a_dispatched_send_to_the_requester_closes_the_watch(tmp_path):
-    """An AgentMail seat writes no bound reply; without this path every job
+    """An AgentMail seat writes no bound reply; without this path every task
     with a requester there paged reply_unproven (2026-10-13 audit)."""
     d, broker = _agentmail_watching(tmp_path, sends=1)
     d.dispatch_wakes()

@@ -4,10 +4,10 @@ THE DEFECT. A work_product rule ("two blank lines before the court name") was
 installed to ``classes/work_product/format.md`` and nothing that renders the
 firm's documents read it. ``shared.layout_rules`` compiles the mechanical ones
 and the spec applier writes them to ``classes/work_product/layout.json`` for the
-drafting lane. What is pinned here: exactly which wordings compile, that an
+drafting kind. What is pinned here: exactly which wordings compile, that an
 out-of-range or conditional rule never does, that the applier writes the file
 under the manifest's digest, and that a seat installed before compiling existed
-recompiles on its next poll. The lane's side (that it applies the file, and the
+recompiles on its next poll. The kind's side (that it applies the file, and the
 key and range parity) is ``runners/tasks/tests/test_drafting_firm_rules.py``.
 """
 
@@ -168,7 +168,7 @@ def test_the_attorneys_shapes_of_words_compile(text, layout):
     assert got["prose"] == []
 
 
-# ---- "more space": relative, one step, resolved by the lane ----------------------------------
+# ---- "more space": relative, one step, resolved by the kind of work ----------------------------------
 RELATIVE = [
     (
         "There should be more spacing between the attorney info on the first page and who is represented.",
@@ -245,7 +245,7 @@ PITCH = {
 
 def test_double_spaced_with_headings_on_a_brief_is_the_pitch():
     """FAILS ON #3784: this wording compiled to line_spacing 2.0, 51 paragraphs
-    off the pleading pitch, and the job failed after the paid draft."""
+    off the pleading pitch, and the task failed after the paid draft."""
     got = lr.compile_rule("Brief should be double spaced even between paragraph headings.")
     assert _merged(got) == PITCH
     assert got["doc_classes"] == ["mediation_brief"]

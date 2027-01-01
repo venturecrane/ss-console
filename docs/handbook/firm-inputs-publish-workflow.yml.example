@@ -6,12 +6,12 @@
 # engagements is private, so the workflow lives where the firm inputs live and
 # reads the public ss-console without a token.
 #
-# WHAT IT DOES. On a push to main that touches a firm's lane inputs
-# (operator/customers/<slug>/<lane>/), it publishes each changed <slug>/<lane>
-# to R2 (vaults/<slug>/<lane>/, or vaults/<slug>/medchron-firm.yaml) through
+# WHAT IT DOES. On a push to main that touches a firm's inputs for a kind of work
+# (operator/customers/<slug>/<kind>/), it publishes each changed <slug>/<kind>
+# to R2 (vaults/<slug>/<kind>/, or vaults/<slug>/medchron-firm.yaml) through
 # ss-console's operator/bin/lib/publish-firm-inputs.sh, the same writer
 # provisioning runs, and the seat's live applier adopts it. The inputs are
-# validated against the runner the SEAT runs: the ss-console commit its jobs
+# validated against the runner the SEAT runs: the ss-console commit its tasks
 # bundle was built from (vaults/<slug>/bundles/jobs-pointer.json -> the bundle
 # manifest's ss_console_sha), else the commit its image was built from
 # (vaults/<slug>/image-manifest.json built_from). Neither known is a refusal,
@@ -19,7 +19,7 @@
 # the seat reads them with.
 #
 # ONE JOB PER SEAT (matrix, fail-fast off), so one firm's refusal never blocks
-# another. Each lane prints one summary line: published <etag8> | refused |
+# another. Each kind of work prints one summary line: published <etag8> | refused |
 # unreachable | could-not-validate | runner-unknown.
 #
 # THE STORAGE KEY. R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY and R2_ENDPOINT_URL
@@ -46,7 +46,7 @@ on:
       - 'operator/customers/*/medchron/**'
       # The firm's attorney roster (attorneys.json), read by every document path.
       - 'operator/customers/*/attorneys/**'
-  # A by-hand re-publish of one seat (every lane it authors), e.g. after the
+  # A by-hand re-publish of one seat (every kind of work it authors), e.g. after the
   # seat moves to a runner that accepts a setting it refused before.
   workflow_dispatch:
     inputs:
@@ -90,7 +90,7 @@ jobs:
           else
             changed="$(git diff --name-only "${BEFORE}" "${AFTER}" -- operator/customers | cut -d/ -f3,4)"
           fi
-          # Each seat once, with its changed lanes joined by spaces.
+          # Each seat once, with its changed kinds of work joined by spaces.
           seats="$(printf '%s\n' "$changed" | { grep -E "^[a-z0-9-]+/(${lanes})$" || true; } | sort -u \
             | awk -F/ '{l[$1]=l[$1] (l[$1]?" ":"") $2} END {for (s in l) printf "%s\t%s\n", s, l[s]}' \
             | sort | jq -R -s -c 'split("\n") | map(select(length>0) | split("\t") | {slug: .[0], lanes: .[1]})')"
@@ -146,7 +146,7 @@ jobs:
             key="$(jq -r '.manifest_key // empty' "$w/p.json")"
             if [[ "$key" =~ ^fleet/bundles/jobs/[0-9]{12}-[0-9a-f]{8}\.json$ ]] \
                && r2 s3 cp "s3://${R2_BUCKET_CONFIG}/${key}" "$w/m.json" --only-show-errors 2>/dev/null; then
-              sha="$(jq -r '.ss_console_sha // empty' "$w/m.json")"; from="its jobs bundle"
+              sha="$(jq -r '.ss_console_sha // empty' "$w/m.json")"; from="its tasks bundle"
             fi
           fi
           if [[ ! "$sha" =~ ^[0-9a-f]{40}$ ]] \
@@ -212,17 +212,17 @@ jobs:
 #
 #   A merge to main that changes anything under
 #   `operator/customers/<slug>/{demand,drafting,litigation,medchron,attorneys}/`
-#   publishes that firm's lane inputs to its seat
+#   publishes that firm's inputs for each kind of work to its seat
 #   (`.github/workflows/publish-firm-inputs.yml`). The workflow checks each
-#   changed lane against the exact version of the Operator the seat runs (the
-#   ss-console commit of the seat's jobs bundle, else of its image) with
+#   changed kind against the exact version of the Operator the seat runs (the
+#   ss-console commit of the seat's tasks bundle, else of its image) with
 #   ss-console's `operator/bin/lib/publish-firm-inputs.sh`, the same writer
 #   provisioning uses, and only then writes the seat's vault; the seat adopts
 #   the change live, within about a minute, with no restart. Each seat
 #   publishes in its own job, so one firm's refusal never blocks another, and
-#   the run summary says, per lane, `published <tag>`, `refused`,
+#   the run summary says, per kind, `published <tag>`, `refused`,
 #   `unreachable`, `could-not-validate` or `runner-unknown`. A refused or
-#   failed lane leaves the seat on the settings it had. Logs carry no client
+#   failed kind leaves the seat on the settings it had. Logs carry no client
 #   content: validator output stays in a file on the runner and only its first
 #   line is printed.
 #

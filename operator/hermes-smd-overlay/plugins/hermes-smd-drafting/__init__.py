@@ -1,4 +1,4 @@
-"""The drafting lane's declared exit (ss ADR 0083, ss-console #2094).
+"""The drafting kind's declared exit (ss ADR 0083, ss-console #2094).
 
 WHY A TOOL EXISTS AT ALL, when a gate would be cheaper
 ------------------------------------------------------
@@ -17,7 +17,7 @@ Two ways out of that. Bind the gate to EVERY internal write on a seat that
 declares a firm-voice class — which reaches 38 of the 51 skills, fires for
 ``record`` whose voice provenance is ``none``, and turns a missing spec into a
 seat that cannot write anything. Or stop inferring the class and let the caller
-declare it, by giving the drafting lane its own exit. This is that exit. The
+declare it, by giving the drafting kind its own exit. This is that exit. The
 class is no longer guessed from a generic write; it is a property of which tool
 was called.
 
@@ -28,7 +28,7 @@ It does not perform the write. The mediated-tool precedent in this overlay
 socket; Smokeball has no such broker — it is an MCP server — so a tool that
 delivered would have to reimplement a connector that already exists. So this
 authorizes and the skill writes: the gate decision happens here, at the moment
-the lane declares what it has, and the existing connector performs the seam.
+the kind declares what it has, and the existing connector performs the seam.
 
 THE LIMIT, STATED RATHER THAN BURIED
 ------------------------------------
@@ -183,7 +183,7 @@ def _handle(args: dict[str, Any], **kwargs: Any) -> str:
 
 
 def register(ctx: Any) -> None:
-    """Register the drafting lane's declared exit, on every seat.
+    """Register the drafting kind's declared exit, on every seat.
 
     Not gated on the Smokeball connector (ADR 0100), deliberately: it performs no
     write and names no Smokeball tool, and the seams it authorizes are not all

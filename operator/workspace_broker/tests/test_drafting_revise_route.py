@@ -1,7 +1,7 @@
-"""Revise or draft, decided by the broker from its own job store (2026-11-04).
+"""Revise or draft, decided by the broker from its own task store (2026-11-04).
 
 A reply asking for changes to a brief the Operator filed must reach the brief,
-not a fresh draft that re-reads the matter: on 299004 a fresh job re-read 3,631
+not a fresh draft that re-reads the matter: on 299004 a fresh task re-read 3,631
 pages and spent $56.64 on a draft its own gate refused. The model only passes
 the request; these tests pin what the BROKER decides from it. Each fails if the
 line it defends is removed.
@@ -227,7 +227,7 @@ RESPONSE = "discovery_response"
 
 
 def _deliver_set(broker, writer, ref, ids, *, sha="0", klass=RESPONSE, proven=True, served=True) -> str:
-    """A delivered response job filing one document per id (``ids`` index ``SETS``)."""
+    """A delivered response task filing one document per id (``ids`` index ``SETS``)."""
     out = call(broker, "drafting_task_submit", envelope=_envelope(request_ref=ref, document_class=klass))
     jid = out["task_id"]
     call(broker, "drafting_task_record", pid=1, uid=0, task_id=jid, state="running", fields={})
@@ -251,7 +251,7 @@ def _deliver_set(broker, writer, ref, ids, *, sha="0", klass=RESPONSE, proven=Tr
 def test_a_delivery_of_several_drafts_is_revised_in_every_document(tmp_path) -> None:
     """2026-11-21: a reply asking to change a three-document discovery delivery.
     FALSIFIER: keep the one-draft guard for responses and it queues a fresh
-    draft; take one job's first file and two documents go unrevised."""
+    draft; take one task's first file and two documents go unrevised."""
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     prior = _deliver_set(broker, writer, FIRST, [0, 1, 2])
     reply = _envelope(request_ref=REPLY, document_class=RESPONSE, request_text="Apply all new rules to them.")
@@ -287,7 +287,7 @@ def test_the_threads_attorney_notes_ride_with_the_revision_and_another_threads_n
 
 
 def test_a_file_refiled_by_a_later_task_is_one_unit_from_the_newest_proof(tmp_path) -> None:
-    """On the seat 7 jobs map to 8 file ids: a later job re-filed into the same
+    """On the seat 7 tasks map to 8 file ids: a later task re-filed into the same
     ids. FALSIFIER: keep the oldest proof (or both) and the stale bytes win, or
     one file is revised twice."""
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
@@ -310,7 +310,7 @@ def test_a_task_in_another_thread_is_not_part_of_the_set(tmp_path) -> None:
 
 
 def test_one_unidentifiable_task_in_the_thread_refuses_the_whole_set(tmp_path) -> None:
-    """FALSIFIER: skip the job with no proof and its document goes unrevised, silently."""
+    """FALSIFIER: skip the task with no proof and its document goes unrevised, silently."""
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     broker.drafting.thread_of = {**THREADS, FIRST.replace("first", "second"): "conv-1"}.__getitem__
     _deliver_set(broker, writer, FIRST, [0])
@@ -408,7 +408,7 @@ def test_an_old_ledger_gains_the_revise_column(tmp_path) -> None:
 def test_after_an_answered_revision_the_next_reply_revises_the_same_files(tmp_path) -> None:
     """2026-12-14 (document_deliverables/support/seat_answered.py): a formatting revision code proved needs nothing is
     recorded as delivered with the delivered files themselves, by the same ids and sha256s. The next reply in the
-    thread revises those same files, never a delivery of nothing. FALSIFIER: record the answered job with no
+    thread revises those same files, never a delivery of nothing. FALSIFIER: record the answered task with no
     files and the next reply has nothing to revise."""
     later = "<later@mail.firm.example>"
     broker, _db, queue, writer = _seat(tmp_path, {**THREADS, later: "conv-1"}.__getitem__)

@@ -88,7 +88,7 @@ def test_a_mixed_list_loads_and_a_tagged_path_must_be_pinned(tmp_path):
     assert f"classes.{RESPONSE}.exemplars[1]: exemplars/r-{RFA}.md is not pinned in inputs" in problems
 
 
-# ---- the job ---------------------------------------------------------------------------------
+# ---- the task ---------------------------------------------------------------------------------
 @pytest.fixture
 def pricing(tmp_path: Path) -> Path:
     from jobs_testkit import PRICING

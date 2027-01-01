@@ -1,40 +1,40 @@
-"""SMD's one page for a code-sent job that stopped, and a lost wake's reply.
+"""SMD's one page for a code-sent task that stopped, and a lost wake's reply.
 
 STOPPED: SMD KNOWS, THE FIRM DOES NOT (Captain, 2026-11-06). When the daemon
-records a drafting job held, failed or waiting on its lane's proof run, it
-reads the job's row and raises ONE ``job_stopped`` alert naming the job, its
+records a drafting task held, failed or waiting on its kind's proof run, it
+reads the task's row and raises ONE ``job_stopped`` alert naming the task, its
 state, its stop class and its reason, saying the requester was not told, by
-design. It never asks the broker to send anything for such a job; the broker
+design. It never asks the broker to send anything for such a task; the broker
 refuses those states on its own as well (``stop_note``: ``task_note_send``
 answers ``not_owed``, and the binding refuses the gateway's turn), so either
-side alone keeps the firm out of it, whichever of the image and the jobs bundle
+side alone keeps the firm out of it, whichever of the image and the tasks bundle
 reaches a seat first. #3816's fixed "we are checking it" note, sent the same
 morning, is gone.
 
 A LOST WAKE. When a DELIVER wake is lost (``proof/watch.wake_lost``), a
-delivered job's reply is sent by the broker in code (``task_note_send``), so the
+delivered task's reply is sent by the broker in code (``task_note_send``), so the
 requester still hears about a filed document.
 
 ONCE PER STATE. The alert is de-duplicated on the broker's reply key
 (``kind:id:attempt:state``, ``watch.alert(unit=key)``): a later lost wake for a
-job already paged does not page ``job_stopped`` twice, and a resumed job that
+task already paged does not page ``job_stopped`` twice, and a resumed task that
 stops again pages again.
 
-WHICH WORK_KINDS. ``WORK_KINDS`` names each lane whose stops page SMD here. Only the
-lanes in ``DELIVERED_IN_CODE`` (the broker's ``reply_text.CODE_SENT_KINDS``)
-have a delivered reply sent in code on a lost wake; every other lane is
+WHICH KINDS. ``WORK_KINDS`` names each kind of work whose stops page SMD here. Only the
+kinds of work in ``DELIVERED_IN_CODE`` (the broker's ``reply_text.CODE_SENT_KINDS``)
+have a delivered reply sent in code on a lost wake; every other kind of work is
 untouched.
 
-A JOB NOTHING TAKES (2026-12-27). A queued job of a kind with no run on the
+A TASK NOTHING TAKES (2026-12-27). A queued task of a kind with no run on the
 seat and no workspace that takes it (``work_kind_proof.nothing_takes``) waits for
-good. It is paged whatever its lane, listed in ``WORK_KINDS`` or not, and its page
-carries the lane gate's words (it needs a hand finish, and why) in place of the
-row's reason, which only names the lane key.
+good. It is paged whatever its kind of work, listed in ``WORK_KINDS`` or not, and its page
+carries the kind gate's words (it needs a hand finish, and why) in place of the
+row's reason, which only names the kind key.
 
 THE CHRONOLOGY (2026-11-06). Its stops page SMD here too, and its requester is
 told nothing (the 2026-10-24 rule: the firm hears about a chronology only when
 it is delivered). A held chronology already pages under its hold's own code
-(``watch.settle``), so the lane calls ``tell`` for a failed one and the proof
+(``watch.settle``), so the kind of work calls ``tell`` for a failed one and the proof
 run's wait calls it for a waiting one. Its delivered reply stays the DELIVER
 turn's: a chronology is not code-sent, so a lost wake on a delivered one pages
 SMD and sends nothing. Its ledger rows carry no attempt, so the page's key uses
@@ -42,7 +42,7 @@ the daemon's own count of starts.
 
 LITIGATION (2026-11-06, the Captain's same words). A held, failed or waiting
 list pages SMD here and the firm is told nothing; its delivered reply stays the
-DELIVER turn's (not in ``DELIVERED_IN_CODE``). The lane calls ``tell`` on every
+DELIVER turn's (not in ``DELIVERED_IN_CODE``). The kind of work calls ``tell`` on every
 stop with what it just recorded (``recorded=``); a stop that already paged
 under its own code when it was recorded (``gate_held``, ``limit_held``, any
 hold class with a page code) gets no second page: one page per stop. A hold the
@@ -65,21 +65,21 @@ from . import work_kinds
 
 logger = logging.getLogger("tasks.daemon")
 
-#: Each lane whose stops page here: its reply kind and the verb that reads its
-#: job row ("" reads it through the lane's own ``broker.status``).
+#: Each kind of work whose stops page here: its reply kind and the verb that reads its
+#: task row ("" reads it through the kind's own ``broker.status``).
 WORK_KINDS = {
     "drafting": ("drafting_task", "drafting_task_status"),
     "medchron": ("medchron_task", ""),
     "litigation": ("litigation_task", "litigation_task_status"),
 }
-#: The lanes whose delivered reply the broker sends in code on a lost wake
+#: The kinds of work whose delivered reply the broker sends in code on a lost wake
 #: (broker ``reply_text.CODE_SENT_KINDS``).
 DELIVERED_IN_CODE = frozenset({"drafting"})
 #: What ``tell`` returns besides the broker's own outcomes.
 NOT_OWED = "not_owed"
 FAILED = "failed"
-#: What a stopped job's page says the requester heard.
-NOT_TOLD = "the requester was not told (by design: SMD only, while the lane is refined)"
+#: What a stopped task's page says the requester heard.
+NOT_TOLD = "the requester was not told (by design: SMD only, while the kind of work is refined)"
 REASON_MAX = 300
 #: A litigation hold the firm was asked about before 2026-11-06 (broker
 #: ``stop_note.LITIGATION_FIRM_HOLDS``): SMD now asks it by hand.
@@ -118,7 +118,7 @@ def _paged_already(work_kind: str, row: dict[str, Any]) -> bool:
 
 
 def _page_hand_finish(d: Any, task_id: str, kind: str, row: dict[str, Any], why: str) -> None:
-    """The page for a job nothing takes: the lane gate's words first, under a key of its own, so an earlier page
+    """The page for a task nothing takes: the kind gate's words first, under a key of its own, so an earlier page
     that it was waiting does not stand in for this one."""
     from .proof import watch
 
@@ -148,7 +148,7 @@ def _page_stopped(d: Any, task_id: str, kind: str, row: dict[str, Any], why: str
 
 
 def owed_sets(rows: Any) -> list[str]:
-    """What SMD still owes on a delivered response job (``drafting/served.py``
+    """What SMD still owes on a delivered response task (``drafting/served.py``
     rows): each set still being prepared by us, and each set SMD filed whose
     attorney has not been told (``told: false``, ``drafting/served_deliver.py``)."""
     out = []
@@ -163,7 +163,7 @@ def owed_sets(rows: Any) -> list[str]:
 
 
 def tell_owed(d: Any, task_id: str, rows: Any) -> bool:
-    """A delivered response job with sets SMD still owes: page SMD once per
+    """A delivered response task with sets SMD still owes: page SMD once per
     owed list (``served_owed``), naming each. Work health lists it until SMD
     records each set and the attorney is told (``drafting/deliver_by_smd.py
     --set``, ``--told``). Never raises."""
@@ -181,8 +181,8 @@ def tell_owed(d: Any, task_id: str, rows: Any) -> bool:
 
 #: What the broker keeps of an alert's detail (``workspace_broker.delivery_proof.DETAIL_MAX``).
 ALERT_MAX = 300
-#: A drafting job's stops before spend (``drafting/served.py`` PLAN_STOPS, each
-#: a failed job) and what SMD does next, one short plain line each.
+#: A drafting task's stops before spend (``drafting/served.py`` PLAN_STOPS, each
+#: a failed task) and what SMD does next, one short plain line each.
 DRAFTING_NEXT = {
     "served_unknown": "name the served sets (tasks.drafting.served write), then resume",
     "served_invalid": "fix the served sets (tasks.drafting.served write), then resume",
@@ -207,7 +207,7 @@ DRAFTING_NEXT = {
 
 def _drafting_next(d: Any, task_id: str, row: dict[str, Any]) -> str:
     """What SMD does next for a drafting stop before spend, about 80
-    characters with the rule count in the job dir's smd-needs.json; "" for
+    characters with the rule count in the task dir's smd-needs.json; "" for
     every other stop (a held ``request_incomplete`` pages SMD with its reason; the firm is told nothing)."""
     code = str(row.get("reason") or "").split(":", 1)[0].strip()
     if row.get("state") != "failed" or code not in DRAFTING_NEXT:
@@ -237,27 +237,27 @@ def asks(work_kind: str, row: dict[str, Any]) -> bool:
 
 
 def _send_reply(d: Any, task_id: str, kind: str, why: str) -> str:
-    """The broker sends the job's reply in code: a delivered job whose turn is gone, or a reassignment's question."""
+    """The broker sends the task's reply in code: a delivered task whose turn is gone, or a reassignment's question."""
     from .broker_client import BrokerError
     from .proof import watch
 
     try:
         resp = watch._client(d)._request({"action": "task_note_send", "kind": kind, "task_id": task_id})
     except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-        logger.error("%s job %s: could not ask for its reply (%s): %s", d.WORK_KIND, task_id, why, exc)
+        logger.error("%s task %s: could not ask for its reply (%s): %s", d.WORK_KIND, task_id, why, exc)
         return FAILED
     return str(resp.get("outcome") or FAILED)
 
 
 def tell(d: Any, task_id: str, *, why: str, recorded: dict[str, Any] | None = None, hand_finish: bool = False) -> str:
-    """A stopped job (held, failed, waiting): page SMD once and send the
-    requester NOTHING. A delivered job (a lost wake): have the broker send its
+    """A stopped task (held, failed, waiting): page SMD once and send the
+    requester NOTHING. A delivered task (a lost wake): have the broker send its
     reply in code. Returns the outcome (``sent``, ``already_sent``,
     ``not_owed``, ``refused`` or ``failed``). ``recorded`` is the state and
-    reason the lane just recorded; a stop that paged under its own code then
-    gets no ``job_stopped``. ``hand_finish``: nothing takes this job, so it is
-    paged whatever its lane, with ``why`` as the page. Never raises: a lane must not lose
-    its job to a page or a reply."""
+    reason the kind of work just recorded; a stop that paged under its own code then
+    gets no ``job_stopped``. ``hand_finish``: nothing takes this task, so it is
+    paged whatever its kind of work, with ``why`` as the page. Never raises: a kind must not lose
+    its task to a page or a reply."""
     from .broker_client import BrokerError
     from .proof import watch
 
@@ -274,8 +274,8 @@ def tell(d: Any, task_id: str, *, why: str, recorded: dict[str, Any] | None = No
         else:
             row = d.broker.status(task_id) or {}
     except (BrokerError, OSError, AttributeError, TypeError, ValueError) as exc:
-        logger.error("%s job %s: could not read the job (%s): %s", d.WORK_KIND, task_id, why, exc)
-        watch.alert(d, task_id, "task_stopped", f"{why}; the job could not be read; nothing was sent: {exc}")
+        logger.error("%s task %s: could not read the task (%s): %s", d.WORK_KIND, task_id, why, exc)
+        watch.alert(d, task_id, "task_stopped", f"{why}; the task could not be read; nothing was sent: {exc}")
         return FAILED
     if row.get("state") == "delivered":
         outcome = _send_reply(d, task_id, kind, why) if d.WORK_KIND in DELIVERED_IN_CODE else NOT_OWED

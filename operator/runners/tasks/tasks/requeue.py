@@ -1,4 +1,4 @@
-"""A job that stopped on an INFRASTRUCTURE cause is retried after a delay, a
+"""A task that stopped on an INFRASTRUCTURE cause is retried after a delay, a
 bounded number of times, instead of landing in terminal `failed` or a parked
 hold.
 
@@ -14,18 +14,18 @@ says nothing about the records or the work: the model API erroring or timing
 out, the network, Smokeball indexing a delivery slower than the upload's own
 two-minute read-back, and a runner killed by a signal ("the runner exited -15
 without a verdict", 09-22, 10-13 and 10-23). Each is retried after a delay
-(``delay_for``), up to ``MAX_REQUEUES`` times per job, all causes counted
+(``delay_for``), up to ``MAX_REQUEUES`` times per task, all causes counted
 together. A Machine stop is not counted here: ``resume.cut_short_by_stop``
-already keeps that job claimed for the next boot. A defect or a policy stop
+already keeps that task claimed for the next boot. A defect or a policy stop
 never retries: a held review, a refusal, an integrity falsifier, a cap.
 
-A retry keeps the job claimed and non-terminal; the ledger row gets a
+A retry keeps the task claimed and non-terminal; the ledger row gets a
 same-state ``running`` note naming the cause; the next run resumes in place,
 and the driver's state file skips every stage already `done`, so nothing
 completed is paid for or uploaded twice (tests/test_decisions_driver.py,
 "the resume repays nothing"). The upload in particular is idempotent through
 delivery.json: it resumes into its recorded folder and never resends a name it
-sent. After the last retry the job lands where it would have without this
+sent. After the last retry the task lands where it would have without this
 module, its reason saying it was retried.
 """
 
@@ -41,17 +41,17 @@ from .broker_client import BrokerError
 
 logger = logging.getLogger("tasks.daemon")
 
-#: Seconds before a requeued job runs again; the upload waits longer, for an index.
+#: Seconds before a requeued task runs again; the upload waits longer, for an index.
 REQUEUE_DELAY_S = 300.0
 UPLOAD_DELAY_S = 900.0
-#: How many infrastructure requeues one job gets, every cause together.
+#: How many infrastructure requeues one task gets, every cause together.
 MAX_REQUEUES = 4
 
 #: A stage's own "infrastructure, retry me later" exit: compose.INFRA_EXIT,
 #: which the map and repair stages return when an API error outlived its
 #: retries (#3464), the review when the model returned no verdict, and the
 #: download when the vendor or the network left targets unpulled (2026-10-24).
-#: Read off the job's state.json, where the driver records every stage's exit
+#: Read off the task's state.json, where the driver records every stage's exit
 #: code; the reason text is the fallback.
 INFRA_EXIT = 75
 
@@ -112,8 +112,8 @@ def _infra(o: dict[str, Any]) -> bool:
 
 def stage_exit(d: Any, task_id: str, o: dict[str, Any]) -> int | None:
     """The exit code the driver recorded for the stage this outcome stopped
-    at, from ``<job>/data/<slug>/runs/<unit>/state.json`` (state.state_path,
-    under the per-job data root the daemon writes into job.yaml)."""
+    at, from ``<task>/data/<slug>/runs/<unit>/state.json`` (state.state_path,
+    under the per-task data root the daemon writes into job.yaml)."""
     if not o.get("unit") or not o.get("stage"):
         return None
     path = d.task_dir(task_id) / "data" / str(d.customer_slug) / "runs" / str(o["unit"]) / "state.json"
@@ -132,7 +132,7 @@ def delay_for(why: str) -> float:
 def maybe_requeue(
     d: Any, task_id: str, outcomes: list[Any], state: str, fields: dict[str, Any], stage: str | None
 ) -> bool:
-    """Requeue the job instead of recording it when its ending is an
+    """Requeue the task instead of recording it when its ending is an
     infrastructure cause and its retries are not spent. Returns True when it
     did; the caller then records nothing more. On the last attempt the reason
     says it was retried (appended to a hold, whose class keys on its prefix)."""
@@ -171,12 +171,12 @@ def maybe_requeue(
         reason=msg,
     )
     logger.warning(
-        "%s job %s: %s; requeued (%d/%d), runs again in %.0fs", d.WORK_KIND, task_id, msg, done + 1, MAX_REQUEUES, wait
+        "%s task %s: %s; requeued (%d/%d), runs again in %.0fs", d.WORK_KIND, task_id, msg, done + 1, MAX_REQUEUES, wait
     )
     return True
 
 
 def due(d: Any, task_ids: list[str]) -> list[str]:
-    """The in-progress jobs whose requeue delay has passed."""
+    """The in-progress tasks whose requeue delay has passed."""
     now = d.clock()
     return [j for j in task_ids if float(d._daemon_state(j).get("retry_after") or 0) <= now]

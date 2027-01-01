@@ -1,7 +1,7 @@
 """Chronology runs from a seat's audit rows: how many finished with nobody stepping in.
 
 WHY (2026-11-17). No real chronology run of 29 had finished unaided, and
-nothing computed it: the per-job row keeps only its latest state and the job
+nothing computed it: the per-task row keeps only its latest state and the task
 dir is wiped at 72 hours. Every transition's audit row now carries a ``run``
 block (``operator/workspace_broker/run_meta.py``, built by
 ``operator/runners/tasks/tasks/run_record.py``), and this module folds a seat's
@@ -17,7 +17,7 @@ UNAIDED, defined here and nowhere else. A run is unaided only when ALL hold:
 4. no RUNNING row follows a HELD or FAILED row (structural: a step that forgot
    its block still counts as aided, because only a person moves a held or
    failed chronology on);
-5. no other job on the same matter was submitted within 7 days of it while
+5. no other task on the same matter was submitted within 7 days of it while
    either of the two was not delivered (a replacement nobody linked).
 
 A run with no ``run`` block on any row is ``unrecorded`` and never unaided:
@@ -63,7 +63,7 @@ class Run:
 
 
 def runs_from_rows(rows: list[dict]) -> list[Run]:
-    """Every chronology job the rows show, its rows in ledger order. A row the
+    """Every chronology task the rows show, its rows in ledger order. A row the
     broker wrote for a resume request (``resume_requested``) is a RUNNING row."""
     runs: dict[str, Run] = {}
     for ts, row in wh.stamped(rows):
@@ -133,7 +133,7 @@ def submitted_at(run: Run) -> Optional[datetime]:
 
 def read_from(since: datetime) -> datetime:
     """Where a reader must start for a window starting ``since``: early enough
-    for the same-matter clause to see a job up to 7 days before it."""
+    for the same-matter clause to see a task up to 7 days before it."""
     return since - SAME_MATTER_WINDOW
 
 
@@ -146,7 +146,7 @@ def summarize(rows: list[dict], since: Optional[datetime] = None) -> dict[str, A
     only a run whose SUBMITTED row is inside the window is graded; any other
     is ``out_of_window``, counted apart and in neither numerator nor
     denominator. ``rows`` must reach back :func:`read_from` ``since`` so the
-    same-matter clause sees the job before (2026-11-17 review: both cut-window
+    same-matter clause sees the task before (2026-11-17 review: both cut-window
     cases graded an aided run unaided). ``since`` None: ``rows`` are a run's
     whole history (a test, an export)."""
     every = runs_from_rows(rows)
@@ -206,7 +206,7 @@ def combine(per_seat: dict[str, dict[str, Any]]) -> dict[str, Any]:
 
 
 def line(label: str, c: dict[str, Any]) -> str:
-    """One plain line a person reads: counts only, no matter, no job id."""
+    """One plain line a person reads: counts only, no matter, no task id."""
     rate = "no recorded runs" if c.get("rate") is None else f"{round(100 * c['rate'])}% unaided"
     return (
         f"{label}: {c.get('runs', 0)} chronology run(s), {c.get('unaided', 0)} unaided, {c.get('aided', 0)} aided, "

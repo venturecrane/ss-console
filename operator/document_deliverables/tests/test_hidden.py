@@ -10,7 +10,7 @@ from typing import Any
 
 import pytest
 
-pymupdf = pytest.importorskip("pymupdf")  # the workspace's PDF library: CI's jobs environment has it
+pymupdf = pytest.importorskip("pymupdf")  # the workspace's PDF library: CI's tasks environment has it
 
 from tasks.matter import hidden  # noqa: E402 - below the skip, which needs the PDF library asked for first
 

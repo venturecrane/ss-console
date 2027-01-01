@@ -1,8 +1,8 @@
-"""Every job-lane list the broker holds equals operator/contracts/work-kinds.yaml.
+"""Every kind of work list the broker holds equals operator/contracts/work-kinds.yaml.
 
 The declaration is generated into ``workspace_broker/work_kinds.py``. Each list
 below was a hand copy; this compares it with the generated constant (by the
-column that says how it differs), so a lane added to the yaml and missed here,
+column that says how it differs), so a kind of work added to the yaml and missed here,
 or a hand list edited alone, fails.
 """
 
@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from workspace_broker import delivery_proof, fixed_wording, help_signals, reply_binding
 from workspace_broker import work_kinds as jl
 
-#: The lanes whose completion wakes a turn (the lanes a wake word names).
+#: The kinds of work whose completion wakes a turn (the kinds a wake word names).
 _WAKE_WORK_KINDS = {kind.removesuffix("_task") for kind in jl.WAKE_WORD_TASK_KIND.values()}
 
 

@@ -18,7 +18,7 @@ one of them saying "client key" refuses (fail closed):
 - the installed wrapper, when there is one, answers ``--accounts`` with its metered usage line
   (accounts ``probe_wall``).
 
-Only the paid route itself (the real job a firm's request starts: seat_task, seat_chron_task,
+Only the paid route itself (the real task a firm's request starts: seat_task, seat_chron_task,
 litigation_sitting) runs a model on the key; it does not call this guard and says so in its module
 (``PAID_ROUTE = True``). Every other module that builds a real worker calls ``refuse_on_client_key`` first
 (tests/test_paid_guard.py holds every module of this package to that). There is no override: the $0 way
@@ -42,7 +42,7 @@ SECRETS_NAME = ".ops-secrets"
 #: The client-workspace marker, as the shim reads it (bin/claude ``SMD_OPS_WORKSPACE_MARKER``).
 MARKER_ENV, MARKER_DEFAULT = "SMD_OPS_WORKSPACE_MARKER", "/etc/smd-ops-workspace"
 #: The $0 way, named in every refusal unless the tool names its own.
-DEFAULT_INSTEAD = "the stub worker (--worker stub: the job's saved answers)"
+DEFAULT_INSTEAD = "the stub worker (--worker stub: the task's saved answers)"
 
 
 class PaidRunRefused(SystemExit):

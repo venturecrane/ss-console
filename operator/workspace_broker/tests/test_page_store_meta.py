@@ -1,6 +1,6 @@
-"""A job's page-store record rides its final record onto the audit row and
+"""A task's page-store record rides its final record onto the audit row and
 never reaches a ledger column (wave 5, ``page_store_meta``): the hourly
-work-health digest reads it there, and every lane ledger refuses a field it
+work-health digest reads it there, and every kind ledger refuses a field it
 does not know, so a record carrying it must not be refused."""
 
 from __future__ import annotations

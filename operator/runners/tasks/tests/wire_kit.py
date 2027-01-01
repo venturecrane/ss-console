@@ -3,12 +3,12 @@
 The snapshot has three parts, all from running code, none read from another
 golden:
 
-* ``by_cell``: per job host matrix cell, the request and reply shapes of every
+* ``by_cell``: per task host matrix cell, the request and reply shapes of every
   verb its LIVE run sent the real broker (``test_host_matrix_goldens.py``
   checks each cell's own traffic against its row, and writes the row under the
   write switches);
-* ``direct``: the verbs no lane host sends (the CLIs), each called on the real
-  broker with no payload and with a known job id, recorded BY VALUE
+* ``direct``: the verbs no kind host sends (the CLIs), each called on the real
+  broker with no payload and with a known task id, recorded BY VALUE
   (normalised the way the matrix normalises);
 * ``verbs``: per verb, the union of the two, which the wire census
   (``operator/bin/goldens/wire-census.py``) reads.

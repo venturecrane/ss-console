@@ -2,7 +2,7 @@
 
 Reach alone proves nothing: two rules of the same reach may say different
 things. A retire is allowed on one proof only, read off the rules' stored words
-(``wording.json``, the text the lanes read): ``same_words``, the two texts equal
+(``wording.json``, the text the kinds read): ``same_words``, the two texts equal
 once spacing, case and curly quotes are folded (``rule_record_words.fold``).
 
 A rule that only seems to point back at another ("this applies to every
@@ -14,18 +14,18 @@ The root intake makes the same check on the vault's own copy
 (``establish_intake/retire.py``), so the broker's word alone deletes nothing.
 
 ``rules_without_code`` (the firm's drafting file, read by root and sent by the
-command): a retired id, or an id it replaces, that a job stops on must leave
+command): a retired id, or an id it replaces, that a task stops on must leave
 the survivor stopping on at least the same set types, or the stop is lost.
 
 The fingerprint is the first 12 hex of the sha256 of the retired rule's folded
 words: the dry run prints it, ``--confirm`` must name it (``--expect``), so a
 mistyped id is never confirmed blind. Ids and digests only; never a rule's words.
 
-THE FIRM'S LATEST WORD (review r28, item 5). A job ranks two rules by when each
+THE FIRM'S LATEST WORD (review r28, item 5). A task ranks two rules by when each
 was said (``at``). Retiring the NEWER copy would leave only the older date, so
 a different rule stated between the two copies would outrank what the firm said
 last. So when the retired copy is newer, the survivor takes its date and its
-place in the list (what the jobs' own ``firm_wording.fold`` does with two rows
+place in the list (what the tasks' own ``firm_wording.fold`` does with two rows
 of the same words). ``later`` says which; a date that cannot be read refuses.
 """
 

@@ -195,7 +195,7 @@ def test_a_document_that_holds_itself_is_read() -> None:
 
 
 def test_the_same_word_off_its_path_is_another_setting() -> None:
-    """A firm file's own job cap, a police agency's channel, and the new words where the table does not name them."""
+    """A firm file's own task cap, a police agency's channel, and the new words where the table does not name them."""
     doc = {
         "budget": {"per_job_cap_usd": 9, "per_task_cap_usd": 8},
         "form_letters": {"agencies": [{"channel": "mail", "communication_channel": "portal"}]},

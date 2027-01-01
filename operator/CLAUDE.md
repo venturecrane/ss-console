@@ -43,7 +43,7 @@ Load these ADRs before any Operator architectural work:
 
 Decided since, and shaping code that exists today (load the ones your change touches):
 
-- **ADR 0050**: Task-execution framework: six execution classes (N/C/R/D/A/O); decides how any new job runs and what it may cost. Its `execution_class` skill frontmatter and the merge-gate lint that reads it (build item B5) are decided, not built: no skill under `operator/skills/` carries the field (0 of 87, 2026-11-09), and no lint checks it
+- **ADR 0050**: Task-execution framework: six execution classes (N/C/R/D/A/O); decides how any new task runs and what it may cost. Its `execution_class` skill frontmatter and the merge-gate lint that reads it (build item B5) are decided, not built: no skill under `operator/skills/` carries the field (0 of 87, 2026-11-09), and no lint checks it
 - **ADR 0052**: The client portal is a management console (Direct / Account / Administer), never a data surface; no portal action touches client work
 - **ADR 0053**: Author-built connectors are MCP servers in `operator/connectors/`, baked into the shared seat image and launched only on a seat whose `customer.yaml` binds them (the ADR's 2026-06-23 amendment; its title still says per-customer-installed); the overlay stays substrate-only
 - **ADR 0056**: Persona exposure plus skill initiation replace `trust_ceiling` and the other scalar ceilings; the entitlement model every gate reads
@@ -64,9 +64,9 @@ Operator design, not an agent rule (moved here from the operating doctrine on 20
 
 The test (Law 18): would sensible people have to read and understand something to decide this? Yes: reasoning decides and returns a value. No: code decides. Often both: reasoning reads, and code checks its answer before anything happens. So what a person meant, whether they agreed, what kind of request it is and what a document says are reasoning's, never a word list's.
 
-Code decides, always: starting the job, the order of its steps, the limits, the cost cap and what happens at it, the permission level, what is filed or sent (one filing, read back), when to stop, the words of every reply, and the record. One exception, the reply to a request handed to the workspace: its words are the Worker's (`document_deliverables/pages/worker.md`), read by the Checker, and code passes them on as written, refusing only an empty message or a full Social Security number, after saving once and reading back (`document_deliverables/finish.py`, `document_deliverables/reply.py`, `workspace_broker/handover_settle.py`).
+Code decides, always: starting the task, the order of its steps, the limits, the cost cap and what happens at it, the permission level, what is filed or sent (one filing, read back), when to stop, the words of every reply, and the record. One exception, the reply to a request handed to the workspace: its words are the Worker's (`document_deliverables/pages/worker.md`), read by the Checker, and code passes them on as written, refusing only an empty message or a full Social Security number, after saving once and reading back (`document_deliverables/finish.py`, `document_deliverables/reply.py`, `workspace_broker/handed_settle.py`).
 
-The agent does the work of the job: in a step the kind of work declares, one agent reads what the client sent and writes what was asked for, choosing what to read and how many passes to make, under the cost cap of the job. Code or a second independent read checks its result before anything is filed, sent or said. A model deciding control flow outside a declared step, with no cap and no check, stays forbidden.
+The agent does the work of the task: in a step the kind of work declares, one agent reads what the client sent and writes what was asked for, choosing what to read and how many passes to make, under the cost cap of the task. Code or a second independent read checks its result before anything is filed, sent or said. A model deciding control flow outside a declared step, with no cap and no check, stays forbidden.
 
 ## Never run a second hermes runtime beside a live gateway (the one-shot rule)
 

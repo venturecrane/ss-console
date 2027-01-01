@@ -1,18 +1,18 @@
-"""SMD's command for a response job's served sets: never hand-written JSON as root.
+"""SMD's command for a response task's served sets: never hand-written JSON as root.
 
-    python -m tasks.drafting.served template <job_id>
-    python -m tasks.drafting.served write <job_id> --from <file>
-    python -m tasks.drafting.served replan <job_id> --from <file> --by <who> --why <what was wrong>
-    python -m tasks.drafting.served show <job_id>
-    python -m tasks.drafting.served resume <job_id> --why <what was named> --by <you>
+    python -m tasks.drafting.served template <task_id>
+    python -m tasks.drafting.served write <task_id> --from <file>
+    python -m tasks.drafting.served replan <task_id> --from <file> --by <who> --why <what was wrong>
+    python -m tasks.drafting.served show <task_id>
+    python -m tasks.drafting.served resume <task_id> --why <what was named> --by <you>
 
 Root, on the seat, in the runner daemon's environment. Runbook:
 ``docs/runbooks/operator/drafting-served-sets.md``.
 
-``write``, ``replan`` and ``resume`` refuse a job that is not a response job,
+``write``, ``replan`` and ``resume`` refuse a task that is not a response task,
 or whose ledger row is running or delivered. ``write`` and ``replan`` check
-the file with the job's own validator, against our client's names in the job's
-record, and write it into the runner-owned job dir without following a link:
+the file with the task's own validator, against our client's names in the task's
+record, and write it into the runner-owned task dir without following a link:
 a fresh file opened ``O_EXCL | O_NOFOLLOW``, then renamed over the target,
 which is refused if it is itself a link. ``replan`` replaces a plan already
 frozen from an earlier file, only while no document has been composed, and
@@ -39,9 +39,9 @@ from .served_docs import other_side
 USAGE = (__doc__ or "").split("\n\n")[1]
 from ..daemon import RUN_DIR_ENV, SOCKET_ENV  # noqa: E402 - the daemon's own names, one home
 
-#: The ledger states a served-sets command may act on: the job is not running and not delivered.
+#: The ledger states a served-sets command may act on: the task is not running and not delivered.
 ACTABLE = frozenset({"failed", "submitted"})
-#: Who replaced a job's frozen served plan, and why (``replan``).
+#: Who replaced a task's frozen served plan, and why (``replan``).
 REPLANS = "served-replans.jsonl"
 
 
@@ -59,11 +59,11 @@ def load_daemon_env(proc: Path = Path("/proc")) -> None:
 
 
 def task_dir_for(task_id: str) -> Path:
-    """The drafting job's directory on the seat, from its id (a ULID only)."""
+    """The drafting task's directory on the seat, from its id (a ULID only)."""
     from .. import work_kinds, seat_layout
 
     if not re.fullmatch(r"[0-9A-HJKMNP-TV-Z]{26}", task_id or ""):
-        raise SystemExit(f"served: {task_id!r} is not a job id")
+        raise SystemExit(f"served: {task_id!r} is not a task id")
     run = Path(os.environ.get(RUN_DIR_ENV) or seat_layout.TASKS_RUN)
     return run / work_kinds.KIND_TASKS_DIR["drafting"] / task_id
 
@@ -115,19 +115,19 @@ def _client(client: Any) -> Any:
 
 
 def check_task(task_id: str, jd: Path, client: Any) -> None:
-    """A response job, not running and not delivered, whose dir is a real directory."""
+    """A response task, not running and not delivered, whose dir is a real directory."""
     if jd.is_symlink() or not jd.is_dir():
-        raise SystemExit(f"served: no drafting job directory {jd}")
+        raise SystemExit(f"served: no drafting task directory {jd}")
     try:
         cls = json.loads((jd / "job.json").read_text(encoding="utf-8")).get("document_class")
     except (OSError, ValueError):
         cls = None
     if cls != "discovery_response":
-        raise SystemExit(f"served: job {task_id} is a {cls or 'unknown'} job, not discovery responses")
+        raise SystemExit(f"served: task {task_id} is a {cls or 'unknown'} task, not discovery responses")
     row = (client._request({"action": "drafting_task_status", "task_id": task_id}) or {}).get("job") or {}
     if row.get("state") not in ACTABLE:
         raise SystemExit(
-            f"served: job {task_id} is {row.get('state') or 'unknown'}; only a stopped job takes served sets"
+            f"served: task {task_id} is {row.get('state') or 'unknown'}; only a stopped task takes served sets"
         )
 
 
@@ -154,7 +154,7 @@ def _write_root(jd: Path, name: str, text: str) -> Path:
 
 def _validated(source: Path, jd: Path) -> list[ServedSet]:
     try:
-        # An Operator form set is accepted here; the job re-checks it against the
+        # An Operator form set is accepted here; the task re-checks it against the
         # firm's form policy when it freezes the plan (served.frozen).
         found = parse(Path(source).read_bytes(), Path(source).resolve().parent, clients_of(jd / "data"), True,
                       other_side(jd / "data"))  # fmt: skip
@@ -166,7 +166,7 @@ def _validated(source: Path, jd: Path) -> list[ServedSet]:
 def _sourced(found: list[ServedSet], listing: Path) -> list[ServedSet]:
     """Each set's ``source`` as the matter file's document id. SMD may name
     the paper by its file name: it is resolved to the one document of that name
-    the job pulled; a name of none or of two is refused. With nothing pulled
+    the task pulled; a name of none or of two is refused. With nothing pulled
     yet, the file is written as given (2026-11-30: hand files carried no
     source, so the caption stage could not find the served paper)."""
     if not listing.is_file() or not any(s.source for s in found):
@@ -181,14 +181,14 @@ def _sourced(found: list[ServedSet], listing: Path) -> list[ServedSet]:
         hits = {str(r.get("id")) for r in rows if str(r.get("name") or "").strip().casefold() == s.source.casefold()}
         if len(hits) != 1:
             why = "no document" if not hits else f"{len(hits)} documents"
-            raise SystemExit(f"served: not written: set {i}: source {s.source!r} names {why} in the job's file")
+            raise SystemExit(f"served: not written: set {i}: source {s.source!r} names {why} in the task's file")
         out.append(replace(s, source=hits.pop()))
     return out
 
 
 def write(task_id: str, source: Path, jd: Path | None = None, client: Any = None) -> list[str]:
-    """Validate SMD's file with the job's own validator and write it into the
-    job dir as ``served.json`` (texts inlined), and say what was written and
+    """Validate SMD's file with the task's own validator and write it into the
+    task dir as ``served.json`` (texts inlined), and say what was written and
     how to resume."""
     jd = jd or task_dir_for(task_id)
     check_task(task_id, jd, _client(client))
@@ -196,7 +196,7 @@ def write(task_id: str, source: Path, jd: Path | None = None, client: Any = None
     p = _write_root(jd, FILE, to_file(found))
     out = [f"wrote {p}", *summary(found)]
     if (jd / "data" / PLAN).is_file():
-        out.append(f"note: this job already planned from an earlier file; replace that plan with: replan {task_id}")
+        out.append(f"note: this task already planned from an earlier file; replace that plan with: replan {task_id}")
     out.append(f'next: python -m tasks.drafting.served resume {task_id} --why "named the served sets" --by <you>')
     return out
 
@@ -210,16 +210,16 @@ def _composed(jd: Path) -> bool:
 
 
 def replan(task_id: str, source: Path, by: str, why: str, jd: Path | None = None, client: Any = None) -> list[str]:
-    """Replace a job's frozen served plan with a corrected file, while no
+    """Replace a task's frozen served plan with a corrected file, while no
     document has been composed: the hand file, the frozen plan and the unit
     plan are all replaced, and who and why are recorded."""
     jd = jd or task_dir_for(task_id)
     check_task(task_id, jd, _client(client))
     if _composed(jd):
-        raise SystemExit(f"served: job {task_id} has composed a document; its plan stands. Draft the change by hand")
+        raise SystemExit(f"served: task {task_id} has composed a document; its plan stands. Draft the change by hand")
     data = jd / "data"
     if data.is_symlink() or not data.is_dir():
-        raise SystemExit(f"served: {data} is not the job's own data directory; not written")
+        raise SystemExit(f"served: {data} is not the task's own data directory; not written")
     found = _validated(source, jd)
     _write_root(jd, FILE, to_file(found))
     _write_root(data, PLAN, plan_text(found))

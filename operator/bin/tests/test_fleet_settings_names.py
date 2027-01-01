@@ -1,6 +1,6 @@
 """Software that cannot read a seat's customer.yaml is never put on that seat (settings_names.py).
 
-A customer.yaml in the new settings names on an image or a jobs bundle built
+A customer.yaml in the new settings names on an image or a tasks bundle built
 before they existed reads every renamed setting as unset. Each path that moves
 software onto a seat is driven here on fakes, against a file in the new names
 and the same file in the old: the image release, its rollback, the bundle that
@@ -61,7 +61,7 @@ def test_this_version_and_a_later_one_declare() -> None:
 
 # -- the image release -----------------------------------------------------------------
 class ImageWorld:
-    """One lane seat; the release image, the from-image and both bundles read the new names unless told not to."""
+    """One task seat; the release image, the from-image and both bundles read the new names unless told not to."""
 
     def __init__(self, *checks: Check, raw: bytes = NEW, image: bool = True, from_image: bool = True,
                  bundle: bool = True, old_bundle: bool = True) -> None:  # fmt: skip

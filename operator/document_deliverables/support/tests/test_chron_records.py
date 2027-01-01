@@ -67,7 +67,7 @@ def _word_matter(tmp: Path) -> Path:
 
 
 def test_a_word_files_text_is_read_by_the_tasks_runners_one_word_reader(tmp_path: Path) -> None:
-    docx = pytest.importorskip("docx", reason="the Word reader's library is the jobs venv's")
+    docx = pytest.importorskip("docx", reason="the Word reader's library is the tasks venv's")
     folder = _word_matter(tmp_path)
     doc = docx.Document()
     doc.add_paragraph("Intake letter from the client.")
@@ -79,7 +79,7 @@ def test_a_word_files_text_is_read_by_the_tasks_runners_one_word_reader(tmp_path
 
 @pytest.mark.parametrize("name", ["w1 Intake Letter.doc", "w1 Intake Letter", "w1 Intake Letter.rtf"])
 def test_a_word_file_under_another_name_is_read_as_one(tmp_path: Path, name: str) -> None:
-    docx = pytest.importorskip("docx", reason="the Word reader's library is the jobs venv's")
+    docx = pytest.importorskip("docx", reason="the Word reader's library is the tasks venv's")
     folder = _word_matter(tmp_path)
     doc = docx.Document()
     doc.add_paragraph("Intake letter from the client.")

@@ -1,12 +1,12 @@
-"""Every firm-format document a job lane delivers takes its base from the library.
+"""Every firm-format document a kind of work delivers takes its base from the library.
 
 ADR 0083 made the document library the one home of a firm's format. The demand
-lane (09-28) and the drafting lane (10-07) were then built with their own pinned
+kind of work (09-28) and the drafting kind of work (10-07) were then built with their own pinned
 copies, and from 10-07 A&P's briefs and discovery sets ignored the library: no
-test said that a lane's renderer call must go through the library resolver
+test said that a kind's renderer call must go through the library resolver
 (``drafting/library_pick``). This test says it.
 
-It walks every module under ``jobs/`` and finds each call to a firm-format
+It walks every module under ``tasks/`` and finds each call to a firm-format
 renderer (``FIRM_RENDERERS``). Each call site must be named in ``SITES`` with how
 its base is chosen:
 
@@ -16,7 +16,7 @@ its base is chosen:
 * ``layer:<why>``: the renderer layer itself, which only takes the base it is given.
 * ``not_delivered:<why>``: a probe or rehearsal; nothing it renders reaches a firm.
 
-A new call site that is not registered fails, so a new lane cannot render a firm
+A new call site that is not registered fails, so a new kind of work cannot render a firm
 document without saying where its base comes from; a registered site that no
 longer exists fails too, so the list cannot rot.
 """

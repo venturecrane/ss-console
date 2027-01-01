@@ -1,14 +1,14 @@
-"""A job's court-dates PDF rebuilt under a recipe, offline and at $0:
+"""A task's court-dates PDF rebuilt under a recipe, offline and at $0:
 ``python -m tasks.litigation.printout <job data dir> --layout <yaml> --out <pdf>``.
 
-Reads the job's ``shown.json`` (what it printed), and its ``final.json`` and
+Reads the task's ``shown.json`` (what it printed), and its ``final.json`` and
 ``calendar.json`` (the papers' and the calendar's dates), with "today" frozen
-to the job's own as-of day from ``book-printout.json``. The court dates and the
+to the task's own as-of day from ``book-printout.json``. The court dates and the
 depositions are worked out again from what each calendar entry was read as
 (``calread.py``) when ``--readings`` names a file of readings and
 ``--read-model`` the model that made them. A matter with an entry not in it
 says its calendar was not all read; without them every date is as printed, and so is a case whose final values
-carry no papers' date (a discovery job's). ``--layout`` is a YAML file holding
+carry no papers' date (a discovery task's). ``--layout`` is a YAML file holding
 the ``printout`` map (alone, or under a ``printout`` key, as in ``litigation-firm.yaml``); absent
 means the default recipe.
 
@@ -95,7 +95,7 @@ def remerged(
 
 def redeposed(data: Path, shown: list[dict[str, Any]], cal: Any, today: dt.date) -> list[dict[str, Any]]:
     """``shown`` with each case's depositions worked out again from the read
-    calendar and the job's saved screens and file lists."""
+    calendar and the task's saved screens and file lists."""
     details = _json(data, discdetails.DETAILS_NAME) or {}
     out = []
     for m in shown:
@@ -129,7 +129,7 @@ def _dupes(m: dict[str, Any], lay: Layout) -> set[tuple[str, str, str]]:
 
 def counts(before: list[dict[str, Any]], now: list[dict[str, Any]], lay: Layout) -> dict[str, int]:
     """Rows per section under ``lay``, and the events printed twice before
-    (the default recipe on what the job printed) and once now."""
+    (the default recipe on what the task printed) and once now."""
     defs = Counter(id(r["m"]) for r in book.defendant_rows(now))
     was = {str(m.get("matter_id")): _dupes(m, DEFAULT) for m in before}
     out: Counter[str] = Counter()
@@ -149,7 +149,7 @@ def counts(before: list[dict[str, Any]], now: list[dict[str, Any]], lay: Layout)
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(prog="python -m tasks.litigation.printout")
-    ap.add_argument("data", type=Path, help="the job's data dir")
+    ap.add_argument("data", type=Path, help="the task's data dir")
     ap.add_argument("--layout", type=Path, default=None, help="a YAML file holding the printout recipe")
     ap.add_argument("--readings", type=Path, default=None, help="what each calendar entry was read as")
     ap.add_argument("--read-model", default=None, help="the model the readings were made with (models.read)")

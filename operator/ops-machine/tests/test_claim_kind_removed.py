@@ -117,8 +117,8 @@ def test_a_claim_of_a_removed_kind_is_ended_mailed_once_and_a_new_request_starts
     assert w.record(NEW)["state"] == "running"  # the firm's request started in the same tick
     old = w.record(OLD)
     assert (old["state"], old["reason"], old["reported"]) == ("held", "workrunner_kind_removed", True)
-    assert w.text("subjects").splitlines() == [f"[SMD Ops] Finisher held: acme drafting job {OLD[-8:]}"]
-    assert f"This kind of job ({kind}) is no longer run here" in w.text("mails")
+    assert w.text("subjects").splitlines() == [f"[SMD Ops] Coordinator held: acme drafting task {OLD[-8:]}"]
+    assert f"This kind of task ({kind}) is no longer run here" in w.text("mails")
     assert "needs a hand finish" in w.text("mails")
     (w.claims / f"{NEW}.json").unlink()  # its own ending is not what is counted here
     w.offer()

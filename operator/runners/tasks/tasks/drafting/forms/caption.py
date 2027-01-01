@@ -2,7 +2,7 @@
 
 * The attorney block (name, bar number, firm, street, city, state, zip, phone,
   fax, email) is copied from the firm's own stocked FILLED copies whose printed
-  attorney name is the job's responsible attorney's (compared with case,
+  attorney name is the task's responsible attorney's (compared with case,
   spacing and full stops ignored), read through each copy's own layout. When
   several such copies differ, the block most of them print is taken; none, or
   a tie, holds as ``form_attorney_block_missing``.

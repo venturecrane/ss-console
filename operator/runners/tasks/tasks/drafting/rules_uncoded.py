@@ -1,8 +1,8 @@
 """The stop before spend for a set carrying a firm rule no code applies yet.
 
 WHY (plan 2026-12-01, "The design" C). A firm can record a rule nothing in
-the lane can apply (the first: an index of exhibits with every production
-response). A job that drafts a set it rides on would deliver that set without
+the kind of work can apply (the first: an index of exhibits with every production
+response). A task that drafts a set it rides on would deliver that set without
 the rule. Until rule intake stores each rule's class, the firm file names such
 rules, and the set types each rides on, in one optional top-level list::
 
@@ -13,23 +13,23 @@ rules, and the set types each rides on, in one optional top-level list::
 ``coded_by`` names the code that now applies the rule: the entry stops nothing
 while that code is switched on for the firm (``exhibits_build``: the exhibit
 PDFs and their index, ``response_scope.exhibits.build: true``, ``exhibits.py``),
-and stops the job again if the switch is turned off.
+and stops the task again if the switch is turned off.
 
 A rule's own ``doc_kinds`` say only which document kind it covers (every
-served set of a response job is one kind, ``discovery_response``), so the set
+served set of a response task is one kind, ``discovery_response``), so the set
 types are named here, never derived.
 
 Before anything is paid (``served_plan._plan_before_spend``, beside the served
-and form stops), a response job whose planned set is of a listed type, when
-the listed rule is frozen for this job (``wording-rules.json``), ends: failed,
-``rule_uncoded``, the WHOLE job (no per-set ending, so no new sentence reaches
+and form stops), a response task whose planned set is of a listed type, when
+the listed rule is frozen for this task (``wording-rules.json``), ends: failed,
+``rule_uncoded``, the WHOLE task (no per-set ending, so no new sentence reaches
 the firm), SMD alerted and finishing it by hand, the firm told nothing new. A
-listed rule this job did not freeze stops nothing; a firm with no list, nothing.
+listed rule this task did not freeze stops nothing; a firm with no list, nothing.
 The reason names rule ids and set types only, never rule text.
 
 A recorded rule may name the set types it covers (its own ``set_types``, read
 by ``firm_wording.covers``). A listed rule then stops only the set types the
-frozen rule itself covers, and a job that froze such a rule while a planned
+frozen rule itself covers, and a task that froze such a rule while a planned
 set is of no type code knows stops the same way, so the rule is never left off
 that set in silence.
 """
@@ -83,7 +83,7 @@ def validate(body: Any) -> list[str]:
 def carried(
     listed: Any, frozen: dict[str, list[dict[str, Any]]], set_types: list[str], kind: Any = None
 ) -> list[tuple[str, str]]:
-    """(rule id, set type) for each listed rule frozen for this job on a set type
+    """(rule id, set type) for each listed rule frozen for this task on a set type
     it drafts AND the frozen rule itself covers (its own ``set_types``,
     ``firm_wording.covers``): a hand-listed id whose rule was replaced by a
     narrower one stops only the sets the narrower rule covers."""
@@ -99,7 +99,7 @@ def carried(
 
 
 def _frozen_by_id(data: Path) -> dict[str, list[dict[str, Any]]]:
-    """Each id the job's frozen rules answer to -> the rules answering to it.
+    """Each id the task's frozen rules answer to -> the rules answering to it.
 
     A rule the store held twice is folded to its oldest id, the others kept as
     ``aliases`` (``firm_wording.fold``), and a rule that replaced another keeps
@@ -124,7 +124,7 @@ def _coded(firm_data: dict[str, Any], entry: Any) -> bool:
 
 
 def _unknown_set(run: Any) -> None:
-    """A job that froze a rule scoped to set types, with a planned set whose
+    """A task that froze a rule scoped to set types, with a planned set whose
     type code does not know, stops: the rule would otherwise be silently left
     off that set. The same ending as an uncoded rule, so the firm reads nothing new."""
     from .. import firm_wording
@@ -142,7 +142,7 @@ def _unknown_set(run: Any) -> None:
 
 def before_spend(run: Any) -> None:
     """Raise ``rule_uncoded`` when a planned set carries a listed rule frozen for
-    this job and the code its entry names (``coded_by``) is not on, or a
+    this task and the code its entry names (``coded_by``) is not on, or a
     set-scoped rule is frozen and a planned set has no known type."""
     _unknown_set(run)
     firm_data = getattr(getattr(run, "firm", None), "data", None) or {}

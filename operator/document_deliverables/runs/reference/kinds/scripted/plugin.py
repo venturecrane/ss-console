@@ -1,6 +1,6 @@
 """The scripted kind: its work step does what its inputs tell it to, so the runner can be pushed into every corner.
 
-block_times: NeedHelp on the first N runs in the job's life. ask: ask that
+block_times: NeedHelp on the first N runs in the task's life. ask: ask that
 question until an answer is held. plant_wrong: every result fails the check.
 hang: never return. vary_calls and plant_wrong: the model request names the
 run, so a second attempt is a different (paid) call. retry_times: Retry on the

@@ -1,6 +1,6 @@
 """Records orders built from a matter's filed gap audit ("order the missing records").
 
-The demand job files a Records and Billing Gap Audit on the matter: numbered
+The demand task files a Records and Billing Gap Audit on the matter: numbered
 item tables, one row per thing the file lacks, each with its provider, what is
 missing, where the file points to it, and a suggested request type. When the
 requester answers the package asking for those records to be ordered, this module

@@ -1,4 +1,4 @@
-"""bundle_installer: the jobs bundle's root boot install and the mount decision (ADR 0100 W3).
+"""bundle_installer: the tasks bundle's root boot install and the mount decision (ADR 0100 W3).
 
 Every R2 call goes to an in-memory fake, every write to tmp_path, and the
 ownership checks run against this test's own uid. The falsifiers that matter:

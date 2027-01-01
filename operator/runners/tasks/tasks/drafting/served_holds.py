@@ -2,16 +2,16 @@
 
 WHY (2026-11-30). One paper the finder could not settle (a read that did not
 check, a kind outside the list, two papers under one label, a hand draft of one
-set) stopped the WHOLE job: every other served set on the matter waited for
+set) stopped the WHOLE task: every other served set on the matter waited for
 SMD. Now such a paper is HELD: it is written to ``served.json`` as a set SMD
 drafts (``served.held``, its reason a plain sentence the attorney reads), the
-job drafts the rest. The reply lists a held served set to our client as being
+task drafts the rest. The reply lists a held served set to our client as being
 prepared by us; a held paper that may not be one (``REVIEW``: our own paper,
 another case's, a scan, a kind we do not draft) as reviewed before any response.
-Only job-wide conditions still stop: nothing found (``served_none``), too much
+Only task-wide conditions still stop: nothing found (``served_none``), too much
 to read (``served_many`` and the dollar cap), amended responses
-(``served_amended``), and a job whose every set is held (``all_held``: never a
-job with nothing to draft; it stops with the first hold's own code).
+(``served_amended``), and a task whose every set is held (``all_held``: never a
+task with nothing to draft; it stops with the first hold's own code).
 
 The evidence rules, each by code before or after the one read:
 
@@ -178,7 +178,7 @@ def all_held(
     code (``why``: source -> (code, detail)); None while the Operator drafts one.
     With the firm's form switch on, a form held only for its count is the box
     read's to settle next (``forms/read_stage.read_found``), so it is not yet
-    held; a job whose only set that read cannot settle stops there."""
+    held; a task whose only set that read cannot settle stops there."""
     held = [s for s in keep if s.held]
     if not held or any(s.drafted_by == OPERATOR and not s.prior_draft for s in keep):
         return None

@@ -1514,6 +1514,12 @@
     "verbs.task_measures_record.requests.0.job_id",
     "verbs.task_note_send.requests.0.job_id",
     "verbs.task_note_send.requests.1.job_id",
-    "verbs.usage_report.requests.0.job_id"
+    "verbs.usage_report.requests.0.job_id",
+    "direct.library_setup_accept_status.0.reply.message",
+    "direct.library_setup_accept_status.1.reply.message",
+    "direct.library_setup_accept_submit.0.reply.message",
+    "direct.library_setup_accept_submit.1.reply.message",
+    "direct.task_measures_record.0.reply.message",
+    "direct.task_measures_record.1.reply.message"
   ]
 }

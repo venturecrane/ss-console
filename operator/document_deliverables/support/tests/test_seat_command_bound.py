@@ -4,7 +4,7 @@ seat and never left running there.
 
 The incident (2026-12-13): a negotiation plan read ran past the 900 s seat-call timeout three times; the
 local timeout killed only the workspace's fly client, so each try could leave its plan process running on the
-seat, up to three at once. Made-up apps and jobs only."""
+seat, up to three at once. Made-up apps and tasks only."""
 
 from __future__ import annotations
 

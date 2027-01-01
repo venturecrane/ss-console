@@ -6,7 +6,7 @@
 #    environment;
 #  * ops starts one run of the walled agent (bin/walled-agent):
 #    the wrapper copies the run's inputs from /home/ops/workrunner/ into the
-#    walled user's job dir and runs the agent AS that user on the client's own
+#    walled user's task dir and runs the agent AS that user on the client's own
 #    key, or on SMD's own Machine on one of its accounts, reading that credential
 #    itself; it keeps nothing from ops's environment (no API key reaches it) and
 #    checks every argument itself.

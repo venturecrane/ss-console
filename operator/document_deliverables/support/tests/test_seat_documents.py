@@ -17,7 +17,7 @@ from document_deliverables.support.tests.test_seat_task import TASK, REF, FakeSe
 
 
 def test_every_class_switched_on_has_the_drafting_work_kinds_folder_title() -> None:
-    from tasks.drafting import folder  # the one home of the folder name, which the drafting lane also uses
+    from tasks.drafting import folder  # the one home of the folder name, which the drafting kind also uses
 
     assert set(seat_task.KIND_OF) == set(folder.TITLES)
     day = time.strptime("2026-12-06", "%Y-%m-%d")
@@ -44,7 +44,7 @@ REVISE = {
 
 
 class _Revise(FakeSeat):
-    """A revise job: its envelope carries the delivered set; the seat answers a pull by id and a new version."""
+    """A revise task: its envelope carries the delivered set; the seat answers a pull by id and a new version."""
 
     def __init__(self, revise: dict[str, Any] | None = None) -> None:
         super().__init__()
@@ -81,7 +81,7 @@ class _Revise(FakeSeat):
 def test_two_filed_copies_under_one_name_are_each_revised_in_place_by_their_own_id(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Like the drafting lane (revise/set_run.py, by unit): one thread, two deliveries of one set, both named
+    """Like the drafting kind (revise/set_run.py, by unit): one thread, two deliveries of one set, both named
     the same (2026-12-06). Each is laid out under a name of its own and versioned by its own id; only names
     that still collide stop the run, before anything is fetched."""
     from document_deliverables.support import seat_revise
@@ -125,7 +125,7 @@ def test_a_new_version_is_read_back_until_it_lands(monkeypatch: pytest.MonkeyPat
 
     from document_deliverables.support import seat_calls
 
-    # The read-back's tries and pause (tasks/proof/readback.py) without its seat client, which needs the jobs
+    # The read-back's tries and pause (tasks/proof/readback.py) without its seat client, which needs the tasks
     # venv: eight tries, as there, and no pause, so the test does not wait.
     readback = types.ModuleType("tasks.proof.readback")
     readback.READBACK_TRIES, readback.READBACK_PAUSE_SECONDS = 8, 0  # type: ignore[attr-defined]
@@ -261,7 +261,7 @@ def test_a_note_that_may_have_gone_counts_as_asked_and_one_that_did_not_never_do
 ) -> None:
     """A note that went, went earlier, or may have gone (``unknown``: a post was attempted, never resent) is
     asked, so nobody asks the firm again in other words (review, 2026-12-12). One refused, failed before the
-    post, or whose answer was lost is not: the job waits on SMD rather than on a firm never asked."""
+    post, or whose answer was lost is not: the task waits on SMD rather than on a firm never asked."""
     seat, _asked = _note_seat(monkeypatch, [answer])
     assert seat("ask", {**ASK, "confirm": "dg-1"}) == want
 
@@ -287,7 +287,7 @@ def _exhibit_receipt() -> dict[str, Any]:
 
 def test_a_revision_that_changed_only_an_exhibit_is_delivered_and_answered() -> None:
     """Review of #4446 (2026-12-08): "Add pages 1 to 2 of 101 Scene Photos to Exhibit 1" files only a new
-    version of the exhibit. The record named no draft, so the job was never delivered and the firm never
+    version of the exhibit. The record named no draft, so the task was never delivered and the firm never
     answered. A revision's record may name only new versions of delivered files; the recorder (deliver_by_smd
     ``parse_record``) accepts it for a revision alone (runners/tasks/tests/test_drafting_deliver_exhibit_revision.py)."""
     seat = FakeSeat()

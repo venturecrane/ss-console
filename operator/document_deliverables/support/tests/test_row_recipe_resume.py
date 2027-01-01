@@ -1,6 +1,6 @@
-"""row_tools recipe: a run that did not finish keeps its work, and the recipe run again resumes it. The same job home
-and runner job, settled calls replayed free, one clearance only (a ``work_failed`` stop), the reservation covering the
-job's first cap less what it paid, settled at what it paid since; and the kept state deleted at ``done``, at a step-in
+"""row_tools recipe: a run that did not finish keeps its work, and the recipe run again resumes it. The same task home
+and runner task, settled calls replayed free, one clearance only (a ``work_failed`` stop), the reservation covering the
+task's first cap less what it paid, settled at what it paid since; and the kept state deleted at ``done``, at a step-in
 no resume can clear and with the row. The seat, the agent and the kind are stand-ins; every value is invented."""
 
 from __future__ import annotations
@@ -97,7 +97,7 @@ def _paid(given: Path) -> float:
 
 
 def _run(home: Path, monkeypatch, worker: Worker, seat: Seat | None = None, limit: float | None = None) -> str:
-    """One recipe run as its starter begins it: a resume reserves what its job may still pay, as ``start`` does."""
+    """One recipe run as its starter begins it: a resume reserves what its task may still pay, as ``start`` does."""
     monkeypatch.delenv(side_run.ENV, raising=False)
     kept = row_recipe._kept(home, "whitcombe")
     need = row_recipe._need(home, kept) if kept else prepare_reads.side_ceiling(home)
@@ -144,7 +144,7 @@ def test_a_first_run_that_finishes_is_as_before(tmp_path: Path, monkeypatch, kin
 
 
 def _kept_state(task_home: Path, *, code: str, mode: str = "clear", state: str = "waiting_help") -> Path:
-    """A kept run's runner state, by the runner's own schema: one job and its one open help request."""
+    """A kept run's runner state, by the runner's own schema: one task and its one open help request."""
     from document_deliverables.runs.core import store
 
     db = task_home / "state" / "whitcombe" / "state.db"
@@ -175,7 +175,7 @@ def _signals(db: Path) -> list[str]:
 
 
 def _failed_once(home: Path, monkeypatch, code: str, *, mode: str = "clear", state: str = "waiting_help") -> Path:
-    """A first run that ended on ``code`` with its state kept; its job home."""
+    """A first run that ended on ``code`` with its state kept; its task home."""
     _route(monkeypatch, f"help_{code}", spent=0.5)
     given = _begun(home, monkeypatch)
     task_home = prepare_reads.matter_side(home) / "recipe" / given.stem
@@ -201,7 +201,7 @@ def test_a_stop_other_than_a_failed_call_is_never_cleared_and_the_run_reports_it
     resumed = prepare_reads.matter_side(home) / "recipe" / "recipe-2"
     assert seen[0]["home"] == resumed and resumed.is_dir() and not task_home.exists()  # the same state, moved, kept
     assert _signals(resumed / "state" / "whitcombe" / "state.db") == []  # nothing cleared
-    assert seen[0]["task"].endswith(f"-recipe-1-{ROW}")  # the same job
+    assert seen[0]["task"].endswith(f"-recipe-1-{ROW}")  # the same task
 
 
 def test_the_resume_clears_the_failed_call_once_by_the_runners_signal(tmp_path: Path, monkeypatch) -> None:
@@ -285,7 +285,7 @@ def test_a_kept_run_whose_matter_changed_is_dropped_and_begun_afresh(tmp_path: P
     seen = _route(monkeypatch, "delivered", spent=0.5)
     _begun(home, monkeypatch)
     assert row_tools.run("recipe-run", seat, home, ROW, ["chronology", "alpha"]).startswith("done ")
-    assert seen[0]["task"].endswith(f"-recipe-2-{ROW}") and not task_home.exists()  # a fresh job, the stale copy gone
+    assert seen[0]["task"].endswith(f"-recipe-2-{ROW}") and not task_home.exists()  # a fresh task, the stale copy gone
     assert (home / "recipe" / "recipe-1" / "resumed").read_text() == "dropped:matter_changed"
 
 
@@ -320,7 +320,7 @@ def test_a_row_settled_while_prepare_holds_it_loses_its_matter_when_prepare_ends
 
 
 def test_a_resume_the_conversation_cannot_cover_is_refused_with_nothing_started(tmp_path: Path, monkeypatch) -> None:
-    """FALSIFIER: reserve the usual ceiling and a resumed job, its cap fixed at first submit, pays past what the
+    """FALSIFIER: reserve the usual ceiling and a resumed task, its cap fixed at first submit, pays past what the
     conversation has left."""
     home = _home(tmp_path)
     _capped(home)  # first run: ceiling 20, its cap 20
@@ -363,7 +363,7 @@ def test_a_kept_run_never_stands_in_for_another_client(tmp_path: Path, monkeypat
     seen = _route(monkeypatch, "delivered", spent=0.5)
     _begun(home, monkeypatch)
     assert row_tools.run("recipe-run", ChronSeat(), home, ROW, ["chronology", "cruz"]).startswith("done ")
-    assert seen[0]["task"].endswith(f"-recipe-2-{ROW}") and task_home.is_dir()  # its own job; the first client's kept
+    assert seen[0]["task"].endswith(f"-recipe-2-{ROW}") and task_home.is_dir()  # its own task; the first client's kept
 
 
 @pytest.mark.parametrize("how", ["delivered", "closed"])

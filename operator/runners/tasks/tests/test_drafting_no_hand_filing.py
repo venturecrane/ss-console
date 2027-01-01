@@ -1,4 +1,4 @@
-"""SMD records that a stopped drafting job gets no hand filing, and the note
+"""SMD records that a stopped drafting task gets no hand filing, and the note
 gate stops refusing its thread (``drafting/no_hand_filing.py``, 2026-12-02).
 Every id and value is invented."""
 
@@ -39,16 +39,16 @@ def test_the_seat_and_the_broker_hold_one_closed_list():
 
 def test_only_a_failed_or_stopped_task_is_marked(seat):
     _broker, _client, work_kind, _db, _queue = seat
-    with pytest.raises(Refused, match="no drafting job"):
+    with pytest.raises(Refused, match="no drafting task"):
         nhf.plan(work_kind, "01JNOSUCHJOBAAAAAAAAAAAAAA", "withdrawn")
     held = _ended(seat, "held")
-    with pytest.raises(Refused, match="only a failed or stopped job"):
+    with pytest.raises(Refused, match="only a failed or stopped task"):
         nhf.plan(work_kind, held, "withdrawn")
 
 
 def test_the_act_writes_one_row_and_the_gate_then_lets_the_thread_go_on(seat, monkeypatch, capsys):
     """End to end through the real broker: dry run, confirmed run, one audit
-    row, the job untouched (the broker's note gate, note_hand_filing, reads that row)."""
+    row, the task untouched (the broker's note gate, note_hand_filing, reads that row)."""
     broker, _client, work_kind, db, _queue = seat
     jid = _ended(seat, "stopped")
     monkeypatch.setattr(dbs.daemon_mod, "build", lambda: None)

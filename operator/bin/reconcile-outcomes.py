@@ -244,7 +244,7 @@ class Obligation:
 
 
 def _routine_class(contract: Contract, trigger_kind: str, skill_name: Optional[str]) -> str:
-    """Reply lanes are a lane, not a skill: an inbound message or a held output
+    """A reply is a route, not a skill: an inbound message or a held output
     owes a person an answer no matter which skill produced it. A scheduled run's
     class is DERIVED from the skill's declared `outbound` binding."""
     if trigger_kind in ("inbound", "hold"):
@@ -318,9 +318,9 @@ def _open_obligations(contract: Contract, slug: str, rows: list[dict]) -> list[O
             triggers.append(_obligation_from_row(contract, slug, row, "hold"))
             continue
         enclosing.last_hold_at = max(held_at, enclosing.last_hold_at or held_at)
-        # A held output is owed to a person, whatever the routine's normal lane
+        # A held output is owed to a person, whatever the routine's normal class
         # is. An internal artifact cannot answer for the thing the gate stopped,
-        # so the run is graded on the reply lane from the hold onward.
+        # so the run is graded as a reply from the hold onward.
         enclosing.routine_class = "reply_to_person"
     return triggers
 

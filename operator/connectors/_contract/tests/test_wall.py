@@ -1,4 +1,4 @@
-"""The privilege wall by addresses alone (records_contract/wall.py): the rules the demand lane's tests hold
+"""The privilege wall by addresses alone (records_contract/wall.py): the rules the demand kind's tests hold
 pull.py to (runners/tasks/tests/test_demand.py), here on the contract's own signature. Made-up addresses."""
 
 from __future__ import annotations

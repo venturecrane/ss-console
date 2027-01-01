@@ -3,7 +3,7 @@
 Every item class has a falsifier: a fixture where the thing went wrong (the item
 must appear) beside the nearest fixture where it did not (it must not). The two
 properties pinned hardest are the ones the email exists for: a request with no
-reply is reported EVEN WHEN a job row exists (the seat's own NO REPLY card goes
+reply is reported EVEN WHEN a task row exists (the seat's own NO REPLY card goes
 quiet there, overlay request_cards.py, the no_reply rule in decide), and a seat that could not be read is
 an item, so a failed read can never become an all-clear.
 """
@@ -112,8 +112,8 @@ def test_a_request_the_broker_did_not_answer_stays_listed():
 
 
 def test_a_task_row_does_not_excuse_a_missing_reply():
-    """The seat's NO REPLY card is suppressed once any job exists; that is the
-    gap this email closes. A job ran, nobody acknowledged the request: item."""
+    """The seat's NO REPLY card is suppressed once any task exists; that is the
+    gap this email closes. A task ran, nobody acknowledged the request: item."""
     rows = [
         _inbound(NOW - timedelta(hours=1)),
         _row("DRAFTING_TASK_SUBMITTED", NOW - timedelta(minutes=59), task_id="J1", matter_number="967177"),
@@ -141,7 +141,7 @@ def test_a_held_reply_with_nothing_sent_is_its_own_item():
 
 
 # ---------------------------------------------------------------------------
-# jobs
+# tasks
 # ---------------------------------------------------------------------------
 
 
@@ -263,8 +263,8 @@ def test_a_bad_ending_older_than_the_window_drops_off():
 
 
 def test_a_medchron_update_held_for_smd_finishing_is_visible_as_held_and_unproven():
-    """The update's review and finisher loop holds with ``update_held:``
-    (smd_finishing): the HELD job row is a job_held item, and its
+    """The update's review and finish loop holds with ``update_held:``
+    (smd_finishing): the HELD task row is a job_held item, and its
     DELIVERY_PROOF_FAILED row (code update_held) is open work, never silence."""
     reason = "update_held: the independent review of the update left 1 must-fix finding(s); SMD finishes it"
     rows = [
@@ -304,7 +304,7 @@ def _real_rows() -> list[dict]:
 
 
 def test_real_rows_a_task_delivered_only_after_hand_resumes_is_an_item():
-    """A&P's demand job of 2026-11-06: held or failed four times, resumed by
+    """A&P's demand task of 2026-11-06: held or failed four times, resumed by
     hand five times, then delivered. Its delivery is still work: the causes
     are in the code. The scheduled negotiation run beside it ran straight
     through and is not an item."""
@@ -353,12 +353,12 @@ def test_a_delivery_after_the_work_kind_gate_hold_counts_as_a_hand_step():
         _task("MEDCHRON", "DELIVERED", NOW - timedelta(hours=1), task_id="M1"),
     ]
     items = wh.task_items(SEAT, rows, CFG, NOW)
-    assert [i.kind for i in items] == ["job_hand_helped"] and "lane proof" in items[0].what
+    assert [i.kind for i in items] == ["job_hand_helped"] and "kind proof" in items[0].what
 
 
 def test_a_task_the_finisher_delivered_says_the_operator_finished_it():
-    """The finisher (runners/tasks/tasks/drafting/finisher/) files a held or failed
-    job; its DELIVERED row carries ``finished_by``. MUTATION: drop the field's
+    """The seat's old finish step (removed 2026-12-12) filed a held or failed
+    task; its DELIVERED row carries ``finished_by``. MUTATION: drop the field's
     read in ``read_jobs`` and the line says a person stepped in."""
     rows = [
         _task("DRAFTING", "SUBMITTED", NOW - timedelta(hours=3), task_id="D1"),
@@ -454,7 +454,7 @@ def test_a_later_success_clears_the_refusal():
 
 
 def test_a_task_failing_on_auth_is_an_item_but_not_a_page():
-    """The 2026-10-12 A&P shape: a scheduled job failed on SmokeballAuthError.
+    """The 2026-10-12 A&P shape: a scheduled task failed on SmokeballAuthError.
     Second-hand, so it cannot tell a refusal from a transport fault."""
     rows = [
         _task("NEGOTIATION", "SUBMITTED", NOW - timedelta(hours=2), trigger="scheduled"),
@@ -986,7 +986,7 @@ def test_every_smokeball_seat_authors_the_hourly_check():
 
 def test_the_state_file_names_no_work():
     """It is an Actions artifact on a public repository."""
-    it = wh.item(SEAT, "job_held", "drafting:J1", NOW, "The drafting job on matter 967177 held", "x")
+    it = wh.item(SEAT, "job_held", "drafting:J1", NOW, "The drafting task on matter 967177 held", "x")
     plan = mail.decide(items=[it], seats=[SEAT], gaps={}, previous=None, since=None, now=NOW, all_clear_hour_utc=15)
     blob = json.dumps(plan.state)
     assert "967177" not in blob and "drafting" not in blob and SEAT not in blob
@@ -1189,7 +1189,7 @@ def test_a_reply_found_after_the_deadline_closes_reply_unproven():
 
 
 def test_a_proof_failure_after_a_released_hold_is_reported():
-    """DB1 (2026-10-17 review): any earlier HELD row dropped the job's proof
+    """DB1 (2026-10-17 review): any earlier HELD row dropped the task's proof
     failure, so held -> released -> delivered -> proof failed reached nobody
     (job_items sees it delivered). Only a HELD/FAILED landing at or after the
     proof failure already reports it."""
@@ -1204,7 +1204,7 @@ def test_a_proof_failure_after_a_released_hold_is_reported():
     # fact, the hand step, and never stands in for the proof failure below.
     assert _kinds(wh.task_items(SEAT, rows, CFG, NOW)) == ["job_hand_helped"]
     assert _kinds(proof.delivery_proof_items(SEAT, rows, CFG, NOW)) == ["job_failed"]
-    # A hold AFTER the proof failure is the job's own line already: one line, not two.
+    # A hold AFTER the proof failure is the task's own line already: one line, not two.
     later = [*rows, _task("MEDCHRON", "HELD", NOW - timedelta(hours=7), task_id="J9", reason="update_held: x")]
     assert proof.delivery_proof_items(SEAT, later, CFG, NOW) == []
 
@@ -1354,7 +1354,7 @@ def test_a_refused_letter_whose_request_was_closed_is_not_open_work():
 
 def test_a_delivered_task_with_a_work_kind_alert_is_not_called_undelivered():
     """Six of the 33 lines on 2026-10-16: negotiation runs that delivered, whose
-    lane carried a held offer as an alert in the same second."""
+    kind of work carried a held offer as an alert in the same second."""
     at = NOW - timedelta(hours=2)
     proven = _row("DELIVERY_PROVEN", at, task_id="N1", work_kind="negotiation")
     alert = _row(
@@ -1366,7 +1366,7 @@ def test_a_delivered_task_with_a_work_kind_alert_is_not_called_undelivered():
         detail="job: delivered, and its lane raised review_held",
     )
     assert proof.delivery_proof_items(SEAT, [proven, alert], CFG, NOW) == []
-    # A run that says what it left off is a line of its own, whatever else lands on the job.
+    # A run that says what it left off is a line of its own, whatever else lands on the task.
     left = "job: delivered, and its lane raised review_held: 2 events left off; matters 1001, 1002"
     said = _row("DELIVERY_PROOF_FAILED", at, task_id="N1", work_kind="negotiation", code="review_held", detail=left)
     late = _row("DELIVERY_PROVEN", at + timedelta(minutes=5), task_id="N1", work_kind="negotiation")
@@ -1543,13 +1543,13 @@ def test_the_could_not_shortfall_is_not_listed_twice():
     assert items == []
 
 
-# -- a lane SMD closed on purpose: the work runner takes it (2026-12-07) ---------------
+# -- a kind of work SMD closed on purpose: the workspace takes it (2026-12-07) ---------------
 
 CHRON = "medical-chronology-maintainer"
 
 
 def test_a_task_waiting_on_a_revoked_work_kind_is_the_work_runners_not_a_proof_to_run():
-    """The firm's seat, 12:23 MST: a chronology waited on a lane revoked because the work
+    """The firm's seat, 12:23 MST: a chronology waited on a kind of work revoked because the work
     runner in the firm's workspace takes that kind, and the reading said "waiting on SMD's
     proof run" with the proof command, the one act that would send it down the closed
     route. FALSIFIER: drop the revoked check in ``job_items`` and this reads proof run."""
@@ -1588,8 +1588,8 @@ def test_a_drafting_task_on_a_revoked_work_kind_reads_from_the_seats_card():
     ],
 )
 def test_a_queued_task_nothing_takes_reads_at_once_as_a_hand_finish(work_kind, key, revoked):
-    """No pickup is coming, so there is no hour to wait out and no work runner or proof run to name. FALSIFIER:
-    drop the ``work_kind_takers`` check and the first reads as the work runner's, the second as SMD's proof run."""
+    """No pickup is coming, so there is no hour to wait out and no workspace or proof run to name. FALSIFIER:
+    drop the ``work_kind_takers`` check and the first reads as the workspace's, the second as SMD's proof run."""
     assert work_kind_takers.nothing_takes(key)
     rows = [_task(work_kind, "SUBMITTED", NOW - timedelta(minutes=5), task_id="N1", reason=f"lane_unproven: {key}")]
     items = wh.task_items(SEAT, rows, CFG, NOW, revoked={key} if revoked else set())
@@ -1609,9 +1609,9 @@ def test_a_work_kind_a_workspace_takes_never_reads_as_a_hand_finish(key):
 
 
 def test_a_task_the_workspace_took_is_not_waiting_on_a_proof():
-    """After the take the newest row is RUNNING with a ``workrunner`` reason: the job
-    runs in the firm's workspace. FALSIFIER: read any lane note in the job's history and
-    this running job reads "waiting on SMD's proof run"."""
+    """After the take the newest row is RUNNING with a ``workrunner`` reason: the task
+    runs in the firm's workspace. FALSIFIER: read any kind note in the task's history and
+    this running task reads "waiting on SMD's proof run"."""
     rows = [
         _task("MEDCHRON", "SUBMITTED", NOW - timedelta(minutes=50), task_id="M2"),
         _task("MEDCHRON", "SUBMITTED", NOW - timedelta(minutes=49), task_id="M2", reason=f"lane_unproven: {CHRON}"),
@@ -1625,7 +1625,7 @@ def test_a_task_the_workspace_took_is_not_waiting_on_a_proof():
 @pytest.mark.parametrize("work_kind,key", [("MEDCHRON", CHRON)])
 def test_a_task_the_workspace_handed_back_waits_again(work_kind, key):
     """The release writes ``*_JOB_RELEASED`` (never a second SUBMITTED). FALSIFIER: skip
-    that row and the job reads as the workspace's, running, long after it was handed back."""
+    that row and the task reads as the workspace's, running, long after it was handed back."""
     took = f"workrunner: taken by the firm's workspace ({key})"
     rows = [
         _task(work_kind, "SUBMITTED", NOW - timedelta(hours=4), task_id="M3"),
@@ -1640,9 +1640,9 @@ def test_a_task_the_workspace_handed_back_waits_again(work_kind, key):
 
 @pytest.mark.parametrize("note", ["MEDCHRON_TASK_KIND_HELD", "MEDCHRON_TASK_SUBMITTED"])
 def test_the_chronologys_work_kind_note_is_read_in_either_shape(note):
-    """The lane gate's note is MEDCHRON_TASK_KIND_HELD since 2026-12-07; a job already waiting on the seat
+    """The kind gate's note is MEDCHRON_TASK_KIND_HELD since 2026-12-07; a task already waiting on the seat
     carries the SUBMITTED note written before. FALSIFIER: skip the new row and a waiting chronology reads as
-    a queued job past its limit, never as the work runner's or a proof to run."""
+    a queued task past its limit, never as the workspace's or a proof to run."""
     rows = [
         _task("MEDCHRON", "SUBMITTED", NOW - timedelta(hours=2, minutes=1), task_id="M4"),
         _row(note, NOW - timedelta(hours=2), task_id="M4", state="submitted", reason=f"lane_unproven: {CHRON}"),
@@ -1655,7 +1655,7 @@ def test_the_chronologys_work_kind_note_is_read_in_either_shape(note):
 
 
 def _retaken(at_take: datetime, delivered: bool) -> list[dict]:
-    """Submitted, the lane note, the take, a release, the take again (a PROGRESS row from submitted,
+    """Submitted, the kind note, the take, a release, the take again (a PROGRESS row from submitted,
     workspace_broker/medchron_take.py), and the delivery when ``delivered``."""
     took = f"workrunner: taken by the firm's workspace ({CHRON})"
     note = f"lane_unproven: {CHRON}"
@@ -1673,27 +1673,27 @@ def _retaken(at_take: datetime, delivered: bool) -> list[dict]:
 
 
 def test_a_chronology_taken_again_after_a_release_reads_as_running():
-    """FALSIFIER: read the re-take's PROGRESS row as a moment only and the job reads as waiting for the
-    work runner while it runs, and is never flagged when it runs past its lane's limit."""
+    """FALSIFIER: read the re-take's PROGRESS row as a moment only and the task reads as waiting for the
+    workspace while it runs, and is never flagged when it runs past its kind's limit."""
     assert wh.task_items(SEAT, _retaken(NOW - timedelta(minutes=10), False), CFG, NOW, revoked={CHRON}) == []
     late = wh.task_items(SEAT, _retaken(NOW - timedelta(hours=13), False), CFG, NOW, revoked={CHRON})
     assert _kinds(late) == ["job_stuck"]
 
 
 def test_a_chronology_the_workspace_delivered_is_not_a_hand_step():
-    """The wait at a lane the seat closed FOR the workspace is the route, not a person stepping in. FALSIFIER:
+    """The wait at a kind the seat closed FOR the workspace is the route, not a person stepping in. FALSIFIER:
     count it and every chronology the workspace delivers reads "only after a person stepped in"."""
     rows = _retaken(NOW - timedelta(hours=1), True)
     assert wh.task_items(SEAT, rows, CFG, NOW, revoked={CHRON}) == []
-    open_work_kind = wh.task_items(SEAT, rows, CFG, NOW, revoked=set())  # a lane waiting on SMD's proof: a step
-    assert _kinds(open_work_kind) == [wh.HAND_HELPED] and "held for SMD's lane proof" in open_work_kind[0].what
+    open_work_kind = wh.task_items(SEAT, rows, CFG, NOW, revoked=set())  # a kind waiting on SMD's proof: a step
+    assert _kinds(open_work_kind) == [wh.HAND_HELPED] and "held for SMD's kind proof" in open_work_kind[0].what
 
 
 @pytest.mark.parametrize("note", ["MEDCHRON_TASK_KIND_HELD", "MEDCHRON_TASK_SUBMITTED"])
 def test_a_cleared_work_kind_note_ends_the_hold(note):
-    """Sequence D: an old-route chronology noted at its lane gate, the note cleared (reason "", the kind
-    proven again), then run. FALSIFIER: look past the clearing and the running job reads as held at the
-    lane gate, never as running or stuck."""
+    """Sequence D: an old-route chronology noted at its kind gate, the note cleared (reason "", the kind
+    proven again), then run. FALSIFIER: look past the clearing and the running task reads as held at the
+    kind gate, never as running or stuck."""
 
     def rows(started: datetime) -> list[dict]:
         return [
@@ -1716,7 +1716,7 @@ def test_the_seats_authored_revocations_are_read_from_the_checkout(tmp_path):
         "schema: 1\nlanes: {}\nrevoked:\n  - key: document-drafter.memo\n    why: closed\n    taken_by: workrunner\n"
         "  - key: demand-letter-drafter\n    why: a defect, fix first\n"
     )
-    # Only the work runner's: a lane closed for a defect reads as it always did.
+    # Only the workspace's: a kind of work closed for a defect reads as it always did.
     assert rv.revoked_keys("seat-a", tmp_path) == {"document-drafter.memo"}
     assert rv.revoked_keys("no-such-seat", tmp_path) == set()
     firm = rv.revoked_keys(SEAT)  # the firm's own file, this checkout

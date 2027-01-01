@@ -1,5 +1,5 @@
 """The participant fence: a firm person gets Operator mail only if they were on
-the request it answers, or the firm authored them for the job sending it.
+the request it answers, or the firm authored them for the task sending it.
 
 WHY (2026-10-07). a law firm's Operator emailed an attorney who was not on the
 requester's request, about a held chronology. Her rule, verbatim from the letter: "prevent
@@ -18,7 +18,7 @@ THE RULE, per recipient (to, cc AND bcc; bcc delivers):
 
   (a) they were From, To or Cc on the ANCHOR, the email the send answers, which
       the broker reads out of the mailbox itself (never off the wire);
-  (b) the firm authored them for the sending job's LANE:
+  (b) the firm authored them for the sending task's LANE:
       ``escalation`` is ``escalation.*_recipients``,
       ``skill:<name>`` is that enabled skill's own ``settings.recipient``
       (and, for a skill that authors one, ``settings.scheduled_recipients``,
@@ -36,7 +36,7 @@ A REPLY must answer the anchor itself or a message in the anchor's own
 conversation; a reply with no anchor is refused outright.
 
 THIS MODULE IS PURE. It reads customer.yaml and decides; it never touches a
-mailbox. Reading the anchor is ``participant_lookup``'s job, handed in as a
+mailbox. Reading the anchor is ``participant_lookup``'s task, handed in as a
 callable, so the decision can be replayed offline over a seat's history
 (operator/bin/participant-fence-replay.py) with exactly the code that enforces
 it. A lookup that cannot complete raises :class:`FenceRefused` with
@@ -69,7 +69,7 @@ from . import note_recipients, seat_config
 def _smd_addresses() -> Any:
     """The overlay's ``shared/smd_addresses.py`` (stdlib only), SMD's addresses' one home: the broker image copies it
     under the overlay's import name (``operator/templates/Dockerfile``); a process that imports this module from the
-    repo with no overlay on its path (the jobs runner, the workspace's adapters, the replay tool) loads the same file
+    repo with no overlay on its path (the runner, the workspace's adapters, the replay tool) loads the same file
     from the tree beside it."""
     try:
         from shared import smd_addresses  # pyright: ignore[reportMissingImports]
@@ -347,7 +347,7 @@ def parse_lane(raw: Any) -> str | None:
         return str(raw)
     if isinstance(raw, str) and raw.startswith(LANE_SKILL_PREFIX) and _SKILL_SLUG.match(raw[len(LANE_SKILL_PREFIX) :]):
         return raw
-    raise FenceRefused(FENCE_PARTICIPANTS, f"{raw!r} is not a lane this seat knows.")
+    raise FenceRefused(FENCE_PARTICIPANTS, f"{raw!r} is not a kind of work this seat knows.")
 
 
 def allowed_by_anchor(facts: SeatFacts, found: Participants) -> frozenset[str]:

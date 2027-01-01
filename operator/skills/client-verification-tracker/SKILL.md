@@ -196,7 +196,7 @@ its deadline is escalated even if it is only on attempt two. The two are **owned
 different lanes** so they never double-send: the attempt ceiling is THIS skill's
 own raise, while deadline proximity is owned by `deadline-miss-escalator` (it pulls
 verification response deadlines with every other authored date). Where this skill
-needs to name a nearing-deadline verification, it points to the deadline lane by a
+needs to name a nearing-deadline verification, it points to the deadline tracker by a
 one-line pointer rather than duplicating the escalation (see the dedup rule in
 `references/output-format.md`).
 
@@ -246,7 +246,7 @@ signer as a fresh proactive send, not a reply to the signer's thread.
 
 The cadence, the attempt count, and "has this already been handed off" live in the
 shared **escalation ledger** - the same broker-owned telemetry state the
-deadline lane uses (`escalation_ledger.py`, vendored byte-identical into this
+deadline tracker uses (`escalation_ledger.py`, vendored byte-identical into this
 skill; canonical at `operator/workspace_broker/escalation_ledger.py`). This skill
 has a **bespoke `pre_run.py`** (it graduated off the shared empty-seat gate) that
 reads that ledger and the authored cadence/ceiling BEFORE the agent wakes, and
@@ -274,7 +274,7 @@ Two ledger raise events matter for the chase:
   derive's `append_handle` - one handle writes one row, so a retry cannot
   double-count a nudge against the ceiling. Write it with the
   **`escalation_append` tool**, which carries the event to the broker's validated
-  `escalation_event_append` verb (the same door as the deadline lane; tool
+  `escalation_event_append` verb (the same door as the deadline tracker; tool
   contract in `deadline-miss-escalator/references/algorithm.md` - never an
   `execute_code` socket snippet, that class is refused on customer seats,
   ss #1915). Read current per-item state and tokens with `escalation_state`.
@@ -329,7 +329,7 @@ only snoozes the re-surface.
 
 The **internal escalation-to-a-person** (both the ceiling hand-off and the
 "cadence/attempt-count not authored" surface) therefore follows the same
-fire-once + re-fire-window, terminal-aware rule the deadline lane uses - it
+fire-once + re-fire-window, terminal-aware rule the deadline tracker uses - it
 never re-sends the same alert on the next wake. When `chase_cadence_days` or
 `escalate_after_attempts` is unauthored, the pre_run surfaces the missing-config
 note (recorded on a config sentinel in the ledger), holds quiet through the
@@ -502,7 +502,7 @@ surface), never a silent default.
      `escalation.refire_days` until the dials are authored.
 
 6. **Escalate** - two independent triggers, either of which fires on its own; the
-   chase's own trigger is the attempt count, and it points to the deadline lane for
+   chase's own trigger is the attempt count, and it points to the deadline tracker for
    the other rather than duplicating it:
    - **Deadline proximity** - owned by `deadline-miss-escalator`, which pulls
      verification response deadlines with the rest of the firm's authored dates and
@@ -534,7 +534,7 @@ not an immutable invariant.
 - **Never sign, and never fill in the signer's verification content.**
 - **Never mark a verification signed on a say-so, an inference, or an ambiguous
   document match** - only on a confident match to a specific response-set.
-- **Never move or compute a deadline** - it reads the deadline the deadline lane
+- **Never move or compute a deadline** - it reads the deadline the deadline tracker
   surfaced.
 - **Never chase on an unauthored cadence** - no `chase_cadence_days`, no chase;
   surface "chase cadence not authored" and hold.

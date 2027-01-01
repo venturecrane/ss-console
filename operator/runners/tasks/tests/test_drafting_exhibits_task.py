@@ -1,8 +1,8 @@
-"""The exhibit build in a real response job, PR 2 (plan 2026-12-01, Examples 1, 7 and 8).
+"""The exhibit build in a real response task, PR 2 (plan 2026-12-01, Examples 1, 7 and 8).
 
-The whole drafting job runs here, as ``test_drafting_standalone_index`` runs
+The whole drafting task runs here, as ``test_drafting_standalone_index`` runs
 it, with the firm's switch on (``response_scope.exhibits.build: true``) and the
-lane-proof key proven: the exhibit PDFs are read, built and filed beside the
+kind-proof key proven: the exhibit PDFs are read, built and filed beside the
 responses before any response is drafted, or held with the responses still
 filed. Every name and number is invented.
 """
@@ -36,7 +36,7 @@ def _checker(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _proven(monkeypatch):
-    """The seat's lane-proof key, proven (``exhibit_stage.KEY``)."""
+    """The seat's kind-proof key, proven (``exhibit_stage.KEY``)."""
     monkeypatch.setattr(exhibit_stage, "proven", lambda run_dir=None: True)
 
 
@@ -62,7 +62,7 @@ def _rule_run(tmp_path: Path, firm_data: dict[str, Any], frozen: list[str]) -> A
 
 def test_the_exhibits_rule_marked_coded_by_the_build_stops_nothing_while_the_build_is_on(tmp_path, monkeypatch):
     """``coded_by: exhibits_build`` lifts the stop only while the switch is on and
-    the key proven; with either off, or the entry unmarked, the job stops before spend."""
+    the key proven; with either off, or the entry unmarked, the task stops before spend."""
     from tasks.drafting import outcome, rules_uncoded as ru
 
     rid = "r-invented-index-rule"
@@ -84,7 +84,7 @@ def test_the_exhibits_rule_marked_coded_by_the_build_stops_nothing_while_the_bui
 def test_coded_by_the_build_lifts_no_stop_for_a_set_the_build_does_not_cover(tmp_path):
     """Review 2026-12-02 finding 9: the build applies the rule to production
     sets only. FALSIFIER: an entry also listing interrogatories validated and
-    lifted the stop for an interrogatory job where nothing applies the rule."""
+    lifted the stop for an interrogatory task where nothing applies the rule."""
     from tasks.drafting import outcome, rules_uncoded as ru
 
     rid = "r-invented-index-rule"

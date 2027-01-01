@@ -31,7 +31,7 @@ def quiet(desk: Any, owed: str) -> dict[str, Any]:
 
 @pytest.fixture
 def kept_late(desk: Any) -> str:
-    """The row of a request already answered, whose email's rule was handed over after the reply and then kept."""
+    """The row of a request already answered, whose email's rule was handed after the reply and then kept."""
     email = desk.mail(PARALEGAL, "Please draft the letter.", SAID)
     owed = desk.hand(desk.box.thread[-1]["internetMessageId"], "demand_letter")
     assert "From now on" not in desk.deliver(owed)["text"]

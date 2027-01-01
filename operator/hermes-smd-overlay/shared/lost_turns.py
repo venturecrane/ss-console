@@ -10,7 +10,7 @@ NO REPLY check, half an hour after the email was listed.
 This reads those admissions from Hermes' own ledger after a start and marks the
 listed requests they were for (``request_index.mark_turns_lost``). The same NO
 REPLY check then takes each at its next tick, with its own "already answered"
-and "has a job" tests and its one card per request. Nothing here re-runs a turn.
+and "has a task" tests and its one card per request. Nothing here re-runs a turn.
 
 The ledger is read, never written. A row is tied to its email by the
 ``message_id:`` line of the prompt the turn was given, above the untrusted body.

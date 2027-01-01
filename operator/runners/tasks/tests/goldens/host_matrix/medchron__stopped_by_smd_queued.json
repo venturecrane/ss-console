@@ -145,7 +145,7 @@
     },
     "job_files": {},
     "log": [
-      "WARNING tasks.daemon medchron job <ULID1> stopped by SMD while not running (was submitted); final, never claimed"
+      "WARNING tasks.daemon medchron task <ULID1> stopped by SMD while not running (was submitted); final, never claimed"
     ],
     "readers": {
       "busy_probe": {

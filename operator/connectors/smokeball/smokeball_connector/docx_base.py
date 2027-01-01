@@ -280,7 +280,7 @@ def ensure_role_styles(doc, report: FormatReport) -> None:
     it lacks them, each on the firm's Normal, as the starter defines them; the
     firm's own styles, page setup, headers and footers are untouched. Called
     only when the caller asks (``render_document(role_styles=True)``: the
-    drafting job, which checks its document by these roles in
+    drafting task, which checks its document by these roles in
     ``tasks/drafting/format_check``). Without them a body rendered on a firm's
     file is plain Normal paragraphs and that check reads no body at all, so an
     attorney's stated spacing, justification and indent went unchecked on every

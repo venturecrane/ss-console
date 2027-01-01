@@ -1,5 +1,5 @@
 """The workspace's Model port (direct_model.py) on the task runner's own doorway, and its client over the root
-wrapper (wrapper_api.py): one call with its brief cached, a page picture read from the job's kept files, the cost
+wrapper (wrapper_api.py): one call with its brief cached, a page picture read from the task's kept files, the cost
 priced from the reply's usage, the firm's batch at half price with a window after which the rest is called
 directly, and no direct call at all where the wrapper cannot make one.
 
@@ -223,7 +223,7 @@ def test_a_batch_being_waited_on_is_declared_at_its_start_and_every_beat(tmp_pat
 
 # -- eight batched stages, each waiting a full window, trip no watcher -------------------------------------------
 
-#: The kind's request stage of each batched step, in the job's order, and the step it runs in.
+#: The kind's request stage of each batched step, in the task's order, and the step it runs in.
 EIGHT = [("transcribe", "labels"), ("labels", "labels"), ("facts", "facts"), ("write", "write"),
          ("revise", "revise"), ("measure", "measure"), ("sort", "sort"), ("images", "cite")]  # fmt: skip
 #: The pickup's next tick after a sitting ends, and a step's direct asks after a round handed back.
@@ -232,7 +232,7 @@ PICKUP_S, ASKED_S = 300.0, 60.0
 
 def test_eight_stages_each_waiting_a_full_window_trip_no_watcher(tmp_path: Path, clock: Clock) -> None:
     """Every batch never ends, so each waits its whole window. Sittings run to their pause point and the next
-    starts at the pickup's next tick. Watchers: the claim's wall (ops-workrunner-run WALL), each step's
+    starts at the pickup's next tick. Watchers: the claim's wall (ops-coordinator-run WALL), each step's
     timeout_s (kind.toml), the hourly triage's job_stuck (work-health), and the pickup's no-progress rule
     (the same marker three sittings running)."""
     import tomllib

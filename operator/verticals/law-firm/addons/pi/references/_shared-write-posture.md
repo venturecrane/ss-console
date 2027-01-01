@@ -47,7 +47,7 @@ So the rule is uniform, not scoped to one write:
 - This is the same fail-closed discipline across the pack: never assert an
   unconfirmed write.
 
-## 2. `create_task` requires `staffId` + `dueDateOnly`, and the date must not cross the deadline lane
+## 2. `create_task` requires `staffId` + `dueDateOnly`, and the date must not cross the deadline tracker
 
 The surface pins `TaskDto` as requiring **`staffId`** and **`dueDateOnly`**. A skill
 that opens a confirm/review/routing task must supply both. But most pack skills are
@@ -56,7 +56,7 @@ forbidden to assert a legal deadline. Resolve it explicitly:
 - The task's `dueDateOnly` is a **near-term administrative "confirm-by" date**
   (e.g. 1-2 business days out): the date by which a human should act on the
   surfaced item, and it is stated in the task body as such, **distinct from any
-  discovery/response/court deadline** (which stays with the deadline lane, presented
+  discovery/response/court deadline** (which stays with the deadline tracker, presented
   for attorney confirm, never silently calendared).
 - `staffId` is the responsible staff resolved from the matter
   (`personResponsibleStaffId`) or the routing target.

@@ -1,4 +1,4 @@
-"""What SMD is told of a run: the holds kept in the lane's state, and the delivered verdict's proof block. Pure
+"""What SMD is told of a run: the holds kept in the kind's state, and the delivered verdict's proof block. Pure
 but for ``remember``, which writes ``held.json``."""
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ def _same(h: dict[str, Any]) -> tuple[Any, ...]:
 
 
 def remember(state: Path, items: list[dict[str, Any]]) -> None:
-    """Keep a run's holds in the lane's state, each once, so none is lost when its document's cursor moves on."""
+    """Keep a run's holds in the kind's state, each once, so none is lost when its document's cursor moves on."""
     if not items:
         return
     got = state_mod.load(state / state_mod.HELD, [])

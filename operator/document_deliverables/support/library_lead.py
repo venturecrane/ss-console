@@ -5,7 +5,7 @@ WHY (2026-12-16). The lead was given one firm file four times, once as itself an
 kinds of set (pick.py's last tier, which is for the format checks), and nothing said that another attorney had an
 example of each of those kinds. So it told the attorney the library held none.
 
-The drafting jobs' own layout (seat_calls.py ``op_library`` with no ``others_dir``) and pick.py's order are as they
+The drafting tasks' own layout (seat_calls.py ``op_library`` with no ``others_dir``) and pick.py's order are as they
 were. Here:
 
 * files of the same bytes are laid out once, under the nearest tier any of them has; the record beside the examples
@@ -32,7 +32,7 @@ OTHER_ATTORNEY = "other_attorney"  # such a file's tier in the record
 
 
 def _rank(tier: str) -> int:
-    from operator_connector_sdk.library import pick  # pyright: ignore[reportMissingImports] - the jobs venv's
+    from operator_connector_sdk.library import pick  # pyright: ignore[reportMissingImports] - the tasks venv's
 
     order = (pick.ATTORNEY, pick.FIRM, pick.ATTORNEY_ANY_SET, pick.FIRM_ANY_SET, pick.OTHER_SET_TYPE)
     return order.index(tier) if tier in order else len(order)
@@ -40,7 +40,7 @@ def _rank(tier: str) -> int:
 
 def _of_its_kind(set_type: str | None, tier: str | None) -> bool:
     """Whether the files taken for a kind of set are of that kind, by the signer or the firm."""
-    from operator_connector_sdk.library import pick  # pyright: ignore[reportMissingImports] - the jobs venv's
+    from operator_connector_sdk.library import pick  # pyright: ignore[reportMissingImports] - the tasks venv's
 
     own = (pick.ATTORNEY, pick.FIRM) if set_type is not None else (pick.ATTORNEY_ANY_SET, pick.FIRM_ANY_SET)
     return tier in own
@@ -141,7 +141,7 @@ def said(kind: str, signer: str, folder: Path, missing: list[dict[str, Any]]) ->
 
 
 def record(home: Path) -> list[dict[str, Any]]:
-    """What the lead was last given of each kind it asked for, for the job's kept record (handed_staged.py): who it
+    """What the lead was last given of each kind it asked for, for the task's kept record (handed_staged.py): who it
     was chosen for and why, each file's name, kind of set and tier, and the voice's code for each kind of set (None:
     no voice was laid out with it, which the hourly check names for a delivered new document). Names and codes only."""
     from document_deliverables.support import handed  # beside the seat's reads, which this module is laid out by
@@ -189,7 +189,7 @@ UNREAD_SAY = (
 
 def _own_tiers() -> frozenset[str]:
     """The tiers that are the signer's own or the firm's paper of the document's kind (pick.py's first four)."""
-    from operator_connector_sdk.library import pick  # pyright: ignore[reportMissingImports] - the jobs venv's
+    from operator_connector_sdk.library import pick  # pyright: ignore[reportMissingImports] - the tasks venv's
 
     return frozenset((pick.ATTORNEY, pick.FIRM, pick.ATTORNEY_ANY_SET, pick.FIRM_ANY_SET))
 

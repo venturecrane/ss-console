@@ -1,14 +1,14 @@
-"""The firm's attorney roster in the jobs runner: the validator the publish and
+"""The firm's attorney roster in the task runner: the validator the publish and
 the seat's applier run, the twin it reads with, the seat check that counts each
 disagreement, and every reader switched to it (design 2026-11-06, "Unified: who
 an attorney is").
 
 FOR EVERY READER, TWO PROOFS. With NO roster installed (every seat today) the
 reader's output is exactly today's: the existing suites already pin that, and
-the cases below re-run a whole job both ways. With a roster that says what the
-lane's own list says, the job's output is byte for byte the same; with a roster
+the cases below re-run a whole task both ways. With a roster that says what the
+kind's own list says, the task's output is byte for byte the same; with a roster
 that says something else, the roster wins. Every roster is a real file read by
-the real loader; every lane list comes from the real loaders over made-up inputs.
+the real loader; every kind list comes from the real loaders over made-up inputs.
 """
 
 from __future__ import annotations
@@ -120,7 +120,7 @@ def test_a_roster_that_says_what_every_work_kind_says_passes(work_kind_lists, mo
     doc = roster_doc()
     doc["attorneys"][0]["signs"]["letters"] = {"name": "Example A. Lawyer", "initials": "EAL"}
     install(work_kind_lists, monkeypatch, doc)
-    assert agree.check(sdk_roster.load()) == (0, "every lane list agrees with the attorney roster (1 attorney(s))")
+    assert agree.check(sdk_roster.load()) == (0, "every kind's list agrees with the attorney roster (1 attorney(s))")
 
 
 def test_each_disagreement_fails_the_check_with_its_count(work_kind_lists, monkeypatch):
@@ -169,7 +169,7 @@ def test_form_letter_signers_come_from_the_roster_when_one_is_installed(tmp_path
         flf.load_signers(str(cy))
 
 
-# ---- (a) "set up Dana's memos": the library setup job's attorneys -----------------------
+# ---- (a) "set up Dana's memos": the library setup task's attorneys -----------------------
 
 
 def test_library_setup_reads_the_roster_and_no_staff_listing(tmp_path, monkeypatch):
@@ -207,7 +207,7 @@ def test_library_setup_reads_the_roster_and_no_staff_listing(tmp_path, monkeypat
 # ---- (b) + (c) the demand: identity, signer, format --------------------------------------
 
 
-# ---- (b) + (d) the drafting job: identity and the caption's attorney block -----------------
+# ---- (b) + (d) the drafting task: identity and the caption's attorney block -----------------
 
 
 # ---- the draft-roster tool (run in a firm's ops workspace) --------------------------------
@@ -388,7 +388,10 @@ def test_the_seat_probe_reads_the_seat_paths_under_its_root(tmp_path):
 
     config = tmp_path / "var" / "lib" / "smd-config"
     config.mkdir(parents=True)
-    assert _probe(tmp_path) == (0, "no attorney roster installed: nothing to compare, each lane reads its own list")
+    assert _probe(tmp_path) == (
+        0,
+        "no attorney roster installed: nothing to compare, each kind of work reads its own list",
+    )
     demand_inputs(config / "demand")
     (config / "attorneys").mkdir()
     doc = roster_doc(signs={"demand": {**DEMAND_SIG, "initials": "XYZ"}})

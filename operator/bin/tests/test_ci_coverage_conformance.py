@@ -71,7 +71,7 @@ GUARD = "steps.changes.outputs.relevant == 'true'"
 # Directories whose tests are deliberately NOT part of the bare pytest step.
 # connectors/ runs in the workflow's per-connector uv-venv conformance step
 # (real installed artifact + live stdio MCP), never in the bare env.
-# runners/ (ss#2613, the jobs runner) runs in its own job, `runner` (since
+# runners/ (ss#2613, the task runner) runs in its own job, `runner` (since
 # 2026-11-04, in parallel with `substrate`), in its own uv venv for the same
 # reason: it installs the connector client and needs its deps.
 # hermes-smd-overlay/ (the seat runtime, in-tree since the 2026-10-22 fold, ADR
@@ -370,7 +370,7 @@ _half_spec.loader.exec_module(_runner_half)
 
 
 def test_runner_tests_are_covered_by_their_own_step_and_trigger() -> None:
-    """runners/ is pytest-exempt above (ss#2613). Since 2026-11-04 the jobs
+    """runners/ is pytest-exempt above (ss#2613). Since 2026-11-04 the task
     runner suite is its own job, so its run no longer stretches the `substrate`
     wall clock; since 2026-11-21 it runs as two halves (`runner-half`, a
     two-cell matrix). Pin the trigger path, the halves' gating shape, the
@@ -710,7 +710,7 @@ def test_release_tick_runs_protected_serialized_and_on_schedule() -> None:
     assert (on.get("schedule") or [{}])[0].get("cron"), "release-tick must run on a schedule"
     # Deploy's publish jobs dispatch the tick the moment an artifact exists (test
     # below); a completion trigger on top only replaced the pending run in the
-    # lane and left cancelled runs behind (four on 2026-11-05, 03:01 to 03:38Z).
+    # kind of work and left cancelled runs behind (four on 2026-11-05, 03:01 to 03:38Z).
     assert "workflow_run" not in on, "the tick is started by Deploy's publish jobs, not by Deploy's completion"
     assert "workflow_dispatch" in on
     concurrency = wf.get("concurrency") or {}
@@ -751,7 +751,7 @@ def test_the_urgent_one_seat_release_offers_every_ringed_seat_and_nothing_else()
 
 def test_the_urgent_one_seat_release_keeps_the_seat_safeguards_and_its_own_lane() -> None:
     """One seat, now, judged by its own self-test with no ssh fallback, a running
-    client job waited for. It runs in a per-seat concurrency lane so it never
+    client task waited for. It runs in a per-seat concurrency lane so it never
     queues behind a tick (the seat lease stops a double deploy)."""
     text = RELEASE_TICK_PATH.read_text(encoding="utf-8")
     wf = yaml.safe_load(text)
@@ -993,7 +993,7 @@ def test_every_file_the_seat_image_copies_is_on_the_image_path_list() -> None:
 
 
 def test_the_work_runner_runs_the_suites_and_builds_no_image() -> None:
-    """The rebuilt runner (docs/plans/document-deliverables/piece-1-frame.md) ships to no seat until
+    """The workspace's runner (docs/plans/document-deliverables/piece-1-frame.md) ships to no seat until
     piece 2 gives it a publisher, so a change to it runs the suites and builds no image.
     FALSIFIER: drop operator/document_deliverables/runs/** from the artifact list and the first assertion
     fails; drop it from the substrate list and the second does."""
@@ -1015,7 +1015,7 @@ def test_skills_left_the_image_trigger_but_not_the_suites() -> None:
 def test_the_cut_runner_and_connector_changes_build_no_image() -> None:
     """ADR 0100 W3, the cut: the contract's six tasks-bundle trigger paths each
     publish a bundle; the runner, the Smokeball connector and their two pins build
-    NO image (only the seats that author a job lane take them, as a bundle), while
+    NO image (only the seats that author a kind of work take them, as a bundle), while
     the SDK and the pricing table stay image paths because the image's other
     connectors and the overlay use them too. FALSIFIER: drop the four lines from
     operator-artifact-paths.txt and every runner merge restarts all six seats

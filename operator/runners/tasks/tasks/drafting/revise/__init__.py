@@ -3,7 +3,7 @@ filed, made to THAT brief and filed as new versions of the same files.
 
 Why (2026-11-04, matter 299004): an attorney replied in the delivery thread
 asking for nine edits to the filed mediation brief. The Operator queued a fresh
-drafting job, which re-read all 3,631 pages, spent $56.64, and produced a draft
+drafting task, which re-read all 3,631 pages, spent $56.64, and produced a draft
 its own gate refused. The edits were then made by hand to the filed brief at
 about nothing. This package is that hand route as code.
 
@@ -20,5 +20,5 @@ Modules: ``sections`` (the brief as sections), ``checklist`` (the request as
 items), ``edit`` (the section edits), ``checks`` (code checks and invariants),
 ``reading`` (the narrow model check of what code cannot), ``prior`` (the filed
 brief as markdown, proven), ``versions`` (new versions in place), ``run`` (the
-job), ``rehearse`` (the $0 rehearsal against an answer key).
+task), ``rehearse`` (the $0 rehearsal against an answer key).
 """

@@ -31,9 +31,10 @@ def set_allowance(st: store.Store, limit_micros: int | None) -> None:
 
 
 def set_proceed(st: store.Store, on: bool) -> None:
-    """The seat's ``limits.mode: proceed`` for this store's jobs: on, no reservation is refused for the job's
+    """The seat's ``limits.mode: proceed`` for this store's tasks: on, no reservation is refused for the task's
     cap or the month's allowance (``_limit_hit``), and a work run given no ceiling is given one cap's worth
-    however much is spent (``room``). What the job went past is read on the seat (workspace_broker/task_measures.py)."""
+    however much is spent (``room``). What the task went past is read on the seat
+    (workspace_broker/task_measures.py)."""
     with st.tx() as conn:
         conn.execute("UPDATE allowance SET proceed = ? WHERE id = 1", (1 if on else 0,))
 
@@ -43,7 +44,7 @@ def proceeds(conn: sqlite3.Connection) -> bool:
 
 
 def spend_of(conn: sqlite3.Connection, task_id: int) -> int:
-    """What the job has cost across generations, presumed (crash) spend included (D21)."""
+    """What the task has cost across generations, presumed (crash) spend included (D21)."""
     row = conn.execute("SELECT COALESCE(SUM(spent + presumed), 0) FROM runs WHERE job_id = ?", (task_id,)).fetchone()
     return int(row[0])
 
@@ -53,7 +54,7 @@ def call_idem_key(run: StepRun, call_key: str, request_hash: str) -> str:
 
 
 def parse_call_idem_key(key: str) -> tuple[int, int, str]:
-    """(job, generation, step) of a model call's idem key."""
+    """(task, generation, step) of a model call's idem key."""
     task, generation, step = key.split(":")[:3]
     return int(task), int(generation), step
 
@@ -243,7 +244,7 @@ def set_aside_failed_calls(conn: sqlite3.Connection, task_id: int, step: str | N
     error (content ``error``: the call was refused, or found no answer) is set aside, so the step asks it anew, as a
     new try with its own idem key: a batch the refused one went in is never read for it again. Every answer replays.
 
-    Done at the clearance, not when help opens, so a job stopped before this existed carries on too. Of any
+    Done at the clearance, not when help opens, so a task stopped before this existed carries on too. Of any
     generation: a later one replays an earlier one's calls. How many were set aside."""
     return conn.execute(
         "UPDATE calls SET request_hash = request_hash || ? WHERE job_id = ? AND step = ? AND settled IS NOT NULL "
@@ -342,7 +343,7 @@ def _presume(rt: Runtime, run: StepRun, row: sqlite3.Row) -> None:
 
 def _limit_hit(conn: sqlite3.Connection, task_id: int, generation: int, price: int) -> str | None:
     if proceeds(conn):
-        return None  # the seat's limits.mode: proceed; what the job passes is read on the seat
+        return None  # the seat's limits.mode: proceed; what the task passes is read on the seat
     run = conn.execute("SELECT * FROM runs WHERE job_id = ? AND generation = ?", (task_id, generation)).fetchone()
     used = int(run["spent"]) + int(run["reserved"]) + int(run["presumed"])
     if used + price > int(run["cost_cap"]) + int(run["cost_granted"]):
@@ -428,7 +429,7 @@ def on_limit(rt: Runtime, run: StepRun) -> Next:
 def absorb_presumed(conn: sqlite3.Connection, task_id: int, generation: int) -> int:
     """Inside the caller's transaction (help_cleared on a ``presumed_spend_at_cap`` obstacle): we
     absorb our own crash. The generation's presumed spend is counted as spent (it may have been
-    paid, so the job's total does not change) and granted on top of the cap by the same amount,
+    paid, so the task's total does not change) and granted on top of the cap by the same amount,
     so the room it took is given back and the next limit asks the client. Returns the amount.
 
     A second call finds nothing presumed and changes nothing, so a repeated clearance is harmless.

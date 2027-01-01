@@ -1,11 +1,11 @@
-"""Every lane records what a job really spent, by one rule (``tasks/spend.py``).
+"""Every kind records what a task really spent, by one rule (``tasks/spend.py``).
 
 The 2026-11-06 answer key, drafting only until now: a runner killed with -15
-during a release wrote no verdict, and the lane recorded the row at 0 cents
-while the job's usage ledgers showed $2.22 and $7.07. Six of the seven paid
-lanes still did (the 2026-11-10 lanes review, finding M1). Each case below runs
-a lane's REAL class with a child that writes one priced usage row ($5.00) and
-then ends without a verdict, and reads the cents the lane sent its broker.
+during a release wrote no verdict, and the kind of work recorded the row at 0 cents
+while the task's usage ledgers showed $2.22 and $7.07. Six of the seven paid
+kinds of work still did (the 2026-11-10 kinds of work review, finding M1). Each case below runs
+a kind's REAL class with a child that writes one priced usage row ($5.00) and
+then ends without a verdict, and reads the cents the kind of work sent its broker.
 """
 
 from __future__ import annotations
@@ -21,8 +21,8 @@ from jobs_testkit import PRICING
 # One million Opus input tokens at 500 cents per million: $5.00.
 ROW = {"model": "claude-opus-5", "in": 1_000_000, "out": 0, "stage": "draft"}
 
-#: Where each lane's runner writes the usage its budget counts (``spend.ledgers``):
-#: the chronology's per-unit ledger, every other lane's ``data/`` ledger.
+#: Where each kind's runner writes the usage its budget counts (``spend.ledgers``):
+#: the chronology's per-unit ledger, every other kind's ``data/`` ledger.
 LEDGER_REL = {"medchron": "data/example/runs/alpha/usage-ledger.jsonl"}
 WRITE_ROW = """
 import json, os, pathlib, signal, sys
@@ -43,7 +43,7 @@ def _pricing(tmp_path, monkeypatch):
 
 
 def _script(work_kind: Any, text: str) -> None:
-    """The lane's child, rewritten: every lane test kit runs ``[python, path]``."""
+    """The kind's child, rewritten: every kind test kit runs ``[python, path]``."""
     Path(work_kind.runner_cmd[-1]).write_text(text)
 
 

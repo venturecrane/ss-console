@@ -1,14 +1,14 @@
 #!/bin/bash
 # ops-coordinator-tick (cron on smd-ops, every 2 minutes; no model): start the
-# work runner for each job waiting on a seat, on the workspaces that switched
-# the job's kind on, and mail SMD once for each attempt that ended held
+# workspace on each task waiting on a seat, on the workspaces that switched
+# the task's kind on, and mail SMD once for each attempt that ended held
 # (docs/runbooks/operator/finisher.md). (Until 2026-12-30 this was
 # ops-finisher-tick; that name is a link to it here until every caller says this one. Its log, lock and mail files
 # keep their names.)
 #
 # 0. Before it reads anything, it brings smd-ops's checkout (OPS_REPO, default
 #    ~/dev/ss-console), which holds workspaces.json and the launcher, to
-#    origin's main with bin/ops-checkout-lib.sh, the helper the work runner
+#    origin's main with bin/ops-checkout-lib.sh, the helper the workspace
 #    moves a workspace's checkout with: only from main or from a detached HEAD
 #    on main's history (bin/ops-triage keeps this checkout detached at
 #    origin/main, hourly), with no tracked file changed and no commit of its
@@ -17,27 +17,27 @@
 #    triage to bring it, and forever while triage failed, so requests of a kind
 #    just switched on waited with nobody to take them (2026-12-09). A checkout
 #    it may not move, or a fetch that fails, is one log line, and the tick runs
-#    on the checkout as it is: it never stops finishing jobs because GitHub
+#    on the checkout as it is: it never stops starting tasks because GitHub
 #    cannot be reached or a person is working in the checkout.
 # 1. The launcher's candidates (ops-machine/run, under ss-env, the same seam read work-health
-#    uses) lists "CAND <workspace> <app> <job> <kind> <reason>" for
-#    jobs still waiting on the seat, of a kind in `workrunner.enabled_kinds`
+#    uses) lists "CAND <workspace> <app> <task> <kind> <reason>" for
+#    tasks still waiting on the seat, of a kind in `workrunner.enabled_kinds`
 #    (reason `workrunner_queued`: the claim starts bin/ops-coordinator-run), and
-#    for each open hand-over row on the seat, of a reason the workspace's
+#    for each open handed request row on the seat, of a reason the workspace's
 #    `handover.reasons` lists (reason `handover`, kind `as_asked`: the same
-#    work-runner claim, taken by the launcher's take; off while
-#    the workspace runner is held). A hand-over's line carries a seventh column,
+#    workspace's claim, taken by the launcher's take; off while
+#    the workspace runner is held). A handed request's line carries a seventh column,
 #    its keys (hashes of its matter and thread), passed to the claim ("-" when
-#    none is known), which holds it back from another hand-over only while that
+#    none is known), which holds it back from another handed request only while that
 #    one is on the same matter or thread.
 # 2. Each workspace with a candidate is woken (its Machine started if stopped,
 #    then probed until it answers over ssh), and each candidate is handed to
 #    `ops-coordinator-take start` there, which checks the disk floor, claims the
-#    job (O_EXCL, at most 2 attempts) and starts the run under ops-job.
+#    task (O_EXCL, at most 2 attempts) and starts the run under ops-job.
 #    Before the first start on a workspace (and on a running one with no
 #    candidate), `ops-coordinator-take kinds <enabled kinds>` ends every claim
 #    left there of a kind it no longer runs, so none holds a new request back;
-#    each is mailed once by step 3, as a job that needs a hand finish.
+#    each is mailed once by step 3, as a task that needs a hand finish.
 # 3. Every enabled workspace that is running is asked for held claims not yet
 #    reported (`ops-coordinator-take report`); each one is mailed to team@
 #    through ops-triage's sender, then acknowledged, so it mails once. A failed
@@ -46,9 +46,9 @@
 #    sent_unanswered) is mailed "do not finish by hand". A held ending of the
 #    work that filed nothing never reaches this mail when the seat could hand it
 #    over: the run ended its claim done handed_over:<code> (ops-coordinator-run).
-# 4. A work-runner claim that answers ASKED (the runner asked the firm for a
+# 4. A workspace claim that answers ASKED (the runner asked the firm for a
 #    library example; ops-coordinator-take says when it is next due) is not woken
-#    for again until then: ~/state/workrunner-due-<job> holds that epoch. One
+#    for again until then: ~/state/workrunner-due-<task> holds that epoch. One
 #    that answers HELD waits a day the same way (a person may clear its claim).
 #    An asked claim is never mailed: it waits on the firm, it has not failed.
 # 5. A medical chronology takes several ticks: a run that stopped at a safe
@@ -56,12 +56,12 @@
 #    second chronology on the same workspace answers WAIT until the first is
 #    over. Only one held at the same point three runs in a row
 #    (workrunner_no_progress) is mailed, once.
-# 6. A job WAITING on SMD (an approval past the page allowance, or an answer
-#    only SMD gives): `report` lists it once per job and code, and again every
+# 6. A task WAITING on SMD (an approval past the page allowance, or an answer
+#    only SMD gives): `report` lists it once per task and code, and again every
 #    3 days while it lasts, mailed as "[SMD Ops] Finisher waiting on SMD"
 #    (with "(waiting N days)" on a reminder) with what clears it, then acked. Its
 #    `start` answers WAITING with when it is next due (an hour after it ended),
-#    kept in ~/state/workrunner-due-<job> like an asked claim's.
+#    kept in ~/state/workrunner-due-<task> like an asked claim's.
 #
 # Its schedule is every 2 minutes (operator/ops-machine/crontab, the one home of that line; the image ships it
 # and the entrypoint installs it), so a request held behind another on its matter starts within about 2
@@ -70,10 +70,10 @@
 #
 # Nothing it waits on can hold it: every `fly` call, the candidates read and each mail run under
 # bin/ops-bounded, which stops one that has not answered in time (2026-12-16: one `fly ssh` that never
-# returned held the lock from 1:30 AM, and no waiting job was started until a person noticed). A workspace
+# returned held the lock from 1:30 AM, and no waiting task was started until a person noticed). A workspace
 # whose call is stopped is down for the rest of that tick, and the next tick asks again. A `start` stopped
-# that way may still have claimed the job on the workspace: the claim answers BUSY to the next tick, so the
-# job is never started twice. A tick held past HELD_BOUND all the same is mailed by the hourly bin/ops-triage.
+# that way may still have claimed the task on the workspace: the claim answers BUSY to the next tick, so the
+# task is never started twice. A tick held past HELD_BOUND all the same is mailed by the hourly bin/ops-triage.
 #
 # Every line it logs is ids and codes; it never reads request or document text.
 # Log: ~/logs/finisher-tick.log. Test seams: OPS_WORKSPACES_JSON, OPS_REPO, OPS_RUN,
@@ -169,12 +169,12 @@ if [ "${1:-}" = --probe ]; then
     [ -n "$ws" ] || continue
     n=$((n + 1))
     if msg=$(mlist "$ws" "$app" 2>&1 >/dev/null); then
-      echo "PASS finisher lists Machines for $app"
+      echo "PASS Coordinator lists Machines for $app"
     else
-      echo "FAIL finisher ${msg#* }"; prc=1
+      echo "FAIL Coordinator ${msg#* }"; prc=1
     fi
   done < <(enabled)
-  [ "$n" -gt 0 ] || echo "PASS finisher: no workspace has a kind switched on"
+  [ "$n" -gt 0 ] || echo "PASS Coordinator: no workspace has a kind switched on"
   exit "$prc"
 fi
 
@@ -215,7 +215,7 @@ else
 fi
 
 RUN="${OPS_RUN:-$REPO/operator/ops-machine/run}"
-[ -x "$RUN" ] || echo "$(stamp) no launcher at $RUN: the checkout is older than this image, so no waiting job can be listed"
+[ -x "$RUN" ] || echo "$(stamp) no launcher at $RUN: the checkout is older than this image, so no waiting task can be listed"
 cands=$(OPS_REPO="$REPO" "$here/ops-bounded" "$READ_S" "$HOME/bin/ss-env" "$RUN" candidates --workspaces "$reg" 2>/dev/null)
 rc=$?
 [ "$rc" -eq 0 ] || echo "$(stamp) candidates exited $rc"
@@ -256,8 +256,8 @@ while IFS=$'\t' read -r tag ws app job kind reason keys; do
     else no_answer "$ws"; fi
   fi
   [ "$(woke_of "$ws")" = up ] || continue
-  # A hand-over always passes its keys, "-" for none known: a claim given none at all (from an older tick)
-  # holds a hand-over back on any live documents claim.
+  # A handed request always passes its keys, "-" for none known: a claim given none at all (from an older tick)
+  # holds a handed request back on any live documents claim.
   keyarg=""; [ "$reason" = handover ] && keyarg=" ${keys:--}"
   ans=$(wssh "$ws" "$app" "/opt/ops/bin/ops-coordinator-take start $job $kind workrunner$keyarg"); arc=$?
   out=$(printf '%s\n' "$ans" | grep -E '^(STARTED|SKIP|BUSY|DONE|HELD|ENDED|ASKED|WAITING|WAIT) ' | tail -1)
@@ -272,13 +272,13 @@ while IFS=$'\t' read -r tag ws app job kind reason keys; do
   [ "$arc" -ne "$TIMED_OUT" ] || no_answer "$ws"
 done <<<"$cands"
 
-# waiting_mail <ws> <app> <job> <kind> <what> <reason> <body file> <age in days>: the email for a job
+# waiting_mail <ws> <app> <task> <kind> <what> <reason> <body file> <age in days>: the email for a task
 # waiting on SMD (ops-coordinator-take end ... waiting): ids, codes and counts only, and what clears it.
 # Sent when the wait begins and every 3 days while it lasts (ops-coordinator-take report), the subject then
 # carrying its age. Acknowledged once sent; a failed send is tried next tick.
 waiting_mail() {
   local ws="$1" app="$2" job="$3" kind="$4" what="$5" reason="$6" body="$7" age="${8:-0}" pages left approved subject
-  subject="[SMD Ops] Finisher waiting on SMD: $ws $what ${job: -8}"
+  subject="[SMD Ops] Coordinator waiting on SMD: $ws $what ${job: -8}"
   [[ "$reason" == waiting_usage:* ]] && subject="$subject usage limit"
   [ "${age:-0}" -ge 1 ] 2>/dev/null && subject="$subject (waiting $age days)"
   {
@@ -307,7 +307,7 @@ waiting_mail() {
         echo "A $what on the $ws workspace is waiting on SMD for an answer only SMD can give: ${reason#needs_smd:}."
         echo "Nothing was sent to the firm."
         echo
-        echo "What clears each code is in docs/runbooks/operator/finisher.md, \"A job waiting on SMD\"."
+        echo "What clears each code is in docs/runbooks/operator/finisher.md, \"A task waiting on SMD\"."
         echo "The workspace looks again within the hour once it is cleared." ;;
     esac
     echo
@@ -320,7 +320,7 @@ waiting_mail() {
     else
       echo "No attempt was used. This email comes again every 3 days until the wait ends."
     fi
-    echo "Runbook: docs/runbooks/operator/finisher.md, \"A job waiting on SMD\"."
+    echo "Runbook: docs/runbooks/operator/finisher.md, \"A task waiting on SMD\"."
   } > "$body"
   if "$here/ops-bounded" "$FLY_S" "$here/ops-triage" --mail "$subject" "$body"; then
     wssh "$ws" "$app" "/opt/ops/bin/ops-coordinator-take ack $job" >/dev/null
@@ -341,7 +341,7 @@ while IFS=$'\t' read -r ws app; do
     *) [ "$(machine_state "$ws" "$app")" = started ] || continue
       end_removed "$ws" "$app" || { no_answer "$ws"; continue; } ;;
   esac
-  # A work-runner claim between runs (continue, retry) whose job the seat no longer offers is ended held
+  # A workspace claim between runs (continue, retry) whose task the seat no longer offers is ended held
   # now, so it is mailed and frees the workspace's one chronology place. Only when this tick READ the
   # seat: an unread seat offers nothing and would end every such claim.
   if [ "$rc" -eq 0 ] && ! grep -q "^UNREAD"$'\t'"$ws"$'\t' <<<"$cands"; then
@@ -354,9 +354,9 @@ while IFS=$'\t' read -r ws app; do
   wssh "$ws" "$app" "/opt/ops/bin/ops-coordinator-take report" | grep -E '^(HELD|WAITING) ' | while read -r tag job kind attempt reason age; do
     [[ "$job" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || continue
     body="$HOME/state/finisher-held-$job.txt"
-    what="drafting job"
+    what="drafting task"
     [[ "$kind" =~ ^(revise_)?medical_chronology$ ]] && what="medical chronology"
-    [ "$kind" = as_asked ] && what="hand-over"
+    [ "$kind" = as_asked ] && what="handed request"
     if [ "$tag" = WAITING ]; then
       waiting_mail "$ws" "$app" "$job" "$kind" "$what" "$reason" "$body" "$(printf '%s' "${age:-0}" | tr -cd '0-9')"
       continue
@@ -369,33 +369,33 @@ while IFS=$'\t' read -r ws app; do
           echo "Read its log on the workspace first: if ~/workrunner/$job/filed.json exists a filing may be on the matter; do not finish by hand until you have checked." ;;
         workrunner_kind_removed|workrunner_kind_removed_filed)
           # Its claim was left from before the kind was switched off there (ops-coordinator-take kinds).
-          echo "This kind of job ($kind) is no longer run here: the $ws workspace will not start this one again, so it needs a hand finish."
+          echo "This kind of task ($kind) is no longer run here: the $ws workspace will not start this one again, so it needs a hand finish."
           if [ "$reason" = workrunner_kind_removed ]; then
             echo "Its record on the workspace shows nothing filed. It may be old: check the matter and the requester's thread first, in case it was answered since."
           else
             echo "A filing had begun, so a document may be on the matter already. Do not finish by hand until you have checked the matter."
           fi ;;
         needs_firm:*)
-          # The work runner could not ask its question: nothing is filed or sent, and SMD asks.
-          echo "A drafting job on the $ws workspace waits on the firm: the work runner needs ${reason#needs_firm:} from them and could not ask."
-          echo "Nothing was filed or sent. Ask the firm in the requester's thread (an SMD note); the job stays waiting on the seat." ;;
+          # The workspace could not ask its question: nothing is filed or sent, and SMD asks.
+          echo "A drafting task on the $ws workspace waits on the firm: the workspace needs ${reason#needs_firm:} from them and could not ask."
+          echo "Nothing was filed or sent. Ask the firm in the requester's thread (an SMD note); the task stays waiting on the seat." ;;
         asked_firm:*)
-          # Asked in the thread; nothing carries the firm's reply back to the job yet.
-          echo "A drafting job on the $ws workspace waits on the firm: the Operator asked them ${reason#asked_firm:} in the requester's thread."
-          echo "Nothing was filed. When the firm answers in that thread, carry the answer to the job; it stays waiting on the seat." ;;
+          # Asked in the thread; nothing carries the firm's reply back to the task yet.
+          echo "A drafting task on the $ws workspace waits on the firm: the Operator asked them ${reason#asked_firm:} in the requester's thread."
+          echo "Nothing was filed. When the firm answers in that thread, carry the answer to the task; it stays waiting on the seat." ;;
         finisher_partial|filing_in_flight|sent_unanswered|workrunner_help_readback_mismatch|workrunner_help_effect_unknown|workrunner_stop_*|workrunner_deliver_*|workrunner_wall_clock|workrunner_memory_ceiling|workrunner_claim_stale|crash_rc*)
-          # A filing may already be on the matter: a hand delivery would file beside it. The work runner's
-          # codes here: a filing not proven at its read-back or cut short (help), its seat job not stopped
+          # A filing may already be on the matter: a hand delivery would file beside it. The workspace's
+          # codes here: a filing not proven at its read-back or cut short (help), its seat task not stopped
           # or its delivery not recorded after filing, or the run stopped at the wall or at its memory ceiling
           # crashed mid-way, or
           # died with no ending at all (its claim stale).
-          echo "A finisher stopped on a drafting job on the $ws workspace while a filing may be on the matter."
+          echo "The Coordinator stopped on a drafting task on the $ws workspace while a filing may be on the matter."
           echo "Do not finish by hand: check the ledger and the matter first; for a partial filing run drafting_job_finish_resume." ;;
         *)
-          echo "A finisher could not finish a drafting job on the $ws workspace, so it is SMD's to finish by hand." ;;
+          echo "The Coordinator could not finish a drafting task on the $ws workspace, so it is SMD's to finish by hand." ;;
       esac
       echo
-      echo "Job: $job (ref ${job: -8})"
+      echo "Task: $job (ref ${job: -8})"
       echo "Kind: $kind"
       echo "Attempts: $attempt of 2 (it is not tried again)"
       echo "Why it held: $reason"
@@ -403,7 +403,7 @@ while IFS=$'\t' read -r ws app; do
       echo "Read the claim and its log on the workspace, then follow"
       echo "docs/runbooks/operator/finisher.md, \"A held claim\", for this reason."
     } > "$body"
-    if "$here/ops-bounded" "$FLY_S" "$here/ops-triage" --mail "[SMD Ops] Finisher held: $ws $what ${job: -8}" "$body"; then
+    if "$here/ops-bounded" "$FLY_S" "$here/ops-triage" --mail "[SMD Ops] Coordinator held: $ws $what ${job: -8}" "$body"; then
       wssh "$ws" "$app" "/opt/ops/bin/ops-coordinator-take ack $job" >/dev/null
       echo "$(stamp) $ws $job held ($reason): mailed"
     else
