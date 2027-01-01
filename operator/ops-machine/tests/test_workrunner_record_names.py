@@ -19,7 +19,7 @@ from bin.lib.work_kinds import both_actions
 
 NOW = datetime(2031, 3, 4, 12, tzinfo=timezone.utc)
 WAITS, RUNS, ENDED = "01HC" + "A" * 22, "01HC" + "B" * 22, "01HC" + "C" * 22
-WORK_KINDS = [("MEDCHRON", C.CHRON), ("NEGOTIATION", C.NEGOTIATION), ("DEMAND", C.DEMAND), ("LITIGATION", C.LITIGATION)]
+WORK_KINDS = [("MEDCHRON", C.CHRON), ("NEGOTIATION", C.NEGOTIATION), ("LITIGATION", C.LITIGATION)]
 #: Which of an entry's two names it is stored under, by its place in the Record.
 STORED = {"older": lambda n: 0, "today's": lambda n: -1, "a change part way": lambda n: 0 if n < 4 else -1}
 

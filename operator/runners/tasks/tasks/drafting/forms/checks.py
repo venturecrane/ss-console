@@ -216,8 +216,8 @@ def structure(
     label: str = LABEL,
     response_label: str = RESPONSE_LABEL,
 ) -> list[Finding]:
-    """The checks a body passes before filing that need no answers record (the
-    review's form check, ``review.response_findings``): exactly the checked
+    """The checks a body passes before filing that need no answers record (read
+    before a hand-filed set too, ``asked.form_structure``): exactly the checked
     numbers in the form's order and none unchecked, each restated as the
     official text with its stem and subparts on lines of their own, each with
     its own response, and every lettered subpart present per item."""

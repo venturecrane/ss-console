@@ -174,7 +174,7 @@ def test_a_malformed_envelope_refuses_by_field(seat) -> None:
 # -- gates --------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("action", ["demand_task_record", "demand_task_resume"])
+@pytest.mark.parametrize("action", ["demand_task_record", "demand_task_rerun"])
 def test_the_runner_verbs_are_root_only(seat, action) -> None:
     broker, *_ = seat
     with pytest.raises(PermissionError):
@@ -227,21 +227,6 @@ def test_allowance_reports_cents_used_without_the_excluded_task(seat) -> None:
     assert call(broker, "demand_allowance", uid=0, exclude_task_id=b)["cents_used"] == 300
 
 
-def test_resume_writes_the_marker_for_a_failed_task_only(seat) -> None:
-    broker, _db, _y, queue = seat
-    task = submit(broker)["task_id"]
-    with pytest.raises(ValueError):
-        call(broker, "demand_task_resume", uid=0, task_id=task, reason="fixed the cap")
-    call(broker, "demand_task_record", uid=0, task_id=task, state="failed", fields={"reason": "cap"})
-    with pytest.raises(ValueError):
-        call(broker, "demand_task_resume", uid=0, task_id=task, reason="")
-    assert call(broker, "demand_task_resume", uid=0, task_id=task, reason="cap raised")["queued"] is True
-    marker = json.loads((queue / f".resume-{task}.json").read_text())
-    assert marker == {"task_id": task, "reason": "cap raised"}
-    # A request, not a transition: its own audit type, never RUNNING.
-    assert audit_types(_db)[-1] == "DEMAND_TASK_RESUME_REQUESTED"
-
-
 def test_the_runners_check_excludes_its_own_task(seat) -> None:
     """FALSIFIER: drop exclude from the count and remaining reads 0 for the
     job holding the cycle's last slot, which then fails before paying."""
@@ -269,6 +254,29 @@ def test_a_same_state_note_writes_no_audit_row(seat) -> None:
     before = audit_types(db)
     out = call(broker, "demand_task_record", uid=0, task_id=task, state="running", fields={"reason": "wake lost"})
     assert out["job"]["reason"] == "wake lost"
+    assert audit_types(db) == before
+
+
+def test_the_note_that_a_demand_waits_has_a_row_of_its_own(seat) -> None:
+    """The hourly work-health reads the wait from it. A second DEMAND_TASK_SUBMITTED would read as a second start."""
+    broker, db, *_ = seat
+    task = submit(broker)["task_id"]
+    held = {"reason": "task_for_workspace: demand-letter-drafter"}
+    call(broker, "demand_task_record", uid=0, task_id=task, state="submitted", fields=held)
+    call(broker, "demand_task_record", uid=0, task_id=task, state="submitted", fields={"reason": "wake lost"})
+    assert audit_types(db) == ["DEMAND_TASK_SUBMITTED", "DEMAND_TASK_KIND_HELD"]
+
+
+@pytest.mark.parametrize("reason", ["", "workrunner: taken by the firm's workspace (demand-letter-drafter)"])
+def test_a_running_demand_never_goes_back_to_waiting_and_its_progress_writes_no_row(seat, reason) -> None:
+    broker, db, *_ = seat
+    task = submit(broker)["task_id"]
+    call(broker, "demand_task_record", uid=0, task_id=task, state="running", fields={"reason": reason})
+    before = audit_types(db)
+    call(broker, "demand_task_record", uid=0, task_id=task, state="running", fields={"cents": 40})
+    with pytest.raises(ValueError, match="illegal transition running -> submitted"):
+        held = {"reason": "task_for_workspace: demand-letter-drafter"}
+        call(broker, "demand_task_record", uid=0, task_id=task, state="submitted", fields=held)
     assert audit_types(db) == before
 
 

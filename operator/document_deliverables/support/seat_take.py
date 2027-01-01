@@ -101,14 +101,15 @@ class Pause:
 
 @dataclass(frozen=True)
 class WorkKind:
-    """One lane's binding: its seat command, the verbs it answers, the marker its stage note keeps, and where
-    its waiting envelope is read (a layout key, and the job dir's copy once a job has run)."""
+    """One lane's binding: where its waiting envelope is read (a layout key, and the job dir's copy once a job has
+    run), and, for a lane the workspace takes a task of, its seat command, the verbs it answers and the marker its
+    stage note keeps."""
 
-    module: str
-    verbs: tuple[str, ...]
-    marker: re.Pattern[str]
     queue: str
     task_dir: str
+    module: str = ""
+    verbs: tuple[str, ...] = ()
+    marker: re.Pattern[str] = re.compile(r"(?!)")
 
 
 def take_argv(layout: dict[str, str], work_kind: WorkKind, verb: str, task: str, *args: str) -> list[str]:

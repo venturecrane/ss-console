@@ -18,9 +18,6 @@ Peer gating, per verb:
                          billing cycle; cents_used is the Pacific calendar
                          month's spend, for the runner's monthly budget.
     demand_task_record    uid 0 only (the runner daemon)
-    demand_task_resume    uid 0 only, with NO agent tool: a resume spends money
-                         and writes to the firm's matter, and "the defect is
-                         fixed" is a judgment only a person makes.
 
 THE SUBMIT CHECKS, in order, none of which spends anything:
 1. the envelope is exactly ``demand_ledger.validate_envelope``'s shape;
@@ -42,11 +39,8 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 from typing import Any
 
-from records_contract import both_names
-
 from . import task_measures
-from . import delivery_proof, handed, page_store_meta, review_findings_meta, run_meta
-from .demand_take import take_action
+from . import handed, page_store_meta, review_findings_meta, run_meta
 from .broker_context import BrokerContext
 from .cycle_window import AnchorInvalid
 from .demand_ledger import (
@@ -54,6 +48,7 @@ from .demand_ledger import (
     AUDIT_TYPE,
     SKILL_NAME,
     STATES,
+    WORK_KIND_HELD_AUDIT_TYPE,
     DemandLedger,
     EnvelopeError,
     SubmitRefused,
@@ -62,10 +57,7 @@ from .demand_ledger import (
 )
 from .drafting_intake import operator_library_number
 from .medchron_ledger import admins_from_customer_yaml, cycle_from_customer_yaml, skill_settings
-
-#: A person asked the runner to re-run a failed job. NOT a transition (the
-#: daemon records ``running`` when it actually starts), so not RUNNING.
-RESUME_AUDIT_TYPE = "DEMAND_TASK_RESUME_REQUESTED"
+from .work_kind_take import WORK_KIND_HELD, note_kind
 
 #: The demand skill setting naming the library matter's id, the one matter a
 #: rehearsal may file on (its number is the firm's authored library number).
@@ -80,7 +72,6 @@ VERBS = (
     "demand_task_status",
     "demand_allowance",
     "demand_task_record",
-    "demand_task_resume",
 )
 
 
@@ -139,8 +130,6 @@ class DemandVerbs:
             return self._submit(request)
         if action == "demand_task_record":
             return self._record(request)
-        if action == "demand_task_resume":
-            return self._resume(request)
         if action == "demand_task_rerun":
             return self._rerun(request)
         raise ValueError(f"unsupported demand action: {action}")
@@ -296,7 +285,7 @@ class DemandVerbs:
             "allowance_remaining": state["remaining"],
         }
 
-    # -- the runner's report and a person's resume ---------------------------------
+    # -- the runner's report --------------------------------
     def _record(self, request: dict[str, Any]) -> dict[str, Any]:
         task_id = str(request.get("task_id") or "")
         state = str(request.get("state") or "")
@@ -308,11 +297,12 @@ class DemandVerbs:
         findings = review_findings_meta.take(fields)  # audit-only: a review hold's every finding
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py): the workspace's take and end
         row = self._db.record(task_id, state, dict(fields))
-        # A same-state note writes no row (the runner's lost-wake note), except the lane gate's wait and the
-        # workspace's progress, which have rows of their own; the release edge has its own (demand_take.py).
-        action = take_action(row, state, fields, AUDIT_TYPE)
-        if action is None:
-            return {"ok": True, "job": DemandLedger.project(row)}
+        action = AUDIT_TYPE[state]
+        if row.get("prev_state") == state:
+            # A same-state note writes no row (the runner's lost-wake note), except the note that a demand waits.
+            if note_kind("submitted", state, fields, row) != WORK_KIND_HELD:
+                return {"ok": True, "job": DemandLedger.project(row)}
+            action = WORK_KIND_HELD_AUDIT_TYPE
         meta: dict[str, Any] = {
             "task_id": task_id,
             "state": state,
@@ -320,8 +310,6 @@ class DemandVerbs:
             "reason": row["reason"],
             "folder_id": row["folder_id"],
         }
-        if isinstance(fields.get("stage"), str):
-            meta["stage"] = fields["stage"][:60]  # the workspace's stage note: the ledger keeps no stage column
         delivery = fields.get("delivery")
         if isinstance(delivery, dict):
             meta["files"] = [
@@ -365,41 +353,6 @@ class DemandVerbs:
         if digest(env) != row["envelope_digest"]:
             return refused(f"that envelope is not job {task_id}'s; a re-run carries the original envelope unchanged")
         return self._submit({"envelope": env}, supersedes=task_id)
-
-    def _resume(self, request: dict[str, Any]) -> dict[str, Any]:
-        """Write the resume marker the runner daemon reads; the row moves when
-        the daemon actually starts (it records ``running``)."""
-        task_id = str(request.get("task_id") or "")
-        reason = str(request.get("reason") or "").strip()
-        if not task_id:
-            raise ValueError("demand_task_resume requires task_id")
-        if not reason:
-            raise ValueError("demand_task_resume requires a reason: what was fixed, and why the done stages still hold")
-        row = self._db.read(task_id)
-        if row is None:
-            raise ValueError(f"no such job {task_id}")
-        if row["state"] != "failed":
-            raise ValueError(f"job {task_id} is {row['state']}, not failed; only a failed job resumes")
-        twin = self._db.active_on_matter(row["matter_id"])
-        if twin is not None and twin != task_id:
-            raise ValueError(f"job {twin} is already underway on this matter; resuming {task_id} would run it twice")
-        self._db.queue_dir.mkdir(parents=True, exist_ok=True)
-        marker = self._db.queue_dir / f".resume-{task_id}.json"
-        marker.write_text(
-            json.dumps(
-                both_names.stored(
-                    {"task_id": task_id, "reason": reason[:500], **delivery_proof.resume_extras(request)}
-                ),
-                sort_keys=True,
-            ),
-            encoding="utf-8",
-        )
-        self._audit(
-            RESUME_AUDIT_TYPE,
-            {"task_id": task_id, "reason": reason[:500]},
-            row["matter_id"],
-        )
-        return {"ok": True, "task_id": task_id, "queued": True}
 
 
 def demand_dispatch(
