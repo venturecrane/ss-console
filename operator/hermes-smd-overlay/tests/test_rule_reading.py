@@ -105,6 +105,31 @@ def test_every_part_the_model_is_shown_is_named_in_its_prompt(model):
 
 
 @pytest.mark.parametrize(
+    ("more", "said"),
+    [
+        (
+            {
+                "changed": "CHANGED, body 2: Facts NOW: What happened",
+                "evidence": [{"kind": "edit"}],
+            },
+            f"{rule_reading.CHANGED}\nCHANGED, body 2: Facts NOW: What happened",
+        ),
+        ({"evidence": [{"kind": "asked"}]}, rule_reading.ASKED),
+        ({"evidence": [{"kind": "said"}]}, None),
+        ({}, None),
+    ],
+)
+def test_the_model_is_shown_what_a_lesson_nobody_stated_came_from(model, more, said):
+    """FALSIFIER: an edit has no words of theirs, so without its lines the reading judges the rule against nothing."""
+    rule_reading.read("", {**ITEM, "proof": [], "how": "learned", **more}, [])
+    shown = _shown(model)
+    assert shown.get("LEARNED FROM") == said
+    assert all(f"- {name}:" in rule_reading.PROMPT.read_text("utf-8") for name in shown)
+    rule_reading.read(OWN, {**ITEM, **more}, [])
+    assert "LEARNED FROM" not in _shown(model), "a stated rule is read as it always was"
+
+
+@pytest.mark.parametrize(
     ("reader", "said"),
     [("adjuster", "an adjuster"), ("board_members", "board members"), (None, "anybody")],
 )

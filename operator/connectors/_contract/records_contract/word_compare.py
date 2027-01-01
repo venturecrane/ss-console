@@ -17,6 +17,8 @@ from records_contract import wordxml
 #: The Word parts read, in this order, and the name each finding gives its part.
 PARTS = (("word/document.xml", "body"), ("word/header", "header"), ("word/footer", "footer"),
          ("word/footnotes.xml", "footnote"), ("word/endnotes.xml", "endnote"))  # fmt: skip
+#: What a tracked change took away: gone to a reader. The words it moved stand where it put them, and are kept there.
+_GONE = re.compile(r"<w:(del|moveFrom)(?:\s[^>]*)?(?<!/)>.*?</w:\1>", re.DOTALL)
 _PLACEHOLDER = re.compile(r"\s*(?:[\[<{(][^\]>})]{0,60}[\]>})]|[_.\s\-–—]*)\s*")
 #: How many pairs of equal paragraphs are looked through at once, and the neighbours that tell repeated ones apart
 #: beyond that: a table of thousands of cells that say "Yes" or "0.00" would take minutes.
@@ -49,7 +51,7 @@ def paragraphs(data: bytes) -> list[Paragraph] | None:
     with zipfile.ZipFile(BytesIO(data)) as z:
         for prefix, part in PARTS:
             for name in sorted(n for n in names if n.startswith(prefix) and n.endswith(".xml")):
-                xml = z.read(name).decode("utf-8", errors="replace")
+                xml = _GONE.sub("", z.read(name).decode("utf-8", errors="replace"))
                 for p in wordxml.spans(xml, "w:p"):
                     text = ""
                     for r in wordxml.spans(xml, "w:r", p.start, p.end):

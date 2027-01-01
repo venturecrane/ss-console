@@ -1,8 +1,10 @@
 """What the second reading's answer does to a held row (``rule_held``): the one place anything is kept or let go.
 
-    right            it is what their words mean: kept. A changed document alone says nothing for certain, so one is a
-                     CANDIDATE, kept once a second instance bears it out.
-    wrong            their words do not say it. A stated rule is SMD's one item. Something learned is a candidate.
+    right            it is what their words mean: kept. A changed document alone, or something asked for once,
+                     says nothing for certain, so one is a CANDIDATE, kept once a second instance bears it out.
+    wrong            their words do not say it. A stated rule is SMD's one item. A correction somebody wrote is a
+                     candidate; a change or an ask nobody explained is let go, since a second one installs the words
+                     of the first, and nothing would ever have called those right.
     not_a_rule       it was about this one document, or no rule at all: let go. A stated one is SMD's one item.
     same_as <id>     it says what <id> already says. A kept item learned gains the evidence and nothing else of it
                      changes; a candidate that now has two instances is kept.
@@ -43,6 +45,7 @@ from .rule_reach_said import owner
 from .rule_record_words import NotTheirRule, RecordRefused, fold
 
 RIGHT, WRONG, NOT_A_RULE, SAME, REPLACES = "right", "wrong", "not_a_rule", "same_as", "replaces"
+SAID, EDIT, ASKED = "said", "edit", "asked"
 EVIDENCE_MAX = 50
 #: Why, kept off the ledger like every recorder's reason.
 REASON = "Said by one of the client's staff in their own email, or shown by a change they made to our work."
@@ -66,18 +69,41 @@ def _installed(rule_id: str = "") -> list[dict[str, Any]]:
     return [r for r in ours if not rule_id or r.get("rule_id") == rule_id]
 
 
+def _marks(e: dict[str, str]) -> set[tuple[str, str]]:
+    """What one thing seen is known by. Said: its email, whatever it says and of how many files. Changed or asked for:
+    its request, its file and its email, any one of which makes two of them one instance."""
+    if e["kind"] == SAID:
+        return {(SAID, str(e.get("email") or e.get("file") or ""))}
+    return {(k, str(e[k])) for k in ("request", "file", "email") if e.get(k)}
+
+
 def instances(evidence: list[dict[str, str]]) -> list[dict[str, str]]:
-    """``evidence`` with each thing seen once: one email is one, whatever it says and of how many files."""
-    seen: dict[tuple[str, str], dict[str, str]] = {}
+    """The first of each instance in ``evidence``: several papers changed at one sitting are one, and so is one paper
+    looked at twice (``shared.wording_rules.instances`` counts the same)."""
+    seen: set[tuple[str, str]] = set()
+    out = []
     for e in evidence:
-        by = ("email", "file") if e["kind"] == "said" else ("file", "email")
-        seen.setdefault((e["kind"], next((str(e[k]) for k in by if e.get(k)), "")), e)
-    return [*seen.values()][:EVIDENCE_MAX]
+        if not (marks := _marks(e)) & seen:
+            out.append(e)
+        seen |= marks
+    return out[:EVIDENCE_MAX]
+
+
+def _both(had: list[dict[str, str]], more: list[dict[str, str]]) -> list[dict[str, str]]:
+    """``had`` with what ``more`` shows that it does not."""
+    seen = set().union(*map(_marks, had))
+    return [*had, *(e for e in more if not _marks(e) <= seen)][:EVIDENCE_MAX]
+
+
+def _for_root(evidence: list[dict[str, str]]) -> list[dict[str, str]]:
+    """``evidence`` as it is installed: a thing asked for is an ``edit`` with its email and request, which count alike.
+    An earlier release refuses every rule of the client's over one entry of a kind it does not know."""
+    return [{**e, "kind": EDIT} if e["kind"] == ASKED else e for e in evidence]
 
 
 def certain(evidence: list[dict[str, str]]) -> bool:
-    """Whether what was seen is enough to act on: somebody said it, or it was seen twice."""
-    return any(e["kind"] == "said" for e in evidence) or len(instances(evidence)) > 1
+    """Whether what was seen is enough to act on: somebody said it of work we had made, or it was seen twice."""
+    return any(e["kind"] == SAID for e in evidence) or len(instances(evidence)) > 1
 
 
 def beside(broker: BrokerContext, row: dict[str, Any]) -> list[dict[str, Any]]:
@@ -170,7 +196,7 @@ def _add_evidence(broker: BrokerContext, row: dict[str, Any], rule: dict[str, An
         "at": str(rule.get("at") or at),
         **{k: rule[k] for k in REACH_KEYS if rule.get(k)},
         "how": LEARNED,
-        "evidence": row["payload"]["evidence"],
+        "evidence": _for_root(row["payload"]["evidence"]),
     }
     submission = {
         "phase": "install",
@@ -240,7 +266,7 @@ def _keep(
         "held": row["proposal_id"],
         "how": held["how"],
         "proof": held["proof"],
-        "evidence": held["evidence"],
+        "evidence": _for_root(held["evidence"]),
     }
     p["replacing"] = rule_record_verbs._replacing(broker, p)
     p["digest"] = rule_record_verbs._digest(p)
@@ -289,10 +315,10 @@ def _borne_out(
 ) -> dict[str, Any]:
     """The candidate with the row's instance added; kept, once it has two. Its own words never change."""
     pending, before = _pending(broker), maybe["payload"]
-    evidence = instances([*before["evidence"], *row["payload"]["evidence"]])
+    evidence = _both(before["evidence"], row["payload"]["evidence"])
     ours = {} if before["proof"] else {k: row["payload"][k] for k in ("proof", "email")}
     now = rule_held.change(pending, maybe, evidence=evidence, **ours)
-    if len(evidence) < 2:
+    if not certain(evidence):
         return {"ok": True, "accepted": True, "candidate": True, "proposal_id": maybe["proposal_id"], "say": ""}
     try:
         return _keep(broker, now, request)
@@ -356,8 +382,10 @@ def _answered(broker: BrokerContext, row: dict[str, Any], request: dict[str, Any
     if answer == RIGHT and not rule_id:
         return _right(broker, row, request)
     if answer == WRONG and not rule_id:
+        if _learned(row) and any(e["kind"] == SAID for e in row["payload"]["evidence"]):
+            return _maybe(broker, row)
         # Sent back once already: that item is open, and is this rule's one.
-        return _maybe(broker, row) if _learned(row) else _let_go(broker, row, "its words do not say it", not sent_back)
+        return _let_go(broker, row, "its words do not say it", not sent_back)
     if answer == NOT_A_RULE and not rule_id:
         return _let_go(broker, row, "read as no standing rule", not sent_back)
     if answer == SAME and rule_id:
