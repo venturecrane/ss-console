@@ -114,16 +114,21 @@ Do this:
     over a page, paint a picture or cut a page out with a script of your own.
     Finish the paper first, pages in order and numbered. Then write each place
     in a file, with its page and its reason, never the detail itself in the
-    reason, and run `redact`. Give the box round the words: how tall the bar must
+    reason, and run `redact`. Run it on the client's own uncovered original,
+    never on top of an old bar: its leftover edge can swallow a digit that is to stay. Give the box round the words: how tall the bar must
     be is worked out for you. Where it says a bar also covers something else, see
-    that what is to stay can still be read, or give a tighter box. Open both close-ups it names for each place: if any
+    that what is to stay can still be read, or take that place back and give a tighter box. Open both close-ups it names for each place: if any
     part of a line to be hidden still shows in either, run it again with that part. Look at
     the lines around each for the same detail said again. Hand back the file it
     names as it is, and not the unhidden one beside it. It is a new file under a
     name of its own ("Exhibits, redacted"), never a new version of the client's
     paper: they keep that one whole, and a version saved over it would lose what
     was hidden. If the paper has to change again, change the one you ran it on
-    and run it again. The reply says how many places were hidden and under which
+    and run it again. What was hidden in a paper stays hidden in every later run
+    on it, so list only what is new. To take a place back, list
+    {"uncover": its number on that page, "why": "..."} on that page. Where it says
+    a place is NOT hidden now, the paper changed there: find it and hide it
+    again. The reply says how many places were hidden and under which
     rule, never what they held.
 14. List under "rules" in the hand-back what the conversation teaches about how
     work is done here. Say nothing of it in the reply.

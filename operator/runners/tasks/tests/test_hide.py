@@ -191,7 +191,8 @@ def test_a_forms_answer_goes_and_the_others_still_print(tmp_path: Path) -> None:
     assert got.ok and "fill-in fields" in got.said
     two = made.form()
     two.insert_pdf(typed(1))
-    got = do(tmp_path, saved(two), {"2": [{"find": SECRET, "why": WHY}]})
+    (tmp_path / "another").mkdir()
+    got = do(tmp_path / "another", saved(two), {"2": [{"find": SECRET, "why": WHY}]})
     with pymupdf.open("pdf", got.data) as new:
         assert "An invented answer, 3" in new[0].get_text() and not list(new[0].widgets())
     assert attacked(got.data) == []

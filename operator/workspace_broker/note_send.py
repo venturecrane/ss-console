@@ -124,12 +124,10 @@ def _answer(outcome: str, row: dict[str, Any] | None, *, why: str = "", **extra:
 
 
 def _from_outcome(row: dict[str, Any], settled: tuple[str, bool | None], fresh: bool) -> dict[str, Any]:
-    outcome, located = settled
-    if outcome == "sent":
-        return _answer("sent" if fresh else "already_sent", row, located=located)
-    # ``unknown``, or a claim never settled (the broker stopped mid-POST): the
-    # reply may have gone, so a person decides; never a second send.
-    return _answer("unknown", row, why="a send was attempted and its outcome is not known; it is never resent")
+    said = bound_replies.asked_again(settled[0])
+    if said == "already_sent":
+        return _answer("sent" if fresh else said, row, located=settled[1])
+    return _answer(said, row, why="a send was attempted and its outcome is not known; it is never resent")
 
 
 def _unfiled(broker: BrokerContext, p: dict[str, Any]) -> tuple[str, str] | None:

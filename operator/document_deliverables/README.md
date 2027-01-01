@@ -34,7 +34,18 @@ one reply in the same conversation, and never sends a second.
 Between the last save and the reply it lists the matter once more. When a paper
 of anyone else's has come in or changed since the Worker last listed it, another
 request's saved work included, the Worker reads those papers and puts right what
-they make untrue in the reply, once (`reply.py` `true_now`). A document already
+they make untrue in the reply, once (`reply.py` `true_now`). The client's system can
+list for minutes what a paper was before, so a paper on that list is no news when
+all else its row said is the same, it was made before the request was opened and
+last changed within seconds of being made, and what the work has of it is what is
+there now: the copy that came of `fetch`, whole, or nothing at all. `fetch` writes
+each id down before it does anything else (`case-files/asked.txt`), so one that was
+asked for and did not come is new. The times say only that the paper was there
+before the request and was not saved again since, never that its bytes are the
+same: an email can come with other bytes at each download. So a copy is trusted by
+its hash alone, and of a paper nobody fetched the work used no contents. The
+last-changed time is never held to our clock: some are stamped hours or years
+early. A document already
 saved stays as it is: when a paper shows it is wrong, the reply says so. An email
 that comes during that look is the next request's. A reply somebody sends during
 it is the only one: nothing of ours goes, and SMD is told. A look never costs the
@@ -104,7 +115,8 @@ about, and the reply says what changed. The person's own changes to the paper st
 
 A detail a rule keeps from the reader of a PDF is hidden with the tool's `redact` and
 no other way: the page becomes one picture with the place painted out, as tall as its line.
-Once something was hidden in a paper, only that hidden copy can be saved, as a new file.
+Once something was hidden in a paper, only that hidden copy can be saved, as a new file, and it
+stays hidden in every later run unless it is taken back with a reason, which the Checker is told.
 Before work leaves the client for a court or anyone else, it looks at every page, exhibits and
 records too, for details about a person that must not reach that reader in full.
 

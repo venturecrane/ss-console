@@ -21,11 +21,16 @@ both spellings, so a reply claimed under either is claimed.
 
 from __future__ import annotations
 
+import logging
 import sqlite3
+from collections.abc import Callable
+from typing import Any
 
 from records_contract import both_names
 
 from .audit_ledger import _iso_utc
+
+logger = logging.getLogger(__name__)
 
 CREATE_SQL = (
     "CREATE TABLE IF NOT EXISTS bound_replies ("
@@ -164,6 +169,45 @@ def settled(db_path: str, key: str) -> tuple[str, bool | None] | None:
     return str(row[0]), None if row[1] is None else bool(row[1])
 
 
+def asked_again(outcome: str) -> str:
+    """What a repeat ask for a claimed reply is told. ``already_sent`` only when it is settled ``sent``: a claim left
+    ``unknown``, or never settled (the broker stopped mid-POST), may have gone or not, so it is never sent again and
+    never called sent; a person decides."""
+    return "already_sent" if outcome == "sent" else "unknown"
+
+
+def spent(db_path: str, key: str, who: str, reply: str) -> tuple[str, str] | None:
+    """Why ``who`` gets no further ``reply``: (the sentence, its ``BindingRefused.code``). None: it is unclaimed."""
+    state = outcome(db_path, key)
+    if state is None:
+        return None
+    if asked_again(state) == "already_sent":
+        return f"{who} has already had its {reply}", "already_replied"
+    return (
+        f"{who} had its {reply} attempted, and whether it went is not known; it is never resent, and a person looks "
+        "in Sent Items",
+        "reply_unknown",
+    )
+
+
+def unreplied(ledger: Any, ident: str, key: str) -> bool:
+    """Whether a job's own ledger still shows this outcome unreplied: what its ``mark_replied`` would answer, read and
+    never written. The mark is the reply's time, written once the reply went (``went``); the claim holds the one reply."""
+    row = ledger.read(ident)
+    if row is None:
+        return False
+    return row["reply_key"] != key if row["reply_key"] else not row["reply_sent_at"]
+
+
+def went(ledger: Callable[[], Any], ident: str, key: str) -> None:
+    """The reply went: its time, on the job's own ledger, before the claim settles. The message is gone, so a time
+    that could not be written is logged and is never a failed send."""
+    try:
+        ledger().mark_replied(ident, key)
+    except Exception:
+        logger.exception("could not record the time of the reply for %s", ident)
+
+
 def settle(db_path: str, key: str, outcome: str, located: bool | None = None) -> None:
     if outcome not in ("sent", "unknown"):
         raise ValueError(f"unknown bound reply outcome {outcome!r}")
@@ -178,4 +222,16 @@ def settle(db_path: str, key: str, outcome: str, located: bool | None = None) ->
         conn.close()
 
 
-__all__ = ["claim", "claimed", "claimed_for_graph_id", "outcome", "release", "settle", "settled"]
+__all__ = [
+    "asked_again",
+    "claim",
+    "claimed",
+    "claimed_for_graph_id",
+    "outcome",
+    "release",
+    "settle",
+    "settled",
+    "spent",
+    "unreplied",
+    "went",
+]

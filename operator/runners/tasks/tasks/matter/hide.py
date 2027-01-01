@@ -4,7 +4,7 @@ Each page with something to hide becomes one picture of the page as it prints, w
 new file. Nothing is under a place, and nothing of the line shows beside it: whoever asks says what and where, and the
 size is worked out here, from the letters, to the whole height of the line. A page with nothing to hide is copied as it
 is. What was made is read back from the finished file, and is not left behind where a letter is cut or a place is not
-painted throughout."""
+painted throughout. What was hidden in a paper before stays hidden when it is run again (:mod:`.once_hidden`)."""
 
 from __future__ import annotations
 
@@ -22,10 +22,23 @@ from PIL import Image
 
 from .asked import No, asked, boxes, opened, pdf
 from .close_up import views
-from .hidden import FOLDER, record_of
+from .hidden import FOLDER
 from .ink import LINE, fitted, letters, whole
 from .kept import carried, changed, tidied
+from .once_hidden import (
+    SALT,
+    dots_at,
+    earlier,
+    hashed,
+    papers,
+    places as places_of,
+    salt,
+    unsettled,
+    words,
+    words_under,
+)
 from .pdf import release
+from .unhidden import holds
 
 DPI, LEAST = 200, 100
 DARK = 24  # the lightest a dot of a bar may be (of 255), as a photograph's packing leaves it
@@ -56,12 +69,13 @@ def _picture(page: Any) -> np.ndarray:
     return np.asarray(np.rint(dots @ np.array([0.299, 0.587, 0.114])).astype(np.uint8))[:, :, None]
 
 
-def _hide(page: Any, places: list[dict[str, Any]], before: list[dict[str, Any]]) -> tuple[np.ndarray, dict[str, Any]]:
-    """The page's picture with its places painted, and what the record says of them."""
-    dots, n = _picture(page), page.number + 1
+def _hide(page: Any, places: list[dict[str, Any]], out: list[dict[str, Any]], dots: np.ndarray,
+          grain: bytes) -> tuple[np.ndarray, dict[str, Any]]:  # fmt: skip
+    """The page's picture ``dots`` with its places painted, those of before (``out``) among them, and what the record
+    says of them."""
+    n, said, old = page.number + 1, words(page), [p["hidden"] for p in out]
     grey = dots.mean(axis=2).astype(np.uint8)
     h, w = grey.shape
-    out = [dict(p) for p in before]
     for k, p in enumerate(places, 1):
         for b in boxes(page, p, f"page {n}, place {k}:"):
             box = (int(b[0] * w), int(b[1] * h), int(np.ceil(b[2] * w)), int(np.ceil(b[3] * h)))
@@ -71,6 +85,8 @@ def _hide(page: Any, places: list[dict[str, Any]], before: list[dict[str, Any]])
             if "find" in p and box[2] - box[0] >= box[3] - box[1]:  # words' own box reaches into the line above
                 third = (box[3] - box[1]) // 3
                 near = (box[0], box[1] + third, box[2], box[3] - third)
+            if any(x0 <= near[0] and y0 <= near[1] and near[2] <= x1 and near[3] <= y1 for x0, y0, x1, y1 in old):
+                continue  # listed again, and hidden already
             line = round(LINE * w / page.rect.width)
             how = fitted(grey, near, line, [q["hidden"] for q in out])
             to = how["hidden"]
@@ -81,11 +97,14 @@ def _hide(page: Any, places: list[dict[str, Any]], before: list[dict[str, Any]])
             asks = "found by its words" if "find" in p else [round(v, 4) for v in b]
             say = {"asked": asks, "why": " ".join(str(p["why"]).split())} | how
             say["grown"] = to[1] < box[1] - 6 or to[3] > box[3] + 6 or to[0] < box[0] - 6 or to[2] > box[2] + 6
+            say["under"] = dots_at(grain, dots, to)
+            say["words"] = words_under(grain, said, (to[0] / w, to[1] / h, to[2] / w, to[3] / h))
             out.append(say | ({"cuts": cuts} if cuts else {}))
     for p in out:
         x0, y0, x1, y1 = p["hidden"]
         dots[y0:y1, x0:x1] = 0
-    return dots, {"size": [w, h], "dpi": round(w / page.rect.width * 72), "places": out}
+    return dots, {"size": [w, h], "dpi": round(w / page.rect.width * 72), "places": out,
+                  "words": sorted({hashed(grain, word) for word, _at, _line in said})}  # fmt: skip
 
 
 # -- the new file -----------------------------------------------------------------------------------------------------
@@ -202,34 +221,81 @@ def hide(home: Path, source: Path, places: Path, say: Say) -> bool:
     return True
 
 
+def _before(page: Any, was: dict[str, Any] | None, sure: bool, on: list[dict[str, Any]], grain: bytes
+            ) -> tuple[np.ndarray, list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:  # fmt: skip
+    """The page's picture, and the places hidden on it before: those that stay, those taken back now, and those that are
+    ``lost``, where the paper has changed since. ``sure``: it has not."""
+    dots, n = _picture(page), page.number + 1
+    old = [dict(p) for p in ((was or {"pages": {}})["pages"].get(str(n)) or {"places": []})["places"]]
+    back = {p["uncover"]: " ".join(str(p["why"]).split()) for p in on if "uncover" in p}
+    if wrong := [k for k in back if not 1 <= k <= len(old)]:
+        raise No(f"page {n}: no place {wrong[0]} was hidden on it before.")
+    freed = [{"page": n, "was": p["why"], "why": back[k], "under": p["under"], "words": p["words"]}
+             for k, p in enumerate(old, 1) if k in back]  # fmt: skip
+    left = [p for k, p in enumerate(old, 1) if k not in back]
+    stay = [p for p in left if sure or dots_at(grain, dots, p["hidden"]) == p["under"]]
+    return dots, stay, freed, [p | {"page": n} for p in left if p not in stay]
+
+
 def _made(home: Path, source: Path, places: Path) -> list[str]:
     doc, data, text = opened(source, places)
-    said, was = list[str](), record_of(home, data) or {"pages": {}}
+    said, (was, copy), sha = list[str](), earlier(home, source, data), hashlib.sha256(data).hexdigest()
     try:
-        want, before = asked(text, doc.page_count), was["pages"]
+        want, sure = asked(text, doc.page_count), copy or bool(was and was["source_sha256"] == sha)
+        if was and places_of(was) and not any(want.values()):
+            raise No(f"places are hidden in this paper, and {was['file']} stays as it is. Where the whole paper was asked "
+                     "for as well, copy it under a name of its own and run this on that.")  # fmt: skip
+        if copy and any("uncover" in p for on in want.values() for p in on):
+            raise No(
+                f"nothing is under a place in the hidden copy. To uncover one, run it on {(was or {})['source_path']}."
+            )
         said += ["It was signed: the new file is not. Say so in the reply."] if _signed(doc) else []
         if doc.is_form_pdf:
             doc.bake(annots=False, widgets=True)
             said.append("Its fill-in fields are now fixed print: nobody can type in the new file.")
-        pictures, pages = dict[int, np.ndarray](), dict[str, dict[str, Any]](before)
-        for n, on in want.items():
-            pictures[n], pages[str(n)] = _hide(doc[n - 1], on, before.get(str(n), {}).get("places", []))
+        grain, pictures = salt(home), dict[int, np.ndarray]()
+        pages, freed, fresh = dict[str, dict[str, Any]](), list[dict[str, Any]](), list[dict[str, Any]]()
+        old = {int(n): page for n, page in was["pages"].items() if sure or page["places"]} if was else {}
+        lost = [p | {"page": n} for n, page in old.items() if n > doc.page_count for p in page["places"]]
+        for n in sorted({*want, *(n for n in old if n <= doc.page_count)}):
+            if copy and n not in want:
+                pages[str(n)] = old[n]  # it is that picture already
+                continue
+            dots, stay, back, gone = _before(doc[n - 1], was, sure, want.get(n, []), grain)
+            lost, freed, kept = lost + gone, freed + back, len(stay)
+            on = [p for p in want.get(n, []) if "uncover" not in p]
+            pictures[n], pages[str(n)] = _hide(doc[n - 1], on, stay, dots, grain)
+            fresh += pages[str(n)]["places"][kept:]
+            if copy and n in old:
+                pages[str(n)]["words"] = old[n]["words"]  # the picture has none
             release()
-        new, turned = _whole_file(doc, pictures, pages)
+        new, turned = _whole_file(doc, pictures, pages, grain)
         said += [f"Page {n} would not have printed as it does, or would have brought hidden parts along: it is a picture "
                  "too, and its words cannot be copied." for n in turned]  # fmt: skip
         marks = [t for _l, t, _p in _marks(doc)]
     finally:
         doc.close()
-    record: dict[str, Any] = {"source": source.name, "source_path": str(source.resolve())}
-    record |= {"source_sha256": hashlib.sha256(data).hexdigest()}
+    record: dict[str, Any] = {"source_path": was["source_path"] if was else str(source.resolve())}
+    record |= {"source": Path(record["source_path"]).name}
+    record |= {"source_sha256": was["source_sha256"] if was and copy else sha}
     record |= {"pages": {k: pages[k] for k in sorted(pages, key=int)}, "proof": "ok"}
+    past = was or {"lost": [], "uncovered": []}
+    record |= {"lost": unsettled([*past["lost"], *lost], fresh)}
+    record |= {"uncovered": unsettled([*past["uncovered"], *freed], fresh)}
     if no := unproven(new, record):
         raise No(f"what was made does not pass its proof ({'; '.join(no)}). Run it once more, then say so.")
-    return said + _kept(home, source, new, record, want, marks)
+    others = [r for r in papers(home) if r["source_path"] != record["source_path"]]
+    record["beside"] = [r["file"] for r in others if holds(home, new, r)]
+    said += [f"Page {p['page']}: a place hidden before ({p['why']}) is NOT hidden now: the paper changed there. Find it, and "
+             "hide it again if it still shows." for p in record["lost"]]  # fmt: skip
+    said += [f"Page {p['page']}: a place hidden before ({p['was']}) is uncovered: {p['why']}." for p in freed]
+    said += [f"A page of it is one that places are hidden on in {at}: see that what was hidden there may show here."
+             for at in record["beside"]]  # fmt: skip
+    return said + _kept(home, source, was, new, record, want, marks, grain)
 
 
-def _whole_file(doc: Any, pictures: dict[int, np.ndarray], pages: dict[str, Any]) -> tuple[bytes, list[int]]:
+def _whole_file(doc: Any, pictures: dict[int, np.ndarray], pages: dict[str, Any], grain: bytes
+                ) -> tuple[bytes, list[int]]:  # fmt: skip
     """The new file, and the pages nobody named that had to be made pictures as well: put into ``pages``."""
 
     def built() -> bytes:
@@ -241,19 +307,20 @@ def _whole_file(doc: Any, pictures: dict[int, np.ndarray], pages: dict[str, Any]
         turned = [n + 1 for n in changed(doc, made, [n for n in range(doc.page_count) if n + 1 not in pictures])]
     release()
     for n in turned:
-        pictures[n], pages[str(n)] = _hide(doc[n - 1], [], pages.get(str(n), {}).get("places", []))
+        was = pages.get(str(n)) or {"places": []}
+        pictures[n], now = _hide(doc[n - 1], [], was["places"], _picture(doc[n - 1]), grain)
+        pages[str(n)] = now | ({"words": was["words"]} if "words" in was else {})
     return (built() if turned else new), turned
 
 
-def _kept(home: Path, source: Path, new: bytes, record: dict[str, Any], want: dict[int, list[dict[str, Any]]],
-          marks: list[str]) -> list[str]:  # fmt: skip
+def _kept(home: Path, source: Path, was: dict[str, Any] | None, new: bytes, record: dict[str, Any],
+          want: dict[int, list[dict[str, Any]]], marks: list[str], grain: bytes) -> list[str]:  # fmt: skip
     """The file, its close-ups and its record written, the record last; and what to say."""
     folder = home / FOLDER
     folder.mkdir(parents=True, exist_ok=True)
-    out, sha, n = folder / source.name, hashlib.sha256(new).hexdigest(), 1
-    while out.exists() and out != source and (was := record_of(home, out.read_bytes())):
-        if was["source_path"] == record["source_path"]:
-            break  # made of the same paper before; another paper of the same name keeps its own
+    (folder / SALT).write_bytes(grain)
+    out, sha, n = Path(was["file"]) if was else folder / source.name, hashlib.sha256(new).hexdigest(), 1
+    while not was and str(out) in {r["file"] for r in papers(home)}:  # another paper of the same name keeps its own
         n += 1
         out = folder / f"{source.stem} ({n}){source.suffix}"
     said = [
@@ -285,6 +352,7 @@ def _kept(home: Path, source: Path, new: bytes, record: dict[str, Any], want: di
     if marks:
         said += ["Its bookmarks are kept. Read each for what it gives away:", *(f"  {t}" for t in marks)]
     out.write_bytes(new)
+    (folder / f"{sha}.pdf").write_bytes(new)  # known again wherever the other is moved to
     record |= {"file": str(out), "file_sha256": sha}
     (folder / f"{sha}.json").write_text(json.dumps(record, indent=1))
     return said

@@ -193,7 +193,7 @@ class BindingRefused(MsGraphRefused):
     """The broker will not let a reply bind. The message is the sentence to relay.
 
     ``code`` is a closed token for the job refusals a seat acts on in code
-    (overlay ``task_reply``, 2026-11-05): ``already_replied``, ``job_failed``,
+    (overlay ``task_reply``, 2026-11-05): ``already_replied``, ``reply_unknown``, ``job_failed``,
     ``not_ended``. "" on every other refusal."""
 
     code = ""
@@ -389,8 +389,8 @@ def _verify_task(broker: BrokerContext, kind: str, ident: str, db_path: str) -> 
             f"{noun} job {ident} has not ended (it is {row['state']}); its reply waits for that", "not_ended"
         )
     key = reply_key(kind, ident, row)
-    if bound_replies.claimed(db_path, key):
-        raise _task_refused(f"{noun} job {ident} has already had its reply for this outcome", "already_replied")
+    if spent := bound_replies.spent(db_path, key, f"{noun} job {ident}", "reply for this outcome"):
+        raise _task_refused(*spent)
     return row, key
 
 
@@ -432,8 +432,8 @@ def _verify_scheduled(broker: BrokerContext, kind: str, ident: str, key: str, ro
 def _verify_bare_message(ops: MsGraphOps, db_path: str, found: dict[str, Any], now: datetime | None) -> str:
     """A bare message binding's once-only and recency checks; its reply key."""
     key = f"message:{found['internet_message_id']}"
-    if bound_replies.claimed(db_path, key):
-        raise BindingRefused("that email has already had its one bound reply")
+    if spent := bound_replies.spent(db_path, key, "that email", "one bound reply"):
+        raise BindingRefused(spent[0])
     moment = now or datetime.now(timezone.utc)
     since = (moment - timedelta(days=RECENCY_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     if not found["received_at"] or found["received_at"] < since:
@@ -668,7 +668,7 @@ def reply_verb(
 
 def _claiming_ops(broker: BrokerContext, ops: MsGraphOps, v: Verified, session_id: str) -> tuple[MsGraphOps, dict]:
     """A per-call copy of ``ops`` whose FIRST SENDING POST takes ``v``'s once-only
-    claim and marks the job's ledger, and nothing earlier: every GET, every
+    claim and asks the job's ledger, and nothing earlier: every GET, every
     refusal and every POST made on the read credential (which builds a draft and
     can send nothing) before it leaves the one reply unspent. ``state`` says
     whether the claim was taken, and when."""
@@ -682,18 +682,18 @@ def _claiming_ops(broker: BrokerContext, ops: MsGraphOps, v: Verified, session_i
         # that does not read back right leaves the one reply unspent.
         if method == "POST" and kw.get("role") != "read" and not state["claimed"]:
             if not bound_replies.claim(db_path, v.key, v.graph_message_id, v.internet_message_id, session_id):
-                raise BindingRefused("that reply was already sent")
+                raise BindingRefused("that reply was already claimed by another send")
             try:
-                marked = v.kind not in _LEDGER_MARKED_KINDS or _marking_ledger(broker, v.kind).mark_replied(
-                    v.task_id, _outcome(v)
+                marked = v.kind not in _LEDGER_MARKED_KINDS or bound_replies.unreplied(
+                    _marking_ledger(broker, v.kind), v.task_id, _outcome(v)
                 )
             except Exception:
-                # The ledger could not be written: nothing has been sent, so
+                # The ledger could not be read: nothing has been sent, so
                 # the one reply is given back rather than silently spent.
                 bound_replies.release(db_path, v.key)
                 raise
             if not marked:
-                # The ledger's own compare-and-set disagrees (this outcome was
+                # The ledger's own record disagrees (this outcome was
                 # already replied to): honor it, give back the claim, send nothing.
                 bound_replies.release(db_path, v.key)
                 raise BindingRefused("the job's record shows this outcome was already replied to")
@@ -716,6 +716,8 @@ def _settle_sent(broker: BrokerContext, db_path: str, v: Verified, result: Any) 
     paged to look (proven delivery, 2026-10-13)."""
     lookup = str(result.get("lookup") or "") if isinstance(result, dict) else ""
     located = lookup.startswith("ok") if lookup else None
+    if v.kind in _LEDGER_MARKED_KINDS:
+        bound_replies.went(lambda: _marking_ledger(broker, v.kind), v.task_id, _outcome(v))
     bound_replies.settle(db_path, v.key, "sent", located)
     if located is not False or v.kind not in TASK_KINDS:
         return
@@ -754,8 +756,6 @@ def _settle_failed_post(
             delivered = True
         if not delivered:
             bound_replies.release(db_path, v.key)
-            if v.kind in _LEDGER_MARKED_KINDS:
-                _marking_ledger(broker, v.kind).unmark_replied(v.task_id, _outcome(v))
             _audit(
                 broker, "send_released", raw, v=v, reason=f"Graph refused the reply (HTTP {status}); nothing was sent"
             )

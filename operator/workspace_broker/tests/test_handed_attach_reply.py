@@ -202,7 +202,7 @@ def test_a_draft_whose_reply_was_taken_meanwhile_is_deleted_not_left_in_the_mail
     box = Taken()
     broker, owed = _seat(tmp_path, box)
     _deliver(broker, owed, _papers(spool, PDF))
-    assert _reply(broker, owed)["outcome"] == "already_sent" and box.went == [] and box.deleted == 1
+    assert _reply(broker, owed)["outcome"] == "unknown" and box.went == [] and box.deleted == 1
 
 
 def test_a_paper_gone_from_the_spool_never_sends_the_words_alone(tmp_path, spool) -> None:

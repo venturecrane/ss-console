@@ -39,7 +39,7 @@ def opened(source: Path, places: Path) -> tuple[Any, bytes, str]:
 
 def asked(text: str, count: int, reasons: bool = True) -> dict[int, list[dict[str, Any]]]:
     """The places file, page by page: ``{"pages": {"3": [{"box": [l, t, r, b], "why": "..."}, {"find": "..."}], "7": []}}``.
-    ``reasons``: each place must say why."""
+    ``reasons``: each place must say why, and ``{"uncover": 2, "why": "..."}`` takes back the page's second of before."""
     try:
         pages = json.loads(text, object_pairs_hook=_once)["pages"]
         out = _once([(int(n), list(places)) for n, places in pages.items()])
@@ -68,6 +68,10 @@ def _once(pairs: list[tuple[Any, Any]]) -> dict[Any, Any]:
 
 def _place(n: int, k: int, p: Any, reasons: bool) -> None:
     where = f"page {n}, place {k}:"
+    if reasons and isinstance(p, dict) and "uncover" in p:
+        if not isinstance(p["uncover"], int) or not str(p.get("why") or "").strip() or "box" in p or "find" in p:
+            raise No(f'{where} to uncover a place hidden before, give its number on the page as "uncover", and "why".')
+        return
     if not isinstance(p, dict) or ("box" in p) == ("find" in p):
         raise No(f'{where} give a "box" or the words to "find", one of the two.')
     if reasons and not str(p.get("why") or "").strip():

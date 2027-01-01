@@ -18,6 +18,7 @@ from types import ModuleType, SimpleNamespace
 
 import pytest
 import tasks
+from records_contract import first_copy
 
 from document_deliverables import coordinator, finish, tool
 from document_deliverables.plumbing import cost, library, ready_made, thread
@@ -78,7 +79,8 @@ def test_no_verb_does_anything_on_a_request_that_is_no_longer_ours(
     (home.parent.parent / "inbox" / "task-by-hand.md").write_text(ROW)
     assert command(home, verb, *rest) == 1
     assert "A person at SMD has taken this request over" in capsys.readouterr().out
-    assert len(seat.calls) == 1 and not list(home.iterdir())
+    left = [str(p.relative_to(home)) for p in home.rglob("*") if p.is_file()]
+    assert len(seat.calls) == 1 and left == ([first_copy.ASKED] if verb == "fetch" else [])  # what was asked for, alone
 
 
 def test_the_operator_out_of_reach_is_said_and_never_taken_as_an_ending(

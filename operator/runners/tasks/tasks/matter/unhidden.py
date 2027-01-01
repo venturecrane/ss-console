@@ -1,9 +1,9 @@
 """Whether a PDF about to be saved is the hidden copy or the paper it was made from. Asked of the very bytes to be saved,
-each time: a fix may have made the file again after its places were hidden."""
+each time: a fix may have made the file again after its places were hidden. A scan made smaller, turned or cut has no words
+and looks otherwise: it is not known here, and the Checker sees it."""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import Any
 
@@ -12,19 +12,10 @@ import pymupdf
 
 from .asked import pdf
 from .hidden import FOLDER, record_of
-from .hide import unproven
+from .once_hidden import hashed, papers, places, salt, words
 
 WIDE = 204  # a page looked at to be known again: three points to the dot
 SAME = 0.95  # two pages this alike are one, a line changed or not; one form filled in for two people is less so
-
-
-def _newest(home: Path) -> list[dict[str, Any]]:
-    """The last record of each paper something was hidden in."""
-    out = dict[str, dict[str, Any]]()
-    for at in sorted((home / FOLDER).glob("*.json"), key=lambda p: p.stat().st_mtime_ns):
-        record = json.loads(at.read_text())
-        out[record["source_path"]] = record
-    return list(out.values())
 
 
 def _seen(page: Any) -> np.ndarray:
@@ -57,22 +48,68 @@ def _alike(one: np.ndarray, other: np.ndarray, page: dict[str, Any]) -> bool:
     return False
 
 
-def _holds(data: bytes, record: dict[str, Any]) -> bool:
-    """Whether a page of the PDF is one that ``record`` says something was hidden on, without it hidden."""
+def _says(doc: Any, pages: list[dict[str, Any]], grain: bytes) -> bool:
+    """Whether the PDF has words that were hidden on one of ``pages`` on a page of its own, and half that page's other
+    words on it or the next to it: lines may have moved, and a word have gone over the edge."""
+    if not any(p["words"] for page in pages for p in page["places"]):
+        return False
+    said = [[w for w, _at, _line in words(page)] for page in doc]
+    known = [{hashed(grain, w) for w in on} for on in said]
+    for page in pages:
+        hidden, rest = {tuple(w) for p in page["places"] for w in p["words"]}, set(page["words"])
+        for n, on in enumerate(said):
+            if len(rest & set().union(*known[max(n - 1, 0) : n + 2])) * 2 >= len(rest) and _in(on, hidden, grain):
+                return True
+    return False
+
+
+def _in(on: list[str], hidden: set[tuple[int, str]], grain: bytes) -> bool:
+    """Whether the words of a page, one after another however they are parted, hold any of ``hidden``."""
+    long = {n for n, _h in hidden}
+    for i in range(len(on)):
+        run = ""
+        for word in on[i:]:
+            run += word
+            if len(run) in long and (len(run), hashed(grain, run)) in hidden:
+                return True
+            if len(run) >= max(long):
+                break
+    return False
+
+
+def opens(data: bytes) -> bool:
+    try:
+        pdf(data).close()
+    except Exception:  # noqa: BLE001 - locked, broken, or no PDF: what is in it cannot be told
+        return False
+    return True
+
+
+def holds(home: Path, data: bytes, record: dict[str, Any]) -> bool:
+    """Whether a page of the PDF is one that ``record`` says something was hidden on, without it hidden: it looks the same,
+    or it says the same and the hidden words too. Not so of a PDF that does not open: the Checker is told of that one."""
     pages = {int(n) - 1: p for n, p in record["pages"].items() if p["places"]}
-    with pymupdf.open(record["file"]) as hid, pdf(data) as doc:
+    if not pages or not opens(data):
+        return False
+    with pymupdf.open(home / FOLDER / f"{record['file_sha256']}.pdf") as hid, pdf(data) as doc:
+        if doc.is_form_pdf:
+            doc.bake(annots=False, widgets=True)
+        if _says(doc, list(pages.values()), salt(home)):
+            return True
         known = [(_seen(hid[n]), p) for n, p in pages.items()]
         return any(_alike(one, seen, p) for page in doc for seen in [_seen(page)] for one, p in known)
 
 
 def unhidden(home: Path, path: Path, data: bytes, sha: str, over: str) -> str:
     """Why this PDF may not be saved; "" where nothing was hidden in the paper it is, or it is the hidden copy, whole."""
-    newest, mine = _newest(home), record_of(home, data)
+    from .hide import unproven
+
+    known, mine = papers(home), record_of(home, data)
     if mine:
-        last = next(r for r in newest if r["source_path"] == mine["source_path"])
+        last = next(r for r in known if r["source_path"] == mine["source_path"])
         if last["file_sha256"] != sha:
             return f"places were hidden in this paper again since: hand back {last['file']}."
-        if over and any(p["places"] for p in mine["pages"].values()):
+        if over and places(mine):
             return (
                 "places are hidden in it, and it would be saved over the client's own whole paper: hand it back as a new \
 document under a name of its own, with no file_id."
@@ -80,15 +117,16 @@ document under a name of its own, with no file_id."
         no = unproven(data, mine)
         return f"what was hidden in it no longer is ({'; '.join(no)}): run `redact` again." if no else ""
     at = path.resolve()
-    for r in newest:
-        if not any(p["places"] for p in r["pages"].values()):
+    for r in known:
+        if not places(r):
             continue
         named = Path(r["source_path"]).name == at.name or at == Path(r["file"]).resolve()
-        if named or r["source_sha256"] == sha or _holds(data, r):
+        if named or r["source_sha256"] == sha or holds(home, data, r):
             return (
                 f"places were hidden in this paper, and in this file they are not. Hand back {r['file']}, and not this one "
                 "beside it. If the paper had to change, change the one `redact` was run on, run it again, and hand back the "
-                "file it names. If nothing in this one is to be hidden (it is another paper, much like that one), run "
-                "`redact` on it with one of its pages and [], and hand back the file that names."
+                "file it names. If nothing in this one is to be hidden (it is another paper, much like that one, or the "
+                "whole one was asked for as well), copy it under a name of its own, run `redact` on that copy with one of "
+                "its pages and [], and hand back the file that names."
             )
     return ""

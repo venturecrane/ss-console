@@ -17,6 +17,7 @@ HIDING A DETAIL IN A PDF
                                             {"pages": {"3": [{"box": [left, top, right, bottom], "why": "the rule"},
                                             {"find": "exact words", "why": "the rule"}], "7": []}}, a box in shares of
                                             the page from 0 to 1; [] makes a page one picture as it prints.
+                                            Places of earlier runs stay; {"uncover": 1, "why": ...} takes a page's first back.
   look <request> <pdf> <places file>        those places of any PDF, "why" not needed, in two pictures: as it prints, and what
                                             the file holds there under anything drawn over it. It changes nothing.
 HOW THIS CLIENT WANTS IT
@@ -41,6 +42,7 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from records_contract import first_copy
 from tasks.matter import hidden
 
 from document_deliverables.plumbing import REQUEST_DIR, SEAT_APP, Seat, cost, files, later, library, ready_made, take, thread  # fmt: skip
@@ -73,6 +75,8 @@ def stopped(code: str) -> str:
 def run(verb: str, seat: Seat, home: Path, rest: list[str], say: Say, signer: str = "",
         settings: dict[str, Any] | None = None) -> bool:  # fmt: skip
     """One verb, once the request is seen to be still ours. True when all that was asked was done."""
+    if verb == "fetch":  # before anything can stop it: the last look goes by what was asked for, not by what came
+        first_copy.ask(home, rest)
     least, most = VERBS[verb]
     if len(rest) < least or (most is not None and len(rest) > most):
         say(f"`{verb}` was given the wrong number of words. The top of {Path(__file__).resolve()} shows each one.")

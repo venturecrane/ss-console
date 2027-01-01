@@ -32,10 +32,15 @@ def look(home: Path, source: Path, places: Path, say: Callable[[str], object]) -
     return looked(home, source, places, say)
 
 
+def _pdf(path: Path, data: bytes) -> bool:
+    """Whether a reader may open it as a PDF: bytes before its header stop none."""
+    return b"%PDF" in data[:1024] or path.suffix.lower() == ".pdf"
+
+
 def unhidden(home: Path, path: Path, data: bytes, over: str) -> list[str]:
     """Why a PDF handed back may not be saved as ``data``, a new version of the file ``over`` ("" for a new one), where
     something was hidden in the paper it is: asked before each save."""
-    if not (home / FOLDER).is_dir() or not data.startswith(b"%PDF"):
+    if not (home / FOLDER).is_dir() or not _pdf(path, data):
         return []
     from .unhidden import unhidden as why
 
@@ -46,18 +51,19 @@ def unhidden(home: Path, path: Path, data: bytes, over: str) -> list[str]:
 def listed(home: Path, path: Path, read: Path | None) -> list[str]:
     """For the Checker, of a file handed back that is not as it ``read`` it: each place hidden in it, by page, with its
     reason and its two close-ups, or that none is while another paper of the work has some."""
-    if read and read.read_bytes() == path.read_bytes():
+    data = path.read_bytes()
+    if (read and read.read_bytes() == data) or not (home / FOLDER).is_dir():
         return []
-    if (
-        not (record := record_of(home, path.read_bytes()))
-        and path.suffix.lower() == ".pdf"
-        and (home / FOLDER).is_dir()
-    ):
-        return [
-            f"NOTHING HIDDEN in {path}, while something was hidden in a paper of this work: look at every page of it."
-        ]
-    out = []
-    for n, page in ((record or {}).get("pages") or {}).items():
+    record = record_of(home, data) or {"pages": {}}
+    out = list[str]()
+    if _pdf(path, data) and not any(page["places"] for page in record["pages"].values()):
+        from .unhidden import opens
+
+        how = (
+            "look at every page of it" if opens(data) else "it does not open, so nobody could look: find out what it is"
+        )
+        out.append(f"NOTHING HIDDEN in {path}, while `redact` was run on a paper of this work: {how}.")
+    for n, page in record["pages"].items():
         for p in page["places"]:
             cuts = f" Named as cut or crossed at its edge: {p['cuts']}." if p.get("cuts") else ""
             cuts += (
@@ -67,4 +73,9 @@ def listed(home: Path, path: Path, read: Path | None) -> list[str]:
                 f"HIDDEN in {path}: page {n}: {p['why'].rstrip('.')}.{cuts} As it prints: {p['printed']} "
                 f"What the file holds: {p['close_up']}"
             )
-    return out
+    out += [f"NO LONGER HIDDEN in {path}: page {p['page']}: {p['why'].rstrip('.')}. The paper changed there since it was "
+            "hidden: find it, and WRONG if it shows." for p in record.get("lost", [])]  # fmt: skip
+    out += [f"UNCOVERED in {path}: page {p['page']}: hidden before for: {p['was'].rstrip('.')}. Uncovered because: "
+            f"{p['why'].rstrip('.')}. WRONG if a rule, request or law keeps it from the reader." for p in record.get("uncovered", [])]  # fmt: skip
+    return out + [f"HIDDEN ELSEWHERE: a page of {path} is one that places are hidden on in {at}: WRONG if what was hidden there "
+                  "must not reach this paper's reader." for at in record.get("beside", [])]  # fmt: skip
