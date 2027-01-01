@@ -73,15 +73,14 @@ Each client with document work has its own Fly app, `ops-<slug>` (A&P: `ops-asht
 
 An agent runs `bin/ops-workspace create <slug>` from a laptop signed in to the Captain's Fly, Infisical and GitHub accounts (the slug must first be added to `workspaces.json` in a reviewed change): app, volume, secrets, image, health check. `update` rebuilds the image and re-mints its tokens, then puts the Machine at the size authored for it in `workspaces.json` (`vm_size` and `memory_mb`; A&P: 8 shared CPUs and 16 GB, down from 8 performance CPUs on 2026-12-02, when its ~$250 a month was found on the bill) and reads it back; `resize` does only that, with no rebuild. The size lives nowhere else: `fly.toml` carries none, so a deploy keeps the Machine's size, and both commands refuse a workspace with no size rather than guess one. Until 2026-11-24 `fly.toml` carried smd-ops's size (2 shared CPUs, 4 GB), and because Fly applies a deploy's size to a new Machine only, an update that afternoon put A&P back at that size for hours of hand drafting. Every hour the triage on `smd-ops` compares each workspace Machine's size with `workspaces.json` (`bin/ops-workspace-size check`, read-only) and emails team@ once when one differs or cannot be read, or has been up more than 24 hours straight (its idle stop is not working: from 2026-10-22 to 2026-12-01 the A&P workspace never stopped and the bill was the first to say so); the daily sweep runs the same check and fails its healthchecks.io check on a wrong size. `status` shows its state, size and selftest; `destroy` deletes it and everything on it. Decommissioning a client destroys its workspace with its seat.
 
-### The order for the change of names of 2027-01-01
+### The order of the next image update
 
-Since this change a hold's code is read in one spelling only, so it goes on in this order:
+Since 2027-01-01 the image reads a hold's code in one spelling only. It needs no update of its own: the checkouts work with the image before it, and it goes on with the next routine update, in this order:
 
-1. Both Machines, `smd-ops` and the client's workspace, pull main with it.
-2. The client's workspace takes the new image first: `bin/ops-workspace update <slug>`.
-3. Then `smd-ops`: a deploy of `operator/ops-machine/fly.toml` to the app `smd-ops`.
+1. The client's workspace: `bin/ops-workspace update <slug>`. Before it, no claim in `~/finisher/claims/` there holds a code that begins `workrunner_`.
+2. Then `smd-ops`: a deploy of `operator/ops-machine/fly.toml` to the app `smd-ops`.
 
-The other way round, a request the workspace had already filed could come to SMD as one to finish by hand. To go back, the same steps in reverse: `smd-ops` first, then the client's workspace, then the checkouts. This section goes when both Machines run the new image.
+Never `smd-ops` alone or first: a request the workspace had already filed could come to SMD as one to finish by hand. To go back, `smd-ops` first, then the client's workspace. This section goes when both Machines run that image.
 
 ## Opening one, and handing work over
 

@@ -57,6 +57,7 @@ Exit 0 when every check passes; 1 otherwise, listing what failed.
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import shutil
@@ -66,6 +67,7 @@ import tempfile
 import tomllib
 from collections.abc import Callable
 from pathlib import Path
+from types import ModuleType
 from typing import Any
 
 OPERATOR = Path(__file__).resolve().parents[2]
@@ -154,10 +156,11 @@ def venv(work: Path, at: Path, python: str, reqs: list[list[str]]) -> Path:
 
 
 def runner_venv(work: Path, at: Path) -> Path:
-    """The base tree's runner installed as the seat installs it."""
+    """The base tree's runner installed as the seat installs it, with its stand-in of the old name where it has one."""
+    by_the_old_name = ["./runners/jobs"] if (work / "runners/jobs/pyproject.toml").is_file() else []
     return venv(work, at, "3.13", [
         ["--no-config", "--require-hashes", "-r", "requirements/jobs.txt"],
-        ["--no-deps", "./connectors/_sdk", "./connectors/_contract", "./connectors/smokeball", "./runners/tasks"],
+        ["--no-deps", "./connectors/_sdk", "./connectors/_contract", "./connectors/smokeball", "./runners/tasks", *by_the_old_name],
         ["pytest", "pytest-xdist"],
     ])  # fmt: skip
 
@@ -202,6 +205,7 @@ def code_path(work: Path) -> dict[str, str]:
     """The base tree's own packages ahead of any installed copy."""
     roots = [
         work / "runners/tasks",
+        work / "runners/jobs",
         work / "connectors/_sdk",
         work / "connectors/_contract",
         work / "connectors/smokeball",
@@ -429,12 +433,103 @@ def own_tests(f: Family, py: Path, cap: Path | None, ov: Path | None = None) -> 
     return []
 
 
+#: Where the names a program calls things by meet the names they are said and stored under.
+TRANSLATORS = (
+    "connectors/_contract/records_contract/both_names.py",
+    "bin/lib/seat_names.py",
+    "contracts/client-settings-names.yaml",
+)
+
+
+def _module(at: Path, name: str) -> ModuleType:
+    spec = importlib.util.spec_from_file_location(name, at)
+    if spec is None or spec.loader is None:
+        raise SystemExit(f"golden integrity: {at} cannot be read")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def stored_otherwise(base: Path, ours: Path) -> list[str]:
+    """What this PR's ``both_names.py`` stores or looks for in other words than the base's. The base's tree is given
+    this PR's, so a look-up turned the wrong way round would be the same on both sides and show in no golden: it is
+    asked here first. Each asks by the name its own programs hold, and by either."""
+    was, now = _module(base, "both_names_of_the_base"), _module(ours, "both_names_of_this_pr")
+    words = sorted({*was.WORDS, *was.WORDS.values(), *now.WORDS, *now.WORDS.values()})
+    out = []
+    for word in (w + rest for w in words for rest in ("", ":x:1")):
+        pair = {*was.spellings(was.heard(word))}
+        if {*now.spellings(word)} != pair:
+            out.append(f"{word}: looked for as {sorted({*now.spellings(word)})}, not {sorted(pair)}")
+        if now.stored_word(word) != was.stored_word(was.heard(word)):
+            out.append(f"{word}: stored as {now.stored_word(word)}, not {was.stored_word(was.heard(word))}")
+    alert = {"lane": "drafting", "code": "job_stopped"}
+    ulid = "01J" + "0" * 22 + "A"
+    for said in ({"job_id": ulid}, alert | {"job_id": ulid}, alert | {"job_id": "month"}, {"task_id": "a-runtime-id"}, {"job_id": "another-id"},
+                 {"job_id": ulid, "revise": {"prior_job_id": ulid}, "reason": "drafting_job_stopped: x"}):  # fmt: skip
+        kept = was.stored_row(was.fields(said))
+        for asked in (said, kept):
+            got = now.stored_row(now.fields(asked))
+            # What an alert about no one task is about has been kept by either name: the base has to read the same.
+            if got != kept and (said.get("job_id") != "month" or was.row(got) != was.row(kept)):
+                out.append(f"{asked}: stored as {got}, not {kept}")
+    return out
+
+
+def rename_words(work: Path) -> None:
+    """The base's code under this PR's names, when this PR is a rename (``scripts/rename/code_words.py``): its
+    instrument calls the code by the new names. The recorded answers are not touched, so a rename that changed
+    what the code does still differs from them. A PR whose own tree the tool would still change is not one."""
+    tool = REPO / "scripts/rename/code_words.py"
+    if not tool.is_file():
+        return
+    command = ["uv", "run", "--no-project", "--python", "3.13", str(tool)]
+    if run([*command, "--check"], REPO, check=False) == 0:
+        index(work.parent)
+        constants = tool.with_name("constants.py")  # what the generators make, and the shell's own names
+        if constants.is_file():
+            run([*command[:-1], str(constants), "--apply"], work.parent)
+        pairs = work / TRANSLATORS[0]
+        if pairs.is_file() and (wrong := stored_otherwise(pairs, OPERATOR / TRANSLATORS[0])):
+            raise SystemExit("golden integrity: this PR stores other words than its base:\n" + "\n".join(wrong))
+        run([*command, "--apply"], work.parent)
+        for part in TRANSLATORS:  # they turn a name a program hears into the one it calls it by, which just changed
+            if (OPERATOR / part).is_file() and (work / part).is_file():
+                shutil.copyfile(OPERATOR / part, work / part)
+
+
+def move_package(tree: Path) -> None:
+    """The base tree with the runner's package where this PR keeps it (``scripts/rename/move_package.py``): moved
+    and named, in its code and in the names its recorded answers hold, by one rule, so any other change still differs."""
+    tools = [REPO / "scripts/rename" / name for name in ("move_package.py", "file_names.py")]
+    if tools[0].is_file() and (OPERATOR / "runners/tasks").is_dir() and not (tree / "runners/tasks").exists():
+        index(tree.parent)
+        for tool in tools:
+            run(["uv", "run", "--no-project", "--python", "3.13", str(tool), "--root", str(tree.parent)], tree.parent)
+        shutil.rmtree(tree.parent / ".git")  # only for the tool's file list; ``as_own_base`` makes its own
+
+
+def settle_text(tree: Path) -> None:
+    """The names written as text in the base's code, by one rule (``scripts/rename/settled_text.py``): this PR's
+    instrument says the new ones. The recorded answers are not touched, so each one a new name changes is still named
+    in its set's list."""
+    tool = REPO / "scripts/rename/settled_text.py"
+    if tool.is_file():
+        index(tree.parent)
+        run(["uv", "run", "--no-project", "--python", "3.13", str(tool), "--root", str(tree.parent), "--apply"], REPO)
+        shutil.rmtree(tree.parent / ".git")  # only for the tool's file list
+
+
 def check(a: argparse.Namespace, tmp: Path) -> tuple[list[str], list[str]]:
     """(problems, notices)."""
     base, work = extract(a.base, tmp / "base"), extract(a.base, tmp / "work")
+    for tree in (base, work):
+        move_package(tree)
     families = [f for f in FAMILIES if a.only is None or f.name in a.only]
     new = [f for f in families if introduced(f, base)]
     present = [f for f in families if f not in new]
+    rename_words(work)
+    settle_text(work)
     overlay(work)
     clear_outputs(work, present)
     index(work.parent)

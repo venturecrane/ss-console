@@ -271,13 +271,13 @@ def graph():
 #: A producing path outside the connector and the task runner, with where it reads the library instead.
 OUTSIDE = {
     "chronology_task": (
-        "the chronology job (packs/law_ca/chronology) is run by the Document Deliverables System: it reads the seat's "
+        "the chronology job (packs/law_ca/chronology) is run by the job runner: it reads the seat's "
         "accepted ledger for its kind, base and examples, through document_deliverables/support/seat_scripts.py "
         "LIBRARY_SCRIPT (tested in document_deliverables/support/tests), and its write step makes the document in "
         "that base"
     ),
     "demand_task": (
-        "a demand request is handed to the firm's workspace at intake, whose agents read its variant's library "
+        "a demand request is handed to the firm's workspace at intake, whose roles read its variant's library "
         "slot through the seat's library call (operator/document_deliverables/plumbing/library.py, tested in document_deliverables/tests); the "
         "demand job that made it on the workspace was removed on 2026-12-27"
     ),

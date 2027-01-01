@@ -15,7 +15,7 @@ The Captain, 2026-12-30: "I'd rather just put the effort in now to get it done a
 | C     | One image update each of the client's workspace and smd-ops: a launcher in the checkout, the crontab installed whole at boot, `ops-idle-stop` reading its list from that crontab. **Done:** #5060, live 2026-12-30 (the client's workspace 1:52 PM MST, smd-ops 1:53 PM MST)                                                   | the workspace and smd-ops                       |
 | D     | `eight`, `workrunner`, `workrunner_adapters` and `ops-machine/finisher` become `operator/document_deliverables`. **Done** 2026-12-30; the packages that answered the old names go in #5134                                                                                                                                     | the workspace, by itself at its first idle pull |
 | E     | The stored names still left, at boot, with a way back to B. **Done:** every running Operator took them on an image from before #5134                                                                                                                                                                                           | one restart of each Operator                    |
-| F     | Every reader of both names, the links and the rename tool come out: outside the Operator #5129, in it, on the workspace and in the workspace's image #5134, then the rename tool and the last readers. On the client seat once released                                                                                        | each Operator, the workspace and smd-ops        |
+| F     | Every reader of both names, the links and the rename tool come out: outside the Operator #5129, in it, on the workspace and in the workspace's image #5134, then the last readers on the workspace. The rename tool goes with the next Operator release. On the client seat once released                                      | each Operator, the workspace and smd-ops        |
 
 Order: A now. B and C are built side by side. D merges only after B is live and C is deployed, both read back. E after B. F last. Each restart, image update and the merge of D needs the Captain's yes.
 
@@ -38,11 +38,11 @@ Order: A now. B and C are built side by side. D merges only after B is live and 
 
 - **Where things are.** `operator/document_deliverables` is the system; `runs` was `workrunner`, `support` was `workrunner_adapters`, `pickup` was `ops-machine/finisher/candidates.py`. The plans moved to `docs/plans/document-deliverables`.
 - **The old names are gone (2026-12-31).** `operator/eight`, `workrunner`, `workrunner_adapters` and `support/old_names.py` answered for a session or a run begun before the pull. A request stopped before it is finished by today's code: each step is a new agent, told today's command (`tests/plumbing/test_begun_before.py`). The lines of `document_deliverables/settings.json` that named them went with them.
-- **The workspace's image (2026-12-31)** has one name for each script: no links, `ops-machine/walled/{settings.json,sudoers,offline}`, and its reason codes without `workrunner_`. It reads one spelling of a hold's code and of `~/schedules-off`, so the client's workspace takes it before smd-ops ([the order](../../handbook/ops-machine.md)).
+- **The workspace's image (2026-12-31)** has one name for each script: no links, `ops-machine/walled/{settings.json,sudoers,offline}`, and its reason codes without `workrunner_`. The image after it reads one spelling of a hold's code and of `~/schedules-off`, and goes on with the next routine update, the client's workspace before smd-ops ([the order](../../handbook/ops-machine.md)).
 - **What a deployed image asks of a checkout** is read off the image's own files by `tests/ops-image-checkout.test.ts`: every path, every program it asks the launcher for, and every setting must be there after a pull.
 - **The programs' venv** is `runners/tasks/.venv`, made by the first tick after the pull. `runners/jobs/.venv`, the one before, was removed from both Machines by hand.
 - **Not moved:** `~/workrunner`, `~/finisher`, `state/monitor/eight`, `needs_smd:*`, `workrunner_*` and the settings keys. They are stored names, slice E.
-- **The tool that made the move** is gone with the rest of `scripts/rename` (2027-01-01).
+- **The tool that made the move** is in `scripts/rename`. It and its tests go with the next Operator release, since removing the tests rebuilds the Operator's image.
 
 ## Slice E: the stored names that move
 
@@ -142,7 +142,7 @@ The image before runs the same list the other way at its own boot. What E wrote 
 
 ### Slice F1, as built: the names inside the code
 
-Every variable, parameter, attribute, function, class, module and test name says task and kind of work, and a program holds a field by the same name it is stored under. A program did it, gone since 2027-01-01. No listener is gone: `both_names.py` now translates from the old name to the new, so a row, a file or an answer that says the old one is still heard.
+Every variable, parameter, attribute, function, class, module and test name says task and kind of work, and a program holds a field by the same name it is stored under. `scripts/rename/own_names.py` did it. No listener is gone: `both_names.py` now translates from the old name to the new, so a row, a file or an answer that says the old one is still heard.
 
 `operator/bin/tests/test_seat_stores_new_names.py` fails when a seat program asks a store for something by the name it had before, or stores it so (a table, a column, a field, a folder); it follows what a program read, so it needs no list of excuses now. The month's cost limit merged that way on 2026-12-30: no conflict, and it counted nothing.
 
@@ -154,7 +154,7 @@ Every variable, parameter, attribute, function, class, module and test name says
 | Workspace to seat (op arguments, `python -m tasks.handed_seat`)                                                                     | F1 on the seat                                                        | The new names since 2026-12-31: every running Operator hears them. The image built since 2026-12-31 hears no other.             |
 | Seat to workspace (answers: `job`, `jobs`, `job_state`, `job_reason`, `job_clients`, `job_pages_credited`, `job_ids`, `lanes_read`) | F1 on the workspace (`known_answer`)                                  | Still the old names. The new ones once the workspace runs F1.                                                                   |
 | Seat to the console (heartbeat, request cards) and to the release tool and hourly check                                             | F1 on the console, the laptop and smd-ops                             | The cards keep their old wire words until F2. The heartbeat says the new ones, and since 2026-12-31 the console hears no other. |
-| Workspace checkout to the programs in its image (claim records, `dry-manifest.json`, `envelope.lane` in `workspaces.json`)          | the image of #5134 for a claim's code; the other two were not changed | A claim's code in one spelling, since the image of this change. The other two keep the old names.                               |
+| Workspace checkout to the programs in its image (claim records, `dry-manifest.json`, `envelope.lane` in `workspaces.json`)          | the image of #5134 for a claim's code; the other two were not changed | A claim's code in one spelling, since the image after #5134. The other two keep the old names.                                  |
 | smd-ops checkout to its image (the miss queue's `lane`, a kept case's `miss.json`)                                                  | not changed                                                           | The old names.                                                                                                                  |
 
 So the order is: the workspace (it follows main), then every Operator, then the two images; then F2 says the new words and takes the old ones out.
@@ -167,7 +167,7 @@ Since 2026-12-31 a seat writes `daemon.json`'s `proof_alerts` keys and the Recor
 
 - What the hourly check on smd-ops keeps: the key of a delivery that was not proven (kept as a hash, so no reader can translate it), and a miss's key, report name and `Miss-fixed:` trailer. `bin/lib/seat_names.py`, `kept_code`.
 
-- One constant's name, `JOB_CAP_MICROS` (`packs/law_ca/negotiation/task.py`), which is what one task may spend. The merge check of the Captain's own calls (`scripts/captain-approval-proof.mjs`) reads a limit by its name, so a new name reads as the limit removed.
+- One constant's name, `JOB_CAP_MICROS` (`packs/law_ca/negotiation/task.py`), which is what one task may spend. The merge check of the Captain's own calls (`scripts/captain-approval-proof.mjs`) reads a limit by its name, so a new name reads as the limit removed. Kept in `scripts/rename/code_words.py`, `SETTLED`.
 
 To say the hourly check's in the new words, it has to look the old key up beside the new one, since a hash and a file name on smd-ops stay as they were written.
 

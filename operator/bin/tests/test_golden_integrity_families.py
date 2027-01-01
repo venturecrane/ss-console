@@ -15,6 +15,7 @@ import json
 from pathlib import Path
 from typing import Any
 
+import pytest
 
 from bin.goldens.integrity_families import FAMILIES, INSTRUMENT_ALLOWED
 from bin.lib.golden_diff import parse_allowed
@@ -220,3 +221,25 @@ def test_a_set_is_introduced_only_when_the_base_has_none_of_its_goldens(tmp_path
     (tmp_path / paid.root / "demand.jsonl").write_text("{}\n")
     assert not gi.introduced(paid, tmp_path)
     assert all(f.checks for f in FAMILIES), "an introduced set with no tests of its own would pass unchecked"
+
+
+BOTH_NAMES = OPERATOR / "connectors/_contract/records_contract/both_names.py"
+
+
+@pytest.mark.parametrize(
+    ("right", "wrong"),
+    [
+        ("    word = heard(word)\n", ""),  # one asked for by the name before is looked for by that alone
+        ("value is not None and _alert(said) and", "value is not None and"),  # the runtime's own id is taken for ours
+        ("return heard(word)", "return spellings(word)[1]"),  # a word is stored as it was before
+    ],
+)
+def test_a_look_up_turned_the_wrong_way_is_named_before_the_base_is_given_it(tmp_path, right, wrong):
+    """Both trees run with this PR's ``both_names.py``, so no golden could show it."""
+    gi = _integrity()
+    text = BOTH_NAMES.read_text(encoding="utf-8")
+    assert gi.stored_otherwise(BOTH_NAMES, BOTH_NAMES) == []
+    turned = tmp_path / "both_names.py"
+    before, after = text.split(right)  # said once, or this stops here
+    turned.write_text(f"{before}{wrong}{after}", encoding="utf-8")
+    assert gi.stored_otherwise(BOTH_NAMES, turned)
