@@ -291,7 +291,6 @@ VERBS: tuple[Verb, ...] = (
     Verb("demand_task_status", GATEWAY_ROOT_OR_AGENT, _demand_status),
     Verb("demand_allowance", GATEWAY_ROOT_OR_AGENT, demand_verbs.demand_dispatch),
     Verb("demand_task_record", _only(ROOT), demand_verbs.demand_dispatch),
-    Verb("demand_task_resume", _only(ROOT), demand_verbs.demand_dispatch),
     # A NEW job for a finished one, same envelope (digest-checked). Root only.
     Verb("demand_task_rerun", _only(ROOT), demand_verbs.demand_dispatch),
     # The drafting job's request edge (drafting_verbs.py): the demand lane's

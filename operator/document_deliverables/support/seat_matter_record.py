@@ -2,7 +2,7 @@
 
 One read-only seat op, mixed into RealSeat (seat_calls.py) and asked again on a dropped connection like every
 read: ``matter_record`` ``{matter_id}``. It runs as root in the jobs venv on the seat, from the daemon's
-environment exactly as the demand lane's own ``inputs`` read does (tasks/demand/workspace_task.py), and answers:
+environment exactly as a demand's task takes it (tasks/demand/workspace_task.py ``BINDING``), and answers:
 
 - ``record``: the matter record as every lane reads it (tasks/demand/facts.py ``read``: the matter number, the
   clients' names and email addresses, the insurer, the date of loss, the responsible attorney, defense counsel,

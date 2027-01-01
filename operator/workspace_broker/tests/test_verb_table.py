@@ -220,8 +220,10 @@ def test_the_drafting_work_kind_has_the_demand_work_kinds_gates_minus_the_rerun(
     """FALSIFIER: open drafting_task_record or _resume to the gateway and the
     agent could move a job or spend money a person did not decide to."""
     gates = {v.name: v.auth for v in verbs.VERBS}
-    for suffix in ("task_submit", "task_status", "allowance", "task_record", "task_resume"):
+    for suffix in ("task_submit", "task_status", "allowance", "task_record"):
         assert gates[f"drafting_{suffix}"] == gates[f"demand_{suffix}"], suffix
+    assert gates["drafting_task_resume"] == frozenset({verbs.ROOT})
+    assert "demand_task_resume" not in gates
     assert "drafting_task_rerun" not in gates
 
 
