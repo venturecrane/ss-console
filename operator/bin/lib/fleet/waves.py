@@ -179,6 +179,20 @@ class SeatLease:
 CANCEL_GRACE_S = 3.0
 
 
+def add_past_hold(parser: Any) -> None:
+    parser.add_argument(
+        "--past-hold",
+        action="store_true",
+        help="with --only and an exact version: release to that seat although it is held. The hold stays on, so no "
+        "other run can take the seat (lifting it lets the scheduled run in first)",
+    )
+
+
+def check_past_hold(past_hold: bool, only: str | None, version: str) -> None:
+    if past_hold and (not only or version == "latest"):
+        raise Refusal("--past-hold releases one exact version to one seat: give --only SLUG and a version, not latest")
+
+
 class Waves:
     def __init__(self, store: FleetStore, log: Callable[[str], None]) -> None:
         self.store = store

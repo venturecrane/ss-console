@@ -109,7 +109,7 @@ from .skills import SkillsRollout
 from .smoke import FleetSideChecks, SmokeRunner
 from .tick import TICK_WAITING, Ticker
 from .volume_epoch import cmd_build_epoch
-from .waves import Lease, SeatLease, Waves, holder_id
+from .waves import Lease, SeatLease, Waves, add_past_hold, check_past_hold, holder_id
 
 REPO = Path(__file__).resolve().parents[4]
 
@@ -181,12 +181,7 @@ def _add_release_parser(sub: Any) -> None:
     r.add_argument("--skills", metavar="VERSION")
     r.add_argument("--bundle", metavar="VERSION", help="a jobs bundle version, or latest (needs --only)")
     r.add_argument("--only", metavar="SLUG")
-    r.add_argument(
-        "--past-hold",
-        action="store_true",
-        help="with --only and an exact version: release to that seat although it is held. The hold stays on, so no "
-        "other run can take the seat (lifting it lets the scheduled run in first)",
-    )
+    add_past_hold(r)
     r.add_argument("--parallel", type=int, default=1)
     r.add_argument("--force-mid-task", action="store_true")
     r.add_argument("--dry-run", action="store_true")
@@ -616,8 +611,7 @@ def cmd_release(ctx: Ctx, a: argparse.Namespace) -> int:
         raise Refusal("give exactly one of <release-id>, --skills <version> or --bundle <version>")
     if a.tick and (a.skills or a.bundle):
         raise ValueError("--tick takes no --skills/--bundle: `fleet release latest --tick` steps them too")
-    if a.past_hold and (not a.only or "latest" in (a.release_id, a.skills, a.bundle)):
-        raise Refusal("--past-hold releases one exact version to one seat: give --only SLUG and a version, not latest")
+    check_past_hold(a.past_hold, a.only, a.release_id or a.skills or a.bundle)
     if a.bundle:
         return cmd_release_bundle(ctx, a)
     return cmd_release_skills(ctx, a) if a.skills else cmd_release_image(ctx, a)
