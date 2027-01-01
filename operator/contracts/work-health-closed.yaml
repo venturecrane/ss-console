@@ -565,3 +565,10 @@ closed:
     closed_by: SMD request session
     reason: >-
       The documents asked for were filed and the reply naming them went the same evening.
+  - seat: ashton-price
+    job: 01MB79638X342CCXRTSY5YDRFS
+    closed: '2026-12-31'
+    closed_by: SMD request session
+    reason: >-
+      The event left off is a court notice about another matter, not an offer on this one, and the paper not read
+      in full is our own exhibit file with two scanned pages; nothing belongs on either tab and nothing is owed.
