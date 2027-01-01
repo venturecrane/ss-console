@@ -26,6 +26,8 @@ import json
 import re
 from typing import Any
 
+from shared.refusal_text import for_record
+
 # The inverse of :func:`wrap_inbound`. The nonce is matched as a BACKREFERENCE so
 # a body containing a forged or prior sentinel cannot terminate the real fence —
 # the same unguessable-nonce property the wrap relies on, read in reverse.
@@ -162,7 +164,7 @@ def read_tool_result(result: Any) -> tuple[dict, tuple[str, str | None] | None]:
 
 def error_shape(parsed: dict) -> tuple[str, str | None] | None:
     """``("error", error_type)`` when ``parsed`` carries a recognized error
-    shape, else ``None``. The v2 rules, unchanged."""
+    shape, else ``None``. The v2 rules, unchanged; a refusal without the values the model was told."""
 
     def _error_type(default: str | None) -> str | None:
         for key in ("error_type", "code", "type"):
@@ -173,7 +175,7 @@ def error_shape(parsed: dict) -> tuple[str, str | None] | None:
 
     if parsed.get("error"):
         err = parsed["error"]
-        return ("error", _error_type(err if isinstance(err, str) and err else None))
+        return ("error", _error_type(for_record(err) if isinstance(err, str) and err else None))
     if parsed.get("is_error") is True or parsed.get("isError") is True:
         return ("error", _error_type(None))
     status = parsed.get("status")

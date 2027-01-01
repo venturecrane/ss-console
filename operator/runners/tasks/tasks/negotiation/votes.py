@@ -18,7 +18,8 @@ give is one. Silence needs ``VOTES`` readers too, each setting the same thing as
 question about a mention is SMD's once per matter, side and amount (``Question.mention``).
 
 What rests on papers saved EARLIER, none new, is neither entered nor asked about: they were judged when new. An event
-needs a new document among its sources.
+needs a new document among its sources. An AGREED one without is handed on apart: when no row holds it and SMD never
+heard of it, it was missed (``enter_outcomes._missed``).
 """
 
 from __future__ import annotations
@@ -455,10 +456,10 @@ def _once(questions: list[Question], p: Papers) -> list[Question]:
     return out
 
 
-def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Question]]:
-    """(the events the readers agree on, oldest first; the questions for a person), from each reader's
-    ``{"events", "set_aside"}`` for one matter. An event of earlier papers alone still settles a set-aside copy of
-    it, and goes no further."""
+def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Agreed], list[Question]]:
+    """(the events the readers agree on, those of earlier papers alone, each oldest first; the questions for a
+    person), from each reader's ``{"events", "set_aside"}`` for one matter. An event of earlier papers alone still
+    settles a set-aside copy of it, and is never entered."""
     entries = [check(r, e, p) for r, one in enumerate(reads) for e in one["events"]]
     asides = [(r, a) for r, one in enumerate(reads) for a in one["set_aside"]]
     agreed = _agreed(entries)
@@ -468,8 +469,10 @@ def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Q
     said = [e.said for e in entries if e.said["side"] == "ours"] + [a for _r, a in asides if a["from_firm"]]
     firms = {s for x in said for s in sources_of(x)[:1]}
     agreed = [replace(a, barred=_in_the_way(a, entries, firms, p)) for a in agreed]
-    arrived = [a for a in agreed if any(f in p.new for f, _n in a.sources)]
-    return sorted(arrived, key=lambda a: a.entries[0].said["date"]), _once(questions, p)
+    arrived, earlier = [], []
+    for a in sorted(agreed, key=lambda a: a.entries[0].said["date"]):
+        (arrived if any(f in p.new for f, _n in a.sources) else earlier).append(a)
+    return arrived, earlier, _once(questions, p)
 
 
 __all__ = [
