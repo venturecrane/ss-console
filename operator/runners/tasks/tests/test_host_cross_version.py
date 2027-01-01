@@ -301,8 +301,11 @@ def _said_today(x: Any) -> Any:
 
 #: What this release does store in another spelling, by the end of its key path: the kind a reply is watched for, which
 #: every release hears by either name (``both_names.heard`` in ``proof/watch.check_reply_watches``). This list alone
-#: excuses a spelling: the goldens' own list also holds entries that would hide an alert's kept key said anew.
+#: excuses a spelling: the goldens' own list also holds entries that would hide any other kept key said anew.
 SPELLED_ANEW = (".reply_watch.kind",)
+#: And where an alert's key is kept: this release and the one before look for it by either name (``proof/watch.py``).
+#: A word neither hears still fails, above, where both runs are judged by today's names.
+KEYS_SAID_ANEW = ".proof_alerts."
 
 
 def _stored(steps: Any) -> Any:
@@ -413,18 +416,21 @@ def test_a_task_folder_carries_across_versions(tmp_path, monkeypatch, real_work_
         found = _judge(_diffs(_recorded(got["same"]), _recorded(got[name])), allowed, inherited, exact)
         assert found == [], f"{name}: {cell} restarted after tick {k}"
         spelled = _diffs(_stored(got["same"]), _stored(got[name]))
-        assert [d for d in spelled if not d.endswith(SPELLED_ANEW)] == [], f"{name}: {cell} stores another spelling"
+        assert [d for d in spelled if not (d.endswith(SPELLED_ANEW) or KEYS_SAID_ANEW in d)] == [], (
+            f"{name}: {cell} stores another spelling"
+        )
 
 
 def test_a_stored_name_said_the_other_way_is_a_difference():
-    """MUTATION: judge both runs by today's names alone, and an alert's kept key turned to a word the release before
-    does not look for passes."""
+    """MUTATION: judge both runs by today's names alone, and no kept name said anew shows, or excuse an alert's key
+    that says a word no release hears."""
 
     def step(code: str) -> list[dict[str, Any]]:
         return [{"audit": [], "daemon": {"tasks/01A": {"proof_alerts": {f"{code}:1": 1}}}, "wire": []}]
 
     assert _recorded(step("job_stopped")) == _recorded(step("task_stopped"))
     assert _diffs(_stored(step("job_stopped")), _stored(step("task_stopped"))) != []
+    assert _diffs(_recorded(step("job_stopped")), _recorded(step("work_stopped"))) != []
 
 
 def test_a_host_that_reads_a_folder_differently_fails(tmp_path, monkeypatch, real_work_kind_gate):
