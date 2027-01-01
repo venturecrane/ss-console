@@ -12,7 +12,7 @@
 
 # The demand lane (2026-10-06): its own queue and job dirs beside the
 # chronology's, same owners and modes for the same reasons. demand-queue/ is
-# written by the broker (demand_task_submit, demand_task_resume) and read by the
+# written by the broker (demand_task_submit) and read by the
 # root daemon; demand-jobs/ is root, group jobs execute-only.
 install -d -o root -g workspace-broker -m 0770 "${TASKS_DATA_DIR}/demand-queue"
 install -d -o root -g tasks -m 0710 "${TASKS_DATA_DIR}/demand-tasks"

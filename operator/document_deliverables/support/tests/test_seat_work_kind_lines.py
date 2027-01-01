@@ -32,12 +32,12 @@ TASKS = REPO / "operator" / "runners" / "tasks" / "tasks"
 _CONNECTOR = str(REPO / "operator" / "connectors" / "smokeball")  # the seat's commands import it
 if _CONNECTOR not in sys.path:
     sys.path.append(_CONNECTOR)
-#: Each lane the workspace binds, and the class whose ops use it.
+#: Each lane the workspace takes a task of (one with a command on the seat), and the class whose ops use it.
 WORK_KINDS: dict[str, tuple[WorkKind, type]] = {
     work_kind.module: (work_kind, cls)
     for cls in RealSeat.__mro__
     for work_kind in vars(sys.modules[cls.__module__]).values()
-    if isinstance(work_kind, WorkKind)
+    if isinstance(work_kind, WorkKind) and work_kind.module
 }
 Line = tuple[str, list[str], dict[str, Any]]  # the module, its words, and what the op was given
 
@@ -169,7 +169,10 @@ def _taken(line: Line, monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_the_workspace_binds_every_work_kind_the_seat_gives_it() -> None:
     assert WORK_KINDS and set(WORK_KINDS) == {
-        f"tasks.{p.parent.name}.workspace_task" for p in TASKS.glob("*/workspace_task.py")
+        f"tasks.{p.parent.name}.workspace_task"
+        for p in TASKS.glob("*/workspace_task.py")
+        # the demand's keeps its settings only, and takes no command
+        if hasattr(importlib.import_module(f"tasks.{p.parent.name}.workspace_task"), "main")
     }
 
 
