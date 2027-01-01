@@ -269,6 +269,167 @@ def test_an_offer_entered_over_a_back_yes_is_one_the_firm_heard_of(tmp_path, mon
     assert (_told(seat, task), len(seat.sb.writes)) == ([], 1)
 
 
+# -- where the record cannot prove the firm heard, it is emailed --------------------------------------------------------
+
+
+def _kept_by_the_firm_over(tmp_path: Path, monkeypatch: Any, words: str = OFFER) -> Seat:
+    """A tab the firm keeps, and one earlier email passed over."""
+    seat = _seat(tmp_path, monkeypatch)
+    _firm_keeps(seat)
+    _save(seat, "b1", carrier_email(f"{words} Dana Example.", 5), 5)
+    _passed(seat)
+    return seat
+
+
+@pytest.mark.parametrize("looks", [[True], [None, None, None]], ids=["a yes", "three silences"])
+def test_a_no_stamped_again_and_looked_at_but_never_read_is_not_one_the_firm_heard_of(
+    tmp_path, monkeypatch, capsys, looks
+):
+    """FALSIFIER: take an email in ``moves.json`` for one a run read."""
+    seat = _kept_by_the_firm_over(tmp_path, monkeypatch)
+    _new(seat, "n1", 9, "Please call me.")
+    _slot(seat, capsys, {"b1": False})
+    next(f for f in seat.sb.files[M1] if f["id"] == "b1")["modified"] = "2026-10-10T18:00:00Z"
+    for answer in looks:
+        _slot(seat, capsys, {"b1": answer})
+    assert _state(seat, state_mod.MOVES)[M1] == ["b1"]
+    for _ in range(3):
+        task = seat.submit()
+        seat.take(task)
+        plan = seat.plan(task, capsys)
+        assert [d["file_id"] for d in plan["documents"]] == ["b1"]
+        assert seat.enter(task, seat.record(task, plan, both(), failed=("b1",)), capsys)[0] == 0
+    _sent(seat, "o2", 12, 15)
+    task, _plan, _alerts = _slot(seat, capsys, {}, both(_on(12, "o2", "b1")))
+    assert len(_told(seat, task)) == 1
+
+
+LIMITS = "We tender our policy limits to resolve all claims."
+
+
+def test_two_offers_with_no_amount_that_one_back_yes_shows_each_reach_the_firm(tmp_path, monkeypatch, capsys):
+    """FALSIFIER: take "no amount" for an amount two offers share."""
+    seat = _kept_by_the_firm_over(tmp_path, monkeypatch, LIMITS)
+    told = []
+    for fid, day, payer in (("o1", 6, "Sample Mutual"), ("o2", 12, "Other Mutual")):
+        _sent(seat, fid, day, 9 + day, f"{LIMITS} {payer}.")
+        said = _on(day, fid, "b1") | {"sentence": LIMITS, "amount": None, "amount_words": "", "limits": True}
+        task, _plan, _alerts = _slot(seat, capsys, {"b1": True} if fid == "o1" else {}, both(said | {"payer": payer}))
+        told.append(len(_told(seat, task)))
+    assert told == [1, 1]
+
+
+@pytest.mark.parametrize(
+    ("quiet", "refused", "told"),
+    [(True, True, [0, 1]), (False, True, [1, 0]), (True, False, [0, 0])],
+    ids=["refused in quiet", "refused and told", "entered in quiet"],
+)
+def test_an_offer_planned_over_a_back_yes_is_heard_of_by_what_became_of_it(
+    tmp_path, monkeypatch, capsys, quiet, refused, told
+):
+    """FALSIFIER: count it as heard of when its row is planned."""
+    seat = _seat(tmp_path, monkeypatch)
+    _save(seat, "b1", carrier_email(f"{OFFER} Dana Example.", 5), 5)
+    _passed(seat)
+    _sent(seat, "o1", 6, 15)
+    if quiet:
+        state_mod.dump(seat.state / state_mod.QUIET, {M1: ["o1"]})
+    with monkeypatch.context() as patch:
+        if refused:
+            patch.setattr(seat.sb, "add_negotiation_rows", lambda *a, **k: {"status": "refused", "reason": "locked"})
+        first, _plan, _alerts = _slot(seat, capsys, {"b1": True}, both(_on(6, "o1", "b1")))
+    assert len(seat.sb.writes) == (0 if refused else 1)
+    _firm_keeps(seat)
+    _sent(seat, "o2", 12, 16)
+    later, _plan, _alerts = _slot(seat, capsys, {}, both(_on(12, "o2", "b1")))
+    assert [len(_told(seat, first)), len(_told(seat, later))] == told
+
+
+def test_two_offers_alike_that_one_reading_tells_apart_by_their_day_both_reach_the_firm(tmp_path, monkeypatch, capsys):
+    """Variation: one run, one back yes. FALSIFIER: let what this run tells silence the rest of it."""
+    seat = _kept_by_the_firm_over(tmp_path, monkeypatch)
+    _sent(seat, "o1", 6, 15)
+    _sent(seat, "o2", 12, 15)
+    task, _plan, _alerts = _slot(seat, capsys, {"b1": True}, both(_on(6, "o1", "b1"), _on(12, "o2", "b1")))
+    assert len(_told(seat, task)) == 2
+
+
+def test_what_only_smd_was_told_of_a_back_yes_the_firm_has_not_heard(tmp_path, monkeypatch, capsys):
+    """FALSIFIER: take any hold that names it for an email the firm got."""
+    seat = _kept_by_the_firm_over(tmp_path, monkeypatch)
+    _new(seat, "n1", 9, "Please call me.")
+    task, _plan, alerts = _slot(seat, capsys, {"b1": True}, both(_offer("b1")))
+    assert (alerts, _told(seat, task), ["told" in h for h in _holds(seat)]) == (1, [], [False])
+    _sent(seat, "o1", 12, 15)
+    task, _plan, _alerts = _slot(seat, capsys, {}, both(_on(12, "o1", "b1")))
+    assert len(_told(seat, task)) == 1
+
+
+def test_the_same_amount_told_from_papers_that_cite_no_back_yes_proves_nothing_of_one_that_does(
+    tmp_path, monkeypatch, capsys
+):
+    """FALSIFIER: go by the amount, and not by the email both cite."""
+    seat = _kept_by_the_firm_over(tmp_path, monkeypatch)
+    _sent(seat, "o1", 6, 15)
+    task, _plan, _alerts = _slot(seat, capsys, {"b1": True}, both(_on(6, "o1")))
+    assert len(_told(seat, task)) == 1
+    _sent(seat, "o2", 12, 16)
+    task, _plan, _alerts = _slot(seat, capsys, {}, both(_on(12, "o2", "b1")))
+    assert len(_told(seat, task)) == 1
+
+
+@pytest.mark.parametrize("other", ["an acceptance", "another plaintiff's"])
+@pytest.mark.parametrize("entered", [False, True], ids=["told", "entered"])
+def test_another_event_at_the_same_amount_over_one_back_yes_reaches_the_firm(
+    tmp_path, monkeypatch, capsys, entered, other
+):
+    """FALSIFIER: go by the amount alone, and not by whose tab it is for or whether it ends the matter."""
+    seat = _seat(tmp_path, monkeypatch)
+    seat.sb.tabs[M1][1] = {"name": "Robin Example", "rows": {}, "details": None}
+    words = "We accept your demand of $15,000." if other == "an acceptance" else f"{OFFER} Robin Example."
+    _save(seat, "b1", carrier_email(f"{OFFER} {words} Dana Example.", 5), 5)
+    _passed(seat)
+    if not entered:
+        _firm_keeps(seat)
+    _sent(seat, "o1", 6, 15)
+    first, _plan, _alerts = _slot(seat, capsys, {"b1": True}, both(_on(6, "o1", "b1")))
+    assert (len(_told(seat, first)), len(seat.sb.writes)) == (1, int(entered))
+    _firm_keeps(seat)
+    seat.sb.tabs[M1][1] |= {"rows": {0: {"row": 0, "offer_amount": "9000", "offer_date": "2026-09-01"}}}
+    seat.sb.tabs[M1][1]["details"] = "Ours."
+    _sent(seat, "o2", 12, 16, words)
+    said = _on(12, "o2", "b1")
+    if other == "an acceptance":
+        said |= {"kind": "acceptance", "sentence": words, "amount_words": words}
+    else:
+        said |= {"tab": 2, "about_words": "Robin Example"}
+    later, _plan, _alerts = _slot(seat, capsys, {}, both(said))
+    assert len(_told(seat, later)) == 1
+
+
+def test_a_plan_the_first_release_to_ask_saved_keeps_who_was_asked_before_it(tmp_path, monkeypatch, capsys):
+    """Its plan lists this run's alone. FALSIFIER: put it in place of what is kept, and the rest are asked again."""
+    whole = enter_apply.apply
+
+    def older(work_kind: Any, task_id: str, plan: dict[str, Any]) -> None:
+        for mp in plan["matters"]:
+            mp["asked_back"] = ["b1"]
+        whole(work_kind, task_id, plan)
+
+    seat = _seat(tmp_path, monkeypatch)
+    _old(seat, 3, 2)
+    _new(seat, "n1", 9, "Please call me.")
+    _slot(seat, capsys, {"b000": False, "b001": False})
+    with monkeypatch.context() as patch:
+        patch.setattr(enter_apply, "apply", older)
+        _new(seat, "n2", 10, "Please call me.")
+        _slot(seat, capsys, {})
+    assert set(_asked(seat)) == {"b000", "b001", "b1"}
+    _new(seat, "n3", 11, "Please call me.")
+    _task, plan, _alerts = _slot(seat, capsys, {})
+    assert plan["back"] == []
+
+
 def test_over_what_the_first_release_to_ask_left_a_new_offer_reaches_the_firm_at_once(tmp_path, monkeypatch, capsys):
     """Its yes is in ``moves.json`` as one a run read. FALSIFIER: believe that in the slot that sets it right."""
     seat = _seat(tmp_path, monkeypatch)

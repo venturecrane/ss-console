@@ -55,7 +55,12 @@ def test_what_the_looks_keep_of_a_matter_goes_with_it_and_the_days_money_stays(t
     st = tmp_path / "state"
     _seed(st)
     (st / state_mod.ASKED_BACK).write_text(
-        json.dumps({M1: {"b1": {"yes": True, "heard": ["1:theirs:1500000:False"]}}, M2: ["b9"]})
+        json.dumps(
+            {
+                M1: {"b1": {"yes": True, "heard": [{"tab": 1, "side": "theirs", "cents": 1500000, "kind": "offer"}]}},
+                M2: ["b9"],
+            }
+        )
     )
     other = state_mod.wait_key(M2, "w9")
     (st / state_mod.ATTEMPTS).write_text(json.dumps({state_mod.wait_key(M1, "w1"): 3, other: 2, "look:f1": 1}))

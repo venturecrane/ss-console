@@ -38,7 +38,7 @@ if act == "write":
     state.dump(folder / state.QUIET, {"m1": ["again"]})
     if sys.argv[2] == "looks":  # what a release that asks about earlier emails keeps beside it
         state.dump(folder / state.ATTEMPTS, {"again": 1, "look:one": 2, "wait:m1:two": 3})
-        state.dump(folder / "asked-back.json", {"m1": {"one": {"yes": True, "heard": ["1:theirs:100:False"]}}})
+        state.dump(folder / "asked-back.json", {"m1": {"one": {"yes": True, "read": True, "heard": [{"tab": 1, "side": "theirs", "cents": 100, "kind": "offer"}]}}})
         state.dump(folder / "look-spend.json", {"2026-12-01": {"t1": 400000}})
     print(json.dumps(sorted(str(p.relative_to(folder)) for p in folder.rglob("*.json"))))
 else:

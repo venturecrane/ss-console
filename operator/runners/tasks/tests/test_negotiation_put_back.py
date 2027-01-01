@@ -129,6 +129,17 @@ def test_a_back_yes_the_release_before_reads_as_new_is_heard_of_when_forward_aga
     assert "b1" in got["shown"] and m.emails == 1
 
 
+def test_a_reading_by_the_release_before_that_told_the_firm_nothing_proves_nothing(tmp_path: Path, put_back: Path) -> None:  # fmt: skip
+    """It cannot say here that it read the email, so the firm is told. FALSIFIER: infer it from ``moves.json``."""
+    m = _asked(tmp_path)
+    m.stamp("b1", 16)
+    m.slot(put_back, {"b1": True})
+    assert (m.slot(put_back)["new"], m.emails) == (["b1"], 0)
+    m.save("o2", 18)
+    m.slot(NEW, {}, ["o2", "b1"], "2026-10-18")
+    assert m.emails == 1
+
+
 def test_a_back_yes_read_as_new_here_is_heard_of_by_the_release_before(tmp_path: Path, put_back: Path) -> None:
     """Variation, the other way about. FALSIFIER: say only in the newer record that a run read it."""
     m = _asked(tmp_path)
