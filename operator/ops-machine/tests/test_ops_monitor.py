@@ -4,6 +4,7 @@ tasks venv brought up to date only while nothing runs on them. The Supervisor is
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import os
 import shutil
@@ -249,6 +250,7 @@ def test_a_failed_refresh_is_logged_and_the_tick_goes_on(tmp_path: Path) -> None
 INSTALLER = """#!/bin/sh
 echo "$1 ${{FLY_API_TOKEN:-none}}" >> {t}/installs
 [ {rc} -eq 0 ] || exit {rc}
+mkdir -p "$1/operator/runners/tasks/.venv/bin" && ln -sf /bin/sh "$1/operator/runners/tasks/.venv/bin/python"
 {py} -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' \\
   "$1/operator/requirements/jobs.txt" > "$1/operator/runners/tasks/.venv/.jobs-pins.sha256"
 """
@@ -265,6 +267,7 @@ def _behind(t: Path, rc: int = 0) -> tuple[dict, Path, Path]:
     pins.write_text("invented==2\n")
     venv.mkdir(parents=True)
     (venv / ".jobs-pins.sha256").write_text("older\n")
+    _exe(venv / "bin" / "python", "#!/bin/sh\n")
     _exe(t / "bin" / "jobs-venv", INSTALLER.format(t=t, rc=rc, py=sys.executable))
     _exe(t / "bin" / "ps-all", f"#!/bin/sh\ncat {t}/ps-out\n")
     (t / "ps-out").write_text(IDLE)
@@ -280,9 +283,14 @@ def _log(made: dict) -> str:
     return (Path(made["HOME"]) / "logs" / "monitor.log").read_text()
 
 
-def test_a_venv_behind_the_checkouts_pins_is_installed_once(tmp_path: Path) -> None:
-    """FALSIFIER: without it a merged dependency (a HEIC reader) waits for someone to run ops-tasks-venv by hand."""
-    made, _venv, _pins = _behind(tmp_path)
+@pytest.mark.parametrize("gone", [False, True], ids=["older pins", "these pins, and its python gone"])
+def test_a_venv_behind_the_checkouts_pins_is_installed_once(tmp_path: Path, gone: bool) -> None:
+    """FALSIFIER: without it a merged dependency (a HEIC reader) waits for someone to run ops-tasks-venv by hand; and
+    take the stamp's word alone, and a venv with no python is made again only when another request comes."""
+    made, venv, pins = _behind(tmp_path)
+    if gone:
+        (venv / ".jobs-pins.sha256").write_text(hashlib.sha256(pins.read_bytes()).hexdigest() + "\n")
+        (venv / "bin" / "python").unlink()
     _request(made)
     _tick(made)
     _tick(made)

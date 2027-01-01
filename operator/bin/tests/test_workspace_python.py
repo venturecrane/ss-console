@@ -52,7 +52,8 @@ def _said(home: Path, line: str) -> str:
 
 
 @pytest.mark.parametrize("module", LINES)
-@pytest.mark.parametrize("stamp", [CURRENT, OTHER])  # other pins: newer ones merged, their install put off
+# other pins: newer ones merged, their install put off; none: their install failed
+@pytest.mark.parametrize("stamp", [CURRENT, OTHER, ""])
 def test_the_program_is_run_from_the_checkout_by_its_venv(tmp_path: Path, module: str, stamp: str) -> None:
     op = _checkout(tmp_path, stamp)
     first = _said(tmp_path, LINES[module]).splitlines()[0]
@@ -61,7 +62,7 @@ def test_the_program_is_run_from_the_checkout_by_its_venv(tmp_path: Path, module
 
 @pytest.mark.parametrize("stamp", [None, "", CURRENT])
 def test_a_workspace_that_cannot_answer_is_said_to_be_unread_by_every_reader(tmp_path: Path, stamp: str | None) -> None:
-    """No whole venv, or one whose program breaks: five gaps, and nothing listed as none. FALSIFIER: take a listing with
+    """No venv, or one whose program breaks: five gaps, and nothing listed as none. FALSIFIER: take a listing with
     no last word for an empty one."""
     op = _checkout(tmp_path, stamp)
     for python in op.glob("runners/tasks/.venv/bin/python"):
