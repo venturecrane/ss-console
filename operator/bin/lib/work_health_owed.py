@@ -51,7 +51,7 @@ from typing import Any, Callable, Optional
 
 from bin.lib import seam_pull
 from bin.lib import work_health_paused as paused_wh
-from bin.lib.seat_names import ENDED_TASK, known_row, owed_tasks
+from bin.lib.seat_names import ENDED_TASK, known_row
 from bin.lib.work_health import Config, Item, hhmm, item, meta, parse_ts, reason_token, stamped
 from workspace_broker.email_ref import CHAT_REF
 from workspace_broker.smd_owed import INTERNAL_KINDS  # the owed kinds that are SMD's own task
@@ -224,13 +224,13 @@ _TODO = {
     ),
     "drafting_addition": (
         "Make the change by hand: draft task {job} with what that email asks, file the new version in the matter, "
-        "then record it with jobs.drafting.deliver_by_smd {job} (runbook drafting-deliver-by-smd; it emails the "
+        "then record it with tasks.drafting.deliver_by_smd {job} (runbook drafting-deliver-by-smd; it emails the "
         "attorney only with --notify, once the files are on the matter); recording that delivery closes this. "
         "Close it in work-health-closed.yaml (job: {owed}) if it is answered another way."
     ),
     "drafting_refused": (
         "Fix the cause, or draft and file it by hand: open it as a task (workspace_broker.smd_owed open-task {owed}, "
-        "runbook drafting-deliver-by-smd), then record it with jobs.drafting.deliver_by_smd {owed} (it emails the "
+        "runbook drafting-deliver-by-smd), then record it with tasks.drafting.deliver_by_smd {owed} (it emails the "
         "attorney only with --notify, once the files are on the matter). Close it in "
         "work-health-closed.yaml (job: {owed}) if it is answered another way."
     ),
@@ -288,7 +288,7 @@ def read_open_owed(slug: str, client: Any = None) -> Optional[dict[str, Any]]:
     if not isinstance(page, dict) or page.get("unavailable"):
         return None
     owed = [known_row(r) for r in page.get("entries") or [] if isinstance(r, dict)]
-    tasks = [r for r in owed_tasks(page) if isinstance(r, dict)]
+    tasks = [r for r in page.get("owed_tasks") or [] if isinstance(r, dict)]
     return {"owed": owed, "owed_tasks": tasks, "finished": page.get("finished") or {}}
 
 

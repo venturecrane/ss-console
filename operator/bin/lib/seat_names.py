@@ -1,10 +1,10 @@
 """A name a seat says two ways, heard as one, for the programs that read seats from outside.
 
-A seat says the Product Definition's names once its image is released, and other seats and past entries keep the ones
-before, so a reader has to hear both. Here the name before is turned into the one the readers hold, and nothing past
-this file sees two. What the workspace says TO a seat goes through :func:`said_to`, since the workspace is released
-first. Two scripts run alone on a seat and cannot import this file (``participant-fence-replay.py``,
-``laptop/requests_digest.py``): they keep their own names, and ``tests/test_stored_names_heard.py`` holds them to these.
+A seat's past entries keep the names it wrote before the Product Definition's, so a reader has to hear both. Here the
+name before is turned into the one the readers hold, and nothing past this file sees two. What is said TO a seat is
+said in today's names only: every running seat hears them. Two scripts run alone on a seat and cannot import this file
+(``participant-fence-replay.py``, ``laptop/requests_digest.py``): they keep their own names, and
+``tests/test_stored_names_heard.py`` holds them to these.
 """
 
 from __future__ import annotations
@@ -46,9 +46,6 @@ _CODED = ("kind", "reason", "code")
 #: The ended task an owed change names in its words, by either word for it.
 ENDED_TASK = re.compile(r"\b(?:job|task) (\S+) had ended\b")
 
-#: The seat's open-items page: the key its delivered tasks come under, and the one a seat will serve (slice F2).
-OWED_TASKS, OWED_TASKS_NEW = "owed_jobs", "owed_tasks"
-
 #: A folder of the seat's run directory: the name, and the one before.
 FOLDERS = {
     "tasks": "jobs",
@@ -56,15 +53,7 @@ FOLDERS = {
     "drafting-tasks": "drafting-jobs",
     "litigation-tasks": "litigation-jobs",
     "negotiation-tasks": "negotiation-jobs",
-    "kind-proofs": "lane-proofs",
 }
-#: A table of the seat's database that a program outside its image names: the name, and the one before.
-TABLES = {"handed_deliveries": "handover_deliveries"}
-#: THE VERBS A SEAT OF THE RELEASE BEFORE HEARS IN THE NAMES BEFORE, and no other: it reads ``job_id`` of a stopped
-#: task. It reads what drafting cost by today's ``work_kind``, and no other verb is sent a field of :data:`FIELDS`. A
-#: seat of this release hears both, so this and :func:`said_to` go once every seat runs it. Held to that release by
-#: ``runners/tasks/tests/test_workspace_cross_version.py``.
-HEARD_BEFORE = frozenset({"stop-open"})
 
 
 def heard_reason(reason: Any) -> str:
@@ -78,11 +67,6 @@ def kept_code(code: str) -> str:
     of its key, and a miss by its own, so a key in today's word would list a known one again, after a release and
     after a put-back. Today's word is written in slice F2."""
     return CODES.get(code, code)
-
-
-def owed_tasks(page: dict[str, Any]) -> list[Any]:
-    """The open-items page's delivered tasks, under whichever key the seat serves them."""
-    return page.get(OWED_TASKS_NEW, page.get(OWED_TASKS)) or []
 
 
 def _our_id(value: Any, said: dict[str, Any]) -> bool:
@@ -122,11 +106,6 @@ def known_fields(said: Any) -> Any:
 def said_before(said: Any) -> Any:
     """What the workspace holds with every field under the name before."""
     return _named(said, FIELDS)
-
-
-def said_to(verb: str, said: Any) -> Any:
-    """What the workspace sends a seat for ``verb`` of its hand-over program, in names the release before hears."""
-    return said_before(said) if verb in HEARD_BEFORE else said
 
 
 def known_row(said: dict[str, Any]) -> dict[str, Any]:

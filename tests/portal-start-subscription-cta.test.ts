@@ -143,7 +143,9 @@ describe('canStartOperatorSubscription: the one start gate', () => {
 
   it('closes for a slug-less row and for other products', () => {
     expect(canStartOperatorSubscription(row({ instance_slug: null }), 500000)).toBe(false)
-    expect(canStartOperatorSubscription(row({ product_slug: 'hosted-agent' }), 500000)).toBe(false)
+    expect(canStartOperatorSubscription(row({ product_slug: 'operator-online' }), 500000)).toBe(
+      false
+    )
   })
 
   it('operatorMonthlyPriceCents accepts only a positive finite dollar figure', () => {

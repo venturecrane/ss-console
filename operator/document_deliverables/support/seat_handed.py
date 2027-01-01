@@ -1,6 +1,6 @@
 """The calls a handed request's sitting makes to the firm's seat (mixed into seat_calls ``RealSeat``).
 
-Each is root's ``python -m tasks.handover_seat`` on the seat (runners/tasks/tasks/handed_seat.py), one broker
+Each is root's ``python -m tasks.handed_seat`` on the seat (runners/tasks/tasks/handed_seat.py), one broker
 verb of workspace_broker/handed_return.py, with the broker's socket named from the seat's layout:
 
 - ``handover_row``: the open handed request row, its envelope and the documents its thread delivered (its claim);
@@ -25,7 +25,7 @@ import json
 import re
 from typing import Any
 
-from bin.lib.seat_names import known_answer, said_to
+from bin.lib.seat_names import known_answer
 from document_deliverables.support.seat_errors import BROKER_NOT_UP, SENTINEL, SeatUnreachable, unanswered_call
 
 #: The handed request ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
@@ -40,9 +40,9 @@ class HandedOps:
     layout: dict[str, str]
 
     def _handed(self, *args: str) -> dict[str, Any]:
-        argv = ["env", self.broker_env(), self.layout["TASKS_PYTHON"], "-m", "tasks.handover_seat", *args]  # type: ignore[attr-defined]
+        argv = ["env", self.broker_env(), self.layout["TASKS_PYTHON"], "-m", "tasks.handed_seat", *args]  # type: ignore[attr-defined]
         done = self._root(argv)  # type: ignore[attr-defined]
-        if unanswered_call(done, SENTINEL.encode()):  # tasks.handover_seat prints it on every answer, a refusal too
+        if unanswered_call(done, SENTINEL.encode()):  # tasks.handed_seat prints it on every answer, a refusal too
             raise SeatUnreachable(f"no {args[0]} answer from the seat")
         try:
             got: dict[str, Any] = self._payload(done.stdout)  # type: ignore[attr-defined]
@@ -82,7 +82,7 @@ class HandedOps:
 
     def _placed_call(self, verb: str, name: str, record: dict[str, Any]) -> dict[str, Any]:
         path = f"/tmp/workrunner-handover-{name}.json"
-        with self._placed(path, json.dumps(said_to(verb, record)).encode()) as placed:  # type: ignore[attr-defined]
+        with self._placed(path, json.dumps(record).encode()) as placed:  # type: ignore[attr-defined]
             if not placed:
                 return {"ok": False, "error": "record_not_placed"}
             return self._handed(verb, path)
@@ -101,7 +101,7 @@ class HandedOps:
 
     def op_handover_matter(self, owed_id: str, number: str, id: str) -> dict[str, Any]:
         """The matter a lead found for a row with none (lead_seat ``set_matter``): the seat matches the number to
-        the id itself and refuses any other (``tasks.handover_seat matter``); the seat's own keys."""
+        the id itself and refuses any other (``tasks.handed_seat matter``); the seat's own keys."""
         if not _ID.match(owed_id):
             return {"ok": False, "error": "bad_id"}
         return self._placed_call("matter", f"matter-{owed_id}", {"owed_id": owed_id, "number": number, "id": id})

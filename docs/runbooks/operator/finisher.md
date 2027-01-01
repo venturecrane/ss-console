@@ -92,7 +92,7 @@ workspace lists either yet.
   an open take). Never a redo (`redo_of` on its first row), never a task the
   seat's own route is running, holding or has ended. A waiting request is read
   from the last 8 days; an open take is found at any age: the seat's chronology
-  ledger (the `medchron_jobs` read) lists it, the audit read then starts at its
+  ledger (the `medchron_tasks` read) lists it, the audit read then starts at its
   submission, and its kind comes from the take row,
   `workrunner: taken by the firm's workspace (<kind key>)`.
 - **One at a time.** A kind in one of the claim's one-at-a-time groups
@@ -683,7 +683,7 @@ intent written before it is sent and read back by sha256 (receipts in `~/workrun
 the row's delivery is asked once, which sends the one reply. A reply that did not go leaves the row closed:
 run the finish again and it asks the seat for that same reply once more (the seat sends a row's reply at most
 once). Delivered, the row's task is set aside. The seat holds the same rule for every handed request delivery,
-staged or live: before it records one or asks for its reply, root's `tasks.handover_seat deliver` reads back each
+staged or live: before it records one or asks for its reply, root's `tasks.handed_seat deliver` reads back each
 named file by id on the row's matter and confirms its sha256; a file not there at that sha ends the row back to
 SMD, paged, and nothing is recorded or replied (a matter it cannot read refuses and ends nothing).
 
@@ -885,7 +885,7 @@ request" message: the first thing they get is the one reply, with the papers att
 - **The Worker** finds the papers in the file, opens each to see it is the one asked for, and names it under
   `attach` in what it hands back, with the pages where only some were asked for (`operator/document_deliverables/pages/worker.md`).
 - **Before the reply is kept**, the seat is asked whether each paper can go (`operator/document_deliverables/attach.py`, which runs
-  `python -m tasks.handover_seat attach`). It fetches each one again by its id and refuses one that is not on the
+  `python -m tasks.handed_seat attach`). It fetches each one again by its id and refuses one that is not on the
   request's matter, changed since the Worker read it, is not a PDF or a saved email, is locked or carries active
   content, and a set over three papers (a page range counts as one) or 25 MB. Each refusal goes back to the Worker
   once, as one plain sentence; the reply then names each paper left out and its folder.

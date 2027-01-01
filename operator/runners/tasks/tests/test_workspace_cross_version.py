@@ -279,7 +279,8 @@ def test_what_the_workspace_reports_is_kept_and_a_stop_is_handed_back(tmp_path: 
     """The two verbs whose records hold a field with a name before: what a request's runs cost (``work_kind``, and the
     whole report is lost when one run's cannot be read), and a stopped task (``task_id``). Each pair keeps both.
 
-    MUTATION: ``bin/lib/seat_names.HEARD_BEFORE`` empty, or with ``usage-report`` in it."""
+    MUTATION: take ``task_id`` out of what the seat reads of a stopped task (``both_names.FIELDS``), and the older
+    workspace's stop is lost."""
     pair = Pair(tmp_path)
     runs: list[dict[str, Any]] = []
     pair.now(*CASES[case][0])

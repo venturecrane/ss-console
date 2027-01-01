@@ -94,7 +94,7 @@ class Wire:
         return subprocess.CompletedProcess(argv, 0, b"", b"")
 
     def _ask(self, words: list[str]) -> dict[str, Any]:
-        verb, *given = words[words.index("tasks.handover_seat") + 1 :]
+        verb, *given = words[words.index("tasks.handed_seat") + 1 :]
         self.verbs.append(verb)
         if verb == "attach":
             return self.seat.call("handover_attach", **json.loads(self.placed[given[0]]))

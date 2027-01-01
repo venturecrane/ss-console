@@ -21,7 +21,7 @@ import { env } from 'cloudflare:workers'
  *
  * What the seat's runner did this month and for which matters: counts, states,
  * pages, cents, the delivery folder. Read live from the Machine over the
- * runtime-read seam (kind `medchron_jobs`), audited per read, fail-closed.
+ * runtime-read seam (kind `medchron_tasks`), audited per read, fail-closed.
  * Never a document and never a page of text: this is a management surface
  * (ADR 0052). Cents here are the runner's own ledger; the nightly cost plane
  * is the other ledger and lives on the costs page.

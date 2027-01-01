@@ -2,7 +2,7 @@
 
 One read-only seat op, mixed into RealSeat (seat_calls.py) and asked again on a dropped connection like every
 read: ``matter_record`` ``{matter_id}``. It runs as root in the tasks venv on the seat, from the daemon's
-environment exactly as a demand's task takes it (tasks/demand/workspace_task.py ``BINDING``), and answers:
+environment (``ENV`` in the script: the names the seat's own demand work reads), and answers:
 
 - ``record``: the matter record as every kind reads it (tasks/demand/facts.py ``read``: the matter number, the
   clients' names and email addresses, the insurer, the date of loss, the responsible attorney, defense counsel,
@@ -33,14 +33,15 @@ FIELDS = ("matter_number", "client_name", "client_names", "client_emails", "insu
 MISSING = "missing"
 
 RECORD_SCRIPT = """
-import json, sys
-from tasks import workspace_take as wt
-from tasks.demand import facts, firm as firm_mod, workspace_task as wj
+import json, os, sys
+from tasks import daemon, demand_work_kind, hand_delivery, hand_notify, seat_config
+from tasks.demand import facts, firm as firm_mod
 from tasks.seat import open_seat
-from tasks import seat_config
+ENV = (daemon.SOCKET_ENV, seat_config.SLUG_VAR, daemon.RUN_DIR_ENV, demand_work_kind.QUEUE_ENV,
+       demand_work_kind.INPUTS_ENV, *hand_notify.ENV_NAMES)
 matter_id = sys.argv[1]
 fields = sys.argv[2].split(",")
-wt.daemon_env(wj.BINDING)
+os.environ.update(hand_delivery.daemon_env([n for n in ENV if not os.environ.get(n)]))
 got = facts.read(open_seat(seat_config.slug(on_missing="empty")), matter_id)
 record = {k: got.get(k) for k in fields}
 privilege, privilege_error = None, "missing"

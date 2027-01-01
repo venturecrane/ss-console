@@ -107,7 +107,7 @@ def logged_run(log: Callable[[str], None]) -> Callable[..., subprocess.Completed
     return run
 
 
-#: The mark a seat command prints before its one JSON answer (tasks.handover_seat and the scripts seat_calls runs).
+#: The mark a seat command prints before its one JSON answer (tasks.handed_seat and the scripts seat_calls runs).
 SENTINEL = "@@SEAT@@"
 
 
@@ -221,7 +221,7 @@ def error_code(exc: BaseException) -> str:
 #: AFTER the connector ran ends with another cause and stays unproven.
 PUT_UNANSWERED = "nothing placed"
 NOTHING_PLACED = error_code(SeatUnreachable(PUT_UNANSWERED))
-#: A seat command's answer that its broker took nothing: nothing listened on its socket (tasks.handover_seat, as in
+#: A seat command's answer that its broker took nothing: nothing listened on its socket (tasks.handed_seat, as in
 #: the minute after a restart when ssh answers before the broker does). Out of reach, asked again later
 #: (seat_handover ``_handover``; stock_keeper ``NOT_NOW``).
 BROKER_NOT_UP = "broker_unreachable"
