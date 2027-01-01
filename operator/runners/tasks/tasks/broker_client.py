@@ -13,6 +13,12 @@ class BrokerError(RuntimeError):
     pass
 
 
+class BrokerUnanswered(BrokerError):
+    """The broker did not answer: no connection, no reply in time, or a reply that ended before its closing
+    newline and could not be read. Never a refusal or a whole reply, however wrong. A read may be asked again;
+    a write may have landed."""
+
+
 class BrokerClient:
     """The two verbs the daemon speaks: status (does the row exist) and record."""
 
@@ -24,13 +30,16 @@ class BrokerClient:
         try:
             buf = broker_socket.send_frame(self.socket_path, encoded, timeout=self.timeout)
         except OSError as exc:
-            raise BrokerError(f"broker socket: {exc}") from exc
+            raise BrokerUnanswered(f"broker socket: {exc}") from exc
         try:
             resp = json.loads(bytes(buf).decode() or "{}")
         except ValueError as exc:
-            raise BrokerError("broker returned no JSON") from exc
-        if resp.get("ok") is not True:
-            raise BrokerError(f"broker refused: {resp.get('error')}: {resp.get('message')}")
+            whole = buf.endswith(b"\n")
+            raise (BrokerError if whole else BrokerUnanswered)("broker returned no JSON") from exc
+        if resp.get("ok") is not True:  # nothing at all is the broker closing on us, in the words callers read already
+            raise (BrokerError if buf else BrokerUnanswered)(
+                f"broker refused: {resp.get('error')}: {resp.get('message')}"
+            )
         return resp
 
     def status(self, task_id: str) -> dict[str, Any] | None:
