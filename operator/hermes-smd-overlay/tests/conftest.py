@@ -163,7 +163,7 @@ def load_plugin(plugin_name: str) -> ModuleType:
 #: #4977, started by ``test_overlay_fanout.py``, which loads the plugins as Hermes does and not by
 #: ``load_plugin``). So they are held by thread name, whoever loads the plugin and whenever. A test drives a
 #: sweep itself (``_review_once``, ``run_sweep_once``, ``_sweep_lapses_once``).
-HELD_TIMER_THREADS = frozenset({"smd-held-reply-sweeper", "smd-rule-lapse-sweeper"})
+HELD_TIMER_THREADS = frozenset({"smd-held-reply-sweeper", "smd-rule-lapse-sweeper", "smd-learning"})
 HELD: list[str] = []
 
 

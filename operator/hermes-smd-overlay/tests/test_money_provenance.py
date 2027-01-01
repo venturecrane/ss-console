@@ -72,6 +72,53 @@ def test_amounts_that_differ_stay_distinct() -> None:
     assert canon_money("$4,151.50") != canon_money("$41,515.00")
 
 
+@pytest.mark.parametrize(
+    "same",
+    [
+        ("$3 million", "$3,000,000", "$3M", "$3.0 Million", "$3-million", "$3MM", "$3 mil"),
+        ("$40k", "$40,000", "$40 K", "$40 thousand", "$40,000.00", "$40 grand"),
+        ("$1.125 million", "$1,125,000"),
+        ("$3 hundred thousand", "$300,000"),
+        ("$2 billion", "$2bn", "$2,000,000,000"),
+    ],
+)
+def test_a_magnitude_is_part_of_the_figure(same) -> None:
+    """The whole of it is seen, and the amounts are compared as numbers."""
+    for said in same:
+        assert extract_money(f"It is {said} in all.") == [(said, canon_money(same[0]))]
+
+
+@pytest.mark.parametrize(
+    "read, written",
+    [
+        ("$3 million", "$3 billion"),
+        ("$3 million", "$3"),
+        ("$3", "$3 million"),
+        ("$40k", "$40"),
+        ("$40", "$40k"),
+        ("$40k", "$40 million"),
+        ("$1.125 million", "$1.12 million"),
+        ("$3 hundred thousand", "$300"),
+    ],
+)
+def test_one_magnitude_never_licenses_another(read: str, written: str) -> None:
+    reg = ProvenanceRegister()
+    reg.add_read_text(f"The limit is {read}.")
+
+    def passes(figure: str) -> bool:
+        return evaluate(
+            f"The limit is {figure}.", None, "law-firm", allowed_money=reg.money()
+        ).allowed
+
+    assert passes(read)
+    assert not passes(written)
+
+
+@pytest.mark.parametrize("text", ["$40 Main Street", "$40\nM. Reyes", "$40 millionaires", "$40 to"])
+def test_a_word_that_only_starts_like_a_magnitude_is_not_one(text: str) -> None:
+    assert extract_money(text) == [("$40", "40")]
+
+
 @pytest.mark.parametrize("junk", ["$", "$ ", "", "no money here"])
 def test_unparseable_input_yields_no_canonical(junk: str) -> None:
     """An empty canonical never matches an allowed set, so a parse failure
@@ -149,7 +196,8 @@ def test_an_invented_figure_still_blocks_and_is_named() -> None:
     decision = evaluate(body, None, _LAW, allowed_money=reg.money())
     assert not decision.allowed
     assert "specific-dollar-amount" in decision.marker_hits
-    assert "$88,000.00" in decision.reason
+    assert decision.not_found == ("$88,000.00",)
+    assert "$" not in decision.reason, "a reason is stored and logged"
     assert "read this session" in decision.reason
 
 
@@ -161,8 +209,7 @@ def test_one_invented_figure_poisons_a_body_full_of_verified_ones() -> None:
     body = "Specials are $41,515.00 and we demand $88,000.00 to resolve."
     decision = evaluate(body, None, _LAW, allowed_money=reg.money())
     assert not decision.allowed
-    assert "$88,000.00" in decision.reason
-    assert "$41,515.00" not in decision.reason, "the verified figure must not be blamed"
+    assert decision.not_found == ("$88,000.00",), "the verified figure must not be blamed"
 
 
 def test_an_empty_register_changes_nothing() -> None:

@@ -11,9 +11,11 @@ did it once or passed over it. Code checks the reading and acts on it.
 * WHERE EACH GOES. How to work with this person: their own notes (``person_notes.KEEP``). How work is made: the one way
   in for rules (``stated_rules.keep``). Both read it a second time. What the Operator may do, or is to do later, is
   neither a note nor a rule: it is SMD's item, so a promise nobody can keep is seen.
-* A READING THAT FAILED is made once more, and then the email is SMD's item. One item an email, whatever is in it: what
-  it says is kept on the email's row before it is sent, so sent again after a stop it is the same item. One that cannot
-  be written lets the others go first (:data:`OWED_LATER_SECONDS`).
+* A READING THAT FAILED is made once more, and then the email is SMD's item. A try that has only STARTED may still be
+  running, so its email is left alone for :data:`RETRY_SECONDS` from the start of either one, and each try is one
+  pass's (2026-12-31: a second pass filed "could not be read" while the second reading, a good one, was under way).
+  One item an email, whatever is in it: what it says is kept on the email's row before it is sent, so sent again after
+  a stop it is the same item. One that cannot be written lets the others go first (:data:`OWED_LATER_SECONDS`).
 * IT NEVER COSTS A CLIENT THEIR ANSWER. It is paid from learning's own share (``cost_breaker.learning``), and waits when
   that is used. An email that would wait past the week its words are kept is SMD's item instead.
 
@@ -55,7 +57,8 @@ DUE, TRIES, DONE = "after_reply", ("after_reply_1", "after_reply_2"), "after_rep
 OWED = "after_reply_owed"
 #: The most things acted on for one email, each with its own second reading; the rest are in SMD's item.
 ITEMS_MAX = 5
-#: How long before the second try, and how long a turn may go on after its reply before it is read anyway.
+#: How long a started try is given before the next step, and how long a turn may go on after its reply before it is read
+#: anyway.
 RETRY_SECONDS, TURN_SECONDS = 600.0, 900.0
 #: How long an item that could not be written twice waits between tries.
 OWED_LATER_SECONDS = 3600.0
@@ -263,8 +266,10 @@ class _Email:
         return True
 
 
-def _mark(row: dict[str, Any], key: str) -> None:
-    request_index.reading(row["vendor_message_id"], key, time.time())
+def _mark(row: dict[str, Any], key: str) -> bool:
+    """Put this mark on the email's row; whether it is this pass's own, and not one another had put there."""
+    now = time.time()
+    return request_index.reading(row["vendor_message_id"], key, now) == now
 
 
 def _owe(row: dict[str, Any], what: str, now: float) -> bool:
@@ -316,10 +321,13 @@ def _tries(row: dict[str, Any]) -> int:
 def _ready(row: dict[str, Any], now: float, may_read: bool) -> bool:
     if OWED in row["readings"]:
         return now >= _unwritten.get(row["vendor_message_id"], (0, 0.0))[1]
+    tries = _tries(row)
+    if tries and now - row["readings"][TRIES[tries - 1]] < RETRY_SECONDS:
+        return False
     if not may_read:
         return now - row["received_at"] >= UNREAD_MAX_SECONDS
-    if tries := _tries(row):
-        return now - row["readings"][TRIES[tries - 1]] >= (RETRY_SECONDS if tries == 1 else 0)
+    if tries:
+        return True
     sent = row["opening_at"] or row["received_at"]
     return (row["turn_ended_at"] or 0) >= sent or now - sent >= TURN_SECONDS
 
@@ -329,7 +337,8 @@ def _step(
 ) -> None:
     tries, what = _tries(row), "whether they said something that should last could not be read"
     if OWED not in row["readings"] and may_read and tries < len(TRIES):
-        _mark(row, TRIES[tries])
+        if not _mark(row, TRIES[tries]):
+            return
         try:
             what = _read(row, broker, fields)
         except Exception as exc:  # noqa: BLE001 - whatever stopped it, it was not read
