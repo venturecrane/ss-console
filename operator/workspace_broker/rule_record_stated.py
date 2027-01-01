@@ -18,7 +18,11 @@ WHAT CODE CHECKS, before anything is held:
   word in what they wrote there, above anything quoted or forwarded;
 * its reach is allowed (``rule_reach_said``). Something learned is only ever the person's whose document was
   corrected, read from our own delivery of it, and never for every document;
-* a changed document, with nobody saying anything, counts only when a request of the firm's delivered it.
+* a changed document, with nobody saying anything, counts only when a request of the firm's delivered it, the workspace
+  gives the lines it reads the lesson from, and everybody the file names is the client's own
+  (``rule_reach_said.by_staff``): a paper the other side worked on teaches nothing. Its kind is the delivery's;
+* something ``asked`` for in one request alone is the person's whose document that request made, of its kind, and is no
+  rule until it is asked again on another request.
 
 HELD, THEN KEPT. It is held at once, so no email is ever read twice for it, and nobody waits. A second reading, by the
 Operator's own model, says whether ``rule`` is what those words mean; ``rule_kept`` does what it answers. The turn
@@ -57,7 +61,8 @@ logger = logging.getLogger(__name__)
 
 VERB, HELD = "rule_record_stated", "rule_held"
 RULE_MAX, PROOF_MAX, OWN_MAX = 600, 2000, 20_000
-SAID, EDIT = "said", "edit"
+SAID, EDIT, ASKED = rule_kept.SAID, rule_kept.EDIT, rule_kept.ASKED
+CHANGED_MAX = 4000
 NO_EMAIL = {"graph_message_id": "", "internet_message_id": "", "received_at": "", "subject": ""}
 
 
@@ -124,23 +129,65 @@ def _proof(own: str, raw: Any) -> list[str]:
     return pieces
 
 
-def _evidence(request: dict[str, Any], email: dict[str, str]) -> list[dict[str, str]]:
-    """What it was learned from: each a thing ``said`` in this email, of a document we delivered when one is named,
-    or an ``edit`` of one."""
+def _evidence(broker: BrokerContext, request: dict[str, Any], email: dict[str, str]) -> list[dict[str, str]]:
+    """What it was learned from: each a thing ``said`` in this email, of a document we delivered when one is named; an
+    ``edit`` of one, by the client's own people; or a thing ``asked`` for in this email, on the request that answered
+    it. ``request`` is the workspace's own name for the request it was noticed on."""
     raw = request.get("evidence")
     raw = raw if isinstance(raw, list) and raw else [{"kind": SAID}]
     out: list[dict[str, str]] = []
+    outside = False
     for e in raw[: rule_kept.EVIDENCE_MAX]:
-        kind, file = (str(e.get(k) or "").strip() for k in ("kind", "file")) if isinstance(e, dict) else ("", "")
-        if kind == SAID and email["internet_message_id"]:
+        e = e if isinstance(e, dict) else {}
+        kind, file, on = (" ".join(str(e.get(k) or "").split())[:200] for k in ("kind", "file", "request"))
+        if kind in (SAID, ASKED) and email["internet_message_id"] and (kind == SAID or on):
             at = rule_record_verbs.stated_at(email["received_at"])
-            seen = {"kind": SAID, "file": file, "email": email["internet_message_id"], "at": at}
+            seen = {"kind": kind, "file": file, "request": on, "email": email["internet_message_id"], "at": at}
+            seen["file" if kind == ASKED else "request"] = ""
         elif kind == EDIT and file:
-            seen = {"kind": EDIT, "file": file, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+            if not e.get("changed") or not rule_reach_said.by_staff(broker, e.get("by")):
+                outside = True
+                continue
+            seen = {"kind": EDIT, "file": file, "request": on}
+            seen["at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         else:
-            raise NotTheirRule("the evidence is neither something said in this email nor a change to a named document")
+            raise NotTheirRule("the evidence is neither something in this email nor a change to a named document")
         out.append({k: v for k, v in seen.items() if v})
+    if outside and not out:
+        raise NotTheirRule("the document does not show that only the client's own people changed it")
     return out
+
+
+def _only_changed(request: dict[str, Any]) -> bool:
+    """Whether it was learned from changed documents alone: no email says it, so none is read for it."""
+    seen = request.get("evidence")
+    kinds = {e.get("kind") for e in seen if isinstance(e, dict)} if isinstance(seen, list) else set()
+    return request.get("how") == LEARNED and kinds == {EDIT}
+
+
+def _changed(request: dict[str, Any], evidence: list[dict[str, str]]) -> str:
+    """The lines that say what was changed in the documents it was learned from, for the second reading."""
+    files, given = {e["file"] for e in evidence if e["kind"] == EDIT}, request.get("evidence") or ()
+    of = [e.get("changed") for e in given if isinstance(e, dict) and e.get("kind") == EDIT and e.get("file") in files]
+    lines = [" ".join(line.split()) for each in of if isinstance(each, list) for line in map(str, each)]
+    return "\n".join(lines)[:CHANGED_MAX]
+
+
+def _learned_on(broker: BrokerContext, ref: str, declared: Any, evidence: list[dict[str, str]]) -> tuple[str, Any]:
+    """``(whose it is, the kinds it is for)``, each from our own record of what was delivered; the kinds as declared
+    only where the person's words are about a document we made before."""
+    files, kinds = [e["file"] for e in evidence if e.get("file")], {e["kind"] for e in evidence}
+    if ASKED in kinds:
+        [on, *more] = {e["request"] for e in evidence if e["kind"] == ASKED}
+        made = set() if more or files else rule_reach_said.kinds_made(broker, owed_id=on)
+        said = {rule_reach_said._slug(k) for k in declared} if isinstance(declared, list) else set()
+        kind = said if len(said) == 1 and said <= made else made
+        return (rule_reach_said.made_on(broker, ref, on) if len(kind) == 1 and kind != {""} else ""), [*kind]
+    person = rule_reach_said.made_for(broker, ref, files)
+    if kinds == {EDIT}:
+        made = rule_reach_said.kinds_made(broker, files)
+        return (person if len(made) == 1 and made != {""} else ""), [*made]
+    return person, declared
 
 
 def _item(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
@@ -161,16 +208,17 @@ def _item(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
         email, own = rule_record_verbs._evidence(broker, sender, message_id)
     else:
         sender, email, own = "", NO_EMAIL, ""
-    evidence = _evidence(request, email) if how == LEARNED else []
-    said = not evidence or any(e["kind"] == SAID for e in evidence)
+    evidence = _evidence(broker, request, email) if how == LEARNED else []
+    said = not evidence or any(e["kind"] != EDIT for e in evidence)
     if said and not message_id:
         raise NotTheirRule("no email was named")
     proof = _proof(own, request.get("proof")) if said else []
     ref, person = email["internet_message_id"], ""
     if how == LEARNED:
-        person = rule_reach_said.made_for(broker, ref, [e["file"] for e in evidence if e.get("file")])
+        person, kinds = _learned_on(broker, ref, request.get("kinds"), evidence)
         if not person:
-            raise NotTheirRule("no delivery of ours says whose document it was learned on")
+            raise NotTheirRule("no delivery of ours says whose document, of which kind, it was learned on")
+        request = {**request, "kinds": kinds}
         sender = sender or rule_reach_said.email_of(person)
         if not sender:
             raise NotTheirRule("the person whose document it was has no address on record")
@@ -179,6 +227,7 @@ def _item(broker: BrokerContext, request: dict[str, Any]) -> dict[str, Any]:
     payload = {k: str(request.get(k) or "") for k in ("about", "whose", "reader", "matter")}
     payload |= {"key": rule_held.key_of(source, proof or [rule], about_emails), "email": email, "proof": proof}
     payload |= {"own_text": own[:OWN_MAX], "how": how, "evidence": evidence}
+    payload |= {"changed": _changed(request, evidence)}
     payload |= {"after_reply": bool(request.get("after_reply"))}
     item = {"sender": sender, "rule": rule, "payload": payload, "no": ""}
     try:
@@ -273,6 +322,8 @@ def record_verb(
     try:
         if request.get("held") and not root:
             return _waited(broker, request, pid)
+        if root and _only_changed(request):  # it is the person's whose document was changed, whoever wrote what email
+            request = {k: v for k, v in request.items() if k not in ("owed_id", "message_id", "sender")}
         if root and request.get("owed_id") and not request.get("message_id"):
             return _of_a_row(broker, request, pid)
         if root and request.get("message_id"):  # the workspace names the email; the mailbox says who wrote it
@@ -313,7 +364,7 @@ def held_verb(
 
 def _shown(broker: BrokerContext, row: dict[str, Any]) -> dict[str, Any]:
     p = row["payload"]
-    said = {k: p[k] for k in ("proof", "about", "whose", "reader", "matter", "how", "evidence") if p.get(k)}
+    said = {k: p[k] for k in ("proof", "about", "whose", "reader", "matter", "how", "evidence", "changed") if p.get(k)}
     said |= {"held": row["proposal_id"], "rule": row["text"], "kinds": row["subject"]["doc_kinds"]}
     if p["how"] == LEARNED:
         said["whose"] = row["subject"]["attorney"]

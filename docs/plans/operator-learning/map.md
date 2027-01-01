@@ -35,7 +35,7 @@ Never: learning from anyone outside the client; one person's habit applied to an
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- |
 | 1     | What a person says once, a rule or a correction, is kept with its source, shown on that attorney's next work, and marked by the Checker                                                   | running (on the client's seat 2026-12-31)                                   |
 | 2     | Whenever the Operator next works on a matter's document, every rule in force is applied to it, not only the one asked about; an ask that covers several drafts does all of them in one go | running (merged 2026-12-31; the workspace takes it before its next request) |
-| 3     | What the client changed in our drafts, and asks it repeats, are kept after a second instance                                                                                              | not started                                                                 |
+| 3     | What the client changed in our drafts, and asks it repeats, are kept after a second instance                                                                                              | built, not yet on the client's seat                                         |
 
 ## One question for every system
 

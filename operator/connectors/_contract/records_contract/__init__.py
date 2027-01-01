@@ -10,6 +10,7 @@
 * :mod:`records_contract.exhibits`: a chronology's exhibits as the firm names and numbers them.
 * :mod:`records_contract.providers`: which provider a chronology's records file is, by the firm's rules.
 * :mod:`records_contract.file_marks`: no mark of ours inside a Word file a lane files.
+* :mod:`records_contract.changed_since`: what was changed in a paper of ours since we delivered it.
 * :mod:`records_contract.first_copy`: which copy of a client's file a request's work was begun from.
 * :mod:`records_contract.older_names`: what a tool or a broker verb was called before it was renamed.
 * :mod:`records_contract.safe_xml`: an Office part read as XML that expands and fetches nothing.

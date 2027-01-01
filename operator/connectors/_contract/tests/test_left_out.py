@@ -322,6 +322,14 @@ def test_what_an_agent_is_told_stays_under_one_arguments_size_however_much_was_d
     assert documents == 60 or [str(at) in x for at, x in zip(files, told, strict=True)] == [True] * documents
 
 
+def test_a_paper_handed_back_for_each_of_its_folders_is_told_of_once(work: Work) -> None:
+    """FALSIFIER: go entry by entry, and the same places are told once for every folder."""
+    work.laid(paper(*numbered(ITEMS)))
+    work.at.write_bytes(paper(*numbered(KEPT)))
+    files = [{"path": str(work.at), "folder_name": folder} for folder in ("Drafts", "Served", "Work")]
+    assert len(left_out.asks(files, work.home, work.dir)) == 1
+
+
 def test_the_verb_shows_it_all_and_which_lines_of_the_note_it_could_not_read(work: Work) -> None:
     work.laid(paper(*numbered(ITEMS)))
     work.at.write_bytes(paper(*numbered(KEPT)))

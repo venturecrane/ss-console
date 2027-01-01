@@ -158,9 +158,11 @@ def _told(path: str, paper: str, note: Path, lines: list[str]) -> str:
 
 def asks(files: Iterable[dict[str, Any]], home: Path, work: Path) -> list[str]:
     """For each document that owes any, what the Worker is told: the places, and the line that settles each. All of it
-    together stays under ``MOST_BYTES``, shared among them."""
+    together stays under ``MOST_BYTES``, shared among them. One saved in several folders is handed back once for each, and
+    is told of once."""
     note = work / NOTE
-    found = [(str(f.get("path")), *_quietly(f, home, note)) for f in files]
+    each = {(str(f.get("path")), f.get("file_id")): f for f in files}
+    found = [(path, *_quietly(f, home, note)) for (path, _id), f in each.items()]
     owing = [(path, paper, [*rooms, *places]) for path, paper, places, rooms in found if places or rooms]
     out = list[str]()
     for n, (path, paper, lines) in enumerate(owing):
