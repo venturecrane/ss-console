@@ -51,7 +51,7 @@ _PROVENANCE_MARK = "[operator]"
 #   shared/identifier_filter.py:148  _CASE_RE (docket + matter-number shapes)
 #   shared/identifier_filter.py:157  _DATE_RES (numeric, ISO, month-name)
 #   shared/identifier_filter.py:225  _BARE_MATTER_NUMBER_RE (known-number scan)
-#   shared/identifier_filter.py:262  MONEY_RE
+#   shared/identifier_filter.py      MONEY_RE
 #   shared/fabrication_markers.json  "specific-dollar-amount" (\$\s?\d)
 #   shared/citation_filter.py:45     CASE_NAME_RE / CASE_NAME_VERSUS_RE, and
 #   shared/citation_filter.py:91-118 REPORTER_CITE_RE / STATUTE_RE / RULE_RE /
@@ -69,7 +69,11 @@ _MONTHS = (
 
 _MASKED_SHAPES: tuple[re.Pattern[str], ...] = (
     # Money first, so "$1,200.50" masks whole rather than as a bare-digit run.
-    re.compile(r"\$\s*\d[\d,]*(?:\.\d{1,2})?"),
+    re.compile(
+        r"\$\s*\d[\d,]*(?:(?:\.\d+)?(?:[ \t\xa0-]?(?:hundred|thousand|grand|mill?|mm|mn|bn|tn|(?:m|b|tr)illions?|[kmbt])"
+        r"(?![A-Za-z0-9]))+|\.\d{1,2})?",
+        re.IGNORECASE,
+    ),
     re.compile(r"\b\d[\d,]*(?:\.\d{2})?\s?(?:usd|dollars?)\b", re.IGNORECASE),
     # Dates.
     re.compile(r"\b\d{4}-\d{2}-\d{2}(?:T[\d:.]+Z?)?"),
