@@ -41,12 +41,21 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from shared import cost_breaker, matter_file_review, reply_could_not, request_index
+from shared import (
+    cost_breaker,
+    matter_file_review,
+    plugin_loops,
+    reply_could_not,
+    request_index,
+)
 from shared import send_policy as send_policy_mod
 
 from . import held_store as held_store_mod
 
 logger = logging.getLogger(__name__)
+
+#: The one thread the passes run on.
+THREAD_NAME = "smd-held-reply-sweeper"
 
 DEFAULT_SWEEP_INTERVAL_S = 30.0
 
@@ -227,38 +236,17 @@ def _device_metadata(row: held_store_mod.HeldReply) -> dict[str, Any]:
 
 
 def start_sweeper_thread(
-    *,
-    sweep: Callable[[], SweepResult],
-    interval_s: float = DEFAULT_SWEEP_INTERVAL_S,
-    stop_event: threading.Event | None = None,
+    *, sweep: Callable[[], SweepResult], interval_s: float = DEFAULT_SWEEP_INTERVAL_S
 ) -> threading.Thread:
-    """Start the daemon loop. Never raises — a broken sweep degrades to drop.
+    """The process's one held-reply loop, started or taken over (``shared.plugin_loops``).
 
     Started unconditionally at register: whether release is ON is a per-pass
     question (live-read policy), not a boot-time one, so authoring the block
     later must not require a restart.
     """
-    stop = stop_event or threading.Event()
-
-    def _loop() -> None:
-        while not stop.wait(interval_s):
-            try:
-                result = sweep()
-            except Exception as exc:  # noqa: BLE001 — the loop must survive anything
-                logger.warning("hermes-smd-reply: held-reply sweep failed (%s)", exc)
-                continue
-            if result.touched:
-                logger.info(
-                    "hermes-smd-reply: held-reply sweep released=%d expired=%d failed=%d skipped=%d",
-                    result.released,
-                    result.expired,
-                    result.failed,
-                    result.skipped,
-                )
-
-    thread = threading.Thread(target=_loop, name="smd-held-reply-sweeper", daemon=True)
-    thread.start()
-    return thread
+    return plugin_loops.start(
+        THREAD_NAME, sweep, interval_s, label="hermes-smd-reply: held-reply sweep"
+    )
 
 
 __all__ = [
