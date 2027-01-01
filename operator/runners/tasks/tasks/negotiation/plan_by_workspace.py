@@ -6,7 +6,7 @@
     python -m tasks.negotiation.plan_by_workspace --held --ids-only --by workrunner
 
 The first is a run (waiting, or taken by the workspace: ``tasks.workspace_plan``): the slot's new
-offer papers by each matter's cursor, at most ``scan.MAX_DOCS``, and its other new emails to look at (``view.task_view``). The other two
+offer papers by each matter's cursor, at most ``scan.MAX_DOCS``, its other new emails to look at, and the earlier ones nobody ever looked at of the matters it reads (``view.task_view``). The other two
 are for a hold-and-check run ONLY, with no task: exactly the files named, or every file the kind's state
 holds for SMD or keeps new (``held.json``, ``retrying.json``), each with its matter,
 oldest first, no cap (``view.given_view``); the seat's settings come from the broker's root view.
@@ -29,6 +29,9 @@ with ``"resume": true`` and the count of reads kept, so the next try goes on fro
   whole negotiation (``view``); never sent back as read;
 * ``emails``: each other new email to ask the one question of (``look``): ``file_id`` and ``text``, its own text and the
   opening of each attachment; ``emails_waiting``, how many more there are; the answers go back as the record's ``looked``;
+* ``back``: each planned matter's earlier emails nobody ever looked at, whole, with what the look is asked about each, and
+  the short papers saved beside them, each with the answers that put it in front of the readers; ``look_left_micros``, what
+  the day's looks may still cost (both: ``view``'s docstring);
 * ``matters``: each matter's ``number``, ``title``, ``seed``, ``tabs`` (every plaintiff's Negotiation
   Details, tabs and rows numbered from 1) and ``known`` (``other_parties``,
   ``claim_numbers``, ``dates_of_loss`` and ``other_matters``, the client's others, for the readers);

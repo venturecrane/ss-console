@@ -453,12 +453,12 @@ def test_an_acceptance_says_the_amount_it_states(tmp_path, monkeypatch, capsys):
     assert subject(dict(notice)) == "Acceptance, matter 915260"
 
 
-def test_an_email_far_from_any_offer_or_that_is_no_email_is_not_read(tmp_path, monkeypatch, capsys):
+def test_a_file_saved_far_from_any_offer_is_not_read(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
     _save(seat, "o1", "Offer", carrier_email(OFFER, 5))
     _save(seat, "far", "Records request", carrier_email("Please send the records.", 9), 9)
     _save(seat, "next", "Fax cover", carrier_email("Please see the fax.", 6), 6)
-    _save(seat, "scan", "Scan_0042", docx("A bill."), 5, ext=".docx")
+    _save(seat, "scan", "Scan_0042", docx("A bill."), 6, ext=".docx")
     task = seat.submit()
     seat.take(task)
     plan = seat.plan(task, capsys)
