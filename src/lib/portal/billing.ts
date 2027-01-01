@@ -9,7 +9,7 @@
  */
 
 import type { D1Database } from '@cloudflare/workers-types'
-import { isOnlineProduct, productSlugList, type SubscriptionRow } from './product-access'
+import { isOnlineProduct, type SubscriptionRow } from './product-access'
 import type { Tone } from './status'
 import { parseCancelAt } from '../db/subscriptions'
 import { cardProcessingFeeCents } from '../pricing/card-fee'
@@ -34,15 +34,14 @@ export async function getStripeCustomerIdForSubscription(
   entityId: string,
   productSlug: string
 ): Promise<string | null> {
-  const slugs = productSlugList(productSlug)
   const row = await db
     .prepare(
       `SELECT settings_json FROM subscriptions
-        WHERE entity_id = ? AND product_slug IN ${slugs.sql}
+        WHERE entity_id = ? AND product_slug = ?
           AND status IN ('provisioning', 'active', 'paused')
         ORDER BY created_at DESC LIMIT 1`
     )
-    .bind(entityId, ...slugs.binds)
+    .bind(entityId, productSlug)
     .first<{ settings_json: string | null }>()
   return parseStripeCustomerId(row?.settings_json ?? null)
 }

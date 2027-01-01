@@ -155,7 +155,7 @@ describe('POST /api/portal/billing/manage', () => {
   }
 
   it('bounces an unauthenticated request to sign-in and never calls Stripe', async () => {
-    const res = await callRoute({ product_slug: 'hosted-agent' }, { signedIn: false })
+    const res = await callRoute({ product_slug: 'operator-online' }, { signedIn: false })
     expect(res.status).toBe(303)
     expect(res.headers.get('Location')).toBe('/auth/sign-in')
     expect(createBillingPortalSession).not.toHaveBeenCalled()
@@ -170,28 +170,28 @@ describe('POST /api/portal/billing/manage', () => {
 
   it('refuses a member who is not principal', async () => {
     await seedSubscription({
-      slug: 'hosted-agent',
+      slug: 'operator-online',
       settingsJson: JSON.stringify({ stripe_customer_id: 'cus_test_1' }),
     })
-    await seedRole('member', 'hosted-agent')
+    await seedRole('member', 'operator-online')
 
-    const res = await callRoute({ product_slug: 'hosted-agent' })
+    const res = await callRoute({ product_slug: 'operator-online' })
     expect(res.status).toBe(303)
     expect(res.headers.get('Location')).toBe('/portal/products/operator/setup?cs=billing_forbidden')
     expect(createBillingPortalSession).not.toHaveBeenCalled()
   })
 
   it('refuses when there is no subscription at all (no access resolves)', async () => {
-    await seedRole('principal', 'hosted-agent')
-    const res = await callRoute({ product_slug: 'hosted-agent' })
+    await seedRole('principal', 'operator-online')
+    const res = await callRoute({ product_slug: 'operator-online' })
     expect(res.headers.get('Location')).toBe('/portal/products/operator/setup?cs=billing_forbidden')
   })
 
   it('reports billing_unavailable when the subscription has no Stripe customer id', async () => {
-    await seedSubscription({ slug: 'hosted-agent', settingsJson: null })
-    await seedRole('principal', 'hosted-agent')
+    await seedSubscription({ slug: 'operator-online', settingsJson: null })
+    await seedRole('principal', 'operator-online')
 
-    const res = await callRoute({ product_slug: 'hosted-agent' })
+    const res = await callRoute({ product_slug: 'operator-online' })
     expect(res.headers.get('Location')).toBe(
       '/portal/products/operator/setup?cs=billing_unavailable'
     )
@@ -200,12 +200,12 @@ describe('POST /api/portal/billing/manage', () => {
 
   it('happy path: principal + Stripe customer -> 303 to the Stripe portal session', async () => {
     await seedSubscription({
-      slug: 'hosted-agent',
+      slug: 'operator-online',
       settingsJson: JSON.stringify({ stripe_customer_id: 'cus_test_1' }),
     })
-    await seedRole('principal', 'hosted-agent')
+    await seedRole('principal', 'operator-online')
 
-    const res = await callRoute({ product_slug: 'hosted-agent' })
+    const res = await callRoute({ product_slug: 'operator-online' })
     expect(res.status).toBe(303)
     expect(res.headers.get('Location')).toBe('https://billing.stripe.com/p/session_test_123')
     expect(createBillingPortalSession).toHaveBeenCalledWith(
@@ -234,13 +234,13 @@ describe('POST /api/portal/billing/manage', () => {
 
   it('falls back to billing_error when Stripe throws, never a 500', async () => {
     await seedSubscription({
-      slug: 'hosted-agent',
+      slug: 'operator-online',
       settingsJson: JSON.stringify({ stripe_customer_id: 'cus_test_1' }),
     })
-    await seedRole('principal', 'hosted-agent')
+    await seedRole('principal', 'operator-online')
     createBillingPortalSession.mockRejectedValue(new Error('stripe down'))
 
-    const res = await callRoute({ product_slug: 'hosted-agent' })
+    const res = await callRoute({ product_slug: 'operator-online' })
     expect(res.status).toBe(303)
     expect(res.headers.get('Location')).toBe('/portal/products/operator/setup?cs=billing_error')
   })

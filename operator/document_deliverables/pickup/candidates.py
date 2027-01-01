@@ -39,7 +39,7 @@ already holds shows on the seat as RUNNING with a reason that starts
 ``workrunner`` (WORKSPACE_RUNNING) and is offered again, so a run that stopped
 at a safe point (``continue``), on a Machine restart, or waiting on SMD goes on
 at a later tick. Such an OPEN TAKE is found whatever its age: the seat's
-chronology ledger (the ``medchron_jobs`` read) lists it, and the audit read
+chronology ledger (the ``medchron_tasks`` read) lists it, and the audit read
 then starts at its submission (``read_since``), since a wait on SMD can last
 far longer than the usual window. Its kind comes from the take row's kind key,
 ``workrunner: taken by the firm's workspace (<kind key>)``.
@@ -370,7 +370,7 @@ def work_kind_waiting(
 
 def open_takes(entries: Iterable[dict[str, Any]]) -> list[str]:
     """The task ids of chronologies the workspace holds now, of ANY age, from the seat's chronology ledger
-    (the ``medchron_jobs`` read): running with a reason that starts ``workrunner``, and not a redo. A take can
+    (the ``medchron_tasks`` read): running with a reason that starts ``workrunner``, and not a redo. A take can
     wait on SMD for weeks (a page-allowance approval held to the next cycle, or an answer only SMD gives),
     far past the audit read's window; these ids move that window back so the task is still found."""
     out = []
@@ -473,7 +473,7 @@ def _seam_client(slug: str) -> Any:
 
 
 def _seam_takes(slug: str) -> list[str]:
-    page = _seam_client(slug).read_page("medchron_jobs")
+    page = _seam_client(slug).read_page("medchron_tasks")
     return open_takes(e for e in page.get("entries") or [] if isinstance(e, dict))
 
 

@@ -367,15 +367,15 @@ describe('the writers fill the new columns', () => {
 
   it('every heartbeat: counts, zeroes, a field missing, and back to nothing', async () => {
     const beats: Record<string, unknown>[] = [
-      { jobs_running: 3, jobs_queued: 2, scheduler_job_count: 9 },
-      { jobs_running: 0, jobs_queued: 0, scheduler_job_count: 0 },
-      { jobs_running: 4 },
-      { jobs_queued: 5 },
-      { scheduler_job_count: 6 },
-      { jobs_running: 'junk', jobs_queued: -1, scheduler_job_count: 1.5 },
-      { jobs_running: 1, jobs_queued: 1, scheduler_job_count: 1 },
-      { jobs_running: null, jobs_queued: null, scheduler_job_count: null },
-      { jobs_running: 1, jobs_queued: 1, scheduler_job_count: 1 },
+      { tasks_running: 3, tasks_queued: 2, scheduler_routine_count: 9 },
+      { tasks_running: 0, tasks_queued: 0, scheduler_routine_count: 0 },
+      { tasks_running: 4 },
+      { tasks_queued: 5 },
+      { scheduler_routine_count: 6 },
+      { tasks_running: 'junk', tasks_queued: -1, scheduler_routine_count: 1.5 },
+      { tasks_running: 1, tasks_queued: 1, scheduler_routine_count: 1 },
+      { tasks_running: null, tasks_queued: null, scheduler_routine_count: null },
+      { tasks_running: 1, tasks_queued: 1, scheduler_routine_count: 1 },
       {},
     ]
     const stored: unknown[] = []
@@ -397,18 +397,5 @@ describe('the writers fill the new columns', () => {
     expect(stored[1]).toEqual({ tasks_running: 0, tasks_queued: 0, scheduler_routine_count: 0 })
     expect(stored[7]).toEqual(empty)
     expect(stored.at(-1)).toEqual(empty)
-
-    // The same beats in the new names store the same. FALSIFIER: take a name out of RENAMED_FIELDS.
-    const now = {
-      jobs_running: 'tasks_running',
-      jobs_queued: 'tasks_queued',
-      scheduler_job_count: 'scheduler_routine_count',
-    }
-    for (const [i, counts] of beats.entries()) {
-      const said = Object.fromEntries(
-        Object.entries(counts).map(([k, v]) => [now[k as keyof typeof now], v])
-      )
-      expect(await beat(said), `beat ${i}`).toEqual(stored[i])
-    }
   })
 })

@@ -1,6 +1,6 @@
 """Every call this side makes to the seat's own command, taken by that command itself.
 
-``RealSeat`` builds the line; what follows ``tasks.handover_seat`` in it goes to the real ``handover_seat.run``, and that
+``RealSeat`` builds the line; what follows ``tasks.handed_seat`` in it goes to the real ``handed_seat.run``, and that
 one's own answer comes back over the wire. Only the broker behind it and the client's system are invented. A verb, a
 word more or less, or a name in a record that the two sides do not share is red here. Every value is made up.
 """
@@ -56,7 +56,7 @@ class Seat:
         elif "rm" in line:
             self.placed.pop(line[-1]).unlink()
         else:
-            words = line[line.index("tasks.handover_seat") + 1 :]
+            words = line[line.index("tasks.handed_seat") + 1 :]
             self.words.append(words)
             here = [str(self.placed.get(w, w)) for w in words]
             said = handed_seat.run(here, self.broker, lambda: self.sha, lambda: self.matter, lambda: self)

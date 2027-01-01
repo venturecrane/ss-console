@@ -197,15 +197,15 @@ def remaining_by_design(slug: str) -> list[dict]:
 #: that survive a REPROVISION by design, so they are gone only with the volume
 #: (step 06 destroys the app and its volume). Each names the command that purges
 #: one matter while the seat still runs, and the probe that shows it absent.
-#: ``python -m jobs.textcache probe --matter <id>`` exits nonzero while the task
+#: ``python -m tasks.textcache probe --matter <id>`` exits nonzero while the task
 #: kinds' store (the litigation kind's whole-file entries and every kind's paid
 #: page text, wave 5) still names the matter.
 VOLUME_TEXT_STORES: tuple[dict[str, str], ...] = (
     {
         "path": f"{seat_layout.TASKS_DATA}/litigation/textcache/",
         "what": "the document work's store of paid text: whole-file entries and pages/<sha256>/<method>/<page>.json",
-        "purge": "python -m jobs.textcache purge --matter <id>",
-        "probe": "python -m jobs.textcache probe --matter <id>",
+        "purge": "python -m tasks.textcache purge --matter <id>",
+        "probe": "python -m tasks.textcache probe --matter <id>",
     },
     {
         "path": f"{seat_layout.SMOKEBALL_EXTRACT_CACHE}/",
@@ -222,7 +222,7 @@ VOLUME_TEXT_STORES: tuple[dict[str, str], ...] = (
     {
         "path": f"{seat_layout.TASKS_DATA}/negotiation/state/",
         "what": "the negotiation watch's state (file cursors, held rows, offers already handled: amounts, dates)",
-        "purge": "python -m jobs.negotiation.state purge --matter <id>",
+        "purge": "python -m tasks.negotiation.state purge --matter <id>",
         "probe": f"test ! -d {seat_layout.TASKS_DATA}/negotiation/state",
     },
 )

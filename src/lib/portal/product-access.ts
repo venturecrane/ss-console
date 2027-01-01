@@ -23,27 +23,12 @@ import { isClientRole, type ClientRole } from './operator/client-rbac'
  * The product slug of an Operator bought online. It is the same Operator as
  * `operator` (ADR 0100); the slug says how it was bought, and keeps its roles
  * apart from those of a seat SMD set up for the same client.
- *
- * Migration 0160 renamed the rows stored as `hosted-agent`. That value is still
- * read, here and nowhere else spelled out, for a purchase made while 0160 and
- * its Worker went live and for a page left open across it.
  */
 export const ONLINE_PRODUCT_SLUG = 'operator-online'
-const OLD_ONLINE_PRODUCT_SLUG = 'hosted-agent'
-const ONLINE_PRODUCT_SLUGS: readonly string[] = [ONLINE_PRODUCT_SLUG, OLD_ONLINE_PRODUCT_SLUG]
 
 /** Whether a product slug, stored or posted, means an Operator bought online. */
 export function isOnlineProduct(productSlug: string): boolean {
-  return ONLINE_PRODUCT_SLUGS.includes(productSlug)
-}
-
-/**
- * The stored values a product slug is read under, as a SQL list with its
- * binds: `product_slug IN ${list.sql}` then `.bind(..., ...list.binds)`.
- */
-export function productSlugList(productSlug: string): { sql: string; binds: readonly string[] } {
-  const binds = isOnlineProduct(productSlug) ? ONLINE_PRODUCT_SLUGS : [productSlug]
-  return { sql: `(${binds.map(() => '?').join(', ')})`, binds }
+  return productSlug === ONLINE_PRODUCT_SLUG
 }
 
 export interface SubscriptionRow {
@@ -87,14 +72,13 @@ export async function getProductSubscription(
   entityId: string,
   productSlug: string
 ): Promise<SubscriptionRow | null> {
-  const slugs = productSlugList(productSlug)
   return await db
     .prepare(
       `SELECT * FROM subscriptions
-        WHERE entity_id = ? AND product_slug IN ${slugs.sql}
+        WHERE entity_id = ? AND product_slug = ?
           AND status IN ('provisioning', 'active', 'paused')`
     )
-    .bind(entityId, ...slugs.binds)
+    .bind(entityId, productSlug)
     .first<SubscriptionRow>()
 }
 
@@ -153,15 +137,14 @@ export async function listProductRoles(
   entityId: string,
   productSlug: string
 ): Promise<ClientRole[]> {
-  const slugs = productSlugList(productSlug)
   const result = await db
     .prepare(
       `SELECT role FROM product_roles
-        WHERE user_id = ? AND entity_id = ? AND product_slug IN ${slugs.sql}
+        WHERE user_id = ? AND entity_id = ? AND product_slug = ?
           AND revoked_at IS NULL
         ORDER BY granted_at ASC`
     )
-    .bind(userId, entityId, ...slugs.binds)
+    .bind(userId, entityId, productSlug)
     .all<{ role: string }>()
   return (result.results ?? []).map((r) => r.role).filter(isClientRole)
 }

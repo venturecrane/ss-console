@@ -772,13 +772,13 @@ def test_the_seat_tells_settings_that_fail_from_none_set_and_needs_no_papers(
     import sys
 
     from document_deliverables.support.seat_matter_record import RECORD_SCRIPT
-    from tasks import seat, workspace_take
+    from tasks import hand_delivery, seat
     from tasks.demand import facts
 
     if text is not None:
         (tmp_path / "demand-firm.yaml").write_text(text)
     monkeypatch.setenv("TASKS_DEMAND_INPUTS", str(tmp_path))
-    monkeypatch.setattr(workspace_take, "daemon_env", lambda _b: None)
+    monkeypatch.setattr(hand_delivery, "daemon_env", lambda _names: {})
     monkeypatch.setattr(seat, "open_seat", lambda _s: None)
     monkeypatch.setattr(facts, "read", lambda _s, _m: {})
     monkeypatch.setattr(sys, "argv", ["-c", "m-1", "matter_number"])

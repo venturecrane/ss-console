@@ -60,14 +60,14 @@ TASK_QUERIES = {
     # casefile_jobs: a kind of work since removed from the code whose table stays on the A&P seat (its last task
     # is from 2026-10-28). Read, so every digest stops printing it as NOT READ.
     "casefile_jobs": "select * from casefile_jobs",
-    "demand_jobs": "select * from demand_jobs",
-    "drafting_jobs": "select * from drafting_jobs",
-    "library_setup_jobs": "select * from library_setup_jobs",
-    "litigation_jobs": "select * from litigation_jobs",
-    "medchron_jobs": "select * from medchron_jobs",
-    "negotiation_jobs": "select * from negotiation_jobs",
-    "note_jobs": "select * from note_jobs",
-    "records_jobs": "select * from records_jobs",
+    "demand_tasks": "select * from demand_tasks",
+    "drafting_tasks": "select * from drafting_tasks",
+    "library_setup_tasks": "select * from library_setup_tasks",
+    "litigation_tasks": "select * from litigation_tasks",
+    "medchron_tasks": "select * from medchron_tasks",
+    "negotiation_tasks": "select * from negotiation_tasks",
+    "note_tasks": "select * from note_tasks",
+    "records_tasks": "select * from records_tasks",
 }
 
 
@@ -151,18 +151,17 @@ def replies_for(con, row, cols):
 
 
 def notes_for(audit, row):
-    """The SMD notes that answered this request (note_jobs.request_ref is the request's vendor_message_id).
+    """The SMD notes that answered this request (note_tasks.request_ref is the request's vendor_message_id).
     A request answered by hand goes out as an SMD note, which the replies table never records, so without
     this the digest printed NONE YET for requests that had been answered (2026-12-16: all 13 that day)."""
     if audit is None or not row["vendor_message_id"]:
         return []
     try:
-        # A view too: a release that renames the table leaves one under the old name.
-        held = audit.execute("select 1 from sqlite_master where type in ('table', 'view') and name = 'note_jobs'")
+        held = audit.execute("select 1 from sqlite_master where type in ('table', 'view') and name='note_tasks'")
         if held.fetchone() is None:
             return []
         return audit.execute(
-            "select * from note_jobs where request_ref=? order by created_at", (row["vendor_message_id"],)
+            "select * from note_tasks where request_ref=? order by created_at", (row["vendor_message_id"],)
         ).fetchall()
     except sqlite3.Error:
         return []
@@ -171,26 +170,18 @@ def notes_for(audit, row):
 #: The handed request rows that hold an email, as its request or as one added to it (the envelope's ``also``). A
 #: row names an email by its RFC id or by its mailbox id, by what opened it, so both of the request's are tried
 #: (the seat matches the same way: shared/handed_cards.py ``holder_of``, workspace_broker/task_intake.py ``_holds``).
-#: The table of what each handed request was delivered with, by the name a renamed seat gives it, then the older one.
-#: Where a seat has both, one is a view of the other. operator/bin/lib/seat_names.py has the pair (this script runs
-#: alone on a seat and cannot import it); a test holds this to it.
-HANDED_TABLES = ("handed_deliveries", "handover_deliveries")
-_HANDED_SQL = (
+HANDED_SQL = (
     "select o.created_at, o.taker, o.closed_at, o.closed_why, d.delivered_at, d.reply_sent_at, d.text "
-    "from smd_owed o left join %s d on d.owed_id = o.id "
+    "from smd_owed o left join handed_deliveries d on d.owed_id = o.id "
     "where o.reason != '' and (o.request_ref in (:rfc, :mailbox) or o.request_graph_id in (:rfc, :mailbox) "
     "or exists (select 1 from json_each(o.envelope_json, '$.also') a "
     "where json_extract(a.value, '$.request_ref') in (:rfc, :mailbox))) order by o.created_at"
 )
 
 
-#: One whole query for each name: a table's name cannot be a bound parameter.
-HANDED_SQL = {name: _HANDED_SQL % name for name in HANDED_TABLES}
-
-
 def handed_for(audit, row):
     """What became of a request handed to the workspace, one line each. Its reply is recorded with its
-    delivery (handover_deliveries), never in the replies table, so without this every handed request read
+    delivery (handed_deliveries), never in the replies table, so without this every handed request read
     NONE YET however it ended (2026-12-28). A lookup that could not be made says so: it is not NONE YET."""
     if audit is None:
         return ["Reply:   could not look at the handed requests (no %s)" % AUDIT_DB]
@@ -199,10 +190,7 @@ def handed_for(audit, row):
     try:
         if "smd_owed" not in [r[0] for r in audit.execute("select name from sqlite_master where type='table'")]:
             return []  # this Operator has never handed anything over
-        held = [r[0] for r in audit.execute("select name from sqlite_master where type in ('table', 'view')")]
-        # With neither, the older name is asked for all the same: the answer then says what is missing.
-        table = next((t for t in HANDED_TABLES if t in held), HANDED_TABLES[-1])
-        found = audit.execute(HANDED_SQL[table], ids).fetchall()
+        found = audit.execute(HANDED_SQL, ids).fetchall()
     except sqlite3.Error as exc:
         return ["Reply:   could not look at the handed requests (%s)" % exc]
     lines = []
@@ -259,7 +247,7 @@ def print_requests(con, start, end, audit=None):
 
 
 def task_line(table, row, cols):
-    parts = [table.replace("_jobs", "")]
+    parts = [table.rsplit("_", 1)[0]]
     for k in TASK_FIELDS:
         if k in cols and row[k] not in (None, ""):
             parts.append("%s=%s" % (k, row[k]))
@@ -277,9 +265,10 @@ def print_tasks(audit, start, end):
         return
     tables = [
         r[0]
-        # A view too: a release that renames these tables leaves one under each old name.
+        # A view too: an Operator put back to the release before keeps its tables and has these as views.
         for r in audit.execute(
-            "select name from sqlite_master where type in ('table', 'view') and name like '%_jobs' order by 1"
+            "select name from sqlite_master where type in ('table', 'view') "
+            "and (name like '%\\_tasks' escape '\\' or name='casefile_jobs') order by 1"
         )
     ]
     lines, attention = [], 0

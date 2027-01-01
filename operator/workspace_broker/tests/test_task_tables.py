@@ -175,7 +175,7 @@ def test_the_daily_list_of_requests_reads_the_same_rows_after_a_rename(db, capsy
         digest.print_tasks(db, noon - 60, noon + 60)
         said.append(capsys.readouterr().out)
     assert said[0] == said[1]
-    assert "TASKS CREATED OR UPDATED THAT DAY: 0" not in said[0]
+    assert "THAT DAY: 0 (" not in said[0]
     assert "NOT READ" not in said[0]
 
 

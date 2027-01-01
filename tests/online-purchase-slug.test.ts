@@ -1,15 +1,14 @@
 /**
- * An Operator bought online is stored as `operator-online`, and until every row
- * is renamed as `hosted-agent` (portal/product-access.ts). Whichever value a
- * row holds, every person gets the same answer from every door.
+ * An Operator bought online is stored as `operator-online`, and every person
+ * gets their own answer from every door.
  *
  * Real migrated schema, real handlers and routes. Faked: the email sender,
- * Stripe's network and Clerk's session. The expected answers are written out,
- * so the `hosted-agent` cases also run unchanged against the code before the
- * rename.
+ * Stripe's network and Clerk's session. The expected answers are written out.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { D1Database } from '@cloudflare/workers-types'
+import { discoverNumericMigrations, runMigrations } from '@venturecrane/crane-test-harness'
+import { resolve } from 'node:path'
 import { ORG_ID } from '../src/lib/constants'
 import {
   adminSession,
@@ -46,7 +45,7 @@ import { POST as activate } from '../src/pages/api/admin/operator/intake/[id]/ac
 const ENT = 'ent-1'
 const SECRET = 'whsec_test'
 const SETUP = '/portal/products/operator/setup'
-const STORED = ['operator-online', 'hosted-agent'] as const
+const SLUG = 'operator-online'
 const PEOPLE = ['buyer', 'staff', 'administrator', 'nobody'] as const
 type Person = (typeof PEOPLE)[number]
 
@@ -93,14 +92,14 @@ async function seedSeat(): Promise<void> {
   await seedRole('administrator', 'operator', 'principal')
 }
 
-/** A purchase already on record, stored under `slug`. */
-async function seedPurchase(slug: string): Promise<void> {
+/** A purchase already on record. */
+async function seedPurchase(): Promise<void> {
   await run(
     `INSERT INTO subscriptions (id, org_id, entity_id, product_slug, status, stripe_subscription_id, settings_json)
      VALUES ('sub-online', ?, ?, ?, 'provisioning', 'sub_stripe_online', '{"stripe_customer_id":"cus_card"}')`,
     ORG_ID,
     ENT,
-    slug
+    SLUG
   )
   await run(
     `INSERT INTO operator_onboarding_intake (id, org_id, entity_id, subscription_id)
@@ -108,7 +107,7 @@ async function seedPurchase(slug: string): Promise<void> {
     ORG_ID,
     ENT
   )
-  await seedRole('buyer', slug, 'principal')
+  await seedRole('buyer', SLUG, 'principal')
 }
 
 function locals(person: Person): App.Locals {
@@ -149,7 +148,7 @@ async function answers(person: Person) {
     setupState: (await resolveOperatorSetupState(db, ENT, `u-${person}`)).surfaceState,
     seat: (await seat(['principal', 'staff'])).kind,
     seatAdmin: (await seat(['principal'])).kind,
-    manageOnline: await post(manageBilling, person, { product_slug: 'hosted-agent' }),
+    manageOnline: await post(manageBilling, person, { product_slug: SLUG }),
     manageSeat: await post(manageBilling, person, {
       product_slug: 'operator',
       instance: 'the-firm',
@@ -234,13 +233,6 @@ async function buyOnline(): Promise<number> {
   return res.status
 }
 
-/** Rewrite what the webhook stored to `slug`, as the migration will. */
-async function store(slug: string): Promise<void> {
-  await run('UPDATE subscriptions SET product_slug = ? WHERE instance_slug IS NULL', slug)
-  await run("UPDATE product_roles SET product_slug = ? WHERE user_id = 'u-buyer'", slug)
-  await run('UPDATE stripe_checkout_orders SET product_slug = ?', slug)
-}
-
 const snapshot = async () => ({
   subscriptions: await rows('SELECT * FROM subscriptions'),
   roles: await rows('SELECT * FROM product_roles'),
@@ -279,25 +271,23 @@ beforeEach(async () => {
 
 afterEach(() => vi.unstubAllGlobals())
 
-describe.each(STORED)('stored as %s', (slug) => {
+describe('an Operator bought online', () => {
   describe('at a client that also has a seat', () => {
     it.each(PEOPLE)('%s, for a purchase already on record', async (person) => {
       await seedSeat()
-      await seedPurchase(slug)
+      await seedPurchase()
       expect(await answers(person)).toEqual(EXPECTED[person])
     })
 
     it.each(PEOPLE)('%s, for a new purchase', async (person) => {
       await seedSeat()
       expect(await buyOnline()).toBe(200)
-      await store(slug)
       expect(await answers(person)).toEqual(EXPECTED[person])
     })
   })
 
   it('a replayed purchase changes nothing, even when its order was not marked processed', async () => {
     await buyOnline()
-    await store(slug)
     const before = await snapshot()
     const mail = sent.length
     expect(await buyOnline()).toBe(200)
@@ -309,7 +299,7 @@ describe.each(STORED)('stored as %s', (slug) => {
   })
 
   it('stays provisioning through its first paid invoice', async () => {
-    await seedPurchase(slug)
+    await seedPurchase()
     const res = await handleRetainerInvoicePaid(db, undefined, 'sub_stripe_online', {
       id: 'in_first',
       amount_due: 7900,
@@ -324,7 +314,7 @@ describe.each(STORED)('stored as %s', (slug) => {
   })
 
   it('sends a returning buyer to setup, and the go-live email to the buyer', async () => {
-    await seedPurchase(slug)
+    await seedPurchase()
     const entry = await checkoutEntry({ locals: locals('buyer') } as unknown as Parameters<
       typeof checkoutEntry
     >[0])
@@ -343,7 +333,7 @@ describe.each(STORED)('stored as %s', (slug) => {
 
   it('is the Operator bought online, not a seat, in the portal and in admin billing', async () => {
     await seedSeat()
-    await seedPurchase(slug)
+    await seedPurchase()
     const offerings = await resolvePortalOfferings(db, ORG_ID, ENT)
     expect(offerings.boughtOnline?.id).toBe('sub-online')
     expect(offerings.operators.map((o) => o.slug)).toEqual(['the-firm'])
@@ -353,15 +343,29 @@ describe.each(STORED)('stored as %s', (slug) => {
   })
 })
 
-it.each(STORED)(
-  'the billing door takes the new posted value for a row stored as %s',
-  async (slug) => {
-    await seedPurchase(slug)
-    expect(await post(manageBilling, 'buyer', { product_slug: 'operator-online' })).toBe(
-      'https://stripe.test/cus_card'
-    )
-  }
-)
+it('the billing door takes the posted value', async () => {
+  await seedPurchase()
+  expect(await post(manageBilling, 'buyer', { product_slug: 'operator-online' })).toBe(
+    'https://stripe.test/cus_card'
+  )
+})
+
+// FALSIFIER: merge the Worker without 0162 and a row left by the first move opens nothing.
+it('a purchase still stored under the retired name opens its pages once 0162 has run', async () => {
+  const retired = 'hosted-agent'
+  await seedPurchase()
+  await run('UPDATE subscriptions SET product_slug = ?', retired)
+  await run('UPDATE product_roles SET product_slug = ?', retired)
+  expect((await answers('buyer')).setup).not.toBe(EXPECTED.buyer.setup)
+  const again = discoverNumericMigrations(resolve(__dirname, '../migrations')).filter((f) =>
+    f.endsWith('0162_online_product_slug_again.sql')
+  )
+  expect(again).toHaveLength(1)
+  await runMigrations(db, { files: again })
+  const buyer = await answers('buyer')
+  expect(buyer.setup).toBe(EXPECTED.buyer.setup)
+  expect(buyer.manageOnline).toBe(EXPECTED.buyer.manageOnline)
+})
 
 it('the welcome email links the setup page once, from the address the route builds', async () => {
   expect(await buyOnline()).toBe(200)

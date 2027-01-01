@@ -1,5 +1,5 @@
 """The seat's side of a lead's endings, in one place: the shapes the Operator takes them in (plan step 1, the seat's
-``workspace_broker/handed_settle.py`` and ``runners/tasks/tasks/handover_seat.py``; change them here only).
+``workspace_broker/handed_settle.py`` and ``runners/tasks/tasks/handed_seat.py``; change them here only).
 
 * ``SUPPORTS``: the key on every ``handover_row`` answer listing what the seat takes. A missing key means none:
   an older seat. :func:`supports` reads it; the finish files nothing until the seat takes ``message``.

@@ -35,7 +35,7 @@ r.execute("create table requests (vendor_message_id text primary key, internet_m
 r.execute("create table replies (sent_message_id text primary key, in_reply_to text, sent_at real not null, opening text, text text)")
 a = sqlite3.connect(os.path.join(d, 'audit.db'))
 a.execute("create table audit_log (ts text, action_type text, actor text, metadata text)")
-a.execute("create table medchron_jobs (id text, state text, matter_id text, cents integer, created_at text, updated_at text)")
+a.execute("create table medchron_tasks (id text, state text, matter_id text, cents integer, created_at text, updated_at text)")
 `
 
 function run(day: string, env: Record<string, string> = {}) {
@@ -69,7 +69,7 @@ describe('requests_digest.py (the read on the seat)', () => {
 r.execute("insert into requests values ('v1','i1',?, 'pat@firm.example','Chronology please',null,null,'t1',null,'Please update the chronology.',null)", (${noon('2026-11-09')},))
 r.execute("insert into replies values ('s1','v1',?, 'On it', 'The update is under way.')", (${noon('2026-11-09')} + 120,))
 r.execute("insert into replies values ('s2','t1',?, 'Done', 'The chronology was updated.')", (${noon('2026-11-09')} + 7200,))
-a.execute("insert into medchron_jobs values ('J1','held','M-1',2463,'2026-11-09T19:02:00+00:00','2026-11-09T20:00:00+00:00')")
+a.execute("insert into medchron_tasks values ('J1','held','M-1',2463,'2026-11-09T19:02:00+00:00','2026-11-09T20:00:00+00:00')")
 r.commit(); a.commit()`)
     const got = run('2026-11-09')
     expect(got.status).toBe(0)
@@ -91,11 +91,11 @@ r.commit()`)
 
   it('shows the SMD note that answered a request by hand, and NONE YET only where no note names it', () => {
     seed(`${SCHEMA}
-a.execute("create table note_jobs (id text, created_at text, requester text, request_ref text, text text, state text, reply_sent_at text)")
+a.execute("create table note_tasks (id text, created_at text, requester text, request_ref text, text text, state text, reply_sent_at text)")
 r.execute("insert into requests values ('vA','iA',?, 'pat@firm.example','Fix the exhibit',null,null,'tA',null,'Please fix it.',null)", (${noon('2026-12-16')},))
 r.execute("insert into requests values ('vB','iB',?, 'lee@firm.example','A checklist',null,null,'tB',null,'Make a list.',null)", (${noon('2026-12-16')} + 60,))
-a.execute("insert into note_jobs values ('N1','2026-12-16T20:04:00Z','pat@firm.example','vA','Pat, the exhibit is corrected.','delivered','2026-12-16T20:05:00Z')")
-a.execute("insert into note_jobs values ('N2','2026-12-16T20:06:00Z','lee@firm.example','vZ','Lee, about another email.','delivered','2026-12-16T20:07:00Z')")
+a.execute("insert into note_tasks values ('N1','2026-12-16T20:04:00Z','pat@firm.example','vA','Pat, the exhibit is corrected.','delivered','2026-12-16T20:05:00Z')")
+a.execute("insert into note_tasks values ('N2','2026-12-16T20:06:00Z','lee@firm.example','vZ','Lee, about another email.','delivered','2026-12-16T20:07:00Z')")
 r.commit(); a.commit()`)
     const got = run('2026-12-16')
     expect(got.status).toBe(0)
@@ -217,9 +217,9 @@ r.commit()`)
 
   it('names a table of a kind of work it does not know instead of skipping it', () => {
     seed(`${SCHEMA}
-a.execute("create table brandnew_jobs (id text, state text, created_at text)")
+a.execute("create table brandnew_tasks (id text, state text, created_at text)")
 a.commit()`)
-    expect(run('2026-11-10').stdout).toMatch(/NOT READ: kind table\(s\).*brandnew_jobs/)
+    expect(run('2026-11-10').stdout).toMatch(/NOT READ: kind table\(s\).*brandnew_tasks/)
   })
 
   it('names each held reply, its reason word, and when the same request was answered, even a day later', () => {
@@ -269,8 +269,7 @@ a.commit()`)
     ]
     expect(created.length).toBeGreaterThan(5)
     const source = fs.readFileSync(digest, 'utf8')
-    // The digest reads a seat on either version, so it asks by the name both have.
-    for (const table of created.map((name) => name!.replace(/_tasks$/, '_jobs'))) {
+    for (const table of created) {
       expect(source, `${table} missing from JOB_QUERIES`).toContain(
         `"${table}": "select * from ${table}"`
       )

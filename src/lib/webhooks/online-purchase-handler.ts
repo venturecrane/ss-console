@@ -27,11 +27,7 @@ import { ORG_ID } from '../constants'
 import { EMAIL_IDENTITY_PREDICATE, normalizeEmail } from '../identity/email'
 import { createEntity } from '../db/entities'
 import { createOnboardingIntake } from '../db/onboarding-intake'
-import {
-  getProductSubscription,
-  ONLINE_PRODUCT_SLUG,
-  productSlugList,
-} from '../portal/product-access'
+import { getProductSubscription, ONLINE_PRODUCT_SLUG } from '../portal/product-access'
 import { isOnlinePurchaseSession } from '../stripe/online-purchase-wire'
 import { sendEmail } from '../email/resend'
 import {
@@ -182,13 +178,12 @@ async function ensurePrincipalRole(
   userId: string,
   entityId: string
 ): Promise<void> {
-  const slugs = productSlugList(ONLINE_PRODUCT_SLUG)
   const existingRole = await db
     .prepare(
-      `SELECT id FROM product_roles WHERE user_id = ? AND entity_id = ? AND product_slug IN ${slugs.sql}
+      `SELECT id FROM product_roles WHERE user_id = ? AND entity_id = ? AND product_slug = ?
          AND revoked_at IS NULL`
     )
-    .bind(userId, entityId, ...slugs.binds)
+    .bind(userId, entityId, ONLINE_PRODUCT_SLUG)
     .first<{ id: string }>()
   if (existingRole) return
   await db

@@ -12,19 +12,21 @@ import pytest
 from document_deliverables.support.seat_matter_record import RECORD_SCRIPT
 from test_demand_deliver_by_smd import GATEWAY_PID, AGENT_UID, _MatterSeat, _envelope, seat  # noqa: F401 - pytest finds the imported fixture by name
 
-from tasks import demand_work_kind, workspace_take
+from tasks import demand_work_kind
 from tasks.demand import deliver_by_smd as dbs, workspace_task
 from tasks.hand_delivery import Refused
 
 
-def test_the_matter_record_script_a_workspace_sends_finds_every_name_it_imports() -> None:
-    """The script is text, so no import check sees it. FALSIFIER: remove the module, and the workspace reads no
-    matter's record and holds back every saved email."""
-    imports = [n for n in ast.parse(RECORD_SCRIPT).body if isinstance(n, (ast.Import, ast.ImportFrom))]
+def test_the_matter_record_script_a_workspace_sends_finds_every_name_it_uses() -> None:
+    """The script is text, so no import check sees it. FALSIFIER: remove a module it imports or rename a setting it
+    lists, and the workspace reads no matter's record and holds back every saved email."""
+    head = [n for n in ast.parse(RECORD_SCRIPT).body if isinstance(n, (ast.Import, ast.ImportFrom))]
+    head += [
+        n for n in ast.parse(RECORD_SCRIPT).body if isinstance(n, ast.Assign) and ast.unparse(n.targets[0]) == "ENV"
+    ]
     names: dict[str, object] = {}
-    exec(compile(ast.Module(body=imports, type_ignores=[]), "RECORD_SCRIPT", "exec"), names)  # noqa: S102 - our own script's import lines
-    assert names["wj"] is workspace_task and isinstance(workspace_task.BINDING, workspace_take.Binding)
-    assert demand_work_kind.INPUTS_ENV in workspace_task.BINDING.env
+    exec(compile(ast.Module(body=head, type_ignores=[]), "RECORD_SCRIPT", "exec"), names)  # noqa: S102 - our own script's first lines
+    assert names["ENV"] == workspace_task.BINDING.env and demand_work_kind.INPUTS_ENV in workspace_task.BINDING.env
 
 
 def test_a_delivery_by_the_workspaces_name_is_refused(seat) -> None:

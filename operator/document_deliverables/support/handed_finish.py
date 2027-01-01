@@ -29,7 +29,7 @@ work ``handover``, after a person has checked the staged result.
 6. The record the finish sends is kept (``<home>/finish/record-sent.json``) before the seat's delivery is asked,
    once, which records it, closes the row and sends the Operator's one reply. A reply that did not go leaves the
    row closed and the record kept: run the finish again and it asks the seat once more with that same record.
-   The seat's delivery of a row already delivered asks for the reply again (tasks/handover_seat.py ``_deliver``),
+   The seat's delivery of a row already delivered asks for the reply again (tasks/handed_seat.py ``_deliver``),
    and the reply is sent once per row (``handed_deliveries.reply_sent_at``), so it can never go twice.
 7. Delivered: the row's home is marked delivered and its waiting task set aside.
 """

@@ -1,7 +1,7 @@
 """The calls that carry the firm's answer to a task's one fixed question from the seat (mixed into seat_calls
 ``RealSeat``).
 
-Each is root's ``python -m tasks.handover_seat`` on the seat (runners/tasks/tasks/handover_seat.py), one broker
+Each is root's ``python -m tasks.handed_seat`` on the seat (runners/tasks/tasks/handed_seat.py), one broker
 verb of workspace_broker/firm_answer.py, with the broker's socket named from the seat's layout:
 
 - ``answer_thread``: every message received in the request's thread after the question was asked (``since``),
@@ -46,7 +46,7 @@ class AnswerOps:
     layout: dict[str, str]
 
     def _answers(self, *args: str) -> dict[str, Any]:
-        argv = ["env", self.broker_env(), self.layout["TASKS_PYTHON"], "-m", "tasks.handover_seat", *args]  # type: ignore[attr-defined]
+        argv = ["env", self.broker_env(), self.layout["TASKS_PYTHON"], "-m", "tasks.handed_seat", *args]  # type: ignore[attr-defined]
         done = self._root(argv)  # type: ignore[attr-defined]
         try:
             return self._payload(done.stdout)  # type: ignore[attr-defined]

@@ -161,8 +161,8 @@ describe('fleet-release fields through the heartbeat ingest', () => {
     image_ref: 'registry.fly.io/hermes-fleet:rel-1',
     skills_version: 'sk-1',
     config_digest: 'sha256:aa',
-    jobs_running: 2,
-    jobs_queued: 0,
+    tasks_running: 2,
+    tasks_queued: 0,
     wakes_pending: 1,
   }
 
@@ -179,21 +179,7 @@ describe('fleet-release fields through the heartbeat ingest', () => {
 
   it('stores every reported value', async () => {
     expect(await post(full)).toBe(200)
-    const { jobs_running, jobs_queued, ...same } = full
-    expect(await row()).toEqual({ ...same, tasks_running: jobs_running, tasks_queued: jobs_queued })
-  })
-
-  it('reads the task counts by either name, the new one first when a beat has both', async () => {
-    const counts = async (beat: Record<string, unknown>) => {
-      expect(await post(beat)).toBe(200)
-      const r = await row()
-      return [r?.tasks_running, r?.tasks_queued]
-    }
-    expect(await counts({ jobs_running: 2, jobs_queued: 7 })).toEqual([2, 7])
-    expect(await counts({ tasks_running: 3, tasks_queued: 0 })).toEqual([3, 0])
-    expect(await counts({ tasks_running: 0, jobs_running: 9, jobs_queued: 4 })).toEqual([0, 4])
-    // The new name wins even when unreadable: unknown, never the old count.
-    expect(await counts({ tasks_running: 'junk', jobs_running: 9 })).toEqual([null, null])
+    expect(await row()).toEqual(full)
   })
 
   it('an absent key overwrites to NULL (no stale image ref or task count survives)', async () => {
@@ -204,7 +190,7 @@ describe('fleet-release fields through the heartbeat ingest', () => {
 
   it('a partial beat stores what it reported and NULL for the rest', async () => {
     await post(full)
-    await post({ image_ref: 'registry.fly.io/hermes-fleet:rel-2', jobs_running: 0 })
+    await post({ image_ref: 'registry.fly.io/hermes-fleet:rel-2', tasks_running: 0 })
     expect(await row()).toEqual({
       ...NULL_ROW,
       image_ref: 'registry.fly.io/hermes-fleet:rel-2',
@@ -214,7 +200,7 @@ describe('fleet-release fields through the heartbeat ingest', () => {
 
   it('NEGATIVE CONTROL: junk stores NULL rather than holding the old value', async () => {
     await post(full)
-    await post({ ...full, jobs_running: -5, image_ref: 'bad\u0000ref' })
+    await post({ ...full, tasks_running: -5, image_ref: 'bad\u0000ref' })
     const r = await row()
     expect(r?.tasks_running).toBeNull()
     expect(r?.image_ref).toBeNull()

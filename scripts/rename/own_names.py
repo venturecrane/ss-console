@@ -543,8 +543,6 @@ def moves(tree: Tree, paths: list[str]) -> dict[str, str]:
 
 #: A module that is only another by the name before, for what still says that one.
 STAND_INS = {"operator/runners/tasks/tasks/handover_seat.py": "operator/runners/tasks/tasks/handed_seat.py"}
-#: What a program released later than the one it calls still says: the seat's stand-in answers it (slice F).
-STILL_SAID = {"operator/document_deliverables/": ("tasks.handover_seat",)}
 
 
 def follow(text: str, went: dict[str, str]) -> str:
@@ -626,12 +624,7 @@ def run(root: Path, apply: bool) -> list[str]:
         if path in tree.files:
             done = programs(done, tree)
         if not AS_WRITTEN.search(path) and path not in tree.held:
-            still = next((said for at, said in STILL_SAID.items() if path.startswith(at)), ())
-            for n, said in enumerate(still):
-                done = done.replace(said, f"\0{n}\0")
             done = follow(done, went)
-            for n, said in enumerate(still):
-                done = done.replace(f"\0{n}\0", said)
         if speaks(path, tree):
             done, left = spoken(done, tree.meanings.get(path, (set(), set())), {**fields, **asks}, says)
             both += [f"{path}:{line}: said a name both ways" for line in left]

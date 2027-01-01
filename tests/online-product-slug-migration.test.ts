@@ -1,5 +1,5 @@
 /**
- * Migration 0160: an Operator bought online is stored as `operator-online`.
+ * Migration 0160, and 0162 which repeats it: an Operator bought online is stored as `operator-online`.
  *
  * The faults this guards: a table left on the old value, a client's other
  * Operator renamed with it, and a rollback that does not give every row back.
@@ -18,6 +18,7 @@ import { ORG_ID } from '../src/lib/constants'
 const ALL = discoverNumericMigrations(path.resolve(__dirname, '../migrations'))
 const numberOf = (file: string) => Number(path.basename(file).slice(0, 4))
 const THIS = ALL.filter((f) => numberOf(f) === 160)
+const AGAIN = ALL.filter((f) => numberOf(f) === 162)
 const DOWN = path.resolve(__dirname, '../migrations/rollbacks/0160_online_product_slug_down.sql')
 const TABLES = ['subscriptions', 'product_roles', 'stripe_checkout_orders'] as const
 
@@ -100,6 +101,17 @@ const AFTER = {
 }
 
 describe('migration 0160', () => {
+  it('0162 gives the new value to a purchase stored under the old one after 0160 ran', async () => {
+    await runMigrations(db, { files: THIS })
+    for (const t of TABLES) {
+      await run(`UPDATE ${t} SET product_slug = 'hosted-agent' WHERE product_slug <> 'operator'`)
+    }
+    expect(await slugs()).toEqual(BEFORE)
+    expect(AGAIN).toHaveLength(1)
+    await runMigrations(db, { files: AGAIN })
+    expect(await slugs()).toEqual(AFTER)
+  })
+
   it('covers every table that stores a product slug', async () => {
     expect(await tablesWithSlug()).toEqual([...TABLES].sort())
   })
