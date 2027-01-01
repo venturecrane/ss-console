@@ -353,7 +353,9 @@ before `b1075258c` (#5105): the workspace's code runs `tasks.handed_seat` there
 have, so no handed request could be taken or returned. Nothing refuses it for you.
 
 The release that drops the older names (#5130) goes the other way round: the
-workspace takes #5129 first, then the Operator takes the image. An older workspace
+workspace takes #5129 first, then the Operator takes the image. The Operator's
+skills must be `314038175` (#5064) or newer before it takes that image: older ones
+call its tools by names the image does not have. An older workspace
 asks a chronology's facts by a broker name that image does not have. From then on
 the workspace does not go back to a commit before #5129. Nothing refuses it for you.
 
@@ -967,7 +969,7 @@ image stops carrying those moves it says so in the same place (`reads_from`), an
 a release, a rollback or a `provision-customer.sh --build` that would take a seat
 straight from the older names to it is refused. The refusal names the release to
 take first. Start the seat on its own image, release that one to it with
-`--only` (and `--past-hold` when it is held), then release as usual. No image says it yet.
+`--only` (and `--past-hold` when it is held), then release as usual. The image of #5130 is the first that says it.
 
 **Putting a seat back by hand on an image from before 2026-12-31.** Put the
 skills back first, then the image: the older image does not have the tools the
