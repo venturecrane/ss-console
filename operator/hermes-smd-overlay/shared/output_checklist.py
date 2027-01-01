@@ -234,9 +234,7 @@ _FRAGMENT_LEN = 40
 #: mediation brief's DELIVER reply to the requesting attorney said "The job
 #: searched his reports" and "The job's source for this is the complaint"). The
 #: firm asked for a brief and reads about the brief, the file and the record,
-#: never about our work as a job, a pipeline, a model or a lane. The drafting
-#: runner's review refuses the same class in the attorney notes
-#: (ss-console ``tasks/drafting/review.py`` check 9).
+#: never about our work as a job, a pipeline, a model or a lane.
 #:
 #: NARROW BY DESIGN. "job" and "lane" are ordinary words in a personal injury
 #: file: "unable to return to the job", "the job site", "his job was full time",

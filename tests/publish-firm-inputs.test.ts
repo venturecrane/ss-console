@@ -11,9 +11,8 @@
  *  - refused inputs publish nothing (no sync, no cp up);
  *  - a key outside vaults/<slug>/<kind>/[A-Za-z0-9._/-]+ refuses the whole
  *    publish, while a file the kind of work's filters drop is never judged;
- *  - drafting takes pinned inputs missing from the checkout out of R2 BEFORE
- *    the --delete sync (a publisher that skipped it would delete the firm's
- *    exemplars);
+ *  - a pinned input missing from the checkout is refused, never copied back
+ *    out of storage (a firm's documents live in its Document Library);
  *  - a read-back that differs from what was published exits 3;
  *  - a runner with no validator for the kind of work exits 4, never 1.
  *
@@ -302,33 +301,15 @@ describe.skipIf(!hasUv())('publish-firm-inputs.sh', () => {
     }
   })
 
-  it('drafting backfills pinned inputs from R2 before the --delete sync', () => {
+  it('a pinned drafting input missing from the checkout is refused, even when storage still holds it', () => {
     const s = scene('drafting', {
       'drafting-firm.yaml': 'inputs:\n  exemplars/brief-1.docx: abc\n',
     })
     mkdirSync(join(s.bucket, 'vaults/acme/drafting/exemplars'), { recursive: true })
-    writeFileSync(join(s.bucket, 'vaults/acme/drafting/exemplars/brief-1.docx'), 'exemplar bytes')
-    const r = publish(s, 'drafting')
-    expect(r.code).toBe(0)
-    const backfill = r.aws.findIndex((l) =>
-      l.startsWith('s3 cp s3://cfg/vaults/acme/drafting/exemplars/brief-1.docx')
-    )
-    const sync = r.aws.findIndex((l) => l.startsWith('s3 sync'))
-    expect(backfill).toBeGreaterThan(-1)
-    expect(sync).toBeGreaterThan(backfill)
-    expect(r.aws[sync]).toContain('--delete')
-    // The exemplar survives the delete-sync: it was in the synced tree.
-    expect(
-      readFileSync(join(s.bucket, 'vaults/acme/drafting/exemplars/brief-1.docx'), 'utf8')
-    ).toBe('exemplar bytes')
-    expect(r.out).toContain('publishing 2 file(s)')
-  })
-
-  it('a pinned drafting input in neither the checkout nor R2 is refused, and nothing is written', () => {
-    const s = scene('drafting', { 'drafting-firm.yaml': 'inputs:\n  exemplars/gone.docx: abc\n' })
+    writeFileSync(join(s.bucket, 'vaults/acme/drafting/exemplars/brief-1.docx'), 'old bytes')
     const r = publish(s, 'drafting')
     expect(r.code).toBe(1)
-    expect(r.out).toContain('in neither the checkout nor R2')
+    expect(r.aws.some((l) => l.includes('brief-1.docx'))).toBe(false)
     expect(writes(r.aws)).toEqual([])
   })
 

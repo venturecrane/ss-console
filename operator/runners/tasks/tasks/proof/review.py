@@ -1,7 +1,7 @@
 """The independent pre-delivery review, lane-agnostic: findings, the model call,
 the record, the hold and the release.
 
-Generalized from ``drafting/review.py`` (the 2026-10-12 2030.050 lesson) so
+Generalized from the drafting task's own review (the 2026-10-12 2030.050 lesson; removed 2026-12-31) so
 every lane that hands prose or legal judgement to a firm reviews it the same
 way. A lane supplies three things: its code findings (``checks`` plus its own),
 its adversarial prompt, and the material (sources and the output as it would be

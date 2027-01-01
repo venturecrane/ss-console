@@ -18,7 +18,7 @@ from pathlib import Path
 import pytest
 from drafting_testkit import ScriptedClient, standard_docs
 from tasks.drafting import firm as firm_mod
-from tasks.drafting import pleading, render, review, sets
+from tasks.drafting import pleading, render, sets
 from jobs_testkit import PRICING, make_pdf
 
 CHECKER = Path(__file__).resolve().parents[3] / "templates" / "drafting" / "drafting_gate_check.py"
@@ -142,55 +142,7 @@ def test_a_pleading_request_is_read_from_the_words(text, wants):
     assert pleading.wants_pleading(text) is wants
 
 
-# ---- the review of the corrected 2026-10-12 run: assembly and wording defects -------------
-
-
-def _clean_paper() -> str:
-    return one_set("Requests for Admission").split("=== ATTORNEY NOTES")[0] + "\n# PROOF OF SERVICE\n\nServed.\n"
-
-
-def test_a_second_document_that_landed_in_the_notes_is_must_fix():
-    """(a) Documents 2 and 3 were split into the notes file after the first
-    notes marker, with no proof of service."""
-    leaked = (
-        "## REQUEST BASIS\n\nNone.\n\n=== DOCUMENT 2 OF 3: REQUESTS FOR PRODUCTION ===\n\n"
-        "REQUEST FOR PRODUCTION NO. 1\n\nAll DOCUMENTS.\n\nREQUEST FOR PRODUCTION NO. 2\n\nAll photos.\n"
-    )
-    found = review.code_findings("discovery_set", [_paper(_clean_paper())], "draft RFAs", "", {}, True, notes_md=leaked)
-    assert any(f.grade == review.MUST and f.check == "5 assembly" for f in found), found
-
-
-def test_three_requested_sets_with_one_document_is_must_fix():
-    found = review.code_findings("discovery_set", [_paper(_clean_paper())], REQUEST, "", {}, True)
-    missing = [f for f in found if f.check == "2 the sets asked for"]
-    assert {f.finding.split("asks for ")[1].split(";")[0] for f in missing} == {
-        "Requests for Production",
-        "Special Interrogatories",
-    }
-
-
-def test_the_systems_vocabulary_in_the_notes_is_must_fix():
-    """(b) "Under the job rule, code counts the interrogatories"."""
-    found = review.code_findings(
-        "discovery_set",
-        [_paper(_clean_paper())],
-        "draft RFAs",
-        "",
-        {},
-        True,
-        notes_md="Under the job rule, code counts the interrogatories.",
-    )
-    assert any(f.check == "9 notes wording" and f.grade == review.MUST for f in found)
-
-
-def test_a_marker_standing_as_a_request_is_must_fix():
-    """(d) A bare NOT IN RECORD marker left as a numbered request."""
-    text = _clean_paper().replace(
-        "REQUEST FOR ADMISSION NO. 2\n\nAdmit that YOU owned the PREMISES.",
-        "REQUEST FOR ADMISSION NO. 2\n\n{{NOT IN RECORD: the date, not in the file}}",
-    )
-    found = review.code_findings("discovery_set", [_paper(text)], "draft RFAs", "", {}, True)
-    assert any("is a marker, not a request" in f.finding and f.grade == review.MUST for f in found), found
+# ---- wording and assembly defects ------------------------------------------------------------
 
 
 def test_a_backticked_slot_renders_without_its_backticks(tmp_path):
@@ -202,43 +154,6 @@ def test_a_backticked_slot_renders_without_its_backticks(tmp_path):
     path, _ = render.render(md, "memo", tmp_path / "x.docx", firm_data()["format"])
     text = format_check.doc_text(_docx(path))
     assert "`" not in text and "{{FILL: date of service | at service}}" in text
-
-
-def test_the_notes_prompt_and_the_review_prompt_carry_the_three_wording_rules():
-    """(b), (c), (e): the model-written notes never use the system's
-    vocabulary, adopt a fact the request states, and run each request in the
-    direction its words run; the review grades each of those MUST-FIX."""
-    # The notes model writes rows only, checked by code (grounding.py); no prose reaches the notes.
-    for phrase in ("Write no prose", "adopted as stated", "Never call a draft"):
-        assert phrase in review.NOTES_PROMPT
-    for phrase in ("on either reading", "opposite direction", "CONSISTENCY ACROSS THE DOCUMENTS"):
-        assert phrase in review.REVIEW_PROMPT
-
-
-def test_a_must_fix_without_a_citation_is_graded_should_fix():
-    rows = review._rows("| MUST-FIX | 2 request | Something seems off. |  |\nVERDICT: 0 MUST-FIX")
-    assert [f.grade for f in rows] == [review.SHOULD]
-
-
-# ---- the code checks, directly ----------------------------------------------------------------
-
-
-def _paper(text: str, paper: str = "plain") -> review.Paper:
-    return review.Paper("", "Discovery Set", text, paper)
-
-
-def test_a_declaration_over_exactly_35_is_must_fix():
-    class F:
-        def attachment(self, k):
-            from drafting_testkit import DECL, POS
-
-            return {"decl_2030_050": DECL, "pos": POS}[k]
-
-    body = one_set("Special Interrogatories", 35).split("=== ATTORNEY NOTES")[0]
-    decl = render._fill_decl(F().attachment("decl_2030_050"), render.decl_decision(body, ""), body)
-    planted = body + "\n\n" + decl + "\n\n" + F().attachment("pos")
-    found = review.code_findings("discovery_set", [_paper(planted)], "draft special interrogatories", "", {}, True)
-    assert any(f.grade == review.MUST and "2030.050" in f.check for f in found), found
 
 
 def test_lower_case_defined_terms_are_capitalized_outside_quotations():

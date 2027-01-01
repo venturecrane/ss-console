@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from test_drafting_served_find import DEF, srog
 
-from tasks.drafting import review, served
+from tasks.drafting import asked, served
 
 SROG = "special_interrogatories"
 
@@ -26,23 +26,21 @@ SROG = "special_interrogatories"
 # ---- the trigger -----------------------------------------------------------------------------
 
 
-# ---- the review counts the subset -----------------------------------------------------------
+# ---- the check counts the subset -----------------------------------------------------------
 
 
-def _paper(numbers: list[int]) -> review.Paper:
-    body = "\n".join(f"SPECIAL INTERROGATORY NO. {n}:\nState example fact {n}.\nRESPONSE TO SPECIAL INTERROGATORY "
+def _paper(numbers: list[int]) -> str:
+    return "\n".join(f"SPECIAL INTERROGATORY NO. {n}:\nState example fact {n}.\nRESPONSE TO SPECIAL INTERROGATORY "
                      f"NO. {n}:\nAnswer {n}." for n in numbers)  # fmt: skip
-    return review.Paper("set-1", "Amended Responses", body, "plain")
 
 
-def test_the_review_accepts_exactly_the_challenged_subset():
+def test_the_check_accepts_exactly_the_challenged_subset():
     s = served.ServedSet(SROG, 1, DEF, "Gamma Example", 9, "\n".join(srog(9)[1:2]), "operator")
     plan = [{"key": "set-1", "variant": SROG, "label": "Amended", "served": 0, "numbers": ["4", "7", "8", "9"]}]
-    m = served.review_map([s], plan)
-    assert review.response_findings([_paper([4, 7, 8, 9])], m) == []
-    found = review.response_findings([_paper([4, 7, 8])], m)
-    assert found and "no response to number 9" in found[0].finding
-    assert review.response_findings([_paper([4, 5, 7, 8, 9])], m)
+    unit = served.review_map([s], plan)["set-1"]
+    assert asked.gaps(_paper([4, 7, 8, 9]), unit) == asked.Gaps((), ())
+    assert asked.problems(_paper([4, 7, 8]), unit) == ["no response to asked number 9"]
+    assert asked.gaps(_paper([4, 5, 7, 8, 9]), unit) == asked.Gaps((), ("5",))
 
 
 # ---- the memo ---------------------------------------------------------------------------------

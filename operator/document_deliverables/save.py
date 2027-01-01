@@ -1,5 +1,4 @@
-"""The finished work saved on its matter, each file once: a new file in its folder, or a new version of the
-client's own file.
+"""The finished work saved on its matter, each file once: new in its folder, or a new version of the client's own.
 
 One rule for each thing that must never happen:
   saved twice     a receipt is on the disk before every send and every folder made. One that got no answer is looked for
@@ -23,10 +22,9 @@ from tasks.filing import full_name
 from tasks.proof.readback import READBACK_PAUSE_SECONDS, READBACK_TRIES
 from records_contract import first_copy
 
-from document_deliverables.plumbing import NOTHING_SENT, Seat, later, ops
+from document_deliverables.plumbing import NOTHING_SENT, Answer, Seat, later, ops
 from document_deliverables.plumbing.thread import whole
 
-Answer = dict[str, Any]
 SAVES, PLAN, SENT = "saves", "saves/plan.json", "saves/record-sent.json"
 #: Sent, and not seen on the matter yet: looked for again later (its first words are what the Coordinator goes by).
 NOT_SHOWN = "seat_error_not_read_back"
@@ -87,32 +85,26 @@ def save_all(home: Path, seat: Seat, plan: Answer) -> list[Answer]:
     All are looked at before the first is sent, so no set is left half saved for something that could be seen."""
     files = [{"matter_id": plan.get("matter_id"), **f} for f in plan["files"]]  # one for all: a plan kept before tasks
     if not began(home):
-        for f in files:
-            if f["file_id"]:
-                _unchanged(home, seat, f["matter_id"], f, files)
+        for f in (f for f in files if f["file_id"]):
+            _unchanged(home, seat, f["matter_id"], f, files)
         for matter in dict.fromkeys(f["matter_id"] for f in files if not f["file_id"]):
             got = asked(ops.matter_folders(seat, matter_id=matter))
             for f in (f for f in files if not f["file_id"] and f["matter_id"] == matter):
                 _find(got, _parts(f["folder_name"]))
-    ids = _new_files(home, seat, {n: f for n, f in enumerate(files) if not f["file_id"]})
-    for n, f in ((n, f) for n, f in enumerate(files) if f["file_id"]):  # last: a copy asked for beside one is not it
-        ids[n] = _new_version(home, seat, f["matter_id"], f, receipt(home, f"file-{n}"))
+    ids = _new_files(home, seat, {n: f for n, f in enumerate(files) if not f["file_id"]})  # before a version is a copy
+    ids |= {n: _new_version(home, seat, f, receipt(home, f"file-{n}")) for n, f in enumerate(files) if f["file_id"]}
     return [{"file_id": ids[n], **{k: f[k] for k in ("name", "bytes", "sha256", "task", "attorney", "person") if k in f}}
             | ({"revises": ids[n]} if f["file_id"] else {}) for n, f in enumerate(files)]  # fmt: skip
 
 
 def as_they_are(seat: Seat, plan: Answer, done: list[Answer]) -> None:
-    """Each saved file named by the bytes the client has now: somebody may have worked on it since it was seen, and the
-    seat ends a request whose reply names bytes that are not there."""
+    """Each saved file named by the bytes the client has now, as the seat ends a request whose reply names any others."""
     for f, said in zip(plan["files"], done, strict=True):
         with tempfile.TemporaryDirectory() as came:
             at = {"matter_id": f.get("matter_id") or plan.get("matter_id"), "files": {said["file_id"]: "now"}}
             got = ops.pull_files(seat, **at, dest=came, partial=True)
             if got["ok"] and said["file_id"] in got["sha256"]:
                 said |= {"sha256": got["sha256"][said["file_id"]], "bytes": (Path(came) / "now").stat().st_size}
-
-
-# -- a new version of the client's file --------------------------------------------------------------------------------
 
 
 def _unchanged(home: Path, seat: Seat, matter: str, f: Answer, files: list[Answer]) -> Answer:
@@ -130,8 +122,8 @@ def _unchanged(home: Path, seat: Seat, matter: str, f: Answer, files: list[Answe
     raise Stop("client_changed_the_file", FETCH_AGAIN)
 
 
-def _new_version(home: Path, seat: Seat, matter: str, f: Answer, at: Path) -> str:
-    fid, held = f["file_id"], load(at)
+def _new_version(home: Path, seat: Seat, f: Answer, at: Path) -> str:
+    matter, fid, held = f["matter_id"], f["file_id"], load(at)
     if held.get("seen"):  # proven once: what the client makes of it since is theirs
         return fid
     where = {} if held else _unchanged(home, seat, matter, f, [f])  # a change after this look is refused by the seat
@@ -147,8 +139,7 @@ def _new_version(home: Path, seat: Seat, matter: str, f: Answer, at: Path) -> st
         if not got["ok"]:  # over, with no answer: only then does the receipt name the version it was for
             keep(at, {"file_id": fid, "version": where["version"]})
     for n in range(READBACK_TRIES):  # a new version can show the old bytes for minutes: waited for
-        if n:
-            time.sleep(READBACK_PAUSE_SECONDS)
+        time.sleep(READBACK_PAUSE_SECONDS if n else 0)
         got = ops.read_sha(seat, matter_id=matter, file_id=fid)
         if got.get("error") != "not_readable" and asked(got)["sha256"] == f["sha256"]:
             keep(at, {"file_id": fid, "seen": True})
@@ -156,41 +147,55 @@ def _new_version(home: Path, seat: Seat, matter: str, f: Answer, at: Path) -> st
     raise Stop(NOT_SHOWN)
 
 
-# -- a new file, and its folder ----------------------------------------------------------------------------------------
-
-
 def _new_files(home: Path, seat: Seat, files: dict[int, Answer]) -> dict[int, str]:
-    """Each new file's id. A send does not say it, so it is found by its name or size, and its bytes. All are sent, then
-    all are looked for: one look reads the whole list of the matter, which takes long on a large one."""
-    at = {n: receipt(home, f"file-{n}") for n in files}
-    held, folders = {n: load(at[n]) for n in files}, dict[Any, str]()
-    first = {(f["matter_id"], f["sha256"]): n for n, f in reversed(files.items())}  # the same bytes twice are one file
-    _look(seat, {n: f for n, f in files.items() if not held[n]}, held, at)
-    for n, f in ((n, files[n]) for n in sorted(first.values()) if not held[n]):
-        to = (f["matter_id"], f["folder_name"])
-        folders[to] = folders.get(to) or folder_for(home, seat, f["matter_id"], f["folder_name"])
-        keep(at[n], {"file_id": ""})
-        where = {"folder_id": folders[to], "folder_name": f["folder_name"], "name": f["name"]}
-        _once(at[n], ops.send_file(seat, matter_id=f["matter_id"], path=f["path"], **where))
-    for n in range(READBACK_TRIES):
-        time.sleep(READBACK_PAUSE_SECONDS if n else 0)
-        _look(seat, files, held, at)
-        if all(h.get("file_id") for h in held.values()):
-            return {n: str(h["file_id"]) for n, h in held.items()}
+    """Each new file's id, found in its folder by its bytes, as a send does not say it: all are sent first, for one look
+    reads the matter's whole list. A file is its matter, folder and bytes (``spot``): in two folders it is two files."""
+    made, new = dict[Any, str](), list(files.values())
+    for n, f in files.items():
+        to, at = (f["matter_id"], f["folder_name"]), receipt(home, f"file-{n}")
+        made[to] = (held := load(at)).get("folder_id") or made.get(to) or folder_for(home, seat, *to)
+        f |= {"at": at, "held": held, "spot": (f["matter_id"], made[to], f["sha256"])}
+    _told_one_id(seat, new)
+    for n in range(READBACK_TRIES + 1):  # the first look is before the sends
+        time.sleep(READBACK_PAUSE_SECONDS if n > 1 else 0)
+        _look(seat, new)
+        if all(f["held"].get("file_id") for f in new):
+            return {n: str(f["held"]["file_id"]) for n, f in files.items()}
+        for f in new:
+            if not any(same["held"] for same in new if same["spot"] == f["spot"]):
+                where = {"folder_id": f["spot"][1], "folder_name": f["folder_name"], "name": f["name"]}
+                f["held"] = {"file_id": "", "folder_id": f["spot"][1]}
+                keep(f["at"], f["held"])
+                _once(f["at"], ops.send_file(seat, matter_id=f["matter_id"], path=f["path"], **where))
     raise Stop(NOT_SHOWN)
 
 
-def _look(seat: Seat, files: dict[int, Answer], held: dict[int, Answer], at: dict[int, Path]) -> None:
-    """The receipt of each file not seen yet whose bytes are on its matter, in any folder of it, told its id."""
-    todo = [(n, f) for n, f in files.items() if not held[n].get("file_id")]
-    for matter in dict.fromkeys(f["matter_id"] for _n, f in todo):
-        rows = asked(ops.matter_listing(seat, matter_id=matter))["files"]
-        for n, f in (t for t in todo if t[1]["matter_id"] == matter):
-            for row in (r for r in rows if full_name(r) == f["name"] or r["size"] == f["bytes"]):
+def _told_one_id(seat: Seat, new: list[Answer]) -> None:
+    """The release before told files of the same bytes one id, whatever their folders. It is that of the folder the file
+    is in, or, moved out of them all since, of the first, which was the one sent. The others are still to be sent."""
+    for fid in {f["held"].get("file_id") for f in new} - {None, ""}:
+        its = [f for f in new if f["held"].get("file_id") == fid]
+        if len({f["spot"] for f in its}) > 1:
+            got = ops.read_sha(seat, matter_id=its[0]["matter_id"], file_id=fid)
+            now = got.get("error") != "not_readable" and asked(got)["folder_id"]
+            whose = next((f["spot"] for f in its if f["spot"][1] == now), its[0]["spot"])
+            for f in its:
+                f["held"] = f["held"] if f["spot"] == whose else {}
+
+
+def _look(seat: Seat, new: list[Answer]) -> None:
+    """The receipt of each file not seen yet whose bytes are in its folder, told its id: never one of another's."""
+    todo = [f for f in new if not f["held"].get("file_id")]
+    rows = {m: asked(ops.matter_listing(seat, matter_id=m))["files"] for m in {f["matter_id"] for f in todo}}
+    for f in todo:
+        matter, folder, sha256 = f["spot"]
+        others = {o["held"].get("file_id") for o in new if o["spot"] != f["spot"]}
+        for row in (r for r in rows[matter] if r["folderId"] == folder and str(r["id"]) not in others):
+            if full_name(row) == f["name"] or row["size"] == f["bytes"]:
                 got = ops.read_sha(seat, matter_id=matter, file_id=str(row["id"]))
-                if got.get("error") != "not_readable" and asked(got)["sha256"] == f["sha256"]:
-                    held[n] = {"file_id": str(row["id"])}
-                    keep(at[n], held[n])
+                if got.get("error") != "not_readable" and asked(got)["sha256"] == sha256:
+                    f["held"] = {"file_id": str(row["id"]), "folder_id": folder}
+                    keep(f["at"], f["held"])
                     break
 
 
@@ -231,13 +236,10 @@ def folder_for(home: Path, seat: Seat, matter: str, name: str) -> str:
     """The id of the matter's folder of this name or path, made when there is none. One whose making was not answered is
     waited for in the matter's own list, and never made again: that would be a second folder."""
     for n in range(READBACK_TRIES):
-        if n:
-            time.sleep(READBACK_PAUSE_SECONDS)
+        time.sleep(READBACK_PAUSE_SECONDS if n else 0)
         folder, missing = _find(asked(ops.matter_folders(seat, matter_id=matter)), _parts(name))
-        for part in missing:
-            folder = _made(home, seat, matter, folder, part)
-            if not folder:
-                break
+        while missing and (folder := _made(home, seat, matter, folder, missing[0])):
+            missing = missing[1:]
         if folder:
             return folder
     raise Stop("seat_error_folder_not_seen")
@@ -251,6 +253,5 @@ def _made(home: Path, seat: Seat, matter: str, parent: str, name: str) -> str:
         keep(at, held := {"name": name, "folder_id": ""})
         got = ops.make_folder(seat, matter_id=matter, name=name, parent_id=parent)
         _once(at, got)
-        if got["ok"]:
-            keep(at, held := {**held, "folder_id": got["folder_id"]})
+        keep(at, held := {**held, "folder_id": got.get("folder_id") or ""})
     return str(held["folder_id"])

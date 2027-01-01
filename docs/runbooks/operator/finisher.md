@@ -529,8 +529,8 @@ cd ~/dev/ss-console/operator && PYTHONPATH=$PWD:$PWD/runners/tasks runners/tasks
   nothing to read (`NOT CHECKED`): look at those yourself. Nothing is saved unless it is the very file the check passed.
   It makes the same paid read of the facts as the older command below.
 - Where the request asks for a chronology and the result brings none from the measured run, the result is refused
-  (`chronology_not_measured`) unless `left` says what was not made. The same bytes twice for one matter are refused
-  (`same_document_twice`).
+  (`chronology_not_measured`) unless `left` says what was not made. The same bytes twice for one folder of a
+  matter are refused (`same_document_twice`); the same paper for several folders is saved to each.
 - `save` with no result goes on with a save that was cut short (`save_begun_go_on_without_a_result`,
   `seat_error_...`, `reply_failed`): it sends nothing twice, checks nothing and makes no paid read. A save the system
   itself began was never checked here, and is said to be `NOT CHECKED`. Before anything was saved it refuses

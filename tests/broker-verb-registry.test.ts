@@ -89,7 +89,7 @@ const EXPECTED_VERBS = [
   'config_write_append',
   'correction_propose',
   // The demand task's request edge (demand_verbs.py): submit gateway-or-root,
-  // reads open to the agent, record and resume root only.
+  // reads open to the agent, record root only.
   // Proven delivery (delivery_proof.py): the runner daemon's alert row and its
   // read of a task's bound replies, root only.
   'delivery_proof_alert',
@@ -98,7 +98,6 @@ const EXPECTED_VERBS = [
   'demand_allowance',
   'demand_task_record',
   'demand_task_rerun',
-  'demand_task_resume',
   'demand_task_status',
   'demand_task_submit',
   // The drafting task's request edge (drafting_verbs.py): the demand gates
