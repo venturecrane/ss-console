@@ -34,6 +34,7 @@ FITTING = {
     "fetch": ["file-1"],
     "read": ["file-1", "1"],
     "save": ["file-1", "1", "/nowhere"],
+    "left": ["/nowhere"],
 }
 SECRET = "Zebra-umbrella"
 
