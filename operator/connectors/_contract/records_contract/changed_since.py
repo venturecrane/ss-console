@@ -114,6 +114,9 @@ def _shown(home: Path, owed_id: str, rule: dict[str, Any]) -> dict[str, Any] | b
             by = json.loads(_by(home, fid).read_text(encoding="utf-8"))
             e |= {"request": owed_id, "changed": lines, "by": by}
         seen.append(e)
+    if any(e["kind"] == "said" for e in seen):
+        # a correction in words is kept on those alone; a seat of an earlier release refuses one with an ask beside it
+        seen = [e for e in seen if e["kind"] != "asked"]
     if {e["kind"] for e in seen} == {"edit"}:
         # the seat's own record says whose and of which kind; one of an earlier release, given a kind, would hold it
         # and ask nobody who made the change

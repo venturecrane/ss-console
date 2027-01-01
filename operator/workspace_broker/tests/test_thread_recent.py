@@ -235,13 +235,14 @@ def test_a_request_received_before_the_window_still_yields_its_ref(monkeypatch: 
         def _mail_path(self, *parts: str) -> str:
             return "/me/" + "/".join(parts)
 
+    mine = {"from": {"emailAddress": {"address": rb.ADMIN}}, "conversationId": "C1"}
     rows = [
-        {"internetMessageId": "<req@x>", "conversationId": "C1", "receivedDateTime": "2026-11-17T15:00:00Z"},
-        {"internetMessageId": "<new@x>", "conversationId": "C1", "receivedDateTime": "2026-12-03T15:00:00Z"},
-        {"internetMessageId": "<else@x>", "conversationId": "C2", "receivedDateTime": "2026-12-03T16:00:00Z"},
+        {**mine, "internetMessageId": "<req@x>", "receivedDateTime": "2026-11-17T15:00:00Z"},
+        {**mine, "internetMessageId": "<new@x>", "receivedDateTime": "2026-12-03T15:00:00Z"},
+        {**mine, "internetMessageId": "<else@x>", "conversationId": "C2", "receivedDateTime": "2026-12-03T16:00:00Z"},
     ]
     monkeypatch.setattr(thread_recent.msgraph_lookup, "_read", lambda _ops, _path: {"value": rows})
-    assert thread_recent._request_refs(_Ops(), "C1") == ["<new@x>", "<req@x>"]
+    assert thread_recent._request_refs(_Ops(), "C1", rb.ADMIN) == ["<new@x>", "<req@x>"]
 
 
 def test_a_delivery_before_the_window_is_not_listed(tmp_path: Path) -> None:

@@ -68,15 +68,14 @@ def conversation(home: Path) -> str:
 
 def related(home: Path, say: Say) -> bool:
     """This sender's other requests on this workspace and anyone's still open, newest first, and how each ended."""
-    who = parseaddr(str(thread._after(home).get("requester") or ""))[1].lower()
-    if not who:
+    asked = [h for h in home.parent.iterdir() if ROW_ID.fullmatch(h.name) and (h / AFTER_CLAIM).is_file()]
+    by = {h.name: parseaddr(str(thread._after(h).get("requester") or ""))[1].lower() for h in asked}
+    if not (who := by.pop(home.name, "")):
         say("Run `thread` first: it finds who is asking.")
         return False
     root = home.parent.parent
     going = {h.name for h in home.parent.iterdir() if any((root / "inbox").glob(f"task-monitor-*-{h.name}.md"))}
-    same = [h for h in home.parent.iterdir() if h != home and ROW_ID.fullmatch(h.name) and (h / AFTER_CLAIM).is_file()]
-    by = {h: parseaddr(str(thread._after(h).get("requester") or ""))[1].lower() for h in same}
-    same = [h for h in same if h.name in going or by[h] == who]
+    same = [home.parent / h for h in by if h in going or by[h] == who]
     same.sort(key=lambda h: (h.name in going, (h / AFTER_CLAIM).stat().st_mtime), reverse=True)
     for h in same[:20]:
         outs = (root / "outbox").glob(f"task-monitor-*-{h.name}.md")

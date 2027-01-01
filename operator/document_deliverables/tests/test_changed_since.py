@@ -344,16 +344,21 @@ def lesson(fid: str, *lines: str) -> dict[str, Any]:
 
 
 def taught(
-    own: Stand, fid: str, *rules: dict[str, Any], fetched: bool = True, smds: tuple[int, ...] = ()
+    own: Stand,
+    fid: str,
+    *rules: dict[str, Any],
+    fetched: bool = True,
+    smds: tuple[int, ...] = (),
+    answer: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """What the seat is given once the whole request has run and its Worker listed ``rules``. ``smds``: which of them
-    SMD is told were not kept, 0 for the learning itself."""
+    SMD is told were not kept, 0 for the learning itself. ``answer``: the seat's, when it is not that it holds it."""
     given: list[dict[str, Any]] = []
 
     def op(**rule: Any) -> dict[str, Any]:
         assert len(own.replies()) == 1, "after the reply"
         given.append(rule)
-        return {"ok": True, "accepted": True, "held": "ab12cd34"}
+        return answer or {"ok": True, "accepted": True, "held": "ab12cd34"}
 
     def works() -> None:
         assert not fetched or run(own, "fetch", fid)[0]
@@ -424,6 +429,34 @@ def test_a_correction_in_words_keeps_what_it_says_of_itself(own: Stand, ours_cha
     said["evidence"] = [{"kind": "said"}, *said["evidence"]]
     [given] = taught(own, ours_changed, said)
     assert (given["kinds"], given["message_id"]) == (["complaint"], "M-1")
+
+
+def test_a_correction_in_words_is_given_without_the_ask_beside_it(own: Stand, ours_changed: str) -> None:
+    """A seat of the release before refuses the whole item for the ask, and loses a correction it keeps today."""
+    words = {"message_id": "M-1", "proof": ["Add an index."], "kinds": ["complaint"]}
+    said = {"kind": "said", "file": ours_changed}
+    [given] = taught(own, ours_changed, {**LESSON, **words, "evidence": [{"kind": "asked"}, said]})
+    assert given["evidence"] == [said]
+
+
+#: What the seat of 9eea002bd and the one of 0cd262953 answer each sort: theirs, word for word, and both the same.
+NO_KIND = "it names no kind of document the firm's rules can be kept for"
+NEITHER = "the evidence is neither something said in this email nor a change to a named document"
+
+
+@pytest.mark.parametrize(
+    ("seen", "reason", "to_smd"),
+    [("edit", NO_KIND, True), ("asked", NEITHER, False)],
+    ids=["a change to our paper", "something asked for"],
+)
+def test_an_older_seats_no_ends_the_request_as_ever_and_is_nobodys_to_look_at(
+    own: Stand, ours_changed: str, seen: str, reason: str, to_smd: bool
+) -> None:
+    """``taught`` holds the rest: one reply, filed, and SMD told of nothing. Asked once: a no is an answer."""
+    asked = {**LESSON, "message_id": "M-1", "proof": ["Add an index."], "evidence": [{"kind": "asked"}]}
+    no = {"ok": True, "accepted": False, "reason": reason, "technical": False, "to_smd": to_smd}
+    rule = lesson(ours_changed, LINE) if seen == "edit" else asked
+    assert len(taught(own, ours_changed, rule, answer=no)) == 1
 
 
 @pytest.mark.parametrize(
