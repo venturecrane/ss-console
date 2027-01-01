@@ -105,7 +105,7 @@ Unwritten means refused. The Operator cannot change its own permissions. What ea
 
 Explainer view: #jobs
 
-View 5, queued tasks (a big job, in everyday words). Work that takes many steps or real cost does not run in a chat reply. The Operator Agent hands the request to the Document Deliverables System, which makes the deliverable in the client's own ops workspace. Figure 5 on the page draws an older set of stages; these are the steps today:
+View 5, queued tasks (a big task, in everyday words). Work that takes many steps or real cost does not run in a chat reply. The Operator Agent hands the request to the Document Deliverables System, which makes the deliverable in the client's own ops workspace. Figure 5 on the page draws an older set of stages; these are the steps today:
 
 1. **Hand over.** Who asked, and whether they may ask for this, is checked. If refused: the requester is told why.
 2. **Plan.** The Lead reads the conversation and the client's file and writes the plan. If it cannot tell which matter the request is about: SMD is told.

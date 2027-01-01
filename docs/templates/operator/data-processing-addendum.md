@@ -136,7 +136,7 @@ Substantive communication content (matter records, client emails, documents) is 
 
 (c) **Encryption at rest**: storage-backend-level encryption at the D1, R2, and Vectorize layer per Sub-processor defaults.
 
-(d) **Access controls**: SMD operational access to Customer's Machine and namespaces is limited to Captain and explicitly authorized SMD operators. Access events are logged in the SMD operational audit trail.
+(d) **Access controls**: SMD operational access to Customer's Machine and namespaces is limited to SMD's principal and explicitly authorized people at SMD. Access events are logged in the SMD operational audit trail.
 
 (e) **Audit logging**: an append-only audit log per Customer Machine recording every agent action, every draft produced, every Reviewer edit, every connector call, and every Machine boot-check result. The audit log is part of the Memory Artifact and is exportable per Section 11.
 

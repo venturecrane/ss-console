@@ -319,7 +319,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
                 dup = conn.execute("SELECT id FROM demand_tasks WHERE supersedes=?", (supersedes,)).fetchone()
             if dup is not None and not task_intake.handing():  # routing while handing: the workspace's agent judges
                 conn.rollback()
-                raise SubmitRefused(f"that request email already queued demand job {dup['id']}", dup["id"])
+                raise SubmitRefused(f"that request email already queued demand task {dup['id']}", dup["id"])
             twin = conn.execute(
                 "SELECT id FROM demand_tasks WHERE matter_id=? AND state NOT IN ('delivered','failed','held') "
                 "ORDER BY created_at DESC LIMIT 1",
@@ -327,7 +327,7 @@ class DemandLedger(StateRecord, ReplyOnce, SpendMeter):
             ).fetchone()
             if twin is not None and not task_intake.handing():
                 conn.rollback()
-                raise SubmitRefused(f"a demand on this matter is already underway as job {twin['id']}", twin["id"])
+                raise SubmitRefused(f"a demand on this matter is already underway as task {twin['id']}", twin["id"])
             counted: dict[str, int] | None = None
             if allowance is not None:
                 window = cycle_window(now, anchor_day, effective_from)

@@ -82,8 +82,13 @@ def test_a_queued_run_submits_the_scheduled_form_and_wakes_nothing(monkeypatch, 
 @pytest.mark.parametrize(
     ("reason", "status"),
     [
-        ("today's scheduled run already queued litigation job 01X; nothing new was queued", "already_queued_today"),
+        ("today's scheduled run already queued litigation task 01X; nothing new was queued", "already_queued_today"),
         ("the weekday litigation status run is not enabled on this seat; nothing was queued", "not_enabled"),
+        (
+            "the litigation status list is not switched on for this seat (litigation-status is not listed); "
+            "nothing was queued",
+            "not_enabled",
+        ),
     ],
 )
 def test_a_refusal_is_recorded_and_wakes_nothing(monkeypatch, capsys, reason: str, status: str) -> None:

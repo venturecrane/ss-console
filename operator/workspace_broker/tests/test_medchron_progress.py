@@ -50,7 +50,7 @@ def test_the_same_person_spelled_another_way_while_running_is_refused_by_the_liv
     )
     assert again["accepted"] is False
     assert again["task_id"] == first and again["job_state"] == "running"
-    assert f"already running as job {first}" in again["reason"]
+    assert f"already running as task {first}" in again["reason"]
 
 
 def test_a_spelling_that_folds_spaces_and_case_is_one_person(verbs):
@@ -256,8 +256,8 @@ def test_two_clients_one_live_names_the_live_one_and_leaves_the_other_to_submit(
         ("Alpha Example", live),
         ("Beta Sample", None),
     ]
-    assert f"of Alpha Example is already queued as job {live}" in both["reason"]
-    assert "Not covered by any job: Beta Sample" in both["reason"]
+    assert f"of Alpha Example is already queued as task {live}" in both["reason"]
+    assert "Not covered by any task: Beta Sample" in both["reason"]
     assert _submit(v, units=[BETA])["accepted"], "the uncovered client is accepted on its own"
 
 

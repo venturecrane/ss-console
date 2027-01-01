@@ -86,6 +86,7 @@ def _lit_reason_code(reason: str) -> str:
         ("already queued", "already_queued_today"),
         ("already underway", "already_underway"),
         ("not enabled", "not_enabled"),
+        ("is not listed", "not_enabled"),
         ("budget", "budget"),
         ("scheduled_recipients", "recipient_unauthored"),
         ("filed", "filing_target_unauthored"),

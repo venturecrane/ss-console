@@ -514,7 +514,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         ).fetchone()
         if dup is not None:
             conn.rollback()
-            raise SubmitRefused(f"that request email already queued drafting job {dup['id']}", dup["id"])
+            raise SubmitRefused(f"that request email already queued drafting task {dup['id']}", dup["id"])
         # A revision of this email that failed after filing some new versions:
         # it is resumed (SMD's), never started again, or the same added
         # requests land twice and the same cut takes twice as many.
@@ -526,7 +526,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
             if uploads_started(row["delivery_json"]):
                 conn.rollback()
                 raise SubmitRefused(
-                    f"that request email's revision, job {row['id']}, failed after filing some new versions; "
+                    f"that request email's revision, task {row['id']}, failed after filing some new versions; "
                     "it is resumed, never started again",
                     row["id"],
                     partly_filed=True,
@@ -545,7 +545,7 @@ class DraftingLedger(StateRecord, ReplyOnce, RecentTasks, SpendMeter):
         ).fetchone()
         if twin is not None:
             conn.rollback()
-            what = f"{CLASS_LABEL[klass]} on this matter is already underway as job {twin['id']}"
+            what = f"{CLASS_LABEL[klass]} on this matter is already underway as task {twin['id']}"
             raise SubmitRefused(what, twin["id"], underway=True)
 
     def submit(

@@ -217,8 +217,8 @@ quiz:
     - id: q05
       ask: What does a client pause do?
       choices:
-        A: Every tool call is refused, the pause survives a restart, and queued jobs wait until it lifts
-        B: It deletes the queued jobs
+        A: Every tool call is refused, the pause survives a restart, and queued tasks wait until it lifts
+        B: It deletes the queued tasks
         C: It stops email but lets other work continue
         D: It lifts by itself after a short while
       answer: A

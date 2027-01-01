@@ -16,7 +16,7 @@ is its `draft_markdown`, never a memo. The file note names the file.
 # Meet-and-Confer - <case name> - <device: interrogatories | RFP | RFA>, <set> - matter <matter number> - YYYY-MM-DD
 
 **On:** opposing responses to <device>, <set>, flagged by <responsible attorney>
-**Compel-further window:** <date the deadline lane surfaced> (statute <§2030.300 | §2031.310 | §2033.290>)
+**Compel-further window:** <date the deadline tracker surfaced> (statute <§2030.300 | §2031.310 | §2033.290>)
 
 - OR - proposed <date>, CONFIRM: verified response served <date> by <method>; +<extension> per <§1013 / §1010.6>
   **Decision:** letter drafted for review; go/no-go put to <attorney>: you send it now, handle informally first, or hold. The Operator does not send it.

@@ -231,7 +231,7 @@ def _counts_lines(review: dict) -> list[str]:
         + "."
     )
     tasks = review.get("jobs") or {}
-    for label, key in (("Jobs held", "held"), ("Jobs failed", "failed")):
+    for label, key in (("Tasks held", "held"), ("Tasks failed", "failed")):
         by_work_kind = tasks.get(key) or {}
         if by_work_kind:
             parts = [str(work_kind) + " " + str(int(n)) for work_kind, n in sorted(by_work_kind.items())]

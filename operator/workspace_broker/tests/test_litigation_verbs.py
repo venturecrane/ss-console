@@ -312,7 +312,7 @@ def test_an_unlisted_or_disabled_skill_refuses(seat) -> None:
     broker, _, yaml_path, queue, _ = seat
     yaml_path.write_text(_yaml(enabled="false"))
     out = submit(broker)
-    assert out["accepted"] is False and "not enabled" in out["reason"]
+    assert out["accepted"] is False and "not switched on" in out["reason"]
     assert queued(queue) == []
 
 

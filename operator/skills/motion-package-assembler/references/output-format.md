@@ -66,7 +66,7 @@ confirmed with the attorney once the venue is authored on the matter.
 **Reserved hearing (attorney-supplied):** <date, time, department> - recorded to the
 matter calendar (`create_event`) with a reminder; a confirm-by task opened for
 <responsible staff>. The skill did not choose or reserve this date.
-**Filing deadline:** owned by the deadline lane (rule 3.1300), presented for attorney
+**Filing deadline:** owned by the deadline tracker (rule 3.1300), presented for attorney
 confirm. Not computed here.
 
 ## Tentative-ruling check - scheduled (a human check, not a court read)

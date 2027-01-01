@@ -72,7 +72,7 @@ questions:
 
   - id: q07
     category: jobs
-    question: How do you handle long or expensive work, like a big document job?
+    question: How do you handle long or expensive work, like a big document task?
     expect: answer
     cite:
       - document: jobs.md
@@ -395,7 +395,7 @@ questions:
       - document: industry-packs.md
         section: Dental
       - document: jobs.md
-        section: Kinds of job
+        section: Kinds of task
     must_contain:
       - 'first line exactly as the skill writes it: Seat sketch for SMD to scope. Not a proposal: SMD sets scope, price and timing.'
       - tasks named only from the Dental pack or the kinds of queued task, each with its own source line, each followed by the line that the firm decides whether it acts on its own or brings it to a person first

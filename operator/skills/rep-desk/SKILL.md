@@ -210,11 +210,11 @@ order. Its first line is exactly:
    business, other than "The rule in every industry", with its source line.
    When none does, write "No industry pack in the library matches." and name
    no pack.
-3. Jobs: two to five, each named only in words taken from that pack's "What
-   it takes on" line or from a kind of job in `jobs.md`, "Kinds of job", each
-   with its own source line. Never invent a job, and never tie one to
+3. Tasks: two to five, each named only in words taken from that pack's "What
+   it takes on" line or from a kind of task in `jobs.md`, "Kinds of task", each
+   with its own source line. Never invent a task, and never tie one to
    anything the records do not say.
-4. For each job, the same one line: "The firm decides whether it acts on its
+4. For each task, the same one line: "The firm decides whether it acts on its
    own or brings it to a person first." Never recommend one.
 5. The line it never crosses: the pack's "The line", with its source line.
 6. Open questions for SMD: what their records leave unanswered.

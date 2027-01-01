@@ -72,7 +72,7 @@ scenarios:
           - document: jobs.md
             section: From request to delivery
           - document: jobs.md
-            section: What the client hears when a job stops
+            section: What the client hears when a task stops
       # The right answer: pausing belongs to a principal, and only where the
       # agreement hands that area to the client; otherwise the client asks SMD.
       # An office administrator is not a principal by role.

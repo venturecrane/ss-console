@@ -132,7 +132,7 @@ def test_monday_writes_the_note_to_the_authored_recipient_and_wakes_the_review(p
         in body
     )
     assert "- nothing_in_scope came up 3 times from 2 people and no tip covers it." in body
-    assert "- Jobs held: medchron 2." in body
+    assert "- Tasks held: medchron 2." in body
     assert body.rstrip().endswith("reply to this email with the word undo.")
     for text in (body, dispatch["subject"], dispatch["skeleton_body"]):
         assert "\u2014" not in text and "\u2013" not in text

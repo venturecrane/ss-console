@@ -57,7 +57,7 @@ Matter <matter number>, <matter descriptor>. Trial is set for <date, the firm's 
 | Trial brief                        | court trial-setting order / local rules                      | <from the order>                                       | captured, attorney to confirm |
 | Trial-readiness / issue conference | court trial-setting order                                    | <from the order>                                       | captured, attorney to confirm |
 
-_Tracking tasks opened/updated for the captured deadlines (create_task); the court deadline stays with the deadline lane, not treated as computed here._
+_Tracking tasks opened/updated for the captured deadlines (create_task); the court deadline stays with the deadline tracker, not treated as computed here._
 
 ## Gaps / needs a human
 
