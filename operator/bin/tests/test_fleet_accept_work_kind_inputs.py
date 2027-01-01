@@ -151,7 +151,7 @@ def test_the_repo_declaration_for_3739_covers_the_drafting_work_kind_only() -> N
     assert len(d) == 1 and d[0]["lanes"] == ["drafting"] and d[0]["why"] and d[0]["by"]
     assert covers(d, "drafting") is d[0] and covers(d, "litigation") is None
     problems, notes = check_work_kinds("s", {"drafting": "new"}, {"drafting": "old"}, ["drafting"], False, d)
-    assert problems == [] and "declared unchanged since 31d111a9" in notes[0]
+    assert problems == [] and "declared unchanged since ae6ead4d" in notes[0]
 
 
 def test_a_declaration_merged_after_the_refusal_makes_the_halted_row_retriable(
