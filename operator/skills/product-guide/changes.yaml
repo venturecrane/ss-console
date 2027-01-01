@@ -68,4 +68,4 @@ entries:
       - When asked how the Operator does a big document task, say this. It hands the request to the client's own ops workspace, where one agent plans the work, one makes it and a separate one checks it. Each document is then saved once and read back, and the person who asked gets one reply.
       - No longer say that each kind of work needs a proof run first, or that the person gets a note that work has started. Each request has one cost limit, and the next thing the person hears is the finished work.
       - Say permissions, not limits or levels. There are four steps, which are surfaces it, prepares it, asks first and handles it, and anything not set is a no. Say client system for the software a client runs, and administrators and staff for its people.
-    library_sha256: c0daf795757dd4c1323e42e58d7cc58ab07b0b327c1b17585f1d5823d7c5718a
+    library_sha256: b0a1a36c119d3c82365670b41e61664f0d1edfa1d8eade097e19d56c7317100e
