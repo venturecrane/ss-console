@@ -50,7 +50,7 @@ it, who applied it, and when. Both render into ONE installed file — body first
 then a ``## Adjustments`` block, oldest first — because the model reads a file,
 not a vault entry, and a rule it cannot see is a rule that is not in effect. A
 property may carry either or both; adjustments alone is the ordinary state of a
-firm that has said how its letters should read without ever handing over a
+firm that has said how its letters should read without ever handing a
 corpus. The manifest hash is computed over the RENDERED bytes, so the spec
 gate and the stamp need to know nothing about any of this.
 """
@@ -654,7 +654,7 @@ def _install(
         "installed_at": iso_utc(),
         "specs": entries,
         # The compiled layout rules (``shared/layout_rules.py``) the drafting
-        # lane reads, by the digest of the bytes written here; and the schema
+        # kind reads, by the digest of the bytes written here; and the schema
         # they were compiled under, so a seat installed before compiling existed
         # recompiles on its next poll instead of waiting for a new rule.
         "layouts": layouts,
@@ -662,7 +662,7 @@ def _install(
         # Whether layout.json was compiled with each rule's recorded kinds
         # (``shared/layout_reach.py``), so flipping the switch recompiles.
         layout_reach.MANIFEST_KEY: reach_on,
-        # The confirmed wording rules the job lanes read, by kind and attorney
+        # The confirmed wording rules the kinds of work read, by kind and attorney
         # (``shared/wording_rules.py``), committed the same way.
         wording_rules_store.MANIFEST_KEY: wordings,
         "wording_schema": wording_rules_store.SCHEMA_VERSION,
@@ -721,7 +721,7 @@ def _install_wordings(
     zone: ZoneInfo | None = None,
     readers: tuple[str, ...] = (),
 ) -> dict[str, dict[str, Any]]:
-    """Write ``wording.json`` from the lanes' class's adjustments that carry a
+    """Write ``wording.json`` from the kinds' class's adjustments that carry a
     reach, BEFORE the manifest, the same commit argument as ``layout.json``."""
     by_property = {
         spec.prop: spec.adjustments

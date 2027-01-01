@@ -1,4 +1,4 @@
-"""Synthetic fixtures for the demand job: a firm-inputs directory (with a
+"""Synthetic fixtures for the demand task: a firm-inputs directory (with a
 content-free house reference document built here, never a firm's file), a
 scripted model client, and a seat with matter fields.
 

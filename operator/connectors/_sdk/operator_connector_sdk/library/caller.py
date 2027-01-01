@@ -7,11 +7,11 @@ each path that makes a firm's Word document, and nothing else does
 (``runners/tasks/tests/test_library_callers.py`` fails otherwise):
 
 * the chat-turn document tool: ``smokeball_connector/library_pick.py``;
-* the drafting job: ``tasks/drafting/library_pick.py``;
-* the demand job: ``tasks/demand/library_pick.py``.
+* the drafting task: ``tasks/drafting/library_pick.py``;
+* the demand task: ``tasks/demand/library_pick.py``.
 
 THE RECORD. Each caller writes :func:`build_record` beside what it made: a file
-in a job's data folder (:data:`RECORD_NAME`), a field of the chat tool's result.
+in a task's data folder (:data:`RECORD_NAME`), a field of the chat tool's result.
 It says what the resolver answered (``Resolution.to_json``) and what the
 document actually started from (``base``). :func:`check_used` is the rule the
 two must keep, and :func:`build_record` refuses to build a record that breaks
@@ -22,8 +22,8 @@ fails loudly instead of filing a document whose record says otherwise:
 * ``none_accepted``: the base is one of today's fallbacks, named;
 * any other status: nothing was started (``not_started``).
 
-A FIRM'S OWN EDIT (design piece 4). When a job finds the accepted file saved
-again in the library, it judges that version in code (``jobs/library_edit``)
+A FIRM'S OWN EDIT (design piece 4). When a task finds the accepted file saved
+again in the library, it judges that version in code (``tasks/library_edit``)
 and the record says so in one more key, ``firm_edit``, present only then: the
 version considered, the one it replaces, whether it was used, and why not by
 code. A used edit is the resolution's file, ``accepted_by`` :data:`FIRM_MADE`,
@@ -56,7 +56,7 @@ from .resolver import NONE_ACCEPTED, RESOLVED, Attorney, Resolution
 from .store import FiledVersion, LibraryFile, LibraryStore, LibraryUnavailable, VersionListing
 
 RECORD_SCHEMA_VERSION = 1
-#: The record's file name in a job's data folder.
+#: The record's file name in a task's data folder.
 RECORD_NAME = "library-resolution.json"
 
 CHAT_TOOL = "chat_tool"
@@ -83,7 +83,7 @@ FIRM_EDIT = "firm_edit"
 #: The optional record key naming the document's reader and the profile in
 #: effect (``readers.record``, design piece 7).
 READER = "reader"
-#: The optional record key a drafting job's order of layout precedence adds
+#: The optional record key a drafting task's order of layout precedence adds
 #: (``runners/tasks/tasks/drafting/layout_precedence``), present only for an
 #: accepted file: each layout property's winner, the rules a later firm edit
 #: replaced, the rules the ledger could not place, and what a rule would write
@@ -97,7 +97,7 @@ _PRECEDENCE_KEYS = frozenset({"winners", "replaced", "unplaced"})
 FRAME = "frame"
 _FRAME_KEYS = frozenset({"frame_from", "used_for", "closing_from"})
 #: The firm's finished documents each drafted unit took its wording and voice
-#: from (``runners/tasks/tasks/drafting/examples``), by unit key ("" for a job's
+#: from (``runners/tasks/tasks/drafting/examples``), by unit key ("" for a task's
 #: one document): where they came from (``library``: accepted examples in the
 #: firm's Document Library; ``firm_inputs``: the firm file's exemplar paths, on
 #: a seat with no example accepted for it; ``none``), the set type, each library
@@ -396,7 +396,7 @@ def add_to_record(directory: str | Path, key: str, block: dict[str, Any]) -> Pat
 
 
 def write_record(directory: str | Path, record: dict[str, Any]) -> Path:
-    """The record, written whole or not at all, beside a job's other records."""
+    """The record, written whole or not at all, beside a task's other records."""
     folder = Path(directory)
     folder.mkdir(parents=True, exist_ok=True)
     dest = folder / RECORD_NAME

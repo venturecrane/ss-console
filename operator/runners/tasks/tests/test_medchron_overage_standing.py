@@ -1,9 +1,9 @@
 """A firm whose customer.yaml carries ``limits.mode: proceed`` never waits on the page
 allowance (the Captain's standing rule for one firm, 2026-12-08): the workspace's ``approve-standing`` writes the
-approval SMD's ``allowance approve`` writes, for the job's pages past the allowance, attributed to the setting,
-once. Without the setting it is refused and the job waits as before.
+approval SMD's ``allowance approve`` writes, for the task's pages past the allowance, attributed to the setting,
+once. Without the setting it is refused and the task waits as before.
 
-On the lifecycle matrix's real seat: the real chronology lane, broker, ledger and audit log.
+On the lifecycle matrix's real seat: the real chronology kind of work, broker, ledger and audit log.
 """
 
 from __future__ import annotations

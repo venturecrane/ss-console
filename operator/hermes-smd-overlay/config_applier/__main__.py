@@ -257,14 +257,14 @@ class PollLoop:
             logger.exception("applier: spec verifier step failed; config apply unaffected")
 
     def _adopt_work_kind_proofs(self) -> None:
-        """One lane-proofs step. Isolated like the verifier: a fault here is
+        """One kind proofs step. Isolated like the verifier: a fault here is
         logged, the installed copy stays, and the config apply runs unchanged."""
         if self.work_kind_proofs is None:
             return
         try:
             self.work_kind_proofs.step()
-        except Exception:  # noqa: BLE001 -- the lane proofs step must never cost the config apply
-            logger.exception("applier: lane proofs step failed; config apply unaffected")
+        except Exception:  # noqa: BLE001 -- the kind proofs step must never cost the config apply
+            logger.exception("applier: kind proofs step failed; config apply unaffected")
 
     def run_forever(self, stop) -> None:
         """Poll until ``stop()`` returns True (set by the signal handler).

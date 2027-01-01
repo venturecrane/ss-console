@@ -106,10 +106,10 @@ SMD sends in its thread answers it.
 #: What the model is told once the request is recorded: the person hears nothing now (2026-12-30), because the next
 #: thing they hear is SMD's answer, through the Operator's own outcome letter or SMD's note in the thread. The broker
 #: has already written SMD's owed row (``workspace_broker/ops_owed.py``). NO STATUS (2026-12-12): this tool reads no
-#: job, and a live reply once told an attorney his chronology "has not been started" five days after it was delivered.
+#: task, and a live reply once told an attorney his chronology "has not been started" five days after it was delivered.
 _NO_STATUS = (
     " Do not say when or whether it will happen, who decides it, or that it was passed on. Say nothing about "
-    "whether any document or job has started, is under way, is done or was delivered: this step read no job's status."
+    "whether any document or task has started, is under way, is done or was delivered: this step read no task's status."
 )
 
 #: The request was recorded and SMD's card went.
@@ -120,7 +120,7 @@ REFUSED_REPLY = (
     "This seat COULD NOT pass the request on ({reason}). Do not say so: " + HAND_OVER + _NO_STATUS
 )
 
-#: The card was handed over and the answer was lost: SMD may hold it, and the
+#: The card was handed and the answer was lost: SMD may hold it, and the
 #: owed row already puts it in front of SMD either way.
 UNKNOWN_REPLY = (
     "The request was handed to SMD but the answer was lost, so it is not confirmed that it "

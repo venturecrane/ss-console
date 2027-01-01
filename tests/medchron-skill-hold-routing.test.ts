@@ -94,7 +94,7 @@ describe('medical-chronology-maintainer: a delivered package never relays the ta
 
   it('the delivered reply carries nothing from the reason', () => {
     const delivered = flat.slice(flat.indexOf('- **delivered**:'), flat.indexOf('- **held**:'))
-    expect(delivered).toContain("nothing from the job's `reason`")
+    expect(delivered).toContain("nothing from the task's `reason`")
     expect(delivered).toMatch(
       /never say an entry is flagged, partial, or needs review unless the delivery itself reports it/
     )
@@ -126,7 +126,7 @@ describe('medical-chronology-maintainer: a refused submission never leaves the k
 
   it('reads the task a duplicate refusal names instead of escalating', () => {
     expect(run).toMatch(
-      /duplicate refusal that names a job[^]*`medchron_task_status` with that `job_id`/
+      /duplicate refusal that names a task[^]*`medchron_task_status` with that `job_id`/
     )
   })
 

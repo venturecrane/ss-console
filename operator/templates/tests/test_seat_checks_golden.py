@@ -5,7 +5,7 @@ The seat check list names seat paths through the generated seat layout
 operator/contracts/seat-layout.yaml). Moving a path spelling from a literal to
 ``${SMD_LAYOUT_*}`` must not change one byte of any command a seat runs, so this
 test sources the real list with every verb stubbed to print its arguments,
-SEAT_ROOT empty (as on a seat) and every lane predicate true (so every branch
+SEAT_ROOT empty (as on a seat) and every kind predicate true (so every branch
 composes), and compares the lines with a fixture captured from the list BEFORE
 the migration (fixtures/seat-checks-golden.txt).
 
@@ -85,7 +85,7 @@ def _copy_with_layout(tmp_path: Path, layout: str) -> Path:
 
 
 def test_the_list_reads_the_generated_layout_beside_it(tmp_path: Path) -> None:
-    # FALSIFIER: the same list beside a layout whose jobs run dir moved (the run
+    # FALSIFIER: the same list beside a layout whose tasks run dir moved (the run
     # dir and every path derived from it, as the generator would write them)
     # composes the moved commands, so the golden above measures the layout's values.
     generated = (TEMPLATES / "_seat-layout.generated.sh").read_text(encoding="utf-8")

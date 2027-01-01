@@ -1,6 +1,6 @@
-"""No copy of our own packages may sit in the jobs venv: found by the lane check, removed by ops-tasks-venv.
+"""No copy of our own packages may sit in the tasks venv: found by the kind check, removed by ops-tasks-venv.
 
-On the firm's workspace (2026-12-07) the jobs venv held real, NOT editable copies of workrunner and
+On the firm's workspace (2026-12-07) the tasks venv held real, NOT editable copies of workrunner and
 document_deliverables.support in its site-packages, older than the checkout. The runner's PYTHONPATH puts the checkout
 first, so they were shadowed, but a child started without it would have run the old code, and nothing said
 so. A plain install of the operator project (operator/pyproject.toml builds workrunner, packs and the rest)
@@ -40,7 +40,7 @@ def _venv(tmp: Path) -> tuple[Path, Path]:
 
 def _checkout(tmp: Path, site: Path) -> Path:
     """A checkout whose projects declare our packages, read by the venv as editable installs read them (one
-    .pth line per source folder), with the real lane check and a stand-in for every other module a lane
+    .pth line per source folder), with the real kind check and a stand-in for every other module a kind
     imports."""
     op = tmp / "repo" / "operator"
     roots = []
@@ -55,7 +55,7 @@ def _checkout(tmp: Path, site: Path) -> Path:
             (root / package / "__init__.py").write_text("")
         for needed in {
             n for work_kind in tasks_python.NEEDED.values() for n in work_kind
-        }:  # a module a lane needs in one
+        }:  # a module a kind of work needs in one
             top, _, rest = needed.partition(".")
             if top in packages and rest:
                 (root / top / f"{rest.replace('.', '/')}.py").write_text("")
@@ -100,7 +100,7 @@ def _plant(site: Path, owned: bool) -> Path:
 
 
 def _check(venv: Path, op: Path, *args: str, child: bool = False) -> subprocess.CompletedProcess[str]:
-    """The lane check as the runner runs it (child: PYTHONPATH the operator tree, the checkout first), or as
+    """The kind check as the runner runs it (child: PYTHONPATH the operator tree, the checkout first), or as
     ops-tasks-venv does (isolated, by file)."""
     py = str(venv / "bin" / "python")
     if child:
@@ -152,7 +152,7 @@ def test_ops_tasks_venv_removes_a_copy_and_a_healthy_venv_with_one_is_not_curren
     assert "jobs venv current" in _tasks_venv(tmp_path, venv, op)  # healthy: nothing touched
     stale = _plant(site, owned)
     said = _tasks_venv(tmp_path, venv, op)
-    assert "jobs venv ready" in said and "removed installed copy" in said  # not "current" with a copy in it
+    assert "tasks venv ready" in said and "removed installed copy" in said  # not "current" with a copy in it
     assert not stale.exists()
     assert _check(venv, op, "--copies").stdout.strip() == ""
     assert _check(venv, op, "--check-kind", "medical_chronology", child=True).returncode == 0

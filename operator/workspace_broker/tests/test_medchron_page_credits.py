@@ -3,8 +3,8 @@
 A correction of SMD's own miss is not the firm's to pay for: the root-only
 ``medchron_allowance_credit`` verb waives pages from the cycle its credit is
 written in. Used = debited minus credited in the window, floored at 0; cents
-and documents untouched; another cycle untouched; a credit linked to a job is
-that job's own headroom when the runner meters it with the job excluded."""
+and documents untouched; another cycle untouched; a credit linked to a task is
+that task's own headroom when the runner meters it with the task excluded."""
 
 from __future__ import annotations
 
@@ -87,8 +87,8 @@ def _task(v, db, *, pages: int, cents: int, created_at: str, number: str = "2026
 
 
 def _credit_at(v, db, created_at: str, **req) -> dict:
-    """A credit written at ``created_at``. One with no job applies then; one
-    with a job applies in the job's own window, whatever its write time."""
+    """A credit written at ``created_at``. One with no task applies then; one
+    with a task applies in the task's own window, whatever its write time."""
     out = call(v, "medchron_allowance_credit", peer_uid=ROOT, **req)
     with sqlite3.connect(db) as c:
         c.execute("UPDATE medchron_page_credits SET created_at = ? WHERE id = ?", (created_at, out["credit"]["id"]))
@@ -131,8 +131,8 @@ def test_a_credit_in_another_cycle_has_no_effect(verbs):
 
 
 def test_a_task_credit_written_in_a_later_cycle_lands_in_the_tasks_cycle(verbs):
-    """Credit written Nov 1 for an October job lightens October, not November:
-    the job's delivery "consumed" and its cycle's "remains" come from one rule."""
+    """Credit written Nov 1 for an October task lightens October, not November:
+    the task's delivery "consumed" and its cycle's "remains" come from one rule."""
     v, db = verbs
     oct_task = _task(v, db, pages=900, cents=10, created_at=OCT)
     _task(v, db, pages=200, cents=10, created_at="2026-11-02T00:00:00Z", number="NOVEMBER")
@@ -142,12 +142,12 @@ def test_a_task_credit_written_in_a_later_cycle_lands_in_the_tasks_cycle(verbs):
     november = v._db.allowance(1000, now="2026-11-20T12:00:00Z")
     assert (october["used"], october["remaining"]) == (600, 400)
     assert (november["used"], november["remaining"], november["pages_credited"]) == (200, 800, 0)
-    # The job's own delivery figure nets the same 300 pages.
+    # The task's own delivery figure nets the same 300 pages.
     assert v._db.allowance(1000, now=NOW, exclude_task_id=oct_task)["job_pages_credited"] == 300
 
 
 def test_a_task_linked_credit_is_that_tasks_own_headroom_when_it_is_metered(verbs):
-    """The runner meters a job with its own pages excluded; the credit for
+    """The runner meters a task with its own pages excluded; the credit for
     those pages has to come back as headroom or a correction larger than the
     cycle's remainder would hold on pages the firm is not paying for."""
     v, db = verbs
@@ -155,7 +155,7 @@ def test_a_task_linked_credit_is_that_tasks_own_headroom_when_it_is_metered(verb
     fix = _task(v, db, pages=0, cents=0, created_at=OCT)
     _credit_at(v, db, OCT, pages=856, by="Scott", why="SMD's miss", task_id=fix)
     own = _state(v, exclude=fix)
-    # Others' 800 pages stand; the 856 waived pages are this job's headroom.
+    # Others' 800 pages stand; the 856 waived pages are this task's headroom.
     assert (own["used"], own["remaining"]) == (800, 200 + 856)
     # The same credit, seen from any other caller, reduces the cycle's usage.
     assert _state(v)["used"] == 0
@@ -192,7 +192,7 @@ def test_the_hold_no_longer_fires_when_the_credit_brings_the_task_under(verbs):
 def test_the_credit_writes_its_audit_row_and_answers_with_the_new_figure(verbs):
     v, db = verbs
     # The verb answers with the CURRENT month's figure (the wall clock), so the
-    # job is created now: a fixed date failed every run once October ended.
+    # task is created now: a fixed date failed every run once October ended.
     j = _task(v, db, pages=900, cents=10, created_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))
     out = call(v, "medchron_allowance_credit", peer_uid=ROOT, pages=856, by="Scott", why="SMD's miss", task_id=j)
     assert out["credit"]["pages"] == 856 and out["allowance"]["used"] == 44
@@ -216,7 +216,7 @@ def test_the_credit_writes_its_audit_row_and_answers_with_the_new_figure(verbs):
         ({"pages": "856", "by": "S", "why": "w"}, "greater than 0"),
         ({"pages": 856, "by": " ", "why": "w"}, "by"),
         ({"pages": 856, "by": "S", "why": ""}, "why"),
-        ({"pages": 856, "by": "S", "why": "w", "task_id": "NOPE"}, "no such job"),
+        ({"pages": 856, "by": "S", "why": "w", "task_id": "NOPE"}, "no such task"),
     ],
 )
 def test_refusals_write_nothing(verbs, req, says):
@@ -244,7 +244,7 @@ def test_the_task_list_carries_credits_for_the_console(verbs):
 
 def test_an_existing_ledger_gains_the_credits_table(tmp_path):
     """Migration-safe: a seat DB written before credits gains the table on the
-    next ledger open, and its jobs are untouched."""
+    next ledger open, and its tasks are untouched."""
     db = str(tmp_path / "audit.db")
     MedchronLedger(db, tmp_path / "q")
     with sqlite3.connect(db) as c:

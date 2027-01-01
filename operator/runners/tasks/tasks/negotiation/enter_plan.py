@@ -13,7 +13,7 @@ In this order, each refusal writing nothing:
    papers. A record made under other instructions than this seat's (``votes.ASKS``) decides nothing: its
    documents stay new. An answer about an email (``look``) is taken only for one this run asked about.
 
-What each decision becomes (rows, notices, the lane's state, the cursor) is ``enter_outcomes``. A
+What each decision becomes (rows, notices, the kind's state, the cursor) is ``enter_outcomes``. A
 hold-and-check run of given documents (``dry_given``) decides the same way and writes nothing at all.
 """
 
@@ -54,7 +54,7 @@ def staff_names(seat: Any) -> list[str]:
 def firm_of(env: dict[str, Any], seat: Any = None) -> quotes.Firm:
     """Who the firm is. Its own mail domains, the whole-domain grants of its organization roster, which the
     broker reads from the seat's customer.yaml (the envelope's ``firm_domains``, or the broker's root view
-    for a run with no job): code holds a read to them, so a run that names none refuses. And, with ``seat``
+    for a run with no task): code holds a read to them, so a run that names none refuses. And, with ``seat``
     (the plan read), the names the readers are shown: the ones the seat authors (``firm_names``) and its
     staff's."""
     domains = frozenset(str(d).strip().lower() for d in env.get("firm_domains") or [] if str(d).strip())
@@ -199,7 +199,7 @@ def plan(work_kind: Any, task_id: str, env: dict[str, Any], fields: dict[str, An
 
 
 def dry_given(work_kind: Any, fields: dict[str, Any], scratch: Path) -> dict[str, Any]:
-    """A hold-and-check run of given documents, with no job: decided as a run would decide them, against
+    """A hold-and-check run of given documents, with no task: decided as a run would decide them, against
     the tabs as they are now. Writes nothing, anywhere."""
     env = view_mod.env_of_seat(work_kind)
     seat = plan_by_workspace.open_seat(work_kind)

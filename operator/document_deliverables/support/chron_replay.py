@@ -1,13 +1,13 @@
 """A delivered chronology replayed through the direct-call route at $0: every call served from the answer the old
-job's own agent session recorded, never from a model.
+task's own agent session recorded, never from a model.
 
-    python -m document_deliverables.support.chron_replay --job <seat job id> --from <old job home> --out <dir>
+    python -m document_deliverables.support.chron_replay --job <seat task id> --from <old task home> --out <dir>
         --seat-app <app> --repo <checkout> [--unit <unit>] [--serve-reshaped] [--timeout-s N]
-    python -m document_deliverables.support.chron_replay --list ~/workrunner      (the job homes it can read, ids only)
+    python -m document_deliverables.support.chron_replay --list ~/workrunner      (the task homes it can read, ids only)
 
-WHY (the seat monitor, 2026-12-11: #4561 clears on a $0 replay). The direct route (packs/law_ca/chronology/
+WHY (the Supervisor, 2026-12-11: #4561 clears on a $0 replay). The direct route (packs/law_ca/chronology/
 direct.py) asks the same questions as the session route, one call each. A replay proves it on real delivered
-jobs: the old job's recorded answers (its ``state/<unit>/state.db`` calls and their kept files, which the
+tasks: the old task's recorded answers (its ``state/<unit>/state.db`` calls and their kept files, which the
 workspace keeps 30 days after delivery) are fed to the new route, and the two chronologies are compared.
 
 WHAT IS SERVED (``ReplayModel``, ``ReplayWorker``):
@@ -23,10 +23,10 @@ WHAT IS SERVED (``ReplayModel``, ``ReplayWorker``):
 * anything else (no old answer, an input that differs, a key the old route never had) is ``unreplayable``:
   the call raises, the step fails, the run stops, and NO model is called (fail closed).
 
-THE MATTER. A delivered job's inputs were removed at delivery (seat_home ``keep_as_delivered``), so the
+THE MATTER. A delivered task's inputs were removed at delivery (seat_home ``keep_as_delivered``), so the
 matter is laid out again exactly as a sitting does (chron_layout ``lay_out``: the seat's own read-only pulls,
 never ``chron_take``), into ``<out>/inputs``. Filing goes to ``<out>/filed`` (case_folder ``CaseDoorway``):
-nothing reaches the seat, the matter or a mailbox. An update job is not replayed (``update_not_replayed``).
+nothing reaches the seat, the matter or a mailbox. An update task is not replayed (``update_not_replayed``).
 
 THE OUTPUT, codes and counts only (``<out>/replay.json``, also printed): per unit, the served, reshaped and
 unreplayable counts by stage, the unreplayable keys, the new run's ending, and the bar's measure (missing and
@@ -64,17 +64,17 @@ _HEAD = re.compile(r"^=== inputs/(.+?) ===\n?", re.S)
 
 
 class Unreplayable(KeyError):
-    """A call the old job holds no unchanged answer for: the step fails, and no model is called."""
+    """A call the old task holds no unchanged answer for: the step fails, and no model is called."""
 
 
 def _parts(idem_key: str) -> tuple[str, str]:
-    """(call key, request hash prefix) of a runner idem key ``<job>:<gen>:<step>:<call key>:<hash16>``."""
+    """(call key, request hash prefix) of a runner idem key ``<task>:<gen>:<step>:<call key>:<hash16>``."""
     parts = idem_key.split(":")
     return ":".join(parts[3:-1]), parts[-1]
 
 
 class OldTask:
-    """The old job's recorded runs: its calls and their kept files, read only."""
+    """The old task's recorded runs: its calls and their kept files, read only."""
 
     def __init__(self, state_dir: Path) -> None:
         self.state_dir = state_dir
@@ -82,7 +82,7 @@ class OldTask:
         self.conn.row_factory = sqlite3.Row
         row = self.conn.execute("SELECT id, inputs_json FROM jobs WHERE kind = ? ORDER BY id", (KIND,)).fetchone()
         if row is None:
-            raise SystemExit(f"no {KIND} job in {state_dir}")
+            raise SystemExit(f"no {KIND} task in {state_dir}")
         self.task_id, self.inputs = int(row["id"]), dict(json.loads(row["inputs_json"]))
 
     def runs(self, key: str) -> list[sqlite3.Row]:
@@ -101,7 +101,7 @@ class OldTask:
 
 
 class ReplayModel:
-    """The Model port of a replay: each direct call served from the old job's unchanged run, or refused."""
+    """The Model port of a replay: each direct call served from the old task's unchanged run, or refused."""
 
     def __init__(self, old: OldTask, serve_reshaped: bool = False) -> None:
         self.old, self.serve_reshaped = old, serve_reshaped
@@ -199,7 +199,7 @@ def _bar(results: dict[str, Any]) -> dict[str, Any]:
 
 def replay_unit(old_state: Path, out: Path, folders: dict[str, Path], serve_reshaped: bool, timeout_s: float,
                 tools: Any) -> dict[str, Any]:  # fmt: skip
-    """One client's job replayed: its counts, its ending and both runs' bar measures."""
+    """One client's task replayed: its counts, its ending and both runs' bar measures."""
     from document_deliverables.support.case_folder import CaseDoorway, visits_record
     from document_deliverables.support.rehearse_task import PACK_KINDS
 
@@ -282,7 +282,7 @@ def run(args: argparse.Namespace, tools: Any = None) -> dict[str, Any]:
 
 
 def listing(root: Path) -> list[dict[str, Any]]:
-    """Every job home under ``root`` a replay can read: a chronology's (its envelope), with its delivery date,
+    """Every task home under ``root`` a replay can read: a chronology's (its envelope), with its delivery date,
     whether it is an update, and per client how many recorded runs its state holds. Ids and counts only."""
     out = []
     for home in sorted(p for p in root.iterdir() if p.is_dir() and (p / "envelope.json").is_file()):
@@ -304,8 +304,8 @@ def listing(root: Path) -> list[dict[str, Any]]:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="chron_replay", description=(__doc__ or "").split("\n\n")[0])
-    p.add_argument("--list", dest="list_root", default=None, help="list the replayable job homes under this folder")
-    p.add_argument("--task", "--job", help="the seat job id of the delivered chronology")
+    p.add_argument("--list", dest="list_root", default=None, help="list the replayable task homes under this folder")
+    p.add_argument("--task", "--job", help="the seat task id of the delivered chronology")
     p.add_argument("--from", dest="from_home", help="its job home (~/workrunner/<job>)")
     p.add_argument("--out")
     p.add_argument("--seat-app")

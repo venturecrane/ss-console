@@ -1,6 +1,6 @@
-"""The image step points a lane seat at its jobs bundle BEFORE the image boots (bundle_align.py).
+"""The image step points a task seat at its tasks bundle BEFORE the image boots (bundle_align.py).
 
-2026-11-07: a client seat ran rel-b4d97f03 with the previous jobs bundle from
+2026-11-07: a client seat ran rel-b4d97f03 with the previous tasks bundle from
 08:33Z to 08:43Z, because the image step rebooted it before the bundle step
 wrote its pointer, and a seat reads the pointer only at boot. Driven here on
 fakes, each test naming its falsifier:
@@ -10,7 +10,7 @@ fakes, each test naming its falsifier:
   a rollback restores the previous pointer before it redeploys the from-image
   which bundle: the newest qualifying one; one that lags because no bundle path
     changed is chosen; one built for a newer image is not; none published defers
-  a seat that authors no lane is never touched
+  a seat that authors no kind of work is never touched
 """
 
 from __future__ import annotations

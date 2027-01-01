@@ -1,7 +1,7 @@
 """Shared fixtures for the exhibit-build answer key (``tasks.drafting.exhibits``).
 
 Tiny synthetic PDFs made with pymupdf, laid out as the pull and the scope step
-leave a response job's data directory: ``raw/<file>`` the pulled bytes,
+leave a response task's data directory: ``raw/<file>`` the pulled bytes,
 ``corpus.json`` the pull's rows (``path``, ``sha256``), ``scope.json`` every
 file's category, and ``exhibits.json`` from the real ``exhibit_plan.run``.
 Every name, date and number here is invented.
@@ -697,7 +697,7 @@ def decided(
     facts: dict[str, Any] | None = None,
     looks: dict[tuple[str, int], str] | None = None,
 ) -> list[dict]:
-    """read_pages, the whose-page look's answers as the job applies them
+    """read_pages, the whose-page look's answers as the task applies them
     (``exhibit_stage._whose``; by default :func:`look`), then decide, through
     the module's public steps."""
     from tasks.drafting import exhibit_stage as S, exhibits as X

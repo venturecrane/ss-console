@@ -1,0 +1,177 @@
+{
+  "_why": "Each text this PR words anew that a restart onto the other version shows, whole, old and new (test_host_cross_version.py): a wake, a page or a log line said in the words of the version that wrote it. No release compares or matches one by the word that changed (the wake line is read with either word: hermes-smd-overlay/shared/turn_sources.py WAKE_TASK). Cleared after the PR merges.",
+  "texts": [
+    {
+      "was": "ERROR tasks.daemon drafting job 00000000000000000000000001 still running <N>s after SMD's stop; terminating it",
+      "now": "ERROR tasks.daemon drafting task 00000000000000000000000001 still running <N>s after SMD's stop; terminating it"
+    },
+    {
+      "was": "ERROR tasks.daemon drafting job 00000000000000000000000001 still running <N>s after the stop request; terminating it (resume covers it)",
+      "now": "ERROR tasks.daemon drafting task 00000000000000000000000001 still running <N>s after the stop request; terminating it (resume covers it)"
+    },
+    {
+      "was": "ERROR tasks.daemon litigation job 00000000000000000000000001 still running <N>s after SMD's stop; terminating it",
+      "now": "ERROR tasks.daemon litigation task 00000000000000000000000001 still running <N>s after SMD's stop; terminating it"
+    },
+    {
+      "was": "ERROR tasks.daemon litigation job 00000000000000000000000001 still running <N>s after the stop request; terminating it (resume covers it)",
+      "now": "ERROR tasks.daemon litigation task 00000000000000000000000001 still running <N>s after the stop request; terminating it (resume covers it)"
+    },
+    {
+      "was": "ERROR tasks.daemon litigation job 00000000000000000000000001: could not record its proof: broker socket: [Errno 2] No such file or directory",
+      "now": "ERROR tasks.daemon litigation task 00000000000000000000000001: could not record its proof: broker socket: [Errno 2] No such file or directory"
+    },
+    {
+      "was": "Run the document-drafter skill's DELIVER mode for drafting job 00000000000000000000000001.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the job record's own words).",
+      "now": "Run the document-drafter skill's DELIVER mode for drafting task 00000000000000000000000001.\nLoad it first: your first call is read_file on document-drafter/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: drafting.\nDocument class: memo.\nOutcome: delivered.\nSpend cents: 0.\nMatter number: OPS-LIBRARY.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nCaption discrepancies: 0.\nCaption corrections: 0.\nMode: library setup (nothing was filed; the reply is the task record's own words)."
+    },
+    {
+      "was": "Run the litigation-status skill's DELIVER mode for litigation job 00000000000000000000000001.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example.",
+      "now": "Run the litigation-status skill's DELIVER mode for litigation task 00000000000000000000000001.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
+    },
+    {
+      "was": "Run the litigation-status skill's DELIVER mode for litigation job 00000000000000000000000001.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at config.",
+      "now": "Run the litigation-status skill's DELIVER mode for litigation task 00000000000000000000000001.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at config."
+    },
+    {
+      "was": "Run the litigation-status skill's DELIVER mode for litigation job 00000000000000000000000001.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at read.",
+      "now": "Run the litigation-status skill's DELIVER mode for litigation task 00000000000000000000000001.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at read."
+    },
+    {
+      "was": "Run the litigation-status skill's DELIVER mode for litigation job 00000000000000000000000001.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at the runner (no verdict).",
+      "now": "Run the litigation-status skill's DELIVER mode for litigation task 00000000000000000000000001.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: failed.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at the runner (no verdict)."
+    },
+    {
+      "was": "Run the litigation-status skill's DELIVER mode for litigation job 00000000000000000000000001.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: held.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at read.\nHold class: smd_finishing.",
+      "now": "Run the litigation-status skill's DELIVER mode for litigation task 00000000000000000000000001.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: held.\nMatters: 0; re-read this run: 0; new flags: 0.\nFolder id: none.\nFiles: none.\nRequested by: admin@firm.example.\nReason: stopped at read.\nHold class: smd_finishing."
+    },
+    {
+      "was": "Run the litigation-status skill's DELIVER mode for litigation job 00000000000000000000000002.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example.",
+      "now": "Run the litigation-status skill's DELIVER mode for litigation task 00000000000000000000000002.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
+    },
+    {
+      "was": "WARNING tasks.daemon demand job 00000000000000000000000001 stopped by SMD while not running (was submitted); final, never claimed",
+      "now": "WARNING tasks.daemon demand task 00000000000000000000000001 stopped by SMD while not running (was submitted); final, never claimed"
+    },
+    {
+      "was": "WARNING tasks.daemon drafting job 00000000000000000000000001 HELD: lane document-drafter.library_setup is not proven on this seat (kind-proofs.yaml absent)",
+      "now": "WARNING tasks.daemon drafting task 00000000000000000000000001 HELD: kind of work document-drafter.library_setup is not proven on this seat (kind-proofs.yaml absent)"
+    },
+    {
+      "was": "WARNING tasks.daemon drafting job 00000000000000000000000001 stopped by SMD while not running (was submitted); final, never claimed",
+      "now": "WARNING tasks.daemon drafting task 00000000000000000000000001 stopped by SMD while not running (was submitted); final, never claimed"
+    },
+    {
+      "was": "WARNING tasks.daemon drafting job 00000000000000000000000001: Machine stopping; asked it to checkpoint",
+      "now": "WARNING tasks.daemon drafting task 00000000000000000000000001: Machine stopping; asked it to checkpoint"
+    },
+    {
+      "was": "WARNING tasks.daemon drafting job 00000000000000000000000001: proof alert task_stopped raised (failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the lane is refined))",
+      "now": "WARNING tasks.daemon drafting task 00000000000000000000000001: proof alert task_stopped raised (failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the kind of work is refined))"
+    },
+    {
+      "was": "WARNING tasks.daemon drafting job 00000000000000000000000001: proof alert task_stopped raised (failed (failed): no_verdict: the runner exited 1 without a verdict; the requester was not told (by design: SMD only, while the lane is refined))",
+      "now": "WARNING tasks.daemon drafting task 00000000000000000000000001: proof alert task_stopped raised (failed (failed): no_verdict: the runner exited 1 without a verdict; the requester was not told (by design: SMD only, while the kind of work is refined))"
+    },
+    {
+      "was": "WARNING tasks.daemon drafting job 00000000000000000000000001: proof alert task_stopped raised (held (held): no_candidates: nothing to set up from; the requester was not told (by design: SMD only, while the lane is refined))",
+      "now": "WARNING tasks.daemon drafting task 00000000000000000000000001: proof alert task_stopped raised (held (held): no_candidates: nothing to set up from; the requester was not told (by design: SMD only, while the kind of work is refined))"
+    },
+    {
+      "was": "WARNING tasks.daemon drafting job 00000000000000000000000001: proof alert task_stopped raised (submitted (waiting): task_for_workspace: document-drafter.library_setup; the requester was not told (by design: SMD only, while the lane is refined))",
+      "now": "WARNING tasks.daemon drafting task 00000000000000000000000001: proof alert task_stopped raised (submitted (waiting): task_for_workspace: document-drafter.library_setup; the requester was not told (by design: SMD only, while the kind of work is refined))"
+    },
+    {
+      "was": "WARNING tasks.daemon drafting job 00000000000000000000000001: proof alert wake_lost raised (the DELIVER wake failed every attempt (status 500); nobody was told)",
+      "now": "WARNING tasks.daemon drafting task 00000000000000000000000001: proof alert wake_lost raised (the DELIVER wake failed every attempt (status 500); nobody was told)"
+    },
+    {
+      "was": "WARNING tasks.daemon drafting job 00000000000000000000000001: stopped by SMD; the child stops at its next model call",
+      "now": "WARNING tasks.daemon drafting task 00000000000000000000000001: stopped by SMD; the child stops at its next model call"
+    },
+    {
+      "was": "WARNING tasks.daemon litigation job 00000000000000000000000001 HELD: lane litigation-status is not proven on this seat (kind-proofs.yaml absent)",
+      "now": "WARNING tasks.daemon litigation task 00000000000000000000000001 HELD: kind of work litigation-status is not proven on this seat (kind-proofs.yaml absent)"
+    },
+    {
+      "was": "WARNING tasks.daemon litigation job 00000000000000000000000001 cut short by the Machine's stop (exit -15); left claimed for the next boot",
+      "now": "WARNING tasks.daemon litigation task 00000000000000000000000001 cut short by the Machine's stop (exit -15); left claimed for the next boot"
+    },
+    {
+      "was": "WARNING tasks.daemon litigation job 00000000000000000000000001 stopped by SMD (exit -15); final, never resumed",
+      "now": "WARNING tasks.daemon litigation task 00000000000000000000000001 stopped by SMD (exit -15); final, never resumed"
+    },
+    {
+      "was": "WARNING tasks.daemon litigation job 00000000000000000000000001 stopped by SMD while not running (was submitted); final, never claimed",
+      "now": "WARNING tasks.daemon litigation task 00000000000000000000000001 stopped by SMD while not running (was submitted); final, never claimed"
+    },
+    {
+      "was": "WARNING tasks.daemon litigation job 00000000000000000000000001: Machine stopping; asked it to checkpoint",
+      "now": "WARNING tasks.daemon litigation task 00000000000000000000000001: Machine stopping; asked it to checkpoint"
+    },
+    {
+      "was": "WARNING tasks.daemon litigation job 00000000000000000000000001: proof alert gate_held raised (limit_held: the per-job cap was reached)",
+      "now": "WARNING tasks.daemon litigation task 00000000000000000000000001: proof alert gate_held raised (limit_held: the per-job cap was reached)"
+    },
+    {
+      "was": "WARNING tasks.daemon litigation job 00000000000000000000000001: proof alert task_stopped raised (failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or d)",
+      "now": "WARNING tasks.daemon litigation task 00000000000000000000000001: proof alert task_stopped raised (failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or d)"
+    },
+    {
+      "was": "WARNING tasks.daemon litigation job 00000000000000000000000001: proof alert task_stopped raised (failed (failed): no_verdict: the runner exited 1 without a verdict; the requester was not told (by design: SMD only, while the lane is refined))",
+      "now": "WARNING tasks.daemon litigation task 00000000000000000000000001: proof alert task_stopped raised (failed (failed): no_verdict: the runner exited 1 without a verdict; the requester was not told (by design: SMD only, while the kind of work is refined))"
+    },
+    {
+      "was": "WARNING tasks.daemon litigation job 00000000000000000000000001: proof alert task_stopped raised (failed (failed): unexpected: a stage failed; the requester was not told (by design: SMD only, while the lane is refined))",
+      "now": "WARNING tasks.daemon litigation task 00000000000000000000000001: proof alert task_stopped raised (failed (failed): unexpected: a stage failed; the requester was not told (by design: SMD only, while the kind of work is refined))"
+    },
+    {
+      "was": "WARNING tasks.daemon litigation job 00000000000000000000000001: proof alert task_stopped raised (queued (queued): task_for_workspace: litigation-status; the requester was not told (by design: SMD only, while the lane is refined))",
+      "now": "WARNING tasks.daemon litigation task 00000000000000000000000001: proof alert task_stopped raised (queued (queued): task_for_workspace: litigation-status; the requester was not told (by design: SMD only, while the kind of work is refined))"
+    },
+    {
+      "was": "WARNING tasks.daemon litigation job 00000000000000000000000001: proof alert wake_lost raised (the DELIVER wake failed every attempt (status 500); nobody was told)",
+      "now": "WARNING tasks.daemon litigation task 00000000000000000000000001: proof alert wake_lost raised (the DELIVER wake failed every attempt (status 500); nobody was told)"
+    },
+    {
+      "was": "WARNING tasks.daemon litigation job 00000000000000000000000001: stopped by SMD; the child stops at its next model call",
+      "now": "WARNING tasks.daemon litigation task 00000000000000000000000001: stopped by SMD; the child stops at its next model call"
+    },
+    {
+      "was": "WARNING tasks.daemon medchron job 00000000000000000000000001 stopped by SMD while not running (was submitted); final, never claimed",
+      "now": "WARNING tasks.daemon medchron task 00000000000000000000000001 stopped by SMD while not running (was submitted); final, never claimed"
+    },
+    {
+      "was": "WARNING tasks.daemon negotiation job 00000000000000000000000001 stopped by SMD while not running (was submitted); final, never claimed",
+      "now": "WARNING tasks.daemon negotiation task 00000000000000000000000001 stopped by SMD while not running (was submitted); final, never claimed"
+    },
+    {
+      "was": "failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/); the requester was not told (by design: SMD only, while the lane i",
+      "now": "failed (failed): config_missing: the litigation firm inputs are not usable on this seat: <TMP>/seat/inputs/litigation/litigation-firm.yaml not found (set TASKS_LITIGATION_INPUTS or deliver vaults/<slug>/litigation/); the requester was not told (by design: SMD only, while the kind o"
+    },
+    {
+      "was": "failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the lane is refined)",
+      "now": "failed (failed): no_verdict: the runner exited -15 without a verdict; the requester was not told (by design: SMD only, while the kind of work is refined)"
+    },
+    {
+      "was": "failed (failed): no_verdict: the runner exited 1 without a verdict; the requester was not told (by design: SMD only, while the lane is refined)",
+      "now": "failed (failed): no_verdict: the runner exited 1 without a verdict; the requester was not told (by design: SMD only, while the kind of work is refined)"
+    },
+    {
+      "was": "failed (failed): unexpected: a stage failed; the requester was not told (by design: SMD only, while the lane is refined)",
+      "now": "failed (failed): unexpected: a stage failed; the requester was not told (by design: SMD only, while the kind of work is refined)"
+    },
+    {
+      "was": "held (held): no_candidates: nothing to set up from; the requester was not told (by design: SMD only, while the lane is refined)",
+      "now": "held (held): no_candidates: nothing to set up from; the requester was not told (by design: SMD only, while the kind of work is refined)"
+    },
+    {
+      "was": "queued (queued): task_for_workspace: litigation-status; the requester was not told (by design: SMD only, while the lane is refined)",
+      "now": "queued (queued): task_for_workspace: litigation-status; the requester was not told (by design: SMD only, while the kind of work is refined)"
+    },
+    {
+      "was": "submitted (waiting): task_for_workspace: document-drafter.library_setup; the requester was not told (by design: SMD only, while the lane is refined)",
+      "now": "submitted (waiting): task_for_workspace: document-drafter.library_setup; the requester was not told (by design: SMD only, while the kind of work is refined)"
+    }
+  ]
+}

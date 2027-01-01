@@ -1,6 +1,6 @@
 """Record every input the existing tests feed the text checkers, into the text-rule goldens.
 
-Run from ``operator/`` with the jobs venv (minutes; never in CI):
+Run from ``operator/`` with the tasks venv (minutes; never in CI):
 
     python runners/tasks/tests/text_rule_harvest.py
 

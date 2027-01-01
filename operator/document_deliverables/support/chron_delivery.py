@@ -69,7 +69,7 @@ def record_of(s: Sitting) -> dict[str, Any] | str:
         "covered": {"covered": cov["covered"], "uncovered": cov["uncovered"], "pulled": cov["pulled"]},
         "read": cov["read"],
         "cents": cents,
-        # Whether any of the job's agent runs billed the firm's key (the wrapper of an image from before the
+        # Whether any of the task's agent runs billed the firm's key (the wrapper of an image from before the
         # subscription path): the seat then requires its cost, as it always did.
         "metered": s.ran_metered(),
     }
@@ -163,7 +163,7 @@ def matter_rows(records: Path, prior: Any, covered: set[str], read: dict[str, se
 
 
 def deliver(s: Sitting) -> str:
-    """Every client finished: recorded once as the job's delivery (dry run, then the digest confirmed)."""
+    """Every client finished: recorded once as the task's delivery (dry run, then the digest confirmed)."""
     record = record_of(s)
     if isinstance(record, str):
         return record

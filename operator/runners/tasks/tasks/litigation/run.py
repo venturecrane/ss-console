@@ -1,4 +1,4 @@
-"""`jobs litigate <task_dir>`: one litigation status job, resumable.
+"""`tasks litigate <task_dir>`: one litigation status task, resumable.
 
     inventory -> diff -> fetch -> extract -> read1 -> read2 -> read3
       -> gates -> parity -> book -> review -> file -> report
@@ -6,10 +6,10 @@
 Every stage records itself in ``data/state.json``; a resume skips finished
 stages, and the per-matter reads resume per matter (``data/m/<id>/readN.json``).
 The run's "today" is frozen on the first attempt, so a resume judges dates the
-way the first attempt did. The lane's state on the volume (``manifest.py``) is
+way the first attempt did. The kind's state on the volume (``manifest.py``) is
 written by ``report``, after the workbook is read back, and by one other
 writer: ``baseline final`` (``finalload.py``), the last step of a hand finish,
-which loads a delivered job's ``final.json`` per field group (cited groups
+which loads a delivered task's ``final.json`` per field group (cited groups
 only, newer state wins, a dry run first, counts read back). ``review``
 (2026-10-13, proven delivery) re-reads the built file's bytes against the data
 it was built from before anything is filed (``review.py``).
@@ -103,8 +103,8 @@ class LitigationRun(BookStages, RunBase):
         self.today = self._frozen_today(today)
         self.events_enforced = self._frozen_events_mode()
         self.readback_pause = readback_pause
-        # Paid text is reused across jobs (``textcache.py``): read before
-        # extract, written after; a held job keeps what it paid to read.
+        # Paid text is reused across tasks (``textcache.py``): read before
+        # extract, written after; a held task keeps what it paid to read.
         self.cache = textcache.TextCache(
             textcache_dir,
             method_version=textcache.method_version(self.firm.model("transcription")),
@@ -161,7 +161,7 @@ class LitigationRun(BookStages, RunBase):
 
     def _plan(self) -> dict[str, Any]:
         plan = self._json("plan.json")
-        if self._court_only():  # filtered on every read, so a resumed job's stored plan obeys it too
+        if self._court_only():  # filtered on every read, so a resumed task's stored plan obeys it too
             for p in plan.values():
                 p["read_groups"] = [g for g in p["read_groups"] if g != vocab.GROUP_DISCOVERY]
         return plan
@@ -507,7 +507,7 @@ class LitigationRun(BookStages, RunBase):
                 )
             self._stage(name, fn)
             if name == "inventory" and not self._matters():
-                raise LitigationHold("scope_empty: no open litigation matters are in this job's scope")
+                raise LitigationHold("scope_empty: no open litigation matters are in this task's scope")
         filed = self._json("filed.json")
         both = self._filed()
         return Verdict(

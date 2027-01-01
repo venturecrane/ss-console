@@ -5,7 +5,7 @@ the caption"): the firm's house style drafts discovery on plain paper by
 default (house style D1), and an explicit request overrides that default
 (``drafting-firm.yaml`` ``format.pleading`` records the precedence and the
 paper's geometry). Without a ``format.pleading`` block a pleading request
-cannot be honored and the pre-delivery review holds the job for SMD.
+cannot be honored and the pre-delivery review holds the task for SMD.
 
 The paper is built the way Word's own pleading template builds it, which is
 how the firm's signed papers are laid out (read from the structure of the
@@ -24,7 +24,7 @@ firm's specimen, never its text):
   type (rule 2.110).
 
 ``check`` reads a file back against the same spec; ``format_check`` runs it
-instead of the plain-paper rule when the job's paper is pleading.
+instead of the plain-paper rule when the task's paper is pleading.
 """
 
 from __future__ import annotations

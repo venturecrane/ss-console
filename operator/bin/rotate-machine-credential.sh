@@ -8,7 +8,7 @@
 # import` WITHOUT --stage applies immediately, which RESTARTS the Machine;
 # that is why this script exists separately from provision-customer.sh.
 # Running it is agent work (Captain, 2026-09-11): the agent checks the seat has
-# no job running or held first, because the script runs no busy gate, then reads
+# no task running or held first, because the script runs no busy gate, then reads
 # the heartbeat back and reports. A Captain "not now" on a seat stands until lifted.
 #
 # ORDER IS SAFE BY CONSTRUCTION. The D1 write lands first, and the Worker

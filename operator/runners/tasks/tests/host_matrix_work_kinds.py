@@ -1,6 +1,6 @@
-"""The host matrix's lanes: how each is configured on the seat, fed one job
+"""The host matrix's kinds of work: how each is configured on the seat, fed one task
 through its broker ledger's own ``submit``, has its firm inputs broken, and is
-made to wait behind another lane's child (``host_matrix_kit.py``)."""
+made to wait behind another kind's child (``host_matrix_kit.py``)."""
 
 from __future__ import annotations
 
@@ -16,23 +16,23 @@ from host_matrix_kit import Seat
 @dataclass(frozen=True)
 class WorkKindKit:
     name: str
-    #: The env the seat's entrypoint sets for this lane (beyond its queue).
+    #: The env the seat's entrypoint sets for this kind of work (beyond its queue).
     env: Callable[[Seat], dict[str, str]]
-    #: One job into the queue through the broker's own ledger; returns its id.
+    #: One task into the queue through the broker's own ledger; returns its id.
     submit: Callable[[Any, Seat], str]
-    #: Names of env vars whose path is this lane's firm inputs (removed for the settings cell).
+    #: Names of env vars whose path is this kind's firm inputs (removed for the settings cell).
     settings_env: tuple[str, ...]
-    #: A child pid file of another lane this lane waits behind, or None.
+    #: A child pid file of another kind of work this kind of work waits behind, or None.
     busy_pid: str | None
-    #: The lane's module (``build_work_kind``), from a fixed table.
+    #: The kind's module (``build_work_kind``), from a fixed table.
     module: Callable[[], Any]
     queue_env: str = ""
-    #: The verb prefix of this lane's broker verbs (resume).
+    #: The verb prefix of this kind's broker verbs (resume).
     verbs: str = ""
 
     @property
     def queue_work_kind(self) -> str:
-        """The queued lane whose queue this kit's jobs go to."""
+        """The queued kind of work whose queue this kit's tasks go to."""
         return "drafting" if self.name == "library_setup" else self.name
 
 

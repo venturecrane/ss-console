@@ -1,9 +1,9 @@
-"""An SMD review release that is a job's reply is recorded as that job's reply
+"""An SMD review release that is a task's reply is recorded as that task's reply
 (2026-11-06, ``shared.review_task``).
 
-THE DEFECT (A&P). A drafting job's completion went out as an SMD hand release
+THE DEFECT (A&P). A drafting task's completion went out as an SMD hand release
 (``hold(author="smd")``, then root's ``approve``): a plain reply outside the
-broker's bound-reply claim, so the job looked unanswered and a ``jobs rewake``
+broker's bound-reply claim, so the task looked unanswered and a ``jobs rewake``
 would have sent the completion a second time. Each rule below has a test that
 fails on origin/main.
 """
@@ -71,7 +71,7 @@ def _row(**over):
     return rev.hold(**kw)
 
 
-# -- rule 1: an approve says which job the reply answers ----------------------
+# -- rule 1: an approve says which task the reply answers ----------------------
 
 
 def test_an_smd_reply_approved_without_saying_which_task_is_refused(tmp_path) -> None:
@@ -92,7 +92,7 @@ def test_an_unmarked_approve_in_a_thread_with_an_unreplied_task_is_refused(tmp_p
 
 
 def test_a_task_in_the_thread_is_found_through_the_request_index(tmp_path) -> None:
-    """The job's request_ref is the request's RFC id; the held reply answers a
+    """The task's request_ref is the request's RFC id; the held reply answers a
     later email in the same thread (the index joins them)."""
     _task(tmp_path, ref=RFC)
     later = "AAMkLATEREMAIL0002="
@@ -121,7 +121,7 @@ def _index(tmp_path, rows) -> None:
 
 
 def test_a_task_bound_to_the_email_is_found_through_its_binding_row(tmp_path) -> None:
-    """The job's completion turn bound a reply to this email and never sent it."""
+    """The task's completion turn bound a reply to this email and never sent it."""
     _task(tmp_path, ref=RFC)
     conn = sqlite3.connect(tmp_path / "audit.db")
     conn.execute(
@@ -136,7 +136,7 @@ def test_a_task_bound_to_the_email_is_found_through_its_binding_row(tmp_path) ->
 def test_a_task_whose_reply_is_recorded_owes_nothing(tmp_path) -> None:
     _task(tmp_path, reply_key="1:delivered")
     assert review_task.unreplied_tasks(GRAPH) == []
-    # A resumed job's older held reply does not answer its new ending.
+    # A resumed task's older held reply does not answer its new ending.
     _task(tmp_path, task_id=OTHER, reply_key="0:held")
     assert [j["task_id"] for j in review_task.unreplied_tasks(GRAPH)] == [OTHER]
 
@@ -159,7 +159,7 @@ def test_approve_with_task_records_it_on_the_row_and_its_digest(tmp_path) -> Non
     assert held["job"] == {"kind": "drafting_task", "task_id": TASK} and rev.row_task(held) == task
     assert held["digest"] == rev.digest(held) != row["digest"]
     assert path.name == f"{row['id']}.{held['digest']}.approve"
-    # The job is digested: a row edited to name another job matches no decision.
+    # The task is digested: a row edited to name another task matches no decision.
     assert (
         rev.digest({**held, "job": {"kind": "drafting_task", "task_id": OTHER}}) != held["digest"]
     )
@@ -201,7 +201,7 @@ def test_a_row_held_with_its_task_needs_no_flag(tmp_path) -> None:
 def test_resolve_task_refuses_an_unknown_or_malformed_id(tmp_path) -> None:
     with pytest.raises(rev.ReviewError, match="no ledger"):
         review_task.resolve_task(OTHER)
-    with pytest.raises(rev.ReviewError, match="job id"):
+    with pytest.raises(rev.ReviewError, match="task id"):
         review_task.resolve_task("drafting_task:nope")
     _task(tmp_path)
     assert review_task.resolve_task(f"drafting_task:{TASK}")["task_id"] == TASK
@@ -218,12 +218,12 @@ def test_the_cli_approve_takes_task_and_no_task(tmp_path, monkeypatch, capsys) -
     assert rev.row_task(rev.rows()[0]) == {"kind": "drafting_task", "task_id": TASK}
 
 
-# -- the release carries the job to the broker --------------------------------
+# -- the release carries the task to the broker --------------------------------
 
 
 def test_the_release_of_a_task_reply_names_the_task_to_the_broker(lane, monkeypatch) -> None:  # noqa: F811 - the lane fixture, imported
     """FALSIFIER: on origin/main the release is a plain reply and the broker is
-    never told which job it answers, so it records nothing."""
+    never told which task it answers, so it records nothing."""
     mod, _d1, sent, _spool, _b = lane
     task = {"kind": "drafting_task", "task_id": TASK}
     held = _row(author=rev.AUTHOR_SMD, task=task)

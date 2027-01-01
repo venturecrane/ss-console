@@ -1,43 +1,43 @@
 #!/usr/bin/env bash
-# work-kind-proof.sh: SMD's hands on a seat's lane-proof gate, from a laptop.
+# work-kind-proof.sh: SMD's hands on a seat's kind-proof gate, from a laptop.
 #
-# WHY (2026-10-13). A job of a kind not proven on a seat waits, and SMD is
+# WHY (2026-10-13). A task of a kind not proven on a seat waits, and SMD is
 # paged (a lane_unproven request card) the minute it is asked for. This is the
-# path from that page to a released job within hours: run the held job's
+# path from that page to a released task within hours: run the held task's
 # pipeline as a PROOF RUN on its own matter (nothing written to the firm,
 # nothing emailed, no ledger row moved), read what it produced, accept it.
 # Runbook: docs/runbooks/operator/work-kind-proof.md.
 #
 # Usage:
 #   operator/bin/work-kind-proof.sh <slug> status
-#   operator/bin/work-kind-proof.sh <slug> dry-run <job_id> [--wait SECONDS]
-#   operator/bin/work-kind-proof.sh <slug> keep <job_id>
-#   operator/bin/work-kind-proof.sh <slug> pull <job_id> [DEST]
-#   operator/bin/work-kind-proof.sh <slug> accept <job_id> --evidence vfy_... --by <name>
-#   operator/bin/work-kind-proof.sh <slug> revoke <lane-key> --why "..." --by <name> [--taken-by workrunner]
-#   operator/bin/work-kind-proof.sh <slug> withdraw <lane> <job_id> --by <name> --why "..."
+#   operator/bin/work-kind-proof.sh <slug> dry-run <task_id> [--wait SECONDS]
+#   operator/bin/work-kind-proof.sh <slug> keep <task_id>
+#   operator/bin/work-kind-proof.sh <slug> pull <task_id> [DEST]
+#   operator/bin/work-kind-proof.sh <slug> accept <task_id> --evidence vfy_... --by <name>
+#   operator/bin/work-kind-proof.sh <slug> revoke <kind-key> --why "..." --by <name> [--taken-by workrunner]
+#   operator/bin/work-kind-proof.sh <slug> withdraw <kind> <task_id> --by <name> --why "..."
 #
 # Runs as ROOT on the seat, on purpose and unlike seat-probe.sh: the proof
 # record lives in the root-owned medchron tree so that no other uid (the
-# agent's above all) can prove a lane. The command is the runner's own
-# `jobs lane-proof`, which writes only that record and the proof-run
+# agent's above all) can prove a kind of work. The command is the runner's own
+# `tasks lane-proof`, which writes only that record and the proof-run
 # marker; it starts from `env -i`, so no secret in the ssh session's
 # environment reaches it or its argv.
 #
 # `pull` copies a proof run's twin (the rendered documents, the reports) to
-# DEST, default ${TMPDIR}/lane-proof/<slug>/<job_id>. It is client material:
+# DEST, default ${TMPDIR}/lane-proof/<slug>/<task_id>. It is client material:
 # DEST is refused inside any git checkout, so it can never be committed here.
 #
-# `withdraw` ends a held (or any) job for good with the runner's `tasks.stop`
-# (2026-11-19): a job whose request was answered by hand must never run when
-# its lane is accepted. <lane> is the queue (drafting, demand, ...), not the
-# lane key. Exit 0 stopped, 1 refused, 3 written but not yet recorded.
+# `withdraw` ends a held (or any) task for good with the runner's `tasks.stop`
+# (2026-11-19): a task whose request was answered by hand must never run when
+# its kind of work is accepted. <kind> is the queue (drafting, demand, ...), not the
+# kind key. Exit 0 stopped, 1 refused, 3 written but not yet recorded.
 set -euo pipefail
 
 SLUG="${1:-}"
 ACTION="${2:-}"
 [ -n "${SLUG}" ] && [ -n "${ACTION}" ] || {
-  echo "usage: $0 <slug> status | dry-run <task> [--wait S] | keep <task> | pull <task> [DEST] | accept <task> --evidence vfy_... --by NAME | revoke <key> --why ... --by NAME [--taken-by workrunner] | withdraw <lane> <task> --by NAME --why ..." >&2
+  echo "usage: $0 <slug> status | dry-run <task> [--wait S] | keep <task> | pull <task> [DEST] | accept <task> --evidence vfy_... --by NAME | revoke <key> --why ... --by NAME [--taken-by workrunner] | withdraw <kind> <task> --by NAME --why ..." >&2
   exit 2
 }
 shift 2
@@ -75,7 +75,7 @@ case "${ACTION}" in
       echo "refused: ${DEST} is inside a git checkout; proof artifacts are client material" >&2
       exit 2
     fi
-    # The newest twin of that task, whichever kind of work ran it.
+    # The newest twin of that task, whichever kind ran it.
     TWIN="$(on_seat sh -c "ls -1d ${RUN_DIR}/kind-proofs/*/*/${TASK} 2>/dev/null | sort | tail -1")"
     [ -n "${TWIN}" ] || { echo "no proof run of ${TASK} on ${SLUG}" >&2; exit 1; }
     on_seat tar -C "$(dirname "${TWIN}")" -czf - --exclude "${TASK}/data/raw" --exclude "${TASK}/data/*/raw" \

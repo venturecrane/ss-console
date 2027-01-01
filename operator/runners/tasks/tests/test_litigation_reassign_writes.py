@@ -1,5 +1,5 @@
 """What the review of the yes and the writes put to the move, one test an input (2026-12-28): the real broker, the real
-runner and the real lane report on the fake firm of ``test_litigation_reassign_yes``. Every name, number and id is
+runner and the real kind report on the fake firm of ``test_litigation_reassign_yes``. Every name, number and id is
 invented."""
 
 from __future__ import annotations

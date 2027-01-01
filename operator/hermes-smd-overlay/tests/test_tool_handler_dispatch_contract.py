@@ -66,7 +66,7 @@ from tests.test_overlay_fanout import RecordingCtx, _load_umbrella
 _REPO = Path(__file__).resolve().parent.parent
 
 #: Registered-tool floor. 32 tools are registered today, measured by running
-#: ``_registered_tools()`` (workspace 18, establishment 3, escalation 2, jobs 4,
+#: ``_registered_tools()`` (workspace 18, establishment 3, escalation 2, tasks 4,
 #: and one each from trust, peer-memory, initiation, corrections, drafting).
 #: Pinned a little below that so adding a tool does not churn the test, while a
 #: plugin that stops registering entirely still trips it. Raise it if the real

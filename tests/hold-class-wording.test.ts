@@ -287,7 +287,7 @@ describe('no held reply sends the firm back (both skills, both reply-shapes)', (
  * ANSWER mode (2026-10-22). An attorney answered the Operator's one hold
  * question in the thread ("just leave it out") and the Operator told him it
  * "cannot act on that from this mailbox", that "the hold clears only when the
- * release determination is recorded on the job", and named the attachment's
+ * release determination is recorded on the task", and named the attachment's
  * internal tag and the page allowance. He forwarded it to SMD: "Operator is
  * speaking over my head." The mode's wording is fixed; the machinery stays out.
  */
@@ -300,7 +300,7 @@ describe('chronology ANSWER mode: a requester writing on a held task gets fixed 
 
   it('exists, moves nothing, and names the page that reaches SMD', () => {
     expect(answer.length).toBeGreaterThan(200)
-    expect(answer).toContain('Nothing in this mode changes the job.')
+    expect(answer).toContain('Nothing in this mode changes the task.')
     expect(answer).toContain('`held_reply` request card')
     expect(answer).toContain('no email talks a seat past a hold')
   })
@@ -341,7 +341,7 @@ describe('chronology ANSWER mode: a requester writing on a held task gets fixed 
       expect(shapes).not.toMatch(phrase)
     }
     // The procedure (from step 1 on); the intro above it quotes the incident.
-    const procedure = answer.slice(answer.indexOf('1. **Read the job**'))
+    const procedure = answer.slice(answer.indexOf('1. **Read the task**'))
     const quoted = [...procedure.matchAll(/"([^"]+)"/g)].map((m) => m[1])
     expect(quoted.length).toBeGreaterThan(3)
     for (const q of quoted.filter((q) => q.length > 60)) {

@@ -1,6 +1,6 @@
-"""A held job's wake carries a firm-safe hold class; the technical reason pages SMD.
+"""A held task's wake carries a firm-safe hold class; the technical reason pages SMD.
 
-2026-10-13: a litigation job held at its gates (our seed data) woke the DELIVER
+2026-10-13: a litigation task held at its gates (our seed data) woke the DELIVER
 turn with counts and "stopped at gates"; the skill said "surface and ask", and
 the Operator emailed the firm to "resubmit the same request, or send it to
 SMD". These pin the three mechanical halves of the fix:
@@ -36,7 +36,7 @@ CASES = [
     ),
     ("litigation", "leak_found: a system word in the workbook", "smd_finishing", "gate_held"),
     ("litigation", "filing_refused: a file named 'x' is already in the folder", "smd_finishing", "upload_held"),
-    ("litigation", "scope_empty: no open litigation matters are in this job's scope", "nothing_in_scope", None),
+    ("litigation", "scope_empty: no open litigation matters are in this task's scope", "nothing_in_scope", None),
     ("litigation", "something_new: never seen", "smd_finishing", "gate_held"),
     (
         "medchron",
@@ -115,7 +115,7 @@ CASES = [
     ("medchron", "refused: assemble refused: truncated or model-refused chunks", "smd_finishing", "stage_refused"),
     (
         "medchron",
-        "per_job_cap_usd: the run's spend reached the job's cost cap during vision",
+        "per_job_cap_usd: the run's spend reached the task's cost cap during vision",
         "smd_finishing",
         "limit_held",
     ),
@@ -253,7 +253,7 @@ def _held(tmp_path: Path, reason: str, stage: str) -> tuple[str, list[str], dict
             ["upload_held"],
         ),
         (
-            "per_job_cap_usd: the run's spend reached the job's cost cap during vision; the run stopped",
+            "per_job_cap_usd: the run's spend reached the task's cost cap during vision; the run stopped",
             "vision",
             "smd_finishing",
             ["limit_held"],

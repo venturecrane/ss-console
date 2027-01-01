@@ -115,7 +115,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="b_approval_after_expiry",
-        title="An approval that arrives after the wait expired is ignored and recorded; the job stays 'could not'",
+        title="An approval that arrives after the wait expired is ignored and recorded; the task stays 'could not'",
         kind="posting",
         inputs={"entry": "spring notice"},
         level="prepares",
@@ -132,7 +132,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="b_help_cleared_once",
-        title="Blocked once: the helper clears it, the job is handed back at the same step and the Operator finishes",
+        title="Blocked once: the helper clears it, the task is handed back at the same step and the Operator finishes",
         kind="scripted",
         inputs={"label": "note-1", "block_times": 1},
         script=(HelperClear(clearance="cleared-1"),),
@@ -187,7 +187,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="b_stop_mid_step",
-        title="A stop during a running step ends the job stopped; nothing is sent after it",
+        title="A stop during a running step ends the task stopped; nothing is sent after it",
         kind="scripted",
         inputs={"label": "note-1"},
         script=(Stop(when="during:work"),),
@@ -201,7 +201,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="b_stop_during_wait",
-        title="A stop while waiting on the client cancels the wait and ends the job stopped",
+        title="A stop while waiting on the client cancels the wait and ends the task stopped",
         kind="paper",
         inputs=_TOPIC,
         world=_NO_EXAMPLE,
@@ -215,7 +215,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="b_answer_during_help",
-        title="A client answer that arrives during help is stored and used when the job next asks that question",
+        title="A client answer that arrives during help is stored and used when the task next asks that question",
         kind="scripted",
         inputs={"label": "note-1", "block_times": 1, "ask": "detail_needed"},
         script=(AnswerClient(code="detail_needed", value="blue"), HelperClear(clearance="cleared-1")),

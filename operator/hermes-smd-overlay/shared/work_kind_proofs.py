@@ -1,8 +1,8 @@
-"""The kinds of job proven on this seat, as the request cards read them.
+"""The kinds of task proven on this seat, as the request cards read them.
 
-The seat's lane-proof gate lives in ss-console's jobs runner
+The seat's kind proof gate lives in ss-console's runner
 (``operator/runners/tasks/tasks/work_kind_proof.py``): the root daemon holds a
-job whose kind is not proven, and notes ``task_for_workspace: <key>`` on its ledger
+task whose kind is not proven, and notes ``task_for_workspace: <key>`` on its ledger
 row. This module is the READ side the gate's heartbeat leg needs to page SMD
 (``request_cards``): the same two root-owned files, read the same way.
 
@@ -12,7 +12,7 @@ row. This module is the READ side the gate's heartbeat leg needs to page SMD
 A key is proven when the authored file does not revoke it and either its last
 runtime event is ``proven`` or it has none and the authored file proves it.
 Both repos pin that rule to the same cases
-(``tests/contract/lane_proofs_cases.json``, mirrored byte for byte with
+(``tests/contract/work-kind-proofs-cases.json``, mirrored byte for byte with
 ss-console's ``operator/contracts/work-kind-proofs-cases.json``).
 
 Read-only, never raises: an unreadable file is a ``problem`` and proves
@@ -51,7 +51,7 @@ class Proofs:
     #: Why and when each key's proof was revoked: the authored file's ``revoked``
     #: entries, and every key whose LAST runtime event is ``revoked`` (``jobs
     #: lane-proof revoke``). Before 2026-12-07 a runtime revocation read as
-    #: ``never_proven``, and a job waiting on a lane SMD had closed on purpose (the
+    #: ``never_proven``, and a task waiting on a kind of work SMD had closed on purpose (the
     #: work runner in the firm's workspace takes that kind) paged team@ as a new kind
     #: of ask, with a proof run to make.
     closed: dict[str, dict[str, str]] = field(default_factory=dict)
@@ -60,7 +60,7 @@ class Proofs:
         return key in self.proven and key not in self.revoked
 
     def skill_proven(self, skill: str) -> bool:
-        """An in-turn skill is proven when it, or any of its job kinds, is."""
+        """An in-turn skill is proven when it, or any of its task kinds, is."""
         return any(
             self.is_proven(k) for k in self.proven if k == skill or k.startswith(skill + ".")
         )
@@ -72,7 +72,7 @@ class Proofs:
         return "unreadable" if self.problems else "never_proven"
 
     def card_why(self, key: str) -> dict[str, str]:
-        """A held job's card fields: ``why``, and a revoked key's ``revocation``."""
+        """A held task's card fields: ``why``, and a revoked key's ``revocation``."""
         return {"why": self.why(key), **self.revocation(key)}
 
     def revocation(self, key: str) -> dict[str, str]:
@@ -121,7 +121,7 @@ def authored_problems(data: bytes) -> list[str]:
     before anything is published; this is the seat's guard against a torn or
     garbled fetch, read the way the gate reads the file, and stricter in one
     respect: a document with no ``lanes`` key or not ``schema: 1`` is refused,
-    because reading it would un-prove every lane at once."""
+    because reading it would un-prove every kind of work at once."""
     try:
         doc, _work_kinds, _revoked = _parse(data.decode("utf-8"))
     except Exception as exc:  # noqa: BLE001 - every unreadable shape is one refusal
@@ -149,8 +149,8 @@ def _authored(path: Path, out: Proofs) -> dict[str, dict[str, Any]]:
 
 def proofs_dir(directory: str | Path | None = None) -> Path:
     """The directory the gate reads both files from: ``directory``, else
-    ``$SMD_KIND_PROOFS_DIR``, else the jobs run dir (a bind mount of the seat's
-    jobs tree, so a file written here is the one every reader sees)."""
+    ``$SMD_KIND_PROOFS_DIR``, else the tasks run dir (a bind mount of the seat's
+    tasks tree, so a file written here is the one every reader sees)."""
     return Path(directory or os.environ.get(DIR_ENV) or DEFAULT_DIR)
 
 
@@ -185,7 +185,7 @@ def load(directory: str | Path | None = None) -> Proofs:
 
 
 def held_key(reason: object) -> str | None:
-    """The lane key a ledger row's hold note names, or None."""
+    """The kind key a ledger row's hold note names, or None."""
     if not isinstance(reason, str) or not reason.startswith((HOLD_PREFIX, OLDER_HOLD_PREFIX)):
         return None
     key = reason.partition(":")[2].strip()
@@ -193,7 +193,7 @@ def held_key(reason: object) -> str | None:
 
 
 def hands_over_requests(directory: str | Path | None = None) -> bool:
-    """Whether this seat hands a firm person's job requests to the firm's workspace: ``request`` in the authored
+    """Whether this seat hands a firm person's task requests to the firm's workspace: ``request`` in the authored
     file's ``handed_reasons``, read as ss-console's broker reads it (``workspace_broker/handed.py``
     ``switched_on``). False when absent or unreadable: the seat then answers as it did before the switch."""
     try:

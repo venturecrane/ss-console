@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # build-epoch-guard.sh: refuse a `provision-customer.sh --build` of a checkout
-# whose volume epoch is lower than the image the seat runs now (2026-12-10).
+# whose volume epoch is lower than the image the seat runs now (2026-12-10), or
+# whose image no longer moves the older stored names the seat still holds.
 #
 # Sourced. Defines assert_build_epoch_not_lower <bin-dir> <slug>, which returns
 # 0 when the build may go ahead and non-zero having said why on stderr.
@@ -12,8 +13,9 @@
 # would boot a v0.22.5 gateway on a migrated store. The decision is `fleet
 # build-epoch` (lib/fleet/cli.py cmd_build_epoch):
 #
-#   exit 0  the checkout's epoch is not lower, or the seat has no Machine yet
-#   exit 4  the checkout's epoch is LOWER: refused, no override
+#   exit 0  the checkout may be built onto the seat, or it has no Machine yet
+#   exit 4  the checkout's epoch is LOWER, or the seat must take an image in
+#           between first (lib/fleet/stored_names.py): refused, no override
 #   exit 3  the seat's epoch could not be read: refused (fail closed), unless
 #           SS_ALLOW_UNREAD_BUILD_EPOCH=1 says the person running it has checked
 #   other   refused
@@ -27,7 +29,7 @@ assert_build_epoch_not_lower() {
   case "${rc}" in
     0) return 0 ;;
     4)
-      echo "build-epoch-guard: refusing --build onto hermes-${slug}: this checkout's volume epoch is lower than the image the seat runs (reason above)" >&2
+      echo "build-epoch-guard: refusing --build onto hermes-${slug}: this checkout's volume epoch is lower than the image the seat runs, or the seat must take another image first (reason above)" >&2
       return 1
       ;;
     3)

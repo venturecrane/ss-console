@@ -1,10 +1,10 @@
-"""The litigation job as a $0 dry sitting's child runs it (``TASKS_SEAT=dry``, ``TASKS_MODEL_CLIENT=stub``):
-the real job, the real filing and read-back, on a seat that takes reads and never a write, and a model client
+"""The litigation task as a $0 dry sitting's child runs it (``TASKS_SEAT=dry``, ``TASKS_MODEL_CLIENT=stub``):
+the real task, the real filing and read-back, on a seat that takes reads and never a write, and a model client
 that calls nothing.
 
 * with the matter's saved reads laid (what a past run paid for), it reaches the filing: the workbooks are kept
   in the out folder, read back by hash from there, and the fake seat underneath received no write;
-* with no saved reads, every call gets the reply that says nothing and the job holds on its own checks;
+* with no saved reads, every call gets the reply that says nothing and the task holds on its own checks;
 * no network is opened, and any path to a real model client raises.
 
 Every name, number and date is invented (litigation_testkit.py).
@@ -64,7 +64,7 @@ def _run(tmp_path: Path, task: str, seat: object, client: object) -> LitigationR
 
 
 def _saved_reads(tmp_path: Path) -> Path:
-    """A past run's data folder: the job run once for real on its own fake seat and scripted model."""
+    """A past run's data folder: the task run once for real on its own fake seat and scripted model."""
     past = _run(tmp_path, "past", LitSeat({M1: matter_docs()}), ScriptedLit())
     assert past.run().verdict == "delivered"
     return tmp_path / "past" / "data"

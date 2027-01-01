@@ -959,6 +959,7 @@ numpy==2.5.5 \
     --hash=sha256:ff5c1ab54a637c0adcdbb69ad10e5c4f1c4dedba69c0d1de383249b70c36908f
     # via
     #   contourpy
+    #   jobs (operator/runners/tasks/pyproject.toml)
     #   matplotlib
 olefile==0.47 \
     --hash=sha256:543c7da2a7adadf21214938bb79c83ea12b473a4b6ee4ad4bf854e7715e13d1f \

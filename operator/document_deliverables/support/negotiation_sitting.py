@@ -1,12 +1,12 @@
-"""The negotiation watch's pieces of a lane sitting (work_kind_sitting.py ``LaneJob``, row in sitting_work_kinds.py).
+"""The negotiation watch's pieces of a kind's sitting (work_kind_sitting.py ``LaneJob``, row in sitting_work_kinds.py).
 
-One slot is one runner job of the kind ``negotiation_offers`` (packs/law_ca/negotiation/task.py):
+One slot is one runner task of the kind ``negotiation_offers`` (packs/law_ca/negotiation/task.py):
 
-- ``before_take``: the job's cap, the lower of the kind's and the envelope's own (the firm's per-job cap);
-- ``lay_out``, once: the seat's plan read (seat_negotiation ``negotiation_plan``) and kept in the job's home
+- ``before_take``: the task's cap, the lower of the kind's and the envelope's own (the firm's per-task cap);
+- ``lay_out``, once: the seat's plan read (seat_negotiation ``negotiation_plan``) and kept in the task's home
   (``negotiation-plan.json``, so a later sitting of the same slot never re-plans), and each planned
   document, and each earlier one of its matter, split into its messages and numbered by the seat's own code
-  (tasks/negotiation/messages.py, the one place this lane imports the task runner), as the seat will number
+  (tasks/negotiation/messages.py, the one place this kind imports the task runner), as the seat will number
   them when it decides, beside each matter's tabs as they stand: the doorway's ``documents`` read. A document
   the seat could not read (``unreadable``) is not laid out: it goes back to the writer as failed, with its code;
 - the doorway answers ``model_route`` (each read one direct model call where the workspace can make one,
@@ -50,7 +50,7 @@ def kind_of(env: dict[str, Any]) -> str:
 
 
 def before_take(s: WorkKindSitting, cap_micros: int) -> str | None:
-    """The job's cap: the lower of the kind's (as the driver set it) and the firm's own per-job cap."""
+    """The task's cap: the lower of the kind's (as the driver set it) and the firm's own per-task cap."""
     own = s.env.get("per_job_cap_usd")
     if isinstance(own, (int, float)) and not isinstance(own, bool) and own > 0:
         s.cap_micros = min(s.cap_micros, int(own * 1_000_000))
@@ -128,7 +128,7 @@ def inputs_of(s: WorkKindSitting) -> dict[str, Any]:
 
 class NegotiationDoorway:
     """The slot's documents for the kind, and its one effect kept: the staged record. Nothing reaches the
-    seat from here; the lane's delivery sends the record."""
+    seat from here; the kind's delivery sends the record."""
 
     def __init__(self, s: WorkKindSitting) -> None:
         self.home, self.task_id = s.home, s.task_id
@@ -137,9 +137,9 @@ class NegotiationDoorway:
 
     def read(self, target: str, query: dict[str, Any]) -> Any:
         if target == "model_route":
-            return dict(self.route)  # about this workspace, not the job
+            return dict(self.route)  # about this workspace, not the task
         if target != "documents" or query.get("job") != self.task_id:
-            raise KeyError(f"no read {target!r} for this job")
+            raise KeyError(f"no read {target!r} for this task")
         return {"path": str(self.home / DOCUMENTS)}
 
     def _held(self) -> dict[str, Any] | None:

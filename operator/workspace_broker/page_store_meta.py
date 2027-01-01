@@ -1,12 +1,12 @@
-"""A job's page-store record, carried from the runner's report to its audit row.
+"""A task's page-store record, carried from the runner's report to its audit row.
 
-The jobs runner keeps each page a model read in one store (wave 5,
-``runners/tasks/tasks/matter/store.py``), and each job that read a page reports
+The runner keeps each page a model read in one store (wave 5,
+``runners/tasks/tasks/matter/store.py``), and each task that read a page reports
 ``page_store`` in its final record: ``{store: on|off, hits, misses, repeats}``. No
 ledger keeps it as a column (each refuses a field it does not know), so a
-lane's ``_record`` takes it out of the fields first (:func:`take`) and puts
+kind's ``_record`` takes it out of the fields first (:func:`take`) and puts
 the checked copy on the transition's audit row, where the hourly work-health
-digest reads it (``bin/lib/work_health_page_store.py``: a lane whose jobs run
+digest reads it (``bin/lib/work_health_page_store.py``: a kind of work whose tasks run
 with the store off, or pay for pages and never hit).
 
 Counts only: no page text, no file name, no matter reaches the row.

@@ -4,7 +4,7 @@
 image's boot expects. A boot on epoch N moves an epoch N-1 volume forward; an
 image of a LOWER epoch does not know the newer layout and boots on it as if it
 were empty (ADR 0103: an epoch-1 image on an epoch-2 volume makes a fresh
-/opt/data/medchron and runs every lane on it). So a seat must never be deployed,
+/opt/data/medchron and runs every kind of work on it). So a seat must never be deployed,
 forward or as a rollback, onto an image whose epoch is lower than the one it
 runs.
 
@@ -60,7 +60,12 @@ def cmd_build_epoch(ctx: Any, a: Any) -> int:
     v1.0's one-way state.db migration is epoch 3). The running image's epoch is
     its release row's; an image no row names counts as epoch 1
     (:func:`of`). No Machine yet is a first provision: nothing to protect.
+
+    A checkout can also be too new for the seat: one whose image no longer moves the
+    older stored names is refused on a seat still in them (stored_names.py).
     """
+    from . import stored_names  # it reads skills.py, which reads rollout.py, which reads this file
+
     seat = ids.slug(a.slug)
     app = ids.app_name(seat)
     built = read(Path(ctx.repo))
@@ -74,5 +79,8 @@ def cmd_build_epoch(ctx: Any, a: Any) -> int:
             f"{seat} runs {image}, volume epoch {running}; this checkout ({EPOCH_FILE}) is "
             f"epoch {built}, an older volume layout. Update this checkout to origin/main and build again"
         )
+    reads_from = stored_names.checkout_reads_from(Path(ctx.repo))
+    if why := stored_names.skips_a_step(ctx.store, ctx.r2, image, reads_from, "this checkout"):
+        raise Refusal(f"{seat}: nothing was built: {why}")
     ctx.log(f"{seat}: this checkout is volume epoch {built}; the seat runs epoch {running}; build allowed")
     return 0

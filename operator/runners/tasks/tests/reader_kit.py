@@ -4,7 +4,7 @@ A refactor of how a firm's file is read (wave 5: one reader, one downloader,
 one store of paid page text) moves code between modules; the edges it talks to
 do not move. So every recorder here sits on one of four:
 
-* the MODEL CLIENT (``Model``): the SDK object a lane's doorway calls
+* the MODEL CLIENT (``Model``): the SDK object a kind's doorway calls
   ``messages.create`` on, and the connector's HTTP transport (``vision_http``).
   Each request is recorded as its shape (model, max tokens, a sha256 of its
   system prompt and of its text blocks, its keys) and the page it carried,
@@ -16,7 +16,7 @@ do not move. So every recorder here sits on one of four:
   body).
 * SLEEP (``Sleeps``): ``time.sleep`` as called, in seconds.
 * the FILE TREE (``tree``): every file a run left under a root, its path and its
-  content (JSON parsed, timestamps and job ids out).
+  content (JSON parsed, timestamps and task ids out).
 
 ``scrub`` writes the test's temp dir as ``<TMP>`` and each fixture's sha256 as
 ``<sha:<key>>``, so no golden carries a hex digest.
@@ -87,7 +87,7 @@ def scrub(x: Any, tmp: Path | str) -> Any:
     return x
 
 
-#: A page marker as a lane writes one: litigation and negotiation's
+#: A page marker as a kind of work writes one: litigation and negotiation's
 #: ``===== page N =====``, the chronology and demand's ``[p.N]`` (a machine
 #: transcription's note after it).
 _MARK = re.compile(r"(?m)^(?====== page \d+ =====$|\[p\.\d+\])")

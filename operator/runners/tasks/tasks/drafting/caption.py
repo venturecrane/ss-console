@@ -132,7 +132,7 @@ def source_documents(data: Path) -> list[dict[str, Any]]:
 
 
 def _planned_sets(data: Path) -> list[dict[str, Any]]:
-    """The served sets the job planned, a form interrogatory set last (its
+    """The served sets the task planned, a form interrogatory set last (its
     page 1 is a form, not pleading paper): the frozen plan, else the hand (or
     finder's) file it is frozen from. Only ``source``, ``set_type`` and
     ``set_number`` are read, so a row another release reshapes still reads."""
@@ -164,7 +164,7 @@ def _paper_of(row: dict[str, Any], papers: list[Any]) -> str:
 
 
 def _served_sources(data: Path) -> list[str]:
-    """The extracted-document ids of the served sets the job planned: each
+    """The extracted-document ids of the served sets the task planned: each
     set's ``source``, else its one matching paper (``_paper_of``)."""
     rows, papers, out = _planned_sets(data), None, []
     for s in rows:
@@ -181,7 +181,7 @@ def _served_sources(data: Path) -> list[str]:
 
 
 def served_documents(data: Path) -> list[dict[str, Any]]:
-    """The served discovery sets of a discovery response job whose page 1 can
+    """The served discovery sets of a discovery response task whose page 1 can
     be rendered, in the plan's order, each of kind ``SERVED``. A matter with no
     court paper (an uninsured-motorist arbitration, 2026-11-30) prints its
     caption only on the papers served on our client; the caption stage reads
@@ -379,7 +379,7 @@ def case_item(client: Any, matter_id: str) -> tuple[str, dict[str, Any]] | None:
 def record_from_client(client: Any, matter_id: str, facts: dict[str, Any]) -> dict[str, Any]:
     """The matter record's side, read through the connector's own readers. A
     read that FAILS raises ``RecordUnreadable``: "could not look" must never
-    read as "agrees" (the job ends failed, resumable). A field the matter's
+    read as "agrees" (the task ends failed, resumable). A field the matter's
     layout does not carry at all is None, never compared.
 
     The court lives in four layout keys: AuthorityCourt (an id),

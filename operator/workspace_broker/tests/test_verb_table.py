@@ -99,7 +99,7 @@ def test_each_declared_class_opens_the_gate(verb: verbs.Verb) -> None:
         try:
             verbs.dispatch(broker, {"action": verb.name}, pid, uid)
         except PermissionError as exc:
-            # The jobs group re-checks behind the table with its own
+            # The tasks group re-checks behind the table with its own
             # message; the table must still have agreed with it.
             raise AssertionError(f"{verb.name} refused a peer in its declared class {cls}: {exc}") from exc
         except Exception:  # noqa: BLE001 - past the gate, an unconfigured handler refuses however it likes
@@ -218,7 +218,7 @@ def test_refusal_vocabulary_per_class() -> None:
 
 def test_the_drafting_work_kind_has_the_demand_work_kinds_gates_minus_the_rerun() -> None:
     """FALSIFIER: open drafting_task_record or _resume to the gateway and the
-    agent could move a job or spend money a person did not decide to."""
+    agent could move a task or spend money a person did not decide to."""
     gates = {v.name: v.auth for v in verbs.VERBS}
     for suffix in ("task_submit", "task_status", "allowance", "task_record"):
         assert gates[f"drafting_{suffix}"] == gates[f"demand_{suffix}"], suffix
@@ -229,7 +229,7 @@ def test_the_drafting_work_kind_has_the_demand_work_kinds_gates_minus_the_rerun(
 
 def test_the_litigation_work_kind_gates() -> None:
     """FALSIFIER: open litigation_task_record or _resume past root and the agent
-    could move a job or re-run a spend nobody decided on; drop the agent class
+    could move a task or re-run a spend nobody decided on; drop the agent class
     from submit and the weekday cron's pre_run can never queue its run."""
     gates = {v.name: v.auth for v in verbs.VERBS}
     assert gates["litigation_task_submit"] == frozenset({verbs.GATEWAY, verbs.ROOT, verbs.AGENT})

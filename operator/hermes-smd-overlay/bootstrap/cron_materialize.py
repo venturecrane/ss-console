@@ -484,7 +484,7 @@ def _emit_routine_change(
     except Exception:  # noqa: BLE001 — observability never gates materialization
         logger.warning(
             "cron_materialize: routine-change report failed for %s/%s (enabled=%s); "
-            "the job change itself stands",
+            "the task change itself stands",
             change.persona_slug,
             change.skill,
             change.enabled,

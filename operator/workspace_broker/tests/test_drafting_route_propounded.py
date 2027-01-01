@@ -6,7 +6,7 @@ cut the special interrogatories "to the most important 120125" (then "Sorry, I
 meant 120-125"). Each was held for SMD (``prior_several_drafts``) because the
 revise runner edited one filed draft. The propounded runner now revises every
 filed set (``revise/propounded_run.py``); these tests pin that the broker sends
-each reply there with the delivered job and every filed set by file id. Names,
+each reply there with the delivered task and every filed set by file id. Names,
 matters, threads and ids are invented.
 """
 
@@ -48,7 +48,7 @@ REPLIES = (
 
 
 def _record(broker, writer, jid: str, names=NAMES, ids=None) -> None:
-    """Job ``jid`` delivered with ``names`` filed, proven by id (the lane's own order: proof, then record)."""
+    """Task ``jid`` delivered with ``names`` filed, proven by id (the kind's own order: proof, then record)."""
     ids = ids or [f"file-set-{i:04d}" for i in range(len(names))]
     files = [{"name": n, "size": 3000 + i, "role": "draft"} for i, n in enumerate(names)]
     meta = {
@@ -120,7 +120,7 @@ def test_the_second_email_while_the_cut_is_being_made_waits_for_it(tmp_path) -> 
 
 def test_the_next_reply_revises_the_newest_filing_of_each_set(tmp_path) -> None:
     """Reply 1 delivered as new versions of the same files; reply 2 revises them
-    as the newest job filed them. FALSIFIER: read only the first delivery, and
+    as the newest task filed them. FALSIFIER: read only the first delivery, and
     reply 2 works from bytes the files no longer hold."""
     broker, _db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _delivered(broker, writer)
@@ -134,7 +134,7 @@ def test_the_next_reply_revises_the_newest_filing_of_each_set(tmp_path) -> None:
 
 
 def test_sets_smd_recorded_as_delivered_by_hand_are_revised_in_place(tmp_path) -> None:
-    """The 11-24 sets were SMD's hand filing of a failed job. Once recorded
+    """The 11-24 sets were SMD's hand filing of a failed task. Once recorded
     (``tasks.drafting.deliver_by_smd``: its proof, then the row delivered), a reply
     revises them. FALSIFIER: route only the Operator's own deliveries, and the
     hand-filed sets stay SMD's forever."""
@@ -165,7 +165,7 @@ def test_up_to_thirty_filed_sets_are_revised(tmp_path, n) -> None:
 
 
 def test_more_sets_than_one_revision_takes_stay_smds(tmp_path) -> None:
-    """FALSIFIER: drop the unit ceiling and the runner refuses the job after it is
+    """FALSIFIER: drop the unit ceiling and the runner refuses the task after it is
     queued (its ``job.MAX_UNITS``), with the attorney told nothing true."""
     broker, _db, _queue, writer = _seat(tmp_path, THREADS.__getitem__)
     _delivered(broker, writer, names=_many(31))
@@ -176,7 +176,7 @@ def test_more_sets_than_one_revision_takes_stay_smds(tmp_path) -> None:
 def test_the_broker_and_the_task_share_one_ceiling() -> None:
     """One value, declared once (operator/contracts/work-kinds.yaml), generated into
     each tree. FALSIFIER: restate a number in either module, and a raise in one
-    queues jobs the other refuses."""
+    queues tasks the other refuses."""
     from workspace_broker import drafting_revise_units, work_kinds
 
     assert drafting_revise_units.MAX_UNITS == work_kinds.KIND_REVISE_MAX_UNITS["drafting"] == 30
@@ -192,8 +192,8 @@ def test_a_request_in_another_thread_still_drafts(tmp_path) -> None:
 def test_the_same_email_after_its_revision_failed_partway_is_never_started_again(tmp_path) -> None:
     """A revision that failed after filing some new versions, asked again by the
     same email, would add the same requests twice and cut twice as many. It is
-    resumed (SMD's), owed. FALSIFIER: let a failed job free its email, as a draft
-    does, and a second job re-applies the edits to the revised files."""
+    resumed (SMD's), owed. FALSIFIER: let a failed task free its email, as a draft
+    does, and a second task re-applies the edits to the revised files."""
     broker, db, queue, writer = _seat(tmp_path, THREADS.__getitem__)
     prior = _delivered(broker, writer)
     task = call(broker, "drafting_task_submit", envelope=_sets(*REPLIES[2]))["task_id"]

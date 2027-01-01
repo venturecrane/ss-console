@@ -1,4 +1,4 @@
-"""A delivered job's coverage record is replaced by one recomputed from its job dir (2026-10-29).
+"""A delivered task's coverage record is replaced by one recomputed from its task dir (2026-10-29).
 
 A joint matter recorded every cited exhibit of both clients as uncovered, and
 the next update re-filed exhibits the firm already had. ``tasks.medchron.covered_backfill``

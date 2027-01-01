@@ -1,4 +1,4 @@
-"""The litigation job's closed vocabularies: case statuses, defendant statuses,
+"""The litigation task's closed vocabularies: case statuses, defendant statuses,
 the field groups a read covers, and the result schema's paths.
 
 Product vocabulary, not firm config: every gate, the workbook's tabs and the

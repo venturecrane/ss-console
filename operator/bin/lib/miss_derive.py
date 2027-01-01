@@ -1,15 +1,15 @@
 """Misses, and clean deliveries, from a seat's audit rows
 (``operator/bin/miss-collect.py``).
 
-THE REQUEST IS THE UNIT. A request that never became a job is a miss too: a
+THE REQUEST IS THE UNIT. A request that never became a task is a miss too: a
 refusal with SMD owing the work (``DELIVERY_PROOF_FAILED`` code ``smd_owed``),
 and any row that carries a request-level ending (a ``run`` block on a row with
 a ``request_ref`` and no ``job_id``: the request card's coded ending, when the
-seat writes one). Job rows add the rest: the SUBMITTED row gives the kind
+seat writes one). Task rows add the rest: the SUBMITTED row gives the kind
 (``document_class``, ``.revise`` when it revises a filed one), each FAILED or
 HELD row a stop and its code (the reason's leading token, never its text), the
 last PROGRESS row before it the stage, and a REQUEST_ADDED ``compose_started``
-an added ask the job dropped. A run block on a row wins on stage, code, sub,
+an added ask the task dropped. A run block on a row wins on stage, code, sub,
 release and who.
 
 HELPED, on the ledger, is only what our own hand-filing tools wrote: a run
@@ -19,18 +19,18 @@ delivery). The history run adds inferred and census hand finishes
 (``miss_subs.hand_finishes``, ``miss_history``); every helped miss is printed
 and never counted toward a cause's separation (``miss_history.NOT_A_CAUSE``).
 
-One miss per (job or request, event, code, sub, release): a job held four times
-for the same reason is one miss, and a resumed job that stops the same way on a
+One miss per (task or request, event, code, sub, release): a task held four times
+for the same reason is one miss, and a resumed task that stops the same way on a
 later release is a second one, so a release carrying the fix marks the report
 RECURRED (review r38 P1). A hand delivery with no code of its own carries the
-code and sub of the job's last stop before it (as ``miss_subs.hand_finishes``).
+code and sub of the task's last stop before it (as ``miss_subs.hand_finishes``).
 
 WHAT THE LEDGER TELLS BEYOND THE CODE (``bin/lib/miss_subs.py``): a sub where
 the reason's fixed words or the ledger's structure name it, the refusal code
 inside an owed row's detail, and, kept in memory only (:attr:`Deriver.why`),
 the free sentence of a stop for the classifier in the workspace.
 
-A CLEAN DELIVERY (:class:`Pass`) is a job delivered with no miss and no step
+A CLEAN DELIVERY (:class:`Pass`) is a task delivered with no miss and no step
 by anyone but the runner; a close may rest on one (``miss_channel.closable``).
 """
 
@@ -55,7 +55,7 @@ REFUSED_KINDS = frozenset({"drafting_refused", "drafting_addition"})
 DROPPED_ADDS = frozenset({"compose_started"})
 #: A run block event that is a request's coded ending, and the miss event it is.
 RUN_ENDINGS = {"stop": "stop", "hand_delivery": "helped"}
-#: work_kind_proof.HOLD_PREFIX: a job waiting on its lane's proof.
+#: work_kind_proof.HOLD_PREFIX: a task waiting on its kind's proof.
 WORK_KIND_HOLD = "lane_unproven: "
 
 
@@ -68,7 +68,7 @@ def stage_token(value: Any) -> str:
 
 
 def task_id_of(value: Any) -> str:
-    """A job id as an id, or ""."""
+    """A task id as an id, or ""."""
     return value if isinstance(value, str) and _TASK_ID.match(value) else ""
 
 
@@ -98,9 +98,9 @@ class _Task:
     matter: str = ""
     submitted_at: str = ""
     added_at: str = ""
-    #: The first RUNNING or PROGRESS row: the job started. "" while it never has.
+    #: The first RUNNING or PROGRESS row: the task started. "" while it never has.
     ran_at: str = ""
-    #: When the job first ended (FAILED, HELD or DELIVERED), "" while it is live.
+    #: When the task first ended (FAILED, HELD or DELIVERED), "" while it is live.
     ended_at: str = ""
     delivered_at: list[str] = field(default_factory=list)
     misses: list[Miss] = field(default_factory=list)
@@ -117,7 +117,7 @@ def _kind(work_kind: str, md: dict[str, Any]) -> str:
 
 
 def _duplicate(task: "_Task", siblings: list["_Task"]) -> bool:
-    """A duplicate: an earlier job of the same request and kind was still live
+    """A duplicate: an earlier task of the same request and kind was still live
     when this one was submitted. A retry after the earlier one failed, held or
     was delivered is not one (review r30 M2)."""
     return bool(task.submitted_at) and any(
@@ -146,7 +146,7 @@ def _code(run: dict[str, Any], reason: Any, rule: Callable[[Any], str] = subs.re
 
 @dataclass(frozen=True)
 class Rules:
-    """How a reason becomes a code. The default is the lanes' own rule; the
+    """How a reason becomes a code. The default is the kinds' own rule; the
     history proof's ``--attribute`` runs the rule the collector used before
     2026-12-02 beside it, to say which change moved a cause."""
 
@@ -154,7 +154,7 @@ class Rules:
     #: Before 2026-12-02 an owed refusal's code was its detail's leading word
     #: (the document class) and its kind the row's document_class or drafting.
     refused_lead_word: bool = False
-    #: Proposed, measured by ``--attribute`` only: a reason the lane wrote as
+    #: Proposed, measured by ``--attribute`` only: a reason the kind of work wrote as
     #: ``refused: <code>: ...`` is a ``refused`` event, not a stop or a hold.
     refused_event: bool = False
 
@@ -172,14 +172,14 @@ class Deriver:
     ) -> None:
         self.reg = registry
         self.rules = rules or Rules()
-        #: The lane keys the seat closed FOR the firm's workspace (its lane-proofs revoke them with
-        #: ``taken_by: workrunner``, ``work_health_revoked.revoked_keys``): a job waiting at that lane's
+        #: The kind keys the seat closed FOR the firm's workspace (its kind-proofs revoke them with
+        #: ``taken_by: workrunner``, ``work_health_revoked.revoked_keys``): a task waiting at that kind's
         #: gate waits for the workspace on purpose, never a miss.
         self.workspace_keys = workspace_keys
         self.tasks: dict[tuple[str, str], _Task] = {}
         self.loose: list[Miss] = []
         self.latest = UNKNOWN_RELEASE  # the newest release any row named
-        #: (job or request, code) -> a stop's free sentence. Memory only, for the
+        #: (task or request, code) -> a stop's free sentence. Memory only, for the
         #: classifier in the workspace; never on a Miss, a report or a queue line.
         self.why: dict[tuple[str, str], str] = {}
 
@@ -234,17 +234,17 @@ class Deriver:
                 task.hands.append((ts, task.release))
         reason = heard_reason(md.get("reason"))
         if what == "KIND_HELD" and reason.startswith(WORK_KIND_HOLD) and not self._workspace_work_kind(reason):
-            # A job waiting on its lane's proof (work_kind_proof.py; the broker's
-            # *_TASK_KIND_HELD row): a hold at the lane gate. Not on a lane the seat
-            # closed for the firm's workspace: that job waits for it on purpose.
+            # A task waiting on its kind's proof (work_kind_proof.py; the broker's
+            # *_TASK_KIND_HELD row): a hold at the kind gate. Not on a kind of work the seat
+            # closed for the firm's workspace: that task waits for it on purpose.
             code = "lane_unproven"
             _add(task.misses, Miss(work_kind, task.kind or _kind(work_kind, md), "held", "work_kind_gate", code,
                                   subs.derive(self.reg, code, str(md["reason"])), task_id, task.request,
                                   task.release, ts, "code"))  # fmt: skip
         if what == "SUBMITTED" and "state" not in md:
             # The submission row only: every broker writes it with no ``state``. A later SUBMITTED row (the
-            # chronology's same-state lane note; a release written before *_TASK_RELEASED) carries a state and
-            # no request, and once blanked the job's request and kind (2026-12-07).
+            # chronology's same-state kind note; a release written before *_TASK_RELEASED) carries a state and
+            # no request, and once blanked the task's request and kind (2026-12-07).
             task.kind = _kind(work_kind, md)
             task.request = ref(md.get("request_ref"))
             task.submitted_at = task.submitted_at or ts
@@ -308,7 +308,7 @@ class Deriver:
 
     def _settle_stops(self) -> None:
         """stopped_by_smd's subs the ledger's structure tells (``miss_subs.derive``),
-        then ``queued`` for a stop nothing else named on a job that never started."""
+        then ``queued`` for a stop nothing else named on a task that never started."""
         same: dict[tuple[str, str, str], list[_Task]] = {}
         for j in self.tasks.values():
             if j.request:
@@ -331,7 +331,7 @@ class Deriver:
             j.misses = kept
 
     def _settle_hands(self) -> None:
-        """A hand delivery with no code of its own, signed by the job's last stop
+        """A hand delivery with no code of its own, signed by the task's last stop
         or hold before it (r38 P2); "uncoded" only when there was none."""
         for j in self.tasks.values():
             for ts, release in j.hands:
@@ -348,7 +348,7 @@ class Deriver:
         return sorted(out, key=lambda m: m.at)
 
     def facts(self) -> dict[str, subs.TaskFacts]:
-        """job id -> its matter and our deliveries, for ``miss_subs.hand_finishes``."""
+        """task id -> its matter and our deliveries, for ``miss_subs.hand_finishes``."""
         out: dict[str, subs.TaskFacts] = {}
         for j in self.tasks.values():
             at = [t for t in (subs.parse_ts(x) for x in j.delivered_at) if t is not None]

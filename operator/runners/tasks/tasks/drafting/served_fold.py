@@ -8,7 +8,7 @@ module-size ceiling; ``served_find`` re-exports every name:
 * ``prior_drafts`` and ``with_priors``: a draft of a set already on the matter.
   The Operator's own delivered draft is named, not drafted again; any other
   draft of one set HOLDS that set for SMD (``served_holds.HAND_DRAFT``), where
-  it once stopped the whole job.
+  it once stopped the whole task.
 """
 
 from __future__ import annotations
@@ -142,13 +142,13 @@ def prior_drafts(data: Path, title: str) -> dict[tuple[str, int], list[str]]:
 
 
 def with_priors(f: Any, prior: dict[tuple[str, int], list[str]], delivered: list[Any]) -> list[ServedSet]:
-    """The kept sets, each with the draft of it an earlier Operator job
+    """The kept sets, each with the draft of it an earlier Operator task
     delivered for the SAME served set (type, number and asking party) and that
     is on the matter as its only draft: named in the reply, revised from the
     delivery's thread, never drafted again (2026-11-23). Any other draft of a
     kept set (a hand "DRAFT ...", a draft for another party's set, a second
-    draft) HOLDS that set for SMD (2026-11-30; it once stopped the job,
-    ``served_prior_draft``, still the stop when every set is held). A job whose
+    draft) HOLDS that set for SMD (2026-11-30; it once stopped the task,
+    ``served_prior_draft``, still the stop when every set is held). A task whose
     every Operator set already has a delivered draft stops."""
     out = []
     for s in f.keep:

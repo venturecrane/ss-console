@@ -1,4 +1,4 @@
-"""`people`: who a people-scoped job is about, resolved against Smokeball's
+"""`people`: who a people-scoped task is about, resolved against Smokeball's
 staff list, and the one scope rule the status list and the deadlines report
 share.
 
@@ -42,7 +42,7 @@ from .outcome import LitigationHold
 from .reassign import spec
 
 ROLE_ORDER = (RESPONSIBLE, ASSISTING, ORIGINATING, STAFF)
-#: Where a job keeps the Staff tags it has read, so a resume reads only the rest.
+#: Where a task keeps the Staff tags it has read, so a resume reads only the rest.
 TAGS_FILE = "staff_tags.json"
 
 
@@ -134,7 +134,7 @@ def in_scope(view: dict[str, Any], task: Any, people_ids: frozenset[str] = froze
     ``view``: ``staff_id``, ``assisting_ids`` and ``roles`` (``arrivals``).
 
     Every matter; or, for a people scope, any staff role held by one of the
-    people; or one matching EACH id side the job names (the responsible
+    people; or one matching EACH id side the task names (the responsible
     attorney among the attorney ids, one Person Assisting among the paralegal
     ids)."""
     if task.scope_all:
@@ -150,7 +150,7 @@ def in_scope(view: dict[str, Any], task: Any, people_ids: frozenset[str] = froze
 
 
 def check_roles_listed(task: Any, originating: Iterable[bool], listed: int) -> None:
-    """The loud check: a people job over a matter list where NO row carries an
+    """The loud check: a people task over a matter list where NO row carries an
     originating key holds rather than under-counting every person's files."""
     if getattr(task, "people", None) is None or listed == 0:
         return
@@ -194,7 +194,7 @@ def staff_tags(
     ``matter_ids`` (every open matter: a matter a person is only tagged on is
     otherwise invisible); ``{}`` for any other scope, with no call made.
 
-    What was read is kept at ``path``: a resumed job reads only the matters it
+    What was read is kept at ``path``: a resumed task reads only the matters it
     has not read yet. A matter answering 404 is gone since the list was read,
     so it is no one's open file: kept under ``not_found``, never a hold. Holds
     ``staff_tags_unlisted`` when any other matter's tags stay unread after

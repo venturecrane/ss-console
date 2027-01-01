@@ -210,7 +210,7 @@ describe('firm config currency guard', () => {
 })
 
 // 2026-10-23: the reverse gap. A kind of work's firm file on engagements main but MISSING
-// from a stale checkout made provisioning log "No <lane> firm inputs" and skip
+// from a stale checkout made provisioning log "No <kind> firm inputs" and skip
 // staging with exit zero, so the seat deferred that kind of work's tasks forever (the
 // pilot's demand inputs, engagements#293). assert_kind_not_on_main runs on every
 // kind of work's no-inputs path and treats that state as cannot-evaluate.

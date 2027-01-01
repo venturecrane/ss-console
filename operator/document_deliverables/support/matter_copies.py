@@ -21,7 +21,7 @@ row_tools ``check``).
    finish did file are carried (:attr:`Against.carried`): never filed again, never refused as copies, named in the
    reply by their real ids. The same files staged again as the cut-short staging (its own sha256s,
    ``Against.cut``) are refused (``restage_unchanged_after_cut_short``): they would end the same way. Refused a
-   second time unchanged, the finding is ``fixable: false`` and bin/ops-monitor hands the row to SMD.
+   second time unchanged, the finding is ``fixable: false`` and bin/ops-supervisor hands the row to SMD.
 """
 
 from __future__ import annotations
@@ -73,7 +73,7 @@ IDENTITY_UNPROVEN_SAY = (
 CUT_SHORT, UNPROVEN = "help_filing_cut_short", "help_filing_unproven"
 CUT_ENDS = (CUT_SHORT, UNPROVEN)
 #: The finish's own ending when it could not prove a filing landed (finish_from ``CUT_SHORT``, ``UNPROVEN``), said
-#: to the lead by bin/ops-monitor (lead_says ``BY_VERB``, verb ``finish``).
+#: to the lead by bin/ops-supervisor (lead_says ``BY_VERB``, verb ``finish``).
 CUT_SAY = (
     "Code began filing your result and could not prove one file reached the matter, so it stopped there: nothing more "
     "was filed, nothing was sent, and every file that did reach the matter stays filed once. End READY TO FILE again "
@@ -293,7 +293,7 @@ def keep_each(raw: list[Any], files: list[Any], seat: SeatCall | None, row: dict
 
 def main(argv: list[str] | None = None) -> int:
     """``python -m document_deliverables.support.matter_copies <code>``: the finish's words for its ending ``code`` on one line
-    (bin/ops-monitor's resume), or an empty line for any other."""
+    (bin/ops-supervisor's resume), or an empty line for any other."""
     import sys
 
     given = sys.argv[1:] if argv is None else argv

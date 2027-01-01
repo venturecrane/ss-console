@@ -35,7 +35,7 @@ def submit(rt: Runtime, kind: str, inputs: dict[str, Any], *, reply_to: str | No
 
 
 def claim(rt: Runtime, task_id: int, *, cursor: str | None = None) -> Claim:
-    """Claim a job by hand, optionally placing its cursor at a step first."""
+    """Claim a task by hand, optionally placing its cursor at a step first."""
     found = rt.registry.get(str(store.task(rt.store.conn, task_id)["kind"]))
     assert found is not None
     with rt.store.tx() as conn:

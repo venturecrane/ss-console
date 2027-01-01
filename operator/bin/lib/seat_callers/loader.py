@@ -1,6 +1,6 @@
 """Import a site's module the way its own tree does.
 
-Each tree is importable from a root (the overlay, the operator tree, the job
+Each tree is importable from a root (the overlay, the operator tree, the task
 runner, a connector); a file under a root whose path is a dotted name is
 imported by that name, so its relative imports resolve as they do in its CI
 job. Anything else (a hyphenated script, a skill's pre_run.py, a plugin folder)

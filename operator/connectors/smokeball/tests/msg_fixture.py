@@ -1,6 +1,6 @@
 """A real Outlook .msg, built in memory from invented content.
 
-The job lanes' tests fake ``extract_msg.Message`` because no test had an OLE
+The kinds' tests fake ``extract_msg.Message`` because no test had an OLE
 writer. This is one: a minimal Compound File Binary (version 3, 512-byte
 sectors, a mini stream for the small streams) holding the MAPI streams an
 Outlook message carries, so ``read_document`` is tested against the library

@@ -1,6 +1,6 @@
-"""A job past its memory ceiling stops with a named ending, never a silent kernel kill (2026-12-09).
+"""A task past its memory ceiling stops with a named ending, never a silent kernel kill (2026-12-09).
 
-A workspace driver grew to 11 GB cutting a discovery job's exhibits and the kernel killed it with no ending
+A workspace driver grew to 11 GB cutting a discovery task's exhibits and the kernel killed it with no ending
 ("rc=137 no driver line"). The made-up driver here grows in steps; the ceiling stops it, its ending printed.
 """
 
@@ -35,7 +35,7 @@ def test_a_driver_past_its_ceiling_prints_the_named_ending_and_is_stopped() -> N
     done = subprocess.run(  # noqa: S603 - this interpreter and a fixed made-up driver
         [sys.executable, "-c", _GROWING],
         capture_output=True, text=True, timeout=60, env={**os.environ, "PYTHONPATH": str(ROOT)},
-        start_new_session=True,  # its own process group, as bin/ops-workrunner-run starts the driver
+        start_new_session=True,  # its own process group, as bin/ops-coordinator-run starts the driver
     )  # fmt: skip
     ends = [line for line in done.stdout.splitlines() if line.startswith("WORKRUNNER_END ")]
     assert ends[-1:] == ["WORKRUNNER_END JOB1 memory_ceiling not_read=0 second=0"]

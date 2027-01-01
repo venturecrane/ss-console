@@ -6,7 +6,7 @@ paper and styles; the renderer writes the body fresh. Proven here:
 
 * the config takes ``contract: styles`` for every class, and ``marked`` stays
   the default with its two-class gate (the mediation brief pin is unchanged);
-* the job renders on the pinned styles file on the composing AND the placing
+* the task renders on the pinned styles file on the composing AND the placing
   path, and the record names the pin and its contract;
 * a styles base whose header already numbers the lines gets no second set;
 * the format the check reads keeps every key the attorney authored, and the
@@ -208,7 +208,7 @@ def test_the_body_on_a_firms_file_carries_the_role_the_check_reads_and_the_firms
 
 
 def test_the_chat_tools_render_on_a_firms_file_is_unchanged():
-    """Only the drafting job asks for role styles; the connector's default render
+    """Only the drafting task asks for role styles; the connector's default render
     of a firm's file still defines none (``docx_base``: their styles are theirs)."""
     from smokeball_connector.docx_format import render_document
 

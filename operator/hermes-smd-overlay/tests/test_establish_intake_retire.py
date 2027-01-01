@@ -102,7 +102,7 @@ def test_a_task_stop_the_survivor_would_not_keep_refuses() -> None:
     listed = [{"rule_id": "e5e5e5e5", "set_types": ["requests_for_production"]}]
     gone = _adj(GONE, TWICE, replaces=["e5e5e5e5"])
     kept, notes = retire.drop([_adj(KEEP), gone], GONE, KEEP, listed)
-    assert kept is None and "stops jobs" in notes[0]
+    assert kept is None and "stops tasks" in notes[0]
     listed.append({"rule_id": KEEP, "set_types": ["requests_for_production"]})
     assert retire.drop([_adj(KEEP), gone], GONE, KEEP, listed)[0] == [_adj(KEEP)]
 

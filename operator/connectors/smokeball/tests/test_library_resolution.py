@@ -837,7 +837,7 @@ def test_the_convention_name_is_accepted_when_no_override_is_authored(monkeypatc
 
 def test_a_draft_is_never_subject_to_the_class_template_name(monkeypatch, tmp_path) -> None:
     """The guard is for templates only. A DRAFT is named for the matter and must
-    keep its own name, or every drafting lane breaks."""
+    keep its own name, or every drafting kind of work breaks."""
     _authored_with_override(tmp_path, monkeypatch)
     captured: list[httpx.Request] = []
     _with_firm_file(monkeypatch, captured, "Firm Demand Shell.docx")

@@ -10,7 +10,7 @@ not touch the Lopez matter" moved Lopez too.
 
 THE SPEC (:func:`validate`, the same in ``runners/tasks/tasks/litigation/reassign/spec.py``) is the names and cases as the
 person gave them, and ``approved``: null on a first run, else exactly what the yes approved, by id. The key is required,
-so a runner from before it refuses the job instead of moving every case. No name is resolved here: the broker holds no
+so a runner from before it refuses the task instead of moving every case. No name is resolved here: the broker holds no
 copy of the practice system's lists.
 """
 

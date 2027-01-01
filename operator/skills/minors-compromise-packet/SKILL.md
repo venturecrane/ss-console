@@ -140,7 +140,7 @@ open item to track.
 2. **The hearing date.** The compromise is approved at a hearing (unless expedited).
    The skill reads the hearing date if one is set (`list_events`) and tracks it. Where
    a hearing date is a court deadline, it is **surfaced for the attorney to confirm**
-   and handled by the deadline lane; the skill does not silently calendar a court date
+   and handled by the deadline tracker; the skill does not silently calendar a court date
    (see the shared write posture). Its own calendar or task write is a **near-term
    administrative confirm-by item**, distinct from the court date.
 

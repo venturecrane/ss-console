@@ -32,7 +32,7 @@ ASKS = re.compile(
     re.IGNORECASE,
 )
 _SKILLS = Path(__file__).resolve().parents[2] / "skills"
-#: The reply templates of the drafting and demand lanes.
+#: The reply templates of the drafting and demand kinds.
 TEMPLATES = (
     _SKILLS / "document-drafter" / "references" / "reply-shapes.md",
     _SKILLS / "demand-letter-drafter" / "SKILL.md",
@@ -72,7 +72,7 @@ def test_no_code_composed_reply_asks_the_firm_to_resend_split_or_confirm() -> No
 
 @pytest.mark.parametrize("path", TEMPLATES, ids=lambda p: p.parent.name)
 def test_no_reply_template_asks_the_firm_to_resend_split_or_confirm(path: Path) -> None:
-    """Every quoted reply sentence in the lanes' templates."""
+    """Every quoted reply sentence in the kinds' templates."""
     # A span holding markdown bold is guidance between two quotes, not a reply.
     found = re.findall(r'"([^"]{8,600})"', path.read_text(encoding="utf-8"))
     quoted = [q for q in found if "**" not in q]

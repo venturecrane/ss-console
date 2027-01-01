@@ -1,6 +1,6 @@
 """The checked-box protocol: two model readers and the pixel read, reconciled.
 
-The model call is made elsewhere (the lane, around this module); this module
+The model call is made elsewhere (the kind of work, around this module); this module
 owns what the reader is told, how its reply is parsed, and what three reads
 must agree on before the checked list is used:
 

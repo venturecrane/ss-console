@@ -71,7 +71,7 @@
         "metadata": {
           "attempt": 1,
           "code": "task_stopped",
-          "detail": "queued (queued): task_for_workspace: litigation-status; the requester was not told (by design: SMD only, while the lane is refined)",
+          "detail": "queued (queued): task_for_workspace: litigation-status; the requester was not told (by design: SMD only, while the kind of work is refined)",
           "task_id": "<ULID1>",
           "work_kind": "litigation"
         },
@@ -83,8 +83,8 @@
     "daemon": {},
     "job_files": {},
     "log": [
-      "WARNING tasks.daemon litigation job <ULID1> HELD: lane litigation-status is not proven on this seat (kind-proofs.yaml absent)",
-      "WARNING tasks.daemon litigation job <ULID1>: proof alert task_stopped raised (queued (queued): task_for_workspace: litigation-status; the requester was not told (by design: SMD only, while the lane is refined))"
+      "WARNING tasks.daemon litigation task <ULID1> HELD: kind of work litigation-status is not proven on this seat (kind-proofs.yaml absent)",
+      "WARNING tasks.daemon litigation task <ULID1>: proof alert task_stopped raised (queued (queued): task_for_workspace: litigation-status; the requester was not told (by design: SMD only, while the kind of work is refined))"
     ],
     "readers": {
       "busy_probe": {
@@ -318,7 +318,7 @@
           "action": "delivery_proof_alert",
           "attempt": 1,
           "code": "task_stopped",
-          "detail": "queued (queued): task_for_workspace: litigation-status; the requester was not told (by design: SMD only, while the lane is refined)",
+          "detail": "queued (queued): task_for_workspace: litigation-status; the requester was not told (by design: SMD only, while the kind of work is refined)",
           "task_id": "<ULID1>",
           "work_kind": "litigation"
         }
@@ -514,7 +514,7 @@
         "wake": {
           "attempts": 0,
           "pending": true,
-          "task": "Run the litigation-status skill's DELIVER mode for litigation job <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
+          "task": "Run the litigation-status skill's DELIVER mode for litigation task <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
         }
       }
     },
@@ -543,7 +543,7 @@
           ],
           "turns": []
         },
-        "reasons": ["litigation-heartbeat.json: running job <ULID1>"]
+        "reasons": ["litigation-heartbeat.json: running task <ULID1>"]
       },
       "fleet_facts_lane_counts": {
         "queued": 0,
@@ -900,7 +900,7 @@
           "pending": false,
           "sent_at": "<CLOCK+0.0>",
           "seq": 1,
-          "task": "Run the litigation-status skill's DELIVER mode for litigation job <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
+          "task": "Run the litigation-status skill's DELIVER mode for litigation task <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
         },
         "wake_seq": 1
       }
@@ -983,7 +983,7 @@
         "auth": true,
         "body": {
           "handoff_id": "litigation-<ULID1>",
-          "task": "Run the litigation-status skill's DELIVER mode for litigation job <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
+          "task": "Run the litigation-status skill's DELIVER mode for litigation task <ULID1>.\nLoad it first: your first call is read_file on litigation-status/SKILL.md in the skills directory the handoff instructions above name. Then follow that file exactly; if it cannot be read, say so and do nothing else.\nKind: litigation.\nTrigger: request.\nOutcome: delivered.\nMatters: 9; re-read this run: 0; new flags: 0.\nFolder id: folder-7.\nFiles: report (900 bytes).\nRequested by: admin@firm.example."
         },
         "path": "/webhooks/handoff"
       }

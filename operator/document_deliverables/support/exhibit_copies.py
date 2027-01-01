@@ -34,7 +34,7 @@ class Pages:
     small picture that matches."""
 
     def __init__(self, files: dict[str, Path]) -> None:
-        import pymupdf  # pyright: ignore[reportMissingImports] - the jobs venv's
+        import pymupdf  # pyright: ignore[reportMissingImports] - the tasks venv's
         from tasks.matter import pageid  # pyright: ignore[reportMissingImports] - the task runner
 
         self.files = files
@@ -86,7 +86,7 @@ class Pages:
         return self._prints[at[0]][at[1] - 1]
 
     def _drawn(self, at: Page) -> str:
-        import pymupdf  # pyright: ignore[reportMissingImports] - the jobs venv's
+        import pymupdf  # pyright: ignore[reportMissingImports] - the tasks venv's
 
         if at not in self._keys:
             pymupdf.TOOLS.reset_mupdf_warnings()
@@ -111,7 +111,7 @@ def _said(page: Any) -> tuple[Any, ...]:
 
 def _attached(doc: Any) -> tuple[Any, ...]:
     """The files a PDF carries inside it, which are no page of it, each by its name and bytes."""
-    import pymupdf  # pyright: ignore[reportMissingImports] - the jobs venv's
+    import pymupdf  # pyright: ignore[reportMissingImports] - the tasks venv's
 
     held = [(n, hashlib.sha256(doc.embfile_get(n)).hexdigest()) for n in doc.embfile_names()]
     held += [("", hashlib.sha256(a.get_file()).hexdigest()) for p in doc for a in p.annots() or []

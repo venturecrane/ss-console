@@ -411,7 +411,7 @@ def test_a_page_that_fails_stops_the_run(monkeypatch: pytest.MonkeyPatch) -> Non
 
 # ---- pages in parallel, retries, and a second document (2026-09-25) ---------
 #
-# A replay of the post lane measured ~9.8 s a page read one at a time: 44 pages
+# A replay of the combined-post reader measured ~9.8 s a page read one at a time: 44 pages
 # took 431 s against a 300 s tool timeout. So pages now go out a few at a time.
 # These tests key every answer to the page actually SENT, never to call order,
 # because under a pool the two differ, and the [p.N] header must follow the page.
