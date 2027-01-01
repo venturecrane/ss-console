@@ -389,6 +389,62 @@ def test_what_one_reader_alone_lists_first_hand_keeps_a_copy_of_another_day_out(
     assert _demands(seat) == [] and SECOND_HAND in _reasons(seat)
 
 
+def _bare(said: str = "Our demand on behalf of Dana Example is attached.", **more: Any) -> dict[str, Any]:
+    """The email of ours of that day as one reader lists it: a demand, with no amount."""
+    return _quoted(("c1", 0), **{"said": said, "amount": None, **more})
+
+
+def _beside_our_own_email(seat: Seat, body: str = "Our demand on behalf of Dana Example is attached.") -> None:
+    _save(seat, "c1", _mail(FIRM, CARRIER, 5, body))
+    _save(seat, "c2", _mail(CARRIER, FIRM, 20, f"{ANSWER}{_block(*HEAD)}"))
+
+
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize("more", [{}, {"sent": None}, {"tab": "all"}, {"tab": 2}])
+def test_an_entry_one_reader_gives_with_no_amount_is_no_second_figure(tmp_path, monkeypatch, capsys, first, more):
+    """Both agree on the quoted demand; one also lists our email of that day with no amount, the other sets it aside."""
+    seat = _two_tabs(tmp_path, monkeypatch, {})
+    _beside_our_own_email(seat)
+    reads = [listed(_quoted(("c2", 1)), _bare(**more)),
+             listed(_quoted(("c2", 1)), asides=[aside([("c1", 0)], "cannot_tell", firm=True)])]  # fmt: skip
+    seat.run(reads if first else reads[::-1], capsys)
+    assert _demands(seat) == [("250000", "2026-10-05")]
+    assert SECOND_HAND not in _reasons(seat) and len(seat.client.alerts) == 1  # the bare entry is still SMD's
+
+
+BARE = "Our demand on behalf of Dana Example is attached."
+
+
+@pytest.mark.parametrize(
+    ("body", "one", "other"),
+    [
+        (OTHER_FIGURE, {"said": OTHER_FIGURE, "amount": 225000}, True),  # agreed, another figure that day
+        (BARE, {}, True),  # agreed, no amount: it is a row of its own
+        (OTHER_FIGURE, {"said": OTHER_FIGURE, "amount": 225000}, False),  # one reader's, and it states a figure
+        (OTHER_FIGURE, {"said": OTHER_FIGURE}, False),  # the reader left out the amount its own words state
+        (f"{BARE} We demand your policy limits.", {"limits": True}, False),
+    ],
+)
+def test_what_may_be_another_copy_of_our_figure_still_keeps_it_out(tmp_path, monkeypatch, capsys, body, one, other):
+    seat = _seat(tmp_path, monkeypatch)
+    _beside_our_own_email(seat, body)
+    left = [_quoted(("c2", 1)), _bare(**one)]
+    seat.run([listed(*left), listed(*(left if other else left[:1]))], capsys)
+    assert ("250000", "2026-10-05") not in _demands(seat) and SECOND_HAND in _reasons(seat)
+
+
+def test_a_demand_for_no_amount_shown_on_two_days_is_not_entered(tmp_path, monkeypatch, capsys):
+    """With no amount stated, having none is the figure: one reader's own-hand copy of another day is in its way."""
+    seat = _seat(tmp_path, monkeypatch)
+    limits = "We demand the policy limits for Dana Example."
+    _save(seat, "c1", _mail(FIRM, CARRIER, 5, limits))
+    later = _block(HEAD[0], "Sent: October 6, 2026 12:30 AM", HEAD[2], body=limits)
+    _save(seat, "c2", _mail(CARRIER, FIRM, 20, f"{ANSWER}{later}"))
+    copy = _quoted(("c2", 1), date="2026-10-06", said=limits, amount=None, limits=True)
+    seat.run([listed(copy, _bare(limits)), listed(copy)], capsys)
+    assert seat.sb.writes == [] and SECOND_HAND in _reasons(seat)
+
+
 def test_two_second_hand_proofs_of_one_amount_on_two_days_enter_neither(tmp_path, monkeypatch, capsys):
     seat = _seat(tmp_path, monkeypatch)
     _save(seat, "d1", _letter(), ext=".docx")

@@ -316,7 +316,7 @@ def _left_off_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, cl
             f"proof:{task_id}:left_off",
             ts,
             f"A negotiation run delivered at {hhmm(ts)} (ref {task_id[-8:]}) with {said}.",
-            "Read the new offer documents on each matter named and enter what belongs on its Negotiation Details.",
+            "Read the offer documents on each matter named, new and earlier, and enter what belongs on its Negotiation Details.",
             task=task_id,
         )
         for task_id, (ts, said) in led.left_off.items()

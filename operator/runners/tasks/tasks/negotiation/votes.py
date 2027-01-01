@@ -18,7 +18,8 @@ give is one. Silence needs ``VOTES`` readers too, each setting the same thing as
 question about a mention is SMD's once per matter, side and amount (``Question.mention``).
 
 What rests on papers saved EARLIER, none new, is neither entered nor asked about: they were judged when new. An event
-needs a new document among its sources.
+needs a new document among its sources. An AGREED one without is handed on apart: when no row holds it and SMD never
+heard of it, it was missed (``enter_outcomes._missed``).
 """
 
 from __future__ import annotations
@@ -306,10 +307,17 @@ def _second_hand(e: Entry) -> bool:
     return _answered(e) or (sent.get("by") == "email" and sent["message"] > 0)
 
 
-def _in_the_way(a: Agreed, entries: list[Entry], firms: set[Source], p: Papers) -> str:
+def _states_a_figure(e: Entry) -> bool:
+    """The entry, or the sentence it quotes, gives an amount or the policy limits."""
+    return e.cents is not None or e.said["limits"] or bool(quotes.sentence_cents(e.said["sentence"]))
+
+
+def _in_the_way(a: Agreed, entries: list[Entry], carried: set[int], firms: set[Source], p: Papers) -> str:
     """Why an event of the firm's that no reader proves first hand is not entered, or "": it may be another copy of
-    one already there, so no row of its tab, and no other entry any reader gives for it, may have its amount or its
-    day. ``firms``: the messages a reader says the firm wrote, none of which is an answer to it."""
+    one already there, so no row of its tab may have its amount or its day, and no other entry any reader gives for it
+    may have its amount, or its day with a figure. An entry of that day with none gives the event no other amount and
+    no other day, so it is no second copy, unless the readers agree on it (``carried``): then it is a row of its own.
+    ``firms``: the messages a reader says the firm wrote, none of which is an answer to it."""
     e, own = a.entries[0], {id(x) for x in a.entries}
     if e.said["side"] != "ours" or not all(_second_hand(x) for x in a.entries):
         return ""
@@ -321,7 +329,9 @@ def _in_the_way(a: Agreed, entries: list[Entry], firms: set[Source], p: Papers) 
     others = [x for x in entries if id(x) not in own and x.said["side"] == "ours"]
     if tab != "all":
         others = [x for x in others if _tab(x.said["tab"], len(p.tabs)) in (tab, "all", None)]
-    return SECOND_HAND if held or any(x.cents == e.cents or x.said["date"] == day for x in others) else ""
+    that_day = (x for x in others if x.said["date"] == day)
+    copies = any(x.cents == e.cents for x in others) or any(id(x) in carried or _states_a_figure(x) for x in that_day)
+    return SECOND_HAND if held or copies else ""
 
 
 def tab_of(tab: Any, p: Papers) -> dict[str, Any]:
@@ -455,10 +465,10 @@ def _once(questions: list[Question], p: Papers) -> list[Question]:
     return out
 
 
-def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Question]]:
-    """(the events the readers agree on, oldest first; the questions for a person), from each reader's
-    ``{"events", "set_aside"}`` for one matter. An event of earlier papers alone still settles a set-aside copy of
-    it, and goes no further."""
+def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Agreed], list[Question]]:
+    """(the events the readers agree on, those of earlier papers alone, each oldest first; the questions for a
+    person), from each reader's ``{"events", "set_aside"}`` for one matter. An event of earlier papers alone still
+    settles a set-aside copy of it, and is never entered."""
     entries = [check(r, e, p) for r, one in enumerate(reads) for e in one["events"]]
     asides = [(r, a) for r, one in enumerate(reads) for a in one["set_aside"]]
     agreed = _agreed(entries)
@@ -467,9 +477,11 @@ def settle(reads: list[dict[str, Any]], p: Papers) -> tuple[list[Agreed], list[Q
     questions = [*_not_entered(left, p), *_set_aside(asides, agreed, p)]
     said = [e.said for e in entries if e.said["side"] == "ours"] + [a for _r, a in asides if a["from_firm"]]
     firms = {s for x in said for s in sources_of(x)[:1]}
-    agreed = [replace(a, barred=_in_the_way(a, entries, firms, p)) for a in agreed]
-    arrived = [a for a in agreed if any(f in p.new for f, _n in a.sources)]
-    return sorted(arrived, key=lambda a: a.entries[0].said["date"]), _once(questions, p)
+    agreed = [replace(a, barred=_in_the_way(a, entries, carried, firms, p)) for a in agreed]
+    arrived, earlier = [], []
+    for a in sorted(agreed, key=lambda a: a.entries[0].said["date"]):
+        (arrived if any(f in p.new for f, _n in a.sources) else earlier).append(a)
+    return arrived, earlier, _once(questions, p)
 
 
 __all__ = [

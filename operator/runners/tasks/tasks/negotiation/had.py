@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from . import rows as rows_mod, state as state_mod
-from .votes import ACCEPTANCE, Source
+from .votes import ACCEPTANCE, Source, cents_of
 
 TAKEN_BACK = "SMD took this very amount and date off the tab"
 
@@ -35,6 +35,26 @@ def asked(holds: list[dict[str, Any]], mid: str, about: dict[str, Any]) -> bool:
     return any(all(h.get(k) == v for k, v in same.items()) for h in holds)
 
 
+def surfaced(holds: list[dict[str, Any]], mid: str, about: dict[str, Any]) -> bool:
+    """SMD was already told of this figure of this side's on this matter, whatever the reason and the paper: on its
+    day, or, for a stated amount, with no day settled. Not by a hold for another plaintiff's tab, nor by one with no day that
+    is an acceptance where this is none, or the reverse. An earlier release's hold names no side, and its amount in
+    dollars."""
+
+    def same(h: dict[str, Any]) -> bool:
+        cents = h["cents"] if "cents" in h else cents_of(h.get("amount"))
+        if (h.get("matter_id"), cents, h.get("side", about["side"])) != (mid, about["cents"], about["side"]):
+            return False
+        if len({h.get("tab"), about["tab"]} - {None, "all"}) > 1:
+            return False
+        if h.get("date"):
+            return h["date"] == about["date"]
+        alike = h.get("kind") == "mention" or (h.get("kind") == ACCEPTANCE) == (about["kind"] == ACCEPTANCE)
+        return cents is not None and alike
+
+    return any(same(h) for h in holds)
+
+
 def told(holds: list[dict[str, Any]], mid: str, about: dict[str, Any], days: Collection[str]) -> bool:
     """The firm was already sent "not entered" for this figure on this tab, on one of these days (``told`` of a hold:
     the days its readers gave)."""
@@ -55,4 +75,4 @@ def taken_back(state: Path, mid: str, tab: dict[str, Any], side: str, cents: int
     return any(rows_mod.holds(r, side, cents, when) for r in gone)
 
 
-__all__ = ["TAKEN_BACK", "asked", "heard", "taken_back", "told"]
+__all__ = ["TAKEN_BACK", "asked", "heard", "surfaced", "taken_back", "told"]
