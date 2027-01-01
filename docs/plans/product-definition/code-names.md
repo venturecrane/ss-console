@@ -37,10 +37,10 @@ Order: A now. B and C are built side by side. D merges only after B is live and 
 ## Slice D, as built
 
 - **Where things are.** `operator/document_deliverables` is the system; `runs` was `workrunner`, `support` was `workrunner_adapters`, `pickup` was `ops-machine/finisher/candidates.py`. The plans moved to `docs/plans/document-deliverables`.
-- **The old names still answer.** `operator/eight`, `workrunner` and `workrunner_adapters` are one line each (`support/old_names.py`): the same module under both names, for a session or a run begun before a pull. They go in slice F.
+- **The old names are gone (2026-12-31).** `operator/eight`, `workrunner`, `workrunner_adapters` and `support/old_names.py` answered for a session or a run begun before the pull. A request stopped before it is finished by today's code: each step is a new agent, told today's command (`tests/plumbing/test_begun_before.py`). The old lines of `document_deliverables/settings.json` are still there.
 - **Left for the next image of the workspace:** `ops-machine/finisher/settings.json`, `sudoers` and `offline`. The Dockerfile copies them by that path, and a merge does not rebuild a Machine's image. Nothing else is in that folder.
 - **What a deployed image asks of a checkout** is read off the image's own files by `tests/ops-image-checkout.test.ts`: every path, every program it asks the launcher for, and every setting must be there after a pull.
-- **The programs' venv** is `runners/tasks/.venv`, made by the first tick after the pull. `runners/jobs/.venv` stays on a workspace's disk until slice F removes it.
+- **The programs' venv** is `runners/tasks/.venv`, made by the first tick after the pull. Nothing runs on `runners/jobs/.venv` since 2026-12-31; the folder stays on a workspace's disk until it is removed there by hand.
 - **Not moved:** `~/workrunner`, `~/finisher`, `state/monitor/eight`, `needs_smd:*`, `workrunner_*` and the settings keys. They are stored names, slice E.
 - **To run the move again** on a newer main: merge main, `git add -A`, `move_document_deliverables.py --apply`, `git add -A`, `ruff format`, then `--check` and `code_words.py --check`. By hand: an edit main made to `operator/eight/README.md` or to one of the three old `__init__.py` files belongs in the new one, and a file the script spares (its `SPARED`) is read by eye. A file that says both names on purpose is not rewritten: the script names it, and `--check` fails until a person has read it.
 

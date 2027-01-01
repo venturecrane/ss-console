@@ -297,7 +297,7 @@ def test_a_venv_missing_a_pinned_module_a_work_kind_imports_is_repaired_not_repo
     wheel, a failed install): the kind lists (tasks_python.NEEDED) are checked too, so it is reinstalled."""
     repo, venv, fake = _venv_repo(tmp_path)
     _stamped(repo, venv)
-    assert "jobs venv current" in _tasks_venv(repo, venv, fake)
+    assert "tasks venv current" in _tasks_venv(repo, venv, fake)
     shutil.rmtree(tmp_path / "site" / "olefile")  # the chronology's mail reader's dependency
     assert "tasks venv ready" in _tasks_venv(repo, venv, fake)
     assert "--require-hashes" in (tmp_path / "uv.log").read_text()
@@ -319,7 +319,7 @@ def test_a_healthy_venv_is_never_touched_and_a_changed_pin_or_a_copy_is_refreshe
     assert "tasks venv ready" in _tasks_venv(repo, venv, fake)  # no stamp yet: installed, and the stamp written
     assert (venv / ".jobs-pins.sha256").read_text().strip() == hashlib.sha256(pins.read_bytes()).hexdigest()
     calls = (tmp_path / "a" / "uv.log").read_text().count("\n")
-    assert "jobs venv current" in _tasks_venv(repo, venv, fake)  # healthy: nothing reinstalled under a task
+    assert "tasks venv current" in _tasks_venv(repo, venv, fake)  # healthy: nothing reinstalled under a task
     assert (tmp_path / "a" / "uv.log").read_text().count("\n") == calls
     pins.write_text(pins.read_text() + "newdep==1.0 --hash=sha256:bb\n")  # a new pinned dependency
     assert "tasks venv ready" in _tasks_venv(repo, venv, fake)

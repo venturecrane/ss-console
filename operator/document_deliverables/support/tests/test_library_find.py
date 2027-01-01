@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-pytest.importorskip("docx", reason="python-docx is the jobs venv's")
-pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the jobs venv's")
+pytest.importorskip("docx", reason="python-docx is the tasks venv's")
+pytest.importorskip("tasks.firmbase.own_papers", reason="the task runner is the tasks venv's")
 
 from document_deliverables.support import library_find as F
 from document_deliverables.support import row_examples, seat_stock, stock_keeper as K
@@ -39,7 +39,7 @@ def _root_writer(side: dict[str, Any]) -> dict[str, Any]:
     import importlib.util
     import sys
 
-    if importlib.util.find_spec("establish_intake") is None:  # CI's jobs venv: the overlay's own tree
+    if importlib.util.find_spec("establish_intake") is None:  # CI's tasks venv: the overlay's own tree
         sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "hermes-smd-overlay"))
     from establish_intake import library_accept as LA
 

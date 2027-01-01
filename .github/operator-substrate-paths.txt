@@ -54,9 +54,6 @@ operator/workspace_broker/**
 # to it alone builds no seat image.
 operator/document_deliverables/**
 # Its three old folders, each a stand-in for its name until slice F, and what the base-commit walk still reads.
-operator/workrunner/**
-operator/workrunner_adapters/**
-operator/eight/**
 operator/packs/**
 operator/ops-machine/finisher/**
 operator/ops-machine/tests/**

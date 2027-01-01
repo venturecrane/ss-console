@@ -45,11 +45,9 @@ operator/
 ├── connectors/                     # author-built MCP connectors (ADR 0053): smokeball/, msgraph-mail/, ga4/, wordpress/, youtube-public/
 ├── hermes-smd-overlay/             # the seat runtime overlay: plugins, gates, bootstrap (ADR 0095)
 ├── workspace_broker/               # the seat's broker: mail, ledgers, the handed request to the firm's workspace
-├── workrunner/                     # the rebuilt Document Deliverables System (ADR 0108): records, the negotiation watch and any task queued on a seat run on it
-├── document_deliverables/support/            # the older tasks' doors to a seat, the measured chronology run, and the tools for finishing a request by hand (row_tools)
 ├── packs/                          # kinds of work by trade (law_ca, general), each a declaration and a plug-in
 ├── runners/                        # the seat's older tasks code (runners/tasks), still imported by the new route
-├── eight/                          # the Document Deliverables System (Coordinator, Lead, Worker, Checker, Supervisor): their pages, tool, save and reply
+├── document_deliverables/          # the Document Deliverables System (Coordinator, Lead, Worker, Checker, Supervisor): their pages, tool, save and reply; runs/ (ADR 0108) the programs it runs, support/ the doors to a seat, the measured chronology run and the tools for finishing a request by hand (row_tools)
 ├── ops-machine/                    # smd-ops and the firm workspaces: image, crontab, ops-supervisor
 ├── templates/                      # Dockerfile, fly.toml.template, bootstrap.sh
 ├── bin/                            # provision-customer.sh, pause-customer.sh, fleet (releases; skill rollback = fleet release --skills <previous>)

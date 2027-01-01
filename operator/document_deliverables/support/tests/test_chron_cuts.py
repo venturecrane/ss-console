@@ -116,7 +116,7 @@ def _drawn(pymupdf: object, path: Path, page: int) -> tuple[list[tuple[int, int]
 def test_the_real_files_shape_one_page_under_a_megabyte_and_24_under_ten_with_their_images_intact(
     tmp_path: Path,
 ) -> None:
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     source = tmp_path / "pooled records.pdf"
     _pooled(pymupdf, source, 120, 1612, 566)
     assert source.stat().st_size > 10 * 1024**2  # every page cut by poppler weighed the whole pool
@@ -132,7 +132,7 @@ def test_the_real_files_shape_one_page_under_a_megabyte_and_24_under_ten_with_th
 
 
 def test_three_pages_of_a_set_sharing_one_resource_dictionary_weigh_their_share(tmp_path: Path) -> None:
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     source = tmp_path / "scanned set.pdf"
     _one_dictionary(pymupdf, source, 60)
     cut = tmp_path / "cut.pdf"
@@ -142,7 +142,7 @@ def test_three_pages_of_a_set_sharing_one_resource_dictionary_weigh_their_share(
 
 
 def test_three_scanned_pages_each_with_its_own_image_weigh_their_share(tmp_path: Path) -> None:
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     source = tmp_path / "scans.pdf"
     _per_page(pymupdf, source, 40)
     cut = tmp_path / "cut.pdf"
@@ -151,7 +151,7 @@ def test_three_scanned_pages_each_with_its_own_image_weigh_their_share(tmp_path:
 
 
 def test_an_image_every_page_draws_is_copied_once(tmp_path: Path) -> None:
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     source = tmp_path / "letterhead.pdf"
     _one_image(pymupdf, source, 30)
     cut = tmp_path / "cut.pdf"
@@ -270,7 +270,7 @@ def test_each_client_cuts_into_its_own_folder_so_removing_one_never_takes_anothe
 def test_the_same_pages_cut_twice_are_the_same_bytes(tmp_path: Path) -> None:
     # A resume cuts again, and kept files are named by their sha256: a cut with a fresh trailer id each time
     # was kept twice on every resume (review 2026-12-07).
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     source = tmp_path / "scans.pdf"
     _per_page(pymupdf, source, 6)
     first, second = tmp_path / "a.pdf", tmp_path / "b.pdf"
@@ -293,7 +293,7 @@ def _laid_real(tmp: Path, source: Path, count: int) -> Path:
 def test_a_heavy_page_is_cut_and_kept_at_its_own_weight(tmp_path: Path) -> None:
     # Review 2026-12-07: a 40-page file with one lossless colour scan (an injury photograph) cut to 12 MB
     # for that page, past its share of the file times four plus the floor (9.6 MB), and was refused.
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     doc = pymupdf.open()
     heavy = pymupdf.Pixmap(pymupdf.csRGB, 2000, 2000, os.urandom(2000 * 2000 * 3), False)
     for n in range(40):
@@ -329,7 +329,7 @@ class PopplerCut(chron_records.Poppler):
     not all(shutil.which(t) for t in ("pdfseparate", "pdfunite")), reason="poppler is not installed here"
 )
 def test_poppler_s_cut_of_the_pooled_shape_is_still_refused(tmp_path: Path) -> None:
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     source = tmp_path / "pooled records.pdf"
     _pooled(pymupdf, source, 60, 1612, 566)
     records = _laid_real(tmp_path, source, 60)
@@ -388,14 +388,14 @@ def _unreadable(file: str, pages: list[int]) -> list[dict[str, object]]:
 
 
 def test_a_junk_source_reaches_the_step_as_a_refused_cut_and_its_pages_are_named(tmp_path: Path) -> None:
-    pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     records = _laid(tmp_path, "Ortho.pdf", 6, 0)  # the stand-in's file: to the real library, not a PDF
     got = _exhibits_of(tmp_path, records, "f1", [2, 5])
     assert got == {"exhibits": [], "too_large": _unreadable("f1", [2, 5])}
 
 
 def test_a_truncated_source_reaches_the_step_as_a_refused_cut_and_its_pages_are_named(tmp_path: Path) -> None:
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     records = _laid(tmp_path, "Ortho.pdf", 6, 0)
     whole = tmp_path / "whole.pdf"
     _per_page(pymupdf, whole, 6)
@@ -465,7 +465,7 @@ def test_a_page_that_cannot_be_rendered_reaches_the_step_as_a_refused_read_never
 
 
 def test_three_pieces_of_two_files_come_out_in_order_each_page_as_its_source(tmp_path: Path) -> None:
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     a, b = tmp_path / "Ortho.pdf", tmp_path / "Imaging.pdf"
     _per_page(pymupdf, a, 5)
     _one_dictionary(pymupdf, b, 4)
@@ -481,7 +481,7 @@ def test_three_pieces_of_two_files_come_out_in_order_each_page_as_its_source(tmp
 
 
 def test_the_pooled_shape_across_pieces_weighs_only_its_pages(tmp_path: Path) -> None:
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     a, b = tmp_path / "pooled a.pdf", tmp_path / "pooled b.pdf"
     _pooled(pymupdf, a, 40, 1612, 566)
     _pooled(pymupdf, b, 40, 1612, 566)
@@ -495,7 +495,7 @@ def test_the_pooled_shape_across_pieces_weighs_only_its_pages(tmp_path: Path) ->
 
 
 def test_an_unreadable_piece_is_a_refused_cut_naming_its_pages(tmp_path: Path) -> None:
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     good, junk = tmp_path / "Ortho.pdf", tmp_path / "Scan.pdf"
     _per_page(pymupdf, good, 3)
     junk.write_bytes(b"%PDF-1.7 cut short")
@@ -553,7 +553,7 @@ def test_a_page_drawn_through_a_pattern_is_bounded_by_its_share_and_kept(tmp_pat
     # The second review (2026-12-08): a 12 MB scan drawn through a /Pattern weighed 42 bytes, and its cut
     # was refused. The bound after a cut is the larger of what the pages are weighed to carry and their
     # share of the source, so what the weighing cannot see is still allowed its share.
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     source = tmp_path / "via pattern.pdf"
     _through_a_pattern(pymupdf, source)
     assert chron_records.referenced_bytes(source, [1]) < 1024  # the weighing misses the pattern's image
@@ -568,7 +568,7 @@ def test_every_cut_has_its_source_map_beside_it(tmp_path: Path) -> None:
     names, for each of its pages in order, its source file's sha256 and page, and its own sha256."""
     import hashlib
 
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     one, two = tmp_path / "one.pdf", tmp_path / "two.pdf"
     _per_page(pymupdf, one, 6)
     _per_page(pymupdf, two, 4)
@@ -604,7 +604,7 @@ def test_a_cut_from_a_pooled_scan_holds_one_pages_weight_in_memory_never_the_poo
     copied from a pooled scan carried the whole pool in memory. Twenty pages of a made-up pooled scan are cut
     in a process of their own; what the cut adds to its peak stays under the source's own size (before the
     fix it was the source's size once per page cut)."""
-    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the jobs venv's")
+    pymupdf = pytest.importorskip("pymupdf", reason="the PDF library is the tasks venv's")
     source = tmp_path / "pooled records.pdf"
     _pooled(pymupdf, source, 60, 1612, 566)
     size = source.stat().st_size

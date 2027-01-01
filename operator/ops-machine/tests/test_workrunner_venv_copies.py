@@ -148,7 +148,7 @@ def tasks_venv_run(tmp: Path, venv: Path, op: Path) -> subprocess.CompletedProce
 def test_ops_tasks_venv_removes_a_copy_and_a_healthy_venv_with_one_is_not_current(tmp_path: Path, owned: bool) -> None:
     venv, site = _venv(tmp_path)
     op = _checkout(tmp_path, site)
-    assert "jobs venv current" in _tasks_venv(tmp_path, venv, op)  # healthy: nothing touched
+    assert "tasks venv current" in _tasks_venv(tmp_path, venv, op)  # healthy: nothing touched
     stale = _plant(site, owned)
     said = _tasks_venv(tmp_path, venv, op)
     assert "tasks venv ready" in said and "removed installed copy" in said  # not "current" with a copy in it

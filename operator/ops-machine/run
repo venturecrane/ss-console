@@ -24,7 +24,7 @@
 #   ready                     exit 0 when this checkout can run a task under this image; else 1, one line why
 #   lane-check <kind>         exit 0 when the python a program would run with now holds what the kind imports
 #   take-wall                 the wall in seconds of a handed request row
-#   path python|venv|lock|pins|stamp   (python: what a program would run with now, choose below)
+#   path python|venv|lock|pins|stamp
 #   says guide|tool           what a task file tells an agent to read, and its one tool
 #   in-use                    a fragment of the command line of anything running from the venv
 # Exit 2 for a name it does not know.
@@ -41,24 +41,19 @@ pins="$op/requirements/jobs.txt"
 stamp_name=.jobs-pins.sha256
 stamp="$venv/$stamp_name"
 lane="$op/document_deliverables/support/tasks_python.py"
-# Where the programs' venv was until 2026-12-30. A workspace has one until slice F of
-# docs/plans/product-definition/code-names.md removes it.
-was="$op/runners/jobs/.venv"
 
 # The sha256 of a file, by no python of ours: one that was part made is not asked.
 sha_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
 # current <venv>: it holds the checkout's pins, by the stamp the last step of its making writes. A python that is there
 # says only that the making began.
 current() { [ -x "$1/bin/python" ] && [ -s "$1/$stamp_name" ] && [ "$(cat "$1/$stamp_name")" = "$(sha_of "$pins")" ]; }
-# choose: PY, the python the programs run with. The venv, when it is current. While it is not, the one it replaced, when
-# that one is: a venv that could not be made, or whose making was put off because something runs, never stops a request
-# (2026-12-30). An image script that puts the making off says nothing, so it is said here, in the program's own log.
+# choose: whether the venv the programs run on is current. One whose refresh failed, or was put off because something
+# runs, never stops a request: they run on what is there (2026-12-30). An image script that puts the making off says
+# nothing, so it is said here, in the program's own log.
 choose() {
   [ -z "${OPS_PY:-}" ] || return 0
   ! current "$venv" || return 0
-  local on="on what is there"
-  if [ -z "${OPS_TASKS_VENV:-}" ] && current "$was"; then PY="$was/bin/python" on="on the one before it, $was"; fi
-  echo "$(date -u +%FT%TZ) tasks venv not at the checkout's pins (its install failed or was put off): running $on" >&2
+  echo "$(date -u +%FT%TZ) tasks venv not at the checkout's pins (its install failed or was put off): running on what is there" >&2
 }
 
 # The most one program under a request may write to one file, in KiB: 1 GiB (2026-12-31: a converter an agent started
@@ -118,7 +113,7 @@ copies() { "$venv/bin/python" -I "$lane" --copies; }
 tasks_venv() {
   set -e
   if healthy; then
-    echo "jobs venv current: $venv"
+    echo "tasks venv current: $venv"
     exit 0
   fi
   [ -x "$venv/bin/python" ] || uv venv -q --python 3.13 "$venv"
@@ -182,8 +177,7 @@ case "$name" in
   tasks-venv) tasks_venv ;;
   ready) ready ;;
   # Of the python the task is about to run with (choose), which is its steps' python too: a step's child is its driver's own
-  # sys.executable. When that is the venv before this one the task starts, and this one is made all the same: the
-  # Supervisor's look asks for its stamp, not for this.
+  # sys.executable.
   lane-check) choose; plain -m document_deliverables.support.tasks_python --check-kind "${1:-unknown}" ;;
   take-wall)
     choose
@@ -206,6 +200,6 @@ print(load(Path("packs/general/kinds/as_asked/kind.toml")).wall_s)' ;;
       tool) echo "python -m document_deliverables.tool" ;;
       *) echo "run says guide|tool" >&2; exit 2 ;;
     esac ;;
-  in-use) echo "s/.venv/" ;; # runners/tasks and, until slice F, the venv a run begun before the move is still on: runners/jobs
+  in-use) echo "runners/tasks/.venv/" ;;
   *) echo "ops-machine/run: no program is named '$name' (see the top of this file)" >&2; exit 2 ;;
 esac

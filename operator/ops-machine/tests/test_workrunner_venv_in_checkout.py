@@ -2,7 +2,7 @@
 
 On the firm's workspace (2026-12-08, after the copy check shipped) the tasks venv still held real
 `workrunner/` and `document_deliverables/support/` folders and an `smd_operator` dist-info, yet ops-tasks-venv said
-"jobs venv current" and the kind check passed. The venv is operator/runners/tasks/.venv, so everything
+"tasks venv current" and the kind check passed. The venv is operator/runners/tasks/.venv, so everything
 installed in it resolves inside the operator tree, and "inside the tree" was what the checks took for the
 checkout's own source. The earlier tests built their venv beside the checkout, never in it.
 

@@ -949,10 +949,9 @@ So no script in the image names a module or a folder of the checkout's packages.
 asks the checkout's launcher, `operator/ops-machine/run <name>` (`supervisor`,
 `take`, `task`, `library-keeper` and the rest; the file lists them), which moves
 with the packages. A renamed package changes that one file and needs no deploy.
-The programs run on the venv made from the checkout's pins, `runners/tasks/.venv`. While that one is
-not made, or its install failed or was put off, they run on the venv the checkout had until
-2026-12-30 (in `runners/jobs`), as long as that one holds the same pins, and each run says so in its
-log (`jobs venv not at the checkout's pins`).
+The programs run on the venv made from the checkout's pins, `runners/tasks/.venv`. While its
+install has failed or was put off they run on what is there, and each run says so in its log
+(`tasks venv not at the checkout's pins`).
 A checkout without a launcher runs nothing: the Supervisor's look pages SMD once
 (`monitor_no_launcher`) and a claim waits `needs_smd:workrunner_checkout_stuck`.
 
@@ -1026,7 +1025,7 @@ the checkout, and every module any kind of work imports importable, the pinned
 third-party ones too (the lists are `tasks_python.py`'s `NEEDED`, the one place
 they are written), and no copy of a package of ours in its site-packages. A
 plain (not editable) install of the operator project or a wheel leaves such
-copies (`workrunner`, `packs` and the rest that `operator/pyproject.toml`
+copies (`document_deliverables`, `packs` and the rest that `operator/pyproject.toml`
 builds); they are stale from the next pull, and a child started without the
 runner's PYTHONPATH would run them. A refresh removes each one, by its
 distribution where that is one of our projects, else its folder
@@ -1109,7 +1108,7 @@ it first leaves no window in which a task meets a half-moved setup.
    (`git -C ~/dev/ss-console merge-base --is-ancestor <merge commit> HEAD`).
 3. Refresh from the checkout:
    `~/dev/ss-console/operator/ops-machine/bin/ops-tasks-venv`. It prints
-   `jobs venv ready` (and `jobs venv current` on any rerun). Check, with no
+   `tasks venv ready` (and `tasks venv current` on any rerun). Check, with no
    PYTHONPATH, that
    `.venv/bin/python -c 'import tasks, smokeball_connector, records_contract; print(tasks.__file__, smokeball_connector.__file__, records_contract.__file__)'`
    prints paths under `~/dev/ss-console/operator`, and that from
@@ -1164,7 +1163,7 @@ What clears it:
 | `needs_smd:workrunner_no_subscription`                                                                         | No Claude subscription account that works for the agent, on a Machine with no client key: `sudo -n /opt/ops/bin/walled-agent --accounts` prints no letter, or every account's token was refused (the run's log). A client workspace never waits this way: its `--accounts` answers `CLIENT_KEY`; if it does not, its `~/.ops-secrets` has lost the key (check `OPS_TOOL_ANTHROPIC_API_KEY` is a Fly secret, then restart).                                                                                                                                                                                                                                                                                                                                             |
 | `needs_smd:workrunner_no_client_key`                                                                           | A client workspace that has lost its key: `sudo -n /opt/ops/bin/walled-agent --accounts` answers `NO_CLIENT_KEY` (exit 5). Set the Fly secret `OPS_TOOL_ANTHROPIC_API_KEY` on the workspace app and restart it; the next offer runs the canary on the key and then the task. Never stage subscription tokens instead.                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `needs_smd:workrunner_canary_failed`                                                                           | The walled agent's canary has not passed on this image. As ops: `sudo -n /opt/ops/bin/walled-agent --canary` and read its FAIL line (no account, the agent not on the credential it should be: the client's key on a client workspace, the subscription elsewhere; or the no-network python without python-docx). Fix that; the next offer runs the canary again and then the task.                                                                                                                                                                                                                                                                                                                                                                                    |
-| `needs_smd:workrunner_no_jobs_venv`, `needs_smd:workrunner_stale_install`, `needs_smd:workrunner_lock_timeout` | The tasks venv is absent, could not be refreshed, or its lock was held past 15 minutes. As ops on the workspace: `/opt/ops/bin/ops-coordinator-take list` for a claim still refreshing, then `/opt/ops/bin/ops-tasks-venv ~/dev/ss-console`, read what it prints (a package index or the disk) and fix that. For `installed copies remain`, remove what it names. For a `conflict ... (its files reach outside site-packages)` line, a link in the tasks venv leads into the checkout or outside the venv: remove that link by hand. A `conflict` line without that ending is another distribution's folder (see "The workspace's python"). Then run it again until it says `jobs venv ready` or `current`. The next offer runs the task.                              |
+| `needs_smd:workrunner_no_jobs_venv`, `needs_smd:workrunner_stale_install`, `needs_smd:workrunner_lock_timeout` | The tasks venv is absent, could not be refreshed, or its lock was held past 15 minutes. As ops on the workspace: `/opt/ops/bin/ops-coordinator-take list` for a claim still refreshing, then `/opt/ops/bin/ops-tasks-venv ~/dev/ss-console`, read what it prints (a package index or the disk) and fix that. For `installed copies remain`, remove what it names. For a `conflict ... (its files reach outside site-packages)` line, a link in the tasks venv leads into the checkout or outside the venv: remove that link by hand. A `conflict` line without that ending is another distribution's folder (see "The workspace's python"). Then run it again until it says `tasks venv ready` or `current`. The next offer runs the task.                             |
 
 ## A held claim
 
