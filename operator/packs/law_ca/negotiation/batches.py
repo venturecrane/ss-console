@@ -17,7 +17,9 @@ saved email starts with that email's own message again, when it is small: a part
 letter would otherwise show nothing that sent it.
 
 THE CAP (``fit``). When the reads are expected to cost more than the job may spend, earlier documents are left out
-first, from the last matter back and the oldest first; then whole matters are left for the next sitting.
+first, from the last matter back and the oldest first; then whole matters are left for the next sitting. A matter
+whose earlier emails are asked about first (sift.py) is fitted without them, and gains what moved money (``joined``)
+out of what is then left.
 """
 
 from __future__ import annotations
@@ -33,6 +35,8 @@ from typing import Any
 CHARS_PER_TOKEN = 1.77
 #: The read model's price of one input token, in micros ($4 per million).
 INPUT_MICROS_PER_TOKEN = 4
+#: And of one output token ($20 per million).
+OUTPUT_MICROS_PER_TOKEN = 20
 #: How much of a read's ceiling a batch may fill: the rest is room for the brief, the answer, and documents that
 #: count more tokens a character than the ones measured.
 SAFETY = 0.9
@@ -178,6 +182,18 @@ def matters_of(documents: list[dict[str, Any]]) -> list[Matter]:
     return list(out.values())
 
 
+def joined(m: Matter, found: list[dict[str, Any]]) -> Matter:
+    """The matter with the earlier documents ``found`` besides its own, each before the first one saved on an earlier
+    day, kept to ``MATTER_CHARS`` as any matter's are."""
+    earlier = list(m.earlier)
+    for doc in sorted(found, key=lambda d: str(d.get("saved") or ""), reverse=True):
+        day = str(doc.get("saved") or "")
+        at = next((n for n, e in enumerate(earlier) if str(e.get("saved") or "") < day), len(earlier))
+        earlier.insert(at, doc)
+    (full,) = matters_of([*m.new, *earlier])
+    return full
+
+
 #: One document, or a part of one, as a read gets it: its index entry and its text.
 Item = tuple[dict[str, Any], str]
 
@@ -216,21 +232,22 @@ def calls_of(m: Matter, room: int) -> list[list[Item]]:
     return [[({"doc": n, "file": f"doc-{n}.txt", **e}, t) for n, (e, t) in enumerate(b, start=1)] for b in out]
 
 
+def cost_of(m: Matter, room: int, reads: int) -> int:
+    """What ``reads`` reads of one matter are expected to cost, in micros."""
+    return estimate_micros([size_of(b) for b in calls_of(m, room)], reads)
+
+
 def fit(matters: list[Matter], room: int, reads: int, left: int) -> tuple[list[Matter], list[str]]:
     """(the matters this sitting reads, the ids of those left for the next one) so that ``reads`` reads of them are
     expected to cost at most ``left`` micros (the module's docstring, THE CAP). ``matters`` lose the earlier
     documents left out."""
-
-    def cost(m: Matter) -> int:
-        return estimate_micros([size_of(b) for b in calls_of(m, room)], reads)
-
-    costs = {m.id: cost(m) for m in matters}
+    costs = {m.id: cost_of(m, room, reads) for m in matters}
     while sum(costs.values()) > left:
         last = next((m for m in reversed(matters) if m.earlier), None)
         if last is None:
             break
         last.earlier.pop()
-        costs[last.id] = cost(last)
+        costs[last.id] = cost_of(last, room, reads)
     kept: list[Matter] = []
     for m in matters:
         if sum(costs[k.id] for k in kept) + costs[m.id] <= left:
@@ -239,5 +256,5 @@ def fit(matters: list[Matter], room: int, reads: int, left: int) -> tuple[list[M
     return kept, [m.id for m in matters if m.id not in read]
 
 
-__all__ = ["CHARS_PER_TOKEN", "Matter", "budget", "estimate_micros", "fit", "calls_of", "matters_of", "parts",
-           "shortened", "size_of", "weight"]  # fmt: skip
+__all__ = ["CHARS_PER_TOKEN", "Matter", "budget", "cost_of", "estimate_micros", "fit", "calls_of", "joined", "matters_of",
+           "parts", "shortened", "size_of", "weight"]  # fmt: skip

@@ -6,9 +6,11 @@ listed for each matter. Pure.
      "documents": [{"file_id", "sha256"} a new document read | {"file_id", "failed": <code>}
                    | {"file_id", "later": <code>} one left for the next sitting (the spend limit)],
      "matters": [{"matter": <matter id>, "reads": [<one list per reader>]}],
-     "looked"?: {<file id>: true | false | null}}   the emails its look asked about; null, no answer
+     "looked"?: {<file id>: true | false | null},   the emails its look asked about; null, no answer
+     "look_micros"?: <what those looks cost, whole micros>}
 
-``looked`` is absent on a workspace that asks no such question. An email it does not name was not asked about, and waits.
+``looked`` is absent on a workspace that asks no such question, or had no look money left. It names new emails and
+earlier ones (the plan's ``back``) alike. An email it does not name was not asked about, and waits.
 
 A reader's list is ``{"events": [...], "set_aside": [...]}`` in the shape its instructions ask for
 (packs/law_ca/negotiation/briefs), a document's number already its ``file`` id. A value of the wrong kind is
@@ -138,12 +140,16 @@ def parse(rec: Any, task_id: str, env: dict[str, Any]) -> dict[str, Any]:
     cents = rec.get("cents", 0)
     if isinstance(cents, bool) or not isinstance(cents, int) or cents < 0:
         raise Refused("cents is the run's spend so far, in whole cents")
+    micros = rec.get("look_micros")
+    if "look_micros" in rec and (type(micros) is not int or micros < 0):
+        raise Refused("look_micros is what the run's looks cost, in whole micros")
     asks, docs = str(rec.get("asks") or "")[:40], rec.get("documents")
     matters = rec.get("matters") if asks == ASKS else []
     if not isinstance(docs, list) or not isinstance(matters, list):
         raise Refused("documents and matters are lists")
     looked = _looked(rec.get("looked")) if asks == ASKS else {}
-    return {"asks": asks, "seen": seen, "looked": looked, "cents": cents, "documents": _each_once([_doc(d) for d in docs], "file_id"),
+    return {"asks": asks, "seen": seen, "looked": looked, "look_micros": micros, "cents": cents,
+            "documents": _each_once([_doc(d) for d in docs], "file_id"),
             "matters": _each_once([_matter(m) for m in matters], "matter")}  # fmt: skip
 
 
