@@ -47,9 +47,7 @@ def test_the_ledger_path_is_chosen_only_for_its_class_and_digest_is_the_default(
     assert not evidence_config.settings(firm_data(), "mediation_brief").ledger
     assert evidence_config.settings(firm_data(evidence=LEDGER), "mediation_brief").ledger
     assert not evidence_config.settings(firm_data(evidence=LEDGER), "discovery_set").ledger
-    assert firm_mod.validate(firm_data(evidence={"mode": "digest", "classes": ["discovery_set"]})) == [
-        "inputs: required section missing or not a map"
-    ]
+    assert evidence_config.validate({"mode": "digest", "classes": ["discovery_set"]}, firm_mod.CLASSES) == []
 
 
 OPERATOR = Path(__file__).resolve().parents[3]

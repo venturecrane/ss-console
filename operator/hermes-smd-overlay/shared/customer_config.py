@@ -41,7 +41,7 @@ import unicodedata
 from pathlib import Path
 from typing import Any
 
-from shared import seat_config, seat_layout, smd_addresses
+from shared import seat_config, seat_file, seat_layout, smd_addresses
 
 try:
     import yaml
@@ -144,6 +144,9 @@ class CustomerConfig:
     def from_volume(cls, path: str | None = None) -> "CustomerConfig":
         """Load a customer config from the Fly volume.
 
+        The file is parsed once per version of it on disk (:mod:`shared.seat_file`),
+        so a live read on every tool call costs a ``stat`` while nothing changed.
+
         Args:
             path: Absolute path to ``customer.yaml`` on the Machine's
                 volume. When ``None`` (the default), the path is resolved
@@ -170,8 +173,7 @@ class CustomerConfig:
         if not file_path.exists():
             raise CustomerConfigMissingError(f"customer.yaml not found at {path}")
         try:
-            with file_path.open() as handle:
-                data = seat_config.parse(handle)
+            data = seat_file.read(file_path, seat_config.parse)
         except yaml.YAMLError as exc:
             raise CustomerConfigError(f"customer.yaml at {path} is not valid YAML: {exc}") from exc
         if data is None:

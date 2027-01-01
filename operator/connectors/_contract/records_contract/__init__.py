@@ -13,6 +13,7 @@
 * :mod:`records_contract.first_copy`: which copy of a client's file a request's work was begun from.
 * :mod:`records_contract.older_names`: what a tool or a broker verb was called before it was renamed.
 * :mod:`records_contract.safe_xml`: an Office part read as XML that expands and fetches nothing.
+* :mod:`records_contract.case_words`: whether a file is a Word file, by its bytes, and its words for who reads it.
 * :mod:`records_contract.wordxml`: a Word file's own text, cut into its elements by the standard library alone.
 * :mod:`records_contract.word_compare`: the paragraphs of a Word file, and one Word file beside another.
 * :mod:`records_contract.left_out`: what a document leaves out of the Library paper it was started from, unaccounted for.

@@ -130,7 +130,7 @@ def _quietly(f: dict[str, Any], home: Path, note: Path) -> tuple[str, list[str],
     """:func:`_beside`, where whatever cannot be read or compared, the note too, holds no request: the Checker reads both."""
     try:
         return _beside(f, home, note)
-    except Exception:  # noqa: BLE001 - said above
+    except Exception:  # noqa: BLE001 - a paper or note that cannot be read must not end the request
         return "", [], []
 
 

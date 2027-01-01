@@ -220,3 +220,15 @@ def test_the_coordinator_reports_at_its_end_whatever_that_was(own: Stand, monkey
     with pytest.raises(ZeroDivisionError):
         coordinator.main(line)
     assert len(told) == 2
+
+
+def test_a_closed_request_with_a_broken_record_is_off(own: Stand, capsys: pytest.CaptureFixture[str]) -> None:
+    """Whether it is open is asked first. FALSIFIER: read its record before that, and it ends in a traceback."""
+    from document_deliverables import coordinator
+
+    for task in (own.home / "inbox").glob("task-monitor-*.md"):
+        task.unlink()
+    own.rec.save()
+    (own.rec.dir / "state.json").write_text("half a", encoding="utf-8")
+    line = [ROW, "--seat-app", "hermes-one", "--repo", str(own.repo), "--model", "m"]
+    assert coordinator.main(line) == 0 and capsys.readouterr().out.strip() == f"EIGHT {ROW} off"
