@@ -75,7 +75,7 @@ TOOL_SCHEMA: dict[str, Any] = {
             "type": "string",
             "description": (
                 "What you did, what you found and what is left, for whoever finishes the email. The sender never "
-                "sees it."
+                "sees it. Copy a date from the email or a record as it is written there; never work one out."
             ),
         }
     },
