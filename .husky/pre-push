@@ -38,12 +38,13 @@ fi
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 
 # With no installed packages in reach neither gate can run, so the push is
-# refused with one line that says why, not a pass and not a trace. `--no-cache`:
-# without it vitest leaves a stub node_modules in a tree that borrows its
-# packages, and a later `ln -s` of the real one would land inside the stub.
+# refused with one line that says why, not a pass and not a trace. The two
+# no-cache flags: without both, vitest leaves a stub node_modules in a tree that
+# borrows its packages (its results cache, and since vitest 5 its module cache),
+# and a later `ln -s` of the real one would land inside the stub.
 . ./.husky/tools.sh
 need_tool vitest
-vitest run --no-cache tests/medchron-scrub.test.ts tests/customer-yaml-secret-detector.test.ts
+vitest run --no-cache --no-fsModuleCache tests/medchron-scrub.test.ts tests/customer-yaml-secret-detector.test.ts
 
 # The size and sprawl limits, about four seconds. Over 30 days to 2026-11-18,
 # 10 of 24 failed CI rounds read were one of these tests, each found ten
@@ -63,5 +64,5 @@ for t in tests/operator-module-size.test.ts tests/sprawl-ratchet.test.ts tests/t
 done
 if [ -n "$limits" ]; then
   # shellcheck disable=SC2086 # the list is split on purpose
-  vitest run --no-cache $limits
+  vitest run --no-cache --no-fsModuleCache $limits
 fi
