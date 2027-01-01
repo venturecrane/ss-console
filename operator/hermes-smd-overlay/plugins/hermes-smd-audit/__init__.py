@@ -105,15 +105,16 @@ def _check_stalled(kwargs: dict) -> bool:
 
 
 def _meter_stall(kwargs: dict, breaker: Any, tool_name: str | None) -> Any:
-    """Count one stall; at every ``IN_A_ROW`` of them in a row, stop the seat.
+    """Count one stall, and stop the seat once the check is not answering.
 
-    The stop is the failure arm's own, which stops at the same count: the run is
-    handed to it whole, so a run that ends sooner never touches it. Reported once per
-    session, by the ERROR line alone (one Sentry event): a count and the tool's class,
-    never a name, an argument or a word of the refusal."""
+    One condition (``check_stalled.repeated``) decides the refusal's words, the row's
+    mark, the ERROR line and the stop. The line is one Sentry event per session: a count
+    and the tool's class, never a name, an argument or a word of the refusal. The stop
+    is the failure arm's own, which stops at the same count: the run is handed to it."""
     session_id = str(kwargs.get("session_id") or "")
-    run = check_stalled.count(session_id)
-    if run == 0 or run % check_stalled.IN_A_ROW:
+    check_stalled.count(session_id)
+    run = check_stalled.repeated(session_id)
+    if not run:
         return None
     if check_stalled.first_report(session_id):
         try:
@@ -129,6 +130,8 @@ def _meter_stall(kwargs: dict, breaker: Any, tool_name: str | None) -> Any:
     if breaker is not None:
         for _ in range(check_stalled.IN_A_ROW):
             state = breaker.record_tool_failure(tool_name)
+    if getattr(getattr(state, "level", None), "value", None) == "HARD_STOP":
+        check_stalled.seat_stopped()
     return state
 
 

@@ -5697,12 +5697,18 @@
     "<file>"
   ],
   "existing/test_pre_tool_check_never_stalls": [
+    "tests/test_pre_tool_check_never_stalls.py::test_a_full_broker_queue_refusing_at_once_stops_nothing",
+    "tests/test_pre_tool_check_never_stalls.py::test_a_quick_run_that_goes_on_is_told_once_it_has_lasted",
     "tests/test_pre_tool_check_never_stalls.py::test_a_rules_refusal_between_stalls_neither_resets_nor_counts",
+    "tests/test_pre_tool_check_never_stalls.py::test_a_seat_where_another_session_gets_through_is_answering",
     "tests/test_pre_tool_check_never_stalls.py::test_a_seat_with_no_breaker_still_tells",
     "tests/test_pre_tool_check_never_stalls.py::test_a_slow_minute_that_ends_stops_nothing",
+    "tests/test_pre_tool_check_never_stalls.py::test_one_hermes_timeout_and_the_minute_it_refuses_stop_nothing",
     "tests/test_pre_tool_check_never_stalls.py::test_stalls_hermes_gave_up_on_count_the_same",
     "tests/test_pre_tool_check_never_stalls.py::test_stalls_in_a_row_over_two_tools_end_the_turn_and_stop_the_seat",
     "tests/test_pre_tool_check_never_stalls.py::test_stalls_of_different_sessions_are_not_one_run",
-    "tests/test_pre_tool_check_never_stalls.py::test_stalls_past_the_count_stay_blocked_and_are_reported_once"
+    "tests/test_pre_tool_check_never_stalls.py::test_stalls_past_the_count_stay_blocked_and_are_reported_once",
+    "tests/test_pre_tool_check_never_stalls.py::test_the_first_stall_after_a_person_resumes_the_seat_is_a_first",
+    "tests/test_pre_tool_check_never_stalls.py::test_two_slow_moments_far_apart_are_two_runs"
   ]
 }

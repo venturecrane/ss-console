@@ -886,7 +886,7 @@ def count_shortfalls(
       code is in ``SHORTFALL_LIMIT_CODES``; ``failed`` otherwise, including a
       pre-call check that stalled (code ``callback_timeout``: Hermes gave up on
       the hook, or the trust hook gave up waiting, ``shared.check_stalled``).
-      From the count at which a session's stalls in a row stop the seat, the code
+      Once a session's check is not answering (``check_stalled.repeated``) the code
       is ``callback_timeout_repeated``.
       A stall stays an event even after a later ``ok``: the row holds no digest
       of all the arguments, so a retry cannot be told from a different call.

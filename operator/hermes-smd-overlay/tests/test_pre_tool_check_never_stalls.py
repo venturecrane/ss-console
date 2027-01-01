@@ -18,6 +18,7 @@ from pathlib import Path
 import pytest
 
 from shared import check_stalled, gateway_identity, heartbeat, seat_config, seat_file
+from shared.cost_breaker import clear_hard_stops
 from shared.customer_config import CustomerConfig, CustomerConfigError, CustomerConfigMissingError
 from shared.sticky_stop import DEFAULT_THRESHOLDS
 from shared.trust_decision import TRUST_DECISIONS
@@ -70,6 +71,7 @@ def config(tmp_path, monkeypatch) -> Path:
     # Asked for by name: the decision corpus also runs these tests on the code of before.
     for kept in ("_runs", "_reported"):
         getattr(check_stalled, kept, {}).clear()
+    monkeypatch.setattr(check_stalled, "_last_success", float("-inf"), raising=False)
     yield path
     TRUST_DECISIONS.clear()
     gateway_identity._reset_for_tests()
@@ -442,6 +444,9 @@ def test_a_stalled_call_is_reported_whatever_worked_later(
 # -- a check that keeps stalling --------------------------------------------
 
 LIMIT = DEFAULT_THRESHOLDS.tool_failure_hard_stop
+LASTING = DEFAULT_THRESHOLDS.tool_failure_window_seconds / 2
+# Seconds between calls: LIMIT stalls SLOW apart last long enough, QUICK apart do not.
+SLOW, QUICK = LASTING / (LIMIT - 2) + 1, 5.0
 SECRET = "the client's own words"
 
 
@@ -451,6 +456,7 @@ class _Seat:
     def __init__(self, broker: dict, client: FakeD1Client, breaker) -> None:
         self.broker, self.client, self.breaker = broker, client, breaker
         self.good, self.calls = broker["authorize"], 0
+        self.now, self.step = 1000.0, SLOW
 
     def call(self, tool: str, *, stalls: bool, session: str = "s-1") -> str | None:
         """One call; the refusal's words, or None when it ran."""
@@ -463,12 +469,14 @@ class _Seat:
         return verdict["message"] if verdict else None
 
     def hermes_gives_up(self, tool: str, session: str = "s-1") -> None:
+        """Hermes' own refusal: the check timed out, or did within the last minute."""
         self.calls += 1
         call_id = f"c-{self.calls}"
         sent = {"tool_name": tool, "args": {}, "session_id": session, "tool_call_id": call_id}
         self.post(sent, HERMES_NAMED)
 
     def post(self, sent: dict, refusal: str | None) -> None:
+        self.now += self.step
         if refusal is None:
             audit.on_post_tool_call(**sent, result='{"ok": true}', status="ok")
             return
@@ -501,7 +509,9 @@ def seat(config, broker, monkeypatch, tmp_path) -> _Seat:
     monkeypatch.setattr(audit, "_WRITER", audit.AuditLogWriter(client))
     monkeypatch.setattr(audit, "_CUSTOMER_SLUG", "testco")
     monkeypatch.setattr(audit, "_cost_breaker", lambda: breaker)
-    return _Seat(broker[0], client, breaker)
+    made = _Seat(broker[0], client, breaker)
+    monkeypatch.setattr(check_stalled, "_clock", lambda: made.now, raising=False)
+    return made
 
 
 def _errors(caplog) -> list[str]:
@@ -579,3 +589,73 @@ def test_a_seat_with_no_breaker_still_tells(seat, monkeypatch, caplog):
     for _ in range(LIMIT):
         last = seat.call(READ, stalls=True)
     assert last == check_stalled.STOP_MESSAGE and len(_errors(caplog)) == 1
+
+
+def test_one_hermes_timeout_and_the_minute_it_refuses_stop_nothing(
+    seat, monkeypatch, tmp_path, caplog
+):
+    """One timeout, ten more refused inside its minute in the same words, a success."""
+    seat.step = QUICK
+    for n in range(11):
+        seat.hermes_gives_up((ORDINARY, READ)[n % 2])
+    assert seat.call(READ, stalls=True) == check_stalled.MESSAGE
+    _let_it_answer(monkeypatch)
+    assert seat.call(READ, stalls=False) is None
+    assert not check_stalled._runs
+    assert not seat.stopped and _errors(caplog) == []
+    assert set(seat.codes(tmp_path / "l.db")) == {"callback_timeout"}
+
+
+def test_a_full_broker_queue_refusing_at_once_stops_nothing(seat, monkeypatch, tmp_path, caplog):
+    def full(*_args: object, **_kwargs: object) -> None:
+        raise BlockingIOError(11, "busy")
+
+    monkeypatch.setattr(trust, "authorize", full)
+    seat.step = 0.002
+    said = {seat.call(READ, stalls=False) for _ in range(LIMIT * 3)}
+    assert said == {check_stalled.MESSAGE}
+    assert not seat.stopped and _errors(caplog) == []
+    assert set(seat.codes(tmp_path / "l.db")) == {"callback_timeout"}
+
+
+def test_a_quick_run_that_goes_on_is_told_once_it_has_lasted(seat, tmp_path, caplog):
+    """However far past the count, the words, the mark, the error and the stop come together."""
+    seat.step = QUICK
+    for _ in range(LIMIT * 2 + 1):
+        assert seat.call(READ, stalls=True) == check_stalled.MESSAGE
+    assert not seat.stopped and _errors(caplog) == []
+    seat.now += LASTING - QUICK * LIMIT
+    assert seat.call(READ, stalls=True) == check_stalled.STOP_MESSAGE
+    assert seat.stopped and len(_errors(caplog)) == 1
+    assert seat.codes(tmp_path / "l.db").count("callback_timeout_repeated") == 1
+
+
+def test_two_slow_moments_far_apart_are_two_runs(seat, caplog):
+    seat.step = QUICK
+    for _ in range(2):
+        for _n in range(LIMIT):
+            assert seat.call(READ, stalls=True) == check_stalled.MESSAGE
+        seat.now += LASTING
+    assert check_stalled._runs["s-1"].stalls == LIMIT
+    assert not seat.stopped and _errors(caplog) == []
+
+
+def test_a_seat_where_another_session_gets_through_is_answering(seat, monkeypatch, caplog):
+    for n in range(LIMIT + 2):
+        assert seat.call(READ, stalls=True) == check_stalled.MESSAGE
+        if n == LIMIT // 2:
+            with monkeypatch.context() as m:
+                _let_it_answer(m)
+                assert seat.call(READ, stalls=False, session="s-2") is None
+    assert check_stalled._runs["s-1"].stalls == LIMIT + 2
+    assert not seat.stopped and _errors(caplog) == []
+
+
+def test_the_first_stall_after_a_person_resumes_the_seat_is_a_first(seat, tmp_path):
+    for _ in range(LIMIT):
+        seat.call(READ, stalls=True)
+    assert seat.stopped
+    clear_hard_stops(captain_id="c", reason="resumed", path=str(tmp_path / "sticky.db"))
+    assert seat.call(READ, stalls=True) == check_stalled.MESSAGE
+    assert not seat.stopped
+    assert seat.codes(tmp_path / "l.db")[-1] == "callback_timeout"

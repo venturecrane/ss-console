@@ -59,7 +59,7 @@ _STALLED_WORDS = "was not run because the check before it stalled"
 #: The ending and the next step of a line whose checks had stopped answering.
 _KEPT_STALLING = (
     "and the checks in that session kept stalling with no call going through.",
-    "Check whether the seat is stopped, and find why its checks stopped answering before it is resumed.",
+    "Find why the seat's checks stopped answering; if the seat is stopped, before it is resumed.",
 )
 
 #: The connector whose seat-side poller calls it every few seconds; a stale
@@ -556,7 +556,7 @@ def shortfall_items(
     """Refused / limit / failed / partial tool results in the window, ONE line
     per (class, tool) with its count and reasons, and only while nothing was
     delivered after the last one. A check that kept stalling is listed whatever was
-    delivered later: the seat was stopped over it. Returns (items, how many were resolved)."""
+    delivered later: a turn was ended over it. Returns (items, how many were resolved)."""
     since = now - timedelta(hours=cfg.event_window_hours)
     groups: dict[tuple[str, str], list[tuple[datetime, str]]] = {}
     for row in rows:

@@ -11,12 +11,14 @@ Two endings are a stall:
 * the hook gave up waiting on the broker (:data:`WAIT_SECONDS`) and refused the call
   itself, recorded under :data:`CODE`;
 * Hermes gave up on a hook. That reaches us only as the text of the refusal, so it is
-  matched on the start of Hermes' own sentence (:func:`hermes_gave_up`).
+  matched on the start of Hermes' own sentence (:func:`hermes_gave_up`). Hermes says
+  the same words for every call it refuses, unchecked, in the 60 seconds after.
 
-One stall is free: the call is simply made again. :data:`IN_A_ROW` of them in one
-session with no successful call between is a check that is not answering, and the turn
-is told to end. The audit plugin counts (:func:`count`, :func:`succeeded`) and stops
-the seat; the trust plugin only asks (:func:`message`).
+One slow moment is free, however many calls it refuses: the call is simply made again.
+:data:`IN_A_ROW` stalls in one session, going on for :data:`LASTING_SECONDS` with no
+call going through on the seat, are a check that is not answering (:func:`repeated`).
+Then the turn is told to end, one error is raised and the seat is stopped. The audit
+plugin counts and stops; the trust plugin only asks (:func:`message`).
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ from collections import OrderedDict
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Any
 
 from shared.provenance import resolve_session
@@ -60,10 +63,16 @@ MESSAGE = (
 #: row that did not work at which the sticky stop has always stopped a seat.
 IN_A_ROW = DEFAULT_THRESHOLDS.tool_failure_hard_stop
 
-#: The code a stall is reported under from that count on.
+#: How long they must also have gone on: 5 minutes, half the sticky stop's own window for
+#: calls that do not work. One timeout costs at most 90 seconds (Hermes' 30, and the 60 it
+#: refuses for), so this takes several. A quiet gap this long ends the run, so two slow
+#: moments far apart are never one long one.
+LASTING_SECONDS = DEFAULT_THRESHOLDS.tool_failure_window_seconds / 2
+
+#: The code a stall is reported under from then on.
 REPEATED = "callback_timeout_repeated"
 
-#: What the Operator Agent is told from that count on.
+#: What the Operator Agent is told from then on.
 STOP_MESSAGE = (
     "Refused: the check on this call could not be completed in time, so the call was "
     "not run and nothing was changed. No rule refused it. The check is not answering: "
@@ -76,8 +85,30 @@ STOP_MESSAGE = (
 #: plugin callback", followed by its name, so the words are matched in place.
 _HERMES_GAVE_UP = re.compile(r"pre_tool_call plugin (?:callback|'[^']*') timed out\b")
 
-#: Stalls in a row per session, for the sessions that stalled most recently.
-_runs: OrderedDict[str, int] = OrderedDict()
+
+@dataclass
+class _Run:
+    """One session's stalls in a row."""
+
+    since: float
+    last: float
+    stalls: int = 0
+    #: The seat was stopped over it, so what comes after a person resumes it is new.
+    closed: bool = False
+
+    def over(self, now: float) -> bool:
+        return self.closed or now - self.last >= LASTING_SECONDS
+
+    def not_answering(self, stalls: int, now: float) -> bool:
+        return stalls >= IN_A_ROW and now - max(self.since, _last_success) >= LASTING_SECONDS
+
+
+#: The clock the runs are timed on.
+_clock: Callable[[], float] = time.monotonic
+#: For the sessions that stalled most recently.
+_runs: OrderedDict[str, _Run] = OrderedDict()
+#: When a call last went through on this seat, in any session.
+_last_success = float("-inf")
 #: The sessions already reported, so each is reported once.
 _reported: OrderedDict[str, None] = OrderedDict()
 _MAX_SESSIONS = 512
@@ -126,31 +157,53 @@ def gave_up_waiting(exc: BaseException | None) -> bool:
     return False
 
 
-def count(session_id: str) -> int:
-    """Count one stall, and return how many the session has now had in a row. A call
-    no session can be named for is not counted: it could be anybody's."""
+def count(session_id: str) -> None:
+    """Count one stall. A call no session can be named for is not counted: it could be
+    anybody's."""
     session = resolve_session(session_id)
     if not session:
-        return 0
+        return
     with _runs_lock:
-        _runs[session] = _runs.pop(session, 0) + 1
+        now = _clock()
+        run = _runs.pop(session, None)
+        if run is None or run.over(now):
+            run = _Run(now, now)
+        run.stalls, run.last = run.stalls + 1, now
+        _runs[session] = run
         if len(_runs) > _MAX_SESSIONS:
             _runs.popitem(last=False)
-        return _runs[session]
+
+
+def repeated(session_id: str) -> int:
+    """How many stalls in a row, as of the last one counted, when they say the check is
+    not answering; else 0."""
+    session = resolve_session(session_id)
+    with _runs_lock:
+        run = _runs.get(session)
+        return run.stalls if run is not None and run.not_answering(run.stalls, run.last) else 0
+
+
+def seat_stopped() -> None:
+    """The seat was stopped over a run: no run carries on past the person's clear."""
+    with _runs_lock:
+        for run in _runs.values():
+            run.closed = True
 
 
 def succeeded(session_id: str) -> None:
     """A call went through: the session's run of stalls is over."""
+    global _last_success
+    session = resolve_session(session_id)
     with _runs_lock:
-        _runs.pop(resolve_session(session_id), None)
+        _last_success = _clock()
+        _runs.pop(session, None)
 
 
 def mark(session_id: str) -> bool | str:
     """What a counted stall's audit row carries as ``callback_timeout``: True, or
-    :data:`REPEATED` once the session's stalls in a row have reached :data:`IN_A_ROW`.
-    ``shared.heartbeat`` reports a stall under that word when there is one."""
-    with _runs_lock:
-        return REPEATED if _runs.get(resolve_session(session_id), 0) >= IN_A_ROW else True
+    :data:`REPEATED` when the check is not answering. ``shared.heartbeat`` reports a
+    stall under that word when there is one."""
+    return REPEATED if repeated(session_id) else True
 
 
 def first_report(session_id: str) -> bool:
@@ -167,9 +220,12 @@ def first_report(session_id: str) -> bool:
 
 def message(session_id: str) -> str:
     """The refusal for a stall about to be counted."""
+    session = resolve_session(session_id)
     with _runs_lock:
-        so_far = _runs.get(resolve_session(session_id), 0)
-    return STOP_MESSAGE if so_far + 1 >= IN_A_ROW else MESSAGE
+        now = _clock()
+        run = _runs.get(session)
+        ends = run is not None and not run.over(now) and run.not_answering(run.stalls + 1, now)
+    return STOP_MESSAGE if ends else MESSAGE
 
 
 def stalled(result: object, decision: TrustDecision | None) -> bool:
@@ -207,6 +263,7 @@ def _delivered(result: object) -> str:
 __all__ = [
     "CODE",
     "IN_A_ROW",
+    "LASTING_SECONDS",
     "MESSAGE",
     "REPEATED",
     "STOP_MESSAGE",
@@ -218,6 +275,8 @@ __all__ = [
     "hermes_gave_up",
     "mark",
     "message",
+    "repeated",
+    "seat_stopped",
     "stalled",
     "succeeded",
     "waiting",
