@@ -1,6 +1,6 @@
 """Software that cannot read a seat's customer.yaml is never put on that seat (settings_names.py).
 
-A customer.yaml in the new settings names on an image or a jobs bundle built
+A customer.yaml in the new settings names on an image or a tasks bundle built
 before they existed reads every renamed setting as unset. Each path that moves
 software onto a seat is driven here on fakes, against a file in the new names
 and the same file in the old: the image release, its rollback, the bundle that
@@ -61,7 +61,7 @@ def test_this_version_and_a_later_one_declare() -> None:
 
 # -- the image release -----------------------------------------------------------------
 class ImageWorld:
-    """One lane seat; the release image, the from-image and both bundles read the new names unless told not to."""
+    """One task seat; the release image, the from-image and both bundles read the new names unless told not to."""
 
     def __init__(self, *checks: Check, raw: bytes = NEW, image: bool = True, from_image: bool = True,
                  bundle: bool = True, old_bundle: bool = True) -> None:  # fmt: skip
@@ -262,6 +262,59 @@ def test_an_image_that_undoes_the_newest_names_is_taken_with_no_history_read() -
     assert w.w.roll.names.stored_refusal(SEAT, "unread", hears) == "" and w.w.store.histories_read == 0
     today = _image(w, 2, "2026-02-01T00:00:00Z", TODAY)
     assert w.w.roll.names.stored_refusal(SEAT, "unread", today) != "" and w.w.store.histories_read == 1
+
+
+# -- an image too new for what the seat holds (stored_names.py ``reads_from``) -------------
+STEP = "img-202701010126-62713583"
+MOVED = {"stored_names": {**AFTER, "reads_from": 2}}  # it no longer carries the moves
+
+
+@pytest.mark.parametrize(
+    "runs, goes",
+    [({"paths": []}, False), (TODAY, False), ({**TODAY, "stored_names": BEFORE}, False), (None, False),
+     ({**TODAY, "stored_names": AFTER}, True), (MOVED, True)],
+)  # fmt: skip
+def test_a_seat_still_in_the_older_names_is_sent_to_the_step_image_first(
+    runs: dict[str, Any] | None, goes: bool
+) -> None:
+    """A stopped Operator's old image, the two sets since, and one whose build recorded no list. FALSIFIER: ask after
+    the question of going back, which an image that undoes the newest names passes at once."""
+    w = ImageWorld(raw=OLD)
+    _caps(w.r2, DIGEST, **MOVED)
+    _caps(w.r2, OLD_DIGEST, **(runs or {}))
+    if runs is None:
+        del w.r2.objects[image_key(OLD_DIGEST, "image-capabilities.json")]
+    out = w.run()
+    assert (out.state == "done") is goes, out.detail
+    assert goes or (STEP in out.detail and w.ev.log == [])
+
+
+@pytest.mark.parametrize("runs", [{"paths": []}, TODAY, None])
+def test_the_step_image_is_taken_from_any_older_one(runs: dict[str, Any] | None) -> None:
+    w = ImageWorld(raw=OLD)
+    old = _image(w, 1, "2026-01-01T00:00:00Z", runs)
+    step = _image(w, 2, "2026-02-01T00:00:00Z", {**TODAY, "stored_names": AFTER})
+    after = _image(w, 3, "2026-03-01T00:00:00Z", MOVED)
+    ask = w.w.roll.names.stored_refusal
+    assert (ask(SEAT, old, step), ask(SEAT, step, after), ask(SEAT, after, step)) == ("", "", "")
+    assert STEP in ask(SEAT, old, after)
+
+
+def test_an_image_whose_list_is_missing_may_be_one_that_no_longer_moves_them() -> None:
+    w = ImageWorld(raw=OLD)
+    old = _image(w, 1, "2026-01-01T00:00:00Z", {"paths": []})
+    assert "no image-capabilities.json" in w.w.roll.names.stored_refusal(SEAT, old, _image(w, 2, "2026-02-01", None))
+
+
+@pytest.mark.parametrize("said, holds", [(1, "the second set"), (3, "nothing"), ("2", "nothing"), (True, "nothing")])
+def test_what_it_asks_for_is_read_from_the_image_not_from_the_two_sets_there_are(said: Any, holds: str) -> None:
+    """A variation: another number, or none that can be read, and a step nobody has named yet."""
+    w = ImageWorld(raw=OLD)
+    runs = _image(w, 1, "2026-01-01T00:00:00Z", TODAY)
+    then = _image(w, 2, "2026-02-01T00:00:00Z", {"stored_names": {**AFTER, "reads_from": said}})
+    why = w.w.roll.names.stored_refusal(SEAT, runs, then)
+    assert (why == "") is (holds != "nothing")
+    assert said != 3 or ("the last image that moves them" in why and STEP not in why)
 
 
 @pytest.mark.parametrize("lacks", ["from_image", "old_bundle"])

@@ -138,7 +138,7 @@
     },
     "job_files": {},
     "log": [
-      "WARNING tasks.daemon drafting job <ULID1> stopped by SMD while not running (was submitted); final, never claimed"
+      "WARNING tasks.daemon drafting task <ULID1> stopped by SMD while not running (was submitted); final, never claimed"
     ],
     "readers": {
       "busy_probe": {

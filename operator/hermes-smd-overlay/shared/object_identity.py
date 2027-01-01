@@ -56,7 +56,7 @@ TOOL_READ_DOCUMENT = "mcp_smokeball_read_document"
 #: ``shared/matter_binding`` walks on connector listings).
 TOOL_GET_FILES = "mcp_smokeball_get_files_on_matter"
 
-#: The drafting lane's declared exit (``plugins/hermes-smd-drafting``). Args are
+#: The drafting kind's declared exit (``plugins/hermes-smd-drafting``). Args are
 #: ``output_class`` / ``body`` / ``seam``; it returns a sentence, not an id.
 TOOL_DELIVER_DRAFT = "smd_deliver_draft"
 

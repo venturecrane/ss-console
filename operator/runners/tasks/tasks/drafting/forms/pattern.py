@@ -1,7 +1,7 @@
 """Which boxes a new set of form interrogatories checks: the firm's own served
 sets decide, by code (2026-12-13).
 
-The candidates are the firm's stocked sets (``stocked.Stocked``) for the job's
+The candidates are the firm's stocked sets (``stocked.Stocked``) for the task's
 kind of case (not known, or not checked: the set holds, never widened to every
 stocked set), read through each copy's own layout; a set on an earlier
 revision speaks only for the boxes ``revision_map`` carries across. When the
@@ -79,9 +79,9 @@ def _voters(
 ) -> list[revision_map.Carried] | None:
     """The sets with a say on ``key``; None when it cannot be decided at all.
     A box of a section about one kind of party (2.x individual, 3.x business)
-    is decided only by sets that asked the job's kind of party, so a person is
+    is decided only by sets that asked the task's kind of party, so a person is
     never asked a company's questions because the firm stocked more company
-    sets; with the job's kind unknown, only when every set asked one kind."""
+    sets; with the task's kind unknown, only when every set asked one kind."""
     say = [(k, c) for k, c in carried if key in c.voting]
     if not cur.has(key) or cur.get(key).section not in kinds:
         return [c for _, c in say]

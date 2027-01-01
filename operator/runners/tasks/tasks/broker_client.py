@@ -1,5 +1,5 @@
 """The daemon's broker client: one JSON line over the broker's unix socket per
-request. Split out of ``daemon.py`` so the chronology daemon and the demand lane
+request. Split out of ``daemon.py`` so the chronology daemon and the demand kind of work
 (``demand_work_kind.py``) speak through one client."""
 
 from __future__ import annotations
@@ -49,12 +49,12 @@ class BrokerClient:
         return self._request({"action": "medchron_task_record", "task_id": task_id, "state": state, "fields": fields})
 
     def handed_sweep(self) -> dict[str, Any]:
-        """End the hand-over rows past their deadline (the broker's ``handed_sweep``, root only)."""
+        """End the handed rows past their deadline (the broker's ``handed_sweep``, root only)."""
         return self._request({"action": "handed_sweep"})
 
     def allowance(self, exclude_task_id: str | None = None) -> dict[str, Any]:
         """The month's page allowance and spend as the broker counts them now.
-        `exclude_job_id` leaves THIS job's own row out, so a resume does not
+        `exclude_job_id` leaves THIS task's own row out, so a resume does not
         meter a run against the cents it already recorded."""
         req: dict[str, Any] = {"action": "medchron_allowance"}
         if exclude_task_id:

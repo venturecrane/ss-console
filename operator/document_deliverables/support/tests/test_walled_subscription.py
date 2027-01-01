@@ -1,6 +1,6 @@
 """The walled agent runs on SMD's Claude subscription, never the client's metered key (the Captain,
 2026-12-07): each run names a lettered account the root wrapper holds a token for; an account at its usage
-limit is marked and the next tried, and with every one used up the job is deferred as a usage limit; with no
+limit is marked and the next tried, and with every one used up the task is deferred as a usage limit; with no
 account to run on, nothing is started and the sitting ends waiting on SMD; and nothing it hands the wrapper
 carries an API key.
 
@@ -165,7 +165,7 @@ print(json.dumps({
 
 
 def _run(tmp: Path, order: list[str], **wall: str) -> dict[str, Any]:
-    """The runner on one job, the worker given ``order`` as its accounts (or, given none, asking the
+    """The runner on one task, the worker given ``order`` as its accounts (or, given none, asking the
     stand-in wrapper), the stand-in told how to answer by ``wall``."""
     (tmp / "agent.py").write_text(AGENT)
     (tmp / "wall.json").write_text(json.dumps(wall))
@@ -273,13 +273,13 @@ def test_an_installed_subscription_wrapper_is_asked_for_its_accounts_and_runs_on
 
 
 def test_an_installed_pre_subscription_wrapper_runs_the_task_as_before_and_nothing_waits(tmp_path: Path) -> None:
-    # The workspace's image is older than its checkout: the job runs on the old path, metered on the firm's
+    # The workspace's image is older than its checkout: the task runs on the old path, metered on the firm's
     # key through sudo as yesterday, rather than wait on SMD's image release.
     out = _run(tmp_path, [], WRAPPER="old")
     assert out["state"] == "finished" and out["deferral"] is None and out["metered"] is True, out
     assert out["spent"] == 400_000 and out["notional"] == [None]  # metered, as before
     (call,) = _calls(tmp_path)
-    assert call["argv"][2] == "1.00" and call["argv"][3] == "1500"  # the old command line: the job's room
+    assert call["argv"][2] == "1.00" and call["argv"][3] == "1500"  # the old command line: the task's room
     assert KEY in call["env"]  # the old image's sudo rule hands the key on, as it did
     assert out["log"].count("the metered wrapper") == 1  # one line in the run's log says so
 
@@ -293,7 +293,7 @@ def test_an_account_whose_token_is_refused_is_passed_over_unmarked_and_none_work
     assert out["state"] == "finished" and out["marked"] == [], out  # never marked used up
     assert [c["argv"][2] for c in _calls(tmp_path / "one")] == ["C", "B"]
     out = _run(tmp_path / "all", ["C", "B"], BROKEN="C B")
-    assert out["marked"] == [] and out["deferral"]["code"] == "no_subscription", out  # never the job's answer
+    assert out["marked"] == [] and out["deferral"]["code"] == "no_subscription", out  # never the task's answer
     assert out["ending"] == sitting_end.NO_SUBSCRIPTION
 
 

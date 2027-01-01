@@ -1,7 +1,7 @@
 """The firm's library matter number, read in one place (drafting_intake.py),
-and the drafting lane's own copy of demand's Graph id lookup, case for case.
+and the drafting kind's own copy of demand's Graph id lookup, case for case.
 
-That copy exists so a change to the live demand lane cannot move the drafting
+That copy exists so a change to the live demand kind cannot move the drafting
 contract silently. The tests drive both implementations through the same
 inputs; a divergence fails here and is then decided on purpose (change the
 copy, or update this test to state the new difference).

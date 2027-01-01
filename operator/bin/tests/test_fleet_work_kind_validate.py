@@ -1,6 +1,6 @@
-"""The lane-input preflight asks the release's own validator about the seat's staged inputs.
+"""The kind-input preflight asks the release's own validator about the seat's staged inputs.
 
-2026-11-04 and 2026-11-05: a package rename, then one import line, moved every lane's schema-module
+2026-11-04 and 2026-11-05: a package rename, then one import line, moved every kind's schema-module
 digest; the preflight refused every seat on the bytes alone and a person declared each change
 harmless. Each test names its falsifier.
 """
@@ -61,8 +61,8 @@ def _validator(marker: bytes | None) -> tuple[WorkKindValidator, FakeR2]:
 
 
 def test_every_work_kind_the_gate_digests_has_a_validator_and_a_marker() -> None:
-    """FALSIFIER: add a lane to fleet build's digests without naming its validator here, and that
-    lane's change would always fall back to the bytes-only refusal without anyone noticing."""
+    """FALSIFIER: add a kind to fleet build's digests without naming its validator here, and that
+    kind's change would always fall back to the bytes-only refusal without anyone noticing."""
     assert set(WORK_KIND_VALIDATORS) == set(WORK_KIND_SCHEMA_MODULES) == set(WORK_KIND_VAULT_MARKERS)
     for work_kind, (marker, module) in WORK_KIND_VALIDATORS.items():
         assert (REPO / "operator/runners/tasks" / (module.replace(".", "/") + ".py")).is_file(), work_kind
@@ -139,7 +139,7 @@ def test_check_work_kinds_takes_the_validator_s_answer_only_where_the_digest_dif
         "s", {"litigation": "new"}, {"litigation": "old"}, ["litigation"], False, [], answer(True)
     )
     assert problems == [] and "passes this release's own validator" in notes[0]
-    # It differs and the validator finds problems: refused, in words the retry reads as a lane refusal.
+    # It differs and the validator finds problems: refused, in words the retry reads as a kind refusal.
     problems, notes = check_work_kinds(
         "s", {"litigation": "new"}, {"litigation": "old"}, ["litigation"], False, [], answer(False)
     )
@@ -182,7 +182,7 @@ class _Stub:
 def test_a_halted_refusal_is_retried_once_the_staged_inputs_pass() -> None:
     """A firm's yaml is corrected and republished, or the validator could not be asked the first time:
     the tick's retry question now passes without a declaration or a laptop.
-    FALSIFIER: require a declaration for every lane and this stays halted."""
+    FALSIFIER: require a declaration for every kind of work and this stays halted."""
     rel = {**release(), "ss_console_sha": "2" * 40}
     refused = (
         "preflight refused: lane litigation: the seat's staged inputs do not pass this release's validator; "
@@ -202,17 +202,17 @@ def test_a_halted_refusal_is_retried_once_the_staged_inputs_pass() -> None:
 @pytest.mark.parametrize("work_kind", sorted(WORK_KIND_VALIDATORS))
 def test_each_work_kind_s_validator_imports_in_a_bare_interpreter(work_kind: str) -> None:
     """The child has this interpreter and pyyaml and nothing else of the runner's requirements.
-    FALSIFIER: a lane's schema module starts importing a package the fleet CLI's venv lacks, and its
+    FALSIFIER: a kind's schema module starts importing a package the fleet CLI's venv lacks, and its
     answer silently becomes None (the bytes-only refusal) on every release."""
     r2 = FakeR2()
     marker, _ = WORK_KIND_VALIDATORS[work_kind]
     r2.objects[f"vaults/ap-staging/{marker}"] = b"{}\n"
-    # An empty map is not valid for any lane; the point is that the validator RAN and counted.
+    # An empty map is not valid for any kind; the point is that the validator RAN and counted.
     assert WorkKindValidator(CommandRunner(), REPO, r2).validates("ap-staging", work_kind, _head()) is False
 
 
 def test_the_child_imports_from_every_root_the_seats_tasks_venv_installs() -> None:
-    """2026-12-10: #4508 made the records lane import records_contract (operator/connectors/_contract);
+    """2026-12-10: #4508 made the records kind import records_contract (operator/connectors/_contract);
     the child put only the runner root on its path, so off a dev venv every records marker could not
     be asked and the release tick halted at ap-staging. FALSIFIER: archive and path the runner root
     alone and the child's path names no _contract or _sdk."""

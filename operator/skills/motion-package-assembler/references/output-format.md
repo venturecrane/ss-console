@@ -124,7 +124,7 @@ component, format, hearing date, or tentative ruling was fabricated to fill the 
    reservation is a gap, not a fabricated date.
 5. **The tentative-ruling watch is a scheduled human check.** The skill never asserts a
    ruling it has not observed and never invents the posting place.
-6. **No legal filing deadline is computed or calendared** - the deadline lane owns the
+6. **No legal filing deadline is computed or calendared** - the deadline tracker owns the
    clock; the skill records only the hearing date.
 7. **The drafting-tool routing is config**, read at connect; never hardcoded.
 8. **Staged, never filed, served, or reserved.** The output is a draft for the attorney;

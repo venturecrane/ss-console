@@ -1,12 +1,12 @@
-"""help_task_signals: the help review's job outcomes (ss-console#3423, increment 3).
+"""help_task_signals: the help review's task outcomes (ss-console#3423, increment 3).
 
 What these pin, each with the harm it prevents:
 
-* only held, failed and lane-unproven jobs inside the window come back, so a
-  delivered job is never counted as a struggle;
+* only held, failed and kind-unproven tasks inside the window come back, so a
+  delivered task is never counted as a struggle;
 * a hold carries its firm-safe class and never the reason's text, so no gate
   name or document word reaches the review;
-* a lane whose table is absent is skipped, a ledger that cannot be opened
+* a kind of work whose table is absent is skipped, a ledger that cannot be opened
   RAISES (the review then says "could not look", never "nothing held");
 * the verb is open to the agent uid and root, and to nobody else.
 
@@ -72,7 +72,7 @@ def _task(
 
 # One row is noted in the word used before 2026-12-30, and is heard as the same wait.
 def test_only_held_failed_and_work_kind_unproven_tasks_in_the_window_are_returned(tmp_path):
-    """FALSIFIER: drop the state filter and a delivered job reads as a struggle."""
+    """FALSIFIER: drop the state filter and a delivered task reads as a struggle."""
     path = _ledger(tmp_path)
     _task(path, "demand_tasks", "delivered", None, "<a@x>", 1)
     _task(path, "demand_tasks", "failed", "runner exited 1", "<b@x>", 1)
@@ -111,8 +111,8 @@ def test_an_absent_work_kind_is_skipped_and_an_unreadable_ledger_raises(tmp_path
 
 
 def _holdable_task_work_kinds() -> set[str]:
-    """Every lane whose broker ledger creates a ``<lane>_tasks`` table and whose
-    STATES include held or failed, found by importing the ledgers, so a lane
+    """Every kind of work whose broker ledger creates a ``<kind>_tasks`` table and whose
+    STATES include held or failed, found by importing the ledgers, so a kind
     added later is found too."""
     import importlib
     import pkgutil
@@ -134,7 +134,7 @@ def _holdable_task_work_kinds() -> set[str]:
 
 
 def test_every_task_work_kind_that_can_hold_or_fail_is_read():
-    """FALSIFIER: a lane added without a statement here (the records job was, 2026-11)
+    """FALSIFIER: a kind of work added without a statement here (the records task was, 2026-11)
     reads as "nothing held" in the review, because it was never asked."""
     work_kinds = _holdable_task_work_kinds()
     assert {"demand", "medchron", "library_setup"} <= work_kinds, work_kinds
@@ -172,7 +172,7 @@ def test_the_window_is_clamped():
 
 
 def test_the_verb_is_the_agent_uid_and_root_only():
-    """FALSIFIER: open it to ANY and an unauthenticated peer reads job outcomes."""
+    """FALSIFIER: open it to ANY and an unauthenticated peer reads task outcomes."""
     verb = verbs.TABLE[help_signals.VERB]
     assert verb.auth == frozenset({verbs.GATEWAY, verbs.ROOT, verbs.AGENT})
 
@@ -182,7 +182,7 @@ def test_help_task_signals_dispatches_for_the_agent_uid(tmp_path):
     from workspace_broker.server import Broker
 
     path = _ledger(tmp_path)
-    # The verb reads the real clock (no `now` seam), so the job is dated from it:
+    # The verb reads the real clock (no `now` seam), so the task is dated from it:
     # dated from the fixed NOW, it left the 7-day window on 2026-10-31.
     _task(path, "demand_tasks", "failed", "runner exited 1", "<b@x>", 0.5, now=datetime.now(timezone.utc))
     broker = Broker.__new__(Broker)

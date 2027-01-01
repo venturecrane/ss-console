@@ -195,7 +195,7 @@ def test_every_save_of_a_paused_seat_is_refused_and_nothing_is_sent(
     assert here.writes() == stored == [] and len(here.done) == 1  # a write is asked once
 
 
-# -- the job runner's own three calls ----------------------------------------------------------------------------------
+# -- the runner's own three calls ----------------------------------------------------------------------------------
 
 
 @levels

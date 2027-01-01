@@ -290,7 +290,7 @@ def test_the_replay_refuses_a_bad_recipe(tmp_path: Path):
 
 
 def test_the_replay_merges_the_calendar_again_on_the_tasks_own_day():
-    """The calendar is merged again with today frozen to the job's as-of day;
+    """The calendar is merged again with today frozen to the task's as-of day;
     a case with no final papers' date keeps the dates it printed."""
     shown = _case("merged")["shown"]
     finals = [{"matter_id": "m1", "next_court_date": {"date": None, "event": None, "source": None}}]
@@ -347,7 +347,7 @@ def test_the_filed_column_is_the_complaints_filing_date(tmp_path: Path):
     assert "FILED" in page and page.count("2026-01-02 (Complaint.pdf)") >= 2 and "Defendant\nstatus" not in page
     bare = _page(_text(tmp_path, [{**m, "complaint_filed": {}}], _lay(defendants={"columns": ["Defendant", "FILED"]})),
                  "1001")  # fmt: skip
-    assert "Def One\nNot in file\nDef Two\nNot in file" in bare  # the job holds no filing date
+    assert "Def One\nNot in file\nDef Two\nNot in file" in bare  # the task holds no filing date
 
 
 def test_a_date_prints_only_with_its_source(tmp_path: Path):

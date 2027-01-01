@@ -88,7 +88,7 @@ def test_a_ledger_with_two_entries_installs_both_copies_and_the_manifest_names_t
         assert _manifest(tmp_path)[lib.FILES_KEY][rel] == {"sha256": sha(data), "bytes": len(data)}
     assert (tmp_path / lib.COPIES_REL).stat().st_mode & 0o777 == 0o755
     assert (tmp_path / lib.copy_rel(sha(A))).stat().st_mode & 0o777 == 0o644
-    read = _sdk_read(tmp_path)  # the jobs-side reader vouches for what root wrote
+    read = _sdk_read(tmp_path)  # the runner's reader vouches for what root wrote
     assert read.status == L.OK and len(read.ledger.entries) == 2
     assert (
         _manifest(tmp_path)["specs"] == {}

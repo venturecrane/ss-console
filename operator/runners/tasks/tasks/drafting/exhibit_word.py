@@ -1,14 +1,14 @@
 """A Word file placed in an exhibit, as a PDF its pages can be read and kept from. $0.
 
 WHY (2026-12-02): the hand kept all three Word files placed on the six
-compared matters, whole; the exhibits left every one out because the job could
-not open them. The job converts each with the same headless LibreOffice the
+compared matters, whole; the exhibits left every one out because the task could
+not open them. The task converts each with the same headless LibreOffice the
 response's page counts use (``page_limits.convert``) and reads the PDF like any
-other file. Where the job has no converter, or the conversion fails, the file
+other file. Where the task has no converter, or the conversion fails, the file
 is left out and named, as before.
 
 Each conversion has its own limit (``page_limits.CONVERT_TIMEOUT_S``); the
-job's conversions together stop at ``page_limits.CONVERT_TOTAL_S``, counted in the job's data
+task's conversions together stop at ``page_limits.CONVERT_TOTAL_S``, counted in the task's data
 so a restart keeps the count. WHY (release re-read 2026-12-02): twenty slow
 files could each take the full per-file limit, an hour in all. A file not
 converted inside the total is left out and named like a failed one.
@@ -22,7 +22,7 @@ from pathlib import Path
 
 WORD = frozenset({".doc", ".docx", ".rtf", ".odt"})
 DIR = "exhibit-word"
-#: The seconds the job's conversions have taken, kept beside the PDFs.
+#: The seconds the task's conversions have taken, kept beside the PDFs.
 SPENT = ".seconds"
 
 
@@ -34,7 +34,7 @@ def _spent(data: Path) -> float:
 
 
 def as_pdf(data: Path, fid: str, path: Path) -> Path | None:
-    """The converted PDF of file ``fid`` (made once, kept in the job's data);
+    """The converted PDF of file ``fid`` (made once, kept in the task's data);
     None when it cannot be made."""
     from .page_limits import CONVERT_TOTAL_S, Unmeasured, convert, soffice
 

@@ -1,4 +1,4 @@
-"""A defect the $0 proof run on a preserved real job found in the evidence
+"""A defect the $0 proof run on a preserved real task found in the evidence
 path (2026-11-04), pinned by a test that fails on the code before the fix:
 an excerpt on several other pages was pinned to the lowest of them. Synthetic
 data only.

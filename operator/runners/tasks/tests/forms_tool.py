@@ -1,5 +1,5 @@
 """The DISC-001 catalogue build tool, loaded from ``tools/forms/`` (it is a
-build tool beside the official PDF, outside the jobs package, so it is not
+build tool beside the official PDF, outside the tasks package, so it is not
 importable as ``jobs.*``)."""
 
 from __future__ import annotations

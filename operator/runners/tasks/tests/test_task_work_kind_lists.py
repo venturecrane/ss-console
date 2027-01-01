@@ -1,8 +1,8 @@
-"""Every job-lane list the jobs runner holds equals operator/contracts/work-kinds.yaml.
+"""Every list of kinds the task runner holds equals operator/contracts/work-kinds.yaml.
 
 The declaration is generated into ``tasks/work_kinds.py``. Each list below was a
 hand copy; this compares it with the generated constant (by the column that
-says how it differs), so a lane added to the yaml and missed here, or a hand
+says how it differs), so a kind of work added to the yaml and missed here, or a hand
 list edited alone, fails.
 """
 
@@ -41,7 +41,7 @@ def test_the_daemon_starts_a_module_for_every_declared_work_kind() -> None:
         and cls.__module__ == work_kind_modules._module(name).__name__
         and "WORK_KIND" in cls.__dict__
     }
-    # An SMD note keeps its job kind (the broker's note_send binds note_job) but has no daemon lane since
+    # An SMD note keeps its task kind (the broker's note_send binds note_job) but has no daemon kind since
     # 2026-12-12: the broker records and sends it itself. Records has none since 2026-12-25: the workspace's
     # roles answer it.
     assert named == set(jl.WORK_KINDS) - {"note", "records"}

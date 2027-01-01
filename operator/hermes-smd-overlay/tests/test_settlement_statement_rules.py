@@ -2,11 +2,11 @@
 
 Settlement statements are made in a chat turn by the settlement-statement-feeder
 skill (``operator/contracts/output-classes.yaml``: artifact
-``settlement_statement``, class ``work_product``), not by a queued job. A rule
+``settlement_statement``, class ``work_product``), not by a queued task. A rule
 recorded for ``settlement_statement`` installs through the real spec applier,
 reaches the class spec the chat turn reads before it delivers
 (``classes/work_product/<property>.md``), and reaches no discovery response,
-which the drafting lane makes and selects rules for by kind from
+which the drafting kind makes and selects rules for by kind from
 ``wording.json``. Every name and sentence here is invented."""
 
 from __future__ import annotations
@@ -66,8 +66,8 @@ def test_a_settlement_statement_rule_reaches_the_statement_and_no_discovery_resp
     assert [
         r["rule_id"] for r in wording_rules_store.applicable(store.rules, "settlement_statement")
     ] == [RULE]
-    # The drafting lane selects by kind: a discovery response never gets it.
+    # The drafting kind selects by kind: a discovery response never gets it.
     assert wording_rules_store.applicable(store.rules, "discovery_response") == []
-    # No queued job makes a settlement statement, so no lane is said to read it.
+    # No queued task makes a settlement statement, so no kind of work is said to read it.
     assert "settlement_statement" in wording_rules_store.CHAT_KINDS
     assert "settlement_statement" not in wording_rules_store.TASK_KINDS

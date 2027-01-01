@@ -310,10 +310,10 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
         guard_release(task_id, cur, state, fields, RELEASE_EDGE)
         reason = str(cur["reason"] or "")
         if cur["state"] == "failed" and reason.startswith(GAVE_WAY) and (state != "failed" or "reason" in fields):
-            raise ValueError(f"negotiation job {task_id} gave way to a later slot; it never moves again")
+            raise ValueError(f"negotiation task {task_id} gave way to a later slot; it never moves again")
         if fields.get("reason") == FINISH and not (cur["state"] == "running" and reason.startswith(ENTERING)):
             raise ValueError(
-                f"negotiation job {task_id} has no entry to finish: {cur['state']}, {reason or 'no reason'}"
+                f"negotiation task {task_id} has no entry to finish: {cur['state']}, {reason or 'no reason'}"
             )
         if state == "failed" and str(fields.get("reason") or "").startswith(GAVE_WAY):
             taken = (
@@ -323,7 +323,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
             )
             if cur["state"] != "queued" and not taken:
                 raise ValueError(
-                    f"negotiation job {task_id} does not give way: {cur['state']}, {reason or 'no reason'}"
+                    f"negotiation task {task_id} does not give way: {cur['state']}, {reason or 'no reason'}"
                 )
 
     def _create(self, conn: sqlite3.Connection) -> None:
@@ -364,13 +364,13 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
             dup = conn.execute("SELECT id FROM negotiation_tasks WHERE request_ref=?", (env["message_ref"],)).fetchone()
             if dup is not None:
                 conn.rollback()
-                raise SubmitRefused(f"this slot's scheduled run already queued negotiation job {dup['id']}", dup["id"])
+                raise SubmitRefused(f"this slot's scheduled run already queued negotiation task {dup['id']}", dup["id"])
             twin = conn.execute(
                 "SELECT id FROM negotiation_tasks WHERE state IN ('queued','running') ORDER BY created_at DESC LIMIT 1"
             ).fetchone()
             if twin is not None:
                 conn.rollback()
-                raise SubmitRefused(f"negotiation job {twin['id']} is already underway", twin["id"])
+                raise SubmitRefused(f"negotiation task {twin['id']} is already underway", twin["id"])
             conn.execute(
                 "INSERT INTO negotiation_tasks (id, created_at, updated_at, state, trigger, requester, request_ref, "
                 "envelope_digest) VALUES (?,?,?,?,?,?,?,?)",
@@ -445,7 +445,7 @@ class NegotiationLedger(StateRecord, RecentTasks, SpendMeter):
             conn.close()
         row = self.read(ident)
         if row is None:
-            raise ValueError(f"no such job or notice {ident}")
+            raise ValueError(f"no such task or notice {ident}")
         return {**row, "prev_state": row["state"], "notice_ids": [], "wake": wake}
 
     def _check(self, state: str, fields: dict[str, Any]) -> dict[str, Any]:

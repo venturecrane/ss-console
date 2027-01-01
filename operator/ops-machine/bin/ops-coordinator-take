@@ -1,37 +1,37 @@
 #!/bin/bash
-# ops-coordinator-take: the work runner's claims on a client workspace, run as ops
-# (docs/runbooks/operator/finisher.md). One claim per job, at most two
+# ops-coordinator-take: the workspace's claims on a client workspace, run as ops
+# (docs/runbooks/operator/finisher.md). One claim per task, at most two
 # attempts, ids and codes only (never request or document text). (Until
 # 2026-12-30 this was ops-finisher-claim; that name is a link to it here until every caller says this one.)
 #
-#   start <job> <kind> [workrunner [<keys>]]
-#                        claim the job and start the work runner on it
-#                        (bin/ops-coordinator-run, a job still waiting on the seat,
+#   start <task> <kind> [workrunner [<keys>]]
+#                        claim the task and start the workspace on it
+#                        (bin/ops-coordinator-run, a task still waiting on the seat,
 #                        under its wall clock, OPS_WORKRUNNER_WALL_SECONDS), unless:
 #                        free space on the home volume is under the floor
-#                        ("SKIP <job> disk ..."), a live claim holds it ("BUSY"),
+#                        ("SKIP <task> disk ..."), a live claim holds it ("BUSY"),
 #                        or it already ended ("DONE" / "HELD"). A running claim
 #                        older than the wall clock plus a grace is expired: it
 #                        is taken again as attempt 2, or after attempt 2 it ends
 #                        held, "expired". Prints one line: STARTED, SKIP, BUSY,
 #                        DONE, HELD, ASKED, WAITING, WAIT or ENDED. A `retry` claim
 #                        starts its next attempt at once. An `asked` claim (the
-#                        work runner asked the firm for a library example) is
+#                        workspace asked the firm for a library example) is
 #                        started again, same attempt, once ASK_BEAT has passed
 #                        since it ended; before that it prints
-#                        "ASKED <job> <reason> <epoch it is due>".
-#                        <keys> (a hand-over's, from the launcher's candidates): what the
+#                        "ASKED <task> <reason> <epoch it is due>".
+#                        <keys> (a handed request's, from the launcher's candidates): what the
 #                        claim is on, comma-separated hashes, m<16 hex> its matter and t<16 hex> its
 #                        thread, or "-" for none known, kept in the record as `keys` (refreshed on a
 #                        start only while the claim is not running, so a start never rewrites a live
 #                        record that its run may be ending). A start given no <keys> at all (a tick
-#                        from before 2026-12-15) holds a hand-over back as before: on any live
+#                        from before 2026-12-15) holds a handed request back as before: on any live
 #                        claim of the documents group.
-#   end <job> <attempt> done|held|asked|continue|waiting <reason>
-#                        (a work-runner `held` on a machine kill or a seat out of reach, RERUN, with nothing
-#                        filed and attempt 1 becomes `retry`: the next tick starts attempt 2 on the same job,
+#   end <task> <attempt> done|held|asked|continue|waiting <reason>
+#                        (a workspace `held` on a machine kill or a seat out of reach, RERUN, with nothing
+#                        filed and attempt 1 becomes `retry`: the next tick starts attempt 2 on the same task,
 #                        not mailed)
-#                        (a hand-over's could-not, could_not:<code>, ends done: the seat has the row back,
+#                        (a handed request's could-not, could_not:<code>, ends done: the seat has the row back,
 #                        paged, so it is never taken again)
 #                        record how an attempt ended (bin/ops-coordinator-run).
 #                        `asked` is waiting on the firm, not failed: never
@@ -47,14 +47,14 @@
 #                        ends it held `workrunner_no_progress`, which the tick
 #                        mails once; a run of identical markers shorter than that
 #                        (a seat restart, between ticks every 2 minutes) goes on.
-#                        `waiting` (the job waits on SMD, nothing was sent to the
+#                        `waiting` (the task waits on SMD, nothing was sent to the
 #                        firm; reason `waiting_allowance:<n>_pages,<n>_left,<n>_approved`
 #                        or `needs_smd:<code>`): released with no attempt counted;
-#                        `start` prints "WAITING <job> <reason> <epoch it is due>"
+#                        `start` prints "WAITING <task> <reason> <epoch it is due>"
 #                        until WAIT_BEAT (an hour) has passed, then runs the same
 #                        attempt again. `report` lists it as
-#                        "WAITING <job> <kind> <attempt> <reason> <age in days>"
-#                        until `ack`, once per job and code (the allowance wait is
+#                        "WAITING <task> <kind> <attempt> <reason> <age in days>"
+#                        until `ack`, once per task and code (the allowance wait is
 #                        one code whatever its counts), and again every REMIND (3
 #                        days) while that wait lasts; the hourly re-offer itself
 #                        lists nothing.
@@ -63,32 +63,32 @@
 #
 # ONE AT A TIME (ONE_AT_A_TIME): a kind in one of its groups runs one claim at a time per
 # workspace. While another claim of the same group is live (running, continuing
-# or retrying; not asked or waiting), `start` prints "WAIT <job> <group> <other job>" and
+# or retrying; not asked or waiting), `start` prints "WAIT <task> <group> <other task>" and
 # claims nothing (a kind in no group is not counted and not held back). Two groups:
 # chronology, the two chronology kinds (CHRON), which take hours and many runs; and
-# litigation, the litigation lane's one kind (LITIGATION): each list reads and writes the lane's state;
+# litigation, the firm's status list (LITIGATION): each list reads and writes the kind's state;
 # negotiation, the negotiation watch's slot (NEGOTIATION): each slot reads the documents
 # saved since the last one handled, so two at once would read and enter the same offers. Where the settings
-# make it a routine its claim is over once the workspace's roles have it (to_monitor), and the seat alone keeps
+# make it a routine its claim is over once the Document Deliverables System has it (to_monitor), and the seat alone keeps
 # two slots apart (workspace_broker/negotiation_ledger.py).
-# documents: every drafting kind and the hand-over's general kind as_asked (DOCUMENTS). What two of them
-# cannot share is a MATTER (or a thread): both would file on it. Between two hand-overs (HANDOVER) the keys
-# decide: a hand-over waits on a live hand-over that shares one of its keys (the same matter, or the same
+# documents: every drafting kind and the handed request's general kind as_asked (DOCUMENTS). What two of them
+# cannot share is a MATTER (or a thread): both would file on it. Between two handed requests (HANDOVER) the keys
+# decide: a handed request waits on a live handed request that shares one of its keys (the same matter, or the same
 # thread; `start`'s <keys>), or whose record has no keys (started before keys were passed, its matter not
-# known). One whose own matter is not known yet (no m key) waits on no other hand-over by matter, and its
-# finish files once per row, read back. Hand-overs on different matters run side by side:
-# before 2026-12-15 every live claim of the group held a hand-over, so a firm's requests, all of them
-# hand-overs since #4712, started one per tick, each behind the one before, whatever its matter. A recipe
-# document job's claim has no keys (its matter is not known to the claim), so a hand-over still waits while
-# any recipe document job is live, and each recipe job waits while any hand-over is live; recipe jobs run
+# known). One whose own matter is not known yet (no m key) waits on no other handed request by matter, and its
+# finish files once per row, read back. Handed requests on different matters run side by side:
+# before 2026-12-15 every live claim of the group held a handed request, so a firm's requests, all of them
+# handed requests since #4712, started one per tick, each behind the one before, whatever its matter. A recipe
+# document task's claim has no keys (its matter is not known to the claim), so a handed request still waits while
+# any recipe document task is live, and each recipe task waits while any handed request is live; recipe tasks run
 # beside each other, as before. A start given no <keys> (an older tick) waits on any live claim of the group.
 # Accounts: a run that meets the usage limit ends waiting_usage:<marker> and is offered again on its own beat,
-# so runs side by side spend nothing twice; and still, for a hand-over, a claim of the group waiting on a usage limit (waiting with reason waiting_usage:...) counts
-# as live, whatever its matter: it waits until that job has run.
+# so runs side by side spend nothing twice; and still, for a handed request, a claim of the group waiting on
+# a usage limit (reason waiting_usage:...) counts as live, whatever its matter: it waits until that task has run.
 #
 # A MACHINE RESTART is not a failure, for every kind: the claim records the Machine's boot id
 # (BOOT) when it starts, and a running claim whose boot id is not this boot's, with nothing filed
-# (no filed.json, finish-filed.json or delivered.json in the job's work-runner home, which
+# (no filed.json, finish-filed.json or delivered.json in the task's home there, which
 # writes filed.json before its first filing), is started again at once, same attempt, from where its
 # runner state stopped, and `report` never ends it stale. Each attempt resumes so at most MAX_RESUMES
 # times (the record's `resumes`): past that the claim is treated as any lost run (it expires into the
@@ -97,25 +97,25 @@
 # this was chronologies only; a discovery response a restart cut short on 12-09 sat "running" to its
 # wall and was ended workrunner_claim_stale, then finished by hand. Every kind already reruns from its
 # runner state after a kill with nothing filed, RERUN below, so the same guard is safe for all.)
-#   report               "HELD <job> <kind> <attempt> <reason>" for each held
+#   report               "HELD <task> <kind> <attempt> <reason>" for each held
 #                        claim not yet acknowledged (bin/ops-coordinator-tick mails
-#                        each one, then acks it). First, a work-runner claim still
+#                        each one, then acks it). First, a workspace claim still
 #                        "running" past its wall clock and grace is ended held
 #                        "workrunner_claim_stale": its run died without an ending
-#                        (a Machine restart, or a kill between the seat job's stop
+#                        (a Machine restart, or a kill between the seat task's stop
 #                        and its delivery), so nothing would ever offer it again
 #                        or say so. The tick mails it once, as a filing that may be
-#                        on the matter. A job still waiting on the seat was already
+#                        on the matter. A task still waiting on the seat was already
 #                        taken again by `start` earlier in the same tick. A
 #                        run a restart stopped before any filing, with a resume
 #                        left, is left running for `start` to resume, never ended stale.
-#   ack <job>            mark a held claim reported, or a waiting claim's wait mailed.
-#   list                 every claim: job, kind, attempt, state, reason, start.
+#   ack <task>            mark a held claim reported, or a waiting claim's wait mailed.
+#   list                 every claim: task, kind, attempt, state, reason, start.
 #   waiting              "WAITING_CHRONOLOGIES <count> oldest <days> days": the
 #                        chronologies waiting on SMD here and the oldest wait's age
 #                        (a usage-limit wait is not one).
-#   orphans [<job> ...]  the jobs the seat still offers this workspace (the tick's
-#                        candidates): a work-runner continue or retry claim not
+#   orphans [<task> ...]  the tasks the seat still offers this workspace (the tick's
+#                        candidates): a workspace continue or retry claim not
 #                        among them is ended held "workrunner_claim_stale" now.
 #                        This (and `kinds`, below) is the only way a continue or retry claim
 #                        ends without being started: never for its age, never on a
@@ -126,45 +126,45 @@
 #                        other kind that has not ended is ended held now, whatever state it
 #                        is in (continue, retry, waiting, asked, or running when its run
 #                        cannot be alive: started under another boot, or past its wall and
-#                        grace), prints "REMOVED <job> <kind>", and is mailed once. Nothing
+#                        grace), prints "REMOVED <task> <kind>", and is mailed once. Nothing
 #                        would ever start it again, so before 2026-12-27 it stood for good,
 #                        and one that counts as live (running, a usage limit's wait) held
 #                        back every new request of its group. The reason is
 #                        "workrunner_kind_removed", or "workrunner_kind_removed_filed" when a
-#                        filing had begun. A hand-over (as_asked) is offered by its reason,
+#                        filing had begun. A handed request (as_asked) is offered by its reason,
 #                        not its kind, so it is never ended here. A run still alive is left
 #                        to end; what it leaves behind is ended on the next tick.
 #   A usage limit's wait (`waiting` with reason waiting_usage:<marker>) is offered
 #   again after 30 minutes, never counts toward the no-progress hold, and is
 #   listed by `report` once, only after the same marker has waited 3 hours.
 #
-# The claim itself is the attempt marker ~/finisher/claims/<job>.attempt<N>,
+# The claim itself is the attempt marker ~/finisher/claims/<task>.attempt<N>,
 # created with O_EXCL (bash noclobber): of two ticks racing for the same
-# attempt, exactly one creates it. The record ~/finisher/claims/<job>.json
-# (job, kind, attempt, started_at, state, reason, ended_at, reported) is
+# attempt, exactly one creates it. The record ~/finisher/claims/<task>.json
+# (task, kind, attempt, started_at, state, reason, ended_at, reported) is
 # rewritten whole through a temporary file and a rename.
 #
 # A CUT CONNECTION cannot split a start: the tick asks over `fly ssh`, which can drop or be stopped at its
 # bound at any moment. `start` runs in a session of its own (start_apart), so once begun it claims, launches and
-# ends whether or not anyone is still listening. Cut between the two, the job would stand claimed with nothing
+# ends whether or not anyone is still listening. Cut between the two, the task would stand claimed with nothing
 # running, BUSY to every tick until its wall and grace had passed (over seven hours).
 #
 # Settings (environment): OPS_FINISHER_DISK_FLOOR_MB (default 4096),
 # OPS_WORKRUNNER_WALL_SECONDS (the run's wall clock; a claim expires GRACE,
 # 2190 s, after it). Test seams: OPS_FINISHER_NOW (epoch seconds),
 # OPS_FINISHER_FREE_MB (free space), OPS_FINISHER_LAUNCH (the command run in
-# place of the detached `ops-job ops-coordinator-run <job> <attempt>`),
-# OPS_FINISHER_BOOT_ID (the Machine's boot id), OPS_WORKRUNNER_HOME (the work
-# runner's homes, default ~/workrunner, as bin/ops-coordinator-run passes it).
+# place of the detached `ops-job ops-coordinator-run <task> <attempt>`),
+# OPS_FINISHER_BOOT_ID (the Machine's boot id), OPS_WORKRUNNER_HOME (the
+# workspace's homes, default ~/workrunner, as bin/ops-coordinator-run passes it).
 set -uo pipefail
 CLAIMS="$HOME/finisher/claims"
 FLOOR="${OPS_FINISHER_DISK_FLOOR_MB:-4096}"
-# The work runner's wall: long enough for a kind's own step timeouts and the seat pulls before them.
+# The workspace's wall: long enough for a kind's own step timeouts and the seat pulls before them.
 WR_WALL="${OPS_WORKRUNNER_WALL_SECONDS:-25200}"
-# How often a job asked for a library example is offered again: each offer reads the firm's
+# How often a task asked for a library example is offered again: each offer reads the firm's
 # library once and nothing more until an example is there.
 ASK_BEAT="${OPS_WORKRUNNER_ASK_BEAT_SECONDS:-3600}"
-# How often a job waiting on SMD (an approval past the page allowance, or an answer only SMD gives) is
+# How often a task waiting on SMD (an approval past the page allowance, or an answer only SMD gives) is
 # offered again: each offer wakes the workspace, so not every tick.
 WAIT_BEAT="${OPS_WORKRUNNER_WAIT_BEAT_SECONDS:-3600}"
 # How often a wait on SMD that is still open is announced to team@ again (3 days).
@@ -173,7 +173,7 @@ REMIND="${OPS_WORKRUNNER_WAIT_REMIND_SECONDS:-259200}"
 WAITING_RE='^(waiting_allowance:[0-9]{1,9}_pages,[0-9]{1,9}_left,[0-9]{1,9}_approved|needs_smd:[a-z_]{1,60}|waiting_usage:[a-z][a-z0-9_]{0,59})$'
 # A sitting stopped by the Claude accounts' usage limit (waiting_usage:<marker>): offered again after
 # USAGE_BEAT (30 minutes), never mailed at first, and mailed once only when the same marker has waited
-# USAGE_MAIL (3 hours): the accounts are spent, not the job stuck.
+# USAGE_MAIL (3 hours): the accounts are spent, not the task stuck.
 USAGE_BEAT="${OPS_WORKRUNNER_USAGE_BEAT_SECONDS:-1800}"
 USAGE_MAIL="${OPS_WORKRUNNER_USAGE_MAIL_SECONDS:-10800}"
 # A live attempt can outlast the wall clock: a seat call still running when
@@ -184,12 +184,12 @@ GRACE=$((900 + 30 + 1200 + 60))
 MAX_ATTEMPTS=2
 # How many times one attempt resumes after a Machine restart before it is treated as a lost run.
 MAX_RESUMES=3
-# A work-runner run the Machine killed (crash_rc<N>: no ending at all, 137 a kill for memory) or its driver
-# stopped at its memory ceiling: not the job's fault. With nothing filed and an attempt left, it ends `retry`,
-# and the next tick runs the same job again from where its runner state stopped, never mailed (2026-12-12:
-# two of six real workspace jobs died this way on 12-09 and SMD finished both by hand). The same for a run whose
-# seat could not be reached through a whole restart wait, the job not given back (seat_unreachable:<code>):
-# the seat restarting, not the job (2026-12-14: a slot claimed as a
+# A workspace run the Machine killed (crash_rc<N>: no ending at all, 137 a kill for memory) or its driver
+# stopped at its memory ceiling: not the task's fault. With nothing filed and an attempt left, it ends `retry`,
+# and the next tick runs the same task again from where its runner state stopped, never mailed (2026-12-12:
+# two of six real workspace tasks died this way on 12-09 and SMD finished both by hand). The same for a run whose
+# seat could not be reached through a whole restart wait, the task not given back (seat_unreachable:<code>):
+# the seat restarting, not the task (2026-12-14: a slot claimed as a
 # release restarted the seat was held for a person). This pattern is the ONE place either becomes a retry.
 RERUN='^(crash_rc[0-9]{1,3}|workrunner_memory_ceiling|seat_unreachable:[a-z0-9_]{1,100})$'
 now="${OPS_FINISHER_NOW:-$(date +%s)}"
@@ -197,10 +197,10 @@ now="${OPS_FINISHER_NOW:-$(date +%s)}"
 CHRON='^(revise_)?medical_chronology$'
 # The negotiation watch's kind.
 NEGOTIATION='^negotiation_offers$'
-# The litigation lane's kind: one list at a time, as the seat's single litigation slot ran them (each run reads
-# and writes the lane's state, each matter's last delivered values).
+# The litigation kind: one list at a time, as the seat's single litigation slot ran them (each run reads
+# and writes the kind's state, each matter's last delivered values).
 LITIGATION='^litigation_status$'
-# The hand-over's general kind, and every document kind beside it: each drafting
+# The handed request's general kind, and every document kind beside it: each drafting
 # class and its revision (the driver's own table), and as_asked.
 HANDOVER='^as_asked$'
 DOCUMENTS='^((revise_)?(discovery_response|discovery_set|mediation_brief|memo|depo_outline|pleadings_chart|osc_response)|as_asked)$'
@@ -218,11 +218,11 @@ WR_HOME="${OPS_WORKRUNNER_HOME:-$HOME/workrunner}"
 BOOT="${OPS_FINISHER_BOOT_ID-$(cat /proc/sys/kernel/random/boot_id 2>/dev/null)}"
 
 die() { echo "$*" >&2; exit 2; }
-job_ok() { [[ "$1" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || die "not a job id: $1"; }
+job_ok() { [[ "$1" =~ ^[0-9A-HJKMNP-TV-Z]{26}$ ]] || die "not a task id: $1"; }
 rec() { printf '%s/%s.json' "$CLAIMS" "$1"; }
 field() { jq -r --arg k "$2" '.[$k] // empty' "$(rec "$1")" 2>/dev/null; }
 
-# write <job> <jq filter> [jq args...]: rewrite the record through a rename.
+# write <task> <jq filter> [jq args...]: rewrite the record through a rename.
 write() {
   local job="$1" filter="$2"; shift 2
   local cur="{}" tmp
@@ -246,11 +246,11 @@ group_of() {
   done <<< "$ONE_AT_A_TIME"
 }
 
-# group_busy <job> <kind pattern> [usage [<keys json>]]: another LIVE claim of a kind in the same group on this
+# group_busy <task> <kind pattern> [usage [<keys json>]]: another LIVE claim of a kind in the same group on this
 # workspace (running, continuing between ticks, or a retry about to start), or nothing. A claim waiting
 # on the firm (asked) or on SMD (waiting) does not count: those waits can last days. With `usage` (a
-# hand-over starting), a claim waiting on a usage limit counts as live, whatever it is on: the other job runs
-# first. With <keys> (a JSON list, a hand-over started with keys), a live HAND-OVER counts only when it shares
+# handed request starting), a claim waiting on a usage limit counts as live, whatever it is on: the other task runs
+# first. With <keys> (a JSON list, a handed request started with keys), a live HANDED REQUEST counts only when it shares
 # one of them or its record has none (its matter not known); any other live claim of the group counts.
 group_busy() {
   local f
@@ -266,18 +266,18 @@ group_busy() {
   done | head -1
 }
 
-# keys_json <keys>: a claim's keys (a hand-over's, "m<hex>,t<hex>") as a JSON list, [] for none.
+# keys_json <keys>: a claim's keys (a handed request's, "m<hex>,t<hex>") as a JSON list, [] for none.
 keys_json() { jq -cn --arg k "$1" '$k | split(",") | map(select(. != ""))'; }
 
-# one_at_a_time <job> <kind>: prints "WAIT <job> <group> <other job>" and returns 0 when another claim of the
-# kind's group is live; returns 1 (prints nothing) when the job may start.
+# one_at_a_time <task> <kind>: prints "WAIT <task> <group> <other task>" and returns 0 when another claim of the
+# kind's group is live; returns 1 (prints nothing) when the task may start.
 one_at_a_time() {
   local group re other
   read -r group re <<< "$(group_of "$2")"
   [ -n "$group" ] || return 1
   local usage="" keys=""
   if [[ "$2" =~ $HANDOVER ]]; then
-    # Between hand-overs, the matter or thread only (the documents group above): the keys its record keeps, or
+    # Between handed requests, the matter or thread only (the documents group above): the keys its record keeps, or
     # for a claim not yet recorded the ones this start was given (NEW_KEYS). Given none at all (KEYS_GIVEN
     # unset: an older tick), no keys: it waits on any live claim of the group, as before 2026-12-15.
     usage=1
@@ -286,34 +286,34 @@ one_at_a_time() {
       [ -n "$keys" ] || keys=$(keys_json "${NEW_KEYS:-}")
     fi
   elif [ "$group" = documents ]; then
-    re="$HANDOVER"  # recipe document jobs run beside each other as before: each waits only on a hand-over
+    re="$HANDOVER"  # recipe document tasks run beside each other as before: each waits only on a handed request
   fi
   other=$(group_busy "$1" "$re" "$usage" "$keys")
   [ -n "$other" ] || return 1
   echo "WAIT $1 $group $other"
 }
 
-# nothing_filed <job>: no filing begun in its work-runner home (the filing step writes filed.json before its
+# nothing_filed <task>: no filing begun in its home there (the filing step writes filed.json before its
 # first filing), so running it again files nothing twice.
 nothing_filed() {
   [ ! -e "$WR_HOME/$1/filed.json" ] && [ ! -e "$WR_HOME/$1/finish-filed.json" ] && [ ! -e "$WR_HOME/$1/delivered.json" ]
 }
 
-# restarted <job>: its run was lost to a Machine restart (started under another boot) before any filing.
+# restarted <task>: its run was lost to a Machine restart (started under another boot) before any filing.
 restarted() {
   local boot
   boot=$(field "$1" boot)
   [ -n "$BOOT" ] && [ -n "$boot" ] && [ "$boot" != "$BOOT" ] && nothing_filed "$1"
 }
 
-# resumable <job>: restarted, and its attempt has a resume left (MAX_RESUMES), whatever its kind.
+# resumable <task>: restarted, and its attempt has a resume left (MAX_RESUMES), whatever its kind.
 resumable() {
   local resumes
   resumes=$(field "$1" resumes)
   restarted "$1" && [ "${resumes:-0}" -lt "$MAX_RESUMES" ]
 }
 
-# start_again <job> <kind> continue|resume|waiting: the same attempt run again, no attempt counted. The
+# start_again <task> <kind> continue|resume|waiting: the same attempt run again, no attempt counted. The
 # claim is O_EXCL on a marker named for the run it follows, so of two racing ticks one starts it.
 start_again() {
   local job="$1" kind="$2" why="$3" attempt after free
@@ -346,11 +346,11 @@ launch() {
 }
 
 cmd_start() {
-  [ $# -ge 2 ] && [ $# -le 4 ] || die "usage: ops-coordinator-take start <job> <kind> [workrunner [<keys>]]"
+  [ $# -ge 2 ] && [ $# -le 4 ] || die "usage: ops-coordinator-take start <task> <kind> [workrunner [<keys>]]"
   local job="$1" kind="$2" mode="${3:-workrunner}" keys="${4:-}" attempt=1 state started free wall="$WR_WALL"
   # Whether this start was given <keys> at all ("-" is given, none known), which an older tick never passes.
   KEYS_GIVEN=""; [ $# -lt 4 ] || KEYS_GIVEN=1
-  [ "$mode" = workrunner ] || die "the mode is workrunner (the drafting finisher is removed)"
+  [ "$mode" = workrunner ] || die "the mode is workrunner (the drafting Coordinator is removed)"
   job_ok "$job"
   [[ "$kind" =~ ^[a-z][a-z0-9_]{0,63}$ ]] || die "not a kind: $kind"
   [ -z "$KEYS_GIVEN" ] || [ "$keys" = - ] || [[ "$keys" =~ ^[mt][0-9a-f]{16}(,[mt][0-9a-f]{16}){0,3}$ ]] \
@@ -358,7 +358,7 @@ cmd_start() {
   [ "$keys" != - ] || keys=""
   mkdir -p "$CLAIMS" && chmod 0700 "$HOME/finisher" "$CLAIMS"
   # What the claim is on, as the tick reads it now, kept before anything is decided so a matter the seat
-  # settled since the last tick holds back (or frees) the next hand-over. Never on a running record: its run
+  # settled since the last tick holds back (or frees) the next handed request. Never on a running record: its run
   # may be ending it at this moment (`end`), and a write here could put a finished claim back to running.
   if [ -n "$KEYS_GIVEN" ] && [ -f "$(rec "$job")" ] && [ "$(field "$job" state)" != running ] \
     && [ "$(jq -c '.keys' "$(rec "$job")" 2>/dev/null)" != "$(keys_json "$keys")" ]; then
@@ -420,7 +420,7 @@ cmd_start() {
   echo "STARTED $job attempt $attempt"
 }
 
-# start_asked <job> <kind>: an asked claim, offered again once the beat has passed. The claim is
+# start_asked <task> <kind>: an asked claim, offered again once the beat has passed. The claim is
 # O_EXCL on a marker named for the ending it follows, so of two racing ticks one starts it.
 start_asked() {
   local job="$1" kind="$2" ended attempt due free
@@ -444,7 +444,7 @@ start_asked() {
 }
 
 cmd_end() {
-  [ $# -eq 4 ] || die "usage: ops-coordinator-take end <job> <attempt> done|held|asked|continue|waiting <reason>"
+  [ $# -eq 4 ] || die "usage: ops-coordinator-take end <task> <attempt> done|held|asked|continue|waiting <reason>"
   local job="$1" attempt="$2" ending="$3" reason="$4" mark prev stalls code since first
   job_ok "$job"
   [[ "$ending" =~ ^(done|held|asked|continue|waiting)$ ]] || die "ending is done, held, asked, continue or waiting"
@@ -456,7 +456,7 @@ cmd_end() {
   fi
   if [ "$ending" = waiting ]; then
     [[ "$reason" =~ $WAITING_RE ]] || die "a waiting reason is waiting_allowance:<n>_pages,<n>_left,<n>_approved, needs_smd:<code> or waiting_usage:<marker>"
-    # What is mailed once per job: the allowance wait as one code whatever its counts, the workspace's
+    # What is mailed once per task: the allowance wait as one code whatever its counts, the workspace's
     # own checkout and python waits (bin/ops-coordinator-run) as one family whichever cause an offer
     # meets, and each other needs_smd code by itself; the reason, which the mail shows, keeps the cause.
     # `mailed` (set by `ack` once the tick's email is away) is kept across re-offers.
@@ -530,7 +530,7 @@ cmd_report() {
   done
   # A continue or retry claim is never ended here for its age: a seat the tick could not read, or a disk
   # under the floor, can keep it waiting for hours. Only `orphans` ends one, on a tick that read the seat
-  # and found its job no longer offered, or `kinds`, when the workspace no longer runs its kind.
+  # and found its task no longer offered, or `kinds`, when the workspace no longer runs its kind.
   for f in "$CLAIMS"/*.json; do
     [ -f "$f" ] || continue
     jq -r 'select(.state == "held" and (.reported | not)) | "HELD \(.job) \(.kind) \(.attempt) \(.reason)"' "$f" 2>/dev/null
@@ -546,9 +546,9 @@ cmd_report() {
   done
 }
 
-# orphans [<offered job> ...]: the tick's list of the jobs the seat still offers this workspace. A
-# work-runner claim in continue or retry whose job is not in it is ended held "workrunner_claim_stale" at
-# once (mailed once by the tick), and prints "ORPHANED <job>". A running claim is never touched here: its
+# orphans [<offered task> ...]: the tick's list of the tasks the seat still offers this workspace. A
+# workspace claim in continue or retry whose task is not in it is ended held "workrunner_claim_stale" at
+# once (mailed once by the tick), and prints "ORPHANED <task>". A running claim is never touched here: its
 # run may have just delivered (the seat row moves before the run's own ending is written).
 cmd_orphans() {
   local f job a
@@ -602,7 +602,7 @@ cmd_waiting() {
 }
 
 cmd_ack() {
-  [ $# -eq 1 ] || die "usage: ops-coordinator-take ack <job>"
+  [ $# -eq 1 ] || die "usage: ops-coordinator-take ack <task>"
   job_ok "$1"
   case "$(field "$1" state)" in
     held) write "$1" '.reported = true' ;;

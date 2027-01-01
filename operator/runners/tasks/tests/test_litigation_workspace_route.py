@@ -1,9 +1,9 @@
-"""The litigation job on the firm's workspace, end to end at $0 (document_deliverables/support/litigation_sitting.py with
-the seat's side, tasks/litigation/workspace_task.py, against the REAL broker and the REAL lane report).
+"""The litigation task on the firm's workspace, end to end at $0 (document_deliverables/support/litigation_sitting.py with
+the seat's side, tasks/litigation/workspace_task.py, against the REAL broker and the REAL kind report).
 
-The rehearsal: a list waiting on the seat under its lane-hold note is taken, its inputs read, its job run by the
-jobs runner's own ``jobs litigate`` command (its stages, gates, filing and read-back), and its verdict recorded
-by the lane's own report, which writes the DELIVER wake. Only two doors are stood in for, each in-process: the
+The rehearsal: a list waiting on the seat under its kind-hold note is taken, its inputs read, its task run by the
+task runner's own ``tasks litigate`` command (its stages, gates, filing and read-back), and its verdict recorded
+by the kind's own report, which writes the DELIVER wake. Only two doors are stood in for, each in-process: the
 firm's Smokeball (``LitSeat``, the litigation testkit's tenant) and the model (``ScriptedLit``). The workspace
 seat's own transport is proven below on its own (a fake seat-probe and a fake ``fly``).
 
@@ -81,7 +81,7 @@ class _SeatOps:
 
 
 def _tenant() -> LitSeat:
-    """The testkit's tenant, whose library matter answers to the broker test's library id (the job files there)."""
+    """The testkit's tenant, whose library matter answers to the broker test's library id (the task files there)."""
     t = LitSeat({M1: matter_docs()})
     real = t.list_files
     t.list_files = lambda mid: real(LIBRARY if mid == lv.LIBRARY else mid)  # type: ignore[method-assign]
@@ -89,7 +89,7 @@ def _tenant() -> LitSeat:
 
 
 def _in_process(tenant: LitSeat, model: ScriptedLit, pricing: Path, monkeypatch) -> Any:
-    """``run`` for the driver: ``jobs litigate`` run in this process under the child's environment, its
+    """``run`` for the driver: ``tasks litigate`` run in this process under the child's environment, its
     Smokeball and its model the two stand-ins."""
     from tasks import __main__ as tasks_main
 
@@ -157,7 +157,7 @@ def test_an_unsupported_value_prints_not_in_file_and_the_list_is_delivered_by_th
     assert st["wake"]["pending"] is True and "Outcome: delivered." in st["wake"]["task"]  # the reply to the firm
     assert ops.calls[:4] == ["litigation_take", "litigation_inputs", "litigation_textcache", "litigation_progress"]
     assert (home / ls.DELIVERED).is_file()
-    # A second sitting of the same job delivers nothing twice.
+    # A second sitting of the same task delivers nothing twice.
     assert ls.run_litigation(jid, home=home, seat=ops, make_worker=lambda: None, cap_usd=30.0) == "already_delivered"
 
 
@@ -187,7 +187,7 @@ def test_the_work_kinds_state_comes_from_the_seat_once_and_is_kept_here_after(
     assert (sd / ls.SEEDED).is_file() and (sd / "m" / "prior.json").read_text() == '{"number": "EX-1"}'
     tc = ls.textcache_dir(home)  # the seat's paid text came too, once, into the one store the child reads
     assert (tc / ls.SEEDED).is_file() and (tc / "pages" / "ab" / "1.json").read_text() == '{"text": "invented page"}'
-    # The next job on this workspace does not ask for it again.
+    # The next task on this workspace does not ask for it again.
     got = {}
     ops2 = _SeatOps(work_kind)
     real = ops2.__call__
@@ -422,7 +422,7 @@ def test_a_list_whose_state_did_not_come_over_whole_is_held_and_never_run_from_e
     st = work_kind._daemon_state(jid)
     assert st["wake"]["pending"] is True and "Outcome: held." in st["wake"]["task"]  # the reply wakes held
     assert "Hold class: smd_finishing." in st["wake"]["task"]  # SMD's to finish, and paged
-    assert not (ls.state_dir(home) / ls.SEEDED).exists()  # never taken for the lane's state
+    assert not (ls.state_dir(home) / ls.SEEDED).exists()  # never taken for the kind's state
     assert "litigation_textcache" not in ops.calls  # nothing else fetched for a list that does not run
 
 
@@ -466,7 +466,7 @@ def test_the_seats_no_task_reads_are_the_workspaces_only(seat) -> None:
 
 
 def test_every_seat_call_the_workspace_makes_is_a_verb_the_seat_answers(tmp_path, monkeypatch) -> None:
-    """The class #4581 missed: a seat call the workspace built with a verb its lane binding did not list raised
+    """The class #4581 missed: a seat call the workspace built with a verb its kind binding did not list raised
     inside the real seat (seat_calls ``RealSeat``) and was swallowed, while the tests' stand-in seat called the
     seat's functions directly. Each op here builds its command line through the binding itself."""
     import contextlib

@@ -1,4 +1,4 @@
-"""The hand-over claim's layout hands a job the voice beside its library (handed.py); an example that arrives later
+"""The claim of a handed request hands a task the voice beside its library (handed.py); an example that arrives later
 keeps it too (test_seat_task.py). Every name and value here is invented."""
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from document_deliverables.support.tests.test_handed_task import FakeSeat as Han
 
 
 class _Row(HandedSeat):
-    """The hand-over claim's seat, its row of ``klass`` (or of ``lane``), its matter attorney ``whose`` and its
+    """The handed request claim's seat, its row of ``klass`` (or of ``lane``), its matter attorney ``whose`` and its
     voice answered by ``voice`` (voice_fake.answer when None)."""
 
     def __init__(
@@ -82,7 +82,7 @@ def test_a_voice_the_seat_answered_but_could_not_give_is_laid_out_and_says_so(
 
 
 def test_a_dropped_voice_read_is_a_wait_never_a_voice_not_read() -> None:
-    """FALSIFIER: read no answer at all as "not read" and a dropped connection lays the job out with no voice
+    """FALSIFIER: read no answer at all as "not read" and a dropped connection lays the task out with no voice
     (review, 2026-12-21). It raises as the library read does (seat_calls.py op_library), which RealSeat retries and
     then ends as a wait: nothing is laid out, as test_a_drafting_rows_voice_the_seat_never_answered_waits shows."""
     from document_deliverables.support.seat_errors import SeatUnreachable, error_code, unreachable

@@ -3,7 +3,7 @@ override existed: every part of the .docx, byte for byte.
 
 ``fixtures/render_product_defaults.json`` holds the sha256 of every part of
 the rendered package for each fixture below,
-produced by the renderer as it stood on main before the drafting job's
+produced by the renderer as it stood on main before the drafting task's
 house-style override (the zip container itself carries write times, so the
 parts are compared, not the zip). Every seat and every in-turn skill renders
 through this path; a change to it is a product change and must be made on

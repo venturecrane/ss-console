@@ -1,10 +1,10 @@
-"""Wave 5 PR P: one downloader for every lane, and displayed names never doubled.
+"""Wave 5 PR P: one downloader for every kind of work, and displayed names never doubled.
 
 Three things this file holds:
 
 * **The mint policies are declared, not merged.** The chronology retries once
   after five seconds and puts the second failure's reason on every row; the
-  lanes pause two then four seconds. FALSIFIER: give ``STAGES`` the lanes'
+  kinds of work pause two then four seconds. FALSIFIER: give ``STAGES`` the kinds'
   pauses and the first test sees ``[5.0]`` become ``[2.0, 4.0]``.
 * **The chronology takes a file edited since the listing** (P1), as the demand
   pull already did, and still refuses the storage service's error document.

@@ -1,9 +1,9 @@
-"""The cross-job text cache: a paid read is bought once.
+"""The cross-task text cache: a paid read is bought once.
 
-A second job over the same files makes no vision call and downloads nothing;
+A second task over the same files makes no vision call and downloads nothing;
 a file whose listing moved is downloaded (and still not re-read when its bytes
 are the same); a change to how text is made reads again; purge removes one
-matter only; the seed CLI loads a finished job. Every fixture is invented.
+matter only; the seed CLI loads a finished task. Every fixture is invented.
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ def _pricing(tmp_path: Path, pricing_path: Path) -> None:
 
 # Built ONCE: make_pdf writes a random /ID, so a rebuilt paper lists a slightly
 # different size and the cache rightly reads it as a changed file (queue runs
-# 40130877069 and 40138600791 failed on exactly that). Every job lists these bytes.
+# 40130877069 and 40138600791 failed on exactly that). Every task lists these bytes.
 MATTER_DOCS = matter_docs()
 
 

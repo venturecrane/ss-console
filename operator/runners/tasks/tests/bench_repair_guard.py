@@ -1,14 +1,14 @@
-"""Peak memory and wall time of the repair guard on a District-sized job.
+"""Peak memory and wall time of the repair guard on a District-sized task.
 
 The 2026-11-05 rehearsal of ``repair_guard`` on the real District discovery
-job (524 record text files, 526 extracted rows, about 11 MB) ran past two
-minutes and out of memory on a 3.9 GB box; the guard runs inside a live job
-on a 2 GB seat. This builds a synthetic job of that shape (524 files, 11 MB,
+task (524 record text files, 526 extracted rows, about 11 MB) ran past two
+minutes and out of memory on a 3.9 GB box; the guard runs inside a live task
+on a 2 GB seat. This builds a synthetic task of that shape (524 files, 11 MB,
 6 sets of 3 to 5 draft versions each, every name and number invented), then,
-in a fresh process, measures the job index build and a full replay.
+in a fresh process, measures the task index build and a full replay.
 
     python tests/bench_repair_guard.py                # short clean lines, 11 MB
-    python tests/bench_repair_guard.py --ocr          # the real job's shape (below)
+    python tests/bench_repair_guard.py --ocr          # the real task's shape (below)
     python tests/bench_repair_guard.py --ocr --check  # exits 1 over the targets
 
 Targets: under 300 MB peak RSS and under 30 s, on a laptop. Not collected by
@@ -28,7 +28,7 @@ from pathlib import Path
 
 FILES, SETS = 524, 6
 #: Two shapes. ``plain``: short lines, clean text (the first bench). ``ocr``:
-#: the District job's measured shape (rehearsal 2, 2026-11-06: 524 files,
+#: the District task's measured shape (rehearsal 2, 2026-11-06: 524 files,
 #: 8.9 MB of record text, a 1.19M-character digest) with what transcribed
 #: scans carry: lines of thousands of characters with few breaks, runs of
 #: comma-separated digits (table cells read across), and stray braces.
@@ -110,7 +110,7 @@ def _text(rng: random.Random, vocab: list[str], names: list[str], size: int, lin
 
 
 def build(root: Path, seed: int = 11, shape: str = "plain") -> Path:
-    """The synthetic job's copy under ``root``: ``root/copy/data`` (written a file at a time)."""
+    """The synthetic task's copy under ``root``: ``root/copy/data`` (written a file at a time)."""
     sh = SHAPES[shape]
     rng = random.Random(seed)
     vocab = _vocab(rng)
@@ -175,7 +175,7 @@ print(json.dumps({"files": len(files), "listed": listed, "index_s": round(t1 - t
 """
 
 
-#: The live job's path: ``prebuild`` after the digest (the record text already
+#: The live task's path: ``prebuild`` after the digest (the record text already
 #: one string, ``finish._corpus_text``), then a repair in a FRESH process,
 #: which only loads the cached files.
 _LIVE = """

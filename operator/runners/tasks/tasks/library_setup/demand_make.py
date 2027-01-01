@@ -1,7 +1,7 @@
 """A firm's demand-letter library file: its house reference, made stockable.
 Pure: bytes in, bytes out. No model call.
 
-HOW THE DEMAND JOB READS ITS FILE (``demand/house.py`` ``HouseWriter``, and the
+HOW THE DEMAND TASK READS ITS FILE (``demand/house.py`` ``HouseWriter``, and the
 numbered and boxed writers). The file is a "prototypes" file: one of the
 firm's own demands with one element per paragraph or table kind, each tagged
 ``PROTO:<kind>`` in its first paragraph. The writer keeps the page setup,

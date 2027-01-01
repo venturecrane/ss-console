@@ -1,6 +1,6 @@
-"""bin/lib/work_kind_fingerprints.py: a lane's fingerprint moves when anything its job
-runs changes, and only then (a release may pause a running job and resume it on
-the new bundle only while its own lane's fingerprint holds).
+"""bin/lib/work_kind_fingerprints.py: a kind's fingerprint moves when anything its task
+runs changes, and only then (a release may pause a running task and resume it on
+the new bundle only while its own kind's fingerprint holds).
 
 Every mutation runs on a temp copy of the tree; the working tree is never written.
 """
@@ -63,7 +63,7 @@ def _table(tree: Path, reaches: dict[str, lf.Reach], units: dict[str, str]) -> s
     "rel", ["drafting/outcome.py", "drafting/firm.py", "drafting/forms/disc001-rev-2024-01-01.json"]
 )
 def test_a_drafting_change_moves_drafting_and_only_the_work_kinds_that_run_it(base, tmp_path: Path, rel: str) -> None:
-    """FALSIFIER: hash the whole package for every lane and a drafting fix keeps
+    """FALSIFIER: hash the whole package for every kind of work and a drafting fix keeps
     every running chronology from resuming; leave a reached module out and a
     chronology resumes on code it runs that changed."""
     tree, before, reaches, units = base
@@ -78,7 +78,7 @@ def test_a_drafting_change_moves_drafting_and_only_the_work_kinds_that_run_it(ba
 
 
 def test_a_drafting_fix_leaves_the_chronology_resumable(base, tmp_path: Path) -> None:
-    """The common case: a fix to the drafting job's own code (its verdict,
+    """The common case: a fix to the drafting task's own code (its verdict,
     ``drafting/outcome.py``) lands while a chronology runs. FALSIFIER:
     whole-package hashing moves medchron here."""
     tree, before, reaches, units = base
@@ -122,7 +122,7 @@ def test_the_map_is_deterministic_and_independent_of_file_order(base, tmp_path: 
 
 def test_the_written_map_is_never_hashed_into_itself(base, tmp_path: Path) -> None:
     """FALSIFIER: a stray copy of the output inside the package would make every
-    lane's fingerprint depend on the previous build's map."""
+    kind's fingerprint depend on the previous build's map."""
     tree, before, _reaches, _units = base
     copy = tmp_path / "tree"
     shutil.copytree(tree, copy)
@@ -131,7 +131,7 @@ def test_the_written_map_is_never_hashed_into_itself(base, tmp_path: Path) -> No
 
 
 def test_the_keys_are_the_daemon_work_kind_names(base) -> None:
-    """The seat's reader and the fleet look a lane up by its daemon ``WORK_KIND``."""
+    """The seat's reader and the fleet look a kind of work up by its daemon ``WORK_KIND``."""
     tree, before, _reaches, _units = base
     index = lf.module_index(tree / lf.PKG)
     for work_kind in before:
@@ -141,15 +141,15 @@ def test_the_keys_are_the_daemon_work_kind_names(base) -> None:
 
 
 def test_every_work_kind_that_runs_a_child_has_a_fingerprint(base) -> None:
-    """The laptop's generated lane table is the independent source."""
+    """The laptop's generated kind table is the independent source."""
     _tree, before, _reaches, _units = base
     assert set(before) == set(work_kinds.KIND_CHILD_PID)
     assert all(re.fullmatch(r"[0-9a-f]{64}", v) for v in before.values())
 
 
 def test_the_working_tree_reaches_no_unresolved_import() -> None:
-    """A new string import the walk cannot name makes its lanes hash the whole
-    package: correct, but it would silently undo the pause for those lanes."""
+    """A new string import the walk cannot name makes its kinds of work hash the whole
+    package: correct, but it would silently undo the pause for those kinds of work."""
     _prints, reaches, units = lf.compute(REPO)
     assert not [u for r in reaches.values() for u in r.unresolved], _table(REPO, reaches, units)
 

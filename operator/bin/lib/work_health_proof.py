@@ -1,8 +1,8 @@
-"""Work-health items from delivery proof (PR #3152): a job the seat refused
+"""Work-health items from delivery proof (PR #3152): a task the seat refused
 to call delivered, or whose reply was not seen to reach the requester, is
-open work until it is proven, answered, or said by the job's own line.
+open work until it is proven, answered, or said by the task's own line.
 
-Split from ``work_health_sources`` (2026-11-16) when one job, one line and
+Split from ``work_health_sources`` (2026-11-16) when one task, one line and
 the review-release binding took it past the module-size ceiling.
 
 Pure: rows and a clock in, items out.
@@ -36,7 +36,7 @@ _PROOF_WORDS = {
     "redo_held": "a redo SMD asked to hold before filing is rendered and reviewed and waits on SMD, not a failure; the firm was told nothing",
     "limit_held": "a cost cap, budget or page allowance held it",
     "identity_held": "a record in the file names another person; the firm was asked",
-    "task_stopped": "it held, failed or is waiting on its lane's proof; the requester was told nothing, by design",
+    "task_stopped": "it held, failed or is waiting on its kind's proof; the requester was told nothing, by design",
     "library_edit_refused": "the firm's own save of its library file was not used or not accepted; the firm was told nothing",
     "layout_rule_unplaced": "a layout rule could not be placed against the firm's own edit of its library file, so it stood; the firm was told nothing",
     "spend_unrecorded": "its usage shows spend while its record shows $0, so the firm's allowance and SMD's cost read low; the firm was told nothing",
@@ -46,7 +46,7 @@ _PROOF_WORDS = {
 
 
 def _found_reply_task(row: dict) -> str:
-    """The job a sent reply answered, when the mailbox found it in Sent Items:
+    """The task a sent reply answered, when the mailbox found it in Sent Items:
     a CONFIRM_SEND_DISPATCHED row with outcome sent, a lookup that succeeded,
     and a binding key shaped ``<kind>:<job id>:<attempt>:<state>``. "" otherwise."""
     if row.get("action_type") != "CONFIRM_SEND_DISPATCHED":
@@ -59,11 +59,11 @@ def _found_reply_task(row: dict) -> str:
 
 
 #: Proof codes that mean "the requester's reply was not seen to go": a reply
-#: bound to the job and later found in Sent Items answers each of them. A
-#: ``wake_lost`` stayed listed 72 hours after its job's reply was found five
+#: bound to the task and later found in Sent Items answers each of them. A
+#: ``wake_lost`` stayed listed 72 hours after its task's reply was found five
 #: minutes later (triage, 2026-11-04).
 _ANSWERED_BY_REPLY = frozenset({"reply_unproven", "reply_not_in_sent_items", "wake_lost"})
-#: A job's own bad ending and its proof notice written together: the retention
+#: A task's own bad ending and its proof notice written together: the retention
 #: cleanup records the failure, then sends the notice (``close_wiped_hold``), so
 #: one close listed twice (triage, 2026-11-06).
 _SAME_CLOSE = timedelta(seconds=60)
@@ -74,7 +74,7 @@ REVIEW_REJECTED = "matter_files_review_rejected"
 
 
 class TaskHold(NamedTuple):
-    """A hold of a job's reply (or SMD's review rejecting it), and that job."""
+    """A hold of a task's reply (or SMD's review rejecting it), and that task."""
 
     row_id: str
     at: datetime
@@ -82,9 +82,9 @@ class TaskHold(NamedTuple):
 
 
 def _held_wake_tasks(rows: list[dict]) -> tuple[dict[str, str], dict[str, list[tuple[datetime, str, str]]]]:
-    """From the seat's REPLY_HELD rows that name their wake's job (overlay
-    ``_held``: ``wake_job_id``): review id -> job, and session id ->
-    [(held at, recipient, job)]."""
+    """From the seat's REPLY_HELD rows that name their wake's task (overlay
+    ``_held``: ``wake_job_id``): review id -> task, and session id ->
+    [(held at, recipient, task)]."""
     by_review: dict[str, str] = {}
     by_session: dict[str, list[tuple[datetime, str, str]]] = {}
     for ts, row in stamped(rows):
@@ -103,8 +103,8 @@ def _held_wake_tasks(rows: list[dict]) -> tuple[dict[str, str], dict[str, list[t
 
 
 def review_rejections(rows: list[dict]) -> list[TaskHold]:
-    """Each REPLY_HELD SMD's review rejection wrote, with the job its reply
-    answered: by the review id the hold that queued it carried. A rejection whose job cannot
+    """Each REPLY_HELD SMD's review rejection wrote, with the task its reply
+    answered: by the review id the hold that queued it carried. A rejection whose task cannot
     be named is left out: it stays its own line."""
     by_review, _sessions = _held_wake_tasks(rows)
     out: list[TaskHold] = []
@@ -119,8 +119,8 @@ def review_rejections(rows: list[dict]) -> list[TaskHold]:
 
 
 def task_holds(rows: list[dict]) -> list[TaskHold]:
-    """Every hold of a job's reply: a REPLY_HELD or REPLY_FAILED its wake turn
-    wrote (``wake_job_id``), and each review rejection with its job."""
+    """Every hold of a task's reply: a REPLY_HELD or REPLY_FAILED its wake turn
+    wrote (``wake_job_id``), and each review rejection with its task."""
     out = list(review_rejections(rows))
     for ts, row in stamped(rows):
         if row.get("action_type") in ("REPLY_HELD", "REPLY_FAILED"):
@@ -131,15 +131,15 @@ def task_holds(rows: list[dict]) -> list[TaskHold]:
 
 
 def released_reply_tasks(rows: list[dict]) -> dict[str, datetime]:
-    """job id -> when a held reply that answered it was released from SMD's
+    """task id -> when a held reply that answered it was released from SMD's
     review and sent.
 
     The release (overlay ``_review_one``) writes ``REPLY_SENT`` with
-    ``released_from_review`` but no job, so the "reply is not in Sent Items"
+    ``released_from_review`` but no task, so the "reply is not in Sent Items"
     line stayed 72 hours after the requester had the reply (triage,
-    2026-11-05). The job is the one the SAME session's ``REPLY_HELD`` named
+    2026-11-05). The task is the one the SAME session's ``REPLY_HELD`` named
     (``wake_job_id``) for the SAME recipient, held before the send; a release
-    that names its job itself (``wake_job_id`` on the REPLY_SENT) wins."""
+    that names its task itself (``wake_job_id`` on the REPLY_SENT) wins."""
     _by_review, by_session = _held_wake_tasks(rows)
     out: dict[str, datetime] = {}
     for ts, row in stamped(rows):
@@ -162,7 +162,7 @@ _USAGE_CENTS = re.compile(r"\busage (\d{1,9}) cents\b")
 
 def _spend_item(seat: str, task_id: str, work_kind: str, md: dict, ts: datetime) -> Item:
     """A ``spend_unrecorded`` row (the seat's hourly sweep, ``tasks/spend.py``):
-    the job ended with usage that prices above $0 and a row that records $0, so
+    the task ended with usage that prices above $0 and a row that records $0, so
     the firm's allowance and SMD's cost read low. It is about money, not
     delivery, so it is worded as such."""
     m = _USAGE_CENTS.search(str(md.get("detail") or ""))
@@ -172,15 +172,15 @@ def _spend_item(seat: str, task_id: str, work_kind: str, md: dict, ts: datetime)
         "job_failed",
         f"proof:{task_id}:spend_unrecorded",
         ts,
-        f"The {work_kind} job's record shows $0 while its usage shows {spent} ({hhmm(ts)}, ref {task_id[-8:]}); "
+        f"The {work_kind} task's record shows $0 while its usage shows {spent} ({hhmm(ts)}, ref {task_id[-8:]}); "
         "the firm's allowance and SMD's cost read low.",
-        "Correct the job's recorded spend from its usage ledger before the month's figures are used.",
+        "Correct the task's recorded spend from its usage ledger before the month's figures are used.",
         task=task_id,
     )
 
 
 class _ProofLedger(NamedTuple):
-    """What one pass over the ledger knows about each job's delivery proof."""
+    """What one pass over the ledger knows about each task's delivery proof."""
 
     proven: dict[str, datetime]
     replied: dict[str, datetime]
@@ -189,9 +189,9 @@ class _ProofLedger(NamedTuple):
     rejected: dict[str, datetime]
     #: ``ending_unrecorded`` pages, kept apart: it is not a proof failure.
     unrecorded: dict[str, tuple[datetime, dict]]
-    #: The newest ending record (delivered, held or failed) per job.
+    #: The newest ending record (delivered, held or failed) per task.
     ended: dict[str, datetime]
-    #: ``served_owed`` pages, kept apart so a later failure of the same job never replaces them.
+    #: ``served_owed`` pages, kept apart so a later failure of the same task never replaces them.
     owed: dict[str, tuple[datetime, dict]] = {}
     #: What a delivered negotiation run left off a tab (``_LEFT_OFF``), kept apart the same way.
     left_off: dict[str, tuple[datetime, str]] = {}
@@ -203,7 +203,7 @@ _LEFT_OFF = re.compile(r"delivered, and its lane raised review_held: (\d+ events
 
 #: The code of a chronology ending the broker did not take (``tasks/medchron/unrecorded.py``).
 UNRECORDED = "ending_unrecorded"
-#: How the page of a job wiped with its ending unrecorded begins.
+#: How the page of a task wiped with its ending unrecorded begins.
 _WIPED = "true ending "
 
 
@@ -242,9 +242,9 @@ def _proof_ledger(rows: list[dict]) -> _ProofLedger:
 
 def _unrecorded_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, closed: Optional[set]) -> list[Item]:
     """An ending the broker did not take is open until an ending record for the
-    job lands after its newest page: the lane's retry while the workdir lives,
+    task lands after its newest page: the kind's retry while the workdir lives,
     or SMD's hand correction after the wipe, when nothing retries it. Its
-    sentence is the page's own, which the lane composed from the job's facts:
+    sentence is the page's own, which the kind of work composed from the task's facts:
     which ending, whether a wake was owed, and whether it went. The action
     follows the page: a wipe's page begins ``true ending <state>;``
     (``tasks/medchron/unrecorded.detail``)."""
@@ -267,14 +267,14 @@ def _unrecorded_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, 
                 "a same-work request is refused as already running until then."
             )
         else:
-            todo = "Fix what the broker answered (named above); the lane keeps trying the record."
+            todo = "Fix what the broker answered (named above); the kind of work keeps trying the record."
         out.append(
             item(
                 seat,
                 "job_failed",
                 f"proof:{task_id}:{UNRECORDED}",
                 ts,
-                f"The {work_kind} job's ending is not in its record ({hhmm(ts)}, ref {task_id[-8:]}): {said}.",
+                f"The {work_kind} task's ending is not in its record ({hhmm(ts)}, ref {task_id[-8:]}): {said}.",
                 todo,
                 task=task_id,
             )
@@ -282,12 +282,12 @@ def _unrecorded_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, 
     return out
 
 
-#: A response job delivered with sets SMD still owes (``tasks/drafting/served.py``).
+#: A response task delivered with sets SMD still owes (``tasks/drafting/served.py``).
 OWED = "served_owed"
 
 
 def _owed_item(seat: str, task_id: str, ts: datetime, md: dict, led: _ProofLedger) -> Optional[Item]:
-    """The sets SMD owes on a delivered response job, until a record of them
+    """The sets SMD owes on a delivered response task, until a record of them
     lands: ``deliver_by_smd --set`` writes a new delivery proof, and pages
     again for any set still owed."""
     if task_id in led.proven and led.proven[task_id] > ts:
@@ -298,7 +298,7 @@ def _owed_item(seat: str, task_id: str, ts: datetime, md: dict, led: _ProofLedge
         "job_hand_step",
         f"proof:{task_id}:{OWED}",
         ts,
-        f"The drafting job delivered its drafts at {hhmm(ts)} (ref {task_id[-8:]}), and the firm was told SMD is "
+        f"The drafting task delivered its drafts at {hhmm(ts)} (ref {task_id[-8:]}), and the firm was told SMD is "
         f"preparing the rest: {said}.",
         "Draft each set, file it on the matter, and record it with "
         f"python -m jobs.drafting.deliver_by_smd {task_id} <record.json> --set '<set>'.",
@@ -308,7 +308,7 @@ def _owed_item(seat: str, task_id: str, ts: datetime, md: dict, led: _ProofLedge
 
 def _left_off_items(seat: str, cfg: Config, now: datetime, led: _ProofLedger, closed: Optional[set]) -> list[Item]:
     """A run that delivered and left an event off a tab. Its delivery does not close it: nothing enters the
-    event later, so it stays until SMD closes the job (``work-health-closed.yaml``) or it ages out."""
+    event later, so it stays until SMD closes the task (``work-health-closed.yaml``) or it ages out."""
     return [
         item(
             seat,
@@ -350,7 +350,7 @@ def _told(task: dict, row: dict, rows: list[dict]) -> bool:
 def served_owed_items(
     seat: str, tasks: list[dict], rows: list[dict], now: datetime, closed: Optional[set[tuple[str, str]]] = None
 ) -> list[Item]:
-    """Each served set SMD owes on a delivered response job, from the job's own
+    """Each served set SMD owes on a delivered response task, from the task's own
     ledger row (``delivery_json.served_sets``), with no lookback: a set still
     being prepared by us, then a set SMD filed whose attorney has not been told.
     One line per set, until it is filed and told."""
@@ -401,14 +401,14 @@ def _proof_closed(task_id: str, ts: datetime, md: dict, led: _ProofLedger) -> bo
     if reason_token(md.get("code")) in _ANSWERED_BY_REPLY and task_id in led.replied and led.replied[task_id] >= ts:
         return True
     if task_id in led.ended_bad and led.ended_bad[task_id] >= ts - _SAME_CLOSE:
-        # The job's own FAILED/HELD line already says it did not deliver
+        # The task's own FAILED/HELD line already says it did not deliver
         # (job_items): one landing AFTER the proof failure, or just before it in
         # the same close (the retention cleanup writes the failure, then the
-        # notice). A hold well BEFORE it is not: a job held, then released and
+        # notice). A hold well BEFORE it is not: a task held, then released and
         # delivered, then failing its proof, is reported by nothing else
         # (job_items sees it delivered; review DB1, 2026-10-17).
         return True
-    # The job DELIVERED; the lane carried an alert of its own. Saying "NOT proven
+    # The task DELIVERED; the kind of work carried an alert of its own. Saying "NOT proven
     # delivered" here was false, and it was six of the 33 lines in the 2026-10-16
     # email. What a negotiation run left off a tab is its own line (_left_off_items).
     return "delivered, and its lane raised" in str(md.get("detail") or "")
@@ -422,13 +422,13 @@ def delivery_proof_items(
     closed: Optional[set[tuple[str, str]]] = None,
     owed_tasks: Optional[list[dict]] = None,
 ) -> list[Item]:
-    """A DELIVERY_PROOF_FAILED row (the seat refused to call a job delivered,
+    """A DELIVERY_PROOF_FAILED row (the seat refused to call a task delivered,
     or its requester reply never reached Sent Items) is open work until a
-    DELIVERY_PROVEN row for the same job lands after it. A reply-not-seen code
+    DELIVERY_PROVEN row for the same task lands after it. A reply-not-seen code
     (``_ANSWERED_BY_REPLY``) also closes when the reply went after all: the
     seat's watch stops looking at its 20 minute deadline, so a reply at minute
     21 reached the requester and the alarm stayed listed for 72 hours (triage
-    reported it 10-20 and again 11-02). A job SMD closed
+    reported it 10-20 and again 11-02). A task SMD closed
     (``work-health-closed.yaml``) is not listed here either (triage, 2026-11-06)."""
     led = _proof_ledger(rows)
     out: list[Item] = _unrecorded_items(seat, cfg, now, led, closed) + _left_off_items(seat, cfg, now, led, closed)
@@ -463,7 +463,7 @@ def delivery_proof_items(
             "Check what the requester actually received before anyone says it was delivered.",
         )
         if task_id in led.rejected:
-            # One job, one line, naming the real cause (triage, 2026-11-04):
+            # One task, one line, naming the real cause (triage, 2026-11-04):
             # "not in Sent Items" and "nobody was told" both pointed away from it.
             why = f"SMD rejected its reply in review {hhmm(led.rejected[task_id])}, so nothing reached the requester"
             todo = (
@@ -475,7 +475,7 @@ def delivery_proof_items(
                 "job_failed",
                 f"proof:{task_id}:{kept_code(code)}",
                 ts,
-                f"The {work_kind} job is NOT proven delivered: {why} ({hhmm(ts)}, ref {task_id[-8:]}).",
+                f"The {work_kind} task is NOT proven delivered: {why} ({hhmm(ts)}, ref {task_id[-8:]}).",
                 todo,
                 task=task_id,
             )

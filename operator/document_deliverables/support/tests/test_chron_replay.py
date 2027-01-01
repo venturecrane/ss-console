@@ -3,7 +3,7 @@ old session's answer only when its brief and every input file are the old run's 
 gap's second turn) is refused unless asked for and then counted apart; an agent session is served the old run of
 the same request; and anything else raises, so the step fails and no model is called.
 
-The old job's state is made here in the shape the runner keeps (its calls and kept files). Every value is
+The old task's state is made here in the shape the runner keeps (its calls and kept files). Every value is
 invented; no model is called.
 """
 
@@ -25,7 +25,7 @@ ROWS = {"rows": [{"cat": "complaint", "fact": "knee pain 5 of 10", "file": "Clin
 
 
 class Old:
-    """An old job's state dir: one job, its calls, its kept files."""
+    """An old task's state dir: one task, its calls, its kept files."""
 
     def __init__(self, tmp: Path) -> None:
         self.dir = tmp / "old"
@@ -94,7 +94,7 @@ def test_a_call_whose_input_changed_is_refused_and_no_answer_is_made_up(tmp_path
     with pytest.raises(RP.Unreplayable):
         model.call(IDEM, changed)
     with pytest.raises(RP.Unreplayable):
-        model.call("1:1:facts:facts:v009:0.0:0123456789abcdef", changed)  # a key the old job never had
+        model.call("1:1:facts:facts:v009:0.0:0123456789abcdef", changed)  # a key the old task never had
     assert model.unreplayable == ["facts:v001:0.0", "facts:v009:0.0"] and not model.counts["served"]
 
 

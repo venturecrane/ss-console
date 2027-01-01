@@ -1,7 +1,7 @@
 """The runner's one SQLite file: pragmas, tables, and migrations by PRAGMA user_version.
 
 Written only by runner code (the runner loop, and the intake and signal calls
-that insert a job or a signal). Payloads hold ids and codes, never document
+that insert a task or a signal). Payloads hold ids and codes, never document
 text; a document result is a path plus sha256. Money is integer micro-dollars.
 
 No STRICT tables and no RETURNING: CI's Python may bundle an SQLite older than
@@ -247,7 +247,7 @@ CREATE VIEW obstacles AS
 """
 
 # The seat's ``limits.mode: proceed`` (Captain, 2026-12-08; core/spend.py ``set_proceed``): set, no reservation
-# is refused for the job's cap or the month's allowance, and what the job went past is read on the seat
+# is refused for the task's cap or the month's allowance, and what the task went past is read on the seat
 # (workspace_broker/task_measures.py). 0 on every file made before it: every limit binds, as it did.
 _V4 = """
 ALTER TABLE allowance ADD COLUMN proceed INTEGER NOT NULL DEFAULT 0;

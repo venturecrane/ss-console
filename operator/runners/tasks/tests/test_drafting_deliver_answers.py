@@ -135,7 +135,7 @@ def test_a_draft_answering_no_set_says_why_from_a_closed_list(tmp_path, asked):
         v["answers_checked"] is False and v["unchecked"] == [fa.NONE_OTHER] and v["no_set"] == {"Index.docx": "other"}
     )
     assert v["why"] == ["Index.docx: not checked, it answers no served set (an invented memo)"]
-    # "none" on every draft never drops a served set: the whole-job rule still asks for each one
+    # "none" on every draft never drops a served set: the whole-task rule still asks for each one
     with pytest.raises(Refused, match=r"served set\(s\) \['set-1'\] have no draft in the record"):
         fa.check_answers(tmp_path, _record({**index, "none_reason": "index"}))
 
@@ -257,7 +257,7 @@ def _two_sets(task_dir: Path) -> None:
 
 
 def test_every_served_set_of_a_task_is_filed_or_named_not_filed(tmp_path, asked):
-    """Several sets: recording one never passes the job with another silently dropped."""
+    """Several sets: recording one never passes the task with another silently dropped."""
     _two_sets(tmp_path)
     one = _doc(tmp_path / "one.docx", [1, 2, 3])
     with pytest.raises(Refused, match=r"served set\(s\) \['set-2'\] have no draft in the record"):

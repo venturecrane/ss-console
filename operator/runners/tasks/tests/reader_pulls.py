@@ -1,13 +1,13 @@
 """Every site that downloads a firm's file, through every scenario a download meets.
 
-A site is the lane's own entry point to its download (``SITES``); a scenario is
+A site is the kind's own entry point to its download (``SITES``); a scenario is
 what the seat does when asked (``SCENARIOS``, scripted on ``reader_kit.Seat``).
 Each cell records the seat's calls in order (every mint with its ids, every
 fetch with the size it was told to expect and what it served or answered),
 every sleep, what the site returned, and every file it left in its download
 directory (its manifest rows parsed, the downloaded bytes as their length).
 
-The sites, each called as its lane calls it: ``demand.pull.fetch_all``,
+The sites, each called as its kind of work calls it: ``demand.pull.fetch_all``,
 ``litigation.fetch.fetch_matter`` and ``proof.readback.confirm_files``. (The
 chronology update's, the negotiation run's and the drafting revision's own
 downloads were removed with the seat's closed routes, 2026-12-14.)

@@ -359,7 +359,7 @@ def test_the_base_outranks_the_configs_chart_keys(tmp_path, tmpl):
     assert [f for f in res.fails if f.startswith(("chart", "font", "first page", "signature", "pleading"))] == []
 
 
-# ---- the config and the job -----------------------------------------------------------
+# ---- the config and the task -----------------------------------------------------------
 def _with_base(inputs: Path, blob: bytes) -> None:
     (inputs / "mediation-brief-base.docx").write_bytes(blob)
     data = yaml.safe_load((inputs / "drafting-firm.yaml").read_text())

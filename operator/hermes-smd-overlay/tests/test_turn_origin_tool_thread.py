@@ -266,7 +266,7 @@ def test_the_tool_never_borrows_another_sessions_email(seat) -> None:
 
 def test_a_later_wake_turn_on_the_email_session_submits_nothing(seat) -> None:
     """Never a sticky origin: a turn of the same session whose prompt carried
-    no email (a job wake) does not inherit the earlier email's authority."""
+    no email (a task wake) does not inherit the earlier email's authority."""
     _agent_turn(seat, _email_arrives(seat["router"]))
     _on_thread(_pre_llm_call, seat["inbound"], "A task was handed to you asynchronously.")
     out = _call_tool(seat["tools"], "drafting_task_submit", MATTER)
@@ -276,7 +276,7 @@ def test_a_later_wake_turn_on_the_email_session_submits_nothing(seat) -> None:
 
 def test_an_email_turn_whose_origin_cannot_bind_is_loud(seat, caplog) -> None:
     """An email-opened turn whose origin did not bind (here: the router never
-    recorded it) queues NOTHING, as the sibling lanes refuse, and says so at
+    recorded it) queues NOTHING, as the sibling kinds of work refuse, and says so at
     WARNING so the break is visible. The model's requester values are never a
     substitute for the verified email's."""
     from bootstrap.translate import _INBOUND_EMAIL_PROMPT_MSGRAPH

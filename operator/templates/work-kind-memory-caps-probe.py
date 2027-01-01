@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""Seat check: the runner lanes' memory caps leave the gateway its reserve.
+"""Seat check: the runner kinds' memory caps leave the gateway its reserve.
 
-Run with the jobs venv python (it imports the runner's own defaults). The
+Run with the tasks venv python (it imports the runner's own defaults). The
 boot smoke sends this file's text to the Machine over ssh; the in-image
 self-test runs the image's copy at /app/work-kind-memory-caps-probe.py. One program,
 two transports (operator/templates/seat-checks.sh).
 
-WHY. Every lane child runs under a memory cgroup cap and the gateway runs under
-none, so the caps must leave the gateway room: the sum of every lane cgroup's
+WHY. Every kind child runs under a memory cgroup cap and the gateway runs under
+none, so the caps must leave the gateway room: the sum of every kind cgroup's
 limit must not exceed the authored machine memory minus a 512 MiB gateway
-reserve (the #2465 shape: a 1 GB guest went health-critical when a job and the
-gateway shared it). A cgroup a lane has not made yet counts at the cap the
+reserve (the #2465 shape: a 1 GB guest went health-critical when a task and the
+gateway shared it). A cgroup a kind of work has not made yet counts at the cap the
 daemon WILL write: the authored machine.lane_memory_mb value when the
 customer.yaml authors one, else the code default read from the runner itself.
-The drafting and litigation lanes share the demand cgroup,
-so it counts once. The negotiation lane shares it too but stages no firm
+The drafting and litigation kinds of work share the demand cgroup,
+so it counts once. The negotiation kind of work shares it too but stages no firm
 inputs, so it never makes the cgroup runnable on its own. A
-lane that cannot run a job on this seat (no firm inputs staged) counts zero; a
-cgroup that already exists has run a job and always counts at its live limit.
+kind of work that cannot run a task on this seat (no firm inputs staged) counts zero; a
+cgroup that already exists has run a task and always counts at its live limit.
 
-FALSIFIER: raise a lane default (or an authored lane_memory_mb value) or shrink
-machine.memory_mb on a seat with that lane's inputs staged and this exits
+FALSIFIER: raise a kind default (or an authored lane_memory_mb value) or shrink
+machine.memory_mb on a seat with that kind's inputs staged and this exits
 non-zero naming the sum.
 
 SMD_SEAT_ROOT prefixes every seat path; it is unset on a seat and set by the
@@ -45,7 +45,7 @@ def _root() -> str:
 
 
 def default_caps(doc: dict) -> dict[str, int]:
-    """The cap each lane's daemon would write: authored bytes over code defaults."""
+    """The cap each kind's daemon would write: authored bytes over code defaults."""
     import tasks.daemon as d
     import tasks.demand_work_kind as dl
 
@@ -111,7 +111,7 @@ def main() -> int:
     total = sum(caps.values())
     if total > budget:
         print(
-            f"lane memory caps {caps} sum {total} > machine {mb} MiB minus {GATEWAY_RESERVE_MIB} MiB gateway reserve",
+            f"kind memory caps {caps} sum {total} > machine {mb} MiB minus {GATEWAY_RESERVE_MIB} MiB gateway reserve",
             file=sys.stderr,
         )
         return 1

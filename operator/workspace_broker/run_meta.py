@@ -1,8 +1,8 @@
 """A chronology run's record, carried from the runner's report to its audit row.
 
 WHY (2026-11-17). No real chronology run of 29 had ever finished with nobody at
-SMD stepping in, and nothing said so: the per-job row keeps only its latest
-state, the job dir that held the attempts is wiped at 72 hours, and a stop's
+SMD stepping in, and nothing said so: the per-task row keeps only its latest
+state, the task dir that held the attempts is wiped at 72 hours, and a stop's
 stage was computed by the runner and dropped before the record. So "did anyone
 step in" was a question a person answered by reading a day of audit rows. It is
 a number now (``operator/bin/lib/work_health_runs.py`` folds these blocks).
@@ -29,7 +29,7 @@ VERSION = 1
 #: What happened. ``start``/``end``/``stop`` are the runner's own; the rest are
 #: a step someone (or something) took: SMD's resume, redo and release, each
 #: ``*_decide`` tool, a document rebuilt by hand, SMD's hand delivery, an
-#: infrastructure retry, a submission that replaces an earlier job, and the work
+#: infrastructure retry, a submission that replaces an earlier task, and the work
 #: runner's delivery from the firm's workspace (``by: code``).
 EVENTS = frozenset(
     {
@@ -45,7 +45,7 @@ EVENTS = frozenset(
         "decide_update",
         "redo_doc",
         "hand_delivery",
-        # The work runner's delivery from the firm's workspace (2026-12-07,
+        # The delivery from the firm's workspace (2026-12-07,
         # ``tasks/medchron/deliver_by_smd.py --by workrunner``): the Operator's
         # own, ``by: code``, so it grades unaided like a seat run's ``end``.
         "workrunner_delivery",

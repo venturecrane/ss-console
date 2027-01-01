@@ -1,18 +1,18 @@
-"""The one reader of an installed ``wording.json``: the install letter and the job lanes ask here.
+"""The one reader of an installed ``wording.json``: the install letter and the kinds ask here.
 
 WHY (2026-11-06). A firm's confirmed wording rule ("never cite the medical
 records in a brief") was installed into ``specs/classes/work_product/*.md`` and
 read only by chat turns. Every document a firm actually receives is made by a
-queued job, and no job read the rule, so the firm was told "recorded, but not yet
+queued task, and no task read the rule, so the firm was told "recorded, but not yet
 in effect" and SMD pasted rules into prompt files by hand. The seat's spec
 applier now writes each confirmed ``work_product`` rule, with the document kinds
 and the attorney it covers, to ``classes/work_product/wording.json`` beside
 ``layout.json``, under the same root-computed manifest. The drafting and demand
-lanes read it here and put the rules in scope into what they send the model; the
+kinds of work read it here and put the rules in scope into what they send the model; the
 install letter reads it here to say whether the rule is in effect.
 
 THE FILE EXISTS TWICE, byte for byte, because the seat runs the overlay and the
-jobs runner in different venvs and neither imports the other:
+task runner in different venvs and neither imports the other:
 ``operator/hermes-smd-overlay/shared/wording_rules_store.py`` and
 ``operator/runners/tasks/tasks/wording_rules_store.py``.
 ``tests/test_wording_rules_store_parity.py`` (both sides) fails if they differ.
@@ -25,14 +25,14 @@ WHICH RULES A DOCUMENT GETS is decided here, in code, by the document's kind and
 the attorney whose name it goes out under (:func:`applicable`). A rule for
 another kind or another attorney is never selected.
 
-A KIND THIS RELEASE DOES NOT KNOW (2026-12-23). The image and the jobs bundle
+A KIND THIS RELEASE DOES NOT KNOW (2026-12-23). The image and the tasks bundle
 are released apart and either can be rolled back, so a reader can meet a file a
 newer writer made. A rule whose ``doc_kinds`` names a well-formed kind outside
 :data:`KINDS` is kept and selected by no document this release makes for
 that kind, and it is said as its name (:func:`kind_words`). Only a malformed
 kind makes the file a problem, because one stored rule must never stop every
-job. What may be RECORDED for a
-queued job is any well-formed kind, or :data:`EVERY` (2026-12-30).
+task. What may be RECORDED for a
+queued task is any well-formed kind, or :data:`EVERY` (2026-12-30).
 
 WHAT WAS LEARNED IS MARKED (2026-12-30). A record is ``stated`` (a rule a person
 stated; the absent ``how`` says so) or ``learned`` (what the Operator found out about
@@ -76,9 +76,9 @@ MANIFEST = "manifest.json"
 #: The manifest's section naming this file and its digest.
 MANIFEST_KEY = "wordings"
 
-#: Every kind of document a wording rule may cover. The drafting lane's seven
+#: Every kind of document a wording rule may cover. The drafting kind's seven
 #: (``plugins/hermes-smd-tasks/drafting.py`` ``DOCUMENT_CLASSES``), the demand
-#: lane's one, and the two a chat turn makes: the plain letter, and the client's
+#: kind's one, and the two a chat turn makes: the plain letter, and the client's
 #: settlement statement (the settlement-statement-feeder skill, 2026-11-25).
 KINDS: tuple[str, ...] = (
     "mediation_brief",
@@ -99,7 +99,7 @@ EVERY = "every_document"
 
 #: Read, never written since 2026-12-30: the documents the rule's own words name
 #: ("every complaint"), from when only :data:`KINDS` could be recorded. It selects
-#: no queued job (:func:`applicable`); the agents read the rule's words and judge.
+#: no queued task (:func:`applicable`); the agents read the rule's words and judge.
 NAMED_IN_RULE = "named_in_the_rule"
 
 #: No document at all: the Operator's own emails to everyone at the client. The
@@ -113,14 +113,14 @@ ABOUT_EMAILS = "your_emails"
 #: :data:`KINDS` is one a later release knows; any other shape is a broken file.
 KIND_SLUG = re.compile(r"\A[a-z][a-z0-9_]{0,39}\Z")
 
-#: The kinds only a chat turn makes. No queued job makes them, so none reads
+#: The kinds only a chat turn makes. No queued task makes them, so none reads
 #: this file for them: a chat turn reads the rule from its class's installed
 #: spec (``classes/work_product/<property>.md``, where the applier renders every
 #: confirmed rule of the class).
 CHAT_KINDS: frozenset[str] = frozenset({"letter", "settlement_statement"})
 
-#: The kinds a queued job makes and reads these rules for, so a rule for only
-#: chat-made kinds is never called in effect by a lane.
+#: The kinds a queued task makes and reads these rules for, so a rule for only
+#: chat-made kinds is never called in effect by a kind of work.
 TASK_KINDS: frozenset[str] = frozenset(k for k in KINDS if k not in CHAT_KINDS)
 
 #: How each kind is said to a person, singular and plural.
@@ -147,7 +147,7 @@ READERS_KEY = "readers"
 
 #: Who a document is written for, on a seat that lists nobody: a law firm's, and
 #: the law preset's list. A rule may be limited to one reader; a rule
-#: with none covers every reader. The job lanes pass each document's reader, the
+#: with none covers every reader. The kinds of work pass each document's reader, the
 #: document-kind registry's (``operator_connector_sdk/library/readers.py``), so a
 #: reader-scoped rule reaches only documents for that reader (:func:`applicable`).
 READERS: tuple[str, ...] = (
@@ -161,7 +161,7 @@ READERS: tuple[str, ...] = (
 )
 
 #: The served set types a discovery-response rule may be limited to: the keys
-#: of the drafting lane's ``drafting/set_types.py`` ``SET_TYPES``, in its order
+#: of the drafting kind's ``drafting/set_types.py`` ``SET_TYPES``, in its order
 #: (a runner test pins the two equal). A rule with no ``set_types`` covers every
 #: set, exactly as before they were recorded.
 SET_TYPES: tuple[str, ...] = (
@@ -199,7 +199,7 @@ NONE = "none"
 OK = "ok"
 UNUSABLE = "unusable"
 
-#: The heading the rules arrive under in what a job sends the model.
+#: The heading the rules arrive under in what a task sends the model.
 BLOCK_HEADING = (
     "## THE FIRM'S STANDING RULES (said by the firm and confirmed by it; binding on this document. "
     "Where a rule and anything above disagree, the rule is the firm's later instruction and wins)"
@@ -209,7 +209,7 @@ BLOCK_HEADING = (
 STATED = "stated"
 LEARNED = "learned"
 #: What stands over learned items wherever they are read: the Operator Agent's
-#: installed Standards, a job's block, the workspace's rules file.
+#: installed Standards, a task's block, the workspace's rules file.
 LEARNED_HEADING = (
     "Learned from what this attorney, or their staff, said or did about past work. Nobody stated these as "
     "rules: the request, any stated rule and the matter's own papers each win over them. They are only about how "
@@ -327,7 +327,7 @@ def _manifest_entry(root: Path) -> tuple[Any, Store | None]:
 
 
 def read(spec_dir: str | Path) -> Store:
-    """What the spec store holds for the job lanes. Never raises."""
+    """What the spec store holds for the kinds of work. Never raises."""
     root = Path(spec_dir)
     entry, settled = _manifest_entry(root)
     if settled is not None:
@@ -417,7 +417,7 @@ def applicable(
 
 
 def block(rules: list[dict[str, Any]]) -> str:
-    """The rules as a job sends them to the model, or ``""`` for none. What was
+    """The rules as a task sends them to the model, or ``""`` for none. What was
     learned comes last, under its own heading, never among the stated rules."""
     parts = []
     for heading, name, those in (

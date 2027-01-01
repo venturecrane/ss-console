@@ -9,7 +9,7 @@ money (``state.MOVES``). At most ``MAX_DOCS`` a run, oldest saved first whatever
 stay new for the next run. The other new emails are looked at (``look``), at most ``look.MOST`` a run, one from each
 matter in turn, oldest first; the rest stay new.
 
-Read only: nothing here writes the firm's records or the lane's state.
+Read only: nothing here writes the firm's records or the kind's state.
 """
 
 from __future__ import annotations
@@ -133,7 +133,7 @@ def scan(
     pace: plan_budget.Pace | None = None,
 ) -> Scan:
     """Every matter this run plans, its new files, the offer papers it reads and the emails it looks at. ``ck``: the
-    job's kept reads (the open matters and each matter's listing), read back before Smokeball is asked; ``pace``: the
+    task's kept reads (the open matters and each matter's listing), read back before Smokeball is asked; ``pace``: the
     try's clock (``plan_budget``), which stops the scan cleanly before a step once its budget is spent and prints a
     progress line every ``PROGRESS_EVERY`` matters."""
     ck = ck or plan_budget.Checkpoint(None)

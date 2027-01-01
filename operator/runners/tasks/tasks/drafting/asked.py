@@ -83,7 +83,7 @@ _SKIP_ON_NO = re.compile(
 
 
 def _form_heads(text: str) -> str:
-    """``text`` with each form heading in the lane's own label shape."""
+    """``text`` with each form heading in the kind's own label shape."""
     from .forms.render_body import LABEL, RESPONSE_LABEL
 
     def one(ln: str) -> str:

@@ -99,7 +99,7 @@ def test_each_seat_loads_exactly_its_authored_surface(seat, name):
     escalation = _registered("hermes-smd-escalation")
     assert (CASEWORK <= escalation) is smokeball
     assert not (CASEWORK & escalation) or smokeball
-    # The drafting lane's exit stays registered on every seat: it authorizes
+    # The drafting kind's exit stays registered on every seat: it authorizes
     # writes to non-Smokeball seams too (local_file, session_output).
     assert _registered("hermes-smd-drafting") == {"smd_deliver_draft"}
     assert gate._route_served("smokeball") is smokeball
@@ -110,7 +110,7 @@ def test_each_seat_loads_exactly_its_authored_surface(seat, name):
 
 def test_ashton_price_loads_exactly_what_it_loads_today(seat):
     doc = seat("ashton-price")
-    # Every lane, the records lane included (ADR 0102 amendment 4, switched on
+    # Every kind of work, the records kind included (ADR 0102 amendment 4, switched on
     # 2026-11-03 after the release that carried it), and the two about what
     # drafting has cost (the firm's limit, 2026-12-30).
     assert capabilities.authored_work_kinds(doc) == list(capabilities.WORK_KINDS)
@@ -123,7 +123,7 @@ def test_ashton_price_loads_exactly_what_it_loads_today(seat):
 
 
 def test_the_demo_seat_loads_no_work_kind_and_keeps_its_smokeball_surface(seat):
-    """pilot-smokeball is SMD's demo seat (ADR 0107): it queues no job, so no lane
+    """pilot-smokeball is SMD's demo seat (ADR 0107): it queues no task, so no kind
     tool registers, while its Smokeball reads and casework stay; it authors no
     destructive class, so there is no destructive line."""
     doc = seat("pilot-smokeball")
@@ -137,11 +137,11 @@ def test_the_demo_seat_loads_no_work_kind_and_keeps_its_smokeball_surface(seat):
 def test_a_seat_with_work_kinds_and_no_smokeball_loads_only_its_work_kinds(
     seat, monkeypatch, tmp_path
 ):
-    """A seat that authors lanes but not the Smokeball connector: exactly its
+    """A seat that authors kinds of work but not the Smokeball connector: exactly its
     authored lanes' tools, no casework, no Smokeball route, no destructive line.
     smd-staging was that seat until its decommission (2026-11-11); no live seat
     has the shape now, so it is derived from ap-staging with every Smokeball
-    connector removed, which keeps the lanes and drops only the connector."""
+    connector removed, which keeps the kinds of work and drops only the connector."""
     import yaml
 
     base = seat("ap-staging")

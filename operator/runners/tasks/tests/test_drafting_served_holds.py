@@ -1,7 +1,7 @@
 """Per-paper holds and the finder's evidence rules (``served_holds.py``, 2026-11-30).
 
 One paper the finder cannot settle is HELD for SMD (an SMD set with a plain
-reason) and the job drafts the rest; only a job whose every set is held stops.
+reason) and the task drafts the rest; only a task whose every set is held stops.
 Every name, number and date is invented; the read is injected (no model).
 """
 

@@ -1,6 +1,6 @@
-"""One rule for which lanes still run a child on the seat (``work_kind_proof.runs_on_seat``): the ``jobs``
-command a lane's child would run must be one this build registers. The seat's own drafting, demand and
-records runs went 2026-12-12 and its negotiation run 2026-12-14, so their jobs wait for the firm's
+"""One rule for which kinds still run a child on the seat (``work_kind_proof.runs_on_seat``): the ``jobs``
+command a kind's child would run must be one this build registers. The seat's own drafting, demand and
+records runs went 2026-12-12 and its negotiation run 2026-12-14, so their tasks wait for the firm's
 workspace, a proven key and a proof run included; litigation and a library setup still run here."""
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ def test_the_litigation_work_kind_still_runs_on_the_seat():
 
 
 def test_a_work_kind_that_says_it_runs_no_child_runs_none_whatever_its_command():
-    """The chronology lane's own flag still wins (``MedchronWorkKind.RUNS_ON_SEAT``)."""
+    """The chronology kind's own flag still wins (``MedchronWorkKind.RUNS_ON_SEAT``)."""
     work_kind = _work_kind(litigation_work_kind.litigation_runner_cmd(), RUNS_ON_SEAT=False)
     assert work_kind_proof.runs_on_seat(work_kind, {}) is False
 
@@ -66,14 +66,14 @@ def test_a_stand_in_runner_is_not_judged():
 
 
 def test_a_proof_run_refuses_a_task_whose_seat_command_is_gone(tmp_path):
-    """FALSIFIER: without the check, the proof would start ``jobs negotiate``, which no longer exists."""
+    """FALSIFIER: without the check, the proof would start ``tasks negotiate``, which no longer exists."""
     env = tmp_path / "envelope.json"
     env.write_text(json.dumps({"kind": "negotiation-watch"}))
     assert proof_run._runs_on_seat(_work_kind(negotiation_work_kind.negotiation_runner_cmd()), env) is False
     assert proof_run._runs_on_seat(_work_kind(litigation_work_kind.litigation_runner_cmd()), env) is True
 
 
-# -- a real request of a held kind, end to end through the lane's claim ----------------------------
+# -- a real request of a held kind, end to end through the kind's claim ----------------------------
 
 TASK = "01DEMAND0000000000000000AA"
 
@@ -119,8 +119,8 @@ def _authored(d, work_kinds, revoked):
 
 
 def test_a_request_of_a_kind_the_workspace_takes_waits_for_it_as_before(tmp_path, real_work_kind_gate):
-    """The route on main, unchanged: a closed kind (revoked, taken by the work runner) is not claimed, its
-    envelope stays in the queue where the workspace's take reads it, and its row carries the lane gate's
+    """The route on main, unchanged: a closed kind (revoked, taken by the workspace) is not claimed, its
+    envelope stays in the queue where the workspace's take reads it, and its row carries the kind gate's
     ``task_for_workspace`` note, the note every workspace pickup keys on."""
     from test_work_kind_proof import Client
 
@@ -135,8 +135,8 @@ def test_a_request_of_a_kind_the_workspace_takes_waits_for_it_as_before(tmp_path
 
 
 def test_a_proven_kind_with_no_seat_run_is_held_noted_and_never_started(tmp_path, real_work_kind_gate):
-    """FALSIFIER for the rule: proven, the same job was claimed and its child started; now it waits with the
-    same note, and the hold says nothing takes it rather than that the lane is unproven."""
+    """FALSIFIER for the rule: proven, the same task was claimed and its child started; now it waits with the
+    same note, and the hold says nothing takes it rather than that the kind of work is unproven."""
     from test_work_kind_proof import Client
 
     client = Client()
@@ -148,7 +148,7 @@ def test_a_proven_kind_with_no_seat_run_is_held_noted_and_never_started(tmp_path
     assert (d.queue / f"{TASK}.json").is_file() and not (d.tasks / TASK).exists()
     assert not (d.run_dir / "FILED").exists()
     [hold] = work_kind_proof.holds(d.run_dir)
-    assert "nothing on the seat or in the workspace takes this queued job" in hold["why"]
+    assert "nothing on the seat or in the workspace takes this queued task" in hold["why"]
 
 
 def test_the_verb_list_is_the_clis_own_tree():

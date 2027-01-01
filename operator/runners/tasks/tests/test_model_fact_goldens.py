@@ -2,9 +2,9 @@
 
 A model's facts (its output ceiling, whether it accepts a forced tool call,
 its price, whether a firm file may name it) live in several homes today
-(lanes review 2026-11-10, section 4, concept 22): ``demand.gapaudit.OUTPUT_MAX``
+(kinds of work review 2026-11-10, section 4, concept 22): ``demand.gapaudit.OUTPUT_MAX``
 (read by drafting too), ``medchron.config.NO_FORCED_TOOL_MODELS`` (read through
-the chronology validator), the rate cards and their two loaders, each lane's
+the chronology validator), the rate cards and their two loaders, each kind's
 firm validator, and model ids hard-coded in negotiation and litigation. Wave 2
 gives them one home. Before it does, this file records what every home answers
 for every id any of them names, by CALLING each home (never by reading its
@@ -61,7 +61,7 @@ def _loaders() -> dict[str, Callable[[Path], Any]]:
 
 
 def _fixture_firms(tmp: Path) -> dict[str, tuple[Callable[[Any], list[str]], dict[str, Any], list[tuple[str, ...]]]]:
-    """lane -> (its validator, the lane's fixture firm file as its test kit
+    """kind of work -> (its validator, the kind's fixture firm file as its test kit
     writes it, the model key paths it reads). Each fixture validates clean, so
     a problem a substituted id raises is that id's."""
     import yaml

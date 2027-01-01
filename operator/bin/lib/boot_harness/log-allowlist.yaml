@@ -10,8 +10,8 @@
 allow:
   - pattern: '\[entrypoint\] ERROR: the (demand|drafting|litigation|casefile|marketing|negotiation) firm inputs could not be fetched from the vault for boot-harness and this seat has no copy'
     reason: >-
-      Harness artifact: R2 is pointed at a dead loopback port, so every lane's firm-input
-      fetch fails, and the lane defers by design. Seen on the known-good calibration run
+      Harness artifact: R2 is pointed at a dead loopback port, so every kind's firm-input
+      fetch fails, and the kind of work defers by design. Seen on the known-good calibration run
       of rel-4cd01e8e-202610280041.
   - pattern: 'ERROR __main__ (spec_applier|skills_applier): (preference )?boot fetch failed .*http://127\.0\.0\.1:9/'
     reason: >-

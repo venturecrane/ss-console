@@ -6,7 +6,7 @@ complete set.
 
 ## The one message (DELIVER, outcome `notice`)
 
-Recipient and subject: the broker's (`reply_bind` with the job id; mode
+Recipient and subject: the broker's (`reply_bind` with the task id; mode
 `new_message`). The body is the notice's `message`, word for word, then:
 
 ```

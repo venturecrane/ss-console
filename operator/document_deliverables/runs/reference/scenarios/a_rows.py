@@ -79,7 +79,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="a_posting_handles",
-        title="At the 'handles' level the posting goes out at once, is read back, and the job finishes",
+        title="At the 'handles' level the posting goes out at once, is read back, and the task finishes",
         kind="posting",
         inputs={"entry": "spring notice"},
         expect=Expect(
@@ -91,7 +91,7 @@ ROWS: tuple[Scenario, ...] = (
     ),
     Scenario(
         id="a_allowance_limit",
-        title="The client's allowance, not the job's cap, is the limit hit; yes grants an override for this job only",
+        title="The client's allowance, not the task's cap, is the limit hit; yes grants an override for this task only",
         kind="paper",
         inputs=_TOPIC,
         allowance_micros=150_000,

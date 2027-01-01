@@ -1,8 +1,8 @@
 """On a seat that hands requests over, the seat's own email turn cannot make the document.
 
-The gap (2026-12-23). On a seat whose ``kind-proofs.yaml`` hands a firm person's job requests to the firm's
-workspace (:func:`shared.work_kind_proofs.hands_over_requests`), the request is handed over only when the model calls a
-lane's submit (``workspace_broker/task_intake.py``). Nothing stopped the same email turn from writing the document
+The gap (2026-12-23). On a seat whose ``kind-proofs.yaml`` hands a firm person's task requests to the firm's
+workspace (:func:`shared.work_kind_proofs.hands_over_requests`), the request is handed only when the model calls a
+kind's submit (``workspace_broker/task_intake.py``). Nothing stopped the same email turn from writing the document
 itself instead: ``render_docx_draft`` is registered on every seat and any drafting skill the seat enables tells the
 model to call it. The firm then got a document made outside the workspace, by a turn with none of its checks.
 
@@ -20,7 +20,7 @@ and SMD's own tools reach the connector), and every turn on a seat that does not
 
 Cost. ``pre_tool_call`` is in Hermes's fail-closed timeout set (``docs/hook-surface.md``), so nothing slow runs in
 it: a call with none of the arguments returns at once, and only one that carries one reads the switch, a local file
-on the seat's volume (``$SMD_KIND_PROOFS_DIR``/``kind-proofs.yaml``, the file every lane reader reads), and the
+on the seat's volume (``$SMD_KIND_PROOFS_DIR``/``kind-proofs.yaml``, the file every kind of work reader reads), and the
 turn's email id, an in-process register. No broker call, no network.
 """
 
@@ -39,7 +39,7 @@ DOCUMENT_ARGS: tuple[str, ...] = ("draft_markdown", "skeleton_markdown", "sheets
 
 REFUSAL = (
     "Nothing was made or filed. On this seat the firm's workspace makes documents, not this email's turn. Submit "
-    "this email's request with its lane's submit (drafting_task_submit for a litigation document; leave "
+    "this email's request with its kind's submit (drafting_task_submit for a litigation document; leave "
     "document_class out when none of its classes fits) and follow its answer. If no submit fits, "
     + silence.HAND_OVER
 )
@@ -75,7 +75,7 @@ def on_pre_tool_call(**kwargs: Any) -> dict[str, Any] | None:
     if not email_turn:
         return None
     logger.info(
-        "hermes-smd-tasks: refused %s, a document made in an email turn on a seat that hands over",
+        "hermes-smd-tasks: refused %s, a document made in an email turn on a seat that hands",
         tool_name,
     )
     return {"action": "block", "message": REFUSAL}

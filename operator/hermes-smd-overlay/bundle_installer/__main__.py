@@ -1,6 +1,6 @@
 """Boot CLI: ``python -I -m bundle_installer <name>`` (root, before the gateway starts).
 
-Run by ``entrypoint-bundles.sh`` only on a seat that authors a job lane
+Run by ``entrypoint-bundles.sh`` only on a seat that authors a kind of work
 (``shared/capabilities.py``). Prints ONE line on stdout when a verified bundle
 should be mounted::
 
@@ -9,7 +9,7 @@ should be mounted::
 and nothing when the image copy should run. The third field is for the boot
 log only (entrypoint-bundles.sh); the heartbeat reports the version alone. Every reason goes to stderr, where
 the boot log keeps it. Exit 0 in both cases: a bundle that cannot be adopted
-must never stop a boot, because the image's copy is a working job runner. Exit
+must never stop a boot, because the image's copy is a working runner. Exit
 2 is a usage fault (unknown bundle, not root).
 """
 

@@ -3,8 +3,8 @@ the no-starter gate, 2026-12-03; ``tasks/drafting/exemplar_gate.py``).
 
 A file the render would refuse is refused before anything is paid: SMD's
 starter pinned or accepted under the firm's name, an accepted file with no kept
-copy or of a contract the job cannot read, a ledger that cannot be read. The
-gate is asked again on a resume, a job past its manifest from an earlier
+copy or of a contract the task cannot read, a ledger that cannot be read. The
+gate is asked again on a resume, a task past its manifest from an earlier
 release is never reported at it, and a form set's revision asks it before its
 paid call. ``library_pick.refusal`` is the one rule both ask.
 
@@ -133,7 +133,7 @@ def test_the_gate_and_the_render_ask_one_rule(monkeypatch, tmp_path):
 # ---- 4. asked again on every attempt -------------------------------------------------------------
 
 
-# ---- 5. a job past its manifest from the release before the gate --------------------------------
+# ---- 5. a task past its manifest from the release before the gate --------------------------------
 
 
 # ---- 6. a form set's revision asks the gate before its paid call --------------------------------

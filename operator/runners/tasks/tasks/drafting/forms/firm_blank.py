@@ -326,7 +326,7 @@ def layout_of(blank: bytes, cat: Catalogue) -> dict[str, Any]:
         return blank_layout.layout(doc, "firm", printed_boxes(cat), labels_doc=labels, boxes_only=not fillable(cat))
 
 
-#: Copies already derived in this process, by what decides the answer (a job
+#: Copies already derived in this process, by what decides the answer (a task
 #: reads one stocked copy for its boxes, its caption and its blank).
 _DERIVED: dict[tuple[Any, ...], Derived] = {}
 _DERIVED_MAX = 64

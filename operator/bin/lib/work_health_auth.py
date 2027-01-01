@@ -14,7 +14,7 @@ at the seat's next restart, so it must be fixed the same day (ADR 0080
 amendment; until 2026-10-17 it read as could-not-run and paged nobody, review
 DS1). A check that could not run (venv missing, timeout, import error,
 network) is a "could not run" item carrying the error, never "dead". Failures
-seen only second-hand (a job's reason naming an auth error) are an item, not a
+seen only second-hand (a task's reason naming an auth error) are an item, not a
 page, because they cannot tell a refusal from a transport fault.
 
 The pre_run's decision bases (``operator/skills/connector-auth-check/pre_run.py``):
@@ -70,7 +70,7 @@ def evidence(rows: list[dict]) -> list[tuple[datetime, str, str]]:
             elif _AUTH_WORDS.search(str(md.get("error_type") or "")):
                 out.append((ts, SECONDHAND, f"{md.get('tool')} failed ({md.get('error_type')})"))
         elif (entry := task_entry(row)) and _AUTH_WORDS.search(str(md.get("reason") or "")):
-            out.append((ts, SECONDHAND, f"a {entry[0]} job failed on sign-in"))
+            out.append((ts, SECONDHAND, f"a {entry[0]} task failed on sign-in"))
     return out
 
 

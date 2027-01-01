@@ -1,7 +1,7 @@
 """``calread_free.py compare``: what a saved litigation list would say
 differently now that a model reads its calendar entries.
 
-It needs from the job's data dir ``final.json`` (the cases and the court
+It needs from the task's data dir ``final.json`` (the cases and the court
 papers' dates), ``calendar.json`` (the entries) and ``book-printout.json`` (the
 list's own day), and stops when one is missing. ``discovery_details.json`` and
 ``files/`` name some deponents; without them both sides go without, and it says so.

@@ -36,7 +36,7 @@ fly_region: lax # Phoenix-adjacent; Fly has no phx region
 # model, no escalation tier.
 model: claude-sonnet-5-5
 
-# One gateway, no lanes; two shared CPUs, the fleet floor (#3917). Memory is
+# One gateway, no kinds of work; two shared CPUs, the fleet floor (#3917). Memory is
 # twice the floor: SMD's three comparable seats (scott, brokery, captain-mark;
 # same gateway, mail and chat) measured 859 to 1,055 MB used of 1,970 while
 # IDLE on 2026-11-09, with no swap, so a working turn has under 1.1 GB before
@@ -90,7 +90,7 @@ personas:
         enabled: true
         settings:
           recipients: roster
-      # The role's second job: practice pitching against an authored buyer.
+      # The role's second task: practice pitching against an authored buyer.
       # Reached from product-guide on email, or chosen directly in chat.
       - name: pitch-practice
         version: pending

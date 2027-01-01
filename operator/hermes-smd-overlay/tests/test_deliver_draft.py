@@ -1,4 +1,4 @@
-"""The drafting lane's declared exit (ss ADR 0083, ss-console #2094).
+"""The drafting kind's declared exit (ss ADR 0083, ss-console #2094).
 
 What these tests pin, in priority order:
 

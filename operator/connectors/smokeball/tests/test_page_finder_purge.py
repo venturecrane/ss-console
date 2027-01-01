@@ -1,7 +1,7 @@
 """A matter's page index is purged where the seat keeps it, and the purge can be
 proved (gone means gone, CN1 of the 2026-12-04 code review).
 
-The records job, removed 2026-12-25, wrote the index to the jobs data dir's
+The records task, removed 2026-12-25, wrote the index to the tasks data dir's
 ``page-index``, and a seat that ran it still holds it. Until this fix the connector's default was the older
 ``/opt/data/smokeball-page-index``, so the documented purge, run from a console
 shell with no env, read an empty directory, printed "0 cached index(es)
