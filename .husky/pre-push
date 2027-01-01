@@ -1,3 +1,6 @@
+#!/bin/sh
+set -e
+
 # The gates that protect the PUBLIC remote, in seconds. A client token (the
 # scrub gate) or a seat secret (the customer.yaml detector) must never reach
 # GitHub, where CI would report it only after it is public. Everything else
@@ -34,14 +37,13 @@ fi
 # tests/hook-env-isolation.test.ts guards the test side.
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_OBJECT_DIRECTORY GIT_COMMON_DIR
 
-# A tree with no installed packages cannot run either gate (`npx` fetches a
-# vitest that cannot load the repo's config and dies on a stack trace), so it
-# is refused with one line that says why, not a pass and not a trace.
-if [ ! -x node_modules/.bin/vitest ]; then
-  echo "pre-push: refused, no node_modules in this tree, so the secret gates cannot run. Install or link node_modules and push again."
-  exit 1
-fi
-npx vitest run tests/medchron-scrub.test.ts tests/customer-yaml-secret-detector.test.ts
+# With no installed packages in reach neither gate can run, so the push is
+# refused with one line that says why, not a pass and not a trace. `--no-cache`:
+# without it vitest leaves a stub node_modules in a tree that borrows its
+# packages, and a later `ln -s` of the real one would land inside the stub.
+. ./.husky/tools.sh
+need_tool vitest
+vitest run --no-cache tests/medchron-scrub.test.ts tests/customer-yaml-secret-detector.test.ts
 
 # The size and sprawl limits, about four seconds. Over 30 days to 2026-11-18,
 # 10 of 24 failed CI rounds read were one of these tests, each found ten
@@ -61,5 +63,5 @@ for t in tests/operator-module-size.test.ts tests/sprawl-ratchet.test.ts tests/t
 done
 if [ -n "$limits" ]; then
   # shellcheck disable=SC2086 # the list is split on purpose
-  npx vitest run $limits
+  vitest run --no-cache $limits
 fi
