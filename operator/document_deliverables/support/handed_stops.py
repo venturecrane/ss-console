@@ -1,13 +1,13 @@
-"""Row g of the hand-over (docs/plans/document-deliverables/map.md), as one rule (12-14): a job the
+"""Row g of the handed request (docs/plans/document-deliverables/map.md), as one rule (12-14): a task the
 firm's workspace ran that ended on a content failure of its kind, and filed nothing, is handed to the workspace's
 general kind (``as_asked``) instead of mailing SMD.
 
-    python -m document_deliverables.support.handed_stops <job> <kind> <ending> --seat-app <app> --repo <checkout> --home <dir>
+    python -m document_deliverables.support.handed_stops <task> <kind> <ending> --seat-app <app> --repo <checkout> --home <dir>
 
-Run by bin/ops-workrunner-run on every ending it would end ``held`` with a code of the driver's own (the catch-all
-branch), before the claim is ended. Prints one line, ``HANDOVER <job> opened <code>`` when the seat opened (or
-already had open) the request's hand-over row, else ``HANDOVER <job> kept <class>``. ``opened`` ends the claim
-done ``handed_over:<code>``, never mailed; anything else ends held and is mailed to SMD as before, so a hand-over
+Run by bin/ops-coordinator-run on every ending it would end ``held`` with a code of the driver's own (the catch-all
+branch), before the claim is ended. Prints one line, ``HANDOVER <task> opened <code>`` when the seat opened (or
+already had open) the request's handed request row, else ``HANDOVER <task> kept <class>``. ``opened`` ends the claim
+done ``handed_over:<code>``, never mailed; anything else ends held and is mailed to SMD as before, so a handed request
 that cannot open still alarms.
 
 FAIL CLOSED, BY STRUCTURE. The ending is parsed before it is judged (:func:`classify`): ``<prefix>:<code>``
@@ -17,12 +17,12 @@ the runner itself declares: every ``REASON_CODES`` and ``RUNNER_STOP_CODES`` cod
 (:data:`RUNNER_CLASSES`, held to those tables by a test, so a new runner code cannot go unclassified), and each
 class is SMD's: a cost or allowance ending, an approval ending, a person's stop, a firm question, a row-state
 repair, machinery. A ``help_<stop>`` is then judged by the ONE RULE both sides call
-(``workspace_broker/stop_owners.py`` ``hands_over``): it hands over only when a kind declares that stop
+(``workspace_broker/stop_owners.py`` ``hands_over``): it hands only when a kind declares that stop
 ``owner = "workspace"`` (a content or work failure of the kind), with nothing filed. A stop declared ``smd`` (a
 safeguard, an ask only SMD decides) and a code this module cannot place are SMD's. The seat judges the stop once
 more with the same function before it opens a row.
 
-The seat job is left as it is: the claim is done, so it is never run again here, and the hand-over's own ending
+The seat task is left as it is: the claim is done, so it is never run again here, and the handed request's own ending
 (delivered, or could-not paged with a hand-work task) answers the request.
 """
 
@@ -40,7 +40,7 @@ from workspace_broker import stop_owners
 from workspace_broker.handed import filing_stage
 
 GENERAL = "as_asked"
-#: The one class that hands over: a stop a kind declares ``owner = "workspace"``.
+#: The one class that hands: a stop a kind declares ``owner = "workspace"``.
 KIND_STOP = "kind_stop"
 #: A stop a kind declares ``owner = "smd"``: a safeguard or an ask only SMD decides.
 SMD_STOP = "smd_stop"
@@ -66,7 +66,7 @@ RUNNER_CLASSES: dict[str, str] = {
     "usage_limit": "machinery",
 }
 #: The ``<prefix>:<code>`` endings the driver and the sittings write, by class. All SMD's (``could_not:`` is a
-#: hand-over's own ending and a recipe job's hand work, which leave their own task).
+#: handed request's own ending and a recipe task's hand work, which leave their own task).
 PREFIX_CLASSES: dict[str, str] = {
     "cost_limit": "cost",
     "waiting_allowance": "cost",
@@ -85,14 +85,14 @@ PREFIX_CLASSES: dict[str, str] = {
     "next_slot": "rerun",
     "could_not": "hand_work",
 }
-#: The driver's and the sittings' bare endings that name machinery (a full volume, a job read as another).
+#: The driver's and the sittings' bare endings that name machinery (a full volume, a task read as another).
 BARE_CLASSES: dict[str, str] = {"no_space": "machinery", "envelope_mismatch": "machinery"}
 #: The runner's states, longest first, so ``waiting_client_x`` is never read as ``waiting``.
 _STATES = tuple(sorted(states.STATES, key=len, reverse=True))
 
 
 def classify(ending: str) -> tuple[str, str]:
-    """(class, code) of an ending, read by its structure. Only :data:`KIND_STOP` hands over."""
+    """(class, code) of an ending, read by its structure. Only :data:`KIND_STOP` hands."""
     text = str(ending or "").strip().removeprefix("workrunner_")
     if not text:
         return "unknown", ""
@@ -116,7 +116,7 @@ def classify(ending: str) -> tuple[str, str]:
 
 
 def filed(home: Path) -> bool:
-    """Whether this job's home records a filing or a delivery: an unreadable receipt file counts as filed."""
+    """Whether this task's home records a filing or a delivery: an unreadable receipt file counts as filed."""
     if (home / "delivered.json").exists():
         return True
     receipts = home / "filed.json"
@@ -129,7 +129,8 @@ def filed(home: Path) -> bool:
 
 
 def route(seat: SeatCall, home: Path, kind: str, task_id: str, ending: str) -> str:
-    """``opened <code>`` when the seat has the request's hand-over row open for the workspace, else ``kept <why>``."""
+    """``opened <code>`` when the seat has the request's handed request row open for the workspace, else
+    ``kept <why>``."""
     if kind == GENERAL:
         return "kept general_kind"
     klass, code = classify(ending)

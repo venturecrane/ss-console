@@ -1,4 +1,4 @@
-"""``handed_correct``: SMD saved a corrected file over one a handed-over request delivered; the delivery says so.
+"""``handed_correct``: SMD saved a corrected file over one a handed request delivered; the delivery says so.
 
 Root only, called by ``tasks.handed_seat correct`` once it has read every file back from its matter at the new
 sha256. The delivery's own record (``handed_deliveries.files_json``) is corrected in place: the file's entry takes the
@@ -40,7 +40,7 @@ def _delivery(db_path: str, owed_id: Any) -> tuple[Any, list[dict[str, Any]]]:
     finally:
         conn.close()
     if row is None:
-        raise Refused("no_such_row", "there is no hand-over row with that id")
+        raise Refused("no_such_row", "there is no handed request row with that id")
     if row["closed_at"] is None or row["files_json"] is None:
         raise Refused("not_delivered", "the row has no delivery to correct")
     return row, json.loads(row["files_json"])

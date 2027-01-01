@@ -1,19 +1,19 @@
 """The reassignment's writes: each journaled before it is sent, and each read
 back until it shows, in a bounded loop.
 
-THE JOURNAL (``data/writes.jsonl``). The runner runs as the ``jobs`` uid
+THE JOURNAL (``data/writes.jsonl``). The runner runs as the ``tasks`` uid
 under the daemon, which the connector exempts from its per-write audit row
-(``smokeball_connector/write_record.py``) because the job's own rows record
-the job. A reassignment's effect is a hundred scattered writes, so "the job
-row names the job" is not enough: every write is appended here (intent before
+(``smokeball_connector/write_record.py``) because the task's own rows record
+the task. A reassignment's effect is a hundred scattered writes, so "the task
+row names the task" is not enough: every write is appended here (intent before
 the request, result after, flushed to disk), and the verdict carries the list
-(method, path, status) so the broker writes it onto the job's audit row
+(method, path, status) so the broker writes it onto the task's audit row
 (``litigation_task_record`` ``writes``). Nothing in it names a client: a method,
 ``/matters/<id>`` or ``/tasks/<id>``, a status, a digest of the body, and
 ``before``: the staff ids that were there (a matter's main and additional
 assisting staff with the open tasks that were the outgoing person's, a task's
 assignees and owner, an event's attendees), so a move can be put back from
-the audit row when the job's folder is gone.
+the audit row when the task's folder is gone.
 
 CONVERGENCE. Smokeball applies a write some seconds after it answers, and one
 task PUT on 2026-10-15 showed no change on two reads and then took. So one read
@@ -101,7 +101,7 @@ class Writer:
         try:
             self.client.request(method, path, json=body)
             status, ok = 200, True
-        except SeatPaused:  # never sent: no retry clears a pause, and the job goes on from here after resume
+        except SeatPaused:  # never sent: no retry clears a pause, and the task goes on from here after resume
             raise
         except Exception as exc:  # noqa: BLE001 - a refused write is journaled and retried, never raised mid-sweep
             status, ok = getattr(exc, "status", None), False

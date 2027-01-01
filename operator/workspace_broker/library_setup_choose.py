@@ -20,20 +20,20 @@ open, and checks and records what was read:
    nothing at all.
 
 Both calls make every check: the seat's switch (off, nothing is queued and the turn
-answers as today; one that cannot be read queues a dark job that holds for SMD); the
+answers as today; one that cannot be read queues a dark task that holds for SMD); the
 lists are the delivered ones whose request is in the same conversation as this
 reply, which the mailbox says and never the model; the sender is a Named
 Administrator and the person who asked; the list is the newest of its kind for that
 attorney (or the firm). The second also refuses a kind already chosen, and holds each answer to the list it was asked about, to a number on that list, and
 to lines that are in the email it was given.
 
-One ``accept`` job per kind chosen is queued (``mode: accept``, the chosen
+One ``accept`` task per kind chosen is queued (``mode: accept``, the chosen
 document's ids, the bytes' sha256 the hunt read and the contract the list named)
-for the drafting lane.
+for the drafting kind.
 
 ``library_setup_accept_submit`` and ``library_setup_accept_status`` (root only:
-the runner daemon). The made file's bytes arrive base64; the job row must be an
-``accept`` job that is running, and the bytes must hash to what the child
+the runner daemon). The made file's bytes arrive base64; the task row must be an
+``accept`` task that is running, and the bytes must hash to what the child
 filed. The run is spooled in the shape of
 ``establish_intake/library_accept.SUBMISSION_FIELDS`` beside the establishment
 runs (broker-written, so the intake's uid check passes), and its result is read
@@ -73,7 +73,7 @@ CONTRACTS = ("marked", "styles")
 SCOPE = "library_accept"
 #: The outcomes of a list a reply can answer.
 LIST_OUTCOMES = ("candidates", "none_found", "library")
-#: The endings of an accept job that made no file: the kind may be chosen again.
+#: The endings of an accept task that made no file: the kind may be chosen again.
 NOT_MADE = ("changed", "unusable", "not_a_form")
 
 
@@ -231,7 +231,7 @@ def _asked(db: SetupLedger, rows: dict[str, dict[str, Any]], closed: dict[str, W
 
 
 def _choice(entry: dict[str, Any], n: int) -> dict[str, Any] | None:
-    """The listed document ``n`` as the accept job takes it, or None when the list lacks what that needs."""
+    """The listed document ``n`` as the accept task takes it, or None when the list lacks what that needs."""
     c = entry["candidates"][n - 1]
     if not all(c.get(k) for k in ("file_id", "matter_id", "sha256", "saved_on")):
         return None
@@ -385,7 +385,7 @@ def submission(
 
 
 def _contract(request: dict[str, Any]) -> str:
-    """The made file's contract as the job made it; ``marked`` when a runner from
+    """The made file's contract as the task made it; ``marked`` when a runner from
     before contracts were named sends none. Anything else is refused."""
     value = request.get("contract") or CONTRACT
     if value not in CONTRACTS:
@@ -397,7 +397,7 @@ def accept_submit(store: Any, db: SetupLedger, request: dict[str, Any]) -> dict[
     """Root only: spool the made file's acceptance for the root writer."""
     row = db.read(str(request.get("task_id") or ""))
     if row is None or row.get("mode") != "accept" or row.get("state") != "running":
-        raise ValueError("library_setup_accept_submit names no running accept job")
+        raise ValueError("library_setup_accept_submit names no running accept task")
     if store is None:
         raise ValueError("the establishment spool is not configured on this broker")
     filed = _obj(request.get("filed"))
@@ -406,7 +406,7 @@ def accept_submit(store: Any, db: SetupLedger, request: dict[str, Any]) -> dict[
     except ValueError as exc:
         raise ValueError("data_b64 is not base64") from exc
     if not (filed.get("file_id") and filed.get("version")) or hashlib.sha256(data).hexdigest() != filed.get("sha256"):
-        raise ValueError("the made file's bytes are not the ones the job filed")
+        raise ValueError("the made file's bytes are not the ones the task filed")
     _contract(request)
     run_id = _ulid().lower()
     spool(store.runs_dir, run_id, submission(row, run_id, data, filed, request), data)
@@ -424,10 +424,10 @@ def _set_run(db: SetupLedger, task_id: str, run_id: str) -> None:
 
 
 def accept_status(store: Any, db: SetupLedger, request: dict[str, Any]) -> dict[str, Any]:
-    """Root only: the intake's answer for the job's run (one-shot, as every run's)."""
+    """Root only: the intake's answer for the task's run (one-shot, as every run's)."""
     row = db.read(str(request.get("task_id") or ""))
     if row is None or not row.get("run_id") or store is None:
-        raise ValueError("library_setup_accept_status names no spooled accept job")
+        raise ValueError("library_setup_accept_status names no spooled accept task")
     try:
         return store.status({"run_id": row["run_id"]})
     except (ValueError, OSError, sqlite3.Error) as exc:

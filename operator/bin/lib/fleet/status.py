@@ -2,8 +2,8 @@
 
 Per seat: ring, hold, image (and the release it is), overlay ref, skills
 version, bundles (what each bundle runs at: a version, "image" when the image's
-own copy runs, "-" when the seat reports none because it authors no lane), firm inputs (which
-version of each lane's firm configuration the seat runs, by the first 8 hex of
+own copy runs, "-" when the seat reports none because it authors no kind), firm inputs (which
+version of each kind's firm configuration the seat runs, by the first 8 hex of
 its vault ETag, and any published version the validator refused), config digest, tasks (running / queued / wakes pending), heartbeat age,
 the last rollout's state, DRIFT against the newest release that completed
 its last ring, and whether the identifier-gate rollback lever is set. NULL means
@@ -66,7 +66,7 @@ def firm_inputs_doc(raw: str | None) -> dict[str, Any] | None:
 
 
 def firm_inputs_cell(raw: str | None) -> str:
-    """``records=1a2b3c4d``, with ``(refused badbadba)`` on a lane the validator refused."""
+    """``records=1a2b3c4d``, with ``(refused badbadba)`` on a kind of work the validator refused."""
     if raw is None:
         return "-"
     doc = firm_inputs_doc(raw)

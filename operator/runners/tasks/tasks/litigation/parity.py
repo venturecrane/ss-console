@@ -4,7 +4,7 @@ A value that changed is EXPLAINED when the change cites a document: either a
 pass overturned it and named the source, or the new value's own source is a
 file that is new or changed on the matter since the last run. A value that
 changed with neither (the same papers, a different answer; or a value that
-simply vanished) is UNEXPLAINED, and an unexplained divergence holds the job:
+simply vanished) is UNEXPLAINED, and an unexplained divergence holds the task:
 a person decides which read is right before the firm sees either.
 
 One divergence is explained by the calendar alone: a next court date that

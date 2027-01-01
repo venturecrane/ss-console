@@ -1,4 +1,4 @@
-"""`jobs litigate <task_dir>` for the 12-section discovery breakdown
+"""`tasks litigate <task_dir>` for the 12-section discovery breakdown
 (``report: "discovery12"``): the status run's inventory, fetch, extract, text
 cache, caps and filing, with its own plan, reads, gates and files.
 
@@ -12,12 +12,12 @@ cache, caps and filing, with its own plan, reads, gates and files.
   single-shot requests through the Batch API at half price (``batch.py``):
   each case's papers in chunks, every request answered by one forced tool
   call. Before each batch is submitted its projected cost at the batch rate
-  is checked against the job's cap and the month's budget; the ledger meters
+  is checked against the task's cap and the month's budget; the ledger meters
   every row at the batch rate it was billed.
 * **gates** hold the report while any date lacks a source on the matter or is
   not in its cited document's text, or any case could not be read.
 * **book** builds the workbook and the print-out PDF: every case's court
-  dates (the papers' values from the lane's state, the calendar read now),
+  dates (the papers' values from the kind's state, the calendar read now),
   its defendants, and the twelve sections, every date naming its paper.
 * **screen** and **parity** do nothing here; **report** saves each freshly
   read case for the next list (``carry.py``): a case whose read inputs and
@@ -95,7 +95,7 @@ class Discovery12Run(LitigationRun):
 
     def _before_batch(self, stage: str, items: int, chars: int) -> None:
         """A batch is one commitment: its projected cost at the batch rate,
-        against the job's cap and the month's budget, before it is submitted."""
+        against the task's cap and the month's budget, before it is submitted."""
         role = next(r for r, s in batch.STAGES.items() if s == stage)
         rate = self.pricing.rate_for(getattr(self, "_model_override", None) or self.firm.model(role))
         projected = batch.project_usd(rate, chars, items, self.pricing.batch_multiplier)
@@ -203,7 +203,7 @@ class Discovery12Run(LitigationRun):
             if str(err or "").strip() == REFUSAL:
                 # The doorway already asked once more (llm.py batch_call's retry
                 # round): refused twice, the case is DECLINED, printed for a hand
-                # check, and never holds every other case (2026-10-30 job).
+                # check, and never holds every other case (2026-10-30 task).
                 dump(self._mfile(mid, passes.UNREAD), {"stage": role, "reason": DECLINED_REASON, "declined": True})
                 return True
             dump(self._mfile(mid, passes.UNREAD), {"stage": role, "reason": f"read_error (batch): {str(err)[:200]}"})
@@ -441,7 +441,7 @@ class Discovery12Run(LitigationRun):
         return self.data / "out" / name
 
     def _status_values(self, finals: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Each case as the status list holds it (the lane's state), with its
+        """Each case as the status list holds it (the kind's state), with its
         twelve sections attached, and the calendar's court dates merged."""
         out = []
         for f in finals:
@@ -532,7 +532,7 @@ class Discovery12Run(LitigationRun):
 
     def _report(self) -> None:
         """After the files are filed and read back (a proof, a hold or a held
-        review never gets here): save each case read in THIS job, so the next
+        review never gets here): save each case read in THIS task, so the next
         list reuses it until its inputs change. Declined and unread cases are
         not saved; they are read again."""
         keys = self._json("d12-keys.json") if (self.data / "d12-keys.json").is_file() else {}
@@ -543,7 +543,7 @@ class Discovery12Run(LitigationRun):
             fresh = not f.get("reused") and mid in keys and not f.get("declined")
             if fresh and (f.get("read") or f.get("nothing_to_read")):
                 prior = manifest.load_prior(self.state, mid)
-                note = f"delivered job {self.task.task_id}"
+                note = f"delivered task {self.task.task_id}"
                 parts = reuse.chunks_of(self, mid, self._method())
                 rec = carry.record(keys[mid], f, hits.get(mid), self.task.task_id, note, merged.get(mid), prior, parts)
                 carry.save(self.state, mid, rec)
@@ -553,7 +553,7 @@ class Discovery12Run(LitigationRun):
         """Every per-chunk result on disk, listed in ``data/d12-results.json``
         (case id -> pass -> files, relative to ``data``) so a later list can
         reuse them: discovery12 has no incremental carry, and nothing in the
-        lane prunes a job dir. Returns the verdict's counts per pass."""
+        kind of work prunes a task dir. Returns the verdict's counts per pass."""
         listing: dict[str, dict[str, list[str]]] = {}
         counts = {f"d12_{p}_chunks": 0 for p in batch.PASSES}
         root = self.data / "m"
@@ -605,7 +605,7 @@ class Discovery12Run(LitigationRun):
                 )
             self._stage(name, getattr(self, f"_{name}"))
             if name == "inventory" and not self._matters():
-                raise LitigationHold("scope_empty: no open litigation matters are in this job's scope")
+                raise LitigationHold("scope_empty: no open litigation matters are in this task's scope")
         keep = ("name", "size", "sha256", "file_id")
         both = ((ROLE, self._json("filed.json")), (PRINTOUT_ROLE, self._json("filed-printout.json")))
         return Verdict(

@@ -66,7 +66,7 @@ class _Seat:
         conn.close()
 
     def check(self, after: timedelta) -> list[str]:
-        """The gate's tick, ``after`` from now: the emails handed over by then."""
+        """The gate's tick, ``after`` from now: the emails handed by then."""
         rc.send_due_cards(
             slug="acme",
             key="k",
@@ -104,7 +104,7 @@ def test_a_turn_that_ends_with_nothing_said_is_handed_over_in_a_minute_or_two(se
 
 @pytest.mark.parametrize("tool", ["terminal", "smokeball_upload_file", "read_file"])
 def test_a_turn_still_at_work_is_never_handed_over_however_long(seat, monkeypatch, tool) -> None:
-    """2026-12-29: a turn filing papers for 56 minutes was handed over at 30, and the same filing begun twice."""
+    """2026-12-29: a turn filing papers for 56 minutes was handed at 30, and the same filing begun twice."""
     seat.mail("m1")
     for minute in range(0, 75, 5):
         seat.acts("m1", minute, monkeypatch, tool)
@@ -235,7 +235,7 @@ def test_a_turn_at_work_beside_the_workspace_keeps_its_open_mark_fresh(
     seat, monkeypatch, ended
 ) -> None:
     """The workspace's one reply waits on the turn's note for half an hour from that mark. FALSIFIER: it is made
-    once, at the hand-over, and the reply goes out while the turn is still filing."""
+    once, as it is handed, and the reply goes out while the turn is still filing."""
     told: list[tuple[str, str]] = []
     monkeypatch.setattr(
         whole_email._WORKER, "submit", lambda _f, verb, ref: told.append((verb, ref))

@@ -1,5 +1,5 @@
-"""Proven delivery's shared instruments: the read-back every lane files through
-(``proof/readback.py``) and the code checks every lane's review runs
+"""Proven delivery's shared instruments: the read-back every kind files through
+(``proof/readback.py``) and the code checks every kind's review runs
 (``proof/checks.py``).
 
 Each test is a falsifier: a planted defect is caught (a file never listed, a
@@ -120,6 +120,9 @@ def test_a_future_date_is_named():
         "Counted by code from the record.",
         "As drafted by the model, the total is final.",
         "Per the job's rule, this page is omitted.",
+        "The job's run ended before page 9.",
+        "Omitted by a job rule.",
+        "Two visits were read under the job.",
     ],
 )
 def test_system_vocabulary_in_firm_facing_text_is_caught(planted):
@@ -132,6 +135,14 @@ def test_system_vocabulary_in_firm_facing_text_is_caught(planted):
         "Responding party answers as required by Code of Civil Procedure section 2030.050.",
         "The vehicle was the model year 2019 sedan; the make and the model of the vehicle are not disputed.",
         "Plaintiff could not perform the job's physical duties for six weeks.",
+        # The firm's own tasks. FALSIFIER: add "task" beside "job" in ``checks._SYSTEM``.
+        "The records task you assigned to Maria is done.",
+        "The deadline is set under the task list.",
+        "The task's budget was approved by the property manager.",
+        "A task rule posted in the shop required two people on the ladder.",
+        "Plaintiff could not perform the task's lifting component, or any task above the shoulder.",
+        "He worked under the task order and was loaned to the task force.",
+        "The task was assigned by his supervisor; the task ruled out was the overhead one.",
     ],
 )
 def test_a_firms_own_english_is_not_system_vocabulary(clean):

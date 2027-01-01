@@ -1,9 +1,9 @@
-"""A stopped litigation job pages SMD once and the firm is told nothing
+"""A stopped litigation task pages SMD once and the firm is told nothing
 (Captain, 2026-11-06: "we should know. the firm should not."; tasks/task_notes.py).
 
 THE RULES, each with the mutation that breaks it:
 
-1. A held or failed list raises ONE ``task_stopped`` alert naming the job, its
+1. A held or failed list raises ONE ``task_stopped`` alert naming the task, its
    state, its class and its reason, and saying the requester was not told; the
    daemon never asks the broker to send (no ``task_note_send``). Mutation: drop
    the ``task_notes.tell`` call in ``LitigationWorkKind._report`` and nothing pages.
@@ -36,7 +36,7 @@ print(json.dumps({"verdict": "held", "stage": "reassign", "cents": 0, "matters_t
 
 
 class RowClient(ll.FakeClient):
-    """The litigation lane's fake broker, with the ledger keeping each recorded
+    """The litigation kind's fake broker, with the ledger keeping each recorded
     state and reason (``task_notes.tell`` reads them back)."""
 
     def __init__(self) -> None:

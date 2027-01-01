@@ -21,7 +21,7 @@ thread; this thread waits on a clock it owns. Two limits:
 On either, the stream is closed (best effort, so the worker unblocks at its
 next byte) and `CallDeadlineError` is raised. The doorway retries it up to its
 attempt count and, past that, raises it out of the stage, which is the
-ordinary failure path: the job ends failed and pages instead of hanging.
+ordinary failure path: the task ends failed and pages instead of hanging.
 
 The deadline and the doorway's network-retry budget are two separate clocks
 (2026-10-14). A hung call can take the whole deadline, so a blown deadline is

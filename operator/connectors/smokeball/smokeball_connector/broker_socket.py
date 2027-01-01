@@ -1,7 +1,7 @@
 """The broker's Unix socket: one newline-framed JSON request, one reply. One client.
 
 Every process that talks to the workspace broker (the gateway and its plugins,
-the job runner, the Smokeball connector, the broker's own CLIs, each skill's
+the task runner, the Smokeball connector, the broker's own CLIs, each skill's
 pre_run.py, the operator tools) used to open the socket, frame the request and
 read the reply with its own copy of the same dozen lines. This module is the one
 home for that; each process carries a byte-identical copy, stamped by

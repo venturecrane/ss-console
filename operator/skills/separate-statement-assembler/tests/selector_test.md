@@ -33,7 +33,7 @@ attorney. That mechanical assembly is this skill's sole job.
 
 The near-neighbor risk is `opposing-response-deficiency-review` (both touch
 requests-and-responses in a compel context) and `motion-package-assembler` (both are
-assemblers in the motions lane). The line: this skill produces the **CRC 3.1345
+assemblers among the motions skills). The line: this skill produces the **CRC 3.1345
 separate statement specifically** — a mechanical request-next-to-response table with
 the reasons-to-compel cell left blank for the attorney. It authors **no** legal
 judgment (that is the deficiency-review assist) and it is **not** the full motion

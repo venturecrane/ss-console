@@ -1,4 +1,4 @@
-"""Synthetic fixtures for the drafting job: a firm-inputs directory written to
+"""Synthetic fixtures for the drafting task: a firm-inputs directory written to
 ``drafting-firm.yaml``'s schema, an envelope, a seat with matter fields and a
 caption record, and a scripted model.
 
@@ -321,7 +321,7 @@ class ScriptedClient(_DemandClient):
         """``caption``: the successive answers to the caption read (the last
         one repeats); by default the complaint's caption as JSON. ``review``:
         the pre-delivery review's answer. ``drafts``: per-set composes, keyed
-        by the set label the job's instruction names ("draft ONLY the <label>
+        by the set label the task's instruction names ("draft ONLY the <label>
         set"); a compose naming none gets ``draft``."""
         super().__init__(draft=draft, **kw)
         self.caption = list(caption or [CAPTION_JSON])

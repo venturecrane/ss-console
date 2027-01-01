@@ -258,7 +258,7 @@ describe('a change to a check gets its own review line', () => {
   })
 })
 
-describe("a change to a lane prints that lane's open miss causes", () => {
+describe("a change to a kind of work prints that kind's open miss causes", () => {
   const SLUG = 'drafting--discovery_response--stop--find--served_none--none_found'
   const JOB = '01KTJ0BX0000000000000000A1'
   const REPORT = [

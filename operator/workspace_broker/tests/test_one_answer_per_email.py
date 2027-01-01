@@ -100,18 +100,18 @@ def test_this_emails_answer_or_one_nobody_can_place_stops_it(seat, case) -> None
 
 
 def test_a_task_that_ends_after_the_workspace_answered_sends_no_second_answer(tmp_path, monkeypatch) -> None:
-    """The Operator's turn queued a litigation status job, the request was handed over meanwhile, and the
-    workspace's reply went out before the job ended."""
+    """The Operator's turn queued a litigation status task, the request was handed meanwhile, and the
+    workspace's reply went out before the task ended."""
     monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.NO_REPLY}))
     seat = _Seat(tmp_path, LIT_YAML)
     seat.workspace_replies()
     assert len(seat.box.replies()) == 1
-    seat.box.sent.clear()  # the job ends later: nothing in the thread is newer than its finish
+    seat.box.sent.clear()  # the task ends later: nothing in the thread is newer than its finish
     task = T._litigation_task(tmp_path, ["running", "delivered"])
     with pytest.raises(Exception, match="already answered by the workspace"):
         T._send(seat.broker, {"kind": "litigation_task", "task_id": task})
     assert len(seat.box.replies()) == 1
-    # Not quietly: the job's wake is not closed as answered, so its refused reply pages SMD
+    # Not quietly: the task's wake is not closed as answered, so its refused reply pages SMD
     # (``job_reply_undelivered``, or the reply watch), and what it filed stays on its ledger.
     assert hand_reply.thread_status(seat.broker, "litigation_task", task) == {"checked": True, "answered": ""}
     asked = {"action": "delivery_reply_status", "kind": "litigation_task", "task_id": task}
@@ -120,7 +120,7 @@ def test_a_task_that_ends_after_the_workspace_answered_sends_no_second_answer(tm
 
 @pytest.mark.parametrize("why", ["request", "could_not_reply"])
 def test_an_email_that_asked_for_two_things_gets_both_answers(tmp_path, monkeypatch, why) -> None:
-    """The memo it asked for went to the workspace; the litigation list it asked for ran as its own job."""
+    """The memo it asked for went to the workspace; the litigation list it asked for ran as its own task."""
     monkeypatch.setattr(handed, "switched_on", lambda: frozenset({handed.REQUEST, handed.COULD_NOT_REPLY}))
     box = FakeMailbox()
     broker = T._broker(tmp_path, box, LIT_YAML)
@@ -136,7 +136,7 @@ def test_an_email_that_asked_for_two_things_gets_both_answers(tmp_path, monkeypa
     conn.close()
     handed_return.deliver(db, None, row, "answer", [], [], message="The memo part.")
     broker.handle({"action": "task_note_send", "kind": "handed_task", "task_id": row}, peer_pid=1, peer_uid=0)
-    box.sent.clear()  # the job ends later: nothing in the thread is newer than its finish
+    box.sent.clear()  # the task ends later: nothing in the thread is newer than its finish
     task = T._litigation_task(tmp_path, ["running", "delivered"])
     T._send(broker, {"kind": "litigation_task", "task_id": task})
     assert len(box.replies()) == 2

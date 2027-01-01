@@ -2,7 +2,7 @@
 
 One ``MESSAGE`` line per message, oldest first: its id, time, sender, who sent it (``ours``: this mailbox, by the
 Operator or by hand; ``theirs``; ``unknown`` when the seat does not say), then its marks: ``queued-as-its-own-request``
-for one the Operator took as a request of its own (its own job answers it, unless that job came back to this
+for one the Operator took as a request of its own (its own task answers it, unless that task came back to this
 conversation: :func:`ours_to_answer`), and for one of ours which email it answered. What each mark means is printed
 after the lines (tool_says ``after_thread``)."""
 
@@ -23,7 +23,7 @@ def _ref(value: Any) -> str:
 
 def ours_to_answer(seat: SeatCall, home: Path, msgs: list[dict[str, Any]]) -> set[str]:
     """The queued emails that are this lead's all the same: the request of another open row of the conversation (a
-    job that came back to the workspace, its task here and its conversation the same), read from the seat only when
+    task that came back to the workspace, its task here and its conversation the same), read from the seat only when
     one is queued."""
     from document_deliverables.support.handed_task import CONVERSATION
     from document_deliverables.support.row_tools import own_task

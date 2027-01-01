@@ -500,7 +500,7 @@ def test_a_matter_guid_after_the_word_matter_is_one_hit_with_the_matter_remedy()
 
 
 # ---------------------------------------------------------------------------
-# system_vocabulary: a job's delivery reply (2026-11-03)
+# system_vocabulary: a task's delivery reply (2026-11-03)
 # ---------------------------------------------------------------------------
 
 
@@ -540,6 +540,19 @@ def test_a_task_reply_naming_our_work_is_refused(body: str) -> None:
         "His job was full time, and the job site was in Mesa.",
         "She lost the job after the collision.",
         "The job held by the plaintiff paid hourly.",
+        # "Task" is the firm's own everyday word: its Smokeball tasks, a worker's duties, a court's or an
+        # agency's. FALSIFIER: add "task" beside "job" in _SYSTEM_VOCAB.
+        "The negotiation task is due Friday.",
+        "The records task you assigned to Maria is done.",
+        "The brief is listed under the task list.",
+        "The requests ask for documents identifying the task ID for each repair.",
+        "The drafting task was closed by your paralegal on Monday.",
+        "That task found its way onto the wrong matter.",
+        "The demand task is overdue, and the task's notes name the adjuster.",
+        "The litigation task for the site inspection is still open.",
+        "Each task listed in the job description requires lifting.",
+        "The deputy was assigned to the task force under the task order.",
+        "What kind of work did he do before the collision?",
         "The job's physical demands are not in the record.",
         "He was injured on the job.",
         "The defendant entered the lane without signaling.",
@@ -547,13 +560,24 @@ def test_a_task_reply_naming_our_work_is_refused(body: str) -> None:
         "The model year of the vehicle is 2019.",
         "The railing was not required by code.",
         "In the long run the lien may be reduced.",
-        # The firm's own name for the seat, as a held job's fixed wording uses it.
+        # The firm's own name for the seat, as a held task's fixed wording uses it.
         "Nothing new has been put in the firm's Operator Library.",
         "The mediation brief is filed. His reports were searched, and the source for this is the complaint.",
     ],
 )
 def test_ordinary_words_in_a_task_reply_pass(body: str) -> None:
     assert not _vocab(body)
+
+
+def test_our_own_task_id_is_refused_whatever_it_is_called() -> None:
+    """What no person writes, our 26-character id, is the internal-id rule's on every reply, "task" or not.
+    FALSIFIER: drop ``_ULID`` from the internal-id rule."""
+    for said in (
+        "The task id is 01M7ABCDEFGHJKMNPQRSTVWXYZ.",
+        "It is filed, 01M7ABCDEFGHJKMNPQRSTVWXYZ.",
+    ):
+        for surface in (oc.STAFF_SEND, oc.EXTERNAL_REPLY):
+            assert "internal_id" in [v.rule for v in oc.check(said, surface, task_reply=True)]
 
 
 def test_the_rule_runs_only_on_a_task_reply() -> None:

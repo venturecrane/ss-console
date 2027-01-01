@@ -1,4 +1,4 @@
-"""The seat's half of a hand-over while the client has the Operator paused: the workspace is told, nothing new is begun,
+"""The seat's half of a handed request while the client has the Operator paused: the workspace is told, nothing new is begun,
 and no email goes out until they resume.
 
 Names from the plan: the codes ``seat_paused`` and ``seat_stop_unread``. The word the builder conforms to: ``row`` still

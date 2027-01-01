@@ -97,7 +97,7 @@ _lane_proofs_remove() {
 kind_proofs_publish() {
   local slug="$1" file="$2" work="$3" key
   if [[ ! "$slug" =~ ^[a-z0-9][a-z0-9-]{0,38}[a-z0-9]$ ]]; then
-    echo "refusing to publish lane proofs for suspicious slug: ${slug}" >&2
+    echo "refusing to publish kind proofs for suspicious slug: ${slug}" >&2
     return 1
   fi
   key="$(kind_proofs_key "$slug")"

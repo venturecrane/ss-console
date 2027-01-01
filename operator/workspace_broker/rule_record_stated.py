@@ -30,7 +30,7 @@ hands the answer over with the rule; the rest wait for the sweeper. The same wor
 
 A no says two things. ``technical``: the write failed, and SMD is paged. ``to_smd``: nothing failed, but the rule is
 not one the seat records, so it goes to SMD to record by hand. With neither, it is not theirs to state or not their
-words. Nobody is ever written to about something learned, or about a rule handed over ``after_reply``: the asker says
+words. Nobody is ever written to about something learned, or about a rule handed ``after_reply``: the asker says
 that the reply to its email has gone, so there is no reply left for the sentence.
 """
 

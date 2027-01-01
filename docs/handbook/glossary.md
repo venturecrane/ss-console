@@ -101,7 +101,7 @@ Definitions are short on purpose - one to three sentences each. Where a term car
 
 **NEW KIND OF ASK / proof run.** The older route for a kind of work a seat has never done: the seat holds the task and emails team@ "NEW KIND OF ASK", an agent does the whole task on the client's real matter with nothing saved or sent, and you read the result before it runs for real. It now applies only to the few kinds still done on the seat itself. A request handed to the client's ops workspace never waits on a proof run, whatever kind it is (`docs/runbooks/operator/work-kind-proof.md`).
 
-**held task.** A task that stopped before delivering, because a check failed or it could not go on. SMD is told once, with the reason, and an agent finishes it or explains. For a request in the ops workspace, SMD is told by a page and a note in the workspace's inbox; for work still done the older way, by the "[SMD Ops] Finisher held" email ([Client Ops Workspaces](/admin/playbook/ops-machine)).
+**held task.** A task that stopped before delivering, because a check failed or it could not go on. SMD is told once, with the reason, and an agent finishes it or explains. For a request in the ops workspace, SMD is told by a page and a note in the workspace's inbox; for work still done the older way, by the "[SMD Ops] Coordinator held" email ([Client Ops Workspaces](/admin/playbook/ops-machine)).
 
 **staged send.** A message SMD needs a client's seat to send with exact words and files SMD made. The Captain approves the words, recipient and files, and an agent sends it through the seat's own safety checks and record (`docs/runbooks/operator/staged-send.md`).
 

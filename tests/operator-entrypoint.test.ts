@@ -181,18 +181,18 @@ describe('Operator customer Machine entrypoint — ADR 0085 establishment spool 
  * ss#2614 (routine 11): the chronology runner daemon. Same invariants as the
  * appliers — forked while still root, under an import-gated respawn loop, and
  * loud when it is not launched — plus the tree it depends on: a root-owned
- * queue the broker uid can write, a root-only jobs dir, both reached through a
+ * queue the broker uid can write, a root-only tasks dir, both reached through a
  * bind mount (the /opt/data mid-boot chmod severs a child dir's group
  * traverse, the audit-ledger lesson), the queue path carried into the broker's
  * env -i allowlist, and the firm config fetched from the vault fail-static.
  */
 describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
-  it('converges the queue and jobs dirs with explicit owners and modes, then binds them', () => {
+  it('converges the queue and tasks dirs with explicit owners and modes, then binds them', () => {
     expect(BOOT_CODE).toMatch(
       /install -d -o root -g workspace-broker -m 0770 "\$\{TASKS_DATA_DIR\}\/queue"/
     )
     expect(BOOT_CODE).toMatch(
-      // 0710 group jobs: the driver child traverses to its own task dir but
+      // 0710 group tasks: the driver child traverses to its own task dir but
       // cannot list or open siblings (live-caught 2026-08-31 at 0700).
       /install -d -o root -g tasks -m 0710 "\$\{TASKS_DATA_DIR\}\/tasks"/
     )
@@ -226,7 +226,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     }
     expect(BOOT_CODE).toMatch(/chown root:tasks "\$\{MEDCHRON_FIRM_CONFIG\}"/)
     expect(BOOT_CODE).toMatch(/chmod 0640 "\$\{MEDCHRON_FIRM_CONFIG\}"/)
-    expect(BOOT_CODE).toMatch(/the chronology runner will refuse jobs/)
+    expect(BOOT_CODE).toMatch(/the chronology runner will refuse tasks/)
   })
 
   // 2026-09-04: the classifier's controls and the ICD tables are INSTALL-level
@@ -234,7 +234,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
   // entrypoint seeds them from the vault on every boot, fail-static like the
   // firm config, into a root-owned tree the tasks uid can read and not
   // write. Boot smoke asserts the result on the seat; this pins the shape.
-  it('seeds the medchron controls tree from the vault on every boot, root-owned and jobs-readable, without a FATAL arm', () => {
+  it('seeds the medchron controls tree from the vault on every boot, root-owned and tasks-readable, without a FATAL arm', () => {
     expect(BOOT_CODE).toMatch(/MEDCHRON_CONTROLS_DIR="\$\{TASKS_DATA_DIR\}\/controls"/)
     expect(BOOT_CODE).toMatch(
       /aws s3 cp[\s\S]*?--recursive[\s\S]*?"s3:\/\/\$\{R2_BUCKET_CONFIG\}\/vaults\/\$\{CUSTOMER_SLUG\}\/medchron-controls\/"/
@@ -247,7 +247,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     expect(BOOT_CODE).toMatch(/chown -R root:tasks "\$\{MEDCHRON_CONTROLS_DIR\}"/)
     expect(BOOT_CODE).toMatch(/find "\$\{MEDCHRON_CONTROLS_DIR\}" -type d -exec chmod 0750 \{\} \+/)
     expect(BOOT_CODE).toMatch(/find "\$\{MEDCHRON_CONTROLS_DIR\}" -type f -exec chmod 0640 \{\} \+/)
-    expect(BOOT_CODE).toMatch(/the chronology runner will refuse the classify stage of every job/)
+    expect(BOOT_CODE).toMatch(/the chronology runner will refuse the classify stage of every task/)
     // Seeded AFTER the data dir is established (inside entrypoint-work-kinds.sh) and
     // BEFORE the daemon forks (the entrypoint sources the fragment before it).
     const seedIdx = KINDS_CODE.indexOf('medchron-controls/')
@@ -282,7 +282,7 @@ describe('entrypoint.sh: the chronology runner daemon (ss#2614)', () => {
     const hermesExec = ENTRYPOINT_CODE.search(/^smd_supervise$/m)
     expect(launchIdx).toBeGreaterThan(-1)
     expect(launchIdx < hermesExec, 'the daemon must be forked while still root').toBe(true)
-    expect(ENTRYPOINT_CODE).toMatch(/Root jobs daemon NOT launched/)
+    expect(ENTRYPOINT_CODE).toMatch(/Root tasks daemon NOT launched/)
   })
 
   // machine.lane_memory_mb (2026-10-13): the authored caps reach the daemon as
@@ -564,7 +564,7 @@ describe('Operator customer Machine entrypoint — gateway liveness supervisor (
 })
 
 /**
- * ADR 0100 W3: the jobs bundle. A seat that authors a kind of work installs the
+ * ADR 0100 W3: the tasks bundle. A seat that authors a kind of work installs the
  * published bundle (overlay bundle_installer) and bind-mounts it over
  * /opt/tasks and /opt/connectors/smokeball BEFORE anything runs either: the
  * kind-of-work fragments (each checks its inputs with /opt/tasks's python), the
@@ -573,7 +573,7 @@ describe('Operator customer Machine entrypoint — gateway liveness supervisor (
  * with mount/setpriv stubbed, so it proves what is called in each case rather
  * than that the source contains certain words.
  */
-describe('entrypoint: the jobs bundle mount (ADR 0100 W3)', () => {
+describe('entrypoint: the tasks bundle mount (ADR 0100 W3)', () => {
   const BUNDLES_PATH = resolve('operator/templates/entrypoint-bundles.sh')
   const BUNDLES_CODE = readFileSync(BUNDLES_PATH, 'utf8')
     .split('\n')
@@ -674,7 +674,7 @@ SMD_BUNDLE_TARGET_ROOT="${dir}/root"
   it('a seat that authors no kind of work runs no installer, mounts nothing and reports no bundle', () => {
     const r = runFragment({ kinds: ' ', out: 'v1' })
     expect(r.calls).not.toMatch(/^(installer|mount|setpriv) /m)
-    expect(r.calls).toMatch(/authors no job lane/)
+    expect(r.calls).toMatch(/authors no kind of work/)
     expect(r.state).toBeNull()
   })
 
@@ -682,7 +682,7 @@ SMD_BUNDLE_TARGET_ROOT="${dir}/root"
     const r = runFragment({ kinds: 'medchron', out: 'none' })
     expect(r.calls).toMatch(/installer -I -m bundle_installer jobs/)
     expect(r.calls).not.toMatch(/^mount /m)
-    expect(r.calls).toMatch(/JOBS BUNDLE NOT MOUNTED/)
+    expect(r.calls).toMatch(/TASKS BUNDLE NOT MOUNTED/)
     expect(r.state).toBe('image\n')
   })
 
@@ -707,7 +707,7 @@ SMD_BUNDLE_TARGET_ROOT="${dir}/root"
   it('a failed second mount unmounts the first: the image copy runs whole', () => {
     const r = runFragment({ kinds: 'medchron', out: 'v1', failMountOf: 'smokeball' })
     expect(r.calls).toMatch(/umount \S+\/opt\/tasks/)
-    expect(r.calls).toMatch(/JOBS BUNDLE NOT MOUNTED/)
+    expect(r.calls).toMatch(/TASKS BUNDLE NOT MOUNTED/)
     expect(r.state).toBe('image\n')
   })
 
@@ -752,7 +752,7 @@ SMD_AUTHORED_KINDS=records SMD_BUNDLE_STATE_DIR="${dir}/state" SMD_BUNDLE_PYTHON
     const log = readFileSync(calls, 'utf8')
     expect(log).toMatch(/mount --bind \S+\/v1\/tasks /)
     expect(log).toContain(
-      'jobs bundle 202611040101-aaaaaaaa (layout 2, via layout-latest) mounted over /opt/tasks'
+      'tasks bundle 202611040101-aaaaaaaa (layout 2, via layout-latest) mounted over /opt/tasks'
     )
     expect(readFileSync(join(dir, 'state', 'jobs'), 'utf8')).toBe('202611040101-aaaaaaaa\n')
   })

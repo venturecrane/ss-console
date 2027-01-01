@@ -1,9 +1,9 @@
-"""What a litigation job ends with: the coded reason, the exceptions that carry
-it, and the verdict the lane reads.
+"""What a litigation task ends with: the coded reason, the exceptions that carry
+it, and the verdict the kind of work reads.
 
 * ``held``: a PERSON must decide before the firm sees a list (a gate refused
   what the reads produced, an unexplained divergence from the last list, the
-  filing folder is not ours to write). Final for this job; nothing filed.
+  filing folder is not ours to write). Final for this task; nothing filed.
 * ``failed``: OUR machinery (a limit, a read that did not finish, a fetch a
   retry can fix, a short read-back). Resumable; SMD is alerted. Since
   2026-10-13 two failures page SMD by their own code: ``review_held`` (the
@@ -15,7 +15,7 @@ A delivered verdict carries the ``proof`` block the daemon requires
 the review's status (``code_only``: code checks, no model) and spend.
 
 The verdict is ONE JSON object, the only line on stdout, and the same JSON in
-``verdict.json`` (the lane prefers the file). Exit 0 delivered, 1 held,
+``verdict.json`` (the kind of work prefers the file). Exit 0 delivered, 1 held,
 2 failed.
 """
 
@@ -65,7 +65,7 @@ REASON_CODES = (
     # read after every retry, or carried no tags list at all (ours).
     "staff_tags_unlisted",
     # 2026-10-24: the billing cycle's included status lists are used, or the
-    # authored cap cannot be read. Written by the lane before the child starts
+    # authored cap cannot be read. Written by the kind of work before the child starts
     # (``litigation_work_kind.LitigationWorkKind._allowance_hold``); nothing was spent.
     "list_allowance",
     # 2026-11-22: a model request too large for its model, never sent and never
@@ -108,7 +108,7 @@ class Verdict:
 
     def to_json(self) -> str:
         """The interface's verdict. ``reason`` rides only when the run did not
-        deliver (the lane records it on the ledger row, never on the wake)."""
+        deliver (the kind records it on the ledger row, never on the wake)."""
         d: dict[str, Any] = {
             "verdict": self.verdict,
             "stage": self.stage,

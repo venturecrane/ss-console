@@ -3,7 +3,7 @@ name: litigation-status
 description: >-
   Hands on the firm's litigation status list. An administrator's request (every open
   case in litigation, the asker's own files, one attorney's, one paralegal's, or a
-  paralegal's files on named attorneys' cases) goes to the litigation job, which reads
+  paralegal's files on named attorneys' cases) goes to the litigation task, which reads
   each matter's court papers and discovery, cites the document behind every value, flags
   what is missing, and files one status workbook in the firm's own library matter. The
   same request may instead ask for the deadlines report and/or the statute report (no
@@ -71,7 +71,7 @@ litigation, and the Operator reads the papers and builds it, each value naming t
 document it came from, gaps flagged with the reason.
 
 **This skill never reads a matter in the turn.** The turn submits the request, and the
-work is done outside it (the litigation job): the open litigation matters are listed,
+work is done outside it (the litigation task): the open litigation matters are listed,
 only the files that changed since the last list are read again, every value is verified
 against its source document, and the workbook is filed in the firm's own library matter,
 folder "Litigation Status", and read back. A turn that tried this inline would read a
@@ -157,7 +157,7 @@ refuses it and you say it is not set up yet. Submit it exactly as above, with
 that breakdown itself; "we don't need the discovery breakdown, just the status list" is
 the status list. Its wake says `Kind: litigation. Report: discovery
 breakdown.`; word the delivered reply as for the status list, naming the one file
-exactly as the job row names it. When the wake's `Declined by the reading service
+exactly as the task row names it. When the wake's `Declined by the reading service
 (marked for a hand check): N.` line has N above zero, add one sentence with that count
 only: "N files were marked for a hand check in the print-out because the reading service
 declined them." Never name the files or matters; they are marked on their own pages.
@@ -269,14 +269,14 @@ for this seat.
 **When the broker words this reply.** If `reply_bind` returned `fixed_wording`, or the status read returned `reply_text` or `reply_texts`, the reply's whole body is that text, word for word (one of them, when there are several): no greeting, no sign-off, no sentence of your own, no changed word. The broker enforces this: the send refuses any other words, sends nothing, keeps the one reply unspent and quotes the text to send. Who hears, when to send nothing and when to stop stay as this section says; only its composing rules give way. If none of those keys came back, the broker has not worded this reply: compose it exactly as the rest of this section says.
 
 The task's first line is "Run the litigation-status skill's DELIVER mode for litigation
-job <id>." followed by `Kind:`, `Trigger:` (`request` or `scheduled`), `Outcome:`,
+task <id>." followed by `Kind:`, `Trigger:` (`request` or `scheduled`), `Outcome:`,
 `Matters:` (the total, the count re-read this run, the count of new flags), `Folder
 id:`, `Files:` (the workbook's size, never a file name) and `Requested by:`. The wake is
-a pointer; the job's own record is the fact.
+a pointer; the task's own record is the fact.
 
 A deadlines report's wake says `Kind: litigation. Report: deadlines.` and carries
 `Counts:` (named integers), `Folder:` and `Files:` (the file names, composed by code
-from a date and the job's suffix) in place of the `Matters:` line. Everything below
+from a date and the task's suffix) in place of the `Matters:` line. Everything below
 holds for it, with the message worded as in **Delivered: the deadlines report**.
 
 A staff reassignment's wake says `Kind: litigation. Report: reassign.` and carries
@@ -290,24 +290,24 @@ change on read-back`; `none` when there are none), `Nothing to move for:` and
 `Unresolved:`. Everything below holds for it, with the message worded as in
 **delivered, a staff reassignment**.
 
-A staff reassignment has two of these jobs: the first only makes the list, and code
+A staff reassignment has two of these tasks: the first only makes the list, and code
 sends the list and its one question, so no wake asks you to; the second runs after the
 yes, and its wake is the one described here.
 
-**First, the outcome decides who hears.** **A failed, held or waiting litigation job:
+**First, the outcome decides who hears.** **A failed, held or waiting litigation task:
 the firm is told nothing, by you or by code** . SMD is already paged for it. Send the
 client NOTHING: no reply, no bind, no message to anyone at the firm. Call
-`litigation_task_status` with the `job_id` once (for a failed job that call is what raises SMD's shortfall
-alert, naming the job and its reason) and end the turn. The firm hears only on
+`litigation_task_status` with the `job_id` once (for a failed task that call is what raises SMD's shortfall
+alert, naming the task and its reason) and end the turn. The firm hears only on
 `delivered`; the broker refuses a binding for a failed (`job_failed`), held (`job_held`)
-or waiting (`not_ended`) job in any case.
+or waiting (`not_ended`) task in any case.
 
 1. **Bind first, for either trigger.** Call `reply_bind` with ONLY `job_id` = the id in
    the wake's first line. Never pass `internet_message_id` or `graph_message_id`. The
    broker answers with the one person this message can reach:
-   - a **requested** job (`Trigger: request.`): the broker finds the requester's
+   - a **requested** task (`Trigger: request.`): the broker finds the requester's
      original email; the message is a reply in that thread, never a new message.
-   - a **scheduled** job (`Trigger: scheduled.`) has no request email, so the broker
+   - a **scheduled** task (`Trigger: scheduled.`) has no request email, so the broker
      answers mode `new_message` with the recipient and the subject already set. Use
      them as given; the subject is not yours to write.
      **If the bind is refused, send NOTHING to anyone.** Not the responsible attorney,
@@ -318,14 +318,14 @@ or waiting (`not_ended`) job in any case.
    `matters_total`, `matters_reread`, `flags_new` and `file` (the workbook's name and
    size as read back). Report what the record shows, not what the wake says.
 3. **Send once** with `create_draft` addressed to the bound person only; the seat sends
-   it after the reply checks (in the thread for a requested job, as the one new email
+   it after the reply checks (in the thread for a requested task, as the one new email
    for a scheduled one). Read the record (step 2) first. **The message carries COUNTS
    ONLY, never a matter fact.** No matter number, no client or party name, no date from
    a court paper, no attorney's caseload, no flag's content. Those live in the workbook,
    filed in the firm's library, and the email is the pointer to it:
    - **delivered**: the litigation status list is filed in the firm's Operator Library,
-     folder "Litigation Status", as the file named exactly as the job row names it
-     (when the job row's `files` also lists a `per_case_workbook`, add that the same
+     folder "Litigation Status", as the file named exactly as the task row names it
+     (when the task row's `files` also lists a `per_case_workbook`, add that the same
      list, one sheet per case for printing, is filed beside it, named exactly as that
      row names it; when it also lists a `printout_pdf`, add that a printable PDF of
      every case's court dates, with the source of each date, is filed beside it, named
@@ -336,7 +336,7 @@ or waiting (`not_ended`) job in any case.
      has been sent to anyone outside the firm.
    - **delivered, the deadlines report** (`Report: deadlines.`): say the reports are
      filed in the firm's Operator Library, folder `<Folder>`, naming each file exactly
-     as the wake's `Files:` line names it (the job row's `file` is the first of them),
+     as the wake's `Files:` line names it (the task row's `file` is the first of them),
      and give these counts from the wake's `Counts:` line, each only when it is above
      zero, with EXACTLY these labels (a shortened label reads as a different measure):
      "Open and Pending matters read" (`matters_read`), "In litigation" (`litigation`),
@@ -367,7 +367,7 @@ or waiting (`not_ended`) job in any case.
    - **held**: nothing is sent (above).
    - In every message, never ask the firm to resubmit, repeat, narrow, split or change
      its request, never tell it to send anything to SMD or offer SMD as a route, and
-     never mention a gate, a token, a limit, a cap, a cost, a dollar figure or a job id,
+     never mention a gate, a token, a limit, a cap, a cost, a dollar figure or a task id,
      and never describe the work as a job, a run, a pipeline, a model or a lane (the
      seat holds a reply that names the job).
 4. **Stop.** The one message is the whole of this mode. No second message, no follow-up,
@@ -400,7 +400,7 @@ is the person the broker binds.
 
 ## Escalation
 
-A held or failed job is SMD's: it reaches SMD through the page raised with its technical
+A held or failed task is SMD's: it reaches SMD through the page raised with its technical
 reason, never through the firm, and the firm hears nothing. Fail closed in every case.
 
 ## Delivery channels + refusal fallback (law seat rule)
@@ -419,7 +419,7 @@ If the message is held by a content gate: do not retry the same content and do n
 the work. Redraft once, keeping the counts and where the list is filed, and stripping
 only the flagged content. If refused twice, send the minimal factual note.
 
-Never state that the list is filed unless the job row says delivered.
+Never state that the list is filed unless the task row says delivered.
 
 ## How to Run
 

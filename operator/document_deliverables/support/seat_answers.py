@@ -1,4 +1,4 @@
-"""The calls that carry the firm's answer to a job's one fixed question from the seat (mixed into seat_calls
+"""The calls that carry the firm's answer to a task's one fixed question from the seat (mixed into seat_calls
 ``RealSeat``).
 
 Each is root's ``python -m tasks.handed_seat`` on the seat (runners/tasks/tasks/handed_seat.py), one broker
@@ -11,7 +11,7 @@ verb of workspace_broker/firm_answer.py, with the broker's socket named from the
   offset, each piece giving the whole file's size and sha256, and the joined bytes are checked against that sha256
   before anything is written. An older seat refuses it ``file_too_large``, as before; the lead is told either code.
 
-Both only read the seat. Ids and codes in the log; the text and the bytes reach only this job's home.
+Both only read the seat. Ids and codes in the log; the text and the bytes reach only this task's home.
 """
 
 from __future__ import annotations

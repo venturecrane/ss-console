@@ -92,7 +92,7 @@ assert_bundle_key() {
 SEQ="$(cd "$REPO_ROOT" && operator/bin/fleet commit-seq --sha "$AFTER")"
 [[ "$SEQ" =~ ^[1-9][0-9]*$ ]] || { echo "::error::fleet commit-seq answered ${SEQ}, not a commit number"; exit 1; }
 
-# ---------- each lane's fingerprint, from this merge's tree ----------
+# ---------- each kind's fingerprint, from this merge's tree ----------
 mkdir -p "${work}/out"
 python3 "${REPO_ROOT}/operator/bin/lib/work_kind_fingerprints.py" --repo "$REPO_ROOT" --out "${work}/out/kind-fingerprints.json"
 

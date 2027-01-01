@@ -1,6 +1,6 @@
-"""A litigation job's envelope: what the broker resolves a request to, checked, and the job file it becomes.
+"""A litigation task's envelope: what the broker resolves a request to, checked, and the task file it becomes.
 
-THE QUEUE FILE (``<queue>/<job_id>.json``) is the runner's input, exactly::
+THE QUEUE FILE (``<queue>/<task_id>.json``) is the runner's input, exactly::
 
     {"kind": "litigation", "job_id", "trigger", "requester", "message_ref",
      "request_text", "scope", "file_to_matter_id", "file_to_matter_number",
@@ -104,7 +104,7 @@ def key_of(env: dict[str, Any]) -> str:
 
 
 def queue_record(env: dict[str, Any], task_id: str) -> dict[str, Any]:
-    """The runner's job file, from a validated envelope. Exactly these keys."""
+    """The runner's task file, from a validated envelope. Exactly these keys."""
     return {"kind": KIND, "task_id": task_id, **env}
 
 

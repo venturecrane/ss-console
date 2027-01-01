@@ -1,25 +1,25 @@
-"""Agent-facing tools for the drafting job (a litigation document a firm
+"""Agent-facing tools for the drafting task (a litigation document a firm
 administrator asks the Operator for, drafted in the firm's authored house
 style; ss-console drafting_verbs.py).
 
-The demand job's shape exactly (demand.py), for five document classes.
+The demand task's shape exactly (demand.py), for five document classes.
 
 WHO ASKED IS NEVER THE MODEL'S TO SAY. ``requested_by``, ``request_ref`` and
 ``request_text`` are filled HERE from the turn's verified inbound origin, the
 same way demand.py fills them; the tool schema has no field for any of them.
 A turn no email opened submits nothing: a draft is always person-initiated.
 
-The broker then checks the rest (the lane enabled on the seat, the class
+The broker then checks the rest (the kind of work enabled on the seat, the class
 switched on for the firm, the allowance, the requester on scope.admins, the
 filing target, no unfinished draft of that class on the matter) and answers
-with a job id, or a refusal carrying a closed ``code``.
+with a task id, or a refusal carrying a closed ``code``.
 
 WHAT THE FIRM IS TOLD IS CODE'S, NEVER THE MODEL'S (2026-11-19). The submit
 answers with ``say``, one fixed sentence the reply is, word for word; the
 reply relay refuses any other body
 (``hermes-smd-reply/relay_checks.turn_say``). Until then an accepted submit
 answered ``message: "Drafting job <id> is queued on this Machine..."``, and the
-model relayed mechanics, or promised what the job would do. The sentences:
+model relayed mechanics, or promised what the task would do. The sentences:
 
 * accepted, a fresh draft: :func:`acknowledgment` (the matter number is the one
   the broker validated and echoed);
@@ -28,7 +28,7 @@ model relayed mechanics, or promised what the job would do. The sentences:
 * the same email already started this kind of draft: the acknowledgment on the
   same matter; on another matter (nothing is queued for it, since the email
   and the kind are the ledger's key) nothing is said and the email is handed
-  over (``shared.silence.HAND_OVER``): the firm is never asked to send a matter
+  (``shared.silence.HAND_OVER``): the firm is never asked to send a matter
   in its own email (2026-12-03);
 * refused on SMD's side (owner's ruling, 2026-11-19: our failure is not the
   attorney's problem, and he is not told of it): the NORMAL acknowledgment, but
@@ -38,8 +38,8 @@ model relayed mechanics, or promised what the job would do. The sentences:
   closes it). Otherwise, and whenever the broker did not answer or the refusal
   is the overlay's own, ``say: "none"`` with ``instruction`` and ``forbid``:
   nothing is said about this request, the relay refuses a reply that mentions
-  it anyway, and the email is handed over unanswered (``silence.HAND_OVER``).
-* an addition (``drafting_task_add_to_request``) to a draft whose job has
+  it anyway, and the email is handed unanswered (``silence.HAND_OVER``).
+* an addition (``drafting_task_add_to_request``) to a draft whose task has
   failed or was stopped (owner's ruling, 2026-11-20): the same rule. The
   revise sentence only when the broker answered ``smd_told: true`` (it
   recorded the addition as work SMD owes, ``drafting_addition``), else
@@ -49,7 +49,7 @@ model relayed mechanics, or promised what the job would do. The sentences:
   ``drafting_filed.py``): revised, or held for SMD's hand with nothing said,
   and carried to any draft of the same class still running on the matter.
 
-No job id reaches the model from these tools; the id stays in the logs and the
+No task id reaches the model from these tools; the id stays in the logs and the
 broker's rows.
 """
 
@@ -89,7 +89,7 @@ DOCUMENT_CLASSES = (
 
 
 #: The class whose request may carry the attorney's OWN documents: sets of
-#: discovery he drafted himself, for the job to place in the court's caption on
+#: discovery he drafted himself, for the task to place in the court's caption on
 #: the firm's paper (ss-console drafting/place.py).
 ATTACHMENT_CLASSES = ("discovery_set",)
 #: ss-console workspace_broker/drafting_attachments.py: the broker's socket
@@ -107,7 +107,7 @@ def _request_attachments(origin: Any) -> tuple[list[dict[str, str]], str]:
     Read by the message id of the turn's VERIFIED origin, never an id or a
     file the model names: the documents are the request's, exactly as the
     words are. A Microsoft 365 seat only (A&P's transport); another seat
-    carries none and the job drafts as before."""
+    carries none and the task drafts as before."""
     if email_adapter.email_adapter() != email_adapter.ADAPTER_MSGRAPH:
         return [], ""
     try:
@@ -183,13 +183,13 @@ FIRM_SAY = {
 }
 #: The overlay's own limits on a request's Word documents (the broker's socket
 #: takes one line of at most 1 MiB): the firm is never asked to send the
-#: request again (2026-12-03); the email is handed over (``silence.HAND_OVER``).
+#: request again (2026-12-03); the email is handed (``silence.HAND_OVER``).
 HAND_OVER_CODES = frozenset({"too_many_attachments", "attachments_too_large"})
 #: The same request email already queued a draft of this kind (ss-console
 #: ``drafting_verbs.REFUSAL_DUPLICATE_CODE``, keyed on the email and the class,
 #: never the matter). On the same matter it is the same request, answered with
 #: the acknowledgment; on another matter nothing was queued for it, and the
-#: email is handed over (``silence.HAND_OVER``).
+#: email is handed (``silence.HAND_OVER``).
 DUPLICATE_CODE = "already_queued"
 #: The relay's "no fixed sentence for this point" say (``shared.turn_says.SAY_NONE``).
 SAY_NONE = "none"
@@ -288,7 +288,7 @@ def _refused_say(code: str, klass: str, number: str, *, smd_told: bool = False) 
 def _nothing_said(klass: str, number: str, *, held: bool) -> dict[str, Any]:
     """What goes with a ``none``: nothing is said about this request, and the relay
     refuses a reply that mentions it anyway (``forbid``). ``held``: someone has it
-    on record, so the rest of the email is answered; else the email is handed over."""
+    on record, so the rest of the email is answered; else the email is handed."""
     instruction = NONE_INSTRUCTION if held else HAND_OVER_INSTRUCTION
     return {"instruction": instruction, "forbid": _forbid(klass, number)}
 
@@ -323,7 +323,7 @@ def _say(result: str, resp: dict[str, Any]) -> str:
             "from the person who asked for it."
         )
     # Another thread's draft, and every other addition not carried: the email is
-    # handed over, never handed back to the firm (2026-12-03).
+    # handed, never handed back to the firm (2026-12-03).
     return SAY_NONE
 
 
@@ -358,9 +358,9 @@ def _added_result(result: str, resp: dict[str, Any]) -> str:
 def _add_to_request(
     origin: Any, task_id: str, *, about_filed: bool = False, then: Any = None
 ) -> str:
-    """The verified email's own words, by code, to the job they are about. The
+    """The verified email's own words, by code, to the task they are about. The
     words and the thread come from the seat's request index row for this email;
-    the model names at most which job, and the broker checks that.
+    the model names at most which task, and the broker checks that.
     ``about_filed``: the email is about documents already filed on the matter
     (``drafting_filed``). ``then(added, resp)``: what the answer becomes after."""
     try:
@@ -415,7 +415,7 @@ def drafting_task_add_to_request(args: dict[str, Any], session_id: str = "", **_
 
 
 def _task_of(task_id: str) -> dict[str, Any] | None:
-    """The broker's status row for a job, or None when it cannot be read."""
+    """The broker's status row for a task, or None when it cannot be read."""
     if not task_id:
         return None
     try:
@@ -428,9 +428,9 @@ def _task_of(task_id: str) -> dict[str, Any] | None:
 
 def _duplicate(resp: dict[str, Any], klass: str, number: str) -> str:
     """The same email already queued a draft of this kind. On the same matter it
-    is the same request: the sentence true for that job (a revision, or a draft
+    is the same request: the sentence true for that task (a revision, or a draft
     already filed or on hold). On another matter nothing was queued: the
-    email is handed over, never a request to send it again."""
+    email is handed, never a request to send it again."""
     queued = _number(resp.get("queued_matter_number"))
     if queued != number:
         return _refused_say("second_matter", klass, number)
@@ -501,7 +501,7 @@ def _not_accepted(origin: Any, resp: dict[str, Any], klass: str, number: str, ca
     if resp.get("underway") and resp.get("task_id") and carry:
         # This email collided with a draft still running: it is about that
         # draft, and the reply must say whether its words got there. The
-        # job's id stays here; the model is never handed it.
+        # task's id stays here; the model is never handed it.
         return json.dumps(
             {
                 "accepted": False,
@@ -566,7 +566,7 @@ def _submit(origin: Any, args: dict[str, Any], *, carry: bool = True) -> str:
     )
     revising = resp.get("mode") == "revise"
     queued_class = str(resp.get("document_class") or klass)
-    # The matter the broker validated the job on, never only the model's word.
+    # The matter the broker validated the task on, never only the model's word.
     resolved = _number(resp.get("matter_number")) or number
     if resolved != number:
         logger.warning("drafting_task_submit: the broker echoed another matter number; saying its")
@@ -586,16 +586,16 @@ def drafting_task_status(args: dict[str, Any], **_: Any) -> str:
     task = resp.get("job")
     out: dict[str, Any] = {"job": task}
     if isinstance(task, dict) and task.get("state") == "failed":
-        # A failed drafting job is SMD's to resolve, never the client's. This
+        # A failed drafting task is SMD's to resolve, never the client's. This
         # shape is what the audit plugin records as a shortfall (code
         # drafting_job_failed), which raises SMD's shortfall alert; the client
-        # is told nothing (the broker refuses the reply for a failed job).
+        # is told nothing (the broker refuses the reply for a failed task).
         out.update(
             {
                 "status": "refused",
                 "reason": "drafting_job_failed",
                 "message": (
-                    "This drafting job failed on SMD's side and SMD has been alerted. Send the "
+                    "This drafting task failed on SMD's side and SMD has been alerted. Send the "
                     "client nothing and end the turn."
                 ),
             }
@@ -618,7 +618,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
     "drafting_task_submit": (
         "Queue a litigation draft on a matter (one of the documents document_class lists) for the "
         "Named Administrator whose email opened "
-        "this turn. Never draft in the turn: this queues a job that drafts on the Machine's runner "
+        "this turn. Never draft in the turn: this queues a task that drafts on the Machine's runner "
         "and files the document in the matter. Resolve the matter first. Who asked, the email's id "
         "and the request's words are taken from the email itself, never from you. A reply asking "
         "for changes to a draft already filed is submitted the SAME way, with the same class: the "
@@ -650,18 +650,19 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         drafting_task_submit,
     ),
     "drafting_task_add_to_request": (
-        "The email that opened this turn adds to or changes what a drafting job still running was asked "
-        "to do: carry its words to that job. Pass only the job's id; the words, the sender and the thread "
+        "The email that opened this turn adds to or changes what a drafting task still running was asked "
+        "to do: carry its words to that task. Pass only the task's id; the words, the sender and the thread "
         "are taken from the email itself, never from you. It answers with `result`, and `say` is what the "
-        "reply states, as given. `applied` is the only result that means the words reached the job.",
+        "reply states, as given. `applied` is the only result that means the words reached the task.",
         _schema(
-            {"task_id": {"type": "string", "description": "The running drafting job."}}, ["task_id"]
+            {"task_id": {"type": "string", "description": "The running drafting task."}},
+            ["task_id"],
         ),
         drafting_task_add_to_request,
     ),
     "drafting_task_status": (
-        "A drafting job by id (state, document class, delivery folder, filed file roles), or the last twenty. "
-        "A job's id is for your tool calls only: never write it in a reply (the seat refuses a reply "
+        "A drafting task by id (state, document class, delivery folder, filed file roles), or the last twenty. "
+        "A task's id is for your tool calls only: never write it in a reply (the seat refuses a reply "
         "that carries one).",
         _schema({"task_id": STRING}),
         drafting_task_status,
@@ -670,12 +671,12 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
         "The firm's drafting allowance for the current billing cycle: authored, used, remaining "
         "(a count of drafts), and which document classes are switched on."
         " overage 'proceed' (with past_allowance) means work past the allowance is billed as agreed and never "
-        "stops or delays a request: submit the job, never an operations request.",
+        "stops or delays a request: submit the task, never an operations request.",
         _schema(
             {
                 "include_recent_tasks": {
                     "type": "boolean",
-                    "description": "Also list the last twenty drafting jobs with their states.",
+                    "description": "Also list the last twenty drafting tasks with their states.",
                 }
             }
         ),
@@ -684,7 +685,7 @@ TOOLS: dict[str, tuple[str, dict[str, Any], Any]] = {
 }
 
 
-#: On a seat that hands a firm person's job requests to its workspace (``work_kind_proofs.hands_over_requests``), the
+#: On a seat that hands a firm person's task requests to its workspace (``work_kind_proofs.hands_over_requests``), the
 #: submit takes a drafting ask naming none of the listed documents too: the class is optional, and the model is told
 #: to leave it out when none fits. Everywhere else the tool is :data:`TOOLS`' entry, as before 2026-12-23.
 CLASS_LESS_NOTE = (

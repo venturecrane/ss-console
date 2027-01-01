@@ -1,12 +1,12 @@
-"""A firm's Word file as text: the two forms the jobs lanes read with.
+"""A firm's Word file as text: the two forms the kinds of work read with.
 
-They are two DECLARED forms, not one reader, because each lane's later stages
+They are two DECLARED forms, not one reader, because each kind's later stages
 were written against its own (``policy``'s ``word`` column; wave 5 keeps both
 byte for byte; one reader in document order is a later, reviewed step):
 
 * ``paragraphs-then-rows`` (:func:`docx_text`): every paragraph, blank ones
   included, then each table row as its cells joined with `` | ``, from the
-  file's bytes. The litigation lane and the negotiation watch (an email's
+  file's bytes. The litigation kind of work and the negotiation watch (an email's
   Word attachment included).
 * ``nonblank-paragraphs-then-stripped-rows`` (:func:`record_docx_text`): the
   paragraphs that carry text, then each table row with its cells stripped,

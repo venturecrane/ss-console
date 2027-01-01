@@ -88,7 +88,7 @@ def test_an_unreadable_running_workspace_is_a_gap_never_an_all_clear(tmp_path: P
 
 
 def test_a_full_workspace_is_new_once_then_still_open(tmp_path: Path) -> None:
-    """Deduped like a stuck or failed job: one stable key per workspace."""
+    """Deduped like a stuck or failed task: one stable key per workspace."""
     repo, cache = _repo(tmp_path), tmp_path / "cache.json"
     first, _ = disk.items(repo, NOW, cache, _runner(pct=90))
     new, _still, state = mail.split_new(first, None, None, NOW)

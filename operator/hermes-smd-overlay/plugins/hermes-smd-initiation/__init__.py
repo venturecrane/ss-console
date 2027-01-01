@@ -533,7 +533,7 @@ _HELP_SIGNALS_DESCRIPTION = (
     "platform has normally consumed it before you could call this. The result "
     "carries no names, addresses, message text or matter numbers, and you must "
     "not add any. Scope review is for the scheduled help review only: counts of "
-    "repeat asks, held and failed jobs and noted struggles for the last week, "
+    "repeat asks, held and failed tasks and noted struggles for the last week, "
     "which kinds are actionable, and the current tip emphasis."
 )
 
@@ -610,7 +610,7 @@ def _help_signals_handler(
 # ``not_in_guide`` and the person hears nothing about it until it is answered. SMD
 # learns of it from the broker's record (``help_guide.not_in_guide_answer``,
 # ``shared.smd_owed``): the hourly triage lists it until SMD closes it. Without
-# that record the whole email is handed over unanswered.
+# that record the whole email is handed unanswered.
 
 
 def _help_note_handler(args: dict[str, Any] | None = None, session_id: Any = "", **_: Any) -> str:

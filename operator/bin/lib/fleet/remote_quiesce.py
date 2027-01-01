@@ -6,10 +6,10 @@ expiry) or "clear" (remove it, only if this fleet run wrote it, or, with
 ARGS["prefix"], if any fleet run wrote it; a marker the seat's own supervisor
 wrote is never removed from here).
 
-The marker is the contract the runner lanes honor (WS3): a root-owned
+The marker is the contract the runner kinds of work honor (WS3): a root-owned
 /run/smd-tasks/quiesce {"until": epoch, "by", "reason"[, "drain"]}; while it exists and
-``until`` is in the future, no lane claims new work. An expired marker is
-ignored by the lanes, so a laptop that dies mid-rollout never starves a queue
+``until`` is in the future, no kind of work claims new work. An expired marker is
+ignored by the kinds of work, so a laptop that dies mid-rollout never starves a queue
 for longer than the expiry. Written atomically (temp + rename), 0644 root:root.
 """
 
@@ -19,7 +19,7 @@ import time
 
 RUN = "/run/smd-tasks"
 # This ships from the newest tooling to EVERY seat, one on an earlier release included. That seat has the
-# same tree under an earlier name only, and reading this name alone there would find no lane at work.
+# same tree under an earlier name only, and reading this name alone there would find no kind at work.
 for EARLIER in ("/run/smd-jobs", "/run/smd-medchron"):
     if not os.path.isdir(RUN) and os.path.isdir(EARLIER):
         RUN = EARLIER
@@ -35,13 +35,13 @@ def set_marker():
     body = {"until": float(ARGS["until"]), "by": str(ARGS["by"]), "reason": str(ARGS["reason"]), "set_at": time.time()}
     drain = ARGS.get("drain")
     if isinstance(drain, dict) and drain:
-        # {"<lane>": "<target fingerprint>"}: pause that lane's running job at its
-        # next safe point, if the seat's own fingerprint for the lane is equal
+        # {"<kind>": "<target fingerprint>"}: pause that kind's running task at its
+        # next safe point, if the seat's own fingerprint for the kind of work is equal
         # (fleet drain.py). A seat before this ignores the key and keeps working.
         body["drain"] = {str(k): str(v) for k, v in drain.items()}
     if ARGS.get("workspace") is True:
         # The client workspace's new seat calls are refused while this stands (tasks/seat_bound.py GUARD);
-        # the seat's lanes ignore the key.
+        # the seat's kinds of work ignore the key.
         body["workspace"] = True
     if ARGS.get("restarted") is True:
         # The restart is over, so mail no longer waits on this marker (the overlay's shared/release_hold.py).

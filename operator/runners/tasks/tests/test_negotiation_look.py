@@ -83,7 +83,7 @@ def _save(seat: Seat, fid: str, blob: bytes, day: int = 5, mid: str = M1, name: 
 
 
 def _slot(seat: Seat, capsys: Any, looked: Any = None, lists: Any = ()) -> tuple[str, dict[str, Any], dict[str, Any]]:
-    """One slot: (the job, its plan, what its dry run said). ``looked``: the look's answers."""
+    """One slot: (the task, its plan, what its dry run said). ``looked``: the look's answers."""
     task = seat.submit()
     seat.take(task)
     plan = seat.plan(task, capsys)

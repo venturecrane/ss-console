@@ -1,6 +1,6 @@
 """The ``negotiation_*`` broker verbs: the request edge of the negotiation watch
 (new offers entered on the firm's Negotiation Details tabs, one email per new
-offer), registered the way the drafting lane's are: ``verbs.py`` declares
+offer), registered the way the drafting kind's are: ``verbs.py`` declares
 each verb's peer classes and checks them first, and asserts at import that its
 negotiation rows and ``VERBS`` below agree.
 
@@ -11,7 +11,7 @@ Peer gating, per verb:
                              0. From the agent uid the cron row must be LIVE, so
                              an execute_code turn cannot start a run the firm
                              never enabled. No turn ever submits one.
-    negotiation_task_status   gateway PID, agent uid, or uid 0: a job's counts,
+    negotiation_task_status   gateway PID, agent uid, or uid 0: a task's counts,
                              or a NOTICE's message (what the completion turn
                              sends). Root also gets the Pacific month's spend.
     negotiation_task_record   uid 0 only (the runner daemon)
@@ -22,7 +22,7 @@ shape; the skill LISTED, ENABLED and ``initiation.scheduled``; (agent uid) the
 cron row live; the first authored ``scheduled_recipients`` entry a Named
 Administrator; the monthly budget authored and not spent this Pacific month;
 a run still queued or running from an earlier slot gives way (``_give_way``); no other
-unfinished negotiation job, and this cron slot not already queued.
+unfinished negotiation task, and this cron slot not already queued.
 
 Audit rows carry ids, counts and states, never a matter fact.
 """
@@ -74,29 +74,29 @@ from .negotiation_ledger import (
 logger = logging.getLogger(__name__)
 
 RESUME_AUDIT_TYPE = "NEGOTIATION_TASK_RESUME_REQUESTED"
-#: The release edge's own row (``RELEASE_EDGE``): the firm's workspace handed a job it took back to the
-#: lane gate's wait. Never NEGOTIATION_TASK_SUBMITTED: that is the slot's one submission.
+#: The release edge's own row (``RELEASE_EDGE``): the firm's workspace handed a task it took back to the
+#: kind gate's wait. Never NEGOTIATION_TASK_SUBMITTED: that is the slot's one submission.
 RELEASED_AUDIT_TYPE = "NEGOTIATION_TASK_RELEASED"
 #: Same-state notes that get rows of their own (2026-12-08), so the ops machine's pickup and the hourly
 #: work-health read a negotiation run's wait and progress from the audit ledger as they read the
-#: chronology's (``medchron_take``): the lane gate's note on a waiting run (``queued``, reason
+#: chronology's (``medchron_take``): the kind gate's note on a waiting run (``queued``, reason
 #: ``task_for_workspace: <key>``), and a note while the firm's workspace runs it (``running``, a
 #: ``workrunner`` reason: its stage or its cost so far). Any other same-state record writes no row.
 WORK_KIND_HELD_AUDIT_TYPE = "NEGOTIATION_TASK_KIND_HELD"
 PROGRESS_AUDIT_TYPE = "NEGOTIATION_TASK_PROGRESS"
-#: The seat lane's heartbeat file, beside its queue (runners/tasks/tasks/negotiation_work_kind.py ``HEARTBEAT``).
+#: The seat kind's heartbeat file, beside its queue (runners/tasks/tasks/negotiation_work_kind.py ``HEARTBEAT``).
 HEARTBEAT = "negotiation-heartbeat.json"
 
 
 def note_audit_type(state: str, fields: dict[str, Any], row: dict[str, Any]) -> str | None:
-    """The row a same-state record writes, or None (``work_kind_take.note_kind``, every lane's rule)."""
+    """The row a same-state record writes, or None (``work_kind_take.note_kind``, every kind's rule)."""
     kind = note_kind("queued", state, fields, row)
     return {WORK_KIND_HELD: WORK_KIND_HELD_AUDIT_TYPE, PROGRESS: PROGRESS_AUDIT_TYPE}.get(kind or "")
 
 
 _PACIFIC = ZoneInfo("America/Los_Angeles")
 SCHEDULED_TEXT = "scheduled weekday negotiation watch run"
-#: The per-job cap when the firm authors only the monthly guard.
+#: The per-task cap when the firm authors only the monthly guard.
 DEFAULT_PER_TASK_USD = 10.0
 
 VERBS = (
@@ -271,7 +271,7 @@ class NegotiationVerbs:
         """A run still queued or running when the next slot comes is stuck: it is ended ``gave_way`` so the slot runs, and
         SMD is told once (``negotiation_owed``). One the ledger does not let give way stays, and the slot is
         refused as ``already underway``: one the seat's own route runs, or one that began entering its offers,
-        which is marked for the seat's lane to finish and submit this slot again (``FINISH``). While the client has
+        which is marked for the seat's own code to finish and submit this slot again (``FINISH``). While the client has
         the Operator paused none is asked: an open run is waiting, not stuck, and goes on after the resume."""
         if seat_paused(self._db.queue_dir, HEARTBEAT):
             return
@@ -324,7 +324,7 @@ class NegotiationVerbs:
         if not task_id or state not in STATES or not isinstance(fields, dict):
             raise ValueError("negotiation_task_record requires task_id, a known state, and a fields object")
         fields = dict(fields)
-        store = page_store_meta.take(fields)  # audit-only: the job's page-store counts
+        store = page_store_meta.take(fields)  # audit-only: the task's page-store counts
         run = run_meta.take(fields)  # audit-only: the run record (run_meta.py): the workspace's take, end, delivery
         row = self._db.record(task_id, state, dict(fields))
         ids = list(row.get("notice_ids") or [])
@@ -351,16 +351,16 @@ class NegotiationVerbs:
             raise ValueError("negotiation_task_resume requires task_id and a reason")
         row = self._db.read_task(task_id)
         if row is None:
-            raise ValueError(f"no such job {task_id}")
+            raise ValueError(f"no such task {task_id}")
         if row["state"] != "failed":
-            raise ValueError(f"job {task_id} is {row['state']}, not failed; only a failed job resumes")
+            raise ValueError(f"task {task_id} is {row['state']}, not failed; only a failed task resumes")
         if str(row["reason"] or "").startswith(GAVE_WAY):
             raise ValueError(
-                f"job {task_id} gave way to a later slot, which reads what it would have; it never resumes"
+                f"task {task_id} gave way to a later slot, which reads what it would have; it never resumes"
             )
         twin = self._db.unfinished()
         if twin is not None and twin != task_id:
-            raise ValueError(f"job {twin} is already underway; resuming {task_id} would run two at once")
+            raise ValueError(f"task {twin} is already underway; resuming {task_id} would run two at once")
         self._db.queue_dir.mkdir(parents=True, exist_ok=True)
         marker = self._db.queue_dir / f".resume-{task_id}.json"
         marker.write_text(

@@ -30,11 +30,11 @@ from bin.lib.work_health_proof import task_holds
 
 _BIN = Path(__file__).resolve().parents[1]
 
-#: Shortfall codes that only echo a job ending, a held reply or a failed
-#: delivery proof; the job, reply and proof items already name that work, so
+#: Shortfall codes that only echo a task ending, a held reply or a failed
+#: delivery proof; the task, reply and proof items already name that work, so
 #: listing them twice is noise. ``proof:<code>`` is the heartbeat's copy of a
 #: DELIVERY_PROOF_FAILED row (overlay ``shared/heartbeat.py`` count_shortfalls),
-#: which ``delivery_proof_items`` reads from the ledger itself, with its job:
+#: which ``delivery_proof_items`` reads from the ledger itself, with its task:
 #: one SMD-rejected reply was a proof line AND a "drafting job call failed"
 #: line (triage, 2026-11-04). ``reply_could_not:`` is a reply that told the
 #: person the Operator could not do it, which ``work_health_could_not`` reads from
@@ -53,6 +53,11 @@ _CLASS_WORDS = {
 #: ``shared/heartbeat.py``): it was not refused by a rule, and the tool did not fail.
 _STALLED_CODE = "callback_timeout"
 _STALLED_WORDS = "was not run because the check before it stalled"
+
+#: How many calls on one seat, in the event window, must have stalled before a later
+#: delivery no longer settles them. A call and its one retry are a moment that passed.
+#: One bad minute can refuse more than that and is listed too: a line costs one look.
+STALLS_KEPT = 3
 
 #: The connector whose seat-side poller calls it every few seconds; a stale
 #: last success there means the mailbox is not being read, idle or not.
@@ -144,9 +149,9 @@ def silent_run_items(
     (reconcile-outcomes' finding), opened inside the reconcile window. Inbound
     runs are left to the request items, which name the request.
 
-    ``listed_jobs`` are the jobs another line already names. A hold of a job's
-    reply (its wake turn's, or SMD rejecting it in review) is that job's
-    problem, said on the job's own line with its cause; a second "held and
+    ``listed_jobs`` are the tasks another line already names. A hold of a task's
+    reply (its wake turn's, or SMD rejecting it in review) is that task's
+    problem, said on the task's own line with its cause; a second "held and
     nobody was told" line about it pointed away from the cause (triage,
     2026-11-04)."""
     outcomes = load_module("reconcile_outcomes", "reconcile-outcomes.py")
@@ -531,7 +536,7 @@ def _is_echo(code: str) -> bool:
 
 
 def answered_after(ledger: Optional[list[dict]], ts: datetime) -> bool:
-    """Did the seat deliver anything after ``ts`` (a reply sent, a job
+    """Did the seat deliver anything after ``ts`` (a reply sent, a task
     delivered)? A refusal or failure followed by delivered work is history,
     not open work (review 2026-10-13: the email lists only OPEN work)."""
     for row in ledger or []:
@@ -547,7 +552,9 @@ def shortfall_items(
 ) -> tuple[list[Item], int]:
     """Refused / limit / failed / partial tool results in the window, ONE line
     per (class, tool) with its count and reasons, and only while nothing was
-    delivered after the last one. Returns (items, how many were resolved)."""
+    delivered after the last one. Calls whose check stalled are the exception: from
+    :data:`STALLS_KEPT` of them on the seat, whatever the tool or session, they stay
+    listed after a delivery. Returns (items, how many were resolved)."""
     since = now - timedelta(hours=cfg.event_window_hours)
     groups: dict[tuple[str, str], list[tuple[datetime, str]]] = {}
     for row in rows:
@@ -556,12 +563,22 @@ def shortfall_items(
         if ts is None or ts < since or _is_echo(code):
             continue
         groups.setdefault((str(row.get("class") or ""), str(row.get("tool") or "")), []).append((ts, code))
+    stalls = sum(code == _STALLED_CODE for hits in groups.values() for _t, code in hits)
     out, resolved = [], 0
     for (klass, tool), hits in sorted(groups.items()):
         hits.sort()
+        ending = "and nothing was delivered after it."
+        todo = (
+            "Check whether the person or routine it served got what it needed; if it repeats, fix the tool or the rule."
+        )
         if ledger is not None and answered_after(ledger, hits[-1][0]):
-            resolved += len(hits)
-            continue
+            kept = [hit for hit in hits if hit[1] == _STALLED_CODE] if stalls >= STALLS_KEPT else []
+            resolved += len(hits) - len(kept)
+            if not kept:
+                continue
+            hits = kept
+            ending = f"and work was delivered later, but {stalls} calls on this seat stalled in {cfg.event_window_hours} hours."
+            todo = "Find why the checks on this seat keep stalling; the later delivery does not settle it."
         codes = ", ".join(sorted({c for _t, c in hits}))
         words = _STALLED_WORDS if codes == _STALLED_CODE else _CLASS_WORDS.get(klass, klass)
         count = f"{len(hits)} times, " if len(hits) > 1 else ""
@@ -576,9 +593,8 @@ def shortfall_items(
                 "shortfall",
                 f"shortfall:{klass}:{tool}",
                 hits[0][0],
-                f"A {_words(tool)} call {words} ({codes}; {count}last {hhmm(hits[-1][0])}) "
-                "and nothing was delivered after it.",
-                "Check whether the person or routine it served got what it needed; if it repeats, fix the tool or the rule.",
+                f"A {_words(tool)} call {words} ({codes}; {count}last {hhmm(hits[-1][0])}) " + ending,
+                todo,
                 latest=hits[-1][0],
             )
         )

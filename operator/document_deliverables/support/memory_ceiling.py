@@ -1,16 +1,16 @@
-"""One job's memory ceiling: a job past it stops with a named code, never a silent kill of the box.
+"""One task's memory ceiling: a task past it stops with a named code, never a silent kill of the box.
 
-A workspace runs several jobs on one machine. On 2026-12-09 one discovery job's driver grew to 11 GB cutting
-exhibits and the kernel killed it ("rc=137 no driver line", held ``crash_rc137``), with other jobs on the same
-box at risk of the same kill. Here a thread in the driver reads the job's resident memory every
-``INTERVAL_S``: the driver and every process in its process group (bin/ops-workrunner-run starts the driver
+A workspace runs several tasks on one machine. On 2026-12-09 one discovery task's driver grew to 11 GB cutting
+exhibits and the kernel killed it ("rc=137 no driver line", held ``crash_rc137``), with other tasks on the same
+box at risk of the same kill. Here a thread in the driver reads the task's resident memory every
+``INTERVAL_S``: the driver and every process in its process group (bin/ops-coordinator-run starts the driver
 as a group of its own, so its step children and the tools they run are counted). Past the ceiling it prints
-the driver's ending, ``WORKRUNNER_END <job> memory_ceiling``, which bin/ops-workrunner-run reads as held
+the driver's ending, ``WORKRUNNER_END <task> memory_ceiling``, which bin/ops-coordinator-run reads as held
 ``workrunner_memory_ceiling`` (mailed to SMD once), and then kills the group: nothing more is filed or sent.
-A job's state is written whole or not at all (document_deliverables/runs/core/kept.py), so the kill leaves it resumable.
+A task's state is written whole or not at all (document_deliverables/runs/core/kept.py), so the kill leaves it resumable.
 
 Resident memory, not address space: a limit on address space (RLIMIT_AS) is inherited by the walled agent
-and by every tool the job runs, and a runtime that reserves address space it never touches fails under it.
+and by every tool the task runs, and a runtime that reserves address space it never touches fails under it.
 
 The ceiling is ``OPS_WORKRUNNER_MEMORY_MB`` when set, else PERCENT of the machine's memory.
 """
@@ -25,7 +25,7 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
-#: A job may take this share of the machine's memory: one job alone, at 40%, leaves the rest to the others.
+#: A task may take this share of the machine's memory: one task alone, at 40%, leaves the rest to the others.
 PERCENT = 40
 INTERVAL_S = 0.5
 CODE = "memory_ceiling"
@@ -74,7 +74,7 @@ def stop(task: str, used: int, ceiling: int, kill: Callable[[], None]) -> None:
 
 
 def _kill_group() -> None:
-    """The driver's whole group when it leads one (as bin/ops-workrunner-run starts it), else itself only."""
+    """The driver's whole group when it leads one (as bin/ops-coordinator-run starts it), else itself only."""
     if os.getpgrp() == os.getpid():
         os.killpg(os.getpgrp(), signal.SIGKILL)
     os._exit(137)

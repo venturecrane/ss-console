@@ -1,7 +1,7 @@
 #!/bin/sh
-# The job runtime's install steps, written once (ADR 0100 W3).
+# The task runtime's install steps, written once (ADR 0100 W3).
 #
-# Two builds install the job runner (/opt/tasks) and the author-built
+# Two builds install the task runner (/opt/tasks) and the author-built
 # connector venvs (/opt/connectors/<name>): the seat image (operator/templates/
 # Dockerfile) and the `jobs` bundle CI publishes on merge (scripts/
 # ci-publish-bundle.sh, which runs this script INSIDE the published core image so
@@ -14,7 +14,7 @@
 #   tasks-runtime.sh connectors           every connector under $SRC/connectors
 #   tasks-runtime.sh image-connectors     every connector the bundle does not carry (the image)
 #   tasks-runtime.sh connector <name>     one connector venv (the bundle: smokeball)
-#   tasks-runtime.sh tasks                 the jobs runner venv (the bundle only, since W5)
+#   tasks-runtime.sh tasks                 the task runner venv (the bundle only, since W5)
 #   tasks-runtime.sh import-check <py>    the import list + antiword, against <py>
 #
 # SRC (default /app) is where connectors/, runners/ and requirements/ are read
@@ -52,7 +52,7 @@ install_connector() {
 }
 
 # The connectors the `jobs` bundle carries. The image no longer builds them
-# (ADR 0100 W5): a seat that authors a job lane runs the bundle's copy, mounted
+# (ADR 0100 W5): a seat that authors a kind of work runs the bundle's copy, mounted
 # over the empty /opt/connectors/<name> the image leaves as its mount target.
 BUNDLED_CONNECTORS="smokeball"
 
@@ -76,11 +76,11 @@ connector() {
   chmod -R a+rX "${OPT}/connectors/$1"
 }
 
-# The build-time import smoke: every lane module the runner ships, plus the two
-# readers the litigation job needs. FAILS THE BUILD, not a seat.
+# The build-time import smoke: every kind module the runner ships, plus the two
+# readers the litigation task needs. FAILS THE BUILD, not a seat.
 import_check() {
   "$1" -c "import tasks.daemon, tasks.demand_work_kind, tasks.drafting_work_kind, tasks.negotiation_work_kind, tasks.litigation_work_kind, tasks.litigation.run, striprtf.striprtf, smokeball_connector.docx_format, docx, records_contract.review_row, records_contract.batches, tasks.handed_seat, tasks.records.send_files, tasks.records.emails"
-  command -v antiword >/dev/null || { echo "FATAL: antiword is missing (the litigation job and the negotiation watch read .doc with it)"; exit 1; }
+  command -v antiword >/dev/null || { echo "FATAL: antiword is missing (the litigation task and the negotiation watch read .doc with it)"; exit 1; }
 }
 
 # The chronology runner (routine 11, ss#2614), in its OWN root-owned venv from the

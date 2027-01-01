@@ -1,4 +1,4 @@
-"""The firm's reply to a job's fixed question, read from the mailbox for the firm's workspace
+"""The firm's reply to a task's fixed question, read from the mailbox for the firm's workspace
 (``firm_answer.py``): the thread after the question, its files, and which emails the seat took as requests.
 Every value is invented."""
 
@@ -118,7 +118,7 @@ def test_a_request_not_in_the_mailbox_is_refused(tmp_path) -> None:
 
 
 def test_only_the_closed_list_of_work_kind_ledgers_is_ever_queried(tmp_path) -> None:
-    """A table outside LANE_REQUESTS is never read, whatever it is named or holds: every statement run is a
+    """A table outside WORK_KIND_REQUESTS is never read, whatever it is named or holds: every statement run is a
     fixed string or binds the table name as a parameter, and none names the stray table."""
     path = str(tmp_path / "audit.db")
     conn = sqlite3.connect(path)

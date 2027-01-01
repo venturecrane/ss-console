@@ -10,6 +10,7 @@ from typing import Any
 from records_contract import left_out
 from records_contract.money import total_wrong
 from records_contract.word_compare import compared, made_from, text_of
+from tasks.matter import hidden
 
 from document_deliverables.asks import RIGHT, verdict
 from document_deliverables.plumbing import CASE_FILES, files, library, ready_made
@@ -88,6 +89,7 @@ def listed(rec: Record, settings: dict[str, Any], step: str) -> list[tuple[str, 
                 out += [f"{path}, beside {what} ({p}): {lines[0]}", *lines[1:]]
         out += [] if read else left_out.owed(f, rec.home, rec.work)
         out += [f"{path}: a file the Checker has not read"] if read and not same else []
+        out += hidden.listed(rec.home, path, kept.with_suffix(f".{same[0]}") if same else None)
     out += [f"{was['path']}: handed back before the fix, and not now" for was in left.values()]
     out += [f"{p}: made by a ready-made run, and not handed back" for p in sorted(spare)]
     acts = re.findall(r"\[act [^\]]+\]", str(rec.result().get("acts_done")))

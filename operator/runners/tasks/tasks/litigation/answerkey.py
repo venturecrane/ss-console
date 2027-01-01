@@ -8,8 +8,8 @@ trusted, and every difference named.
   over it. Synthetic, committed.
 * **A list key** for a rehearsal on real inputs: ``{"<matter id>#<defendant
   index>": "<status>"}``, the statuses of the last delivered list, written from
-  the lane's stored state BEFORE the rehearsal (``from_state``). ``compare`` reads
-  it against the report ``jobs litigate --rehearse`` wrote (its
+  the kind's stored state BEFORE the rehearsal (``from_state``). ``compare`` reads
+  it against the report ``tasks litigate --rehearse`` wrote (its
   ``status_derivation`` section, ``rehearse_report``). Client data: it stays
   where the state dir is.
 
@@ -89,7 +89,7 @@ def check(key: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def from_state(state: Path) -> dict[str, str]:
-    """The list key for a lane's stored state: what the firm was last told."""
+    """The list key for a kind's stored state: what the firm was last told."""
     out: dict[str, str] = {}
     for p in sorted((Path(state) / "matters").glob("*.json")):
         m = json.loads(p.read_text(encoding="utf-8"))

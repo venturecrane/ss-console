@@ -88,7 +88,7 @@ if [ -f "$HOME/.ops-secrets" ]; then
   client_key=$(clean "$client_key")
 fi
 if [ -n "$client_key" ]; then
-  # No subscription accounts here: the watcher and the work runner find none.
+  # No subscription accounts here: the watcher and the workspace find none.
   if [ -n "${OPS_CLAUDE_LIST_ACCOUNTS:-}" ]; then echo; exit 0; fi
   # Print mode (and --version, --help) never asks about the key; anything else may be a session.
   printmode=0

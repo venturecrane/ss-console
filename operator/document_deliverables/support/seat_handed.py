@@ -1,9 +1,9 @@
-"""The calls a hand-over's sitting makes to the firm's seat (mixed into seat_calls ``RealSeat``).
+"""The calls a handed request's sitting makes to the firm's seat (mixed into seat_calls ``RealSeat``).
 
 Each is root's ``python -m tasks.handed_seat`` on the seat (runners/tasks/tasks/handed_seat.py), one broker
 verb of workspace_broker/handed_return.py, with the broker's socket named from the seat's layout:
 
-- ``handover_row``: the open hand-over row, its envelope and the documents its thread delivered (its claim);
+- ``handover_row``: the open handed request row, its envelope and the documents its thread delivered (its claim);
 - ``handover_mail``: the request email and its thread, read by id from the Operator's mailbox up to the claim;
 - ``handover_answered``: whether a reply went out in the row's thread after the claim (``reclaim``: the claim moved
   to now instead), asked by the finish before anything is filed or sent. Never asked again on its own: an
@@ -11,12 +11,12 @@ verb of workspace_broker/handed_return.py, with the broker's socket named from t
 - ``handover_deliver``: the delivery recorded and the row closed, then the Operator's one reply sent in code
   by the broker (``job_note_send``);
 - ``handover_end``: the row ended could-not with one code, back to SMD, paged;
-- ``handover_stop_open``: row g, a recipe job's declared stop opened as a hand-over row;
+- ``handover_stop_open``: row g, a recipe task's declared stop opened as a handed request row;
 - ``handover_correct``: files SMD corrected on the matter after the request delivered them, read back there by the seat
   and recorded on the delivery (note_by_hand ``--corrected``); asked again, it changes nothing more;
 - ``cases``: the matters matching a name or number, the connector's own matter search (a read, no row).
 
-Ids and codes in the log; the row's envelope reaches only this job's home.
+Ids and codes in the log; the row's envelope reaches only this task's home.
 """
 
 from __future__ import annotations
@@ -28,7 +28,7 @@ from typing import Any
 from bin.lib.seat_names import known_answer
 from document_deliverables.support.seat_errors import BROKER_NOT_UP, SENTINEL, SeatUnreachable, unanswered_call
 
-#: The hand-over ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
+#: The handed request ops that only read the seat: asked again on a dropped connection (seat_calls ``READS``).
 HANDED_READS = frozenset({"handover_row", "handover_mail", "cases"})
 _ID = re.compile(r"^[0-9A-HJKMNP-TV-Z]{26}$")
 _CODE = re.compile(r"^[a-z][a-z0-9_]{1,60}$")
@@ -58,7 +58,7 @@ class HandedOps:
         return known_answer(self._handed("row", owed_id))
 
     def op_handover_mail(self, owed_id: str) -> dict[str, Any]:
-        """The request email and its thread up to the claim, by id: text into this job's home only."""
+        """The request email and its thread up to the claim, by id: text into this task's home only."""
         if not _ID.match(owed_id):
             return {"ok": False, "error": "bad_id"}
         return self._handed("mail", owed_id)

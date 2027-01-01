@@ -209,7 +209,7 @@ def test_a_later_turn_no_email_opened_is_unchanged(fence, monkeypatch, tmp_path)
 def test_the_turn_is_read_by_thread_when_the_hook_gets_no_session(
     fence, monkeypatch, tmp_path
 ) -> None:
-    """Core's pre_tool_call drops the session id; the turn is found the way every lane tool finds it."""
+    """Core's pre_tool_call drops the session id; the turn is found the way every kind tool finds it."""
     _seat(monkeypatch, tmp_path, switched=True)
     _email_turn()
     assert _call(fence, *REFUSED[0], session=None) == {"action": "block", "message": fence.REFUSAL}
@@ -288,7 +288,7 @@ def test_the_kept_connector_tools_take_no_document_argument(tool) -> None:
 
 @pytest.mark.parametrize("work_kinds", [(), ("drafting",)])
 def test_the_work_kinds_plugin_registers_the_fence(monkeypatch, tmp_path, work_kinds) -> None:
-    """On every seat, whatever lanes it authors: the fence itself decides whether the seat is switched."""
+    """On every seat, whatever kinds of work it authors: the fence itself decides whether the seat is switched."""
     monkeypatch.setenv(
         "SMD_CUSTOMER_YAML_PATH",
         str(write_seat_yaml(tmp_path / "customer.yaml", work_kinds=work_kinds)),

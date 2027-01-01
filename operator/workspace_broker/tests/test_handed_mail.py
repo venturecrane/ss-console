@@ -1,4 +1,4 @@
-"""The hand-over row carries its request email's Graph id and thread id; the workspace reads the request and
+"""The handed request row carries its request email's Graph id and thread id; the workspace reads the request and
 the thread by them, up to its claim; a later email in the thread with a row of its own waits (``handed_mail.py``).
 Every value is invented."""
 

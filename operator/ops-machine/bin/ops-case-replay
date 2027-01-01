@@ -2,7 +2,7 @@
 # ops-case-replay: replay a saved miss case at $0, in the client's ops workspace
 # (learning from misses, operator/bin/miss-collect.py).
 #
-#   ops-case-replay <lane> <job>
+#   ops-case-replay <kind> <task>
 #
 # smd-ops asks for a replay only of a case whose signature's fix has entered
 # the seat's release (operator/bin/lib/miss_channel.py), once per fix.
@@ -15,8 +15,8 @@
 # recording, or exit 2).
 #
 # Prints one line per case, codes only:
-#   REPLAY <lane> <case> exit=<n> release=img:<commit> [why=<code>]
-# exit 0 clean; 1 a mismatch; 2 could not run (no job copy, a needed model
+#   REPLAY <kind> <case> exit=<n> release=img:<commit> [why=<code>]
+# exit 0 clean; 1 a mismatch; 2 could not run (no task copy, a needed model
 # call, a missing input): NEVER clean; 4 no replay covers the stage. The line
 # is also kept in the case's replays.jsonl. Exit: the case's exit.
 # Test seams: OPS_CASES, OPS_REPO, OPS_RUN, OPS_PY, OPS_REPLAY_TIMEOUT (seconds).
@@ -29,7 +29,7 @@ CASE='^[0-9A-Za-z][0-9A-Za-z_-]{0,79}$'
 rel="img:$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)"
 [ "$rel" = img:unknown ] && rel=unknown
 
-line() {  # line <lane> <case> <exit> [why]
+line() {  # line <kind> <case> <exit> [why]
   local out="REPLAY $1 $2 exit=$3 release=$rel${4:+ why=$4}"
   echo "$out"
   [ -d "$CASES/$1/$2" ] && jq -cn --arg l "$out" --arg at "$(date -u +%FT%TZ)" '{at: $at, line: $l}' >> "$CASES/$1/$2/replays.jsonl"

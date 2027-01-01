@@ -7,15 +7,15 @@ rc=0
 ok() { printf 'PASS %s\n' "$1"; }
 bad() { printf 'FAIL %s\n' "$1"; rc=1; }
 
-# A job runs over several ticks; a Machine restart mid-way resumes it only when the claim
+# A task runs over several ticks; a Machine restart mid-way resumes it only when the claim
 # can tell this boot from the one it started under (bin/ops-coordinator-take, BOOT). The boot id is READ: a
 # /proc file reports size 0 however much it holds, so `-s` failed this check on every workspace
 # (2026-12-07). OPS_BOOT_ID_FILE names another file, and `ops-selftest --boot-id` runs this check alone
 # (tests).
 BOOT_ID_FILE="${OPS_BOOT_ID_FILE:-/proc/sys/kernel/random/boot_id}"
 boot_id() {
-  [ -n "$(cat "$BOOT_ID_FILE" 2>/dev/null)" ] && ok "boot id readable (a restart mid-job resumes it)" \
-    || bad "no boot id at $BOOT_ID_FILE (a restart mid-job would wait out its wall)"
+  [ -n "$(cat "$BOOT_ID_FILE" 2>/dev/null)" ] && ok "boot id readable (a restart mid-task resumes it)" \
+    || bad "no boot id at $BOOT_ID_FILE (a restart mid-task would wait out its wall)"
 }
 if [ "${1:-}" = --boot-id ]; then
   boot_id
@@ -107,13 +107,13 @@ if [ -f /etc/smd-ops-workspace ]; then
   # The walls of the user the walled agent runs as (bin/walls,
   # docs/runbooks/operator/finisher.md), proven as that user: it cannot read
   # /home/ops or the Max login, holds no seat, mail, model or login credential,
-  # cannot run fly, gh or the mail tools, sudo gives it nothing, and its job
+  # cannot run fly, gh or the mail tools, sudo gives it nothing, and its task
   # dir is the encrypted volume. Each wall prints its own PASS or FAIL line.
   if id walled >/dev/null 2>&1; then
     canary=$(sudo -n -u walled /opt/ops/bin/walls 2>&1)
     crc=$?
     printf '%s\n' "$canary" | grep -E '^(PASS|FAIL) '
-    grep -q '^PASS finisher: runs as walled' <<<"$canary" || bad "the walls did not run (sudo -u walled: $(printf '%s' "$canary" | head -1 | cut -c1-80))"
+    grep -q '^PASS Coordinator: runs as walled' <<<"$canary" || bad "the walls did not run (sudo -u walled: $(printf '%s' "$canary" | head -1 | cut -c1-80))"
     [ "$crc" -eq 0 ] || rc=1
     # The walled agent (bin/walled-agent): python has no network, python-docx imports as
     # the walled user, any other program is refused. Not run here until 2026-12-07, when the first image
@@ -158,7 +158,7 @@ if [ -f /etc/smd-ops-workspace ]; then
   fi
 else
   [ -x "$HOME/dev/ss-console/operator/ops-machine/run" ] && ok "the checkout has the launcher this image's tick asks" \
-    || bad "no launcher in ~/dev/ss-console (operator/ops-machine/run): the checkout is older than this image, so no waiting job can be listed"
+    || bad "no launcher in ~/dev/ss-console (operator/ops-machine/run): the checkout is older than this image, so no waiting task can be listed"
   n=$("$HOME/bin/ss-env" bash -c 'env | cut -d= -f1 | grep -c -E "KEY|SECRET|TOKEN"' 2>/dev/null || echo 0)
   [ "${n:-0}" -gt 10 ] && ok "infisical /ss prod readable ($n credential names)" || bad "infisical /ss prod ($n)"
   [ -f "$HOME/.fly-tokens" ] && ok "fly tokens present" || bad "fly tokens missing"
@@ -175,7 +175,7 @@ else
   probe=$(env -i HOME="$HOME" PATH="$PATH" /opt/ops/bin/ops-coordinator-tick --probe 2>&1)
   prc=$?
   printf '%s\n' "$probe" | grep -E '^(PASS|FAIL) '
-  grep -qE '^(PASS|FAIL) finisher' <<<"$probe" || bad "finisher probe printed no result ($(printf '%s' "$probe" | head -1 | cut -c1-80))"
+  grep -qE '^(PASS|FAIL) Coordinator' <<<"$probe" || bad "Coordinator probe printed no result ($(printf '%s' "$probe" | head -1 | cut -c1-80))"
   [ "$prc" -eq 0 ] || rc=1
 fi
 exit "$rc"

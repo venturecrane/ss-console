@@ -62,8 +62,6 @@ const ALLOWED: Record<string, string> = {
     "pins the record-store fence's reserved prefixes, the old name among them",
   'tests/record-stores-seat-layout.test.ts':
     'pins the console fence refusing a store under the old name',
-  'scripts/sprawl/literal-baseline.json':
-    'the restated-literal ratchet, which caps the old path at its remaining count',
 }
 
 function tracked(pattern: string): string[] {

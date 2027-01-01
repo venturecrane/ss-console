@@ -183,7 +183,7 @@ def test_caption_still_composes_from_the_shared_fetch() -> None:
 # The matter axis above closes a matter's own party list. The contact axis closes
 # the other direction — the full set of matters one person is a party to — and it
 # proves non-membership just as validly. It matters because it is keyed off the
-# read the reply lane actually performs: `list_matters` fires on 34 of 86 reply
+# read the reply turn actually performs: `list_matters` fires on 34 of 86 reply
 # turns against `get_matter`'s 8, so without it the gate can rarely conclude
 # anything there and mostly returns *unresolved*.
 #

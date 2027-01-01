@@ -1,4 +1,4 @@
-"""A firm job request handed to the workspace knows its matter's delivered documents, keeps the revision its lane
+"""A firm task request handed to the workspace knows its matter's delivered documents, keeps the revision its kind
 found, and takes a second email on the same work onto its open row (handover_return ``_delivered_files``,
 task_intake ``Handed.found`` and ``attach``). Every value is invented.
 """
@@ -32,7 +32,7 @@ def db(tmp_path, monkeypatch):
 
 
 def _ask(db: str, ref: str, *, matter: str = MATTER, klass: str = "memo", found: dict | None = None) -> dict:
-    """A gateway's drafting submit whose lane passed every check (it reached its write)."""
+    """A gateway's drafting submit whose kind of work passed every check (it reached its write)."""
     envelope = {
         "request_ref": ref,
         "requested_by": "paralegal@firm.example",
@@ -69,7 +69,7 @@ def _file(fid: str, sha: str) -> list[dict]:
 
 
 def test_a_second_revision_of_a_document_a_hand_over_delivered_finds_its_handed_file(db) -> None:
-    """FALSIFIER: read only the stopped job's files (revise_of/job_id) and every request row's ``delivered`` is
+    """FALSIFIER: read only the stopped task's files (revise_of/job_id) and every request row's ``delivered`` is
     empty, so a revision's new version fails the filing check (file_not_handed_over)."""
     assert _ask(db, "<req-A1@firm.example>")["handed_to_workspace"] is True
     first = _owed(db, "<req-A1@firm.example>")
@@ -105,7 +105,7 @@ def test_the_revision_its_work_kind_found_is_kept_on_the_row(db) -> None:
 
 
 def test_a_second_email_on_the_same_work_joins_the_open_row(db) -> None:
-    """FALSIFIER: drop ``attach`` from ``hand`` and the second email opens a second row: two jobs on one
+    """FALSIFIER: drop ``attach`` from ``hand`` and the second email opens a second row: two tasks on one
     request, two replies."""
     _ask(db, "<req-D1@firm.example>")
     assert _ask(db, "<req-D2@firm.example>")["handed_to_workspace"] is True
@@ -133,7 +133,7 @@ def test_a_row_with_a_second_email_offers_no_papers_and_one_without_does(db) -> 
 
 
 def _ask_papers(db: str, ref: str, who: str, words: str) -> dict:
-    """A gateway's records submit, in the records tool's own spelling, whose lane passed every check."""
+    """A gateway's records submit, in the records tool's own spelling, whose kind of work passed every check."""
     envelope = {"internet_message_id": ref, "requester": who, "request_text": words, "matter_id": MATTER}
 
     def lane(_b, _act, _req, _pid, _uid):
@@ -202,8 +202,8 @@ def test_without_the_mailbox_to_compare_threads_each_email_opens_its_own(db, mon
 
 
 def test_the_matter_id_the_work_kinds_check_took_is_kept_when_the_turn_gave_only_a_number(db) -> None:
-    """FALSIFIER: keep only the turn's envelope and a request whose lane resolved the matter reaches the workspace
-    as having no matter id: nothing pulled, nothing prepared."""
+    """FALSIFIER: keep only the turn's envelope and a request whose kind of work resolved the matter reaches the
+    workspace as having no matter id: nothing pulled, nothing prepared."""
     envelope = {"request_ref": "<req-K1@firm.example>", "matter_id": "2026-0099", "request_text": "Invented."}
 
     def lane(_b, _act, _req, _pid, _uid):
@@ -236,7 +236,7 @@ def test_one_email_asking_for_two_documents_lives_in_one_row(db) -> None:
 
 def test_an_emails_second_submit_on_its_own_row_opens_no_other(db, monkeypatch) -> None:
     """The variation: the email opened its own row (its first submit), the row is since claimed, and its second
-    submit is of another class, in another lane's words, with no mailbox to compare threads."""
+    submit is of another class, in another kind's words, with no mailbox to compare threads."""
     _ask(db, "<req-L1@firm.example>")
     handed_return.read_row(db, _owed(db, "<req-L1@firm.example>"))
     monkeypatch.setattr(task_intake, "_threads", lambda _b: None)
@@ -251,7 +251,7 @@ def test_an_emails_second_submit_on_its_own_row_opens_no_other(db, monkeypatch) 
 
 @pytest.fixture
 def filed_brief(monkeypatch):
-    """A mediation brief a seat job filed on MATTER (the drafting ledger's delivered rows and their read-back)."""
+    """A mediation brief a seat task filed on MATTER (the drafting ledger's delivered rows and their read-back)."""
     from workspace_broker.drafting_ledger import DraftingLedger
 
     brief = {"role": "draft", "file_id": "F-SEAT", "name": "Invented Brief.docx", "size": 900, "sha256": "f" * 64}
@@ -267,9 +267,9 @@ def filed_brief(monkeypatch):
 
 def test_a_class_less_revise_lays_out_the_matters_earlier_filed_drafts(db, filed_brief) -> None:
     """A reply asking for changes to "what you sent" that names no listed document: the row carries no class, and is
-    shown every draft filed on the matter, a seat job's and an earlier hand-over's of another class, as a classed
+    shown every draft filed on the matter, a seat task's and an earlier handed request's of another class, as a classed
     revision is shown its class's. FALSIFIER: keep the class filter and it is shown only earlier class-less
-    hand-overs (none), so the lead starts with nothing to revise."""
+    handed requests (none), so the lead starts with nothing to revise."""
     _ask(db, "<req-G1@firm.example>", klass="memo")
     handed_return.deliver(db, None, _owed(db, "<req-G1@firm.example>"), "new_document", _file("F-MEMO", "1" * 64), [])
     _ask(db, "<req-G2@firm.example>", klass="")
@@ -323,7 +323,7 @@ def test_the_ledger_reads_every_class_delivered_on_a_matter_only_when_asked_for_
 
 def test_a_class_less_request_is_shown_at_most_the_ten_newest_earlier_drafts(db, filed_brief) -> None:
     """Review 1 of #4846: every class's drafts on a busy matter has no end; a class-less row is shown ten, the
-    newest hand-over files first. FALSIFIER: drop the cap and this row lists all twelve."""
+    newest files of handed requests first. FALSIFIER: drop the cap and this row lists all twelve."""
     for n in range(11):
         ref = f"<req-K{n}@firm.example>"
         _ask(db, ref, klass="memo")

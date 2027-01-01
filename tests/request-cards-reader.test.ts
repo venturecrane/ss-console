@@ -125,7 +125,7 @@ describe('the footer', () => {
   it('a reply line says what the request queued; a pre-0134 card says unknown, never none', () => {
     // FALSIFIER: render a NULL tasks_queued as 'queued none' and the third
     // expectation fails. That conflation is the 2026-10-22 defect: a queued
-    // chronology read as "no job" because the only job field was empty.
+    // chronology read as "no task" because the only task field was empty.
     expect(queuedLabel(row(A, 'replied', { tasks_queued: 'medchron' }))).toBe('QUEUED medchron')
     expect(queuedLabel(row(A, 'replied', { tasks_queued: '' }))).toBe('queued none')
     expect(queuedLabel(row(A, 'replied', { tasks_queued: null }))).toBe('queued ?')

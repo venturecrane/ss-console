@@ -1,6 +1,6 @@
 """Records orders built from a matter's filed gap audit (gap_orders.py, gap_locate.py).
 
-Synthetic throughout: a gap audit docx in the demand job's rendered shape, a
+Synthetic throughout: a gap audit docx in the demand task's rendered shape, a
 fake Smokeball that serves it and the documents its rows cite, and a vendor
 directory stand-in. Every name, address, id and number here is invented: none
 is a real matter, provider, NPI (each fails the NPI check digit) or client."""

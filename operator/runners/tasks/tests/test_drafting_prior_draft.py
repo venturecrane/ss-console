@@ -1,6 +1,6 @@
-"""A1 (2026-11-23): a response job on a matter where an earlier Operator job already
+"""A1 (2026-11-23): a response task on a matter where an earlier Operator task already
 delivered the draft of one of its served sets. That set is named with its draft
-and that job, never drafted again; the other sets are drafted; the reply names
+and that task, never drafted again; the other sets are drafted; the reply names
 the draft in the endings table's words, and nothing is owed on it. Every name
 and number is invented.
 

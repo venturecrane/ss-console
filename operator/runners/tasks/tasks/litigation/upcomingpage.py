@@ -6,14 +6,14 @@ They read the values the status list puts on each shown matter
 (``upcoming.py``: ``discovery``, ``depositions``, ``defendant_dates``), each date
 ``{date, tag, source}``. A case that holds none of them (a list built before
 those values existed, or a replay) falls back to the 12-section discovery read
-the job holds (``discovery12``).
+the task holds (``discovery12``).
 
-No source column prints here, so a date the job holds carries its paper inline,
+No source column prints here, so a date the task holds carries its paper inline,
 "2026-02-01 (Notice.pdf)" (``printpage.inline``; under ``sourced_dates`` one
 naming no paper says "source not recorded"), and a date it does not hold prints
 "Not in file". A computed due date always shows the date it was computed from,
 and one footnote under the table says how Due is set. Nothing prints that the
-job does not hold.
+task does not hold.
 """
 
 from __future__ import annotations

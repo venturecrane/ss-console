@@ -1,10 +1,10 @@
 """Which boxes a served DISC-001 checks, read by the Operator before the answers.
 
 For one served form set file: the form's eight pages are found by their text
-layer ("DISC-001" beside "Page N of 8"; all eight or the job stops
+layer ("DISC-001" beside "Page N of 8"; all eight or the task stops
 ``form_incomplete`` for SMD), rendered, and read three ways: two independent
 model reads with ``reader.READER_INSTRUCTION`` (each a paid call through the
-lane's doorway, so each is a ledger row) and the $0 pixel read
+kind's doorway, so each is a ledger row) and the $0 pixel read
 (``checkbox.pixel_read``). ``reader.reconcile`` decides. The list is used ONLY
 when both model reads agree, the pixel read agrees on every page it
 registered, nothing handwritten or attached adds an interrogatory, no reader
@@ -16,7 +16,7 @@ again. Never a guess.
 
 What it writes: the served set's ``form``, ``form_revision``, ``checked``,
 ``definition_boxes`` and ``additions`` in ``served.json`` (the keys the served
-schema carries), and ``form-read.json`` in the job directory, one record per
+schema carries), and ``form-read.json`` in the task directory, one record per
 served set keyed by its index (``save_record``): every read as it came back,
 the pixel ratios and the reasons, so SMD sees all three, and for a set held
 for SMD (``read_found``) why it was held.
@@ -35,7 +35,7 @@ the finder HELD because no source could count its checks (``served.held``,
 ``served_formset.HELD`` in ``found-report.json``) is read the same way when
 the firm's form switch is on; agreed, it is the Operator's, its count the
 number of agreed boxes. Every read of a set is priced before the first call
-(``plan_tokens``, ``price``): a read that would pass the job's cap is held.
+(``plan_tokens``, ``price``): a read that would pass the task's cap is held.
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ SERVED = "served.json"
 #: The finder's report (``served_find.REPORT``): which form sets it held, and why.
 FOUND = "found-report.json"
 #: (stage, input tokens, output tokens) -> None; raises ``LimitHold`` when that
-#: much more would pass the job's cap (the lane binds its rate card and limits).
+#: much more would pass the task's cap (the kind of work binds its rate card and limits).
 Price = Callable[[str, int, int], None]
 PAGES = 8
 MAX_TOKENS = 2000
@@ -94,7 +94,7 @@ def _stop(task_dir: Path, record: dict[str, Any], code: str, why: str) -> Drafti
 
 def save_record(task_dir: Path, record: dict[str, Any]) -> None:
     """``form-read.json`` holds one record per served set, keyed by its index
-    (``{"sets": {"0": {...}}}``), merged on each write: a job with two form sets
+    (``{"sets": {"0": {...}}}``), merged on each write: a task with two form sets
     keeps both sets' reads, and a set held for SMD keeps why (2026-11-30)."""
     sets = records(task_dir)
     sets[str(record["set"])] = {**sets.get(str(record["set"]), {}), **record}
@@ -156,9 +156,9 @@ def served_set(task_dir: Path, index: int) -> dict[str, Any]:
 
 
 def pricer(pricing: Any, model: str, budget: Any, limits: Any) -> Price:
-    """The job's own check before a paid read (``limits.check_before_paid``):
-    the read's projected tokens at the model's rate, against the job's cap and
-    the month with what the job has spent so far. ``LimitHold`` when it would pass,
+    """The task's own check before a paid read (``limits.check_before_paid``):
+    the read's projected tokens at the model's rate, against the task's cap and
+    the month with what the task has spent so far. ``LimitHold`` when it would pass,
     ``BudgetError`` when the model has no rate (the set is held, never priced at zero)."""
 
     def price(stage: str, tokens_in: int, tokens_out: int) -> None:
@@ -358,8 +358,8 @@ def read_found(
     ``form_revision`` and ``checked`` before the plan. Off (``by_operator``
     False): nothing is read and nothing is spent; a form set stays SMD's. A
     form set whose read stops (``form_incomplete`` / ``form_unconfirmed``) is
-    held for SMD (``_hold``) when, after every form set is read, the job has
-    another set to draft; only a job with none left stops, on its first
+    held for SMD (``_hold``) when, after every form set is read, the task has
+    another set to draft; only a task with none left stops, on its first
     failure. A form set the finder held for no count is read too
     (``_held_for_count``). Returns the indexes read, in order."""
     p = Path(task_dir) / SERVED
@@ -370,7 +370,7 @@ def read_found(
     held = records(task_dir)
     for i, s in enumerate(sets):
         if not _to_read(task_dir, s) or _held_before(held.get(str(i), {}), s):
-            continue  # a set this job already held for SMD is never read (and paid for) again on a resume
+            continue  # a set this task already held for SMD is never read (and paid for) again on a resume
         try:
             read_served_form(_form_file(paths, task_dir, i, s), task_dir, i, doorway, model, log=log, price=price)
         except DraftingFailed as exc:
@@ -391,15 +391,15 @@ def _form_file(paths: dict[str, Path], task_dir: Path, i: int, s: dict[str, Any]
 
 def _settle(task_dir: Path, failed: list[tuple[int, DraftingFailed]], log: Callable[[str], None]) -> None:
     """Every form set whose read stopped is held for SMD when, with all reads done,
-    the job still has a set the Operator drafts (a text set, or a form set now
-    carrying ``checked``); else the first stop ends the job, nothing held."""
+    the task still has a set the Operator drafts (a text set, or a form set now
+    carrying ``checked``); else the first stop ends the task, nothing held."""
     sets = json.loads((Path(task_dir) / SERVED).read_text(encoding="utf-8")).get("sets") or []
     bad = {i for i, _exc in failed}
     if not any(_drafted(s) for j, s in enumerate(sets) if j not in bad):
         raise failed[0][1]
     for i, exc in failed:
         _hold(task_dir, i, str(exc))
-        log(f"  form read: set {i + 1} held for SMD, the job drafts the other sets ({exc})")
+        log(f"  form read: set {i + 1} held for SMD, the task drafts the other sets ({exc})")
 
 
 def _drafted(s: Any) -> bool:
@@ -412,9 +412,9 @@ def _drafted(s: Any) -> bool:
 
 def _hold(task_dir: Path, index: int, why: str) -> None:
     """A served form set no read could confirm is SMD's (``drafted_by`` smd): the
-    job drafts the other sets and the reply lists this one as being prepared by
+    task drafts the other sets and the reply lists this one as being prepared by
     us; its ``form-read.json`` record keeps every read and why it was held
-    (2026-11-30: one unreadable form set must not stop a job before any draft).
+    (2026-11-30: one unreadable form set must not stop a task before any draft).
     It names why (``served.HELD``) like every other hold, so with
     ``served_holds.TELL_FIRM`` off the firm reads no line for it (2026-12-02 review)."""
     raw = json.loads((Path(task_dir) / SERVED).read_text(encoding="utf-8"))
@@ -425,6 +425,6 @@ def _hold(task_dir: Path, index: int, why: str) -> None:
 
 
 def _held_before(record: dict[str, Any], s: Any) -> bool:
-    """This set's record says the job held it, for this same paper (a reordered
+    """This set's record says the task held it, for this same paper (a reordered
     ``served.json`` never skips another set)."""
     return bool(record.get("held_for_smd")) and isinstance(s, dict) and record.get("source") == s.get("source")

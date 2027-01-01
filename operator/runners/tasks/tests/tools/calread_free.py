@@ -13,11 +13,11 @@ that code starts is billed to that client (``ops-machine/bin/claude``).
 
 ``ask`` and ``keep`` are for a hand-work session on the workspace, which is on
 the plan and is itself the reader; they start no model. ``ask`` lays a saved
-list's unread entries in ``calendar-asked/`` in the job's data dir:
+list's unread entries in ``calendar-asked/`` in the task's data dir:
 ``instructions.txt`` and ``batch-NNN.txt``. The session, itself on ``--model``,
 writes each answer to ``batch-NNN.json``; ``keep`` checks them as the run does
 and adds them to ``--readings``. Counts only are printed. Never while a list is
-running, when ``--readings`` is the lane's own file. Never run in CI.
+running, when ``--readings`` is the kind's own file. Never run in CI.
 
 ``compare`` then says what the saved list would say differently from the code in
 ``--before``, a checkout from before the reader (``calread_compare.py``).

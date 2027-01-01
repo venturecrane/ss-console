@@ -21,7 +21,7 @@ const SAVE = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-case-save')
 const REPLAY = join(REPO_ROOT, 'operator', 'ops-machine', 'bin', 'ops-case-replay')
 const TASK = '01KTJ0BX0000000000000000B2'
 // The replay registry is read by miss-collect.py, which needs PyYAML (the
-// workspace's tasks venv has it). CI's verify job may not: that one test then
+// workspace's tasks venv has it). CI's verify task may not: that one test then
 // says it is skipped and why, rather than passing on a python that cannot read.
 const PY = process.env.SMD_TEST_PY ?? 'python3'
 const HAS_YAML = spawnSync(PY, ['-c', 'import yaml']).status === 0
