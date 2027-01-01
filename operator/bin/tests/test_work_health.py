@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import sqlite3
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -634,6 +635,53 @@ def test_a_stalled_check_is_not_called_a_refusal_or_a_tool_failure():
     assert "check before it stalled" in stalled.what and "safety rule" not in stalled.what
     (refused,), _ = src.shortfall_items(SEAT, [{**row, "class": "not_allowed", "code": "plugin_block"}], CFG, NOW, [])
     assert "refused by a safety rule" in refused.what
+
+
+def _stalls_then_a_delivery(*tools: str) -> tuple[list[dict], list[dict]]:
+    rows = [
+        {"ts": f"2026-10-13T10:0{n}:00Z", "class": "failed", "tool": tool, "code": "callback_timeout"}
+        for n, tool in enumerate(tools)
+    ]
+    return rows, [_row("REPLY_SENT", datetime(2026, 10, 13, 12, 0, tzinfo=UTC), in_reply_to="x")]
+
+
+def test_a_stall_and_its_retry_are_settled_by_a_later_delivery():
+    for tools in (["a"], ["a"] * (src.STALLS_KEPT - 1), ["a", "b"]):
+        rows, later = _stalls_then_a_delivery(*tools)
+        assert src.shortfall_items(SEAT, rows, CFG, NOW, later) == ([], len(tools))
+
+
+def test_checks_that_kept_stalling_stay_listed_after_a_later_delivery():
+    rows, later = _stalls_then_a_delivery(*["workspace_drive_list"] * src.STALLS_KEPT)
+    other = {**rows[0], "code": "http_500"}
+    (kept,), resolved = src.shortfall_items(SEAT, [*rows, other], CFG, NOW, later)
+    assert resolved == 1, "the tool's own failure is still settled by the delivery"
+    assert "check before it stalled" in kept.what and f"{src.STALLS_KEPT} times" in kept.what
+    assert "nothing was delivered" not in kept.what and "http_500" not in kept.what
+
+
+def test_stalls_older_than_the_window_do_not_add_to_the_count():
+    rows, later = _stalls_then_a_delivery("a", "a", "a")
+    rows[0]["ts"] = "2026-10-11T10:00:00Z"
+    assert src.shortfall_items(SEAT, rows, CFG, NOW, later) == ([], 2)
+
+
+def test_stalls_spread_over_two_sessions_are_counted_together():
+    """From the seat's own audit rows, through the heartbeat's query, to the line."""
+    could_not._is_smd_address("")  # puts this repo's overlay on the path, as the program does
+    from shared import heartbeat
+
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE audit_log (id TEXT, ts TEXT, action_type TEXT, skill_name TEXT, metadata TEXT)")
+    for n in range(src.STALLS_KEPT):
+        told = {"tool": f"tool_{n}", "outcome": "error", "session_id": f"s-{n % 2}", "callback_timeout": True}
+        row = (f"r-{n}", f"2026-10-13T10:0{n}:00+00:00", "TOOL_CALL_COMPLETED", None, json.dumps(told))
+        conn.execute("INSERT INTO audit_log VALUES (?,?,?,?,?)", row)
+    events = heartbeat.count_shortfalls(conn, NOW).events
+    _, later = _stalls_then_a_delivery()
+    items, resolved = src.shortfall_items(SEAT, events, CFG, NOW, later)
+    assert len(items) == src.STALLS_KEPT and resolved == 0
+    assert src.shortfall_items(SEAT, events[1:], CFG, NOW, later) == ([], src.STALLS_KEPT - 1)
 
 
 def test_a_held_reply_whose_message_went_out_is_history():
