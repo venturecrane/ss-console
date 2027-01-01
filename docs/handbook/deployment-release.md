@@ -1240,9 +1240,10 @@ suite never touches a client seat or a client-visible address
      `WEBHOOK_SECRET_AGENTMAIL__<SLUG>`, the signing secret of that webhook.
      The webhook secret has no fallback: provisioning refuses without it
      (`operator/bin/lib/stage-agentmail.sh`).
-  5. **A clone of the engagements repository**, at `~/dev/engagements` or
+  5. **A fresh clone of the engagements repository**, at `~/dev/engagements` or
      wherever `SS_ENGAGEMENTS_DIR` points: provisioning refuses when it is
-     missing (`operator/bin/lib/firm-config-currency.sh`). Run
+     missing (`operator/bin/lib/firm-config-currency.sh`). The laptop keeps no
+     standing copy, so clone it for the task and delete it afterwards. Run
      `reprovision.sh` from a clean checkout of current main; with `--build`,
      a dirty tree or one behind origin/main is refused
      (`operator/bin/lib/build-source-guard.sh`).

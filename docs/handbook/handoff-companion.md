@@ -17,7 +17,7 @@ This Playbook is public, because the repository it lives in is public. Anything 
 
 ## Where it is
 
-The private repository **`venturecrane/engagements`**. Access is granted by the Captain, who adds you to it on GitHub. Agents read it from a local copy (usually `~/dev/engagements`); ask the agent to update that copy first (`git pull`), because an old copy may not have the `admin/` folder. Safety checks refuse to let an agent write about a client until it has read that client's dossier there, and they refuse rather than guess if the copy is missing.
+The private repository **`venturecrane/engagements`**. Access is granted by the Captain, who adds you to it on GitHub. The laptop keeps no standing copy: an agent downloads a fresh one (to `~/dev/engagements`) when a task needs it and deletes it afterwards. Safety checks refuse to let an agent write about a client until it has read that client's dossier there, and they refuse rather than guess if the copy is missing.
 
 ## Your first day of access
 
