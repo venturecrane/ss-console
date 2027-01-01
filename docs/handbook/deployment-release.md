@@ -347,6 +347,11 @@ before anything is deployed, and the refusal names the command
 and skills after, is never held by this, and neither is the automatic way back
 after a failed self-test.
 
+An Operator that hands requests to a workspace never goes back to an image built
+before `b1075258c` (#5105): the workspace's code runs `tasks.handed_seat` there
+(`operator/runners/tasks/tasks/handed_seat.py`), which an earlier image does not
+have, so no handed request could be taken or returned. Nothing refuses it for you.
+
 For each seat, in order, every step recorded in D1 `fleet_rollouts`:
 
 - **Already done.** A full run skips a seat whose latest rollout of this
