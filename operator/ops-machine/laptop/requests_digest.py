@@ -157,7 +157,7 @@ def notes_for(audit, row):
     if audit is None or not row["vendor_message_id"]:
         return []
     try:
-        held = audit.execute("select 1 from sqlite_master where type='table' and name='note_tasks'")
+        held = audit.execute("select 1 from sqlite_master where type in ('table', 'view') and name='note_tasks'")
         if held.fetchone() is None:
             return []
         return audit.execute(
@@ -265,8 +265,9 @@ def print_tasks(audit, start, end):
         return
     tables = [
         r[0]
+        # A view too: an Operator put back to the release before keeps its tables and has these as views.
         for r in audit.execute(
-            "select name from sqlite_master where type='table' "
+            "select name from sqlite_master where type in ('table', 'view') "
             "and (name like '%\\_tasks' escape '\\' or name='casefile_jobs') order by 1"
         )
     ]
