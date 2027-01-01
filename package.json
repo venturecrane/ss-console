@@ -31,7 +31,7 @@
     "gen:seat-registries": "npx tsx scripts/gen-seat-registries.ts",
     "handbook:inventories": "npx tsx scripts/handbook-inventories.ts",
     "db:migrate:local": "wrangler d1 migrations apply ss-console-db --local",
-    "prepare": "node -e \"if(process.env.CI)process.exit(0)\" && husky"
+    "prepare": "[ -n \"$CI\" ] || [ ! -e .git ] || git config core.hooksPath \"$(dirname \"$(git rev-parse --path-format=absolute --git-common-dir)\")/.husky/_\""
   },
   "dependencies": {
     "@astrojs/cloudflare": "^14.4.10",
@@ -61,7 +61,6 @@
     "eslint-plugin-astro": "^3.2.3",
     "eslint-plugin-import-x": "^4.19.0",
     "globals": "^17.15.0",
-    "husky": "^9.1.0",
     "knip": "6.53.0",
     "lint-staged": "^17.7.0",
     "prettier": "3.9.8",
