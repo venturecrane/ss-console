@@ -19,6 +19,7 @@ import {
   rmSync,
   statSync,
   lstatSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -221,8 +222,10 @@ describe('the launcher', () => {
     const d = mkdtempSync(join(tmpdir(), 'ops-run-repo-'))
     dirs.push(d)
     const at = (what: string) => run(['path', what], { OPS_REPO: d, OPS_PY: '' }).out
-    for (const what of ['python', 'venv', 'lock', 'pins', 'stamp'])
-      expect(at(what)).toMatch(`${d}/`)
+    for (const what of ['python', 'venv', 'lock', 'pins']) expect(at(what)).toMatch(`${d}/`)
+    expect(at('stamp')).toBe('') // no python there, so no word of what it was made from
+    mkdirSync(join(at('venv'), 'bin'), { recursive: true })
+    symlinkSync('/bin/sh', at('python'))
     expect(at('python').startsWith(at('venv'))).toBe(true)
     expect(at('stamp').startsWith(at('venv'))).toBe(true)
     // what the Supervisor looks for in the process list is in that python's own path

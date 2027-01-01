@@ -191,7 +191,8 @@ print(load(Path("packs/general/kinds/as_asked/kind.toml")).wall_s)' ;;
       venv) echo "$venv" ;;
       lock) echo "$home/.venv.lock" ;;
       pins) echo "$pins" ;;
-      stamp) echo "$stamp" ;;
+      # none without a python beside it: the Supervisor takes the stamp's word, and would never make that venv again
+      stamp) [ ! -x "$venv/bin/python" ] || echo "$stamp" ;;
       *) echo "run path python|venv|lock|pins|stamp" >&2; exit 2 ;;
     esac ;;
   says)
