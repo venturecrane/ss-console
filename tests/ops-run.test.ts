@@ -321,10 +321,10 @@ describe('the launcher', () => {
 })
 
 describe('the scripts of the image', () => {
-  it('each has one name: no link in git, and none the Dockerfile makes', () => {
+  // boot-test.sh looks in the built image for one the Dockerfile made
+  it('each has one name: git holds no link', () => {
     const links = readdirSync(OPS, { recursive: true, withFileTypes: true })
     expect(links.filter((f) => f.isSymbolicLink())).toEqual([])
-    expect(DOCKERFILE.match(/\bln -s\w* .*\/opt\/ops.*/g)).toBeNull()
   })
 
   it('a ~/bin copy is pointed at the image, a link to a script it no longer has is removed, and the rest is left', () => {
