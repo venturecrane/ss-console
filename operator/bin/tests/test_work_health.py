@@ -628,6 +628,14 @@ def test_shortfalls_are_one_line_per_tool_and_only_while_unanswered():
     assert items == [] and resolved == 2
 
 
+def test_a_stalled_check_is_not_called_a_refusal_or_a_tool_failure():
+    row = {"ts": "2026-10-13T10:00:00Z", "class": "failed", "tool": "drafting_task_submit", "code": "callback_timeout"}
+    (stalled,), _ = src.shortfall_items(SEAT, [row], CFG, NOW, [])
+    assert "check before it stalled" in stalled.what and "safety rule" not in stalled.what
+    (refused,), _ = src.shortfall_items(SEAT, [{**row, "class": "not_allowed", "code": "plugin_block"}], CFG, NOW, [])
+    assert "refused by a safety rule" in refused.what
+
+
 def test_a_held_reply_whose_message_went_out_is_history():
     held = _row("REPLY_HELD", NOW - timedelta(hours=3), message_id=VID, reason="duplicate_reply")
     held["id"] = "HELD1"

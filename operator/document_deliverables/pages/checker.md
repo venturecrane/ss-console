@@ -71,6 +71,8 @@ Rules:
   Look at those pages of each paper the work or the Worker's note rests on,
   and of each other whose name says it may bear on the work. What they show
   that the work has wrong, or that the reader needs and is not told, is WRONG.
+  A PDF or Word file it lists whole could not be opened: work that rests on one
+  and does not say so is WRONG.
   A paper only sent on: look just enough to see it is the one asked for.
 - What the Worker's note holds under "Tell the reader" is in the reply, though
   nobody asked. One left out is WRONG, and so is one you met yourself that would

@@ -244,6 +244,6 @@ def _details(seat: RealSeat, matter_id: str, ids: list[str]) -> dict[str, Answer
 
 def why_not(error: str) -> str:
     """Why a file did not come, as a code."""
-    said = {"No space left": "no_space", "HTTP 403": "refused", "HTTP 404": "not_held",
+    said = {"No space left": "no_space", "File too large": "too_large", "HTTP 403": "refused", "HTTP 404": "not_held",
             "size mismatch": "changed_while_read", "no url": "not_served"}  # fmt: skip
     return next((code for words, code in said.items() if words in error), "not_downloaded")

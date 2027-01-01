@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import os
-from typing import Any
+import socket
+import time
+from typing import Any, cast
 
-from shared import broker_socket
+from shared import broker_socket, check_stalled
 
 SOCKET_ENV = "SMD_WORKSPACE_BROKER_SOCKET"
 GRANT_ARG = "_smd_workspace_grant"
@@ -82,14 +84,36 @@ def send_outcome_unknown(exc: BrokerError) -> bool:
     return getattr(exc, "code", "") in UNKNOWN_SEND_OUTCOME_CODES
 
 
-def request(payload: dict[str, Any], *, timeout: float = DEFAULT_TIMEOUT_SECONDS) -> dict[str, Any]:
+class _UntilDeadline:
+    """A connected socket whose reads all end by one instant, however the reply trickles in."""
+
+    def __init__(self, client: socket.socket, deadline: float) -> None:
+        self._client = client
+        self._deadline = deadline
+
+    def recv(self, size: int) -> bytes:
+        left = self._deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("timed out")
+        self._client.settimeout(left)
+        return self._client.recv(size)
+
+
+def request(
+    payload: dict[str, Any],
+    *,
+    timeout: float = DEFAULT_TIMEOUT_SECONDS,
+    whole_exchange: bool = False,
+) -> dict[str, Any]:
     """Send one newline-delimited JSON request over the broker Unix socket.
 
     Raises :class:`BrokerNotReached` when nothing was delivered, another
     ``OSError`` for a fault after the request may have been written,
     :class:`BrokerReplyUnreadable` for an empty or non-JSON reply, and
-    :class:`BrokerError` for a reply that is not ``ok``.
+    :class:`BrokerError` for a reply that is not ``ok``. ``timeout`` bounds each
+    socket step, or the exchange from start to finish with ``whole_exchange``.
     """
+    deadline = time.monotonic() + timeout
     socket_path = os.environ.get(SOCKET_ENV, "")
     if not socket_path:
         raise BrokerError(f"{SOCKET_ENV} is unset", code=NOT_CONFIGURED)
@@ -105,7 +129,8 @@ def request(payload: dict[str, Any], *, timeout: float = DEFAULT_TIMEOUT_SECONDS
             # does not time out halfway through a delivery either.
             raise BrokerNotReached(exc.errno, f"broker not reached: {exc.strerror or exc}") from exc
         client.sendall(encoded)
-        response = broker_socket.read_reply(client)
+        reader = cast(socket.socket, _UntilDeadline(client, deadline)) if whole_exchange else client
+        response = broker_socket.read_reply(reader)
     try:
         data = json.loads(response)
     except ValueError as exc:
@@ -126,17 +151,23 @@ def authorize(
     session_id: str,
     tool_call_id: str,
 ) -> dict[str, Any]:
-    """Mint a short-lived, single-use grant for one exact tool payload."""
-    return request(
-        {
-            "action": "authorize",
-            "operation": operation,
-            "payload": payload,
-            "customer_slug": customer_slug,
-            "session_id": session_id,
-            "tool_call_id": tool_call_id,
-        }
-    )
+    """Mint a short-lived, single-use grant for one exact tool payload.
+
+    Asked from inside the pre-tool check, so it waits no longer than the check may
+    (:func:`shared.check_stalled.waiting`)."""
+    with check_stalled.waiting(DEFAULT_TIMEOUT_SECONDS) as seconds:
+        return request(
+            {
+                "action": "authorize",
+                "operation": operation,
+                "payload": payload,
+                "customer_slug": customer_slug,
+                "session_id": session_id,
+                "tool_call_id": tool_call_id,
+            },
+            timeout=seconds,
+            whole_exchange=True,
+        )
 
 
 def execute(operation: str, payload: dict[str, Any], grant: str) -> dict[str, Any]:

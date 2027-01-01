@@ -49,6 +49,11 @@ _CLASS_WORDS = {
     "partial": "did only part of the work",
 }
 
+#: The code of a call whose check before it never finished (overlay
+#: ``shared/heartbeat.py``): it was not refused by a rule, and the tool did not fail.
+_STALLED_CODE = "callback_timeout"
+_STALLED_WORDS = "was not run because the check before it stalled"
+
 #: The connector whose seat-side poller calls it every few seconds; a stale
 #: last success there means the mailbox is not being read, idle or not.
 POLLED_CONNECTORS = {"msgraph_mail": 900}
@@ -558,6 +563,7 @@ def shortfall_items(
             resolved += len(hits)
             continue
         codes = ", ".join(sorted({c for _t, c in hits}))
+        words = _STALLED_WORDS if codes == _STALLED_CODE else _CLASS_WORDS.get(klass, klass)
         count = f"{len(hits)} times, " if len(hits) > 1 else ""
         # Identity is the class and the tool, never a time: with the earliest
         # hit in the key, a late row 10 ms older than the rest (and every hit
@@ -570,7 +576,7 @@ def shortfall_items(
                 "shortfall",
                 f"shortfall:{klass}:{tool}",
                 hits[0][0],
-                f"A {_words(tool)} call {_CLASS_WORDS.get(klass, klass)} ({codes}; {count}last {hhmm(hits[-1][0])}) "
+                f"A {_words(tool)} call {words} ({codes}; {count}last {hhmm(hits[-1][0])}) "
                 "and nothing was delivered after it.",
                 "Check whether the person or routine it served got what it needed; if it repeats, fix the tool or the rule.",
                 latest=hits[-1][0],

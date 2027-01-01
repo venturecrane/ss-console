@@ -33,7 +33,7 @@ import os
 import time
 from typing import Any
 
-from shared import broker_socket
+from shared import broker_socket, check_stalled
 
 logger = logging.getLogger(__name__)
 
@@ -59,9 +59,8 @@ def _ask_broker(socket_path: str) -> bool | None:
     ``AuditWriteError``, whose constructor tallies a lost audit row, and a health
     probe that fails has lost nothing."""
     try:
-        buf = broker_socket.send_frame(
-            socket_path, b'{"action":"health"}\n', timeout=_TIMEOUT_SECONDS
-        )
+        with check_stalled.waiting(_TIMEOUT_SECONDS) as seconds:
+            buf = broker_socket.send_frame(socket_path, b'{"action":"health"}\n', timeout=seconds)
         data: Any = json.loads(buf)
     except (OSError, ValueError):
         return None

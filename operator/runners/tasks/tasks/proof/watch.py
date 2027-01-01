@@ -486,7 +486,7 @@ def wake_lost(d: Any, task_id: str, outcome: str) -> None:
 
     told = task_notes.tell(d, task_id, why="the DELIVER wake was lost")
     heard = {"sent": "the requester was sent the reply in code", "already_sent": "the requester already had it"}
-    said = heard.get(told, "nobody was told")
+    said = heard.get(told, "a reply may have gone, or not" if told == "unknown" else "nobody was told")
     alert(d, task_id, "wake_lost", f"the DELIVER wake failed every attempt ({outcome}); {said}")
 
 
