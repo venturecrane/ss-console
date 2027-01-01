@@ -64,11 +64,16 @@ the change deployed to production - not merely merged.
 check on every PR and in the merge queue. The pre-push hook (`.husky/pre-push`)
 does not run it. Since 2026-11-04 it runs the two tests that keep a client token
 or a seat secret off the public remote (`tests/medchron-scrub.test.ts` and
-`tests/customer-yaml-secret-detector.test.ts`), and since 2026-11-18 the three
+`tests/customer-yaml-secret-detector.test.ts`, which reads every `customer.yaml`
+in the repo), and since 2026-11-18 the three
 size and sprawl limits (`tests/operator-module-size.test.ts`,
 `tests/sprawl-ratchet.test.ts`, `tests/text-pin-ratchet.test.ts`, about four
-seconds), which were the commonest reason a PR failed a CI round. A tree with
-no `node_modules` is refused with one line saying so. `SMD_SKIP_LIMITS=1 git push`
+seconds), which were the commonest reason a PR failed a CI round. Both hooks
+start from `.husky/_`, a tracked folder, so every worktree has them from its
+first checkout, and `npm install` sets git's one shared setting to the primary
+checkout's copy. A worktree that never ran an install uses the packages of the
+checkout it sits inside; where no packages are in reach, the commit or push is
+refused with one line saying so. `SMD_SKIP_LIMITS=1 git push`
 skips only the limits (the secret gates still run), and a push that only
 deletes remote branches runs nothing. From `package.json`,
 `verify` chains, in order, and stops on the first failure:

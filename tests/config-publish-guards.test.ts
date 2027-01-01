@@ -165,7 +165,7 @@ function git(root: string, args: string[]): string {
       'user.email=t@example.com',
       '-c',
       'user.name=t',
-      // Fixture repos must not inherit this repo's hooks: husky points
+      // Fixture repos must not inherit this repo's hooks: git points
       // core.hooksPath at .husky/, and it is inherited, so a fixture commit
       // would run the real pre-commit hook against a temp dir with none of its
       // tooling installed.
