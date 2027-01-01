@@ -41,6 +41,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from shared import plugin_loops
+
 logger = logging.getLogger(__name__)
 
 #: Thirty seconds. Short enough that a lapse is reported while the person who
@@ -195,35 +197,15 @@ def start_sweeper_thread(
     *,
     sweep: Callable[[], SweepResult],
     interval_s: float = DEFAULT_SWEEP_INTERVAL_S,
-    stop_event: threading.Event | None = None,
     name: str = "smd-rule-lapse-sweeper",
 ) -> threading.Thread:
-    """Start the daemon loop. Never raises, and never dies of one bad pass.
+    """The process's one loop ``name``, started or taken over (``shared.plugin_loops``).
 
     Started unconditionally at register: whether anything is outstanding is a
     per-pass question, not a boot-time one, and a seat that authored nothing
     simply gets an empty list every thirty seconds.
     """
-    stop = stop_event or threading.Event()
-
-    def _loop() -> None:
-        while not stop.wait(interval_s):
-            try:
-                result = sweep()
-            except Exception as exc:  # noqa: BLE001 -- the loop must survive anything
-                logger.warning("hermes-smd-establishment: lapse sweep failed (%s)", exc)
-                continue
-            if result.touched:
-                logger.info(
-                    "hermes-smd-establishment: lapse sweep reported=%d failed=%d skipped=%d",
-                    result.reported,
-                    result.failed,
-                    result.skipped,
-                )
-
-    thread = threading.Thread(target=_loop, name=name, daemon=True)
-    thread.start()
-    return thread
+    return plugin_loops.start(name, sweep, interval_s, label=f"hermes-smd-establishment: {name}")
 
 
 __all__ = [
