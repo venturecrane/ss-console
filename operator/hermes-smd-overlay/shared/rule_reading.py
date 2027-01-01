@@ -80,17 +80,33 @@ def _of_theirs(item: dict[str, Any]) -> str:
     return f"({mark}{its}) {' '.join(str(item.get('text')).split())}"
 
 
+#: What a lesson came from when nobody corrected us in words, as the model is shown it.
+ASKED = "something they asked for in this one request, which is kept only if they ask for it again"
+CHANGED = "what was changed in a document the assistant had delivered:"
+
+
+def _learned_from(item: dict[str, Any]) -> str:
+    """What the lesson was drawn from, when EMAIL alone does not say; ``""`` for a correction in their own words."""
+    kinds = {e.get("kind") for e in item.get("evidence") or [] if isinstance(e, dict)}
+    if lines := str(item.get("changed") or "").strip():
+        return f"{CHANGED}\n{lines}"
+    return ASKED if "asked" in kinds else ""
+
+
 def message(own: list[str], item: dict[str, Any], theirs: list[dict[str, Any]]) -> str:
-    """What the model is shown: their lines, the rule and its proof, what it covers, and what they already have."""
+    """What the model is shown: their lines, the rule and its proof, what a lesson came
+    from, what it covers, and what they already have."""
     covers = {
         "about": ABOUT.get(str(item.get("about")), "how they are written"),
         **_covers(item),
     }
+    came = _learned_from(item) if learned(item) else ""
     parts = {
         "EMAIL": "\n".join(own) or "(none: they changed the document and wrote nothing)",
         "HOW": LEARNED if learned(item) else STATED,
         "RULE": str(item.get("rule") or ""),
         "PROOF": "\n".join(f"- {p}" for p in item.get("proof") or []) or "(none)",
+        **({"LEARNED FROM": came} if came else {}),
         "COVERS": json.dumps(covers, ensure_ascii=False),
         "THEIR ITEMS": "\n".join(f"{n}: {_of_theirs(t)}" for n, t in enumerate(theirs, 1))
         or "(none)",

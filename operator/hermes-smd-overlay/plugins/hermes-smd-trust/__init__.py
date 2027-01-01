@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from shared import (
+    check_stalled,
     cron_attribution,
     matter_binding,
     matter_gate,
@@ -219,6 +220,7 @@ def _paused_hard() -> bool:
     return hard
 
 
+@check_stalled.bounded
 def on_pre_tool_call(**kwargs: Any) -> dict | None:
     """Block a tool call that exceeds the per-customer trust ceiling.
 
@@ -414,13 +416,8 @@ def on_pre_tool_call(**kwargs: Any) -> dict | None:
         _attach_html_body_if_dispatchable(tool_name, args)
         return None
     except Exception as exc:  # noqa: BLE001 — hook callbacks must be exception-safe
-        logger.exception(
-            "hermes-smd-trust: pre_tool_call raised; FAILING CLOSED — blocking "
-            "the tool call (safety: an indeterminate trust decision must not "
-            "allow a sensitive action; issue #12)"
-        )
-        # The block names the actual fault, and is recorded as the call's
-        # refusal: held_record.catch_all_block says why both matter.
+        # Logged, blocked and recorded there: the block names the actual fault,
+        # or says the check ran out of time and the call may be made again.
         return held_record.catch_all_block(kwargs, exc)
 
 

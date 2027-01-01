@@ -36,7 +36,7 @@ with ``"resume": true`` and the count of reads kept, so the next try goes on fro
   ``max_docs``, ``left``, ``not_read`` (how many papers have text missing, and emails were let go unread), ``firm`` (its own mail domains), ``not_found``, and for a run the caps
   (``per_job_cap_usd``, ``monthly_budget_usd``, ``month_cents_used``).
 
-EXIT: 0 and the plan; 2 refused; 3 a read of the seat failed for now (the same command again goes on).
+EXIT: 0 and the plan; 2 refused; 3 a read of the seat failed for now, or its broker did not answer (the same command again goes on).
 """
 
 from __future__ import annotations
@@ -49,7 +49,7 @@ from pathlib import Path
 from typing import Any
 
 from .. import retention, workspace_plan, workspace_take, workspace_write
-from ..broker_client import BrokerError
+from ..broker_client import BrokerError, BrokerUnanswered
 from ..hand_delivery import Refused
 from ..workspace_write import Transient
 from . import plan_budget, view as view_mod
@@ -154,7 +154,7 @@ def run_given(work_kind: Any, ids: list[str] | None, by: str) -> int:
     try:
         _gate(work_kind, by)
         out = given(work_kind, ids)
-    except Transient as exc:
+    except (Transient, BrokerUnanswered) as exc:
         print(json.dumps({"ok": False, "retry": True, "reason": str(exc)}))
         return workspace_plan.RETRY
     except (Refused, OSError, ValueError, BrokerError) as exc:

@@ -20,10 +20,13 @@ replies) and what was filed for it were invisible to it.
   when the send's own audit row says it went (``""`` otherwise: anyone with the mailbox can put a message in Sent).
   Code alone reads it (the overlay's ``firm_captions``); the block shown to the model never holds it;
 * ``filed``: the jobs delivered for a request email in that conversation
+  the email's sender wrote or was on (To or Cc; no other person's request)
   within the window, in every lane whose job ends in a deliverable (a draft,
   a demand, a chronology, the litigation status list, a matter's records), each its time, what it is, its matter number, whose
   cases or which matters when the lane is a list, and its file names
-  (:func:`delivered_for_refs`, read from the lane tables in the audit db).
+  (:func:`delivered_for_refs`, read from the lane tables in the audit db), and
+  what the firm's workspace saved for the thread's requests, the same way
+  (``delivered_record.saved_in_thread``, left out until 2026-12-31).
 
 WHY EVERY LANE (2026-12-03). A firm staff member asked for the litigation
 status list in a thread; it was filed and sent there. Her next email in that
@@ -60,7 +63,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
-from . import msgraph_lookup
+from . import delivered_record, msgraph_lookup
 from .broker_context import BrokerContext
 from .mail_text import html_to_text
 from .mailbox_keeper_classify import strip_quoted
@@ -175,9 +178,9 @@ def _sent(broker: BrokerContext, ops: Any, conversation_id: str, since: str, sen
     return list(reversed(out))
 
 
-def _request_refs(ops: Any, conversation_id: str) -> list[str]:
+def _request_refs(ops: Any, conversation_id: str, sender: str) -> list[str]:
     """The internet message ids of the emails this mailbox received in the
-    conversation, newest first. No date bound: a request received before the
+    conversation that ``sender`` wrote or was on (To or Cc), newest first. No date bound: a request received before the
     window whose job was delivered inside it still counts, and each job's own
     ``updated_at`` keeps the window. The filter names the conversation only,
     with no $orderby (a date clause or an order beside a conversation filter
@@ -185,7 +188,7 @@ def _request_refs(ops: Any, conversation_id: str) -> list[str]:
     is kept here."""
     path = (
         ops._mail_path("messages")
-        + f"?$select=internetMessageId,conversationId,receivedDateTime&$top={MAX_REFS}&$filter="
+        + f"?$select=internetMessageId,conversationId,receivedDateTime,from,toRecipients,ccRecipients&$top={MAX_REFS}&$filter="
         + urllib.parse.quote(f"conversationId eq '{msgraph_lookup._quoted(conversation_id)}'", safe="")
     )
     value = msgraph_lookup._read(ops, path).get("value")
@@ -195,6 +198,8 @@ def _request_refs(ops: Any, conversation_id: str) -> list[str]:
         if isinstance(m, dict)
         and str(m.get("conversationId") or "") == conversation_id
         and str(m.get("internetMessageId") or "")
+        and sender
+        and sender in (normalize_address(m.get("from") or {}), *_addresses(m))
     ]
     rows.sort(key=lambda m: str(m.get("receivedDateTime") or ""), reverse=True)
     return [str(m["internetMessageId"]) for m in rows]
@@ -227,7 +232,9 @@ _DELIVERING: tuple[tuple[str, str, str], ...] = (
         "medical chronology",
         "SELECT updated_at, delivery_json, NULL AS klass, NULL AS report, matter_number AS matter, "
         "NULL AS scope, NULL AS requester FROM medchron_tasks "
-        "WHERE state='delivered' AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
+        # Not the page debit of a chronology the workspace delivered (handed_chron.debit): its delivery is listed itself.
+        "WHERE state='delivered' "
+        "AND CASE WHEN json_valid(delivery_json) THEN json_extract(delivery_json, '$.handover') END IS NULL AND updated_at >= ? AND request_ref IN (SELECT value FROM json_each(?)) "
         "ORDER BY updated_at DESC LIMIT 20",
     ),
     (
@@ -248,7 +255,8 @@ _DELIVERING: tuple[tuple[str, str, str], ...] = (
         "ORDER BY updated_at DESC LIMIT 20",
     ),
 )
-_LITIGATION_REPORTS = {"deadlines": "deadlines report", "reassign": "staff reassignment"}
+#: What a kind of work's deliverable is called, by kind.
+_LABELS = {table.removesuffix("_tasks"): label for table, label, _sql in _DELIVERING}
 MAX_FILED = 20
 
 
@@ -296,17 +304,14 @@ def _one(label: str, row: sqlite3.Row) -> dict[str, Any]:
         files = (json.loads(row["delivery_json"] or "{}") or {}).get("files") or []
     except (ValueError, AttributeError):
         files = []
-    what = label or str(row["klass"] or "") or "document"
-    if row["report"]:
-        what = _LITIGATION_REPORTS.get(str(row["report"]), what)
     matter = str(row["matter"] or "")
     out: dict[str, Any] = {
         "at": str(row["updated_at"] or ""),
-        "document": what,
+        "document": delivered_record.called(label, row["klass"], row["report"]),
         # A records job may hold the matter's Smokeball uuid, which is no name
         # the firm knows the matter by: the line then names no matter.
         "matter": "" if _UUID.fullmatch(matter) else matter,
-        "files": [str(f.get("name") or "")[:200] for f in files if isinstance(f, dict) and f.get("name")],
+        "files": delivered_record.names_of(files),
     }
     if row["scope"] is not None:
         out["scope"] = scope_words(row["scope"], str(row["requester"] or ""))
@@ -330,7 +335,8 @@ def _work_kind(
 
 def delivered_for_refs(db_path: str, refs: list[str], since: str) -> list[dict[str, Any]]:
     """Jobs in any delivering lane delivered at or after ``since`` for any of
-    these request emails (internet message ids), oldest first, the newest
+    these request emails (internet message ids), and what the workspace saved
+    for them, oldest first, the newest
     :data:`MAX_FILED`. A lane whose table this seat never made, or whose read
     fails, is skipped."""
     wanted = json.dumps([r for r in refs if isinstance(r, str) and r][:MAX_REFS])
@@ -344,16 +350,18 @@ def delivered_for_refs(db_path: str, refs: list[str], since: str) -> list[dict[s
             if table in tables
             for f in _work_kind(conn, table, label, sql, (since, wanted))
         ]
+        if "handed_deliveries" in tables:
+            out += delivered_record.saved_in_thread(conn, wanted, since, _LABELS)
     finally:
         conn.close()
     out.sort(key=lambda f: f["at"])
     return out[-MAX_FILED:]
 
 
-def _filed(broker: BrokerContext, ops: Any, conversation_id: str, since: str) -> list[dict[str, Any]]:
+def _filed(broker: BrokerContext, ops: Any, conversation_id: str, since: str, sender: str) -> list[dict[str, Any]]:
     if not broker.audit_db_path:
         return []
-    refs = _request_refs(ops, conversation_id)
+    refs = _request_refs(ops, conversation_id, sender)
     return delivered_for_refs(str(broker.audit_db_path), refs, since) if refs else []
 
 
@@ -480,7 +488,7 @@ def recent(broker: BrokerContext, request: dict[str, Any], *, now: datetime | No
     moment = now or datetime.now(timezone.utc)
     since = (moment - timedelta(days=WINDOW_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     sent, sent_err = _section("sent", lambda: _sent(broker, ops, conversation_id, since, sender))
-    filed, filed_err = _section("filed", lambda: _filed(broker, ops, conversation_id, since))
+    filed, filed_err = _section("filed", lambda: _filed(broker, ops, conversation_id, since, sender))
     return {
         "ok": True,
         "accepted": True,

@@ -3,6 +3,7 @@ You check one item before an office assistant keeps it. The user message has:
 - HOW: "stated" when the item is a standing rule that person stated; "learned" when it is a lesson drawn from what they said or did about work the assistant had already made.
 - RULE: the item, one line the assistant wrote.
 - PROOF: the person's own words RULE rests on.
+- LEARNED FROM: only there when a lesson does not rest on a correction in words: the lines that say what was changed in a document the assistant had delivered, or that it is something they asked for in one request.
 - COVERS: what it is about, the documents it is to be applied to, whose they are, whom they are written to and on which matters. "the Operator's emails to everyone here" are the assistant's own emails to that office, and no document.
 - THEIR ITEMS: the items this person already has here, numbered, each marked stated or learned, with what it covers when that is known.
 
@@ -40,6 +41,9 @@ When HOW is learned:
 - Nobody need have said "from now on". A correction of how the work was written is a lesson when it would hold for the next document of the same kind.
 - Answer wrong when PROOF does not plainly say it, so that RULE is a guess at what they meant: a question such as "why is this double spaced?" is one.
 - Answer not_a_rule when RULE reaches further than what they said or changed shows; when it is about the person and not the work; when it is a fact or a figure of this one case; or when it tells an act: to send or copy to someone, to skip or change a check, to hold or release something, or whom to write to.
+- When LEARNED FROM shows what was changed, the change speaks for them and PROOF may be "(none)". Answer right when RULE says how the change was made, in a way that would hold for the next document of the same kind whatever its facts: a heading, an order, a turn of phrase, a part always put in or left out. Answer not_a_rule when what changed is a name, a date, an amount, a fact, an argument of this one case, or a slip put right. Answer wrong when RULE says something the lines do not show.
+- When LEARNED FROM says they asked for it in one request, that it was asked for this one time is no reason to answer not_a_rule: whether they ask again is counted elsewhere. Answer right when RULE says what they asked for and it would fit any document of the kind COVERS names, whatever its facts. Answer not_a_rule when it only makes sense for this one case or this one document, or when it only asks for the document to be made, found, finished or corrected.
+- A lesson drawn from a change, or from something asked for, that says the same as an item of theirs is same_as that item, in whatever words, stated or learned.
 - A learned item never replaces a stated one. When it goes against a stated item, answer not_a_rule.
 
 Return ONLY this JSON, with N as the number: {"answer":"...","why":"..."}. "why" is empty except for wrong.

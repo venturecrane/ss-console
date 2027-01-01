@@ -14,7 +14,14 @@ import logging
 
 import pytest
 
-from shared import provenance, refusal_text, send_dispatch, space, written_messages
+from shared import (
+    check_stalled,
+    provenance,
+    refusal_text,
+    send_dispatch,
+    space,
+    written_messages,
+)
 from tests import couples_fixtures as cf
 from tests import test_written_messages as scheduled
 from tests.test_blocked_after_allow_row import (
@@ -135,6 +142,33 @@ def test_a_refused_send_no_turn_made_logs_and_keeps_no_value(
     assert kind in error
     for line in [record.reason, *(r.getMessage() for r in caplog.records)]:
         assert not [v for v in (DAY, MATTER, FIGURE, "123-45-6789") if v in line], line
+
+
+def test_a_check_that_stalls_is_a_stall_and_keeps_no_value(seat, pre_hook, monkeypatch, caplog):  # noqa: F811
+    """Its refusal reaches the model word for word, so the audit plugin still knows it for a stall."""
+    caplog.set_level(logging.DEBUG)
+
+    def slow(**_kwargs):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(trust.outbound, "check_outbound_draft", slow)
+    call = {"tool_name": DRAFT, "args": {"to": CLIENT, "text": UNREAD}, "session_id": SID}
+    held = pre_hook(**call, tool_call_id="tc-1", customer_slug="testco")
+    assert held == {"action": "block", "message": check_stalled.MESSAGE}
+    audit.on_post_tool_call(
+        **call,
+        tool_call_id="tc-1",
+        result=json.dumps({"error": held["message"]}),
+        status="blocked",
+        error_type="plugin_block",
+    )
+    (row,) = seat.rows()
+    md = json.loads(row["metadata"])
+    assert md["callback_timeout"] is True and "plugin_block" not in md
+    assert md["trust_reason"].startswith(f"{check_stalled.CODE}:")
+    logged = [r.getMessage() + str(r.exc_text or "") for r in caplog.records]
+    for line in [json.dumps(row, default=str), *logged]:
+        assert not [v for v in (DAY, MATTER, "123-45-6789") if v in line], line
 
 
 def test_only_the_named_values_are_added_and_they_come_off_again():

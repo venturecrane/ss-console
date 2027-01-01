@@ -28,7 +28,9 @@
   fleet status [--json]
   fleet releases [--json] [--limit N]
   fleet hold SLUG --reason TEXT --until TEXT          records the session that set it (owner.py)
-  fleet unhold SLUG
+  fleet unhold SLUG                                   lets every run in, the 5-minute one first; to
+                                                      release to a held seat give --only SLUG
+                                                      --past-hold with an exact version instead
   fleet busy SLUG [--wait] [--max-wait SECONDS]     exit 0 idle, 1 busy, 3 could not tell
   fleet unquiesce SLUG                                remove a quiesce marker a fleet run left
   fleet latest-image                                  print the newest completed release image
@@ -107,7 +109,7 @@ from .skills import SkillsRollout
 from .smoke import FleetSideChecks, SmokeRunner
 from .tick import TICK_WAITING, Ticker
 from .volume_epoch import cmd_build_epoch
-from .waves import Lease, SeatLease, Waves, holder_id
+from .waves import Lease, SeatLease, Waves, add_past_hold, check_past_hold, holder_id
 
 REPO = Path(__file__).resolve().parents[4]
 
@@ -179,6 +181,7 @@ def _add_release_parser(sub: Any) -> None:
     r.add_argument("--skills", metavar="VERSION")
     r.add_argument("--bundle", metavar="VERSION", help="a jobs bundle version, or latest (needs --only)")
     r.add_argument("--only", metavar="SLUG")
+    add_past_hold(r)
     r.add_argument("--parallel", type=int, default=1)
     r.add_argument("--force-mid-task", action="store_true")
     r.add_argument("--dry-run", action="store_true")
@@ -530,7 +533,7 @@ def _run_waves(
 
     def walk(lease: Lease | None) -> Any:
         return waves.run(walked, do_seat, release=release, only=a.only, parallel=a.parallel,
-                         dry_run=a.dry_run, lease=lease, holder=seat_holder)  # fmt: skip
+                         dry_run=a.dry_run, lease=lease, holder=seat_holder, past_hold=a.past_hold)  # fmt: skip
 
     if a.dry_run or a.only:
         result = walk(None)
@@ -608,6 +611,7 @@ def cmd_release(ctx: Ctx, a: argparse.Namespace) -> int:
         raise Refusal("give exactly one of <release-id>, --skills <version> or --bundle <version>")
     if a.tick and (a.skills or a.bundle):
         raise ValueError("--tick takes no --skills/--bundle: `fleet release latest --tick` steps them too")
+    check_past_hold(a.past_hold, a.only, a.release_id or a.skills or a.bundle)
     if a.bundle:
         return cmd_release_bundle(ctx, a)
     return cmd_release_skills(ctx, a) if a.skills else cmd_release_image(ctx, a)

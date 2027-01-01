@@ -151,6 +151,7 @@ class FakeSeat:
         self.library: list[dict[str, Any]] | None = []
         people = [{"name": SIGNER, "emails": [REQUESTER]}]
         self.firm_files = {ROSTER: json.dumps({"schema_version": 1, "attorneys": people})}
+        self.listed_late: dict[str, dict[str, Any]] = {}  # file id -> what its row in the matter's list still shows
         self.notes: dict[str, str | None] = {}  # None: there, and not one root would take
         self.responsible = SIGNER
         self.ways: dict[str, list[list[str | None]]] = {}  # address -> source, recorded_at, preference, how_to_apply
@@ -404,13 +405,14 @@ class FakeSeat:
 
     def _op_matter_listing(self, matter_id: str, within: float = 0) -> dict[str, Any]:
         """Never one begun and not sent, which has no bytes."""
-        dated = dict.fromkeys(("updated", "modified", "created"), CLAIMED)
         held = [f for f in self.matters[matter_id]["files"].values() if f["data"] is not None]
         held = [f for f in held if self._seen(f["id"])]
         named = [(f, Path(f["name"])) for f in held]
         return {"ok": True, "files": [{"id": f["id"], "name": n.stem, "ext": n.suffix, "size": len(f["data"]),
                                        "folderId": f["folder"], "folder": self._path(matter_id, f["folder"]).strip("/"),
-                                       **dated} for f, n in named]}  # fmt: skip
+                                       "created": f.get("created", CLAIMED), "updated": f.get("modified", CLAIMED),
+                                       "modified": f.get("modified", CLAIMED),
+                                       **self.listed_late.get(f["id"], {})} for f, n in named]}  # fmt: skip
 
     def _shown(self, matter_id: str, file_id: str) -> bytes | None:
         """The bytes a read of the file gives now: the old ones while a new version is late to appear."""

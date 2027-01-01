@@ -79,8 +79,7 @@ def begin(rec: Record, rows: list[str]) -> None:
 
 def carry_out(rec: Record, moving: bool, verb: str, line: str) -> None:
     if moving:
-        slow = rec.dir / "slow"  # told once, beside the state its Coordinator is writing; the request goes on
-        if verb == "SMD" and not slow.exists():
+        if verb == "SMD" and not (slow := rec.dir / "slow").exists():  # told once, and the request goes on
             rec.tell_smd("supervisor", line)
             slow.touch()
     elif verb != "SMD" and not rec.state["restarts"]:

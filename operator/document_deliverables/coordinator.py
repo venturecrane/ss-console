@@ -36,9 +36,8 @@ class Elsewhere(Exception):
 
 def brief(rec: Record, tools: str, page: str, own: str, *given: tuple[str, str]) -> str:
     where = {"repo": rec.place.repo, "home": rec.home, "row": rec.row, "work": rec.work, "python": PYTHON}
-    parts = [f"Read {agents.PAGES / page} and do what it says, for request {rec.row}.", tools.format(**where),
-             own.format(**where), *(f"\n--- {title} ---\n{text}" for title, text in given)]  # fmt: skip
-    return "\n".join(parts)
+    page = f"Read {agents.PAGES / page} and do what it says, for request {rec.row}."
+    return "\n".join([page, *(s.format(**where) for s in (tools, own)), *(f"\n--- {t} ---\n{x}" for t, x in given)])
 
 
 class Coordinator:
@@ -239,7 +238,7 @@ class Coordinator:
                 self.sleep(WAIT_S)
             at = self.settled(partial(ready_made.standing, self.rec.home, name, settings))
             if at in ready_made.OVER:
-                return ROUTINE_DONE
+                return "closed:routine_failed" if at == "failed" else ROUTINE_DONE
             if started:
                 raise agents.Stopped(f"routine_still_{at}")
             library.scheduled(self.route.seat, self.rec.home, name, settings)
@@ -280,12 +279,8 @@ class Coordinator:
 
 def main(argv: list[str] | None = None) -> int:
     place, a = place_from(argv, "document_deliverables.coordinator", "row")
-    if a.row not in place.open_rows():
-        print(f"EIGHT {a.row} off")
-        return 0
-    rec = Record(place, a.row)
-    if not rec.take():
-        print(f"EIGHT {a.row} running")
+    if (off := a.row not in place.open_rows()) or not (rec := Record(place, a.row)).take():
+        print(f"EIGHT {a.row} {'off' if off else 'running'}")
         return 0
     try:
         print(f"EIGHT {a.row} {Coordinator(rec, Route.open_seat(rec)).run()}")

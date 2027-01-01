@@ -103,8 +103,7 @@ def still_ours(seat: Seat, home: Path) -> Row | str:
     if not got["ok"]:
         return str(got["error"])
     raw, keys = got["row"], ("request_ref", "claimed_at", "matter_id")
-    supports = tuple(got.get("supports") or ())
-    return Row(owed_id=home.name, raw=raw, supports=supports, **{k: str(raw.get(k) or "") for k in keys})
+    return Row(home.name, *(str(raw.get(k) or "") for k in keys), raw=raw, supports=tuple(got.get("supports") or ()))
 
 
 def _after(home: Path) -> dict[str, Any]:
@@ -223,8 +222,7 @@ def _say_emails(emails: list[dict[str, Any]], say: Say) -> None:
     """One line an email, oldest first, each once: its id is what an "already answered" ending names."""
     seen, marks = set[str](), set[str]()
     for m in sorted(emails, key=lambda m: str(m.get("received_at") or "")):
-        mid = str(m.get("graph_message_id") or m.get("internet_message_id") or "")
-        if not mid or mid in seen:
+        if not (mid := str(m.get("graph_message_id") or m.get("internet_message_id") or "")) or mid in seen:
             continue
         seen.add(mid)
         ours = m.get("ours")
@@ -250,8 +248,7 @@ def _fetch(seat: Seat, home: Path, emails: list[dict[str, Any]], say: Say) -> No
     rows: list[tuple[bool, str]] = []
     (home / THREAD_FILES).mkdir(parents=True, exist_ok=True)
     for gid, m in once.items():
-        files = m.get("attachments")
-        if files is None:
+        if (files := m.get("attachments")) is None:
             rows.append((False, f"{gid} | its files could not be listed"))
         names = [fitted(str(a["name"])) for a in files or []]
         for a, name in zip(files or [], names, strict=True):
